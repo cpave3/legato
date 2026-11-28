@@ -16,6 +16,7 @@ import { toneGlyph, toneText } from "../lib/workflowTones"
 import { Button } from "../components/ui/Button"
 import { LoadingState } from "../components/ui/LoadingState"
 import { cn } from "../lib/utils"
+import { accountLabel } from "../lib/agentKind"
 import { useMediaQuery } from "../hooks/useMediaQuery"
 import { useConfirm } from "../components/ui/useConfirm"
 import { StepYaml } from "../components/StepYaml"
@@ -442,7 +443,7 @@ function StepRow({ step, run, attempts, artifacts, now, secrets, children }: { s
       {agentAttempts.length > 0 && <div><h3 className="mb-1 text-xs text-lw-text-2">{agentAttempts.length === 1 ? "Agent" : "Attempts"}</h3>
         <ul className="space-y-1">{agentAttempts.map(attempt => <li key={attempt.id} className="text-lw-text-2">
           {agentAttempts.length > 1 && <span className="text-lw-text">Attempt {attempt.attempt_number} · </span>}
-          {attempt.agent_kind || attempt.executor_type}{attempt.tier && ` (${attempt.tier})`} · {attempt.status.replaceAll("_", " ")}
+          {attempt.agent_kind || attempt.executor_type}{attempt.tier && ` (${attempt.tier})`}{attempt.account && ` · ${accountLabel(attempt.account)}`} · {attempt.status.replaceAll("_", " ")}
           {attempt.working_dir && <span className="block break-all font-lw-mono text-xs text-lw-faint">{attempt.working_dir}</span>}
           {attempt.error && <span className="block text-lw-error">{redact(attempt.error, secrets)}</span>}
         </li>)}</ul></div>}
@@ -625,7 +626,7 @@ function RunStepPanel({ view, node, runId, secrets, state, onClose, now }: { vie
       <ul aria-label="Attempts" className="space-y-2">{attempts.map(attempt => <li key={attempt.id} className="rounded-lg border border-lw-line p-2.5 text-lw-text-2">
         <p className="text-lw-text">Attempt {attempt.attempt_number} · {attempt.status.replaceAll("_", " ")}</p>
         <p className="font-lw-mono text-xs">{clock(attempt.started_at)}{attempt.ended_at && <> → {clock(attempt.ended_at)}</>}</p>
-        {(attempt.agent_kind || attempt.tier) && <p>{attempt.agent_kind || attempt.executor_type}{attempt.tier && ` (${attempt.tier})`}</p>}
+        {(attempt.agent_kind || attempt.tier) && <p>{attempt.agent_kind || attempt.executor_type}{attempt.tier && ` (${attempt.tier})`}{attempt.account && ` · ${accountLabel(attempt.account)}`}</p>}
         {attempt.working_dir && <p className="break-all font-lw-mono text-xs text-lw-faint">{attempt.working_dir}</p>}
         {attempt.error && <p className="text-lw-error">{redact(attempt.error, secrets)}</p>}
         {attempt.agent_session_id && attemptAgent(attempt) ? <Button asChild variant="outline" size="sm" className="mt-1.5"><Link to={agentLink(attemptAgent(attempt), runId)}>Open agent</Link></Button> : null}

@@ -3,6 +3,7 @@ import { useModalLayer } from "../ui/useModalLayer"
 
 import { taskPullRequests, type AwayOn, type CardDetail } from "../../lib/board-types"
 import { awayLook, kindLabel, purposeLabel, workerHistoryURL } from "../../lib/away"
+import { accountLabel, agentKindLabel } from "../../lib/agentKind"
 import { Button } from "../ui/Button"
 import { TaskActivityTabs } from "./TaskActivityTabs"
 import { TaskAgentAction } from "./TaskAgentAction"
@@ -84,6 +85,7 @@ export function DetailPanel({
             <span className="font-medium text-zinc-200">Away on {away.worker}</span>
             <span>{awayLook(away).label}</span>
             <span>{purposeLabel(away.purpose)} · from {kindLabel(away.kind).toLowerCase()} <span className="font-mono">{away.branch}</span></span>
+            {away.agent_kind && <span>{agentKindLabel(away.agent_kind)}{away.account && ` · ${accountLabel(away.account, away.account_label)}`}</span>}
             <span>Changes come from {away.worker} when the task comes back.</span>
             {away.url && <a href={away.url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">Open on {away.worker}</a>}
             {workerHistoryURL(away) && <a href={workerHistoryURL(away)} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">Session history on {away.worker}</a>}

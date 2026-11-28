@@ -49,6 +49,12 @@ describe("AgentInfoDialog", () => {
     expect(await screen.findByText("notes")).toBeTruthy()
   })
 
+  it("says a Claude Code agent with no named account runs on the default login", async () => {
+    render(<AgentInfoDialog agent={agent()} onClose={() => {}} />)
+    expect(field("Account").textContent).toBe("Default account")
+    expect(await screen.findByText("notes")).toBeTruthy()
+  })
+
   it("shows what Legato knows about the agent", async () => {
     render(<AgentInfoDialog agent={agent()} onClose={() => {}} />)
     const dialog = screen.getByRole("dialog", { name: "Agent info" })

@@ -141,7 +141,33 @@ func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) Han
 	if stage, err := s.db.GetWorkStage(ctx, TaskPlace(h.TaskID, "")); err == nil && stage != nil {
 		row.Stage, row.StageReason = stage.Stage, stage.Reason
 	}
+	row.AgentKind = h.AgentKind
+	row.Account, row.AccountLabel = s.handoffAccountShown(h)
 	return row
+}
+
+// handoffAccountShown is the Claude account a handoff's agent launches with
+// and its label here: "default" for the default login, empty for none.
+func (s *HandoffWorkerService) handoffAccountShown(h store.Handoff) (string, string) {
+	if h.AccountIdentity == "" {
+		return "", ""
+	}
+	var identity store.AgentAccountIdentity
+	if err := json.Unmarshal([]byte(h.AccountIdentity), &identity); err != nil {
+		return "", ""
+	}
+	if identity.Account == "" {
+		return "default", ""
+	}
+	label := ""
+	if choices, ok := s.opts.Agents.(interface{ ClaudeAccountChoices() []ClaudeAccountChoice }); ok {
+		for _, c := range choices.ClaudeAccountChoices() {
+			if c.Name == identity.Account && c.Label != c.Name {
+				label = c.Label
+			}
+		}
+	}
+	return identity.Account, label
 }
 
 // pushedBranches are the branches of a handoff that its clone's origin has,

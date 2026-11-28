@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { canBeNative, nativeToolName } from "../agentKind"
+import { accountLabel, canBeNative, nativeToolName } from "../agentKind"
 
 describe("agent kinds and the native panel", () => {
   it("knows which agent tools Legato can drive through a native endpoint", () => {
@@ -14,5 +14,14 @@ describe("agent kinds and the native panel", () => {
     expect(nativeToolName(undefined)).toBe("Chimera")
     // An adapter this build does not know keeps its own name.
     expect(nativeToolName("aider")).toBe("aider")
+  })
+})
+
+describe("accountLabel", () => {
+  it("names the default login, a labelled account and a bare one, and nothing without", () => {
+    expect(accountLabel("default")).toBe("Default account")
+    expect(accountLabel("work", "Work subscription")).toBe("Work subscription")
+    expect(accountLabel("work")).toBe("work")
+    expect(accountLabel(undefined)).toBe("")
   })
 })

@@ -26,6 +26,15 @@ export function agentKindLabel(kind: string | undefined): string {
   return resolve(kind).label
 }
 
+// accountLabel names the Claude account an agent launched with: its label,
+// else its name, and "Default account" for the default login ("default").
+// No account shows nothing (LEG-715).
+export function accountLabel(account: string | undefined, label?: string): string {
+  if (!account) return ""
+  if (account === "default") return "Default account"
+  return label || account
+}
+
 // agentToolLabel names the tool an agent runs and the engram it runs as:
 // "Claude Code · hestia". No engram shows nothing more.
 export function agentToolLabel(kind: string | undefined, engram: string | undefined): string {

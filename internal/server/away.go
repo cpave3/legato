@@ -96,7 +96,7 @@ func awayResponse(a *service.AwayTask) *AwayResponse {
 		HandedOffAt: a.HandedOffAt, State: a.State, Failure: a.Failure, StateAt: a.StateAt, URL: a.WorkerURL,
 		Activity: a.Activity, WorkerColumn: a.WorkerColumn, WorkerTitle: a.WorkerTitle, Branches: a.Branches, Lost: a.Lost, LostAt: a.LostAt,
 		WorkerUnreachableSince: a.WorkerUnreachableSince, WorkerRefusedAt: a.WorkerRefusedAt, View: a.View, Review: a.Review,
-		Stage: a.Stage, StageReason: a.StageReason}
+		Stage: a.Stage, StageReason: a.StageReason, Account: a.Account, AccountLabel: a.AccountLabel}
 }
 
 // boardWorkers are the workers this main is paired with, for the board's

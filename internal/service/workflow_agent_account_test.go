@@ -171,6 +171,18 @@ steps:
 			if err != nil || identity == nil || identity.Account != tc.want {
 				t.Fatalf("identity=%+v err=%v, want account %q", identity, err, tc.want)
 			}
+			// The run view shows the account the attempt's agent took.
+			shown, err := f.workflows.Show(ctx, view.Run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantShown := tc.want
+			if wantShown == "" {
+				wantShown = "default"
+			}
+			if got := shown.Attempts[0].Account; got != wantShown {
+				t.Fatalf("shown account = %q, want %q", got, wantShown)
+			}
 		})
 	}
 }
