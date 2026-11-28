@@ -14,13 +14,22 @@ func TestSpawnClaudeAccountKeyboardSelection(t *testing.T) {
 	if got := msg.(AgentSpawnSubmitMsg); got.AgentKind != "" || got.Account != "" {
 		t.Fatalf("policy submit = %+v", got)
 	}
-	// An explicit Claude choice has its own implicit default, not the policy's account.
+	// An explicit Claude choice still follows the usage profile's account
+	// (LEG-715) until the default login or an account is chosen.
 	m, _ = spawnKey(t, m, keyRight, keyTab)
-	if view := m.View(); !strings.Contains(view, "› account") || !strings.Contains(view, "default") {
+	if view := m.View(); !strings.Contains(view, "› account") || !strings.Contains(view, "usage profile") {
 		t.Fatalf("account row missing: %s", view)
 	}
 	_, msg = spawnKey(t, m, keyEnter)
 	if got := msg.(AgentSpawnSubmitMsg); got.AgentKind != "claude-code" || got.Account != "" {
+		t.Fatalf("profile account = %+v", got)
+	}
+	m, _ = spawnKey(t, m, runes("l"))
+	if !strings.Contains(m.View(), "default") {
+		t.Fatal("default login missing")
+	}
+	_, msg = spawnKey(t, m, keyEnter)
+	if got := msg.(AgentSpawnSubmitMsg); got.AgentKind != "claude-code" || got.Account != "default" {
 		t.Fatalf("explicit default = %+v", got)
 	}
 	m, _ = spawnKey(t, m, runes("l"))
@@ -53,7 +62,7 @@ func TestSpawnClaudeAccountKeyboardSelection(t *testing.T) {
 
 func TestSpawnNamedAccountMakesDefaultAgentExplicitClaude(t *testing.T) {
 	m := NewAgentSpawn(nil, "claude-code", "/work", "TASK-1", "Task").WithClaudeAccounts([]SpawnAccount{{ID: "work"}})
-	_, msg := spawnKey(t, m, keyTab, keyRight, keyEnter)
+	_, msg := spawnKey(t, m, keyTab, keyRight, keyRight, keyEnter)
 	got := msg.(AgentSpawnSubmitMsg)
 	if got.AgentKind != "claude-code" || got.Account != "work" {
 		t.Fatalf("named account submit = %+v", got)

@@ -26,11 +26,10 @@ export function agentOptionsFor(adapters: Adapters | undefined, agentKind: strin
 }
 
 // The Account list's first line: the saved session's account while it is
-// resumed, else the default's for an explicit tool, else the usage
-// profile's.
-export function accountPlaceholder(resuming: boolean, agentKind: string): string {
-  if (resuming) return "Saved session account"
-  return agentKind ? "Default account" : "Follow usage profile"
+// resumed, else the usage profile's, which naming Claude Code keeps
+// (LEG-715). "Default account" is its own line, the explicit default.
+export function accountPlaceholder(resuming: boolean): string {
+  return resuming ? "Saved session account" : "Follow usage profile"
 }
 
 // Accounts are Claude Code's, offered when it runs and has some.

@@ -36,14 +36,14 @@ export function AgentField({ agent }: { agent: AgentChoice }) {
 // Claude Code's account. A resumed session keeps the account it was saved
 // with, so the list waits until a new session is asked for.
 export function AccountField({ agent }: { agent: AgentChoice }) {
-  const { agentKind, resuming } = agent
+  const { resuming } = agent
   return (
     <label className="flex flex-col gap-1.5">
       <span className={fieldLabel}>Account</span>
       <select aria-label="Account" value={agent.account} onChange={(event) => agent.setAccount(event.target.value)} disabled={resuming}
         className={`h-[46px] w-full min-w-0 rounded-[10px] border border-lw-line-strong bg-lw-ground px-3 text-base text-lw-text sm:h-9 sm:rounded-md sm:text-sm ${focusRing}`}>
-        <option value="">{accountPlaceholder(resuming, agentKind)}</option>
-        {!agentKind && <option value="default">Default account</option>}
+        <option value="">{accountPlaceholder(resuming)}</option>
+        <option value="default">Default account</option>
         {agent.adapters?.accounts?.map((item) => <option key={item.name} value={item.name}>{item.label || item.name}</option>)}
       </select>
     </label>

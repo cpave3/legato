@@ -57,7 +57,8 @@ function AccountField({ form, adapters, id }: { form: MacroFormState; adapters: 
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-account`} className="text-[13px] font-medium">Account</label>
       <select id={`${id}-account`} className={input} value={account} onChange={(e) => form.setAccount(e.target.value)}>
-        <option value="">{form.agent ? "Default account" : "Follow usage profile"}</option>
+        <option value="">Follow usage profile</option>
+        <option value="default">Default account</option>
         {(adapters.accounts ?? []).map((a) => <option key={a.name} value={a.name}>{a.label || a.name}</option>)}
         {unlistedAccount(adapters, account) && <option value={account}>{account} (not configured)</option>}
       </select>

@@ -19,9 +19,8 @@ describe("agentOptionsFor", () => {
 })
 
 it("says whose account the list starts with", () => {
-  expect(accountPlaceholder(true, "claude-code")).toBe("Saved session account")
-  expect(accountPlaceholder(false, "claude-code")).toBe("Default account")
-  expect(accountPlaceholder(false, "")).toBe("Follow usage profile")
+  expect(accountPlaceholder(true)).toBe("Saved session account")
+  expect(accountPlaceholder(false)).toBe("Follow usage profile")
 })
 
 it("offers accounts for Claude Code when it has some", () => {

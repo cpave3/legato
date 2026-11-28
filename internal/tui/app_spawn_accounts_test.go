@@ -26,8 +26,9 @@ func TestSpawnOverlayAccountsReachTaskAndEphemeralServices(t *testing.T) {
 			if task == "" {
 				app.activeOverlay, _ = app.activeOverlay.Update(tea.KeyMsg{Type: tea.KeyTab})
 			}
-			// Choose explicit Claude, then Work on its account row.
-			for _, key := range []tea.KeyMsg{{Type: tea.KeyRight}, {Type: tea.KeyTab}, {Type: tea.KeyRight}} {
+			// Choose explicit Claude, then Work on its account row, past
+			// the usage profile and the default login.
+			for _, key := range []tea.KeyMsg{{Type: tea.KeyRight}, {Type: tea.KeyTab}, {Type: tea.KeyRight}, {Type: tea.KeyRight}} {
 				app.activeOverlay, _ = app.activeOverlay.Update(key)
 			}
 			if !strings.Contains(app.activeOverlay.View(), "Work subscription") {

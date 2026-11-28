@@ -221,12 +221,21 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 	if defaults.Agent == "" && call.Account != "" {
 		defaults.Agent = "claude-code"
 	}
+	repo, _ := config.NormalizeRepository(call.Repo)
 	if defaults.Agent == "" {
-		repo, _ := config.NormalizeRepository(call.Repo)
 		defaults, err = s.opts.Agents.NewWorkDefaults(ctx, repo)
 		if err != nil {
 			return HandoffAccepted{}, false, err
 		}
+	} else if call.Account == "" && defaults.Agent == "claude-code" {
+		// A main that names Claude Code and no account leaves the account
+		// to this worker: its usage profile's, when that is Claude Code's
+		// too (LEG-715). "default" is how a main asks for the default login.
+		own, err := s.opts.Agents.NewWorkDefaults(ctx, repo)
+		if err != nil {
+			return HandoffAccepted{}, false, err
+		}
+		defaults.Account = own.AccountFor(defaults.Agent)
 	}
 	if call.Account != "" {
 		defaults.Account = call.Account

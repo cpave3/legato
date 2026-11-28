@@ -637,6 +637,17 @@ type NewWorkDefaults struct {
 	Account string
 }
 
+// AccountFor is the account new work with the agent tool kind takes when
+// it names no account: the profile's, when kind is the profile's own tool,
+// else none (LEG-715). Naming the tool does not drop the account; only an
+// explicit account, "default" included, does.
+func (d NewWorkDefaults) AccountFor(kind string) string {
+	if kind != "" && kind == d.Agent {
+		return d.Account
+	}
+	return ""
+}
+
 // AgentServiceOptions configures optional AI tool integration for agent sessions.
 type AgentServiceOptions struct {
 	// ClaudeManagedSettingsDir is the platform's OS-level policy directory.
@@ -887,7 +898,9 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	if opt.Account != "" && opt.AgentKind == "" && opt.SessionPolicy != "resume" {
 		opt.AgentKind = "claude-code"
 	}
+	profiled := false
 	if opt.AgentKind == "" && opt.SessionPolicy != "resume" && opt.Role == "" && opt.ParentTaskID == "" && !IsReeveTask(ctx, a.store, taskID) {
+		profiled = true
 		defaults, err := a.NewWorkDefaultsFor(ctx, taskID, opt)
 		if err != nil {
 			return err
@@ -900,6 +913,11 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	}
 	if err := a.prepareTaskResume(ctx, taskID, &opt); err != nil {
 		return err
+	}
+	if !profiled {
+		if err := a.keepProfileAccount(ctx, taskID, &opt); err != nil {
+			return err
+		}
 	}
 	adapter := a.resolveAdapter(opt.AgentKind)
 	kind := opt.AgentKind
@@ -2087,6 +2105,30 @@ func (a *agentService) DefaultAdapter() string {
 		return defaults.Agent
 	}
 	return a.baseDefaultAdapter()
+}
+
+// keepProfileAccount gives new work that names an agent tool and no
+// account the usage profile's account, when the profile's tool is the one
+// named (NewWorkDefaults.AccountFor). A resume keeps its saved account, and
+// the work the profile never chooses for (swarm roles, the Reeve) is left
+// as the caller made it.
+func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
+	if opt.AgentKind == "" || opt.Account != "" || opt.AccountIdentity != nil || opt.SessionPolicy == "resume" || opt.Role != "" || opt.ParentTaskID != "" || IsReeveTask(ctx, a.store, taskID) {
+		return nil
+	}
+	kind := opt.AgentKind
+	if adapter := a.resolveAdapter(kind); adapter != nil {
+		kind = adapter.Name()
+	}
+	if kind != "claude-code" {
+		return nil
+	}
+	defaults, err := a.NewWorkDefaultsFor(ctx, taskID, *opt)
+	if err != nil {
+		return err
+	}
+	opt.Account = defaults.AccountFor(kind)
+	return nil
 }
 
 func (a *agentService) NewWorkDefaultsFor(ctx context.Context, taskID string, opt AgentSpawnOptions) (NewWorkDefaults, error) {

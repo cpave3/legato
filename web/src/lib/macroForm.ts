@@ -70,7 +70,7 @@ export function tierAfterAgent(tiers: Record<string, AgentTier[]>, next: string,
 
 // An account the settings do not list, kept so that saving keeps it.
 export function unlistedAccount(adapters: Adapters, account: string): boolean {
-  return account !== "" && !(adapters.accounts ?? []).some((a) => a.name === account)
+  return account !== "" && account !== "default" && !(adapters.accounts ?? []).some((a) => a.name === account)
 }
 
 // Whether the Account list shows: for Claude Code, with accounts to pick or

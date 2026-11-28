@@ -30,7 +30,7 @@ launch and logs the failure instead of sending the command to another program.
 
 `tab` and `shift+tab` move between the fields, and `enter` spawns from any of them. A line above the keys says what `enter` will do, such as `→ chimera in ~/Development/autopilot · for f41p6uf0`.
 
-With named Claude accounts configured, selecting Claude adds an **account** row. Use `tab` to reach it and `h`/`l` or the arrow keys to choose an account by its display name. The default-agent choice follows the usage profile for new work; explicit Claude without an account uses the default login. Resuming a conversation keeps its saved account and refuses a conflicting selection.
+With named Claude accounts configured, selecting Claude adds an **account** row. Use `tab` to reach it and `h`/`l` or the arrow keys to choose an account by its display name. The default-agent choice follows the usage profile for new work. Explicit Claude keeps the usage profile's account when the profile's tool is Claude Code too (**usage profile** on the account row); choose **default** for the default login. Resuming a conversation keeps its saved account and refuses a conflicting selection.
 
 Without tmux, Legato still starts, with agents off: the TUI says `tmux not found: agents are off` in its status bar, `a` and every other way of starting an agent show that reason with the fix, and `legato serve` logs it and keeps serving the board. Install tmux and restart Legato.
 

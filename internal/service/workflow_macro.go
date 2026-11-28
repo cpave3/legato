@@ -36,6 +36,9 @@ func stepMacro(ctx context.Context, macros workflowMacros, with map[string]any) 
 
 // stepAgent resolves explicit selection before macro defaults. A named account
 // without a tool selects Claude, not the macro's possibly different tool.
+// An empty account, as an optional input templated into it gives, is no
+// account: the macro's, else the usage profile's when its tool is the one
+// named (LEG-715). "default" selects the default login.
 func stepAgent(with map[string]any, macro MacroEntry) (kind, tier, account string, err error) {
 	kind, _ = workflowString(with, "agent", false)
 	tier, _ = workflowString(with, "tier", false)
@@ -43,7 +46,7 @@ func stepAgent(with map[string]any, macro MacroEntry) (kind, tier, account strin
 	if err != nil {
 		return
 	}
-	if _, explicit := with["account"]; explicit {
+	if strings.TrimSpace(account) != "" {
 		return
 	}
 	explicitKind := kind

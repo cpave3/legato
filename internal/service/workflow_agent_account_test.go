@@ -113,3 +113,64 @@ func TestWorkflowMacroAccountReachesBothLaunchPaths(t *testing.T) {
 		}
 	}
 }
+
+// LEG-715: a step naming Claude Code and no account (or an empty one, as an
+// optional input gives) keeps the usage profile's account; default does not.
+func TestWorkflowAgentNamingTheProfilesToolKeepsItsAccount(t *testing.T) {
+	for _, tc := range []struct{ name, account, want string }{
+		{"no account", "", "work"},
+		{"explicit default", "default", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, key := range namedAccountAuthVars {
+				t.Setenv(key, "")
+			}
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CLAUDE_CONFIG_DIR", "")
+			root := filepath.Join(t.TempDir(), "work")
+			if err := os.MkdirAll(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, ".credentials.json"), []byte(`{"claudeAiOauth":{"accessToken":"fixture-only"}}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			f := newPlaceFixture(t)
+			agents := NewAgentService(f.store, f.tmux, t.TempDir(), AgentServiceOptions{Adapter: hooks.NewClaudeCodeAdapter("legato"), DisablePeerAwareness: true,
+				ClaudeAccounts: []config.ClaudeAccount{{Name: "work", ConfigDir: root}},
+				NewWorkDefaults: func(context.Context, string) (NewWorkDefaults, error) {
+					return NewWorkDefaults{Agent: "claude-code", Account: "work"}, nil
+				}})
+			f.workflows = NewWorkflowService(f.store, []WorkflowExecutor{NewAgentRunExecutor(NewWorkflowAgentRunner(agents, f.store))})
+			def, err := workflowengine.Parse("account.yaml", []byte(`schema_version: 2
+name: account
+title: Account
+inputs:
+  account: {type: string, required: false}
+steps:
+ - id: work
+   title: Work
+   type: agent.run
+   with: {on: run, prompt: Work, agent: claude-code, account: "${{ workflow.inputs.account }}"}
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			view, err := f.workflows.Start(ctx, def, map[string]string{"account": tc.account})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if view.Run.Status != "running" {
+				t.Fatalf("run=%+v attempts=%+v", view.Run, view.Attempts)
+			}
+			session, err := f.store.GetAgentSessionByTaskID(ctx, view.Attempts[0].TaskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			identity, err := f.store.ExecutionAccount(ctx, session.ExecutionID)
+			if err != nil || identity == nil || identity.Account != tc.want {
+				t.Fatalf("identity=%+v err=%v, want account %q", identity, err, tc.want)
+			}
+		})
+	}
+}

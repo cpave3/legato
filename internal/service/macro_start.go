@@ -143,6 +143,15 @@ func (s *MacroService) Start(ctx context.Context, req MacroStart) (MacroStartRes
 		if opts.Tier == "" {
 			opts.Tier = defaults.Tier
 		}
+	} else if opts.AgentKind == "claude-code" && opts.Account == "" && opts.AccountIdentity == nil && opts.SessionPolicy != "resume" {
+		// A macro that names Claude Code and no account keeps the usage
+		// profile's account when the profile's tool is Claude Code too
+		// (LEG-715); "default" is how a macro asks for the default login.
+		defaults, err := s.agents.NewWorkDefaultsFor(ctx, req.TaskID, opts)
+		if err != nil {
+			return MacroStartResult{}, err
+		}
+		opts.Account = defaults.AccountFor(opts.AgentKind)
 	}
 	if err := s.agents.SpawnAgent(ctx, req.TaskID, 0, 0, opts); err != nil {
 		return MacroStartResult{}, err
