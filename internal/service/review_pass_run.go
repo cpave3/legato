@@ -104,6 +104,8 @@ type ReviewRunCaller struct {
 	opening sync.Mutex
 	// maxReentries is review_passes.max_reentries (ReviewLoopSteps.Attach).
 	maxReentries func() int
+	// refresh is the Shipping page's last read of GitHub (RefreshShipping).
+	refresh shippingRefreshState
 }
 
 // NewReviewRunCaller registers the run caller with the engine. It is also the

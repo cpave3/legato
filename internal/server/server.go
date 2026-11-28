@@ -291,6 +291,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/review-engine", s.reviewEngineHandler())
 	mux.HandleFunc("/api/review-loops", s.reviewLoopsHandler())
 	mux.HandleFunc("/api/shipping", s.shippingHandler())
+	mux.HandleFunc("/api/shipping/refresh", s.shippingRefreshHandler())
 	mux.HandleFunc("/api/macros", s.macrosHandler())
 	mux.HandleFunc("/api/macros/{name}", s.macroEntryHandler())
 	mux.HandleFunc("/api/macros/{name}/reset", s.macroActionHandler("reset"))
