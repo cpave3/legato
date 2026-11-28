@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -131,5 +132,41 @@ func TestShippingRefreshReadsGitHubAtMostOnceInItsGap(t *testing.T) {
 	r.worker.Clock.Advance(service.ShippingRefreshGap)
 	if third := r.refreshShipping(t); r.worker.ReviewGitHub.Watches() == watches || third.RefreshedAt == first.RefreshedAt {
 		t.Fatalf("not read after the gap: at %q", third.RefreshedAt)
+	}
+}
+
+// A loop approved without a steward whose caller waits at a gate is polled
+// by nothing once it closes: Refresh's read is what keeps its readiness
+// true. Its checks are the steward's counted ones, and a push past the
+// approved head is no longer ready to merge (review finding on #472).
+func TestShippingRefreshKeepsAWaitingLoopsChecksAndHeadTrue(t *testing.T) {
+	r := waitingForMerge(t)
+	if layers, _ := r.worker.Store.ListReviewLoopPRs(context.Background(), oneShippingLoop(t, r.shipping(t)).LoopID); layers[0].CleanHead != "bbb222" {
+		t.Fatalf("clean head %q", layers[0].CleanHead)
+	}
+
+	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "go", State: service.CheckPending})
+	got := oneShippingLoop(t, r.refreshShipping(t).ShippingView)
+	if got.Phase != service.ShippingWaitingForMerge || got.Checks != service.ShippingChecksPending || got.HeadMoved || got.NeedsYou {
+		t.Fatalf("checks running: phase %q, checks %q, head moved %v, needs you %v", got.Phase, got.Checks, got.HeadMoved, got.NeedsYou)
+	}
+
+	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
+	r.worker.Clock.Advance(service.ShippingRefreshGap)
+	got = oneShippingLoop(t, r.refreshShipping(t).ShippingView)
+	if got.Checks != service.ShippingChecksFailing || !slices.Equal(got.Layers[0].FailingChecks, []string{"go"}) || !got.NeedsYou {
+		t.Fatalf("checks failing: checks %q, layer %+v, needs you %v", got.Checks, got.Layers[0], got.NeedsYou)
+	}
+	// The list says the same without another read.
+	if again := oneShippingLoop(t, r.shipping(t)); again.Checks != service.ShippingChecksFailing {
+		t.Fatalf("listed again: checks %q", again.Checks)
+	}
+
+	r.worker.ReviewGitHub.Push(12, "ccc333")
+	r.worker.ReviewGitHub.SetChecks("ccc333", service.CheckResult{Name: "go", State: service.CheckPassing})
+	r.worker.Clock.Advance(service.ShippingRefreshGap)
+	got = oneShippingLoop(t, r.refreshShipping(t).ShippingView)
+	if !got.HeadMoved || !got.NeedsYou || got.Checks != service.ShippingChecksPassing {
+		t.Fatalf("pushed: head moved %v, needs you %v, checks %q", got.HeadMoved, got.NeedsYou, got.Checks)
 	}
 }

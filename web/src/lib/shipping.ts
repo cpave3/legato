@@ -40,6 +40,8 @@ export type ShippingLoop = {
   // GitHub's last read found every layer merged or closed before the loop
   // caught up: listed as ended with that outcome.
   settling?: boolean
+  // Refresh read a head that is not the one the clean pass approved.
+  head_moved?: boolean
   updated_at?: string
   closed_at?: string
 }
@@ -96,7 +98,7 @@ export function shippingStatus(loop: ShippingLoop): ShippingStatus {
   if (!isActive(loop)) return "ended"
   const approved = approvedPhases.has(loop.phase)
   if (loop.needs_you || loop.phase === "held" || loop.phase === "stuck" || loop.author?.state === "waiting") return "needs"
-  if (approved && loop.checks === "failing") return "needs"
+  if (approved && (loop.checks === "failing" || loop.head_moved)) return "needs"
   const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
   if (loop.phase === "changes_requested" || loop.phase === "authoring") return "agent"
   // A pass under way is the reviewer's, whatever the author does meanwhile.
@@ -115,6 +117,7 @@ export function statusLabel(loop: ShippingLoop): string {
       if (loop.phase === "held") return "Needs you · steward held"
       if (loop.phase === "stuck") return `Needs you · ${phaseWords(loop).replace(/^Stuck/, "stuck")}`
       if (approvedPhases.has(loop.phase) && loop.checks === "failing") return "Needs you · checks failing"
+      if (approvedPhases.has(loop.phase) && loop.head_moved) return "Needs you · new commits since approval"
       if (loop.author?.state === "waiting") return "Needs you · author waiting for you"
       return "Needs you"
     case "agent": return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"

@@ -38,6 +38,10 @@ describe("shippingStatus", () => {
     expect(shippingStatus(loop({ phase: "changes_requested", needs_you: true, author: { task: "LEG-7", state: "waiting" } }))).toBe("needs")
     expect(statusLabel(loop({ phase: "held", needs_you: true }))).toBe("Needs you · steward held")
     expect(statusLabel(loop({ phase: "watching", checks: "failing" }))).toBe("Needs you · checks failing")
+    // Pushed past its approval (read by Refresh): not a merge to make.
+    const pushed = loop({ phase: "waiting_for_merge", open: false, head_moved: true })
+    expect(shippingStatus(pushed)).toBe("needs")
+    expect(statusLabel(pushed)).toBe("Needs you · new commits since approval")
   })
 
   it("is the agent working while the author fixes findings, rebases or answers the steward", () => {

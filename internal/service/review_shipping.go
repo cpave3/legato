@@ -115,6 +115,10 @@ type ShippingLoop struct {
 	// while the loop had not ended yet: it is listed as ended with that
 	// outcome, and its loop and steward catch up on their next tick.
 	Settling bool `json:"settling,omitempty"`
+	// HeadMoved says a layer's head, as Refresh last read it, is no longer
+	// the head its clean pass was confirmed at: the approval does not cover
+	// it. Read for a loop waiting for the merge, which nothing else polls.
+	HeadMoved bool `json:"head_moved,omitempty"`
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
 	ClosedAt  string `json:"closed_at,omitempty"`
@@ -243,8 +247,20 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	}
 
 	failing, onBase := c.failingChecks(ctx, rec.ID), checksOnBase(ctx, db, rec.ID)
+	// A closed loop's items are polled no more: Refresh's last read of
+	// GitHub is its checks and heads (a loop waiting for the merge).
+	live, haveLive := shippingLive{}, false
+	if !loop.Open {
+		live, haveLive = c.liveFacts(rec.ID)
+	}
+	if haveLive {
+		failing, onBase = live.failing, live.onBase
+	}
 	layers, _ := db.ListReviewLoopPRs(ctx, rec.ID)
 	for _, layer := range layers {
+		if head := live.heads[layer.Number]; haveLive && head != "" && layer.CleanHead != "" && head != layer.CleanHead {
+			loop.HeadMoved = true
+		}
 		url := layer.URL
 		if url == "" {
 			url = "https://github.com/" + rec.Repo + "/pull/" + strconv.Itoa(layer.Number)
@@ -258,6 +274,10 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	switch {
 	case len(failing) > 0:
 		loop.Checks = ShippingChecksFailing
+	case haveLive && live.pending:
+		loop.Checks = ShippingChecksPending
+	case haveLive:
+		loop.Checks = ShippingChecksPassing
 	case rec.ChecksPending > 0:
 		loop.Checks = ShippingChecksPending
 	case rec.ChecksPolledAt != "":
@@ -287,6 +307,9 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.NeedsYou = true
 	case ShippingWatching:
 		loop.NeedsYou = loop.NeedsYou || loop.Checks == ShippingChecksFailing
+	case ShippingWaitingForMerge:
+		// Failing, or pushed past its approval: not a merge to make.
+		loop.NeedsYou = loop.Checks == ShippingChecksFailing || loop.HeadMoved
 	}
 	return loop
 }
