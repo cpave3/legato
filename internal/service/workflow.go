@@ -401,18 +401,16 @@ func (s *WorkflowService) addAttemptAgents(ctx context.Context, view *store.Work
 		}
 		if session, err := s.store.GetAgentSessionByID(ctx, *attempt.AgentSessionID); err == nil {
 			attempt.AgentID = AgentSlotKey(session.TaskID, session.Slot)
-			attempt.Account = shownAccount(ctx, s.store, session.ExecutionID)
 		}
+		attempt.Account = shownAccount(ctx, s.store, *attempt.AgentSessionID)
 	}
 }
 
-// shownAccount is the Claude account an execution launched with: its name,
-// "default" for the default login, empty when it has no Claude identity.
-func shownAccount(ctx context.Context, db *store.Store, executionID string) string {
-	if executionID == "" {
-		return ""
-	}
-	identity, err := db.ExecutionAccount(ctx, executionID)
+// shownAccount is the Claude account an attempt's agent launched with, read
+// from its execution, which outlives the session: its name, "default" for
+// the default login, empty when it has no Claude identity.
+func shownAccount(ctx context.Context, db *store.Store, agentSessionID int) string {
+	identity, err := db.AgentSessionAccount(ctx, agentSessionID)
 	if err != nil || identity == nil {
 		return ""
 	}
