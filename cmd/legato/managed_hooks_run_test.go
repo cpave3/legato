@@ -464,7 +464,7 @@ func TestManagedHooksRunnerGivesEachHookClaudeCodesPayloadAndTheLegatoObject(t *
 		Version: 1, Tool: "claude-code", Event: "stop", TaskID: "task-r", ExecutionID: fx.execution, Slot: "main", Role: "worker",
 		Repo: "github.com/o/n", WorkDir: "/work", Workflow: service.ManagedHookWorkflow{RunID: "run-1", AttemptID: "att-1", StepID: "step-1"},
 		Seed: filepath.Join(fx.bundle, "seed.json"), StateDir: filepath.Join(service.ManagedHookStateRoot, fx.execution, "dumper"),
-		StopID: "", Turn: 2, StopBlocksThisTurn: 0,
+		StopID: cli.ManagedHookStopID([]byte(claudeStopPayload)), Turn: 2, StopBlocksThisTurn: 0,
 	}
 	if payload.Legato != want {
 		t.Fatalf("legato object =\n%+v\nwant\n%+v", payload.Legato, want)
@@ -647,5 +647,40 @@ func TestManagedHooksRunnerKeepsAnUnsentReportForTheNextOne(t *testing.T) {
 	runRunner(t, b, fx.bundle, "stop", claudeStopPayload)
 	if third := b.last(t); len(third.Earlier) != 0 {
 		t.Fatalf("the outbox was sent again: %+v", third.Earlier)
+	}
+}
+
+// The runner and Legato's state hook name a Stop alike, whatever newline
+// the state plugin strips (G1, LEG-700).
+func TestManagedHooksRunnerNamesTheStopAsTheStateHookDoes(t *testing.T) {
+	t.Parallel()
+	seen := filepath.Join(t.TempDir(), "legato.json")
+	fx := writeRunnerBundle(t, fixtureHook{name: "gate", scripts: map[string]string{"stop": "cat > " + seen}})
+	b := startRunnerBroker(t)
+	runRunner(t, b, fx.bundle, "stop", claudeStopPayload+"\n")
+	hook, err := cli.ParseClaudeHook([]byte(claudeStopPayload))
+	if err != nil || hook.StopID == "" {
+		t.Fatalf("state hook's stop_id %q (%v)", hook.StopID, err)
+	}
+	report := b.last(t)
+	if report.StopID != hook.StopID || len(report.Runs) != 1 || report.Runs[0].StopID != hook.StopID {
+		t.Fatalf("report stop_id %q, runs %+v; want %q", report.StopID, report.Runs, hook.StopID)
+	}
+	var input struct {
+		Legato cli.LegatoHookCtx `json:"legato"`
+	}
+	raw, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &input); err != nil || input.Legato.StopID != hook.StopID {
+		t.Fatalf("the hook's legato.stop_id = %q (%v), want %q", input.Legato.StopID, err, hook.StopID)
+	}
+	capped := writeRunnerBundle(t, fixtureHook{name: "gate", scripts: map[string]string{"stop": "echo no >&2; exit 2"}})
+	for range 4 {
+		runRunner(t, b, capped.bundle, "stop", claudeStopPayload)
+	}
+	if last := b.last(t); outcomes(last)["gate"] != "capped" || last.StopID != hook.StopID {
+		t.Fatalf("capped report %+v, want stop_id %q", last, hook.StopID)
 	}
 }

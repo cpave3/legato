@@ -395,3 +395,30 @@ func TestAnAgentsManagedHooksListItsRecentRunsNewestFirst(t *testing.T) {
 		t.Fatalf("block = %+v", block)
 	}
 }
+
+// The stop hold's deadline comes from what the spawn recorded: each on
+// hook's stop timeout (LEG-700).
+func TestASpawnRecordsItsStopHooksAndTheirLongestTimeout(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	f.hookOn(t, "fast", "  stop: {command: ./stop.sh, timeout: 30}")
+	f.hookOn(t, "slow", "  stop: {command: ./stop.sh, timeout: 300}")
+	f.hookOn(t, "starter", "  session_start: {command: ./stop.sh}")
+	f.hookOn(t, "slowest", "  stop: {command: ./stop.sh, timeout: 600}")
+	if err := f.hooks.SetEnabled(ctx, "slowest", false); err != nil {
+		t.Fatal(err)
+	}
+	f.spawn(t, "task-t", AgentSpawnOptions{})
+	got, err := f.svc.(ManagedHooksReader).AgentManagedHooks(ctx, "task-t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, longest, err := f.store.ExecutionStopHooks(ctx, got.ExecutionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(names, ",") != "fast,slow" || longest != 300*time.Second {
+		t.Fatalf("stop hooks %v, longest %s; want fast,slow and 5m0s", names, longest)
+	}
+}

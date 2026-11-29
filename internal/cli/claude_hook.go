@@ -81,6 +81,9 @@ type ClaudeHook struct {
 	Reason string `json:"reason,omitempty"`
 	// Error is a StopFailure's.
 	Error string `json:"error,omitempty"`
+	// StopID is a main-loop Stop's identity (ManagedHookStopID), which the
+	// managed-hooks runner computes from the same payload.
+	StopID string `json:"stop_id,omitempty"`
 	// OperatorTurn says a user turn was the operator's own words, not a
 	// [legato …] message or a task notification: it closes the agent's
 	// operator items (UserPromptSubmit, OperatorTurn).
@@ -150,6 +153,9 @@ func ParseClaudeHook(raw []byte) (ClaudeHook, error) {
 			hook.Running = append(hook.Running, job)
 		}
 		subagentParents(hook.Running, p.TranscriptPath)
+		if p.Event == ClaudeStop && p.AgentID == "" {
+			hook.StopID = ManagedHookStopID(raw)
+		}
 		if p.Event == ClaudeSubagentStop {
 			// The main loop's crons are its own: only its Stop lists them.
 			break
@@ -332,6 +338,8 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	}
 	jobs := append(store.BackgroundJobs(nil), session.BackgroundJobs...)
 	activity, decided := session.Activity, false
+	// gate is what a held Stop now waits on (the stop hold, LEG-700).
+	var gate *string
 	set := func(to string) { activity, decided = to, true }
 	settled := func() string {
 		if len(jobs) > 0 {
@@ -385,7 +393,15 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	case ClaudeStop:
 		if hook.AgentID == "" {
 			jobs = listedJobs(jobs, hook.Running, "", now)
-			set(settled())
+			held, heldGate, err := holdStop(ctx, s, report.ExecutionID, hook.StopID, now)
+			if err != nil {
+				log.Printf("managed hooks: holding the stop of %s: %v", report.TaskID, err)
+			}
+			if !held {
+				set(settled())
+			} else if heldGate != "" {
+				gate = &heldGate
+			}
 		}
 	case ClaudeStopFailure:
 		// A subagent's error is reported to the turn that runs it.
@@ -405,8 +421,9 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		set("")
 	case HookTurnEnded:
 		// Only a turn no Stop or StopFailure has settled: the bridge's
-		// report may come before or after theirs.
-		if session.Activity == store.ActivityWorking || session.Activity == store.ActivityWaiting {
+		// report may come before or after theirs. A Stop held for its
+		// managed stop hooks is settled by their answer, not by this.
+		if (session.Activity == store.ActivityWorking || session.Activity == store.ActivityWaiting) && session.HookGate == "" {
 			if hook.Reason == "failed" || hook.Reason == "error" {
 				set(store.ActivityError)
 			} else {
@@ -426,6 +443,19 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		source = ""
 	}
 	firstReport := source != "" && session.HookSource != source
+	if decided && session.HookGate != "" {
+		// A settled or new turn waits on no gate.
+		cleared := ""
+		gate = &cleared
+	}
+	if gate != nil {
+		if err := s.SetAgentHookGate(ctx, session.ID, *gate); err != nil {
+			return fmt.Errorf("updating the hook gate: %w", err)
+		}
+		if !decided {
+			ipc.Broadcast(ipc.Message{Type: "agent_state", TaskID: report.TaskID, Status: activity})
+		}
+	}
 	if !decided && !jobsChanged && !firstReport {
 		return nil
 	}

@@ -32,3 +32,24 @@ func TestTheAgentsSayWhereTheyWereStarted(t *testing.T) {
 		t.Fatalf("compact working_dir = %v", compact[0]["working_dir"])
 	}
 }
+
+// A held Stop's gate shows on the agent, full and compact, beside its
+// working activity (LEG-700); none held, no field.
+func TestTheAgentsSayWhatAHeldStopWaitsOn(t *testing.T) {
+	t.Parallel()
+	srv := agentsServer()
+	list := srv.agents.(*manyAgents).list
+	list[0].Activity = "working"
+	list[0].HookGate = "checking codeeval"
+
+	full := getAgents(t, srv, "?task=T-1,T-2")
+	if full[0]["hook_gate"] != "checking codeeval" || full[0]["activity"] != "working" {
+		t.Fatalf("agent = %v", full[0])
+	}
+	if _, ok := full[1]["hook_gate"]; ok {
+		t.Fatalf("an agent with no held stop has a gate: %v", full[1])
+	}
+	if compact := getAgents(t, srv, "?view=compact&task=T-1"); compact[0]["hook_gate"] != "checking codeeval" {
+		t.Fatalf("compact = %v", compact[0])
+	}
+}

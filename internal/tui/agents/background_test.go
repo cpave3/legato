@@ -37,3 +37,20 @@ func TestBackgroundSummaryNamesOneJobAndCountsSeveralByWhatTheyDo(t *testing.T) 
 		}
 	}
 }
+
+// What a working agent's held Stop waits on, beside its state (LEG-700).
+func TestHeaderDetailNamesTheGateAWorkingAgentWaitsOn(t *testing.T) {
+	for _, tc := range []struct {
+		agent service.AgentSession
+		want  string
+	}{
+		{service.AgentSession{Status: "running", Activity: "working", HookGate: "checking codeeval"}, "checking codeeval"},
+		{service.AgentSession{Status: "running", Activity: "working"}, ""},
+		{service.AgentSession{Status: "running", Activity: "background", BackgroundJobs: []service.BackgroundJob{{Kind: "bash", Label: "go test"}}}, "bash: go test"},
+		{service.AgentSession{Status: "dead", Activity: "working", HookGate: "checking codeeval"}, ""},
+	} {
+		if got := headerDetail(tc.agent); got != tc.want {
+			t.Errorf("headerDetail(%+v) = %q, want %q", tc.agent, got, tc.want)
+		}
+	}
+}

@@ -515,6 +515,19 @@ func (m Model) renderMain(width int) string {
 	return theme.Canvas(header+"\n"+terminal+"\n"+foot, width, m.height, theme.Background)
 }
 
+// headerDetail is what the header adds after an agent's state: what a
+// background agent waits on, or the gate a working agent's held Stop waits
+// on ("checking codeeval"; docs/ai/managed-hooks.md § The stop hold).
+func headerDetail(a service.AgentSession) string {
+	switch stateOf(a) {
+	case "background":
+		return backgroundSummary(a.BackgroundJobs)
+	case "working":
+		return a.HookGate
+	}
+	return ""
+}
+
 // renderHeader renders the line over the terminal and its rule: the agent,
 // the tool it runs, whether it runs outside the sandbox, and its task, and at
 // the far end what it is doing.
@@ -534,8 +547,8 @@ func (m Model) renderHeader(width int) string {
 	if duration := m.stateDuration(*a); duration != "" && state != "dead" && state != "error" {
 		status += " " + colored(theme.TextSecondary, duration)
 	}
-	if waitsOn := backgroundSummary(a.BackgroundJobs); state == "background" && waitsOn != "" {
-		status += colored(theme.TextSecondary, " · "+truncateID(waitsOn, 40))
+	if detail := headerDetail(*a); detail != "" {
+		status += colored(theme.TextSecondary, " · "+truncateID(detail, 40))
 	}
 
 	step := " " + colored(theme.TextFaint, "›") + " "

@@ -488,6 +488,9 @@ type AgentSession struct {
 	// HookSource is HookSourcePlugin or HookSourceMod once native state
 	// reporting owns the session, "" otherwise.
 	HookSource string `db:"hook_source"`
+	// HookGate is what a held Stop waits on, for display ("checking
+	// codeeval"); "" when none is held. See PairPendingStop.
+	HookGate string `db:"hook_gate"`
 }
 
 // HookSourcePlugin marks a session whose state Legato's Claude Code plugin

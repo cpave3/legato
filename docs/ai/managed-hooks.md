@@ -17,8 +17,9 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 - spawn offs (LEG-702): a checkbox per hook in the web spawn dialog, and the offs chosen at spawn kept through restart and interrupted resume (§ Spawning and relaunches).
 - the runner (LEG-698): `legato agent managed-hooks run`, which runs an event's hooks in parallel, combines what they say, caps Stop blocks and reports each run to the broker op `agent.managed_hooks` (§ The runner).
 - the runs (LEG-699): the broker op records each run in `managed_hook_runs`, the runner keeps a report it could not send in an outbox, and the agent's managed-hooks route lists recent runs (§ Runs).
+- the stop hold (LEG-700): a Stop with managed stop hooks keeps the agent working, `hook_gate` "checking <name>", until the runner's answer, and a blocked Stop sends no "finished" (§ The stop hold).
 
-Next come resources and the sandbox (LEG-697), the stop hold (LEG-700), warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+Next come resources and the sandbox (LEG-697), warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -31,7 +32,7 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **`disableAllHooks` silently turns the gate off,** with no warning.
 - **No never-ran warning.**
 - **Runs are recorded but not shown** (LEG-703): the managed-hooks route lists them; the web UI does not yet.
-- **No stop hold** (LEG-700): while a Stop hook runs, the agent shows idle, as with any Claude Code Stop hook; a block then sets it working again.
+- **No backstop yet** (LEG-701): a held Stop whose runner never reports (a runner that crashed before reporting, a broker down with no later report) leaves the agent working with its gate shown until its next hook.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
 ## The managed-hooks folder
@@ -160,7 +161,7 @@ It always exits 0, and passes the runner's stdout on only when the runner exited
   "stop_id": "", "turn": 3, "stop_blocks_this_turn": 1}
 ```
 
-`stop_id` stays empty until the stop hold (LEG-700). `turn` counts the prompt entries of the execution (0 before the first); `stop_blocks_this_turn` the Stop blocks of this turn before this Stop.
+`stop_id` names a main-loop Stop as Legato's state hook does (§ The stop hold); empty at other events. `turn` counts the prompt entries of the execution (0 before the first); `stop_blocks_this_turn` the Stop blocks of this turn before this Stop.
 
 **The hook contract.**
 
@@ -199,6 +200,22 @@ The host side of the reports (LEG-699): the broker op `agent.managed_hooks` (`br
 **Tests.** The state seam `internal/cli/managed_hooks_report_test.go` (the real broker handler and SQLite), the store's `managed_hook_runs_test.go`, and the runner seam's `TestManagedHooksRunnerKeepsAnUnsentReportForTheNextOne`.
 
 **Tests.** The runner seam, `cmd/legato/managed_hooks_run_test.go`: the test binary started as `legato` (`LEGATO_TEST_RUN_CLI=1`, `TestMain`), against a fixture bundle and a fake broker socket, fed Claude Code's recorded payloads.
+
+## The stop hold
+
+While a Claude Code agent's managed stop hooks run, its Stop does not settle it (LEG-700; `internal/cli/managed_hooks_hold.go`). Without the hold, Legato's state hook would mark the agent idle and send "finished" at every Stop, even one the gate then blocks.
+
+- **When.** Only a main-loop Stop of an execution whose spawn recorded an on hook with a `stop` event (`store.ExecutionStopHooks`, from `execution_managed_hooks`, which now keeps each hook's `stop_timeout`). Every other Stop settles at once, as before; so does every agent with no managed-hooks folder.
+- **Pairing.** Both sides name the Stop by `stop_id` (`cli.ManagedHookStopID`): the first 32 hex characters of the SHA-256 of `session_id`, `transcript_path` and the SHA-256 of the payload re-encoded as canonical JSON (keys sorted, numbers kept as written). A trailing newline, whitespace or key order cannot tell them apart (G1). `ParseClaudeHook` puts it on `ClaudeHook.StopID` for a main-loop Stop; the runner computes it from its stdin before it changes anything, puts it in each hook's `legato.stop_id`, and sends it on the report and each run.
+- **`pending_stops`** (migration 174; [Database](database.md) § Pending stops) keeps whichever side reported first (`store.PairPendingStop`: an `INSERT … ON CONFLICT DO NOTHING`, then an `UPDATE … RETURNING` that resolves the row only for the other side). So the two pair exactly once, even from two processes, and the state hook can go through the store when no broker answers. The row's `deadline` is now + the longest stop timeout + 5 s (120 s when none is recorded), for the backstop (LEG-701).
+- **The state hook first** (`holdStop`): the agent stays `working`, its jobs are updated from the Stop's list, and `agent_sessions.hook_gate` (migration 175) is set to `checking <names>`, the execution's stop hooks joined with `, `. No notification, no execution activity change.
+- **The runner first**: its outcome is kept on the row. When the state hook's Stop comes, a `block` keeps the agent working (no gate, no notification); anything else settles it as a plain Stop would.
+- **The runner second** (`pairRunnerStop`, in the broker op): the gate is cleared. `block` keeps the agent working with no notification. `pass`, `failed`, `timeout` or `capped` settles it: idle, or `background` with jobs running, through `settleActivity`, so the one "finished" notification goes out and the execution's working span ends there. The report's outcome is `block` when any run blocked, else its first run's.
+- **Repeats** of a stop already paired change nothing, so a report sent again (from the outbox) never notifies twice.
+- **Report time**: nothing records idle while a stop is held or after a block, so the time from a blocked Stop to the next counts as working (story 36).
+- **`hook_gate`** is a display field, never an activity: `GET /api/agents` (`hook_gate`, full and compact) and so the web UI's agent state after each `agents_changed`. It is cleared when the stop is released, and by any hook that settles or starts a turn.
+- **The bridge's `TurnEnded`** does not settle an agent whose gate is set: the gate's answer does.
+- **To check on a scratch instance** (with LEG-704): whether Claude Code fires the bridge mod's `turn.complete` (the native chat's `run_finished`) before a Stop block continues the turn, and so whether a `TurnEnded` can come after a block, when no gate is set.
 
 ## Off reasons
 

@@ -30,6 +30,8 @@ type AgentCompact struct {
 	Reeve             bool      `json:"reeve,omitempty"`
 	// BackgroundJobs is what the agent started that still runs.
 	BackgroundJobs []store.BackgroundJob `json:"background_jobs,omitempty"`
+	// HookGate is what a held Stop waits on ("checking codeeval").
+	HookGate string `json:"hook_gate,omitempty"`
 	// WorkingDir is the directory the agent was started in.
 	WorkingDir string `json:"working_dir,omitempty"`
 	AgentStageFields
@@ -44,6 +46,7 @@ func (s *Server) compactAgents(ctx context.Context, agents []service.AgentSessio
 			Status: a.Status, Activity: a.Activity, OpenItems: a.OpenItems, Sandboxed: a.Sandboxed, DockerHostNetwork: a.DockerHostNetwork, StartedAt: a.StartedAt,
 			Reeve:            a.Reeve,
 			BackgroundJobs:   a.BackgroundJobs,
+			HookGate:         a.HookGate,
 			WorkingDir:       a.WorkingDir,
 			AgentStageFields: resp.AgentStageFields,
 		})

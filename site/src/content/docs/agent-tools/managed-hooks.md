@@ -160,6 +160,10 @@ A block at `stop` keeps the agent working: it is told every blocking hook's reas
 
 A hook that fails, runs out of time or cannot start lets the agent carry on, and so does any failure of Legato's own runner.
 
+## While a stop is checked
+
+While an agent's `stop` hooks run, the agent stays working, and its card, list row and `GET /api/agents` (`hook_gate`) say what it waits on, such as `checking codeeval`. A block keeps it working with no notification. You get one "finished" notification when a stop goes through: its hooks passed, failed, ran out of time, or the cap let it through. The time between a blocked stop and the next counts as working time.
+
 ## What Legato records
 
 Legato records every run of a managed hook: the hook, the event, its outcome (`pass`, `block`, `failed`, `timeout`, `capped`), how long it took, the turn, and the start of its reason or error. Each agent session keeps its newest 200 runs. When an agent starts, a run with no hook named, the canary, says its hooks are live.
@@ -177,5 +181,5 @@ If the agent cannot reach Legato when a hook has run (Legato is restarting, say)
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning.
 - Legato does not yet warn you when an agent's hooks never ran.
 - Hook runs are recorded, and the agent's managed-hooks API lists them, but the web UI does not show them yet.
-- While a `stop` hook runs, the agent shows as idle, and a block then shows it working again.
+- If a stop's hooks never report back to Legato (Legato's runner crashed, say), the agent keeps showing `checking <name>` until its next prompt or stop.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

@@ -31,7 +31,7 @@ const managedHookMaxEarlier = 200
 // earlier ones from its outbox, for the caller's own execution only. A run
 // already recorded under its report's ID is not recorded again: a report
 // the host recorded but whose answer the runner missed comes back.
-func brokerManagedHooks(db *store.Store) BrokerOp {
+func brokerManagedHooks(db *store.Store, deps BrokerDeps) BrokerOp {
 	return func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
 		var report ManagedHooksReport
 		if err := json.Unmarshal(raw, &report); err != nil {
@@ -67,6 +67,11 @@ func brokerManagedHooks(db *store.Store) BrokerOp {
 		}
 		if len(runs) > 0 {
 			ipc.Broadcast(ipc.Message{Type: IPCManagedHookRuns, TaskID: caller.TaskID, Content: caller.ExecutionID})
+		}
+		for _, r := range reports {
+			if err := pairRunnerStop(ctx, db, deps, caller, r); err != nil {
+				return nil, refuse("rejected", err.Error())
+			}
 		}
 		return map[string]bool{"ok": true}, nil
 	}

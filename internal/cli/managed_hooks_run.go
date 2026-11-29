@@ -166,6 +166,8 @@ type hookRunner struct {
 	opts  ManagedHooksRunOptions
 	ctx   service.ManagedHookContext
 	index service.ManagedHookIndex
+	// stopID names a Stop as Legato's state hook does (ManagedHookStopID).
+	stopID string
 }
 
 func (r *hookRunner) run() error {
@@ -203,6 +205,9 @@ func (r *hookRunner) run() error {
 	if err := json.Unmarshal(payload, &fields); err != nil || fields == nil {
 		return fmt.Errorf("the payload is not a JSON object")
 	}
+	if event == "stop" {
+		r.stopID = ManagedHookStopID(payload)
+	}
 	hooks := r.hooksFor(event)
 	if len(hooks) == 0 {
 		return nil
@@ -214,7 +219,7 @@ func (r *hookRunner) run() error {
 	if event == "stop" && (current.StopBlocksThisTurn >= ManagedHookStopBlocksPerTurn || current.StopBlocksSession >= ManagedHookStopBlocksPerSession) {
 		runs := make([]ManagedHookRun, 0, len(hooks))
 		for _, hook := range hooks {
-			runs = append(runs, ManagedHookRun{Hook: hook.Name, Event: event, Outcome: ManagedHookCapped, Turn: current.Turn})
+			runs = append(runs, ManagedHookRun{Hook: hook.Name, Event: event, Outcome: ManagedHookCapped, Turn: current.Turn, StopID: r.stopID})
 		}
 		r.report(event, current.Turn, runs)
 		return nil
@@ -322,7 +327,7 @@ func (r *hookRunner) report(event string, turn int, runs []ManagedHookRun) {
 	if r.opts.Report == nil {
 		return
 	}
-	report := ManagedHooksReport{ReportID: newReportID(), TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Tool: r.opts.Tool, Event: event, Turn: turn, Runs: runs}
+	report := ManagedHooksReport{ReportID: newReportID(), TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Tool: r.opts.Tool, Event: event, Turn: turn, StopID: r.stopID, Runs: runs}
 	if err := r.outbox().send(report, r.opts.Report); err != nil {
 		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: the report was not sent: %v\n", err)
 	}
@@ -446,7 +451,7 @@ func (r *hookRunner) runAll(hooks []service.ManagedHookIndexEntry, fields map[st
 func (r *hookRunner) runHook(hook service.ManagedHookIndexEntry, fields map[string]json.RawMessage, state runnerState) (res hookResult) {
 	event := r.opts.Event
 	handler := hook.Events[event]
-	res = hookResult{run: ManagedHookRun{Hook: hook.Name, Event: event, Turn: state.Turn}}
+	res = hookResult{run: ManagedHookRun{Hook: hook.Name, Event: event, Turn: state.Turn, StopID: r.stopID}}
 	start := time.Now()
 	defer func() { res.run.DurationMS = time.Since(start).Milliseconds() }()
 	fail := func(outcome, feedback string) hookResult {
@@ -459,7 +464,7 @@ func (r *hookRunner) runHook(hook service.ManagedHookIndexEntry, fields map[stri
 		Version: service.ManagedHookContractVersion, Tool: r.opts.Tool, Event: event,
 		TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Slot: r.ctx.Slot, Role: r.ctx.Role,
 		Repo: r.ctx.Repo, WorkDir: r.ctx.WorkDir, Workflow: r.ctx.Workflow, Seed: r.ctx.Seed,
-		StateDir: hook.StateDir, Turn: state.Turn, StopBlocksThisTurn: state.StopBlocksThisTurn,
+		StateDir: hook.StateDir, StopID: r.stopID, Turn: state.Turn, StopBlocksThisTurn: state.StopBlocksThisTurn,
 	}
 	input := make(map[string]any, len(fields)+1)
 	for k, v := range fields {
