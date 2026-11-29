@@ -4,25 +4,11 @@ import { Layout } from "./components/Layout"
 import { TokenPrompt } from "./components/TokenPrompt"
 import { AgentsPage } from "./pages/Agents"
 import { BoardPage } from "./pages/Board"
-import { SettingsPage } from "./pages/Settings"
-import { ReviewQueuePage } from "./pages/ReviewQueuePage"
-import { ReviewTourPage } from "./pages/ReviewTourPage"
-import { ReviewBriefPage } from "./pages/ReviewBriefPage"
-import { PlanQueuePage } from "./pages/PlanQueuePage"
-import { PlanPage } from "./pages/PlanPage"
-import { WorkflowsPage } from "./pages/WorkflowsPage"
-import { WorkflowRunPage } from "./pages/WorkflowRunPage"
-import { WorkflowPage } from "./pages/WorkflowPage"
-import { WorkflowEditPage } from "./pages/WorkflowEditPage"
-import { AttentionPage } from "./pages/AttentionPage"
-import { LearningsPage } from "./pages/LearningsPage"
-import { LearningDetailPage } from "./pages/LearningDetailPage"
-import { ReportsPage } from "./pages/ReportsPage"
-import { RemotePage } from "./pages/RemotePage"
-import { SessionHistoryPage } from "./pages/SessionHistoryPage"
-import { MacrosPage } from "./pages/MacrosPage"
-import { AuditPage } from "./pages/AuditPage"
-import { LazyShippingPage } from "./pages/LazyShippingPage"
+import {
+  AttentionPage, AuditPage, LearningDetailPage, LearningsPage, MacrosPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage,
+  ReviewBriefPage, ReviewQueuePage, ReviewTourPage, SessionHistoryPage, SettingsPage, ShippingPage, WorkflowEditPage,
+  WorkflowPage, WorkflowRunPage, WorkflowsPage,
+} from "./pages/lazyPages"
 import { clearToken } from "./lib/auth"
 import { SettingsRequestError, useSettings } from "./hooks/useSettings"
 
@@ -74,7 +60,7 @@ export default function App() {
           <Route path="/review" element={<ReviewQueuePage />} />
           <Route path="/review/brief/:loopId" element={<ReviewBriefPage />} />
           <Route path="/review/:tourId" element={<ReviewTourPage />} />
-          <Route path="/shipping" element={<LazyShippingPage />} />
+          <Route path="/shipping" element={<ShippingPage />} />
           <Route path="/plans" element={<PlanQueuePage />} />
           <Route path="/plans/:planId" element={<PlanPage />} />
           <Route path="/workflows" element={<WorkflowsPage />} />

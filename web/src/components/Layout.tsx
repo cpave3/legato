@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react"
+import { Suspense, useState, useEffect, useMemo, useRef } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import { useWebSocket } from "../hooks/useWebSocket"
 import { useServer } from "../hooks/useServer"
@@ -28,6 +28,7 @@ import { VoiceLauncher } from "../voice/VoiceLauncher"
 import { ReeveNameContext } from "../lib/reeveName"
 import { NeedsYouRail } from "./needsYou/NeedsYouRail"
 import { useFocusMode } from "../lib/focusMode"
+import { LoadingState } from "./ui/LoadingState"
 import { MainWidthContext } from "../hooks/useMainWidth"
 import { useElementWidth } from "../hooks/useElementWidth"
 
@@ -90,7 +91,11 @@ export function Layout() {
         )}
         {focusMode && <FocusStandby />}
         <MainWidthContext.Provider value={mainWidth}>
-          <Outlet />
+          {/* Most pages are chunks of their own (lazyPages.ts): the
+              navigation stays while one loads. */}
+          <Suspense fallback={<LoadingState label="Loading the page" />}>
+            <Outlet />
+          </Suspense>
         </MainWidthContext.Provider>
       </main>
       <NeedsYouRail />
