@@ -79,6 +79,7 @@ func (s *Server) checked(ctx context.Context, data string) (*workflowengine.Defi
 		diagnostics = append(diagnostics, workflowengine.CallDiagnostics([]byte(data), definition, s.discoverWorkflowsIn(ctx).Definitions)...)
 	}
 	diagnostics = append(diagnostics, s.reviewLoopDiagnostics([]byte(data), definition)...)
+	diagnostics = append(diagnostics, workflowengine.DescriptionDiagnostics([]byte(data), definition)...)
 	if diagnostics == nil {
 		diagnostics = []workflowengine.Diagnostic{}
 	}

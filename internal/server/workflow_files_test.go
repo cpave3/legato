@@ -27,6 +27,7 @@ steps:
     type: agent.run   # the reviewer
     with: {prompt: review}
     outputs: {verdict: {type: string}}
+description: When a pull request needs a review, an agent reviews it and gives its verdict.
 `
 
 type filesFixture struct {

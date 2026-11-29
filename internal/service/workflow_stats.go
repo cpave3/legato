@@ -80,3 +80,42 @@ func (s *WorkflowService) Stats(ctx context.Context, now time.Time, loc *time.Lo
 	}
 	return out, nil
 }
+
+// RecentRunDays is how far back WorkflowRunSummary.Last30Days counts.
+const RecentRunDays = 30
+
+// WorkflowRunSummary is what a list of workflows shows of one workflow's
+// runs, so a person or an agent can tell a workflow in use from one never
+// run (LEG-717): how many in all, in the last RecentRunDays days and not
+// yet ended, and its newest run's start and status.
+type WorkflowRunSummary struct {
+	Total      int    `json:"total"`
+	Last30Days int    `json:"last_30_days"`
+	Running    int    `json:"running"`
+	LastRunID  string `json:"last_run_id,omitempty"`
+	LastRunAt  string `json:"last_run_at,omitempty"`
+	LastStatus string `json:"last_status,omitempty"`
+}
+
+// RunSummaries gives each workflow that has run its WorkflowRunSummary,
+// counted as of now: two aggregate reads, never the whole history.
+func (s *WorkflowService) RunSummaries(ctx context.Context, now time.Time) (map[string]WorkflowRunSummary, error) {
+	counts, err := s.store.WorkflowRunCounts(ctx, now.AddDate(0, 0, -RecentRunDays))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]WorkflowRunSummary, len(counts))
+	for name, count := range counts {
+		out[name] = WorkflowRunSummary{Total: count.Total, Last30Days: count.Recent, Running: count.Active}
+	}
+	latest, err := s.store.LatestWorkflowRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, run := range latest {
+		summary := out[run.WorkflowName]
+		summary.LastRunID, summary.LastRunAt, summary.LastStatus = run.ID, run.CreatedAt, run.Status
+		out[run.WorkflowName] = summary
+	}
+	return out, nil
+}

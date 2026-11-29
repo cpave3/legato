@@ -30,6 +30,7 @@ type WorkflowService interface {
 	Start(context.Context, *workflowengine.Definition, map[string]string) (*store.WorkflowRunView, error)
 	ListRuns(context.Context, store.WorkflowRunFilter) ([]store.WorkflowRun, error)
 	Stats(ctx context.Context, now time.Time, loc *time.Location, days int) (*service.WorkflowStats, error)
+	RunSummaries(ctx context.Context, now time.Time) (map[string]service.WorkflowRunSummary, error)
 	Show(context.Context, string) (*store.WorkflowRunView, error)
 	Cancel(context.Context, string, string) (*store.WorkflowRunView, error)
 	Retry(context.Context, string, string, bool) (*store.WorkflowRunView, error)
@@ -70,6 +71,9 @@ type definitionWithGraph struct {
 	// CalledBy are the workflows whose workflow.run steps may run it.
 	CalledBy []string                    `json:"called_by,omitempty"`
 	Warnings []workflowengine.Diagnostic `json:"warnings,omitempty"`
+	// Runs counts its runs (LEG-717), so a list tells a workflow in use
+	// from one never run; absent without a workflow service.
+	Runs *service.WorkflowRunSummary `json:"runs,omitempty"`
 }
 
 func (s *Server) definitionWithGraph(ctx context.Context, definition *workflowengine.Definition, folders []workflowengine.Folder, all []*workflowengine.Definition, shadows map[string][]string) definitionWithGraph {
@@ -79,6 +83,7 @@ func (s *Server) definitionWithGraph(ctx context.Context, definition *workflowen
 		if data, err := os.ReadFile(info.Path); err == nil {
 			var parsed *workflowengine.Definition
 			parsed, out.Warnings = workflowengine.Check(info.Path, data)
+			out.Warnings = append(out.Warnings, workflowengine.DescriptionDiagnostics(data, parsed)...)
 			out.Warnings = append(out.Warnings, s.chatBotDiagnostics(data, parsed)...)
 			if parsed != nil && parsed.HasChatFallback() {
 				out.Warnings = append(out.Warnings, s.chatFallbackDiagnostics(ctx, data, parsed, all)...)
@@ -148,11 +153,27 @@ func (s *Server) workflowsHandler() http.HandlerFunc {
 				return
 			}
 		}
+		var summaries map[string]service.WorkflowRunSummary
+		if s.workflows != nil {
+			var err error
+			if summaries, err = s.workflows.RunSummaries(r.Context(), time.Now()); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+		query := r.URL.Query().Get("q")
 		definitions := make([]definitionWithGraph, 0, len(result.Definitions))
 		callers := workflowengine.Callers(result.Definitions)
 		for _, definition := range result.Definitions {
+			if !workflowengine.Matches(definition, query) {
+				continue
+			}
 			out := s.definitionWithGraph(r.Context(), definition, folders, result.Definitions, result.Shadows)
 			out.CalledBy = callers[definition.Name]
+			if s.workflows != nil {
+				summary := summaries[definition.Name]
+				out.Runs = &summary
+			}
 			definitions = append(definitions, out)
 		}
 		s.writeJSON(w, http.StatusOK, struct {

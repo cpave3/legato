@@ -49,3 +49,30 @@ func TestWorkflowRunsSinceListsEachRunsWorkflowStatusAndStart(t *testing.T) {
 		t.Fatalf("marks = %+v", marks)
 	}
 }
+
+func TestWorkflowRunCountsGivesEachWorkflowsTotalRecentAndActiveRuns(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	startRunAt(t, s, "old", "triage", "succeeded", "2026-09-01 09:00:00")
+	startRunAt(t, s, "recent-failed", "triage", "failed", "2026-11-20 09:00:00")
+	startRunAt(t, s, "recent-running", "triage", "running", "2026-11-28 09:00:00")
+	startRunAt(t, s, "waiting", "review-loop", "waiting", "2026-11-28 10:00:00")
+	startRunAt(t, s, "stopped", "review-loop", "stopped", "2026-11-28 11:00:00")
+	startRunAt(t, s, "cancelled", "review-loop", "cancelled", "2026-08-01 11:00:00")
+	counts, err := s.WorkflowRunCounts(context.Background(), time.Date(2026, 10, 30, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]WorkflowRunCount{
+		"triage":      {Total: 3, Recent: 2, Active: 1},
+		"review-loop": {Total: 3, Recent: 2, Active: 1},
+	}
+	if len(counts) != len(want) {
+		t.Fatalf("counts = %+v", counts)
+	}
+	for name, w := range want {
+		if counts[name] != w {
+			t.Errorf("%s = %+v, want %+v", name, counts[name], w)
+		}
+	}
+}

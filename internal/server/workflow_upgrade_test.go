@@ -11,7 +11,7 @@ import (
 // comments kept, and writes nothing: the editor puts it in its buffer.
 func TestUpgradingAWorkflowFileWritesNothing(t *testing.T) {
 	f := newFilesFixture(t)
-	v1 := reviewFile + "  - id: end\n    title: End\n    type: agent.stop\n    trigger: agent_ended\n    with: {task: \"${{ workflow.task }}\"}\n"
+	v1 := undescribedFile + "  - id: end\n    title: End\n    type: agent.stop\n    trigger: agent_ended\n    with: {task: \"${{ workflow.task }}\"}\n"
 	code, body := f.call(t, http.MethodPost, "/api/workflow-files/upgrade", map[string]string{"yaml": v1})
 	if code != http.StatusOK || body["changed"] != true {
 		t.Fatalf("%d %v", code, body)
