@@ -34,6 +34,7 @@ const (
 	ReviewConfirmStepType = "github.pr.review.confirm"
 	ReviewCloseStepType   = "github.pr.review.close"
 	ReviewReadyStepType   = "github.pr.ready"
+	ReviewBriefStepType   = "github.pr.review.brief"
 )
 
 // Refusal codes of the review loop steps (error_code), beside
@@ -322,7 +323,7 @@ func (s *ReviewLoopSteps) instanceReentries() int {
 func (s *ReviewLoopSteps) Executors() []WorkflowExecutor {
 	return []WorkflowExecutor{reviewOpenExecutor{s}, reviewPassExecutor{reviewObserver{s, ReviewPassStepType}},
 		reviewWaitExecutor{reviewObserver{s, ReviewWaitStepType}}, reviewConfirmExecutor{reviewObserver{s, ReviewConfirmStepType}}, reviewCloseExecutor{s},
-		reviewReadyExecutor{s}}
+		reviewReadyExecutor{s}, reviewBriefExecutor{s}}
 }
 
 // reviewOpenExecutor is github.pr.review.open.
@@ -342,6 +343,7 @@ func (e reviewOpenExecutor) loopSteps() *ReviewLoopSteps  { return e.steps }
 func (e reviewCloseExecutor) loopSteps() *ReviewLoopSteps { return e.steps }
 func (e reviewObserver) loopSteps() *ReviewLoopSteps      { return e.steps }
 func (e reviewReadyExecutor) loopSteps() *ReviewLoopSteps { return e.steps }
+func (e reviewBriefExecutor) loopSteps() *ReviewLoopSteps { return e.steps }
 
 func (e reviewOpenExecutor) Type() string { return ReviewOpenStepType }
 
@@ -640,6 +642,7 @@ func (c *ReviewRunCaller) SettleSteps(ctx context.Context) {
 		c.settleObservers(ctx, kind)
 	}
 	c.settleReady(ctx)
+	c.settleBriefs(ctx)
 	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewCloseStepType)
 	if err != nil {
 		log.Printf("review passes: the close steps waiting: %v", err)
@@ -744,7 +747,7 @@ func (c *ReviewRunCaller) closeOutputs(ctx context.Context, rec *store.ReviewLoo
 		}
 		// An approval a later pass kept (the layer did not change) stands.
 		layerApproved := approved && (events[layer.Number] == ReviewApprove || events[layer.Number] == ReviewKept)
-		if approved && events[layer.Number] == ReviewComment && !rec.AgentAuthor {
+		if approved && approvalWithheldOn(rec, events[layer.Number]) {
 			withheld = true
 		}
 		prs = append(prs, map[string]any{"number": layer.Number, "url": layer.URL, "state": state, "draft": draft,
@@ -1240,8 +1243,7 @@ func (c *ReviewRunCaller) settleReady(ctx context.Context) {
 // left alone and none goes back to draft. One GitHub will not mark ready
 // fails the step (ready_failed), naming it; those below it stay ready.
 func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewLoop) (map[string]any, error) {
-	if rec.ConfirmedAt == "" || rec.CleanPass == 0 || rec.CleanPass != rec.Pass ||
-		(rec.State != store.ReviewLoopOpenState && rec.Outcome != ReviewOutcomeApproved) {
+	if !approvedAtConfirm(rec) {
 		return nil, notApprovedAtHeads("review loop %s is not approved at GitHub's heads", rec.ID)
 	}
 	ready, ok := c.opts.GitHub.(ReviewReadyGitHub)
@@ -1272,6 +1274,34 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 		}
 	}
 	return map[string]any{"ready": true, "flipped": flipped, "loop_id": rec.ID}, nil
+}
+
+// approvedAtConfirm says a loop is approved: its latest pass is the clean
+// pass GitHub's heads were confirmed at, and it is open or closed approved.
+func approvedAtConfirm(rec *store.ReviewLoop) bool {
+	return rec.ConfirmedAt != "" && rec.CleanPass != 0 && rec.CleanPass == rec.Pass &&
+		(rec.State == store.ReviewLoopOpenState || rec.Outcome == ReviewOutcomeApproved)
+}
+
+// approvalWithheldOn says a clean pass's review of a layer withheld its
+// approval: a COMMENT instead of an APPROVE, its author outside the
+// repository.
+func approvalWithheldOn(rec *store.ReviewLoop, event string) bool {
+	return event == ReviewComment && !rec.AgentAuthor
+}
+
+// withheldApproval says an approved loop withheld the approval of any of
+// its layers (approvalWithheldOn).
+func (c *ReviewRunCaller) withheldApproval(ctx context.Context, rec *store.ReviewLoop) bool {
+	if !approvedAtConfirm(rec) {
+		return false
+	}
+	for _, event := range c.cleanPassEvents(ctx, rec) {
+		if approvalWithheldOn(rec, event) {
+			return true
+		}
+	}
+	return false
 }
 
 // readyLayer is an open layer of an approved stack, and whether GitHub

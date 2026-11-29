@@ -166,6 +166,12 @@ type ReviewCheckout interface {
 	// Changed is what changed from one commit to another: the line ranges
 	// of the later one, first and last, by file.
 	Changed(ctx context.Context, dir, from, to string) (map[string][][2]int, error)
+	// Numstat is how many lines each file gains and loses from one commit
+	// to another, and which files the later one deletes (the review
+	// brief's weakened tests).
+	Numstat(ctx context.Context, dir, from, to string) ([]FileStat, error)
+	// Excerpt is lines start to end of a file at a commit, at most 40.
+	Excerpt(ctx context.Context, dir, sha, path string, start, end int) (string, error)
 }
 
 // ReviewAgents is what a review pass asks of the agent service.
@@ -221,6 +227,10 @@ type ReviewPassService struct {
 	opts    ReviewPassOptions
 	mu      sync.Mutex // one Tick or submission at a time
 	callers []ReviewCaller
+	// briefMu keeps a briefer's submission and the tick's watch of it
+	// apart (review_brief_step.go), so a briefer that submitted and ended
+	// is never taken for one that died.
+	briefMu sync.Mutex
 
 	// waitMu guards waiting and lastErr: what each ready loop waits on,
 	// and the last GitHub error each logged. In memory: a restart learns

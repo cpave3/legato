@@ -1,0 +1,160 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func briefFixture(loopID, task string) ReviewBrief {
+	return ReviewBrief{LoopID: loopID, RunID: "run-1", AttemptID: "a-brief", StepPath: "review/brief", HostTask: "host-run-1",
+		TaskID: task, State: ReviewBriefCollecting, Heads: `{"12":"abc"}`, Signals: `{}`, StartedAt: loopAt}
+}
+
+func TestAReviewBriefRoundTripsWithItsItemsAndOutcomes(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	brief, err := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(brief.ID, "rb-") || brief.Revision != 1 || brief.State != ReviewBriefCollecting {
+		t.Fatalf("inserted %+v", brief)
+	}
+	if got, err := s.ReviewBriefForAttempt(ctx, "run-1", "a-brief"); err != nil || got.ID != brief.ID {
+		t.Fatalf("for attempt: %v, %+v", err, got)
+	}
+	if _, err := s.ReviewBriefForAttempt(ctx, "run-1", "other"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another attempt: %v", err)
+	}
+	updated, err := s.UpdateReviewBrief(ctx, brief.ID, func(b *ReviewBrief) error {
+		b.State, b.ExecutionID = ReviewBriefBriefing, "exec-1"
+		return nil
+	})
+	if err != nil || updated.State != ReviewBriefBriefing || updated.ExecutionID != "exec-1" {
+		t.Fatalf("update: %v, %+v", err, updated)
+	}
+	items := []ReviewBriefItem{
+		{ID: "bi-1", Key: "k1", Kind: "decision", Severity: "high", Title: "One", WhyHuman: "w", CheckText: "c", Source: `{"type":"triage"}`, Anchors: `[]`, Change: "new"},
+		{ID: "bi-2", Key: "k2", Kind: "unverified", Severity: "low", Title: "Two", WhyHuman: "w", CheckText: "c", Source: `{}`, Anchors: `[]`, Change: "new"},
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, items, false, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetReviewBrief(ctx, brief.ID)
+	if err != nil || got.State != ReviewBriefReady || got.EndedAt != loopAt || got.NothingNeeded {
+		t.Fatalf("after items: %v, %+v", err, got)
+	}
+	listed, err := s.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil || len(listed) != 2 || listed[0].ID != "bi-1" || listed[0].Seq != 1 || listed[1].Seq != 2 {
+		t.Fatalf("items: %v, %+v", err, listed)
+	}
+	if err := s.SetReviewBriefItemOutcome(ctx, brief.ID, "bi-2", "acknowledged", "fine", "operator", loopAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetReviewBriefItemOutcome(ctx, brief.ID, "bi-9", "acknowledged", "", "", loopAt); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown item: %v", err)
+	}
+	listed, _ = s.ListReviewBriefItems(ctx, brief.ID)
+	if listed[1].Outcome != "acknowledged" || listed[1].OutcomeNote != "fine" || listed[1].OutcomeBy != "operator" || listed[1].OutcomeAt != loopAt {
+		t.Fatalf("outcome: %+v", listed[1])
+	}
+	// Replacing the items again replaces them all.
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, nil, true, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	if listed, _ := s.ListReviewBriefItems(ctx, brief.ID); len(listed) != 0 {
+		t.Fatalf("items after replace: %+v", listed)
+	}
+	if got, _ := s.GetReviewBrief(ctx, brief.ID); !got.NothingNeeded {
+		t.Fatal("nothing_needed not kept")
+	}
+}
+
+func TestReviewBriefsAreRevisionedPerLoopAndFoundLatestByLoopAndTask(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	first, err := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := briefFixture("rl-1", "card-1")
+	second.AttemptID, second.PreviousID = "a-2", first.ID
+	got, err := s.InsertReviewBrief(ctx, second)
+	if err != nil || got.Revision != 2 || got.PreviousID != first.ID {
+		t.Fatalf("second: %v, %+v", err, got)
+	}
+	other, err := s.InsertReviewBrief(ctx, briefFixture("rl-2", "card-2"))
+	if err != nil || other.Revision != 1 {
+		t.Fatalf("another loop's: %v, %+v", err, other)
+	}
+	if latest, err := s.LatestReviewBrief(ctx, "rl-1"); err != nil || latest.ID != got.ID {
+		t.Fatalf("latest by loop: %v, %+v", err, latest)
+	}
+	if latest, err := s.LatestReviewBriefForTask(ctx, "card-1"); err != nil || latest.ID != got.ID {
+		t.Fatalf("latest by task: %v, %+v", err, latest)
+	}
+	if _, err := s.LatestReviewBrief(ctx, "rl-none"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no brief: %v", err)
+	}
+	if _, err := s.LatestReviewBriefForTask(ctx, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no task: %v", err)
+	}
+	if all, err := s.ListReviewBriefs(ctx, "rl-1"); err != nil || len(all) != 2 || all[0].Revision != 1 {
+		t.Fatalf("list: %v, %+v", err, all)
+	}
+	// One revision per loop: a second row at the same revision is refused.
+	dup := briefFixture("rl-1", "card-1")
+	dup.ID, dup.Revision = NewReviewBriefID(), 2
+	if _, err := s.db.NamedExecContext(ctx, `INSERT INTO review_briefs (`+reviewBriefColumns+`) VALUES (`+reviewBriefValues+`)`, dup); err == nil {
+		t.Fatal("a second brief at revision 2 was taken")
+	}
+}
+
+func TestAReviewBriefPostIsSavedOncePerPullRequest(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	if _, err := s.ReviewBriefPost(ctx, "rl-1", 12); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("before: %v", err)
+	}
+	if err := s.SaveReviewBriefPost(ctx, ReviewBriefPost{LoopID: "rl-1", PR: 12, CommentID: 7, Marker: "m", BriefID: "rb-1", PostedAt: loopAt}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveReviewBriefPost(ctx, ReviewBriefPost{LoopID: "rl-1", PR: 12, CommentID: 7, Marker: "m", BriefID: "rb-2", PostedAt: loopAt}); err != nil {
+		t.Fatal(err)
+	}
+	post, err := s.ReviewBriefPost(ctx, "rl-1", 12)
+	if err != nil || post.CommentID != 7 || post.BriefID != "rb-2" {
+		t.Fatalf("post: %v, %+v", err, post)
+	}
+}
+
+func TestReviewBriefOutcomesAreCountedByKind(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	brief, _ := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	items := []ReviewBriefItem{
+		{ID: "bi-1", Key: "k1", Kind: "decision", Severity: "high", Change: "new"},
+		{ID: "bi-2", Key: "k2", Kind: "decision", Severity: "low", Change: "new"},
+		{ID: "bi-3", Key: "k3", Kind: "unverified", Severity: "low", Change: "new"},
+		{ID: "bi-4", Key: "k4", Kind: "unverified", Severity: "low", Change: "resolved", Outcome: "acknowledged"},
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, items, false, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.SetReviewBriefItemOutcome(ctx, brief.ID, "bi-1", "acknowledged", "", "", loopAt)
+	_ = s.SetReviewBriefItemOutcome(ctx, brief.ID, "bi-2", "acknowledged", "", "", loopAt)
+	counts, err := s.ReviewBriefOutcomeCounts(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, c := range counts {
+		got[c.Kind+"/"+c.Outcome] = c.Count
+	}
+	// A resolved row is the earlier brief's item, counted there.
+	if len(got) != 2 || got["decision/acknowledged"] != 2 || got["unverified/"] != 1 {
+		t.Fatalf("counts %v", got)
+	}
+}

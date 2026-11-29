@@ -227,7 +227,7 @@ func (s *WorkStageService) PlaceOfAgent(ctx context.Context, agentID string) (Wo
 // spawn resumes a conversation.
 func (s *WorkStageService) Start(ctx context.Context, place WorkStagePlace, executionID string) error {
 	stage := store.WorkStageExploring
-	if place.Slot == SlotReviewer {
+	if place.Slot == SlotReviewer || place.Slot == SlotBriefer {
 		stage = store.WorkStageReviewing
 	}
 	_, err := s.apply(ctx, place, store.WorkStage{
@@ -303,7 +303,7 @@ func (s *WorkStageService) Evidence(ctx context.Context, place WorkStagePlace, e
 // from before the place reached its stage is ignored, so a replayed stream
 // never counts its old events against a later stage.
 func (s *WorkStageService) EvidenceAt(ctx context.Context, place WorkStagePlace, executionID, reason string, readOnly bool, at time.Time) (bool, error) {
-	if readOnly || place.Slot == SlotReviewer {
+	if readOnly || place.Slot == SlotReviewer || place.Slot == SlotBriefer {
 		return false, nil
 	}
 	return s.apply(ctx, place, store.WorkStage{

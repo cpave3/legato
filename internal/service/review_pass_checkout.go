@@ -146,3 +146,73 @@ func (c GitReviewCheckout) Lines(ctx context.Context, dir, sha, path string) (in
 	}
 	return n, true, nil
 }
+
+// Numstat reads git diff --numstat between the commits (renames as a
+// deletion and an addition), and which files the diff deletes.
+func (c GitReviewCheckout) Numstat(ctx context.Context, dir, from, to string) ([]FileStat, error) {
+	out, err := c.git(ctx, dir, "-c", "core.quotePath=false", "diff", "--no-renames", "--numstat", "--no-color", "--no-ext-diff", from, to)
+	if err != nil {
+		return nil, err
+	}
+	removed, err := c.git(ctx, dir, "-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", "--diff-filter=D", "--no-color", "--no-ext-diff", from, to)
+	if err != nil {
+		return nil, err
+	}
+	gone := map[string]bool{}
+	for _, path := range strings.Split(removed, "\n") {
+		if path = strings.TrimSpace(path); path != "" {
+			gone[path] = true
+		}
+	}
+	return parseNumstat(out, gone), nil
+}
+
+// parseNumstat reads git diff --numstat's lines: added, deleted, path ("-"
+// for a binary file's counts).
+func parseNumstat(out string, removed map[string]bool) []FileStat {
+	var stats []FileStat
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.SplitN(line, "\t", 3)
+		if len(fields) != 3 {
+			continue
+		}
+		stat := FileStat{Path: fields[2], Removed: removed[fields[2]]}
+		if fields[0] == "-" || fields[1] == "-" {
+			stat.Binary = true
+		} else {
+			stat.Added, _ = strconv.Atoi(fields[0])
+			stat.Deleted, _ = strconv.Atoi(fields[1])
+		}
+		stats = append(stats, stat)
+	}
+	return stats
+}
+
+// Excerpt is lines start to end of a file at a commit, at most
+// briefExcerptLines of them.
+func (c GitReviewCheckout) Excerpt(ctx context.Context, dir, sha, path string, start, end int) (string, error) {
+	out, err := c.git(ctx, dir, "cat-file", "blob", sha+":"+path)
+	if err != nil {
+		return "", err
+	}
+	return excerptLines(out, start, end), nil
+}
+
+// excerptLines cuts lines start to end (1-based, inclusive) out of text, at
+// most briefExcerptLines of them.
+func excerptLines(text string, start, end int) string {
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	if start < 1 {
+		start = 1
+	}
+	if end > len(lines) {
+		end = len(lines)
+	}
+	if end-start+1 > briefExcerptLines {
+		end = start + briefExcerptLines - 1
+	}
+	if start > end {
+		return ""
+	}
+	return strings.Join(lines[start-1:end], "\n")
+}

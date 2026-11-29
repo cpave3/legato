@@ -22,6 +22,21 @@ func (s *ReviewPassService) newPassSettings(ctx context.Context, loop *store.Han
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return ReviewPassSettings{}, err
 	}
+	return s.resolveReviewerSettings(ctx, settings, repo)
+}
+
+// briefSettings are the settings a review brief's briefer runs with: the
+// loop's reviewer, as a new pass would choose it (defaults, an override,
+// the usage profile's account), never the author's.
+func (s *ReviewPassService) briefSettings(ctx context.Context, loop *store.HandoffReview, repo string) (ReviewPassSettings, error) {
+	return s.resolveReviewerSettings(ctx, loopSettings(loop, s.config().Defaults), repo)
+}
+
+// resolveReviewerSettings resolves a loop's settings into a reviewer's:
+// an override over this Legato's defaults for the repository, then the
+// account frozen.
+func (s *ReviewPassService) resolveReviewerSettings(ctx context.Context, settings ReviewPassSettings, repo string) (ReviewPassSettings, error) {
+	var err error
 	if settings.ReviewerOverride == nil {
 		return s.freezePassAccount(ctx, settings, repo)
 	}

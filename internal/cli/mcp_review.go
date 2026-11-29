@@ -13,6 +13,8 @@ import (
 // (ReviewPassService).
 type MCPReviews interface {
 	Submit(ctx context.Context, taskID, executionID string, sub service.ReviewSubmission) (service.ReviewSubmitResult, error)
+	// SubmitBrief takes a briefer's review brief.
+	SubmitBrief(ctx context.Context, taskID, executionID string, sub service.BriefSubmission) (service.BriefSubmitResult, error)
 }
 
 type reviewPlaceInput struct {
@@ -91,4 +93,76 @@ func (m *mcpTools) reviewerSession() bool {
 	}
 	session, err := m.session(context.Background())
 	return err == nil && session.Slot == service.SlotReviewer
+}
+
+type briefSourceInput struct {
+	Type string `json:"type" jsonschema:"finding, triage, plan, path_rule, check or test"`
+	Ref  string `json:"ref,omitempty" jsonschema:"the finding's ID, the open question, the plan line, the path rule's label, the check's name or the test file"`
+	Text string `json:"text,omitempty" jsonschema:"the source's own words, when they help"`
+}
+
+type briefAnchorInput struct {
+	PR        int    `json:"pr" jsonschema:"the pull request's number"`
+	Path      string `json:"path" jsonschema:"the file, relative to the repository's root"`
+	StartLine int    `json:"start_line" jsonschema:"the first line"`
+	EndLine   int    `json:"end_line,omitempty" jsonschema:"the last line; start_line when left out"`
+	Side      string `json:"side,omitempty" jsonschema:"RIGHT (the default) for lines of the approved head, LEFT for deleted lines of the base"`
+}
+
+type briefItemInput struct {
+	Kind     string             `json:"kind" jsonschema:"decision, irreversible, unverified, deviation, disputed or follow_up"`
+	Severity string             `json:"severity" jsonschema:"high, medium or low"`
+	Title    string             `json:"title" jsonschema:"one line"`
+	WhyHuman string             `json:"why_human" jsonschema:"why an agent could not or should not settle it; not what changed"`
+	Check    string             `json:"check" jsonschema:"how the operator verifies it in under two minutes"`
+	Source   briefSourceInput   `json:"source" jsonschema:"what it came from"`
+	Anchors  []briefAnchorInput `json:"anchors,omitempty" jsonschema:"the lines it is about, at the approved heads"`
+}
+
+type submitBriefInput struct {
+	Items   []briefItemInput `json:"items,omitempty" jsonschema:"what needs the operator, most important first, at most 7"`
+	Nothing string           `json:"nothing,omitempty" jsonschema:"instead of items: why nothing needs the operator"`
+}
+
+func (m *mcpTools) submitBrief() mcpserver.Tool {
+	return mcpserver.NewTool(mcpserver.Definition{
+		Name:  "submit_brief",
+		Title: "Submit the review brief",
+		Description: "Hands your review brief to Legato: at most 7 items that need the operator, each with a kind, a severity, a one-line title, " +
+			"why_human (why an agent could not or should not settle it; what changed is not a reason), a check that takes under two minutes, " +
+			"its source and anchors at the approved heads. When nothing needs the operator, give only nothing and why. " +
+			"If Legato lists problems, fix them and call it again.",
+	}, func(ctx context.Context, in submitBriefInput) (mcpserver.Result, error) {
+		session, err := m.session(ctx)
+		if err != nil {
+			return mcpserver.Result{}, err
+		}
+		if session.Slot != service.SlotBriefer {
+			return mcpserver.Result{}, fmt.Errorf("only a review brief's briefer submits a brief")
+		}
+		sub := service.BriefSubmission{Nothing: in.Nothing}
+		for _, item := range in.Items {
+			submitted := service.SubmittedBriefItem{Kind: item.Kind, Severity: item.Severity, Title: item.Title, WhyHuman: item.WhyHuman, Check: item.Check,
+				Source: service.BriefSource{Type: item.Source.Type, Ref: item.Source.Ref, Text: item.Source.Text}}
+			for _, a := range item.Anchors {
+				submitted.Anchors = append(submitted.Anchors, service.SubmittedBriefAnchor{PR: a.PR, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine, Side: strings.ToUpper(a.Side)})
+			}
+			sub.Items = append(sub.Items, submitted)
+		}
+		result, err := m.opts.Reviews.SubmitBrief(ctx, m.opts.TaskID, session.ExecutionID, sub)
+		if err != nil {
+			return mcpserver.Result{}, err
+		}
+		return mcpserver.Result{Text: result.Message, Data: result}, nil
+	})
+}
+
+// brieferSession says whether the server's session is a briefer's: only it
+// is offered submit_brief.
+func (m *mcpTools) brieferSession() bool {
+	if m.opts.Reviews == nil || m.opts.Store == nil {
+		return false
+	}
+	session, err := m.session(context.Background())
+	return err == nil && session.Slot == service.SlotBriefer
 }

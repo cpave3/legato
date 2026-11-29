@@ -1484,6 +1484,9 @@ type ReviewTourView struct {
 	StepImages    map[string][]DocumentImage `json:"step_images,omitempty"`
 	MessageImages map[int][]DocumentImage    `json:"message_images,omitempty"`
 	PlanImages    map[string][]DocumentImage `json:"plan_images,omitempty"`
+	// Brief is the newest review brief of the tour's task: what needs the
+	// operator after its review loop approved, shown before the steps.
+	Brief *ReviewBriefView `json:"brief,omitempty"`
 }
 
 // addImages records, in a tour's view, where the images of its steps and
@@ -1545,6 +1548,9 @@ func (r *ReviewService) Tour(ctx context.Context, tourID string) (*ReviewTourVie
 	}
 	view := &ReviewTourView{Tour: *tour, Steps: steps, Messages: msgs, HunkNotes: hunkNotes}
 	r.addImages(view, steps, msgs)
+	if view.Brief, err = LatestReviewBriefForTask(ctx, r.store, tour.TaskID); err != nil {
+		return nil, err
+	}
 	passViews := make([]ReviewPassView, 0, len(passes))
 	for _, pass := range passes {
 		passSteps, err := r.store.ListReviewStepsByPass(ctx, pass.ID)
