@@ -7,6 +7,7 @@ import (
 )
 
 func TestDeleteReviewTourRemovesAllReviewArtifacts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Keep me", Status: "Doing", CreatedAt: "2024-01-01", UpdatedAt: "2024-01-01"}); err != nil {
@@ -52,6 +53,7 @@ func TestDeleteReviewTourRemovesAllReviewArtifacts(t *testing.T) {
 }
 
 func TestInsertReviewStepDedupesOnCommitSHA(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -74,6 +76,7 @@ func TestInsertReviewStepDedupesOnCommitSHA(t *testing.T) {
 }
 
 func TestListReviewStepsHonorsOrderHintThenSeq(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	two := 1
@@ -103,6 +106,7 @@ func mustInsertStep(t *testing.T, s *Store, step ReviewStep) {
 }
 
 func TestUpdateReviewStepAndPrefixLookup(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	mustInsertStep(t, s, ReviewStep{ID: "rs-abc12345", TaskID: "t1", Kind: "commit", CommitSHA: "a", Seq: 0})
@@ -134,6 +138,7 @@ func TestUpdateReviewStepAndPrefixLookup(t *testing.T) {
 }
 
 func TestMarkReviewStepsOrphaned(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	mustInsertStep(t, s, ReviewStep{ID: "rs-live", TaskID: "t1", Kind: "commit", CommitSHA: "aaa", Seq: 0})
@@ -168,6 +173,7 @@ func TestMarkReviewStepsOrphaned(t *testing.T) {
 }
 
 func TestReviewHunkNoteLineRangeMigratesAndPersists(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -191,6 +197,7 @@ func TestReviewHunkNoteLineRangeMigratesAndPersists(t *testing.T) {
 }
 
 func TestReviewHunkNotesPersistAndAllowMultiplePerHunk(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	notes := []ReviewHunkNote{
@@ -216,6 +223,7 @@ func TestReviewHunkNotesPersistAndAllowMultiplePerHunk(t *testing.T) {
 }
 
 func TestReviewTranscriptAppendAndList(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -251,6 +259,7 @@ func TestReviewTranscriptAppendAndList(t *testing.T) {
 }
 
 func TestReplaceLatestReviewAnswerIsIdempotentPerQuestion(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -320,6 +329,7 @@ func TestReplaceLatestReviewAnswerIsIdempotentPerQuestion(t *testing.T) {
 }
 
 func TestUnreviewedReviewCounts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	mustInsertStep(t, s, ReviewStep{ID: "rs-1", TaskID: "t1", TourID: "rt-t1", Kind: "commit", CommitSHA: "a", Seq: 0})
@@ -343,6 +353,7 @@ func TestUnreviewedReviewCounts(t *testing.T) {
 }
 
 func TestEnsureReviewTourCreatesAndIsIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

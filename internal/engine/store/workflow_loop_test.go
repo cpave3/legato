@@ -58,6 +58,7 @@ func loopView(t *testing.T, s *Store) (*WorkflowRunView, map[string]WorkflowStep
 }
 
 func TestALoopMakesItsPassAndMovesTheRunIntoIt(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "", "")
 	view, steps := loopView(t, s)
 	if view.Run.CurrentStepID != "each/0/build" || steps["each/0/test"].Status != "pending" || steps["each"].LoopStateJSON == "" || steps["each"].Status != "running" {
@@ -73,6 +74,7 @@ func TestALoopMakesItsPassAndMovesTheRunIntoIt(t *testing.T) {
 // A pass's step that fails with no on_failure of its own does what the
 // loop's on_failure says: pause (the default) holds the run at it.
 func TestAPassFailurePausesByDefault(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "", "")
 	mode, err := s.FailWorkflowStepWith(context.Background(), "wr-loop", "each/0/build", "wa-build", StepFailure{Message: "boom"})
 	if err != nil || mode != FailurePaused {
@@ -87,6 +89,7 @@ func TestAPassFailurePausesByDefault(t *testing.T) {
 // Under continue or fail the pass ends: the run goes back to the loop,
 // which decides, and a host is due to advance it.
 func TestAPassFailureUnderContinueOrFailEndsThePass(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"continue", "fail"} {
 		s := loopRun(t, policy, "")
 		mode, err := s.FailWorkflowStepWith(context.Background(), "wr-loop", "each/0/build", "wa-build", StepFailure{Message: "boom"})
@@ -103,6 +106,7 @@ func TestAPassFailureUnderContinueOrFailEndsThePass(t *testing.T) {
 // A step's own on_failure wins over the pass's: continue goes on to the
 // pass's next step.
 func TestAPassStepsOwnContinueGoesOnInThePass(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "fail", "continue")
 	mode, err := s.FailWorkflowStepWith(context.Background(), "wr-loop", "each/0/build", "wa-build", StepFailure{Message: "boom", InProcess: true})
 	if err != nil || mode != FailureContinued {
@@ -115,6 +119,7 @@ func TestAPassStepsOwnContinueGoesOnInThePass(t *testing.T) {
 
 // After a pass's last step the run goes back to its loop, never to its end.
 func TestThePassesLastStepLeadsBackToTheLoop(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "", "continue")
 	ctx := context.Background()
 	if err := s.SkipWorkflowStep(ctx, "wr-loop", "each/0/build", "each/0/test"); err == nil {
@@ -135,6 +140,7 @@ func TestThePassesLastStepLeadsBackToTheLoop(t *testing.T) {
 }
 
 func TestALoopEndsWithItsOutputs(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "", "")
 	ctx := context.Background()
 	if err := s.CompleteWorkflowStep(ctx, "wr-loop", "each/0/build", "wa-build", "{}", "each/0/test"); err != nil {
@@ -162,6 +168,7 @@ func TestALoopEndsWithItsOutputs(t *testing.T) {
 }
 
 func TestALoopsStateIsWrittenOnlyFromTheStateRead(t *testing.T) {
+	t.Parallel()
 	s := loopRun(t, "", "")
 	ctx := context.Background()
 	_, steps := loopView(t, s)

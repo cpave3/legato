@@ -6,6 +6,7 @@ import (
 )
 
 func TestUnionDuration(t *testing.T) {
+	t.Parallel()
 	base := time.Date(2026, 3, 20, 10, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name      string

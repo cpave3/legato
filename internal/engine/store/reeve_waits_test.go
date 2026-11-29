@@ -36,6 +36,7 @@ func openWaits(t *testing.T, s *Store) map[string]OpenReeveWaitTimes {
 // yet told of; a second question keeps the time it was told, and a wait
 // that opens again after it was cleared has not been told.
 func TestTellingTheReeveMarksOnlyThoseWaits(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	asked := time.Date(2026, 11, 24, 11, 53, 0, 0, time.UTC)

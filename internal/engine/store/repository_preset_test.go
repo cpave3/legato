@@ -7,6 +7,7 @@ import (
 )
 
 func TestRepositoryPresetsAreSavedListedAndRemoved(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	saved, err := s.SaveRepositoryPreset(ctx, RepositoryPreset{Name: "Widget", Repo: "acme/widget", BaseBranch: "main"})

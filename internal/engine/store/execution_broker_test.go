@@ -8,6 +8,7 @@ import (
 )
 
 func TestABrokerTokenHashResolvesToItsRunningExecution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)

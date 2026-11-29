@@ -30,6 +30,7 @@ func groupOf(t *testing.T, s *Store, taskID string) *string {
 }
 
 func TestListTaskGroupsNamesEachGroupInUseOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	for _, id := range []string{"a", "b", "c", "d", "e"} {
 		createTestTask(t, s, id)
@@ -55,6 +56,7 @@ func TestListTaskGroupsNamesEachGroupInUseOnce(t *testing.T) {
 }
 
 func TestRenameTaskGroupMovesEveryTaskAndNilClearsThem(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"a", "b", "c"} {
@@ -95,6 +97,7 @@ func TestRenameTaskGroupMovesEveryTaskAndNilClearsThem(t *testing.T) {
 // SetTaskGroup writes the group alone, so it never puts back what another
 // writer changed since the task was read.
 func TestSetTaskGroupWritesOnlyTheGroup(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "G-1")

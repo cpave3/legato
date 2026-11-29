@@ -8,6 +8,7 @@ import (
 // LEG-626: when a place's conversation began is its newest start event,
 // whatever came after it; a place never started has none.
 func TestWorkStageStartedAtIsTheNewestStart(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	place := WorkStagePlace{TaskID: "LEG-1"}

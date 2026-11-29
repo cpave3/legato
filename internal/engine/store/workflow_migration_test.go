@@ -10,6 +10,7 @@ import (
 )
 
 func TestMigrationAddsWorkflowTriggerDefinitionSnapshot(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy-trigger.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -48,6 +49,7 @@ func TestMigrationAddsWorkflowTriggerDefinitionSnapshot(t *testing.T) {
 }
 
 func TestMigrationFromLegacyNullableRelatedTaskID(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {

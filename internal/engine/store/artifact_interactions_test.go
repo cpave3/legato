@@ -6,6 +6,7 @@ import (
 )
 
 func TestArtifactClaimHandoffRequeuesUnacknowledgedInteractions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"author", "successor"} {

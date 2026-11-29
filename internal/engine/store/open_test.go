@@ -9,6 +9,7 @@ import (
 )
 
 func TestOpenDefaultsToSQLiteAndPreservesPath(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "configured.db")
 	s, err := Open(Options{Path: path})
 	if err != nil {
@@ -33,6 +34,7 @@ func TestOpenDefaultsToSQLiteAndPreservesPath(t *testing.T) {
 }
 
 func TestOpenRejectsUnknownDriver(t *testing.T) {
+	t.Parallel()
 	s, err := Open(Options{Driver: "mysql", Path: filepath.Join(t.TempDir(), "db")})
 	if s != nil {
 		s.Close()

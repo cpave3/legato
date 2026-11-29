@@ -7,6 +7,7 @@ import (
 )
 
 func TestClosePreventsFurtherOperations(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := New(dbPath)
 	if err != nil {
@@ -24,6 +25,7 @@ func TestClosePreventsFurtherOperations(t *testing.T) {
 }
 
 func TestMigrationIdempotency(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 
 	// Open and close — runs migration

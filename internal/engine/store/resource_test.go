@@ -7,6 +7,7 @@ import (
 )
 
 func TestASavedResourceKeepsItsPathsInOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -37,6 +38,7 @@ func TestASavedResourceKeepsItsPathsInOrder(t *testing.T) {
 }
 
 func TestSavingAResourceAgainReplacesItsPaths(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -58,6 +60,7 @@ func TestSavingAResourceAgainReplacesItsPaths(t *testing.T) {
 }
 
 func TestADeletedResourceIsGone(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -81,6 +84,7 @@ func TestADeletedResourceIsGone(t *testing.T) {
 }
 
 func TestAnExecutionRemembersTheResourcesItWasGiven(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

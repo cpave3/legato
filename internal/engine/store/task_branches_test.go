@@ -28,6 +28,7 @@ func refs(repo string, branches ...string) []BranchRef {
 }
 
 func TestTrackTaskBranchesKeepsStackOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -73,6 +74,7 @@ func TestTrackTaskBranchesKeepsStackOrder(t *testing.T) {
 }
 
 func TestTaskBranchPRIsKeptPerBranchAndCleared(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")

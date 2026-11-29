@@ -8,6 +8,7 @@ import (
 )
 
 func TestCreateAndGetWorkspace(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -33,6 +34,7 @@ func TestCreateAndGetWorkspace(t *testing.T) {
 }
 
 func TestCreateWorkspace_DuplicateName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -47,6 +49,7 @@ func TestCreateWorkspace_DuplicateName(t *testing.T) {
 }
 
 func TestListWorkspaces_Ordered(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -66,6 +69,7 @@ func TestListWorkspaces_Ordered(t *testing.T) {
 }
 
 func TestEnsureWorkspace_InsertsNew(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -84,6 +88,7 @@ func TestEnsureWorkspace_InsertsNew(t *testing.T) {
 }
 
 func TestEnsureWorkspace_UpdatesExisting(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -123,6 +128,7 @@ func TestEnsureWorkspace_UpdatesExisting(t *testing.T) {
 }
 
 func TestGetWorkspace_NotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -133,6 +139,7 @@ func TestGetWorkspace_NotFound(t *testing.T) {
 }
 
 func TestListTasksByStatusAndWorkspace(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -190,6 +197,7 @@ func taskIDs(tasks []Task) []string {
 }
 
 func TestUpdateTaskWorkspace(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -217,6 +225,7 @@ func TestUpdateTaskWorkspace(t *testing.T) {
 }
 
 func TestTaskWithWorkspaceID_CreateAndGet(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)

@@ -59,6 +59,7 @@ func mustLoop(t *testing.T, s *Store) HandoffReview {
 // after the pass's write, at its loop's, leaves neither written; with no
 // crash, both are.
 func TestAPassAndItsLoopAreWrittenTogetherOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pass2 := HandoffReviewPass{TaskID: "widget-card", Pass: 2, State: "reviewing", StartedAt: "2024-01-02T00:00:00Z"}
 	pinned := []HandoffReviewPR{{TaskID: "widget-card", Pass: 2, Repo: "acme/widget", Number: 7, Branch: "b", HeadSHA: "bbb"}}
@@ -209,6 +210,7 @@ func TestAPassAndItsLoopAreWrittenTogetherOrNotAtAll(t *testing.T) {
 // A submission's findings, rulings and the pass's state are one
 // transaction: a submission that fails part-way leaves none of them.
 func TestASubmissionIsWrittenWholeOrNotAtAll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, loop := loopAtPassOne(t)
 	next := loop
@@ -234,6 +236,7 @@ func TestASubmissionIsWrittenWholeOrNotAtAll(t *testing.T) {
 // its author keeps its phase and pass; one a cancel ended after a pass that
 // asked for changes waits for its author again.
 func TestHoldingALoopForRetryKeepsWhereItStood(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, loop := loopAtPassOne(t)
 	loop.Phase = "waiting_for_author"

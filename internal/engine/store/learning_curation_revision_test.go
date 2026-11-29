@@ -7,6 +7,7 @@ import (
 )
 
 func TestStaleLearningProposalAcceptConflictsAndStaysPending(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	_, err := s.DB().Exec(`INSERT INTO learnings (id,scope,kind,claim,status,revision) VALUES ('learn-old','user','fact','original','candidate',1)`)
@@ -45,6 +46,7 @@ func TestStaleLearningProposalAcceptConflictsAndStaysPending(t *testing.T) {
 }
 
 func TestRejectedReviseProposalLeavesLearningUnchanged(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	_, err := s.DB().Exec(`INSERT INTO learnings (id,scope,kind,claim,rationale,status,revision) VALUES ('learn-revise','user','fact','original','original reason','candidate',1)`)
@@ -73,6 +75,7 @@ func TestRejectedReviseProposalLeavesLearningUnchanged(t *testing.T) {
 }
 
 func TestDiscardProposalDoesNotRequireOrChangeLearning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	_, err := s.DB().Exec(`INSERT INTO learning_curation_generations (id,attempt_id,packet_digest,packet_json,status) VALUES ('gen','attempt','digest','{}','completed')`)

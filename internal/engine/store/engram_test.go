@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnExecutionRecordsItsEngram(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -31,6 +32,7 @@ func TestAnExecutionRecordsItsEngram(t *testing.T) {
 }
 
 func TestATasksLastEngramIsItsLatestExecutionThatRanAsOne(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -59,6 +61,7 @@ func TestATasksLastEngramIsItsLatestExecutionThatRanAsOne(t *testing.T) {
 }
 
 func TestEngramBindings(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	place := "repo:github.com/cpave3/legato"
@@ -138,6 +141,7 @@ func TestEngramBindings(t *testing.T) {
 }
 
 func TestAFailedEngramBootIsListedWhileItsAgentRuns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -162,6 +166,7 @@ func TestAFailedEngramBootIsListedWhileItsAgentRuns(t *testing.T) {
 }
 
 func TestTheReportsExecutionsSayWhichEngramEachRanAs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Now().UTC().Add(-time.Hour)

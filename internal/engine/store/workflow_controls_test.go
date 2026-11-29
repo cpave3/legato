@@ -6,6 +6,7 @@ import (
 )
 
 func TestWorkflowFailureRetryAndArtifactHistory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")

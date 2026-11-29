@@ -8,6 +8,7 @@ import (
 )
 
 func TestJobClonesLifecycle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	clone := JobClone{ExecutionID: "ex-1", TaskID: "task1", Repo: "acme/widget", Ref: "feature/x", Branch: "feature/x",
@@ -45,6 +46,7 @@ func TestJobClonesLifecycle(t *testing.T) {
 }
 
 func TestAJobCloneHoldsTheTasksThatJoinedIt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	made := time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)

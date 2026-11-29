@@ -58,6 +58,7 @@ func waitFixture(t *testing.T) (*Store, string) {
 // begins; with reset, the place goes back to Implementing in the same
 // write, so only a Finished that comes after counts.
 func TestAWaitsWatermarkIsThePlacesNewestEventAndOnlyALaterFinishedCounts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, runID := waitFixture(t)
 	place := WorkStagePlace{TaskID: "LEG-7"}
@@ -92,6 +93,7 @@ func TestAWaitsWatermarkIsThePlacesNewestEventAndOnlyALaterFinishedCounts(t *tes
 }
 
 func TestAWaitBindsToItsAgentAndIsListedWhileItsStepWaits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, runID := waitFixture(t)
 	if _, err := s.BeginWorkflowWait(ctx, runID, "build", WorkflowWait{Signals: []string{"complete", "ended"}}); err != nil {
@@ -120,6 +122,7 @@ func TestAWaitBindsToItsAgentAndIsListedWhileItsStepWaits(t *testing.T) {
 // place) keeps that agent's folder on the attempt: the session is deleted
 // when the agent ends, and the step's outputs read the folder afterwards.
 func TestAWaitBoundAgainKeepsItsAgentsFolder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, runID := waitFixture(t)
 	if _, err := s.BeginWorkflowWait(ctx, runID, "build", WorkflowWait{Signals: []string{"ended"}}); err != nil {
@@ -150,6 +153,7 @@ func TestAWaitBoundAgainKeepsItsAgentsFolder(t *testing.T) {
 // A timeout is claimed once: two hosts sweeping the same deadline, one
 // takes it.
 func TestATimedOutStepIsClaimedOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, runID := waitFixture(t)
 	deadline := time.Now().Add(-time.Minute)
@@ -177,6 +181,7 @@ func TestATimedOutStepIsClaimedOnce(t *testing.T) {
 // the step (it stopped, or stopping the agent failed) leaves the step past
 // its deadline again once the claim is old, for another sweep to take.
 func TestAClaimedTimeoutIsTakenAgainOnceItsClaimIsStale(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, runID := waitFixture(t)
 	if err := s.SetWorkflowStepDeadline(ctx, runID, "build", time.Now().Add(-time.Minute)); err != nil {
@@ -206,6 +211,7 @@ func TestAClaimedTimeoutIsTakenAgainOnceItsClaimIsStale(t *testing.T) {
 // failed once: the run goes back to it (on_failure fail), and a second host
 // finds nothing to fail.
 func TestARecordedStepFailsOnceAndTheRunGoesBackToIt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		onFailure, mode, runStatus, current string
 		due                                 bool
@@ -262,6 +268,7 @@ func TestARecordedStepFailsOnceAndTheRunGoesBackToIt(t *testing.T) {
 // (pause by default; fail or continue end the pass, the run at its loop
 // and the step still due its advance, for the loop to decide).
 func TestARecordedLastStepOfAPassFailsUnderItsLoopsPolicy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		loopPolicy, stepPolicy, mode, runStatus, current string
 		due                                              bool

@@ -174,6 +174,7 @@ func TestTheBackupHoldsWritesStillInTheWriteAheadLog(t *testing.T) {
 }
 
 func TestANewDatabaseIsNotBackedUp(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legato.db")
 
 	u := openWithoutMigrating(t, path)

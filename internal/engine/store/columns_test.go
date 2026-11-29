@@ -6,6 +6,7 @@ import (
 )
 
 func TestSyncColumnMappingsReconcilesColumnsAndMovesRemovedTasksToUnmapped(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for i, column := range []ColumnMapping{
@@ -70,6 +71,7 @@ func TestSyncColumnMappingsReconcilesColumnsAndMovesRemovedTasksToUnmapped(t *te
 }
 
 func TestSyncColumnMappingsUsesFirstColumnWhenUnmappedIsRemoved(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateColumnMapping(ctx, ColumnMapping{ColumnName: "Unmapped", RemoteStatuses: `[]`}); err != nil {
@@ -96,6 +98,7 @@ func TestSyncColumnMappingsUsesFirstColumnWhenUnmappedIsRemoved(t *testing.T) {
 }
 
 func TestSyncColumnMappingsRejectsInvalidConfigWithoutChangingBoard(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateColumnMapping(ctx, ColumnMapping{ColumnName: "Backlog", RemoteStatuses: `[]`}); err != nil {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestProviderUpsertPreservesLocalTaskMetadata(t *testing.T) {
+	t.Parallel()
 	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)

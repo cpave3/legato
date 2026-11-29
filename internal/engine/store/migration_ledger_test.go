@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewRecordsBackendNeutralMigrationLedger(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "ledger.db")
 	s, err := New(path)
 	if err != nil {
@@ -33,6 +34,7 @@ func TestNewRecordsBackendNeutralMigrationLedger(t *testing.T) {
 }
 
 func TestNewBootstrapsMigrationLedgerFromLegacyUserVersion(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy-ledger.db")
 	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {
@@ -69,6 +71,7 @@ func TestNewBootstrapsMigrationLedgerFromLegacyUserVersion(t *testing.T) {
 }
 
 func TestNewRejectsDivergentLegacyAndAuthoritativeSchemaVersions(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "divergent-ledger.db")
 	s, err := New(path)
 	if err != nil {
@@ -88,6 +91,7 @@ func TestNewRejectsDivergentLegacyAndAuthoritativeSchemaVersions(t *testing.T) {
 }
 
 func TestNewRepairsPartialMultiColumnMigrationBeforeAdvancingLedger(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "partial-migration.db")
 	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {
@@ -122,6 +126,7 @@ func TestNewRepairsPartialMultiColumnMigrationBeforeAdvancingLedger(t *testing.T
 }
 
 func TestNewRejectsIncompatibleExistingMigrationColumn(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "incompatible-column.db")
 	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {
@@ -150,6 +155,7 @@ func TestNewRejectsIncompatibleExistingMigrationColumn(t *testing.T) {
 }
 
 func TestNewResumesPartiallyAppliedReviewPassMigration(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "partial-review-pass.db")
 	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {
@@ -192,6 +198,7 @@ func TestNewResumesPartiallyAppliedReviewPassMigration(t *testing.T) {
 }
 
 func TestNewRejectsMigrationLedgerGapOrWrongName(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		rows string
@@ -264,6 +271,7 @@ func TestMigrationFailureRollsBackSchemaAndLedger(t *testing.T) {
 }
 
 func TestNewUsesLedgerAsAuthoritativeSchemaVersion(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "future-ledger.db")
 	db, err := sql.Open("sqlite", sqliteDSN(path))
 	if err != nil {

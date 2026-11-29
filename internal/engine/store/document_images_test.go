@@ -6,6 +6,7 @@ import (
 )
 
 func TestPlanRevisionsKeepTheirOwnImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -39,6 +40,7 @@ func TestPlanRevisionsKeepTheirOwnImages(t *testing.T) {
 }
 
 func TestReviewPassPlanCarriesTheCapturedRevisionsImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -69,6 +71,7 @@ func TestReviewPassPlanCarriesTheCapturedRevisionsImages(t *testing.T) {
 }
 
 func TestReviewChaptersKeepTheirImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -104,6 +107,7 @@ func TestReviewChaptersKeepTheirImages(t *testing.T) {
 }
 
 func TestReviewAnswersKeepTheirImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {
@@ -133,6 +137,7 @@ func TestReviewAnswersKeepTheirImages(t *testing.T) {
 }
 
 func TestPlanAnswersKeepTheirImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "t1", Title: "Task", Status: "Doing"}); err != nil {

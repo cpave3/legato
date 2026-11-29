@@ -38,6 +38,7 @@ func mustOpen(t *testing.T, s *Store, open ReviewLoopOpen) *ReviewLoop {
 }
 
 func TestReviewLoopIDIsRlAndTwelveHex(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 7))
 	if !regexp.MustCompile(`^rl-[0-9a-f]{12}$`).MatchString(loop.ID) {
@@ -49,6 +50,7 @@ func TestReviewLoopIDIsRlAndTwelveHex(t *testing.T) {
 }
 
 func TestConcurrentOpensOnOnePullRequestGiveOneClaim(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	const n = 6
@@ -106,6 +108,7 @@ func TestConcurrentOpensOnOnePullRequestGiveOneClaim(t *testing.T) {
 }
 
 func TestOneOpenAgentAuthoredLoopPerAuthor(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "author")
@@ -157,6 +160,7 @@ func TestOneOpenAgentAuthoredLoopPerAuthor(t *testing.T) {
 }
 
 func TestOpenIsIdempotentByRunAndStepPath(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	open := runLoop(t, s, "run-1", "o/r", 4)
@@ -177,6 +181,7 @@ func TestOpenIsIdempotentByRunAndStepPath(t *testing.T) {
 }
 
 func TestItemsWithOneIDInTwoLoopsStaySeparate(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	// The same pull request number and check name in two repositories.
@@ -217,6 +222,7 @@ func TestItemsWithOneIDInTwoLoopsStaySeparate(t *testing.T) {
 }
 
 func TestStaleCompareAndSwapIsRefusedAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1))
@@ -293,6 +299,7 @@ func TestStaleCompareAndSwapIsRefusedAndChangesNothing(t *testing.T) {
 }
 
 func TestALayerAddedLaterIsClaimedOrRefusedNamingItsHolder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	holder := mustOpen(t, s, runLoop(t, s, "run-h", "o/r", 9))
@@ -328,6 +335,7 @@ func TestALayerAddedLaterIsClaimedOrRefusedNamingItsHolder(t *testing.T) {
 }
 
 func TestConcurrentSlotTakesNeverExceedMaxConcurrent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	const loops, max = 8, 3
@@ -384,6 +392,7 @@ func TestConcurrentSlotTakesNeverExceedMaxConcurrent(t *testing.T) {
 }
 
 func TestCloseReleasesClaimsAndDiscardsThePassInFlight(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1, 2))
@@ -427,6 +436,7 @@ func TestCloseReleasesClaimsAndDiscardsThePassInFlight(t *testing.T) {
 }
 
 func TestCheckReviewLoopOwner(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1))
@@ -452,6 +462,7 @@ func TestCheckReviewLoopOwner(t *testing.T) {
 // moving the loop's rev (a transition in flight is not refused for it), and
 // writes nothing to a closed loop or to a layer that is not the loop's.
 func TestSetReviewLoopPRStatusWritesTheLayersWithoutMovingTheRev(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1, 2))
@@ -480,6 +491,7 @@ func TestSetReviewLoopPRStatusWritesTheLayersWithoutMovingTheRev(t *testing.T) {
 // layers, a closed loop's too (one approved and waiting for its merge),
 // without moving the rev or touching a dismissed approval.
 func TestRefreshReviewLoopPRsWritesOpenAndClosedLoops(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1, 2))
@@ -510,6 +522,7 @@ func TestRefreshReviewLoopPRsWritesOpenAndClosedLoops(t *testing.T) {
 // The steward's idle-end notice reads the run loops that closed with an
 // outcome since a time (spec LEG-559 AC 35).
 func TestListReviewLoopsClosedSince(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	idle := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1))
@@ -535,6 +548,7 @@ func TestListReviewLoopsClosedSince(t *testing.T) {
 // A caller waiting for the merge may be any run up the chain of calls:
 // here the outermost of four, the three under it ended after approval.
 func TestListApprovedLoopsAwaitingCallersFollowsEveryAncestor(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	run := func(id, parent, status string) {

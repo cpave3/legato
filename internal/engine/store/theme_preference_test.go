@@ -7,6 +7,7 @@ import (
 )
 
 func TestThemePreferenceSurvivesPartialMigrationReplay(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "partial.db")
 	db, err := New(path)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 )
 
 func TestADelegationIsFoundByItsKeyAndMovesThroughItsStates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	d := Delegation{ID: "dl-1", Integration: "argus", IdempotencyKey: "argus-1", RequestHash: "h", CaseID: "ci:a/b#1", Mode: "fix",
@@ -49,6 +50,7 @@ func TestADelegationIsFoundByItsKeyAndMovesThroughItsStates(t *testing.T) {
 }
 
 func TestADelegationMessageIsIdempotentPerDelegation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	_ = s.InsertDelegation(ctx, Delegation{ID: "dl-1", Integration: "argus", IdempotencyKey: "k", RequestHash: "h", CaseID: "c", Mode: "fix", Target: "{}", Brief: "b", Route: "message", State: DelegationDelivered})

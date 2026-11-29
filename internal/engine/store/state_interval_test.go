@@ -20,6 +20,7 @@ func seedExecutionActivity(t *testing.T, s *Store, executionID, taskID, state, d
 }
 
 func TestGetStateDurationsBatchUsesAttributedExecutions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	start := time.Now().UTC().Add(-10 * time.Minute)
 	seedExecutionActivity(t, s, "exec-1", "task-1", ActivityWorking, "/repo/one", start, start.Add(3*time.Minute))
@@ -42,6 +43,7 @@ func TestGetStateDurationsBatchUsesAttributedExecutions(t *testing.T) {
 }
 
 func TestGetStateDurationsBatchEmpty(t *testing.T) {
+	t.Parallel()
 	got, err := newTestStore(t).GetStateDurationsBatch(context.Background(), nil)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("durations=%#v err=%v", got, err)
@@ -49,6 +51,7 @@ func TestGetStateDurationsBatchEmpty(t *testing.T) {
 }
 
 func TestLatestTaskWorkingDirUsesNewestExecutionActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	start := time.Now().UTC().Add(-10 * time.Minute)
 	seedExecutionActivity(t, s, "exec-1", "task-1", ActivityWorking, "/repo/old", start, start.Add(time.Minute))
@@ -60,6 +63,7 @@ func TestLatestTaskWorkingDirUsesNewestExecutionActivity(t *testing.T) {
 }
 
 func TestGetStateTimelineGivesErrorTiePrecedence(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	now := time.Now().UTC()
 	start := now.Add(-90 * time.Second)
@@ -77,6 +81,7 @@ func TestGetStateTimelineGivesErrorTiePrecedence(t *testing.T) {
 }
 
 func TestGetStateTimelineUsesExecutionBoundedActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	now := time.Now().UTC()
 	seedExecutionActivity(t, s, "exec-1", "task-1", ActivityWorking, "", now.Add(-6*time.Minute), now.Add(-4*time.Minute))

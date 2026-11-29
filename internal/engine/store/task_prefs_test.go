@@ -6,6 +6,7 @@ import (
 )
 
 func TestGetTaskNotifyEnabled_DefaultsToFalse(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -20,6 +21,7 @@ func TestGetTaskNotifyEnabled_DefaultsToFalse(t *testing.T) {
 }
 
 func TestUpdateTaskNotifyEnabled_Toggle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

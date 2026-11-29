@@ -7,6 +7,7 @@ import (
 )
 
 func TestCreateEphemeralTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -41,6 +42,7 @@ func TestCreateEphemeralTask(t *testing.T) {
 }
 
 func TestEphemeralTaskExcludedFromListByStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -79,6 +81,7 @@ func TestEphemeralTaskExcludedFromListByStatus(t *testing.T) {
 }
 
 func TestEphemeralTaskExcludedFromWorkspaceQueries(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

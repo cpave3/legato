@@ -30,6 +30,7 @@ func nativeSessionOwner(t *testing.T, s *Store, taskID, kind, executionID string
 }
 
 func TestTaskNativeSessionPersistence(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "native.db")
 	s, err := New(path)
@@ -107,6 +108,7 @@ func TestTaskNativeSessionPersistence(t *testing.T) {
 }
 
 func TestTaskNativeSessionIsSavedForAnEphemeralAgent(t *testing.T) {
+	t.Parallel()
 	// So that reloading an ephemeral agent can resume its conversation.
 	ctx := context.Background()
 	s := newTestStore(t)
@@ -125,6 +127,7 @@ func TestTaskNativeSessionIsSavedForAnEphemeralAgent(t *testing.T) {
 }
 
 func TestTaskNativeSessionRejectsInvalidOwners(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, name := range []string{"stale-running", "newer-dead", "dead", "terminal-execution", "wrong-session", "wrong-execution", "wrong-task", "wrong-provider", "execution-provider", "execution-task", "attribution-task", "child-parent", "child-subtask", "worker-role", "worker-execution", "worker-execution-role", "worker-execution-subtask"} {
 		t.Run(name, func(t *testing.T) {
@@ -192,6 +195,7 @@ func TestTaskNativeSessionRejectsInvalidOwners(t *testing.T) {
 }
 
 func TestTaskNativeSessionStaleWritePreservesRecord(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "native-task")
@@ -214,6 +218,7 @@ func TestTaskNativeSessionStaleWritePreservesRecord(t *testing.T) {
 }
 
 func TestTaskNativeSessionAllowsTopLevelConductor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, promoted := range []bool{false, true} {
 		t.Run(fmt.Sprint(promoted), func(t *testing.T) {
@@ -243,6 +248,7 @@ func TestTaskNativeSessionAllowsTopLevelConductor(t *testing.T) {
 }
 
 func TestTaskNativeSessionConcurrentRecords(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "native-task")
@@ -285,6 +291,7 @@ func TestTaskNativeSessionConcurrentRecords(t *testing.T) {
 }
 
 func TestTaskNativeSessionRejectsInvalidInput(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "native-task")
@@ -309,6 +316,7 @@ func TestTaskNativeSessionRejectsInvalidInput(t *testing.T) {
 }
 
 func TestTaskNativeSessionPinsProviderStorageDirectory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "native-task")
@@ -325,6 +333,7 @@ func TestTaskNativeSessionPinsProviderStorageDirectory(t *testing.T) {
 }
 
 func TestNewestTaskNativeSessionIsSlotScopedAndDeterministic(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := New(testStorePath(t))
 	if err != nil {

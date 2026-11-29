@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewOpensSQLitePathContainingURICharacters(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legato ?#% data.db")
 	s, err := New(path)
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 )
 
 func TestRemoteDescriptionMigrationSeparatesProviderAndLocalDescriptions(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pre-remote-description.db")
 	db, err := sqlx.Open("sqlite", sqliteDSN(path))
 	if err != nil {

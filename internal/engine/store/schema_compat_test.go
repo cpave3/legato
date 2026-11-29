@@ -13,6 +13,7 @@ import (
 )
 
 func TestNewRejectsSchemaNewerThanBinaryWithoutWriting(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "future.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -67,6 +68,7 @@ func TestNewRejectsSchemaNewerThanBinaryWithoutWriting(t *testing.T) {
 }
 
 func TestNewReopensCurrentDatabaseWithoutChangingPersistedTask(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "reopen.db")
 	first, err := New(path)
 	if err != nil {

@@ -19,6 +19,7 @@ func saveTestUIItem(t *testing.T, s *Store, item AgentUIItem, limits AgentUILimi
 }
 
 func TestSaveAgentUIItemStoresContentAtRevisionOne(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -49,6 +50,7 @@ func TestSaveAgentUIItemStoresContentAtRevisionOne(t *testing.T) {
 }
 
 func TestGetAgentUIItemReportsMissingItemsAndRevisions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if _, err := s.GetAgentUIItem(ctx, "ui-missing", 0); !errors.Is(err, ErrNotFound) {
@@ -61,6 +63,7 @@ func TestGetAgentUIItemReportsMissingItemsAndRevisions(t *testing.T) {
 }
 
 func TestSaveAgentUIItemWithSameKeyAddsARevisionToTheSameItem(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -87,6 +90,7 @@ func TestSaveAgentUIItemWithSameKeyAddsARevisionToTheSameItem(t *testing.T) {
 }
 
 func TestAgentUIItemKeysAreScopedToTaskAndPlacement(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 
 	panel := saveTestUIItem(t, s, AgentUIItem{ID: "ui-0000000001", TaskID: "task-a", Placement: "panel", Key: "weather", Format: "html", Content: "a"}, testUILimits)
@@ -102,6 +106,7 @@ func TestAgentUIItemKeysAreScopedToTaskAndPlacement(t *testing.T) {
 }
 
 func TestSaveAgentUIItemKeepsOnlyTheNewestRevisions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	limits := AgentUILimits{MaxItems: 200, MaxRevisions: 3}
@@ -128,6 +133,7 @@ func TestSaveAgentUIItemKeepsOnlyTheNewestRevisions(t *testing.T) {
 }
 
 func TestListAgentUIItemsReturnsOneTaskInCreationOrderWithoutContent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -157,6 +163,7 @@ func TestListAgentUIItemsReturnsOneTaskInCreationOrderWithoutContent(t *testing.
 }
 
 func TestSaveAgentUIItemEvictsTheOldestItemsOfTheTaskBeyondTheLimit(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	limits := AgentUILimits{MaxItems: 2, MaxRevisions: 20}
@@ -182,6 +189,7 @@ func TestSaveAgentUIItemEvictsTheOldestItemsOfTheTaskBeyondTheLimit(t *testing.T
 }
 
 func TestDeleteAgentUIItemRemovesItAndItsRevisions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	saveTestUIItem(t, s, AgentUIItem{ID: "ui-0000000001", TaskID: "task-a", Placement: "panel", Key: "design", Format: "html", Content: "one"}, testUILimits)
@@ -204,6 +212,7 @@ func TestDeleteAgentUIItemRemovesItAndItsRevisions(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesItsAgentUIItemsAndThoseOfItsSwarmWorkers(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent")
@@ -229,6 +238,7 @@ func TestDeleteTaskRemovesItsAgentUIItemsAndThoseOfItsSwarmWorkers(t *testing.T)
 }
 
 func TestDeleteSubtaskRemovesTheWorkersAgentUIItems(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent")
@@ -250,6 +260,7 @@ func TestDeleteSubtaskRemovesTheWorkersAgentUIItems(t *testing.T) {
 }
 
 func TestSummarizeAgentUIItemsCountsByPlacementAndNamesTheOneShownLast(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -283,6 +294,7 @@ func TestSummarizeAgentUIItemsCountsByPlacementAndNamesTheOneShownLast(t *testin
 }
 
 func TestSaveAgentUIItemKeepsEachRevisionsImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

@@ -9,6 +9,7 @@ import (
 )
 
 func TestRecoveryKeepsSameSessionInDifferentStorageRootsSeparate(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -41,6 +42,7 @@ func TestRecoveryKeepsSameSessionInDifferentStorageRootsSeparate(t *testing.T) {
 }
 
 func TestTaskConversationLookupRefusesAmbiguousStorageRoots(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")

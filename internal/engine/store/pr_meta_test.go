@@ -6,6 +6,7 @@ import (
 )
 
 func TestUpdatePRMeta(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")
@@ -25,6 +26,7 @@ func TestUpdatePRMeta(t *testing.T) {
 }
 
 func TestUpdatePRMetaClear(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")
@@ -48,6 +50,7 @@ func TestUpdatePRMetaClear(t *testing.T) {
 }
 
 func TestUpdatePRMetaNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -59,6 +62,7 @@ func TestUpdatePRMetaNotFound(t *testing.T) {
 }
 
 func TestListPRTrackedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")
@@ -89,6 +93,7 @@ func TestListPRTrackedTasks(t *testing.T) {
 }
 
 func TestListPRTrackedTasksEmpty(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")
@@ -103,6 +108,7 @@ func TestListPRTrackedTasksEmpty(t *testing.T) {
 }
 
 func TestListPRTrackedTasksSkipsArchived(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")
@@ -135,6 +141,7 @@ func TestListPRTrackedTasksSkipsArchived(t *testing.T) {
 }
 
 func TestPRMetaSerializationRoundTrip(t *testing.T) {
+	t.Parallel()
 	original := &PRMeta{
 		Branch:         "feature/auth",
 		PRNumber:       42,
@@ -171,6 +178,7 @@ func TestPRMetaSerializationRoundTrip(t *testing.T) {
 }
 
 func TestParsePRMetaNil(t *testing.T) {
+	t.Parallel()
 	got, err := ParsePRMeta(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -181,6 +189,7 @@ func TestParsePRMetaNil(t *testing.T) {
 }
 
 func TestMarshalPRMetaNil(t *testing.T) {
+	t.Parallel()
 	got, err := MarshalPRMeta(nil)
 	if err != nil {
 		t.Fatal(err)

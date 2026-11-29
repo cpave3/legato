@@ -18,6 +18,7 @@ func startRunAt(t *testing.T, s *Store, id, workflow, status, createdAt string) 
 }
 
 func TestLatestWorkflowRunsIsTheNewestRunOfEachWorkflow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	startRunAt(t, s, "old", "triage", "failed", "2026-11-01 09:00:00")
 	startRunAt(t, s, "new", "triage", "succeeded", "2026-11-25 09:00:00")
@@ -36,6 +37,7 @@ func TestLatestWorkflowRunsIsTheNewestRunOfEachWorkflow(t *testing.T) {
 }
 
 func TestWorkflowRunsSinceListsEachRunsWorkflowStatusAndStart(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	startRunAt(t, s, "before", "triage", "succeeded", "2026-11-18 23:59:59")
 	startRunAt(t, s, "after", "triage", "failed", "2026-11-19 00:00:00")

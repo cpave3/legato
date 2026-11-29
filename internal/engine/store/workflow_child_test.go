@@ -17,6 +17,7 @@ func childSteps(runID string) []WorkflowStep {
 // A workflow.run step's child is unique per attempt: a second create for
 // the same attempt (a crash, then the reconcile) finds the first.
 func TestAChildRunIsCreatedOncePerAttempt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")
@@ -55,6 +56,7 @@ func TestAChildRunIsCreatedOncePerAttempt(t *testing.T) {
 }
 
 func TestARunsOutputsAreKeptOnceItSucceeds(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")

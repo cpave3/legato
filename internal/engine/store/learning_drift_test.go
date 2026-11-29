@@ -6,6 +6,7 @@ import (
 )
 
 func TestMarkLearningIncorporationStaleUpdatesBothRecordsAndPreservesHistory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if _, err := s.DB().ExecContext(ctx, `INSERT INTO learnings

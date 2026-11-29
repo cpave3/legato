@@ -49,6 +49,7 @@ func reviewing(t *testing.T, s *Store, taskID string) {
 var runOwner = HandoffReviewOwner{AttemptID: "wa-1"}
 
 func TestAGitHubWriteOfAnOpenLoopItsRunAttemptStillOwnsIsAllowed(t *testing.T) {
+	t.Parallel()
 	s := reviewedRun(t)
 	if err := s.CheckHandoffReviewWrite(context.Background(), "run-task", 1, runOwner); err != nil {
 		t.Fatalf("check = %v; want the write allowed", err)
@@ -56,6 +57,7 @@ func TestAGitHubWriteOfAnOpenLoopItsRunAttemptStillOwnsIsAllowed(t *testing.T) {
 }
 
 func TestAGitHubWriteOfACancelledRunsLoopIsNotOwned(t *testing.T) {
+	t.Parallel()
 	s := reviewedRun(t)
 	ctx := context.Background()
 	if err := s.CancelWorkflowRun(ctx, "wr-1", "not needed"); err != nil {
@@ -70,6 +72,7 @@ func TestAGitHubWriteOfACancelledRunsLoopIsNotOwned(t *testing.T) {
 }
 
 func TestAGitHubWriteOfAnEndedLoopOrASetAsidePassIsRefused(t *testing.T) {
+	t.Parallel()
 	s := reviewedRun(t)
 	ctx := context.Background()
 	if _, err := s.EndHandoffReview(ctx, "run-task", "cancelled", "ended", "2024-01-01T00:00:00Z"); err != nil {
@@ -91,6 +94,7 @@ func TestAGitHubWriteOfAnEndedLoopOrASetAsidePassIsRefused(t *testing.T) {
 }
 
 func TestAGitHubWriteOfAHandoffsLoopNeedsTheHandoffStillOpenHere(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	h := Handoff{MainInstanceID: "main-1", HandoffID: "h-1", TaskID: "card", Purpose: "make_change", State: HandoffInProgress,
@@ -119,6 +123,7 @@ func TestAGitHubWriteOfAHandoffsLoopNeedsTheHandoffStillOpenHere(t *testing.T) {
 // and its items; adopting it again for the same run changes nothing, and a
 // closed loop or another run's is refused.
 func TestAHandoffOwnedLoopIsAdoptedByARunKeepingItsClaimPassesAndItems(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	h := Handoff{MainInstanceID: "main-1", HandoffID: "h-1", TaskID: "card", Purpose: "make_change", State: HandoffInProgress,
@@ -207,6 +212,7 @@ func openedRun(t *testing.T) *Store {
 }
 
 func TestALoopAnOpenStepHandedOnIsOwnedWhileItsRunRuns(t *testing.T) {
+	t.Parallel()
 	s := openedRun(t)
 	ctx := context.Background()
 	if !s.ReviewLoopOpenedByStep(ctx, "wa-1") {
@@ -224,6 +230,7 @@ func TestALoopAnOpenStepHandedOnIsOwnedWhileItsRunRuns(t *testing.T) {
 }
 
 func TestAnInlineStepsLoopIsNotOpenedByStep(t *testing.T) {
+	t.Parallel()
 	s := reviewedRun(t)
 	if s.ReviewLoopOpenedByStep(context.Background(), "wa-1") {
 		t.Fatal("the inline step owns its loop while it waits")

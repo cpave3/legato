@@ -9,6 +9,7 @@ import (
 // The runs list says where each run is without a second request: its steps
 // in order with their state, and the title of the task it is for.
 func TestListWorkflowRunsSummarisesStepsAndTheRelatedTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "gpri1ycr", Title: "Board search ignores workspace filter", Status: "Backlog"}); err != nil {
@@ -55,6 +56,7 @@ func TestListWorkflowRunsSummarisesStepsAndTheRelatedTask(t *testing.T) {
 // Callers that only count runs, such as the navigation badge, ask for every
 // run and do not get the step summaries.
 func TestListWorkflowRunsLeavesOutStepsUnlessAsked(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	steps := []WorkflowStep{{RunID: "r", StepID: "a", Title: "A", ExecutorType: "task.note", DefinitionJSON: `{}`, Status: "pending"}}
@@ -72,6 +74,7 @@ func TestListWorkflowRunsLeavesOutStepsUnlessAsked(t *testing.T) {
 
 // A run's page names its task too.
 func TestGetWorkflowRunNamesTheRelatedTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "xk2pb7do", Title: "Add keyboard help to the plans page", Status: "Backlog"}); err != nil {

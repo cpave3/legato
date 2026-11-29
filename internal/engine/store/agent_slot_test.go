@@ -10,6 +10,7 @@ import (
 )
 
 func TestAgentSlotsKeepTheirOwnSessionsAndResumeRecords(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
 	createTestTask(t, s, "task-1")
@@ -71,6 +72,7 @@ func TestAgentSlotsKeepTheirOwnSessionsAndResumeRecords(t *testing.T) {
 }
 
 func TestAgentSlotMigrationMovesChimeraSelectorAndKeepsSessionsMain(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pre-slots.db")
 	db, err := sqlx.Open("sqlite", sqliteDSN(path))
 	if err != nil {

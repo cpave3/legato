@@ -7,6 +7,7 @@ import (
 )
 
 func TestWorkflowTriggerConfirmationMigrationExpandsStatusConstraint(t *testing.T) {
+	t.Parallel()
 	store, err := New(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

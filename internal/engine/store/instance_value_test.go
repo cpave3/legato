@@ -6,6 +6,7 @@ import (
 )
 
 func TestASettingOfThisLegatoIsKeptAndChanged(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if got, err := s.GetInstanceValue(ctx, "web.tint"); err != nil || got != "" {
@@ -22,6 +23,7 @@ func TestASettingOfThisLegatoIsKeptAndChanged(t *testing.T) {
 }
 
 func TestOnlyOneProcessClaimsAValueOfThisLegato(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	results := make(chan bool, 8)
@@ -52,6 +54,7 @@ func TestOnlyOneProcessClaimsAValueOfThisLegato(t *testing.T) {
 }
 
 func TestAValueOfThisLegatoIsReplacedOnlyFromWhatWasRead(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.SetInstanceValue(ctx, "k", "old"); err != nil {

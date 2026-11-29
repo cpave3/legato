@@ -7,6 +7,7 @@ import (
 )
 
 func TestIntegrationTokensAreFoundByHashUntilRevoked(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	tok := IntegrationToken{ID: "it-1", Name: "argus", Scopes: []string{"owner:read", "delegate"}, TokenHash: "h1"}
@@ -34,6 +35,7 @@ func TestIntegrationTokensAreFoundByHashUntilRevoked(t *testing.T) {
 }
 
 func TestALiveIntegrationTokenNameIsUnique(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	_ = s.InsertIntegrationToken(ctx, IntegrationToken{ID: "it-1", Name: "argus", Scopes: []string{"delegate"}, TokenHash: "h1"})
@@ -47,6 +49,7 @@ func TestALiveIntegrationTokenNameIsUnique(t *testing.T) {
 }
 
 func TestTasksForARepositoryIgnoreCaseAndArchivedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"t1", "t2", "t3", "t4"} {
@@ -72,6 +75,7 @@ func TestTasksForARepositoryIgnoreCaseAndArchivedTasks(t *testing.T) {
 }
 
 func TestTheLatestAgentSessionOfATaskIncludesEndedOnes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "t1")

@@ -37,6 +37,7 @@ func workflowStatuses(t *testing.T, s *Store) (run, step, attempt string, view *
 }
 
 func TestASuspendedAgentStepResumesOnItsSameAttemptWithTheNewSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	waitingAgentFixture(t, s)
@@ -79,6 +80,7 @@ func TestASuspendedAgentStepResumesOnItsSameAttemptWithTheNewSession(t *testing.
 }
 
 func TestOnlyAWaitingAgentStepIsSuspended(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")
@@ -92,6 +94,7 @@ func TestOnlyAWaitingAgentStepIsSuspended(t *testing.T) {
 }
 
 func TestASuspendedStepCanBeFailedOrCancelled(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"failed", "cancelled"} {
 		t.Run(end, func(t *testing.T) {
 			s := newTestStore(t)
@@ -118,6 +121,7 @@ func TestASuspendedStepCanBeFailedOrCancelled(t *testing.T) {
 }
 
 func TestAFailedAgentStepCanBeReopenedAsSuspended(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	waitingAgentFixture(t, s)

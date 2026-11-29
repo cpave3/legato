@@ -7,6 +7,7 @@ import (
 )
 
 func TestLegacyActivityWritesCannotOverwriteModState(t *testing.T) {
+	t.Parallel()
 	for _, byID := range []bool{false, true} {
 		t.Run(map[bool]string{false: "pane", true: "script"}[byID], func(t *testing.T) {
 			s := newTestStore(t)
@@ -43,6 +44,7 @@ func TestLegacyActivityWritesCannotOverwriteModState(t *testing.T) {
 }
 
 func TestOtherHookSourcesCannotReplaceModAuthority(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{HookSourcePlugin, ""} {
 		t.Run("source="+source, func(t *testing.T) {
 			s := newTestStore(t)
@@ -70,6 +72,7 @@ func TestOtherHookSourcesCannotReplaceModAuthority(t *testing.T) {
 }
 
 func TestLegacyIdentityCannotOverwriteModSelector(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"stale", ""} {
 		t.Run("legacy="+value, func(t *testing.T) {
 			s := newTestStore(t)

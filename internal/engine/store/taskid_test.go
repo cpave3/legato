@@ -6,6 +6,7 @@ import (
 )
 
 func TestGenerateTaskIDFormat(t *testing.T) {
+	t.Parallel()
 	id := GenerateTaskID()
 	if len(id) != 8 {
 		t.Errorf("ID length = %d, want 8", len(id))
@@ -16,6 +17,7 @@ func TestGenerateTaskIDFormat(t *testing.T) {
 }
 
 func TestGenerateTaskIDNoCollisions(t *testing.T) {
+	t.Parallel()
 	seen := make(map[string]bool, 1000)
 	for i := 0; i < 1000; i++ {
 		id := GenerateTaskID()

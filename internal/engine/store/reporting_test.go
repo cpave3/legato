@@ -174,6 +174,7 @@ func TestQueryDurations_OpenInterval(t *testing.T) {
 }
 
 func TestQueryDurations_EmptyRange(t *testing.T) {
+	t.Parallel()
 	reportStore, _ := newTestDB(t)
 	ctx := context.Background()
 
@@ -280,6 +281,7 @@ func TestQueryTaskBreakdown(t *testing.T) {
 }
 
 func TestQueryThroughput(t *testing.T) {
+	t.Parallel()
 	reportStore, db := newTestDB(t)
 	ctx := context.Background()
 

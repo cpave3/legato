@@ -9,6 +9,7 @@ import (
 )
 
 func TestAChallengeIsSpentOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -29,6 +30,7 @@ func TestAChallengeIsSpentOnce(t *testing.T) {
 }
 
 func TestDevicesAreKeptAndRemoved(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	d := ApprovalDevice{ID: "dev-1", Kind: "android", Name: "Pixel 9 Pro", PublicKey: []byte{1, 2}, SecurityLevel: "strongbox", Status: DeviceActive}
@@ -64,6 +66,7 @@ func TestDevicesAreKeptAndRemoved(t *testing.T) {
 }
 
 func TestTheServerIDIsMadeOnceAndKept(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legato.db")
 	s, err := New(path)
 	if err != nil {
@@ -84,6 +87,7 @@ func TestTheServerIDIsMadeOnceAndKept(t *testing.T) {
 }
 
 func TestAnApprovalCanNeedASignatureAndRecordsItsDevice(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	a, _, err := s.InsertApproval(ctx, Approval{ID: "ap-1", Source: "credential", SourceKey: "k", Title: "t", Signed: true})

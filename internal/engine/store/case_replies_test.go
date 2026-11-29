@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnIntegrationConnectionIsKeptAndDisconnected(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if _, err := s.GetIntegration(ctx, "argus"); !errors.Is(err, ErrNotFound) {
@@ -37,6 +38,7 @@ func TestAnIntegrationConnectionIsKeptAndDisconnected(t *testing.T) {
 }
 
 func TestTheReplyOutboxGivesDueEntriesInOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)

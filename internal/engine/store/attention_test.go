@@ -6,6 +6,7 @@ import (
 )
 
 func TestCountAttentionItemsMatchesOpenList(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, item := range []AttentionItem{

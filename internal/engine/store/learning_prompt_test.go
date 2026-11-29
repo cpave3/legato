@@ -6,6 +6,7 @@ import (
 )
 
 func TestLearningPromptCandidatesAndManifestPersistence(t *testing.T) {
+	t.Parallel()
 	db, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)

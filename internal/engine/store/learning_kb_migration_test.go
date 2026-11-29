@@ -9,6 +9,7 @@ import (
 )
 
 func TestMigrationFromVersion52PreservesLearningsAndAddsKBStorage(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sqlx.Open("sqlite", path)
 	if err != nil {

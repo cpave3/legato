@@ -6,6 +6,7 @@ import (
 )
 
 func TestListWorkflowRunsFiltersWorkflowAndNormalizedInputs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, run := range []WorkflowRun{
@@ -33,6 +34,7 @@ func TestListWorkflowRunsFiltersWorkflowAndNormalizedInputs(t *testing.T) {
 }
 
 func TestListWorkflowRunsCombinesStatusAndLimit(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"one", "two"} {

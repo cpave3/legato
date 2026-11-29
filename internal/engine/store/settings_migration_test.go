@@ -11,6 +11,7 @@ import (
 // The tint, the update mode and Burnlite's projects were instance values;
 // the settings table takes them, keeping their values.
 func TestSettingsMigrationMovesInstanceValuesKeepingThem(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pre-settings.db")
 	db, err := sqlx.Open("sqlite", sqliteDSN(path))
 	if err != nil {

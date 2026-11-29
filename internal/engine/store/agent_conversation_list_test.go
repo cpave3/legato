@@ -48,6 +48,7 @@ func listedIDs(rows []AgentConversationRow) []string {
 }
 
 func TestTheHistoryListsWithItsFilters(t *testing.T) {
+	t.Parallel()
 	s := historyOf(t)
 	ctx := context.Background()
 	cases := []struct {
@@ -78,6 +79,7 @@ func TestTheHistoryListsWithItsFilters(t *testing.T) {
 }
 
 func TestAListedConversationSaysHowItStands(t *testing.T) {
+	t.Parallel()
 	s := historyOf(t)
 	ctx := context.Background()
 	if err := s.DeleteTask(ctx, "task-c"); err != nil {
@@ -103,6 +105,7 @@ func TestAListedConversationSaysHowItStands(t *testing.T) {
 }
 
 func TestARunKeepsWhetherItWasSandboxed(t *testing.T) {
+	t.Parallel()
 	s := historyOf(t)
 	ctx := context.Background()
 	rows, _ := s.ListAgentConversations(ctx, ConversationFilter{TaskID: "task-a"})
@@ -113,6 +116,7 @@ func TestARunKeepsWhetherItWasSandboxed(t *testing.T) {
 }
 
 func TestForgettingAConversation(t *testing.T) {
+	t.Parallel()
 	s := historyOf(t)
 	ctx := context.Background()
 	rows, _ := s.ListAgentConversations(ctx, ConversationFilter{})

@@ -7,6 +7,7 @@ import (
 )
 
 func TestSetCodeContextPreservesPRMetadata(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -36,6 +37,7 @@ func TestSetCodeContextPreservesPRMetadata(t *testing.T) {
 }
 
 func TestListPRSyncCandidatesSkipsArchivedAndEphemeralTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"active", "archived"} {
@@ -58,6 +60,7 @@ func TestListPRSyncCandidatesSkipsArchivedAndEphemeralTasks(t *testing.T) {
 }
 
 func TestMigrationBackfillsCodeContextAndPinsNumberedPR(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	legacy, err := New(path)
 	if err != nil {

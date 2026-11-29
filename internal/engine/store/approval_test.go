@@ -16,6 +16,7 @@ func pendingApproval(id, sourceKey string) Approval {
 }
 
 func TestInsertApprovalReturnsTheExistingOneForTheSameSource(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -37,6 +38,7 @@ func TestInsertApprovalReturnsTheExistingOneForTheSameSource(t *testing.T) {
 }
 
 func TestCloseApprovalChangesOnlyAPendingApproval(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if _, _, err := s.InsertApproval(ctx, pendingApproval("ap-00000001", "k")); err != nil {
@@ -60,6 +62,7 @@ func TestCloseApprovalChangesOnlyAPendingApproval(t *testing.T) {
 }
 
 func TestListApprovalsFiltersByStatusAndTaskOldestFirst(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for i, key := range []string{"a", "b", "c"} {

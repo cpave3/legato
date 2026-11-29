@@ -6,6 +6,7 @@ import (
 )
 
 func TestSkillStatesAreKeptByFolderName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
