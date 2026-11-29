@@ -178,3 +178,97 @@ func TestAnAgentLoopThatMarksReadyWithoutAStewardWarnsAtOpen(t *testing.T) {
 		}
 	}
 }
+
+// A push after approval is turned into a draft when the steward sees it,
+// not when its pass can start: here the author is still working, so the
+// pass waits.
+func TestAPushAfterApprovalIsADraftAtOnceWhileItsPassWaits(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	view := r.stewarded(t, draftStewardInputs)
+	r.authorActivity(t, store.ActivityWorking)
+
+	r.worker.ReviewGitHub.Push(12, "ccc333")
+	r.worker.Checkout.Change("ccc333", "greet.go", 3, 5)
+	r.watchTick()
+	r.tick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Pass != 1 {
+		t.Fatalf("pass %d started; the author is working", loop.Pass)
+	}
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+}
+
+// At the re-entry limit no pass starts; the push is a draft all the same.
+func TestAPushAtTheReEntryLimitIsADraft(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	inputs := map[string]string{"max_reentries": "1"}
+	for k, v := range draftStewardInputs {
+		inputs[k] = v
+	}
+	view := r.stewarded(t, inputs)
+	if _, err := r.worker.Store.UpdateHostedReviewLoop(context.Background(), view.Run.TaskID, func(t *store.ReviewLoopTx) error {
+		t.Loop.Reentries = 1
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.worker.ReviewGitHub.Push(12, "ccc333")
+	r.watchTick()
+	r.tick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+}
+
+// A check that fails after approval makes the pull request a draft; when
+// it passes again at the same head, the approval still stands there and
+// the pull request is ready again, with no push or pass.
+func TestACheckThatRecoversAtTheSameHeadMakesThePRReadyAgain(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	r.stewarded(t, draftStewardInputs)
+	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+
+	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "go", State: service.CheckPassing})
+	r.watchTick()
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12", "ready 12")
+}
+
+// A check the author answers by reply (a flaky test) is handled: the pull
+// request is ready again.
+func TestACheckAnsweredByReplyMakesThePRReadyAgain(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	r.stewarded(t, draftStewardInputs)
+	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+
+	if err := service.AnswerReviewItem(context.Background(), r.worker.Store, "board-1", "k-12-go", service.AnswerReplied, "A flaky test.", r.worker.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r.watchTick()
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12", "ready 12")
+}
+
+// A draft problem goes once GitHub shows the pull request a draft, though
+// Legato did not make it one.
+func TestADraftProblemClearsWhenThePRIsADraftAnyway(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	r.worker.ReviewGitHub.RefuseDraft(12)
+	view := r.startLoop(t, draftInputs)
+	r.tick()
+	if layer := r.layerRecord(t, view, 12); layer.DraftProblem == "" {
+		t.Fatalf("layer %+v; want a problem", layer)
+	}
+	r.worker.ReviewGitHub.Draft(12, true) // the operator drafted it
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "One problem.", Findings: []service.SubmittedFinding{blockingFinding}})
+	r.tick()
+	if layer := r.layerRecord(t, view, 12); layer.DraftProblem != "" || layer.LegatoDraftedAt != "" {
+		t.Fatalf("layer %+v; want the problem gone and no conversion recorded", layer)
+	}
+}

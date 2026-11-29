@@ -1040,7 +1040,7 @@ func (s *Store) RefreshReviewLoopPRs(ctx context.Context, loopID string, layers 
 
 // SetReviewLoopPRDraft records what became of turning a layer into a
 // draft, or marking it ready (LEG-712): with draft true and no problem,
-// Legato turned it into a draft at at; with a problem, it could not;
+// Legato turned it into a draft at at ("": GitHub had it as one already); with a problem, it could not;
 // with draft false, it was marked ready, and any problem goes. Like
 // SetReviewLoopPRStatus it is GitHub's word, so the loop's rev does not
 // move; a number that is not one of the loop's layers is left alone.
@@ -1049,6 +1049,9 @@ func (s *Store) SetReviewLoopPRDraft(ctx context.Context, loopID string, number 
 	switch {
 	case problem != "":
 		_, err = s.db.ExecContext(ctx, `UPDATE review_loop_prs SET draft_problem = ? WHERE loop_id = ? AND number = ?`, problem, loopID, number)
+	case draft && at == "":
+		// A draft Legato did not make: no conversion to record.
+		_, err = s.db.ExecContext(ctx, `UPDATE review_loop_prs SET draft = 1, draft_problem = '' WHERE loop_id = ? AND number = ?`, loopID, number)
 	case draft:
 		_, err = s.db.ExecContext(ctx, `UPDATE review_loop_prs SET draft = 1, legato_drafted_at = ?, draft_problem = '' WHERE loop_id = ? AND number = ?`, at, loopID, number)
 	default:

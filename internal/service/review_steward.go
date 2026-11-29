@@ -289,9 +289,7 @@ func (s *ReviewPassService) routeItems(ctx context.Context, l ReviewLoop, rec *s
 			}
 			if isNew {
 				fresh++
-				if c.State == CheckFailing && !slices.Contains(failed, layer.Number) {
-					failed = append(failed, layer.Number)
-				}
+				failed = newlyFailing(failed, layer.Number, c)
 			}
 			if err := s.db.UpsertHandoffReviewItem(ctx, item); err != nil {
 				return err
@@ -338,11 +336,22 @@ func (s *ReviewPassService) routeItems(ctx context.Context, l ReviewLoop, rec *s
 	}
 	if len(failed) > 0 {
 		s.keepDraft(ctx, l, failed, draftWhyCheck)
+	} else {
+		s.restoreReady(ctx, l, loop)
 	}
 	if len(gone) > 0 {
 		_ = s.tellAuthor(ctx, l, fmt.Sprintf("%s %s was deleted on GitHub; you need not answer it.", StewardTag, strings.Join(gone, ", ")))
 	}
 	return nil
+}
+
+// newlyFailing adds a layer whose counted check newly fails to failed,
+// once: the layers routeItems turns back into drafts (LEG-712).
+func newlyFailing(failed []int, number int, c CheckResult) []int {
+	if c.State != CheckFailing || slices.Contains(failed, number) {
+		return failed
+	}
+	return append(failed, number)
 }
 
 // addStacked adds to a stewarded loop the layers its author stacked on the
@@ -601,6 +610,9 @@ func (s *ReviewPassService) watching(ctx context.Context, l ReviewLoop, loop *st
 	if !ok || !s.movedSinceApproval(ctx, rec, w) {
 		return nil
 	}
+	// The pushed head is not approved: a draft now, before the pass's
+	// waits or the re-entry limit (LEG-712).
+	s.keepDraft(ctx, l, nil, draftWhyPushed)
 	if rec.MaxReentries > 0 && rec.Reentries >= rec.MaxReentries {
 		// The re-entry budget is spent: the operator decides (Watch
 		// again allows one more), and no pass starts.

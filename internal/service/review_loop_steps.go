@@ -810,7 +810,7 @@ func (c *ReviewRunCaller) closeOutputs(ctx context.Context, rec *store.ReviewLoo
 	approved := rec.Outcome == ReviewOutcomeApproved
 	events := map[int]string{}
 	if approved && rec.CleanPass > 0 {
-		events = c.cleanPassEvents(ctx, rec)
+		events = c.engine.cleanPassEvents(ctx, rec)
 	}
 	withheld := false
 	prs := []map[string]any{}
@@ -1368,13 +1368,14 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 	if !ok {
 		return nil, reviewRefused(ReviewRefusalReadyFailed, "this Legato cannot mark pull requests ready")
 	}
-	open, err := c.approvedOpenLayers(ctx, rec)
+	open, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub)
 	if err != nil {
 		return nil, err
 	}
 	flipped := []int{}
 	for _, l := range open {
 		if !l.draft {
+			c.clearDraftProblem(ctx, rec, l.number)
 			continue
 		}
 		// Nearest the write: the run still runs and still owns the loop
@@ -1390,11 +1391,17 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 		if changed {
 			flipped = append(flipped, l.number)
 		}
-		if err := c.engine.db.SetReviewLoopPRDraft(ctx, rec.ID, l.number, false, "", ""); err != nil {
-			log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, l.number, err)
-		}
+		c.clearDraftProblem(ctx, rec, l.number)
 	}
 	return map[string]any{"ready": true, "flipped": flipped, "loop_id": rec.ID}, nil
+}
+
+// clearDraftProblem records a layer as ready: GitHub's word now, so any
+// problem turning it into a draft goes (LEG-712).
+func (c *ReviewRunCaller) clearDraftProblem(ctx context.Context, rec *store.ReviewLoop, number int) {
+	if err := c.engine.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
+		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
+	}
 }
 
 // humanGate is a loop's human gate, none for a loop from before it had one.
@@ -1425,12 +1432,17 @@ func (c *ReviewRunCaller) withheldApproval(ctx context.Context, rec *store.Revie
 	if !approvedAtConfirm(rec) {
 		return false
 	}
-	for _, event := range c.cleanPassEvents(ctx, rec) {
+	for _, event := range c.engine.cleanPassEvents(ctx, rec) {
 		if approvalWithheldOn(rec, event) {
 			return true
 		}
 	}
 	return false
+}
+
+// pullRequestReader reads one pull request: its state and head.
+type pullRequestReader interface {
+	PullRequest(ctx context.Context, repo string, number int) (ReviewGitHubPR, string, error)
 }
 
 // readyLayer is an open layer of an approved stack, and whether GitHub
@@ -1445,15 +1457,15 @@ type readyLayer struct {
 // APPROVE (or an approval kept from before) and no hold; any other open
 // layer refuses the stack as not_approved_at_heads. Merged and closed
 // layers are left out.
-func (c *ReviewRunCaller) approvedOpenLayers(ctx context.Context, rec *store.ReviewLoop) ([]readyLayer, error) {
-	layers, err := c.engine.db.ListReviewLoopPRs(ctx, rec.ID)
+func (s *ReviewPassService) approvedOpenLayers(ctx context.Context, rec *store.ReviewLoop, gh pullRequestReader) ([]readyLayer, error) {
+	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	events := c.cleanPassEvents(ctx, rec)
+	events := s.cleanPassEvents(ctx, rec)
 	var open []readyLayer
 	for _, l := range layers {
-		pr, state, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, l.Number)
+		pr, state, err := gh.PullRequest(ctx, rec.Repo, l.Number)
 		if err != nil {
 			return nil, fmt.Errorf("reading #%d: %w", l.Number, err)
 		}
@@ -1465,7 +1477,7 @@ func (c *ReviewRunCaller) approvedOpenLayers(ctx context.Context, rec *store.Rev
 			return nil, notApprovedAtHeads("#%d's head on GitHub is %s, not %s, which the review approved", l.Number, short(pr.HeadSHA), short(l.CleanHead))
 		case events[l.Number] != ReviewApprove && events[l.Number] != ReviewKept:
 			return nil, notApprovedAtHeads("#%d has no approval from legato-reviews at %s (its review is a COMMENT: the approval was withheld or held)", l.Number, short(pr.HeadSHA))
-		case c.engine.approvalHeld(ctx, rec.ID, l.Number):
+		case s.approvalHeld(ctx, rec.ID, l.Number):
 			return nil, notApprovedAtHeads("#%d's approval is held", l.Number)
 		}
 		open = append(open, readyLayer{number: l.Number, draft: pr.Draft})
@@ -1482,9 +1494,9 @@ func notApprovedAtHeads(format string, args ...any) error {
 // cleanPassEvents are the review event the loop's clean pass posted on
 // each layer, by number (APPROVE, COMMENT, or kept from an earlier pass);
 // none when they cannot be read.
-func (c *ReviewRunCaller) cleanPassEvents(ctx context.Context, rec *store.ReviewLoop) map[int]string {
+func (s *ReviewPassService) cleanPassEvents(ctx context.Context, rec *store.ReviewLoop) map[int]string {
 	events := map[int]string{}
-	if pins, err := c.engine.db.ListHandoffReviewPRs(ctx, rec.HostTask, rec.CleanPass); err == nil {
+	if pins, err := s.db.ListHandoffReviewPRs(ctx, rec.HostTask, rec.CleanPass); err == nil {
 		for _, pin := range pins {
 			events[pin.Number] = pin.Event
 		}

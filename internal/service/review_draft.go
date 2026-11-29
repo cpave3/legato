@@ -33,6 +33,7 @@ const (
 	draftWhyPass   = "a review pass started"
 	draftWhyAuthor = "the author has feedback"
 	draftWhyCheck  = "a counted check failed after approval"
+	draftWhyPushed = "a push after approval"
 )
 
 // keepsDraft says whether a loop keeps its pull requests drafts under
@@ -68,36 +69,98 @@ func (s *ReviewPassService) draftLayers(ctx context.Context, rec *store.ReviewLo
 		log.Printf("review passes: %s: the layers to keep drafts: %v", rec.ID, err)
 		return
 	}
-	drafts, ok := s.opts.GitHub.(ReviewDraftGitHub)
 	for _, layer := range layers {
-		if numbers != nil && !slices.Contains(numbers, layer.Number) {
-			continue
+		if (numbers == nil || slices.Contains(numbers, layer.Number)) && layer.State != "merged" && layer.State != "closed" {
+			s.draftLayer(ctx, rec, layer, why)
 		}
-		if layer.State == "merged" || layer.State == "closed" {
-			continue
-		}
-		if !ok {
-			s.draftProblem(rec, layer, "this Legato cannot turn pull requests into drafts")
-			continue
-		}
-		pr, state, err := s.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
-		if err != nil {
-			log.Printf("review passes: %s: reading #%d to keep it a draft (%s): %v", rec.ID, layer.Number, why, err)
-			continue
-		}
-		if state != "open" || pr.Draft {
-			continue
-		}
+	}
+}
+
+// draftLayer turns one open layer into a draft unless GitHub has it as one
+// already, recording what became of it.
+func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoop, layer store.ReviewLoopPR, why string) {
+	drafts, ok := s.opts.GitHub.(ReviewDraftGitHub)
+	if !ok {
+		s.draftProblem(rec, layer, "this Legato cannot turn pull requests into drafts")
+		return
+	}
+	pr, state, err := s.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
+	if err != nil {
+		log.Printf("review passes: %s: reading #%d to keep it a draft (%s): %v", rec.ID, layer.Number, why, err)
+		return
+	}
+	if state != "open" {
+		return
+	}
+	at := ""
+	if !pr.Draft {
 		if _, err := drafts.MarkDraft(ctx, rec.Repo, layer.Number); err != nil {
 			s.draftProblem(rec, layer, fmt.Sprintf("the author App cannot turn #%d into a draft: %v", layer.Number, err))
-			continue
+			return
 		}
 		log.Printf("review passes: %s: turned %s#%d into a draft: %s", rec.ID, rec.Repo, layer.Number, why)
-		if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.Number, true, s.now(), ""); err != nil {
-			log.Printf("review passes: %s: recording #%d as a draft: %v", rec.ID, layer.Number, err)
+		at = s.now()
+	} else if layer.DraftProblem == "" {
+		return // a draft already, nothing to record
+	}
+	// Drafted now, or a draft already: either way no problem stands; a
+	// draft Legato did not make records no conversion.
+	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.Number, true, at, ""); err != nil {
+		log.Printf("review passes: %s: recording #%d as a draft: %v", rec.ID, layer.Number, err)
+	}
+	s.changed(rec.HostTask)
+}
+
+// restoreReady marks ready again, as the author App, the layers of an
+// approved, stewarding loop that Legato turned into drafts after the
+// approval (a counted check that failed), once nothing fails and the
+// approval still stands at GitHub's heads. Only those drafted after the
+// approval: they were ready then, so no gate of the ready step (a brief to
+// work) is skipped.
+func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) {
+	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
+	if err != nil || !keepsDraft(rec) || !rec.Steward || loop.Phase != ReviewPhaseClean || !approvedAtConfirm(rec) {
+		return
+	}
+	drafted := s.draftedSinceApproval(ctx, rec)
+	ready, ok := s.opts.GitHub.(ReviewReadyGitHub)
+	if len(drafted) == 0 || !ok || s.failingChecks(ctx, l.TaskID) {
+		return
+	}
+	open, err := s.approvedOpenLayers(ctx, rec, s.opts.GitHub)
+	if err != nil || s.db.CheckHandoffReviewWrite(ctx, l.TaskID, 0, l.Owner) != nil {
+		return // not approved at the heads now, or no longer the owner's
+	}
+	for _, layer := range open {
+		if !layer.draft || !drafted[layer.number] {
+			continue
+		}
+		if _, err := ready.MarkReady(ctx, rec.Repo, layer.number); err != nil {
+			log.Printf("review passes: %s: marking #%d ready again: %v", rec.ID, layer.number, err)
+			continue
+		}
+		log.Printf("review passes: %s: marked %s#%d ready again: its checks settled", rec.ID, rec.Repo, layer.number)
+		if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.number, false, "", ""); err != nil {
+			log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, layer.number, err)
 		}
 		s.changed(rec.HostTask)
 	}
+}
+
+// draftedSinceApproval are the open layers the record has as drafts that
+// Legato turned into drafts after the loop's approval was confirmed.
+func (s *ReviewPassService) draftedSinceApproval(ctx context.Context, rec *store.ReviewLoop) map[int]bool {
+	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
+	if err != nil {
+		return nil
+	}
+	out := map[int]bool{}
+	for _, layer := range layers {
+		if layer.State == "open" && layer.Draft && layer.LegatoDraftedAt > rec.ConfirmedAt {
+			out[layer.Number] = true
+		}
+	}
+	return out
 }
 
 // draftProblem records why a layer could not be turned into a draft,
