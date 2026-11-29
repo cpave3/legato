@@ -3,7 +3,7 @@ import { Check, Copy, X } from "lucide-react"
 
 import { useServer } from "../hooks/useServer"
 import type { AgentInfo } from "../lib/agentWire"
-import { agentKindLabel } from "../lib/agentKind"
+import { accountLabel, agentKindLabel } from "../lib/agentKind"
 import { attachedResources } from "../lib/resources"
 import { cn } from "../lib/utils"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
@@ -182,7 +182,7 @@ export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose:
             <CopyField label="Task" value={taskId} copyLabel="task ID" />
             {slot && <PlainField label="Slot" value={slot} />}
             <PlainField label="Agent tool" value={agentKindLabel(agent.agent_kind)} />
-            {agent.account && <PlainField label="Account" value={agent.account_label || agent.account} />}
+            {(agent.account || agent.agent_kind === "claude-code") && <PlainField label="Account" value={agent.account ? agent.account_label || agent.account : accountLabel("default")} />}
             {agent.engram && <PlainField label="Engram" value={agent.engram} />}
             <PlainField label="Driven" value={agent.has_chimera_endpoint ? "Native panel" : "Through its terminal"} />
             {agent.role && <PlainField label="Role" value={agent.role} />}

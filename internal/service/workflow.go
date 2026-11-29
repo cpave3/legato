@@ -391,7 +391,8 @@ func (s *WorkflowService) Show(ctx context.Context, runID string) (*store.Workfl
 	return view, nil
 }
 
-// addAttemptAgents names the agent each attempt's session is.
+// addAttemptAgents names the agent each attempt's session is, and the
+// Claude account it launched with, so a wrong account is seen.
 func (s *WorkflowService) addAttemptAgents(ctx context.Context, view *store.WorkflowRunView) {
 	for i := range view.Attempts {
 		attempt := &view.Attempts[i]
@@ -401,7 +402,22 @@ func (s *WorkflowService) addAttemptAgents(ctx context.Context, view *store.Work
 		if session, err := s.store.GetAgentSessionByID(ctx, *attempt.AgentSessionID); err == nil {
 			attempt.AgentID = AgentSlotKey(session.TaskID, session.Slot)
 		}
+		attempt.Account = shownAccount(ctx, s.store, *attempt.AgentSessionID)
 	}
+}
+
+// shownAccount is the Claude account an attempt's agent launched with, read
+// from its execution, which outlives the session: its name, "default" for
+// the default login, empty when it has no Claude identity.
+func shownAccount(ctx context.Context, db *store.Store, agentSessionID int) string {
+	identity, err := db.AgentSessionAccount(ctx, agentSessionID)
+	if err != nil || identity == nil {
+		return ""
+	}
+	if identity.Account == "" {
+		return "default"
+	}
+	return identity.Account
 }
 
 func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *store.WorkflowRunView) {

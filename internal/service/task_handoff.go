@@ -84,6 +84,12 @@ type AwayTask struct {
 	// sends none.
 	Stage       string `json:"stage,omitempty"`
 	StageReason string `json:"stage_reason,omitempty"`
+	// Account and AccountLabel are the Claude account the worker's agent
+	// launches with, as last heard ("default" for the default login), so a
+	// wrong account is seen; AgentKind is then the worker's tool, not the
+	// one asked for. Empty from a worker that sends none.
+	Account      string `json:"account,omitempty"`
+	AccountLabel string `json:"account_label,omitempty"`
 	// Lost says why the worker no longer has the task, since LostAt; empty
 	// while it has it.
 	Lost   string `json:"lost,omitempty"`
@@ -126,6 +132,13 @@ type HandoffSummary struct {
 	// an older worker sends none.
 	Stage       string `json:"stage,omitempty"`
 	StageReason string `json:"stage_reason,omitempty"`
+	// AgentKind is the agent tool the worker chose for the handoff, and
+	// Account the Claude account it launches with ("default" for the
+	// default login; empty for another tool), AccountLabel its label on
+	// the worker (LEG-715). Optional both ways, like Stage.
+	AgentKind    string `json:"agent_kind,omitempty"`
+	Account      string `json:"account,omitempty"`
+	AccountLabel string `json:"account_label,omitempty"`
 }
 
 func awayTaskFromRow(a store.AwayTask) AwayTask {
@@ -138,6 +151,10 @@ func awayTaskFromRow(a store.AwayTask) AwayTask {
 		away.Activity, away.WorkerColumn, away.WorkerTitle, away.Branches = summary.Activity, summary.Column, summary.Title, summary.Branches
 		away.Review = summary.Review
 		away.Stage, away.StageReason = summary.Stage, summary.StageReason
+		if summary.AgentKind != "" {
+			away.AgentKind = summary.AgentKind
+		}
+		away.Account, away.AccountLabel = summary.Account, summary.AccountLabel
 		if a.LastSummaryAt != nil {
 			away.StateAt = *a.LastSummaryAt
 		}

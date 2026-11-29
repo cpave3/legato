@@ -77,7 +77,7 @@ An ephemeral agent belongs to no card. Press `s` in the agents view, or **+ Spaw
 
 ## Account names
 
-For a named Claude account, the web sidebar shows the account label you configured instead of **Claude Code**. If you left the label blank, it shows the account name. Right-click the agent and choose **Agent info** to see its **Account** and **Agent tool** separately. The unnamed default account keeps the **Claude Code** label.
+For a named Claude account, the web sidebar shows the account label you configured instead of **Claude Code**. If you left the label blank, it shows the account name. Right-click the agent and choose **Agent info** to see its **Account** and **Agent tool** separately; a Claude Code agent on the default login shows **Default account** there. The unnamed default account keeps the **Claude Code** label in the sidebar. A workflow run's page names each agent step's account beside its tool, and a task away on a worker shows the tool and account the worker started it with.
 
 ## The Reeve in the list
 

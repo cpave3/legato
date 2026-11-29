@@ -171,6 +171,32 @@ steps:
 			if err != nil || identity == nil || identity.Account != tc.want {
 				t.Fatalf("identity=%+v err=%v, want account %q", identity, err, tc.want)
 			}
+			// The run view shows the account the attempt's agent took.
+			shown, err := f.workflows.Show(ctx, view.Run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantShown := tc.want
+			if wantShown == "" {
+				wantShown = "default"
+			}
+			if got := shown.Attempts[0].Account; got != wantShown {
+				t.Fatalf("shown account = %q, want %q", got, wantShown)
+			}
+			// It stays once the step completes and its session is gone.
+			if _, err := f.workflows.Complete(ctx, view.Run.ID, "work", view.Attempts[0].ID, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.store.GetAgentSessionByID(ctx, session.ID); err == nil {
+				t.Fatal("the finished step's session is still there; the test proves nothing")
+			}
+			shown, err = f.workflows.Show(ctx, view.Run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := shown.Attempts[0].Account; got != wantShown {
+				t.Fatalf("account after completion = %q, want %q", got, wantShown)
+			}
 		})
 	}
 }

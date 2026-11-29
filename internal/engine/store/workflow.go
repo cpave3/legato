@@ -151,7 +151,11 @@ type WorkflowStepAttempt struct {
 	// AgentID is the agent its session is (the session's task, with a named
 	// slot's suffix): an interview's attempt keeps the run's task, not the
 	// borrowed agent's. The service fills it.
-	AgentID         string `db:"-" json:"agent_id,omitempty"`
+	AgentID string `db:"-" json:"agent_id,omitempty"`
+	// Account is the Claude account its agent launched with, "default"
+	// for the default login, empty for another tool (LEG-715). The service
+	// fills it.
+	Account         string `db:"-" json:"account,omitempty"`
 	NeedsAttention  bool   `db:"-" json:"needs_attention,omitempty"`
 	AttentionReason string `db:"-" json:"attention_reason,omitempty"`
 	// Resumable says Resume continues the attempt: it is suspended, or an

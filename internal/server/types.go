@@ -144,6 +144,10 @@ type AwayResponse struct {
 	// Stage and StageReason are the worker agent's stage, as last heard.
 	Stage       string `json:"stage,omitempty"`
 	StageReason string `json:"stage_reason,omitempty"`
+	// Account and AccountLabel are the Claude account the worker's agent
+	// launches with, as last heard ("default" for the default login).
+	Account      string `json:"account,omitempty"`
+	AccountLabel string `json:"account_label,omitempty"`
 }
 
 // BoardWorkerResponse is a worker this main is paired with, for the board's

@@ -34,6 +34,22 @@ func (s *Store) ExecutionAccount(ctx context.Context, executionID string) (*Agen
 	return executionAccount(ctx, s.db, executionID)
 }
 
+// AgentSessionAccount is the identity of the execution an agent session was
+// linked to, read from the execution, which outlives the session: a
+// finished workflow step's session is deleted, its execution is not.
+// nil when that execution recorded none.
+func (s *Store) AgentSessionAccount(ctx context.Context, agentSessionID int) (*AgentAccountIdentity, error) {
+	var executionID string
+	err := sqlx.GetContext(ctx, s.db, &executionID, `SELECT id FROM executions WHERE agent_session_id=?`, agentSessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return executionAccount(ctx, s.db, executionID)
+}
+
 func executionAccount(ctx context.Context, q sqlx.QueryerContext, executionID string) (*AgentAccountIdentity, error) {
 	var data string
 	err := sqlx.GetContext(ctx, q, &data, `SELECT identity_json FROM execution_accounts WHERE execution_id=?`, executionID)

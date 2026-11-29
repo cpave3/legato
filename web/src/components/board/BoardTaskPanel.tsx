@@ -9,6 +9,7 @@ import { cardSource } from "../../lib/boardCard"
 import { awayLook, awayTime, kindLabel, purposeLabel, workerHistoryURL } from "../../lib/away"
 import { AwayPullRequests } from "./AwayPullRequests"
 import { cn } from "../../lib/utils"
+import { accountLabel, agentKindLabel } from "../../lib/agentKind"
 import { useReeveName } from "../../lib/reeveName"
 
 interface BoardTaskPanelProps {
@@ -51,6 +52,7 @@ function AwayProperties({ card, actions }: { card: BoardCard; actions?: ReactNod
         <Property label="Worker">{away.worker}</Property>
         <Property label="Purpose">{purposeLabel(away.purpose)}</Property>
         <Property label="Started from">{kindLabel(away.kind)}</Property>
+        {away.agent_kind && <Property label="Agent tool">{agentKindLabel(away.agent_kind)}{away.account && ` · ${accountLabel(away.account, away.account_label)}`}</Property>}
         <Property label="Branch"><span className="font-lw-mono text-xs">{away.branch}</span></Property>
         <Property label="Repository"><span className="font-lw-mono text-xs">{away.repo}</span></Property>
         <Property label="Left">{away.left_column}</Property>

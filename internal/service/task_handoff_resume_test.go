@@ -361,6 +361,33 @@ func TestHandoffNamingTheProfilesToolKeepsTheWorkersAccount(t *testing.T) {
 			if got.AgentKind != "claude-code" || got.AccountIdentity == nil || got.AccountIdentity.Account != tc.want {
 				t.Fatalf("spawn = %+v identity %+v, want account %q", got, got.AccountIdentity, tc.want)
 			}
+			// The main hears the tool and account in the handoff's row.
+			rows, err := svc.Pull(ctx, "main")
+			if err != nil || len(rows.Handoffs) != 1 {
+				t.Fatalf("pull = %+v, %v", rows, err)
+			}
+			wantShown := tc.want
+			if wantShown == "" {
+				wantShown = "default"
+			}
+			if row := rows.Handoffs[0]; row.AgentKind != "claude-code" || row.Account != wantShown {
+				t.Fatalf("row = %+v, want account %q", row, wantShown)
+			}
 		})
+	}
+}
+
+// LEG-715: the main's away task shows the tool and account the worker said
+// it launched with, over the tool the main asked for.
+func TestAnAwayTaskShowsTheWorkersAccount(t *testing.T) {
+	summary := `{"handoff_id":"h-1","worker_task_id":"W1","state":"in_progress","agent_kind":"claude-code","account":"work","account_label":"Work"}`
+	away := awayTaskFromRow(store.AwayTask{HandoffID: "h-1", TaskID: "T1", AgentKind: "", LastSummary: &summary})
+	if away.AgentKind != "claude-code" || away.Account != "work" || away.AccountLabel != "Work" {
+		t.Fatalf("away = %+v", away)
+	}
+	old := `{"handoff_id":"h-1","worker_task_id":"W1","state":"in_progress"}`
+	away = awayTaskFromRow(store.AwayTask{HandoffID: "h-1", TaskID: "T1", AgentKind: "codex", LastSummary: &old})
+	if away.AgentKind != "codex" || away.Account != "" {
+		t.Fatalf("an older worker's row = %+v", away)
 	}
 }

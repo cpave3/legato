@@ -53,6 +53,11 @@ describe("WorkflowRunPage", () => {
     expect(screen.getAllByText(warning).length).toBe(2)
   })
 
+  it("names the Claude account an agent step launched with (LEG-715)", () => {
+    show({ run: { ...run, status: "failed", current_step_id: "plan" }, steps: [stepRun("plan", 0, "Plan", "agent.run", "failed", { error: "boom" })], attempts: [agentAttempt({ status: "failed", account: "default" })], artifacts: [] })
+    expect(document.body.textContent).toContain("claude-code · Default account")
+  })
+
   it("says what the run is for, its state and the step it is on", () => {
     show({ run: { ...run, status: "running", current_step_id: "plan", inputs_json: JSON.stringify({ task: { id: "jgek1vt3", title: "Sync retries hammer Jira", metadata: {} } }) }, steps: [stepRun("read", 0, "Read the task", "task.context", "succeeded"), stepRun("plan", 1, "Write the plan", "agent.run", "waiting_agent"), stepRun("note", 2, "Attach the plan", "task.note", "pending")], attempts: [agentAttempt({ agent_activity: "working" })], artifacts: [] })
     expect(screen.getByRole("heading", { level: 1, name: "Plan jgek1vt3" })).toBeTruthy()

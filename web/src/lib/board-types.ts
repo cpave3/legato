@@ -148,6 +148,10 @@ export interface AwayOn {
   repo: string
   branch: string
   agent_kind?: string
+  // The Claude account the worker's agent launches with, as last heard
+  // ("default" for the default login); absent from an older worker.
+  account?: string
+  account_label?: string
   left_column: string
   handed_off_at: string
   // pending, in_progress, done, failed or returning; absent when nothing
