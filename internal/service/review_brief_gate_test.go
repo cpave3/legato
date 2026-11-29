@@ -24,17 +24,21 @@ func TestABriefSaysHowManyThingsNeedTheOperator(t *testing.T) {
 	}
 }
 
-func TestOnlyNewAndChangedItemsWithoutAnAcknowledgementOrFlagHoldTheGate(t *testing.T) {
+func TestEveryItemStillThereWithoutAnAcknowledgementOrFlagHoldsTheGate(t *testing.T) {
 	items := []store.ReviewBriefItem{
 		{Change: BriefChangeNew},
 		{Change: BriefChangeChanged, Outcome: BriefAsked},
 		{Change: BriefChangeNew, Outcome: BriefAcknowledged},
 		{Change: BriefChangeChanged, Outcome: BriefFlagged},
+		{Change: BriefChangeUnchanged, Outcome: BriefAcknowledged},
 		{Change: BriefChangeUnchanged},
+		{Change: BriefChangeUnchanged, Outcome: BriefAsked},
 		{Change: BriefChangeResolved},
 	}
-	if got := briefPending(items); got != 2 {
-		t.Fatalf("pending %d, want 2 (the new one and the one asked about)", got)
+	// The new one, the changed one asked about, and the two unchanged ones
+	// no acknowledgement came over for (one asked about before).
+	if got := briefPending(items); got != 4 {
+		t.Fatalf("pending %d, want 4", got)
 	}
 }
 

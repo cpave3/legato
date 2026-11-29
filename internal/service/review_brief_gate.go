@@ -11,19 +11,23 @@ import (
 
 // The human gate (review brief 2/3): github.pr.review.wait with mode brief
 // waits until the operator has worked through the loop's newest brief:
-// every item new or changed since the brief before acknowledged or
-// flagged. An asked item still holds it, and an unchanged item keeps the
-// outcome it had, so a re-entry's brief holds only on what is new.
+// every item it still has acknowledged or flagged. An asked item still
+// holds it; an unchanged item keeps an acknowledgement from the brief
+// before, so a re-entry's brief holds only on what is new or still open.
+// A loop that ends (its pull requests closed) releases it.
 
 // ReviewRefusalBriefNotWorked: github.pr.ready on a loop whose human gate
 // is ready while its brief is not worked through.
 const ReviewRefusalBriefNotWorked = "brief_not_worked"
 
-// briefPending counts a brief's items that still hold its gate.
+// briefPending counts a brief's items that still hold its gate: every item
+// the brief still has with no acknowledgement or flag. An unchanged item
+// keeps only the acknowledgement it had, so a re-entry's brief holds only on
+// what is new, changed, or was asked about or flagged and is still there.
 func briefPending(items []store.ReviewBriefItem) int {
 	n := 0
 	for _, item := range items {
-		if item.Change != BriefChangeNew && item.Change != BriefChangeChanged {
+		if item.Change == BriefChangeResolved {
 			continue
 		}
 		if item.Outcome != BriefAcknowledged && item.Outcome != BriefFlagged {
@@ -58,6 +62,14 @@ func (c *ReviewRunCaller) briefHold(ctx context.Context, rec *store.ReviewLoop) 
 // newest brief is worked through, or when the loop has none; it waits
 // meanwhile.
 func (c *ReviewRunCaller) observeBrief(ctx context.Context, rec *store.ReviewLoop) (map[string]any, error) {
+	if rec.State != store.ReviewLoopOpenState {
+		// A loop that ended (its pull requests closed, the operator ended
+		// it) holds nothing: the gate says how, as a wait does. One closed
+		// approved still waits on its brief.
+		if state := endedState(rec); state != "" && state != ReviewOutcomeApproved {
+			return map[string]any{"state": state, "loop_id": rec.ID, "brief_id": ""}, nil
+		}
+	}
 	brief, pending, err := c.briefHold(ctx, rec)
 	if err != nil {
 		return nil, err

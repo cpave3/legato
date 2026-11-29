@@ -291,3 +291,24 @@ func (r reviewRun) loopIDOfBrief(t *testing.T, briefID string) string {
 	}
 	return brief.LoopID
 }
+
+// A pull request closed while the gate waits ends the loop, and the gate
+// with it: the run ends closed instead of waiting on acknowledgements.
+func TestTheHumanGateEndsWhenItsLoopCloses(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.toBrief(t, briefLoopInputs(map[string]string{"brief": "true"}))
+	if _, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "One", "q1", 1)}}); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if gate, _ := gateOf(r.show(t, view.Run.ID)); gate.Status != service.WorkflowStepWaiting {
+		t.Fatalf("the gate is %q", gate.Status)
+	}
+	r.worker.ReviewGitHub.ClosePR(12)
+	r.settle()
+	view = r.show(t, view.Run.ID)
+	gate, _ := gateOf(view)
+	if view.Run.Status != "succeeded" || gate.Status != "succeeded" || runOutputs(t, view)["outcome"] != "closed" {
+		t.Fatalf("run %q (%v), gate %q", view.Run.Status, runOutputs(t, view), gate.Status)
+	}
+}
