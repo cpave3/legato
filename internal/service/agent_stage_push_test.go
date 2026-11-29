@@ -28,6 +28,7 @@ func pushingAgent(t *testing.T, s *store.Store, taskID, executionID string) {
 // The credential channels pass each push on with the session that made it
 // and the refs it carried, to every listener.
 func TestTheCredentialChannelsPassPushesOnWithTheirExecution(t *testing.T) {
+	t.Parallel()
 	var cache []string
 	var pushes []GitPush
 	c := &CredentialChannels{}
@@ -44,6 +45,7 @@ func TestTheCredentialChannelsPassPushesOnWithTheirExecution(t *testing.T) {
 // A push is evidence (Implementing) for the execution that made it; a push
 // to a branch whose pull request is open puts the work back in review.
 func TestAPushMovesItsAgentsStage(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -78,6 +80,7 @@ func TestAPushMovesItsAgentsStage(t *testing.T) {
 // A stack pushed before its pull requests open is found whole by a later
 // push, even when the first look saw only some of them open.
 func TestALaterPushFindsTheRestOfAStack(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	s, svc, _ := newBranchTracking(t, gh)
 	createPRTask(t, s, "LEG-1")
@@ -106,6 +109,7 @@ func TestALaterPushFindsTheRestOfAStack(t *testing.T) {
 // A task whose pull request merged gets a new one: its new branch and pull
 // request are tracked beside the old, and the work is in review again.
 func TestANewPullRequestOnATaskWhosePullRequestMergedIsTracked(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	s, svc, bus := newBranchTracking(t, gh)
 	createPRTask(t, s, "LEG-1")
@@ -129,6 +133,7 @@ func TestANewPullRequestOnATaskWhosePullRequestMergedIsTracked(t *testing.T) {
 // Starting the agent again in the same checkout keeps the stack its task
 // tracks: the code context is captured again, and nothing found is lost.
 func TestCapturingTheSameCheckoutAgainKeepsTheStack(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 11, Head: "leg-1-a"}, fakePR{Number: 12, Head: "leg-1-b", Base: "leg-1-a"})
 	s, svc, _ := newBranchTracking(t, gh)

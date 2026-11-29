@@ -151,6 +151,7 @@ func (g claudeFixture) rebase(f claudeFixture, path string) string {
 // already protects something, an account that is Legato's own default, and
 // a non-Claude agent keeping the Base's config folder.
 func TestWithClaudeAccounts(t *testing.T) {
+	t.Parallel()
 	accounts := []config.ClaudeAccount{{Name: "work", ConfigDir: "/acct/work"}, {Name: "home", ConfigDir: "/acct/home/"}}
 	for _, tc := range []struct {
 		name                  string

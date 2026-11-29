@@ -40,6 +40,7 @@ func showVideo(ui *service.AgentUIService, path, manifest, key string) (*service
 }
 
 func TestAgentUIShowKeepsACopyOfAVideoAndNamesWhereItIsServed(t *testing.T) {
+	t.Parallel()
 	ui, dir := newAgentUIServiceWithVideos(t)
 	content := testVideo("first cut")
 	path := writeTestFile(t, "tour.mp4", content)
@@ -90,6 +91,7 @@ func TestAgentUIShowKeepsACopyOfAVideoAndNamesWhereItIsServed(t *testing.T) {
 }
 
 func TestAgentUIShowingAVideoAgainUnderItsKeyMakesARevision(t *testing.T) {
+	t.Parallel()
 	ui, _ := newAgentUIServiceWithVideos(t)
 	first, err := showVideo(ui, writeTestFile(t, "a.mp4", testVideo("one")), testVideoManifest, "tour")
 	if err != nil {
@@ -110,6 +112,7 @@ func TestAgentUIShowingAVideoAgainUnderItsKeyMakesARevision(t *testing.T) {
 }
 
 func TestAgentUIShowRejectsAVideoItCannotShowWithoutStoringAnything(t *testing.T) {
+	t.Parallel()
 	good := func(t *testing.T) string { return writeTestFile(t, "ok.mp4", testVideo("ok")) }
 	tests := []struct {
 		name     string
@@ -142,6 +145,7 @@ func TestAgentUIShowRejectsAVideoItCannotShowWithoutStoringAnything(t *testing.T
 }
 
 func TestAgentUIVideoIsForThePanelAndOnlyAVideoItemTakesOne(t *testing.T) {
+	t.Parallel()
 	ui, _ := newAgentUIServiceWithVideos(t)
 	path := writeTestFile(t, "a.mp4", testVideo("x"))
 	_, err := ui.Show(context.Background(), service.AgentUIShowInput{
@@ -161,6 +165,7 @@ func TestAgentUIVideoIsForThePanelAndOnlyAVideoItemTakesOne(t *testing.T) {
 }
 
 func TestAgentUIOpenVideoGivesOutOnlyStoredVideos(t *testing.T) {
+	t.Parallel()
 	ui, dir := newAgentUIServiceWithVideos(t)
 	shown, err := showVideo(ui, writeTestFile(t, "a.mp4", testVideo("x")), testVideoManifest, "")
 	if err != nil {
@@ -186,6 +191,7 @@ func TestAgentUIOpenVideoGivesOutOnlyStoredVideos(t *testing.T) {
 }
 
 func TestAgentUIGetLeavesOutAVideoWhoseCopyIsGone(t *testing.T) {
+	t.Parallel()
 	ui, dir := newAgentUIServiceWithVideos(t)
 	shown, err := showVideo(ui, writeTestFile(t, "a.mp4", testVideo("x")), testVideoManifest, "")
 	if err != nil {
@@ -204,6 +210,7 @@ func TestAgentUIGetLeavesOutAVideoWhoseCopyIsGone(t *testing.T) {
 }
 
 func TestAgentUIShowKeepsATasksMostRecentVideos(t *testing.T) {
+	t.Parallel()
 	ui, dir := newAgentUIServiceWithVideos(t)
 	for i := 0; i < 15; i++ {
 		if _, err := showVideo(ui, writeTestFile(t, "v.mp4", testVideo(strings.Repeat("x", i+1))), testVideoManifest, ""); err != nil {
@@ -240,6 +247,7 @@ func testVideoWithCover(picture []byte) []byte {
 }
 
 func TestAgentUIShowKeepsTheCoverPictureOfAVideoAsItsPoster(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{
 		VideoDir: filepath.Join(root, "agent-ui-videos"), ImageDir: filepath.Join(root, "agent-ui-images"),
@@ -276,6 +284,7 @@ func TestAgentUIShowKeepsTheCoverPictureOfAVideoAsItsPoster(t *testing.T) {
 }
 
 func TestAgentUIShowsAVideoWithNoPosterWhenThereIsNoneToKeep(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	both := service.AgentUIOptions{VideoDir: filepath.Join(root, "videos"), ImageDir: filepath.Join(root, "images")}
 	for name, try := range map[string]struct {

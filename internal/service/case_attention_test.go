@@ -66,6 +66,7 @@ func casePush(revision string) CasePush {
 }
 
 func TestACaseBecomesAnAttentionItemOnTheTaskThatOwnsItsPR(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	f.task("t1", "acme/widget", "feat-x", 12)
 	res, err := f.svc.Upsert(context.Background(), "argus", "case-1", casePush("r1"))
@@ -86,6 +87,7 @@ func TestACaseBecomesAnAttentionItemOnTheTaskThatOwnsItsPR(t *testing.T) {
 }
 
 func TestACaseNoTaskOwnsIsUnattachedUntilATaskTakesItsPR(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	res, err := f.svc.Upsert(ctx, "argus", "case-1", casePush("r1"))
@@ -105,6 +107,7 @@ func TestACaseNoTaskOwnsIsUnattachedUntilATaskTakesItsPR(t *testing.T) {
 }
 
 func TestAnUpsertIsRefusedWhenItCannotBeShown(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	for _, tc := range []struct {
 		name, key string
@@ -140,6 +143,7 @@ func TestAnUpsertIsRefusedWhenItCannotBeShown(t *testing.T) {
 }
 
 func TestLongCaseTextIsCutRatherThanRefused(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	push := casePush("r1")
 	push.Title = strings.Repeat("é", 300)
@@ -161,6 +165,7 @@ func TestLongCaseTextIsCutRatherThanRefused(t *testing.T) {
 }
 
 func TestAResolvedCaseStaysClosedWhenALateRetryArrives(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	if err := f.svc.Resolve(ctx, "argus", "case-1", "r1", ""); !isCode(err, "not_found") {
@@ -188,6 +193,7 @@ func TestAResolvedCaseStaysClosedWhenALateRetryArrives(t *testing.T) {
 }
 
 func TestADismissedCaseStaysDismissedUntilItChanges(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	res, _ := f.svc.Upsert(ctx, "argus", "case-1", casePush("r1"))
@@ -208,6 +214,7 @@ func TestADismissedCaseStaysDismissedUntilItChanges(t *testing.T) {
 }
 
 func TestSyncClosesTheCasesArgusNoLongerHasOpen(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	for _, key := range []string{"case-a", "case-b"} {
@@ -232,6 +239,7 @@ func TestSyncClosesTheCasesArgusNoLongerHasOpen(t *testing.T) {
 }
 
 func TestRemovingArgusFromTheConfigurationClosesItsItems(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	if _, err := f.svc.Upsert(ctx, "argus", "case-1", casePush("r1")); err != nil {
@@ -259,6 +267,7 @@ func isCode(err error, code string) bool {
 }
 
 func TestAFailingPRWithAnArgusCaseIsReportedOnce(t *testing.T) {
+	t.Parallel()
 	f := newCaseAttentionFixture(t)
 	ctx := context.Background()
 	if err := f.attention.RegisterProducer(NewPRAttentionAdapter(f.db)); err != nil {

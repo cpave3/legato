@@ -62,6 +62,7 @@ func readStoredImage(t *testing.T, ui *service.AgentUIService, url string) (cont
 }
 
 func TestAgentUIShowKeepsACopyOfAnImageFileAndNamesWhereItIsServed(t *testing.T) {
+	t.Parallel()
 	ui := newAgentUIServiceWithImages(t)
 	ctx := context.Background()
 	content := testImage("png", "before the change")
@@ -119,6 +120,7 @@ func storedImageFiles(t *testing.T, ui *service.AgentUIService, dir, taskID stri
 }
 
 func TestAgentUIShowRejectsImagesItCannotShowWithoutStoringAnything(t *testing.T) {
+	t.Parallel()
 	good := writeTestFile(t, "good.png", testImage("png", "good"))
 	notAnImage := writeTestFile(t, "secret.png", []byte("PRIVATE KEY, not a picture"))
 	svg := writeTestFile(t, "drawing.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
@@ -187,6 +189,7 @@ func TestAgentUIShowRejectsImagesItCannotShowWithoutStoringAnything(t *testing.T
 }
 
 func TestAgentUIShowKeepsNothingOfARequestTurnedDownForItsContent(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	_, err := ui.Show(context.Background(), service.AgentUIShowInput{
@@ -202,6 +205,7 @@ func TestAgentUIShowKeepsNothingOfARequestTurnedDownForItsContent(t *testing.T) 
 }
 
 func TestAgentUIShowNamesAnImagesKindByItsContent(t *testing.T) {
+	t.Parallel()
 	ui := newAgentUIServiceWithImages(t)
 	extensions := map[string]string{"png": ".png", "jpeg": ".jpg", "gif": ".gif", "webp": ".webp", "bmp": ".bmp"}
 	for kind, extension := range extensions {
@@ -221,6 +225,7 @@ func TestAgentUIShowNamesAnImagesKindByItsContent(t *testing.T) {
 }
 
 func TestAgentUIShowKeepsOneCopyOfAnImageShownAgain(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	content := testImage("png", "same")
@@ -246,6 +251,7 @@ func TestAgentUIShowKeepsOneCopyOfAnImageShownAgain(t *testing.T) {
 }
 
 func TestAgentUIShowKeepsATasksMostRecentlyUsedImages(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	source := t.TempDir()
@@ -306,6 +312,7 @@ func TestAgentUIShowKeepsATasksMostRecentlyUsedImages(t *testing.T) {
 }
 
 func TestAgentUIOpenImageGivesOutOnlyStoredImages(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	shown, err := ui.Show(context.Background(), service.AgentUIShowInput{
@@ -339,6 +346,7 @@ func TestAgentUIOpenImageGivesOutOnlyStoredImages(t *testing.T) {
 }
 
 func TestAgentUIShowKeepsTheImagesOfImageComponents(t *testing.T) {
+	t.Parallel()
 	ui := newAgentUIServiceWithImages(t)
 	ctx := context.Background()
 	hero := writeTestFile(t, "hero.png", testImage("png", "hero"))
@@ -389,6 +397,7 @@ func TestAgentUIShowKeepsTheImagesOfImageComponents(t *testing.T) {
 }
 
 func TestAgentUIShowRejectsImageComponentsThatCannotBeDrawn(t *testing.T) {
+	t.Parallel()
 	good := writeTestFile(t, "good.png", testImage("png", "good"))
 	text := writeTestFile(t, "notes.png", []byte("just text"))
 	many := make([]service.UIComponentItem, 25)
@@ -425,6 +434,7 @@ func TestAgentUIShowRejectsImageComponentsThatCannotBeDrawn(t *testing.T) {
 }
 
 func TestAgentUIShowTakesComponentsAsAnArtifact(t *testing.T) {
+	t.Parallel()
 	ui := newAgentUIServiceWithImages(t)
 	ctx := context.Background()
 	path := writeTestFile(t, "a.png", testImage("png", "a"))
@@ -458,6 +468,7 @@ func TestAgentUIShowTakesComponentsAsAnArtifact(t *testing.T) {
 }
 
 func TestAgentUIRemoveOrphanImagesClearsWhatNoItemUsesAnyMore(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	ctx := context.Background()
@@ -506,6 +517,7 @@ func TestAgentUIRemoveOrphanImagesClearsWhatNoItemUsesAnyMore(t *testing.T) {
 }
 
 func TestAgentUIGetLeavesOutAnImageWhoseCopyIsGone(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "agent-ui-images")
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ImageDir: dir})
 	ctx := context.Background()

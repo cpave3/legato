@@ -43,6 +43,7 @@ func commandRequest(key string) ApprovalInput {
 }
 
 func TestSubmitStoresAPendingApprovalOnceAndAnnouncesIt(t *testing.T) {
+	t.Parallel()
 	svc, _, bus := newApprovalFixture(t)
 	ctx := context.Background()
 	changes := bus.Subscribe(events.EventApprovalChanged)
@@ -79,6 +80,7 @@ func TestSubmitStoresAPendingApprovalOnceAndAnnouncesIt(t *testing.T) {
 }
 
 func TestDecideAppliesTheFirstDecisionOnly(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	resolver := &recordingResolver{}
@@ -101,6 +103,7 @@ func TestDecideAppliesTheFirstDecisionOnly(t *testing.T) {
 }
 
 func TestDecideRefusesAnOptionTheApprovalDoesNotHave(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	svc.RegisterResolver("test", &recordingResolver{})
@@ -116,6 +119,7 @@ func TestDecideRefusesAnOptionTheApprovalDoesNotHave(t *testing.T) {
 }
 
 func TestDecideWithoutAnOptionTakesTheFirstAllowOption(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	resolver := &recordingResolver{}
@@ -131,6 +135,7 @@ func TestDecideWithoutAnOptionTakesTheFirstAllowOption(t *testing.T) {
 }
 
 func TestDecideRecordsAResolverFailure(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	svc.RegisterResolver("test", &recordingResolver{err: errors.New("resolvePermission: 404 Not Found")})
@@ -147,6 +152,7 @@ func TestDecideRecordsAResolverFailure(t *testing.T) {
 }
 
 func TestDismissWithdrawAndExpireCloseOnlyPendingApprovals(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	resolver := &recordingResolver{}

@@ -102,6 +102,7 @@ func TestAFreshStartIsRefusedWhileTheConversationRuns(t *testing.T) {
 }
 
 func TestAChimeraConversationCanAlwaysStartFresh(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	createTask(t, s, "t-1")
 	recordedAgent(t, s, "t-1", "chimera", t.TempDir(), store.RunStopped)

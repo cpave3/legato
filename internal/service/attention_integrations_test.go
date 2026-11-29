@@ -10,6 +10,7 @@ import (
 )
 
 func TestIntegrationProblemsReachAttention(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -50,6 +51,7 @@ func TestIntegrationProblemsReachAttention(t *testing.T) {
 }
 
 func TestALostBurnliteConnectionReachesAttention(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectBoard(t)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestWorkflowTriggerAttentionClassifiesBlockingAndFailedStates(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)

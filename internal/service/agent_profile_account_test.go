@@ -100,6 +100,7 @@ func TestSpawnKeepsTheProfileAccountWhenItsToolIsNamed(t *testing.T) {
 }
 
 func TestNewWorkDefaultsAccountFor(t *testing.T) {
+	t.Parallel()
 	d := NewWorkDefaults{Agent: "claude-code", Account: "work"}
 	if got := d.AccountFor("claude-code"); got != "work" {
 		t.Fatalf("same tool = %q", got)

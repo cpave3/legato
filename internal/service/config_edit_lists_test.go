@@ -29,6 +29,7 @@ theme: default
 // One rule inside the github credential changes, the edited file is
 // checked to load, and no other line of the file changes.
 func TestAConfigEditChangesOneRuleOfACredential(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(githubCredential), 0o600); err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestAConfigEditChangesOneRuleOfACredential(t *testing.T) {
 
 // An edit to a list entry that leaves the file unloadable is caught.
 func TestAConfigEditOfAListEntryThatDoesNotLoadIsCaught(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	os.WriteFile(path, []byte(githubCredential), 0o600)
 	_, loadErr, err := CheckConfigEdit(path, []ConfigEdit{{Key: "credentials[name=github].policy[0].approve", Value: "whenever"}})

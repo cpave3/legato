@@ -23,6 +23,7 @@ func compactor(t *testing.T, svc AgentService) AgentCompactor {
 }
 
 func TestCompactReachesABridgedClaudeAgentWithItsFocus(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 
 	if err := compactor(t, agent.svc).CompactAgent(context.Background(), "TASK-42", "keep the plan"); err != nil {
@@ -36,6 +37,7 @@ func TestCompactReachesABridgedClaudeAgentWithItsFocus(t *testing.T) {
 }
 
 func TestCompactIsRefusedWhileAClaudeAgentWorks(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 	agent.mod(`{"type":"turn_start","turnId":"turn-1"}`)
 
@@ -95,6 +97,7 @@ func newNativeAgent(t *testing.T, taskID, kind string, session *nativeSession) (
 }
 
 func TestCompactReachesAChimeraSession(t *testing.T) {
+	t.Parallel()
 	session := &nativeSession{}
 	svc, _ := newNativeAgent(t, "TASK-7", "chimera", session)
 
@@ -108,6 +111,7 @@ func TestCompactReachesAChimeraSession(t *testing.T) {
 }
 
 func TestCompactIsRefusedWhileAChimeraSessionRuns(t *testing.T) {
+	t.Parallel()
 	session := &nativeSession{status: http.StatusConflict}
 	svc, _ := newNativeAgent(t, "TASK-7", "chimera", session)
 
@@ -121,6 +125,7 @@ func TestCompactIsRefusedWhileAChimeraSessionRuns(t *testing.T) {
 // Codex and Chimera compact with their own prompt only: focus words would be
 // dropped without a word, so they are refused before anything is asked.
 func TestCompactWithFocusIsRefusedForToolsThatCannotTakeIt(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"codex", "chimera"} {
 		t.Run(kind, func(t *testing.T) {
 			session := &nativeSession{}
@@ -139,6 +144,7 @@ func TestCompactWithFocusIsRefusedForToolsThatCannotTakeIt(t *testing.T) {
 }
 
 func TestCompactOfAnAgentWithoutANativeEndpointIsUnsupported(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	createTask(t, s, "TASK-9")
 	if err := s.InsertAgentSession(context.Background(), store.AgentSession{

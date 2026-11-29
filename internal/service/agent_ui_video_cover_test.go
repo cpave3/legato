@@ -26,6 +26,7 @@ func mp4WithCover(picture []byte) []byte {
 }
 
 func TestMP4CoverFindsThePictureAVideoCarries(t *testing.T) {
+	t.Parallel()
 	picture := []byte("\x89PNG\r\n\x1a\nthe poster")
 	file := mp4WithCover(picture)
 	if got := mp4Cover(bytes.NewReader(file), int64(len(file))); !bytes.Equal(got, picture) {
@@ -34,6 +35,7 @@ func TestMP4CoverFindsThePictureAVideoCarries(t *testing.T) {
 }
 
 func TestMP4CoverReadsAMetaBoxWithNoVersion(t *testing.T) {
+	t.Parallel()
 	// QuickTime writes a meta box whose boxes start at once.
 	picture := []byte("\xff\xd8\xff\xe0jpeg")
 	ilst := mp4Box("ilst", mp4Box("covr", mp4Box("data", []byte{0, 0, 0, 13, 0, 0, 0, 0}, picture)))
@@ -44,6 +46,7 @@ func TestMP4CoverReadsAMetaBoxWithNoVersion(t *testing.T) {
 }
 
 func TestMP4CoverReadsABoxWithALongLength(t *testing.T) {
+	t.Parallel()
 	picture := []byte("\x89PNG\r\n\x1a\nlong")
 	inner := mp4Box("udta", mp4Box("meta", []byte{0, 0, 0, 0}, mp4Box("hdlr", make([]byte, 25)),
 		mp4Box("ilst", mp4Box("covr", mp4Box("data", make([]byte, 8), picture)))))
@@ -59,6 +62,7 @@ func TestMP4CoverReadsABoxWithALongLength(t *testing.T) {
 }
 
 func TestMP4CoverIsNilForAFileWithNoneOrOneThatIsBroken(t *testing.T) {
+	t.Parallel()
 	whole := mp4WithCover([]byte("\x89PNG\r\n\x1a\npicture"))
 	lying := append([]byte(nil), whole...)
 	// The first box claims to be longer than the file.
@@ -81,6 +85,7 @@ func TestMP4CoverIsNilForAFileWithNoneOrOneThatIsBroken(t *testing.T) {
 }
 
 func TestMP4CoverGivesUpOnAFileOfEndlessBoxes(t *testing.T) {
+	t.Parallel()
 	// Far more boxes than any real file has before its moov box.
 	file := bytes.Repeat(mp4Box("free"), mp4CoverMaxBoxes+10)
 	file = append(file, mp4WithCover([]byte("\x89PNG\r\n\x1a\nlate"))...)

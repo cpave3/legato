@@ -61,6 +61,7 @@ func bridgedCodexAgent(t *testing.T, taskID, launchedIn string) (AgentService, s
 }
 
 func TestAMessageToACodexAgentWhoseTerminalIsStillStartingIsHeldNotLost(t *testing.T) {
+	t.Parallel()
 	svc, endpoint := bridgedCodexAgent(t, "TASK-42", t.TempDir())
 
 	// Codex's terminal is up but has not opened a thread: it is starting, or

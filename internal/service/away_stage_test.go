@@ -11,6 +11,7 @@ import (
 // sends none leaves the away card without one, and the fields are
 // optional so an older main reading a new row is not upset.
 func TestASummaryRowsStageReachesTheAwayCard(t *testing.T) {
+	t.Parallel()
 	newRow, _ := json.Marshal(HandoffSummary{HandoffID: "h1", State: store.HandoffInProgress, Stage: "reviewing", StageReason: "PR #7 open"})
 	away := awayTaskFromRow(store.AwayTask{TaskID: "T", HandoffID: "h1", LastSummary: ptr(string(newRow))})
 	if away.Stage != "reviewing" || away.StageReason != "PR #7 open" {

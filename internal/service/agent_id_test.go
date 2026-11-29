@@ -3,6 +3,7 @@ package service
 import "testing"
 
 func TestAnAgentIDSplitsIntoItsTaskAndSlot(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ id, task, slot string }{
 		{"abc12345", "abc12345", "main"},
 		{"abc12345_reviewer", "abc12345", "reviewer"},

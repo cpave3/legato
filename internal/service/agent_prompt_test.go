@@ -39,6 +39,7 @@ func waitForLines(t *testing.T, mt *mockTmux, session string, n int) []string {
 }
 
 func TestAPromptIsTheAgentsFirstMessage(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := promptService(t)
 	createTask(t, s, "task-1")
 	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Prompt: "Fix the failing sync test."}); err != nil {
@@ -51,6 +52,7 @@ func TestAPromptIsTheAgentsFirstMessage(t *testing.T) {
 }
 
 func TestABlankPromptSendsNothing(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := promptService(t)
 	createTask(t, s, "task-1")
 	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Prompt: "  \n "}); err != nil {

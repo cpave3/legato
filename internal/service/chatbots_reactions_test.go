@@ -56,6 +56,7 @@ func testDiscordConnection(base string) *discordConnection {
 }
 
 func TestSlackReactions(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, slackAnswer(map[string]any{"ok": true}))
 	conn := testSlackConnection(base)
 	if err := conn.React(context.Background(), "C1", "1.5", "👀", false); err != nil {
@@ -77,6 +78,7 @@ func TestSlackReactions(t *testing.T) {
 }
 
 func TestSlackReactionAlreadyThereIsSuccess(t *testing.T) {
+	t.Parallel()
 	base, _ := platformServer(t, slackAnswer(map[string]any{"ok": false, "error": "already_reacted"}))
 	if err := testSlackConnection(base).React(context.Background(), "C1", "1.5", "eyes", false); err != nil {
 		t.Fatalf("err = %v", err)
@@ -84,6 +86,7 @@ func TestSlackReactionAlreadyThereIsSuccess(t *testing.T) {
 }
 
 func TestSlackReactionMissingScopeSaysWhatToDo(t *testing.T) {
+	t.Parallel()
 	for _, needed := range []string{"reactions:write", ""} {
 		base, _ := platformServer(t, slackAnswer(map[string]any{"ok": false, "error": "missing_scope", "needed": needed}))
 		err := testSlackConnection(base).React(context.Background(), "C1", "1.5", "eyes", false)
@@ -94,6 +97,7 @@ func TestSlackReactionMissingScopeSaysWhatToDo(t *testing.T) {
 }
 
 func TestSlackReactionWithAnEmojiItCannotName(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, slackAnswer(map[string]any{"ok": true}))
 	err := testSlackConnection(base).React(context.Background(), "C1", "1.5", "🦩", false)
 	if err == nil || len(*calls) != 0 {
@@ -102,6 +106,7 @@ func TestSlackReactionWithAnEmojiItCannotName(t *testing.T) {
 }
 
 func TestDiscordReactions(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, discordAnswer(http.StatusNoContent, ""))
 	conn := testDiscordConnection(base)
 	if err := conn.React(context.Background(), "c1", "m1", "eyes", false); err != nil {
@@ -128,6 +133,7 @@ func TestDiscordReactions(t *testing.T) {
 }
 
 func TestDiscordReactionRefusalsSayWhatToDo(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status int
 		body   string
@@ -149,6 +155,7 @@ func TestDiscordReactionRefusalsSayWhatToDo(t *testing.T) {
 }
 
 func TestDiscordReactionWithAnUnknownName(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, discordAnswer(http.StatusNoContent, ""))
 	err := testDiscordConnection(base).React(context.Background(), "c1", "m1", "partyparrot", false)
 	if err == nil || len(*calls) != 0 {
@@ -157,6 +164,7 @@ func TestDiscordReactionWithAnUnknownName(t *testing.T) {
 }
 
 func TestDiscordSendExpandsKnownShortcodes(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, discordAnswer(http.StatusOK, `{"id":"new"}`))
 	if _, err := testDiscordConnection(base).Send(context.Background(), "c1", "Looking :eyes: at `:eyes:`", "m9"); err != nil {
 		t.Fatal(err)
@@ -173,6 +181,7 @@ func TestDiscordSendExpandsKnownShortcodes(t *testing.T) {
 
 // Slack renders :shortcodes: itself, so text reaches it as written.
 func TestSlackSendKeepsTextAsWritten(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, slackAnswer(map[string]any{"ok": true, "channel": "C1", "ts": "2.0"}))
 	if _, err := testSlackConnection(base).Send(context.Background(), "C1", "Looking :eyes: 👀", "1.5"); err != nil {
 		t.Fatal(err)
@@ -184,6 +193,7 @@ func TestSlackSendKeepsTextAsWritten(t *testing.T) {
 
 // A custom emoji whose name is in Legato's table reaches Discord intact.
 func TestDiscordSendKeepsCustomEmoji(t *testing.T) {
+	t.Parallel()
 	base, calls := platformServer(t, discordAnswer(http.StatusOK, `{"id":"new"}`))
 	text := "Ship <:rocket:123456789012345678> <a:eyes:234567890123456789> :eyes:"
 	if _, err := testDiscordConnection(base).Send(context.Background(), "c1", text, ""); err != nil {

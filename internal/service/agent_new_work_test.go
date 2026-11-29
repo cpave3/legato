@@ -74,6 +74,7 @@ func TestSpawnAgentNewWorkDefaults(t *testing.T) {
 }
 
 func TestSpawnAgentSurfacesNewWorkDefaultsError(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -137,6 +138,7 @@ func TestSpawnAgentNewWorkDefaultsExcludeSwarmAndReeve(t *testing.T) {
 }
 
 func TestSpawnAgentValidatesProfileTierBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

@@ -20,6 +20,7 @@ func newAgentUIService(t *testing.T) (*service.AgentUIService, *events.Bus) {
 }
 
 func TestAgentUIShowStoresAnArtifactAndAnnouncesIt(t *testing.T) {
+	t.Parallel()
 	ui, bus := newAgentUIService(t)
 	changed := bus.Subscribe(events.EventAgentUIChanged)
 	ctx := context.Background()
@@ -61,6 +62,7 @@ func TestAgentUIShowStoresAnArtifactAndAnnouncesIt(t *testing.T) {
 }
 
 func TestAgentUIShowRejectsInvalidRequestsWithoutStoringThem(t *testing.T) {
+	t.Parallel()
 	valid := service.AgentUIShowInput{
 		TaskID: "task-a", Placement: service.AgentUIInline, Format: service.AgentUIFormatHTML,
 		Content: "<b>27 C</b>", FallbackText: "27 C and sunny",
@@ -111,6 +113,7 @@ func TestAgentUIShowRejectsInvalidRequestsWithoutStoringThem(t *testing.T) {
 }
 
 func TestAgentUIShowReplacesAKeyedItemAndAnnouncesTheNewRevision(t *testing.T) {
+	t.Parallel()
 	ui, bus := newAgentUIService(t)
 	ctx := context.Background()
 	first, err := ui.Show(ctx, service.AgentUIShowInput{TaskID: "task-a", Placement: service.AgentUIPanel, Format: service.AgentUIFormatMarkdown, Title: "Notes", Key: "notes", Content: "# One"})
@@ -134,6 +137,7 @@ func TestAgentUIShowReplacesAKeyedItemAndAnnouncesTheNewRevision(t *testing.T) {
 }
 
 func TestAgentUIDeleteRemovesAnItemAndAnnouncesIt(t *testing.T) {
+	t.Parallel()
 	ui, bus := newAgentUIService(t)
 	ctx := context.Background()
 	shown, err := ui.Show(ctx, service.AgentUIShowInput{TaskID: "task-a", Placement: service.AgentUIPanel, Format: service.AgentUIFormatHTML, Title: "Design", Content: "<p>x</p>"})
@@ -158,6 +162,7 @@ func TestAgentUIDeleteRemovesAnItemAndAnnouncesIt(t *testing.T) {
 }
 
 func TestAgentUIGetTellsTheClientWhichDomainsHTMLMayLoadFrom(t *testing.T) {
+	t.Parallel()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{ResourceDomains: []string{"cdn.jsdelivr.net", "fonts.gstatic.com"}})
 	ctx := context.Background()
 	html, err := ui.Show(ctx, service.AgentUIShowInput{TaskID: "task-a", Placement: service.AgentUIPanel, Format: service.AgentUIFormatHTML, Title: "Chart", Content: "<canvas></canvas>"})
@@ -191,6 +196,7 @@ func TestAgentUIGetTellsTheClientWhichDomainsHTMLMayLoadFrom(t *testing.T) {
 // A client that cannot draw what an agent showed (the TUI) says how much
 // there is and links to the newest of it.
 func TestAgentUIShownSummarisesWhatAnAgentHasShown(t *testing.T) {
+	t.Parallel()
 	ui, _ := newAgentUIService(t)
 	ctx := context.Background()
 
@@ -241,6 +247,7 @@ func TestAgentUIShownSummarisesWhatAnAgentHasShown(t *testing.T) {
 }
 
 func TestAgentUIWebLinkOpensTheAgentOnOneItem(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ base, task, item, want string }{
 		{"http://localhost:3080", "fekz3ove", "ui-0123456789", "http://localhost:3080/agents?task=fekz3ove&artifact=ui-0123456789"},
 		{"https://legato.lan:3080/", "REX-12", "ui-0123456789", "https://legato.lan:3080/agents?task=REX-12&artifact=ui-0123456789"},

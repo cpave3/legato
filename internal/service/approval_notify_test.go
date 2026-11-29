@@ -13,6 +13,7 @@ import (
 )
 
 func TestANewApprovalSendsANotificationThatOpensItOnThePhone(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var got *http.Request
 	var body string
@@ -45,6 +46,7 @@ func TestANewApprovalSendsANotificationThatOpensItOnThePhone(t *testing.T) {
 }
 
 func TestANotificationHasNoLinkWithoutTheServersAddress(t *testing.T) {
+	t.Parallel()
 	var click = "unset"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { click = r.Header.Get("Click") }))
 	defer srv.Close()

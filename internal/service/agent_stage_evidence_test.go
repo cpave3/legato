@@ -34,6 +34,7 @@ func toolStart(t *testing.T, name string, args map[string]any) chimera.EventEnve
 // made it: the main loop's mapped names, a subagent's raw ones, a Codex
 // fileChange and a Chimera patch.
 func TestEditedPathsNameTheFilesAToolCallChanges(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		event chimera.EventEnvelope
@@ -69,6 +70,7 @@ func TestEditedPathsNameTheFilesAToolCallChanges(t *testing.T) {
 }
 
 func TestInsideWorkingDir(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		path, dir string
 		want      bool
@@ -97,6 +99,7 @@ func evidenceAgent(slot string) WatchedAgent {
 // S1 and S4: a session that only reads stays Exploring; an edit inside its
 // working folder, its own or a subagent's, makes it Implementing.
 func TestNativeEditsAreEvidence(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -132,6 +135,7 @@ func TestNativeEditsAreEvidence(t *testing.T) {
 // S5: a reviewer slot's edits are no evidence, and the main slot's stage
 // is its own.
 func TestAReviewerSlotsEditsAreNoEvidence(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -152,6 +156,7 @@ func TestAReviewerSlotsEditsAreNoEvidence(t *testing.T) {
 // the agent reported Finished does not take it back to Implementing. S9: a
 // new edit after Finished does.
 func TestReplayedEditsDoNotUndoALaterStage(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -177,6 +182,7 @@ func TestReplayedEditsDoNotUndoALaterStage(t *testing.T) {
 
 // A workflow agent's evidence lands on its execution's place.
 func TestAWorkflowAgentsEditsLandOnItsExecution(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")

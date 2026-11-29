@@ -15,14 +15,17 @@ import (
 // The fixture faithfully copies Chimera's server test sessionWithQuestion:
 // cpave3/chimera e6458b4c, packages/server/test/app.test.ts:860-903.
 func TestChimeraQuestionChoiceReachesAgent(t *testing.T) {
+	t.Parallel()
 	testChimeraQuestionAnswer(t, "vitest", false, false)
 }
 
 func TestChimeraQuestionFreeTextReachesAgent(t *testing.T) {
+	t.Parallel()
 	testChimeraQuestionAnswer(t, "use bun test", true, false)
 }
 
 func TestChimeraQuestionStoredBeforeUpgradeCanBeAnswered(t *testing.T) {
+	t.Parallel()
 	testChimeraQuestionAnswer(t, "vitest", false, true)
 }
 

@@ -22,6 +22,7 @@ func (f *fakeReviewAttentionSource) Queue(context.Context) ([]ReviewQueueItem, e
 }
 
 func TestReviewAttentionSnapshotProjectsReadyQueue(t *testing.T) {
+	t.Parallel()
 	source := &fakeReviewAttentionSource{items: []ReviewQueueItem{{
 		TourID: "rt-1", TaskID: "task-1", Title: "Attention dashboard", Summary: "Review the grouped page",
 		Unreviewed: 3, UpdatedAt: "2026-08-14T01:00:00Z", ActivityAt: "2026-08-14T02:00:00Z", PassID: "rp-2", HeadSHA: "abc123",
@@ -57,6 +58,7 @@ func trackedTask(t *testing.T, id string, meta store.PRMeta) store.Task {
 }
 
 func TestPRAttentionSnapshotProjectsReliableBlockers(t *testing.T) {
+	t.Parallel()
 	source := &fakePRAttentionSource{tasks: []store.Task{
 		trackedTask(t, "both", store.PRMeta{PRNumber: 42, PRURL: "https://example.test/pr/42", State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "fail"}),
 		trackedTask(t, "review-only", store.PRMeta{PRNumber: 43, State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "pass"}),
@@ -85,6 +87,7 @@ func TestPRAttentionSnapshotProjectsReliableBlockers(t *testing.T) {
 }
 
 func TestPRAttentionEventReconciliationDismissesResurfacesAndResolves(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-pr-events.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -150,6 +153,7 @@ func waitForAttentionItems(t *testing.T, attention *AttentionService, want int) 
 }
 
 func TestPRAttentionSnapshotFailsClosedOnInvalidPersistedMetadata(t *testing.T) {
+	t.Parallel()
 	bad := "not-json"
 	_, err := NewPRAttentionAdapter(&fakePRAttentionSource{tasks: []store.Task{{ID: "task-1", PRMeta: &bad}}}).Snapshot(context.Background())
 	if err == nil {
@@ -167,6 +171,7 @@ func (f *fakeAgentAttentionSource) ListAgents(context.Context) ([]AgentSession, 
 }
 
 func TestAgentAttentionSnapshotProjectsOnlyStandaloneIntervention(t *testing.T) {
+	t.Parallel()
 	source := &fakeAgentAttentionSource{agents: []AgentSession{
 		{ExecutionID: "waiting", AttributionTaskID: "task-waiting", Title: "Waiting", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityWaiting},
 		{ExecutionID: "error", AttributionTaskID: "task-error", Title: "Errored", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityError},
@@ -185,6 +190,7 @@ func TestAgentAttentionSnapshotProjectsOnlyStandaloneIntervention(t *testing.T) 
 }
 
 func TestAttentionSourceSnapshotErrorsPropagate(t *testing.T) {
+	t.Parallel()
 	want := errors.New("source unavailable")
 	if _, err := NewReviewAttentionAdapter(&fakeReviewAttentionSource{err: want}).Snapshot(context.Background()); !errors.Is(err, want) {
 		t.Fatalf("review error = %v", err)

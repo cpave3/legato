@@ -12,6 +12,7 @@ import (
 // An agent's list entry says the directory it was started in: its
 // execution's working directory (LEG-220).
 func TestListedAgentsSayTheDirectoryTheyStartedIn(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, db, "task-dir")
@@ -35,6 +36,7 @@ func TestListedAgentsSayTheDirectoryTheyStartedIn(t *testing.T) {
 // An agent in a job clone says the clone's repository and branch beside its
 // directory.
 func TestListedAgentsInAJobCloneSayItsRepositoryAndBranch(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	cloner := &recordingCloner{root: t.TempDir()}
 	svc.(*agentService).SetRepositories(cloner)
@@ -62,6 +64,7 @@ func TestListedAgentsInAJobCloneSayItsRepositoryAndBranch(t *testing.T) {
 // A named slot's agent, addressed as <task>_<slot>, lists its own
 // execution's resources, not the main slot's.
 func TestAttachedResourcesOfANamedSlotAgent(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, db, "task-slots")

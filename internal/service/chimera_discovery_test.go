@@ -119,6 +119,7 @@ func TestDiscoverChimeraMatchesByNameWithRandomSessionID(t *testing.T) {
 }
 
 func TestInvalidateChimeraBindingRoutesSubsequentMessagesThroughTmux(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	ctx := context.Background()
 	createTask(t, s, "TASK-42")
@@ -384,6 +385,7 @@ func TestTheLaunchDiscoveryLoopStopsWhenItsAgentIsGone(t *testing.T) {
 }
 
 func TestLaunchDiscoveryStopsAtAnExistingBinding(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	ctx := context.Background()
 	createTask(t, s, "bound")

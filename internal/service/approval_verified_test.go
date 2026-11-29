@@ -23,6 +23,7 @@ func verifiedRequest(key string) ApprovalInput {
 }
 
 func TestAnApprovalThatNeedsVerificationRefusesABareTouch(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	approvals.RegisterResolver("test", acceptingResolver{})
 	ctx := context.Background()
@@ -46,6 +47,7 @@ func TestAnApprovalThatNeedsVerificationRefusesABareTouch(t *testing.T) {
 }
 
 func TestADenialNeedsNoVerification(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	approvals.RegisterResolver("test", acceptingResolver{})
 	a, _, _ := approvals.Submit(context.Background(), verifiedRequest("k1"))

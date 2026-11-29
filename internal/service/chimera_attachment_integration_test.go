@@ -18,6 +18,7 @@ import (
 )
 
 func TestChimeraSendMessageExpandsAttachments(t *testing.T) {
+	t.Parallel()
 	repoDir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(repoDir, "src"), 0o700); err != nil {
 		t.Fatal(err)
@@ -133,6 +134,7 @@ func TestChimeraSendMessageExpandsAttachments(t *testing.T) {
 }
 
 func TestChimeraQueueMessageStartsIdleSessionWithoutExpandingAttachments(t *testing.T) {
+	t.Parallel()
 	var requestURIs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestURIs = append(requestURIs, r.URL.RequestURI())
@@ -183,6 +185,7 @@ func TestChimeraQueueMessageStartsIdleSessionWithoutExpandingAttachments(t *test
 }
 
 func TestChimeraQueueMessageAppendsWhenSessionIsBusy(t *testing.T) {
+	t.Parallel()
 	var requestURIs []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestURIs = append(requestURIs, r.URL.RequestURI())
@@ -222,6 +225,7 @@ func TestChimeraQueueMessageAppendsWhenSessionIsBusy(t *testing.T) {
 }
 
 func TestChimeraQueueMessageRetriesASealedTurnWithoutLosingTheMessage(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	accepted := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -283,6 +287,7 @@ func containsSubstrHelper(s, sub string) bool {
 }
 
 func TestChimeraSendMessageContinuesWhenAttachmentFails(t *testing.T) {
+	t.Parallel()
 	repoDir := t.TempDir()
 	var sentContent string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

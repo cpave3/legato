@@ -58,6 +58,7 @@ func newSandboxedCapabilityService(t *testing.T, source CapabilitySource, claude
 }
 
 func TestTheCapabilityRequestSaysWhatTheSpawnKnowsOfTheAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := &recordingCapabilities{}
 	svc, s, _, _ := newSandboxedCapabilityService(t, source, hooks.NewClaudeCodeAdapter("legato"))
@@ -138,6 +139,7 @@ func writeManagedHook(t *testing.T, name string, events ...string) ManagedHook {
 }
 
 func TestAHooksBundleThatFailsLeavesTheSkillsAndTheAgentStarts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	skill := writeLegatoSkill(t, t.TempDir(), "tdd", "Tests first.")
 	source := &recordingCapabilities{given: AgentCapabilities{
@@ -168,6 +170,7 @@ func TestAHooksBundleThatFailsLeavesTheSkillsAndTheAgentStarts(t *testing.T) {
 }
 
 func TestHooksAreGivenToAToolThatTakesThemEvenWithNoSkills(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := &recordingCapabilities{given: AgentCapabilities{Hooks: []ManagedHook{
 		writeManagedHook(t, "codeeval", "stop"), writeManagedHook(t, "lint", "stop", "session_start"),
@@ -199,6 +202,7 @@ func TestHooksAreGivenToAToolThatTakesThemEvenWithNoSkills(t *testing.T) {
 }
 
 func TestAToolThatCannotTakeHooksIsGivenNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := &recordingCapabilities{given: AgentCapabilities{Hooks: []ManagedHook{writeManagedHook(t, "codeeval", "stop")}}}
 	svc, s, mt, root := newSandboxedCapabilityService(t, source, hooks.NewClaudeCodeAdapter("legato"))

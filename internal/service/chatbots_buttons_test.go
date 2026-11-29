@@ -16,6 +16,7 @@ import (
 )
 
 func TestChatBotsSendPassesButtonsOn(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: conn}}, nil)
 	buttons := []ChatButton{{Label: "🛠 Fix it", Value: "fix:T1", Style: "primary"}, {Label: "No", Value: "no"}}
@@ -28,6 +29,7 @@ func TestChatBotsSendPassesButtonsOn(t *testing.T) {
 }
 
 func TestChatBotsSendRefusesButtonsNoPlatformTakes(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: conn}}, nil)
 	ok := ChatButton{Label: "a", Value: "a"}
@@ -54,6 +56,7 @@ func TestChatBotsSendRefusesButtonsNoPlatformTakes(t *testing.T) {
 }
 
 func TestChatSendPostsTheStepsButtons(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Configured: true, Conn: conn}}, nil)
 	executor := NewChatSendExecutor(bots)
@@ -80,6 +83,7 @@ func TestChatSendPostsTheStepsButtons(t *testing.T) {
 
 // A step's buttons arrive resolved: their ${{ }} and if: are behind them.
 func TestChatSendChecksTheButtonsAsResolved(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Configured: true, Conn: conn}}, nil)
 	executor := NewChatSendExecutor(bots)
@@ -112,6 +116,7 @@ func TestChatSendChecksTheButtonsAsResolved(t *testing.T) {
 }
 
 func TestASlackClickIsAChatEvent(t *testing.T) {
+	t.Parallel()
 	click := slackbot.Click{Channel: "C1", User: "U7", TS: "5.5", ThreadTS: "5.0", Value: "fix:T1", Label: "Fix", InteractionID: "trig-1", Text: "Disk full on web-1"}
 	e := slackClickEvent("slack", click, nil)
 	if e.Click == nil || e.Click.Value != "fix:T1" || e.Click.Label != "Fix" || e.Click.InteractionID != "trig-1" || e.Click.MessageText != "Disk full on web-1" {
@@ -127,6 +132,7 @@ func TestASlackClickIsAChatEvent(t *testing.T) {
 }
 
 func TestADiscordClickIsAChatEvent(t *testing.T) {
+	t.Parallel()
 	i := discordbot.Interaction{ID: "int-1", ChannelID: "c1", UserID: "u7", MessageID: "m9", Value: "fix:T1", Label: "Fix", Content: "Disk full on web-1"}
 	e := discordClickEvent("discord", i, nil)
 	if e.Click == nil || e.Click.Value != "fix:T1" || e.Click.InteractionID != "int-1" || e.MessageID != "m9" || e.ThreadID != "m9" || e.User != "u7" || e.Click.MessageText != "Disk full on web-1" {
@@ -139,6 +145,7 @@ func TestADiscordClickIsAChatEvent(t *testing.T) {
 }
 
 func TestSettlingAClickGoesThroughItsBotAndHidesTokens(t *testing.T) {
+	t.Parallel()
 	secret := "xoxb-super-secret"
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: &fakeChatConnection{}, Secrets: []string{secret}}}, nil)
 	var lines []string
@@ -165,6 +172,7 @@ func TestSettlingAClickGoesThroughItsBotAndHidesTokens(t *testing.T) {
 }
 
 func TestAClickReachesTheEventHandler(t *testing.T) {
+	t.Parallel()
 	click := ChatEvent{Bot: "slack", Platform: "slack", Channel: "C1", MessageID: "5.5", Click: &ChatClick{Value: "fix", InteractionID: "i1"}}
 	conn := &fakeChatConnection{name: "slack", platform: "slack", runs: []func(context.Context, func(ChatEvent), func()) error{
 		func(ctx context.Context, emit func(ChatEvent), connected func()) error {
@@ -196,6 +204,7 @@ func chatClick(interaction, message, user, value string) ChatEvent {
 }
 
 func TestAChatButtonStartsTheWorkflowWithTheEvent(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n    user: U7\n    value: {regex: \"^fix:(?P<task>.+)$\"}\n"+buttonInputs)
 	ctx := context.Background()
 	outcome, err := coordinator.ChatButton(ctx, chatClick("i1", "5.5", "U7", "fix:LEG-1"))
@@ -226,6 +235,7 @@ func TestAChatButtonStartsTheWorkflowWithTheEvent(t *testing.T) {
 }
 
 func TestAClickHandsTheMessagesTextOnCutTo8KiB(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n    user: U7\n    inputs:\n      text: ${{ event.message_text }}\n")
 	ctx := context.Background()
 	click := chatClick("i1", "5.5", "U7", "fix:LEG-1")
@@ -271,6 +281,7 @@ func TestAClickHandsTheMessagesTextOnCutTo8KiB(t *testing.T) {
 }
 
 func TestAClickByAnotherUserStartsNothing(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n    user: U7\n")
 	outcome, err := coordinator.ChatButton(context.Background(), chatClick("i1", "5.5", "U8", "fix:LEG-1"))
 	if err != nil {
@@ -285,6 +296,7 @@ func TestAClickByAnotherUserStartsNothing(t *testing.T) {
 }
 
 func TestAChatButtonClickFiresOnce(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n")
 	ctx := context.Background()
 	if outcome, _ := coordinator.ChatButton(ctx, chatClick("i1", "5.5", "U7", "fix")); outcome.Status != ChatClickAccepted {
@@ -299,6 +311,7 @@ func TestAChatButtonClickFiresOnce(t *testing.T) {
 }
 
 func TestTheLoopStopCountsButtonRunsPerMessage(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n    max_runs_per_day: 1\n")
 	ctx := context.Background()
 	coordinator.ChatButton(ctx, chatClick("i1", "5.5", "U7", "fix"))
@@ -316,6 +329,7 @@ func TestTheLoopStopCountsButtonRunsPerMessage(t *testing.T) {
 }
 
 func TestAPausedOrUnmatchedButtonTriggerTakesNoClick(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.button:\n    bot: slack\n    enabled: false\n")
 	if outcome, err := coordinator.ChatButton(context.Background(), chatClick("i1", "5.5", "U7", "fix")); err != nil || outcome.Status != ChatClickUnmatched {
 		t.Fatalf("paused: %+v, %v", outcome, err)
@@ -330,6 +344,7 @@ func TestAPausedOrUnmatchedButtonTriggerTakesNoClick(t *testing.T) {
 }
 
 func TestAClickIsNotAMessage(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n")
 	if err := coordinator.ChatEvent(context.Background(), chatClick("i1", "5.5", "U7", "fix")); err != nil {
 		t.Fatal(err)

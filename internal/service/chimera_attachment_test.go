@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseChimeraAttachments(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	tokens := parseChimeraAttachments("inspect @docs #src ## Heading [Image #2] [Pasted text #3, 10 lines]", "/repo", home)
 	if len(tokens) != 2 {
@@ -27,6 +28,7 @@ func TestParseChimeraAttachments(t *testing.T) {
 }
 
 func TestParseChimeraAttachmentsTakesPathsWithSpaces(t *testing.T) {
+	t.Parallel()
 	tokens := parseChimeraAttachments(`read @"My Vault/Daily Notes.md" and edit #/vault/Old\ Notes/today.md`, "/repo", t.TempDir())
 	if len(tokens) != 2 {
 		t.Fatalf("tokens = %+v", tokens)
@@ -40,6 +42,7 @@ func TestParseChimeraAttachmentsTakesPathsWithSpaces(t *testing.T) {
 }
 
 func TestParseChimeraAttachmentsIgnoresMarkdownPunctuation(t *testing.T) {
+	t.Parallel()
 	tokens := parseChimeraAttachments("Selected lines (`@@ -1 +1 @@`):** and @`):**", "/repo", t.TempDir())
 	if len(tokens) != 0 {
 		t.Fatalf("tokens = %+v", tokens)
@@ -47,6 +50,7 @@ func TestParseChimeraAttachmentsIgnoresMarkdownPunctuation(t *testing.T) {
 }
 
 func TestReadChimeraAttachmentFileAndDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "notes.txt")
 	if err := os.WriteFile(file, []byte("first\nsecond"), 0o600); err != nil {
@@ -74,6 +78,7 @@ func TestReadChimeraAttachmentFileAndDirectory(t *testing.T) {
 }
 
 func TestReadChimeraAttachmentRejectsMissingPath(t *testing.T) {
+	t.Parallel()
 	_, err := readChimeraAttachment(filepath.Join(t.TempDir(), "missing"))
 	if err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("error = %v", err)

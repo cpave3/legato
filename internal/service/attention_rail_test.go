@@ -11,6 +11,7 @@ import (
 // Every signal kind Attention knows belongs to one of the rail's groups,
 // and a kind with no group of its own falls into Legato's.
 func TestEveryKnownSignalHasARailGroup(t *testing.T) {
+	t.Parallel()
 	groups := map[string]bool{}
 	for _, group := range config.RailGroups {
 		groups[group] = true
@@ -40,6 +41,7 @@ func TestEveryKnownSignalHasARailGroup(t *testing.T) {
 }
 
 func TestTheRailViewFollowsEachSetting(t *testing.T) {
+	t.Parallel()
 	items := []AttentionItem{
 		{ID: "a", SignalKind: AttentionSignalOperatorAction},
 		{ID: "r", SignalKind: AttentionSignalReviewReady},
@@ -70,6 +72,7 @@ func TestTheRailViewFollowsEachSetting(t *testing.T) {
 // and while it has a pending question approval, neither are its operator
 // questions. An agent waiting with nothing else still shows Waiting.
 func TestTheRailShowsOneItemForOneWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := newServiceTestStore(t)
 	// e-question asks with AskUserQuestion and posted the same question

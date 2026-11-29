@@ -73,6 +73,7 @@ func (f burnliteLinkFixture) revoked() int {
 }
 
 func TestOneBoardConnectAlsoAuthorizesAgentsBurnliteConnection(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 
@@ -125,6 +126,7 @@ func TestOneBoardConnectAlsoAuthorizesAgentsBurnliteConnection(t *testing.T) {
 }
 
 func TestDisconnectingEitherSideDisconnectsBoth(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 
@@ -158,6 +160,7 @@ func TestDisconnectingEitherSideDisconnectsBoth(t *testing.T) {
 }
 
 func TestConnectingFromMCPSettingsConnectsTheBoard(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, loopbackFixture)
 	ctx := context.Background()
 	if _, err := f.conns.Add(ctx, MCPConnectionInput{Name: "burnlite", URL: f.provider.srv.URL + "/api/llm/mcp"}); err != nil {
@@ -193,6 +196,7 @@ func TestConnectingFromMCPSettingsConnectsTheBoard(t *testing.T) {
 // A connection to another server at the same path is not Burnlite's when
 // burnlite.url names Burnlite.
 func TestOnlyTheConfiguredBurnliteIsLinked(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, loopbackFixture)
 	ctx := context.Background()
 	f.links.opts.ConfiguredURL = "https://burnlite.example.com"
@@ -216,6 +220,7 @@ func TestOnlyTheConfiguredBurnliteIsLinked(t *testing.T) {
 
 // Turning the MCP connection off is about agents: the board still syncs.
 func TestTurningAgentsConnectionOffKeepsTheBoard(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectBoard(t)
@@ -240,6 +245,7 @@ func TestTurningAgentsConnectionOffKeepsTheBoard(t *testing.T) {
 // operator typed, never from what the server says: a public Burnlite that
 // names a loopback resource is refused, and nothing is made.
 func TestAServerCannotNameALoopbackResourceForAPublicAddress(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	_, err := f.links.Adopt(ctx, "https://burnlite.example.com", AdoptedAuthorization{
@@ -261,6 +267,7 @@ func TestAServerCannotNameALoopbackResourceForAPublicAddress(t *testing.T) {
 // A connection made in MCP servers that no board read has seen yet is
 // still the one a board disconnect revokes.
 func TestABoardDisconnectFindsAConnectionMadeInMCPServers(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, loopbackFixture)
 	ctx := context.Background()
 	f.connectAgents(t, BurnliteScope)

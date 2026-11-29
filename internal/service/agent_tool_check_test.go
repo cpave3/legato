@@ -11,6 +11,7 @@ import (
 )
 
 func TestASpawnWithAMissingAgentToolIsRefusedWithTheFix(t *testing.T) {
+	t.Parallel()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

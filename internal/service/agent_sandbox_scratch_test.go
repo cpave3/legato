@@ -149,6 +149,7 @@ func TestReconcileSweepsTheScratchOfEndedExecutionsOnly(t *testing.T) {
 // An agent can leave folders it cannot write (Go's module cache does); they
 // are removed all the same.
 func TestScratchWithUnwritableFoldersIsRemoved(t *testing.T) {
+	t.Parallel()
 	scratch := SandboxScratch{Root: t.TempDir()}
 	locked := filepath.Join(scratch.Home("ex-1"), "go", "pkg", "mod", "x@v1")
 	if err := os.MkdirAll(locked, 0o700); err != nil {
@@ -167,6 +168,7 @@ func TestScratchWithUnwritableFoldersIsRemoved(t *testing.T) {
 }
 
 func TestAnExecutionIDThatIsNotOneFolderRemovesNothing(t *testing.T) {
+	t.Parallel()
 	scratch := SandboxScratch{Root: t.TempDir()}
 	for _, id := range []string{"", ".", "..", "../x", "a/b"} {
 		if err := scratch.Remove(id); err == nil {

@@ -53,6 +53,7 @@ func (grantingAdapter) PathGrantFlags(read, write []string) string {
 }
 
 func TestSpawnAgent_ResourcesAreGrantedOnTheCommandLineOfAToolThatTakesThem(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	vault := filepath.Join(root, "My Vault")
 	specs := filepath.Join(root, "specs")
@@ -98,6 +99,7 @@ func TestSpawnAgent_ResourcesAreGrantedOnTheCommandLineOfAToolThatTakesThem(t *t
 }
 
 func TestAttachingResourcesToARunningNativeSessionGrantsThemAndTellsTheAgent(t *testing.T) {
+	t.Parallel()
 	vault := filepath.Join(t.TempDir(), "My Vault")
 	if err := os.MkdirAll(vault, 0o755); err != nil {
 		t.Fatal(err)
@@ -157,6 +159,7 @@ func TestAttachingResourcesToARunningNativeSessionGrantsThemAndTellsTheAgent(t *
 }
 
 func TestAttachingResourcesNeedsANativeSession(t *testing.T) {
+	t.Parallel()
 	s := newResourceStore(t)
 	ctx := context.Background()
 	svc := NewAgentService(s, newMockTmux(), t.TempDir(), AgentServiceOptions{Adapter: &fakeAdapter{name: "codex"}})

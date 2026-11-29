@@ -206,6 +206,7 @@ func TestClaudeAccountsStayIsolatedAcrossLaunchAndResume(t *testing.T) {
 }
 
 func TestUnknownAccountFailsBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	createTask(t, db, "unknown-account")
 	err := svc.SpawnAgent(context.Background(), "unknown-account", 0, 0, AgentSpawnOptions{Account: "absent"})

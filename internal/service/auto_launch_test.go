@@ -123,6 +123,7 @@ func TestSpawnAgent_AutoLaunchHappyPath(t *testing.T) {
 }
 
 func TestSpawnAgent_NoAdapterFallsBackToShell(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task-1")
@@ -136,6 +137,7 @@ func TestSpawnAgent_NoAdapterFallsBackToShell(t *testing.T) {
 }
 
 func TestSpawnAgent_AdapterWithoutLaunchCommandSkipsAutoLaunch(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -166,6 +168,7 @@ func TestSpawnAgent_AdapterWithoutLaunchCommandSkipsAutoLaunch(t *testing.T) {
 }
 
 func TestSpawnAgent_AdapterWithoutRolePromptSkipsLaunch(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -241,6 +244,7 @@ type selfKickoffAdapter struct{ *fakeAdapter }
 func (selfKickoffAdapter) LaunchIsSelfKickoff() bool { return true }
 
 func TestSpawnAgent_LaunchSelfKickoffSuppressesBriefMessage(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -422,6 +426,7 @@ func TestSpawnAgent_TaskIDIsChimeraSessionIdentity(t *testing.T) {
 }
 
 func TestSpawnAgent_NewTaskChimeraSessionIncludesInitialPrompt(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -531,6 +536,7 @@ func TestSpawnAgent_PreambleNotInjectedForPlainSpawn(t *testing.T) {
 }
 
 func TestSpawnAgent_PublishesEventAgentStarted(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -551,6 +557,7 @@ func TestSpawnAgent_PublishesEventAgentStarted(t *testing.T) {
 }
 
 func TestSetAgentActivityPublishesEvent(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -574,6 +581,7 @@ func TestSetAgentActivityPublishesEvent(t *testing.T) {
 }
 
 func TestKillAgent_PublishesEventAgentDied(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {

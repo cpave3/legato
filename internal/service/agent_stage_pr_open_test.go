@@ -55,6 +55,7 @@ func (f prStageFixture) noMilestone(t *testing.T) {
 // pull request. Discovery links it, but it opened before the agent ran, so
 // the agent stays Exploring.
 func TestAPullRequestAlreadyOpenWhenTrackingBeginsMovesNoStage(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 1965, Head: "feature/x", Created: "2026-01-01T00:00:00Z"})
 	if err := f.prs.DiscoverPRs(context.Background(), "LEG-1"); err != nil {
 		t.Fatal(err)
@@ -68,6 +69,7 @@ func TestAPullRequestAlreadyOpenWhenTrackingBeginsMovesNoStage(t *testing.T) {
 
 // A pull request opened while the agent runs is the Reviewing edge.
 func TestAPullRequestOpenedAfterTheAgentStartedIsReviewing(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t)
 	f.gh.set("acme/widget", fakePR{Number: 20, Head: "feature/x", Created: time.Now().UTC().Add(time.Minute).Format(time.RFC3339)})
 	if err := f.prs.DiscoverPRs(context.Background(), "LEG-1"); err != nil {
@@ -81,6 +83,7 @@ func TestAPullRequestOpenedAfterTheAgentStartedIsReviewing(t *testing.T) {
 // A draft that was open before the agent started and is marked ready while
 // it runs is the Reviewing edge.
 func TestADraftMarkedReadyWhileTheAgentRunsIsReviewing(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 21, Head: "feature/x", Draft: true})
 	ctx := context.Background()
 	if err := f.prs.DiscoverPRs(ctx, "LEG-1"); err != nil {
@@ -99,6 +102,7 @@ func TestADraftMarkedReadyWhileTheAgentRunsIsReviewing(t *testing.T) {
 // A push by the agent to the branch of a pull request that was already open
 // is the Reviewing edge, though linking that pull request was not.
 func TestAPushToAPullRequestAlreadyOpenIsReviewing(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 22, Head: "feature/x"})
 	ctx := context.Background()
 	if err := f.prs.DiscoverPRs(ctx, "LEG-1"); err != nil {
@@ -114,6 +118,7 @@ func TestAPushToAPullRequestAlreadyOpenIsReviewing(t *testing.T) {
 // Nor is a pull request already merged when tracking begins: the agent
 // does not start Finished.
 func TestAPullRequestAlreadyMergedWhenTrackingBeginsMovesNoStage(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 23, Head: "feature/x", State: "closed", Merged: true})
 	if err := f.prs.DiscoverPRs(context.Background(), "LEG-1"); err != nil {
 		t.Fatal(err)
@@ -130,6 +135,7 @@ func TestAPullRequestAlreadyMergedWhenTrackingBeginsMovesNoStage(t *testing.T) {
 // starts, and not one its agent opens or pushes through the broker. Polls
 // never refresh it, so the link would go stale.
 func TestAnEphemeralTaskLinksNoPullRequests(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 1965, Head: "feature/x"}, fakePR{Number: 30, Head: "legato/walkthrough"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -193,6 +199,7 @@ func (f prStageFixture) stageChanges(t *testing.T) func() []events.AgentStageCha
 // and the operator merges it while the agent works. The agent keeps the
 // stage it reported, and nothing hears Finished.
 func TestAnInheritedPullRequestMergingLeavesTheAgentsStage(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 2049, Head: "feature/x", Created: prOpened(-time.Hour)})
 	ctx := context.Background()
 	if err := f.prs.DiscoverPRs(ctx, "LEG-1"); err != nil {
@@ -234,6 +241,7 @@ func TestAnInheritedPullRequestMergingLeavesTheAgentsStage(t *testing.T) {
 
 // The agent's own pull request merging still makes it Finished.
 func TestTheAgentsOwnPullRequestMergingIsFinished(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t)
 	ctx := context.Background()
 	f.gh.set("acme/widget", fakePR{Number: 20, Head: "feature/x", Created: prOpened(time.Minute)})
@@ -254,6 +262,7 @@ func TestTheAgentsOwnPullRequestMergingIsFinished(t *testing.T) {
 // new tmux session starts later, but the conversation, and its stage, go
 // on.
 func TestTheAgentsOwnPullRequestStaysItsOwnAcrossAResume(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t)
 	ctx := context.Background()
 	f.gh.set("acme/widget", fakePR{Number: 20, Head: "feature/x", Created: prOpened(time.Minute)})
@@ -285,6 +294,7 @@ func TestTheAgentsOwnPullRequestStaysItsOwnAcrossAResume(t *testing.T) {
 // An inherited pull request still open does not hold back Finished when
 // every pull request the agent opened has merged.
 func TestAnInheritedPullRequestStillOpenDoesNotHoldBackFinished(t *testing.T) {
+	t.Parallel()
 	f := newPRStageFixture(t, fakePR{Number: 2049, Head: "feature/x", Created: prOpened(-time.Hour)})
 	ctx := context.Background()
 	if err := f.prs.DiscoverPRs(ctx, "LEG-1"); err != nil {

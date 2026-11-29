@@ -13,6 +13,7 @@ import (
 )
 
 func TestNativeSecurityAttentionSurvivesExecutionEndAndStableDismissal(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "attention.db")
 	db, err := storetest.Open(t, path)

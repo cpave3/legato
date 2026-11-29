@@ -125,6 +125,7 @@ func (f watcherFixture) pendingSoon(t *testing.T, want int) []Approval {
 }
 
 func TestAPermissionRequestBecomesAPendingApprovalWithItsOptionsAndDeny(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 
@@ -150,6 +151,7 @@ func TestAPermissionRequestBecomesAPendingApprovalWithItsOptionsAndDeny(t *testi
 }
 
 func TestApprovingAPermissionResolvesItAtTheAgent(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 	f.stream.emit("permission_request", map[string]any{"requestId": "request-1", "tool": "Bash", "target": "host", "command": "ls"})
@@ -164,6 +166,7 @@ func TestApprovingAPermissionResolvesItAtTheAgent(t *testing.T) {
 }
 
 func TestDenyingAndDismissingAPermissionDenyItWithFeedback(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 	f.stream.emit("permission_request", map[string]any{"requestId": "r1", "tool": "Bash", "target": "host", "command": "rm -rf build"})
@@ -184,6 +187,7 @@ func TestDenyingAndDismissingAPermissionDenyItWithFeedback(t *testing.T) {
 }
 
 func TestAQuestionBecomesAnApprovalAndItsAnswersReachTheAgent(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 	f.stream.emit("question_request", map[string]any{"requestId": "q-1", "questions": []map[string]any{
@@ -207,6 +211,7 @@ func TestAQuestionBecomesAnApprovalAndItsAnswersReachTheAgent(t *testing.T) {
 }
 
 func TestPendingRequestsInTheSnapshotBecomeApprovals(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	pending := []chimera.PendingPermission{{RequestID: "request-7", Tool: "Edit", Target: "host", Command: "edit main.go"}}
 	f.stream.snapshot = &chimera.SessionSnapshot{
@@ -223,6 +228,7 @@ func TestPendingRequestsInTheSnapshotBecomeApprovals(t *testing.T) {
 }
 
 func TestRequestsSettledAtTheAgentAreWithdrawn(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 	for _, id := range []string{"r1", "r2", "r3"} {
@@ -240,6 +246,7 @@ func TestRequestsSettledAtTheAgentAreWithdrawn(t *testing.T) {
 }
 
 func TestAnAgentEndingExpiresItsApprovals(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	f.start(t)
 	f.stream.emit("permission_request", map[string]any{"requestId": "r1", "tool": "Bash", "target": "host", "command": "ls"})
@@ -254,6 +261,7 @@ func TestAnAgentEndingExpiresItsApprovals(t *testing.T) {
 }
 
 func TestListenersSeeEveryEvent(t *testing.T) {
+	t.Parallel()
 	f := newWatcherFixture(t)
 	seen := make(chan string, 4)
 	f.watcher.AddListener(func(agent WatchedAgent, event chimera.EventEnvelope) { seen <- agent.AgentID() + ":" + event.Type })
@@ -285,6 +293,7 @@ func (e endpointStreams) Subscribe(ctx context.Context, endpoint, session, since
 // followed on its own stream, and listeners are told which one spoke. A
 // reviewer's request is answered in the reviewer's slot.
 func TestTheSlotsOfOneTaskAreFollowedApart(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	main, reviewer := newFakeNativeStream(), newFakeNativeStream()
 	streams := endpointStreams{"http://main": main, "http://reviewer": reviewer}
@@ -364,6 +373,7 @@ func (r *slotRecordingInteraction) AnswerQuestion(ctx context.Context, _ string,
 // it, as typing to it is: its open operator items close, so a question it
 // also posted with for_operator does not stay in the rail.
 func TestAnsweringAQuestionClosesTheAgentsOperatorItems(t *testing.T) {
+	t.Parallel()
 	for _, dismiss := range []bool{false, true} {
 		f := newWatcherFixture(t)
 		f.start(t)

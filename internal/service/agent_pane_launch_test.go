@@ -37,6 +37,7 @@ func TestSpawnAgentLaunchesAsThePanesProcess(t *testing.T) {
 }
 
 func TestPaneLaunchUsesAPOSIXShellForOtherShells(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		shell string
 		want  []string
@@ -55,6 +56,7 @@ func TestPaneLaunchUsesAPOSIXShellForOtherShells(t *testing.T) {
 // the execution fails and the spawn says why, so a workflow step that
 // started it fails and can be retried.
 func TestSpawnAgentFailsWhenItsLaunchFails(t *testing.T) {
+	t.Parallel()
 	s := newLaunchTestStore(t)
 	mt := newMockTmux()
 	mt.runInPaneErr = errors.New("tmux respawn-pane: no server")
@@ -83,6 +85,7 @@ func TestSpawnAgentFailsWhenItsLaunchFails(t *testing.T) {
 
 // A second launch for a task kills the first session before making its own.
 func TestSpawnAgentKillsTheOldSessionBeforeANewLaunch(t *testing.T) {
+	t.Parallel()
 	s := newLaunchTestStore(t)
 	mt := newMockTmux()
 	svc := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: &fakeAdapter{

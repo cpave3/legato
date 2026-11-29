@@ -30,6 +30,7 @@ func showStudio(ui *service.AgentUIService, storyboard, key string) (*service.Ag
 }
 
 func TestAgentUIShowKeepsWhereAStudiosStoryboardIs(t *testing.T) {
+	t.Parallel()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{})
 	path := writeStoryboard(t)
 	item, err := showStudio(ui, path, "talk")
@@ -72,6 +73,7 @@ func TestAgentUIShowKeepsWhereAStudiosStoryboardIs(t *testing.T) {
 }
 
 func TestAgentUIShowRejectsAStudioWithNoStoryboardToOpen(t *testing.T) {
+	t.Parallel()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{})
 	path := writeStoryboard(t)
 	tests := []struct {
@@ -134,6 +136,7 @@ func (f *fakeLibretto) StartStudio(_ context.Context, storyboard string) (*libre
 }
 
 func TestAStudioIsStartedWhenItIsFirstAskedForAndKeptRunning(t *testing.T) {
+	t.Parallel()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{})
 	path := writeStoryboard(t)
 	item, err := showStudio(ui, path, "talk")
@@ -175,6 +178,7 @@ func TestAStudioIsStartedWhenItIsFirstAskedForAndKeptRunning(t *testing.T) {
 }
 
 func TestAStudioIsNotStartedWhenLibrettoIsMissingOrNotAStudio(t *testing.T) {
+	t.Parallel()
 	ui := service.NewAgentUIService(newTestStoreForReport(t), nil, service.AgentUIOptions{})
 	item, err := showStudio(ui, writeStoryboard(t), "talk")
 	if err != nil {
@@ -210,6 +214,7 @@ func TestAStudioIsNotStartedWhenLibrettoIsMissingOrNotAStudio(t *testing.T) {
 }
 
 func TestStudioNoteTellsTheAgentOfATakeToReview(t *testing.T) {
+	t.Parallel()
 	answer := []byte(`{"api":4,"scenes":[{"id":"intro","status":"recorded","take":{"src":"takes/intro-01.webm"}},{"id":"steps","status":"recorded","take":{"src":"takes/steps-02.webm"}}]}`)
 	note, ok := service.StudioNote("/talks/restack/storyboard.json", "POST", "api/scenes/steps/takes", answer)
 	if !ok {
@@ -233,6 +238,7 @@ func TestStudioNoteTellsTheAgentOfATakeToReview(t *testing.T) {
 }
 
 func TestStudioNoteTellsTheAgentOfWhatThePersonAskedFor(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct{ method, rest, want string }{
 		{"POST", "api/scenes/steps/comments", `a comment on the scene "steps"`},
 		{"POST", "api/scenes/steps/offplan/2", `a comment on the scene "steps"`},
@@ -258,6 +264,7 @@ func TestStudioNoteTellsTheAgentOfWhatThePersonAskedFor(t *testing.T) {
 }
 
 func TestStudioNoteAsksForAPlanWhenThePersonWritesWhatTheyWantToCover(t *testing.T) {
+	t.Parallel()
 	note, ok := service.StudioNote("/talks/restack/storyboard.json", "POST", "api/brief", []byte(`{"brief":"How restack works","scenes":[]}`))
 	if !ok {
 		t.Fatal("a brief should be told to the agent")

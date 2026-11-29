@@ -222,6 +222,7 @@ func (r *recordingStopper) StopTaskAgents(_ context.Context, taskID string) erro
 }
 
 func TestDeletingOrArchivingATaskStopsEveryAgentSlot(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)
@@ -337,6 +338,7 @@ func TestANamedSlotsRowIsAddressedByItsAgentID(t *testing.T) {
 }
 
 func TestACardSummarisesItsMainSlotAndChipsItsNamedSlots(t *testing.T) {
+	t.Parallel()
 	row := func(slot, activity string) AgentSession {
 		id := "T1"
 		if slot != "main" {

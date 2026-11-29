@@ -9,6 +9,7 @@ import (
 )
 
 func TestApprovalsAreAttentionItemsWithTheirOptionsAsActions(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	resolver := &recordingResolver{}
@@ -51,6 +52,7 @@ func TestApprovalsAreAttentionItemsWithTheirOptionsAsActions(t *testing.T) {
 }
 
 func TestAQuestionWithOneChoiceGetsAnActionPerOption(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	ctx := context.Background()
 	resolver := &recordingResolver{}
@@ -78,6 +80,7 @@ func TestAQuestionWithOneChoiceGetsAnActionPerOption(t *testing.T) {
 }
 
 func TestASignedApprovalOffersNoAllowInAttention(t *testing.T) {
+	t.Parallel()
 	actions := approvalActions(Approval{Approval: store.Approval{Signed: true}, Options: []ApprovalOption{
 		{ID: "once", Label: "Once", Kind: ApprovalAllow}, {ID: "deny", Label: "Deny", Kind: ApprovalDeny}}})
 	for _, a := range actions {

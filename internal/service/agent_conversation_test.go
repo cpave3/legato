@@ -65,6 +65,7 @@ const workedSnapshot = `{
 }`
 
 func TestConversationTailReadsWhatANativeAgentSaidAndDid(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, workedSnapshot, `{"contextWindow": 200000, "lastPromptTokens": 138000}`)
 
 	tail, err := reader.ConversationTail(context.Background(), "TASK-1", 20)
@@ -99,6 +100,7 @@ func TestConversationTailReadsWhatANativeAgentSaidAndDid(t *testing.T) {
 }
 
 func TestConversationTailKeepsOnlyTheNewestEntries(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, workedSnapshot, "")
 
 	tail, err := reader.ConversationTail(context.Background(), "TASK-1", 3)
@@ -112,6 +114,7 @@ func TestConversationTailKeepsOnlyTheNewestEntries(t *testing.T) {
 }
 
 func TestConversationTailIsStillReadWhenTheEndpointDoesNotSayHowFullItsContextIs(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, workedSnapshot, "")
 
 	tail, err := reader.ConversationTail(context.Background(), "TASK-1", 20)
@@ -125,6 +128,7 @@ func TestConversationTailIsStillReadWhenTheEndpointDoesNotSayHowFullItsContextIs
 }
 
 func TestConversationTailSaysWhatTheAgentIsWaitingToBeAllowed(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"status": "waiting_for_permission",
 		"messages": [{"role": "user", "content": "system"}, {"role": "user", "content": "clean up"}],
@@ -144,6 +148,7 @@ func TestConversationTailSaysWhatTheAgentIsWaitingToBeAllowed(t *testing.T) {
 }
 
 func TestConversationTailSaysWhatTheAgentAsks(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"status": "waiting_for_input",
 		"messages": [],
@@ -165,6 +170,7 @@ func TestConversationTailSaysWhatTheAgentAsks(t *testing.T) {
 }
 
 func TestAnAgentDrivenThroughItsTerminalHasNoConversationToRead(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	runningAgent(t, s, "SHELL-1", "shell")
 
@@ -176,6 +182,7 @@ func TestAnAgentDrivenThroughItsTerminalHasNoConversationToRead(t *testing.T) {
 }
 
 func TestAnEndpointThatIsGoneIsAnError(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	runningAgent(t, s, "TASK-1", "claude-code")
 	gone := httptest.NewServer(http.NotFoundHandler())
@@ -192,6 +199,7 @@ func TestAnEndpointThatIsGoneIsAnError(t *testing.T) {
 }
 
 func TestALongMessageIsCutBeforeItReachesTheCaller(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", 2000)
 	reader := conversationOf(t, `{"messages": [{"role": "user", "content": "system"}, {"role": "assistant", "content": [{"type": "text", "text": "`+long+`"}]}], "toolCalls": []}`, "")
 
@@ -206,6 +214,7 @@ func TestALongMessageIsCutBeforeItReachesTheCaller(t *testing.T) {
 }
 
 func TestASpokenLineIsItsWordsWhateverTheAgentToolSummarised(t *testing.T) {
+	t.Parallel()
 	// Chimera names Legato's speak after its server and may set no summary.
 	entry := describeToolCall(snapshotToolCall{Name: "mcp_legato_speak", Args: []byte(`{"text": "The tests pass.\nAll of them."}`), Result: []byte(`{"output": "Queued."}`)})
 
@@ -218,6 +227,7 @@ func TestASpokenLineIsItsWordsWhateverTheAgentToolSummarised(t *testing.T) {
 // reader that wants it; the entries are those the snapshot's text and calls
 // give, as before.
 func TestConversationTailCarriesTheThoughtBehindEachStep(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"id": "TASK-1", "status": "running",
 		"messages": [
@@ -248,6 +258,7 @@ func TestConversationTailCarriesTheThoughtBehindEachStep(t *testing.T) {
 }
 
 func TestConversationTailSaysWhatIsBeingWrittenNow(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"id": "TASK-1", "status": "running",
 		"messages": [{"role": "user", "content": ""}, {"role": "user", "content": "add a --json flag"}],
@@ -274,6 +285,7 @@ func TestConversationTailSaysWhatIsBeingWrittenNow(t *testing.T) {
 // A thought stored with nothing after it yet is what the agent thinks now:
 // the reply or the calls it leads to have not come.
 func TestConversationTailTakesAThoughtWithNothingAfterItForWhatTheAgentThinksNow(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"id": "TASK-1", "status": "running",
 		"messages": [
@@ -295,6 +307,7 @@ func TestConversationTailTakesAThoughtWithNothingAfterItForWhatTheAgentThinksNow
 }
 
 func TestConversationTailSaysWhatASubagentIsDoingUnderTheCallThatStartedIt(t *testing.T) {
+	t.Parallel()
 	reader := conversationOf(t, `{
 		"id": "TASK-1", "status": "running",
 		"messages": [{"role": "user", "content": ""}, {"role": "assistant", "content": [{"type": "tool-call"}]}],

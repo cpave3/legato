@@ -11,6 +11,7 @@ import (
 )
 
 func TestWorkflowAttentionSnapshotReportsManualStep(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-workflow.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -47,6 +48,7 @@ func TestWorkflowAttentionSnapshotReportsManualStep(t *testing.T) {
 }
 
 func TestWorkflowAttentionSnapshotClassifiesFailureAsHighUrgency(t *testing.T) {
+	t.Parallel()
 	fake := &fakeWorkflowAttentionSource{
 		runs: []store.WorkflowRun{{ID: "wr-1", WorkflowTitle: "Deploy", Status: "failed", CurrentStepID: "deploy"}},
 		view: &store.WorkflowRunView{
@@ -64,6 +66,7 @@ func TestWorkflowAttentionSnapshotClassifiesFailureAsHighUrgency(t *testing.T) {
 }
 
 func TestWorkflowAttentionSnapshotFailsRatherThanResolvingOnShowError(t *testing.T) {
+	t.Parallel()
 	fake := &fakeWorkflowAttentionSource{
 		runs:    []store.WorkflowRun{{ID: "wr-1", Status: "failed"}},
 		showErr: errors.New("temporary read failure"),
@@ -74,6 +77,7 @@ func TestWorkflowAttentionSnapshotFailsRatherThanResolvingOnShowError(t *testing
 }
 
 func TestAWorkflowAttentionItemNamesTheRunsCard(t *testing.T) {
+	t.Parallel()
 	fake := &fakeWorkflowAttentionSource{
 		runs: []store.WorkflowRun{{ID: "wr-1", WorkflowTitle: "Ticket to PR", Status: "failed", CurrentStepID: "deploy", RelatedTaskID: "c9x2k1m4",
 			RelatedTaskKey: "LEG-9", RelatedTaskTitle: "Fix login"}},
