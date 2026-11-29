@@ -214,15 +214,19 @@ func (a *agentService) checkNamedAccountIsolation(account, dir, resolved, home, 
 	return nil
 }
 
-// checkNamedAccountLogin refuses a named account whose dir has no readable,
-// unexpired subscription login (on darwin, a Keychain-only login passes).
+// checkNamedAccountLogin refuses a named account whose dir has no readable
+// subscription login (on darwin, a Keychain-only login passes), or whose
+// access token has expired with no refresh token to renew it. An expired
+// access token beside a refresh token is a login in good order: Claude
+// Code refreshes it when the session starts (LEG-715), and a login it
+// cannot refresh is its own error to show, in the session.
 func checkNamedAccountLogin(account, dir string) error {
 	login, err := claudeusage.NamedCredentials(dir).Login()
 	if err != nil && !(runtime.GOOS == "darwin" && errors.Is(err, claudeusage.ErrNamedKeychainUnavailable)) {
 		return fmt.Errorf("Claude account %q has no readable subscription login; run CLAUDE_CONFIG_DIR=%s claude auth login --claudeai", account, shellWord(dir))
 	}
-	if err == nil && !login.ExpiresAt.IsZero() && !time.Now().Before(login.ExpiresAt) {
-		return fmt.Errorf("Claude account %q login has expired; sign in to that directory with claude auth login --claudeai", account)
+	if err == nil && !login.Refreshable && !login.ExpiresAt.IsZero() && !time.Now().Before(login.ExpiresAt) {
+		return fmt.Errorf("Claude account %q login has expired and holds no refresh token; run CLAUDE_CONFIG_DIR=%s claude auth login --claudeai", account, shellWord(dir))
 	}
 	return nil
 }

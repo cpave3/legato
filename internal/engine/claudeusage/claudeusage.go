@@ -94,8 +94,13 @@ type Reading struct {
 // Login is what a read needs from Claude Code's login.
 type Login struct {
 	AccessToken string
-	// ExpiresAt is zero when the login does not say.
+	// ExpiresAt is zero when the login does not say. It is the access
+	// token's: Claude Code refreshes an expired one on use while the login
+	// has a refresh token (Refreshable), so an expired token alone does
+	// not mean the login is gone.
 	ExpiresAt time.Time
+	// Refreshable says the login holds a refresh token.
+	Refreshable bool
 }
 
 // CredentialSource reads Claude Code's login, returning ErrNotSignedIn when

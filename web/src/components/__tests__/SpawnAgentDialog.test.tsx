@@ -255,13 +255,13 @@ describe("SpawnAgentDialog", () => {
       expect(await submit("Start in legato")).toEqual({ title: "", agentKind: "", workingDir: "~/Projects/legato", sessionPolicy: "resume" })
     })
 
-    it("names an explicit tool's default account, and forgets the account when the tool changes", async () => {
+    it("follows the usage profile for an explicit tool, offers the default account, and forgets the account when the tool changes", async () => {
       serve({ "GET /api/adapters": () => json({ adapters: ["claude-code", "codex"], default: "codex", accounts: [{ name: "work", label: "", provider: "claude" }] }) })
       await openDialog()
       expect(screen.queryByRole("combobox", { name: "Account" })).toBeNull()
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
       const account = screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement
-      expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Default account", "work"])
+      expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Follow usage profile", "Default account", "work"])
       fireEvent.change(account, { target: { value: "work" } })
       fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
       fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))

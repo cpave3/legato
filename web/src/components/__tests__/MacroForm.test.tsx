@@ -90,7 +90,7 @@ describe("MacroForm", () => {
     expect(screen.queryByRole("combobox", { name: "Account" })).toBeNull()
     fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }))
     const account = screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement
-    expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Default account", "Work subscription"])
+    expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Follow usage profile", "Default account", "Work subscription"])
     fireEvent.change(account, { target: { value: "work" } })
     fireEvent.click(screen.getByRole("radio", { name: "Codex" }))
     expect(screen.queryByRole("combobox", { name: "Account" })).toBeNull()
@@ -106,7 +106,7 @@ describe("MacroForm", () => {
     open({ macro: { name: "Build", keys: "Build", account: "old" }, adapters: { adapters: ["codex"], default: "codex" } })
     const account = screen.getByRole("combobox", { name: "Account" }) as HTMLSelectElement
     expect(account.value).toBe("old")
-    expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Follow usage profile", "old (not configured)"])
+    expect(Array.from(account.options).map((option) => option.textContent)).toEqual(["Follow usage profile", "Default account", "old (not configured)"])
   })
 
   it("lists a tool the macro names that is not configured", () => {

@@ -125,6 +125,8 @@ func TestNewWorkDefaultsNameTheRepositoryAJobCloneIsAskedFor(t *testing.T) {
 	}
 }
 
+// Naming the tool reads the task's repository's profile only for its
+// account (LEG-715); the tool named stands.
 func TestExplicitLaunchChoicesAndRolesSkipRepositoryDefaults(t *testing.T) {
 	f := newNewWorkRepoFixture(t)
 	ctx := context.Background()
@@ -135,7 +137,7 @@ func TestExplicitLaunchChoicesAndRolesSkipRepositoryDefaults(t *testing.T) {
 	if err := f.svc.SpawnAgent(ctx, "explicit", 0, 0, AgentSpawnOptions{AgentKind: "claude-code"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.kind(t, "explicit"); got != "claude-code" || len(f.asked) != 0 {
+	if got := f.kind(t, "explicit"); got != "claude-code" || strings.Join(f.asked, ",") != "github.com/autopilot-dev/autopilot" {
 		t.Fatalf("agent = %s asked = %q", got, f.asked)
 	}
 }

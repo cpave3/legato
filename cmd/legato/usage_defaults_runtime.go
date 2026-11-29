@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -31,12 +32,21 @@ func usageReviewerDefaults(ctx context.Context, db *store.Store, repo string, de
 		return defaults, err
 	}
 	if p := sel.Profile; p.Reviewer != nil {
-		defaults.Account = p.Reviewer.Account
-		defaults.Agent = p.Reviewer.Agent
-		defaults.Tier = p.Reviewer.Tier
-		defaults.Model = ""
+		defaults = applyProfileReviewer(defaults, *p.Reviewer)
 	}
 	return defaults, nil
+}
+
+// applyProfileReviewer puts a usage profile's reviewer on the review
+// defaults. A Claude Code reviewer with no account is the profile editor's
+// Default account, so it becomes "default": the pass must not take the
+// profile's author account for it (LEG-715).
+func applyProfileReviewer(defaults service.ReviewPassSettings, r config.UsageProfileReviewer) service.ReviewPassSettings {
+	defaults.Agent, defaults.Tier, defaults.Account, defaults.Model = r.Agent, r.Tier, r.Account, ""
+	if r.Agent == "claude-code" && r.Account == "" {
+		defaults.Account = "default"
+	}
+	return defaults
 }
 
 // withUsageNewWork gives an agent service's options what usage defaults for

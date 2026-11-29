@@ -255,20 +255,28 @@ func (m AgentSpawnOverlay) accountShown() bool {
 	return len(m.accounts) > 0 && kind == "claude-code"
 }
 
+// The account row's choices: 0 follows the usage profile (which naming
+// Claude Code keeps, LEG-715), 1 is the default login ("default"), and
+// the configured accounts follow.
+const spawnAccountFixed = 2
+
 func (m AgentSpawnOverlay) account() string {
-	if !m.accountShown() || m.accountIndex == 0 {
+	switch {
+	case !m.accountShown() || m.accountIndex == 0:
 		return ""
+	case m.accountIndex == 1:
+		return "default"
 	}
-	return m.accounts[m.accountIndex-1].ID
+	return m.accounts[m.accountIndex-spawnAccountFixed].ID
 }
 
 func (m AgentSpawnOverlay) accountValue(width int) string {
-	label := "default"
-	if m.accountIndex == 0 && m.agents[m.agentIndex].value == "" {
-		label = "configured default"
+	label := "usage profile"
+	if m.accountIndex == 1 {
+		label = "default"
 	}
-	if m.accountIndex > 0 {
-		account := m.accounts[m.accountIndex-1]
+	if m.accountIndex >= spawnAccountFixed {
+		account := m.accounts[m.accountIndex-spawnAccountFixed]
 		label = account.Label
 		if label == "" {
 			label = account.ID
@@ -278,7 +286,7 @@ func (m AgentSpawnOverlay) accountValue(width int) string {
 	if m.focus == spawnFocusAccount {
 		style = style.Foreground(theme.Accent).Bold(true)
 	}
-	return style.Render(ansi.Truncate(fmt.Sprintf("‹ %s ›  %d/%d", label, m.accountIndex+1, len(m.accounts)+1), max(width, 1), "…"))
+	return style.Render(ansi.Truncate(fmt.Sprintf("‹ %s ›  %d/%d", label, m.accountIndex+1, len(m.accounts)+spawnAccountFixed), max(width, 1), "…"))
 }
 
 // WithLocations sets where the agent starts by default and the presets
@@ -560,7 +568,7 @@ func (m AgentSpawnOverlay) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "h", "left":
 			m.accountIndex = max(0, m.accountIndex-1)
 		case "l", "right":
-			m.accountIndex = min(len(m.accounts), m.accountIndex+1)
+			m.accountIndex = min(len(m.accounts)+spawnAccountFixed-1, m.accountIndex+1)
 		}
 	case spawnFocusEngram:
 		m.handleEngramKey(msg)

@@ -51,12 +51,14 @@ func loginFromReader(file io.Reader) (Login, error) {
 	return parseLogin(data)
 }
 
-// parseLogin reads claudeAiOauth's token and expiry, ignoring the rest.
+// parseLogin reads claudeAiOauth's token, its expiry and whether a refresh
+// token is there (never the refresh token itself), ignoring the rest.
 func parseLogin(data []byte) (Login, error) {
 	var creds struct {
 		ClaudeAiOauth *struct {
-			AccessToken string `json:"accessToken"`
-			ExpiresAt   int64  `json:"expiresAt"`
+			AccessToken  string `json:"accessToken"`
+			RefreshToken string `json:"refreshToken"`
+			ExpiresAt    int64  `json:"expiresAt"`
 		} `json:"claudeAiOauth"`
 	}
 	if err := json.Unmarshal(data, &creds); err != nil {
@@ -65,7 +67,7 @@ func parseLogin(data []byte) (Login, error) {
 	if creds.ClaudeAiOauth == nil || creds.ClaudeAiOauth.AccessToken == "" {
 		return Login{}, ErrNotSignedIn
 	}
-	login := Login{AccessToken: creds.ClaudeAiOauth.AccessToken}
+	login := Login{AccessToken: creds.ClaudeAiOauth.AccessToken, Refreshable: creds.ClaudeAiOauth.RefreshToken != ""}
 	if creds.ClaudeAiOauth.ExpiresAt > 0 {
 		login.ExpiresAt = time.UnixMilli(creds.ClaudeAiOauth.ExpiresAt)
 	}

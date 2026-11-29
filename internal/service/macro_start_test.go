@@ -268,3 +268,33 @@ func TestMacroAccountSelectsClaudeWithoutInheritingOtherToolProfile(t *testing.T
 		t.Fatalf("spawn = %+v", got)
 	}
 }
+
+// LEG-715: a macro naming Claude Code and no account keeps the usage
+// profile's account; "default" still asks for the default login.
+func TestAMacroNamingTheProfilesToolKeepsItsAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		macro    config.Macro
+		defaults NewWorkDefaults
+		want     string
+	}{
+		{"same tool", config.Macro{Keys: "go", Agent: "claude-code"}, NewWorkDefaults{Agent: "claude-code", Account: "work"}, "work"},
+		{"explicit default", config.Macro{Keys: "go", Agent: "claude-code", Account: "default"}, NewWorkDefaults{Agent: "claude-code", Account: "work"}, "default"},
+		{"explicit account", config.Macro{Keys: "go", Agent: "claude-code", Account: "work"}, NewWorkDefaults{Agent: "claude-code", Account: "default"}, "work"},
+		{"profile of another tool", config.Macro{Keys: "go", Agent: "claude-code"}, NewWorkDefaults{Agent: "codex"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, spy := newMacroStartFixture(t)
+			spy.defaults = tc.defaults
+			if err := svc.Save(context.Background(), "pinned", tc.macro, "test"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.Start(context.Background(), MacroStart{Name: "pinned", TaskID: "local01"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := spy.spawned[0]; got.AgentKind != "claude-code" || got.Account != tc.want || got.Tier != "" {
+				t.Fatalf("spawn = %+v, want account %q", got, tc.want)
+			}
+		})
+	}
+}

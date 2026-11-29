@@ -178,10 +178,9 @@ func TestHandoffCapturesNewWorkAgentAndTierAtAcceptance(t *testing.T) {
 			}
 			wantKind, wantTier := "codex", "profile-tier"
 			if explicit != "" {
+				// Naming Claude Code still reads the profile, for its
+				// account only (LEG-715): the tool and tier stay the main's.
 				wantKind, wantTier = explicit, ""
-				if agents.calls != 0 {
-					t.Fatal("explicit handoff read profile")
-				}
 			}
 			saved, err := db.GetHandoff(ctx, "main", "h-1")
 			if err != nil || saved.AgentKind != wantKind || saved.AgentTier != wantTier {
@@ -319,5 +318,49 @@ func TestHandoffRestartSnapshotsRunningAccountBeforeStop(t *testing.T) {
 	}
 	if got := agents.spawned[0]; !stopped || got.AccountIdentity == nil || *got.AccountIdentity != identity || got.Account != "work" {
 		t.Fatalf("stopped=%v spawn=%+v", stopped, got)
+	}
+}
+
+// LEG-715: a main naming Claude Code and no account leaves the account to
+// the worker's usage profile; "default" or a named account overrides it.
+func TestHandoffNamingTheProfilesToolKeepsTheWorkersAccount(t *testing.T) {
+	for _, tc := range []struct {
+		name, agent, account string
+		defaults             NewWorkDefaults
+		want                 string
+	}{
+		{"tool named, no account", "claude-code", "", NewWorkDefaults{Agent: "claude-code", Account: "work"}, "work"},
+		{"explicit default", "claude-code", "default", NewWorkDefaults{Agent: "claude-code", Account: "work"}, "default"},
+		{"explicit account", "claude-code", "personal", NewWorkDefaults{Agent: "claude-code", Account: "work"}, "personal"},
+		{"profile of another tool", "claude-code", "", NewWorkDefaults{Agent: "codex"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db, err := store.New(filepath.Join(t.TempDir(), "handoff.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if err := db.CreateColumnMapping(ctx, store.ColumnMapping{ColumnName: "Doing"}); err != nil {
+				t.Fatal(err)
+			}
+			claude := hooks.NewClaudeCodeAdapter("legato")
+			codex := hooks.NewCodexAdapter("legato")
+			agents := &capturedHandoffAgents{AgentService: NewAgentService(db, newMockTmux(), t.TempDir(), AgentServiceOptions{Adapter: claude, Adapters: map[string]AIToolAdapter{"claude-code": claude, "codex": codex}}), defaults: tc.defaults}
+			var pending func()
+			svc := NewHandoffWorkerService(db, HandoffWorkerOptions{Agents: agents, Repositories: captureHandoffRepos{}, Sandbox: func() bool { return true }, Run: func(f func()) { pending = f }})
+			call := HandoffCall{HandoffID: "h-profile", MainTaskID: "T1", Title: "Work", Purpose: HandoffMakeChange, Kind: HandoffNewBranch, Repo: "acme/widget", Branch: "legato/T1", AgentKind: tc.agent, Account: tc.account}
+			if _, _, err := svc.Accept(ctx, HandoffMain{InstanceID: "main"}, call); err != nil {
+				t.Fatal(err)
+			}
+			pending()
+			if len(agents.spawned) != 1 {
+				t.Fatalf("spawns = %+v", agents.spawned)
+			}
+			got := agents.spawned[0]
+			if got.AgentKind != "claude-code" || got.AccountIdentity == nil || got.AccountIdentity.Account != tc.want {
+				t.Fatalf("spawn = %+v identity %+v, want account %q", got, got.AccountIdentity, tc.want)
+			}
+		})
 	}
 }

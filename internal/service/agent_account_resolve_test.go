@@ -123,8 +123,11 @@ const (
 	errWorkAliases            = `Claude account "work" directory aliases another account`
 	errWorkStateUninspectable = `Claude account "work" state cannot be inspected`
 	errWorkStateSymlink       = `Claude account "work" state contains a symlink; replace it with an account-local file`
-	errWorkLoginExpired       = `Claude account "work" login has expired; sign in to that directory with claude auth login --claudeai`
 )
+
+func errWorkLoginExpired(dir string) string {
+	return fmt.Sprintf("Claude account %q login has expired and holds no refresh token; run CLAUDE_CONFIG_DIR=%s claude auth login --claudeai", "work", shellWord(dir))
+}
 
 func errWorkAuthVar(key string) string {
 	return fmt.Sprintf("Claude account %q conflicts with %s; remove that auth/provider override for a named subscription", "work", key)
@@ -567,9 +570,16 @@ func accountResolveCases() []accountResolveCase {
 				mustMkdir(t, filepath.Join(f.work, ".credentials.json"))
 				f.opt.Account = "work"
 			}},
-		{name: "expired login is refused", err: fixed(errWorkLoginExpired),
+		{name: "expired login without a refresh token is refused",
+			err: func(f *accountResolveFixture) string { return errWorkLoginExpired(f.work) },
 			setup: func(t *testing.T, f *accountResolveFixture) {
 				writeAccountLogin(t, f.work, time.Now().Add(-time.Minute).UnixMilli())
+				f.opt.Account = "work"
+			}},
+		// LEG-715: Claude Code refreshes an expired access token on use.
+		{name: "expired access token with a refresh token is accepted", want: (*accountResolveFixture).workIdentity,
+			setup: func(t *testing.T, f *accountResolveFixture) {
+				mustWrite(t, filepath.Join(f.work, ".credentials.json"), fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"fixture-token","refreshToken":"fixture-refresh","expiresAt":%d}}`, time.Now().Add(-time.Hour).UnixMilli()))
 				f.opt.Account = "work"
 			}},
 		{name: "login without an expiry is accepted", want: (*accountResolveFixture).workIdentity,

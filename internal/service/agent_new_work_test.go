@@ -63,10 +63,9 @@ func TestSpawnAgentNewWorkDefaults(t *testing.T) {
 			if err != nil || ex.AgentKind != tc.wantKind {
 				t.Fatalf("execution = %+v, %v", ex, err)
 			}
+			// Naming Claude Code still reads the profile, for its account
+			// (LEG-715); this profile's tool is another, so it gives none.
 			wantCalls := 1
-			if tc.agent != "" {
-				wantCalls = 0
-			}
 			if calls != wantCalls {
 				t.Fatalf("profile reads = %d, want %d", calls, wantCalls)
 			}

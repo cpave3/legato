@@ -23,7 +23,7 @@ func (s *ReviewPassService) newPassSettings(ctx context.Context, loop *store.Han
 		return ReviewPassSettings{}, err
 	}
 	if settings.ReviewerOverride == nil {
-		return s.freezePassAccount(ctx, settings)
+		return s.freezePassAccount(ctx, settings, repo)
 	}
 	defaults := s.config().Defaults
 	if s.opts.ReviewerDefaults != nil {
@@ -44,7 +44,7 @@ func (s *ReviewPassService) newPassSettings(ctx context.Context, loop *store.Han
 	if o.Tier != "" {
 		settings.Tier, settings.Model = o.Tier, ""
 	}
-	return s.freezePassAccount(ctx, settings)
+	return s.freezePassAccount(ctx, settings, repo)
 }
 
 // passSettings falls back only for passes written before snapshots existed.
@@ -70,7 +70,23 @@ func encodePassSettings(settings ReviewPassSettings) (string, error) {
 	return encodeJSON(reviewPassSnapshot{ReviewPassSettings: settings, AccountIdentity: settings.accountIdentity})
 }
 
-func (s *ReviewPassService) freezePassAccount(ctx context.Context, settings ReviewPassSettings) (ReviewPassSettings, error) {
+// freezePassAccount resolves the reviewer's Claude account for the pass. A
+// Claude Code reviewer that names no account keeps the account of the
+// usage profile for the loop's repository when the profile's tool is
+// Claude Code too (LEG-715), as an agent started for new work would.
+func (s *ReviewPassService) freezePassAccount(ctx context.Context, settings ReviewPassSettings, repo string) (ReviewPassSettings, error) {
+	if settings.Agent == "claude-code" && settings.Account == "" {
+		if profile, ok := s.opts.Agents.(interface {
+			NewWorkDefaults(ctx context.Context, repo string) (NewWorkDefaults, error)
+		}); ok {
+			normalized, _ := config.NormalizeRepository(repo)
+			defaults, err := profile.NewWorkDefaults(ctx, normalized)
+			if err != nil {
+				return ReviewPassSettings{}, err
+			}
+			settings.Account = defaults.AccountFor(settings.Agent)
+		}
+	}
 	if resolver, ok := s.opts.Agents.(interface {
 		resolveClaudeAccount(context.Context, AgentSpawnOptions, string) (*store.AgentAccountIdentity, error)
 	}); ok {
