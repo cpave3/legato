@@ -25,6 +25,7 @@ type mode int
 const (
 	modeQueue mode = iota
 	modeTour
+	modeBrief
 )
 
 // Model is the review view Bubbletea model.
@@ -37,6 +38,11 @@ type Service interface {
 	AskQuestion(context.Context, string, string, service.ReviewQuestion) error
 	Complete(context.Context, string) error
 	Delete(context.Context, string) error
+	// A review loop's brief, a queue entry of its own.
+	BriefEntry(context.Context, string) (*service.ReviewBriefEntryView, error)
+	BriefDiff(context.Context, string) ([]service.ReviewBriefLayerDiff, error)
+	CompleteBrief(context.Context, string) error
+	RemoveBriefs(context.Context, []string) (int, error)
 }
 
 type Model struct {
@@ -51,6 +57,12 @@ type Model struct {
 	stepIdx int
 	diff    []gitpkg.FileDiff
 	diffErr string
+
+	// The brief opened from the queue: its loop, entry and changes.
+	loopID       string
+	brief        *service.ReviewBriefEntryView
+	briefDiff    []service.ReviewBriefLayerDiff
+	briefDiffErr string
 
 	viewport viewport.Model
 
@@ -111,6 +123,18 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		}
 		m.refreshViewport()
 		return m, m.loadDiff()
+	case BriefLoadedMsg:
+		m.err = msg.Err
+		if msg.Err != nil {
+			return m, nil
+		}
+		m.brief, m.briefDiff, m.briefDiffErr = msg.Entry, msg.Diff, ""
+		if msg.DiffErr != nil {
+			m.briefDiffErr = msg.DiffErr.Error()
+		}
+		m.mode = modeBrief
+		m.refreshBriefViewport()
+		return m, nil
 	case DiffLoadedMsg:
 		// Ignore stale loads from a step the user already moved past.
 		if cur := m.currentStep(); cur == nil || cur.ID != msg.StepID {
@@ -138,6 +162,10 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		// Live update: reload whatever is on screen.
 		if m.mode == modeTour && msg.TourID == m.tourID {
 			cmd := m.loadTour(m.tourID)
+			return m, cmd
+		}
+		if m.mode == modeBrief {
+			cmd := m.loadBrief(m.loopID)
 			return m, cmd
 		}
 		return m, m.loadQueue()
@@ -171,13 +199,19 @@ func (m Model) HotkeyMode() hotkey.Mode {
 	if m.mode == modeTour {
 		return hotkey.ModeTour
 	}
+	if m.mode == modeBrief {
+		return hotkey.ModeBrief
+	}
 	return hotkey.ModeQueue
 }
 
 // HandleAction executes a registry action owned by the review model.
 func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
-	if m.mode == modeTour {
+	switch m.mode {
+	case modeTour:
 		return m.handleTourAction(action)
+	case modeBrief:
+		return m.handleBriefAction(action)
 	}
 	return m.handleQueueAction(action)
 }
@@ -194,7 +228,12 @@ func (m Model) handleQueueAction(action hotkey.ActionID) (Model, tea.Cmd) {
 		}
 	case hotkey.ActionReviewOpen:
 		if len(m.queue) > 0 {
-			cmd := m.loadTour(m.queue[m.queueCursor].TourID)
+			item := m.queue[m.queueCursor]
+			if item.Kind == service.ReviewQueueBrief {
+				cmd := m.loadBrief(item.LoopID)
+				return m, cmd
+			}
+			cmd := m.loadTour(item.TourID)
 			return m, cmd
 		}
 	case hotkey.ActionReviewRefresh:
@@ -361,9 +400,16 @@ func (m Model) complete() tea.Cmd {
 }
 
 func (m *Model) deleteReview() tea.Cmd {
+	if m.mode == modeBrief {
+		return m.removeBrief(m.loopID)
+	}
 	tourID := m.tourID
 	if m.mode == modeQueue {
-		tourID = m.queue[m.queueCursor].TourID
+		item := m.queue[m.queueCursor]
+		if item.Kind == service.ReviewQueueBrief {
+			return m.removeBrief(item.LoopID)
+		}
+		tourID = item.TourID
 	}
 	m.mode = modeQueue
 	m.view = nil
@@ -397,6 +443,9 @@ func (m Model) View() string {
 	if m.mode == modeTour && m.view != nil {
 		return m.viewTour()
 	}
+	if m.mode == modeBrief && m.brief != nil {
+		return m.viewBrief()
+	}
 	return m.viewQueue()
 }
 
@@ -411,7 +460,7 @@ func (m Model) viewQueue() string {
 		lines = append(lines, lipgloss.NewStyle().Foreground(theme.SyncError).Render(m.err.Error()), "")
 	}
 	if len(m.queue) == 0 {
-		lines = append(lines, dimStyle.Render("Nothing to review. Agents appear here when they signal `legato review ready`."))
+		lines = append(lines, dimStyle.Render("Nothing to review. Agents appear here when they signal `legato review ready`, and review loops' briefs once written."))
 	}
 	for i, item := range m.queue {
 		label := item.Title
@@ -422,6 +471,15 @@ func (m Model) viewQueue() string {
 		if item.Summary != "" {
 			row += dimStyle.Render("  " + item.Summary)
 		}
+		switch {
+		case item.Kind == service.ReviewQueueBrief:
+			row = fmt.Sprintf("%s — BRIEF %s", label, item.Summary)
+			if item.LoopState != "" && item.LoopState != "open" {
+				row += dimStyle.Render("  · loop " + item.LoopState)
+			}
+		case item.BriefID != "":
+			row += dimStyle.Render(fmt.Sprintf("  · brief: %d need you", item.BriefCount))
+		}
 		if i == m.queueCursor {
 			lines = append(lines, selStyle.Render("▸ "+row))
 		} else {
@@ -430,7 +488,7 @@ func (m Model) viewQueue() string {
 	}
 	if m.confirmingDelete {
 		lines = append(lines, "", lipgloss.NewStyle().Foreground(theme.SyncError).Bold(true).
-			Render(fmt.Sprintf("Delete review for %s? y confirm · n/esc cancel", m.queue[m.queueCursor].TourID)))
+			Render(m.queueDeletePrompt()))
 	} else {
 		line := m.hotkeyFooter(hotkey.ModeQueue)
 		if m.info != "" {
@@ -443,6 +501,16 @@ func (m Model) viewQueue() string {
 	}
 	return lipgloss.NewStyle().Width(m.width).Height(m.height).Padding(1, 2).
 		Render(strings.Join(lines, "\n"))
+}
+
+// queueDeletePrompt asks before the selected entry goes: a tour is
+// deleted, a brief only leaves the queue.
+func (m Model) queueDeletePrompt() string {
+	item := m.queue[m.queueCursor]
+	if item.Kind == service.ReviewQueueBrief {
+		return fmt.Sprintf("Remove the brief for %s from the review queue? The brief and its loop stay. y confirm · n/esc cancel", item.Title)
+	}
+	return fmt.Sprintf("Delete review for %s? y confirm · n/esc cancel", item.TourID)
 }
 
 func (m Model) viewTour() string {
@@ -493,54 +561,17 @@ func (m Model) renderTourHeader() string {
 }
 
 // BriefLines are the tour's review brief as the TUI lists it above the
-// steps: a heading with how many items need the operator, then each item
-// not resolved (its kind, title and why), or that nothing needs them. None
-// when the tour has no brief. The web UI is where items are acted on.
+// steps (briefLines); none when the tour has no brief.
 func (m Model) BriefLines() []string {
-	if m.view == nil || m.view.Brief == nil {
+	if m.view == nil {
 		return nil
 	}
-	brief := m.view.Brief
-	switch brief.State {
-	case service.BriefCollecting, service.BriefBriefing:
-		return []string{"BRIEF  the briefer is writing it"}
-	case service.BriefFailed:
-		return []string{"BRIEF  could not be written: " + brief.Reason}
-	}
-	if brief.Count == 0 {
-		return []string{"BRIEF  nothing needs you"}
-	}
-	word := "things need you"
-	if brief.Count == 1 {
-		word = "thing needs you"
-	}
-	lines := []string{fmt.Sprintf("BRIEF  %d %s · act on them in the web UI", brief.Count, word)}
-	for _, item := range brief.Items {
-		if item.Change == service.BriefChangeResolved {
-			continue
-		}
-		mark := "•"
-		if item.Outcome != "" {
-			mark = "✓"
-		}
-		lines = append(lines, fmt.Sprintf("%s %s: %s — %s", mark, item.KindLabel, item.Title, item.WhyHuman))
-	}
-	return lines
+	return briefLines(m.view.Brief)
 }
 
 // renderBrief draws BriefLines, each cut to the width.
 func (m Model) renderBrief() string {
-	lines := m.BriefLines()
-	if len(lines) == 0 {
-		return ""
-	}
-	titleStyle := lipgloss.NewStyle().Foreground(theme.AccentPurple).Bold(true)
-	dimStyle := lipgloss.NewStyle().Foreground(theme.TextSecondary)
-	out := []string{titleStyle.Render(truncate(lines[0], m.width-4))}
-	for _, line := range lines[1:] {
-		out = append(out, dimStyle.Render(truncate(line, m.width-4)))
-	}
-	return strings.Join(out, "\n")
+	return renderBriefLines(m.BriefLines(), m.width)
 }
 
 func (m Model) renderStepList(height int) string {

@@ -10,8 +10,8 @@ import (
 )
 
 // What the operator does with a brief's items beyond acknowledging them
-// (review brief 3/3): Ask sends a question to the author through the
-// review tour's Q&A; Flag sends the item back to the review loop as a
+// (review brief 3/3): Ask sends a question to the author agent
+// (askAboutBriefItem, review_brief_queue.go); Flag sends the item back to the review loop as a
 // blocking finding, so the author fixes it, a pass reviews the fix, the
 // loop confirms it, and a brief of what changed follows.
 
@@ -74,44 +74,4 @@ func (b *BriefOutcomes) flag(ctx context.Context, brief *store.ReviewBrief, item
 		return err
 	}
 	return b.db.SetReviewBriefItemLoopItem(ctx, brief.ID, item.ID, loopItem.ID)
-}
-
-// askAboutBriefItem asks the author about a brief item through the review
-// tour's Q&A: the question is kept on the tour, beside its first step, with
-// the item it is about, and goes to the task's agent with the line a step's
-// question gets. An agent that is not running gets it when it starts.
-func (r *ReviewService) askAboutBriefItem(ctx context.Context, brief *store.ReviewBrief, item store.ReviewBriefItem, question string) error {
-	if brief.TaskID == "" {
-		return fmt.Errorf("%w: the brief is about no task, so there is no review tour to ask through", ErrBriefOutcome)
-	}
-	tour, err := r.store.GetDefaultReviewTour(ctx, brief.TaskID)
-	if err != nil {
-		return fmt.Errorf("%w: the task has no review tour to ask through", ErrBriefOutcome)
-	}
-	steps, err := r.store.ListReviewSteps(ctx, tour.ID)
-	if err != nil || len(steps) == 0 {
-		return fmt.Errorf("%w: the task's review tour has no step to ask beside", ErrBriefOutcome)
-	}
-	step := steps[0]
-	body := fmt.Sprintf("About the review brief's item %q (%s): %s", item.Title, BriefKindLabel(item.Kind), question)
-	line := fmt.Sprintf(
-		"[legato review] Question on the review brief's item %q: %s — Reply in Markdown through this safe stdin command:\n\nlegato review answer %s --file - <<'LEGATO_ANSWER'\n<your Markdown answer>\nLEGATO_ANSWER\n\nThe quoted heredoc delimiter prevents shell interpretation. Use fenced code blocks where useful.",
-		item.Title, question, step.ID)
-	message, err := r.store.InsertReviewMessage(ctx, store.ReviewMessage{
-		TaskID: brief.TaskID, TourID: tour.ID, StepID: step.ID, Kind: "question", Author: "user", Body: body, BriefItemID: item.ID,
-	}, false)
-	if err != nil {
-		return err
-	}
-	_, delivered, err := r.interactions.Enqueue(ctx, "review", tour.ID, "", step.ID, "question", line, brief.TaskID)
-	if err != nil {
-		return err
-	}
-	if delivered {
-		if err := r.store.MarkReviewMessageDelivered(ctx, message.ID); err != nil {
-			return err
-		}
-	}
-	r.publish(tour.ID, step.ID, "question")
-	return nil
 }

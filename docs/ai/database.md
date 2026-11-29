@@ -284,7 +284,7 @@ Migration `116_skill_states.sql` adds `skill_states`: `name` (a skill's folder n
 
 ## Managed hook states
 
-Migration `165_managed_hook_states.sql` (numbered 163 when LEG-694 merged, beside LEG-686's 163; renumbered before any release) adds `managed_hook_states`: `name` (a managed hook's folder name, the key), `enabled`, `updated_at`. A hook with no row is on. `ManagedHookStates` reads them all as a map; `SetManagedHookEnabled` upserts one (both share `enabledStates`/`setEnabled` with the skill states). The hooks themselves are files on disk, never rows. See [Managed hooks](managed-hooks.md).
+Migration `163_managed_hook_states.sql` (163 beside LEG-686's `163_native_security_incidents.sql`, both shipped in v0.32.1, so 163 is a shipped duplicate: the ledger keeps each name by position, and renaming it would refuse every database that release migrated) adds `managed_hook_states`: `name` (a managed hook's folder name, the key), `enabled`, `updated_at`. A hook with no row is on. `ManagedHookStates` reads them all as a map; `SetManagedHookEnabled` upserts one (both share `enabledStates`/`setEnabled` with the skill states). The hooks themselves are files on disk, never rows. See [Managed hooks](managed-hooks.md).
 
 ## Execution managed hooks
 
@@ -299,6 +299,8 @@ Migration `168_review_briefs.sql` (167 is left for an open pull request that tak
 - `review_brief_posts`: `(loop_id, pr)` to the GitHub comment a brief was posted as (`comment_id`, `marker`, `brief_id`, `posted_at`), so a later post updates it.
 
 Migration `170_review_brief_questions.sql` adds `review_transcript.brief_item_id` (a question about a brief item) and rebuilds `review_loop_items` to take the kind `brief` (a flagged brief item; SQLite cannot alter a CHECK). `ReviewBriefPostsOf` lists a loop's posted comments.
+
+Migration `171_review_brief_queue.sql` adds `review_briefs.queue_done_at` (when the operator completed or removed the loop's review queue entry at that brief; `ListQueuedReviewBriefs`, `LatestReadyReviewBrief`, `MarkReviewBriefsQueueDone`), `review_briefs.bases` (JSON, each layer's diff base fixed when the brief is written, `briefLayerBases`) and `review_brief_messages` (a question about a brief item and its answer, by `loop_id` and `item_key` so it carries across revisions, with the `brief_id`, `item_id` and `task_id` asked, `kind` `question`/`answer`, `author`, `body`, `delivered_at`; `InsertReviewBriefMessage`, `ReplaceLatestReviewBriefAnswer`, `ListReviewBriefMessages`, `ReviewBriefItemByID`). See [Reviews](reviews.md) § The review brief in the queue.
 
 Migration `169_review_loop_brief.sql` adds `review_loops.brief` (0/1) and `human_gate` (`none`, `ready`, `merge`; `none` by default), set when an open step opens the loop. `LatestReviewBriefForPR` finds a pull request's newest brief through `review_loop_prs` (the merge wait's).
 

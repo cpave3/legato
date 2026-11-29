@@ -571,7 +571,7 @@ func configureReviewCommands(review *commandDef) {
 			examples: []string{`legato review annotate "Check error handling" --file cmd/legato/main.go --hunk 2 --risk high`},
 		},
 		"answer": {
-			arguments: []argumentDef{arg("step-id", "Review question step ID")},
+			arguments: []argumentDef{arg("step-id", "Review question step ID, or the review brief item ID (bi-…) a question names")},
 			flags:     append(append([]commandFlag{}, selectors...), valueFlag("file", "path", "Markdown answer file, which can show image files beside it; use - for stdin")),
 			examples: []string{`legato review answer <step-id> --file answer.md`, `legato review answer <step-id> --file - <<'LEGATO_ANSWER'
 The handler preserves the ` + "`" + `existing contract` + "`" + `.

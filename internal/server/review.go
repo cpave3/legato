@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"sort"
 	"strings"
 
 	gitpkg "github.com/cpave3/legato/internal/engine/git"
@@ -373,7 +372,7 @@ func (s *Server) reviewQueueHandler() http.HandlerFunc {
 				return
 			}
 			items = append(items, capturing...)
-			sort.SliceStable(items, func(i, j int) bool { return items[i].ActivityAt > items[j].ActivityAt })
+			service.SortReviewQueue(items)
 		}
 		if items == nil {
 			items = []service.ReviewQueueItem{}

@@ -84,6 +84,7 @@
 :root[data-theme]:not([data-theme="legato"]) .text-sky-400 { color: var(--theme-info); }
 :root[data-theme]:not([data-theme="legato"]) .bg-blue-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-900\/10,
+:root[data-theme]:not([data-theme="legato"]) .bg-sky-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/70 { background-color: var(--material-infoSurface); }

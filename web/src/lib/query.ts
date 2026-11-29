@@ -20,6 +20,10 @@ export const queryKeys = {
   reviewQueue: (baseUrl: string, includeCapturing: boolean) => [baseUrl, "review-queue", includeCapturing] as const,
   handoff: (baseUrl: string, tourId: string) => [baseUrl, "handoff", tourId] as const,
   reviewTour: (baseUrl: string, tourId: string) => [baseUrl, "review-tour", tourId] as const,
+  // A review loop's brief entry and its pull requests' changes.
+  reviewBrief: (baseUrl: string, loopId: string) => [baseUrl, "review-brief", loopId] as const,
+  // Keyed by the brief too: a later revision's heads are other changes.
+  reviewBriefDiff: (baseUrl: string, loopId: string, briefId: string) => [baseUrl, "review-brief-diff", loopId, briefId] as const,
   planQueue: (baseUrl: string) => [baseUrl, "plan-queue"] as const,
   plan: (baseUrl: string, planId: string) => [baseUrl, "plan", planId] as const,
   attention: (baseUrl: string) => [baseUrl, "attention"] as const,

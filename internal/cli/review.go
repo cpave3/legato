@@ -81,6 +81,16 @@ func ReviewAnswer(svc *service.ReviewService, tourID, stepPrefix, text, imageDir
 	return nil
 }
 
+// ReviewBriefAnswer records an agent's answer to a question about a review
+// brief item (legato review answer bi-…): it needs no review tour.
+func ReviewBriefAnswer(svc *service.ReviewService, itemID, text string) error {
+	if err := svc.AnswerBriefItem(context.Background(), itemID, text); err != nil {
+		return err
+	}
+	broadcastReviewChanged("", itemID, "brief_answer")
+	return nil
+}
+
 // ReviewDiscard removes a stale review packet and notifies running instances.
 func ReviewDiscard(svc *service.ReviewService, tourID string) error {
 	if err := svc.Delete(context.Background(), tourID); err != nil {

@@ -171,9 +171,11 @@ const (
 )
 
 const (
-	ModeQueue         Mode = "queue"
-	ModeReader        Mode = "reader"
-	ModeTour          Mode = "tour"
+	ModeQueue  Mode = "queue"
+	ModeReader Mode = "reader"
+	ModeTour   Mode = "tour"
+	// ModeBrief is a review loop's brief opened from the review queue.
+	ModeBrief         Mode = "brief"
 	ModeDeleteConfirm Mode = "delete-confirm"
 	ModeQuestionInput Mode = "question-input"
 	ModeTextInput     Mode = "text-input"
@@ -355,9 +357,9 @@ func addReviewBindings(bindings *[]Binding, add func(ActionID, Scope, Target, []
 	add(ActionBack, queue, TargetPage, []Key{Special(tea.KeyEsc, "esc"), Rune('q')}, "back", "Return to board", "Reviews", 70, 1, FullHelp|ShortcutBar)
 	add(ActionReviewDown, queue, TargetPage, []Key{Rune('j'), Special(tea.KeyDown, "down")}, "select", "Select next review", "Reviews", 70, 10, FullHelp|Shortlist|ShortcutBar)
 	add(ActionReviewUp, queue, TargetPage, []Key{Rune('k'), Special(tea.KeyUp, "up")}, "select", "Select previous review", "Reviews", 70, 11, FullHelp|Shortlist|ShortcutBar)
-	add(ActionReviewOpen, queue, TargetPage, []Key{Special(tea.KeyEnter, "enter")}, "open", "Open review tour", "Reviews", 70, 20, FullHelp|Shortlist|ShortcutBar)
+	add(ActionReviewOpen, queue, TargetPage, []Key{Special(tea.KeyEnter, "enter")}, "open", "Open review tour or brief", "Reviews", 70, 20, FullHelp|Shortlist|ShortcutBar)
 	add(ActionReviewRefresh, queue, TargetPage, []Key{Rune('r')}, "refresh", "Refresh review queue", "Reviews", 70, 21, FullHelp)
-	add(ActionReviewDelete, queue, TargetPage, []Key{Rune('x')}, "delete", "Delete review", "Reviews", 70, 22, FullHelp|ShortcutBar)
+	add(ActionReviewDelete, queue, TargetPage, []Key{Rune('x')}, "delete", "Delete review (a brief: remove it from the queue)", "Reviews", 70, 22, FullHelp|ShortcutBar)
 	tour := PageModeScope(PageReview, ModeTour)
 	add(ActionReviewDown, tour, TargetPage, []Key{Rune('j'), Special(tea.KeyDown, "down")}, "select", "Select next step", "Reviews", 70, 30, FullHelp|Shortlist|ShortcutBar)
 	add(ActionReviewUp, tour, TargetPage, []Key{Rune('k'), Special(tea.KeyUp, "up")}, "select", "Select previous step", "Reviews", 70, 31, FullHelp|Shortlist|ShortcutBar)
@@ -370,6 +372,16 @@ func addReviewBindings(bindings *[]Binding, add func(ActionID, Scope, Target, []
 	add(ActionReviewComplete, tour, TargetPage, []Key{Rune('c')}, "complete", "Complete review", "Reviews", 70, 38, FullHelp|Shortlist)
 	add(ActionReviewDelete, tour, TargetPage, []Key{Rune('x')}, "delete", "Delete review", "Reviews", 70, 39, FullHelp|Shortlist|ShortcutBar)
 	add(ActionBack, tour, TargetPage, []Key{Special(tea.KeyEsc, "esc"), Rune('q')}, "back", "Return to review queue", "Reviews", 70, 40, FullHelp|Shortlist|ShortcutBar)
+	brief := PageModeScope(PageReview, ModeBrief)
+	add(ActionReviewDown, brief, TargetPage, []Key{Rune('j'), Special(tea.KeyDown, "down")}, "scroll", "Scroll the brief's changes down", "Reviews", 70, 50, FullHelp|Shortlist|ShortcutBar)
+	add(ActionReviewUp, brief, TargetPage, []Key{Rune('k'), Special(tea.KeyUp, "up")}, "scroll", "Scroll the brief's changes up", "Reviews", 70, 51, FullHelp|Shortlist|ShortcutBar)
+	add(ActionReviewHalfDown, brief, TargetPage, []Key{Rune('d'), Special(tea.KeyCtrlD, "ctrl+d")}, "page down", "Scroll the brief's changes a page down", "Reviews", 70, 52, FullHelp)
+	add(ActionReviewHalfUp, brief, TargetPage, []Key{Rune('u'), Special(tea.KeyCtrlU, "ctrl+u")}, "page up", "Scroll the brief's changes a page up", "Reviews", 70, 53, FullHelp)
+	add(ActionReviewTop, brief, TargetPage, []Key{Rune('g')}, "top", "Jump to the top of the brief", "Reviews", 70, 54, FullHelp)
+	add(ActionReviewBottom, brief, TargetPage, []Key{Rune('G')}, "bottom", "Jump to the bottom of the brief", "Reviews", 70, 55, FullHelp)
+	add(ActionReviewComplete, brief, TargetPage, []Key{Rune('c')}, "complete", "Complete the brief: take it out of the queue", "Reviews", 70, 56, FullHelp|Shortlist|ShortcutBar)
+	add(ActionReviewDelete, brief, TargetPage, []Key{Rune('x')}, "remove", "Remove the brief from the queue", "Reviews", 70, 57, FullHelp|Shortlist|ShortcutBar)
+	add(ActionBack, brief, TargetPage, []Key{Special(tea.KeyEsc, "esc"), Rune('q')}, "back", "Return to review queue", "Reviews", 70, 58, FullHelp|Shortlist|ShortcutBar)
 }
 
 func addPlanBindings(bindings *[]Binding, add func(ActionID, Scope, Target, []Key, string, string, string, int, int, Surface, ...Capability)) {

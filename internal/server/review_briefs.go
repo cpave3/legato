@@ -173,3 +173,123 @@ func (s *Server) reviewBriefOutcomesHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, map[string]any{"counts": counts})
 	}
 }
+
+// ReviewBriefQueueService serves a review loop's brief as a review queue
+// entry of its own, for a task with no ready tour (sn1xq0e4). The review
+// service implements it.
+type ReviewBriefQueueService interface {
+	BriefEntry(ctx context.Context, loopID string) (*service.ReviewBriefEntryView, error)
+	BriefDiff(ctx context.Context, loopID string) ([]service.ReviewBriefLayerDiff, error)
+	CompleteBrief(ctx context.Context, loopID string) error
+	RemoveBriefs(ctx context.Context, loopIDs []string) (int, error)
+}
+
+func (s *Server) reviewBriefQueue(w http.ResponseWriter) (ReviewBriefQueueService, bool) {
+	briefs, ok := s.reviews.(ReviewBriefQueueService)
+	if !ok || s.reviews == nil {
+		s.writeError(w, http.StatusServiceUnavailable, "review briefs not available")
+		return nil, false
+	}
+	return briefs, true
+}
+
+// reviewBriefEntryHandler is GET /api/review/briefs/{loop_id}: a review
+// loop's brief entry, its newest ready brief with its loop and pull
+// requests.
+func (s *Server) reviewBriefEntryHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		briefs, ok := s.reviewBriefQueue(w)
+		if !ok {
+			return
+		}
+		entry, err := briefs.BriefEntry(r.Context(), r.PathValue("loop_id"))
+		if err != nil {
+			s.writeBriefError(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, entry)
+	}
+}
+
+// reviewBriefDiffHandler is GET /api/review/briefs/{loop_id}/diff: what
+// the loop's pull requests change at the brief's heads, per pull request.
+func (s *Server) reviewBriefDiffHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		briefs, ok := s.reviewBriefQueue(w)
+		if !ok {
+			return
+		}
+		layers, err := briefs.BriefDiff(r.Context(), r.PathValue("loop_id"))
+		if errors.Is(err, service.ErrBriefDiffUnavailable) {
+			s.writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if err != nil {
+			s.writeBriefError(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{"layers": layers})
+	}
+}
+
+// reviewBriefCompleteHandler is POST /api/review/briefs/{loop_id}/complete:
+// the loop's brief entry taken out of the review queue. It records no
+// outcome: a gate still waits on the brief's items.
+func (s *Server) reviewBriefCompleteHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		briefs, ok := s.reviewBriefQueue(w)
+		if !ok {
+			return
+		}
+		if err := briefs.CompleteBrief(r.Context(), r.PathValue("loop_id")); err != nil {
+			s.writeBriefError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// reviewBriefBulkRemoveHandler is POST /api/review/briefs/bulk-remove with
+// {loop_ids}: brief entries taken out of the review queue; the briefs and
+// their loops stay.
+func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		briefs, ok := s.reviewBriefQueue(w)
+		if !ok {
+			return
+		}
+		var req struct {
+			LoopIDs []string `json:"loop_ids"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			s.writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if len(req.LoopIDs) == 0 {
+			s.writeError(w, http.StatusBadRequest, "loop_ids is required")
+			return
+		}
+		removed, err := briefs.RemoveBriefs(r.Context(), req.LoopIDs)
+		if err != nil {
+			s.writeBriefError(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{"removed": removed})
+	}
+}

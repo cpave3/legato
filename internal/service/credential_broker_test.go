@@ -151,7 +151,9 @@ func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
 	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: time.Second}, eleven(config.CredentialRule{Operation: config.StringList{"push"}, Resource: "github://acme/app/refs/heads/legato/**", Approve: "session"}))
 	ctx := context.Background()
 
+	decided := make(chan struct{})
 	go func() {
+		defer close(decided)
 		approval := waitForPending(t, f.approvals)
 		var ids []string
 		for _, o := range approval.Options {
@@ -168,6 +170,9 @@ func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
 	if err != nil || result.Status != AccessGranted {
 		t.Fatalf("result = %+v, %v", result, err)
 	}
+	// Decide closes the approval before its resolver writes the grant, so
+	// Request can see it approved first: wait for the decision to finish.
+	<-decided
 
 	if d, _ := f.broker.Authorize(ctx, use("push", "github://acme/app/refs/heads/legato/fix")); !d.Allowed {
 		t.Fatalf("the granted branch: %+v", d)

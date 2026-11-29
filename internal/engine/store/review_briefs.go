@@ -45,6 +45,12 @@ type ReviewBrief struct {
 	EndedAt         string `db:"ended_at" json:"ended_at,omitempty"`
 	CreatedAt       string `db:"created_at" json:"created_at"`
 	UpdatedAt       string `db:"updated_at" json:"updated_at"`
+	// QueueDoneAt is when the operator completed or removed the loop's
+	// review queue entry at this brief (migration 171); "" while queued.
+	QueueDoneAt string `db:"queue_done_at" json:"queue_done_at,omitempty"`
+	// Bases: {"<pr>": "<sha>"}, the commit each layer's changes are read
+	// from, fixed when the brief was written (migration 171).
+	Bases string `db:"bases" json:"-"`
 }
 
 // ReviewBriefItem is one thing a brief says needs the operator. Source and
@@ -104,10 +110,10 @@ func randomHex(n int) string {
 }
 
 const reviewBriefColumns = `id, loop_id, run_id, attempt_id, step_path, host_task, task_id, revision, previous_id, state, heads, signals,
-	nothing_needed, reason, execution_id, briefer_settings, deaths, started_at, ended_at, created_at, updated_at`
+	nothing_needed, reason, execution_id, briefer_settings, deaths, started_at, ended_at, created_at, updated_at, bases`
 
 const reviewBriefValues = `:id, :loop_id, :run_id, :attempt_id, :step_path, :host_task, :task_id, :revision, :previous_id, :state, :heads, :signals,
-	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at`
+	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at, :bases`
 
 const reviewBriefItemColumns = `brief_id, id, seq, key, kind, severity, title, why_human, check_text, source, anchors, change,
 	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at`
@@ -143,6 +149,9 @@ func (s *Store) InsertReviewBrief(ctx context.Context, b ReviewBrief) (*ReviewBr
 	}
 	if b.Signals == "" {
 		b.Signals = "{}"
+	}
+	if b.Bases == "" {
+		b.Bases = "{}"
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -356,4 +365,170 @@ func (s *Store) ReviewBriefPostsOf(ctx context.Context, loopID string) ([]Review
 	var out []ReviewBriefPost
 	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_posts WHERE loop_id = ? ORDER BY pr`, loopID)
 	return out, err
+}
+
+// ListQueuedReviewBriefs returns each loop's newest ready brief while the
+// operator has not completed or removed its review queue entry, newest
+// first. An older revision never stands in for a newer one marked done.
+func (s *Store) ListQueuedReviewBriefs(ctx context.Context) ([]ReviewBrief, error) {
+	var out []ReviewBrief
+	err := s.db.SelectContext(ctx, &out, `SELECT b.* FROM review_briefs b
+		WHERE b.state = ? AND b.queue_done_at = ''
+		AND b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state = ?)
+		ORDER BY b.ended_at DESC, b.updated_at DESC, b.rowid DESC`, ReviewBriefReady, ReviewBriefReady)
+	return out, err
+}
+
+// LatestReadyReviewBrief returns a loop's newest ready brief.
+func (s *Store) LatestReadyReviewBrief(ctx context.Context, loopID string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE loop_id = ? AND state = ? ORDER BY revision DESC LIMIT 1`, loopID, ReviewBriefReady)
+}
+
+// MarkReviewBriefsQueueDone takes loops' review queue entries out of the
+// queue: every ready brief of theirs not yet marked. It returns the loops
+// that had one.
+func (s *Store) MarkReviewBriefsQueueDone(ctx context.Context, loopIDs []string, at string) ([]string, error) {
+	if at == "" {
+		at = reviewLoopNow()
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var done []string
+	seen := map[string]bool{}
+	for _, id := range loopIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		result, err := tx.ExecContext(ctx, `UPDATE review_briefs SET queue_done_at = ? WHERE loop_id = ? AND state = ? AND queue_done_at = ''`,
+			at, id, ReviewBriefReady)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := result.RowsAffected(); n > 0 {
+			done = append(done, id)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return done, nil
+}
+
+// ReviewBriefItemByID returns a brief item by its ID, of any brief.
+func (s *Store) ReviewBriefItemByID(ctx context.Context, itemID string) (*ReviewBriefItem, error) {
+	var item ReviewBriefItem
+	err := s.db.GetContext(ctx, &item, `SELECT * FROM review_brief_items WHERE id = ? ORDER BY created_at DESC LIMIT 1`, itemID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+// ReviewBriefMessage is a question the operator asked about a brief item,
+// or the author's answer (migration 171), kept with the loop and the
+// item's key so it carries across the loop's revisions.
+type ReviewBriefMessage struct {
+	ID          int     `db:"id"`
+	LoopID      string  `db:"loop_id"`
+	BriefID     string  `db:"brief_id"`
+	ItemID      string  `db:"item_id"`
+	ItemKey     string  `db:"item_key"`
+	TaskID      string  `db:"task_id"`
+	Kind        string  `db:"kind"`
+	Author      string  `db:"author"`
+	Body        string  `db:"body"`
+	DeliveredAt *string `db:"delivered_at"`
+	CreatedAt   string  `db:"created_at"`
+}
+
+// InsertReviewBriefMessage writes a brief question or answer and returns it.
+func (s *Store) InsertReviewBriefMessage(ctx context.Context, m ReviewBriefMessage) (*ReviewBriefMessage, error) {
+	if m.CreatedAt == "" {
+		m.CreatedAt = reviewLoopNow()
+	}
+	result, err := s.db.NamedExecContext(ctx, `INSERT INTO review_brief_messages (loop_id, brief_id, item_id, item_key, task_id, kind, author, body, delivered_at, created_at)
+		VALUES (:loop_id, :brief_id, :item_id, :item_key, :task_id, :kind, :author, :body, :delivered_at, :created_at)`, m)
+	if err != nil {
+		return nil, err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	var out ReviewBriefMessage
+	if err := s.db.GetContext(ctx, &out, `SELECT * FROM review_brief_messages WHERE id = ?`, id); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReplaceLatestReviewBriefAnswer writes the answer to the newest question
+// about a loop's item (by key), in place of an answer it already had.
+// ErrNotFound when the item has no question.
+func (s *Store) ReplaceLatestReviewBriefAnswer(ctx context.Context, m ReviewBriefMessage) (*ReviewBriefMessage, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var question ReviewBriefMessage
+	if err := tx.GetContext(ctx, &question, `SELECT * FROM review_brief_messages WHERE loop_id = ? AND item_key = ? AND kind = 'question'
+		ORDER BY id DESC LIMIT 1`, m.LoopID, m.ItemKey); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("latest review brief question: %w", ErrNotFound)
+		}
+		return nil, err
+	}
+	now := reviewLoopNow()
+	var answerID int
+	err = tx.GetContext(ctx, &answerID, `SELECT id FROM review_brief_messages WHERE loop_id = ? AND item_key = ? AND kind = 'answer' AND id > ?
+		ORDER BY id LIMIT 1`, m.LoopID, m.ItemKey, question.ID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		result, err := tx.ExecContext(ctx, `INSERT INTO review_brief_messages (loop_id, brief_id, item_id, item_key, task_id, kind, author, body, delivered_at, created_at)
+			VALUES (?, ?, ?, ?, ?, 'answer', ?, ?, ?, ?)`, m.LoopID, question.BriefID, question.ItemID, m.ItemKey, question.TaskID, m.Author, m.Body, now, now)
+		if err != nil {
+			return nil, err
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return nil, err
+		}
+		answerID = int(id)
+	case err != nil:
+		return nil, err
+	default:
+		if _, err := tx.ExecContext(ctx, `UPDATE review_brief_messages SET body = ?, author = ?, created_at = ? WHERE id = ?`, m.Body, m.Author, now, answerID); err != nil {
+			return nil, err
+		}
+	}
+	var out ReviewBriefMessage
+	if err := tx.GetContext(ctx, &out, `SELECT * FROM review_brief_messages WHERE id = ?`, answerID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListReviewBriefMessages returns a loop's brief questions and answers, in
+// the order they were written.
+func (s *Store) ListReviewBriefMessages(ctx context.Context, loopID string) ([]ReviewBriefMessage, error) {
+	var out []ReviewBriefMessage
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_messages WHERE loop_id = ? ORDER BY id`, loopID)
+	return out, err
+}
+
+// MarkReviewBriefMessageDelivered records that a question reached its agent.
+func (s *Store) MarkReviewBriefMessageDelivered(ctx context.Context, id int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE review_brief_messages SET delivered_at = COALESCE(delivered_at, ?) WHERE id = ?`, reviewLoopNow(), id)
+	return err
 }

@@ -384,6 +384,14 @@ func (f *fakeReviewService) AskQuestion(context.Context, string, string, service
 }
 func (f *fakeReviewService) Complete(context.Context, string) error { return nil }
 func (f *fakeReviewService) Delete(context.Context, string) error   { return nil }
+func (f *fakeReviewService) BriefEntry(context.Context, string) (*service.ReviewBriefEntryView, error) {
+	return nil, store.ErrNotFound
+}
+func (f *fakeReviewService) BriefDiff(context.Context, string) ([]service.ReviewBriefLayerDiff, error) {
+	return nil, nil
+}
+func (f *fakeReviewService) CompleteBrief(context.Context, string) error         { return nil }
+func (f *fakeReviewService) RemoveBriefs(context.Context, []string) (int, error) { return 0, nil }
 func (f *fakeReviewService) ReviewBadgeStates(context.Context) (map[string]service.ReviewBadgeState, error) {
 	return map[string]service.ReviewBadgeState{}, nil
 }

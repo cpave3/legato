@@ -57,6 +57,7 @@ var modeTitles = []struct {
 	{ModeQueue, "In the queue"},
 	{ModeReader, "Reading a plan"},
 	{ModeTour, "In a review tour"},
+	{ModeBrief, "In a review brief"},
 	{ModeSpawnEngram, "On the engram row"},
 }
 

@@ -244,6 +244,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/review/tours/{tour_id}` | read | Read a review |  |
 | `DELETE` | `/api/review/tours/{tour_id}` | risky | Delete a review |  |
 | `POST` | `/api/review/tours/{tour_id}/sync` | change | Sync a review with its branch |  |
+| `POST` | `/api/review/briefs/bulk-remove` | risky | Remove several review briefs from the review queue |  |
+| `GET` | `/api/review/briefs/{loop_id}` | read | Read a review loop's brief entry |  |
+| `GET` | `/api/review/briefs/{loop_id}/diff` | read | Read what a review loop's brief is about: its pull requests' changes |  |
+| `POST` | `/api/review/briefs/{loop_id}/complete` | change | Complete a review loop's brief entry |  |
 | `GET` | `/api/review-briefs/{brief_id}` | read | Read a review brief |  |
 | `POST` | `/api/review-briefs/{brief_id}/items/{item_id}/outcome` | change | Record what you did with a review brief's item |  |
 | `POST` | `/api/review-briefs/{brief_id}/post` | risky | Post a review brief to its pull requests |  |

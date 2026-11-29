@@ -212,8 +212,10 @@ func (c *ReviewRunCaller) startBrief(ctx context.Context, step ResolvedWorkflowS
 	if err != nil {
 		return err
 	}
+	basesJSON, _ := json.Marshal(briefLayerBases(ctx, rec.CloneDir, layers, heads))
 	brief := store.ReviewBrief{LoopID: rec.ID, RunID: attempt.RunID, AttemptID: attempt.ID, StepPath: attempt.Path, HostTask: rec.HostTask,
-		TaskID: briefCard(rec, layers), State: store.ReviewBriefCollecting, Heads: string(headsJSON), Signals: string(signalsJSON), StartedAt: c.engine.now()}
+		TaskID: briefCard(rec, layers), State: store.ReviewBriefCollecting, Heads: string(headsJSON), Signals: string(signalsJSON), StartedAt: c.engine.now(),
+		Bases: string(basesJSON)}
 	if previous != nil {
 		brief.PreviousID = previous.ID
 	}
