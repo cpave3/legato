@@ -285,3 +285,33 @@ func waitForPortFree(t *testing.T, redirect string) {
 	}
 	t.Fatalf("%s stayed bound", u.Host)
 }
+
+// A connection whose scope Legato knows better than the server's challenge
+// (the Burnlite board's, LEG-544) asks for that scope from MCP servers too;
+// the operator's explicit scope still wins, and others follow the server.
+func TestADefaultScopeWinsOverTheServersChallenge(t *testing.T) {
+	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
+	f.provider.mu.Lock()
+	f.provider.challenge = `Bearer resource_metadata="` + f.provider.srv.URL + `/.well-known/oauth-protected-resource", scope="read:tasks"`
+	f.provider.asScopes = []string{"read:tasks", "write:tasks", "write:projects", "offline_access"}
+	f.provider.mu.Unlock()
+	f.flows.SetDefaultScope(func(_ context.Context, connection string) string {
+		if connection == "burnlite" {
+			return BurnliteScope
+		}
+		return ""
+	})
+	app := OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"}
+	if _, q := f.begin(t, app); q.Get("scope") != BurnliteScope+" offline_access" {
+		t.Fatalf("default scope: %q", q.Get("scope"))
+	}
+	explicit := app
+	explicit.Scope = "read:tasks"
+	if _, q := f.begin(t, explicit); q.Get("scope") != "read:tasks offline_access" {
+		t.Fatalf("explicit scope: %q", q.Get("scope"))
+	}
+	f.flows.SetDefaultScope(func(context.Context, string) string { return "" })
+	if _, q := f.begin(t, app); q.Get("scope") != "read:tasks offline_access" {
+		t.Fatalf("no default: %q", q.Get("scope"))
+	}
+}

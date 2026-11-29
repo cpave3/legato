@@ -66,5 +66,6 @@ func newBurnliteConnections(cfg *config.Config, db *store.Store) (*service.Burnl
 	flows := service.NewOAuthFlowService(db, secrets, service.OAuthFlowOptions{Connections: conns, SecretSource: secretStore.Source})
 	conns.SetOAuth(flows)
 	b := service.NewBurnliteConnections(db, conns, flows, secrets, service.BurnliteConnectionsOptions{ConfiguredURL: cfg.Burnlite.URL})
+	flows.SetDefaultScope(b.ScopeFor)
 	return b, func() { _ = flows.Close() }
 }

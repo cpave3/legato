@@ -55,6 +55,12 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	registerReviewPrompt(attention, reviewPrompt)
 
 	registerApprovalAttention(attention, approvals)
+	// A Burnlite connection that reads only (c8zdjste), looked at again as
+	// Legato syncs the board.
+	if approvals != nil && approvals.cfg != nil {
+		links := burnliteConnections(approvals.cfg, db)
+		mustRegister(attention.RegisterProducerWithEvents(service.NewBurnliteAccessAttentionAdapter(links.Status), events.EventCardsRefreshed))
+	}
 	mustRegister(attention.RegisterProducer(service.NewRestartAttentionAdapter(db)))
 	mustRegister(attention.RegisterProducerWithEvents(engramAttention(db), events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted))
 	mustRegister(registerOperatorItemsAttention(attention, db, agentSvc))

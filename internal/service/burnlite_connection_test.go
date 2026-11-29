@@ -277,3 +277,120 @@ func TestABoardDisconnectFindsAConnectionMadeInMCPServers(t *testing.T) {
 		t.Fatalf("the board came back: %+v", link)
 	}
 }
+
+// Authorizing Burnlite's connection from Settings › MCP servers asks for
+// what the board asks for, whatever Burnlite's challenge names; any other
+// connection follows its server.
+func TestScopeForAsksBurnlitesConnectionForTheBoardsScope(t *testing.T) {
+	f := newBurnliteLinkFixture(t, loopbackFixture)
+	ctx := context.Background()
+	f.flows.SetDefaultScope(f.links.ScopeFor)
+	f.provider.mu.Lock()
+	f.provider.challenge = `Bearer resource_metadata="` + f.provider.srv.URL + `/.well-known/oauth-protected-resource", scope="read:tasks"`
+	f.provider.mu.Unlock()
+	if _, err := f.conns.Add(ctx, MCPConnectionInput{Name: "burnlite", URL: f.provider.srv.URL + "/api/llm/mcp"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.conns.Add(ctx, MCPConnectionInput{Name: "other", URL: f.provider.srv.URL + "/other/mcp"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.links.ScopeFor(ctx, "burnlite"); got != BurnliteScope {
+		t.Errorf("before the board knows it: %q", got)
+	}
+	if got := f.links.ScopeFor(ctx, "other"); got != "" {
+		t.Errorf("another connection: %q", got)
+	}
+	if got := f.links.ScopeFor(ctx, "missing"); got != "" {
+		t.Errorf("a missing connection: %q", got)
+	}
+	begun, err := f.flows.Begin(ctx, OAuthFlowRequest{Connection: "burnlite", Owner: "operator", Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustQuery(t, begun.AuthorizeURL).Get("scope"); got != BurnliteScope {
+		t.Fatalf("MCP servers asked for %q", got)
+	}
+	if _, err := f.flows.Deliver(ctx, begun.ID, "operator", begun.ReturnKey, oauthAppResponse(mustQuery(t, begun.AuthorizeURL))); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.flows.Confirm(ctx, begun.ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	// Once the board knows its Burnlite, the linked connection is the one.
+	if link, _ := f.links.Current(ctx); link.Connection != "burnlite" {
+		t.Fatalf("board = %+v", link)
+	}
+	if got := f.links.ScopeFor(ctx, "burnlite"); got != BurnliteScope {
+		t.Errorf("after the board knows it: %q", got)
+	}
+}
+
+// Status says what Burnlite granted, and that the connection reads only when
+// it lacks write:tasks.
+func TestStatusShowsTheGrantedScopes(t *testing.T) {
+	f := newBurnliteLinkFixture(t, nil)
+	ctx := context.Background()
+	if link, err := f.links.Status(ctx); err != nil || link.State != "none" || link.Scopes != nil || link.ReadOnly {
+		t.Fatalf("not connected: %+v, %v", link, err)
+	}
+	f.connectBoard(t)
+	link, err := f.links.Status(ctx)
+	if err != nil || strings.Join(link.Scopes, " ") != BurnliteScope || link.ReadOnly || link.RequestedScopes != nil {
+		t.Fatalf("full grant: %+v, %v", link, err)
+	}
+
+	// Burnlite narrows the grant at the next connect.
+	f.provider.mu.Lock()
+	f.provider.grantScope = "read:tasks offline_access"
+	f.provider.mu.Unlock()
+	f.connectBoard(t)
+	link, err = f.links.Status(ctx)
+	if err != nil || strings.Join(link.Scopes, " ") != "read:tasks" || !link.ReadOnly {
+		t.Fatalf("read-only grant: %+v, %v", link, err)
+	}
+	// A grant of offline_access alone is known, and reads only.
+	f.provider.mu.Lock()
+	f.provider.grantScope = "offline_access"
+	f.provider.mu.Unlock()
+	f.connectBoard(t)
+	link, err = f.links.Status(ctx)
+	if err != nil || len(link.Scopes) != 0 || link.RequestedScopes != nil || !link.ReadOnly {
+		t.Fatalf("offline_access only: %+v, %v", link, err)
+	}
+	// Current stays cheap: it reads no sealed record.
+	if cur, _ := f.links.Current(ctx); cur.Scopes != nil || cur.ReadOnly {
+		t.Errorf("Current = %+v", cur)
+	}
+}
+
+// An authorization that never said what it was granted is not read-only:
+// Legato shows what it asked for instead.
+func TestStatusWithOnlyTheRequestedScopeIsNotReadOnly(t *testing.T) {
+	f := newBurnliteLinkFixture(t, nil)
+	ctx := context.Background()
+	f.connectBoard(t)
+	md, err := f.flows.AuthorizationMetadata(ctx, "burnlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, _ := f.db.GetIntegration(ctx, BurnliteIntegration)
+	if _, err := f.flows.Adopt(ctx, "burnlite", AdoptedAuthorization{Metadata: md, ClientID: in.ClientID, ClientSecret: "client-secret-1", Scope: BurnliteScope,
+		Token: &oauthclient.Token{AccessToken: "a", RefreshToken: "r", ExpiresAt: time.Now().Add(time.Hour)}}); err != nil {
+		t.Fatal(err)
+	}
+	link, err := f.links.Status(ctx)
+	if err != nil || link.Scopes != nil || strings.Join(link.RequestedScopes, " ") != BurnliteScope || link.ReadOnly {
+		t.Fatalf("status = %+v, %v", link, err)
+	}
+}
+
+// Settings › Board and tickets › Burnlite shows the granted scopes too.
+func TestSettingsShowTheGrantedScopes(t *testing.T) {
+	f := newBurnliteLinkFixture(t, nil)
+	f.provider.grantScope = "read:tasks"
+	f.connectBoard(t)
+	o, err := f.settings.Overview(context.Background())
+	if err != nil || strings.Join(o.Connection.Scopes, " ") != "read:tasks" || !o.Connection.ReadOnly {
+		t.Fatalf("overview = %+v, %v", o.Connection, err)
+	}
+}

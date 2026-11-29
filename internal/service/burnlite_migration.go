@@ -187,8 +187,14 @@ func (b *BurnliteConnections) Migrate(ctx context.Context, opts BurnliteMigratio
 		logf("burnlite: MCP connection %s's older tokens: %s at Burnlite", c.Name, result.Revoked)
 	}
 	secret, _ := b.secrets.Read(ctx, IntegrationClientSecret(BurnliteIntegration))
-	link, err := b.Adopt(ctx, in.URL, AdoptedAuthorization{Metadata: md, ClientID: in.ClientID, ClientSecret: secret,
-		Scope: legacyBurnliteScope, Token: &oauthclient.Token{RefreshToken: legacy}})
+	// The board recorded neither what it asked for nor what it was granted
+	// (LEG-540 connections asked for write:tasks too), and legacyBurnliteScope
+	// is only the floor the comparison above counts it as: the grant is left
+	// unknown until a refresh answer names it, so status neither claims nor
+	// denies write access. The board keeps the date it was connected, since
+	// this is no new consent (c8zdjste).
+	link, err := b.adopt(ctx, in.URL, AdoptedAuthorization{Metadata: md, ClientID: in.ClientID, ClientSecret: secret,
+		Token: &oauthclient.Token{RefreshToken: legacy}}, in.ConnectedAt)
 	if err != nil {
 		return result, fmt.Errorf("moving the board's Burnlite tokens to its MCP connection: %w", err)
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,33 @@ type BurnliteLink struct {
 	Rules      int    `json:"mcp_rules"`
 	// Created: this connect made the MCP connection.
 	Created bool `json:"mcp_created,omitempty"`
+	// Scopes is what Burnlite granted the shared connection, offline_access
+	// left out; RequestedScopes is what Legato asked for, given only when
+	// Burnlite never said what it granted. ReadOnly: what Burnlite granted
+	// lacks write:tasks, so workflows cannot write tickets. Only Status
+	// fills them in, never Current.
+	Scopes          []string `json:"scopes,omitempty"`
+	RequestedScopes []string `json:"requested_scopes,omitempty"`
+	ReadOnly        bool     `json:"read_only"`
+}
+
+// BurnliteWriteScope is the scope workflows need to write Burnlite's tickets.
+const BurnliteWriteScope = "write:tasks"
+
+// BurnliteReadOnlyWarning is what status and settings say of a connection
+// Burnlite granted no write:tasks.
+const BurnliteReadOnlyWarning = "read only: connect again to let workflows write tickets"
+
+// shownScopes is a scope string as the operator is shown it: offline_access,
+// which only lets Legato refresh, left out.
+func shownScopes(scope string) []string {
+	var out []string
+	for _, s := range strings.Fields(scope) {
+		if s != "offline_access" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // BurnliteConnectionsOptions are what the configuration says of Burnlite.
@@ -190,6 +218,62 @@ func (b *BurnliteConnections) Current(ctx context.Context) (BurnliteLink, error)
 	return link, nil
 }
 
+// Status is Current with the scopes Burnlite granted the shared connection
+// and whether it reads only. It reads the sealed authorization, so it is for
+// status and settings, not for every token fetch. Granted scope Burnlite
+// never named is unknown: the requested scope is given instead, and the
+// connection is not called read-only.
+func (b *BurnliteConnections) Status(ctx context.Context) (BurnliteLink, error) {
+	link, err := b.Current(ctx)
+	if err != nil || link.State != store.IntegrationConnected || link.Connection == "" {
+		return link, err
+	}
+	granted, requested, err := b.flows.Scopes(ctx, link.Connection)
+	if err != nil {
+		// The authorization ended between the two reads, or its record is
+		// unreadable: say nothing of its scopes.
+		return link, nil
+	}
+	if strings.TrimSpace(granted) == "" {
+		link.RequestedScopes = shownScopes(requested)
+		return link, nil
+	}
+	// A known grant, even one that is only offline_access.
+	link.Scopes = shownScopes(granted)
+	link.ReadOnly = !slices.Contains(link.Scopes, BurnliteWriteScope)
+	return link, nil
+}
+
+// ScopeFor is the scope MCP connection name asks for when it is authorized
+// from Settings › MCP servers: BurnliteScope for the board's Burnlite
+// connection (the one linked to the board, else, before the board knows one,
+// one discover would take), so that path asks for what a board connect asks
+// for whatever Burnlite's challenge names; "" for any other.
+func (b *BurnliteConnections) ScopeFor(ctx context.Context, name string) string {
+	c, err := b.db.GetMCPConnection(ctx, name)
+	if err != nil {
+		return ""
+	}
+	in, err := b.db.GetIntegration(ctx, BurnliteIntegration)
+	switch {
+	case err == nil:
+		if burnliteLinks(c, in) {
+			return BurnliteScope
+		}
+		return ""
+	case !errors.Is(err, store.ErrNotFound):
+		return ""
+	}
+	u, err := url.Parse(c.URL)
+	if err != nil || c.Kind != "http" || c.Auth != "oauth" || strings.TrimRight(u.Path, "/") != burnliteMCPPath {
+		return ""
+	}
+	if b.opts.ConfiguredURL != "" && urlOrigin(c.URL) != urlOrigin(b.opts.ConfiguredURL) {
+		return ""
+	}
+	return BurnliteScope
+}
+
 // connection is the name of the MCP connection holding the board's tokens.
 func (b *BurnliteConnections) connection(ctx context.Context) (string, error) {
 	link, err := b.Current(ctx)
@@ -264,6 +348,12 @@ func (b *BurnliteConnections) ConnectClient(ctx context.Context, address string)
 // connection at the resource is authorized with them (made, with no rules,
 // when there is none), and the board remembers its Burnlite.
 func (b *BurnliteConnections) Adopt(ctx context.Context, address string, auth AdoptedAuthorization) (BurnliteLink, error) {
+	return b.adopt(ctx, address, auth, "")
+}
+
+// adopt is Adopt, keeping connectedAt as the board's connected_at when it is
+// set: moving a token is not a new consent.
+func (b *BurnliteConnections) adopt(ctx context.Context, address string, auth AdoptedAuthorization, connectedAt string) (BurnliteLink, error) {
 	address = strings.TrimRight(address, "/")
 	// The resource, and whether it may be a loopback address, come from the
 	// address the operator typed: a server cannot name another one.
@@ -271,7 +361,7 @@ func (b *BurnliteConnections) Adopt(ctx context.Context, address string, auth Ad
 	if named := strings.TrimRight(auth.Metadata.Resource, "/"); named != "" && named != resource {
 		return BurnliteLink{}, fmt.Errorf("%w: the Burnlite at %s names its resource %s, not %s", ErrBurnliteInput, address, named, resource)
 	}
-	in := &store.Integration{Name: BurnliteIntegration, URL: address, Issuer: auth.Metadata.Issuer, TokenEndpoint: auth.Metadata.TokenEndpoint, Resource: resource, ClientID: auth.ClientID}
+	in := &store.Integration{Name: BurnliteIntegration, URL: address, Issuer: auth.Metadata.Issuer, TokenEndpoint: auth.Metadata.TokenEndpoint, Resource: resource, ClientID: auth.ClientID, ConnectedAt: connectedAt}
 	c, ok, err := b.linked(ctx, in)
 	if err != nil {
 		return BurnliteLink{}, err

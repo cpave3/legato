@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 type testClock struct {
@@ -375,5 +377,63 @@ func TestARefusedTokenIsRefreshedEvenWhenFresh(t *testing.T) {
 	}
 	if again, _ := f.another(t).AccessToken(context.Background(), "burnlite"); again != "access-2" || f.refreshes() != 1 {
 		t.Fatalf("after: %q, %d refreshes", again, f.refreshes())
+	}
+}
+
+// A refresh asks for no scope, so it keeps what was granted, and a refresh
+// answer that names none keeps the granted scope Legato recorded instead of
+// falling back to what it asked for (Burnlite rotates every hour).
+func TestARefreshKeepsTheGrantedScope(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := context.Background()
+	f.set(func(p *fakeOAuth) {
+		p.grantScope = "read:tasks write:tasks"
+		p.refreshOmitsScope = true
+	})
+	f.connect(t)
+	f.clock.Add(2 * time.Hour)
+	if _, err := f.flows.AccessToken(ctx, "burnlite"); err != nil || f.refreshes() != 1 {
+		t.Fatalf("refresh: %v, %d", err, f.refreshes())
+	}
+	f.provider.mu.Lock()
+	last := f.provider.tokenForms[len(f.provider.tokenForms)-1]
+	f.provider.mu.Unlock()
+	if last.Get("grant_type") != "refresh_token" || last.Has("scope") {
+		t.Fatalf("refresh form: %v", last)
+	}
+	granted, _, err := f.flows.Scopes(ctx, "burnlite")
+	if err != nil || granted != "read:tasks write:tasks" {
+		t.Fatalf("granted %q, %v", granted, err)
+	}
+	if scope, _, _, _ := f.flows.Authorization(ctx, "burnlite"); scope != "read:tasks write:tasks" {
+		t.Fatalf("authorization scope %q", scope)
+	}
+
+	// Burnlite is the truth: a narrower answer is recorded as it is.
+	f.set(func(p *fakeOAuth) {
+		p.grantScope = "read:tasks"
+		p.refreshOmitsScope = false
+	})
+	f.clock.Add(2 * time.Hour)
+	if _, err := f.flows.AccessToken(ctx, "burnlite"); err != nil {
+		t.Fatal(err)
+	}
+	if granted, _, _ := f.flows.Scopes(ctx, "burnlite"); granted != "read:tasks" {
+		t.Fatalf("narrowed scope recorded as %q", granted)
+	}
+}
+
+// Scopes tells what the server granted from what Legato asked for.
+func TestScopesTellsGrantedFromRequested(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := context.Background()
+	if _, _, err := f.flows.Scopes(ctx, "burnlite"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unauthorized: %v", err)
+	}
+	f.set(func(p *fakeOAuth) { p.prmScopes = []string{"read:tasks", "write:tasks"} })
+	f.connect(t)
+	granted, requested, err := f.flows.Scopes(ctx, "burnlite")
+	if err != nil || granted != "read:tasks" || requested != "read:tasks write:tasks" {
+		t.Fatalf("granted %q requested %q, %v", granted, requested, err)
 	}
 }

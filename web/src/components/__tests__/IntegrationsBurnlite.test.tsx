@@ -107,6 +107,52 @@ describe("IntegrationsSettings › Burnlite", () => {
     expect(within(card).queryByRole("button", { name: "Connect" })).toBeNull()
   })
 
+  it("shows what Burnlite granted, without a warning when it can write", async () => {
+    const full = { ...connected, connection: { ...connected.connection, scopes: ["read:tasks", "write:tasks", "write:projects"], read_only: false } }
+    serve({ "GET /api/settings/integrations": () => json(200, overview(full)) })
+    render(<IntegrationsSettings baseUrl="" />)
+    const card = await burnliteCard()
+    expect(await within(card).findByText("read:tasks write:tasks write:projects")).toBeTruthy()
+    expect(within(card).queryByText(/Read only/)).toBeNull()
+    expect(within(card).queryByRole("button", { name: "Connect again" })).toBeNull()
+  })
+
+  it("warns that a read-only connection cannot write tickets, and connects again", async () => {
+    let posted: unknown
+    const readOnly = { ...connected, connection: { ...connected.connection, scopes: ["read:tasks"], read_only: true } }
+    serve({
+      "GET /api/settings/integrations": () => json(200, overview(readOnly)),
+      "POST /api/settings/integrations/burnlite/connect": (init) => {
+        posted = JSON.parse(String(init?.body))
+        return json(200, { authorize_url: "https://burnlite.example/oauth/authorize?again=1" })
+      },
+    })
+    render(<IntegrationsSettings baseUrl="" />)
+    const card = await burnliteCard()
+    expect(await within(card).findByText("Read only: connect again to let workflows write tickets.")).toBeTruthy()
+    fireEvent.click(within(card).getByRole("button", { name: "Connect again" }))
+    await waitFor(() => expect(leaveFor).toHaveBeenCalledWith("https://burnlite.example/oauth/authorize?again=1"))
+    expect(posted).toEqual({ url: "https://burnlite.example" })
+  })
+
+  it("warns about a grant with no scope Legato uses", async () => {
+    const none = { ...connected, connection: { ...connected.connection, read_only: true } }
+    serve({ "GET /api/settings/integrations": () => json(200, overview(none)) })
+    render(<IntegrationsSettings baseUrl="" />)
+    const card = await burnliteCard()
+    expect(await within(card).findByText("Read only: connect again to let workflows write tickets.")).toBeTruthy()
+    expect(within(card).getByRole("button", { name: "Connect again" })).toBeTruthy()
+  })
+
+  it("says what was asked for when Burnlite never said what it granted", async () => {
+    const unknown = { ...connected, connection: { ...connected.connection, requested_scopes: ["read:tasks", "write:tasks"] } }
+    serve({ "GET /api/settings/integrations": () => json(200, overview(unknown)) })
+    render(<IntegrationsSettings baseUrl="" />)
+    const card = await burnliteCard()
+    expect(await within(card).findByText(/Burnlite did not say what it granted/)).toBeTruthy()
+    expect(within(card).queryByText(/Read only/)).toBeNull()
+  })
+
   it("saves the projects as keys and shows what the server kept", async () => {
     let put: unknown
     serve({
