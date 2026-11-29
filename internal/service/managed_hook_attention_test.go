@@ -149,7 +149,7 @@ func TestAnUnreportedStopRaisesAnItem(t *testing.T) {
 	s := newWarningStore(t)
 	recordRuns(t, s, store.ManagedHookRun{Hook: "codeeval", Outcome: "unreported", Turn: 4, StopID: "s-9"})
 	items := warnings(t, s)
-	if len(items) != 1 || !strings.Contains(items[0].Title, "codeeval") || items[0].SourceRevision != "turn:4" {
+	if len(items) != 1 || !strings.Contains(items[0].Title, "codeeval") || items[0].SourceRevision != "stop:s-9" {
 		t.Fatalf("items = %+v", items)
 	}
 }
@@ -173,5 +173,20 @@ func TestAHookOffForAMissingResourceRaisesAnItemAtLaunch(t *testing.T) {
 	// lint is off for the operator's own reason too: its resource is moot.
 	if len(items) != 1 || !strings.Contains(titles[0], "codeeval") || items[0].SourceRevision != "launch" {
 		t.Fatalf("items = %v, want codeeval only", titles)
+	}
+}
+
+// Each stop the runner never answered is a warning of its own, though no
+// run moved the turn on: dismissing one does not hide the next (review
+// f-e069f560).
+func TestEachUnreportedStopGetsAFreshRevision(t *testing.T) {
+	t.Parallel()
+	s := newWarningStore(t)
+	recordRuns(t, s, store.ManagedHookRun{Hook: "codeeval", Outcome: "unreported", Turn: 0, StopID: "s-1"})
+	first := warnings(t, s)
+	recordRuns(t, s, store.ManagedHookRun{Hook: "codeeval", Outcome: "unreported", Turn: 0, StopID: "s-2"})
+	second := warnings(t, s)
+	if len(first) != 1 || len(second) != 1 || first[0].SourceRevision == second[0].SourceRevision {
+		t.Fatalf("revisions %+v then %+v, want a new one for the second stop", first, second)
 	}
 }

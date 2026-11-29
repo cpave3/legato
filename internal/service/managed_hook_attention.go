@@ -189,7 +189,13 @@ func unreportedWarnings(ctx context.Context, db *store.Store, since time.Time) (
 	for _, executionID := range order {
 		run := latest[executionID]
 		hooks := strings.Join(hooksOfTurn(runs, executionID, run.Turn), ", ")
-		items = append(items, managedHookItem("managed-hook:"+executionID+":unreported", fmt.Sprintf("turn:%d", run.Turn), run.TaskID,
+		// Each unanswered stop is new: the turn alone may not have moved,
+		// since a turn reset sends no report.
+		revision := fmt.Sprintf("turn:%d", run.Turn)
+		if run.StopID != "" {
+			revision = "stop:" + run.StopID
+		}
+		items = append(items, managedHookItem("managed-hook:"+executionID+":unreported", revision, run.TaskID,
 			hooks+" never answered on "+taskLabel(run.TaskID, run.TaskTitle),
 			"The agent's stop waited for its managed hooks past their time limit, so Legato let it stop without their check. The hooks may have crashed, or been unable to reach Legato.",
 			""))

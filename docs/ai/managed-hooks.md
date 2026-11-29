@@ -238,7 +238,7 @@ A hook's tools (the CodeEval binary) reach its scripts without the agent being t
 | --- | --- | --- | --- |
 | gave up | a `capped` run | `managed-hook:<execution>:gave-up` | `turn:<n>` of the newest |
 | failing | 3 `failed` or `timeout` runs of one hook in one execution | `managed-hook:<execution>:failing:<hook>` | `turn:<n>` of the newest |
-| unreported | the backstop's `unreported` run | `managed-hook:<execution>:unreported` | `turn:<n>` |
+| unreported | the backstop's `unreported` run | `managed-hook:<execution>:unreported` | `stop:<stop_id>` of the newest, since a missing runner moves no turn |
 | missing resource | a hook off at launch for `off:missing-resource` alone | `managed-hook:<execution>:missing-resource:<hook>` | `launch` |
 
 Each is on the agent's task (navigation `task`, **Open agent**), names the hook and the task, and never says the work passed. Registered in both runtimes (`wireAttention`, the TUI's), reconciled on `EventManagedHookRunsRecorded` and agent lifecycle events. A kind is a `ManagedHookWarningKind` in `managedHookWarningKinds`: Phase 3 adds never-ran and `disableAllHooks` there.

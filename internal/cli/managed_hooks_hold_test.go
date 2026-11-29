@@ -319,3 +319,17 @@ func TestTheBackstopSettlesAStopTheRunnerNeverAnswered(t *testing.T) {
 	}
 	a.want("after the late answer", holdState{activity: "idle", notified: 1})
 }
+
+// The backstop never settles a stop a new prompt superseded (review
+// f-4cba7b11, its backstop half).
+func TestTheBackstopLeavesASupersededStopAlone(t *testing.T) {
+	t.Parallel()
+	a := newHoldAgent(t, "codeeval")
+	a.hook(holdPromptPayload)
+	a.hook(stopPayload(1))
+	a.hook(holdPromptPayload)
+	if n, err := cli.SweepPendingStops(context.Background(), a.s, time.Now().Add(time.Hour), a.notifier, nil); err != nil || n != 0 {
+		t.Fatalf("the sweep settled %d (%v), want none", n, err)
+	}
+	a.want("new turn", holdState{activity: "working"})
+}
