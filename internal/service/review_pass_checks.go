@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -177,7 +178,10 @@ func passedCheck(item store.HandoffReviewItem, known bool) (store.HandoffReviewI
 // settleWatchedChecks closes the open check items of a loop that a read of
 // its layers shows settled at their heads now: the check passes, fails on
 // the base too (noted as AnswerOnBase, LEG-711), or the head runs it no
-// more (goneChecks). It opens nothing and reopens nothing: a failing check
+// more (goneChecks; an explicit check the head has not reported is pending,
+// as ReviewPublisher.Checks counts it, never gone). A passing check also
+// clears an on-base note, as passedCheck does. It opens nothing and
+// reopens nothing: a failing check
 // is routed by the loop's polls and the steward's watch, which tell the
 // author. The Shipping page's Refresh calls it, so an open loop's CI state
 // is the current heads' (LEG-719). It takes s.mu.
@@ -194,21 +198,27 @@ func (s *ReviewPassService) settleWatchedChecks(ctx context.Context, loopID stri
 			continue
 		}
 		counted := countedWatchChecks(layer, configured)
+		explicit := explicitChecks(layer.Checks, configured)
 		states := make(map[string]string, len(counted))
 		for _, c := range counted {
 			states[c.Name] = c.State
 		}
 		for _, item := range items {
-			if item.Kind != ItemCheck || item.PR != layer.Number || item.Closed {
+			if item.Kind != ItemCheck || item.PR != layer.Number {
 				continue
 			}
-			state, ok := states[checkName(item)]
+			name := checkName(item)
+			state, ok := states[name]
 			switch {
+			case item.Closed && item.Answer == AnswerOnBase && ok && state == CheckPassing:
+				item.Answer = ""
+			case item.Closed:
+				continue
 			case ok && state == CheckPassing:
 				item.Closed = true
 			case ok && state == CheckFailingOnBase:
 				item.Closed, item.Delivered, item.Answer, item.SourceID = true, true, AnswerOnBase, layer.HeadSHA
-			case !ok && !layer.ChecksTruncated && len(counted) > 0 && item.SourceID != layer.HeadSHA:
+			case !ok && !slices.Contains(explicit, name) && !layer.ChecksTruncated && len(counted) > 0 && item.SourceID != layer.HeadSHA:
 				item.Closed = true
 			default:
 				continue
