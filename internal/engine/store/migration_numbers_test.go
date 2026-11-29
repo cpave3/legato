@@ -6,8 +6,11 @@ import (
 )
 
 // shippedDuplicateNumbers are migration numbers released with two files each.
-// Their databases hold both, so they stay; no new number may join them.
-var shippedDuplicateNumbers = map[string]bool{"120": true, "121": true}
+// Their databases hold both, so they stay; no new number may join them. 163
+// shipped twice in v0.32.1 (163_managed_hook_states, 163_native_security_
+// incidents): the ledger keeps each migration's name by position, so
+// renaming either would refuse every database that release migrated.
+var shippedDuplicateNumbers = map[string]bool{"120": true, "121": true, "163": true}
 
 // A migration's ledger row is its position among the sorted names, so two
 // branches that each add migration N reorder the ledger of a database that ran
