@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewNtfyNotifier_EmptyTopic(t *testing.T) {
+	t.Parallel()
 	n := NewNtfyNotifier("https://ntfy.sh", "", "")
 	if n.Configured() {
 		t.Error("expected Configured() == false for empty topic")
@@ -16,10 +17,11 @@ func TestNewNtfyNotifier_EmptyTopic(t *testing.T) {
 }
 
 func TestNtfyNotifier_NotifyAsync(t *testing.T) {
-	var receivedBody string
+	t.Parallel()
+	received := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
-		receivedBody = string(b)
+		received <- string(b)
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer srv.Close()
@@ -37,14 +39,19 @@ func TestNtfyNotifier_NotifyAsync(t *testing.T) {
 		t.Fatalf("Notify: %v", err)
 	}
 
-	// Wait for the async goroutine to finish
-	time.Sleep(100 * time.Millisecond)
+	var receivedBody string
+	select {
+	case receivedBody = <-received:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the notification never arrived")
+	}
 	if receivedBody != "Agent TASK-1 is idle" {
 		t.Errorf("body = %q, want %q", receivedBody, "Agent TASK-1 is idle")
 	}
 }
 
 func TestNtfyNotifier_CanNotify_RateLimit(t *testing.T) {
+	t.Parallel()
 	n := &ntfyNotifier{
 		url:         "https://ntfy.sh",
 		topic:       "test",
@@ -67,6 +74,7 @@ func TestNtfyNotifier_CanNotify_RateLimit(t *testing.T) {
 }
 
 func TestNtfyNotifier_DifferentTasksIndependent(t *testing.T) {
+	t.Parallel()
 	n := &ntfyNotifier{
 		url:         "https://ntfy.sh",
 		topic:       "test",
@@ -84,6 +92,7 @@ func TestNtfyNotifier_DifferentTasksIndependent(t *testing.T) {
 }
 
 func TestNoopNotifier(t *testing.T) {
+	t.Parallel()
 	n := &noopNotifier{}
 	if n.Configured() {
 		t.Error("expected Configured() == false")

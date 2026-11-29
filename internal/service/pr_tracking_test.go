@@ -175,6 +175,7 @@ func (g *stalledBranchGitHub) ListRepositoryPRs(owner, repo string) ([]github.PR
 }
 
 func TestLinkBranchFixtureWaitsForRediscovery(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		s := newTestPRStore(t)
 		createPRTask(t, s, "task1")
@@ -224,6 +225,7 @@ func createPRTask(t *testing.T, s *store.Store, id string) {
 }
 
 func TestLinkPRPinsManualAssociationAndStoresCodeContext(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "task1")
@@ -247,6 +249,7 @@ func TestLinkPRPinsManualAssociationAndStoresCodeContext(t *testing.T) {
 }
 
 func TestLinkBranch(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{
@@ -277,6 +280,7 @@ func TestLinkBranch(t *testing.T) {
 }
 
 func TestUnlinkBranch(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -303,6 +307,7 @@ func TestUnlinkBranch(t *testing.T) {
 }
 
 func TestUnlinkBranchIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -318,6 +323,7 @@ func TestUnlinkBranchIdempotent(t *testing.T) {
 }
 
 func TestPollOnceUpdatesTrackedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	sub := bus.Subscribe(events.EventPRStatusUpdated)
@@ -371,6 +377,7 @@ func TestPollOnceUpdatesTrackedTasks(t *testing.T) {
 }
 
 func TestPollOnceNoTrackedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -386,6 +393,7 @@ func TestPollOnceNoTrackedTasks(t *testing.T) {
 }
 
 func TestPollOnceNoPRFound(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{} // no statuses
@@ -421,6 +429,7 @@ func TestPollOnceNoPRFound(t *testing.T) {
 }
 
 func TestGetPRStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -447,6 +456,7 @@ func TestGetPRStatus(t *testing.T) {
 }
 
 func TestGetPRStatusNoPRMeta(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -465,6 +475,7 @@ func TestGetPRStatusNoPRMeta(t *testing.T) {
 }
 
 func TestAutoLinkBranch(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{
@@ -481,9 +492,10 @@ func TestAutoLinkBranch(t *testing.T) {
 	createPRTask(t, s, "task1")
 
 	svc.AutoLinkBranch(ctx, "task1")
-
-	// Wait briefly for async poll
-	time.Sleep(50 * time.Millisecond)
+	eventually(t, "the branch to be linked", func() bool {
+		task, err := s.GetTask(ctx, "task1")
+		return err == nil && task.CodeContext != nil
+	})
 
 	task, err := s.GetTask(ctx, "task1")
 	if err != nil {
@@ -499,6 +511,7 @@ func TestAutoLinkBranch(t *testing.T) {
 }
 
 func TestAutoLinkBranchSkipsWhenRepoDetectionFails(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{
@@ -523,6 +536,7 @@ func TestAutoLinkBranchSkipsWhenRepoDetectionFails(t *testing.T) {
 }
 
 func TestAutoLinkBranchSkipsExisting(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{branch: "feature/new"}
@@ -554,6 +568,7 @@ func TestAutoLinkBranchSkipsExisting(t *testing.T) {
 }
 
 func TestPollOnceSkipsBranchesWithNoRepo(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -595,6 +610,7 @@ func TestPollOnceSkipsBranchesWithNoRepo(t *testing.T) {
 }
 
 func TestStartPollingAndStop(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -611,6 +627,7 @@ func TestStartPollingAndStop(t *testing.T) {
 }
 
 func TestLinkPR(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	sub := bus.Subscribe(events.EventPRStatusUpdated)
@@ -666,6 +683,7 @@ func TestLinkPR(t *testing.T) {
 }
 
 func TestLinkPRNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	gh := &mockGitHub{}
@@ -681,6 +699,7 @@ func TestLinkPRNotFound(t *testing.T) {
 }
 
 func TestPRMetaChanged(t *testing.T) {
+	t.Parallel()
 	base := &store.PRMeta{Branch: "main", PRNumber: 1, State: "OPEN", CheckStatus: "pass"}
 
 	if !prMetaChanged(nil, base) {
@@ -698,6 +717,7 @@ func TestPRMetaChanged(t *testing.T) {
 }
 
 func TestPollEstablishesRepositoryContextFromUniqueJiraProjectMapping(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	provider, remoteID := "jira", "TASK-1"
@@ -723,6 +743,7 @@ func TestPollEstablishesRepositoryContextFromUniqueJiraProjectMapping(t *testing
 }
 
 func TestPollDiscoversUntrackedTaskFromCodeContextWithOneRepositoryListing(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"TASK-1", "TASK-2"} {
@@ -774,6 +795,7 @@ func TestPollDiscoversUntrackedTaskFromCodeContextWithOneRepositoryListing(t *te
 }
 
 func TestMatchContextPRUsesConservativeConfidenceOrder(t *testing.T) {
+	t.Parallel()
 	prs := []github.PRStatus{
 		{Number: 1, State: "OPEN", HeadSHA: "exact-sha", HeadBranch: "other", HeadRepo: "acme/widget"},
 		{Number: 2, State: "OPEN", HeadBranch: "feature/TASK-1", HeadRepo: "acme/widget"},
@@ -794,6 +816,7 @@ func TestMatchContextPRUsesConservativeConfidenceOrder(t *testing.T) {
 }
 
 func TestPollInfersOnlyUniqueBoundaryAwareTicketKeyBranch(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -818,6 +841,7 @@ func TestPollInfersOnlyUniqueBoundaryAwareTicketKeyBranch(t *testing.T) {
 }
 
 func TestPollRefusesAmbiguousTicketKeyMatches(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -842,6 +866,7 @@ func TestPollRefusesAmbiguousTicketKeyMatches(t *testing.T) {
 }
 
 func TestPollAPIErrorPreservesLastGoodPRState(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -865,6 +890,7 @@ func TestPollAPIErrorPreservesLastGoodPRState(t *testing.T) {
 }
 
 func TestRefreshPRUpdatesPinnedAssociationWithoutChangingIdentity(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -888,6 +914,7 @@ func TestRefreshPRUpdatesPinnedAssociationWithoutChangingIdentity(t *testing.T) 
 }
 
 func TestSetTaskCodeContextClearsPROnlyWhenIdentityChanges(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name       string
 		next       *store.CodeContext
@@ -920,6 +947,7 @@ func TestSetTaskCodeContextClearsPROnlyWhenIdentityChanges(t *testing.T) {
 }
 
 func TestSetTaskCodeContextRequiresNoGitHubClient(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -935,6 +963,7 @@ func TestSetTaskCodeContextRequiresNoGitHubClient(t *testing.T) {
 }
 
 func TestRefreshPRRecoversContextFromExistingWorktree(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -962,6 +991,7 @@ func TestRefreshPRRecoversContextFromExistingWorktree(t *testing.T) {
 }
 
 func TestRediscoverPRRecoversContextFromExistingWorktree(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -988,6 +1018,7 @@ func TestRediscoverPRRecoversContextFromExistingWorktree(t *testing.T) {
 }
 
 func TestRediscoverPRRetainsContextAndReplacesWrongLink(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -1021,6 +1052,7 @@ func TestRediscoverPRRetainsContextAndReplacesWrongLink(t *testing.T) {
 }
 
 func TestRediscoverPRNoMatchUsesOneRepositoryRequest(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -1043,6 +1075,7 @@ func TestRediscoverPRNoMatchUsesOneRepositoryRequest(t *testing.T) {
 }
 
 func TestPollAllPublishesEventWhenResolvedPRChanges(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	ctx := context.Background()
 	createPRTask(t, s, "TASK-1")
@@ -1068,6 +1101,7 @@ func TestPollAllPublishesEventWhenResolvedPRChanges(t *testing.T) {
 }
 
 func TestPollAllIncludesResolvedPRs(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 	sub := bus.Subscribe(events.EventPRStatusUpdated)
@@ -1116,6 +1150,7 @@ func TestPollAllIncludesResolvedPRs(t *testing.T) {
 }
 
 func TestPollOnceSkipsResolvedPRs(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -1176,6 +1211,7 @@ func TestPollOnceSkipsResolvedPRs(t *testing.T) {
 }
 
 func TestPollDiscoversPRByCommitSHA(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -1226,6 +1262,7 @@ func TestPollDiscoversPRByCommitSHA(t *testing.T) {
 }
 
 func TestPollSHAFallbackRejectsPRCreatedBeforeLink(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -1267,6 +1304,7 @@ func TestPollSHAFallbackRejectsPRCreatedBeforeLink(t *testing.T) {
 }
 
 func TestPollBranchFilterRejectsStalePRWithoutSHA(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -1305,6 +1343,7 @@ func TestPollBranchFilterRejectsStalePRWithoutSHA(t *testing.T) {
 }
 
 func TestPollBranchFilterAcceptsPRCreatedAfterLink(t *testing.T) {
+	t.Parallel()
 	s := newTestPRStore(t)
 	bus := events.New()
 
@@ -1344,6 +1383,7 @@ func TestPollBranchFilterAcceptsPRCreatedAfterLink(t *testing.T) {
 }
 
 func TestAutoLinkBranchSkipsDefaultBranch(t *testing.T) {
+	t.Parallel()
 	for _, branch := range []string{"main", "master"} {
 		t.Run(branch, func(t *testing.T) {
 			s := newTestPRStore(t)
