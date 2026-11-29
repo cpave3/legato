@@ -97,6 +97,19 @@ type ManagedHook struct {
 	// limits, matchers), resources and yields_to. Empty for a hook made
 	// by hand.
 	Manifest managedhooks.Hook
+	// Resources are the resources its manifest names, found at the spawn:
+	// mounted read-only in the sandbox and named in its hook.env, never
+	// attached to the execution nor told to the agent.
+	Resources []HookResource
+}
+
+// HookResource is a resource a managed hook names, as found for one spawn.
+type HookResource struct {
+	// Name is the resource's name, As the suffix of its variable
+	// (LEGATO_HOOK_RESOURCE_<As>).
+	Name, As string
+	// Paths are its paths that exist.
+	Paths []string
 }
 
 // CapabilitySource chooses an agent's capabilities.
@@ -245,10 +258,11 @@ func spawnWorkflowStep(opt AgentSpawnOptions) (runID, attemptID, stepID string) 
 // adapter can take it: skills (SkillsAdapter), then managed hooks
 // (HooksAdapter). A failure leaves the agent without the kind that failed,
 // logged, and with every other: a capability is an addition, never a reason
-// not to start.
-func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityRequest, adapter AIToolAdapter, env map[string]string) {
+// not to start. It returns what the sandbox must mount beside the
+// execution's folder: the resources of the managed hooks given.
+func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityRequest, adapter AIToolAdapter, env map[string]string) []Resource {
 	if adapter == nil {
-		return
+		return nil
 	}
 	_, req.ToolTakesHooks = adapter.(HooksAdapter)
 	// The managed hooks are decided and recorded whether or not there is
@@ -256,7 +270,7 @@ func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityReque
 	hooks, decided := a.decideManagedHooks(ctx, req)
 	dir := a.capabilityFolders.Dir(req.ExecutionID)
 	if dir == "" {
-		return
+		return nil
 	}
 	given := a.chooseCapabilities(ctx, req)
 	if decided {
@@ -267,7 +281,7 @@ func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityReque
 	}
 	kinds := capabilityKinds{dir: dir, tool: filepath.Join(dir, adapter.Name()), req: req, env: env, now: time.Now().UTC()}
 	kinds.giveSkills(adapter, given.Skills)
-	kinds.giveHooks(adapter, given.Hooks)
+	return hookResourceMounts(kinds.giveHooks(adapter, given.Hooks))
 }
 
 // chooseCapabilities is what the capability source chooses; nothing
@@ -304,19 +318,25 @@ func (k capabilityKinds) giveSkills(adapter AIToolAdapter, given []skills.Skill)
 
 // giveHooks gives the managed hooks, if the adapter can take them: the
 // tool's bundle, then what the runner reads in it (writeHooksContract:
-// each hook's copy and hook.env, the seed, the context and the index).
-func (k capabilityKinds) giveHooks(adapter AIToolAdapter, given []ManagedHook) {
+// each hook's copy and hook.env, the seed, the context and the index). It
+// returns the hooks the bundle lists: none when it failed.
+func (k capabilityKinds) giveHooks(adapter AIToolAdapter, given []ManagedHook) []ManagedHook {
 	bundler, ok := adapter.(HooksAdapter)
 	if !ok || len(given) == 0 {
-		return
+		return nil
 	}
-	k.give("managed hooks", func(bundleEnv map[string]string) error {
+	var listed []ManagedHook
+	if !k.give("managed hooks", func(bundleEnv map[string]string) error {
 		bundle, err := bundler.HooksBundle(k.tool, deliveredHookTimeouts(given), bundleEnv)
 		if err != nil {
 			return err
 		}
-		return writeHooksContract(bundle, given, k.req, k.now)
-	})
+		listed, err = writeHooksContract(bundle, given, k.req, k.now)
+		return err
+	}) {
+		return nil
+	}
+	return listed
 }
 
 // copyLogged copies one folder into a bundle; a failure leaves the agent
@@ -347,16 +367,17 @@ type capabilityKinds struct {
 // session's environment it is handed. The environment is changed only once
 // write succeeds, so a tool is never pointed at a bundle that failed; on a
 // failure, what write left in the tool's folder is removed, and nothing a
-// kind before it wrote.
-func (k capabilityKinds) give(kind string, write func(bundleEnv map[string]string) error) {
+// kind before it wrote. It reports whether write succeeded.
+func (k capabilityKinds) give(kind string, write func(bundleEnv map[string]string) error) bool {
 	before := folderEntries(k.tool)
 	bundleEnv := maps.Clone(k.env)
 	if err := write(bundleEnv); err != nil {
 		log.Printf("capabilities: the %s bundle of %s (%s): %v", kind, k.req.TaskID, k.req.ExecutionID, err)
 		k.removeAddedSince(before)
-		return
+		return false
 	}
 	maps.Copy(k.env, bundleEnv)
+	return true
 }
 
 // removeAddedSince removes what was added to the tool's folder since before

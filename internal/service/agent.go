@@ -1453,7 +1453,9 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		Repository: repositoryOfKey(identityKey), ReadOnly: opt.ReadOnlyCheckout, Reeve: reeve, HandoffPurpose: a.handoffPurpose(ctx, taskID, named, opt),
 		HooksOff: slices.Clone(opt.HooksOff)}
 	capabilityRequest.WorkflowRunID, capabilityRequest.WorkflowAttemptID, capabilityRequest.WorkflowStepID = spawnWorkflowStep(opt)
-	a.giveCapabilities(ctx, capabilityRequest, adapter, envMap)
+	// A managed hook's resources are mounted for its hook, never attached
+	// to the execution or named in the launch prompt.
+	hookMounts := a.giveCapabilities(ctx, capabilityRequest, adapter, envMap)
 
 	// The bootstrap secret is read by the launch command, never tmux's environment.
 	var chimeraSecret, chimeraSecretPath string
@@ -1503,7 +1505,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		if booted.booted() {
 			engramMounts = SandboxEngram{Binary: booted.Binary, Store: booted.Store}
 		}
-		prefix, sockets, err := a.sandboxPrefix(ctx, taskID, attributionTaskID, executionID, agentKind, workDir, envMap, append(resources, freshClone.sandboxResources()...), opt.ReadOnlyCheckout, opt.ThrowawayCheckout, opt.DockerHostNetwork, engramMounts)
+		prefix, sockets, err := a.sandboxPrefix(ctx, taskID, attributionTaskID, executionID, agentKind, workDir, envMap, append(append(resources, freshClone.sandboxResources()...), hookMounts...), opt.ReadOnlyCheckout, opt.ThrowawayCheckout, opt.DockerHostNetwork, engramMounts)
 		if err != nil {
 			failExecution()
 			return fmt.Errorf("Legato's sandbox: %w", err)

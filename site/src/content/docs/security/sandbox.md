@@ -53,7 +53,8 @@ From then on every agent Legato starts runs inside the sandbox. If `bwrap` is mi
 | The agent tool's own state, such as `~/.claude`, `~/.codex` or `~/.chimera`, so sessions resume inside and out | read and write |
 | Chimera's `~/.chimera/mods` and `~/.chimera/hooks` (the rest of its state stays writable); linked mod targets outside forbidden paths | read-only |
 | Legato's installed mods in `<data_dir>/claude-mod` and `<data_dir>/chimera-mod` | read-only |
-| The session's own copy of the [skills](/legato/agent-tools/skills/) that are on | read-only |
+| The session's own copy of the [skills](/legato/agent-tools/skills/) that are on, and of its [managed hooks](/legato/agent-tools/managed-hooks/) | read-only |
+| The resources its managed hooks name, such as the CodeEval binary. Only the hook is told where they are; the agent is not | read-only |
 | The agent tool's installation | read-only |
 | Your toolchains, such as `~/.local/bin`, mise, `~/go/bin`, Rust, Bun and CodeEval (`~/.local/share/codeeval`) | read-only |
 | Package and build caches for Go, npm, pnpm, Yarn, Bun, pip, uv, Cargo, Gradle, Maven, NuGet and others | read and write |
@@ -74,6 +75,7 @@ Agents never see:
 
 - Legato's configuration, database and data folder, and `~/.config/legato`.
 - Legato's skills folder (`~/.legato/skills`, or `skills.dir`): an agent gets a read-only copy of the skills that are on.
+- Legato's managed-hooks folder (`~/.legato/managed-hooks`, or `managed_hooks.dir`), also when a wider mount holds it: an agent's [managed hooks](/legato/agent-tools/managed-hooks/) run from a read-only copy, so an agent cannot change the hooks later agents get.
 - `~/.ssh`, `~/.gnupg`, `~/.1password`, `~/.config/op`, `~/.config/gh`, `~/.gitconfig`, git credential stores and `~/.netrc`.
 - `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker`, and the Docker and Podman sockets (with [Docker in the sandbox](#docker-in-the-sandbox) on, an agent gets a filtered socket of its own instead).
 - Package registry logins: `~/.npmrc`, `~/.pypirc`, `~/.yarnrc`, Gradle's `gradle.properties`, Maven's `settings.xml`, Composer's `auth.json`.

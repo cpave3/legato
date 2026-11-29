@@ -284,7 +284,7 @@ func TestTheContextNamesTheWorkflowStepAndTheSlot(t *testing.T) {
 	bundle := t.TempDir()
 	req := CapabilityRequest{TaskID: "t", ExecutionID: "ex-1", AgentKind: "claude-code", Slot: "triage", Role: "worker", WorkDir: "/w",
 		Repository: "github.com/a/b", WorkflowRunID: "run", WorkflowAttemptID: "attempt", WorkflowStepID: "step"}
-	if err := writeHooksContract(bundle, nil, req, time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)); err != nil {
+	if _, err := writeHooksContract(bundle, nil, req, time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	var got ManagedHookContext

@@ -44,6 +44,15 @@ type ManagedHookListing struct {
 type ManagedHookService struct {
 	dir   string
 	store ManagedHookStateStore
+	// resources finds the resources a hook names (resources: in its
+	// HOOK.yaml); without it every one is missing.
+	resources ResourceResolver
+}
+
+// SetResources gives the service the resources hooks may name: the
+// configuration's and the saved ones, as agents are given.
+func (s *ManagedHookService) SetResources(resources ResourceResolver) {
+	s.resources = resources
 }
 
 // NewManagedHookService reads hooks from dir and keeps their state in store.
