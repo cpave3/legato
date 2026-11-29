@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -113,6 +114,19 @@ type OAuthFlowService struct {
 	holder    string
 	leaseStop chan struct{}
 	leaseOnce sync.Once
+	// defaultScope, when set, is the scope a connection asks for when the
+	// request names none, before the server's challenge (SetDefaultScope).
+	defaultScope func(ctx context.Context, connection string) string
+}
+
+// SetDefaultScope sets the scope a connection asks for when the request names
+// none: "" leaves it to the server's challenge, then the resource's
+// scopes_supported. The Burnlite board's connection asks for BurnliteScope
+// this way (c8zdjste); this service knows nothing of Burnlite.
+func (s *OAuthFlowService) SetDefaultScope(scope func(ctx context.Context, connection string) string) {
+	s.mu.Lock()
+	s.defaultScope = scope
+	s.mu.Unlock()
 }
 
 func NewOAuthFlowService(db *store.Store, secrets OAuthFlowSecrets, opts OAuthFlowOptions) *OAuthFlowService {
@@ -185,7 +199,14 @@ func (s *OAuthFlowService) Begin(ctx context.Context, r OAuthFlowRequest) (OAuth
 	// Every hop (resource and authorization server metadata, registration,
 	// token) goes through the connection's egress policy.
 	client := target.Egress.Client()
-	md, scope, err := s.discover(ctx, client, target, r.Scope)
+	explicit := strings.TrimSpace(r.Scope)
+	s.mu.Lock()
+	defaultScope := s.defaultScope
+	s.mu.Unlock()
+	if explicit == "" && defaultScope != nil {
+		explicit = defaultScope(ctx, r.Connection)
+	}
+	md, scope, err := s.discover(ctx, client, target, explicit)
 	if err != nil {
 		return OAuthFlowBegin{}, err
 	}

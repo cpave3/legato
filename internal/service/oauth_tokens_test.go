@@ -53,6 +53,9 @@ type fakeOAuth struct {
 	drop       bool          // the token endpoint drops the connection
 	tokenGate  chan struct{} // when set, a refresh waits for it
 	mcp        http.Handler  // when set, serves the MCP endpoint
+	// refreshOmitsScope: a refresh answer names no scope, which RFC 6749
+	// allows when it is unchanged.
+	refreshOmitsScope bool
 }
 
 func newFakeOAuth(t *testing.T) *fakeOAuth {
@@ -212,6 +215,9 @@ func newFakeOAuth(t *testing.T) *fakeOAuth {
 		answer := map[string]any{"access_token": fmt.Sprintf("access-%d", f.issued), "refresh_token": f.refresh, "expires_in": 3600, "token_type": "Bearer", "scope": granted}
 		if f.noRefresh {
 			delete(answer, "refresh_token")
+		}
+		if f.refreshOmitsScope && r.PostForm.Get("grant_type") == "refresh_token" {
+			delete(answer, "scope")
 		}
 		writeJSON(w, 200, answer)
 	})

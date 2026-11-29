@@ -187,8 +187,12 @@ func (b *BurnliteConnections) Migrate(ctx context.Context, opts BurnliteMigratio
 		logf("burnlite: MCP connection %s's older tokens: %s at Burnlite", c.Name, result.Revoked)
 	}
 	secret, _ := b.secrets.Read(ctx, IntegrationClientSecret(BurnliteIntegration))
-	link, err := b.Adopt(ctx, in.URL, AdoptedAuthorization{Metadata: md, ClientID: in.ClientID, ClientSecret: secret,
-		Scope: legacyBurnliteScope, Token: &oauthclient.Token{RefreshToken: legacy}})
+	// The token is recorded as granted read:tasks, so a first refresh answer
+	// that names no scope keeps it and status says it reads only; and the
+	// board keeps the date it was connected, since this is no new consent
+	// (c8zdjste).
+	link, err := b.adopt(ctx, in.URL, AdoptedAuthorization{Metadata: md, ClientID: in.ClientID, ClientSecret: secret,
+		Scope: legacyBurnliteScope, Token: &oauthclient.Token{RefreshToken: legacy, Scope: legacyBurnliteScope}}, in.ConnectedAt)
 	if err != nil {
 		return result, fmt.Errorf("moving the board's Burnlite tokens to its MCP connection: %w", err)
 	}

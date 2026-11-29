@@ -85,7 +85,7 @@ func (b *BurnliteSettings) Overview(ctx context.Context) (BurnliteOverview, erro
 	if o.Projects == nil {
 		o.Projects = []string{}
 	}
-	link, err := b.opts.Connections.Current(ctx)
+	link, err := b.opts.Connections.Status(ctx)
 	if err != nil {
 		return BurnliteOverview{}, err
 	}

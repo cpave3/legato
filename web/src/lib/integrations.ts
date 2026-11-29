@@ -47,6 +47,12 @@ export interface BurnliteOverview {
     mcp_connection?: string
     /** how many rules it has: none means agents get no Burnlite tools */
     mcp_rules?: number
+    /** what Burnlite granted the connection, offline_access left out */
+    scopes?: string[]
+    /** what Legato asked for, given only when Burnlite never said what it granted */
+    requested_scopes?: string[]
+    /** what Burnlite granted lacks write:tasks: workflows cannot write tickets */
+    read_only?: boolean
   }
 }
 

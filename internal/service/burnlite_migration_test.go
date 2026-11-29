@@ -376,3 +376,38 @@ func (f burnliteLinkFixture) keptRefresh(t *testing.T) string {
 	}
 	return secret.Token.RefreshToken
 }
+
+// Keeping the board's own token records it as read:tasks, the scope it was
+// connected with, so status says it reads only, and keeps the date it was
+// connected: the migration is not a new consent (c8zdjste).
+func TestMigratingTheBoardsTokenKeepsItsScopeAndDate(t *testing.T) {
+	f := newBurnliteLinkFixture(t, nil)
+	ctx := context.Background()
+	f.connectLegacyBoard(t)
+	in, err := f.db.GetIntegration(ctx, BurnliteIntegration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Burnlite's refresh answers name no scope.
+	f.provider.mu.Lock()
+	f.provider.refreshOmitsScope = true
+	f.provider.mu.Unlock()
+	time.Sleep(5 * time.Millisecond)
+	if got, err := f.links.Migrate(ctx, (&migrationRun{}).options(t, f.db)); err != nil || got.Kept != "integration" {
+		t.Fatalf("migration = %+v, %v", got, err)
+	}
+	link, err := f.links.Status(ctx)
+	if err != nil || strings.Join(link.Scopes, " ") != legacyBurnliteScope || !link.ReadOnly {
+		t.Fatalf("status = %+v, %v", link, err)
+	}
+	if link.ConnectedAt != in.ConnectedAt {
+		t.Errorf("connected_at %q, was %q", link.ConnectedAt, in.ConnectedAt)
+	}
+	// The first refresh, which names no scope, keeps read:tasks.
+	if _, err := f.links.Tokens().Token(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if link, _ := f.links.Status(ctx); !link.ReadOnly || strings.Join(link.Scopes, " ") != legacyBurnliteScope {
+		t.Fatalf("after refresh = %+v", link)
+	}
+}

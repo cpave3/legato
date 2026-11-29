@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -202,7 +203,7 @@ func runBurnliteIntegration(command, verb string, parsed parsedArgs, jsonMode bo
 
 	switch verb {
 	case "status":
-		link, err := links.Current(ctx)
+		link, err := links.Status(ctx)
 		if err != nil {
 			return renderCommandError(command, &commandError{Code: "store_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
 		}
@@ -237,7 +238,7 @@ func runBurnliteIntegration(command, verb string, parsed parsedArgs, jsonMode bo
 			return renderCommandError(command, &commandError{Code: "connect_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 		}
 		hostname, _ := os.Hostname()
-		pending, err := connector.BeginWith(ctx, service.ConnectRequest{Name: "burnlite", URL: url, ClientName: "Legato (" + hostname + ")", Scope: service.BurnliteScope, HTTP: client})
+		pending, err := connector.BeginWith(ctx, burnliteConnectRequest(url, hostname, client))
 		if err != nil {
 			return renderCommandError(command, &commandError{Code: "connect_failed", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 		}
@@ -276,6 +277,12 @@ func runBurnliteIntegration(command, verb string, parsed parsedArgs, jsonMode bo
 	return renderCommandError(command, usageError("unknown_verb", "integration "+verb), jsonMode)
 }
 
+// burnliteConnectRequest is what legato integration connect burnlite asks
+// Burnlite for: service.BurnliteScope, as Settings does.
+func burnliteConnectRequest(url, hostname string, client *http.Client) service.ConnectRequest {
+	return service.ConnectRequest{Name: "burnlite", URL: url, ClientName: "Legato (" + hostname + ")", Scope: service.BurnliteScope, HTTP: client}
+}
+
 // burnliteStatusText is legato integration status burnlite for a person.
 func burnliteStatusText(link service.BurnliteLink) string {
 	switch link.State {
@@ -285,6 +292,15 @@ func burnliteStatusText(link service.BurnliteLink) string {
 		return fmt.Sprintf("Burnlite at %s: disconnected. Its tasks do not sync and agents have no Burnlite tools. Connect again with: legato integration connect burnlite\n", link.URL)
 	}
 	text := fmt.Sprintf("Burnlite at %s: connected since %s, for the board and for agents' MCP connection %s.\n", link.URL, link.ConnectedAt, link.Connection)
+	switch {
+	case len(link.Scopes) > 0:
+		text += "Access: " + strings.Join(link.Scopes, " ") + "\n"
+	case len(link.RequestedScopes) > 0:
+		text += "Access: asked for " + strings.Join(link.RequestedScopes, " ") + "; Burnlite did not say what it granted.\n"
+	}
+	if link.ReadOnly {
+		text += "Read only: connect again to let workflows write tickets (legato integration connect burnlite).\n"
+	}
 	if link.Rules == 0 {
 		text += "That connection has no rules, so agents get no Burnlite tools until you add some in Settings › MCP servers.\n"
 	}

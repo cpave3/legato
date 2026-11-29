@@ -135,6 +135,21 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
   const [disconnecting, setDisconnecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const url = burnlite.connection.url || burnlite.configured_url
+  const [reconnecting, setReconnecting] = useState(false)
+
+  // Connect again: the same consent as a first connect, asking Burnlite for
+  // write access again.
+  const reconnect = async () => {
+    if (!url) return
+    setReconnecting(true)
+    setError(null)
+    try {
+      leaveFor(await connectBurnlite(baseUrl, url))
+    } catch (reason) {
+      setError(message(reason))
+      setReconnecting(false)
+    }
+  }
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
@@ -174,6 +189,19 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
           </Row>
         )}
         <Row label="Connection">Connected since {when(burnlite.connection.connected_at)}</Row>
+        {(burnlite.connection.scopes?.length || burnlite.connection.requested_scopes?.length) ? (
+          <Row label="Access">
+            {burnlite.connection.scopes?.length
+              ? <span className="font-lw-mono">{burnlite.connection.scopes.join(" ")}</span>
+              : <>Asked for <span className="font-lw-mono">{burnlite.connection.requested_scopes?.join(" ")}</span>; Burnlite did not say what it granted.</>}
+            {burnlite.connection.read_only && (
+              <span className="mt-1.5 flex flex-col items-start gap-1.5 text-xs text-lw-danger sm:flex-row sm:items-center sm:gap-3">
+                <span>Read only: connect again to let workflows write tickets.</span>
+                <button type="button" className={quietButton} disabled={reconnecting} onClick={() => void reconnect()}>{reconnecting ? "Connecting…" : "Connect again"}</button>
+              </span>
+            )}
+          </Row>
+        ) : null}
         {burnlite.connection.mcp_connection && (
           <Row label="Agents">
             The MCP connection {burnlite.connection.mcp_connection} shares this connection.

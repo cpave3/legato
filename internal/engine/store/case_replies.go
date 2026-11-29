@@ -25,14 +25,15 @@ type Integration struct {
 }
 
 // SaveIntegration records a connection, replacing one of the same name, as
-// connected.
+// connected: now, unless in.ConnectedAt names when (a token moved, not a new
+// consent).
 func (s *Store) SaveIntegration(ctx context.Context, in Integration) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO integrations (name, url, issuer, token_endpoint, resource, client_id, state)
-		VALUES (?, ?, ?, ?, ?, ?, 'connected')
+	_, err := s.db.ExecContext(ctx, `INSERT INTO integrations (name, url, issuer, token_endpoint, resource, client_id, state, connected_at)
+		VALUES (?, ?, ?, ?, ?, ?, 'connected', COALESCE(NULLIF(?, ''), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))
 		ON CONFLICT(name) DO UPDATE SET url = excluded.url, issuer = excluded.issuer, token_endpoint = excluded.token_endpoint,
 			resource = excluded.resource, client_id = excluded.client_id, state = 'connected',
-			connected_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-		in.Name, in.URL, in.Issuer, in.TokenEndpoint, in.Resource, in.ClientID)
+			connected_at = excluded.connected_at`,
+		in.Name, in.URL, in.Issuer, in.TokenEndpoint, in.Resource, in.ClientID, in.ConnectedAt)
 	return err
 }
 

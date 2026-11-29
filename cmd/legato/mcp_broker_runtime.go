@@ -45,6 +45,9 @@ func startMCPBroker(cfg *config.Config, db *store.Store, credentials *service.Cr
 	conns := service.NewMCPConnectionService(db, service.MCPConnectionOptions{Secrets: secrets, Egress: mcpEgress})
 	flows := service.NewOAuthFlowService(db, secrets, service.OAuthFlowOptions{Connections: conns, SecretSource: secretStore.Source})
 	conns.SetOAuth(flows)
+	// Authorizing the board's Burnlite connection from Settings › MCP
+	// servers asks for what a board connect asks for (c8zdjste).
+	flows.SetDefaultScope(service.NewBurnliteConnections(db, conns, flows, secrets, service.BurnliteConnectionsOptions{ConfiguredURL: cfg.Burnlite.URL}).ScopeFor)
 	if approvals != nil {
 		conns.SetApprovals(approvals)
 	}

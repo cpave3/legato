@@ -176,6 +176,12 @@ func (s *OAuthFlowService) refresh(ctx context.Context, client *http.Client, a s
 		return "", ErrOAuthRefreshUnavailable
 	}
 	s.rebase(tok)
+	// A refresh asks for no scope, so the grant is unchanged; an answer that
+	// does not name it (RFC 6749 allows that) keeps the scope recorded, not
+	// what Legato asked for. One that names it is the truth.
+	if tok.Scope == "" && secret.Token != nil {
+		tok.Scope = secret.Token.Scope
+	}
 	secret.Token = tok
 	// Durable before published: the rotated refresh token is sealed first.
 	if err := s.write(work, a.ID, secret); err != nil {

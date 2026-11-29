@@ -16,7 +16,7 @@ Legato connects to Burnlite as an OAuth client. You allow it once in Burnlite. O
 - **The board**, which reads your tasks and closes a ticket from a workflow.
 - **Agents**, which get Burnlite's tools through the [MCP server connection](/legato/agent-tools/mcp-tools/#tools-of-mcp-servers-you-connect) named `burnlite`.
 
-Legato asks Burnlite once for everything both of them need: `read:tasks write:tasks write:projects`. Agents get only the tools that your rules allow. You can connect from the web UI, from the command line, or from **Settings › Integrations › MCP servers**. Wherever you connect, the board and agents use the same connection.
+Legato asks Burnlite once for everything both of them need: `read:tasks write:tasks write:projects`. It asks for the same access wherever you connect: from the web UI, from the command line, or by authorizing the `burnlite` connection in **Settings › Integrations › MCP servers**. Agents get only the tools that your rules allow. Wherever you connect, the board and agents use the same connection.
 
 ### From the web UI
 
@@ -37,7 +37,7 @@ legato integration connect burnlite https://burnlite.example.com
 
 The command opens Burnlite in your browser. If your browser runs on another machine, the browser cannot reach Legato's return address. Copy the address that the browser tried to open, paste it into the command, and press Enter.
 
-`legato integration status burnlite` says whether Legato is connected, and which MCP connection shares the connection. `legato integration disconnect burnlite` disconnects the board and agents both, and asks Burnlite to revoke Legato's tokens.
+`legato integration status burnlite` says whether Legato is connected, which MCP connection shares the connection, and what access Burnlite granted (`Access: read:tasks write:tasks write:projects`). With `--json`, the access is in `scopes`, and `read_only` is `true` when it lacks `write:tasks`. `legato integration disconnect burnlite` disconnects the board and agents both, and asks Burnlite to revoke Legato's tokens.
 
 ### Disconnect
 
@@ -53,9 +53,15 @@ If you run Burnlite on the same machine as Legato, type its address with the loo
 Burnlite gives Legato a new refresh token every hour. Legato saves each token in its secret store without you. If a passphrase unlocks that store, connecting fails: set `secrets.master_key` to a source that Legato can read on its own. See [Credentials setup](/legato/security/credentials-setup/).
 :::
 
-A connection made before Legato could close tickets reads only. A `burnlite.task.close`, `ticket.create`, `ticket.comment` or `ticket.update` step on it fails and says to connect again: connect again as above, and allow the new access.
+### Access Burnlite granted
 
-Older versions of Legato kept two connections to Burnlite: one for the board and one for agents' MCP connection. The first time a newer Legato starts, it joins them. It keeps the connection with the wider access, or the newer one when they have the same access. It asks Burnlite to revoke the other connection's tokens, and keeps the MCP connection's rules. Before it changes anything, it saves a copy of the database beside it, named `<database>.<time>.leg-544.bak`. Its log says which connection it kept and which one it revoked.
+**Settings › Board and tickets › Burnlite** and `legato integration status burnlite` show the access that Burnlite granted the connection. Workflows need `write:tasks` to write tickets. When the connection lacks it, both say **Read only: connect again to let workflows write tickets**. Settings shows a **Connect again** button beside the warning, and Attention shows an item until a connection gets `write:tasks`. A `burnlite.task.close`, `ticket.create`, `ticket.comment` or `ticket.update` step on a read-only connection fails and says to connect again.
+
+To fix it, connect again as above and allow the new access. If the access still lacks `write:tasks` after you connect again, Burnlite granted less than Legato asked for. That needs a fix in Burnlite, not in Legato.
+
+If Burnlite never said what it granted, Legato shows the access it asked for and says that Burnlite did not say what it granted. It does not warn in that case.
+
+A connection made before Legato could close tickets reads only. Older versions of Legato kept two connections to Burnlite: one for the board and one for agents' MCP connection. The first time a newer Legato starts, it joins them. It keeps the connection with the wider access, or the newer one when they have the same access. It asks Burnlite to revoke the other connection's tokens, and keeps the MCP connection's rules. Before it changes anything, it saves a copy of the database beside it, named `<database>.<time>.leg-544.bak`. Its log says which connection it kept and which one it revoked. When it keeps the board's old connection, that connection still reads only, and status says so. Versions before this change showed the time of the join as the connection's date, so a read-only connection could look new.
 
 Legato needs a Burnlite whose tasks have an update time (`updatedAt`). If your Burnlite is older, the sync says to update it.
 

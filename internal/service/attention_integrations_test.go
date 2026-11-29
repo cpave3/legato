@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -81,5 +82,38 @@ func TestALostBurnliteConnectionReachesAttention(t *testing.T) {
 	}
 	if items, _ := NewIntegrationAttentionAdapter(f.db).Snapshot(ctx); len(items) != 0 {
 		t.Fatalf("a disconnect raised %+v", items)
+	}
+}
+
+// A Burnlite connection granted no write:tasks is raised until a connect
+// grants it; nothing is raised while connected with write access.
+func TestAReadOnlyBurnliteConnectionIsRaisedUntilWriteIsGranted(t *testing.T) {
+	f := newBurnliteLinkFixture(t, nil)
+	ctx := context.Background()
+	adapter := NewBurnliteAccessAttentionAdapter(f.links.Status)
+	if items, err := adapter.Snapshot(ctx); err != nil || len(items) != 0 {
+		t.Fatalf("not connected: %+v, %v", items, err)
+	}
+	f.provider.grantScope = "read:tasks"
+	f.connectBoard(t)
+	items, err := adapter.Snapshot(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("read only: %+v, %v", items, err)
+	}
+	item := items[0]
+	if item.SignalKind != AttentionSignalIntegrationReadOnly || item.SourceKey != "burnlite" || item.Navigation.Target != "burnlite" ||
+		!strings.Contains(item.Title, "connect again to let workflows write tickets") {
+		t.Fatalf("item = %+v", item)
+	}
+	if err := validateAttentionInput(AttentionInput{Producer: adapter.Producer(), SignalKind: item.SignalKind, SourceKey: item.SourceKey, SourceRevision: item.SourceRevision,
+		Title: item.Title, Reason: item.Reason, Category: item.Category, Urgency: item.Urgency, Navigation: item.Navigation, Actions: item.Actions}); err != nil {
+		t.Fatal(err)
+	}
+	f.provider.mu.Lock()
+	f.provider.grantScope = BurnliteScope
+	f.provider.mu.Unlock()
+	f.connectBoard(t)
+	if items, err := adapter.Snapshot(ctx); err != nil || len(items) != 0 {
+		t.Fatalf("after a full grant: %+v, %v", items, err)
 	}
 }

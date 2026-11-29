@@ -101,3 +101,35 @@ func captureFailure(t *testing.T, run func() int) (int, string) {
 	out, _ := io.ReadAll(r)
 	return code, string(out)
 }
+
+// legato integration connect burnlite asks for what Settings asks for.
+func TestTheCLIConnectAsksBurnliteForWriteAccess(t *testing.T) {
+	if got := burnliteConnectRequest("https://burnlite.example", "host", nil).Scope; got != "read:tasks write:tasks write:projects" {
+		t.Fatalf("scope %q", got)
+	}
+}
+
+// Status says what Burnlite granted, and warns when it lacks write:tasks.
+func TestBurnliteStatusShowsTheGrantedAccess(t *testing.T) {
+	full := service.BurnliteLink{State: "connected", URL: "https://burnlite.example", Connection: "burnlite", Rules: 1,
+		Scopes: []string{"read:tasks", "write:tasks", "write:projects"}}
+	text := burnliteStatusText(full)
+	if !strings.Contains(text, "Access: read:tasks write:tasks write:projects") || strings.Contains(text, "Read only") {
+		t.Fatalf("full grant: %q", text)
+	}
+	readOnly := full
+	readOnly.Scopes, readOnly.ReadOnly = []string{"read:tasks"}, true
+	text = burnliteStatusText(readOnly)
+	if !strings.Contains(text, "Access: read:tasks\n") || !strings.Contains(text, "Read only: connect again to let workflows write tickets") {
+		t.Fatalf("read only: %q", text)
+	}
+	unknown := full
+	unknown.Scopes, unknown.RequestedScopes = nil, []string{"read:tasks", "write:tasks"}
+	if text = burnliteStatusText(unknown); !strings.Contains(text, "asked for read:tasks write:tasks; Burnlite did not say") || strings.Contains(text, "Read only") {
+		t.Fatalf("unknown: %q", text)
+	}
+	raw, _ := json.Marshal(readOnly)
+	if !strings.Contains(string(raw), `"scopes":["read:tasks"]`) || !strings.Contains(string(raw), `"read_only":true`) {
+		t.Fatalf("json: %s", raw)
+	}
+}

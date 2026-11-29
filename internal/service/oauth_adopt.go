@@ -89,6 +89,29 @@ func (s *OAuthFlowService) Authorization(ctx context.Context, connection string)
 	return scope, a.UpdatedAt, a.ID, nil
 }
 
+// Scopes is what a connection's active authorization was granted, as the
+// server said in its token answer ("" when it never said), and what Legato
+// asked for; ErrNotFound when it has none. Unlike Authorization, it never
+// passes off the requested scope as granted.
+func (s *OAuthFlowService) Scopes(ctx context.Context, connection string) (granted, requested string, err error) {
+	a, err := s.db.ActiveOAuthAttempt(ctx, connection)
+	if err != nil {
+		return "", "", err
+	}
+	requested = a.Scope
+	secret, err := s.read(ctx, a.ID)
+	if err != nil {
+		return "", requested, err
+	}
+	if secret.Scope != "" {
+		requested = secret.Scope
+	}
+	if secret.Token != nil {
+		granted = secret.Token.Scope
+	}
+	return granted, requested, nil
+}
+
 // AuthorizationMetadata is the server metadata of a connection's active
 // authorization; ErrNotFound when it has none.
 func (s *OAuthFlowService) AuthorizationMetadata(ctx context.Context, connection string) (oauthclient.Metadata, error) {
