@@ -16,21 +16,27 @@ const managedHookRunTime = "2006-01-02T15:04:05.000Z"
 // ManagedHookRun is one managed hook's run in one execution. Hook is empty
 // for the canary.
 type ManagedHookRun struct {
-	ID          int64     `db:"id"`
-	ExecutionID string    `db:"execution_id"`
-	TaskID      string    `db:"task_id"`
-	Hook        string    `db:"hook"`
-	Event       string    `db:"event"`
-	Outcome     string    `db:"outcome"`
-	DurationMS  int64     `db:"duration_ms"`
-	Turn        int       `db:"turn"`
-	StopID      string    `db:"stop_id"`
-	Feedback    string    `db:"feedback"`
-	RecordedAt  time.Time `db:"-"`
+	ID          int64  `db:"id"`
+	ExecutionID string `db:"execution_id"`
+	TaskID      string `db:"task_id"`
+	Hook        string `db:"hook"`
+	Event       string `db:"event"`
+	Outcome     string `db:"outcome"`
+	DurationMS  int64  `db:"duration_ms"`
+	Turn        int    `db:"turn"`
+	StopID      string `db:"stop_id"`
+	Feedback    string `db:"feedback"`
+	// ReportID and Seq are the runner's report and the run's place in it;
+	// a run already recorded under them is not recorded again. "" for a
+	// run the host records itself.
+	ReportID   string    `db:"report_id"`
+	Seq        int       `db:"seq"`
+	RecordedAt time.Time `db:"-"`
 }
 
-// RecordManagedHookRuns writes runs in one transaction, then drops all but
-// the newest ManagedHookRunsPerExecution of each execution they name.
+// RecordManagedHookRuns writes runs in one transaction, leaving out a run
+// already recorded under its report and place, then drops all but the
+// newest ManagedHookRunsPerExecution of each execution they name.
 func (s *Store) RecordManagedHookRuns(ctx context.Context, runs []ManagedHookRun) error {
 	if len(runs) == 0 {
 		return nil
@@ -42,9 +48,9 @@ func (s *Store) RecordManagedHookRuns(ctx context.Context, runs []ManagedHookRun
 	defer tx.Rollback() //nolint:errcheck // a committed transaction ignores it
 	executions := map[string]bool{}
 	for _, run := range runs {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO managed_hook_runs (execution_id, task_id, hook, event, outcome, duration_ms, turn, stop_id, feedback)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			run.ExecutionID, run.TaskID, run.Hook, run.Event, run.Outcome, run.DurationMS, run.Turn, run.StopID, run.Feedback); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO managed_hook_runs (execution_id, task_id, hook, event, outcome, duration_ms, turn, stop_id, feedback, report_id, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+			run.ExecutionID, run.TaskID, run.Hook, run.Event, run.Outcome, run.DurationMS, run.Turn, run.StopID, run.Feedback, run.ReportID, run.Seq); err != nil {
 			return err
 		}
 		executions[run.ExecutionID] = true
@@ -65,7 +71,7 @@ func (s *Store) ManagedHookRuns(ctx context.Context, executionID string, limit i
 		ManagedHookRun
 		RecordedAt string `db:"recorded_at"`
 	}
-	if err := s.db.SelectContext(ctx, &rows, `SELECT id, execution_id, task_id, hook, event, outcome, duration_ms, turn, stop_id, feedback, recorded_at
+	if err := s.db.SelectContext(ctx, &rows, `SELECT id, execution_id, task_id, hook, event, outcome, duration_ms, turn, stop_id, feedback, report_id, seq, recorded_at
 		FROM managed_hook_runs WHERE execution_id = ? ORDER BY id DESC LIMIT ?`, executionID, limit); err != nil {
 		return nil, err
 	}

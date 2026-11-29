@@ -3,6 +3,8 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -78,6 +80,9 @@ const (
 // ManagedHooksReport is the wire contract of the broker op
 // agent.managed_hooks: one report per runner call, with a run per hook.
 type ManagedHooksReport struct {
+	// ReportID names this report, so one sent again from the outbox after
+	// the host recorded it is recorded once.
+	ReportID    string           `json:"report_id,omitempty"`
 	TaskID      string           `json:"task_id"`
 	ExecutionID string           `json:"execution_id"`
 	Tool        string           `json:"tool"`
@@ -317,10 +322,20 @@ func (r *hookRunner) report(event string, turn int, runs []ManagedHookRun) {
 	if r.opts.Report == nil {
 		return
 	}
-	report := ManagedHooksReport{TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Tool: r.opts.Tool, Event: event, Turn: turn, Runs: runs}
+	report := ManagedHooksReport{ReportID: newReportID(), TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Tool: r.opts.Tool, Event: event, Turn: turn, Runs: runs}
 	if err := r.outbox().send(report, r.opts.Report); err != nil {
 		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: the report was not sent: %v\n", err)
 	}
+}
+
+// newReportID is a report's random name; "" only when the system has no
+// randomness, and then the report is recorded each time it is sent.
+func newReportID() string {
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(b)
 }
 
 func (r *hookRunner) outbox() *hookOutbox {

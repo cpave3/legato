@@ -28,7 +28,9 @@ var runnerOutcomes = map[string]bool{
 const managedHookMaxEarlier = 200
 
 // brokerManagedHooks is agent.managed_hooks: a runner's report, with any
-// earlier ones from its outbox, for the caller's own execution only.
+// earlier ones from its outbox, for the caller's own execution only. A run
+// already recorded under its report's ID is not recorded again: a report
+// the host recorded but whose answer the runner missed comes back.
 func brokerManagedHooks(db *store.Store) BrokerOp {
 	return func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
 		var report ManagedHooksReport
@@ -44,7 +46,7 @@ func brokerManagedHooks(db *store.Store) BrokerOp {
 			if r.TaskID != "" && r.TaskID != caller.TaskID || r.ExecutionID != "" && r.ExecutionID != caller.ExecutionID {
 				return nil, refuse("forbidden", "a session can act only for itself")
 			}
-			for _, run := range r.Runs {
+			for seq, run := range r.Runs {
 				if !runnerOutcomes[run.Outcome] {
 					return nil, refuse("bad_request", fmt.Sprintf("the outcome %q is not a runner's", run.Outcome))
 				}
@@ -56,6 +58,7 @@ func brokerManagedHooks(db *store.Store) BrokerOp {
 					Hook: cutRunes(run.Hook, 64), Event: cutRunes(run.Event, 32), Outcome: run.Outcome,
 					DurationMS: max(run.DurationMS, 0), Turn: max(run.Turn, 0), StopID: cutRunes(run.StopID, 128),
 					Feedback: cutRunes(run.Feedback, ManagedHookFeedbackExcerpt),
+					ReportID: cutRunes(r.ReportID, 64), Seq: seq,
 				})
 			}
 		}

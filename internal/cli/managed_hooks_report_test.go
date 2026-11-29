@@ -119,3 +119,31 @@ func TestTheBrokerRecordsEarlierManagedHooksReportsFirst(t *testing.T) {
 		t.Fatalf("feedback kept at %d characters", n)
 	}
 }
+
+// A report the host recorded but whose answer the runner missed comes back
+// in the next call's earlier: its runs are recorded once (review f-582ab0ef).
+func TestTheBrokerRecordsAReplayedReportOnce(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedColumns(t, s)
+	execID, token := brokerSession(t, s, "abc123")
+	h := cli.NewBrokerHandler(s, cli.BrokerDeps{})
+	first := cli.ManagedHooksReport{ReportID: "r-1", Event: "stop", Turn: 1, Runs: []cli.ManagedHookRun{
+		{Hook: "codeeval", Event: "stop", Outcome: cli.ManagedHookFailed, Turn: 1},
+		{Hook: "lint", Event: "stop", Outcome: cli.ManagedHookPass, Turn: 1},
+	}}
+	if _, err := call(h, token, cli.ManagedHooksOp, first); err != nil {
+		t.Fatal(err)
+	}
+	next := cli.ManagedHooksReport{ReportID: "r-2", Event: "stop", Turn: 2, Earlier: []cli.ManagedHooksReport{first},
+		Runs: []cli.ManagedHookRun{{Hook: "codeeval", Event: "stop", Outcome: cli.ManagedHookFailed, Turn: 2}}}
+	for range 2 {
+		if _, err := call(h, token, cli.ManagedHooksOp, next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, err := s.ManagedHookRuns(context.Background(), execID, 10)
+	if err != nil || len(runs) != 3 {
+		t.Fatalf("runs = %+v (%v), want 3: two from r-1, one from r-2", runs, err)
+	}
+}
