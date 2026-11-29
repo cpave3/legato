@@ -53,6 +53,7 @@ func review(id int64) events.PRChangesRequestedPayload {
 }
 
 func TestChangesRequestedStartsTheWorkflowWithTheTaskAndPR(t *testing.T) {
+	t.Parallel()
 	db, coordinator := changesRequestedFixture(t, "    max_runs_per_day: 2\n")
 	ctx := context.Background()
 	for _, id := range []int64{1, 1, 2, 3} { // review 1 twice: once
@@ -77,6 +78,7 @@ func TestChangesRequestedStartsTheWorkflowWithTheTaskAndPR(t *testing.T) {
 }
 
 func TestAPausedChangesRequestedTriggerMakesNothing(t *testing.T) {
+	t.Parallel()
 	db, coordinator := changesRequestedFixture(t, "    enabled: false\n")
 	if err := coordinator.ChangesRequested(context.Background(), review(1)); err != nil {
 		t.Fatal(err)
@@ -110,6 +112,7 @@ func holdPR(t *testing.T, db *store.Store, agentAuthor bool) string {
 }
 
 func TestChangesRequestedSkipsAPRAnAgentAuthoredLoopHolds(t *testing.T) {
+	t.Parallel()
 	db, coordinator := changesRequestedFixture(t, "")
 	loopID := holdPR(t, db, true)
 	if err := coordinator.ChangesRequested(context.Background(), review(1)); err != nil {
@@ -125,6 +128,7 @@ func TestChangesRequestedSkipsAPRAnAgentAuthoredLoopHolds(t *testing.T) {
 }
 
 func TestChangesRequestedStartsOnAPROnlyAPersonAuthoredLoopHolds(t *testing.T) {
+	t.Parallel()
 	db, coordinator := changesRequestedFixture(t, "")
 	holdPR(t, db, false)
 	if err := coordinator.ChangesRequested(context.Background(), review(1)); err != nil {
@@ -136,6 +140,7 @@ func TestChangesRequestedStartsOnAPROnlyAPersonAuthoredLoopHolds(t *testing.T) {
 }
 
 func TestChangesRequestedStartsOnceTheAgentAuthoredLoopEnds(t *testing.T) {
+	t.Parallel()
 	db, coordinator := changesRequestedFixture(t, "")
 	ctx := context.Background()
 	loopID := holdPR(t, db, true)

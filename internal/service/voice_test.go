@@ -52,6 +52,7 @@ func (s *stubWhisperClient) Transcribe(ctx context.Context, pcmData []byte, samp
 }
 
 func TestVoiceService_DeliverNoAutoSendSendsTextOnly(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 
@@ -77,6 +78,7 @@ func TestVoiceService_DeliverNoAutoSendSendsTextOnly(t *testing.T) {
 }
 
 func TestVoiceService_DeliverAutoSendDefaultOneEnter(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 
@@ -105,6 +107,7 @@ func TestVoiceService_DeliverAutoSendDefaultOneEnter(t *testing.T) {
 }
 
 func TestVoiceService_DeliverAutoSendCodexTwoEnters(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 
@@ -138,6 +141,7 @@ func TestVoiceService_DeliverAutoSendCodexTwoEnters(t *testing.T) {
 }
 
 func TestVoiceService_TranscribeFlow(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 
@@ -174,6 +178,7 @@ func TestVoiceService_TranscribeFlow(t *testing.T) {
 }
 
 func TestVoiceService_Levels(t *testing.T) {
+	t.Parallel()
 	rec := &stubRecorder{levels: []float64{0.1, 0.5, 0.9}}
 	vs := &VoiceService{recorder: rec}
 	levels := vs.Levels()
@@ -183,6 +188,7 @@ func TestVoiceService_Levels(t *testing.T) {
 }
 
 func TestVoiceService_DeliverEmptyTextNoOp(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 
@@ -197,6 +203,7 @@ func TestVoiceService_DeliverEmptyTextNoOp(t *testing.T) {
 }
 
 func TestVoiceService_TranscribePCM(t *testing.T) {
+	t.Parallel()
 	wc := &stubWhisperClient{text: "hello from web"}
 
 	vs := &VoiceService{
@@ -214,6 +221,7 @@ func TestVoiceService_TranscribePCM(t *testing.T) {
 }
 
 func TestVoiceService_TranscribePCMError(t *testing.T) {
+	t.Parallel()
 	wc := &stubWhisperClient{err: fmt.Errorf("connection refused")}
 
 	vs := &VoiceService{
@@ -255,6 +263,7 @@ func (f *fakeVoiceAgents) QueueMessage(ctx context.Context, taskID, message stri
 }
 
 func TestVoiceService_DeliverGoesOverTheNativeEndpointWhenTheAgentHasOne(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 	agents := &fakeVoiceAgents{native: true}
@@ -273,6 +282,7 @@ func TestVoiceService_DeliverGoesOverTheNativeEndpointWhenTheAgentHasOne(t *test
 }
 
 func TestVoiceService_DeliverReportsNativeFailureWithoutTyping(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 	agents := &fakeVoiceAgents{native: true, queueErr: fmt.Errorf("connection refused")}
@@ -286,6 +296,7 @@ func TestVoiceService_DeliverReportsNativeFailureWithoutTyping(t *testing.T) {
 }
 
 func TestVoiceService_DeliverTypesTheMessageForAnAgentWithNoNativeEndpoint(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 	agents := &fakeVoiceAgents{native: false}
@@ -304,6 +315,7 @@ func TestVoiceService_DeliverTypesTheMessageForAnAgentWithNoNativeEndpoint(t *te
 }
 
 func TestVoiceService_DeliverRefusesNativeTerminalDraft(t *testing.T) {
+	t.Parallel()
 	mt := newMockTmux()
 	mt.sessions["legato-TASK-1"] = true
 	agents := &fakeVoiceAgents{native: true}
@@ -339,6 +351,7 @@ type probedWhisper struct {
 func (p *probedWhisper) Describe(context.Context) error { return p.err }
 
 func TestVoiceServiceProbesWhisper(t *testing.T) {
+	t.Parallel()
 	ok := &VoiceService{whisper: &probedWhisper{}}
 	if err := ok.Probe(context.Background()); err != nil {
 		t.Fatalf("probe: %v", err)

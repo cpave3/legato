@@ -163,6 +163,7 @@ func actionByID(item AttentionItem, id string) *AttentionAction {
 }
 
 func TestAWaitingMergeIsANeedsYouItemForTheCard(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	item := f.item(t)
 	if item.Title != "Review and merge PR #12" || item.TaskID != "card0001" {
@@ -187,6 +188,7 @@ func TestAWaitingMergeIsANeedsYouItemForTheCard(t *testing.T) {
 }
 
 func TestTheItemSaysWhenThePRConflictsOrCIFails(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	before := f.item(t)
@@ -232,6 +234,7 @@ func TestTheItemSaysWhenThePRConflictsOrCIFails(t *testing.T) {
 }
 
 func TestTheItemClearsWhenThePRMerges(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	f.item(t)
 	merged := openPR()
@@ -249,6 +252,7 @@ func TestTheItemClearsWhenThePRMerges(t *testing.T) {
 }
 
 func TestTheItemClearsWhenThePRCloses(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	f.item(t)
 	closed := openPR()
@@ -263,6 +267,7 @@ func TestTheItemClearsWhenThePRCloses(t *testing.T) {
 }
 
 func TestNotifyFalseMakesNoItem(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, ", notify: false")
 	if items := f.items(t); len(items) != 0 {
 		t.Fatalf("items = %+v with notify: false", items)
@@ -273,6 +278,7 @@ func TestNotifyFalseMakesNoItem(t *testing.T) {
 }
 
 func TestTheRunPageSaysWhereTheMergeStands(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	view, err := f.workflows.Show(context.Background(), f.runID)
 	if err != nil {
@@ -291,6 +297,7 @@ func TestTheRunPageSaysWhereTheMergeStands(t *testing.T) {
 }
 
 func TestResumeAgentStartsTheCardsAgentWithTheMacroOnThePRsBranch(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	result, err := f.workflows.ResumeAgent(ctx, f.runID, "Rebase and repush")
@@ -343,6 +350,7 @@ func TestResumeAgentStartsTheCardsAgentWithTheMacroOnThePRsBranch(t *testing.T) 
 }
 
 func TestACloseStopsTheResumedAgentToo(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	if _, err := f.workflows.ResumeAgent(ctx, f.runID, "Rebase and repush"); err != nil {
@@ -360,6 +368,7 @@ func TestACloseStopsTheResumedAgentToo(t *testing.T) {
 }
 
 func TestTheMergeLeavesAnAgentTheOperatorStartedAlone(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	if _, err := f.workflows.ResumeAgent(ctx, f.runID, "Rebase and repush"); err != nil {
@@ -391,6 +400,7 @@ func TestTheMergeLeavesAnAgentTheOperatorStartedAlone(t *testing.T) {
 }
 
 func TestResumeAgentSendsTheMacroToARunningAgentAndDoesNotStopIt(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	if err := f.db.InsertAgentSession(ctx, store.AgentSession{TaskID: "card0001", TmuxSession: "legato-card0001", Command: "claude", AgentKind: "claude-code", Status: "running"}); err != nil {
@@ -413,6 +423,7 @@ func TestResumeAgentSendsTheMacroToARunningAgentAndDoesNotStopIt(t *testing.T) {
 }
 
 func TestResumeAgentRefusesAnAgentWaitingOnTheOperator(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	if err := f.db.InsertAgentSession(ctx, store.AgentSession{TaskID: "card0001", TmuxSession: "legato-card0001", Command: "claude", AgentKind: "claude-code", Status: "running"}); err != nil {
@@ -438,6 +449,7 @@ func TestResumeAgentRefusesAnAgentWaitingOnTheOperator(t *testing.T) {
 }
 
 func TestResumeAgentRefusesAFinishedRun(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	merged := openPR()
@@ -452,6 +464,7 @@ func TestResumeAgentRefusesAFinishedRun(t *testing.T) {
 }
 
 func TestTheResumeActionOnTheItemNeedsAMacro(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	item := f.item(t)
@@ -470,6 +483,7 @@ func TestTheResumeActionOnTheItemNeedsAMacro(t *testing.T) {
 
 // The loop tells Attention when a waiting PR changes.
 func TestThePRWaitLoopPublishesAChangedPR(t *testing.T) {
+	t.Parallel()
 	f := newMergeWait(t, "")
 	bus := events.New()
 	changed := bus.Subscribe(events.EventWorkflowChanged)
@@ -559,6 +573,7 @@ func TestAMacroOnAGoneFolderWithNoRepositoryDoesNotStart(t *testing.T) {
 // the run's end, and Attention reconciles on that alone, with nothing else
 // happening on the instance (review of LEG-614).
 func TestAnIdleInstanceClearsTheItemWhenThePRMergesOrCloses(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{PRStateMerged, PRStateClosed} {
 		t.Run(end, func(t *testing.T) {
 			f := newMergeWait(t, "")

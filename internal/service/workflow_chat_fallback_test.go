@@ -70,6 +70,7 @@ const (
 )
 
 func TestAMatchedChatTriggerSkipsTheFallbackAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"investigate": investigateOn, "help": helpOn})
 	sendChat(t, coordinator, chatMention("1.1", "U1", "<@UBOT> investigate the outage"))
 	if started := requestsFor(t, db, "investigate"); len(started) != 1 || started[0].Status != "started" {
@@ -85,6 +86,7 @@ func TestAMatchedChatTriggerSkipsTheFallbackAndSaysWhy(t *testing.T) {
 }
 
 func TestAMessageNothingMatchedStartsTheFallback(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"investigate": investigateOn, "help": helpOn})
 	sendChat(t, coordinator, chatMention("1.1", "U1", "<@UBOT> hello"))
 	if requests := requestsFor(t, db, "investigate"); len(requests) != 0 {
@@ -100,6 +102,7 @@ func TestAMessageNothingMatchedStartsTheFallback(t *testing.T) {
 }
 
 func TestPausedChatTriggersDoNotStopTheFallback(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": investigateOn,
 		"fix":         "on:\n  chat.mention:\n    bot: slack\n    enabled: false\n    text: {contains: investigat}\n",
@@ -115,6 +118,7 @@ func TestPausedChatTriggersDoNotStopTheFallback(t *testing.T) {
 }
 
 func TestAPausedFallbackMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"investigate": investigateOn, "help": helpOn})
 	if err := coordinator.SetTriggerEnabled(context.Background(), "help", workflowengine.TriggerChatMention, false); err != nil {
 		t.Fatal(err)
@@ -126,6 +130,7 @@ func TestAPausedFallbackMakesNoRequest(t *testing.T) {
 }
 
 func TestTheUserFilterAppliesToFallbacks(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": investigateOn,
 		"help":        "on:\n  chat.mention:\n    bot: slack\n    fallback: true\n    user: U2\n",
@@ -141,6 +146,7 @@ func TestTheUserFilterAppliesToFallbacks(t *testing.T) {
 }
 
 func TestAChatMessageTriggerStopsAMentionFallback(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": "on:\n  chat.message:\n    bot: slack\n    text: {contains: investigat}\n",
 		"help":        helpOn,
@@ -153,6 +159,7 @@ func TestAChatMessageTriggerStopsAMentionFallback(t *testing.T) {
 }
 
 func TestATriggerOnAnotherBotDoesNotStopTheFallback(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": "on:\n  chat.mention:\n    bot: discord\n",
 		"help":        helpOn,
@@ -164,6 +171,7 @@ func TestATriggerOnAnotherBotDoesNotStopTheFallback(t *testing.T) {
 }
 
 func TestEveryFallbackFiresWhenNothingMatched(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"investigate": investigateOn, "help": helpOn, "log": helpOn})
 	sendChat(t, coordinator, chatMention("1.1", "U1", "<@UBOT> hello"))
 	if n := len(requestsWith(t, db, "started")); n != 2 {
@@ -172,6 +180,7 @@ func TestEveryFallbackFiresWhenNothingMatched(t *testing.T) {
 }
 
 func TestAHeldChatTriggerStillStopsTheFallback(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": "on:\n  chat.mention:\n    bot: slack\n    max_runs_per_day: 1\n    text: {contains: investigat}\n",
 		"help":        helpOn,
@@ -186,6 +195,7 @@ func TestAHeldChatTriggerStillStopsTheFallback(t *testing.T) {
 }
 
 func TestARedeliveredMessageMakesNoSecondFallbackRequest(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"investigate": investigateOn, "help": helpOn})
 	sendChat(t, coordinator,
 		chatMention("1.1", "U1", "<@UBOT> hello"), chatMention("1.1", "U1", "<@UBOT> hello"),
@@ -196,6 +206,7 @@ func TestARedeliveredMessageMakesNoSecondFallbackRequest(t *testing.T) {
 }
 
 func TestEventCommandsListsTheChatHelpWorkflowsOnTheBot(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 300)
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"investigate": "description: |\n  Investigates an outage\n  and writes it up\nchat_help: true\n" + investigateOn,
@@ -227,6 +238,7 @@ func TestEventCommandsListsTheChatHelpWorkflowsOnTheBot(t *testing.T) {
 }
 
 func TestEventCommandsIsEmptyWithNoChatHelpWorkflows(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{
 		"help": "inputs:\n  commands: {type: string}\n" +
 			"on:\n  chat.mention:\n    bot: slack\n    inputs: {commands: \"${{ event.commands }}\"}\n",
@@ -265,6 +277,7 @@ func commandsFor(t *testing.T, bot string, count int) string {
 }
 
 func TestEventCommandsStaysWithinItsBoundWithTheSuffix(t *testing.T) {
+	t.Parallel()
 	// 21 lines of 213 bytes: 19 fit in 4 KiB, and the suffix must too.
 	commands := commandsFor(t, "slack", 21)
 	if len(commands) > 4<<10 || !strings.HasSuffix(commands, " more") {
@@ -273,6 +286,7 @@ func TestEventCommandsStaysWithinItsBoundWithTheSuffix(t *testing.T) {
 }
 
 func TestEventCommandsFitsADiscordMessage(t *testing.T) {
+	t.Parallel()
 	// Discord refuses a message over 2000 characters; the list leaves room
 	// for the reply's own words.
 	commands := commandsFor(t, "discord", 21)
@@ -284,6 +298,7 @@ func TestEventCommandsFitsADiscordMessage(t *testing.T) {
 // A click is no message (LEG-636): it never fires a fallback or stops one,
 // whichever way it reaches the coordinator.
 func TestAButtonClickAndAFallbackKeepApart(t *testing.T) {
+	t.Parallel()
 	buttonOn := "on:\n  chat.button:\n    bot: slack\n    user: U1\n"
 	messageFallbackOn := "on:\n  chat.message:\n    bot: slack\n    fallback: true\n"
 	db, coordinator, _ := chatWorkflowsFixture(t, map[string]string{"fix": buttonOn, "help": helpOn, "catchall": messageFallbackOn})

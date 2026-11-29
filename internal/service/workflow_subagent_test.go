@@ -33,6 +33,7 @@ func (waitingAgentExecutor) Start(_ context.Context, step service.ResolvedWorkfl
 func (waitingAgentExecutor) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
 
 func TestSubagentCompletionDoesNotCreateWorkflowIdleAttention(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

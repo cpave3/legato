@@ -14,6 +14,7 @@ import (
 )
 
 func TestWorkflowCompleteAdvancesAgentOutputIntoNextStep(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	workDir := t.TempDir()
@@ -84,6 +85,7 @@ func (e *waitThenFailExecutor) Cancel(context.Context, store.WorkflowStepAttempt
 // A completion whose step is recorded but whose next step cannot start says
 // so: the caller must not take it for a refused completion and retry.
 func TestWorkflowCompleteSaysTheStepWasRecordedWhenTheNextStepFails(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, err := workflowengine.Parse("test.yaml", []byte(`

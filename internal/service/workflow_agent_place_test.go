@@ -77,6 +77,7 @@ func implementWith(extra string) string {
 }
 
 func TestAnAgentOnATaskIsAPlainAgentOnTheCardThatFillsItsOutputsAndKeepsRunning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith(""))
@@ -107,6 +108,7 @@ func TestAnAgentOnATaskIsAPlainAgentOnTheCardThatFillsItsOutputsAndKeepsRunning(
 // The shape ticket-to-merged-pr uses: a later agent.stop on the task, or on
 // the agent the step used, stops the task's main-slot agent.
 func TestALaterAgentStopStopsTheTasksAgent(t *testing.T) {
+	t.Parallel()
 	for name, stop := range map[string]string{
 		"task": `{task: "${{ workflow.inputs.task }}"}`,
 		"from": `{agent: {from: implement}}`,
@@ -129,6 +131,7 @@ func TestALaterAgentStopStopsTheTasksAgent(t *testing.T) {
 }
 
 func TestStopTrueStopsTheTasksAgentOnceItsOutputsAreIn(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith(", stop: true"))
 	if _, err := f.workflows.Complete(context.Background(), view.Run.ID, "implement", view.Attempts[0].ID, map[string]string{"pr_number": "12"}, nil); err != nil {
@@ -142,6 +145,7 @@ func TestStopTrueStopsTheTasksAgentOnceItsOutputsAreIn(t *testing.T) {
 // The contract tells the agent which step to complete, since a task's agent
 // outlives the step and its environment names the step it started on.
 func TestTheContractOfAnAgentOnATaskNamesItsStep(t *testing.T) {
+	t.Parallel()
 	assignment := buildWorkflowAssignment("Build it", ResolvedWorkflowStep{RunID: "wr-1", StepID: "implement", AttemptID: "wa-1",
 		With: map[string]any{"on": map[string]any{"id": "LEG-7"}}}, "")
 	for _, want := range []string{"`legato workflow step complete --run wr-1 --step implement --attempt wa-1`", "`legato workflow step fail --run wr-1 --step implement --attempt wa-1 \"reason\"`", "keep running after the step completes"} {
@@ -152,6 +156,7 @@ func TestTheContractOfAnAgentOnATaskNamesItsStep(t *testing.T) {
 }
 
 func TestARunningAgentOnTheTaskIsRefusedUnlessReused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	if err := f.agents.SpawnAgent(ctx, "LEG-7", 0, 0); err != nil {
@@ -187,6 +192,7 @@ func TestARunningAgentOnTheTaskIsRefusedUnlessReused(t *testing.T) {
 // card's: once the operator has replaced the card's agent (restarted it, or
 // stopped it and started another), a cancel still leaves the new one.
 func TestCancellingAnOnTaskStepLeavesTheCardsReplacementAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith(""))
@@ -231,6 +237,7 @@ func TestAMacroToAReusedAgentIsSentUntaggedAndTheContractTagged(t *testing.T) {
 }
 
 func TestAgentMessageReachesTheAgentOfAnEarlierStepTagged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith("")+` - {id: tell, title: Tell, type: agent.message, with: {agent: {from: implement}, prompt: "Push #${{ steps.implement.outputs.pr_number }}"}}
@@ -253,6 +260,7 @@ func TestAgentMessageReachesTheAgentOfAnEarlierStepTagged(t *testing.T) {
 // A workflow's own agent kept with keep: true can be messaged and stopped
 // by a later step; once it has gone, a message fails.
 func TestAgentMessageAndStopReachAKeptWorkflowAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -291,6 +299,7 @@ steps:
 }
 
 func TestAgentMessageToATaskWithNoAgentFails(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
 schema_version: 2
@@ -309,6 +318,7 @@ steps:
 // An agent.dispatch step is read as agent.run with on: <task> and reuse:
 // true that does not wait: it starts the task's agent, or messages it.
 func TestAgentDispatchStillRunsReadAsAgentRun(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	const dispatch = `
 schema_version: 1
@@ -344,6 +354,7 @@ steps:
 // asks for a job clone, so a new agent starts in working_dir, or where agents
 // start by default.
 func TestAgentDispatchRepoIsThePullRequestsNotAClone(t *testing.T) {
+	t.Parallel()
 	for name, dir := range map[string]string{"in working_dir": "/repo", "by default": ""} {
 		t.Run(name, func(t *testing.T) {
 			f := newPlaceFixture(t)

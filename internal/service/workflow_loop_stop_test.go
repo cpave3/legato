@@ -30,6 +30,7 @@ func requestsWith(t *testing.T, db *store.Store, status string) []store.Workflow
 }
 
 func TestTheFourthRunInADayForOneTaskIsHeld(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "")
 	now := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
 	coordinator.SetClock(func() time.Time { return now })
@@ -59,6 +60,7 @@ func TestTheFourthRunInADayForOneTaskIsHeld(t *testing.T) {
 }
 
 func TestATriggersOwnLimitBeatsTheDefault(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "    max_runs_per_day: 1\n")
 	moveBackAndForth(t, board, coordinator, "T-1")
 	moveBackAndForth(t, board, coordinator, "T-1")
@@ -68,6 +70,7 @@ func TestATriggersOwnLimitBeatsTheDefault(t *testing.T) {
 }
 
 func TestRunAnywayStartsAHeldRequestAndPauseTriggerPausesIt(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "    max_runs_per_day: 1\n")
 	ctx := context.Background()
 	moveBackAndForth(t, board, coordinator, "T-1")
@@ -101,6 +104,7 @@ func TestRunAnywayStartsAHeldRequestAndPauseTriggerPausesIt(t *testing.T) {
 }
 
 func TestALoopStopReachesAttentionWithItsActions(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "    max_runs_per_day: 1\n")
 	ctx := context.Background()
 	moveBackAndForth(t, board, coordinator, "T-1")

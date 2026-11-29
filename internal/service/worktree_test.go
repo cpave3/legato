@@ -43,6 +43,7 @@ func (f *fakeWorktreeRunner) Remove(_ context.Context, primaryDir, branch string
 }
 
 func TestWorktreeWorkflowCreatePersistsMetadata(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	runner := &fakeWorktreeRunner{path: "/projects/legato.feature"}
@@ -66,6 +67,7 @@ func TestWorktreeWorkflowCreatePersistsMetadata(t *testing.T) {
 }
 
 func TestWorktreeWorkflowCreateRejectsExistingWorktreeBeforeRunner(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	if err := s.SetTaskWorktree(context.Background(), "task-1", &store.TaskWorktree{PrimaryDir: "/repo", Path: "/existing", Branch: "old", BaseBranch: "main"}); err != nil {
@@ -79,6 +81,7 @@ func TestWorktreeWorkflowCreateRejectsExistingWorktreeBeforeRunner(t *testing.T)
 }
 
 func TestAgentCaptureUsesExactWorkingDirectoryAndPreservesManualContext(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	inspector := &fakeCheckoutInspector{context: &store.CodeContext{Repo: "cpave3/legato", Branch: "feature/task-1", HeadSHA: "abc123"}}
@@ -103,6 +106,7 @@ func TestAgentCaptureUsesExactWorkingDirectoryAndPreservesManualContext(t *testi
 }
 
 func TestWorktreeWorkflowCreateCapturesCheckoutCodeContext(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	runner := &fakeWorktreeRunner{path: "/projects/legato.feature"}
@@ -120,6 +124,7 @@ func TestWorktreeWorkflowCreateCapturesCheckoutCodeContext(t *testing.T) {
 }
 
 func TestWorktreeWorkflowCreateMissingTaskDoesNotInvokeRunner(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	runner := &fakeWorktreeRunner{path: "/projects/legato.feature"}
 
@@ -133,6 +138,7 @@ func TestWorktreeWorkflowCreateMissingTaskDoesNotInvokeRunner(t *testing.T) {
 }
 
 func TestWorktreeWorkflowRemoveClearsMetadata(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	meta := store.TaskWorktree{PrimaryDir: "/projects/legato", Path: "/projects/legato.feature", Branch: "feature", BaseBranch: "main"}
@@ -154,6 +160,7 @@ func TestWorktreeWorkflowRemoveClearsMetadata(t *testing.T) {
 }
 
 func TestWorktreeWorkflowRemovePreservesMetadataOnRunnerFailure(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	createServiceTestTask(t, s, "task-1")
 	meta := store.TaskWorktree{PrimaryDir: "/projects/legato", Path: "/projects/legato.feature", Branch: "feature", BaseBranch: "main"}

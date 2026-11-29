@@ -112,6 +112,7 @@ steps:
 `
 
 func TestTheReviewLoopSketchRunsAgainstFakeSteps(t *testing.T) {
+	t.Parallel()
 	// Review: pass 0 asks for changes and the author pushes; pass 1 is
 	// clean and confirmed. Steward: wakes idle-free on a push (re-review,
 	// clean, confirmed), then the PR merges.
@@ -182,6 +183,7 @@ func TestTheReviewLoopSketchRunsAgainstFakeSteps(t *testing.T) {
 
 // max stops a repeat that never meets its until.
 func TestMaxStopsARunawayRepeat(t *testing.T) {
+	t.Parallel()
 	steps := &funcExecutor{typeName: "task.context", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return succeeded(map[string]any{"state": "pushed"})
 	}}
@@ -251,6 +253,7 @@ steps:
 `
 
 func TestExampleBTakesTheNextTicketAfterEachPassAndStacks(t *testing.T) {
+	t.Parallel()
 	open := []string{"LEG-1", "LEG-2", "LEG-3"}
 	frontier := func() []any {
 		items := []any{}
@@ -348,6 +351,7 @@ func TestExampleBTakesTheNextTicketAfterEachPassAndStacks(t *testing.T) {
 // the same database takes the pass's step completion and goes on with the
 // loop, from the tables alone.
 func TestALoopGoesOnAfterARestart(t *testing.T) {
+	t.Parallel()
 	waits := &funcExecutor{typeName: "github.pr.wait", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 	}}
@@ -391,6 +395,7 @@ steps:
 // An agent's completion in a pass is recorded from its pane; a host
 // started after advances the run, and the loop, from the tables.
 func TestARecordedCompletionInAPassIsAdvancedByAHost(t *testing.T) {
+	t.Parallel()
 	// An agent's step, without an agent: the step waits as one does.
 	agents := &funcExecutor{typeName: "task.context", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return WorkflowExecutionResult{Status: "waiting_agent"}, nil
@@ -477,6 +482,7 @@ steps:
 `
 
 func TestExampleDTriagesEachCardAndCountsFailures(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var ids []any
 	contexts := &funcExecutor{typeName: "task.context", run: func(step ResolvedWorkflowStep, _ int) (WorkflowExecutionResult, error) {
@@ -591,6 +597,7 @@ steps:
 `
 
 func TestExampleCStacksEachMilestoneOnTheLast(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	milestones := []any{map[string]any{"key": "M1"}, map[string]any{"key": "M2"}, map[string]any{"key": "M3"}, map[string]any{"key": "M4"}}
 	query := &funcExecutor{typeName: "task.note", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
@@ -636,6 +643,7 @@ func TestExampleCStacksEachMilestoneOnTheLast(t *testing.T) {
 // A pass under on_failure: fail ends the loop failed: the loop step's own
 // on_failure then decides, here continue, which keeps its outputs.
 func TestAFailedPassUnderFailFailsTheLoop(t *testing.T) {
+	t.Parallel()
 	steps := &funcExecutor{typeName: "task.context", run: func(step ResolvedWorkflowStep, count int) (WorkflowExecutionResult, error) {
 		if count == 1 {
 			return WorkflowExecutionResult{}, errors.New("broke")
@@ -671,6 +679,7 @@ steps:
 // A host that died after a pass's last step was written, before its loop
 // moved on, leaves the run at the loop: the reconcile moves it on.
 func TestTheReconcileMovesOnARunLeftAtItsLoop(t *testing.T) {
+	t.Parallel()
 	waits := &funcExecutor{typeName: "github.pr.wait", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 	}}
@@ -710,6 +719,7 @@ steps:
 // A run whose loop failed needs the operator at the loop, which Retry goes
 // on from; its pass's failed step is not a second item.
 func TestAFailedLoopIsOneAttentionItem(t *testing.T) {
+	t.Parallel()
 	steps := &funcExecutor{typeName: "task.context", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return WorkflowExecutionResult{}, errors.New("broke")
 	}}
@@ -746,6 +756,7 @@ steps:
 // An item the loop cannot key fails the loop, rather than leave the run
 // at it.
 func TestAnItemWithNoKeyFailsTheLoop(t *testing.T) {
+	t.Parallel()
 	steps := &funcExecutor{typeName: "task.context", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return succeeded(map[string]any{})
 	}}
@@ -771,6 +782,7 @@ steps:
 // state, leaves the loop running with no state: the reconcile starts it
 // (an over: loop reads its list then), rather than end it with no passes.
 func TestTheReconcileStartsALoopLeftWithNoState(t *testing.T) {
+	t.Parallel()
 	waits := &funcExecutor{typeName: "github.pr.wait", run: func(ResolvedWorkflowStep, int) (WorkflowExecutionResult, error) {
 		return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 	}}
@@ -815,6 +827,7 @@ steps:
 // a host that dies between them leaves a loop the reconcile fails, not a
 // loop whose failed pass is closed and that goes on to the next.
 func TestALoopsFailureAndItsStateAreWrittenTogether(t *testing.T) {
+	t.Parallel()
 	steps := &funcExecutor{typeName: "task.context", run: func(_ ResolvedWorkflowStep, count int) (WorkflowExecutionResult, error) {
 		if count == 0 {
 			return WorkflowExecutionResult{}, errors.New("broke")

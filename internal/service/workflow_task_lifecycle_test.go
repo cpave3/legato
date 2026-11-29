@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkflowBackingTaskUsesWorkflowWorkspaceAndMovesToDone(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ steps:
 }
 
 func TestRunningWorkflowBackingTaskUsesWorkflowWorkspace(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

@@ -91,6 +91,7 @@ func (f discussionFixture) endAgent(t *testing.T, taskID string) {
 }
 
 func TestAgentEndedStepWaitsWhileTheAgentRunsAndStartsWhenItEnds(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.def, nil)
@@ -120,6 +121,7 @@ func TestAgentEndedStepWaitsWhileTheAgentRunsAndStartsWhenItEnds(t *testing.T) {
 }
 
 func TestAgentEndedStepStartsAtOnceWhenTheAgentIsAlreadyGone(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	f.agent.exits = true
 
@@ -134,6 +136,7 @@ func TestAgentEndedStepStartsAtOnceWhenTheAgentIsAlreadyGone(t *testing.T) {
 }
 
 func TestAgentEndedLeavesTheRunWaitingWhileTheTaskStillHasAnAgent(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.def, nil)
@@ -149,6 +152,7 @@ func TestAgentEndedLeavesTheRunWaitingWhileTheTaskStillHasAnAgent(t *testing.T) 
 }
 
 func TestAgentEndedLoopFinishesARunWhenItsAgentDies(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.def, nil)
@@ -178,6 +182,7 @@ func TestAgentEndedLoopFinishesARunWhenItsAgentDies(t *testing.T) {
 
 // An agent that ended while no Legato was running is noticed when one starts.
 func TestAgentEndedLoopFinishesRunsWhoseAgentEndedBeforeItStarted(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.def, nil)
@@ -197,6 +202,7 @@ func TestAgentEndedLoopFinishesRunsWhoseAgentEndedBeforeItStarted(t *testing.T) 
 // A run waiting on a conversation is not waiting on the person, so it does
 // not count toward the Workflows badge.
 func TestARunWaitingOnALiveAgentDoesNotNeedAttention(t *testing.T) {
+	t.Parallel()
 	f := newDiscussionFixture(t)
 	ctx := context.Background()
 	if _, err := f.svc.Start(ctx, f.def, nil); err != nil {
@@ -236,6 +242,7 @@ func (e *runsTaskAgent) Finish(ctx context.Context, attempt store.WorkflowStepAt
 }
 
 func TestAgentRunThatKeepsItsAgentLeavesItRunningUntilItEnds(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

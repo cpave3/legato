@@ -13,6 +13,7 @@ import (
 )
 
 func TestCollectWorkflowOutputsCopiesArtifactAndKeepsNativeValues(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,7 @@ func TestCollectWorkflowOutputsCopiesArtifactAndKeepsNativeValues(t *testing.T) 
 }
 
 func TestCollectWorkflowOutputsInfersMarkdownMediaType(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +77,7 @@ func TestCollectWorkflowOutputsInfersMarkdownMediaType(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsResolvesFileMediaTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, path, declared, want string
 	}{
@@ -129,6 +132,7 @@ func seedWorkflowOutputAttempt(t *testing.T, db *store.Store) {
 }
 
 func TestCollectWorkflowOutputsReusesMatchingManagedArtifact(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	seedWorkflowOutputAttempt(t, db)
@@ -154,6 +158,7 @@ func TestCollectWorkflowOutputsReusesMatchingManagedArtifact(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsRejectsUndeclaredFilePath(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	seedWorkflowOutputAttempt(t, db)
@@ -166,6 +171,7 @@ func TestCollectWorkflowOutputsRejectsUndeclaredFilePath(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsRejectsSymlinkEscape(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	workDir := t.TempDir()

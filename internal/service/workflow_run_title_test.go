@@ -11,6 +11,7 @@ import (
 )
 
 func TestWorkflowStartResolvesRunTitleFromExpandedInputs(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +96,7 @@ steps:
 }
 
 func TestANamedAgentRunStepNamesItsAgentAndLeavesTheRunTitle(t *testing.T) {
+	t.Parallel()
 	agents, s, view := startNamedAgentRun(t, `run_title: "Ship ${{ workflow.inputs.task.title }}"`, false)
 	ctx := context.Background()
 	const want = "Ship Fix login"
@@ -127,6 +129,7 @@ func TestANamedAgentRunStepNamesItsAgentAndLeavesTheRunTitle(t *testing.T) {
 }
 
 func TestARunWithNoRunTitleIsNamedAfterItsWorkflowAndCard(t *testing.T) {
+	t.Parallel()
 	for _, remote := range []bool{false, true} {
 		_, s, view := startNamedAgentRun(t, "", remote)
 		task, err := s.GetTask(context.Background(), view.Run.TaskID)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestUsageRuleHoldsUntilAFreshLowReadingAfterReset(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
 	reset := now.Add(time.Hour)
 	order := 1
@@ -39,6 +40,7 @@ func TestUsageRuleHoldsUntilAFreshLowReadingAfterReset(t *testing.T) {
 }
 
 func TestUsageRulesOrderMissingDataAndPolicyEdits(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	reset := now.Add(time.Hour)
 	order := 1
@@ -78,6 +80,7 @@ func TestUsageRulesOrderMissingDataAndPolicyEdits(t *testing.T) {
 // threshold switches, the latch holds until the meter's own reset, and a
 // fresh reading below it releases.
 func TestUsageRuleOnOpenCodeWeeklyHoldsUntilItsReset(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 27, 8, 0, 0, 0, time.UTC)
 	reset := now.Add(3 * 24 * time.Hour)
 	order := 1
@@ -109,6 +112,7 @@ func TestUsageRuleOnOpenCodeWeeklyHoldsUntilItsReset(t *testing.T) {
 // A rule on OpenCode Go's monthly meter is as qualified as one on any other
 // window; missing Go evidence holds the current defaults.
 func TestAMissingOpenCodeReadingHoldsTheCurrentDefaults(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC()
 	order := 1
 	rules := []config.UsageRule{{Name: "monthly-cap", Order: &order, Meter: "opencode.monthly", AtLeast: 80, Profile: "save"}}

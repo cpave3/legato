@@ -16,6 +16,7 @@ import (
 )
 
 func TestColumnMoveWithOpenAgentWaitsForConfirmationThenStarts(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +92,7 @@ steps:
 }
 
 func TestConfirmationSkipsWhenAgentSessionClosedAfterMove(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -150,6 +152,7 @@ steps:
 }
 
 func TestColumnMoveWithoutOpenAgentSkipsConfirmedWorkflow(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +201,7 @@ steps:
 }
 
 func TestColumnMoveStartsWorkflowOnceAndHonorsMetadataCondition(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +264,7 @@ steps:
 }
 
 func TestColumnMoveWaitsForRepositoryAndCanResume(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -317,6 +322,7 @@ steps:
 }
 
 func TestColumnMoveWithRetainedChimeraSessionStartsCleanupWorkflow(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -368,6 +374,7 @@ steps:
 }
 
 func TestChimeraSessionConditionSkipsWithoutSessionAndReevaluatesConfirmation(t *testing.T) {
+	t.Parallel()
 	for _, confirm := range []bool{false, true} {
 		t.Run(fmt.Sprintf("confirm=%v", confirm), func(t *testing.T) {
 			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
@@ -437,6 +444,7 @@ steps:
 }
 
 func TestColumnTriggerInputsReadExpressionsWithFallbacksIndexesAndText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

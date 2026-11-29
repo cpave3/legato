@@ -52,6 +52,7 @@ steps:
 }
 
 func TestEachDueTimeMakesOneRunWhateverTicksIt(t *testing.T) {
+	t.Parallel()
 	db, coordinators, _ := scheduleFixture(t, "    every: weekdays\n    at: \"09:00\"\n", 2)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 23, 8, 59, 30, 0, time.UTC) // a Monday
@@ -96,6 +97,7 @@ func TestEachDueTimeMakesOneRunWhateverTicksIt(t *testing.T) {
 }
 
 func TestAPausedScheduleMakesNoRun(t *testing.T) {
+	t.Parallel()
 	db, coordinators, _ := scheduleFixture(t, "    every: daily\n    at: \"09:00\"\n    enabled: false\n", 1)
 	c := coordinators[0]
 	c.SetClock(func() time.Time { return time.Date(2026, 11, 23, 9, 0, 5, 0, time.UTC) })
@@ -108,6 +110,7 @@ func TestAPausedScheduleMakesNoRun(t *testing.T) {
 }
 
 func TestTheWorkflowsPageSeesAScheduleNextRuns(t *testing.T) {
+	t.Parallel()
 	_, coordinators, _ := scheduleFixture(t, "    every: weekdays\n    at: \"09:00\"\n", 1)
 	c := coordinators[0]
 	ctx := context.Background()
@@ -133,6 +136,7 @@ func TestTheWorkflowsPageSeesAScheduleNextRuns(t *testing.T) {
 }
 
 func TestMissedDueTimesAreRecordedAndCaughtUpOnce(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"once", "skip"} {
 		t.Run(policy, func(t *testing.T) {
 			db, coordinators, _ := scheduleFixture(t, "    every: daily\n    at: \"09:00\"\n    catch_up: "+policy+"\n", 1)
@@ -178,6 +182,7 @@ func TestMissedDueTimesAreRecordedAndCaughtUpOnce(t *testing.T) {
 }
 
 func TestANewScheduleHasNothingToCatchUp(t *testing.T) {
+	t.Parallel()
 	db, coordinators, _ := scheduleFixture(t, "    every: daily\n    at: \"09:00\"\n", 1)
 	c := coordinators[0]
 	c.SetClock(func() time.Time { return time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC) })
@@ -190,6 +195,7 @@ func TestANewScheduleHasNothingToCatchUp(t *testing.T) {
 }
 
 func TestAScheduledRunThatCannotStartReachesAttention(t *testing.T) {
+	t.Parallel()
 	db, coordinators, _ := scheduleFixture(t, "    every: daily\n    at: \"09:00\"\n", 1)
 	c := coordinators[0]
 	ctx := context.Background()

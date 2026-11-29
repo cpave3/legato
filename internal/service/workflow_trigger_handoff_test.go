@@ -66,6 +66,7 @@ on:
 }
 
 func TestAWorkersTriggerSkipsACardHandedOffFromAMain(t *testing.T) {
+	t.Parallel()
 	requests, starts := handedOffTrigger(t, "")
 	if len(requests) != 1 || requests[0].Status != "skipped" || starts != 0 {
 		t.Fatalf("requests=%+v starts=%d", requests, starts)
@@ -76,6 +77,7 @@ func TestAWorkersTriggerSkipsACardHandedOffFromAMain(t *testing.T) {
 }
 
 func TestATriggerThatOptsInRunsOnAHandedOffCard(t *testing.T) {
+	t.Parallel()
 	requests, starts := handedOffTrigger(t, "    handed_off: true\n")
 	if len(requests) != 1 || requests[0].Status != "started" || starts != 1 {
 		t.Fatalf("requests=%+v starts=%d", requests, starts)

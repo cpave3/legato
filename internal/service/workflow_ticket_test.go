@@ -546,6 +546,7 @@ func TestAJiraRefusalFailsTheStepWithTheFieldAndARetryCreates(t *testing.T) {
 }
 
 func TestTicketStepsSayWhichSettingsAreMissing(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	jira := JiraTicketWriter{BaseURL: "https://acme.atlassian.net", Email: "bot@example.com", APIToken: ""}
 	disconnected := newFakeBurnliteWrites(t)
@@ -597,6 +598,7 @@ func TestTicketStepsChooseTheOnlyProviderSetUp(t *testing.T) {
 }
 
 func TestTicketCreateFilesABurnliteTask(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	with := map[string]any{"provider": "burnlite", "project": "LEG", "summary": "Fix login", "description": "It **fails**",
@@ -659,6 +661,7 @@ func TestTicketCreateRefusesWhatTheProviderCannotTake(t *testing.T) {
 }
 
 func TestTicketCreateSaysToReconnectAReadOnlyBurnlite(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.refuse = "insufficient_scope"
@@ -672,6 +675,7 @@ func TestTicketCreateSaysToReconnectAReadOnlyBurnlite(t *testing.T) {
 // created since the attempt began. list_tasks lists those updated since,
 // so a Task of that name made long ago and changed since is not it.
 func TestABurnliteCreateWhoseAnswerWasLostIsFoundOnRetry(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	with := map[string]any{"project": "LEG", "summary": "Fix login", "kind": "meta"}
@@ -701,6 +705,7 @@ func TestABurnliteCreateWhoseAnswerWasLostIsFoundOnRetry(t *testing.T) {
 }
 
 func TestABurnliteCreateWhoseAnswerWasLostCreatesWhenOnlyAnOldTaskHasTheName(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	if _, _, err := db.BeginWorkflowStepEffect(ctx, store.WorkflowStepEffect{RunID: "wr-t", Path: "raise", Effect: TicketCreateStepType,
@@ -721,6 +726,7 @@ func TestABurnliteCreateWhoseAnswerWasLostCreatesWhenOnlyAnOldTaskHasTheName(t *
 // A Burnlite too old to say when a Task was created cannot tell a new one
 // from an old one: the step stops rather than guess.
 func TestABurnliteCreateWhoseAnswerWasLostStopsWhenBurnliteCannotSayWhenATaskWasMade(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	if _, _, err := db.BeginWorkflowStepEffect(ctx, store.WorkflowStepEffect{RunID: "wr-t", Path: "raise", Effect: TicketCreateStepType,
@@ -760,6 +766,7 @@ func TestTicketCommentAddsOnceAcrossRetries(t *testing.T) {
 }
 
 func TestTicketCommentAddsABurnliteNote(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	result, err := NewTicketCommentExecutor(db, bl.writer()).Start(ctx, ticketStep("wa-1", map[string]any{"key": "LEG-9", "body": "Seen again"}))
@@ -853,6 +860,7 @@ func TestTicketCreateWithAnAssigneeNoOneMatchesCreatesNothing(t *testing.T) {
 // A claim that fails leaves the ticket made, with a warning; a retry claims
 // again.
 func TestTicketCreateClaimsTheBurnliteTaskAfterMakingIt(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open"})

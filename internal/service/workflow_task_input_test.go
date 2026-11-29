@@ -36,6 +36,7 @@ func (e *workflowTaskMutationExecutor) Start(ctx context.Context, step ResolvedW
 }
 
 func TestWorkflowTaskIntrinsicResolvesGeneratedTaskSeparatelyFromSubject(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -114,6 +115,7 @@ func (e *workflowTaskFailingExecutor) Start(_ context.Context, step ResolvedWork
 }
 
 func TestWorkflowTaskIntrinsicReloadsForManualAndRetryExecution(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{"manual", "automatic"} {
 		t.Run(trigger, func(t *testing.T) {
 			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
@@ -164,6 +166,7 @@ steps:
 }
 
 func TestWorkflowTaskIntrinsicReloadsDuringAgentCompletion(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -210,6 +213,7 @@ func updateWorkflowTaskTitle(t *testing.T, db *store.Store, taskID, title string
 }
 
 func TestWorkflowTaskInputResolvesCurrentTaskContext(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

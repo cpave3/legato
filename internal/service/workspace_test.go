@@ -10,6 +10,7 @@ import (
 )
 
 func TestSeedWorkspaces_InsertsNew(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -38,6 +39,7 @@ func TestSeedWorkspaces_InsertsNew(t *testing.T) {
 }
 
 func TestSeedWorkspaces_SkipsExisting(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -59,6 +61,7 @@ func TestSeedWorkspaces_SkipsExisting(t *testing.T) {
 }
 
 func TestSeedAndResolveWorkspaceDefaults(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -98,6 +101,7 @@ func TestSeedAndResolveWorkspaceDefaults(t *testing.T) {
 }
 
 func TestSeedAndResolveWorkspaceDefaultsImportFallsBackToTaskDefault(t *testing.T) {
+	t.Parallel()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +121,7 @@ func TestSeedAndResolveWorkspaceDefaultsImportFallsBackToTaskDefault(t *testing.
 }
 
 func TestSeedAndResolveWorkspaceDefaultsLeavesUnsetDefaultsNil(t *testing.T) {
+	t.Parallel()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +140,7 @@ func TestSeedAndResolveWorkspaceDefaultsLeavesUnsetDefaultsNil(t *testing.T) {
 }
 
 func TestSeedWorkspaces_EmptyConfig(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {

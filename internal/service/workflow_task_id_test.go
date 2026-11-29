@@ -13,6 +13,7 @@ import (
 // LEG-652: a workflow that imports a ticket names the card by the text of
 // ticket.import's task output, and the board steps after it act on that card.
 func TestBoardStepsActOnACardATicketImportMade(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	ctx := context.Background()
@@ -79,6 +80,7 @@ steps:
 // The board steps take their task as a task input or as a task ID as text,
 // as task.note does, and refuse anything else.
 func TestBoardStepsTakeATaskInputOrATaskID(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	ctx := context.Background()

@@ -10,6 +10,7 @@ import (
 // The completion contract tells a workflow agent where its result must go:
 // what it says in the conversation is lost when Legato removes it (LEG-532).
 func TestWorkflowAssignmentSaysWhereTheResultMustGo(t *testing.T) {
+	t.Parallel()
 	step := func(with map[string]any, outputs map[string]workflowengine.Output) ResolvedWorkflowStep {
 		return ResolvedWorkflowStep{RunID: "wr-1", TaskID: "wf-1", StepID: "digest", AttemptID: "wa-1", With: with, Outputs: outputs}
 	}

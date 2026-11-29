@@ -12,6 +12,7 @@ import (
 )
 
 func TestWorkflowAttentionCountIncludesRunsBeyondListPage(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	ctx := context.Background()
@@ -43,6 +44,7 @@ func (e *promptingWorkflowExecutor) Prompt(context.Context, store.WorkflowStepAt
 }
 
 func TestWorkflowShowFlagsIdleAgentAsNeedingAttention(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: attention\ntitle: Attention\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
@@ -74,6 +76,7 @@ func TestWorkflowShowFlagsIdleAgentAsNeedingAttention(t *testing.T) {
 }
 
 func TestWorkflowShowFlagsAgentErrorAsNeedingAttention(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: attention-error\ntitle: Attention\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
@@ -99,6 +102,7 @@ func TestWorkflowShowFlagsAgentErrorAsNeedingAttention(t *testing.T) {
 }
 
 func TestWorkflowCompletionRemainsInHistoryAndOutOfAttention(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +135,7 @@ func TestWorkflowCompletionRemainsInHistoryAndOutOfAttention(t *testing.T) {
 }
 
 func TestNotifyOnCompleteIsRejectedByWorkflowSchema(t *testing.T) {
+	t.Parallel()
 	_, err := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: review\nnotify_on_complete: true\ntitle: Review PR\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
 	if err == nil {
 		t.Fatal("notify_on_complete remains accepted")

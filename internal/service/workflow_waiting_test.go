@@ -59,6 +59,7 @@ steps:
 }
 
 func TestAWaitingStepParksUntilItsServiceCompletesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, definition, waiting, after := newWaitingWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{waiting, after})
@@ -89,6 +90,7 @@ func TestAWaitingStepParksUntilItsServiceCompletesIt(t *testing.T) {
 }
 
 func TestFailingAWaitingStepFailsTheRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, definition, waiting, after := newWaitingWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{waiting, after})
@@ -107,6 +109,7 @@ func TestFailingAWaitingStepFailsTheRun(t *testing.T) {
 }
 
 func TestCancellingARunReachesItsWaitingStepsExecutor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, definition, waiting, after := newWaitingWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{waiting, after})
@@ -127,6 +130,7 @@ func TestCancellingARunReachesItsWaitingStepsExecutor(t *testing.T) {
 }
 
 func TestAWaitingStepStillWaitsAfterARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, definition, waiting, after := newWaitingWorkflow(t)
 	view, err := NewWorkflowService(db, []WorkflowExecutor{waiting, after}).Start(ctx, definition, nil)
@@ -159,6 +163,7 @@ func TestAWaitingStepStillWaitsAfterARestart(t *testing.T) {
 }
 
 func TestWaitingAttemptsListsAnExecutorsParkedSteps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, definition, waiting, after := newWaitingWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{waiting, after})
@@ -179,6 +184,7 @@ func TestWaitingAttemptsListsAnExecutorsParkedSteps(t *testing.T) {
 }
 
 func TestAnOptionalTaskNoteWithNoTaskAddsNothing(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +206,7 @@ func TestAnOptionalTaskNoteWithNoTaskAddsNothing(t *testing.T) {
 }
 
 func TestATaskNoteTakesATaskIDAsText(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

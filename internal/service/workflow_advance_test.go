@@ -59,6 +59,7 @@ func advanceFixture(t *testing.T, yaml string) (*store.Store, *oneAgentPerTask, 
 // Two agent.run steps in a row on one run (LEG-452): the first agent is
 // finished before the second step starts on the same task.
 func TestTwoAgentStepsInARowWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, agents, definition := advanceFixture(t, twoAgentSteps)
 	svc := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{agents}, t.TempDir())
@@ -86,6 +87,7 @@ func TestTwoAgentStepsInARowWork(t *testing.T) {
 // A completion from the agent's pane only records the step; a host then
 // finishes the agent and advances the run (spec LEG-482 §5.4).
 func TestACompletionFromThePaneOnlyRecordsAndAHostAdvances(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, agents, definition := advanceFixture(t, twoAgentSteps)
 	host := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{agents}, t.TempDir())
@@ -123,6 +125,7 @@ func TestACompletionFromThePaneOnlyRecordsAndAHostAdvances(t *testing.T) {
 }
 
 func TestAHostKeepsAKeptAgentAndEndsTheRunAfterTheLastStep(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, agents, definition := advanceFixture(t, "schema_version: 2\nname: keep\ntitle: Keep\nsteps:\n  - {id: one, title: One, type: agent.run, with: {prompt: one, keep_agent: true}}\n")
 	svc := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{agents}, t.TempDir())
@@ -145,6 +148,7 @@ func TestAHostKeepsAKeptAgentAndEndsTheRunAfterTheLastStep(t *testing.T) {
 // The advance loop moves on what was recorded while no host ran, and what
 // a pane records later.
 func TestTheAdvanceLoopMovesRecordedSteps(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, agents, definition := advanceFixture(t, "schema_version: 1\nname: chain\ntitle: Chain\nsteps:\n"+
 		"  - {id: one, title: One, type: agent.run, with: {prompt: one}}\n"+

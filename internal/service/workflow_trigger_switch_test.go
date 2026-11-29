@@ -77,6 +77,7 @@ func requestCount(t *testing.T, db *store.Store) int {
 }
 
 func TestAPausedTriggerMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "    enabled: false\n")
 	moveAndCapture(t, board, coordinator, "T-1")
 	if n := requestCount(t, db); n != 0 {
@@ -101,6 +102,7 @@ func TestAPausedTriggerMakesNoRequest(t *testing.T) {
 }
 
 func TestATriggerOnInItsFileCanBePausedHere(t *testing.T) {
+	t.Parallel()
 	db, coordinator, board := triggerSwitchFixture(t, "")
 	ctx := context.Background()
 	if err := coordinator.SetTriggerEnabled(ctx, "triage", workflowengine.TriggerTaskEnteredColumn, false); err != nil {
@@ -125,6 +127,7 @@ func TestATriggerOnInItsFileCanBePausedHere(t *testing.T) {
 }
 
 func TestSwitchingATriggerThatDoesNotExistIsRefused(t *testing.T) {
+	t.Parallel()
 	_, coordinator, _ := triggerSwitchFixture(t, "")
 	ctx := context.Background()
 	for _, c := range [][2]string{{"nope", workflowengine.TriggerTaskEnteredColumn}, {"triage", "schedule"}} {

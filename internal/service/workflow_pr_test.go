@@ -42,6 +42,7 @@ func (f *fakePRLinker) LinkPR(_ context.Context, task, owner, repo string, numbe
 }
 
 func TestUnavailableGitHubPRPrepareExecutorDefersAuthErrorUntilInvoked(t *testing.T) {
+	t.Parallel()
 	executor := NewUnavailableGitHubPRPrepareExecutor(fmt.Errorf("run gh auth login"))
 	_, err := executor.Start(context.Background(), ResolvedWorkflowStep{})
 	if err == nil || !strings.Contains(err.Error(), "gh auth login") {
@@ -50,6 +51,7 @@ func TestUnavailableGitHubPRPrepareExecutorDefersAuthErrorUntilInvoked(t *testin
 }
 
 func TestGitHubPRPrepareExecutorFetchesExactForkHeadBeforeWorktree(t *testing.T) {
+	t.Parallel()
 	exact := &fakeExactFetcher{}
 	worktrees := &fakePRWorktrees{}
 	links := &fakePRLinker{}

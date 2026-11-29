@@ -17,6 +17,7 @@ func (noAgents) ListAgents(context.Context) ([]AgentSession, error) { return nil
 // an automatic update back, as an agent mid-turn does: a restart would cut
 // the post in half. Once it is posted, the update installs.
 func TestInAutoModeAnUpdateWaitsForAReviewPassMidPost(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0", func(o *UpdateOptions) { o.Busy = UpdateBusy(o.Store.(*store.Store), noAgents{}) })
 	ctx := context.Background()
 	createTask(t, f.db, "card-1")
@@ -49,6 +50,7 @@ func TestInAutoModeAnUpdateWaitsForAReviewPassMidPost(t *testing.T) {
 // submitted and not yet posted. A submitted pass of a loop that is stuck
 // (GitHub refused it) or ended is not being posted.
 func TestUpdateBusy(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	ctx := context.Background()
 	busy := UpdateBusy(f.db, noAgents{})

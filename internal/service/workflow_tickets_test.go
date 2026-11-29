@@ -20,6 +20,7 @@ func ticketStepsFixture(t *testing.T) (*fakeBurnliteServer, SyncService, *store.
 }
 
 func TestTheTicketImportStepPutsATicketOnTheBoardOnce(t *testing.T) {
+	t.Parallel()
 	_, svc, s := ticketStepsFixture(t)
 	step := NewTicketImportExecutor(svc.(TicketImporter), s)
 	ctx := context.Background()
@@ -60,6 +61,7 @@ func TestTheTicketImportStepPutsATicketOnTheBoardOnce(t *testing.T) {
 }
 
 func TestTheTicketsListStepGivesItemsAndACount(t *testing.T) {
+	t.Parallel()
 	_, svc, _ := ticketStepsFixture(t)
 	step := NewTicketsListExecutor(svc.(TicketLister))
 	ctx := context.Background()
@@ -112,6 +114,7 @@ func boardTask(t *testing.T, s *store.Store, id, column string, workspace *int, 
 }
 
 func TestTheTasksListStepFiltersTheBoard(t *testing.T) {
+	t.Parallel()
 	_, _, s := ticketStepsFixture(t)
 	ctx := context.Background()
 	workspaces, _ := s.ListWorkspaces(ctx)
@@ -226,6 +229,7 @@ steps:
 // gives the milestone's frontier, and ticket.import puts each ticket on the
 // board once, however many times the workflow runs.
 func TestBuildMilestonesTicketStepsRunOnABurnliteMilestone(t *testing.T) {
+	t.Parallel()
 	_, sync, s := ticketStepsFixture(t)
 	svc := NewWorkflowService(s, []WorkflowExecutor{NewTicketImportExecutor(sync.(TicketImporter), s), NewTicketsListExecutor(sync.(TicketLister))})
 	definition, err := workflowengine.Parse("build-milestone.yaml", []byte(buildMilestoneTicketSteps))
@@ -310,6 +314,7 @@ steps:
 `
 
 func TestANextLoopImportsEachFrontierTicketOnce(t *testing.T) {
+	t.Parallel()
 	_, sync, s := ticketStepsFixture(t)
 	svc := NewWorkflowService(s, []WorkflowExecutor{NewTicketImportExecutor(sync.(TicketImporter), s), NewTicketsListExecutor(sync.(TicketLister))})
 	definition, err := workflowengine.Parse("ticket-loop.yaml", []byte(ticketLoop))

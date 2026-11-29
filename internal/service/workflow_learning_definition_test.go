@@ -8,6 +8,7 @@ import (
 )
 
 func TestBuiltInLearningWorkflowUsesInterviewAndConfiguredAgentRun(t *testing.T) {
+	t.Parallel()
 	definition, err := BuiltInLearningWorkflow(LearningWorkflowOptions{
 		Adapter: "chimera", Tier: "careful", WorkingDir: "/tmp/project",
 		PacketMaxItems: 25, PacketMaxBytes: 8192,
@@ -61,6 +62,7 @@ func TestBuiltInLearningWorkflowUsesInterviewAndConfiguredAgentRun(t *testing.T)
 }
 
 func TestBuiltInLearningWorkflowUsesTaskWorkingDirectoryWhenNoOverride(t *testing.T) {
+	t.Parallel()
 	definition, err := BuiltInLearningWorkflow(LearningWorkflowOptions{Adapter: "chimera", PacketMaxItems: 25, PacketMaxBytes: 8192})
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +75,7 @@ func TestBuiltInLearningWorkflowUsesTaskWorkingDirectoryWhenNoOverride(t *testin
 }
 
 func TestBuiltInConsolidationWorkflowUsesNormalAgentAndScopedPacket(t *testing.T) {
+	t.Parallel()
 	definition, err := BuiltInConsolidationWorkflow("project", "repo:github.com/acme/widget", "acme/widget", LearningWorkflowOptions{
 		Adapter: "chimera", PacketMaxItems: 50, PacketMaxBytes: 16384,
 	})
@@ -96,6 +99,7 @@ func TestBuiltInConsolidationWorkflowUsesNormalAgentAndScopedPacket(t *testing.T
 }
 
 func TestBuiltInConsolidationWorkflowValidatesScope(t *testing.T) {
+	t.Parallel()
 	options := LearningWorkflowOptions{Adapter: "chimera", PacketMaxItems: 1, PacketMaxBytes: 1024}
 	if _, err := BuiltInConsolidationWorkflow("all", "", "", options); err == nil {
 		t.Fatal("expected invalid scope error")
@@ -106,6 +110,7 @@ func TestBuiltInConsolidationWorkflowValidatesScope(t *testing.T) {
 }
 
 func TestTheLearningBuiltInsAreTaggedLearning(t *testing.T) {
+	t.Parallel()
 	curate, err := BuiltInLearningWorkflow(LearningWorkflowOptions{Adapter: "chimera", PacketMaxItems: 25, PacketMaxBytes: 8192})
 	if err != nil {
 		t.Fatal(err)

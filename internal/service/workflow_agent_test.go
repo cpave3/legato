@@ -33,6 +33,7 @@ func (f *fakeWorkflowAgentService) FinishWorkflowAgent(context.Context, store.Wo
 func (f *fakeWorkflowAgentService) PromptAgent(context.Context, string, string) error { return nil }
 
 func TestAgentStopExecutorStopsTaskAgentIdempotently(t *testing.T) {
+	t.Parallel()
 	agents := &fakeWorkflowAgentService{}
 	executor := NewAgentStopExecutor(agents)
 	for range 2 {
@@ -50,6 +51,7 @@ func TestAgentStopExecutorStopsTaskAgentIdempotently(t *testing.T) {
 }
 
 func TestAgentRunExecutorLaunchesExplicitWorkflowAssignment(t *testing.T) {
+	t.Parallel()
 	agents := &fakeWorkflowAgentService{}
 	executor := NewAgentRunExecutor(agents, "/opt/legato current/legato")
 	result, err := executor.Start(context.Background(), ResolvedWorkflowStep{
@@ -81,6 +83,7 @@ func TestAgentRunExecutorLaunchesExplicitWorkflowAssignment(t *testing.T) {
 }
 
 func TestAgentRunExecutorStartsTheAgentInAClone(t *testing.T) {
+	t.Parallel()
 	agents := &fakeWorkflowAgentService{}
 	_, err := NewAgentRunExecutor(agents).Start(context.Background(), ResolvedWorkflowStep{RunID: "wr-1", TaskID: "workflow-task", StepID: "agent",
 		With: map[string]any{"prompt": "Fix it", "repo": "acme/widget", "ref": "feature/x", "branch": "legato/fix", "working_dir": ""}})
@@ -93,6 +96,7 @@ func TestAgentRunExecutorStartsTheAgentInAClone(t *testing.T) {
 }
 
 func TestAgentRunExecutorStartsTheAgentAsItsEngram(t *testing.T) {
+	t.Parallel()
 	agents := &fakeWorkflowAgentService{}
 	executor := NewAgentRunExecutor(agents)
 	if _, err := executor.Start(context.Background(), ResolvedWorkflowStep{
@@ -114,6 +118,7 @@ func TestAgentRunExecutorStartsTheAgentAsItsEngram(t *testing.T) {
 }
 
 func TestAgentRunExecutorRefusesAnEngramThatIsNotText(t *testing.T) {
+	t.Parallel()
 	executor := NewAgentRunExecutor(&fakeWorkflowAgentService{})
 	if _, err := executor.Start(context.Background(), ResolvedWorkflowStep{RunID: "wr-1", TaskID: "workflow-task", With: map[string]any{"prompt": "work", "engram": map[string]any{"name": "mneme"}}}); err == nil {
 		t.Fatal("an engram that resolved to an object was dropped silently")
@@ -123,6 +128,7 @@ func TestAgentRunExecutorRefusesAnEngramThatIsNotText(t *testing.T) {
 // scratch: true gives the step a folder of its own for the attempt, which
 // goes when the step completes; a failed step's stays for a look (LEG-530).
 func TestAgentRunScratchFolderLivesForItsStep(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join(t.TempDir(), "workflow-scratch")
 	agents := &fakeWorkflowAgentService{}
 	executor := NewAgentRunExecutor(agents)
@@ -190,6 +196,7 @@ func TestAgentRunScratchFolderLivesForItsStep(t *testing.T) {
 // A scratch folder kept for a look goes once it is a week old, unless its
 // attempt or its kept agent still runs.
 func TestKeptScratchFoldersAreSweptAfterAWeek(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	old := time.Now().Add(-8 * 24 * time.Hour)
 	for _, name := range []string{"wa-old", "wa-live", "wa-new"} {

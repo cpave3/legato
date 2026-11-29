@@ -12,6 +12,7 @@ import (
 // An interview borrows another task's agent: its attempt keeps the run's
 // task, so the run page needs the agent's own ID to link to it.
 func TestShowNamesTheAgentAnInterviewBorrows(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

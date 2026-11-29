@@ -22,6 +22,7 @@ func (f *fakeWorkflowWorktreeRemover) Remove(_ context.Context, taskID string, f
 }
 
 func TestWorktreeRemoveExecutorChecksExpectedPathAndRemoves(t *testing.T) {
+	t.Parallel()
 	worktrees := &fakeWorkflowWorktreeRemover{meta: &store.TaskWorktree{PrimaryDir: "/repo", Path: "/repo.wt", Branch: "branch", BaseBranch: "main"}}
 	executor := NewWorktreeRemoveExecutor(worktrees)
 	result, err := executor.Start(context.Background(), ResolvedWorkflowStep{TaskID: "task", With: map[string]any{"expected_path": "/repo.wt"}})
@@ -34,6 +35,7 @@ func TestWorktreeRemoveExecutorChecksExpectedPathAndRemoves(t *testing.T) {
 }
 
 func TestWorktreeRemoveExecutorForwardsForceSelection(t *testing.T) {
+	t.Parallel()
 	worktrees := &fakeWorkflowWorktreeRemover{meta: &store.TaskWorktree{Path: "/repo.wt", Branch: "branch"}}
 	_, err := NewWorktreeRemoveExecutor(worktrees).Start(context.Background(), ResolvedWorkflowStep{TaskID: "task", With: map[string]any{"expected_path": "/repo.wt", "force": true}})
 	if err != nil {
@@ -45,6 +47,7 @@ func TestWorktreeRemoveExecutorForwardsForceSelection(t *testing.T) {
 }
 
 func TestWorktreeRemoveExecutorRejectsMismatchedPath(t *testing.T) {
+	t.Parallel()
 	worktrees := &fakeWorkflowWorktreeRemover{meta: &store.TaskWorktree{Path: "/repo.other", Branch: "branch"}}
 	_, err := NewWorktreeRemoveExecutor(worktrees).Start(context.Background(), ResolvedWorkflowStep{TaskID: "task", With: map[string]any{"expected_path": "/repo.wt"}})
 	if err == nil || worktrees.removed != "" {

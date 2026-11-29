@@ -54,6 +54,7 @@ func spawnWithTrustingAdapter(t *testing.T, trustErr error) (*trustingAdapter, *
 }
 
 func TestSpawnAgent_TrustsTheWorkDirBeforeLaunching(t *testing.T) {
+	t.Parallel()
 	adapter, mt, workDir := spawnWithTrustingAdapter(t, nil)
 
 	if len(adapter.trusted) != 1 {
@@ -75,6 +76,7 @@ func TestSpawnAgent_TrustsTheWorkDirBeforeLaunching(t *testing.T) {
 }
 
 func TestSpawnAgent_LaunchesWhenTrustFails(t *testing.T) {
+	t.Parallel()
 	// The tool then asks the person, as it did before.
 	_, mt, _ := spawnWithTrustingAdapter(t, errors.New("config locked"))
 

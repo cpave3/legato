@@ -13,6 +13,7 @@ func chatReactionStep(stepType string, with map[string]any) ResolvedWorkflowStep
 }
 
 func TestChatReactionStepsReactOnEachPlatform(t *testing.T) {
+	t.Parallel()
 	slack := &fakeChatConnection{name: "slack", platform: "slack"}
 	discord := &fakeChatConnection{name: "discord", platform: "discord"}
 	bots, _ := testChatBots(t, []ChatBotSpec{
@@ -52,6 +53,7 @@ func TestChatReactionStepsReactOnEachPlatform(t *testing.T) {
 }
 
 func TestChatReactionStepsFailClearly(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack", react: func(context.Context, string, string, string, bool) error {
 		return errors.New("slack refused: missing_scope (needs reactions:write)")
 	}}
@@ -83,6 +85,7 @@ func TestChatReactionStepsFailClearly(t *testing.T) {
 }
 
 func TestChatReactionDoesNotHang(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord", react: func(ctx context.Context, _, _, _ string, _ bool) error {
 		<-ctx.Done()
 		return ctx.Err()

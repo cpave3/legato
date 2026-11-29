@@ -11,6 +11,7 @@ import (
 )
 
 func TestWorkflowRepositoryInputAndMetadataExecutor(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +59,7 @@ steps:
 
 // A repository added while Legato runs is a preset at once.
 func TestWorkflowRepositoryInputFindsARepositoryAddedLater(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

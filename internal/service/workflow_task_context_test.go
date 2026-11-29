@@ -11,6 +11,7 @@ import (
 )
 
 func TestTaskContextExecutorExportsFullContext(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -35,6 +36,7 @@ func TestTaskContextExecutorExportsFullContext(t *testing.T) {
 }
 
 func TestTaskWorkingDirResolvePrefersWorktreeAndFallsBackToRepository(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

@@ -104,6 +104,7 @@ func stepStatus(t *testing.T, workflows *WorkflowService, runID, step string) (s
 }
 
 func TestAPRWaitStepWaitsUntilThePullRequestMerges(t *testing.T) {
+	t.Parallel()
 	states := &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateOpen}}}
 	workflows, view := startPRWait(t, "merged", states)
 	ctx := context.Background()
@@ -132,6 +133,7 @@ func TestAPRWaitStepWaitsUntilThePullRequestMerges(t *testing.T) {
 }
 
 func TestAPRThatMergedAlreadyGoesStraightOn(t *testing.T) {
+	t.Parallel()
 	states := &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateMerged}}}
 	workflows, view := startPRWait(t, "merged", states)
 	if status, after := stepStatus(t, workflows, view.Run.ID, "merged"); status != "succeeded" || after.Run.Status != "succeeded" {
@@ -140,6 +142,7 @@ func TestAPRThatMergedAlreadyGoesStraightOn(t *testing.T) {
 }
 
 func TestAPRClosedWithoutMergingFailsAWaitForTheMerge(t *testing.T) {
+	t.Parallel()
 	states := &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateOpen}}}
 	workflows, view := startPRWait(t, "merged", states)
 	states.set(PRState{State: PRStateClosed})
@@ -153,6 +156,7 @@ func TestAPRClosedWithoutMergingFailsAWaitForTheMerge(t *testing.T) {
 }
 
 func TestAWaitUntilClosedTakesACloseOrAMerge(t *testing.T) {
+	t.Parallel()
 	states := &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateOpen}}}
 	workflows, view := startPRWait(t, "closed", states)
 	states.set(PRState{State: PRStateClosed})
@@ -171,6 +175,7 @@ func TestAWaitUntilClosedTakesACloseOrAMerge(t *testing.T) {
 // The loop checks at once, after each refresh of a card's pull requests,
 // and on its own clock.
 func TestThePRWaitLoopChecksOnAPRRefresh(t *testing.T) {
+	t.Parallel()
 	states := &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateOpen}}}
 	workflows, view := startPRWait(t, "merged", states)
 	bus := events.New()

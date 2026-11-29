@@ -43,6 +43,7 @@ func TestSpawnAgentUsesWorkflowAssignmentAsSelfKickoffPrompt(t *testing.T) {
 }
 
 func TestWorkflowAgentRunnerNamesSpawnedAgent(t *testing.T) {
+	t.Parallel()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

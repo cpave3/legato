@@ -31,6 +31,7 @@ func awayTaskStore(t *testing.T) *store.Store {
 }
 
 func TestTheMetadataStepRefusesATaskThatIsAway(t *testing.T) {
+	t.Parallel()
 	db := awayTaskStore(t)
 	_, err := NewTaskMetadataExecutor(db).Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
 		"task": map[string]any{"id": "T-1"}, "values": map[string]any{"triaged": true}}})
@@ -45,6 +46,7 @@ func TestTheMetadataStepRefusesATaskThatIsAway(t *testing.T) {
 }
 
 func TestTheNoteStepSaysTheWorkersAgentWillNotSeeANoteOnAnAwayTask(t *testing.T) {
+	t.Parallel()
 	db := awayTaskStore(t)
 	result, err := NewTaskNoteExecutor(db).Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
 		"task": map[string]any{"id": "T-1"}, "body": "Triaged: low risk."}})

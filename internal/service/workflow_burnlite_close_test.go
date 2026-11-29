@@ -44,6 +44,7 @@ func burnliteCloseFixture(t *testing.T) (*store.Store, context.Context) {
 }
 
 func TestTheBurnliteCloseStepClosesTheTasksTicket(t *testing.T) {
+	t.Parallel()
 	db, ctx := burnliteCloseFixture(t)
 	closer := &fakeBurnliteCloser{}
 	result, err := NewBurnliteCloseExecutor(db, closer).Start(ctx, ResolvedWorkflowStep{With: map[string]any{
@@ -61,6 +62,7 @@ func TestTheBurnliteCloseStepClosesTheTasksTicket(t *testing.T) {
 }
 
 func TestTheBurnliteCloseStepRefusesATaskNotFromBurnliteUnlessOptional(t *testing.T) {
+	t.Parallel()
 	db, ctx := burnliteCloseFixture(t)
 	closer := &fakeBurnliteCloser{}
 	step := NewBurnliteCloseExecutor(db, closer)
@@ -79,6 +81,7 @@ func TestTheBurnliteCloseStepRefusesATaskNotFromBurnliteUnlessOptional(t *testin
 // A connection made before Legato wrote to Burnlite reads only: the step
 // says to connect again.
 func TestTheBurnliteCloseStepSaysToReconnectAReadOnlyConnection(t *testing.T) {
+	t.Parallel()
 	db, ctx := burnliteCloseFixture(t)
 	closer := &fakeBurnliteCloser{err: &burnlite.Error{Code: "insufficient_scope", Message: "requires write:tasks"}}
 	_, err := NewBurnliteCloseExecutor(db, closer).Start(ctx, ResolvedWorkflowStep{With: map[string]any{"task": "LEG-7"}})

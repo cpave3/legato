@@ -25,6 +25,7 @@ func (e *killingWorkflowExecutor) Cancel(_ context.Context, a store.WorkflowStep
 	return nil
 }
 func TestFinishWorkflowAgentTerminalizesExecutionBeforeDeletingSession(t *testing.T) {
+	t.Parallel()
 	agents, db, tmux := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, db, "workflow-task")
@@ -85,6 +86,7 @@ func (e *killingWorkflowExecutor) Finish(ctx context.Context, a store.WorkflowSt
 }
 
 func TestWorkflowCompleteStopsAgentBeforeNextSharedTaskStep(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: chain\ntitle: Chain\nsteps:\n  - id: one\n    title: One\n    type: agent.run\n    with: {prompt: one}\n  - id: two\n    title: Two\n    type: agent.run\n    with: {prompt: two}\n"))
@@ -111,6 +113,7 @@ func TestWorkflowCompleteStopsAgentBeforeNextSharedTaskStep(t *testing.T) {
 // Finishing an agent again, as a recovered advance does, never stops the
 // agent that has since started on the same task under the same tmux name.
 func TestFinishingAFinishedWorkflowAgentAgainLeavesTheNextOne(t *testing.T) {
+	t.Parallel()
 	agents, db, tmux := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, db, "workflow-task")

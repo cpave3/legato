@@ -36,6 +36,7 @@ steps:
 }
 
 func TestWorkflowWaitsBeforeStartingManualStep(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
@@ -60,6 +61,7 @@ func TestWorkflowWaitsBeforeStartingManualStep(t *testing.T) {
 }
 
 func TestCancelWaitingManualStepDoesNotRunIt(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
@@ -78,6 +80,7 @@ func TestCancelWaitingManualStepDoesNotRunIt(t *testing.T) {
 }
 
 func TestTriggerManualWorktreeRemovalCanSelectForce(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
@@ -95,6 +98,7 @@ func TestTriggerManualWorktreeRemovalCanSelectForce(t *testing.T) {
 }
 
 func TestTriggerManualStepStartsItExactlyOnce(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)

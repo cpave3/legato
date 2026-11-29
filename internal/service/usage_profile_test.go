@@ -10,6 +10,7 @@ import (
 )
 
 func TestUsagePolicyPersistsTwoSwitchesAndPinExpiry(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.now = time.Now().UTC().Add(-2 * time.Hour)
 	reset := f.now.Add(time.Hour)
@@ -124,6 +125,7 @@ func (n *usageTestNotifier) CanNotify(string) bool       { return true }
 func (n *usageTestNotifier) Notify(string, string) error { n.count++; return nil }
 
 func TestUsageResetPinCapturesOneDeadlineAndRejectsUnknownResets(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := config.UsageConfig{Profiles: []config.UsageProfile{{Name: "normal", Agent: "claude-code"}, {Name: "save", Agent: "chimera"}}, FallbackProfile: "normal"}
@@ -159,6 +161,7 @@ func TestUsageResetPinCapturesOneDeadlineAndRejectsUnknownResets(t *testing.T) {
 }
 
 func TestUnpinWithNoFreshDataKeepsTheCurrentProfile(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	order := 1
@@ -186,6 +189,7 @@ func TestUnpinWithNoFreshDataKeepsTheCurrentProfile(t *testing.T) {
 }
 
 func TestUsagePolicyExpiresPinsOnPollWithReadersOff(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	usage := NewSubscriptionUsageService(SubscriptionUsageOptions{Store: f.db, Now: func() time.Time { return f.now }})
@@ -209,6 +213,7 @@ func TestUsagePolicyExpiresPinsOnPollWithReadersOff(t *testing.T) {
 }
 
 func TestUsagePolicyRecordsTheFirstReadingAboveAThresholdAsASwitch(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	order := 1
@@ -232,6 +237,7 @@ func TestUsagePolicyRecordsTheFirstReadingAboveAThresholdAsASwitch(t *testing.T)
 // A pin can run until an OpenCode Go meter resets, capturing that meter's
 // own deadline.
 func TestAOpenCodeResetPinCapturesItsDeadline(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	opencode := &fakeUsageReader{provider: UsageProviderOpenCode, usage: ProviderUsage{Windows: []UsageWindow{

@@ -15,6 +15,7 @@ import (
 // the agent was removed: the run view, the run list and `legato workflow
 // show` warn (LEG-532).
 func TestAgentStepThatFinishedWithNoOutputIsWarnedOf(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

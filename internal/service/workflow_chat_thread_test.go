@@ -86,6 +86,7 @@ func slackThreadWithAForwardedParent() []map[string]any {
 }
 
 func TestChatThreadReadGivesASlackThreadOldestFirstWithItsForward(t *testing.T) {
+	t.Parallel()
 	api, client := newFakeSlackAPI(t, slackThreadWithAForwardedParent(), map[string]string{"U1": "cameron", "U2": "bob"})
 	result, err := NewChatThreadReadExecutor(slackThreadBots(t, client)).Start(context.Background(),
 		chatThreadStep(map[string]any{"bot": "slack", "channel": "C1", "thread_id": "1795579920.000100"}))
@@ -120,6 +121,7 @@ func TestChatThreadReadGivesASlackThreadOldestFirstWithItsForward(t *testing.T) 
 }
 
 func TestChatThreadReadWithoutUsersReadNamesSlackAuthorsByID(t *testing.T) {
+	t.Parallel()
 	api, client := newFakeSlackAPI(t, slackThreadWithAForwardedParent(), nil)
 	result, err := NewChatThreadReadExecutor(slackThreadBots(t, client)).Start(context.Background(),
 		chatThreadStep(map[string]any{"bot": "slack", "channel": "C1", "thread_id": "1795579920.000100", "include_bots": true}))
@@ -141,6 +143,7 @@ func TestChatThreadReadWithoutUsersReadNamesSlackAuthorsByID(t *testing.T) {
 }
 
 func TestChatThreadReadOfASlackMessageInNoThreadIsThatMessage(t *testing.T) {
+	t.Parallel()
 	_, client := newFakeSlackAPI(t, []map[string]any{
 		{"type": "message", "user": "U1", "text": "<@UBOT> check prod", "ts": "1795579920.000100"},
 	}, map[string]string{"U1": "cameron"})
@@ -188,6 +191,7 @@ func discordMessageJSON(id, channel string, typ int, author, name string, bot bo
 }
 
 func TestChatThreadReadGivesADiscordThreadWithItsForwardedStarter(t *testing.T) {
+	t.Parallel()
 	client := fakeDiscordAPI(t, map[string]string{
 		"/channels/t1": `{"id":"t1","type":11,"parent_id":"c1","guild_id":"g1"}`,
 		// A thread started on a message has that message's ID.
@@ -218,6 +222,7 @@ func TestChatThreadReadGivesADiscordThreadWithItsForwardedStarter(t *testing.T) 
 }
 
 func TestChatThreadReadGivesADiscordReplyChainRootFirst(t *testing.T) {
+	t.Parallel()
 	client := fakeDiscordAPI(t, map[string]string{
 		"/channels/c1/messages/m3": discordMessageJSON("m3", "c1", 19, "u1", "Cameron", false, "<@self> this one", "2026-11-25T04:15:00Z",
 			`,"message_reference":{"type":0,"message_id":"m2","channel_id":"c1"}`),
@@ -264,6 +269,7 @@ func longThread(replies int, replyText string) []ChatThreadMessage {
 }
 
 func TestChatThreadReadDropsTheOldestRepliesToFitTheCap(t *testing.T) {
+	t.Parallel()
 	bots, _ := threadBots(t, longThread(100, strings.Repeat("x", 300)))
 	result, err := NewChatThreadReadExecutor(bots).Start(context.Background(),
 		chatThreadStep(map[string]any{"bot": "slack", "thread_id": "p", "limit": 200}))
@@ -293,6 +299,7 @@ func TestChatThreadReadDropsTheOldestRepliesToFitTheCap(t *testing.T) {
 }
 
 func TestChatThreadReadCutsAHugeForwardAsTheEventTextDoes(t *testing.T) {
+	t.Parallel()
 	thread := longThread(1, "the mention")
 	thread[0].Forwarded, thread[0].ForwardedText = true, "> Forwarded message:\n> "+strings.Repeat("log ", 10000)
 	bots, _ := threadBots(t, thread)
@@ -307,6 +314,7 @@ func TestChatThreadReadCutsAHugeForwardAsTheEventTextDoes(t *testing.T) {
 }
 
 func TestChatThreadReadKeepsTheParentAndTheNewestRepliesUpToTheLimit(t *testing.T) {
+	t.Parallel()
 	bots, conn := threadBots(t, longThread(60, "hi"))
 	result, err := NewChatThreadReadExecutor(bots).Start(context.Background(), chatThreadStep(map[string]any{"bot": "slack", "thread_id": "p", "limit": 10}))
 	if err != nil {
@@ -325,6 +333,7 @@ func TestChatThreadReadKeepsTheParentAndTheNewestRepliesUpToTheLimit(t *testing.
 }
 
 func TestChatThreadReadLeavesOutBotsUnlessAskedButNeverTheParent(t *testing.T) {
+	t.Parallel()
 	thread := longThread(2, "hi")
 	thread[0].FromBot, thread[0].AuthorName = true, "alerts"
 	thread[1].FromBot = true
@@ -348,6 +357,7 @@ func TestChatThreadReadLeavesOutBotsUnlessAskedButNeverTheParent(t *testing.T) {
 }
 
 func TestChatThreadReadFailsClearly(t *testing.T) {
+	t.Parallel()
 	secret := "xoxb-super-secret"
 	failed := &fakeChatConnection{name: "slack", platform: "slack", runs: []func(context.Context, func(ChatEvent), func()) error{
 		failing(errors.Join(ErrChatAuth, errors.New("invalid_auth for "+secret))),
@@ -385,6 +395,7 @@ func TestChatThreadReadFailsClearly(t *testing.T) {
 }
 
 func TestChatThreadReadErrorsAreScrubbedAndNameTheThread(t *testing.T) {
+	t.Parallel()
 	client := fakeDiscordAPI(t, nil)
 	secret := client.Token
 	_, err := NewChatThreadReadExecutor(discordThreadBots(t, client)).Start(context.Background(),
@@ -397,6 +408,7 @@ func TestChatThreadReadErrorsAreScrubbedAndNameTheThread(t *testing.T) {
 // An application command's response (type 20, or 23 from a context menu)
 // is written by a bot, so include_bots keeps it; system messages still go.
 func TestChatThreadReadKeepsDiscordCommandResponsesWithBots(t *testing.T) {
+	t.Parallel()
 	client := fakeDiscordAPI(t, map[string]string{
 		"/channels/t1": `{"id":"t1","type":11,"parent_id":"c1","guild_id":"g1"}`,
 		"/channels/c1/messages/t1": discordMessageJSON("t1", "c1", 0, "u1", "Cameron", false, "checkout is slow", "2026-11-25T04:12:00Z", ""),

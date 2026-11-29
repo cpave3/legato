@@ -26,6 +26,7 @@ func (e *forceRetryExecutor) Start(_ context.Context, step ResolvedWorkflowStep)
 func (e *forceRetryExecutor) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
 
 func TestWorkflowRetryStartsSecondAttemptAndKeepsHistory(t *testing.T) {
+	t.Parallel()
 	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: retry\ntitle: Retry\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
@@ -49,6 +50,7 @@ func TestWorkflowRetryStartsSecondAttemptAndKeepsHistory(t *testing.T) {
 }
 
 func TestWorkflowWorktreeRemovalCanRetryWithForce(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
