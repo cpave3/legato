@@ -28,6 +28,14 @@ const SlotBriefer = "briefer"
 // a list of what needs a person.
 const MaxBriefItems = 7
 
+// The states of a brief, as the TUI and the web UI read them.
+const (
+	BriefCollecting = store.ReviewBriefCollecting
+	BriefBriefing   = store.ReviewBriefBriefing
+	BriefReady      = store.ReviewBriefReady
+	BriefFailed     = store.ReviewBriefFailed
+)
+
 // The kinds of brief item.
 const (
 	BriefKindDecision     = "decision"
@@ -224,8 +232,8 @@ func LatestReviewBriefForTask(ctx context.Context, db *store.Store, taskID strin
 	return reviewBriefView(ctx, db, brief)
 }
 
-// ErrBriefOutcome is a brief item outcome refused: an unknown outcome, or
-// one this Legato does not take yet.
+// ErrBriefOutcome is a brief item outcome refused: an unknown outcome, a
+// question with no text, or a flag the loop cannot take.
 var ErrBriefOutcome = errors.New("brief item outcome refused")
 
 // BriefOutcomes records what the operator did with a brief's items.
@@ -235,6 +243,9 @@ type BriefOutcomes struct {
 	// changed is told of the brief after an outcome, so a gate waiting on
 	// it settles at once.
 	changed func(brief *store.ReviewBrief)
+	// ask sends a question about an item to the author (the review
+	// service's Q&A); nil takes none.
+	ask func(ctx context.Context, brief *store.ReviewBrief, item store.ReviewBriefItem, question string) error
 }
 
 // NewBriefOutcomes records outcomes in db.
@@ -255,12 +266,24 @@ func (b *BriefOutcomes) Brief(ctx context.Context, briefID string) (*ReviewBrief
 }
 
 // SetBriefItemOutcome records the operator's outcome of one brief item:
-// acknowledged, with an optional note. A resolved item (the previous
-// brief's, which this one no longer has) takes none.
+// acknowledged (with an optional note), asked (the note is the question,
+// sent to the author through the review tour's Q&A) or flagged (the note
+// says what to change; the item goes back to the review loop as a blocking
+// finding, review_brief_actions.go). A resolved item (the previous brief's,
+// which this one no longer has) takes none.
 func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note string) (*ReviewBriefView, error) {
-	outcome = strings.TrimSpace(outcome)
-	if outcome != BriefAcknowledged {
-		return nil, fmt.Errorf("%w: %q (acknowledged is what a brief item takes)", ErrBriefOutcome, outcome)
+	outcome, note = strings.TrimSpace(outcome), strings.TrimSpace(note)
+	switch outcome {
+	case BriefAcknowledged, BriefFlagged:
+	case BriefAsked:
+		if note == "" {
+			return nil, fmt.Errorf("%w: a question needs its text", ErrBriefOutcome)
+		}
+		if b.ask == nil {
+			return nil, fmt.Errorf("%w: questions are not taken here", ErrBriefOutcome)
+		}
+	default:
+		return nil, fmt.Errorf("%w: %q (an item is acknowledged, asked or flagged)", ErrBriefOutcome, outcome)
 	}
 	brief, err := b.db.GetReviewBrief(ctx, briefID)
 	if err != nil {
@@ -270,21 +293,30 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 	if err != nil {
 		return nil, err
 	}
-	found := false
-	for _, item := range items {
-		if item.ID != itemID {
-			continue
+	var item *store.ReviewBriefItem
+	for i := range items {
+		if items[i].ID == itemID {
+			item = &items[i]
 		}
-		if item.Change == BriefChangeResolved {
-			return nil, fmt.Errorf("%w: item %s is resolved: the brief no longer has it", ErrBriefOutcome, itemID)
-		}
-		found = true
 	}
-	if !found {
+	if item == nil {
 		return nil, store.ErrNotFound
 	}
+	if item.Change == BriefChangeResolved {
+		return nil, fmt.Errorf("%w: item %s is resolved: the brief no longer has it", ErrBriefOutcome, itemID)
+	}
+	switch outcome {
+	case BriefAsked:
+		if err := b.ask(ctx, brief, *item, note); err != nil {
+			return nil, err
+		}
+	case BriefFlagged:
+		if err := b.flag(ctx, brief, *item, note); err != nil {
+			return nil, err
+		}
+	}
 	at := b.now().UTC().Format(time.RFC3339)
-	if err := b.db.SetReviewBriefItemOutcome(ctx, briefID, itemID, outcome, strings.TrimSpace(note), "operator", at); err != nil {
+	if err := b.db.SetReviewBriefItemOutcome(ctx, briefID, itemID, outcome, note, "operator", at); err != nil {
 		return nil, err
 	}
 	if b.changed != nil {
@@ -298,6 +330,7 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 // brief settles at once.
 func (r *ReviewService) briefs() *BriefOutcomes {
 	outcomes := NewBriefOutcomes(r.store)
+	outcomes.ask = r.askAboutBriefItem
 	outcomes.OnChanged(func(brief *store.ReviewBrief) {
 		if r.bus != nil && brief.RunID != "" {
 			r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
@@ -315,4 +348,32 @@ func (r *ReviewService) ReviewBrief(ctx context.Context, briefID string) (*Revie
 // (POST /api/review-briefs/{id}/items/{item}/outcome).
 func (r *ReviewService) SetBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note string) (*ReviewBriefView, error) {
 	return r.briefs().SetBriefItemOutcome(ctx, briefID, itemID, outcome, note)
+}
+
+// ReviewBriefMarkdown is a brief as Markdown: every item not resolved, as
+// its pull request comment gives them. The review handoff packet's export
+// when a tour has a brief.
+func (r *ReviewService) ReviewBriefMarkdown(ctx context.Context, briefID string) (string, error) {
+	view, err := r.ReviewBrief(ctx, briefID)
+	if err != nil {
+		return "", err
+	}
+	var items []ReviewBriefItemView
+	for _, item := range view.Items {
+		if item.Change != BriefChangeResolved {
+			items = append(items, item)
+		}
+	}
+	return briefCommentBody(view.Repo, view, items, 0, 0, false), nil
+}
+
+// ReviewBriefOutcomeCounts are the brief items made since (RFC 3339; ""
+// for all) by kind and outcome, for the Reports page: which kinds the
+// operator only acknowledges, and which they ask about or flag.
+func (r *ReviewService) ReviewBriefOutcomeCounts(ctx context.Context, since string) ([]store.ReviewBriefOutcomeCount, error) {
+	counts, err := r.store.ReviewBriefOutcomeCounts(ctx, since)
+	if counts == nil {
+		counts = []store.ReviewBriefOutcomeCount{}
+	}
+	return counts, err
 }

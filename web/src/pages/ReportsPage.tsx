@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Clipboard, RefreshCw } from "lucide-react"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
+import { BriefOutcomeCounts } from "../components/BriefOutcomeCounts"
 import { useServer } from "../hooks/useServer"
 import {
   fetchReport,
@@ -247,6 +248,7 @@ export function ReportsPage() {
           <BreakdownTable key={active} active={active} envelope={data} />
         </section>
       </>}
+      <BriefOutcomeCounts baseUrl={baseUrl} />
     </div>
   </div>
 }

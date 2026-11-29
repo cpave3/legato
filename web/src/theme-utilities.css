@@ -39,6 +39,7 @@
 :root[data-theme]:not([data-theme="legato"]) .text-emerald-700 { color: var(--theme-success); }
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/20,
+:root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/30,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/\[0\.25\],
@@ -79,13 +80,15 @@
 :root[data-theme]:not([data-theme="legato"]) .border-amber-800 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .text-blue-300,
 :root[data-theme]:not([data-theme="legato"]) .text-sky-200,
-:root[data-theme]:not([data-theme="legato"]) .text-sky-300 { color: var(--theme-info); }
+:root[data-theme]:not([data-theme="legato"]) .text-sky-300,
+:root[data-theme]:not([data-theme="legato"]) .text-sky-400 { color: var(--theme-info); }
 :root[data-theme]:not([data-theme="legato"]) .bg-blue-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-900\/10,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/70 { background-color: var(--material-infoSurface); }
 :root[data-theme]:not([data-theme="legato"]) .border-sky-500,
+:root[data-theme]:not([data-theme="legato"]) .border-sky-600,
 :root[data-theme]:not([data-theme="legato"]) .border-sky-800 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .accent-sky-500 { accent-color: var(--theme-focus); }
 :root[data-theme]:not([data-theme="legato"]) .text-teal-400 { color: var(--theme-notice); }

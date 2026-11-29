@@ -37,6 +37,10 @@ type ReviewPassesConfig struct {
 	// hold the stack until the operator works through it, unless a
 	// workflow turns it off for its loop.
 	Brief bool `yaml:"brief"`
+	// BriefPost posts each review brief to its pull requests as the
+	// reviewer App once it is written; one comment per pull request,
+	// updated by a later brief.
+	BriefPost bool `yaml:"brief_post"`
 }
 
 // ReviewerAgentConfig is the reviewer's agent tool, its model or tier, and

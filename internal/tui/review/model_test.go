@@ -416,3 +416,42 @@ func TestViewRendersWithoutPanic(t *testing.T) {
 		t.Fatalf("tour view missing step title:\n%s", out)
 	}
 }
+
+// A tour whose task has a review brief lists it above the steps: how many
+// items need the operator, each item's kind, title and why; resolved ones
+// are left out.
+func TestATourListsItsReviewBriefAboveTheSteps(t *testing.T) {
+	svc, s := newFixture(t)
+	ctx := context.Background()
+	brief, err := s.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: "rl-1", RunID: "wr-1", AttemptID: "a-1", HostTask: "host", TaskID: "task-1", State: store.ReviewBriefBriefing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := New(svc)
+	m.SetSize(120, 40)
+	m = drive(t, m, m.Init())
+	var cmd tea.Cmd
+	m, cmd = m.Update(key("enter"))
+	m = drive(t, m, cmd)
+	if lines := m.BriefLines(); len(lines) != 1 || lines[0] != "BRIEF  the briefer is writing it" {
+		t.Fatalf("while briefing: %q", lines)
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, []store.ReviewBriefItem{
+		{ID: "bi-1", Key: "a", Kind: service.BriefKindDecision, Severity: "high", Title: "Closed loops", WhyHuman: "Only you know.", Change: service.BriefChangeNew},
+		{ID: "bi-2", Key: "b", Kind: service.BriefKindUnverified, Severity: "low", Title: "Gone", WhyHuman: "x", Change: service.BriefChangeResolved},
+	}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.Tour(ctx, m.view.Tour.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.view = view
+	lines := m.BriefLines()
+	if len(lines) != 2 || lines[0] != "BRIEF  1 thing needs you · act on them in the web UI" || lines[1] != "• Decision made for you: Closed loops — Only you know." {
+		t.Fatalf("brief lines %q", lines)
+	}
+	if !strings.Contains(m.View(), "Closed loops") {
+		t.Fatal("the tour does not draw the brief")
+	}
+}

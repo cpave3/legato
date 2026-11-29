@@ -611,10 +611,10 @@ func (s *Store) ListReviewHunkNotes(ctx context.Context, tourID string) ([]Revie
 // the agent session is dead are stored with a NULL delivered_at).
 func (s *Store) InsertReviewMessage(ctx context.Context, m ReviewMessage, delivered bool) (*ReviewMessage, error) {
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at)
+		INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at, brief_item_id)
 		VALUES (?, ?, COALESCE(NULLIF(?, ''), (SELECT id FROM review_passes WHERE tour_id = ? ORDER BY number DESC LIMIT 1), ''),
-			?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now') ELSE NULL END)`,
-		m.TaskID, m.TourID, m.PassID, m.TourID, m.StepID, m.Kind, m.Author, m.Body, m.Images, delivered)
+			?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now') ELSE NULL END, ?)`,
+		m.TaskID, m.TourID, m.PassID, m.TourID, m.StepID, m.Kind, m.Author, m.Body, m.Images, delivered, m.BriefItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -630,7 +630,9 @@ func (s *Store) InsertReviewMessage(ctx context.Context, m ReviewMessage, delive
 }
 
 // ReplaceLatestReviewAnswer inserts or replaces the answer after the latest
-// question for a step in the active review pass.
+// question for a step in the active review pass. The answer is about what
+// the question was: a review brief item's question gives its answer the
+// item.
 func (s *Store) ReplaceLatestReviewAnswer(ctx context.Context, m ReviewMessage) (*ReviewMessage, error) {
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
@@ -659,9 +661,10 @@ func (s *Store) ReplaceLatestReviewAnswer(ctx context.Context, m ReviewMessage) 
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		res, insertErr := tx.ExecContext(ctx, `
-			INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at)
+			INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at, brief_item_id)
 			VALUES (?, ?, COALESCE((SELECT id FROM review_passes WHERE tour_id = ? ORDER BY number DESC LIMIT 1), ''),
-				?, 'answer', ?, ?, ?, datetime('now'))`, m.TaskID, m.TourID, m.TourID, m.StepID, m.Author, m.Body, m.Images)
+				?, 'answer', ?, ?, ?, datetime('now'), (SELECT brief_item_id FROM review_transcript WHERE id = ?))`,
+			m.TaskID, m.TourID, m.TourID, m.StepID, m.Author, m.Body, m.Images, questionID)
 		if insertErr != nil {
 			return nil, insertErr
 		}
@@ -673,7 +676,8 @@ func (s *Store) ReplaceLatestReviewAnswer(ctx context.Context, m ReviewMessage) 
 	case err != nil:
 		return nil, err
 	default:
-		if _, err := tx.ExecContext(ctx, "UPDATE review_transcript SET body = ?, images = ?, author = ?, delivered_at = COALESCE(delivered_at, datetime('now')) WHERE id = ?", m.Body, m.Images, m.Author, answerID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE review_transcript SET body = ?, images = ?, author = ?, delivered_at = COALESCE(delivered_at, datetime('now')),
+			brief_item_id = (SELECT brief_item_id FROM review_transcript WHERE id = ?) WHERE id = ?`, m.Body, m.Images, m.Author, questionID, answerID); err != nil {
 			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `

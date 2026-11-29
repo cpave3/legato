@@ -99,7 +99,17 @@ Press `V` on the board to open the review queue. Select a tour with `j` and `k` 
 | `x` | Delete the review (confirm with `y`) |
 | Esc, `q` | Back to the queue |
 
-In the queue, `r` refreshes the list and `x` deletes the selected tour. The TUI draws narration as Markdown and shows an image as its alt text.
+In the queue, `r` refreshes the list and `x` deletes the selected tour. The TUI draws narration as Markdown and shows an image as its alt text. A tour with a review brief lists its items above the steps, each with its kind, title and why; acknowledge, ask about or flag them in the web UI.
+
+## The review brief in a tour
+
+When the task's review loop wrote a [review brief](/legato/using/review-passes/#the-review-brief), its tour opens on **Brief** in the web UI: each item as a card with its kind, severity, why a person must look, the check, the source, and the lines it is about (with a link to them on GitHub at the approved head). The steps and diff stay one tab away, under **Remaining changes**, so nothing is hidden. On each item:
+
+- **Acknowledge**: you looked, and it stands. An optional note is kept with it.
+- **Ask**: your note goes to the author agent as a question, through the tour's Q&A (beside the tour's first step), and its answer comes back there.
+- **Flag change**: your note says what to change. The item goes back to the review loop as a blocking finding: the author is told, fixes or answers it, a pass reviews that, the loop confirms it at GitHub's heads, and a new brief lists what changed. legato-reviews' approval on GitHub stands until the author pushes. A loop that has ended takes no flag: request a follow-up plan instead.
+
+A later brief marks each item new, changed or unchanged; an unchanged item keeps your acknowledgement, and items the latest change resolved are folded under **Resolved since the last brief**. **Post to PR** posts the brief to the pull requests as the reviewer App, one comment each (stack-wide items on the top one), and posting again updates the same comments; `review_passes.brief_post` posts each brief as soon as it is written. **Export** downloads it as Markdown. The TUI lists the items above the steps; act on them in the web UI. Reports counts the items by kind and what you did with them, so a kind you only ever acknowledge shows up.
 
 ## Findings and follow-up plans
 

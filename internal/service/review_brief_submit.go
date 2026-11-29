@@ -247,7 +247,7 @@ func (s *ReviewPassService) checkAnchor(ctx context.Context, rec *store.ReviewLo
 }
 
 // markChanges marks each item against the brief's previous one by key: the
-// same key with the same text is unchanged and keeps its outcome, with
+// same key with the same text is unchanged and keeps an acknowledgement, with
 // other text changed, a new key new; each item of the previous brief this
 // one no longer has is added as resolved, with its outcome.
 func (s *ReviewPassService) markChanges(ctx context.Context, brief *store.ReviewBrief, items []store.ReviewBriefItem) ([]store.ReviewBriefItem, error) {
@@ -272,7 +272,11 @@ func (s *ReviewPassService) markChanges(ctx context.Context, brief *store.Review
 		delete(before, item.Key)
 		if old.Title == item.Title && old.WhyHuman == item.WhyHuman && old.CheckText == item.CheckText && old.Severity == item.Severity {
 			items[i].Change = BriefChangeUnchanged
-			items[i].Outcome, items[i].OutcomeNote, items[i].OutcomeAt, items[i].OutcomeBy, items[i].LoopItemID = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy, old.LoopItemID
+			// An acknowledgement stands; a question or a flag is asked
+			// again of the item as it now is.
+			if old.Outcome == BriefAcknowledged {
+				items[i].Outcome, items[i].OutcomeNote, items[i].OutcomeAt, items[i].OutcomeBy = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy
+			}
 		} else {
 			items[i].Change = BriefChangeChanged
 		}

@@ -388,6 +388,18 @@ func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (stri
 		migrationSQL = strings.Replace(migrationSQL, "DROP INDEX idx_review_steps_commit;", "DROP INDEX IF EXISTS idx_review_steps_commit;", 1)
 		migrationSQL = strings.ReplaceAll(migrationSQL, "CREATE INDEX idx_review_", "CREATE INDEX IF NOT EXISTS idx_review_")
 	}
+	if name == "170_review_brief_questions.sql" {
+		// A legacy database built in part may lack review_transcript (its
+		// tours came before it): the brief question's column goes with the
+		// table, and the rest still runs.
+		var has int
+		if err := queryer.Get(&has, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'review_transcript'`); err != nil {
+			return "", err
+		}
+		if has == 0 {
+			migrationSQL = strings.Replace(migrationSQL, "ALTER TABLE review_transcript ADD COLUMN brief_item_id TEXT NOT NULL DEFAULT '';", "", 1)
+		}
+	}
 	if name == "091_handoff_review_items.sql" {
 		// A legacy database rebuilt from parts may hold the column already.
 		var has int

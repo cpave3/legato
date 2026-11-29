@@ -447,6 +447,9 @@ func (m Model) viewQueue() string {
 
 func (m Model) viewTour() string {
 	header := m.renderTourHeader()
+	if brief := m.renderBrief(); brief != "" {
+		header += "\n" + brief
+	}
 	footer := m.renderTourFooter()
 	thread := ""
 	if step := m.currentStep(); step != nil {
@@ -487,6 +490,57 @@ func (m Model) renderTourHeader() string {
 		summary = "\n" + dimStyle.Render(truncate(m.view.Tour.Summary, m.width-4))
 	}
 	return title + progress + summary
+}
+
+// BriefLines are the tour's review brief as the TUI lists it above the
+// steps: a heading with how many items need the operator, then each item
+// not resolved (its kind, title and why), or that nothing needs them. None
+// when the tour has no brief. The web UI is where items are acted on.
+func (m Model) BriefLines() []string {
+	if m.view == nil || m.view.Brief == nil {
+		return nil
+	}
+	brief := m.view.Brief
+	switch brief.State {
+	case service.BriefCollecting, service.BriefBriefing:
+		return []string{"BRIEF  the briefer is writing it"}
+	case service.BriefFailed:
+		return []string{"BRIEF  could not be written: " + brief.Reason}
+	}
+	if brief.Count == 0 {
+		return []string{"BRIEF  nothing needs you"}
+	}
+	word := "things need you"
+	if brief.Count == 1 {
+		word = "thing needs you"
+	}
+	lines := []string{fmt.Sprintf("BRIEF  %d %s · act on them in the web UI", brief.Count, word)}
+	for _, item := range brief.Items {
+		if item.Change == service.BriefChangeResolved {
+			continue
+		}
+		mark := "•"
+		if item.Outcome != "" {
+			mark = "✓"
+		}
+		lines = append(lines, fmt.Sprintf("%s %s: %s — %s", mark, item.KindLabel, item.Title, item.WhyHuman))
+	}
+	return lines
+}
+
+// renderBrief draws BriefLines, each cut to the width.
+func (m Model) renderBrief() string {
+	lines := m.BriefLines()
+	if len(lines) == 0 {
+		return ""
+	}
+	titleStyle := lipgloss.NewStyle().Foreground(theme.AccentPurple).Bold(true)
+	dimStyle := lipgloss.NewStyle().Foreground(theme.TextSecondary)
+	out := []string{titleStyle.Render(truncate(lines[0], m.width-4))}
+	for _, line := range lines[1:] {
+		out = append(out, dimStyle.Render(truncate(line, m.width-4)))
+	}
+	return strings.Join(out, "\n")
 }
 
 func (m Model) renderStepList(height int) string {

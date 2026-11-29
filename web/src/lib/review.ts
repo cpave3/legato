@@ -60,6 +60,8 @@ export interface ReviewMessage {
   body: string
   delivered_at: string | null
   created_at: string
+  // The review brief item a question is about, when it is one.
+  brief_item_id?: string
 }
 
 export interface ReviewHunkNote {
@@ -127,6 +129,94 @@ export interface ReviewTourView {
   step_images?: Record<string, DocumentImage[]>
   message_images?: Record<number, DocumentImage[]>
   plan_images?: Record<string, DocumentImage[]>
+  // The newest review brief of the tour's task: what needs you after its
+  // review loop approved.
+  brief?: ReviewBrief
+}
+
+// A review brief (review brief 1/3): a short list of what needs a person
+// after a review loop approved, each item with why and a two-minute check.
+export type ReviewBriefKind = "decision" | "irreversible" | "unverified" | "deviation" | "disputed" | "follow_up"
+export type ReviewBriefOutcome = "" | "acknowledged" | "asked" | "flagged"
+export type ReviewBriefChange = "new" | "changed" | "unchanged" | "resolved"
+
+export interface ReviewBriefAnchor {
+  pr: number
+  path: string
+  start_line: number
+  end_line: number
+  side?: string
+  head_sha?: string
+  excerpt?: string
+}
+
+export interface ReviewBriefItem {
+  id: string
+  key: string
+  kind: ReviewBriefKind
+  kind_label: string
+  severity: "high" | "medium" | "low"
+  risk: string
+  title: string
+  why_human: string
+  check: string
+  source: { type: string; ref?: string; text?: string }
+  anchors: ReviewBriefAnchor[]
+  change: ReviewBriefChange
+  outcome?: ReviewBriefOutcome
+  outcome_note?: string
+  outcome_at?: string
+  loop_item_id?: string
+}
+
+export interface ReviewBrief {
+  id: string
+  loop_id: string
+  task_id?: string
+  revision: number
+  previous_id?: string
+  state: "collecting" | "briefing" | "ready" | "failed"
+  nothing_needed: boolean
+  reason?: string
+  repo?: string
+  heads: Record<string, string>
+  items: ReviewBriefItem[]
+  count: number
+  created_at: string
+}
+
+const briefPath = (briefId: string) => `/api/review-briefs/${encodeURIComponent(briefId)}`
+
+// setBriefItemOutcome records what you did with an item: acknowledged,
+// asked (the note is the question) or flagged (the note says what to
+// change). It answers with the brief.
+export async function setBriefItemOutcome(baseUrl: string, briefId: string, itemId: string, outcome: Exclude<ReviewBriefOutcome, "">, note = ""): Promise<ReviewBrief> {
+  return expectJSON<ReviewBrief>(await apiFetch(baseUrl, `${briefPath(briefId)}/items/${encodeURIComponent(itemId)}/outcome`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome, note }),
+  }))
+}
+
+// postReviewBrief posts the brief to its pull requests as the reviewer App,
+// or updates the comments an earlier post made.
+export async function postReviewBrief(baseUrl: string, briefId: string): Promise<{ posts: { pr: number; comment_id: number; posted_at: string }[] }> {
+  return expectJSON(await apiFetch(baseUrl, `${briefPath(briefId)}/post`, { method: "POST" }))
+}
+
+// reviewBriefMarkdown is the brief as Markdown: the review handoff
+// packet's export when a tour has a brief.
+export async function reviewBriefMarkdown(baseUrl: string, briefId: string): Promise<string> {
+  const response = await apiFetch(baseUrl, `${briefPath(briefId)}/markdown`)
+  if (!response.ok) await expectOK(response)
+  return response.text()
+}
+
+export interface ReviewBriefOutcomeCount { kind: string; outcome: string; count: number }
+
+// reviewBriefOutcomeCounts counts brief items since an RFC 3339 time by kind
+// and outcome, for Reports.
+export async function reviewBriefOutcomeCounts(baseUrl: string, since = ""): Promise<ReviewBriefOutcomeCount[]> {
+  const query = since ? `?since=${encodeURIComponent(since)}` : ""
+  return (await expectJSON<{ counts: ReviewBriefOutcomeCount[] }>(await apiFetch(baseUrl, `/api/reports/brief-outcomes${query}`))).counts
 }
 
 export type DiffLineKind = "ctx" | "add" | "del"

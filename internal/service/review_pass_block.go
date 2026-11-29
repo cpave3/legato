@@ -166,7 +166,7 @@ func (s *ReviewPassService) ReviewBlock(ctx context.Context, taskID string) *Rev
 				continue
 			}
 			switch item.Kind {
-			case ItemBlocking:
+			case ItemBlocking, ItemBrief:
 				block.BlockingOpen++
 			case ItemComment:
 				block.CommentsOpen++

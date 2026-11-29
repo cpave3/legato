@@ -67,6 +67,9 @@ type ReviewPassConfig struct {
 	// RequiredChecks count when branch protection on a pull request's
 	// base names none.
 	RequiredChecks []string
+	// BriefPost posts each review brief to its pull requests once it is
+	// written (review_passes.brief_post).
+	BriefPost bool
 	// AppLogins are the bot logins of Legato's own GitHub Apps that the
 	// configuration names (github.app_logins), beside those learned from
 	// Legato's own posts.

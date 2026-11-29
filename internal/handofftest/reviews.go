@@ -29,6 +29,9 @@ type ReviewPassOptions struct {
 	// HoldApproval is the sign-off seam's hold (ReviewPassOptions
 	// .HoldApproval): nil holds nothing.
 	HoldApproval func(ctx context.Context, loopID string, pr int) bool
+	// BriefPost is review_passes.brief_post: each brief is posted once
+	// written.
+	BriefPost bool
 }
 
 // FakeReviewGitHub is GitHub as review passes see it: open pull requests by
@@ -39,6 +42,9 @@ type FakeReviewGitHub struct {
 	posted   []service.ReviewPost
 	replies  []string
 	comments []string
+	// deleted are comments deleted on GitHub; updates counts the edits.
+	deleted  map[int64]bool
+	updates  int
 	resolved []int64
 	comment  int64
 	// prComments are the comments on each pull request; polls counts
@@ -625,6 +631,38 @@ func (f *FakeReviewGitHub) PostIssueComment(_ context.Context, who service.GitHu
 	return int64(len(f.comments)), err
 }
 
+// UpdateIssueComment replaces comment id's body (ids count the comments
+// from 1); a comment DeleteComment took is gone.
+func (f *FakeReviewGitHub) UpdateIssueComment(_ context.Context, who service.GitHubIdentity, _ string, id int64, body string, marker service.CommentMarker) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if id < 1 || int(id) > len(f.comments) || f.deleted[id] {
+		return service.ErrCommentGone
+	}
+	f.comments[id-1] = identityName(who) + ": " + body
+	f.updates++
+	return nil
+}
+
+// DeleteComment deletes comment id on GitHub, as a person would: its
+// marker no longer finds it.
+func (f *FakeReviewGitHub) DeleteComment(id int64, marker service.CommentMarker) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deleted == nil {
+		f.deleted = map[int64]bool{}
+	}
+	f.deleted[id] = true
+	delete(f.markers, marker.Kind+" "+marker.Key)
+}
+
+// CommentUpdates counts the comments updated.
+func (f *FakeReviewGitHub) CommentUpdates() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.updates
+}
+
 func identityName(who service.GitHubIdentity) string {
 	if who == service.AsAuthor {
 		return "author"
@@ -879,7 +917,7 @@ func (o ReviewPassOptions) config() service.ReviewPassConfig {
 		bots = []string{"cubic-dev-ai[bot]"}
 	}
 	return service.ReviewPassConfig{Enabled: true, PassTimeout: 45 * time.Minute, MaxConcurrent: concurrent, ReviewColumn: "Review",
-		PollInterval: time.Minute, QuietTime: 2 * time.Minute, CountedBots: bots,
+		PollInterval: time.Minute, QuietTime: 2 * time.Minute, CountedBots: bots, BriefPost: o.BriefPost,
 		Defaults: service.ReviewPassSettings{Enabled: true, Agent: "codex", Model: "gpt-5.5", Skill: "3-tier-review", MaxPasses: passes}}
 }
 

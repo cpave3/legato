@@ -27,6 +27,10 @@ const (
 	// ItemMergedLayer is a steward's: a lower layer of the stack merged,
 	// so the layers above it are to be restacked.
 	ItemMergedLayer = "merged"
+	// ItemBrief is a review brief's item the operator flagged: it goes
+	// back to the author as a blocking finding does (review brief 3/3),
+	// and nothing of it is on GitHub.
+	ItemBrief = "brief"
 
 	AnswerFixed   = "fixed"
 	AnswerReplied = "replied"
@@ -194,6 +198,10 @@ func ReviewFeedback(ctx context.Context, db *store.Store, taskID string, opts ..
 	return view, nil
 }
 
+// mustAnswer says whether an item of a kind holds its round until the
+// author answers it, as a blocking finding: one, or a flagged brief item.
+func mustAnswer(kind string) bool { return kind == ItemBlocking || kind == ItemBrief }
+
 // routedItem says whether items of a kind come from GitHub rather than
 // from a pass: comments, checks, and the steward's mergeability and merged
 // layers. They stay from round to round until answered (or closed).
@@ -283,7 +291,7 @@ func RefuseUnansweredReview(ctx context.Context, db *store.Store, taskID string)
 	for _, item := range items {
 		// A failing check holds the handoff's done, not the author's
 		// move: a pass runs without waiting for CI.
-		if (item.Kind == ItemBlocking || item.Kind == ItemComment) && item.Answer == "" {
+		if (mustAnswer(item.Kind) || item.Kind == ItemComment) && item.Answer == "" {
 			open++
 		}
 	}
@@ -343,7 +351,7 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 		// A re-entry's pass waits only for its blocking findings, never
 		// for checks or comments.
 		for _, item := range items {
-			if item.Kind == ItemBlocking && item.Answer == "" {
+			if mustAnswer(item.Kind) && item.Answer == "" {
 				return nil
 			}
 		}
@@ -357,7 +365,7 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 	}
 	disputed := false
 	for _, item := range items {
-		disputed = disputed || (item.Kind == ItemBlocking && item.Answer == AnswerReplied)
+		disputed = disputed || (mustAnswer(item.Kind) && item.Answer == AnswerReplied)
 	}
 	if pushed || disputed {
 		if steward {
@@ -402,6 +410,7 @@ func (s *ReviewPassService) deliver(ctx context.Context, l ReviewLoop, loop *sto
 	for _, kind := range []struct{ key, one, many string }{
 		{ItemBlocking, "blocking finding", "blocking findings"}, {ItemNit, "nit", "nits"},
 		{ItemComment, "comment", "comments"}, {ItemCheck, "failing check", "failing checks"},
+		{ItemBrief, "item the operator flagged in the review brief", "items the operator flagged in the review brief"},
 	} {
 		if n := counts[kind.key]; n > 0 {
 			word := kind.many
@@ -472,7 +481,7 @@ func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 		if item.Answer == "" || item.Posted || item.Closed || item.PR == 0 {
 			continue
 		}
-		if item.Kind == ItemMergeability || item.Kind == ItemMergedLayer {
+		if item.Kind == ItemMergeability || item.Kind == ItemMergedLayer || item.Kind == ItemBrief {
 			// Nothing on GitHub to answer: the steward read these from
 			// the pull requests' state.
 			continue

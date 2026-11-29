@@ -74,6 +74,15 @@ func (c *ReviewRunCaller) observeBrief(ctx context.Context, rec *store.ReviewLoo
 	if err != nil {
 		return nil, err
 	}
+	if brief != nil && pending >= 0 {
+		// A flagged item sent the loop back to its author: the gate waits
+		// for the author's round as a wait does, then gives ready, so the
+		// review loop runs another pass, a confirm and a brief of what
+		// changed (review brief 3/3).
+		if out, flagged, err := c.flaggedRound(ctx, rec, brief); flagged || err != nil {
+			return out, err
+		}
+	}
 	if pending != 0 {
 		return nil, nil
 	}
@@ -184,4 +193,39 @@ func (c *ReviewRunCaller) briefNotWorked(ctx context.Context, rec *store.ReviewL
 func (c *ReviewRunCaller) BriefPending(ctx context.Context, rec *store.ReviewLoop) (int, error) {
 	_, pending, err := c.briefHold(ctx, rec)
 	return pending, err
+}
+
+// flaggedRound is the human gate of a brief with a flagged item while the
+// loop is not approved again: true, and the gate's outputs once the
+// author's round ends (state ready, closed or stuck), nil before.
+func (c *ReviewRunCaller) flaggedRound(ctx context.Context, rec *store.ReviewLoop, brief *store.ReviewBrief) (map[string]any, bool, error) {
+	items, err := c.engine.db.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	flagged := false
+	for _, item := range items {
+		flagged = flagged || (item.Outcome == BriefFlagged && item.LoopItemID != "" && item.Change != BriefChangeResolved)
+	}
+	if !flagged {
+		return nil, false, nil
+	}
+	if loop, err := c.engine.db.GetHandoffReview(ctx, rec.HostTask); err != nil || loop == nil || confirmed(loop) {
+		return nil, false, err
+	}
+	if rec.State != store.ReviewLoopOpenState {
+		if state := endedState(rec); state != "" {
+			return map[string]any{"state": state, "loop_id": rec.ID, "brief_id": brief.ID}, true, nil
+		}
+		return nil, true, nil
+	}
+	result, err := c.engine.Wait(ctx, rec.ID)
+	if err != nil {
+		return nil, true, err
+	}
+	switch result.State {
+	case ReviewWaitReady, ReviewWaitClosed, ReviewWaitStuck:
+		return map[string]any{"state": result.State, "loop_id": rec.ID, "brief_id": brief.ID}, true, nil
+	}
+	return nil, true, nil
 }

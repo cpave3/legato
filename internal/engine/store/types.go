@@ -793,6 +793,9 @@ type ReviewMessage struct {
 	Images      string  `db:"images" json:"-"`
 	DeliveredAt *string `db:"delivered_at" json:"delivered_at,omitempty"`
 	CreatedAt   string  `db:"created_at" json:"created_at"`
+	// BriefItemID is the review brief item a question is about (migration
+	// 170), "" for a step's own.
+	BriefItemID string `db:"brief_item_id" json:"brief_item_id,omitempty"`
 }
 
 // Plan is a durable planning artifact attached to a task.

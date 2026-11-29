@@ -192,7 +192,9 @@ steps:
         with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
       - id: ready
         title: Mark the stack ready
-        if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}]}
+        # Not after a flagged brief item sent the loop back to its author
+        # (the gate gives ready): the next watch reviews the fix first.
+        if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}, {not: {field: steps.gate.outputs.state, equals: ready}}]}
         on_failure: pause
         type: github.pr.ready
         with: {loop: "${{ steps.open.outputs.loop_id }}"}

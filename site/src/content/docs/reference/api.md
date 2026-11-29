@@ -171,6 +171,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/usage/pin` | change | Remove the usage profile pin |  |
 | `POST` | `/api/usage/refresh` | read | Read the subscriptions' usage again now |  |
 | `GET` | `/api/navigation-summary` | read | Read the navigation counts |  |
+| `GET` | `/api/reports/brief-outcomes` | read | Count review brief items by kind and outcome |  |
 | `GET` | `/api/attention` | read | List what needs attention |  |
 | `GET` | `/api/report` | read | Read the time report |  |
 | `POST` | `/api/attention/{id}/actions/{action_id}` | change | Take an attention item's action |  |
@@ -245,6 +246,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/review/tours/{tour_id}/sync` | change | Sync a review with its branch |  |
 | `GET` | `/api/review-briefs/{brief_id}` | read | Read a review brief |  |
 | `POST` | `/api/review-briefs/{brief_id}/items/{item_id}/outcome` | change | Record what you did with a review brief's item |  |
+| `POST` | `/api/review-briefs/{brief_id}/post` | risky | Post a review brief to its pull requests |  |
+| `GET` | `/api/review-briefs/{brief_id}/markdown` | read | Export a review brief as Markdown |  |
 | `GET` | `/api/review/tours/{tour_id}/handoff` | read | Read a review's handoff packet |  |
 | `POST` | `/api/review/tours/{tour_id}/handoff/export` | read | Export a review's handoff packet |  |
 | `POST` | `/api/review/tours/{tour_id}/handoff/{packet_id}/note` | change | Save a note on a handoff packet |  |

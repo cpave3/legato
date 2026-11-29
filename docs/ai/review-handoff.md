@@ -4,6 +4,8 @@ The user guide, with the author workflow, the complete runnable packet example, 
 
 "Review handoff" is the packet; a bare "handoff" is a task sent to a worker instance (see `GLOSSARY.md`).
 
+A tour with a ready review brief and no packet offers **Export brief** in the Handoff view (`GET /api/review-briefs/{id}/markdown`): with `review_passes.brief` on, a workflow run's agents are not asked for a packet (see [Reviews](reviews.md) § The review brief in the tour).
+
 ### Storage and freshness
 
 - A submitted packet is immutable: each submit returns a new packet ID and revision. `expected_revision` is checked against the latest revision (`0` for the first), and a stale one is a conflict.

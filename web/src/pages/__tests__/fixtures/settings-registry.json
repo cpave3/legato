@@ -2011,6 +2011,17 @@
       "mode": "restart"
     },
     {
+      "key": "review_passes.brief_post",
+      "title": "Post the review brief",
+      "section": "review-passes",
+      "group": "After approval",
+      "help": "Post each review brief to its pull requests as the reviewer App once it is written; a later brief updates the same comment.",
+      "description": "Post each review brief to its pull requests as the reviewer App once it is written; a later brief updates the same comment.",
+      "kind": "bool",
+      "class": "risky",
+      "mode": "restart"
+    },
+    {
       "key": "review_passes.required_checks",
       "title": "Checks to wait for",
       "section": "review-passes",
