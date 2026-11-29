@@ -166,6 +166,15 @@ A hook that fails, runs out of time or cannot start lets the agent carry on, and
 
 While an agent's `stop` hooks run, the agent stays working, and its card, list row and `GET /api/agents` (`hook_gate`) say what it waits on, such as `checking codeeval`. A block keeps it working with no notification. You get one "finished" notification when a stop goes through: its hooks passed, failed, ran out of time, or the cap let it through. The time between a blocked stop and the next counts as working time.
 
+## When a hook cannot do its job
+
+[Attention](/legato/using/attention/) tells you when a managed hook could not check an agent's work:
+
+- its stop gate gave up: it blocked as often as Legato allows (3 times in a turn, 20 in a session), and the agent stopped without its check;
+- it failed or ran out of time three times in one agent session;
+- it never answered a stop: if a stop's hooks have not answered within their longest timeout and 5 seconds more, Legato lets the agent stop, with its one "finished" notification, and records the run as `unreported`;
+- it was off when the agent started because a resource it names was missing.
+
 ## What Legato records
 
 Legato records every run of a managed hook: the hook, the event, its outcome (`pass`, `block`, `failed`, `timeout`, `capped`), how long it took, the turn, and the start of its reason or error. Each agent session keeps its newest 200 runs. When an agent starts, a run with no hook named, the canary, says its hooks are live.
@@ -200,8 +209,7 @@ A sandboxed agent never sees the managed-hooks folder, also when a wider mount, 
 - Agents that a workflow starts get none.
 - `pre_tool` and `post_tool` hooks are checked and listed, but not run yet. An agent given a hook that has them gets a note on its task.
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
-- A `disableAllHooks` setting in Claude Code turns the gate off without a warning.
-- Legato does not yet warn you when an agent's hooks never ran, and a missing resource gives a note on the task but no Attention item yet.
+- A `disableAllHooks` setting in Claude Code turns the gate off without a warning: the hooks do not run and nothing records it.
+- Legato does not yet warn you when an agent's hooks never ran.
 - Hook runs are recorded, and the agent's managed-hooks API lists them, but the web UI does not show them yet.
-- If a stop's hooks never report back to Legato (Legato's runner crashed, say), the agent keeps showing `checking <name>` until its next prompt or stop.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

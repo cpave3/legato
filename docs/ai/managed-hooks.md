@@ -20,7 +20,9 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 - the runs (LEG-699): the broker op records each run in `managed_hook_runs`, the runner keeps a report it could not send in an outbox, and the agent's managed-hooks route lists recent runs (§ Runs).
 - the stop hold (LEG-700): a Stop with managed stop hooks keeps the agent working, `hook_gate` "checking <name>", until the runner's answer, and a blocked Stop sends no "finished" (§ The stop hold).
 
-Next come warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+- warnings and the backstop (LEG-701): `managed_hook_warning` in Attention, and a held stop the runner never answered settled at its deadline (§ Warnings and the backstop).
+
+Next comes web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -30,10 +32,9 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **Workflow agents get none** (`off:workflow`): any execution with a workflow attempt, until Phase 3's step-complete skip lands, when the reason is removed.
 - **`pre_tool` and `post_tool` are not delivered yet.** They are validated, listed and shown, but only `session_start` and `stop` run: the bundle registers no entry for them and leaves them out of the index, and a spawn whose on hooks have any writes one launch note (§ The bundle).
 - **No repository offs and no `yields_to`.** A repository whose own `.claude/settings.json`, or the operator's `~/.claude/settings.json`, already runs CodeEval's Stop hook runs it twice: once there, once as the managed hook. code-evaluator is one. The workaround is to untick `codeeval` at spawn, or send `hooks_off: [codeeval]`.
-- **`disableAllHooks` silently turns the gate off,** with no warning.
-- **No never-ran warning,** and no Attention item for a missing resource (LEG-701): only the task note.
+- **`disableAllHooks` silently turns the gate off,** with no warning: the managed hooks do not run, nothing records a run, and the agent is not held at its Stop since nothing reports one to hold.
+- **No never-ran warning** (Phase 3): the canary reports, but nothing yet raises Attention when it does not.
 - **Runs are recorded but not shown** (LEG-703): the managed-hooks route lists them; the web UI does not yet.
-- **No backstop yet** (LEG-701): a held Stop whose runner never reports (a runner that crashed before reporting, a broker down with no later report) leaves the agent working with its gate shown until its next hook.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
 ## The managed-hooks folder
@@ -228,6 +229,21 @@ A hook's tools (the CodeEval binary) reach its scripts without the agent being t
 - **Mount-only.** The resources of the hooks the bundle lists (`writeHooksContract` returns them; none when the bundle failed) come back from `giveCapabilities` as `hookResourceMounts` and are added to the sandbox's mounts only (`sandboxPrefix`'s resources), each path **read-only** whatever access the resource gives. They are not in the execution's resources (`execution_resources`), not in the launch prompt's Resources section, not offered to attach, and not in the session's environment: only `hook.env` names them. Unsandboxed, nothing is mounted and `hook.env` still names the host paths.
 - **The folder stays hidden.** `SandboxPlanInput.ManagedHooksDir` (`managedHooksDir(cfg)`, in `sandboxSettings`) is a forbidden path, as `SkillsDir` is: a mount or working directory at or inside it is refused, and a wider mount that holds it has it covered. A cover is made only for a path that exists, so `sandboxPrefix` makes the folder (empty, `0700`) before the plan: without it, an agent with a writable mount of `~/.legato` could make the folder and plant a hook that later spawns would find, on by default. The agent's hooks run from their copies in the bundle, inside the execution's capability folder, mounted read-only.
 - **A resource the sandbox refuses** (inside a forbidden path, such as the managed-hooks folder itself) fails the spawn, as an agent's own resource would. Keep a hook's tools outside the folder.
+
+## Warnings and the backstop
+
+**Warnings** (LEG-701): the `managed_hooks` Attention producer (`ManagedHookAttentionAdapter`, `internal/service/managed_hook_attention.go`; signal `managed_hook_warning`, see [Attention](attention.md)) reads `managed_hook_runs` and `execution_managed_hooks` of the last 7 days:
+
+| Kind | When | Source key | Revision |
+| --- | --- | --- | --- |
+| gave up | a `capped` run | `managed-hook:<execution>:gave-up` | `turn:<n>` of the newest |
+| failing | 3 `failed` or `timeout` runs of one hook in one execution | `managed-hook:<execution>:failing:<hook>` | `turn:<n>` of the newest |
+| unreported | the backstop's `unreported` run | `managed-hook:<execution>:unreported` | `turn:<n>` |
+| missing resource | a hook off at launch for `off:missing-resource` alone | `managed-hook:<execution>:missing-resource:<hook>` | `launch` |
+
+Each is on the agent's task (navigation `task`, **Open agent**), names the hook and the task, and never says the work passed. Registered in both runtimes (`wireAttention`, the TUI's), reconciled on `EventManagedHookRunsRecorded` and agent lifecycle events. A kind is a `ManagedHookWarningKind` in `managedHookWarningKinds`: Phase 3 adds never-ran and `disableAllHooks` there.
+
+**The backstop** (`cli.SweepPendingStops`, `internal/cli/managed_hooks_hold.go`): a stop the state hook holds whose runner has not answered by its deadline (the longest stop timeout + 5 s; `store.OverduePendingStops`) is resolved `unreported` in one statement (`store.ResolvePendingStop`, only while unresolved), a run `unreported` is recorded for each of the execution's stop hooks (the host only: the broker op refuses it from a runner) with the execution's newest turn, the IPC `managed_hook_runs` goes out, and the agent settles (idle or `background`) with its one notification. A runner's report that comes later pairs with nothing and settles nothing. An agent that ended meanwhile is only recorded. It runs every 5 s in the one process of the data folder holding `<data_dir>/managed-hooks.lock` (`startManagedHooksBackstop`, `cmd/legato/managed_hooks_runtime.go`, in both the TUI and `legato serve`); another process tries to take the lock every minute, as the usage poller does with `usage.lock`.
 
 ## Off reasons
 

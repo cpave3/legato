@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/broker"
@@ -286,4 +287,35 @@ func TestALateAnswerForASupersededStopLeavesTheNewTurnWorking(t *testing.T) {
 		a.runner(stopPayload(2), cli.ManagedHookPass)
 		a.want("new stop passed", holdState{activity: "idle", notified: 1})
 	}
+}
+
+// The backstop (LEG-701): a held stop the runner never answered settles at
+// its deadline, once, and records the run as unreported.
+func TestTheBackstopSettlesAStopTheRunnerNeverAnswered(t *testing.T) {
+	t.Parallel()
+	a := newHoldAgent(t, "codeeval")
+	ctx := context.Background()
+	a.hook(holdPromptPayload)
+	a.hook(stopPayload(1))
+	a.want("held", holdState{activity: "working", gate: "checking codeeval"})
+
+	if n, err := cli.SweepPendingStops(ctx, a.s, time.Now(), a.notifier, nil); err != nil || n != 0 {
+		t.Fatalf("a sweep before the deadline settled %d (%v)", n, err)
+	}
+	late := time.Now().Add(125*time.Second + time.Second)
+	if n, err := cli.SweepPendingStops(ctx, a.s, late, a.notifier, nil); err != nil || n != 1 {
+		t.Fatalf("the sweep after the deadline settled %d (%v), want 1", n, err)
+	}
+	a.want("settled by the backstop", holdState{activity: "idle", notified: 1})
+	runs, err := a.s.ManagedHookRuns(ctx, a.execution, 10)
+	if err != nil || len(runs) != 1 || runs[0].Outcome != "unreported" || runs[0].Hook != "codeeval" || runs[0].StopID != cli.ManagedHookStopID([]byte(stopPayload(1))) {
+		t.Fatalf("runs = %+v (%v), want one unreported codeeval run", runs, err)
+	}
+
+	// The runner's late answer, and another sweep, settle nothing twice.
+	a.runner(stopPayload(1), cli.ManagedHookPass)
+	if n, _ := cli.SweepPendingStops(ctx, a.s, late, a.notifier, nil); n != 0 {
+		t.Fatalf("a second sweep settled %d", n)
+	}
+	a.want("after the late answer", holdState{activity: "idle", notified: 1})
 }

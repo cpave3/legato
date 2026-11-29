@@ -19,8 +19,9 @@ var railGroups = map[string]string{
 
 	AttentionSignalApproval: "approvals",
 
-	AttentionSignalAgentWaiting: "agents",
-	AttentionSignalAgentError:   "agents",
+	AttentionSignalAgentWaiting:       "agents",
+	AttentionSignalAgentError:         "agents",
+	AttentionSignalManagedHookWarning: "agents",
 
 	AttentionSignalWorkflowManualGate:          "workflows",
 	AttentionSignalWorkflowWaitingAgent:        "workflows",
