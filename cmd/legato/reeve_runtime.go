@@ -37,6 +37,11 @@ func newReeveService(db *store.Store, agents service.AgentService, srv *server.S
 			}
 			return reeveDefaults(cfg)
 		},
+		// The usage profile for new work with no repository: the Reeve
+		// works in its own folder, never a repository.
+		NewWorkDefaults: func(ctx context.Context) (service.NewWorkDefaults, error) {
+			return usageNewWorkDefaults(db)(ctx, "")
+		},
 		Snapshot: func(ctx context.Context) string { return reeveSnapshot(ctx, db) },
 		Engram: func(ctx context.Context) (service.ReeveEngram, error) {
 			return reeveEngram(ctx, db, folder)

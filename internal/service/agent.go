@@ -2120,8 +2120,9 @@ func (a *agentService) DefaultAdapter() string {
 // keepProfileAccount gives new work that names an agent tool and no
 // account the usage profile's account, when the profile's tool is the one
 // named (NewWorkDefaults.AccountFor). A resume keeps its saved account, and
-// the work the profile never chooses for (swarm roles, the Reeve) is left
-// as the caller made it.
+// the work the profile never chooses for here (swarm roles; the Reeve,
+// which resolves its own profile in ReeveService) is left as the caller
+// made it.
 func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
 	if opt.AgentKind == "" || opt.Account != "" || opt.AccountIdentity != nil || opt.SessionPolicy == "resume" || opt.Role != "" || opt.ParentTaskID != "" || IsReeveTask(ctx, a.store, taskID) {
 		return nil

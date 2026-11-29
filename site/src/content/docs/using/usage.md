@@ -148,7 +148,9 @@ If a profile needs a tier saved since Legato started, Usage can show a restart-r
 
 Profiles apply only to **new work with no explicit agent**: web, TUI, CLI, MCP, macros, worker handoffs and workflow `agent.run` steps. An explicit agent ignores the whole profile, including its tier. If you give a tier but leave the agent unset, your tier is retained.
 
-Resuming a conversation keeps the agent kind of that slot's newest saved conversation, even after a profile switch. Running agents, started runs and in-flight review passes do not change. Swarm roles, the learning curator, the Reeve and doctor do not follow this policy.
+Resuming a conversation keeps the agent kind of that slot's newest saved conversation, even after a profile switch. Running agents, started runs and in-flight review passes do not change. Swarm roles, the learning curator and doctor do not follow this policy.
+
+A new Reeve session follows it too, as new work with no repository: the fallback profile, the pin, or a rule that matches without one. It takes the profile's agent tool, tier and Claude account wherever `reeve.agent`, `reeve.model` and `reeve.account` are empty; a setting you made, or a tool picked for one session, wins. Naming the profile's own tool keeps the profile's account but not its tier; naming another tool takes neither. Resuming a Reeve session keeps its original tool, tier and account.
 
 Each new review pass reads the optional reviewer defaults of the profile for its pull request's repository; an explicit reviewer override on its loop or handoff still wins. The pass saves its resolved choice, so retries keep it. Older loops keep their frozen reviewer settings.
 

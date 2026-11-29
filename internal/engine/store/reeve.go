@@ -24,6 +24,7 @@ type ReeveSession struct {
 	State        string         `db:"state" json:"state"`
 	AgentKind    string         `db:"agent_kind" json:"agent_kind"`
 	Model        string         `db:"model" json:"model,omitempty"`
+	Tier         string         `db:"tier" json:"tier,omitempty"`
 	LaunchArgs   string         `db:"launch_args" json:"-"`
 	APIToken     string         `db:"api_token" json:"-"`
 	APITokenHash string         `db:"api_token_hash" json:"-"`
@@ -65,8 +66,8 @@ func (s *Store) InsertReeveSession(ctx context.Context, r ReeveSession) error {
 	if r.LaunchArgs == "" {
 		r.LaunchArgs = "[]"
 	}
-	_, err := s.db.NamedExecContext(ctx, `INSERT INTO reeve_sessions (task_id, state, agent_kind, model, launch_args, api_token, api_token_hash, started_by)
-		VALUES (:task_id, :state, :agent_kind, :model, :launch_args, :api_token, :api_token_hash, :started_by)`, r)
+	_, err := s.db.NamedExecContext(ctx, `INSERT INTO reeve_sessions (task_id, state, agent_kind, model, tier, launch_args, api_token, api_token_hash, started_by)
+		VALUES (:task_id, :state, :agent_kind, :model, :tier, :launch_args, :api_token, :api_token_hash, :started_by)`, r)
 	return err
 }
 
@@ -126,12 +127,12 @@ func (s *Store) SetReeveSessionState(ctx context.Context, taskID, state string) 
 }
 
 // ResumeReeveSession runs an ended or suspended session again, with a new
-// API token, tool and model.
+// API token, tool, model and tier.
 func (s *Store) ResumeReeveSession(ctx context.Context, r ReeveSession) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE reeve_sessions SET state = 'running', agent_kind = ?, model = ?, launch_args = ?,
+	res, err := s.db.ExecContext(ctx, `UPDATE reeve_sessions SET state = 'running', agent_kind = ?, model = ?, tier = ?, launch_args = ?,
 		api_token = ?, api_token_hash = ?, ended_at = NULL,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), active_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE task_id = ?`,
-		r.AgentKind, r.Model, r.LaunchArgs, r.APIToken, r.APITokenHash, r.TaskID)
+		r.AgentKind, r.Model, r.Tier, r.LaunchArgs, r.APIToken, r.APITokenHash, r.TaskID)
 	if err != nil {
 		return err
 	}

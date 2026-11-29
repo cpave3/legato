@@ -363,9 +363,9 @@ The Reeve's defaults, read when a session starts. Usually set in Settings › Re
 | Setting | Type | Default | What it does |
 | --- | --- | --- | --- |
 | `reeve.name` | string | empty: "the Reeve" | What Legato calls the Reeve on this instance, in the web UI, the desktop app, the TUI, notifications and the Reeve's own prompt. One line of plain text, at most 40 characters. See [Give it a name](/legato/using/reeve/#give-it-a-name). |
-| `reeve.agent` | string | the default agent tool | The agent tool a session runs: `claude-code`, `codex` or `chimera`. |
-| `reeve.account` | string | none | Local Claude account for new sessions. Resumed sessions keep the original account. |
-| `reeve.model` | string | the tool's default | The model or tier a session runs. |
+| `reeve.agent` | string | the usage profile's tool | The agent tool a new session runs: `claude-code`, `codex` or `chimera`. Empty follows the usage profile for new work. |
+| `reeve.account` | string | the usage profile's | Local Claude account for new sessions. Empty takes the usage profile's account when the session runs the profile's tool. Resumed sessions keep the original account. |
+| `reeve.model` | string | the usage profile's tier, else the tool's default | The model or tier a session runs. |
 | `reeve.idle_timeout` | duration | `2h` | How long a session may be idle before its agent is stopped. The next message to it resumes it. |
 | `reeve.levels.change` | string | `approve` | What a change the Reeve proposes needs: `auto` (it runs at once, with no approval asked), `approve` (a tap), `signed` (an enrolled device) or `verified` (signed, with a fingerprint or a PIN). Making it stricter needs nothing; anything else needs a signed approval. See [What a change needs](/legato/using/reeve/#what-a-change-needs). |
 | `reeve.levels.risky` | string | `default` | The same for a risky change (restarts, stopping agents, settings that choose what runs on this machine). `default` is `signed` once a device is enrolled, else `approve`. `auto` runs risky changes with no approval asked; set it in Settings, where it carries a warning. In `config.yaml`, `auto` here is read as `default`, which is what it meant before `auto` was a level. |
