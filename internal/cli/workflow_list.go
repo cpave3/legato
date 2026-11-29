@@ -47,6 +47,13 @@ func WorkflowList(w io.Writer, result workflowengine.DiscoveryResult, runs map[s
 			Errors      []workflowengine.DiscoveryError `json:"errors"`
 		}{listed, errors})
 	}
+	_, err := io.WriteString(w, listText(listed, result.Errors, query))
+	return err
+}
+
+// listText is the list as text: each definition's heading, description and
+// runs, then the files that did not load.
+func listText(listed []listedDefinition, problems []workflowengine.DiscoveryError, query string) string {
 	var b strings.Builder
 	if len(listed) == 0 && query != "" {
 		fmt.Fprintf(&b, "No workflow matches %q.\n", query)
@@ -65,14 +72,13 @@ func WorkflowList(w io.Writer, result workflowengine.DiscoveryResult, runs map[s
 		}
 		b.WriteString("  runs: " + runsLine(item.Runs) + "\n")
 	}
-	if len(result.Errors) > 0 {
+	if len(problems) > 0 {
 		b.WriteString("\n")
 	}
-	for _, problem := range result.Errors {
+	for _, problem := range problems {
 		fmt.Fprintf(&b, "! %s: %s\n", problem.Path, problem.Error)
 	}
-	_, err := io.WriteString(w, b.String())
-	return err
+	return b.String()
 }
 
 func listHeading(definition *workflowengine.Definition) string {
