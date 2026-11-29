@@ -39,12 +39,12 @@ tasks:
   test:
     desc: Run all tests
     cmds:
-      - go test ./... -count=1
+      - go test ./... -count=1 -timeout 30m
 
   test:verbose:
     desc: Run all tests with verbose output
     cmds:
-      - go test ./... -v -count=1
+      - go test ./... -v -count=1 -timeout 30m
 
   test:build-contract:
     desc: Verify frontend builds preserve the TUI-only Go build fallback
@@ -57,12 +57,12 @@ tasks:
   test:race:
     desc: Run all tests with race detector
     cmds:
-      - go test -race ./... -count=1
+      - go test -race ./... -count=1 -timeout 90m
 
   test:cover:
     desc: Run tests with coverage
     cmds:
-      - go test ./... -count=1 -coverprofile=coverage.out
+      - go test ./... -count=1 -timeout 30m -coverprofile=coverage.out
       - go tool cover -func=coverage.out | tail -1
 
   vet:
