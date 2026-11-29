@@ -1,0 +1,532 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	gitpkg "github.com/cpave3/legato/internal/engine/git"
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// A review loop's brief in the review queue (sn1xq0e4). With agents.reviews
+// off no agent makes a tour ready, so the brief is the review: each loop's
+// newest ready brief is a queue entry of its own, backed by the brief and
+// its loop, until the operator completes or removes it. A later revision
+// enters the queue again. When the task's ready tour carries the brief (the
+// tour's Brief tab shows it), the tour's entry names it and the brief has
+// no entry of its own.
+
+// briefShownInTour is the ready tour that carries a brief in the queue: the
+// brief is its task's newest, and the task has a ready tour with steps to
+// review, which opens on the brief. False when no tour carries it.
+func briefShownInTour(ctx context.Context, db *store.Store, brief *store.ReviewBrief) (string, bool) {
+	if brief == nil || brief.TaskID == "" {
+		return "", false
+	}
+	latest, err := db.LatestReviewBriefForTask(ctx, brief.TaskID)
+	if err != nil || latest.ID != brief.ID {
+		return "", false
+	}
+	tours, err := db.ListReviewToursByTask(ctx, brief.TaskID)
+	if err != nil {
+		return "", false
+	}
+	for _, tour := range tours {
+		if tour.Status != "ready" {
+			continue
+		}
+		if n, err := unreviewedTourCount(ctx, db, tour.ID); err == nil && n > 0 {
+			return tour.ID, true
+		}
+	}
+	return "", false
+}
+
+// briefQueue is the queue's brief entries: each loop's newest ready brief
+// not completed or removed, unless a listed tour carries it, which then
+// names the brief.
+func (r *ReviewService) briefQueue(ctx context.Context, tours []ReviewQueueItem) ([]ReviewQueueItem, error) {
+	briefs, err := r.store.ListQueuedReviewBriefs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []ReviewQueueItem
+	for i := range briefs {
+		brief := &briefs[i]
+		items, err := r.store.ListReviewBriefItems(ctx, brief.ID)
+		if err != nil {
+			return nil, err
+		}
+		layers, err := r.store.ListReviewLoopPRs(ctx, brief.LoopID)
+		if err != nil {
+			return nil, err
+		}
+		pending := briefPending(items)
+		numbers := layerNumbers(layers)
+		if tourID, shown := briefShownInTour(ctx, r.store, brief); shown {
+			for j := range tours {
+				if tours[j].TourID == tourID {
+					tours[j].BriefID, tours[j].LoopID, tours[j].Revision = brief.ID, brief.LoopID, brief.Revision
+					tours[j].BriefCount, tours[j].NothingNeeded, tours[j].PRs = pending, brief.NothingNeeded, numbers
+				}
+			}
+			continue
+		}
+		entry := ReviewQueueItem{Kind: ReviewQueueBrief, TaskID: brief.TaskID, BriefID: brief.ID, LoopID: brief.LoopID, Revision: brief.Revision,
+			PRs: numbers, BriefCount: pending, NothingNeeded: brief.NothingNeeded, Status: ReviewQueueBrief,
+			Summary: briefNeedTitle(numbers, pending), UpdatedAt: queueTime(brief.UpdatedAt), ReadyAt: queueTime(brief.EndedAt)}
+		entry.ActivityAt = entry.ReadyAt
+		if entry.ActivityAt == "" {
+			entry.ActivityAt = entry.UpdatedAt
+		}
+		if rec, err := r.store.GetReviewLoop(ctx, brief.LoopID); err == nil {
+			entry.LoopState = rec.State
+			if entry.TaskID == "" {
+				entry.TaskID = rec.HostTask
+			}
+			entry.Title = briefEntryTitle(rec.Repo, layers)
+		}
+		if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
+			entry.Title = task.Title
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// briefEntryTitle names a brief with no task: its pull requests.
+func briefEntryTitle(repo string, layers []store.ReviewLoopPR) string {
+	if len(layers) == 1 && layers[0].Title != "" {
+		return layers[0].Title
+	}
+	title := strings.TrimSuffix(briefNeedTitle(layerNumbers(layers), 0), ": nothing needs you")
+	if repo != "" {
+		title = repo + " " + title
+	}
+	return title
+}
+
+// queueTime is a brief's RFC 3339 time in the tours' form (UTC
+// "2006-01-02 15:04:05"), so the queue sorts them together.
+func queueTime(at string) string {
+	if at == "" {
+		return ""
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, at); err == nil {
+			return t.UTC().Format("2006-01-02 15:04:05")
+		}
+	}
+	return at
+}
+
+// reviewQueueRank orders the queue: an entry with brief items that need the
+// operator first, then tours, then briefs that need nothing.
+func reviewQueueRank(item ReviewQueueItem) int {
+	switch {
+	case item.BriefCount > 0:
+		return 0
+	case item.Kind == ReviewQueueBrief:
+		return 2
+	}
+	return 1
+}
+
+// SortReviewQueue orders queue entries: those whose brief has items that
+// need the operator first, then tours, then briefs that need nothing, each
+// newest first.
+func SortReviewQueue(items []ReviewQueueItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		ri, rj := reviewQueueRank(items[i]), reviewQueueRank(items[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return items[i].ActivityAt > items[j].ActivityAt
+	})
+}
+
+// ReviewBriefEntryPR is one pull request of a brief's loop, at the head
+// the brief was written for.
+type ReviewBriefEntryPR struct {
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	Base   string `json:"base,omitempty"`
+	Head   string `json:"head,omitempty"`
+	State  string `json:"state,omitempty"`
+}
+
+// ReviewBriefEntryView is a review loop's brief as its queue entry opens
+// it: the newest ready brief (else the newest), its loop and pull
+// requests. TourID names the ready tour that carries the brief, when one
+// does; QueueDone says the operator completed or removed the entry.
+type ReviewBriefEntryView struct {
+	LoopID      string               `json:"loop_id"`
+	LoopState   string               `json:"loop_state"`
+	Repo        string               `json:"repo"`
+	TaskID      string               `json:"task_id,omitempty"`
+	Title       string               `json:"title"`
+	Summary     string               `json:"summary"`
+	AgentAuthor bool                 `json:"agent_author"`
+	PRs         []ReviewBriefEntryPR `json:"prs"`
+	Brief       *ReviewBriefView     `json:"brief"`
+	QueueDone   bool                 `json:"queue_done"`
+	TourID      string               `json:"tour_id,omitempty"`
+}
+
+// entryBrief is the brief a loop's entry shows: its newest ready one, else
+// its newest.
+func (r *ReviewService) entryBrief(ctx context.Context, loopID string) (*store.ReviewBrief, error) {
+	brief, err := r.store.LatestReadyReviewBrief(ctx, loopID)
+	if errors.Is(err, store.ErrNotFound) {
+		return r.store.LatestReviewBrief(ctx, loopID)
+	}
+	return brief, err
+}
+
+// BriefEntry is a review loop's brief entry (GET /api/review/briefs/{loop}).
+// Keyed by the loop, so a later revision opens at the same address.
+func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewBriefEntryView, error) {
+	rec, err := r.store.GetReviewLoop(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	brief, err := r.entryBrief(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	view, err := reviewBriefView(ctx, r.store, brief)
+	if err != nil {
+		return nil, err
+	}
+	layers, err := r.store.ListReviewLoopPRs(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	pending := 0
+	if items, err := r.store.ListReviewBriefItems(ctx, brief.ID); err == nil {
+		pending = briefPending(items)
+	}
+	entry := &ReviewBriefEntryView{LoopID: rec.ID, LoopState: rec.State, Repo: rec.Repo, TaskID: brief.TaskID, AgentAuthor: rec.AgentAuthor,
+		Summary: briefNeedTitle(layerNumbers(layers), pending), Brief: view, QueueDone: brief.QueueDoneAt != "", PRs: []ReviewBriefEntryPR{},
+		Title: briefEntryTitle(rec.Repo, layers)}
+	if entry.TaskID == "" {
+		entry.TaskID = rec.HostTask
+	}
+	if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
+		entry.Title = task.Title
+	}
+	for _, l := range layers {
+		entry.PRs = append(entry.PRs, ReviewBriefEntryPR{Number: l.Number, Title: l.Title, URL: l.URL, Branch: l.Branch, Base: l.Base,
+			Head: layerHead(view.Heads, l), State: l.State})
+	}
+	if tourID, shown := briefShownInTour(ctx, r.store, brief); shown {
+		entry.TourID = tourID
+	}
+	return entry, nil
+}
+
+// layerHead is the head a brief was written for on a layer: the brief's
+// own, else the layer's clean head, else its pinned head.
+func layerHead(heads map[string]string, l store.ReviewLoopPR) string {
+	if head := heads[strconv.Itoa(l.Number)]; head != "" {
+		return head
+	}
+	if l.CleanHead != "" {
+		return l.CleanHead
+	}
+	return l.PinnedHead
+}
+
+// CompleteBrief takes a loop's brief entry out of the review queue
+// (POST /api/review/briefs/{loop}/complete). It records no outcome and
+// releases no gate: a gate still waits on the brief's items.
+func (r *ReviewService) CompleteBrief(ctx context.Context, loopID string) error {
+	if _, err := r.store.GetReviewLoop(ctx, loopID); err != nil {
+		return err
+	}
+	_, err := r.RemoveBriefs(ctx, []string{loopID})
+	return err
+}
+
+// RemoveBriefs takes loops' brief entries out of the review queue (POST
+// /api/review/briefs/bulk-remove). The briefs and their loops stay, so the
+// gate, the Reports page and a post to the pull request still read them;
+// a later revision enters the queue again. It returns how many it took out.
+func (r *ReviewService) RemoveBriefs(ctx context.Context, loopIDs []string) (int, error) {
+	done, err := r.store.MarkReviewBriefsQueueDone(ctx, loopIDs, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		return 0, err
+	}
+	for _, loopID := range done {
+		taskID := ""
+		if brief, err := r.store.LatestReviewBrief(ctx, loopID); err == nil {
+			taskID = brief.TaskID
+		}
+		r.publishEvent("", taskID, "", "brief_done")
+	}
+	return len(done), nil
+}
+
+// ErrBriefDiffUnavailable: neither the loop's clone nor the repository
+// cache has its changes on this machine.
+var ErrBriefDiffUnavailable = errors.New("the review loop's changes are not on this machine: its clone is gone and the repository is not cached")
+
+// ReviewBriefLayerDiff is what one pull request of a brief's loop changes
+// at the head the brief was written for. Error says why a layer has no
+// diff.
+type ReviewBriefLayerDiff struct {
+	PR    int               `json:"pr"`
+	Title string            `json:"title,omitempty"`
+	Base  string            `json:"base,omitempty"`
+	Head  string            `json:"head,omitempty"`
+	Files []gitpkg.FileDiff `json:"files"`
+	Error string            `json:"error,omitempty"`
+}
+
+// SetRepositoryCache names where the repository cache keeps a repository,
+// so a brief's changes still show once its loop's clone is gone.
+func (r *ReviewService) SetRepositoryCache(path func(repo string) string) { r.repoCache = path }
+
+// BriefDiff is what a loop's pull requests change at the heads of the brief
+// its entry shows, in stack order (GET /api/review/briefs/{loop}/diff): a
+// layer on the one below against that layer's head, any other against its
+// merge-base with its base branch. Read from the loop's clone, else the
+// repository cache.
+func (r *ReviewService) BriefDiff(ctx context.Context, loopID string) ([]ReviewBriefLayerDiff, error) {
+	rec, err := r.store.GetReviewLoop(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	brief, err := r.entryBrief(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	view, err := reviewBriefView(ctx, r.store, brief)
+	if err != nil {
+		return nil, err
+	}
+	var dirs []string
+	if rec.CloneDir != "" {
+		dirs = append(dirs, rec.CloneDir)
+	}
+	if r.repoCache != nil && rec.Repo != "" {
+		dirs = append(dirs, r.repoCache(rec.Repo))
+	}
+	var present []string
+	for _, dir := range dirs {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			present = append(present, dir)
+		}
+	}
+	if len(present) == 0 {
+		return nil, ErrBriefDiffUnavailable
+	}
+	layers, err := r.store.ListReviewLoopPRs(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ReviewBriefLayerDiff, 0, len(layers))
+	for i, l := range layers {
+		layer := ReviewBriefLayerDiff{PR: l.Number, Title: l.Title, Head: layerHead(view.Heads, l), Files: []gitpkg.FileDiff{}}
+		stacked := i > 0 && layers[i-1].Branch == l.Base && layerHead(view.Heads, layers[i-1]) != ""
+		var lower string
+		if stacked {
+			lower = layerHead(view.Heads, layers[i-1])
+		}
+		layer.Files, layer.Base, layer.Error = briefLayerDiff(ctx, present, l.Base, lower, layer.Head)
+		out = append(out, layer)
+	}
+	return out, nil
+}
+
+// briefLayerDiff diffs a layer in the first folder that has its head:
+// against lower (the layer below's head) when stacked, else against its
+// merge-base with base.
+func briefLayerDiff(ctx context.Context, dirs []string, base, lower, head string) ([]gitpkg.FileDiff, string, string) {
+	if head == "" {
+		return []gitpkg.FileDiff{}, "", "the brief names no head for this pull request"
+	}
+	for _, dir := range dirs {
+		if !gitpkg.CommitExists(ctx, dir, head) {
+			continue
+		}
+		if lower != "" && gitpkg.CommitExists(ctx, dir, lower) {
+			text, err := gitpkg.DiffRange(ctx, dir, lower, head)
+			if err != nil {
+				return []gitpkg.FileDiff{}, lower, err.Error()
+			}
+			return nonNilFiles(gitpkg.ParseUnifiedDiff(text)), lower, ""
+		}
+		for _, ref := range []string{"refs/remotes/origin/" + base, "refs/heads/" + base} {
+			tip, err := gitpkg.ResolveCommit(ctx, dir, ref)
+			if err != nil || tip == "" {
+				continue
+			}
+			text, err := gitpkg.DiffMergeBase(ctx, dir, tip, head)
+			if err != nil {
+				return []gitpkg.FileDiff{}, tip, err.Error()
+			}
+			return nonNilFiles(gitpkg.ParseUnifiedDiff(text)), tip, ""
+		}
+		return []gitpkg.FileDiff{}, "", fmt.Sprintf("the base branch %q is not in the loop's clone", base)
+	}
+	return []gitpkg.FileDiff{}, "", fmt.Sprintf("the head %s is not in the loop's clone or the repository cache", shortSHA(head))
+}
+
+func nonNilFiles(files []gitpkg.FileDiff) []gitpkg.FileDiff {
+	if files == nil {
+		return []gitpkg.FileDiff{}
+	}
+	return files
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
+}
+
+// ReviewBriefMessageView is a question about a brief item or its answer,
+// as the Brief view shows it beside the item. BriefItemID is the item of
+// the brief shown with the same key, so a question asked on an earlier
+// revision stays with its item.
+type ReviewBriefMessageView struct {
+	ID          int     `json:"id"`
+	Kind        string  `json:"kind"`
+	Author      string  `json:"author"`
+	Body        string  `json:"body"`
+	DeliveredAt *string `json:"delivered_at,omitempty"`
+	CreatedAt   string  `json:"created_at"`
+	BriefItemID string  `json:"brief_item_id"`
+	ItemKey     string  `json:"item_key"`
+}
+
+// briefMessages are a loop's brief questions and answers, each given the
+// item of view with its key.
+func briefMessages(ctx context.Context, db *store.Store, view *ReviewBriefView) ([]ReviewBriefMessageView, error) {
+	msgs, err := db.ListReviewBriefMessages(ctx, view.LoopID)
+	if err != nil {
+		return nil, err
+	}
+	byKey := map[string]string{}
+	for _, item := range view.Items {
+		byKey[item.Key] = item.ID
+	}
+	out := make([]ReviewBriefMessageView, 0, len(msgs))
+	for _, m := range msgs {
+		itemID := m.ItemID
+		if current, ok := byKey[m.ItemKey]; ok {
+			itemID = current
+		}
+		out = append(out, ReviewBriefMessageView{ID: m.ID, Kind: m.Kind, Author: m.Author, Body: m.Body, DeliveredAt: m.DeliveredAt,
+			CreatedAt: m.CreatedAt, BriefItemID: itemID, ItemKey: m.ItemKey})
+	}
+	return out, nil
+}
+
+// briefAskTarget is the agent a question about a loop's brief goes to: the
+// author's. A person author is asked on GitHub, not by Legato.
+func (r *ReviewService) briefAskTarget(ctx context.Context, rec *store.ReviewLoop, brief *store.ReviewBrief) (string, error) {
+	if !rec.AgentAuthor {
+		return "", fmt.Errorf("%w: the loop's author is a person, whom Legato does not send questions; ask on the pull request instead", ErrBriefOutcome)
+	}
+	if rec.AuthorTask != "" {
+		return rec.AuthorTask, nil
+	}
+	if layers, err := r.store.ListReviewLoopPRs(ctx, rec.ID); err == nil {
+		for i := len(layers) - 1; i >= 0; i-- {
+			if layers[i].AuthorTask != "" {
+				return layers[i].AuthorTask, nil
+			}
+		}
+	}
+	for _, task := range []string{brief.TaskID, rec.LinkedTask} {
+		if task != "" {
+			return task, nil
+		}
+	}
+	return "", fmt.Errorf("%w: the loop names no agent that wrote its pull requests", ErrBriefOutcome)
+}
+
+// briefArtifactID is the artifact a loop's brief questions are delivered
+// as: one per loop, so the claim is its author's.
+func briefArtifactID(loopID string) string { return "brief:" + loopID }
+
+// askAboutBriefItem asks the loop's author agent about a brief item. The
+// question is kept with the loop and the item's key, needing no review
+// tour, and goes to the agent with the command that answers it. An agent
+// that is not running gets it when it starts.
+func (r *ReviewService) askAboutBriefItem(ctx context.Context, brief *store.ReviewBrief, item store.ReviewBriefItem, question string) error {
+	rec, err := r.store.GetReviewLoop(ctx, brief.LoopID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%w: the brief's review loop is gone", ErrBriefOutcome)
+	}
+	if err != nil {
+		return err
+	}
+	target, err := r.briefAskTarget(ctx, rec, brief)
+	if err != nil {
+		return err
+	}
+	message, err := r.store.InsertReviewBriefMessage(ctx, store.ReviewBriefMessage{LoopID: rec.ID, BriefID: brief.ID, ItemID: item.ID,
+		ItemKey: item.Key, TaskID: target, Kind: "question", Author: "user", Body: question})
+	if err != nil {
+		return err
+	}
+	line := fmt.Sprintf(
+		"[legato review] Question on the review brief's item %q (%s): %s — Reply in Markdown through this safe stdin command:\n\nlegato review answer %s --file - <<'LEGATO_ANSWER'\n<your Markdown answer>\nLEGATO_ANSWER\n\nThe quoted heredoc delimiter prevents shell interpretation. Use fenced code blocks where useful.",
+		item.Title, BriefKindLabel(item.Kind), question, item.ID)
+	_, delivered, err := r.interactions.Enqueue(ctx, "review", briefArtifactID(rec.ID), "", item.ID, "question", line, target)
+	if err != nil {
+		return err
+	}
+	if delivered {
+		if err := r.store.MarkReviewBriefMessageDelivered(ctx, message.ID); err != nil {
+			return err
+		}
+	}
+	r.publishEvent("", brief.TaskID, "", "brief_question")
+	return nil
+}
+
+// IsBriefItemID says whether an ID names a review brief item (bi-…), which
+// `legato review answer` answers in place of a tour's step.
+func IsBriefItemID(id string) bool { return strings.HasPrefix(id, "bi-") }
+
+// AnswerBriefItem records the author's answer to the newest question about
+// a brief item (legato review answer bi-…), in place of an answer it
+// already had. An item of any revision of the loop answers it.
+func (r *ReviewService) AnswerBriefItem(ctx context.Context, itemID, text string) error {
+	if !utf8.ValidString(text) {
+		return fmt.Errorf("review answer must be valid UTF-8 text")
+	}
+	if strings.TrimSpace(text) == "" {
+		return fmt.Errorf("review answer must not be blank")
+	}
+	item, err := r.store.ReviewBriefItemByID(ctx, itemID)
+	if err != nil {
+		return fmt.Errorf("review brief item %s: %w", itemID, err)
+	}
+	brief, err := r.store.GetReviewBrief(ctx, item.BriefID)
+	if err != nil {
+		return err
+	}
+	if _, err := r.store.ReplaceLatestReviewBriefAnswer(ctx, store.ReviewBriefMessage{LoopID: brief.LoopID, ItemKey: item.Key, Author: "agent", Body: text}); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("review brief item has no question to answer: %w", err)
+		}
+		return err
+	}
+	r.publishEvent("", brief.TaskID, "", "brief_answer")
+	return nil
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
+	"github.com/cpave3/legato/internal/tui/hotkey"
 )
 
 func newFixture(t *testing.T) (*service.ReviewService, *store.Store) {
@@ -454,5 +455,63 @@ func TestATourListsItsReviewBriefAboveTheSteps(t *testing.T) {
 	}
 	if !strings.Contains(m.View(), "Closed loops") {
 		t.Fatal("the tour does not draw the brief")
+	}
+}
+
+// A review loop's brief with no ready tour is a queue row of its own: Enter
+// opens the brief with its loop's changes, x removes it from the queue.
+func TestABriefQueueRowOpensTheBriefAndIsRemoved(t *testing.T) {
+	svc, s := newFixture(t)
+	ctx := context.Background()
+	if err := svc.Delete(ctx, "rt-task-1"); err != nil { // no ready tour: agents.reviews off
+		t.Fatal(err)
+	}
+	if err := s.CreateTask(ctx, store.Task{ID: "host-1", Title: "Review loop", Status: "Doing", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	loop, _, err := s.OpenReviewLoop(ctx, store.ReviewLoopOpen{Loop: store.ReviewLoop{OwnerKind: store.ReviewLoopOwnerRun, RunID: "wr-1", StepPath: "review/open",
+		AttemptID: "a-1", HostTask: "host-1", Repo: "acme/widget", Scope: "stack", Brief: true}, PRs: []store.ReviewLoopPR{{Number: 12, Branch: "feature", Base: "main"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief, err := s.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: loop.ID, RunID: "wr-1", AttemptID: "a-2", HostTask: "host-1", TaskID: "task-1", State: store.ReviewBriefBriefing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, []store.ReviewBriefItem{{ID: "bi-1", Key: "a", Kind: service.BriefKindDecision, Severity: "high",
+		Title: "Closed loops", WhyHuman: "Only you know.", Change: service.BriefChangeNew}}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	m := New(svc)
+	m.SetSize(120, 40)
+	m = drive(t, m, m.Init())
+	if len(m.queue) != 1 || m.queue[0].Kind != service.ReviewQueueBrief || !strings.Contains(m.View(), "BRIEF PR #12: 1 thing needs you") {
+		t.Fatalf("queue %+v\n%s", m.queue, m.View())
+	}
+	var cmd tea.Cmd
+	m, cmd = m.Update(key("enter"))
+	m = drive(t, m, cmd)
+	if m.mode != modeBrief || m.HotkeyMode() != hotkey.ModeBrief || m.brief == nil || m.brief.LoopID != loop.ID {
+		t.Fatalf("mode %v, brief %+v, err %v", m.mode, m.brief, m.err)
+	}
+	if lines := m.BriefEntryLines(); len(lines) != 2 || !strings.Contains(lines[1], "Closed loops") {
+		t.Fatalf("brief lines %q", lines)
+	}
+	// The loop has no clone here: the changes say why instead.
+	if m.briefDiffErr == "" || !strings.Contains(m.View(), "REVIEW BRIEF") {
+		t.Fatalf("diff error %q\n%s", m.briefDiffErr, m.View())
+	}
+	m, cmd = m.Update(key("x"))
+	if cmd != nil || !strings.Contains(m.View(), "Remove this brief from the review queue?") {
+		t.Fatalf("x must ask first:\n%s", m.View())
+	}
+	m, cmd = m.Update(key("y"))
+	m = drive(t, m, cmd)
+	if m.mode != modeQueue || len(m.queue) != 0 {
+		t.Fatalf("after remove: mode %v, queue %+v", m.mode, m.queue)
+	}
+	if got, _ := s.GetReviewBrief(ctx, brief.ID); got.QueueDoneAt == "" {
+		t.Fatalf("brief not marked out of the queue: %+v", got)
 	}
 }

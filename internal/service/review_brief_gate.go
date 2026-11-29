@@ -113,17 +113,17 @@ func briefNeedTitle(numbers []int, count int) string {
 	return fmt.Sprintf("%s: %d things need you", subject, count)
 }
 
-// BriefLink is where the operator reads a brief: the review tour of its
-// task, at the brief; "" when the task has no tour.
+// BriefLink is where the operator reads a brief: the ready tour that
+// carries it in the review queue, at the brief, else the loop's own brief
+// entry.
 func BriefLink(ctx context.Context, db *store.Store, brief *store.ReviewBrief) string {
-	if brief == nil || brief.TaskID == "" {
+	if brief == nil {
 		return ""
 	}
-	tour, err := db.GetDefaultReviewTour(ctx, brief.TaskID)
-	if err != nil || tour == nil {
-		return ""
+	if tourID, shown := briefShownInTour(ctx, db, brief); shown {
+		return "/review/" + tourID + "#brief"
 	}
-	return "/review/" + tour.ID + "#brief"
+	return "/review/brief/" + brief.LoopID
 }
 
 // ReviewBriefGateDetails is where a human gate stands, for the run page and

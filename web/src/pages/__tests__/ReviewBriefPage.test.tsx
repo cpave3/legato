@@ -1,0 +1,117 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { ReviewBriefPage } from "../ReviewBriefPage"
+import type { ReviewBriefEntry, ReviewBriefLayerDiff } from "../../lib/review"
+
+const mocks = vi.hoisted(() => ({
+  complete: vi.fn(),
+  remove: vi.fn(),
+  setOutcome: vi.fn(),
+  refresh: vi.fn(),
+  diffEnabled: [] as boolean[],
+  entry: null as unknown,
+  diff: null as unknown,
+  diffError: null as string | null,
+}))
+
+vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "http://legato.test" }) }))
+
+vi.mock("../../lib/review", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/review")>(),
+  completeReviewBrief: mocks.complete,
+  bulkRemoveReviewBriefs: mocks.remove,
+  setBriefItemOutcome: mocks.setOutcome,
+}))
+
+vi.mock("../../hooks/useReview", () => ({
+  useReviewBriefEntry: () => ({ data: mocks.entry, loading: false, error: null, refresh: mocks.refresh }),
+  useReviewBriefDiff: (_loop: string, enabled: boolean) => {
+    mocks.diffEnabled.push(enabled)
+    return { data: enabled ? mocks.diff : null, loading: false, error: enabled ? mocks.diffError : null, refresh: vi.fn() }
+  },
+}))
+
+function entry(extra: Partial<ReviewBriefEntry> = {}): ReviewBriefEntry {
+  return {
+    loop_id: "rl-1", loop_state: "open", repo: "acme/widget", task_id: "fmbvfq0i", title: "Show briefs without a tour", summary: "PR #484: 1 thing needs you",
+    agent_author: true, prs: [{ number: 484, url: "https://github.com/acme/widget/pull/484", head: "bbb222" }], queue_done: false,
+    brief: {
+      id: "rb-1", loop_id: "rl-1", revision: 1, state: "ready", nothing_needed: false, repo: "acme/widget", heads: { "484": "bbb222" }, count: 1, created_at: "x",
+      items: [{ id: "bi-1", key: "k1", kind: "decision", kind_label: "Decision made for you", severity: "high", risk: "high", title: "Closed loops", why_human: "Only you know.",
+        check: "Read it.", source: { type: "triage" }, anchors: [], change: "new" }],
+      messages: [],
+    },
+    ...extra,
+  }
+}
+
+const layers: ReviewBriefLayerDiff[] = [{ pr: 484, title: "Briefs", head: "bbb222", files: [{ old_path: "a.go", new_path: "a.go", status: "modified",
+  hunks: [{ header: "@@ -1 +1 @@", anchor: "h1", lines: [{ kind: "add", old_no: 0, new_no: 1, text: "package a" }] }] }] }]
+
+function renderPage() {
+  render(<MemoryRouter initialEntries={["/review/brief/rl-1"]}>
+    <Routes>
+      <Route path="/review/brief/:loopId" element={<ReviewBriefPage />} />
+      <Route path="/review" element={<p>The queue</p>} />
+    </Routes>
+  </MemoryRouter>)
+}
+
+describe("ReviewBriefPage", () => {
+  afterEach(cleanup)
+  beforeEach(() => {
+    mocks.complete.mockReset().mockResolvedValue(undefined)
+    mocks.remove.mockReset().mockResolvedValue(1)
+    mocks.setOutcome.mockReset()
+    mocks.refresh.mockReset()
+    mocks.diffEnabled.length = 0
+    mocks.entry = entry()
+    mocks.diff = layers
+    mocks.diffError = null
+  })
+
+  it("opens on the brief, with its pull requests, and asks the author without a tour", async () => {
+    mocks.setOutcome.mockResolvedValue(entry().brief)
+    renderPage()
+    expect(screen.getByRole("heading", { name: "Show briefs without a tour" })).toBeTruthy()
+    expect(screen.getByText(/PR #484: 1 thing needs you/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: /#484/ }).getAttribute("href")).toBe("https://github.com/acme/widget/pull/484")
+    expect(mocks.diffEnabled.every((enabled) => !enabled)).toBe(true)
+    const card = screen.getByRole("article", { name: "Decision made for you: Closed loops" })
+    fireEvent.change(within(card).getByRole("textbox"), { target: { value: "Why?" } })
+    fireEvent.click(within(card).getByRole("button", { name: /Ask/ }))
+    await waitFor(() => expect(mocks.setOutcome).toHaveBeenCalledWith("http://legato.test", "rb-1", "bi-1", "asked", "Why?"))
+  })
+
+  it("shows the loop's changes as Remaining changes, or why they cannot be read", () => {
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: "Remaining changes" }))
+    expect(screen.getByRole("region", { name: "PR #484 changes" })).toBeTruthy()
+    expect(screen.getByText("package a")).toBeTruthy()
+    cleanup()
+    mocks.diff = null
+    mocks.diffError = "the review loop's changes are not on this machine"
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: "Remaining changes" }))
+    expect(screen.getByText(/not on this machine/)).toBeTruthy()
+  })
+
+  it("marks an empty brief and completes it back to the queue", async () => {
+    mocks.entry = entry({ summary: "PR #484: nothing needs you", brief: { ...entry().brief, items: [], count: 0, nothing_needed: true } })
+    renderPage()
+    expect(screen.getByText("Nothing needs you.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Complete/ }))
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith("http://legato.test", "rl-1"))
+    expect(await screen.findByText("The queue")).toBeTruthy()
+  })
+
+  it("removes a closed loop's brief from the queue after asking", async () => {
+    mocks.entry = entry({ loop_state: "closed" })
+    renderPage()
+    expect(screen.getByText("loop closed")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Remove/ }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
+    await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("http://legato.test", ["rl-1"]))
+  })
+})

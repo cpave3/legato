@@ -13,7 +13,7 @@ A review handoff is optional. It does not change whether the review is ready or 
 
 A review handoff packet is not a [task handoff to a worker](/legato/using/handoff/), and it does not start or advance [review passes](/legato/using/review-passes/).
 
-When the review has a [review brief](/legato/using/reviews/#the-review-brief-in-a-tour), the packet is optional: with `review_passes.brief` on, a workflow run's agents are not asked to write one, and the Handoff tab offers **Export brief** in its place.
+When the review has a [review brief](/legato/using/reviews/#the-review-brief-in-the-queue), the packet is optional: with `review_passes.brief` on, a workflow run's agents are not asked to write one, and the Handoff tab offers **Export brief** in its place.
 
 ## Reading a review handoff
 

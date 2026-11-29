@@ -123,8 +123,14 @@ func validRepo(repo string) error {
 
 // CachePath is where the cache keeps a repository.
 func (s *RepositoryService) CachePath(repo string) string {
+	return RepositoryCachePath(s.opts.DataDir, repo)
+}
+
+// RepositoryCachePath is where the cache under a data folder keeps a
+// repository (owner/name).
+func RepositoryCachePath(dataDir, repo string) string {
 	owner, name, _ := strings.Cut(repo, "/")
-	return filepath.Join(s.opts.DataDir, "repos", owner, strings.TrimSuffix(name, ".git")+".git")
+	return filepath.Join(dataDir, "repos", owner, strings.TrimSuffix(name, ".git")+".git")
 }
 
 // fetchedStamp is the file in a cached repository whose time is its last

@@ -92,3 +92,53 @@ func TestAReviewBriefIsExportedCountedAndPostedThroughTheAPI(t *testing.T) {
 		t.Fatalf("post %d: %s", got.Code, got.Body.String())
 	}
 }
+
+// A loop's brief with no ready tour is a queue entry of its own: listed by
+// the queue, opened, diffed and completed through its loop's ID.
+func TestAReviewBriefEntryIsListedOpenedAndCompletedThroughTheAPI(t *testing.T) {
+	srv, db, _, _ := newDocumentImageServer(t)
+	srv.SetReviewService(service.NewReviewService(db, nil, nil))
+	ctx := context.Background()
+	loop, _, err := db.OpenReviewLoop(ctx, store.ReviewLoopOpen{Loop: store.ReviewLoop{OwnerKind: store.ReviewLoopOwnerRun, RunID: "wr-1", StepPath: "review/open",
+		AttemptID: "a-1", HostTask: "task1", Repo: "acme/widget", Scope: "stack", Brief: true, CloneDir: t.TempDir() + "/gone"},
+		PRs: []store.ReviewLoopPR{{Number: 12, Branch: "b", Base: "main"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief, err := db.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: loop.ID, RunID: "wr-1", AttemptID: "a-2", HostTask: "task1", TaskID: "task1", State: store.ReviewBriefBriefing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceReviewBriefItems(ctx, brief.ID, nil, true, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	queue := agentUIRequest(srv, http.MethodGet, "/api/review/queue")
+	var items []map[string]any
+	if queue.Code != http.StatusOK || json.Unmarshal(queue.Body.Bytes(), &items) != nil || len(items) != 1 ||
+		items[0]["kind"] != "brief" || items[0]["loop_id"] != loop.ID || items[0]["nothing_needed"] != true {
+		t.Fatalf("queue %d: %s", queue.Code, queue.Body.String())
+	}
+	read := agentUIRequest(srv, http.MethodGet, "/api/review/briefs/"+loop.ID)
+	var entry service.ReviewBriefEntryView
+	if read.Code != http.StatusOK || json.Unmarshal(read.Body.Bytes(), &entry) != nil || entry.Brief.ID != brief.ID || entry.Summary != "PR #12: nothing needs you" {
+		t.Fatalf("entry %d: %s", read.Code, read.Body.String())
+	}
+	if missing := agentUIRequest(srv, http.MethodGet, "/api/review/briefs/rl-none"); missing.Code != http.StatusNotFound {
+		t.Fatalf("a missing loop: %d", missing.Code)
+	}
+	if diff := agentUIRequest(srv, http.MethodGet, "/api/review/briefs/"+loop.ID+"/diff"); diff.Code != http.StatusConflict {
+		t.Fatalf("a swept clone's diff: %d %s", diff.Code, diff.Body.String())
+	}
+	if done := agentUIRequest(srv, http.MethodPost, "/api/review/briefs/"+loop.ID+"/complete"); done.Code != http.StatusNoContent {
+		t.Fatalf("complete %d: %s", done.Code, done.Body.String())
+	}
+	if queue := agentUIRequest(srv, http.MethodGet, "/api/review/queue"); strings.TrimSpace(queue.Body.String()) != "[]" {
+		t.Fatalf("after complete: %s", queue.Body.String())
+	}
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/review/briefs/bulk-remove", strings.NewReader(`{"loop_ids":[]}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("an empty bulk remove: %d", rec.Code)
+	}
+}

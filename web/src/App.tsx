@@ -7,6 +7,7 @@ import { BoardPage } from "./pages/Board"
 import { SettingsPage } from "./pages/Settings"
 import { ReviewQueuePage } from "./pages/ReviewQueuePage"
 import { ReviewTourPage } from "./pages/ReviewTourPage"
+import { ReviewBriefPage } from "./pages/ReviewBriefPage"
 import { PlanQueuePage } from "./pages/PlanQueuePage"
 import { PlanPage } from "./pages/PlanPage"
 import { WorkflowsPage } from "./pages/WorkflowsPage"
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="/agents/history" element={<SessionHistoryPage />} />
           <Route path="/board" element={<BoardPage />} />
           <Route path="/review" element={<ReviewQueuePage />} />
+          <Route path="/review/brief/:loopId" element={<ReviewBriefPage />} />
           <Route path="/review/:tourId" element={<ReviewTourPage />} />
           <Route path="/shipping" element={<LazyShippingPage />} />
           <Route path="/plans" element={<PlanQueuePage />} />

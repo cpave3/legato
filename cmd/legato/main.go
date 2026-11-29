@@ -604,7 +604,7 @@ func runReviewCmd(args []string) int {
 		}
 		return 0
 	case "answer":
-		answerUsage := "usage: legato review answer <step-id> --file <path|-> [--task <id>] [--name <name>]\n" +
+		answerUsage := "usage: legato review answer <step-id|brief-item-id> --file <path|-> [--task <id>] [--name <name>]\n" +
 			"safe stdin example: legato review answer <step-id> --file - <<'LEGATO_ANSWER'"
 		if len(positional) != 1 || len(listFlags["file"]) != 1 {
 			fmt.Fprintln(os.Stderr, answerUsage)
@@ -618,6 +618,18 @@ func runReviewCmd(args []string) int {
 		if strings.TrimSpace(text) == "" {
 			fmt.Fprintf(os.Stderr, "error: answer must not be blank\n%s\n", answerUsage)
 			return exitUsage
+		}
+		if service.IsBriefItemID(positional[0]) {
+			// A question about a review brief's item: answered by the
+			// item, with no tour.
+			if err := cli.ReviewBriefAnswer(svc, positional[0], text); err != nil {
+				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				return 1
+			}
+			if jsonMode {
+				return writeCommandSuccess("review.answer", map[string]any{"brief_item_id": positional[0]}, "", true)
+			}
+			return 0
 		}
 		tourID, err := resolveTourID()
 		if err != nil {

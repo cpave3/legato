@@ -101,6 +101,22 @@ describe("ReviewBriefPanel", () => {
     expect(list.textContent).toContain("The author: Because.")
   })
 
+  // With no tour, the brief keeps its own questions: they follow the item
+  // by its key, so an earlier revision's question shows on this one.
+  it("shows the brief's own questions beside the item they are about", () => {
+    const own = brief([item("bi-9", "One")], {
+      messages: [
+        { id: 1, kind: "question", author: "user", body: "Why no tour?", created_at: "x", brief_item_id: "bi-9", item_key: "k-bi-1" },
+        { id: 1, kind: "answer", author: "agent", body: "Reviews are off.", created_at: "x", brief_item_id: "bi-9", item_key: "k-bi-1" },
+      ],
+    })
+    render(<ReviewBriefPanel baseUrl="" brief={own} messages={[{ id: 1, task_id: "T", step_id: "S", kind: "question", author: "user", body: "Old tour question", delivered_at: null, created_at: "x", brief_item_id: "bi-9" }]} />)
+    const list = within(screen.getByRole("article", { name: "Decision made for you: One" })).getByRole("list", { name: "Questions" })
+    expect(list.textContent).toContain("You asked: Old tour question")
+    expect(list.textContent).toContain("You asked: Why no tour?")
+    expect(list.textContent).toContain("The author: Reviews are off.")
+  })
+
   it("says the brief is being written", () => {
     render(<ReviewBriefPanel baseUrl="" brief={brief([], { state: "briefing" })} />)
     expect(screen.getByText("The briefer is writing the brief.")).toBeTruthy()

@@ -176,6 +176,21 @@ func DiffRange(ctx context.Context, dir, base, head string) (string, error) {
 	return runGit(ctx, dir, "diff", base+".."+head)
 }
 
+// DiffMergeBase returns the unified diff of head against its merge-base
+// with base: what a pull request of head onto base changes.
+func DiffMergeBase(ctx context.Context, dir, base, head string) (string, error) {
+	return runGit(ctx, dir, "diff", base+"..."+head)
+}
+
+// ResolveCommit returns the commit a ref names, an error when it names none.
+func ResolveCommit(ctx context.Context, dir, ref string) (string, error) {
+	out, err := runGit(ctx, dir, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // DiffFiles returns the diff between base and the current worktree limited to
 // the given paths. Used to render note steps that anchor to files rather than
 // a commit.

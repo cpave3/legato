@@ -80,7 +80,7 @@ Open **Review** in the navigation, or go to `/review`, and choose a tour. On a w
 - **Complete review.** Marks every step reviewed. If the agent commits more work later, the new steps come back to the queue next to the chapters you already read.
 - **Plan context.** When the task has an approved or completed plan, the tour shows the plan as it was when the review started.
 
-The queue page can select several tours and remove them with **Remove selected**, for example stale tours. Removing a tour does not touch the task, the repository, the worktree or Git history.
+The queue page can select several tours and remove them with **Remove selected**, for example stale tours. Removing a tour does not touch the task, the repository, the worktree or Git history. A [review brief](#the-review-brief-in-the-queue) selected with them only leaves the queue.
 
 The **Handoff** view of a tour shows a [review handoff](/legato/using/review-handoff/), when the agent wrote one: a briefing on the change's behaviour, decisions and evidence.
 
@@ -101,15 +101,21 @@ Press `V` on the board to open the review queue. Select a tour with `j` and `k` 
 
 In the queue, `r` refreshes the list and `x` deletes the selected tour. The TUI draws narration as Markdown and shows an image as its alt text. A tour with a review brief lists its items above the steps, each with its kind, title and why; acknowledge, ask about or flag them in the web UI.
 
-## The review brief in a tour
+A review brief's row reads `BRIEF PR #12: 3 things need you`. Enter opens it: the items above the changes of the loop's pull requests. `j`/`k`, `d`/`u` and `g`/`G` scroll, `c` completes the brief and `x` removes it from the queue (confirm with `y`); Esc goes back.
 
-When the task's review loop wrote a [review brief](/legato/using/review-passes/#the-review-brief), its tour opens on **Brief** in the web UI: each item as a card with its kind, severity, why a person must look, the check, the source, and the lines it is about (with a link to them on GitHub at the approved head). The steps and diff stay one tab away, under **Remaining changes**, so nothing is hidden. On each item:
+## The review brief in the queue
+
+When a review loop wrote a [review brief](/legato/using/review-passes/#the-review-brief), the brief is a review queue entry of its own, marked **Review brief**, with what it asks: "2 things need you", or **Nothing needs you** when the briefer found nothing, so you still see that the review happened. A brief with items that need you sorts first, and one that needs nothing sorts last. The task needs no review tour: with `agents.reviews` off, agents never mark a tour ready, and the brief is the review. A tour the agent started capturing but never marked ready neither hides the brief nor adds an entry.
+
+Open it, and the page opens on **Brief**: each item as a card with its kind, severity, why a person must look, the check, the source, and the lines it is about (with a link to them on GitHub at the approved head). **Remaining changes** shows what the loop's pull requests change at the heads the brief was written for, each pull request on its own (a stacked one against the one below it), read from the loop's clone or, once that is gone, the repository cache. **Complete** or **Remove** takes the entry out of the queue; the brief and its loop stay, so the gate, Reports and **Post to PR** still read it, and a later brief of the loop comes back as the same entry. Neither records an outcome: a gate still waits on each item until you acknowledge or flag it. A merged or closed loop's brief stays in the queue until you complete or remove it.
+
+When the task's tour is ready in the queue (with `agents.reviews` on), the tour carries the brief instead: it opens on **Brief**, the steps and diff stay one tab away under **Remaining changes**, and the brief has no entry of its own. Once every step of the tour is reviewed, the brief gets its own entry again. On each item, in either place:
 
 - **Acknowledge**: you looked, and it stands. An optional note is kept with it.
-- **Ask**: your note goes to the author agent as a question, through the tour's Q&A (beside the tour's first step), and its answer comes back there.
+- **Ask**: your note goes as a question to the agent that wrote the change (the loop's author), which answers with `legato review answer <item-id>`; the answer comes back beside the item, and stays with it in a later brief. A loop whose author is a person takes no question: ask on the pull request.
 - **Flag change**: your note says what to change. The item goes back to the review loop as a blocking finding: the author is told, fixes or answers it, a pass reviews that, the loop confirms it at GitHub's heads, and a new brief lists what changed. legato-reviews' approval on GitHub stands until the author pushes. A loop that has ended takes no flag: request a follow-up plan instead.
 
-A later brief marks each item new, changed or unchanged; an unchanged item keeps your acknowledgement, and items the latest change resolved are folded under **Resolved since the last brief**. **Post to PR** posts the brief to the pull requests as the reviewer App, one comment each (stack-wide items on the top one), and posting again updates the same comments; `review_passes.brief_post` posts each brief as soon as it is written. **Export** downloads it as Markdown. The TUI lists the items above the steps; act on them in the web UI. Reports counts the items by kind and what you did with them, so a kind you only ever acknowledge shows up.
+A later brief marks each item new, changed or unchanged; an unchanged item keeps your acknowledgement, and items the latest change resolved are folded under **Resolved since the last brief**. **Post to PR** posts the brief to the pull requests as the reviewer App, one comment each (stack-wide items on the top one), and posting again updates the same comments; `review_passes.brief_post` posts each brief as soon as it is written. **Export** downloads it as Markdown. The TUI lists the items above the steps or the changes; act on them in the web UI. Reports counts the items by kind and what you did with them, so a kind you only ever acknowledge shows up.
 
 ## Findings and follow-up plans
 

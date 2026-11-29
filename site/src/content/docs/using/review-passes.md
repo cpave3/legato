@@ -236,15 +236,15 @@ Legato first collects what it can see without a model: findings the author dispu
 - its **source**: the finding, the triage question, the plan line, the path rule, the check or the test it came from;
 - the lines it is about, pinned at the approved heads, and a severity.
 
-The card's review tour shows the newest brief.
+The newest brief of each loop is an entry of the [review queue](/legato/using/reviews/#the-review-brief-in-the-queue), whether or not the task has a review tour: with `agents.reviews` off, agents never mark a tour ready, and the brief is the review. When the task's tour is ready in the queue, the brief opens first inside that tour instead, with no entry of its own.
 
 Turn it on for every loop with `review_passes.brief` (Settings, or `config.yaml`), or for one loop with `review-loop`'s `brief` input; `brief: "false"` turns it off for a loop. `human_gate` says what the brief holds back:
 
-- `ready` (the default with a brief): the run waits after the brief until you **acknowledge** or **flag** each item, and only then marks the stack ready. Attention says "PR #12: 3 things need you", with **Open brief**. An item you only asked about still holds it. A brief where nothing needs you holds nothing.
+- `ready` (the default with a brief): the run waits after the brief until you **acknowledge** or **flag** each item, and only then marks the stack ready. Attention says "PR #12: 3 things need you", with a link to the brief's queue entry (or the tour that carries it). An item you only asked about still holds it. A brief where nothing needs you holds nothing.
 - `merge`: nothing waits; the brief's count and link are on the run's merge wait instead of a bare "Review and merge".
 - `none`: the brief is written, and that is all.
 
-A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. In the card's review tour you **Acknowledge**, **Ask** about or **Flag** each item ([The review brief in a tour](/legato/using/reviews/#the-review-brief-in-a-tour)). A flag sends the item back to the loop as a blocking finding the author must answer; the gate then waits for the author's round, the loop takes another pass, and a brief of what changed follows. **Post to PR** (or `review_passes.brief_post`) posts the brief to the pull requests as the reviewer App, updating one comment per pull request.
+A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. In the brief's queue entry, or the card's review tour, you **Acknowledge**, **Ask** about or **Flag** each item ([The review brief in the queue](/legato/using/reviews/#the-review-brief-in-the-queue)). **Ask** goes to the agent that wrote the change, tour or not. A flag sends the item back to the loop as a blocking finding the author must answer; the gate then waits for the author's round, the loop takes another pass, and a brief of what changed follows. **Post to PR** (or `review_passes.brief_post`) posts the brief to the pull requests as the reviewer App, updating one comment per pull request.
 
 After a re-entry the steward writes a new brief of the same loop, and the gate holds only on what is new or changed. With `review_passes.brief` on, a workflow run's agents capture a review tour but are not asked for a review handoff packet: the brief replaces it. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
 

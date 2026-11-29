@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -82,58 +80,5 @@ func TestAMergeWaitNamesWhatTheBriefAsks(t *testing.T) {
 				t.Fatalf("merge wait %+v", wait)
 			}
 		})
-	}
-}
-
-// Ask sends the question to the task's agent through the tour's Q&A,
-// tagged as a review question, and keeps it with the item it is about.
-func TestAskingAboutABriefItemGoesToTheAuthorThroughTheTour(t *testing.T) {
-	f := newReviewFixture(t)
-	ctx := context.Background()
-	writeRepoFile(t, f.repo, "a.go", "package a\n")
-	gitCommitAll(t, f.repo, "add a")
-	if err := f.svc.Sync(ctx, f.tourID); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.tmux.Spawn("legato-task-1", f.repo, 80, 24); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.InsertAgentSession(ctx, store.AgentSession{TaskID: "task-1", TmuxSession: "legato-task-1", Command: "chimera", Status: "running", StartedAt: "2026-01-01T00:00:00Z"}); err != nil {
-		t.Fatal(err)
-	}
-	brief, err := f.store.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: "rl-1", RunID: "wr-1", AttemptID: "a-1", HostTask: "host", TaskID: "task-1", State: store.ReviewBriefBriefing})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.ReplaceReviewBriefItems(ctx, brief.ID, []store.ReviewBriefItem{{ID: "bi-1", Key: "k", Kind: BriefKindDecision, Severity: "low", Title: "Closed loops", Change: BriefChangeNew}}, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.svc.SetBriefItemOutcome(ctx, brief.ID, "bi-1", BriefAsked, ""); !errors.Is(err, ErrBriefOutcome) {
-		t.Fatalf("a question with no text: %v", err)
-	}
-	view, err := f.svc.SetBriefItemOutcome(ctx, brief.ID, "bi-1", BriefAsked, "Why may a closed loop take one?")
-	if err != nil || view.Items[0].Outcome != BriefAsked {
-		t.Fatalf("ask: %+v, %v", view, err)
-	}
-	lines := f.tmux.sentLines["legato-task-1"]
-	if len(lines) != 1 || !strings.HasPrefix(lines[0], "[legato review] Question on the review brief's item \"Closed loops\"") ||
-		!strings.Contains(lines[0], "Why may a closed loop take one?") || !strings.Contains(lines[0], "legato review answer ") {
-		t.Fatalf("sent %q", lines)
-	}
-	msgs, _ := f.store.ListReviewMessages(ctx, f.tourID)
-	if len(msgs) != 1 || msgs[0].BriefItemID != "bi-1" || msgs[0].Kind != "question" || msgs[0].DeliveredAt == nil {
-		t.Fatalf("messages %+v", msgs)
-	}
-	// The author answers with the command it was given: the answer is
-	// about the same item, so the Brief view shows it beside the item.
-	if err := f.svc.Answer(ctx, f.tourID, msgs[0].StepID, "Closed loops keep their record."); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.svc.Answer(ctx, f.tourID, msgs[0].StepID, "Closed loops keep their whole record."); err != nil {
-		t.Fatal(err)
-	}
-	msgs, _ = f.store.ListReviewMessages(ctx, f.tourID)
-	if len(msgs) != 2 || msgs[1].Kind != "answer" || msgs[1].BriefItemID != "bi-1" || msgs[1].Body != "Closed loops keep their whole record." {
-		t.Fatalf("messages after the answer %+v", msgs)
 	}
 }

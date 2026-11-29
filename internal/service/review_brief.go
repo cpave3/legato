@@ -171,6 +171,8 @@ type ReviewBriefView struct {
 	Heads map[string]string     `json:"heads"`
 	Items []ReviewBriefItemView `json:"items"`
 	Count int                   `json:"count"`
+	// Messages are the questions asked about the items and their answers.
+	Messages []ReviewBriefMessageView `json:"messages"`
 }
 
 // briefItemKey is an item's identity across a loop's briefs: its kind, its
@@ -215,6 +217,9 @@ func reviewBriefView(ctx context.Context, db *store.Store, brief *store.ReviewBr
 		if v.Change != BriefChangeResolved {
 			view.Count++
 		}
+	}
+	if view.Messages, err = briefMessages(ctx, db, view); err != nil {
+		return nil, err
 	}
 	return view, nil
 }
@@ -267,7 +272,7 @@ func (b *BriefOutcomes) Brief(ctx context.Context, briefID string) (*ReviewBrief
 
 // SetBriefItemOutcome records the operator's outcome of one brief item:
 // acknowledged (with an optional note), asked (the note is the question,
-// sent to the author through the review tour's Q&A) or flagged (the note
+// sent to the loop's author agent) or flagged (the note
 // says what to change; the item goes back to the review loop as a blocking
 // finding, review_brief_actions.go). A resolved item (the previous brief's,
 // which this one no longer has) takes none.

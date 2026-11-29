@@ -157,9 +157,9 @@ In the TUI, press `?` to see these keys. The help shows only the keys that work 
 | `esc/q` | Return to board |
 | `j/down` | Select next review |
 | `k/up` | Select previous review |
-| `enter` | Open review tour |
+| `enter` | Open review tour or brief |
 | `r` | Refresh review queue |
-| `x` | Delete review |
+| `x` | Delete review (a brief: remove it from the queue) |
 
 ### In a review tour
 
@@ -175,6 +175,20 @@ In the TUI, press `?` to see these keys. The help shows only the keys that work 
 | `a` | Ask a question |
 | `c` | Complete review |
 | `x` | Delete review |
+| `esc/q` | Return to review queue |
+
+### In a review brief
+
+| Key | Action |
+| --- | --- |
+| `j/down` | Scroll the brief's changes down |
+| `k/up` | Scroll the brief's changes up |
+| `d/ctrl+d` | Scroll the brief's changes a page down |
+| `u/ctrl+u` | Scroll the brief's changes a page up |
+| `g` | Jump to the top of the brief |
+| `G` | Jump to the bottom of the brief |
+| `c` | Complete the brief: take it out of the queue |
+| `x` | Remove the brief from the queue |
 | `esc/q` | Return to review queue |
 
 ## Plans

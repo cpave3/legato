@@ -32,6 +32,8 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.reviewTour(baseUrl, message.tour_id))
         exact(queryKeys.handoff(baseUrl, message.tour_id))
       }
+      // A brief's question, answer or queue mark: any open brief entry.
+      prefix([baseUrl, "review-brief"])
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "plan_changed":
@@ -72,8 +74,14 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.workflowDefinitions(baseUrl))
         exact(queryKeys.workflowMap(baseUrl))
       }
-      // A review loop moves with its run (kind review_loop among them).
-      else exact(queryKeys.shipping(baseUrl))
+      // A review loop moves with its run (kind review_loop among them),
+      // and its brief with it: written, or an item's outcome recorded.
+      else {
+        exact(queryKeys.shipping(baseUrl))
+        exact(queryKeys.reviewQueue(baseUrl, false))
+        exact(queryKeys.reviewQueue(baseUrl, true))
+        prefix([baseUrl, "review-brief"])
+      }
       break
     case "agent_ui_changed":
       // An agent showed, replaced or lost an artifact or a card.

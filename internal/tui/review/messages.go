@@ -40,3 +40,13 @@ type ReturnToBoardMsg struct{}
 type ReviewChangedMsg struct {
 	TourID string
 }
+
+// BriefLoadedMsg carries a review loop's brief entry, opened from the
+// queue, with its pull requests' changes (DiffErr when they cannot be
+// read).
+type BriefLoadedMsg struct {
+	Entry   *service.ReviewBriefEntryView
+	Diff    []service.ReviewBriefLayerDiff
+	DiffErr error
+	Err     error
+}

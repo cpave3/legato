@@ -33,10 +33,21 @@ function blobURL(repo: string | undefined, sha: string | undefined, path: string
   return `https://github.com/${repo}/blob/${sha}/${path}#L${start}-L${end}`
 }
 
+// A question about an item or its answer: the brief's own (asked from the
+// Brief view), or a tour's from before briefs kept their own.
+type BriefQuestion = { key: string; author: string; body: string }
+
+function questionsFor(item: ReviewBriefItem, brief: ReviewBrief, messages: ReviewMessage[]): BriefQuestion[] {
+  return [
+    ...messages.filter((m) => m.brief_item_id === item.id).map((m) => ({ key: `tour-${m.id}`, author: m.author, body: m.body })),
+    ...(brief.messages ?? []).filter((m) => m.brief_item_id === item.id).map((m) => ({ key: `brief-${m.id}`, author: m.author, body: m.body })),
+  ]
+}
+
 type ItemProps = {
   brief: ReviewBrief
   item: ReviewBriefItem
-  questions: ReviewMessage[]
+  questions: BriefQuestion[]
   busy: boolean
   onOutcome: (item: ReviewBriefItem, outcome: Exclude<ReviewBriefOutcome, "">, note: string) => Promise<void>
 }
@@ -71,7 +82,7 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
       })}
       {item.outcome_note && <p className="text-xs text-zinc-400">Your note: {item.outcome_note}</p>}
       {questions.length > 0 && <ul aria-label="Questions" className="space-y-1 text-xs text-zinc-400">
-        {questions.map((q) => <li key={q.id}>{q.author === "user" ? "You asked" : "The author"}: {q.body}</li>)}
+        {questions.map((q) => <li key={q.key}>{q.author === "user" ? "You asked" : "The author"}: {q.body}</li>)}
       </ul>}
       {!resolved && (
         <div className="space-y-2">
@@ -92,7 +103,8 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
 export type ReviewBriefPanelProps = {
   baseUrl: string
   brief: ReviewBrief
-  // The tour's messages: the questions asked about the brief's items.
+  // The tour's messages: questions asked about the brief's items through
+  // the tour before the brief kept its own (brief.messages).
   messages?: ReviewMessage[]
   // Told of the brief after each change.
   onChanged?: (brief: ReviewBrief) => void
@@ -129,6 +141,7 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
     setAnswered(next)
     onChanged?.(next)
     if (outcome === "flagged") setNotice("Flagged: the author is sent it as a blocking finding, and the review loop reviews the fix.")
+    if (outcome === "asked") setNotice("Asked: the question went to the agent that wrote the change; its answer shows here.")
   })
 
   const post = () => act(async () => {
@@ -169,7 +182,7 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
       ) : (
         <div className="space-y-3">
           {open.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome}
-            questions={messages.filter((m) => m.brief_item_id === item.id)} />)}
+            questions={questionsFor(item, brief, messages)} />)}
         </div>
       )}
       {resolved.length > 0 && (

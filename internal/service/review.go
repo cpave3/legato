@@ -44,6 +44,10 @@ type ReviewService struct {
 	// those of the plans a pass captured, which the plan service keeps.
 	images     documentImages
 	planImages documentImages
+	// repoCache is where the repository cache keeps a repository, for a
+	// brief's changes once its loop's clone is gone; nil reads the clone
+	// only.
+	repoCache func(repo string) string
 }
 
 func NewReviewService(s *store.Store, tmux TmuxManager, bus *events.Bus) *ReviewService {
@@ -1891,16 +1895,22 @@ func (r *ReviewService) ReviewBadgeStates(ctx context.Context) (map[string]Revie
 }
 
 func (r *ReviewService) unreviewedCount(ctx context.Context, tourID string) (int, error) {
-	steps, err := r.store.ListReviewSteps(ctx, tourID)
+	return unreviewedTourCount(ctx, r.store, tourID)
+}
+
+// unreviewedTourCount is how many of a tour's visible steps are not yet
+// reviewed.
+func unreviewedTourCount(ctx context.Context, db *store.Store, tourID string) (int, error) {
+	steps, err := db.ListReviewSteps(ctx, tourID)
 	if err != nil {
 		return 0, err
 	}
-	tour, err := r.store.GetReviewTour(ctx, tourID)
+	tour, err := db.GetReviewTour(ctx, tourID)
 	if err != nil {
 		return 0, err
 	}
 	count := 0
-	for _, step := range reviewableSteps(ctx, r.store, steps, tour.LastReviewedSHA != "") {
+	for _, step := range reviewableSteps(ctx, db, steps, tour.LastReviewedSHA != "") {
 		if step.ReviewedAt == nil && step.OrphanedAt == nil {
 			count++
 		}
@@ -1908,8 +1918,18 @@ func (r *ReviewService) unreviewedCount(ctx context.Context, tourID string) (int
 	return count, nil
 }
 
-// ReviewQueueItem is one entry in the "needs your review" queue.
+// The kinds of review queue entry: a ready tour, or a review loop's brief
+// with no ready tour to carry it (review_brief_queue.go).
+const (
+	ReviewQueueTour  = "tour"
+	ReviewQueueBrief = "brief"
+)
+
+// ReviewQueueItem is one entry in the "needs your review" queue: a tour
+// (TourID), or a review loop's brief (LoopID, BriefID; no TourID). A tour
+// that carries a brief names it too.
 type ReviewQueueItem struct {
+	Kind       string `json:"kind"`
 	TourID     string `json:"tour_id"`
 	TaskID     string `json:"task_id"`
 	Name       string `json:"name"`
@@ -1922,17 +1942,52 @@ type ReviewQueueItem struct {
 	ActivityAt string `json:"activity_at"`
 	PassID     string `json:"pass_id"`
 	HeadSHA    string `json:"head_sha"`
+	// The brief: its loop, revision and pull requests, how many of its
+	// items still need the operator, and whether the briefer found
+	// nothing that needs them.
+	BriefID       string `json:"brief_id,omitempty"`
+	LoopID        string `json:"loop_id,omitempty"`
+	LoopState     string `json:"loop_state,omitempty"`
+	Revision      int    `json:"revision,omitempty"`
+	PRs           []int  `json:"prs,omitempty"`
+	BriefCount    int    `json:"brief_count"`
+	NothingNeeded bool   `json:"nothing_needed,omitempty"`
 }
 
 // QueueCount returns the persisted number of explicitly ready tours with
-// visible unreviewed work. Reconciliation is an explicit command.
+// visible unreviewed work, and of review loops' briefs no such tour
+// carries. Reconciliation is an explicit command.
 func (r *ReviewService) QueueCount(ctx context.Context) (int, error) {
-	return r.store.CountReadyReviewTours(ctx)
+	count, err := r.store.CountReadyReviewTours(ctx)
+	if err != nil {
+		return 0, err
+	}
+	briefs, err := r.store.ListQueuedReviewBriefs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for i := range briefs {
+		if _, shown := briefShownInTour(ctx, r.store, &briefs[i]); !shown {
+			count++
+		}
+	}
+	return count, nil
 }
 
-// Queue lists explicitly ready tours with unreviewed work.
+// Queue lists explicitly ready tours with unreviewed work, and the review
+// loops' briefs no such tour carries.
 func (r *ReviewService) Queue(ctx context.Context) ([]ReviewQueueItem, error) {
-	return r.queueByStatus(ctx, "ready")
+	tours, err := r.queueByStatus(ctx, "ready")
+	if err != nil {
+		return nil, err
+	}
+	briefs, err := r.briefQueue(ctx, tours)
+	if err != nil {
+		return nil, err
+	}
+	items := append(tours, briefs...)
+	SortReviewQueue(items)
+	return items, nil
 }
 
 // CapturingQueue lists incomplete tours for explicit diagnostic views.
@@ -1969,7 +2024,7 @@ func (r *ReviewService) queueByStatus(ctx context.Context, status string) ([]Rev
 			return nil, passErr
 		}
 		items = append(items, ReviewQueueItem{
-			TourID: tour.ID, TaskID: tour.TaskID, Name: tour.Name,
+			Kind: ReviewQueueTour, TourID: tour.ID, TaskID: tour.TaskID, Name: tour.Name,
 			Title: title, Status: tour.Status, Summary: tour.Summary, Unreviewed: unreviewed,
 			UpdatedAt: tour.UpdatedAt, ReadyAt: strValue(tour.ReadyAt), ActivityAt: activityAt, PassID: passID, HeadSHA: headSHA,
 		})

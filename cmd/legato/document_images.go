@@ -33,6 +33,8 @@ func newPlanService(cfg *config.Config, db *store.Store, tmux service.TmuxManage
 func newReviewService(cfg *config.Config, db *store.Store, tmux service.TmuxManager, bus *events.Bus) *service.ReviewService {
 	svc := service.NewReviewService(db, tmux, bus)
 	svc.SetImageDirs(reviewImageRoot(cfg), planImageRoot(cfg))
+	dataDir := config.ResolveDataDir(cfg)
+	svc.SetRepositoryCache(func(repo string) string { return service.RepositoryCachePath(dataDir, repo) })
 	return svc
 }
 

@@ -5,17 +5,39 @@ export type ReviewStatus = "capturing" | "ready" | "reviewed"
 export type ReviewRisk = "" | "low" | "medium" | "high" | "unsure"
 export type ReviewStepKind = "commit" | "dirty" | "note" | "chapter"
 
+// A queue entry: a ready tour, or a review loop's brief with no ready tour
+// to carry it (kind "brief": no tour_id, keyed by loop_id). A tour that
+// carries a brief names it too.
 export interface ReviewQueueItem {
+  kind?: "tour" | "brief"
   task_id: string
   tour_id: string
   name: string
   title: string
-  status: ReviewStatus
+  status: ReviewStatus | "brief"
   summary: string
   unreviewed: number
   updated_at: string
   ready_at: string | null
   activity_at: string
+  brief_id?: string
+  loop_id?: string
+  loop_state?: string
+  revision?: number
+  prs?: number[]
+  // How many of the brief's items still need you.
+  brief_count?: number
+  nothing_needed?: boolean
+}
+
+// The queue entry's key and address: a brief's by its loop, so a later
+// revision is the same entry.
+export function reviewQueueKey(item: ReviewQueueItem): string {
+  return item.kind === "brief" ? `brief:${item.loop_id}` : `tour:${item.tour_id}`
+}
+
+export function reviewQueueHref(item: ReviewQueueItem): string {
+  return item.kind === "brief" ? `/review/brief/${encodeURIComponent(item.loop_id ?? "")}` : `/review/${encodeURIComponent(item.tour_id)}`
 }
 
 export interface ReviewTour {
@@ -183,6 +205,71 @@ export interface ReviewBrief {
   items: ReviewBriefItem[]
   count: number
   created_at: string
+  // The questions asked about the items and the author's answers, each
+  // given the item of this brief with its key.
+  messages?: ReviewBriefMessage[]
+}
+
+export interface ReviewBriefMessage {
+  id: number
+  kind: "question" | "answer"
+  author: "user" | "agent"
+  body: string
+  delivered_at?: string | null
+  created_at: string
+  brief_item_id: string
+  item_key: string
+}
+
+// A review loop's brief as its queue entry opens it (GET
+// /api/review/briefs/{loop}).
+export interface ReviewBriefEntry {
+  loop_id: string
+  loop_state: string
+  repo: string
+  task_id?: string
+  title: string
+  summary: string
+  agent_author: boolean
+  prs: { number: number; title?: string; url?: string; branch?: string; base?: string; head?: string; state?: string }[]
+  brief: ReviewBrief
+  queue_done: boolean
+  // The ready tour that carries the brief, when one does.
+  tour_id?: string
+}
+
+// What one pull request of the loop changes at the brief's head.
+export interface ReviewBriefLayerDiff {
+  pr: number
+  title?: string
+  base?: string
+  head?: string
+  files: FileDiff[]
+  error?: string
+}
+
+const briefEntryPath = (loopId: string) => `/api/review/briefs/${encodeURIComponent(loopId)}`
+
+export async function fetchReviewBriefEntry(baseUrl: string, loopId: string): Promise<ReviewBriefEntry> {
+  return expectJSON<ReviewBriefEntry>(await apiFetch(baseUrl, briefEntryPath(loopId)))
+}
+
+export async function fetchReviewBriefDiff(baseUrl: string, loopId: string): Promise<ReviewBriefLayerDiff[]> {
+  return (await expectJSON<{ layers: ReviewBriefLayerDiff[] }>(await apiFetch(baseUrl, `${briefEntryPath(loopId)}/diff`))).layers
+}
+
+// completeReviewBrief takes the loop's brief out of the review queue; it
+// records no outcome, so a gate still waits on its items.
+export async function completeReviewBrief(baseUrl: string, loopId: string): Promise<void> {
+  await expectOK(await apiFetch(baseUrl, `${briefEntryPath(loopId)}/complete`, { method: "POST" }))
+}
+
+// bulkRemoveReviewBriefs takes loops' briefs out of the review queue; the
+// briefs and their loops stay.
+export async function bulkRemoveReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
+  return (await expectJSON<{ removed: number }>(await apiFetch(baseUrl, "/api/review/briefs/bulk-remove", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loop_ids: loopIds }),
+  }))).removed
 }
 
 const briefPath = (briefId: string) => `/api/review-briefs/${encodeURIComponent(briefId)}`

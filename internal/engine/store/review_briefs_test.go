@@ -178,3 +178,82 @@ func TestTheLatestReviewBriefOfAPullRequestIsFoundThroughItsLoops(t *testing.T) 
 		t.Fatalf("another pull request: %v", err)
 	}
 }
+
+// The review queue holds each loop's newest ready brief until the operator
+// completes or removes it; a later revision enters it again.
+func TestEachLoopsNewestReadyBriefIsQueuedUntilMarkedDone(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	ready := func(loopID string) *ReviewBrief {
+		t.Helper()
+		b, err := s.InsertReviewBrief(ctx, briefFixture(loopID, "card-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReplaceReviewBriefItems(ctx, b.ID, nil, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	first := ready("rl-1")
+	second := ready("rl-1")
+	other := ready("rl-2")
+	if _, err := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1")); err != nil { // rev 3, still collecting
+		t.Fatal(err)
+	}
+	queued, err := s.ListQueuedReviewBriefs(ctx)
+	if err != nil || len(queued) != 2 {
+		t.Fatalf("queued %v, %+v", err, queued)
+	}
+	ids := map[string]bool{queued[0].ID: true, queued[1].ID: true}
+	if !ids[second.ID] || !ids[other.ID] || ids[first.ID] {
+		t.Fatalf("queued %+v, want %s and %s", queued, second.ID, other.ID)
+	}
+	done, err := s.MarkReviewBriefsQueueDone(ctx, []string{"rl-1", "rl-1", "rl-9"}, "")
+	if err != nil || len(done) != 1 || done[0] != "rl-1" {
+		t.Fatalf("done %v, %v", done, err)
+	}
+	queued, _ = s.ListQueuedReviewBriefs(ctx)
+	if len(queued) != 1 || queued[0].ID != other.ID {
+		t.Fatalf("after done %+v", queued)
+	}
+	third := ready("rl-1")
+	queued, _ = s.ListQueuedReviewBriefs(ctx)
+	if len(queued) != 2 || (queued[0].ID != third.ID && queued[1].ID != third.ID) {
+		t.Fatalf("a new revision is queued again: %+v", queued)
+	}
+	if got, err := s.LatestReadyReviewBrief(ctx, "rl-1"); err != nil || got.ID != third.ID {
+		t.Fatalf("latest ready %v, %+v", err, got)
+	}
+}
+
+// A brief item's questions and answers are kept by the loop and the item's
+// key, so a later revision's item answers the same question.
+func TestABriefItemsAnswerReplacesTheAnswerToItsNewestQuestion(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	if _, err := s.ReplaceLatestReviewBriefAnswer(ctx, ReviewBriefMessage{LoopID: "rl-1", ItemKey: "k", Author: "agent", Body: "x"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an answer with no question: %v", err)
+	}
+	q, err := s.InsertReviewBriefMessage(ctx, ReviewBriefMessage{LoopID: "rl-1", BriefID: "rb-1", ItemID: "bi-1", ItemKey: "k", TaskID: "t", Kind: "question", Author: "user", Body: "why?"})
+	if err != nil || q.DeliveredAt != nil {
+		t.Fatalf("question %v, %+v", err, q)
+	}
+	if err := s.MarkReviewBriefMessageDelivered(ctx, q.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReplaceLatestReviewBriefAnswer(ctx, ReviewBriefMessage{LoopID: "rl-1", ItemKey: "k", Author: "agent", Body: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.ReplaceLatestReviewBriefAnswer(ctx, ReviewBriefMessage{LoopID: "rl-1", ItemKey: "k", Author: "agent", Body: "second"})
+	if err != nil || a.ItemID != "bi-1" || a.BriefID != "rb-1" || a.Kind != "answer" {
+		t.Fatalf("answer %v, %+v", err, a)
+	}
+	msgs, _ := s.ListReviewBriefMessages(ctx, "rl-1")
+	if len(msgs) != 2 || msgs[0].DeliveredAt == nil || msgs[1].Body != "second" {
+		t.Fatalf("messages %+v", msgs)
+	}
+	if item, err := s.ReviewBriefItemByID(ctx, "bi-nope"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown item %v, %+v", err, item)
+	}
+}
