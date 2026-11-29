@@ -12,13 +12,14 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // groupsServer is a server over a real agent service with one running agent
 // for each task ID.
 func groupsServer(t *testing.T, taskIDs ...string) (*Server, *store.Store) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "groups.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "groups.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +65,7 @@ func listedGroups(t *testing.T, srv *Server) map[string]string {
 }
 
 func TestAgentGroupRouteSetsAndClearsTheGroupTheAgentListShows(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	notified := []string{}
 	srv.notifyTaskChanged = func(id string) { notified = append(notified, id) }
@@ -96,6 +98,7 @@ func TestAgentGroupRouteSetsAndClearsTheGroupTheAgentListShows(t *testing.T) {
 }
 
 func TestAgentGroupRouteRefusesAnUnknownTask(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t)
 	rec := groupsRequest(t, srv, http.MethodPut, "/api/agents/NOPE/group", `{"group":"x"}`)
 	if rec.Code != http.StatusNotFound {
@@ -104,6 +107,7 @@ func TestAgentGroupRouteRefusesAnUnknownTask(t *testing.T) {
 }
 
 func TestAgentGroupsListsTheDefaultsThenTheGroupsInUse(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	srv.SetGroupDefaults([]string{"Tickets", "Tooling"})
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-1/group", `{"group":"Autopilot"}`)
@@ -129,6 +133,7 @@ func TestAgentGroupsListsTheDefaultsThenTheGroupsInUse(t *testing.T) {
 }
 
 func TestAgentGroupsRenameAndDelete(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-1/group", `{"group":"Side projects"}`)
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-2/group", `{"group":"Side projects"}`)

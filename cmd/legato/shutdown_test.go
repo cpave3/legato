@@ -48,6 +48,7 @@ func (p *blockingProgram) stop() {
 }
 
 func TestRunProgramQuitsOnTerminationSignal(t *testing.T) {
+	t.Parallel()
 	program := &blockingProgram{quit: make(chan struct{})}
 	signals := make(chan os.Signal, 1)
 	done := make(chan error, 1)
@@ -64,6 +65,7 @@ func TestRunProgramQuitsOnTerminationSignal(t *testing.T) {
 }
 
 func TestRunProgramKillsAfterGracefulQuitTimeout(t *testing.T) {
+	t.Parallel()
 	program := &blockingProgram{quit: make(chan struct{}), ignoreQuit: true, killCalls: make(chan struct{}, 1), runError: tea.ErrProgramKilled}
 	signals := make(chan os.Signal, 1)
 	done := make(chan error, 1)
@@ -86,6 +88,7 @@ func TestRunProgramKillsAfterGracefulQuitTimeout(t *testing.T) {
 }
 
 func TestStopWithTimeoutProvidesBoundedContext(t *testing.T) {
+	t.Parallel()
 	var hadDeadline bool
 	err := stopWithTimeout(50*time.Millisecond, func(ctx context.Context) error {
 		_, hadDeadline = ctx.Deadline()

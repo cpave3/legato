@@ -8,14 +8,16 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The service is the shared caller for manual settings and MQTT; listeners
 // can reread the saved snapshot, including through another opener.
 func TestServerThemeChangeNotifiesAndSurvivesReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "themes.db")
-	db, err := store.New(path)
+	db, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +39,7 @@ func TestServerThemeChangeNotifiesAndSurvivesReopen(t *testing.T) {
 	default:
 		t.Fatal("missing committed invalidation")
 	}
-	reopened, err := store.New(path)
+	reopened, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +51,8 @@ func TestServerThemeChangeNotifiesAndSurvivesReopen(t *testing.T) {
 }
 
 func TestServerThemeRejectsStaleAndUnknownChoicesWithoutNotification(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "themes.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "themes.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,14 +92,15 @@ func TestServerThemeRejectsStaleAndUnknownChoicesWithoutNotification(t *testing.
 }
 
 func TestServerThemeConcurrentProcessesCannotOverwriteTheSameRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "shared.db")
-	first, err := store.New(path)
+	first, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Close()
-	second, err := store.New(path)
+	second, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +137,8 @@ func TestServerThemeConcurrentProcessesCannotOverwriteTheSameRevision(t *testing
 }
 
 func TestServerThemeSaveFailureDoesNotNotify(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "closed.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "closed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

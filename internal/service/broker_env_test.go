@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestASessionGetsTheBrokerSocketAndATokenOnlyItsHashIsKeptOf(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "legato.db")
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +55,7 @@ func TestASessionGetsTheBrokerSocketAndATokenOnlyItsHashIsKeptOf(t *testing.T) {
 }
 
 func TestASpawnedSessionGetsTheBrokerBesideTheChannels(t *testing.T) {
+	t.Parallel()
 	_, db, _ := newApprovalFixture(t)
 	createTask(t, db, "task-1")
 	tmux := newMockTmux()

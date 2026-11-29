@@ -8,6 +8,7 @@ import (
 )
 
 func TestCandidateCountCountsLearningsWaitingForADecision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	learning := NewLearningService(newServiceTestStore(t), events.New())
 	record := func(claim string) *LearningView {

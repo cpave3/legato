@@ -190,6 +190,7 @@ func TestALongHostOutputIsCutToItsFirstAndLastLinesWithTheRestInAFile(t *testing
 }
 
 func TestAShortHostOutputIsGivenWhole(t *testing.T) {
+	t.Parallel()
 	text := "a\nb\nc"
 	if got, cut := outputExcerpt([]byte(text), 64<<10); got != text || cut {
 		t.Fatalf("excerpt = %q, %v", got, cut)
@@ -197,6 +198,7 @@ func TestAShortHostOutputIsGivenWhole(t *testing.T) {
 }
 
 func TestAChangeSetsMessageIsSummedUpInOneLine(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]string{
 		ChangeSetTag + " Change set cs-816fab12cd (read): 1 of 1 ran.\n1. Run on the host: cat a: ran: hi\n":                                         "cs-816f… · 1 of 1 ran ✓",
 		ChangeSetTag + " Change set cs-816fab12cd (edit): 1 of 3 ran, 1 failed, 1 skipped.\n":                                                        "cs-816f… · 1 of 3 ran, 1 failed, 1 skipped",

@@ -12,6 +12,7 @@ func needsApproval(id, task, source, title string) Approval {
 }
 
 func TestNeedsYouByTask(t *testing.T) {
+	t.Parallel()
 	attention := []AttentionItem{
 		{SignalKind: AttentionSignalOperatorQuestion, TaskID: "t1"},
 		{SignalKind: AttentionSignalOperatorAction, TaskID: "t1"},
@@ -54,6 +55,7 @@ func TestNeedsYouByTask(t *testing.T) {
 }
 
 func TestNeedsYouSaysWhichAgentWaits(t *testing.T) {
+	t.Parallel()
 	agents := []AgentSession{
 		// t1: the main agent runs while its reviewer asks a question.
 		{TaskID: "t1", Status: "running", Activity: "working", AgentKind: "claude-code", ExecutionID: "ex-main"},

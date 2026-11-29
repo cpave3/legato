@@ -13,6 +13,7 @@ import (
 )
 
 func TestANewBranchStartsFromTheMainsBaseBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	worker.Repos.Push("acme/widget", "develop")
@@ -40,6 +41,7 @@ func TestANewBranchStartsFromTheMainsBaseBranch(t *testing.T) {
 }
 
 func TestANewBranchWithoutABaseStartsFromTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -56,6 +58,7 @@ func TestANewBranchWithoutABaseStartsFromTheDefaultBranch(t *testing.T) {
 }
 
 func TestABaseGitHubDoesNotHaveFailsTheHandoff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock, BaseBranches: map[string]string{"acme/widget": "develop"}})
@@ -81,6 +84,7 @@ func TestABaseGitHubDoesNotHaveFailsTheHandoff(t *testing.T) {
 }
 
 func TestAWorkerWithoutTheBaseFeatureIsNotSentABase(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Handler: withoutFeatures(service.HandoffFeatureBase)})
 	main := NewMain(t, MainOptions{Clock: worker.Clock, BaseBranches: map[string]string{"acme/widget": "develop"}})
 	paired := Pair(t, main, worker)
@@ -94,6 +98,7 @@ func TestAWorkerWithoutTheBaseFeatureIsNotSentABase(t *testing.T) {
 }
 
 func TestTheWorkerRefusesABaseItCannotStartFrom(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

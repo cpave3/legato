@@ -7,6 +7,7 @@ import (
 )
 
 func TestExportHandoffSelectedContext(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	gitRun(t, f.repo, "remote", "add", "origin", "https://github.com/example/questions.git")
 	input.Concepts[0].SourceIDs = nil
@@ -52,6 +53,7 @@ func TestExportHandoffSelectedContext(t *testing.T) {
 }
 
 func TestExportHandoffSafeProseAndExactExcerpts(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	gitRun(t, f.repo, "remote", "add", "origin", "https://github.com/example/questions.git")
 	path := "notes [draft] #1.md"
@@ -114,6 +116,7 @@ func TestExportHandoffSafeProseAndExactExcerpts(t *testing.T) {
 }
 
 func TestExportHandoffKeepsPacketLevelFailuresAndInitialNonGoals(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	evidence := input.Evidence[0]
 	evidence.ID = "packet-check"

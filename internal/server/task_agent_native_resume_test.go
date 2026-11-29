@@ -18,6 +18,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type resumeLaunchTmux struct {
@@ -42,7 +43,7 @@ func TestTaskAgentEndpointLaunchesSavedNativeConversation(t *testing.T) {
 			t.Run(kind+"/"+policy, func(t *testing.T) {
 				t.Setenv("HOME", t.TempDir())
 				ctx := context.Background()
-				db, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+				db, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -114,6 +115,7 @@ func TestTaskAgentEndpointLaunchesSavedNativeConversation(t *testing.T) {
 }
 
 func TestTaskAgentEndpointReturnsNativeResumeConflict(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"claude-code", "codex"} {
 		agents := &taskAgentFake{defaultAdapter: kind}
 		server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "task-1"}}, agents, nil, ":0")
@@ -134,7 +136,7 @@ func TestTaskAgentEndpointReturnsNativeResumeConflict(t *testing.T) {
 
 func nativeResumeStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

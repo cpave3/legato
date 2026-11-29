@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // multiKeyAdapter is a test double that returns two interrupt keys.
@@ -26,8 +27,9 @@ func (a *plainAdapter) UninstallHooks(string) error                     { return
 func (a *plainAdapter) EnvVars(taskID, socket string) map[string]string { return nil }
 
 func TestMessageUrgentSendsInterruptKeys(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +77,9 @@ func TestMessageUrgentSendsInterruptKeys(t *testing.T) {
 }
 
 func TestMessageParentUrgentSendsInterruptKeys(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,8 +113,9 @@ func TestMessageParentUrgentSendsInterruptKeys(t *testing.T) {
 }
 
 func TestBroadcastUrgentSendsInterruptPerTarget(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +176,7 @@ func TestBroadcastUrgentSendsInterruptPerTarget(t *testing.T) {
 }
 
 func TestMessageUrgentFallsBackWhenAdapterNotImplemented(t *testing.T) {
+	t.Parallel()
 	// Uses the default service path (no adapter) so InterruptAdapter is not
 	// available. The urgent flag should silently degrade to normal delivery.
 	sw, _, st, mt := newTestSwarmService(t)
@@ -192,10 +197,11 @@ func TestMessageUrgentFallsBackWhenAdapterNotImplemented(t *testing.T) {
 }
 
 func TestMessageUrgentSendsMultipleInterruptKeys(t *testing.T) {
+	t.Parallel()
 	// Verifies that when an adapter returns multiple interrupt keys, each is
 	// sent in order with a gap between them.
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,11 +241,12 @@ func TestMessageUrgentSendsMultipleInterruptKeys(t *testing.T) {
 }
 
 func TestBroadcastUrgentMixedAdapters(t *testing.T) {
+	t.Parallel()
 	// One worker uses an adapter that implements InterruptAdapter; another
 	// uses a plain adapter that does not. Only the capable worker should
 	// receive interrupt keys; both should receive the message.
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

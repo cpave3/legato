@@ -39,6 +39,7 @@ func consent(t *testing.T, authorize string) string {
 }
 
 func TestConnectingBurnliteFromTheWebUI(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	settings, db, secrets := newBurnliteSettingsTest(t, f, "auto", BurnliteSettingsOptions{ConfiguredURL: "https://configured.example.com"})
 	ctx := context.Background()
@@ -84,6 +85,7 @@ func mustQuery(t *testing.T, raw string) url.Values {
 }
 
 func TestACallbackItCannotPlaceIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	settings, _, _ := newBurnliteSettingsTest(t, f, "auto", BurnliteSettingsOptions{})
 	ctx := context.Background()
@@ -103,6 +105,7 @@ func TestACallbackItCannotPlaceIsRefused(t *testing.T) {
 }
 
 func TestAnAttemptLeftTooLongIsForgotten(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	settings, _, _ := newBurnliteSettingsTest(t, f, "auto", BurnliteSettingsOptions{})
 	now := time.Now()
@@ -117,6 +120,7 @@ func TestAnAttemptLeftTooLongIsForgotten(t *testing.T) {
 }
 
 func TestConnectingRefusesWhatCannotWork(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	ctx := context.Background()
 	settings, _, _ := newBurnliteSettingsTest(t, f, "passphrase", BurnliteSettingsOptions{})
@@ -132,6 +136,7 @@ func TestConnectingRefusesWhatCannotWork(t *testing.T) {
 }
 
 func TestProjectsAreSavedUnlessTheConfigurationSetsThem(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	ctx := context.Background()
 	settings, _, _ := newBurnliteSettingsTest(t, f, "auto", BurnliteSettingsOptions{})
@@ -153,6 +158,7 @@ func TestProjectsAreSavedUnlessTheConfigurationSetsThem(t *testing.T) {
 }
 
 func TestTheIntegrationsOverviewShowsBurnlite(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	settings, db, _ := newBurnliteSettingsTest(t, f, "auto", BurnliteSettingsOptions{ConfiguredURL: "https://b.example.com"})
 	overview := NewIntegrationOverview(db, nil)

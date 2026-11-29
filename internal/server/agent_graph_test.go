@@ -14,6 +14,7 @@ type fakeAgentGraph struct{ graph service.AgentGraph }
 func (f fakeAgentGraph) Graph(context.Context) (service.AgentGraph, error) { return f.graph, nil }
 
 func TestTheAgentGraphGivesPlacesAndLinks(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAgentGraphService(fakeAgentGraph{graph: service.AgentGraph{
 		Agents:            map[string]service.AgentGraphPlace{"task-a": {Repo: "acme/widget", Worktree: "/w", Badges: []service.AgentBadge{{Kind: service.AgentBadgeHandoff, Label: "from erebus"}}}},
@@ -49,6 +50,7 @@ func TestTheAgentGraphGivesPlacesAndLinks(t *testing.T) {
 }
 
 func TestTheAgentGraphGivesEachAgentsPlaceInItsWorkflowRuns(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAgentGraphService(fakeAgentGraph{graph: service.AgentGraph{
 		Agents: map[string]service.AgentGraphPlace{"LEG-1": {Workflows: []service.AgentWorkflowPlace{{RunID: "wr-1", StepID: "review", Role: service.AgentRoleAuthor}}}},
@@ -83,6 +85,7 @@ func TestTheAgentGraphGivesEachAgentsPlaceInItsWorkflowRuns(t *testing.T) {
 }
 
 func TestTheAgentGraphIsEmptyWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	var body map[string]any
 	if status := serveJSON(t, srv, http.MethodGet, "/api/agents/graph", "", &body); status != http.StatusOK {
@@ -100,6 +103,7 @@ func TestTheAgentGraphIsEmptyWithoutTheService(t *testing.T) {
 }
 
 func TestTheAgentGraphIsReadOnly(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/graph", "{}", nil); status != http.StatusMethodNotAllowed {
 		t.Fatalf("POST status %d, want 405", status)

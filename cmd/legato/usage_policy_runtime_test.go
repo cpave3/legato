@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"github.com/cpave3/legato/internal/engine/events"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/storetest"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hooks"
@@ -27,7 +29,7 @@ func TestUsagePinIsAcknowledgedByTheDirectoryOwner(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 	ctx := context.Background()
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestUsagePolicyRefusesAnUninstalledTierInsteadOfLaunchingBaseArgs(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(filepath.Join(dir, "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,7 @@ func TestUsageCommittedDefaultsReachTheSpawnLaunchCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(filepath.Join(dir, "state.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,6 +228,7 @@ func (t *usageLaunchTmux) RunInPane(_ string, argv []string, _ ...string) error 
 }
 
 func TestUsageRootAndPinCommandsKeepSeparatePermissionClasses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args  []string
 		class string
@@ -250,7 +253,7 @@ func TestUsageRepositoryDefaultsReachTheSpawnOfATaskInThatRepository(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(filepath.Join(dir, "state.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "state.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

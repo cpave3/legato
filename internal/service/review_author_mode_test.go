@@ -11,6 +11,7 @@ import (
 // or another App such as Dependabot) is a person's, whatever the branch's
 // source; the source stands in only while no author is recorded.
 func TestAPullRequestIsTheAgentsOnlyWhenLegatosAppOpenedIt(t *testing.T) {
+	t.Parallel()
 	apps := []string{"legato-author[bot]"}
 	for _, tc := range []struct {
 		name, author, source string

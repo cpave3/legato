@@ -36,6 +36,7 @@ func drainEvent(t *testing.T, ch <-chan events.Event) events.Event {
 }
 
 func TestIPCMessage_PlanExtensionProposed(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventPlanProposed)
 	fn := &fakeNotifier{}
@@ -72,6 +73,7 @@ func TestIPCMessage_PlanExtensionProposed(t *testing.T) {
 }
 
 func TestIPCMessage_PlanProposed(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventPlanProposed)
 
@@ -100,6 +102,7 @@ func TestIPCMessage_PlanProposed(t *testing.T) {
 }
 
 func TestIPCMessage_PlanChangedPreservesPlanIdentity(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventPlanChanged)
 	handleIPCMessage(ipc.Message{Type: "plan_changed", PlanID: "pl-task-search", TaskID: "task-1", RevisionID: "pr-1", Kind: "submitted"}, bus, nil)
@@ -111,6 +114,7 @@ func TestIPCMessage_PlanChangedPreservesPlanIdentity(t *testing.T) {
 }
 
 func TestIPCMessage_ReviewChangedPreservesTourIdentity(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventReviewChanged)
 
@@ -133,6 +137,7 @@ func TestIPCMessage_ReviewChangedPreservesTourIdentity(t *testing.T) {
 }
 
 func TestIPCMessage_CompletedWorkflowStepRefreshesAgents(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	cardUpdated := bus.Subscribe(events.EventCardUpdated)
 	notifier := &fakeNotifier{}
@@ -146,6 +151,7 @@ func TestIPCMessage_CompletedWorkflowStepRefreshesAgents(t *testing.T) {
 }
 
 func TestIPCMessage_AgentStatePublishesActivityAndCardEvents(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	activityChanged := bus.Subscribe(events.EventAgentActivityChanged)
 	cardUpdated := bus.Subscribe(events.EventCardUpdated)
@@ -167,6 +173,7 @@ func TestIPCMessage_AgentStatePublishesActivityAndCardEvents(t *testing.T) {
 }
 
 func TestIPCMessage_CardEvents(t *testing.T) {
+	t.Parallel()
 	for _, messageType := range []string{"task_update", "worktree_changed"} {
 		t.Run(messageType, func(t *testing.T) {
 			bus := events.New()
@@ -188,6 +195,7 @@ func TestIPCMessage_CardEvents(t *testing.T) {
 }
 
 func TestIPCMessage_NilNotifierDoesNotPanic(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventCardUpdated)
 
@@ -201,6 +209,7 @@ func TestIPCMessage_NilNotifierDoesNotPanic(t *testing.T) {
 }
 
 func TestIPCMessage_AgentsChangedRefreshesNativeBindings(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	discovered := bus.Subscribe(events.EventAgentChimeraDiscovered)
 	fn := &fakeNotifier{}
@@ -222,6 +231,7 @@ func TestIPCMessage_AgentsChangedRefreshesNativeBindings(t *testing.T) {
 // the running Legato as an IPC message, which must become the bus event the
 // web server forwards.
 func TestIPCMessage_AgentUIChangedPublishesTheItemToTheBus(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventAgentUIChanged)
 
@@ -251,6 +261,7 @@ func (f *recordingServeNotifier) NotifyAgentChanged(taskID string) {
 // an agent shows must be on it, or the web UI of a standalone server never
 // hears about a new artifact.
 func TestServeIPCMessage_AgentUIChangedReachesTheBus(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	ch := bus.Subscribe(events.EventAgentUIChanged)
 
@@ -263,6 +274,7 @@ func TestServeIPCMessage_AgentUIChangedReachesTheBus(t *testing.T) {
 }
 
 func TestServeIPCMessage_KeepsItsExistingRoutes(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	reviews := bus.Subscribe(events.EventReviewChanged)
 	notifier := &recordingServeNotifier{}
@@ -286,6 +298,7 @@ func TestServeIPCMessage_KeepsItsExistingRoutes(t *testing.T) {
 // agent's `legato mcp serve`, a second runtime) reaches this one's tray and
 // Attention, in the TUI and in `legato serve`.
 func TestApprovalChangedReachesTheBusInBothRuntimes(t *testing.T) {
+	t.Parallel()
 	for name, handle := range map[string]func(ipc.Message, *events.Bus){
 		"tui":   func(m ipc.Message, b *events.Bus) { handleIPCMessage(m, b, nil) },
 		"serve": func(m ipc.Message, b *events.Bus) { handleServeIPCMessage(m, b, &recordingServeNotifier{}) },
@@ -307,6 +320,7 @@ func TestApprovalChangedReachesTheBusInBothRuntimes(t *testing.T) {
 // A worker run as `legato serve` tells its mains of a handed-off agent's
 // activity and card as they change: the CLI's messages must reach its bus.
 func TestServeIPCMessage_AgentStateAndTaskUpdatesReachTheBus(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	activity := bus.Subscribe(events.EventAgentActivityChanged)
 	updated := bus.Subscribe(events.EventCardUpdated)
@@ -323,6 +337,7 @@ func TestServeIPCMessage_AgentStateAndTaskUpdatesReachTheBus(t *testing.T) {
 // A page_pin tool in a `legato mcp serve` with no broker changes the pool
 // from its own process; the running Legato must tell the extension.
 func TestIPCMessage_ScopeChangedReachesTheBusInBothRuntimes(t *testing.T) {
+	t.Parallel()
 	for name, handle := range map[string]func(ipc.Message, *events.Bus){
 		"tui":   func(m ipc.Message, b *events.Bus) { handleIPCMessage(m, b, nil) },
 		"serve": func(m ipc.Message, b *events.Bus) { handleServeIPCMessage(m, b, &recordingServeNotifier{}) },
@@ -341,6 +356,7 @@ func TestIPCMessage_ScopeChangedReachesTheBusInBothRuntimes(t *testing.T) {
 // An agent's for_operator call reaches the TUI and `legato serve` as an IPC
 // message; both must reconcile Attention on it.
 func TestIPCMessage_OperatorItemsChangedReachesTheBusInEveryProcess(t *testing.T) {
+	t.Parallel()
 	for name, handle := range map[string]func(ipc.Message, *events.Bus){
 		"tui":   func(msg ipc.Message, bus *events.Bus) { handleIPCMessage(msg, bus, nil) },
 		"serve": func(msg ipc.Message, bus *events.Bus) { handleServeIPCMessage(msg, bus, &recordingServeNotifier{}) },
@@ -358,6 +374,7 @@ func TestIPCMessage_OperatorItemsChangedReachesTheBusInEveryProcess(t *testing.T
 // A step an agent completes from its pane reaches serve's advance loop as a
 // completed_step workflow change: the kind is what wakes it.
 func TestServeIPCMessage_CompletedStepKeepsItsKind(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := server.NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	changed := bus.Subscribe(events.EventWorkflowChanged)
@@ -373,6 +390,7 @@ func TestServeIPCMessage_CompletedStepKeepsItsKind(t *testing.T) {
 // A peer message sent from another process changes the graph of agents:
 // both the TUI's web server and serve's tell their clients to read it again.
 func TestIPCMessage_AgentLinksChangedRefreshesTheWebUI(t *testing.T) {
+	t.Parallel()
 	tui := &fakeNotifier{}
 	handleIPCMessage(ipc.Message{Type: agentLinksChanged}, events.New(), tui)
 	if !tui.called {
@@ -388,6 +406,7 @@ func TestIPCMessage_AgentLinksChangedRefreshesTheWebUI(t *testing.T) {
 // The TUI's web server hears a workflow change from another process once:
 // on the bus, which its forwarder sends on, and the advance loop reads.
 func TestIPCMessage_WorkflowChangedIsPublishedOnce(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := server.NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	srv.StartWorkflowEvents()
@@ -409,6 +428,7 @@ func TestIPCMessage_WorkflowChangedIsPublishedOnce(t *testing.T) {
 // A step's agent going idle shows on its run's page in the TUI's web server
 // as it does in serve's.
 func TestIPCMessage_AgentStateTellsTheRunPage(t *testing.T) {
+	t.Parallel()
 	notifier := &recordingServeNotifier{}
 	handleIPCMessage(ipc.Message{Type: "agent_state", TaskID: "task-1", Status: "idle"}, events.New(), notifier)
 	if len(notifier.agentChanged) != 1 || notifier.agentChanged[0] != "task-1" {
@@ -419,6 +439,7 @@ func TestIPCMessage_AgentStateTellsTheRunPage(t *testing.T) {
 // What the TUI's workflow service changes reaches a `legato serve` on the
 // same database, and the TUI does not act on its own message again.
 func TestTheTUIsWorkflowChangesReachOtherProcesses(t *testing.T) {
+	t.Parallel()
 	var sent []ipc.Message
 	listener := workflowChangeBroadcaster(func(msg ipc.Message) { sent = append(sent, msg) })
 	listener(events.WorkflowChangedPayload{RunID: "wr-1", StepID: "work", Kind: "step_started"})

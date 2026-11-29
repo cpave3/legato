@@ -26,6 +26,7 @@ func (m *pastedSecrets) Put(_ context.Context, name, value string) (string, erro
 }
 
 func TestTheReeveGetsASecretByNameAndNeverItsValue(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	sink := &pastedSecrets{}
 	secrets := &ReeveSecrets{Approvals: approvals, Sink: sink, Wait: 3 * time.Second}
@@ -57,6 +58,7 @@ func TestTheReeveGetsASecretByNameAndNeverItsValue(t *testing.T) {
 }
 
 func TestARequestForASecretIsNotAnsweredByAPlainAllow(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	secrets := &ReeveSecrets{Approvals: approvals, Sink: &pastedSecrets{}, Wait: time.Millisecond}
 	secrets.Register()

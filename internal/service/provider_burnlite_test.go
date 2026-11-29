@@ -161,6 +161,7 @@ func newBurnliteSourceTest(t *testing.T, reader *fakeBurnliteReader, projects []
 }
 
 func TestABurnliteTaskIsImportedWithItsTextAndState(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, s := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -188,6 +189,7 @@ func TestABurnliteTaskIsImportedWithItsTextAndState(t *testing.T) {
 }
 
 func TestABurnliteMilestoneIsImportedWithItsTasksListed(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	reader.rows["EST"][0].MilestoneKey, reader.rows["EST"][0].MilestoneName = "EST-9", "Sync"
 	reader.rows["EST"][3].MilestoneKey, reader.rows["EST"][3].MilestoneName = "EST-9", "Sync"
@@ -219,6 +221,7 @@ func TestABurnliteMilestoneIsImportedWithItsTasksListed(t *testing.T) {
 }
 
 func TestASyncKeepsAMilestonesListOfTasksCurrent(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, s := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -268,6 +271,7 @@ func TestASyncKeepsAMilestonesListOfTasksCurrent(t *testing.T) {
 }
 
 func TestEachBurnliteStateHasItsColumn(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	reader.tasks["EST-2"] = &burnlite.Task{Key: "EST-2", Name: "Blocked one", State: "open", Blocked: true, UpdatedAt: t0}
 	svc, s := newBurnliteTest(t, reader, nil)
@@ -293,6 +297,7 @@ func TestEachBurnliteStateHasItsColumn(t *testing.T) {
 }
 
 func TestPullFetchesOnlyTheTasksThatChanged(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, s := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -323,6 +328,7 @@ func TestPullFetchesOnlyTheTasksThatChanged(t *testing.T) {
 }
 
 func TestATaskBurnliteNoLongerListsIsStale(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, s := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -344,6 +350,7 @@ func TestATaskBurnliteNoLongerListsIsStale(t *testing.T) {
 }
 
 func TestABurnliteWithoutUpdatedAtIsReportedAsTooOld(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, _ := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -358,6 +365,7 @@ func TestABurnliteWithoutUpdatedAtIsReportedAsTooOld(t *testing.T) {
 }
 
 func TestSearchLooksInTheProjectsAndMatchesNamesAndKeys(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, _ := newBurnliteTest(t, reader, nil)
 	ctx := context.Background()
@@ -385,6 +393,7 @@ func TestSearchLooksInTheProjectsAndMatchesNamesAndKeys(t *testing.T) {
 }
 
 func TestBurnliteIsSkippedUntilItIsConnected(t *testing.T) {
+	t.Parallel()
 	_, s := newSourcesTest(t)
 	source := newBurnliteSource(BurnliteSourceOptions{Interval: time.Minute}, func(context.Context) (burnliteReader, string, error) {
 		return nil, "", ErrNotConnected
@@ -400,6 +409,7 @@ func TestBurnliteIsSkippedUntilItIsConnected(t *testing.T) {
 }
 
 func TestBurnliteProjectsComeFromConfigElseWhatTheWebUISaved(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	ctx := context.Background()
 	if got := BurnliteProjects(ctx, db, nil); len(got) != 0 {
@@ -420,6 +430,7 @@ func TestBurnliteProjectsComeFromConfigElseWhatTheWebUISaved(t *testing.T) {
 }
 
 func TestBetweenWholeListsAPullAsksOnlyForWhatChanged(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, s, source := newBurnliteSourceTest(t, reader, nil)
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
@@ -482,6 +493,7 @@ func TestBetweenWholeListsAPullAsksOnlyForWhatChanged(t *testing.T) {
 }
 
 func TestAWholeListThatFailedIsMadeAgain(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	svc, _, _ := newBurnliteSourceTest(t, reader, nil)
 	ctx := context.Background()
@@ -502,6 +514,7 @@ func TestAWholeListThatFailedIsMadeAgain(t *testing.T) {
 }
 
 func TestAMilestoneIsReadAgainOnlyWhenBurnliteSaysItChanged(t *testing.T) {
+	t.Parallel()
 	reader := burnliteFixture()
 	reader.milestoneUpdated = map[string]time.Time{"EST-9": t0}
 	reader.milestones["EST-9"].UpdatedAt = t0

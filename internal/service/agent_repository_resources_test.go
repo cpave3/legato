@@ -113,6 +113,7 @@ func TestRepositoryResourcesMergeWithTickedOnesWithoutDuplicates(t *testing.T) {
 // A restart starts from the resources the person chose; the repository's are
 // worked out again by the spawn, so a mapping removed meanwhile is gone.
 func TestTheResourcesARestartCarriesAreOnlyTheChosenOnes(t *testing.T) {
+	t.Parallel()
 	worktree := t.TempDir()
 	svc, _, _, _ := repositoryResourceService(t, &fakeAdapter{name: "claude-code"}, originIs(worktree, "autopilot-dev/autopilot"))
 	notes := t.TempDir()
@@ -133,6 +134,7 @@ func TestTheResourcesARestartCarriesAreOnlyTheChosenOnes(t *testing.T) {
 }
 
 func TestRepositoryResourcesAreOnlyForTheirRepository(t *testing.T) {
+	t.Parallel()
 	resources := NewRepositoryResources(
 		[]config.RepositoryResources{{Repo: "github.com/acme/web", Resources: []string{"Gone"}}},
 		[]config.ResourceConfig{{Name: "Gone", Paths: []config.ResourcePathConfig{{Path: filepath.Join(t.TempDir(), "missing"), Access: "read"}}}},

@@ -7,6 +7,7 @@ import (
 )
 
 func TestReconcileLostExecutionsTerminalizesOrphans(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Now().UTC().Add(-time.Hour)
@@ -33,6 +34,7 @@ func TestReconcileLostExecutionsTerminalizesOrphans(t *testing.T) {
 }
 
 func TestExecutionHealthReportsRunningCountAndOldest(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Now().UTC().Add(-time.Hour)
@@ -51,6 +53,7 @@ func TestExecutionHealthReportsRunningCountAndOldest(t *testing.T) {
 // A spawn records its execution before it has an agent session to link: a
 // reconcile meanwhile must not take it for an orphan.
 func TestReconcileLeavesAFreshExecutionWithoutASessionRunning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateExecution(ctx, executionAt("spawning", "task", time.Now().UTC())); err != nil {

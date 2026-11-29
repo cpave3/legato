@@ -44,6 +44,7 @@ func agentTime(t *testing.T, s *Store, start, end time.Time) AgentTimeReport {
 var subagentNames = []string{"sub-1", "sub-2", "sub-3", "sub-4", "sub-5"}
 
 func TestAgentTime_ParentAndFiveSubagentsMakeSixtyWorkingAgentMinutes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
 	treeExecution(t, s, "exec-1", "task-1", t0)
@@ -81,6 +82,7 @@ func TestAgentTime_ParentAndFiveSubagentsMakeSixtyWorkingAgentMinutes(t *testing
 }
 
 func TestAgentTime_ConcurrentSubagentsAddAgentTimeButNotElapsedTime(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
 	treeExecution(t, s, "exec-1", "task-1", t0)
@@ -111,6 +113,7 @@ func TestAgentTime_ConcurrentSubagentsAddAgentTimeButNotElapsedTime(t *testing.T
 }
 
 func TestAgentTime_ANestedSubagentCountsItsOwnTimeOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
 	treeExecution(t, s, "exec-1", "task-1", t0)
@@ -136,6 +139,7 @@ func TestAgentTime_ANestedSubagentCountsItsOwnTimeOnce(t *testing.T) {
 }
 
 func TestAgentTime_ASubagentWaitingOnTheOperatorIsNotWorking(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
 	treeExecution(t, s, "exec-1", "task-1", t0)
@@ -152,6 +156,7 @@ func TestAgentTime_ASubagentWaitingOnTheOperatorIsNotWorking(t *testing.T) {
 }
 
 func TestSubagentActivity_EndsWithItsExecution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
@@ -174,6 +179,7 @@ func TestSubagentActivity_EndsWithItsExecution(t *testing.T) {
 }
 
 func TestSubagentActivity_EndingAllButTheOnesStillRunning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)
@@ -195,6 +201,7 @@ func TestSubagentActivity_EndingAllButTheOnesStillRunning(t *testing.T) {
 }
 
 func TestAgentTime_ExecutionsWithoutSubagentTelemetryAreNotComplete(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	t0 := time.Date(2026, 8, 3, 9, 0, 0, 0, time.UTC)

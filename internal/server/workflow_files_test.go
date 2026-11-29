@@ -14,6 +14,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 const reviewFile = `# Review every pull request.
@@ -47,7 +48,7 @@ func newFilesFixture(t *testing.T) *filesFixture {
 // withSwitches gives the server a trigger coordinator over its folders.
 func (f *filesFixture) withSwitches(t *testing.T) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,6 +332,7 @@ func TestTheWorkflowListSaysWhereEachFileIs(t *testing.T) {
 }
 
 func TestARunKeepsItsDefinitionWhenItsFileIsSaved(t *testing.T) {
+	t.Parallel()
 	s := serverWithRun(t, reviewOneStep, runWithCopy(t, reviewOneStep))
 	f := &filesFixture{s: s}
 	_, file := f.call(t, http.MethodGet, "/api/workflows/review/file", nil)

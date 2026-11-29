@@ -11,6 +11,7 @@ func executionAt(id, taskID string, started time.Time) Execution {
 }
 
 func TestExecutionLifecycleBoundsOpenActivityAndIsIdempotent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
@@ -50,6 +51,7 @@ func TestExecutionLifecycleBoundsOpenActivityAndIsIdempotent(t *testing.T) {
 }
 
 func TestExecutionActivityTransitionsAllowOnlyOneOpenSpan(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
@@ -89,6 +91,7 @@ func TestExecutionActivityTransitionsAllowOnlyOneOpenSpan(t *testing.T) {
 }
 
 func TestExecutionActivityCanEnterAndRecoverFromError(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
@@ -125,6 +128,7 @@ func TestExecutionActivityCanEnterAndRecoverFromError(t *testing.T) {
 }
 
 func TestConcurrentExecutionsForOneTaskRemainIndependent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 8, 3, 1, 0, 0, 0, time.UTC)
@@ -160,6 +164,7 @@ func TestConcurrentExecutionsForOneTaskRemainIndependent(t *testing.T) {
 }
 
 func TestListRunningExecutionPeersReturnsOnlyLiveRoutableSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Date(2026, 8, 6, 1, 0, 0, 0, time.UTC)
@@ -208,6 +213,7 @@ func TestListRunningExecutionPeersReturnsOnlyLiveRoutableSessions(t *testing.T) 
 }
 
 func TestExecutionHistorySurvivesTaskDeletion(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -228,6 +234,7 @@ func TestExecutionHistorySurvivesTaskDeletion(t *testing.T) {
 }
 
 func TestExecutionValidationRejectsInvalidLifecycleData(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	start := time.Now().UTC()

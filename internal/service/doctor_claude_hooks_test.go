@@ -47,6 +47,7 @@ func writeInstalledMod(t *testing.T, modDir string, at time.Time) {
 const userRow = `{"type":"user","message":{"role":"user","content":"hi"}}`
 
 func TestClaudeHooksCheckWarnsWhenClaudeCodeSkipsLegatosHooks(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	claude, modDir := t.TempDir(), t.TempDir()
 	writeInstalledMod(t, modDir, now.Add(-48*time.Hour))
@@ -70,6 +71,7 @@ func TestClaudeHooksCheckWarnsWhenClaudeCodeSkipsLegatosHooks(t *testing.T) {
 // Notices an older Legato's mod left behind say nothing of this one: only
 // those recorded since the installed mod was written count.
 func TestClaudeHooksCheckIgnoresWhatAnOlderModLeftBehind(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 	claude, modDir := t.TempDir(), t.TempDir()
 	writeInstalledMod(t, modDir, now.Add(-2*time.Hour))
@@ -85,6 +87,7 @@ func TestClaudeHooksCheckIgnoresWhatAnOlderModLeftBehind(t *testing.T) {
 }
 
 func TestClaudeHooksCheckIsSkippedWithoutRecentSessions(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 
 	check := checkClaudeHooks([]string{t.TempDir(), filepath.Join(t.TempDir(), "missing")}, "", now)

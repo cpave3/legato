@@ -2,12 +2,12 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
 func TestCountLearningsCountsOneStatus(t *testing.T) {
-	db, err := New(filepath.Join(t.TempDir(), "count.db"))
+	t.Parallel()
+	db, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

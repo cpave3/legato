@@ -14,6 +14,7 @@ var updateAPIReference = flag.Bool("update", false, "rewrite the API reference p
 const apiReferencePage = "../../site/src/content/docs/reference/api.md"
 
 func TestTheAPIReferenceAnswersTheEverydayQuestions(t *testing.T) {
+	t.Parallel()
 	page := apiReference()
 	for _, want := range []string{
 		"| Move a card to another column | `PATCH /api/tasks/<id>` | `{\"column\": \"Done\"}` |",
@@ -34,6 +35,7 @@ func TestTheAPIReferenceAnswersTheEverydayQuestions(t *testing.T) {
 
 // Each everyday task and each body names a route the table classes.
 func TestTheAPIReferenceNamesOnlyServedRoutes(t *testing.T) {
+	t.Parallel()
 	for _, task := range everydayCalls {
 		if !hasEntry(task.Method, task.Pattern) {
 			t.Errorf("%q: %s %s is not in routeClassTable", task.To, task.Method, task.Pattern)
@@ -48,6 +50,7 @@ func TestTheAPIReferenceNamesOnlyServedRoutes(t *testing.T) {
 }
 
 func TestTheAPIReferencePageIsCurrent(t *testing.T) {
+	t.Parallel()
 	want := apiReference()
 	if *updateAPIReference {
 		if err := os.WriteFile(apiReferencePage, []byte(want), 0o644); err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type capabilityFixture struct {
@@ -26,7 +27,7 @@ type capabilityFixture struct {
 
 func newCapabilityFixture(t *testing.T) capabilityFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "capabilities.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "capabilities.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +66,7 @@ func pathExists(path string) bool {
 }
 
 func TestAClaudeCodeAgentGetsTheSkillsThatAreOnAsAPluginOfItsOwn(t *testing.T) {
+	t.Parallel()
 	f := newCapabilityFixture(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, f.dir, "tdd", "Tests first.")
@@ -118,6 +120,7 @@ func TestAClaudeCodeAgentGetsTheSkillsThatAreOnAsAPluginOfItsOwn(t *testing.T) {
 }
 
 func TestAChimeraAgentGetsTheSkillsAsAModOfItsOwn(t *testing.T) {
+	t.Parallel()
 	f := newCapabilityFixture(t)
 	writeLegatoSkill(t, f.dir, "tdd", "Tests first.")
 
@@ -143,6 +146,7 @@ func TestAChimeraAgentGetsTheSkillsAsAModOfItsOwn(t *testing.T) {
 }
 
 func TestAnAgentWhoseToolCannotLoadSkillsOrWhoHasNoneGetsNoFolder(t *testing.T) {
+	t.Parallel()
 	f := newCapabilityFixture(t)
 	execution, env := f.spawn(t, "task-none", "claude-code")
 	if pathExists(filepath.Join(f.root, execution)) || strings.Contains(env["CLAUDE_CODE_PLUGIN_DIRS"], "legato-skills") {
@@ -162,6 +166,7 @@ func TestAnAgentWhoseToolCannotLoadSkillsOrWhoHasNoneGetsNoFolder(t *testing.T) 
 }
 
 func TestTheSweepClearsTheFoldersOfEndedExecutionsOnly(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	for _, id := range []string{"ex-ended", "ex-running", "ex-unknown"} {
 		if err := os.MkdirAll(filepath.Join(root, id, "claude-code"), 0o755); err != nil {
@@ -187,7 +192,8 @@ func TestTheSweepClearsTheFoldersOfEndedExecutionsOnly(t *testing.T) {
 }
 
 func TestASandboxedAgentSeesItsOwnSkillsReadOnlyAndNotTheSkillsFolder(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "sandboxed.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "sandboxed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +245,7 @@ func TestASandboxedAgentSeesItsOwnSkillsReadOnlyAndNotTheSkillsFolder(t *testing
 }
 
 func TestTheSandboxNeverShowsTheSkillsFolderWritable(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/.legato"] = "dir"

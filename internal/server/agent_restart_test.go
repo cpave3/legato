@@ -50,6 +50,7 @@ func restartServer(agents *restartAgentFake) *Server {
 }
 
 func TestRestartingAnAgentKeepsTheResourcesItHas(t *testing.T) {
+	t.Parallel()
 	// One the agent was given has been removed since; the restart goes on without it.
 	agents := &restartAgentFake{attached: []string{"Vault", "Removed since"}}
 
@@ -64,6 +65,7 @@ func TestRestartingAnAgentKeepsTheResourcesItHas(t *testing.T) {
 }
 
 func TestAnAgentThatCannotBeRestartedIsAConflict(t *testing.T) {
+	t.Parallel()
 	agents := &restartAgentFake{err: fmt.Errorf("%w: a swarm runs this agent", service.ErrAgentNotRestartable)}
 
 	var failure struct{ Error string }
@@ -75,6 +77,7 @@ func TestAnAgentThatCannotBeRestartedIsAConflict(t *testing.T) {
 }
 
 func TestRestartingCanSwitchAnAgentOutOfTheSandboxOrBackIn(t *testing.T) {
+	t.Parallel()
 	agents := &restartAgentFake{attached: []string{"Vault"}, sandboxed: false}
 
 	var answer struct {

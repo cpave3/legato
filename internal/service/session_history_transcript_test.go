@@ -30,6 +30,7 @@ func claudeTranscript(t *testing.T, home, cwd, conversation string) string {
 }
 
 func TestTheHistoryReadsATranscriptForWhatItLacks(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: home}})
 	ctx := context.Background()
@@ -55,6 +56,7 @@ func TestTheHistoryReadsATranscriptForWhatItLacks(t *testing.T) {
 }
 
 func TestAConversationWhoseTranscriptIsGoneOffersAFreshStart(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	home := t.TempDir()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: home}, Now: func() time.Time { return now }})
@@ -78,6 +80,7 @@ func TestAConversationWhoseTranscriptIsGoneOffersAFreshStart(t *testing.T) {
 }
 
 func TestARunningConversationsTranscriptIsNotMarkedGone(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: t.TempDir()}})
 	createTask(t, s, "t-1")
 	recordedAgent(t, s, "t-1", "claude-code", t.TempDir(), "")

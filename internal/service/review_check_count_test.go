@@ -21,6 +21,7 @@ func neverOnBase(string) bool { return false }
 // With no branch protection and nothing configured, every check on the
 // head counts: a failing one is routed (LEG-711, PR #458's go job).
 func TestEveryCheckCountsWithoutProtectionOrConfiguration(t *testing.T) {
+	t.Parallel()
 	head := []WatchCheck{
 		{Name: "go", State: CheckFailing, Conclusion: "failure", RunID: 10},
 		{Name: "web", State: CheckPassing, Conclusion: "success", RunID: 11},
@@ -41,6 +42,7 @@ func TestEveryCheckCountsWithoutProtectionOrConfiguration(t *testing.T) {
 // A failing check that also fails on the base is noted, not routed; one
 // that fails on the head only is routed.
 func TestAFailingCheckAlsoFailingOnTheBaseIsNotRouted(t *testing.T) {
+	t.Parallel()
 	head := []WatchCheck{
 		{Name: "go", State: CheckFailing, Conclusion: "failure", RunID: 1},
 		{Name: "lint", State: CheckFailing, Conclusion: "failure", RunID: 2},
@@ -56,6 +58,7 @@ func TestAFailingCheckAlsoFailingOnTheBaseIsNotRouted(t *testing.T) {
 // pass; a cancelled one does not count, and a cancelled run a newer run of
 // the same check superseded is ignored.
 func TestRunningSkippedAndCancelledChecksDoNotFail(t *testing.T) {
+	t.Parallel()
 	head := []WatchCheck{
 		{Name: "go", State: CheckPending, RunID: 5},
 		{Name: "skipped", State: CheckPassing, Conclusion: "SKIPPED", RunID: 6},
@@ -82,6 +85,7 @@ func TestRunningSkippedAndCancelledChecksDoNotFail(t *testing.T) {
 // the base fails them too, and absent ones are pending; every other failing
 // check counts as well, unless the base fails it.
 func TestRequiredChecksCountAndSoDoesAnyOtherFailingCheck(t *testing.T) {
+	t.Parallel()
 	head := []WatchCheck{
 		{Name: "extra", State: CheckFailing, Conclusion: "failure", RunID: 3},
 		{Name: "build", State: CheckFailing, Conclusion: "failure", RunID: 1, Required: true},
@@ -108,6 +112,7 @@ func TestRequiredChecksCountAndSoDoesAnyOtherFailingCheck(t *testing.T) {
 }
 
 func TestExplicitChecksAreTheRequiredElseTheConfigured(t *testing.T) {
+	t.Parallel()
 	head := []WatchCheck{{Name: "a", Required: true}, {Name: "b"}, {Name: "a", Required: true}}
 	if got := explicitChecks(head, []string{"c"}); !slices.Equal(got, []string{"a"}) {
 		t.Fatalf("with protection: %v", got)
@@ -121,6 +126,7 @@ func TestExplicitChecksAreTheRequiredElseTheConfigured(t *testing.T) {
 // base's newest commits failed: a run still going, or a cancelled one, is
 // passed over for an older commit's.
 func TestFailingOnBaseReadsTheNewestCompletedRun(t *testing.T) {
+	t.Parallel()
 	history := [][]WatchCheck{
 		{{Name: "go", State: CheckPending}, {Name: "web", State: CheckPassing, Conclusion: "SUCCESS"}, {Name: "docs", State: CheckFailing, Conclusion: "CANCELLED"}},
 		{{Name: "go", State: CheckFailing, Conclusion: "FAILURE"}, {Name: "web", State: CheckFailing, Conclusion: "FAILURE"}, {Name: "docs", State: CheckFailing, Conclusion: "FAILURE"}},
@@ -136,6 +142,7 @@ func TestFailingOnBaseReadsTheNewestCompletedRun(t *testing.T) {
 // never handled by the author; it opens again when only the head fails it,
 // and a pass clears the note.
 func TestACheckFailingOnTheBaseIsNotedOnAClosedItem(t *testing.T) {
+	t.Parallel()
 	s := &ReviewPassService{opts: ReviewPassOptions{}}
 	s.opts.Now = func() time.Time { return time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC) }
 	l := ReviewLoop{TaskID: "T-1", Repo: "cpave3/legato"}
@@ -171,6 +178,7 @@ func TestACheckFailingOnTheBaseIsNotedOnAClosedItem(t *testing.T) {
 // An open check item whose check the new head does not run at all is
 // closed; one read on this head, or on a head with no checks yet, stays.
 func TestACheckGoneFromTheNewHeadClosesItsItem(t *testing.T) {
+	t.Parallel()
 	items := []store.HandoffReviewItem{
 		{ID: "k-7-docs", Kind: ItemCheck, PR: 7, SourceID: "old"},
 		{ID: "k-7-go", Kind: ItemCheck, PR: 7, SourceID: "old"},

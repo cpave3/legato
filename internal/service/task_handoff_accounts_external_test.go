@@ -13,6 +13,7 @@ import (
 )
 
 func TestMainHandoffSendsOnlyLogicalAccountSelection(t *testing.T) {
+	t.Parallel()
 	var sent map[string]any
 	worker := handofftest.StartWorker(t, handofftest.WorkerOptions{Handler: func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -53,6 +53,7 @@ func TestInterruptedAgentsAreOneAttentionItemThatResumesThemAll(t *testing.T) {
 }
 
 func TestInterruptedAgentsAreInTheDefaultAttentionPolicy(t *testing.T) {
+	t.Parallel()
 	for _, s := range defaultAttentionSignals {
 		if s == AttentionSignalAgentsInterrupted {
 			return

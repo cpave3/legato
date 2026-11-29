@@ -104,6 +104,7 @@ func (f devicesFixture) sign(t *testing.T, p *phone, approvalID, option string) 
 }
 
 func TestTheFirstDeviceIsEnrolledWithTheTokenAlone(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	d := f.enroll(t, newPhone(t), "Pixel 9 Pro")
 	if d.Status != store.DeviceActive || d.SecurityLevel != "strongbox" || !strings.HasPrefix(d.ID, "dev-") {
@@ -119,6 +120,7 @@ func TestTheFirstDeviceIsEnrolledWithTheTokenAlone(t *testing.T) {
 }
 
 func TestALaterDeviceNeedsASignedApprovalFromAnEnrolledOne(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	first := newPhone(t)
@@ -151,6 +153,7 @@ func TestALaterDeviceNeedsASignedApprovalFromAnEnrolledOne(t *testing.T) {
 }
 
 func TestASignatureIsBoundToItsChallengeRequestAndDevice(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	first, other := newPhone(t), newPhone(t)
@@ -205,6 +208,7 @@ type acceptingResolver struct{}
 func (acceptingResolver) Resolve(context.Context, Approval, ApprovalDecision) error { return nil }
 
 func TestTheCanonicalFormIsRFC8785(t *testing.T) {
+	t.Parallel()
 	got, err := canonicalJSON(map[string]any{
 		"z": []any{float64(1), "é ", true, nil},
 		"a": map[string]any{"b": float64(1e21), "A": float64(-0.5), "c": "line\n\"quote\"\t<tag>&"},
@@ -221,6 +225,7 @@ func TestTheCanonicalFormIsRFC8785(t *testing.T) {
 }
 
 func TestSignedRulesAndTheirDefaults(t *testing.T) {
+	t.Parallel()
 	yes, no := true, false
 	for _, tc := range []struct {
 		name     string
@@ -241,6 +246,7 @@ func TestSignedRulesAndTheirDefaults(t *testing.T) {
 }
 
 func TestResetRemovesEveryDevice(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	f.enroll(t, newPhone(t), "Pixel")
 	n, err := f.devices.Reset(context.Background())

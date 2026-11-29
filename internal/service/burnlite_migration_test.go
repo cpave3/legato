@@ -121,6 +121,7 @@ func (f burnliteLinkFixture) assertOneConnection(t *testing.T) {
 }
 
 func TestMigratingKeepsTheWiderMCPAuthorizationAndRevokesTheBoards(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectLegacyBoard(t)
@@ -150,6 +151,7 @@ func TestMigratingKeepsTheWiderMCPAuthorizationAndRevokesTheBoards(t *testing.T)
 }
 
 func TestMigratingKeepsTheNewerBoardAuthorizationAndRevokesAgents(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	// Agents' connection was authorized a day before the board's, with no
@@ -178,6 +180,7 @@ func TestMigratingKeepsTheNewerBoardAuthorizationAndRevokesAgents(t *testing.T) 
 }
 
 func TestMigratingABoardWithNoMCPConnectionMakesOne(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectLegacyBoard(t)
@@ -196,6 +199,7 @@ func TestMigratingABoardWithNoMCPConnectionMakesOne(t *testing.T) {
 }
 
 func TestMigratingAnMCPConnectionWithNoBoardConnectsTheBoard(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectAgents(t, BurnliteScope)
@@ -211,6 +215,7 @@ func TestMigratingAnMCPConnectionWithNoBoardConnectsTheBoard(t *testing.T) {
 }
 
 func TestMigratingNothingChangesNothing(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	run := &migrationRun{}
 	got, err := f.links.Migrate(context.Background(), run.options(t, f.db))
@@ -269,6 +274,7 @@ func (f burnliteLinkFixture) serveTools(t *testing.T) *fakeBurnliteTools {
 // all three scopes. Agents' is kept, the board's revoked, and the board can
 // import and close tickets straight after.
 func TestMigratingTheLiveInstancesPair(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.connectLegacyBoard(t)
@@ -311,6 +317,7 @@ func TestMigratingTheLiveInstancesPair(t *testing.T) {
 // first and finds nothing left to do, so it never revokes the token the
 // first kept.
 func TestMigrationsInTwoProcessesNeverRevokeTheKeptToken(t *testing.T) {
+	t.Parallel()
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
 	f.clock.Add(-24 * time.Hour)

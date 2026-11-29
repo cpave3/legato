@@ -69,6 +69,7 @@ func TestQuestionAnswerReachesABridgedClaudeAgent(t *testing.T) {
 }
 
 func TestAnsweringAQuestionOfATerminalAgentIsRefused(t *testing.T) {
+	t.Parallel()
 	adapter := &SendKeysAdapter{}
 
 	err := adapter.AnswerQuestion(context.Background(), "TASK-42", "question-1", QuestionAnswer{Dismissed: true})

@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewChangesRequestedReviewsFireOnce(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	before := "2020-01-01T00:00:00Z"
 	later := func() string { return time.Now().Add(time.Minute).UTC().Format(time.RFC3339) }

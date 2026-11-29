@@ -10,6 +10,7 @@ import (
 )
 
 func TestExecutionActivityErrorMigrationPreservesRowsAndIndexes(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pre-error.db")
 	db, err := sqlx.Open("sqlite", sqliteDSN(path))
 	if err != nil {
@@ -66,6 +67,7 @@ func TestExecutionActivityErrorMigrationPreservesRowsAndIndexes(t *testing.T) {
 }
 
 func TestExecutionMigrationDropsLegacyActivityAndPreservesDomainHistory(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sqlx.Open("sqlite", sqliteDSN(path))
 	if err != nil {

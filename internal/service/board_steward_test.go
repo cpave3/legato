@@ -10,6 +10,7 @@ import (
 // A card whose pull requests a steward watches says so, for the TUI's card
 // strip (spec LEG-559 story 22): stewarding, held or stuck.
 func TestACardSaysItsStewardsState(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)

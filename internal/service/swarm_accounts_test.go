@@ -20,6 +20,7 @@ func (a *accountSwarmAgents) SpawnAgent(_ context.Context, _ string, _, _ int, o
 func (a *accountSwarmAgents) LastSpawnConflicts() []AgentSpawnConflict { return nil }
 
 func TestSwarmConductorPassesConfiguredAccount(t *testing.T) {
+	t.Parallel()
 	sw, agents, db, _ := newTestSwarmService(t)
 	spy := &accountSwarmAgents{AgentService: agents}
 	svc := sw.(*swarmService)
@@ -35,6 +36,7 @@ func TestSwarmConductorPassesConfiguredAccount(t *testing.T) {
 }
 
 func TestSwarmWorkerAccountFollowsAdapterNotTier(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, agent, tier, want string
 		implicitDefault         bool

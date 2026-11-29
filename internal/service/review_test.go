@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // reviewFixture wires a ReviewService against a real SQLite store and a real
@@ -46,7 +47,7 @@ func newReviewFixture(t *testing.T) *reviewFixture {
 
 func newReviewTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,6 +96,7 @@ func gitCommitAll(t *testing.T, dir, message string) string {
 }
 
 func TestCreateFindingAppearsOnActivePass(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -128,6 +130,7 @@ func TestCreateFindingAppearsOnActivePass(t *testing.T) {
 }
 
 func TestRequestPlanPersistsAndDeliversOriginAwareSubmitCommand(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	finding, err := f.svc.CreateFinding(ctx, f.tourID, ReviewFindingInput{Body: "Fix validation"})
@@ -159,6 +162,7 @@ func TestRequestPlanPersistsAndDeliversOriginAwareSubmitCommand(t *testing.T) {
 }
 
 func TestRequestPlanOfflineReturnsAfterPersistence(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	finding, err := f.svc.CreateFinding(ctx, f.tourID, ReviewFindingInput{Body: "Fix validation"})
@@ -179,6 +183,7 @@ func TestRequestPlanOfflineReturnsAfterPersistence(t *testing.T) {
 }
 
 func TestReviewTourCreatesPassOneWithImmutableLatestPlanSnapshot(t *testing.T) {
+	t.Parallel()
 	s := newReviewTestStore(t)
 	ctx := context.Background()
 	repo := initTestRepo(t)
@@ -235,6 +240,7 @@ func insertApprovedReviewPlan(t *testing.T, s *store.Store, taskID, name, markdo
 }
 
 func TestReviewArtifactsBelongToActivePass(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -279,6 +285,7 @@ func TestReviewArtifactsBelongToActivePass(t *testing.T) {
 }
 
 func TestRestartReviewReplacesCurrentPass(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -305,6 +312,7 @@ func TestRestartReviewReplacesCurrentPass(t *testing.T) {
 }
 
 func TestAdvancePassPreservesPriorPassAndStartsNextPass(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -339,6 +347,7 @@ func TestAdvancePassPreservesPriorPassAndStartsNextPass(t *testing.T) {
 }
 
 func TestDeleteReviewRemovesPacketAndPublishesChange(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	if err := f.svc.Sync(ctx, f.tourID); err != nil {
@@ -360,6 +369,7 @@ func TestDeleteReviewRemovesPacketAndPublishesChange(t *testing.T) {
 }
 
 func TestRestartReviewClearsPacketPreservesCaptureAndPublishesChange(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	bus := events.New()
@@ -405,6 +415,7 @@ func TestRestartReviewClearsPacketPreservesCaptureAndPublishesChange(t *testing.
 }
 
 func TestEditAndRemoveReviewChapterByPrefix(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "chapter.go", "package chapter\n")
@@ -442,6 +453,7 @@ func TestEditAndRemoveReviewChapterByPrefix(t *testing.T) {
 }
 
 func TestReviewChaptersReturnsOrderedMetadataMembershipsAndDiffs(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "chapter.go", "package chapter\n\nfunc Added() {}\n")
@@ -479,6 +491,7 @@ func TestReviewChaptersReturnsOrderedMetadataMembershipsAndDiffs(t *testing.T) {
 }
 
 func TestUnreviewedCountsPreferChaptersOverHiddenCommitSteps(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -496,6 +509,7 @@ func TestUnreviewedCountsPreferChaptersOverHiddenCommitSteps(t *testing.T) {
 }
 
 func TestQueueCountMatchesAuthoredChapterVisibility(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -517,6 +531,7 @@ func TestQueueCountMatchesAuthoredChapterVisibility(t *testing.T) {
 }
 
 func TestReadyFreezesHeadAndCreatesRemainingChangesChapter(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -561,6 +576,7 @@ func TestReadyFreezesHeadAndCreatesRemainingChangesChapter(t *testing.T) {
 }
 
 func TestCreateChapterGroupsSelectedHunksAcrossCommits(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -593,6 +609,7 @@ func TestCreateChapterGroupsSelectedHunksAcrossCommits(t *testing.T) {
 }
 
 func TestReviewSyncWithoutWorktreeUsesRecordedRepository(t *testing.T) {
+	t.Parallel()
 	s := newReviewTestStore(t)
 	repo := initTestRepo(t)
 	createTask(t, s, "task-1")
@@ -628,6 +645,7 @@ func TestReviewSyncWithoutWorktreeUsesRecordedRepository(t *testing.T) {
 }
 
 func TestReviewReadsUsePersistedProjectionUntilExplicitSync(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "first.go", "package first\n")
@@ -667,6 +685,7 @@ func TestReviewReadsUsePersistedProjectionUntilExplicitSync(t *testing.T) {
 }
 
 func TestReviewSyncDirtyStepLifecycle(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -712,6 +731,7 @@ func TestReviewSyncDirtyStepLifecycle(t *testing.T) {
 }
 
 func TestSetReviewedSyncsDirtyFingerprintBeforeMutation(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -742,6 +762,7 @@ func TestSetReviewedSyncsDirtyFingerprintBeforeMutation(t *testing.T) {
 }
 
 func TestReviewSyncOrphansRewrittenCommits(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -774,6 +795,7 @@ func TestReviewSyncOrphansRewrittenCommits(t *testing.T) {
 }
 
 func TestCompletedReviewIsExcludedFromSyncAndQueue(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -814,6 +836,7 @@ func TestCompletedReviewIsExcludedFromSyncAndQueue(t *testing.T) {
 }
 
 func TestReadyDoesNotRequeueCompletedTourWithoutNewReviewableWork(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -851,6 +874,7 @@ func TestReadyDoesNotRequeueCompletedTourWithoutNewReviewableWork(t *testing.T) 
 }
 
 func TestAddingChapterToCompletedTourRequiresExplicitReady(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -899,6 +923,7 @@ func TestAddingChapterToCompletedTourRequiresExplicitReady(t *testing.T) {
 }
 
 func TestReviewReadyCompleteAndTerminalWatermark(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -945,6 +970,7 @@ func TestReviewReadyCompleteAndTerminalWatermark(t *testing.T) {
 }
 
 func TestReviewAnnotate(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -999,6 +1025,7 @@ func TestReviewAnnotate(t *testing.T) {
 }
 
 func TestAnnotatingCompletedCommitRequiresExplicitReady(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1040,6 +1067,7 @@ func TestAnnotatingCompletedCommitRequiresExplicitReady(t *testing.T) {
 }
 
 func TestAnnotatingHunkOnCompletedStepReturnsTourToCapturing(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1073,6 +1101,7 @@ func TestAnnotatingHunkOnCompletedStepReturnsTourToCapturing(t *testing.T) {
 }
 
 func TestReviewAnnotateHunkPersistsDurableNote(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "old.go", "package old\n\nfunc value() int { return 1 }\n")
@@ -1102,6 +1131,7 @@ func TestReviewAnnotateHunkPersistsDurableNote(t *testing.T) {
 }
 
 func TestReviewAnnotateLineRangePersistsSelectionWithinHunk(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "range.go", "package range_test\n\nfunc First() {}\nfunc Second() {}\n")
@@ -1128,6 +1158,7 @@ func TestReviewAnnotateLineRangePersistsSelectionWithinHunk(t *testing.T) {
 }
 
 func TestEditAndRemoveReviewAnnotationByPrefix(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "note.go", "package note\n")
@@ -1155,6 +1186,7 @@ func TestEditAndRemoveReviewAnnotationByPrefix(t *testing.T) {
 }
 
 func TestEditAndRemoveStepAnnotationShapes(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "step.go", "package step\n")
@@ -1198,6 +1230,7 @@ func TestEditAndRemoveStepAnnotationShapes(t *testing.T) {
 }
 
 func TestReviewAnnotateLineRangeRejectsLinesOutsideHunk(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "range.go", "package range_test\n")
@@ -1213,6 +1246,7 @@ func TestReviewAnnotateLineRangeRejectsLinesOutsideHunk(t *testing.T) {
 }
 
 func TestReviewChapterReanchorsCommitLineNoteByContent(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "lines.go", "package lines\n\nfunc First() {}\nfunc Second() {}\n")
@@ -1251,6 +1285,7 @@ func TestReviewChapterReanchorsCommitLineNoteByContent(t *testing.T) {
 }
 
 func TestReviewTourProjectsCommitHunkNotesOntoVisibleChapters(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "noted.go", "package noted\n\nfunc Value() int { return 1 }\n")
@@ -1287,6 +1322,7 @@ func TestReviewTourProjectsCommitHunkNotesOntoVisibleChapters(t *testing.T) {
 }
 
 func TestReviewTourKeepsChangedCommitHunkNoteVisibleAsUnmatchedChapterNote(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "changed.go", "package changed\n\nfunc Value() int { return 1 }\n")
@@ -1323,6 +1359,7 @@ func TestReviewTourKeepsChangedCommitHunkNoteVisibleAsUnmatchedChapterNote(t *te
 }
 
 func TestReviewAnnotateHunkRejectsInvalidSelection(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1341,6 +1378,7 @@ func TestReviewAnnotateHunkRejectsInvalidSelection(t *testing.T) {
 }
 
 func TestReviewTourHunkNotesIsNonNil(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	view, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -1352,6 +1390,7 @@ func TestReviewTourHunkNotesIsNonNil(t *testing.T) {
 }
 
 func TestReviewQuestionAndAnswerLoop(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1433,6 +1472,7 @@ func TestReviewQuestionAndAnswerLoop(t *testing.T) {
 }
 
 func TestUniqueReviewChapterHunksKeepsFirstMembershipOrder(t *testing.T) {
+	t.Parallel()
 	hunks := []store.ReviewChapterHunk{
 		{ID: "first", FilePath: "pnpm-lock.yaml", HunkAnchor: "same", Seq: 0},
 		{ID: "other", FilePath: "pnpm-lock.yaml", HunkAnchor: "other", Seq: 1},
@@ -1447,6 +1487,7 @@ func TestUniqueReviewChapterHunksKeepsFirstMembershipOrder(t *testing.T) {
 }
 
 func TestReviewQuestionIncludesValidatedLineSelection(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1506,6 +1547,7 @@ func TestReviewQuestionIncludesValidatedLineSelection(t *testing.T) {
 }
 
 func TestReviewMessagesSyncBeforeMutatingTranscript(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1539,6 +1581,7 @@ func TestReviewMessagesSyncBeforeMutatingTranscript(t *testing.T) {
 }
 
 func TestReviewTourAndStepDiff(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1577,6 +1620,7 @@ func TestReviewTourAndStepDiff(t *testing.T) {
 }
 
 func TestReviewQueue(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1608,6 +1652,7 @@ func TestReviewQueue(t *testing.T) {
 }
 
 func TestReviewQueueExcludesReviewedTourWithNewWork(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1631,6 +1676,7 @@ func TestReviewQueueExcludesReviewedTourWithNewWork(t *testing.T) {
 }
 
 func TestReviewQueueDoesNotRefreshUnchangedTourTimestamp(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1655,6 +1701,7 @@ func TestReviewQueueDoesNotRefreshUnchangedTourTimestamp(t *testing.T) {
 }
 
 func TestReviewQueueSyncsToursAndSkipsBrokenWorktrees(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1685,6 +1732,7 @@ func TestReviewQueueSyncsToursAndSkipsBrokenWorktrees(t *testing.T) {
 }
 
 func TestReviewQueueExcludesCapturingToursAndCapturingQueueExposesThem(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1712,6 +1760,7 @@ func TestReviewQueueExcludesCapturingToursAndCapturingQueueExposesThem(t *testin
 }
 
 func TestReviewBadgeStatesExcludeCapturingTourWithUnreviewedWork(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	writeRepoFile(t, f.repo, "a.go", "package a\n")
@@ -1731,6 +1780,7 @@ func TestReviewBadgeStatesExcludeCapturingTourWithUnreviewedWork(t *testing.T) {
 }
 
 func TestReviewBadgeStatesExcludesReadyTourWithZeroUnreviewed(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1754,6 +1804,7 @@ func TestReviewBadgeStatesExcludesReadyTourWithZeroUnreviewed(t *testing.T) {
 }
 
 func TestReviewSyncSeedsStepsFromCommits(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 
@@ -1797,6 +1848,7 @@ func TestReviewSyncSeedsStepsFromCommits(t *testing.T) {
 }
 
 func TestAskQuestionReturnsDeliveryErrorForRunningAgent(t *testing.T) {
+	t.Parallel()
 	f := newReviewFixture(t)
 	ctx := context.Background()
 	if err := os.WriteFile(filepath.Join(f.repo, "delivery.go"), []byte("package delivery\n"), 0o600); err != nil {

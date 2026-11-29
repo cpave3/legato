@@ -8,6 +8,7 @@ import (
 // Each answer to an item has a marker of its own: the same answer given
 // again is a new answer, with a new marker.
 func TestEachAnswerToAReviewItemHasAMarkerOfItsOwn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "card")

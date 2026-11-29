@@ -12,6 +12,7 @@ import (
 // The worker sends its agent's stage in its summary rows, and a stage
 // change reaches the main at once, as the away card shows it.
 func TestTheMainHearsTheWorkersAgentStage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)

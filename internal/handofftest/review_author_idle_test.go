@@ -24,6 +24,7 @@ func (r reviewed) setAuthor(t *testing.T, activity string, jobs store.Background
 }
 
 func TestAnAuthorWithABackgroundJobIsReviewed(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.setAuthor(t, "background", store.BackgroundJobs{{Kind: "shell", ID: "b1", Label: "tail -f server.log"}})
 
@@ -35,6 +36,7 @@ func TestAnAuthorWithABackgroundJobIsReviewed(t *testing.T) {
 }
 
 func TestAWorkingOrWaitingAuthorHoldsThePassAndTheBlockSaysSo(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ activity, waitingOn, summary string }{
 		{"working", service.ReviewWaitingOnAuthorWorking, "Waiting for the author · working"},
 		{"waiting", service.ReviewWaitingOnAuthorWaiting, "Waiting for the author · it waits for an answer"},
@@ -66,6 +68,7 @@ func TestAWorkingOrWaitingAuthorHoldsThePassAndTheBlockSaysSo(t *testing.T) {
 }
 
 func TestAReadyLoopWaitingOnGitHubSaysSo(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.FailReads(1000) // GitHub is down
 
@@ -83,6 +86,7 @@ func TestAReadyLoopWaitingOnGitHubSaysSo(t *testing.T) {
 }
 
 func TestTheSummaryOfAReadyLoopIsNotReviewing(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		block service.ReviewLoopBlock
 		want  string

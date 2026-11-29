@@ -35,6 +35,7 @@ func (f *fakeReevePeers) PeerApprovals(context.Context) (service.InstanceApprova
 // Paired instances' change sets are asked for in the background: a change
 // tells web clients, and the tray reads what was last heard.
 func TestPairedInstancesApprovalsAreKeptAndAChangeIsAnnounced(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	peers := &fakeReevePeers{approvals: service.InstanceApprovals{Approvals: []service.InstanceApproval{{PeerApproval: service.PeerApproval{ID: "ap-1", Title: "Restart"}, Instance: "vm-1"}}}}
 	srv.SetReevePeers(peers, nil)

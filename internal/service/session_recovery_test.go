@@ -58,6 +58,7 @@ func recovered(t *testing.T, s *store.Store) map[string][]string {
 }
 
 func TestRecoveryFindsTheConversationsOfRunsThatNeverReportedOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := t.TempDir()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: home}})
@@ -101,6 +102,7 @@ func TestRecoveryFindsTheConversationsOfRunsThatNeverReportedOne(t *testing.T) {
 }
 
 func TestRecoveryNeverListsARecordedConversationAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := t.TempDir()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: home}})
@@ -121,6 +123,7 @@ func TestRecoveryNeverListsARecordedConversationAgain(t *testing.T) {
 }
 
 func TestRecoveryScansOnlyTheClaudeRunsLaunchAccount(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home, namedHome, otherHome := t.TempDir(), t.TempDir(), t.TempDir()
 	h, s := historyService(t, SessionHistoryOptions{Transcripts: &transcript.Reader{Home: home}})

@@ -69,6 +69,7 @@ func openOn(t *testing.T, srv *Server, host, body string) map[string]any {
 }
 
 func TestAMainRequestShowsItsPurposeAndAddressButNoQRCode(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	view := openOn(t, srv, "vm-1.lan:3080", `{"purpose":"main"}`)
 	if view["purpose"] != "main" || view["pair_uri"] != nil || view["address"] != "http://vm-1.lan:3080" {
@@ -82,6 +83,7 @@ func TestAMainRequestShowsItsPurposeAndAddressButNoQRCode(t *testing.T) {
 }
 
 func TestARequestWithNoBodyIsStillAPhones(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	view := openOn(t, srv, "vm-1.lan:3080", "")
 	if view["purpose"] != "phone" || view["pair_uri"] == nil {
@@ -98,6 +100,7 @@ func TestARequestWithNoBodyIsStillAPhones(t *testing.T) {
 }
 
 func TestARequestForSomethingElseIsABadRequest(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	if status := call(t, srv, http.MethodPost, "/api/pairing", true, map[string]string{"purpose": "tablet"}, nil); status != http.StatusBadRequest {
 		t.Fatalf("status %d", status)
@@ -105,6 +108,7 @@ func TestARequestForSomethingElseIsABadRequest(t *testing.T) {
 }
 
 func TestAMainPairsOverHTTPAndAPhoneCannotTakeItsRequest(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	var opened service.PairingStatus
 	call(t, srv, http.MethodPost, "/api/pairing", true, map[string]string{"purpose": "main"}, &opened)
@@ -118,6 +122,7 @@ func TestAMainPairsOverHTTPAndAPhoneCannotTakeItsRequest(t *testing.T) {
 }
 
 func TestAMainThatDoesNotNameItselfIsTold(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	var opened service.PairingStatus
 	call(t, srv, http.MethodPost, "/api/pairing", true, map[string]string{"purpose": "main"}, &opened)
@@ -128,6 +133,7 @@ func TestAMainThatDoesNotNameItselfIsTold(t *testing.T) {
 }
 
 func TestMetaAdvertisesHandoffPairingAndTheSandbox(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	srv.SetSandboxAvailable(func() bool { return true })
 	var meta map[string]any
@@ -165,6 +171,7 @@ func (f *fakeMains) RevokeMain(_ context.Context, id string) error {
 }
 
 func TestSettingsListAndUnpairMainInstances(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	mains := &fakeMains{mains: []service.PairedMain{{Name: "workstation", InstanceID: "srv-0123456789abcdef", PairedAt: "2026-11-03T09:00:00Z"}}}
 	srv.SetMainInstances(mains)
@@ -183,6 +190,7 @@ func TestSettingsListAndUnpairMainInstances(t *testing.T) {
 }
 
 func TestHandoffRoutesActOnlyForAPairedMain(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}, nil, nil, ":0")
 	srv.SetAuthToken("full-token")
 	srv.SetInstanceID(func(context.Context) (string, error) { return "srv-feedfacefeedface", nil })
@@ -227,6 +235,7 @@ func (f *fakeWorkers) Defaults(context.Context) (service.WorkerDefaults, error) 
 }
 
 func TestSettingsAddAWorker(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	workers := &fakeWorkers{}
 	srv.SetWorkers(workers)

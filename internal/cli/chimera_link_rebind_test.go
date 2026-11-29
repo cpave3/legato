@@ -166,6 +166,7 @@ func stays(t *testing.T, what string, cond func() bool) {
 // An idle agent, whose Chimera sends nothing more, gets its binding back
 // from its own link once something cleared it.
 func TestChimeraLinkRestoresALostBindingWhileTheAgentIsIdle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")
@@ -183,6 +184,7 @@ func TestChimeraLinkRestoresALostBindingWhileTheAgentIsIdle(t *testing.T) {
 
 // The operator switched the agent to its terminal: the link leaves it there.
 func TestChimeraLinkNeverRestoresAnAgentSwitchedToItsTerminal(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")
@@ -202,6 +204,7 @@ func TestChimeraLinkNeverRestoresAnAgentSwitchedToItsTerminal(t *testing.T) {
 // A session Chimera no longer serves is not brought back, and the link stops
 // asking about it.
 func TestChimeraLinkDoesNotResurrectAGoneSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")
@@ -221,6 +224,7 @@ func TestChimeraLinkDoesNotResurrectAGoneSession(t *testing.T) {
 // A Chimera that is busy for a while is asked again, less often, and the
 // binding comes back once it answers.
 func TestChimeraLinkRestoresABindingOnceChimeraAnswersAgain(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")
@@ -244,6 +248,7 @@ func TestChimeraLinkRestoresABindingOnceChimeraAnswersAgain(t *testing.T) {
 // A newer agent of the same task owns the task now: the old link never binds
 // it, nor its own superseded row.
 func TestChimeraLinkNeverBindsANewerAgentOfItsTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	ctx := context.Background()
@@ -271,6 +276,7 @@ func TestChimeraLinkNeverBindsANewerAgentOfItsTask(t *testing.T) {
 // A replayed event after a restored binding is still dropped by its
 // sequence, and cannot move the binding to another session.
 func TestChimeraLinkKeepsItsSequenceAcrossARestoredBinding(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")
@@ -287,6 +293,7 @@ func TestChimeraLinkKeepsItsSequenceAcrossARestoredBinding(t *testing.T) {
 // Through the broker, as a sandboxed link reaches Legato: a lost binding is
 // restored, and an outage of the broker meanwhile does not end the link.
 func TestChimeraLinkRestoresABindingThroughTheBrokerAcrossAnOutage(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	const token = "lgb_chimera_rebind"
@@ -331,6 +338,7 @@ func TestChimeraLinkRestoresABindingThroughTheBrokerAcrossAnOutage(t *testing.T)
 // reaches the same Chimera session once the link restores it, never the
 // terminal.
 func TestAMessageSentWhileTheBindingIsLostReachesTheSameSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	f := newFakeChimera(t, "conversation")

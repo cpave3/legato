@@ -35,6 +35,7 @@ func usageAt(source UsageSource, now time.Time) UsageService {
 }
 
 func TestUsageCountsTheTokensSinceLocalMidnight(t *testing.T) {
+	t.Parallel()
 	zone := time.FixedZone("AEDT", 11*60*60)
 	source := &fakeUsageSource{summary: manticore.Summary{Requests: 12, PromptTokens: 1_390_000, CompletionTokens: 10_000, TotalTokens: 1_400_000}}
 
@@ -55,6 +56,7 @@ func TestUsageCountsTheTokensSinceLocalMidnight(t *testing.T) {
 }
 
 func TestUsageLaysTheLastDayOutHourByHour(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 11, 6, 44, 0, 0, time.UTC)
 	source := &fakeUsageSource{hourly: []manticore.Bucket{
 		{Start: time.Date(2026, 10, 10, 7, 0, 0, 0, time.UTC), PromptTokens: 100, CompletionTokens: 5},
@@ -83,6 +85,7 @@ func TestUsageLaysTheLastDayOutHourByHour(t *testing.T) {
 }
 
 func TestUsageWithoutItsHoursIsStillUsage(t *testing.T) {
+	t.Parallel()
 	source := &fakeUsageSource{summary: manticore.Summary{TotalTokens: 42}, hourlyErr: errors.New("timed out")}
 
 	got, err := usageAt(source, time.Now()).Usage(context.Background())
@@ -93,6 +96,7 @@ func TestUsageWithoutItsHoursIsStillUsage(t *testing.T) {
 }
 
 func TestUsageThatCannotBeReadIsAnError(t *testing.T) {
+	t.Parallel()
 	source := &fakeUsageSource{summaryErr: errors.New("connection refused")}
 
 	if _, err := usageAt(source, time.Now()).Usage(context.Background()); err == nil {

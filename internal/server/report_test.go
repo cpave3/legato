@@ -43,6 +43,7 @@ func reportRequest(t *testing.T, srv *Server, method, target string) *httptest.R
 }
 
 func TestReportAPIUsesAuthenticatedRouteAndDefaultsToCurrentAndPreviousWeek(t *testing.T) {
+	t.Parallel()
 	fake := &fakeReportService{}
 	srv := New(nil, nil, nil, "")
 	srv.SetAuthToken("secret")
@@ -72,6 +73,7 @@ func TestReportAPIUsesAuthenticatedRouteAndDefaultsToCurrentAndPreviousWeek(t *t
 }
 
 func TestReportAPIPeriodsAndOffsetsUseAnalyticsRanges(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		target     string
@@ -113,6 +115,7 @@ func TestReportAPIPeriodsAndOffsetsUseAnalyticsRanges(t *testing.T) {
 }
 
 func TestReportAPIEncodesStableSecondsDTOAndEmptyArrays(t *testing.T) {
+	t.Parallel()
 	workspaceID := 7
 	day := time.Date(2026, time.August, 3, 0, 0, 0, 0, time.Local)
 	fake := &fakeReportService{reports: []*service.Report{
@@ -204,6 +207,7 @@ func TestReportAPIEncodesStableSecondsDTOAndEmptyArrays(t *testing.T) {
 }
 
 func TestReportAPIMarkdownUsesSelectedReportOnly(t *testing.T) {
+	t.Parallel()
 	fake := &fakeReportService{reports: []*service.Report{{Summary: service.ReportSummary{TotalWorking: time.Hour}}}}
 	srv := New(nil, nil, nil, "")
 	srv.SetReportService(fake)
@@ -223,6 +227,7 @@ func TestReportAPIMarkdownUsesSelectedReportOnly(t *testing.T) {
 }
 
 func TestReportAPIRejectsInvalidRequests(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		method string
@@ -256,6 +261,7 @@ func TestReportAPIRejectsInvalidRequests(t *testing.T) {
 }
 
 func TestReportAPIHandlesUnavailableAndFailedService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	unavailable := reportRequest(t, srv, http.MethodGet, "/api/report")
 	if unavailable.Code != http.StatusServiceUnavailable {
@@ -277,6 +283,7 @@ func TestReportAPIHandlesUnavailableAndFailedService(t *testing.T) {
 // aggregate working agent-time, elapsed wall-clock, and how complete the
 // sub-agent figures are.
 func TestReportAPIEncodesAgentTreeTime(t *testing.T) {
+	t.Parallel()
 	tree := service.TreeTime{SubagentWorking: 50 * time.Minute, SubagentWaiting: 2 * time.Minute, AggregateWorking: time.Hour, Elapsed: 20 * time.Minute, SubagentCount: 5, SubagentCoverage: "partial"}
 	day := time.Date(2026, time.August, 3, 0, 0, 0, 0, time.Local)
 	fake := &fakeReportService{reports: []*service.Report{{

@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // scriptedExecutor fails its first starts with the errors given, then
@@ -37,7 +38,7 @@ func (f *scriptedExecutor) Cancel(context.Context, store.WorkflowStepAttempt) er
 
 func controlService(t *testing.T, executors ...WorkflowExecutor) (*WorkflowService, *store.Store) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +105,7 @@ steps:
 // A workflow with an if: on a step, a continue failure and a gate runs end
 // to end (LEG-486).
 func TestIfContinueAndGateRunEndToEnd(t *testing.T) {
+	t.Parallel()
 	find := &scriptedExecutor{typeName: "task.context", failures: []error{&WorkflowStepError{Code: "review_loop_active", Link: "/workflows/runs/wr-other", Message: "another loop holds the pull request"}}}
 	note := &scriptedExecutor{typeName: "task.note", outputs: map[string]any{"note_id": "n1"}}
 	svc, _ := controlService(t, find, note)
@@ -155,6 +157,7 @@ func TestIfContinueAndGateRunEndToEnd(t *testing.T) {
 }
 
 func TestAGatesStopEndsTheRunStopped(t *testing.T) {
+	t.Parallel()
 	note := &scriptedExecutor{typeName: "task.note"}
 	svc, _ := controlService(t, note)
 	ctx := context.Background()
@@ -189,6 +192,7 @@ steps:
 `
 
 func TestAPauseGateRetries(t *testing.T) {
+	t.Parallel()
 	open := &scriptedExecutor{typeName: "task.context", failures: []error{&WorkflowStepError{Code: "review_loop_active", Link: "/workflows/runs/wr-other", Message: "another loop holds it"}}, outputs: map[string]any{"content": "ok"}}
 	note := &scriptedExecutor{typeName: "task.note"}
 	svc, _ := controlService(t, open, note)
@@ -218,6 +222,7 @@ func TestAPauseGateRetries(t *testing.T) {
 }
 
 func TestAPauseGateSkipsAndStops(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{PausedSkip, PausedStop} {
 		open := &scriptedExecutor{typeName: "task.context", failures: []error{&WorkflowStepError{Message: "no"}}}
 		note := &scriptedExecutor{typeName: "task.note"}
@@ -248,6 +253,7 @@ func TestAPauseGateSkipsAndStops(t *testing.T) {
 // A failure that ends an agent's step outside the run's advance (the agent
 // fails it, or its session ends) still follows on_failure: continue.
 func TestContinueAfterAnAgentStepFails(t *testing.T) {
+	t.Parallel()
 	agent := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}
 	note := &scriptedExecutor{typeName: "task.note"}
 	svc, _ := controlService(t, agent, note)
@@ -273,6 +279,7 @@ steps:
 }
 
 func TestTheGateAndPauseRaiseAttention(t *testing.T) {
+	t.Parallel()
 	open := &scriptedExecutor{typeName: "task.context", failures: []error{&WorkflowStepError{Code: "review_loop_active", Link: "/workflows/runs/wr-other", Message: "another loop holds it"}}}
 	svc, _ := controlService(t, open)
 	ctx := context.Background()
@@ -343,6 +350,7 @@ steps:
 // The agent service fails a step whose agent ended straight in the store:
 // a continued failure is left due an advance, which a host takes.
 func TestAContinuedFailureInTheStoreIsAdvancedByAHost(t *testing.T) {
+	t.Parallel()
 	agent := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}
 	note := &scriptedExecutor{typeName: "task.note"}
 	svc, s := controlService(t, agent, note)
@@ -388,10 +396,11 @@ steps:
 // which the agent could make a link to a file its sandbox hides (LEG-486
 // review).
 func TestAGateReadsBodyPathOnlyFromTheRunsOwnFileOutputs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	start := func(t *testing.T, bodyPath string) (*WorkflowService, *store.WorkflowRunView, string) {
 		t.Helper()
-		db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+		db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -468,6 +477,7 @@ func TestAGateReadsBodyPathOnlyFromTheRunsOwnFileOutputs(t *testing.T) {
 // does, and follows its on_failure: the run is never left running at a
 // step with no attempt (LEG-486 review).
 func TestAStepWhoseExpressionsFailFollowsItsOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		onFailure, runStatus, stepStatus string
 	}{
@@ -506,6 +516,7 @@ steps:
 // step's failure, so a continue never moves the run past it (LEG-486
 // review).
 func TestRetryingASuspendedStepIgnoresItsOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, onFailure := range []string{"continue", "pause"} {
 		t.Run(onFailure, func(t *testing.T) {
 			agent := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}
@@ -538,6 +549,7 @@ steps:
 // that failed and was continued is not, and Retry refuses it, since the
 // run went on past it (LEG-486 review).
 func TestOnlyTheFailureHoldingTheRunCanBeRetried(t *testing.T) {
+	t.Parallel()
 	a := &scriptedExecutor{typeName: "task.context", failures: []error{&WorkflowStepError{Message: "a failed"}}}
 	b := &scriptedExecutor{typeName: "task.note"}
 	c := &scriptedExecutor{typeName: "task.move", failures: []error{&WorkflowStepError{Message: "c failed"}}}
@@ -586,6 +598,7 @@ steps:
 // on_failure either: under continue or fail the pass would end and the run
 // would move to the loop, past the step being retried (LEG-490 review).
 func TestRetryingASuspendedPassStepIgnoresItsLoopsOnFailure(t *testing.T) {
+	t.Parallel()
 	for _, onFailure := range []string{"continue", "fail"} {
 		t.Run(onFailure, func(t *testing.T) {
 			agent := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}

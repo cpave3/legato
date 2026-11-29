@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newAgentUIAPITestServer(t *testing.T) (*Server, *service.AgentUIService, *events.Bus) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "agent-ui.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "agent-ui.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +36,7 @@ func agentUIRequest(srv *Server, method, path string) *httptest.ResponseRecorder
 }
 
 func TestAgentUIAPIListsASessionsItemsAndReadsOneWithItsContent(t *testing.T) {
+	t.Parallel()
 	srv, ui, _ := newAgentUIAPITestServer(t)
 	ctx := context.Background()
 	artifact, err := ui.Show(ctx, service.AgentUIShowInput{TaskID: "task1", Placement: service.AgentUIPanel, Format: service.AgentUIFormatHTML, Title: "Sync design", Key: "design", Content: "<h1>One</h1>"})
@@ -110,6 +111,7 @@ func TestAgentUIAPIListsASessionsItemsAndReadsOneWithItsContent(t *testing.T) {
 }
 
 func TestAgentUIAPIDeletesAnItemAndTellsWebClients(t *testing.T) {
+	t.Parallel()
 	srv, ui, _ := newAgentUIAPITestServer(t)
 	messages := make(chan WSMessage, 4)
 	srv.hub.add(&wsClient{ctx: context.Background(), sendFn: func(message WSMessage) { messages <- message }})
@@ -146,6 +148,7 @@ func TestAgentUIAPIDeletesAnItemAndTellsWebClients(t *testing.T) {
 }
 
 func TestAgentUIAPIIsUnavailableWithoutItsService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	if got := agentUIRequest(srv, http.MethodGet, "/api/agents/task1/ui-items"); got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("list without the service = %d", got.Code)
@@ -153,6 +156,7 @@ func TestAgentUIAPIIsUnavailableWithoutItsService(t *testing.T) {
 }
 
 func TestAgentUIAPIRequiresTheAuthToken(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := newAgentUIAPITestServer(t)
 	srv.SetAuthToken("secret")
 	if got := agentUIRequest(srv, http.MethodGet, "/api/agents/task1/ui-items"); got.Code != http.StatusUnauthorized {

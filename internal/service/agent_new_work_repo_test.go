@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // newWorkRepoFixture records the repository each spawn asked defaults for,
@@ -26,7 +27,7 @@ func newNewWorkRepoFixture(t *testing.T) *newWorkRepoFixture {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

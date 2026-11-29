@@ -49,6 +49,7 @@ func TestCommandTreeIsCompleteAndConsistent(t *testing.T) {
 }
 
 func TestRequiredPreviouslyMissingCommandsAreRegistered(t *testing.T) {
+	t.Parallel()
 	root := commandTree()
 	for _, path := range [][]string{
 		{"swarm", "create"},
@@ -108,6 +109,7 @@ func TestEveryCommandLevelHasGeneratedHelp(t *testing.T) {
 }
 
 func TestInstalledHookCommandLinesResolve(t *testing.T) {
+	t.Parallel()
 	root := commandTree()
 	for _, args := range [][]string{
 		{"agent", "state", "task-id", "--activity", "working", "--working-dir", "/tmp/work", "--session-id", "chimera-child", "--event", "Stop"},

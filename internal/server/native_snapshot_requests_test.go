@@ -13,6 +13,7 @@ import (
 // A panel that opens, or re-reads its snapshot, while the agent is waiting on
 // the person has only the snapshot to draw the request from.
 func TestNativeSnapshotKeepsWhatAPendingRequestOffers(t *testing.T) {
+	t.Parallel()
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sessions/TASK-42":
@@ -93,6 +94,7 @@ func TestNativeSnapshotKeepsWhatAPendingRequestOffers(t *testing.T) {
 // An endpoint that says nothing of questions (an older Chimera) must not be
 // read as saying there are none: the panel keeps a question it knows of.
 func TestNativeSnapshotLeavesOutQuestionsTheEndpointDoesNotReport(t *testing.T) {
+	t.Parallel()
 	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sessions/TASK-42":

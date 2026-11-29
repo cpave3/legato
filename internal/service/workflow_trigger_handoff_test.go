@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // handedOffTrigger moves a card handed off from a main ("workstation") into
@@ -18,7 +19,7 @@ import (
 func handedOffTrigger(t *testing.T, extra string) ([]store.WorkflowTriggerRequest, int) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +66,7 @@ on:
 }
 
 func TestAWorkersTriggerSkipsACardHandedOffFromAMain(t *testing.T) {
+	t.Parallel()
 	requests, starts := handedOffTrigger(t, "")
 	if len(requests) != 1 || requests[0].Status != "skipped" || starts != 0 {
 		t.Fatalf("requests=%+v starts=%d", requests, starts)
@@ -75,6 +77,7 @@ func TestAWorkersTriggerSkipsACardHandedOffFromAMain(t *testing.T) {
 }
 
 func TestATriggerThatOptsInRunsOnAHandedOffCard(t *testing.T) {
+	t.Parallel()
 	requests, starts := handedOffTrigger(t, "    handed_off: true\n")
 	if len(requests) != 1 || requests[0].Status != "started" || starts != 1 {
 		t.Fatalf("requests=%+v starts=%d", requests, starts)

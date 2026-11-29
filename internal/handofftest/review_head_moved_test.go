@@ -14,6 +14,7 @@ import (
 // again at the new one. The discarded pass is not counted: a loop allowed
 // one pass still reviews the new head, and the step says one pass.
 func TestAPassWhoseHeadMovedOnGitHubPostsNothingAndIsPinnedAgain(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{MaxPasses: 1})
 	view := r.start(t, pr12)
 	task := view.Run.TaskID
@@ -47,6 +48,7 @@ func TestAPassWhoseHeadMovedOnGitHubPostsNothingAndIsPinnedAgain(t *testing.T) {
 // every layer's head is read again before posting, so no layer of the pass
 // is posted, the bottom one whose head stood included.
 func TestAStackPassIsNotPostedWhenAnyLayersHeadMovesAfterSubmit(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	view := r.start(t, middleOfStack)
 	task := view.Run.TaskID
@@ -74,6 +76,7 @@ func TestAStackPassIsNotPostedWhenAnyLayersHeadMovesAfterSubmit(t *testing.T) {
 // A handoff's author pushes while its pass runs: the main sees the pass
 // pinned again as pass 1, and the clean pass at the new head approves it.
 func TestTheMainSeesADiscardedPassReviewedAgainAsTheSamePass(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.main.StartConnections()
 	r.finish(t)
@@ -110,6 +113,7 @@ func TestTheMainSeesADiscardedPassReviewedAgainAsTheSamePass(t *testing.T) {
 // otherwise: its explanation is posted in the thread, not taken for the
 // discarded attempt's reply, which has a marker of its own.
 func TestARulingOfAPassPinnedAgainIsRepliedThoughTheDiscardedOneWasPosted(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	branches := r.threeLayers(t)
 	r.finish(t)
@@ -162,6 +166,7 @@ func TestARulingOfAPassPinnedAgainIsRepliedThoughTheDiscardedOneWasPosted(t *tes
 // moves: the upper layer is not kept at a head GitHub replaced, the pass is
 // discarded with the lower layer's review left standing, and pinned again.
 func TestAKeptLayerWhoseHeadMovesAfterALowerLayersPostDiscardsThePass(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.ClosePR(7)
 	branches := []string{r.branch, r.branch + "-b"}

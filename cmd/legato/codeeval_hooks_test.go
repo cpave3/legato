@@ -202,6 +202,7 @@ func skipWithCodeEvalOnPath(t *testing.T) {
 }
 
 func TestCodeEvalHooksNameNoMachinePath(t *testing.T) {
+	t.Parallel()
 	for event, command := range codeEvalHookCommands(t) {
 		for _, machine := range []string{"/home/", "/var/", "/Users/", "/opt/", "/usr/"} {
 			if strings.Contains(command, machine) {
@@ -212,6 +213,7 @@ func TestCodeEvalHooksNameNoMachinePath(t *testing.T) {
 }
 
 func TestCodeEvalHooksDoNothingWithoutCodeEval(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -230,6 +232,7 @@ func TestCodeEvalHooksDoNothingWithoutCodeEval(t *testing.T) {
 }
 
 func TestCodeEvalStopHookFindsCodeEval(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	stop := codeEvalHookCommands(t)["Stop"]
 	cases := []struct {
@@ -271,6 +274,7 @@ func TestCodeEvalStopHookFindsCodeEval(t *testing.T) {
 }
 
 func TestCodeEvalStopHookOptsOut(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	stop := codeEvalHookCommands(t)["Stop"]
 	for _, env := range []string{"CODEEVAL_HOOK=off", "CODEEVAL_BIN=/bin/false"} {
@@ -298,6 +302,7 @@ func stopPayloadFor(session string) string {
 // must not move a session's base, spend its budget or drop its background
 // check.
 func TestCodeEvalHooksKeepEachSessionsBase(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -314,6 +319,7 @@ func TestCodeEvalHooksKeepEachSessionsBase(t *testing.T) {
 }
 
 func TestCodeEvalHooksKeepEachSessionsBudget(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -334,6 +340,7 @@ func TestCodeEvalHooksKeepEachSessionsBudget(t *testing.T) {
 }
 
 func TestCodeEvalHooksKeepEachSessionsBackgroundCheck(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -364,6 +371,7 @@ func TestCodeEvalHooksKeepEachSessionsBackgroundCheck(t *testing.T) {
 // A session's folder is not touched while it lives, so its age says nothing
 // about whether the session has ended: another session's start keeps it.
 func TestCodeEvalHooksKeepAnOldSessionsBase(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -386,6 +394,7 @@ func TestCodeEvalHooksKeepAnOldSessionsBase(t *testing.T) {
 // turn is checked only against what changed since (CodeEval 0.9.1), and not
 // against committed work an earlier stop already passed.
 func TestCodeEvalStopHookMovesTheBaseAfterAPassingStop(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	commands := codeEvalHookCommands(t)
 	p := newHookProject(t)
@@ -407,6 +416,7 @@ func TestCodeEvalStopHookMovesTheBaseAfterAPassingStop(t *testing.T) {
 // Once the branch's pull request is approved, a finding is reported to the
 // operator and does not block the stop (CodeEval 0.9.1).
 func TestCodeEvalStopHookDoesNotBlockAnApprovedPullRequest(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	stop := codeEvalHookCommands(t)["Stop"]
 	for _, c := range []struct {
@@ -434,6 +444,7 @@ func TestCodeEvalStopHookDoesNotBlockAnApprovedPullRequest(t *testing.T) {
 // With CodeEval found, the SessionStart hook tells the agent the check to run
 // before it pushes, naming the binary the hooks found.
 func TestCodeEvalSessionStartHookPrintsThePrePushCheck(t *testing.T) {
+	t.Parallel()
 	skipWithCodeEvalOnPath(t)
 	start := codeEvalHookCommands(t)["SessionStart"]
 	p := newHookProject(t)

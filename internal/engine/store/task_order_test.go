@@ -41,6 +41,7 @@ func assertOrder(t *testing.T, got []string, want ...string) {
 }
 
 func TestPlaceTaskPutsItBeforeItsNewNeighbour(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedColumnOrder(t, s, "Doing", "A", "B", "C", "D")
@@ -59,6 +60,7 @@ func TestPlaceTaskPutsItBeforeItsNewNeighbour(t *testing.T) {
 }
 
 func TestPlaceTaskWithNoNeighbourPutsItLast(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumnOrder(t, s, "Doing", "A", "B", "C")
 
@@ -69,6 +71,7 @@ func TestPlaceTaskWithNoNeighbourPutsItLast(t *testing.T) {
 }
 
 func TestPlaceTaskBeforeItselfChangesNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumnOrder(t, s, "Doing", "A", "B", "C")
 
@@ -81,6 +84,7 @@ func TestPlaceTaskBeforeItselfChangesNothing(t *testing.T) {
 // The order is the board's own: placing a card does not count as a change to
 // the task, which sync compares with the provider's copy.
 func TestPlaceTaskLeavesUpdatedAtAlone(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedColumnOrder(t, s, "Doing", "A", "B")
@@ -100,6 +104,7 @@ func TestPlaceTaskLeavesUpdatedAtAlone(t *testing.T) {
 }
 
 func TestPlaceTaskRefusesANeighbourInAnotherColumn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumnOrder(t, s, "Doing", "A", "B")
 	seedColumnOrder(t, s, "Backlog", "X")
@@ -112,6 +117,7 @@ func TestPlaceTaskRefusesANeighbourInAnotherColumn(t *testing.T) {
 }
 
 func TestPlaceTaskRefusesAnArchivedNeighbour(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedColumnOrder(t, s, "Done", "A", "B", "C")
@@ -125,6 +131,7 @@ func TestPlaceTaskRefusesAnArchivedNeighbour(t *testing.T) {
 }
 
 func TestPlaceTaskOfAnUnknownTaskIsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.PlaceTask(context.Background(), "NOPE", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -135,6 +142,7 @@ func TestPlaceTaskOfAnUnknownTaskIsNotFound(t *testing.T) {
 // the tasks were added, the same way by every listing, so a card dropped
 // among them lands where the person saw it.
 func TestTiedCardsListInTheOrderTheyWereAdded(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, id := range []string{"Z", "M", "A"} {
@@ -159,6 +167,7 @@ func TestTiedCardsListInTheOrderTheyWereAdded(t *testing.T) {
 }
 
 func TestPlaceTaskRefusesATaskOffTheBoard(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedColumnOrder(t, s, "Done", "A", "B")
@@ -176,6 +185,7 @@ func TestPlaceTaskRefusesATaskOffTheBoard(t *testing.T) {
 // change, a sync push) writes the task back whole; it must not put the card
 // back where it was.
 func TestUpdateTaskFromAnOlderCopyKeepsTheCardsPlace(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedColumnOrder(t, s, "Doing", "A", "B", "C")

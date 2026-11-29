@@ -10,10 +10,12 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestWorkflowCompleteAdvancesAgentOutputIntoNextStep(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	workDir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(workDir, "review.md"), []byte("# Review"), 0o600)
@@ -83,7 +85,8 @@ func (e *waitThenFailExecutor) Cancel(context.Context, store.WorkflowStepAttempt
 // A completion whose step is recorded but whose next step cannot start says
 // so: the caller must not take it for a refused completion and retry.
 func TestWorkflowCompleteSaysTheStepWasRecordedWhenTheNextStepFails(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, err := workflowengine.Parse("test.yaml", []byte(`
 schema_version: 1

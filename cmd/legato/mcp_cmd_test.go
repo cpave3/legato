@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -21,7 +22,7 @@ import (
 func startMCPServe(t *testing.T, args ...string) (*mcp.ClientSession, string) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +107,7 @@ func TestMCPServeActsForTheSessionNamedByItsEnvironment(t *testing.T) {
 	if match == nil {
 		t.Fatalf("no item marker in %q", mcpResultText(shown))
 	}
-	verify, err := store.New(dbPath)
+	verify, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +155,7 @@ func TestMCPServeOffersNothingOutsideALegatoSession(t *testing.T) {
 }
 
 func TestMCPServeIsARegisteredIntegrationCommand(t *testing.T) {
+	t.Parallel()
 	node, ok := findCommand(commandTree(), []string{"mcp", "serve"})
 	if !ok || node.Run == nil {
 		t.Fatal("mcp serve is not a registered leaf command")

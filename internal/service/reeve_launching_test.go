@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // slowReeveAgents starts an agent only when let, and binds its native
@@ -58,7 +59,7 @@ func (f *slowReeveAgents) sent() ([]string, []bool) {
 func newSlowReeve(t *testing.T) (*ReeveService, *store.Store, *slowReeveAgents, string) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +81,7 @@ func newSlowReeve(t *testing.T) (*ReeveService, *store.Store, *slowReeveAgents, 
 }
 
 func TestAMessageDuringAResumeWaitsForTheReeveAndIsDelivered(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, taskID := newSlowReeve(t)
 	ctx := context.Background()
 
@@ -114,6 +116,7 @@ func TestAMessageDuringAResumeWaitsForTheReeveAndIsDelivered(t *testing.T) {
 }
 
 func TestAMessageThatFindsTheReeveSuspendedDuringAResumeIsNotDropped(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, taskID := newSlowReeve(t)
 	ctx := context.Background()
 

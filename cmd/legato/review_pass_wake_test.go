@@ -27,6 +27,7 @@ func workflowChange(kind string) events.Event {
 }
 
 func TestAReviewLoopsOwnChangeDoesNotTickIt(t *testing.T) {
+	t.Parallel()
 	_, runs, ticks := startReviewPassWake(t, 10*time.Millisecond)
 	runs <- workflowChange(service.ReviewLoopChangedKind)
 	time.Sleep(100 * time.Millisecond)
@@ -38,6 +39,7 @@ func TestAReviewLoopsOwnChangeDoesNotTickIt(t *testing.T) {
 // A run moving on can start a review loop, whose first pass should not wait
 // for the timer; a burst of its step changes is one tick, not one each.
 func TestABurstOfRunChangesTicksOnce(t *testing.T) {
+	t.Parallel()
 	_, runs, ticks := startReviewPassWake(t, 80*time.Millisecond)
 	for _, kind := range []string{service.WorkflowChangeStepCompleted, service.WorkflowChangeStepStarted, service.WorkflowChangeStepWaiting, "advanced"} {
 		runs <- workflowChange(kind)
@@ -59,6 +61,7 @@ func TestABurstOfRunChangesTicksOnce(t *testing.T) {
 }
 
 func TestACardMoveTicksAtOnce(t *testing.T) {
+	t.Parallel()
 	moved, _, ticks := startReviewPassWake(t, time.Hour)
 	moved <- events.Event{Type: events.EventCardMoved}
 	deadline := time.Now().Add(time.Second)

@@ -16,6 +16,7 @@ import (
 // A task in brief: what an agent or the Reeve checks often, without the
 // description it already knows.
 func TestATaskInBriefLeavesOutTheDescription(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a long description. ", 2000)
 	svc := &mockBoardService{
 		columns: []service.Column{},
@@ -101,6 +102,7 @@ func taskIDs(agents []map[string]any) string {
 }
 
 func TestTheAgentsCanBeFilteredByTaskAndWorkspace(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	if got := taskIDs(getAgents(t, srv, "")); got != "T-1,T-2,T-3" {
 		t.Fatalf("all = %s", got)
@@ -120,6 +122,7 @@ func TestTheAgentsCanBeFilteredByTaskAndWorkspace(t *testing.T) {
 
 // The compact form has what a status check needs and nothing more.
 func TestTheAgentsInCompactForm(t *testing.T) {
+	t.Parallel()
 	got := getAgents(t, agentsServer(), "?view=compact&task=T-1")
 	if len(got) != 1 {
 		t.Fatalf("agents = %v", got)
@@ -140,6 +143,7 @@ func TestTheAgentsInCompactForm(t *testing.T) {
 // An agent's group stays in the compact form, so the Reeve can tell the
 // operator's groups apart (LEG-134).
 func TestTheCompactFormKeepsTheGroup(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	srv.agents.(*manyAgents).list[0].Group = "Reviews"
 	got := getAgents(t, srv, "?view=compact")
@@ -154,6 +158,7 @@ func TestTheCompactFormKeepsTheGroup(t *testing.T) {
 // What an agent in the background still runs, so the Reeve can tell a
 // build it waits on from an agent that stalled (LEG-144).
 func TestTheAgentsSayWhatStillRuns(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	started := time.Date(2026, 11, 12, 3, 5, 0, 0, time.UTC)
 	agent := &srv.agents.(*manyAgents).list[1]
@@ -182,6 +187,7 @@ func TestTheAgentsSayWhatStillRuns(t *testing.T) {
 // A Chimera agent's background shells, running and ended, for its tiles
 // (LEG-244).
 func TestTheAgentsListTheirBackgroundShells(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	started := time.Date(2026, 11, 17, 3, 5, 0, 0, time.UTC)
 	code := 3

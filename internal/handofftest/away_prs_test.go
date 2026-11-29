@@ -92,6 +92,7 @@ func eventuallyTracked(t *testing.T, main *Main, taskID string, want []string) {
 }
 
 func TestTheMainTracksAnAwayTasksPRsFromTheBranchesItsWorkerPushes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	gh := NewFakeGitHub(t)
 	main, _, taskID, _, clone := prMain(t, gh)
@@ -157,6 +158,7 @@ func TestTheMainTracksAnAwayTasksPRsFromTheBranchesItsWorkerPushes(t *testing.T)
 }
 
 func TestASlowGitHubNeverHoldsUpTheWorkersRowsAndDiscoveryRunsOneAtATime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	gh := NewFakeGitHub(t)
 	main, worker, taskID, away, clone := prMain(t, gh)
@@ -196,6 +198,7 @@ func TestASlowGitHubNeverHoldsUpTheWorkersRowsAndDiscoveryRunsOneAtATime(t *test
 }
 
 func TestAMainWithoutPRTrackingStillRecordsAnAwayTasksBranches(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

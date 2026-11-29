@@ -7,6 +7,7 @@ import (
 )
 
 func TestRestartAsksLegatoToRestart(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	asked := make(chan struct{}, 1)
@@ -25,6 +26,7 @@ func TestRestartAsksLegatoToRestart(t *testing.T) {
 }
 
 func TestRestartIsUnavailableWithoutARestarter(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	if rec := callUpdates(srv, http.MethodPost, "/api/restart", ""); rec.Code != http.StatusServiceUnavailable {
@@ -33,6 +35,7 @@ func TestRestartIsUnavailableWithoutARestarter(t *testing.T) {
 }
 
 func TestRestartTakesOnlyPost(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	srv.SetRestarter(func() {})

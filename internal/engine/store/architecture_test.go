@@ -12,6 +12,7 @@ import (
 )
 
 func TestProductionCodeUsesStoreBoundary(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean(filepath.Join("..", "..", ".."))
 	for _, directory := range []string{"cmd", "internal/cli", "internal/service", "internal/setup", "internal/tui", "internal/server"} {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry os.DirEntry, err error) error {
@@ -46,6 +47,7 @@ const (
 // never a sibling engine package, and of Legato's own packages only the
 // leaf packages (docs/adr/0001-stdlib-leaf-packages.md).
 func TestEnginePackagesDoNotImportSiblingEnginePackages(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean(filepath.Join("..", "..", "..", "internal", "engine"))
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -77,6 +79,7 @@ func TestEnginePackagesDoNotImportSiblingEnginePackages(t *testing.T) {
 }
 
 func TestProductionCommandsUseSharedStoreOpener(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean(filepath.Join("..", "..", "..", "cmd", "legato"))
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
@@ -115,6 +118,7 @@ func TestProductionCommandsUseSharedStoreOpener(t *testing.T) {
 // any package may use it, an engine package included, without a cycle or a
 // back door between engine packages (docs/adr/0001-stdlib-leaf-packages.md).
 func TestLeafPackagesImportOnlyTheStandardLibrary(t *testing.T) {
+	t.Parallel()
 	root := filepath.Clean(filepath.Join("..", "..", "leaf"))
 	found := false
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {

@@ -201,6 +201,7 @@ func waitFor(t *testing.T, what string, done func() bool) {
 }
 
 func TestCodexBridgeBindsTheRunningAgentForAsLongAsItRuns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningCodexAgent(t, s, "task1")
 	runtimeDir := t.TempDir()
@@ -269,6 +270,7 @@ func TestCodexBridgeBindsTheRunningAgentForAsLongAsItRuns(t *testing.T) {
 }
 
 func TestCodexBridgeEndsWithItsAppServer(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningCodexAgent(t, s, "task1")
 	codex := newCodexAppServer(t)
@@ -291,6 +293,7 @@ func TestCodexBridgeEndsWithItsAppServer(t *testing.T) {
 }
 
 func TestCodexBridgeIsRefusedWhereItDoesNotBelong(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	codex := newCodexAppServer(t)
 	started := 0
@@ -313,6 +316,7 @@ func TestCodexBridgeIsRefusedWhereItDoesNotBelong(t *testing.T) {
 }
 
 func TestTheAppServersAddressIsReadFromWhatItPrints(t *testing.T) {
+	t.Parallel()
 	banner := "codex app-server (WebSockets)\n  listening on: ws://127.0.0.1:41875\n  readyz: http://127.0.0.1:41875/readyz\n  note: binds localhost only\n"
 
 	address, err := cli.CodexAppServerAddress(strings.NewReader(banner))
@@ -445,6 +449,7 @@ func (s *codexAppServer) notify(method string, params map[string]any) {
 // An interrupted Codex turn may fire no hook; the bridge sees it end, and the
 // agent stops working (LEG-144).
 func TestCodexBridgeEndsAnInterruptedTurn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningCodexAgent(t, s, "task1")
 	if err := s.UpdateAgentActivity(context.Background(), "task1", store.ActivityWorking); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type stageFixture struct {
@@ -20,7 +21,7 @@ type stageFixture struct {
 
 func newStageFixture(t *testing.T) stageFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "stages.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "stages.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +54,7 @@ func (f stageFixture) milestone(t *testing.T, place WorkStagePlace, stage, reaso
 // Milestones move a place forward only; review feedback may take it back to
 // Implementing, with the pass in its reason.
 func TestMilestonesMoveForwardOnlyExceptFeedback(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -90,6 +92,7 @@ func TestMilestonesMoveForwardOnlyExceptFeedback(t *testing.T) {
 // Evidence of an edit moves a place to Implementing, from any stage, and
 // never further; a reviewer slot ignores it.
 func TestEvidenceMovesToImplementingAndNoFurther(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-2")
@@ -127,6 +130,7 @@ func TestEvidenceMovesToImplementingAndNoFurther(t *testing.T) {
 
 // The operator and the agent may set any stage, back or forward.
 func TestTheOperatorAndTheAgentSetAnyStage(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-3")
@@ -167,6 +171,7 @@ func TestTheOperatorAndTheAgentSetAnyStage(t *testing.T) {
 // The Reeve has no stage: signals about it are ignored and the operator is
 // refused.
 func TestTheReeveHasNoStage(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	reeve, err := f.store.CreateReeveTask(ctx, "Reeve")
@@ -186,6 +191,7 @@ func TestTheReeveHasNoStage(t *testing.T) {
 
 // Two workflow agents of one task each keep a stage of their own.
 func TestWorkflowAgentsAreKeyedByExecution(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-4")
@@ -203,6 +209,7 @@ func TestWorkflowAgentsAreKeyedByExecution(t *testing.T) {
 }
 
 func TestGlance(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   GlanceInput

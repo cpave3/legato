@@ -23,6 +23,7 @@ func scopeBatchFixture(origin string, ids ...string) (ScopeBatch, []ScopePin) {
 }
 
 func TestScopeBatchesKeepTheirPinsInOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	batch, pins := scopeBatchFixture("http://localhost:5173", "sp-1", "sp-2")
@@ -42,6 +43,7 @@ func TestScopeBatchesKeepTheirPinsInOrder(t *testing.T) {
 }
 
 func TestScopePinStateChangesAreConditional(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	batch, pins := scopeBatchFixture("http://localhost:5173", "sp-1", "sp-2")
@@ -95,6 +97,7 @@ func TestScopePinStateChangesAreConditional(t *testing.T) {
 }
 
 func TestAScopeSubscriptionTakesTheOriginFromTheLastSubscriber(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedScopeTask(t, s, "task1")
@@ -126,6 +129,7 @@ func TestAScopeSubscriptionTakesTheOriginFromTheLastSubscriber(t *testing.T) {
 }
 
 func TestEndingASlotsScopeSubscriptions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedScopeTask(t, s, "task1")
@@ -147,6 +151,7 @@ func TestEndingASlotsScopeSubscriptions(t *testing.T) {
 }
 
 func TestScopeSlotStatusSaysWhetherTheSlotHasALiveOrInterruptedAgent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedScopeTask(t, s, "task1")

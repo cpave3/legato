@@ -92,7 +92,9 @@ task web:test     # the web UI's tests
 
 Run `task test:race` when you change the event bus or other code that runs at the same time.
 
-Go tests use real SQLite databases in temporary folders, not mocks. Tests that need tmux skip when it is not installed.
+Go tests use real SQLite databases in temporary folders, not mocks. Each test binary migrates one database once and gives every test its own copy, and tests that share nothing run in parallel. Tests that need tmux skip when it is not installed.
+
+`task test` takes a few minutes on an 8-core machine and passes `-timeout 30m`; `task test:race` is several times slower and passes `-timeout 90m`. Running `go test ./...` yourself, give it `-timeout 30m`: Go's default of 10 minutes is for each package and is enough today, but leaves little room on a loaded machine.
 
 ## CodeEval hooks for Claude Code
 

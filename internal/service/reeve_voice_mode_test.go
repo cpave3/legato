@@ -11,12 +11,14 @@ import (
 )
 
 func TestASpokenTurnIsMarkedForTheReeve(t *testing.T) {
+	t.Parallel()
 	if got := VoiceMessage("turn the lights off"); got != "[legato voice] turn the lights off" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestTheReevesPromptHasAVoiceSectionOnlyWhileItsVoiceIsOn(t *testing.T) {
+	t.Parallel()
 	on := ReeveLaunchPrompt("", "## This instance", "", true)
 	off := ReeveLaunchPrompt("", "## This instance", "", false)
 	for _, want := range []string{"## Voice", "[legato voice]", "speak", "typed"} {
@@ -30,6 +32,7 @@ func TestTheReevesPromptHasAVoiceSectionOnlyWhileItsVoiceIsOn(t *testing.T) {
 }
 
 func TestASessionStartedWithTheVoiceOnIsToldAboutVoiceMode(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Defaults = func() ReeveDefaults { return ReeveDefaults{Agent: "claude-code", Voice: true} }
 	if _, err := svc.Start(context.Background(), ReeveStart{StartedBy: "web"}); err != nil {
@@ -41,6 +44,7 @@ func TestASessionStartedWithTheVoiceOnIsToldAboutVoiceMode(t *testing.T) {
 }
 
 func TestAFirstSpokenTurnStartsTheReeveWithTheMarkedTextAsItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Defaults = func() ReeveDefaults { return ReeveDefaults{Agent: "claude-code", Voice: true} }
 	if err := svc.Message(context.Background(), VoiceMessage("is the sync fixed?"), "voice:desk"); err != nil {
@@ -56,6 +60,7 @@ func TestAFirstSpokenTurnStartsTheReeveWithTheMarkedTextAsItsFirstMessage(t *tes
 }
 
 func TestASpokenTurnThatResumesTheReeveStartsItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	svc.opts.Defaults = func() ReeveDefaults { return ReeveDefaults{Agent: "claude-code", Voice: true} }
 	ctx := context.Background()
@@ -70,6 +75,7 @@ func TestASpokenTurnThatResumesTheReeveStartsItsFirstMessage(t *testing.T) {
 }
 
 func TestAReeveStartedWithoutItsVoiceIsGivenItWhenNotBusy(t *testing.T) {
+	t.Parallel()
 	cfg := readyVoiceConfig()
 	voice, reeve, db, agents := newReeveVoiceFixture(t, cfg, fakeVoiceProbe{})
 	ctx := context.Background()
@@ -87,7 +93,7 @@ func TestAReeveStartedWithoutItsVoiceIsGivenItWhenNotBusy(t *testing.T) {
 	}
 	// The status takes the lock the restart holds: once Message returns,
 	// the restart is done.
-	waitUntil(t, func() bool { _ = reeve.Message(ctx, "x", "test"); return len(agents.spawned) == 2 })
+	waitUntil(t, func() bool { _ = reeve.Message(ctx, "x", "test"); return agents.spawnCount() == 2 })
 	if !strings.Contains(agents.spawned[1].LaunchPrompt, "[legato voice]") || agents.spawned[1].SessionPolicy != "resume" {
 		t.Fatalf("restarted with %+v, want the conversation resumed with the voice", agents.spawned[1])
 	}
@@ -100,6 +106,7 @@ func TestAReeveStartedWithoutItsVoiceIsGivenItWhenNotBusy(t *testing.T) {
 }
 
 func TestTheSnapshotSaysWhenQuietHoursAreOn(t *testing.T) {
+	t.Parallel()
 	_, db, _, _ := newReeveFixture(t)
 	reeve := &config.ReeveConfig{}
 	reeve.Voice.Enabled = true

@@ -7,6 +7,7 @@ import (
 )
 
 func TestReflectionRequestSubmissionIsAtomicAndReplaySafe(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	sessionID := 42
@@ -49,6 +50,7 @@ func TestReflectionRequestSubmissionIsAtomicAndReplaySafe(t *testing.T) {
 }
 
 func TestMarkReflectionUnavailableClosesPendingRequest(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	req := LearningReflectionRequest{ID: "lrq-unavailable", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt-unavailable", TaskID: "task", SchemaVersion: 1, Prompt: "prompt", Status: ReflectionRequestPending, ObservationsJSON: "[]"}
@@ -74,6 +76,7 @@ func TestMarkReflectionUnavailableClosesPendingRequest(t *testing.T) {
 }
 
 func TestCreateReflectionRequestIsIdempotentByAttempt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	first := LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt", TaskID: "task", SchemaVersion: 1, Prompt: "prompt", Status: ReflectionRequestPending, ObservationsJSON: "[]"}

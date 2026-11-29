@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func writeLegatoSkill(t *testing.T, dir, name, description string) string {
@@ -28,7 +28,7 @@ func writeLegatoSkill(t *testing.T, dir, name, description string) string {
 
 func newSkillService(t *testing.T) (*SkillService, string) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "skills.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "skills.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +38,7 @@ func newSkillService(t *testing.T) (*SkillService, string) {
 }
 
 func TestASkillFoundOnDiskIsOnUntilTurnedOff(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
@@ -67,6 +68,7 @@ func TestASkillFoundOnDiskIsOnUntilTurnedOff(t *testing.T) {
 }
 
 func TestTurningOnASkillThatIsNotThereIsRefused(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
 	for _, name := range []string{"missing", "../tdd", ""} {
@@ -77,6 +79,7 @@ func TestTurningOnASkillThatIsNotThereIsRefused(t *testing.T) {
 }
 
 func TestAgentsAreGivenTheSkillsThatAreOnAndUsable(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
@@ -103,6 +106,7 @@ func TestAgentsAreGivenTheSkillsThatAreOnAndUsable(t *testing.T) {
 }
 
 func TestUsableNamesTheSkillsAgentsAreGiven(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")

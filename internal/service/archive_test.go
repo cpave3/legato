@@ -13,6 +13,7 @@ import (
 )
 
 func TestArchiveDoneCards(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -58,6 +59,7 @@ func TestArchiveDoneCards(t *testing.T) {
 }
 
 func TestArchiveDoneCardsRemovesOnlyArchivedAttachmentCaches(t *testing.T) {
+	t.Parallel()
 	s, bus, _ := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -96,6 +98,7 @@ func (*archiveDownloader) DownloadAttachment(context.Context, string) (io.ReadCl
 }
 
 func TestArchiveDoneCards_NoDone(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -109,6 +112,7 @@ func TestArchiveDoneCards_NoDone(t *testing.T) {
 }
 
 func TestArchiveTaskRemovesAttachmentCache(t *testing.T) {
+	t.Parallel()
 	s, bus, _ := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -131,6 +135,7 @@ func TestArchiveTaskRemovesAttachmentCache(t *testing.T) {
 }
 
 func TestArchiveTask_OnlyDone(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -158,6 +163,7 @@ func TestArchiveTask_OnlyDone(t *testing.T) {
 }
 
 func TestCountDoneCards(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -196,6 +202,7 @@ func TestCountDoneCards(t *testing.T) {
 }
 
 func TestSearchCards_IncludesArchived(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()

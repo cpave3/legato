@@ -51,6 +51,7 @@ func shownItem(t *testing.T, ui *service.AgentUIService, result *mcp.CallToolRes
 }
 
 func TestMCPShowArtifactTakesImageFilesForItsContent(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithImages(t)
 	path := writeMCPTestImage(t, "board.png", "the board")
 
@@ -82,6 +83,7 @@ func TestMCPShowArtifactTakesImageFilesForItsContent(t *testing.T) {
 }
 
 func TestMCPShowCardTakesImageFilesForItsHTML(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithImages(t)
 	item := shownItem(t, ui, callMCP(t, session, "show_card", map[string]any{
 		"html": `<img src="legato-image:chart">`, "fallback_text": "The chart of this week's builds",
@@ -93,6 +95,7 @@ func TestMCPShowCardTakesImageFilesForItsHTML(t *testing.T) {
 }
 
 func TestMCPShowComponentsTakesImageComponents(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithImages(t)
 	before, after := writeMCPTestImage(t, "before.png", "before"), writeMCPTestImage(t, "after.png", "after")
 
@@ -119,6 +122,7 @@ func TestMCPShowComponentsTakesImageComponents(t *testing.T) {
 }
 
 func TestMCPShowArtifactTakesComponentsInPlaceOfContent(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithImages(t)
 	components := []any{
 		map[string]any{"type": "heading", "text": "Screenshots"},
@@ -146,6 +150,7 @@ func TestMCPShowArtifactTakesComponentsInPlaceOfContent(t *testing.T) {
 // to learn how from what reaches its model: the guidance and each tool's own
 // description.
 func TestMCPToolsTeachHowToShowImageFiles(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"image file", "screenshot", "image_grid", "legato-image:"} {
 		if !strings.Contains(cli.MCPGuidance, want) {
 			t.Errorf("the guidance does not mention %q", want)

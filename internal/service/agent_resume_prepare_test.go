@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // These tests pin what prepareTaskResume does with a spawn's options on
@@ -40,7 +41,7 @@ func newPrepFixture(t *testing.T, accounts []config.ClaudeAccount, adapters ...A
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	s, err := store.New(filepath.Join(t.TempDir(), "prepare.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "prepare.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

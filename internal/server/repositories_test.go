@@ -6,13 +6,13 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func repositoryServer(t *testing.T) *Server {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "repositories.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "repositories.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,6 +23,7 @@ func repositoryServer(t *testing.T) *Server {
 }
 
 func TestRepositoriesCanBeAddedListedAndRemoved(t *testing.T) {
+	t.Parallel()
 	srv := repositoryServer(t)
 
 	var added service.RepositoryPreset
@@ -54,6 +55,7 @@ func TestRepositoriesCanBeAddedListedAndRemoved(t *testing.T) {
 }
 
 func TestARepositoryThatCannotBeAddedSaysWhy(t *testing.T) {
+	t.Parallel()
 	srv := repositoryServer(t)
 	var failure struct{ Error string }
 	if status := serveJSON(t, srv, http.MethodPost, "/api/repositories", `{"name":"Legato","repo":"cpave3/other"}`, &failure); status != http.StatusBadRequest || failure.Error == "" {

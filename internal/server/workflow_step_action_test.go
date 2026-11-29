@@ -27,6 +27,7 @@ func (f *actingWorkflowService) StepAction(_ context.Context, runID, stepID, act
 }
 
 func TestTheRunPageTakesAStepAction(t *testing.T) {
+	t.Parallel()
 	workflows := &actingWorkflowService{}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")
@@ -40,6 +41,7 @@ func TestTheRunPageTakesAStepAction(t *testing.T) {
 }
 
 func TestAStepActionTheStepDoesNotTakeIsAConflict(t *testing.T) {
+	t.Parallel()
 	workflows := &actingWorkflowService{err: store.ErrWorkflowStateConflict}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")

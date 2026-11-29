@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // mockTmux is a TmuxManager test double whose internal maps are guarded by a
@@ -393,7 +394,7 @@ func (m *mockTmux) spawnDimsFor(name string) [2]int {
 func newTestAgentService(t *testing.T) (AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -405,8 +406,9 @@ func newTestAgentService(t *testing.T) (AgentService, *store.Store, *mockTmux) {
 }
 
 func TestSendPeerMessageQueuesForBusyChimeraAndAddsReplyFooter(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,6 +460,7 @@ func TestSendPeerMessageQueuesForBusyChimeraAndAddsReplyFooter(t *testing.T) {
 }
 
 func TestSendPeerMessageOpensWithATagNamingTheSender(t *testing.T) {
+	t.Parallel()
 	svc, _, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, svc.(*agentService).store, "recipient")
@@ -480,6 +483,7 @@ func TestSendPeerMessageOpensWithATagNamingTheSender(t *testing.T) {
 }
 
 func TestSendPeerMessageFromOutsideAnAgentSessionIsStillTagged(t *testing.T) {
+	t.Parallel()
 	svc, _, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, svc.(*agentService).store, "recipient")
@@ -500,6 +504,7 @@ func TestSendPeerMessageFromOutsideAnAgentSessionIsStillTagged(t *testing.T) {
 }
 
 func TestSendPeerMessageAcceptsExecutionIDAsRecipient(t *testing.T) {
+	t.Parallel()
 	svc, _, mt := newTestAgentService(t)
 	ctx := context.Background()
 	db := svc.(*agentService).store
@@ -524,8 +529,9 @@ func TestSendPeerMessageAcceptsExecutionIDAsRecipient(t *testing.T) {
 }
 
 func TestListPeersGroupsAgentsByGitWorktreeRoot(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,8 +576,9 @@ func TestListPeersGroupsAgentsByGitWorktreeRoot(t *testing.T) {
 }
 
 func TestListPeersReconcilesDeadSessions(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,8 +607,9 @@ func TestListPeersReconcilesDeadSessions(t *testing.T) {
 }
 
 func TestBroadcastToPeersExcludesSenderAndReportsPartialFailure(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,17 +642,30 @@ func TestBroadcastToPeersExcludesSenderAndReportsPartialFailure(t *testing.T) {
 	}
 	mt.mu.Lock()
 	defer mt.mu.Unlock()
-	if got := mt.sentMultiline["legato-healthy"]; len(got) != 1 || !strings.Contains(got[0], "touching agent.go") || !strings.Contains(got[0], "Agent-to-agent message from `sender`") {
+	// The spawns' worktree notices go out in the background and may land
+	// before or after the broadcast; only the broadcast counts here.
+	if got := withoutCoordinationNotices(mt.sentMultiline["legato-healthy"]); len(got) != 1 || !strings.Contains(got[0], "touching agent.go") || !strings.Contains(got[0], "Agent-to-agent message from `sender`") {
 		t.Fatalf("healthy messages = %#v", got)
 	}
-	if got := mt.sentMultiline["legato-sender"]; len(got) != 0 {
+	if got := withoutCoordinationNotices(mt.sentMultiline["legato-sender"]); len(got) != 0 {
 		t.Fatalf("sender messages = %#v", got)
 	}
 }
 
+func withoutCoordinationNotices(messages []string) []string {
+	var kept []string
+	for _, m := range messages {
+		if !strings.HasPrefix(m, "[legato coordination]") {
+			kept = append(kept, m)
+		}
+	}
+	return kept
+}
+
 func TestSpawnAgentNotifiesNewAndExistingWorktreePeers(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -693,8 +714,9 @@ func TestSpawnAgentNotifiesNewAndExistingWorktreePeers(t *testing.T) {
 }
 
 func TestDisabledPeerAwarenessSuppressesNoticesButKeepsDiscovery(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -727,8 +749,9 @@ func TestDisabledPeerAwarenessSuppressesNoticesButKeepsDiscovery(t *testing.T) {
 }
 
 func TestSpawnAgentBeginsReviewCaptureInOrdinaryRepository(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -754,7 +777,7 @@ func TestSpawnAgentBeginsReviewCaptureInOrdinaryRepository(t *testing.T) {
 func newTestAgentServiceWithNotifier(t *testing.T, notifier Notifier) (AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -783,6 +806,7 @@ func createTask(t *testing.T, s *store.Store, id string) {
 }
 
 func TestSpawnAgentCreatesSessionAndDBRow(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -813,6 +837,7 @@ func TestSpawnAgentCreatesSessionAndDBRow(t *testing.T) {
 }
 
 func TestSpawnAgentRemembersWorkingDirectoryAndPreservesCodeContext(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task-remember")
@@ -845,8 +870,9 @@ func TestSpawnAgentRemembersWorkingDirectoryAndPreservesCodeContext(t *testing.T
 }
 
 func TestSpawnAgentRemembersFallbackDirectoryForAdapter(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -866,6 +892,7 @@ func TestSpawnAgentRemembersFallbackDirectoryForAdapter(t *testing.T) {
 }
 
 func TestSpawnAgentFailureDoesNotReplaceRememberedDirectory(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task-failure")
@@ -885,6 +912,7 @@ func TestSpawnAgentFailureDoesNotReplaceRememberedDirectory(t *testing.T) {
 }
 
 func TestSpawnAgentAutomationDoesNotRememberWorkingDirectory(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		opts AgentSpawnOptions
@@ -912,6 +940,7 @@ func TestSpawnAgentAutomationDoesNotRememberWorkingDirectory(t *testing.T) {
 }
 
 func TestSpawnAgentDuplicateReturnsError(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -925,6 +954,7 @@ func TestSpawnAgentDuplicateReturnsError(t *testing.T) {
 }
 
 func TestKillAgentDestroysSessionAndUpdatesDB(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -967,6 +997,7 @@ func TestKillAgentDestroysSessionAndUpdatesDB(t *testing.T) {
 }
 
 func TestKillAlreadyDeadAgentNoError(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -984,6 +1015,7 @@ func TestKillAlreadyDeadAgentNoError(t *testing.T) {
 }
 
 func TestReconcileSessionsMarksDeadSessions(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1028,6 +1060,7 @@ func TestReconcileSessionsMarksDeadSessions(t *testing.T) {
 }
 
 func TestSpawnAgentWithStaleDBSession(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1066,6 +1099,7 @@ func TestSpawnAgentWithStaleDBSession(t *testing.T) {
 }
 
 func TestCaptureOutputReturnsContent(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1098,8 +1132,9 @@ func (a *testAdapter) EnvVars(taskID, socketPath string) map[string]string {
 }
 
 func TestSpawnAgentInjectsEnvVarsWhenAdapterConfigured(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1149,6 +1184,7 @@ func TestSpawnAgentInjectsEnvVarsWhenAdapterConfigured(t *testing.T) {
 }
 
 func TestSpawnAgentSkipsEnvVarsWithoutAdapter(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task2")
@@ -1164,6 +1200,7 @@ func TestSpawnAgentSkipsEnvVarsWithoutAdapter(t *testing.T) {
 }
 
 func TestSpawnAgentPassesDimensionsToTmux(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1182,6 +1219,7 @@ func TestSpawnAgentPassesDimensionsToTmux(t *testing.T) {
 }
 
 func TestAttachCmdReturnsCommand(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1200,6 +1238,7 @@ func TestAttachCmdReturnsCommand(t *testing.T) {
 }
 
 func TestListAgentsOverridesCommandWithLiveValue(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1237,7 +1276,7 @@ func TestSpawnAgentMatchesChimeraLockfileByExpectedSession(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1288,8 +1327,9 @@ func TestSpawnAgentMatchesChimeraLockfileByExpectedSession(t *testing.T) {
 }
 
 func TestSpawnAgentPersistsResolvedAdapterKind(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1317,6 +1357,7 @@ func TestSpawnAgentPersistsResolvedAdapterKind(t *testing.T) {
 }
 
 func TestListAgentsKeepsDBCommandForDeadSessions(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1349,6 +1390,7 @@ func TestListAgentsKeepsDBCommandForDeadSessions(t *testing.T) {
 }
 
 func TestReconcileClosesOrphanedIntervals(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1405,6 +1447,7 @@ func seedAgentTestExecution(t *testing.T, s *store.Store, id, taskID, state stri
 }
 
 func TestGetTaskDurations(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1441,6 +1484,7 @@ func TestGetTaskDurations(t *testing.T) {
 }
 
 func TestListAgentsPreservesBackingTaskAndExposesExecutionAttribution(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "user-task")
@@ -1466,6 +1510,7 @@ func TestListAgentsPreservesBackingTaskAndExposesExecutionAttribution(t *testing
 }
 
 func TestListAgentsPopulatesTaskTitle(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1487,6 +1532,7 @@ func TestListAgentsPopulatesTaskTitle(t *testing.T) {
 }
 
 func TestSetTaskGroupIsReflectedByListAgentsAndCanBeCleared(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	const taskID = "REX-GROUP"
@@ -1527,6 +1573,7 @@ func TestSetTaskGroupIsReflectedByListAgentsAndCanBeCleared(t *testing.T) {
 }
 
 func TestListAgentsEmptyTitleWhenTaskMissing(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1551,8 +1598,9 @@ func TestListAgentsEmptyTitleWhenTaskMissing(t *testing.T) {
 }
 
 func TestSpawnAgentAppliesTmuxOptions(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1586,6 +1634,7 @@ func TestSpawnAgentAppliesTmuxOptions(t *testing.T) {
 }
 
 func TestSpawnAgentNoOptionsWithoutConfig(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1600,6 +1649,7 @@ func TestSpawnAgentNoOptionsWithoutConfig(t *testing.T) {
 }
 
 func TestGetAgentSummary_MixedStates(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1630,6 +1680,7 @@ func TestGetAgentSummary_MixedStates(t *testing.T) {
 }
 
 func TestGetAgentSummary_ExcludesTask(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1651,6 +1702,7 @@ func TestGetAgentSummary_ExcludesTask(t *testing.T) {
 }
 
 func TestGetAgentSummary_ReconcilesCleansDeadSessions(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1675,8 +1727,9 @@ func TestGetAgentSummary_ReconcilesCleansDeadSessions(t *testing.T) {
 }
 
 func TestSpawnAgentInjectsStatusLineOptions(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1707,8 +1760,9 @@ func TestSpawnAgentInjectsStatusLineOptions(t *testing.T) {
 }
 
 func TestSpawnAgentSwarmParticipantUsesStatusCommand(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1742,8 +1796,9 @@ func TestSpawnAgentSwarmParticipantUsesStatusCommand(t *testing.T) {
 }
 
 func TestSpawnAgentUserOptionsOverrideStatusLine(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1772,6 +1827,7 @@ func TestSpawnAgentUserOptionsOverrideStatusLine(t *testing.T) {
 }
 
 func TestSpawnAgentSkipsStatusLineWithoutBinaryPath(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1787,6 +1843,7 @@ func TestSpawnAgentSkipsStatusLineWithoutBinaryPath(t *testing.T) {
 }
 
 func TestSpawnEphemeralAgentCreatesTaskAndSession(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 
@@ -1838,6 +1895,7 @@ func TestSpawnEphemeralAgentCreatesTaskAndSession(t *testing.T) {
 }
 
 func TestListAgentsFallsBackOnPaneCommandsError(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1238")
@@ -1863,6 +1921,7 @@ func TestListAgentsFallsBackOnPaneCommandsError(t *testing.T) {
 }
 
 func TestGetStateTimelineReturnsBuckets(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "task1")
@@ -1907,6 +1966,7 @@ func (f *fakeNotifier) Configured() bool        { return f.configured }
 func (f *fakeNotifier) CanNotify(_ string) bool { return f.canNotify }
 
 func TestSetAgentActivity_FiresNotification(t *testing.T) {
+	t.Parallel()
 	fn := &fakeNotifier{configured: true, canNotify: true}
 	svc, s, _ := newTestAgentServiceWithNotifier(t, fn)
 	ctx := context.Background()
@@ -1941,10 +2001,11 @@ func TestSetAgentActivity_FiresNotification(t *testing.T) {
 }
 
 func TestSetAgentActivity_ErrorNotifiesOnEntryOnly(t *testing.T) {
+	t.Parallel()
 	push := &fakeNotifier{configured: true, canNotify: true}
 	osNotifier := &fakeNotifier{configured: true, canNotify: true}
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1975,10 +2036,11 @@ func TestSetAgentActivity_ErrorNotifiesOnEntryOnly(t *testing.T) {
 }
 
 func TestSetAgentActivity_ErrorOSNotificationIgnoresPushPreference(t *testing.T) {
+	t.Parallel()
 	push := &fakeNotifier{configured: true, canNotify: true}
 	osNotifier := &fakeNotifier{configured: true, canNotify: true}
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1998,6 +2060,7 @@ func TestSetAgentActivity_ErrorOSNotificationIgnoresPushPreference(t *testing.T)
 }
 
 func TestSetAgentActivity_NoNotificationWhenDisabled(t *testing.T) {
+	t.Parallel()
 	fn := &fakeNotifier{configured: true, canNotify: true}
 	svc, s, _ := newTestAgentServiceWithNotifier(t, fn)
 	ctx := context.Background()
@@ -2021,6 +2084,7 @@ func TestSetAgentActivity_NoNotificationWhenDisabled(t *testing.T) {
 }
 
 func TestSetAgentActivity_NoNotificationForWorkingTransition(t *testing.T) {
+	t.Parallel()
 	fn := &fakeNotifier{configured: true, canNotify: true}
 	svc, s, _ := newTestAgentServiceWithNotifier(t, fn)
 	ctx := context.Background()
@@ -2048,6 +2112,7 @@ func TestSetAgentActivity_NoNotificationForWorkingTransition(t *testing.T) {
 
 // The Reeve's agent is marked, so views can pin it.
 func TestListAgentsMarksTheReeve(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-1")
@@ -2074,6 +2139,7 @@ func TestListAgentsMarksTheReeve(t *testing.T) {
 }
 
 func TestSetTaskGroupTakesAnAgentIDAndTreatsABlankGroupAsNone(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-SLOT")
@@ -2101,6 +2167,7 @@ func TestSetTaskGroupTakesAnAgentIDAndTreatsABlankGroupAsNone(t *testing.T) {
 }
 
 func TestTaskGroupsRenameAndList(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	groups, ok := svc.(TaskGroups)
@@ -2144,6 +2211,7 @@ func TestTaskGroupsRenameAndList(t *testing.T) {
 // A task away on a worker keeps its group, as it keeps its workspace: the
 // worker has it.
 func TestSetTaskGroupRefusesATaskAwayOnAWorker(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-AWAY")
@@ -2163,6 +2231,7 @@ func TestSetTaskGroupRefusesATaskAwayOnAWorker(t *testing.T) {
 
 // A group's name is one short line, set or renamed.
 func TestATaskGroupNameIsOneShortLine(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "REX-NAME")
@@ -2185,6 +2254,7 @@ func TestATaskGroupNameIsOneShortLine(t *testing.T) {
 // state: the web stream's prompt detector must not set it beside them, or
 // an agent with background jobs could show idle (LEG-144).
 func TestSetAgentActivity_LeavesASessionThePluginReportsAlone(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{store.HookSourcePlugin, store.HookSourceMod} {
 		t.Run(source, func(t *testing.T) {
 			svc, s, _ := newTestAgentServiceWithNotifier(t, &fakeNotifier{})

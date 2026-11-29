@@ -9,8 +9,7 @@ import (
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := New(dbPath)
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -19,6 +18,7 @@ func newTestStore(t *testing.T) *Store {
 }
 
 func TestSetTaskWorktreePersistsAndClearsMetadata(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "worktree-task")
@@ -51,6 +51,7 @@ func TestSetTaskWorktreePersistsAndClearsMetadata(t *testing.T) {
 }
 
 func TestSetTaskWorktreeReturnsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	meta := TaskWorktree{Path: "/tmp/wt"}
 	if err := s.SetTaskWorktree(context.Background(), "missing", &meta); err != ErrNotFound {
@@ -59,6 +60,7 @@ func TestSetTaskWorktreeReturnsNotFound(t *testing.T) {
 }
 
 func TestNewSetsBusyTimeout(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 
 	var timeout int
@@ -71,6 +73,7 @@ func TestNewSetsBusyTimeout(t *testing.T) {
 }
 
 func TestNewCreatesDBAndTables(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "sub", "dir", "test.db")
 	s, err := New(dbPath)
 	if err != nil {
@@ -95,6 +98,7 @@ func TestNewCreatesDBAndTables(t *testing.T) {
 }
 
 func TestRemoteDescriptionMDRoundTripsThroughTaskWrites(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	task := Task{ID: "REX-REMOTE", Title: "Remote", DescriptionMD: "Local details", RemoteDescriptionMD: "Provider details", Status: "Backlog"}
@@ -136,6 +140,7 @@ func TestRemoteDescriptionMDRoundTripsThroughTaskWrites(t *testing.T) {
 }
 
 func TestCreateAndGetTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -164,6 +169,7 @@ func TestCreateAndGetTask(t *testing.T) {
 }
 
 func TestTaskGroupSurvivesCRUD(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	group := "backend"
@@ -207,6 +213,7 @@ func TestTaskGroupSurvivesCRUD(t *testing.T) {
 }
 
 func TestSetTaskChimeraSessionIDPersistsAndReplaces(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "TASK-1", Title: "Task", Status: "Backlog"}); err != nil {
@@ -228,6 +235,7 @@ func TestSetTaskChimeraSessionIDPersistsAndReplaces(t *testing.T) {
 }
 
 func TestCreateDuplicateTaskReturnsError(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -245,6 +253,7 @@ func TestCreateDuplicateTaskReturnsError(t *testing.T) {
 }
 
 func TestGetNonExistentTaskReturnsError(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -255,6 +264,7 @@ func TestGetNonExistentTaskReturnsError(t *testing.T) {
 }
 
 func TestListTasksByStatusOrderedBySortOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -284,6 +294,7 @@ func TestListTasksByStatusOrderedBySortOrder(t *testing.T) {
 }
 
 func TestUpdateTaskFromProviderPreservesConcurrentLocalDescription(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	provider := "jira"
@@ -320,6 +331,7 @@ func TestUpdateTaskFromProviderPreservesConcurrentLocalDescription(t *testing.T)
 }
 
 func TestUpdateTaskPersistsChanges(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -352,6 +364,7 @@ func TestUpdateTaskPersistsChanges(t *testing.T) {
 }
 
 func TestDeleteTaskRemovesIt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -375,6 +388,7 @@ func TestDeleteTaskRemovesIt(t *testing.T) {
 }
 
 func TestDeleteTaskPreservesExecutionHistory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -396,6 +410,7 @@ func TestDeleteTaskPreservesExecutionHistory(t *testing.T) {
 }
 
 func TestDeleteTaskDetachesWorkflowAssociationsAndPreservesHistory(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "subject-1")
@@ -470,6 +485,7 @@ func TestDeleteTaskDetachesWorkflowAssociationsAndPreservesHistory(t *testing.T)
 }
 
 func TestDeleteNonExistentTaskIsNoop(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -479,6 +495,7 @@ func TestDeleteNonExistentTaskIsNoop(t *testing.T) {
 }
 
 func TestUpsertTaskInsertsAndUpdates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -514,6 +531,7 @@ func TestUpsertTaskInsertsAndUpdates(t *testing.T) {
 }
 
 func TestListAllTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -537,6 +555,7 @@ func TestListAllTasks(t *testing.T) {
 }
 
 func TestListTaskIDs(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -560,6 +579,7 @@ func TestListTaskIDs(t *testing.T) {
 }
 
 func TestTaskWithProviderFields(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -598,6 +618,7 @@ func TestTaskWithProviderFields(t *testing.T) {
 }
 
 func TestLocalTaskHasNullProviderFields(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)

@@ -71,6 +71,7 @@ func TestTheHostRunsAForwardedCommandAsTheSession(t *testing.T) {
 }
 
 func TestOnlyAgentCommandsAreForwarded(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"task", "show"}, {"plan", "submit", "x"}, {"review", "answer", "s1"}, {"swarm", "progress", "st", "msg"}, {"credential", "request", "gh"}, {"agent", "message", "t2", "hi"}, {"learn", "search", "x"}, {"workflow", "step", "complete"}} {
 		if !forwardable(args) {
 			t.Errorf("%v is not forwarded", args)
@@ -134,6 +135,7 @@ func TestASandboxedCommandForAScratchInstanceIsRefusedNotForwarded(t *testing.T)
 // The Reeve's session runs only commands that read; a change goes to the
 // person through the legato tool or propose_changes.
 func TestTheReevesSessionRunsOnlyReadCommandsThroughTheBroker(t *testing.T) {
+	t.Parallel()
 	op := cliRunOp(fakeLegato(t), service.SandboxScratch{Root: t.TempDir(), RuntimeDir: t.TempDir()},
 		func(_ context.Context, taskID string) bool { return taskID == "rv-1" })
 	run := func(taskID string, args ...string) error {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestSlackReactionNames(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ in, want string }{
 		{"eyes", "eyes"},
 		{":eyes:", "eyes"},
@@ -34,6 +35,7 @@ func TestSlackReactionNames(t *testing.T) {
 }
 
 func TestDiscordReactionEmoji(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ in, want string }{
 		{"eyes", "👀"},
 		{":eyes:", "👀"},
@@ -62,6 +64,7 @@ func TestDiscordReactionEmoji(t *testing.T) {
 }
 
 func TestDiscordTextExpandsKnownShortcodes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ in, want string }{
 		{"Looking :eyes:", "Looking 👀"},
 		{":white_check_mark: done :tada:", "✅ done 🎉"},

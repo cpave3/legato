@@ -9,6 +9,7 @@ import (
 // A step that makes something outside Legato (a ticket) records it, so a
 // retry of the step finds it instead of making it again (LEG-640).
 func TestAStepEffectIsBegunOnceAndFinished(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")
@@ -57,6 +58,7 @@ func TestAStepEffectIsBegunOnceAndFinished(t *testing.T) {
 // A refusal made nothing: the record goes, and the next attempt begins
 // afresh.
 func TestADroppedStepEffectCanBeBegunAgain(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "wf-task")

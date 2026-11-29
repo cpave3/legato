@@ -12,10 +12,11 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/claudeusage"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Now()
 	failWork := false
@@ -36,7 +37,7 @@ func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T
 		fmt.Fprintf(w, `{"seven_day":{"utilization":%d,"resets_at":"2030-12-01T09:00:00Z"}}`, used)
 	}))
 	defer srv.Close()
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,6 +102,7 @@ func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T
 }
 
 func TestUsageRulesSelectNamedAccountMeterWithoutChangingLegacyIDs(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	order := 1
 	profiles := []config.UsageProfile{{Name: "Work", Agent: "claude-code", Account: "work"}, {Name: "Default", Agent: "claude-code"}}
@@ -121,6 +123,7 @@ func TestUsageRulesSelectNamedAccountMeterWithoutChangingLegacyIDs(t *testing.T)
 }
 
 func TestNamedAccountResetPinCapturesItsOwnDeadline(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	named := &fakeUsageReader{provider: "claude:work", usage: ProviderUsage{Windows: []UsageWindow{{Meter: "weekly", UsedPercent: 40, ResetsAt: f.now.Add(time.Hour)}}}}

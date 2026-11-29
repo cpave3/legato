@@ -12,6 +12,7 @@ import (
 // A start that fails before it is healthy (a port taken, say) does not wait
 // for the health deadline: the restart is rolled back at once.
 func TestAStartThatFailsAfterARestartIsRolledBackAtOnce(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 

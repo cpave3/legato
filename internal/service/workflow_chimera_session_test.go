@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type fakeChimeraSessionRemover struct {
@@ -21,7 +22,8 @@ func (f *fakeChimeraSessionRemover) Remove(_ context.Context, sessionID string) 
 }
 
 func TestChimeraSessionRemoveExecutorRemovesExactSessionAndClearsResumeMetadata(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +54,8 @@ func TestChimeraSessionRemoveExecutorRemovesExactSessionAndClearsResumeMetadata(
 }
 
 func TestChimeraSessionRemoveExecutorPreservesMetadataOnProviderRefusal(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +77,8 @@ func TestChimeraSessionRemoveExecutorPreservesMetadataOnProviderRefusal(t *testi
 }
 
 func TestChimeraSessionRemoveExecutorDoesNotCallProviderWithoutRetainedSession(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +98,8 @@ func TestChimeraSessionRemoveExecutorDoesNotCallProviderWithoutRetainedSession(t
 }
 
 func TestChimeraSessionRemoveExecutorDoesNotCallProviderForRunningAgent(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,6 +48,7 @@ func (f *interruptedFake) DismissInterruptedAgent(_ context.Context, taskID stri
 }
 
 func TestInterruptedAgentsAreListedWithWhetherTheyCanBeResumed(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 11, 3, 4, 5, 0, time.UTC)
 	agents := &interruptedFake{list: []service.InterruptedAgent{
 		{TaskID: "T-1", Title: "Fix sync", AgentKind: "claude-code", WorkingDir: "/src/app", Resources: []string{"Vault"}, Resumable: true, InterruptedAt: at},
@@ -83,6 +84,7 @@ func TestInterruptedAgentsAreListedWithWhetherTheyCanBeResumed(t *testing.T) {
 }
 
 func TestResumingAnInterruptedAgent(t *testing.T) {
+	t.Parallel()
 	agents := &interruptedFake{}
 	srv := New(nil, agents, nil, ":0")
 
@@ -95,6 +97,7 @@ func TestResumingAnInterruptedAgent(t *testing.T) {
 }
 
 func TestAnInterruptedAgentThatCannotBeResumedIsAConflict(t *testing.T) {
+	t.Parallel()
 	agents := &interruptedFake{err: fmt.Errorf("%w: its folder /src/app is gone", service.ErrAgentNotResumable)}
 	var failure struct{ Error string }
 
@@ -106,6 +109,7 @@ func TestAnInterruptedAgentThatCannotBeResumedIsAConflict(t *testing.T) {
 }
 
 func TestResumingOrDismissingAnAgentThatIsNotInterruptedIsNotFound(t *testing.T) {
+	t.Parallel()
 	agents := &interruptedFake{err: fmt.Errorf("interrupted agent of task T-9: %w", store.ErrNotFound)}
 	srv := New(nil, agents, nil, ":0")
 
@@ -117,6 +121,7 @@ func TestResumingOrDismissingAnAgentThatIsNotInterruptedIsNotFound(t *testing.T)
 }
 
 func TestDismissingAnInterruptedAgent(t *testing.T) {
+	t.Parallel()
 	agents := &interruptedFake{}
 
 	status := serveJSON(t, New(nil, agents, nil, ":0"), http.MethodPost, "/api/agents/T-1/dismiss", "", nil)
@@ -127,6 +132,7 @@ func TestDismissingAnInterruptedAgent(t *testing.T) {
 }
 
 func TestResumeAllSaysHowEachWent(t *testing.T) {
+	t.Parallel()
 	var answer struct {
 		Results []struct {
 			TaskID string `json:"task_id"`

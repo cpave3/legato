@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/analytics"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // subagentTimeAgent is a Claude Code agent whose hooks a test sends at the
@@ -24,7 +25,7 @@ type subagentTimeAgent struct {
 func newSubagentTimeAgent(t *testing.T, started time.Time) *subagentTimeAgent {
 	t.Helper()
 	ctx := context.Background()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +89,7 @@ var fiveSubagents = []string{"sa1", "sa2", "sa3", "sa4", "sa5"}
 // The parent works 10 minutes, starts five background sub-agents and ends its
 // turn; they work 10 minutes together while it waits in the background.
 func TestSubagentTime_FromClaudeCodeHooksToTheReport(t *testing.T) {
+	t.Parallel()
 	t0 := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Minute)
 	agent := newSubagentTimeAgent(t, t0)
 	agent.hook(t0, `{"hook_event_name":"UserPromptSubmit","prompt":"split the work"}`)
@@ -135,6 +137,7 @@ func TestSubagentTime_FromClaudeCodeHooksToTheReport(t *testing.T) {
 
 // Without the sub-agent's wait: the ticket's sixty agent-minutes.
 func TestSubagentTime_SixtyAgentMinutesFromTenParentAndFiveSubagentMinutes(t *testing.T) {
+	t.Parallel()
 	t0 := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Minute)
 	agent := newSubagentTimeAgent(t, t0)
 	agent.hook(t0, `{"hook_event_name":"UserPromptSubmit","prompt":"split the work"}`)

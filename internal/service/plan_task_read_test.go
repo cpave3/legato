@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // planOfTask stores a plan with one revision, without the validator.
@@ -22,7 +23,7 @@ func planOfTask(t *testing.T, db *store.Store, taskID, name, status, markdown st
 
 func planReadStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,6 +38,7 @@ func planReadStore(t *testing.T) *store.Store {
 
 // A task's plans are listed newest first, whatever their status.
 func TestTaskPlansListsEveryPlanOfTheTaskNewestFirst(t *testing.T) {
+	t.Parallel()
 	db := planReadStore(t)
 	planOfTask(t, db, "LEG-160", "first", "approved", "# First")
 	planOfTask(t, db, "LEG-160", "macos-seatbelt-sandbox", "proposed", "# Seatbelt")
@@ -65,6 +67,7 @@ func TestTaskPlansListsEveryPlanOfTheTaskNewestFirst(t *testing.T) {
 // Reading a task's plan without naming it finds its latest plan; a name
 // still finds exactly that plan.
 func TestResolveForReadFindsTheTasksLatestPlanWithoutAName(t *testing.T) {
+	t.Parallel()
 	db := planReadStore(t)
 	planOfTask(t, db, "LEG-160", "first", "approved", "# First")
 	planOfTask(t, db, "LEG-160", "macos-seatbelt-sandbox", "proposed", "# Seatbelt")
@@ -90,6 +93,7 @@ func TestResolveForReadFindsTheTasksLatestPlanWithoutAName(t *testing.T) {
 // A plan submitted without a name is the one found without a name, even
 // when a named plan is newer: that is what the agent of the task means.
 func TestResolveForReadPrefersTheUnnamedPlan(t *testing.T) {
+	t.Parallel()
 	db := planReadStore(t)
 	planOfTask(t, db, "LEG-160", "", "proposed", "# Default")
 	planOfTask(t, db, "LEG-160", "later", "proposed", "# Later")

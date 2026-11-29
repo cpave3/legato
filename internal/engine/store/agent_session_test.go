@@ -8,6 +8,7 @@ import (
 )
 
 func TestAgentSessionsTableExists(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 
 	var tables []string
@@ -21,6 +22,7 @@ func TestAgentSessionsTableExists(t *testing.T) {
 }
 
 func TestInsertAndListAgentSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "REX-1238")
@@ -54,6 +56,7 @@ func TestInsertAndListAgentSessions(t *testing.T) {
 }
 
 func TestListAgentSessionsIncludesLinkedExecutionAttribution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "user-task")
@@ -87,6 +90,7 @@ func TestListAgentSessionsIncludesLinkedExecutionAttribution(t *testing.T) {
 }
 
 func TestGetAgentSessionByTaskID(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "REX-1238")
@@ -116,6 +120,7 @@ func TestGetAgentSessionByTaskID(t *testing.T) {
 }
 
 func TestGetAgentSessionByTmuxName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "REX-1238")
@@ -145,6 +150,7 @@ func TestGetAgentSessionByTmuxName(t *testing.T) {
 }
 
 func TestUpdateAgentSessionStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "REX-1238")
@@ -177,6 +183,7 @@ func TestUpdateAgentSessionStatus(t *testing.T) {
 }
 
 func TestInsertDuplicateTmuxSessionFails(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "REX-1238")
@@ -196,6 +203,7 @@ func TestInsertDuplicateTmuxSessionFails(t *testing.T) {
 }
 
 func TestClearChimeraDiscoveryForSessionMatchesExactRunningBinding(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "TASK-42")
@@ -245,6 +253,7 @@ func TestClearChimeraDiscoveryForSessionMatchesExactRunningBinding(t *testing.T)
 }
 
 func TestClearChimeraDiscoveryForSessionDoesNotClearInactiveRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "TASK-42")
@@ -272,6 +281,7 @@ func TestClearChimeraDiscoveryForSessionDoesNotClearInactiveRow(t *testing.T) {
 }
 
 func TestGetAgentActivityCounts_MixedStates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -317,6 +327,7 @@ func TestGetAgentActivityCounts_MixedStates(t *testing.T) {
 }
 
 func TestGetAgentActivityCounts_ExcludeTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -338,6 +349,7 @@ func TestGetAgentActivityCounts_ExcludeTask(t *testing.T) {
 }
 
 func TestGetAgentActivityCounts_NoSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -351,6 +363,7 @@ func TestGetAgentActivityCounts_NoSessions(t *testing.T) {
 }
 
 func TestGetAgentActivityCounts_IgnoresDeadSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -390,6 +403,7 @@ func createTestTask(t *testing.T, s *Store, id string) {
 }
 
 func TestClearTaskChimeraSessionClearsMatchingTaskAndSessionMetadata(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "task-clean", Title: "Clean", Status: "Done"}); err != nil {
@@ -423,6 +437,7 @@ func TestClearTaskChimeraSessionClearsMatchingTaskAndSessionMetadata(t *testing.
 }
 
 func TestClearTaskChimeraSessionRefusesRunningAgent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "task-running", Title: "Running", Status: "Done"}); err != nil {
@@ -443,6 +458,7 @@ func TestClearTaskChimeraSessionRefusesRunningAgent(t *testing.T) {
 }
 
 func TestClearTaskChimeraSessionPreservesReplacementSessionAndClearsOldBindings(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "task-replaced", Title: "Replaced", Status: "Done"}); err != nil {
@@ -475,6 +491,7 @@ func TestClearTaskChimeraSessionPreservesReplacementSessionAndClearsOldBindings(
 }
 
 func TestReserveChimeraCleanupCapturesOriginalSessionAndBlocksAgentInsert(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "task-reserve", Title: "Reserve", Status: "Done"}); err != nil {
@@ -502,6 +519,7 @@ func TestReserveChimeraCleanupCapturesOriginalSessionAndBlocksAgentInsert(t *tes
 // Whether an agent's containers may use the host network is kept with its
 // session, as whether it is sandboxed is, so a reload or a resume keeps it.
 func TestAnAgentSessionKeepsWhetherItMayUseTheHostNetwork(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "on")
@@ -526,6 +544,7 @@ func TestAnAgentSessionKeepsWhetherItMayUseTheHostNetwork(t *testing.T) {
 // The Reeve is left out of every count of agents: the navigation badge
 // and the status line count the operator's agents only.
 func TestGetAgentActivityCounts_LeavesTheReeveOut(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task1")

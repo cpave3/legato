@@ -11,6 +11,7 @@ import (
 )
 
 func TestCompileLearningPromptRequiresExplicitActivationAndScope(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -58,6 +59,7 @@ func TestCompileLearningPromptRequiresExplicitActivationAndScope(t *testing.T) {
 }
 
 func TestCompileLearningPromptDeterministicItemAndByteBudgets(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -87,6 +89,7 @@ func TestCompileLearningPromptDeterministicItemAndByteBudgets(t *testing.T) {
 }
 
 func TestCompileLearningPromptPersistsEmptyResolutionAndListsBySession(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	session := 42

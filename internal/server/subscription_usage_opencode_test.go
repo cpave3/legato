@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/opencodeusage"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The whole path, as the operator sees it: the configured OpenCode Go
@@ -22,7 +22,8 @@ import (
 // last reading as stale while the other providers read on. The test fails
 // if the Go reader is disconnected from this path.
 func TestOpenCodeUsageFlowsFromTheEndpointToTheAPIBesideTheOthers(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

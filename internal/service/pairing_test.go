@@ -169,6 +169,7 @@ func TestAMainMustNameItselfAndItsInstance(t *testing.T) {
 }
 
 func TestMainNamesAreNormalised(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"workstation":       "workstation",
 		"Erebus":            "erebus",
@@ -183,6 +184,7 @@ func TestMainNamesAreNormalised(t *testing.T) {
 }
 
 func TestAServerThatDoesNotPairMainsRefusesAMainRequest(t *testing.T) {
+	t.Parallel()
 	svc := NewPairingService(func(context.Context, PairingClient) (PairingSecret, error) { return PairingSecret{}, nil })
 	if _, err := svc.OpenFor(PairingMain); !errors.Is(err, ErrPairingPurpose) {
 		t.Fatalf("err %v", err)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type mapSecrets struct {
@@ -61,7 +62,7 @@ type instance struct {
 
 func newInstance(t *testing.T, id, name string) *instance {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +122,7 @@ func pairWith(t *testing.T, a, b *instance, bName string) {
 }
 
 func TestAReeveMessagesAPairedOneAndIsAnsweredOverItsContact(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := newInstance(t, "srv-aaaaaaaaaaaaaaa1", "laptop")
 	b := newInstance(t, "srv-bbbbbbbbbbbbbbb2", "vm-1")
@@ -144,6 +146,7 @@ func TestAReeveMessagesAPairedOneAndIsAnsweredOverItsContact(t *testing.T) {
 }
 
 func TestAnAnswerToAPrimeThatCannotBeReachedWaitsForItsNextMessage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := newInstance(t, "srv-aaaaaaaaaaaaaaa1", "laptop")
 	b := newInstance(t, "srv-bbbbbbbbbbbbbbb2", "vm-1")
@@ -166,6 +169,7 @@ func TestAnAnswerToAPrimeThatCannotBeReachedWaitsForItsNextMessage(t *testing.T)
 }
 
 func TestATokenWithoutTheReeveScopeIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := newInstance(t, "srv-aaaaaaaaaaaaaaa1", "laptop")
 	b := newInstance(t, "srv-bbbbbbbbbbbbbbb2", "vm-1")
@@ -190,6 +194,7 @@ func TestATokenWithoutTheReeveScopeIsRefused(t *testing.T) {
 }
 
 func TestAPeersMessageGoesInOrStartsOrWaitsOrIsRefused(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	from := PeerInfo{InstanceID: "srv-aaaaaaaaaaaaaaa1", Name: "laptop", Role: "main"}
@@ -225,6 +230,7 @@ func TestAPeersMessageGoesInOrStartsOrWaitsOrIsRefused(t *testing.T) {
 // paired instances, each marked with its instance and a link to decide it
 // there; an instance that does not answer is named.
 func TestPairedInstancesPendingChangeSetsAreListedWithTheirInstance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := newInstance(t, "srv-aaaaaaaaaaaaaaa1", "laptop")
 	b := newInstance(t, "srv-bbbbbbbbbbbbbbb2", "vm-1")

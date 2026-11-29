@@ -45,6 +45,7 @@ func (f *fakeInterviewPrompter) PromptAgent(_ context.Context, taskID, prompt st
 }
 
 func TestAgentInterviewExecutorBorrowsExistingSession(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	if _, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "LEG-7", TmuxSession: "legato-LEG-7", AgentKind: "chimera", Status: "running"}); err != nil {
@@ -85,6 +86,7 @@ func TestAgentInterviewExecutorBorrowsExistingSession(t *testing.T) {
 }
 
 func TestLearningWorkflowFailsAtInterviewWhenTaskHasNoAgent(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	if err := db.CreateTask(ctx, store.Task{ID: "LEG-no-agent", Title: "task", Status: "Review"}); err != nil {
@@ -123,6 +125,7 @@ func TestLearningWorkflowFailsAtInterviewWhenTaskHasNoAgent(t *testing.T) {
 }
 
 func TestAgentInterviewExecutorFailsWithoutSession(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	requests := &fakeReflectionRequestCreator{}
 	executor := NewAgentInterviewExecutor(requests, &fakeInterviewPrompter{}, db)
@@ -135,6 +138,7 @@ func TestAgentInterviewExecutorFailsWithoutSession(t *testing.T) {
 }
 
 func TestAgentInterviewExecutorDeliveryFailureContinuesUnavailable(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	if _, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "LEG-8", TmuxSession: "legato-LEG-8", Status: "running"}); err != nil {
@@ -158,6 +162,7 @@ func TestAgentInterviewExecutorDeliveryFailureContinuesUnavailable(t *testing.T)
 }
 
 func TestWorkflowAdvancesAfterInterviewDeliveryUnavailable(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	if err := db.CreateTask(ctx, store.Task{ID: "LEG-10", Title: "task", Status: "Backlog"}); err != nil {
@@ -216,6 +221,7 @@ steps:
 }
 
 func TestAgentInterviewExecutorDeliveryFailureFailsIfUnavailableCannotPersist(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	if _, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "LEG-9", TmuxSession: "legato-LEG-9", Status: "running"}); err != nil {

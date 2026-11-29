@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // historyServer serves a history holding one ended and one running
@@ -18,7 +19,7 @@ import (
 func historyServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +63,7 @@ func historyPage(t *testing.T, srv *Server, query string) service.SessionPage {
 }
 
 func TestTheSessionHistoryIsListedAndFiltered(t *testing.T) {
+	t.Parallel()
 	srv, _ := historyServer(t)
 	if page := historyPage(t, srv, ""); len(page.Sessions) != 2 || page.Sessions[0].TaskID != "live" {
 		t.Fatalf("list = %+v", page.Sessions)
@@ -90,6 +92,7 @@ func TestTheSessionHistoryIsListedAndFiltered(t *testing.T) {
 }
 
 func TestASessionIsShownWithItsRunsAndForgotten(t *testing.T) {
+	t.Parallel()
 	srv, _ := historyServer(t)
 	ids := map[string]int64{}
 	for _, e := range historyPage(t, srv, "").Sessions {
@@ -114,6 +117,7 @@ func TestASessionIsShownWithItsRunsAndForgotten(t *testing.T) {
 }
 
 func TestWithoutAHistoryTheRoutesSaySo(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	if rec := callAs(srv, "secret", http.MethodGet, "/api/sessions", ""); rec.Code != http.StatusServiceUnavailable {
@@ -122,6 +126,7 @@ func TestWithoutAHistoryTheRoutesSaySo(t *testing.T) {
 }
 
 func TestARefusedRestoreSaysWhy(t *testing.T) {
+	t.Parallel()
 	srv, _ := historyServer(t)
 	ids := map[string]int64{}
 	for _, e := range historyPage(t, srv, "").Sessions {
@@ -142,6 +147,7 @@ func TestARefusedRestoreSaysWhy(t *testing.T) {
 }
 
 func TestAFreshStartNeedsAFolder(t *testing.T) {
+	t.Parallel()
 	srv, _ := historyServer(t)
 	var ended int64
 	for _, e := range historyPage(t, srv, "").Sessions {

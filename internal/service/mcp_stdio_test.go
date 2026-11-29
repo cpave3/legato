@@ -57,6 +57,7 @@ func (f stdioFixture) allow(t *testing.T, a *Approval) {
 }
 
 func TestALocalServerIsAddedOnlyOnceTheOperatorApprovesIt(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	ctx := context.Background()
 	in := fakeStdioInput(t, "design")
@@ -91,6 +92,7 @@ func TestALocalServerIsAddedOnlyOnceTheOperatorApprovesIt(t *testing.T) {
 }
 
 func TestADeniedLocalServerIsNeverSaved(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	a := f.propose(t, fakeStdioInput(t, "design"))
 	if _, err := f.approvals.Decide(context.Background(), a.ID, ApprovalDecision{Decision: ApprovalDeny, By: "operator"}); err != nil {
@@ -102,6 +104,7 @@ func TestADeniedLocalServerIsNeverSaved(t *testing.T) {
 }
 
 func TestALocalServerNeedsASignatureOnceADeviceIsEnrolled(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	enrollTestDevice(t, f.db)
 	a := f.propose(t, fakeStdioInput(t, "design"))
@@ -114,6 +117,7 @@ func TestALocalServerNeedsASignatureOnceADeviceIsEnrolled(t *testing.T) {
 }
 
 func TestWithoutApprovalsALocalServerCannotBeAdded(t *testing.T) {
+	t.Parallel()
 	approvalsLess := NewMCPConnectionService(newIntegrationStore(t), MCPConnectionOptions{})
 	_, err := approvalsLess.Add(context.Background(), fakeStdioInput(t, "design"))
 	if err == nil || errors.As(err, new(*MCPApprovalRequired)) {
@@ -122,6 +126,7 @@ func TestWithoutApprovalsALocalServerCannotBeAdded(t *testing.T) {
 }
 
 func TestChangingWhatALocalServerRunsWaitsForApprovalAndItsGrantsDoNot(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	ctx := context.Background()
 	f.allow(t, f.propose(t, fakeStdioInput(t, "design")))
@@ -165,6 +170,7 @@ func TestChangingWhatALocalServerRunsWaitsForApprovalAndItsGrantsDoNot(t *testin
 }
 
 func TestAnApprovedChangeToAServerChangedSinceFails(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	ctx := context.Background()
 	f.allow(t, f.propose(t, fakeStdioInput(t, "design")))
@@ -182,6 +188,7 @@ func TestAnApprovedChangeToAServerChangedSinceFails(t *testing.T) {
 }
 
 func TestALocalServerIsCheckedBeforeTheOperatorIsAsked(t *testing.T) {
+	t.Parallel()
 	f := newStdioFixture(t)
 	for name, change := range map[string]func(*MCPConnectionInput){
 		"relative dir":   func(in *MCPConnectionInput) { in.Dir = "repo" },

@@ -27,6 +27,7 @@ func (r *recordingCloner) JobClone(_ context.Context, req JobCloneRequest) (stor
 }
 
 func TestSpawningWithARepositoryWorksInAJobCloneOfItsOwnExecution(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	cloner := &recordingCloner{root: t.TempDir()}
 	svc.(*agentService).SetRepositories(cloner)
@@ -57,6 +58,7 @@ func TestSpawningWithARepositoryWorksInAJobCloneOfItsOwnExecution(t *testing.T) 
 }
 
 func TestSpawningWithARepositoryFailsWithoutACache(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	ctx := context.Background()
 	if err := db.CreateTask(ctx, store.Task{ID: "task1", Title: "Job", Status: "Doing"}); err != nil {
@@ -72,6 +74,7 @@ func TestSpawningWithARepositoryFailsWithoutACache(t *testing.T) {
 }
 
 func TestSpawningWithARepositoryThatCannotBeClonedStartsNothing(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	svc.(*agentService).SetRepositories(&recordingCloner{root: t.TempDir(), err: errors.New("acme/widget: not found")})
 	ctx := context.Background()
@@ -87,6 +90,7 @@ func TestSpawningWithARepositoryThatCannotBeClonedStartsNothing(t *testing.T) {
 }
 
 func TestSpawningWithARepositoryAndAWorkingDirectoryIsRefused(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	svc.(*agentService).SetRepositories(&recordingCloner{root: t.TempDir()})
 	ctx := context.Background()
@@ -101,6 +105,7 @@ func TestSpawningWithARepositoryAndAWorkingDirectoryIsRefused(t *testing.T) {
 // A job clone ends on a branch of its own: legato/<task>, which the GitHub
 // credential lets agents push, unless the spawn names one.
 func TestAJobCloneIsOnABranchOfTheTasksOwn(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	cloner := &recordingCloner{root: t.TempDir()}
 	svc.(*agentService).SetRepositories(cloner)
@@ -125,6 +130,7 @@ func TestAJobCloneIsOnABranchOfTheTasksOwn(t *testing.T) {
 // An agent in a named slot of a card asks for a clone of its own, on a
 // branch of the slot's, so it never pushes to the card's (LEG-618).
 func TestASlottedAgentsCloneIsItsOwnOnTheSlotsBranch(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	cloner := &recordingCloner{root: t.TempDir()}
 	svc.(*agentService).SetRepositories(cloner)
@@ -143,6 +149,7 @@ func TestASlottedAgentsCloneIsItsOwnOnTheSlotsBranch(t *testing.T) {
 // An agent can be started in a job clone another task made, for the next
 // branch of a stack.
 func TestSpawningInAJobCloneJoinsIt(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	cloner := &recordingCloner{root: t.TempDir()}
 	svc.(*agentService).SetRepositories(cloner)
@@ -168,6 +175,7 @@ func TestSpawningInAJobCloneJoinsIt(t *testing.T) {
 
 // A spawn in the background needs its task first, to answer with it.
 func TestAnEphemeralTaskIsMadeBeforeItsAgent(t *testing.T) {
+	t.Parallel()
 	svc, db, _ := newTestAgentService(t)
 	creator, ok := svc.(interface {
 		CreateEphemeralTask(context.Context, string) (string, error)

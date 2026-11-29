@@ -70,6 +70,7 @@ func branch(t *testing.T, view *store.WorkflowRunView) string {
 }
 
 func TestReviewLoopsOutcomeApprovedReachesTheParentsIfWithTheContractsOutputs(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	parent := r.startFile(t, callerFile, pr12)
 	child := r.childOf(t, parent, "review")
@@ -103,6 +104,7 @@ func TestReviewLoopsOutcomeApprovedReachesTheParentsIfWithTheContractsOutputs(t 
 }
 
 func TestReviewLoopsOutcomeClosedReachesTheParentsIf(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	parent := r.startFile(t, callerFile, pr12)
 	child := r.childOf(t, parent, "review")
@@ -120,6 +122,7 @@ func TestReviewLoopsOutcomeClosedReachesTheParentsIf(t *testing.T) {
 }
 
 func TestReviewLoopsOutcomeStuckReachesTheParentsIfOnlyOnceTheOperatorEndsIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	parent := r.startFile(t, callerFile, map[string]string{"repo": "acme/widget", "pr_number": "12", "max_passes": "1"})
 	child := r.childOf(t, parent, "review")
@@ -149,6 +152,7 @@ func TestReviewLoopsOutcomeStuckReachesTheParentsIfOnlyOnceTheOperatorEndsIt(t *
 }
 
 func TestARefusedReviewLoopFailsTheParentsStepWithItsCode(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	holder, err := r.runs.StartReviewLoop(context.Background(), pr12)
 	if err != nil {
@@ -168,6 +172,7 @@ func TestARefusedReviewLoopFailsTheParentsStepWithItsCode(t *testing.T) {
 }
 
 func TestRetryOfAFailedReviewLoopChildResumesTheSameChildAndLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	parent := r.startFile(t, callerFile, pr12)
@@ -224,6 +229,7 @@ func TestRetryOfAFailedReviewLoopChildResumesTheSameChildAndLoop(t *testing.T) {
 // Both run in one Legato, from the same engine. One after the other: the
 // fake checkout has one HEAD, which two reviewers at once would share.
 func TestAnOldReviewPRPassesCopyStillRunsBesideReviewLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.worker.ReviewGitHub.OpenPR(13, "feature/farewell", "fff666")

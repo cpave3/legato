@@ -8,12 +8,12 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/broker"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestOneHostServesTheBrokerAndAnotherTakesOver(t *testing.T) {
 	dir := shortDir(t)
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -40,6 +40,7 @@ func (f *chimeraSnapshotAgentFake) InvalidateChimeraBinding(_ context.Context, a
 }
 
 func TestChimeraSnapshotPreservesPendingPermissions(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sessions/chimera-live":
@@ -83,6 +84,7 @@ func TestChimeraSnapshotPreservesPendingPermissions(t *testing.T) {
 }
 
 func TestUnavailableChimeraSnapshotDoesNotExposeEndpointCanary(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	upstream.Close()
 	endpoint, id := upstream.URL+"/nonsecret-endpoint-canary", "parent"
@@ -101,6 +103,7 @@ func TestUnavailableChimeraSnapshotDoesNotExposeEndpointCanary(t *testing.T) {
 }
 
 func TestChimeraSnapshotPreservesExplicitEmptyPendingPermissions(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sessions/chimera-live":
@@ -131,6 +134,7 @@ func TestChimeraSnapshotPreservesExplicitEmptyPendingPermissions(t *testing.T) {
 }
 
 func TestInitialChimeraSnapshotFailureInvalidatesBindingAndBroadcastsAgentsChanged(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing session", http.StatusNotFound)
 	}))
@@ -175,6 +179,7 @@ func TestInitialChimeraSnapshotFailureInvalidatesBindingAndBroadcastsAgentsChang
 }
 
 func TestChimeraSnapshotFailureDoesNotInvalidateLaterRefresh(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)
 	}))
@@ -201,6 +206,7 @@ func TestChimeraSnapshotFailureDoesNotInvalidateLaterRefresh(t *testing.T) {
 }
 
 func TestInitialChimeraSnapshotContextFailureDoesNotInvalidateBinding(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/sessions/chimera-old":
@@ -234,6 +240,7 @@ func TestInitialChimeraSnapshotContextFailureDoesNotInvalidateBinding(t *testing
 }
 
 func TestInitialChimeraSnapshotInvalidationFailureIsReported(t *testing.T) {
+	t.Parallel()
 	chimeraServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing session", http.StatusNotFound)
 	}))
@@ -269,6 +276,7 @@ func containsAll(value string, parts ...string) bool {
 }
 
 func TestChimeraSnapshotIncludesModSubagentCompletions(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/context") {
 			fmt.Fprint(w, `{"contextWindow":200000}`)
@@ -294,6 +302,7 @@ func TestChimeraSnapshotIncludesModSubagentCompletions(t *testing.T) {
 }
 
 func TestChimeraSnapshotPrefersCanonicalChildrenOverLaggingMod(t *testing.T) {
+	t.Parallel()
 	canonical := `[{"subagentId":"child","sessionId":"parent","childSessionId":"exact-child","parentCallId":"call","status":"finished","reason":"stop"}]`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/context") {
@@ -320,6 +329,7 @@ func TestChimeraSnapshotPrefersCanonicalChildrenOverLaggingMod(t *testing.T) {
 }
 
 func TestChimeraSnapshotDoesNotReplaceNativeChildrenWithEmptyModMetadata(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/context") {
 			fmt.Fprint(w, `{"contextWindow":200000}`)
@@ -338,6 +348,7 @@ func TestChimeraSnapshotDoesNotReplaceNativeChildrenWithEmptyModMetadata(t *test
 }
 
 func TestChimeraSnapshotPreservesToolCorrelationMetadata(t *testing.T) {
+	t.Parallel()
 	const calls = `[{"callId":"retained","toolCallId":"reused","messageCommitted":true,"name":"read","args":{}},{"callId":"active","toolCallId":"reused","messageCommitted":false,"pendingMessage":true,"name":"read","args":{},"result":{"content":"finished before sibling"}}]`
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/context") {

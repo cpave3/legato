@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseHookTools(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		value   string
@@ -40,6 +41,7 @@ func TestParseHookTools(t *testing.T) {
 }
 
 func TestChimeraPermissionResolvedActivity(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		payload string

@@ -30,6 +30,7 @@ func (r reviewRun) item(t *testing.T, taskID, id string) store.HandoffReviewItem
 }
 
 func TestAStrangersReplyRaisesNoDispute(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	r.worker.ReviewGitHub.SetAuthor(12, "octocat", "CONTRIBUTOR")
@@ -59,6 +60,7 @@ func TestAStrangersReplyRaisesNoDispute(t *testing.T) {
 // their text, which anyone can write: a stranger's forged marker after the
 // author's reply neither cancels the dispute nor passes as Legato's ruling.
 func TestAForgedMarkerAfterTheAuthorsReplyDoesNotCancelTheDispute(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	r.worker.ReviewGitHub.SetAuthor(12, "octocat", "CONTRIBUTOR")
@@ -82,6 +84,7 @@ func TestAForgedMarkerAfterTheAuthorsReplyDoesNotCancelTheDispute(t *testing.T) 
 // App: their reply after the author's neither cancels the dispute nor
 // passes as Legato's ruling.
 func TestAPersonNamedLikeTheReviewerAppDoesNotCancelTheDispute(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	r.worker.ReviewGitHub.SetAuthor(12, "octocat", "CONTRIBUTOR")
@@ -101,6 +104,7 @@ func TestAPersonNamedLikeTheReviewerAppDoesNotCancelTheDispute(t *testing.T) {
 }
 
 func TestAMembersReplyWithAMarkerInItIsStillADispute(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	findings, _ := r.worker.Store.ListHandoffReviewFindings(context.Background(), task)
@@ -115,6 +119,7 @@ func TestAMembersReplyWithAMarkerInItIsStillADispute(t *testing.T) {
 }
 
 func TestAMembersAndACountedBotsRepliesAreDisputes(t *testing.T) {
+	t.Parallel()
 	for _, reply := range []service.PRComment{
 		{Author: "amy", Association: "MEMBER"},
 		{Author: "bob", Association: "OWNER"},
@@ -164,6 +169,7 @@ func reRaised(t *testing.T) (reviewRun, string, store.HandoffReviewFinding, stor
 }
 
 func TestACollaboratorsReplyFromBeforeTheReRaisingPassDoesNotCount(t *testing.T) {
+	t.Parallel()
 	r, task, finding, _ := reRaised(t)
 	root := finding.CommentID
 	early := service.PRComment{Kind: "inline", ID: root + 10, ThreadRoot: root, Author: "cara", Association: "COLLABORATOR", Body: "Fine by me."}
@@ -184,6 +190,7 @@ func TestACollaboratorsReplyFromBeforeTheReRaisingPassDoesNotCount(t *testing.T)
 }
 
 func TestAReplyMadeBeforeTheReRaisingPassStartedDoesNotCountWhenItsRulingWasNotPosted(t *testing.T) {
+	t.Parallel()
 	r, task, finding, pass2 := reRaised(t)
 	root := finding.CommentID
 	started, err := time.Parse(time.RFC3339, pass2.StartedAt)
@@ -202,6 +209,7 @@ func TestAReplyMadeBeforeTheReRaisingPassStartedDoesNotCountWhenItsRulingWasNotP
 }
 
 func TestAnOutsidersCleanPullRequestGetsACommentAndNoApproval(t *testing.T) {
+	t.Parallel()
 	for _, association := range []string{"NONE", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER"} {
 		t.Run(association, func(t *testing.T) {
 			r := newReviewRun(t, ReviewPassOptions{})
@@ -221,6 +229,7 @@ func TestAnOutsidersCleanPullRequestGetsACommentAndNoApproval(t *testing.T) {
 }
 
 func TestAMembersCleanPullRequestIsApproved(t *testing.T) {
+	t.Parallel()
 	for _, association := range []string{"OWNER", "MEMBER", "COLLABORATOR"} {
 		t.Run(association, func(t *testing.T) {
 			r := newReviewRun(t, ReviewPassOptions{})
@@ -236,6 +245,7 @@ func TestAMembersCleanPullRequestIsApproved(t *testing.T) {
 }
 
 func TestAnAgentAuthoredLoopIsApprovedWhateverTheAuthorAppsAssociation(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	// What GitHub gives the author App's pull requests (LEG-604).
@@ -273,6 +283,7 @@ func cleanRunOutputs(t *testing.T, association string) map[string]any {
 }
 
 func TestAnOutsidersCleanRunSaysItsApprovalWasWithheld(t *testing.T) {
+	t.Parallel()
 	out := cleanRunOutputs(t, "CONTRIBUTOR")
 	if out["approval_withheld"] != true {
 		t.Fatalf("approval_withheld = %v", out["approval_withheld"])
@@ -293,6 +304,7 @@ func TestAnOutsidersCleanRunSaysItsApprovalWasWithheld(t *testing.T) {
 }
 
 func TestAMembersCleanRunSaysNoApprovalWasWithheld(t *testing.T) {
+	t.Parallel()
 	out := cleanRunOutputs(t, "MEMBER")
 	if withheld, ok := out["approval_withheld"]; !ok || withheld != false {
 		t.Fatalf("approval_withheld = %v (set %v)", withheld, ok)

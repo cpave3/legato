@@ -23,6 +23,7 @@ func twoReviewLoops(t *testing.T) *Store {
 // The same pull request number and check name in two repositories give two
 // loops the same item ID: each loop keeps its own item.
 func TestReviewItemsWithTheSameIDBelongToTheirOwnLoop(t *testing.T) {
+	t.Parallel()
 	s := twoReviewLoops(t)
 	ctx := context.Background()
 	widget := HandoffReviewItem{ID: "k-7-build", TaskID: "widget-card", Kind: "check", Pass: 1, Repo: "acme/widget", PR: 7, Version: 1,
@@ -69,6 +70,7 @@ func TestReviewItemsWithTheSameIDBelongToTheirOwnLoop(t *testing.T) {
 // Findings are their loop's too: a ruling or a comment ID recorded on one
 // loop's finding leaves another loop's finding of the same ID alone.
 func TestReviewFindingsWithTheSameIDBelongToTheirOwnLoop(t *testing.T) {
+	t.Parallel()
 	s := twoReviewLoops(t)
 	ctx := context.Background()
 	for _, task := range []string{"widget-card", "gadget-card"} {
@@ -191,6 +193,7 @@ func handedOffCard(t *testing.T, s *Store, card string) {
 // agent-authored run by the card is refused alike on a new and an upgraded
 // database.
 func TestAHandedOffCardsLoopIsAuthoredByTheCardsAgent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	handedOffCard(t, s, "card")
@@ -218,6 +221,7 @@ func TestAHandedOffCardsLoopIsAuthoredByTheCardsAgent(t *testing.T) {
 // handoff's loop on its first write: the handoff reviews as it did before
 // the loop record, and its loop is not counted as the agent's.
 func TestAHandedOffCardsLoopIsMadeWhileItsAgentAuthorsARunsLoop(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	handedOffCard(t, s, "card")

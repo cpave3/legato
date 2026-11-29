@@ -12,10 +12,12 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestColumnMoveWithOpenAgentWaitsForConfirmationThenStarts(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +92,8 @@ steps:
 }
 
 func TestConfirmationSkipsWhenAgentSessionClosedAfterMove(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +152,8 @@ steps:
 }
 
 func TestColumnMoveWithoutOpenAgentSkipsConfirmedWorkflow(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +201,8 @@ steps:
 }
 
 func TestColumnMoveStartsWorkflowOnceAndHonorsMetadataCondition(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +264,8 @@ steps:
 }
 
 func TestColumnMoveWaitsForRepositoryAndCanResume(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +322,8 @@ steps:
 }
 
 func TestColumnMoveWithRetainedChimeraSessionStartsCleanupWorkflow(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,9 +374,10 @@ steps:
 }
 
 func TestChimeraSessionConditionSkipsWithoutSessionAndReevaluatesConfirmation(t *testing.T) {
+	t.Parallel()
 	for _, confirm := range []bool{false, true} {
 		t.Run(fmt.Sprintf("confirm=%v", confirm), func(t *testing.T) {
-			db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -436,8 +444,9 @@ steps:
 }
 
 func TestColumnTriggerInputsReadExpressionsWithFallbacksIndexesAndText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

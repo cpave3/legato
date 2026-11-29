@@ -70,6 +70,7 @@ func dialTerminal(t *testing.T, srv *Server, path string) (*websocket.Conn, cont
 }
 
 func TestTerminalBridgesBinaryBothWays(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	ft := newFakeTerm(0, 0)
 	var gotName string
@@ -118,6 +119,7 @@ func TestTerminalBridgesBinaryBothWays(t *testing.T) {
 }
 
 func TestTerminalClosesSocketWhenSessionEnds(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	ft := newFakeTerm(0, 0)
 	srv.SetTerminalAttacher(func(string, int, int) (TerminalSession, error) { return ft, nil })
@@ -129,6 +131,7 @@ func TestTerminalClosesSocketWhenSessionEnds(t *testing.T) {
 }
 
 func TestTerminalRefusals(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	srv.SetTerminalAttacher(func(string, int, int) (TerminalSession, error) { return nil, errors.New("no such session") })
@@ -168,6 +171,7 @@ func (menuTmux) Capture(string) (string, error) {
 // Terminal mode has no mirror stream, so prompt detection runs off the
 // terminal's own output: once it settles, every browser hears the prompt.
 func TestTerminalOutputAnnouncesPromptToEveryBrowser(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, &menuTmux{}, ":0")
 	ft := newFakeTerm(0, 0)
 	srv.SetTerminalAttacher(func(string, int, int) (TerminalSession, error) { return ft, nil })

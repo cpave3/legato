@@ -34,6 +34,7 @@ steps:
 // for the first's when the pull request moved on between them (LEG-605
 // review).
 func TestTwoLoopsOnOneTaskPostTheirOwnReviews(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	definition, err := workflowengine.Parse("review-twice.workflow.yaml", []byte(twoReviews))

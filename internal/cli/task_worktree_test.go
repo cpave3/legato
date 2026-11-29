@@ -10,10 +10,11 @@ import (
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestTaskWorktreeSetBroadcastsChangeAfterPersistence(t *testing.T) {
-	db, err := store.New(t.TempDir() + "/test.db")
+	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,7 @@ func TestTaskWorktreeSetBroadcastsChangeAfterPersistence(t *testing.T) {
 }
 
 func TestTaskWorktreeClearBroadcastsChangeAfterPersistence(t *testing.T) {
-	db, err := store.New(t.TempDir() + "/test.db")
+	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,8 @@ func (f *fakeWorktreeRecorder) Record(_ context.Context, taskID string, meta *st
 }
 
 func TestTaskWorktreeSetRoutesExternalMetadataThroughContextRecorder(t *testing.T) {
-	db, err := store.New(t.TempDir() + "/test.db")
+	t.Parallel()
+	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +125,8 @@ func TestTaskWorktreeSetRoutesExternalMetadataThroughContextRecorder(t *testing.
 }
 
 func TestTaskWorktreeSetPersistsMetadata(t *testing.T) {
-	db, err := store.New(t.TempDir() + "/test.db")
+	t.Parallel()
+	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newIntegrationStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "integrations.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "integrations.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,6 +22,7 @@ func newIntegrationStore(t *testing.T) *store.Store {
 }
 
 func TestAnIntegrationTokenAuthenticatesWithItsScopes(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, err := svc.Create(ctx, "argus", []string{ScopeOwnerRead, ScopeDelegate})
@@ -47,6 +49,7 @@ func TestAnIntegrationTokenAuthenticatesWithItsScopes(t *testing.T) {
 }
 
 func TestAnIntegrationTokenCanHoldTheAttentionScope(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, err := svc.Create(ctx, "argus", []string{ScopeOwnerRead, ScopeDelegate, ScopeAttention})
@@ -60,6 +63,7 @@ func TestAnIntegrationTokenCanHoldTheAttentionScope(t *testing.T) {
 }
 
 func TestIntegrationTokensRefuseBadScopesAndNames(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	for _, tc := range []struct {

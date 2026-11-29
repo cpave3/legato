@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // newSlotFixture is an agent service with Claude Code, Codex and Chimera over
@@ -18,7 +19,7 @@ import (
 func newSlotFixture(t *testing.T) restartFixture {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	s, err := store.New(filepath.Join(t.TempDir(), "slots.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "slots.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,6 +222,7 @@ func (r *recordingStopper) StopTaskAgents(_ context.Context, taskID string) erro
 }
 
 func TestDeletingOrArchivingATaskStopsEveryAgentSlot(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)
@@ -336,6 +338,7 @@ func TestANamedSlotsRowIsAddressedByItsAgentID(t *testing.T) {
 }
 
 func TestACardSummarisesItsMainSlotAndChipsItsNamedSlots(t *testing.T) {
+	t.Parallel()
 	row := func(slot, activity string) AgentSession {
 		id := "T1"
 		if slot != "main" {

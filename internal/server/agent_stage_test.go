@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // stagedAgents lists agents at several stages.
@@ -41,6 +42,7 @@ func getStagedAgents(t *testing.T, srv *Server, query string, out any) {
 // Every agent carries its stage and glance, in full and compact, and
 // ?stage= keeps the agents at the stages named.
 func TestAgentsCarryTheirStageAndFilterByIt(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, &stagedAgents{}, nil, "")
 
 	var full []AgentResponse
@@ -71,8 +73,9 @@ func TestAgentsCarryTheirStageAndFilterByIt(t *testing.T) {
 
 // The operator sets an agent's stage by its address, and reads its history.
 func TestTheOperatorSetsAnAgentsStage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "stage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "stage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +130,7 @@ func TestTheOperatorSetsAnAgentsStage(t *testing.T) {
 // An agent says why it needs the operator and whether it has a done note
 // unread: a proposed plan (plan_pending) and its open done items.
 func TestAgentsSayWhyTheyNeedTheOperatorAndWhatIsUnread(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, &stagedAgents{}, nil, "")
 	var full []AgentResponse
 	getStagedAgents(t, srv, "", &full)
@@ -143,6 +147,7 @@ func TestAgentsSayWhyTheyNeedTheOperatorAndWhatIsUnread(t *testing.T) {
 // A board card carries its main agent's glance, so its strip can lead with
 // it; a reviewer slot does not change it.
 func TestABoardCardCarriesItsMainAgentsGlance(t *testing.T) {
+	t.Parallel()
 	cards := []service.Card{{ID: "T-1", Title: "One"}, {ID: "T-2", Title: "Two"}, {ID: "T-3", Title: "Three"}, {ID: "T-4", Title: "No agent"}}
 	board := &mockBoardService{columns: []service.Column{{Name: "Doing"}}, cards: map[string][]service.Card{"Doing": cards}}
 	srv := New(board, &stagedAgents{}, nil, "")

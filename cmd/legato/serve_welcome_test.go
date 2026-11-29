@@ -11,6 +11,7 @@ import (
 )
 
 func TestAFirstHeadlessStartPrintsTheChecksAndAPairingPhrase(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	report := service.DoctorReport{Checks: []service.DoctorCheck{
 		{ID: "tmux", Title: "tmux", Required: true, Result: service.DoctorMissing, Detail: "tmux not found", Fix: "Install tmux"},
@@ -28,6 +29,7 @@ func TestAFirstHeadlessStartPrintsTheChecksAndAPairingPhrase(t *testing.T) {
 }
 
 func TestAHeadlessStartWithoutPairingStillPrintsTheChecks(t *testing.T) {
+	t.Parallel()
 	var out bytes.Buffer
 	headlessWelcome(&out, service.DoctorReport{}, func() (service.PairingStatus, error) { return service.PairingStatus{}, errors.New("no pairing") }, "http://worker:3080")
 	if !strings.Contains(out.String(), "Every required check passed") || !strings.Contains(out.String(), "legato pair") {

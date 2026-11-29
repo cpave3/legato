@@ -211,6 +211,7 @@ func TestTicketUpdateChecksItsFieldsBeforeCallingAnything(t *testing.T) {
 }
 
 func TestTicketUpdateClaimsAndStagesABurnliteTask(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open", "stage": "ready"})
@@ -237,6 +238,7 @@ func TestTicketUpdateClaimsAndStagesABurnliteTask(t *testing.T) {
 }
 
 func TestTicketUpdateClosesABurnliteTaskForDoneOrDropped(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ status, reason, stage string }{{"done", "completed", "done"}, {"Closed", "completed", "done"}, {"dropped", "not_planned", "dropped"}} {
 		t.Run(tc.status, func(t *testing.T) {
 			db, ctx := ticketRun(t)
@@ -254,6 +256,7 @@ func TestTicketUpdateClosesABurnliteTaskForDoneOrDropped(t *testing.T) {
 }
 
 func TestTicketUpdateRefusesABurnliteStatusItHasNot(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open", "stage": "ready"})
@@ -275,6 +278,7 @@ func TestTicketUpdateRefusesABurnliteStatusItHasNot(t *testing.T) {
 }
 
 func TestTicketUpdateOfATaskClaimedByAnother(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open", "stage": "building", "claim": map[string]any{"holder": "LEG-12"}})
@@ -299,6 +303,7 @@ func TestTicketUpdateOfATaskClaimedByAnother(t *testing.T) {
 // a closed Task: a step that closes a claimed task ends with no one, and
 // its retry finds it closed and changes nothing.
 func TestTicketUpdateThatClosesABurnliteTaskEndsUnclaimedAndRetriesCleanly(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open", "stage": "building"})
@@ -322,6 +327,7 @@ func TestTicketUpdateThatClosesABurnliteTaskEndsUnclaimedAndRetriesCleanly(t *te
 }
 
 func TestTicketUpdateDoesNotClaimAClosedBurnliteTask(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "closed", "stage": "done", "closeReason": "completed"})
@@ -341,6 +347,7 @@ func TestTicketUpdateDoesNotClaimAClosedBurnliteTask(t *testing.T) {
 // Burnlite's internal error is an outage, not a refusal: optional does not
 // hide it.
 func TestOptionalTicketUpdateStillFailsOnABurnliteInternalError(t *testing.T) {
+	t.Parallel()
 	db, ctx := ticketRun(t)
 	bl := newFakeBurnliteWrites(t)
 	bl.task("LEG-9", map[string]any{"state": "open", "stage": "ready"})

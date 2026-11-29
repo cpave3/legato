@@ -9,6 +9,7 @@ import (
 )
 
 func TestSecretRowsAreKeptByName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.PutSecret(ctx, SecretRow{Name: "eleven", Type: "value", Nonce: []byte{1}, Ciphertext: []byte{2}}); err != nil {
@@ -37,6 +38,7 @@ func TestSecretRowsAreKeptByName(t *testing.T) {
 }
 
 func TestLiveGrantsEndByExpiryLastUseAndExecution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	one, past, future := 1, "2026-01-01T00:00:00Z", "2999-01-01T00:00:00Z"
@@ -91,6 +93,7 @@ func grantIDs(t *testing.T, s *Store, execution string, now time.Time) map[strin
 }
 
 func TestTheAuditLogIsAHashChainThatShowsAnEdit(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, event := range []string{"request", "grant", "use"} {
@@ -115,6 +118,7 @@ func TestTheAuditLogIsAHashChainThatShowsAnEdit(t *testing.T) {
 }
 
 func TestConcurrentAppendsKeepOneChain(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	var wg sync.WaitGroup
@@ -134,6 +138,7 @@ func TestConcurrentAppendsKeepOneChain(t *testing.T) {
 }
 
 func TestAuditCountsAndFilters(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, e := range []CredentialAuditEntry{
@@ -157,6 +162,7 @@ func TestAuditCountsAndFilters(t *testing.T) {
 }
 
 func TestAuditPagesGoBackFromAGivenRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for i := 0; i < 5; i++ {

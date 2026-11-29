@@ -9,10 +9,12 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestCollectWorkflowOutputsCopiesArtifactAndKeepsNativeValues(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +44,8 @@ func TestCollectWorkflowOutputsCopiesArtifactAndKeepsNativeValues(t *testing.T) 
 }
 
 func TestCollectWorkflowOutputsInfersMarkdownMediaType(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +77,7 @@ func TestCollectWorkflowOutputsInfersMarkdownMediaType(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsResolvesFileMediaTypes(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, path, declared, want string
 	}{
@@ -85,7 +89,7 @@ func TestCollectWorkflowOutputsResolvesFileMediaTypes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +132,8 @@ func seedWorkflowOutputAttempt(t *testing.T, db *store.Store) {
 }
 
 func TestCollectWorkflowOutputsReusesMatchingManagedArtifact(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	seedWorkflowOutputAttempt(t, db)
 	workDir, dataDir := t.TempDir(), t.TempDir()
@@ -153,7 +158,8 @@ func TestCollectWorkflowOutputsReusesMatchingManagedArtifact(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsRejectsUndeclaredFilePath(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	seedWorkflowOutputAttempt(t, db)
 	workDir := t.TempDir()
@@ -165,7 +171,8 @@ func TestCollectWorkflowOutputsRejectsUndeclaredFilePath(t *testing.T) {
 }
 
 func TestCollectWorkflowOutputsRejectsSymlinkEscape(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	workDir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "secret.md")

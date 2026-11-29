@@ -26,6 +26,7 @@ func handOffAndSettle(t *testing.T, purpose string) (*Worker, service.AwayTask, 
 }
 
 func TestAMakeAChangeHandoffsSessionMayPushTheMainTasksBranchesAndOpenDrafts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, away, taskID := handOffAndSettle(t, service.HandoffMakeChange)
 
@@ -55,6 +56,7 @@ func TestAMakeAChangeHandoffsSessionMayPushTheMainTasksBranchesAndOpenDrafts(t *
 }
 
 func TestAFindOutHandoffsSessionGetsNoGrant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, away, taskID := handOffAndSettle(t, service.HandoffFindOut)
 

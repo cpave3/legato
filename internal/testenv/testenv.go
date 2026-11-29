@@ -99,4 +99,7 @@ var sessionVars = []string{
 	"CHIMERA_MOD_DIRS", "CHIMERA_SERVER_SECRET", "CLAUDE_CODE_PLUGIN_DIRS",
 	"BASH_ENV", "ZDOTDIR", "LEGATO_USER_BASH_ENV", "LEGATO_USER_ZDOTDIR", "TMUX",
 	"LEGATO_GITHUB_API_URL", "LEGATO_GITHUB_TOKEN", "LEGATO_GH_REAL", "GH_TOKEN", "GH_CONFIG_DIR",
+	// A Claude Code session's own account folder, which an agent running
+	// the suite has set: the tests' Claude Code reads the isolated home.
+	"CLAUDE_CONFIG_DIR",
 }

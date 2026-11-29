@@ -72,6 +72,7 @@ steps:
 }
 
 func TestWorkflowAgentRejectsNonTextAccountBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	agents := &fakeWorkflowAgentService{}
 	_, err := NewAgentRunExecutor(agents).Start(context.Background(), ResolvedWorkflowStep{TaskID: "run-task", With: map[string]any{"prompt": "work", "account": 42}})
 	if err == nil || len(agents.calls) != 0 {

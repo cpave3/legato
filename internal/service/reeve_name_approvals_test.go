@@ -14,6 +14,7 @@ import (
 )
 
 func TestTheReevesApprovalsCarryItsNameAndSayIt(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	approvals.SetReeveName(func(context.Context) ReeveName { return "Tessitura" })
 	secrets := &ReeveSecrets{Approvals: approvals, Sink: &pastedSecrets{}, Wait: 1}
@@ -36,6 +37,7 @@ func TestTheReevesApprovalsCarryItsNameAndSayIt(t *testing.T) {
 }
 
 func TestAnUnnamedReevesApprovalsSayTheReeveAndCarryNoName(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	secrets := &ReeveSecrets{Approvals: approvals, Sink: &pastedSecrets{}, Wait: 1}
 	ctx := context.Background()
@@ -49,6 +51,7 @@ func TestAnUnnamedReevesApprovalsSayTheReeveAndCarryNoName(t *testing.T) {
 }
 
 func TestOtherApprovalsAreNotGivenTheReevesName(t *testing.T) {
+	t.Parallel()
 	approvals, _, _ := newApprovalFixture(t)
 	approvals.SetReeveName(func(context.Context) ReeveName { return "Tessitura" })
 	a, _, err := approvals.Submit(context.Background(), commandRequest("k1"))
@@ -58,6 +61,7 @@ func TestOtherApprovalsAreNotGivenTheReevesName(t *testing.T) {
 }
 
 func TestANotificationOfTheReevesApprovalSaysWhoAsksByName(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var bodies []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +84,7 @@ func TestANotificationOfTheReevesApprovalSaysWhoAsksByName(t *testing.T) {
 // The audit log shows who asked by the Reeve's name; the row keeps the
 // Reeve's task ID as it was written.
 func TestTheAuditLogShowsTheReevesRowsUnderItsName(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	approvals.SetReeveName(func(context.Context) ReeveName { return "Tessitura" })
 	broker, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{})

@@ -22,6 +22,7 @@ func (f *filteringWorkflowService) ListRuns(_ context.Context, filter store.Work
 }
 
 func TestWorkflowRunsEndpointForwardsGenericFilters(t *testing.T) {
+	t.Parallel()
 	workflows := &filteringWorkflowService{runs: []store.WorkflowRun{{ID: "wr-1"}}}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")
@@ -39,6 +40,7 @@ func TestWorkflowRunsEndpointForwardsGenericFilters(t *testing.T) {
 }
 
 func TestWorkflowRunsEndpointReturnsAnEmptyCollectionWhenNoRunsMatch(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(&filteringWorkflowService{}, "", "")
 	req := httptest.NewRequest(http.MethodGet, "/api/workflow-runs?workflow_name=review-pr", nil)
@@ -54,6 +56,7 @@ func TestWorkflowRunsEndpointReturnsAnEmptyCollectionWhenNoRunsMatch(t *testing.
 }
 
 func TestWorkflowRunsEndpointRejectsMalformedFilters(t *testing.T) {
+	t.Parallel()
 	for _, query := range []string{
 		"limit=0",
 		"limit=101",
@@ -82,6 +85,7 @@ func TestWorkflowRunsEndpointRejectsMalformedFilters(t *testing.T) {
 // The runs list asks the store for each run's steps, and the web UI reads them
 // and the related task's title under these names.
 func TestWorkflowRunsEndpointSummarisesStepsUnderTheirWireNames(t *testing.T) {
+	t.Parallel()
 	workflows := &filteringWorkflowService{runs: []store.WorkflowRun{{
 		ID: "wr-1", RelatedTaskID: "gpri1ycr", RelatedTaskTitle: "Board search ignores workspace filter",
 		Steps: []store.WorkflowStepSummary{{StepID: "approve", Title: "Move to Ready", Status: "waiting_manual", Trigger: "manual"}},

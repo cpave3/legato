@@ -51,6 +51,7 @@ func waitingForMerge(t *testing.T) reviewRun {
 }
 
 func TestShippingRefreshReadsGitHubAndAMergedPullRequestLeavesTheActiveList(t *testing.T) {
+	t.Parallel()
 	r := waitingForMerge(t)
 	r.worker.ReviewGitHub.MergePR(12)
 
@@ -79,6 +80,7 @@ func TestShippingRefreshReadsGitHubAndAMergedPullRequestLeavesTheActiveList(t *t
 }
 
 func TestShippingRefreshEndsAnOpenLoopWhosePullRequestClosed(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.startLoop(t, agentAuthored)
@@ -96,6 +98,7 @@ func TestShippingRefreshEndsAnOpenLoopWhosePullRequestClosed(t *testing.T) {
 }
 
 func TestShippingRefreshSaysWhenGitHubRefusedItsRead(t *testing.T) {
+	t.Parallel()
 	r := waitingForMerge(t)
 	retry := r.worker.Clock.Now().Add(10 * time.Minute)
 	r.worker.ReviewGitHub.FailWatches("acme/widget", &service.GitHubRateLimit{Installation: "github-reviewer@acme", Status: 403, Message: "API rate limit exceeded", Reset: retry, RetryAt: retry})
@@ -122,6 +125,7 @@ func TestShippingRefreshSaysWhenGitHubRefusedItsRead(t *testing.T) {
 // Refresh reads GitHub at most once in ShippingRefreshGap: a second press,
 // or a second phone, gets the read just made.
 func TestShippingRefreshReadsGitHubAtMostOnceInItsGap(t *testing.T) {
+	t.Parallel()
 	r := waitingForMerge(t)
 	first := r.refreshShipping(t)
 	watches := r.worker.ReviewGitHub.Watches()
@@ -140,6 +144,7 @@ func TestShippingRefreshReadsGitHubAtMostOnceInItsGap(t *testing.T) {
 // true. Its checks are the steward's counted ones, and a push past the
 // approved head is no longer ready to merge (review finding on #472).
 func TestShippingRefreshKeepsAWaitingLoopsChecksAndHeadTrue(t *testing.T) {
+	t.Parallel()
 	r := waitingForMerge(t)
 	if layers, _ := r.worker.Store.ListReviewLoopPRs(context.Background(), oneShippingLoop(t, r.shipping(t)).LoopID); layers[0].CleanHead != "bbb222" {
 		t.Fatalf("clean head %q", layers[0].CleanHead)

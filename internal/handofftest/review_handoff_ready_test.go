@@ -45,6 +45,7 @@ func (r reviewed) approve(t *testing.T) {
 }
 
 func TestADraftRuleWithReadyAfterReviewMarksAnApprovedHandoffStackReady(t *testing.T) {
+	t.Parallel()
 	r := readyHandoff(t, config.PullRequestRule{Match: "acme/*", Mode: config.PullRequestsDraft, ReadyAfterReview: true})
 	if l := r.handoffLoop(t); !l.Ready {
 		t.Fatalf("the handoff's loop %+v; want ready", l)
@@ -67,6 +68,7 @@ func TestADraftRuleWithReadyAfterReviewMarksAnApprovedHandoffStackReady(t *testi
 }
 
 func TestADraftRuleWithoutReadyAfterReviewLeavesTheHandoffStackADraft(t *testing.T) {
+	t.Parallel()
 	r := readyHandoff(t, config.PullRequestRule{Match: "acme/*", Mode: config.PullRequestsDraft})
 	r.approve(t)
 
@@ -82,6 +84,7 @@ func TestADraftRuleWithoutReadyAfterReviewLeavesTheHandoffStackADraft(t *testing
 // A layer that will not flip fails the step, and its on_failure pauses the
 // handoff's run.
 func TestALayerOfAHandoffStackThatWillNotFlipPausesTheRun(t *testing.T) {
+	t.Parallel()
 	r := readyHandoff(t, config.PullRequestRule{Match: "acme/widget", Mode: config.PullRequestsDraft, ReadyAfterReview: true})
 	r.worker.ReviewGitHub.RefuseReady(32)
 	r.approve(t)

@@ -11,6 +11,7 @@ func pushed(key, revision string) IntegrationAttention {
 }
 
 func TestAPushedItemIsKeptAndUpdated(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	got, err := s.UpsertIntegrationAttention(ctx, pushed("case-1", "r1"))
@@ -32,6 +33,7 @@ func TestAPushedItemIsKeptAndUpdated(t *testing.T) {
 // A retried upsert that lands after the resolve carries the resolve's
 // revision, and must not bring the case back.
 func TestAnUpsertAtTheResolvedRevisionChangesNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if _, err := s.UpsertIntegrationAttention(ctx, pushed("case-1", "r7")); err != nil {
@@ -51,6 +53,7 @@ func TestAnUpsertAtTheResolvedRevisionChangesNothing(t *testing.T) {
 }
 
 func TestResolvingAnUnknownKeyIsNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.ResolveIntegrationAttention(context.Background(), "argus", "case-x", "r1", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v", err)
@@ -58,6 +61,7 @@ func TestResolvingAnUnknownKeyIsNotFound(t *testing.T) {
 }
 
 func TestSyncResolvesOnlyTheOpenItemsLeftOut(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	for _, key := range []string{"case-a", "case-b", "case-c"} {

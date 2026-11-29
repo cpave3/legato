@@ -8,6 +8,7 @@ import (
 )
 
 func TestHandleAgentPermissionForwardsTheWayItWasAllowed(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	server := New(nil, agents, nil, "")
 	var messages []WSMessage
@@ -28,6 +29,7 @@ func TestHandleAgentPermissionForwardsTheWayItWasAllowed(t *testing.T) {
 }
 
 func TestHandleAgentPermissionRefusesAnOptionOnADenial(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	server := New(nil, agents, nil, "")
 	var got WSMessage

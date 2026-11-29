@@ -205,6 +205,7 @@ func TestAJiraCredentialTakesItsSiteAndEmailFromTheJiraIntegration(t *testing.T)
 }
 
 func TestAJiraCredentialWithNoSiteOrEmailIsRefused(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	for want, jira := range map[string]JiraDefaults{
 		"jira.base_url": {Email: "me@acme.com"},
@@ -218,6 +219,7 @@ func TestAJiraCredentialWithNoSiteOrEmailIsRefused(t *testing.T) {
 }
 
 func TestDescribingAJiraCredentialNamesItsVariables(t *testing.T) {
+	t.Parallel()
 	summaries, _, err := DescribeCredentials([]config.CredentialConfig{jiraCredential(config.CredentialSettings{})}, nil, nil, JiraDefaults{BaseURL: "https://acme.atlassian.net", Email: "me@acme.com"})
 	if err != nil {
 		t.Fatal(err)

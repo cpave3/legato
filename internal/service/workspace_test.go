@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestSeedWorkspaces_InsertsNew(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,8 +39,9 @@ func TestSeedWorkspaces_InsertsNew(t *testing.T) {
 }
 
 func TestSeedWorkspaces_SkipsExisting(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +61,9 @@ func TestSeedWorkspaces_SkipsExisting(t *testing.T) {
 }
 
 func TestSeedAndResolveWorkspaceDefaults(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +101,8 @@ func TestSeedAndResolveWorkspaceDefaults(t *testing.T) {
 }
 
 func TestSeedAndResolveWorkspaceDefaultsImportFallsBackToTaskDefault(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +121,8 @@ func TestSeedAndResolveWorkspaceDefaultsImportFallsBackToTaskDefault(t *testing.
 }
 
 func TestSeedAndResolveWorkspaceDefaultsLeavesUnsetDefaultsNil(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +140,9 @@ func TestSeedAndResolveWorkspaceDefaultsLeavesUnsetDefaultsNil(t *testing.T) {
 }
 
 func TestSeedWorkspaces_EmptyConfig(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

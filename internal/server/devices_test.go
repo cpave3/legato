@@ -38,6 +38,7 @@ func decode(t *testing.T, body []byte, v any) {
 }
 
 func TestADeviceEnrollsAndSignsADecisionOverTheAPI(t *testing.T) {
+	t.Parallel()
 	srv, approvals, resolver := newApprovalsServer(t)
 	devices := service.NewDeviceService(approvals.Store(), approvals, service.DeviceServiceOptions{Attest: plainKeyAttest})
 	srv.SetDeviceService(devices)
@@ -104,6 +105,7 @@ func TestADeviceEnrollsAndSignsADecisionOverTheAPI(t *testing.T) {
 }
 
 func TestPasskeyOptionsAreForThePageThatAsks(t *testing.T) {
+	t.Parallel()
 	srv, approvals, _ := newApprovalsServer(t)
 	srv.SetDeviceService(service.NewDeviceService(approvals.Store(), approvals, service.DeviceServiceOptions{Attest: plainKeyAttest, Name: "erebus"}))
 	ask := func(origin string) *httptest.ResponseRecorder {

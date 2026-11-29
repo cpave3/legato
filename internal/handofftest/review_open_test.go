@@ -20,6 +20,7 @@ import (
 // the engine: the holder's tick opens one loop, and the other step fails
 // with review_loop_active naming that loop. The opened one reviews.
 func TestTwoStartsOnOnePullRequestAtOnceGiveOneLoopAndOneRefusalNamingIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	other := otherProcess(r.worker)
@@ -82,6 +83,7 @@ func TestTwoStartsOnOnePullRequestAtOnceGiveOneLoopAndOneRefusalNamingIt(t *test
 // A handoff's loop claims the pull requests its pass pins: a start on one
 // is refused with review_loop_active, naming the handoff's loop.
 func TestAStartOnAPullRequestAHandoffHoldsIsRefusedNamingItsLoop(t *testing.T) {
+	t.Parallel()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t) // pass 1 of the handoff's loop pins #7
 	ctx := context.Background()
@@ -105,6 +107,7 @@ func TestAStartOnAPullRequestAHandoffHoldsIsRefusedNamingItsLoop(t *testing.T) {
 // gets its loop back; another handoff of the same card is another owner
 // and gets a loop of its own.
 func TestOpeningALoopAgainForTheSameOwnerReturnsTheSameLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	open := func(l store.ReviewLoop, prs ...int) (*store.ReviewLoop, bool, error) {
@@ -154,6 +157,7 @@ func TestOpeningALoopAgainForTheSameOwnerReturnsTheSameLoop(t *testing.T) {
 
 // A refusal is typed: its code and the loop in the way.
 func TestARefusedOpenIsTypedWithItsCodeAndTheOtherLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	hosts(t, r.worker, "run-a", "run-b", "run-c")

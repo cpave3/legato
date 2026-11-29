@@ -17,6 +17,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 )
@@ -32,7 +33,7 @@ func channelsTestBroker(t *testing.T, db *store.Store, credentials ...config.Cre
 
 func channelsTestDB(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,6 +154,7 @@ func TestASessionSpawnedByTheHostHasItsSocketAtOnce(t *testing.T) {
 }
 
 func TestNoChannelCredentialsMeansNoHost(t *testing.T) {
+	t.Parallel()
 	dir := shortDir(t)
 	db := channelsTestDB(t)
 	host := startChannelHost(context.Background(), &config.Config{}, db, channelsTestBroker(t, db), nil, dir)
@@ -199,6 +201,7 @@ type envSetter struct {
 func (e *envSetter) SetSessionEnv(p service.SessionEnvProvider) { e.provider = p }
 
 func TestSessionsAreGivenTheChannelsEvenWithNoChannelCredentials(t *testing.T) {
+	t.Parallel()
 	db := channelsTestDB(t)
 	agents := &envSetter{}
 	giveSessionsChannels(agents, service.NewCredentialChannels(channelsTestBroker(t, db), service.CredentialChannelsOptions{}))
@@ -219,6 +222,7 @@ func TestAHostProcessDropsTheTokenFromItsOwnEnvironment(t *testing.T) {
 }
 
 func TestAnIdentityAgentInSSHConfigIsWarnedAbout(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		out  string
 		warn bool
@@ -255,6 +259,7 @@ func TestAnIdentityAgentInSSHConfigIsWarnedAbout(t *testing.T) {
 }
 
 func TestAProxyOnPortZeroKeepsItsPortAcrossARestart(t *testing.T) {
+	t.Parallel()
 	db := channelsTestDB(t)
 	first, err := listenProxy(context.Background(), db, "127.0.0.1:0")
 	if err != nil {
@@ -274,6 +279,7 @@ func TestAProxyOnPortZeroKeepsItsPortAcrossARestart(t *testing.T) {
 }
 
 func TestAProxyWhoseRememberedPortIsTakenGetsAnother(t *testing.T) {
+	t.Parallel()
 	db := channelsTestDB(t)
 	first, _ := listenProxy(context.Background(), db, "127.0.0.1:0")
 	defer first.Close() // still held: the remembered port is busy
@@ -288,6 +294,7 @@ func TestAProxyWhoseRememberedPortIsTakenGetsAnother(t *testing.T) {
 }
 
 func TestAProxyWithAFixedPortUsesIt(t *testing.T) {
+	t.Parallel()
 	db := channelsTestDB(t)
 	probe, _ := net.Listen("tcp", "127.0.0.1:0")
 	fixed := probe.Addr().String()

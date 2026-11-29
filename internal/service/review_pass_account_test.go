@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // profileReviewAgents answers a review pass's question for the usage
@@ -31,6 +32,7 @@ func (a *profileReviewAgents) resolveClaudeAccount(_ context.Context, opts Agent
 // LEG-715: a Claude Code reviewer that names no account keeps the usage
 // profile's account; a named account, "default" included, stands.
 func TestAClaudeReviewerKeepsTheProfilesAccount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		defaults ReviewPassSettings
@@ -45,7 +47,7 @@ func TestAClaudeReviewerKeepsTheProfilesAccount(t *testing.T) {
 		{"profile of another tool", ReviewPassSettings{Enabled: true, Agent: "claude-code"}, nil, NewWorkDefaults{Agent: "codex"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			db, err := store.New(filepath.Join(t.TempDir(), "review.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "review.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

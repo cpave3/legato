@@ -30,6 +30,7 @@ func (r reviewed) stacked(t *testing.T) []string {
 }
 
 func TestAStackBuiltWithPlainBranchesIsReviewedWholeInPassOne(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.ClosePR(7) // the harness's own pull request is not this work's
 	branches := r.stacked(t)
@@ -65,6 +66,7 @@ func TestAStackBuiltWithPlainBranchesIsReviewedWholeInPassOne(t *testing.T) {
 }
 
 func TestALayerTheCloneLacksIsFetchedForReviewNotAMismatch(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.ClosePR(7)
 	gh := r.worker.ReviewGitHub
@@ -89,6 +91,7 @@ func TestALayerTheCloneLacksIsFetchedForReviewNotAMismatch(t *testing.T) {
 }
 
 func TestAStackTheLoopFoundIsWhatTheWorkerReportsAndTheMainTracks(t *testing.T) {
+	t.Parallel()
 	gh := NewFakeGitHub(t)
 	r := newReviewedWith(t, ReviewPassOptions{}, gh)
 	r.worker.ReviewGitHub.ClosePR(7)

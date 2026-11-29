@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newSettingsFixture(t *testing.T, file string) (*SettingsService, *store.Store) {
@@ -19,7 +20,7 @@ func newSettingsFixture(t *testing.T, file string) (*SettingsService, *store.Sto
 	path := filepath.Join(dir, "config.yaml")
 	os.WriteFile(path, []byte(file), 0o600)
 	t.Setenv("LEGATO_CONFIG", path)
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

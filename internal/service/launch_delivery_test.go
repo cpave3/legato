@@ -17,6 +17,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/claudebridge"
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // nativeLaunchAdapter is an adapter whose sessions bind a native endpoint on
@@ -32,7 +33,7 @@ func newNativeLaunchService(t *testing.T, workDir string) (AgentService, *store.
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

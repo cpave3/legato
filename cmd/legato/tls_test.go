@@ -9,6 +9,7 @@ import (
 )
 
 func TestTLSDisabledByDefault(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{}
 	if tlsEnabled(cfg) {
 		t.Fatal("TLS should be opt-in")
@@ -20,6 +21,7 @@ func TestTLSDisabledByDefault(t *testing.T) {
 }
 
 func TestExplicitCertificateEnablesTLS(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{Web: config.WebConfig{TLS: config.TLSConfig{
 		Cert: "server.pem",
 		Key:  "server-key.pem",
@@ -34,6 +36,7 @@ func TestExplicitCertificateEnablesTLS(t *testing.T) {
 }
 
 func TestEnabledTLSGeneratesCertificate(t *testing.T) {
+	t.Parallel()
 	dataDir := t.TempDir()
 	cfg := &config.Config{
 		DB:  config.DBConfig{Path: filepath.Join(dataDir, "legato.db")},

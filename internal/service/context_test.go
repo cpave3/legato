@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/attachments"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func seedTaskForExport(t *testing.T, s *store.Store) {
@@ -52,6 +53,7 @@ func seedTaskForExport(t *testing.T, s *store.Store) {
 }
 
 func TestFormatDescription_Standard(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	seedTaskForExport(t, s)
 
@@ -68,6 +70,7 @@ func TestFormatDescription_Standard(t *testing.T) {
 }
 
 func TestEffectiveDescriptionMD(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, provider, remote, local, want string
 	}{
@@ -86,6 +89,7 @@ func TestEffectiveDescriptionMD(t *testing.T) {
 }
 
 func TestFormatDescription_EmptyDescription(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -110,6 +114,7 @@ func TestFormatDescription_EmptyDescription(t *testing.T) {
 }
 
 func TestFormatFull_Standard(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	seedTaskForExport(t, s)
 
@@ -147,6 +152,7 @@ func TestFormatFull_Standard(t *testing.T) {
 }
 
 func TestFormatFull_MissingOptionalFields(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -176,6 +182,7 @@ func TestFormatFull_MissingOptionalFields(t *testing.T) {
 }
 
 func TestFormatFull_EmptyDescription(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -196,6 +203,7 @@ func TestFormatFull_EmptyDescription(t *testing.T) {
 }
 
 func TestExportCardContextIncludesCachedAttachments(t *testing.T) {
+	t.Parallel()
 	s, bus, _ := setupExportBoard(t)
 	seedTaskForExport(t, s)
 	cache := attachments.NewCache(t.TempDir(), 1024)
@@ -220,6 +228,7 @@ func (d *contextAttachmentDownloader) DownloadAttachment(context.Context, string
 }
 
 func TestExportCardContextFullIncludesTaskNotes(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -236,6 +245,7 @@ func TestExportCardContextFullIncludesTaskNotes(t *testing.T) {
 }
 
 func TestExportCardContext_UnknownFormat(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	seedTaskForExport(t, s)
 
@@ -246,6 +256,7 @@ func TestExportCardContext_UnknownFormat(t *testing.T) {
 }
 
 func TestExportCardContext_CardNotFound(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupExportBoard(t)
 
 	out, err := svc.ExportCardContext(context.Background(), "NOPE-1", ExportFormatDescription)
@@ -258,6 +269,7 @@ func TestExportCardContext_CardNotFound(t *testing.T) {
 }
 
 func TestExport_NoANSIEscapeSequences(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupExportBoard(t)
 	seedTaskForExport(t, s)
 
@@ -280,7 +292,7 @@ func TestExport_NoANSIEscapeSequences(t *testing.T) {
 func setupExportBoard(t *testing.T) (*store.Store, *events.Bus, BoardService) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

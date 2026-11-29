@@ -14,6 +14,7 @@ var updateBriefs = flag.Bool("update", false, "rewrite the handed-off agents' br
 // agent's brief with its golden file. Read a changed file as the agent will:
 // go test ./internal/service -run TestTheHandoffBrief -update rewrites them.
 func TestTheHandoffBriefSaysWhatTheSpecSays(t *testing.T) {
+	t.Parallel()
 	task := HandoffBriefInput{
 		MainName: "workstation", MainTaskID: "K7Q2M9XA", Title: "Fix the flaky login test",
 		Details: "The login test fails about one run in ten on CI.\n\nIt started after the session cookie change.",
@@ -101,6 +102,7 @@ func TestTheHandoffBriefSaysWhatTheSpecSays(t *testing.T) {
 // Text people wrote cannot close its own fence early: a closing tag inside it,
 // in any case, is escaped, so the brief's instructions after it stay the brief's.
 func TestTheHandoffBriefKeepsTicketTextInsideItsFence(t *testing.T) {
+	t.Parallel()
 	brief := HandoffBrief(HandoffBriefInput{
 		MainName: "workstation", MainTaskID: "LEG-9", Title: "A title",
 		TicketProvider: "Burnlite", TicketKey: "LEG-9",

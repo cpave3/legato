@@ -10,6 +10,7 @@ import (
 // fetches its copy of the repository first whatever the cache's max age says:
 // the new branch starts from GitHub's default branch as it is now.
 func TestANewBranchHandoffFetchesTheRepositoryBeforeItsClone(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*"}})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -36,6 +37,7 @@ func TestANewBranchHandoffFetchesTheRepositoryBeforeItsClone(t *testing.T) {
 // A fetch that fails fails the handoff with its reason, before any clone: the
 // agent never starts from a copy that may be stale.
 func TestAHandoffWhoseFetchFailsFailsWithTheReason(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*"}})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
 	paired := Pair(t, main, worker)

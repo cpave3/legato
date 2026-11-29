@@ -53,6 +53,7 @@ func postedID(t *testing.T, text string) string {
 }
 
 func TestForOperatorPutsEachKindOfItemInAttention(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	attention := operatorAttention(t, s)
@@ -113,6 +114,7 @@ func TestForOperatorPutsEachKindOfItemInAttention(t *testing.T) {
 }
 
 func TestForOperatorWithTheSameTitleUpdatesTheItemAndUndoesADismissal(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	attention := operatorAttention(t, s)
@@ -145,6 +147,7 @@ func TestForOperatorWithTheSameTitleUpdatesTheItemAndUndoesADismissal(t *testing
 }
 
 func TestClearForOperatorClosesOneItemOrAllOfTheCallersOwn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	mine := seedMCPAgent(t, s, "task1")
 	theirs := seedMCPAgent(t, s, "task2")
@@ -192,6 +195,7 @@ func TestClearForOperatorClosesOneItemOrAllOfTheCallersOwn(t *testing.T) {
 }
 
 func TestForOperatorRefusesInputItCannotShow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -238,6 +242,7 @@ func TestForOperatorTellsRunningLegatoInstances(t *testing.T) {
 }
 
 func TestForOperatorWorksThroughTheBroker(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")
@@ -274,6 +279,7 @@ func TestForOperatorWorksThroughTheBroker(t *testing.T) {
 }
 
 func TestMCPGuidanceSaysWhenToPutSomethingInTheOperatorsRail(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"for_operator", "clear_for_operator", "never", "progress"} {
 		if !strings.Contains(cli.MCPGuidance, want) {
 			t.Errorf("guidance does not mention %q", want)
@@ -283,6 +289,7 @@ func TestMCPGuidanceSaysWhenToPutSomethingInTheOperatorsRail(t *testing.T) {
 
 // The Reeve's session has the operator tools too.
 func TestTheReeveCanPostForTheOperator(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	reeveTask, reeveExecution := seedReeve(t, s)
 	reeve := connectMCP(t, cli.MCPOptions{Store: s, TaskID: reeveTask, ExecutionID: reeveExecution, Reeve: everyReeveTool()})
@@ -306,6 +313,7 @@ func TestTheReeveCanPostForTheOperator(t *testing.T) {
 // in the operator's rail: the tool's description and the guidance both say
 // not to post it again with for_operator.
 func TestForOperatorSaysNotToPostAQuestionTwice(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}})

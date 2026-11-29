@@ -26,6 +26,7 @@ func (f *resumingWorkflowService) ResumeStep(_ context.Context, runID, stepID st
 }
 
 func TestTheRunPageResumesASuspendedStep(t *testing.T) {
+	t.Parallel()
 	workflows := &resumingWorkflowService{}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")
@@ -39,6 +40,7 @@ func TestTheRunPageResumesASuspendedStep(t *testing.T) {
 }
 
 func TestResumingAStepWithNothingToResumeIsAConflict(t *testing.T) {
+	t.Parallel()
 	workflows := &resumingWorkflowService{err: store.ErrWorkflowStateConflict}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")
@@ -52,6 +54,7 @@ func TestResumingAStepWithNothingToResumeIsAConflict(t *testing.T) {
 }
 
 func TestAnInterruptedWorkflowAgentIsListedWithItsStep(t *testing.T) {
+	t.Parallel()
 	agents := &interruptedFake{list: []service.InterruptedAgent{
 		{TaskID: "LEG-559", AgentKind: "claude-code", Resumable: true, Workflow: &service.InterruptedWorkflow{RunID: "wr-1", StepID: "build", RunTitle: "Ship v1"}},
 	}}

@@ -33,6 +33,7 @@ func (r reviewed) checkItems(t *testing.T) []store.HandoffReviewItem {
 }
 
 func TestAFailingRequiredCheckIsFeedbackUntilItPassesOnANewHead(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("aaa111", buildFails)
 
@@ -82,6 +83,7 @@ func TestAFailingRequiredCheckIsFeedbackUntilItPassesOnANewHead(t *testing.T) {
 }
 
 func TestFixedAloneDoesNotHandleACheckThatStillFails(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("aaa111", buildFails)
 	r.finish(t)
@@ -103,6 +105,7 @@ func TestFixedAloneDoesNotHandleACheckThatStillFails(t *testing.T) {
 }
 
 func TestAReplyHandlesAFlakyCheck(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("aaa111", buildFails)
 	r.finish(t)
@@ -125,6 +128,7 @@ func TestAReplyHandlesAFlakyCheck(t *testing.T) {
 }
 
 func TestPendingChecksHoldDone(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("aaa111", buildRuns)
 	r.finish(t)

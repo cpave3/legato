@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The owning workflow run's end closes its review loop (spec LEG-559 B3,
@@ -58,6 +59,7 @@ func (l *endListener) told(runID string) []string {
 }
 
 func TestTheRunEndedHookTellsASubscriberOfEveryTerminalStatus(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	for n := 13; n <= 16; n++ {
@@ -159,6 +161,7 @@ func (r reviewRun) runLoop(t *testing.T, view *store.WorkflowRunView) (string, i
 // the loop closes: its claims are released, its reviewer stopped and its
 // clone removed, wherever the run was ended.
 func TestEndingARunWhileAPassIsSubmittedClosesItsLoopAndFreesWhatItHeld(t *testing.T) {
+	t.Parallel()
 	elsewhere := func(end func(*service.WorkflowService, string) error) func(t *testing.T, r reviewRun, runID string) func() {
 		return func(t *testing.T, r reviewRun, runID string) func() {
 			r.worker.ReviewGitHub.OnRead(0, func() {
@@ -237,6 +240,7 @@ func TestEndingARunWhileAPassIsSubmittedClosesItsLoopAndFreesWhatItHeld(t *testi
 // through the run-ended hook's sweep and the engine's ticks, and Retry
 // carries the same loop on.
 func TestAFailedRunKeepsItsLoopAndClaimsAndRetryCarriesItOn(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	loopID, _ := r.runLoop(t, view)
@@ -280,12 +284,13 @@ func TestAFailedRunKeepsItsLoopAndClaimsAndRetryCarriesItOn(t *testing.T) {
 // loop closed when Legato starts again, by the run-ended hook's sweep at
 // the start of the advance loop, before the review engine first ticks.
 func TestARunThatEndedWhileLegatoWasDownHasItsLoopClosedAtStartup(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	loopID, cloneID := r.runLoop(t, view)
 
 	r.worker.Stop()
-	db, err := store.New(r.worker.DBPath)
+	db, err := storetest.Open(t, r.worker.DBPath)
 	if err != nil {
 		t.Fatal(err)
 	}

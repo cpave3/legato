@@ -11,7 +11,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hooks"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func namedAuthFixture(t *testing.T) (AgentService, *mockTmux, string, string) {
@@ -23,7 +23,7 @@ func namedAuthFixture(t *testing.T) (AgentService, *mockTmux, string, string) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	account, work := t.TempDir(), t.TempDir()
 	writeNamedAuthFixture(t, filepath.Join(account, ".credentials.json"), fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"fixture-only","expiresAt":%d}}`, time.Now().Add(time.Hour).UnixMilli()))
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

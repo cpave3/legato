@@ -14,6 +14,7 @@ import (
 // migrations by position, so one that sorts in the middle breaks every
 // database made before it (LEG-249).
 func TestMigrationOrder(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join("..", "..", "scripts", "migration-order.sh")
 	released := []string{"001_init.sql", "116_skill_states.sql", "118_oauth_attempts.sql", "119_mcp_connections.sql"}
 	cases := []struct {
@@ -53,6 +54,7 @@ func TestMigrationOrder(t *testing.T) {
 }
 
 func TestMigrationOrderRefusesNoArguments(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join("..", "..", "scripts", "migration-order.sh")
 	out, err := exec.Command("bash", script).CombinedOutput()
 	var exit *exec.ExitError

@@ -69,6 +69,7 @@ func (f mcpFixture) authorize(t *testing.T, name string) {
 }
 
 func TestMCPConnectionsValidateWhatTheOperatorAdds(t *testing.T) {
+	t.Parallel()
 	f := newMCPFixture(t)
 	ctx := context.Background()
 	for _, bad := range []MCPConnectionInput{
@@ -103,6 +104,7 @@ func TestMCPConnectionsValidateWhatTheOperatorAdds(t *testing.T) {
 }
 
 func TestMCPConnectionStatesAreSeparate(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	ctx := context.Background()
@@ -156,6 +158,7 @@ func (g *grantAll) MCPGranted(_ context.Context, _ store.MCPConnection, c MCPCal
 }
 
 func TestMCPConnectionUsabilityChecksEachLayer(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	grants := &grantAll{}
@@ -190,6 +193,7 @@ func TestMCPConnectionUsabilityChecksEachLayer(t *testing.T) {
 }
 
 func TestChangingAnMCPResourceRemovesItsSealedCredentials(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	ctx := context.Background()
@@ -219,6 +223,7 @@ func TestChangingAnMCPResourceRemovesItsSealedCredentials(t *testing.T) {
 }
 
 func TestRemovingAnMCPConnectionEndsItsAuthorizationAttempts(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	ctx := context.Background()
@@ -250,6 +255,7 @@ func TestRemovingAnMCPConnectionEndsItsAuthorizationAttempts(t *testing.T) {
 }
 
 func TestOAuthBeginUsesTheRegisteredConnectionOnly(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	ctx := context.Background()
@@ -272,6 +278,7 @@ func TestOAuthBeginUsesTheRegisteredConnectionOnly(t *testing.T) {
 }
 
 func TestAnMCPConnectionOfAnotherInstanceIsNotUsable(t *testing.T) {
+	t.Parallel()
 	f := newMCPFixture(t)
 	ctx := context.Background()
 	f.conns.Add(ctx, MCPConnectionInput{Name: "notion", URL: "https://mcp.example.test/mcp", Auth: "none"})
@@ -290,6 +297,7 @@ func TestAnMCPConnectionOfAnotherInstanceIsNotUsable(t *testing.T) {
 }
 
 func TestTheProductionEgressPolicyChecksWhatTheOperatorAdds(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	conns := NewMCPConnectionService(db, MCPConnectionOptions{})
 	ctx := context.Background()
@@ -323,6 +331,7 @@ func TestTheProductionEgressPolicyChecksWhatTheOperatorAdds(t *testing.T) {
 // authorization server the resource names on an internal address is refused
 // without a connection being made.
 func TestEveryOAuthHopIsConstrained(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	provider.authServer = "https://10.9.9.9"
 	f := newMCPFixture(t)
@@ -345,6 +354,7 @@ func TestEveryOAuthHopIsConstrained(t *testing.T) {
 // A page reloaded mid-authorization finds its attempt again through the
 // connection's state, and loses it once the attempt is over.
 func TestAnUnfinishedAuthorizationIsFoundAgainAfterAReload(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	f := newMCPFixture(t)
 	ctx := context.Background()

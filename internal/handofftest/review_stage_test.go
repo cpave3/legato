@@ -68,6 +68,7 @@ func (m *milestones) has(t *testing.T, want string) {
 // the reviewer reviews, and is finished when it submits; the author is
 // back to implementing only once its feedback is delivered.
 func TestAReviewLoopMovesTheAuthorsAndTheReviewersStages(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	m := recordMilestones(t, r.worker)
 

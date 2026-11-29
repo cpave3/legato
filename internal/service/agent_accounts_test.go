@@ -13,7 +13,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hooks"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The fake terminal executes the service's real launch line in a shell whose
@@ -57,7 +57,7 @@ func TestClaudeAccountsStayIsolatedAcrossLaunchAndResume(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\nprintf '%s' \"$CLAUDE_CONFIG_DIR\" > \"$CLAUDE_CONFIG_DIR/child-root\"\nprintf '%s' \"$*\" > \"$CLAUDE_CONFIG_DIR/child-args\"\nmkdir -p \"$CLAUDE_CONFIG_DIR/projects/fixture\"\nprintf 'fixture' > \"$CLAUDE_CONFIG_DIR/projects/fixture/transcript.jsonl\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(filepath.Join(t.TempDir(), "accounts.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "accounts.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,6 +206,7 @@ func TestClaudeAccountsStayIsolatedAcrossLaunchAndResume(t *testing.T) {
 }
 
 func TestUnknownAccountFailsBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	svc, db, mt := newTestAgentService(t)
 	createTask(t, db, "unknown-account")
 	err := svc.SpawnAgent(context.Background(), "unknown-account", 0, 0, AgentSpawnOptions{Account: "absent"})

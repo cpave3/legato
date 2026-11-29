@@ -9,6 +9,7 @@ import (
 // On Linux a process uses the database when it has the file, or its WAL,
 // open.
 func TestUsesFileSeesWhatAProcessHasOpen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "legato.db")
 	if usesFile(os.Getpid(), path) {

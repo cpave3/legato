@@ -9,6 +9,7 @@ import (
 // Legato's own Claude Code lives in its data folder, which a sandbox never
 // sees; a claude-code agent sees that one folder, read-only.
 func TestAClaudeCodeAgentSeesLegatosOwnClaudeReadOnly(t *testing.T) {
+	t.Parallel()
 	const tool = "/var/home/me/.local/share/legato/tools/claude"
 	in := baseInput()
 	fs := hostFS()

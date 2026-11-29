@@ -18,6 +18,7 @@ import (
 // operator, and no second pass starts.
 
 func TestAReviewGitHubTookBeforeA5xxIsRecordedWithItsThreadOnTheNextTry(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	task := view.Run.TaskID
@@ -56,6 +57,7 @@ func TestAReviewGitHubTookBeforeA5xxIsRecordedWithItsThreadOnTheNextTry(t *testi
 }
 
 func TestAReviewGitHubDidNotTakeIsPostedOnceWithTheSameMarker(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	task := view.Run.TaskID
@@ -91,6 +93,7 @@ func unknownTries(t *testing.T) (reviewRun, string) {
 }
 
 func TestAfterTenUnknownTriesTheLoopNeedsYouOnceAndNoSecondPassRuns(t *testing.T) {
+	t.Parallel()
 	r, task := unknownTries(t)
 	for i := 0; i < 8; i++ {
 		r.tick()
@@ -137,6 +140,7 @@ func TestAfterTenUnknownTriesTheLoopNeedsYouOnceAndNoSecondPassRuns(t *testing.T
 }
 
 func TestAnHourOfUnknownTriesNeedsYou(t *testing.T) {
+	t.Parallel()
 	r, task := unknownTries(t)
 	r.tick()
 	r.worker.Clock.Advance(59 * time.Minute)
@@ -158,6 +162,7 @@ func TestAnHourOfUnknownTriesNeedsYou(t *testing.T) {
 // nothing left to post, so the pass is discarded and pinned again at the
 // new head, and the handoff is done only once that head is reviewed.
 func TestARecoveredCleanReviewWhoseHeadMovedIsPinnedAgainNotFinished(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	r.worker.ReviewGitHub.FailPosts(1, true)

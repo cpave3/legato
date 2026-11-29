@@ -186,6 +186,7 @@ func TestNewStillRefusesAnUnknownLedgerMismatch(t *testing.T) {
 // Each known reordering must describe this binary's list: the released
 // order, rewritten with the migrations it lacked, is the sorted order here.
 func TestKnownLedgerReorderingsMatchTheEmbeddedMigrations(t *testing.T) {
+	t.Parallel()
 	if len(knownLedgerReorderings) == 0 {
 		t.Fatal("no known reorderings")
 	}

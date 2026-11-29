@@ -6,6 +6,7 @@ import (
 )
 
 func TestHelpRequestAtEveryLevel(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		args []string
 		want string
@@ -61,6 +62,7 @@ func TestPublicHelpIncludesUsefulExamplesAtEveryKindOfCommandLevel(t *testing.T)
 }
 
 func TestParentHelpShowsAllChildExamplesWhenThereAreAtMostThree(t *testing.T) {
+	t.Parallel()
 	out := helpText([]string{"task"})
 	for _, want := range []string{
 		"legato task update --status Doing",
@@ -76,6 +78,7 @@ func TestParentHelpShowsAllChildExamplesWhenThereAreAtMostThree(t *testing.T) {
 }
 
 func TestParentHelpTruncatesChildExamplesAfterThree(t *testing.T) {
+	t.Parallel()
 	root := group("", "Root", []string{"legato child one"},
 		leaf("child", "Child", func([]string) int { return 0 }, nil, nil,
 			"legato child one", "legato child two", "legato child three", "legato child four"))
@@ -91,6 +94,7 @@ func TestParentHelpTruncatesChildExamplesAfterThree(t *testing.T) {
 }
 
 func TestTaskUpdateHelpExplainsProviderRestrictions(t *testing.T) {
+	t.Parallel()
 	out := helpText([]string{"task", "update"})
 	for _, want := range []string{"--status", "--title", "--description", "Provider-backed", "Legato-owned"} {
 		if !strings.Contains(out, want) {
@@ -126,6 +130,7 @@ func TestReflectionSubmitHelpDocumentsJSONContract(t *testing.T) {
 }
 
 func TestAgentPrimerCoversDiscoveryAndCoreWorkflow(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{
 		"# Legato CLI primer",
 		"--narration-file",

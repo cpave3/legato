@@ -20,6 +20,7 @@ import (
 // reviewed in the swarm-conductor change — without it, a v0 → v1 upgrade
 // could silently leave subtasks frozen with stale status strings.
 func TestMigration014RewritesV0StatusValues(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "v0.db")
 
 	// Step 1: open raw sqlx, apply migrations 001..013 (everything before 014).

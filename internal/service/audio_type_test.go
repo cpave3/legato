@@ -3,6 +3,7 @@ package service
 import "testing"
 
 func TestAnAudioFilesTypeIsReadFromItsStart(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		head, ext, typ string
 	}{

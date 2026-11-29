@@ -41,6 +41,7 @@ func noMoreWorkflowMessages(t *testing.T, messages <-chan WSMessage) {
 }
 
 func TestEveryWorkflowChangeReachesAnOpenRunPage(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, ":0", nil, bus, "")
 	messages := workflowMessages(srv)
@@ -57,6 +58,7 @@ func TestEveryWorkflowChangeReachesAnOpenRunPage(t *testing.T) {
 }
 
 func TestATriggerChangeReachesTheWorkflowsTab(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, ":0", nil, bus, "")
 	messages := workflowMessages(srv)
@@ -70,6 +72,7 @@ func TestATriggerChangeReachesTheWorkflowsTab(t *testing.T) {
 }
 
 func TestNotifyingAWorkflowChangeSendsOneMessage(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, ":0", nil, bus, "")
 	messages := workflowMessages(srv)
@@ -97,6 +100,7 @@ func TestNotifyingAWorkflowChangeSendsOneMessage(t *testing.T) {
 }
 
 func TestNotifyingWithoutTheForwarderStillTellsTheWebClient(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	messages := workflowMessages(srv)
 	srv.NotifyWorkflowChanged("wr-1", "")

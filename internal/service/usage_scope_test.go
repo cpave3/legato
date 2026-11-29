@@ -39,6 +39,7 @@ func usageDefaultsFor(t *testing.T, f *usageFixture, cfg config.UsageConfig, rep
 }
 
 func TestRepositoryScopesSwitchAndReturnToTheirOwnDefault(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := usageScopeConfig()
@@ -123,6 +124,7 @@ func TestRepositoryScopesSwitchAndReturnToTheirOwnDefault(t *testing.T) {
 }
 
 func TestTheOperatorPinOverridesEveryRepositoryDefault(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := usageScopeConfig()
@@ -152,6 +154,7 @@ func TestTheOperatorPinOverridesEveryRepositoryDefault(t *testing.T) {
 }
 
 func TestARepositoryDefaultAppliesBeforeItsFirstEvaluationAndIsCollectedWhenRemoved(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := usageScopeConfig()
@@ -193,6 +196,7 @@ func TestARepositoryDefaultAppliesBeforeItsFirstEvaluationAndIsCollectedWhenRemo
 }
 
 func TestAScopeWhoseProfileCannotLaunchKeepsItsStateWhileOthersMove(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := usageScopeConfig()
@@ -226,6 +230,7 @@ func TestAScopeWhoseProfileCannotLaunchKeepsItsStateWhileOthersMove(t *testing.T
 // A baseline keeps its latch when the fallback moves onto it or off it:
 // only the fallback changed, not that baseline or its rules.
 func TestABaselineKeepsItsLatchWhenTheFallbackMovesOntoOrOffIt(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	cfg := usageScopeConfig()

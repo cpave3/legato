@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A name saved in Settings is what the running process calls its Reeve at
@@ -19,7 +19,7 @@ func TestASavedReeveNameShowsWithoutARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("LEGATO_CONFIG", filepath.Join(dir, "config.yaml"))
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

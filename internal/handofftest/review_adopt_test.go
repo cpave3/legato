@@ -39,6 +39,7 @@ func (r reviewed) asHandoffOwned(t *testing.T) {
 // posted once, by the run that adopted it, and pass 1's ruling and the
 // author's answer are kept.
 func TestAnUpgradeAdoptsAHandoffLoopMidPassAndPostsThePassOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t)
@@ -152,6 +153,7 @@ func TestAnUpgradeAdoptsAHandoffLoopMidPassAndPostsThePassOnce(t *testing.T) {
 // A handoff's loop opened before LEG-600 whose handoff has closed by the
 // upgrade is not adopted: it closes and lets go of its pull requests.
 func TestAHandoffOwnedLoopOfAClosedHandoffIsClosedNotAdopted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t)

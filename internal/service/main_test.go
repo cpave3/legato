@@ -6,6 +6,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"github.com/cpave3/legato/internal/engine/mcpstdio/mcpstdiotest"
+	"github.com/cpave3/legato/internal/storetest"
 	"github.com/cpave3/legato/internal/testenv"
 )
 
@@ -19,5 +20,7 @@ func TestMain(m *testing.M) {
 	}
 	// Away from the agent session the tests may run in: its GitHub
 	// token, its gh wrapper's real gh, its broker.
-	os.Exit(testenv.Run(m.Run))
+	// A migrated database is copied for each test (storetest), built
+	// before any test runs.
+	os.Exit(testenv.Run(func() int { return storetest.Run(m.Run) }))
 }

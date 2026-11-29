@@ -40,6 +40,7 @@ func (r reviewRun) loopPhase(t *testing.T, taskID string) store.HandoffReview {
 }
 
 func TestAPushThatSettlesStartsTheNextPassOnWhatChanged(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	findings, _ := r.worker.Store.ListHandoffReviewFindings(context.Background(), task)
@@ -77,6 +78,7 @@ func TestAPushThatSettlesStartsTheNextPassOnWhatChanged(t *testing.T) {
 }
 
 func TestAReplyInABlockingFindingsThreadStartsAPassWithNoPush(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	task := view.Run.TaskID
 	r.worker.ReviewGitHub.SetAuthor(12, "octocat", "CONTRIBUTOR") // the branch's owner
@@ -97,6 +99,7 @@ func TestAReplyInABlockingFindingsThreadStartsAPassWithNoPush(t *testing.T) {
 }
 
 func TestRunAnotherPassStartsAPassOnlyWhileTheLoopWaitsForItsAuthor(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.start(t, pr12)
@@ -116,6 +119,7 @@ func TestRunAnotherPassStartsAPassOnlyWhileTheLoopWaitsForItsAuthor(t *testing.T
 }
 
 func TestAMergedPullRequestEndsTheRunClosed(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.MergePR(12)
 	r.tick()
@@ -129,6 +133,7 @@ func TestAMergedPullRequestEndsTheRunClosed(t *testing.T) {
 }
 
 func TestALoopAtItsMaximumPassesIsStuck(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{MaxPasses: 1})
 	r.worker.ReviewGitHub.Push(12, "ccc333")
 	r.tick()

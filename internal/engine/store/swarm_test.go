@@ -7,6 +7,7 @@ import (
 )
 
 func TestMarshalScopeGlobsRoundTrip(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		in   []string
@@ -41,12 +42,14 @@ func TestMarshalScopeGlobsRoundTrip(t *testing.T) {
 }
 
 func TestParseScopeGlobsInvalidJSON(t *testing.T) {
+	t.Parallel()
 	if _, err := ParseScopeGlobs("not json"); err == nil {
 		t.Fatal("expected parse error, got nil")
 	}
 }
 
 func TestSwarmSubtasksTableExists(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	var tables []string
 	err := s.db.Select(&tables, "SELECT name FROM sqlite_master WHERE type='table' AND name='swarm_subtasks'")
@@ -59,6 +62,7 @@ func TestSwarmSubtasksTableExists(t *testing.T) {
 }
 
 func TestCreateAndGetSubtask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -97,6 +101,7 @@ func TestCreateAndGetSubtask(t *testing.T) {
 }
 
 func TestListSubtasksByParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -122,6 +127,7 @@ func TestListSubtasksByParent(t *testing.T) {
 }
 
 func TestUpdateSubtaskStatusTransitions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -174,6 +180,7 @@ func TestUpdateSubtaskStatusTransitions(t *testing.T) {
 }
 
 func TestUpdateSubtaskStatusCancelledSetsCompletedAt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -194,6 +201,7 @@ func TestUpdateSubtaskStatusCancelledSetsCompletedAt(t *testing.T) {
 }
 
 func TestUpdateSubtaskStatusNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.UpdateSubtaskStatus(ctx, "nope", "in_progress"); err != ErrNotFound {
@@ -202,6 +210,7 @@ func TestUpdateSubtaskStatusNotFound(t *testing.T) {
 }
 
 func TestSetSubtaskDispatchedNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.SetSubtaskDispatched(ctx, "nope"); err != ErrNotFound {
@@ -210,6 +219,7 @@ func TestSetSubtaskDispatchedNotFound(t *testing.T) {
 }
 
 func TestCreateSubtaskPersistsAgentKindAndPrompt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -233,6 +243,7 @@ func TestCreateSubtaskPersistsAgentKindAndPrompt(t *testing.T) {
 }
 
 func TestCreateSubtaskPersistsTier(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -253,6 +264,7 @@ func TestCreateSubtaskPersistsTier(t *testing.T) {
 }
 
 func TestCreateSubtaskTierDefaultsEmpty(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -270,6 +282,7 @@ func TestCreateSubtaskTierDefaultsEmpty(t *testing.T) {
 }
 
 func TestSetTaskSwarmWorkingDir(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -293,6 +306,7 @@ func TestSetTaskSwarmWorkingDir(t *testing.T) {
 }
 
 func TestSetTaskSwarmWorkingDirNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	wd := "/x"
 	if err := s.SetTaskSwarmWorkingDir(context.Background(), "nope", &wd); err != ErrNotFound {
@@ -301,6 +315,7 @@ func TestSetTaskSwarmWorkingDirNotFound(t *testing.T) {
 }
 
 func TestSetSubtaskAgents(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -327,6 +342,7 @@ func TestSetSubtaskAgents(t *testing.T) {
 }
 
 func TestDeleteSubtask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -343,6 +359,7 @@ func TestDeleteSubtask(t *testing.T) {
 }
 
 func TestAgentSessionRoleColumns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -384,6 +401,7 @@ func TestAgentSessionRoleColumns(t *testing.T) {
 // TestInsertAndListSwarmEvent verifies the inbox round-trip: insert an event,
 // list unacked, see it appear with its assigned ID.
 func TestInsertAndListSwarmEvent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -422,6 +440,7 @@ func TestInsertAndListSwarmEvent(t *testing.T) {
 // TestAckSwarmEventsRemovesFromUnacked verifies acked rows disappear from the
 // unacked list.
 func TestAckSwarmEventsRemovesFromUnacked(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -448,6 +467,7 @@ func TestAckSwarmEventsRemovesFromUnacked(t *testing.T) {
 // TestSwarmEventInboxIsolation verifies events for parent A don't leak into
 // parent B's queue.
 func TestSwarmEventInboxIsolation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-A")
@@ -472,6 +492,7 @@ func TestSwarmEventInboxIsolation(t *testing.T) {
 
 // TestAckSwarmEventsEmptyIsNoop covers the empty-slice early return.
 func TestAckSwarmEventsEmptyIsNoop(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.AckSwarmEvents(context.Background(), nil); err != nil {
 		t.Fatalf("nil slice returned error: %v", err)
@@ -483,6 +504,7 @@ func TestAckSwarmEventsEmptyIsNoop(t *testing.T) {
 
 // TestCreateSubtaskPersistsStepIndex verifies step_index is stored.
 func TestCreateSubtaskPersistsStepIndex(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -501,6 +523,7 @@ func TestCreateSubtaskPersistsStepIndex(t *testing.T) {
 
 // TestListSubtasksByParentAndStep filters by step index.
 func TestListSubtasksByParentAndStep(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -537,6 +560,7 @@ func TestListSubtasksByParentAndStep(t *testing.T) {
 
 // TestGetMaxStepIndex returns the highest step_index for a parent.
 func TestGetMaxStepIndex(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -569,6 +593,7 @@ func TestGetMaxStepIndex(t *testing.T) {
 
 // TestSetParentActiveStep persists swarm_active_step on the task row.
 func TestSetParentActiveStep(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "parent-1")
@@ -587,6 +612,7 @@ func TestSetParentActiveStep(t *testing.T) {
 
 // TestSetParentActiveStepNotFound returns ErrNotFound for missing task.
 func TestSetParentActiveStepNotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	if err := s.SetParentActiveStep(context.Background(), "nope", 1); err != ErrNotFound {
 		t.Fatalf("err = %v, want ErrNotFound", err)
@@ -596,6 +622,7 @@ func TestSetParentActiveStepNotFound(t *testing.T) {
 // TestInsertAndGetPendingPlan covers the basic write/read round-trip on
 // swarm_pending_plans.
 func TestInsertAndGetPendingPlan(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.InsertPendingPlan(ctx, "parent-pp-1", "/tmp/plan.yaml", "/tmp/reply.sock"); err != nil {
@@ -625,6 +652,7 @@ func TestInsertAndGetPendingPlan(t *testing.T) {
 // TestInsertPendingPlanUpserts verifies the ON CONFLICT(parent_task_id) DO UPDATE
 // clause: a second insert for the same parent overwrites plan_path/reply_socket.
 func TestInsertPendingPlanUpserts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.InsertPendingPlan(ctx, "parent-pp-2", "/tmp/old.yaml", "/tmp/old.sock"); err != nil {
@@ -650,6 +678,7 @@ func TestInsertPendingPlanUpserts(t *testing.T) {
 
 // TestListAllPendingPlans returns every pending plan.
 func TestListAllPendingPlans(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.InsertPendingPlan(ctx, "parent-pp-A", "/tmp/a.yaml", "/tmp/a.sock"); err != nil {
@@ -676,6 +705,7 @@ func TestListAllPendingPlans(t *testing.T) {
 
 // TestDeletePendingPlan removes the row and subsequent Get returns nil.
 func TestDeletePendingPlan(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.InsertPendingPlan(ctx, "parent-pp-D", "/tmp/plan.yaml", "/tmp/reply.sock"); err != nil {
@@ -695,6 +725,7 @@ func TestDeletePendingPlan(t *testing.T) {
 
 // TestGetPendingPlanMissing returns nil, nil — not an error — for unknown IDs.
 func TestGetPendingPlanMissing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	got, err := s.GetPendingPlan(context.Background(), "no-such-parent")
 	if err != nil {

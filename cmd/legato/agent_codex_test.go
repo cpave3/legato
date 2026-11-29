@@ -6,6 +6,7 @@ import (
 )
 
 func TestCodexLaunchSplitsItsOwnArgumentsFromCodexs(t *testing.T) {
+	t.Parallel()
 	own, codex := splitCodexLaunch([]string{"task-1", "--execution-id", "ex-1", "--", "--model", "gpt-6-sol", "-c", "a=b"})
 	if !reflect.DeepEqual(own, []string{"task-1", "--execution-id", "ex-1"}) || !reflect.DeepEqual(codex, []string{"--model", "gpt-6-sol", "-c", "a=b"}) {
 		t.Fatalf("own = %v, codex = %v", own, codex)
@@ -23,6 +24,7 @@ func TestCodexLaunchSplitsItsOwnArgumentsFromCodexs(t *testing.T) {
 }
 
 func TestTheAppServerGetsTheSessionsConfigurationOverrides(t *testing.T) {
+	t.Parallel()
 	// The terminal UI's own -c is not applied to a thread on a remote server,
 	// so what configures the session has to be given to the server.
 	args := []string{
@@ -49,6 +51,7 @@ func TestTheAppServerGetsTheSessionsConfigurationOverrides(t *testing.T) {
 }
 
 func TestTheTerminalAttachesToTheSessionsAppServer(t *testing.T) {
+	t.Parallel()
 	got := codexAttachArgs("ws://127.0.0.1:41875", []string{"--model", "gpt-6-sol"})
 
 	// The token travels in the environment, never on the command line.
@@ -59,6 +62,7 @@ func TestTheTerminalAttachesToTheSessionsAppServer(t *testing.T) {
 }
 
 func TestRemoteTerminalResumesTheExactSavedThread(t *testing.T) {
+	t.Parallel()
 	_, args := splitCodexLaunch([]string{"--", "resume", "saved-thread", "--model", "selected-model", "-c", "sandbox_mode=workspace-write"})
 	args = codexSessionArgs(args)
 	got := codexAttachArgs("ws://127.0.0.1:41875", args)
@@ -73,6 +77,7 @@ func TestRemoteTerminalResumesTheExactSavedThread(t *testing.T) {
 }
 
 func TestAnAgentSessionIsNotHeldUpByCodexsUpdateNotice(t *testing.T) {
+	t.Parallel()
 	// The notice is a menu in the terminal that nothing gets past until a
 	// person answers it, which an agent started by Legato may never have.
 	got := codexSessionArgs([]string{"--model", "gpt-6-sol"})
@@ -89,6 +94,7 @@ func TestAnAgentSessionIsNotHeldUpByCodexsUpdateNotice(t *testing.T) {
 }
 
 func TestOnlyACodexThatCanShareAnAppServerIsBridged(t *testing.T) {
+	t.Parallel()
 	current := "Commands:\n  app-server        [experimental] Run the app server or related tooling\nOptions:\n      --remote <ADDR>\n          Connect the TUI to a remote app server endpoint.\n      --remote-auth-token-env <ENV_VAR>\n"
 	if !codexCanBeBridged(current) {
 		t.Fatal("a Codex with an app server and --remote was not bridged")

@@ -41,6 +41,7 @@ func chatEventOf(t *testing.T, request store.WorkflowTriggerRequest) map[string]
 }
 
 func TestAMentionTriggerForOneUserStartsOnTheirForwardToTheBotsDM(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixtureWithInputs(t, "  request: {type: string, required: true}\n",
 		"  chat.mention:\n    bot: slack\n    user: UCAMERON\n    inputs:\n      request: ${{ event.text }}\n")
 	ctx := context.Background()
@@ -71,6 +72,7 @@ func TestAMentionTriggerForOneUserStartsOnTheirForwardToTheBotsDM(t *testing.T) 
 }
 
 func TestAForwardsNoteComesBeforeTheForwardedMessage(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n"+chatInputs)
 	e := cameronForwardsAnAlert(t)
 	e.Text = "can you look?"
@@ -87,6 +89,7 @@ func TestAForwardsNoteComesBeforeTheForwardedMessage(t *testing.T) {
 }
 
 func TestAPlainMessageIsNotForwarded(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixtureWithInputs(t, "  forwarded: {type: string, required: true}\n",
 		"  chat.message:\n    bot: slack\n    inputs:\n      forwarded: ${{ event.forwarded }}\n")
 	ctx := context.Background()
@@ -111,6 +114,7 @@ func TestAPlainMessageIsNotForwarded(t *testing.T) {
 }
 
 func TestATextFilterMatchesTheForwardedMessage(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n    text: {contains: \"500s\"}\n")
 	if err := coordinator.ChatEvent(context.Background(), cameronForwardsAnAlert(t)); err != nil {
 		t.Fatal(err)
@@ -121,6 +125,7 @@ func TestATextFilterMatchesTheForwardedMessage(t *testing.T) {
 }
 
 func TestTheCapCutsTheForwardedMessageFirst(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, note string
 		check      func(t *testing.T, text string)

@@ -10,6 +10,7 @@ import (
 )
 
 func TestPrepareLearningPacketCollectsAuthoredPlanAndReviewEvidenceIdempotently(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	createServiceTestTask(t, db, "TASK-EVIDENCE")
@@ -94,6 +95,7 @@ func TestPrepareLearningPacketCollectsAuthoredPlanAndReviewEvidenceIdempotently(
 }
 
 func TestCollectTaskEvidenceBoundsTextAndSkipsDraftPlanComments(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	createServiceTestTask(t, db, "TASK-BOUND")

@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // profileAccountFixture is an agent service whose usage profile says
@@ -30,7 +31,7 @@ func newProfileAccountFixture(t *testing.T) *profileAccountFixture {
 	}
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +100,7 @@ func TestSpawnKeepsTheProfileAccountWhenItsToolIsNamed(t *testing.T) {
 }
 
 func TestNewWorkDefaultsAccountFor(t *testing.T) {
+	t.Parallel()
 	d := NewWorkDefaults{Agent: "claude-code", Account: "work"}
 	if got := d.AccountFor("claude-code"); got != "work" {
 		t.Fatalf("same tool = %q", got)

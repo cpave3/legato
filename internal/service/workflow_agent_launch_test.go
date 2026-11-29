@@ -70,6 +70,7 @@ func (f launchStepFixture) launches() int {
 // ran anything, which Retry could not reach. It fails the step, and Retry
 // launches afresh.
 func TestALaunchThatFailsFailsItsStepAndRetryLaunchesAgain(t *testing.T) {
+	t.Parallel()
 	f := newLaunchStepFixture(t)
 	ctx := context.Background()
 	f.tmux.runInPaneErr = errors.New("tmux respawn-pane: lost server")
@@ -96,6 +97,7 @@ func TestALaunchThatFailsFailsItsStepAndRetryLaunchesAgain(t *testing.T) {
 // Stopping the agent of a waiting step fails the step, so Retry reaches it;
 // before, the step waited on a session that no longer existed.
 func TestStoppingAWaitingStepsAgentFailsTheStep(t *testing.T) {
+	t.Parallel()
 	f := newLaunchStepFixture(t)
 	ctx := context.Background()
 	view, err := f.workflows.Start(ctx, f.def, nil)
@@ -129,6 +131,7 @@ func TestStoppingAWaitingStepsAgentFailsTheStep(t *testing.T) {
 // A workflow stopping its own agent (a cancel, a fail) is not the operator
 // stopping it: the run ends as the workflow says.
 func TestAWorkflowStoppingItsOwnAgentEndsTheRunItsWay(t *testing.T) {
+	t.Parallel()
 	t.Run("cancel", func(t *testing.T) {
 		f := newLaunchStepFixture(t)
 		ctx := context.Background()

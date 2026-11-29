@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/config"
 	gh "github.com/cpave3/legato/internal/engine/github"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type runtimeTokenCommand struct {
@@ -27,7 +28,8 @@ func (r *runtimeTokenCommand) Run(name string, args ...string) ([]byte, error) {
 }
 
 func TestBuildWorkflowServiceDoesNotRequireGitHubAuthenticationForLocalWorkflows(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +43,7 @@ func TestBuildWorkflowServiceDoesNotRequireGitHubAuthenticationForLocalWorkflows
 
 func TestTaskGitHubContextDoesNotRequireAuthentication(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +59,7 @@ func TestTaskGitHubContextDoesNotRequireAuthentication(t *testing.T) {
 	if code := runTaskGitHubContract([]string{"context", "task-1", "--repo", "acme/widget", "--branch", "feature/task-1"}); code != 0 {
 		t.Fatalf("exit code = %d", code)
 	}
-	db, err = store.New(dbPath)
+	db, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +72,7 @@ func TestTaskGitHubContextDoesNotRequireAuthentication(t *testing.T) {
 }
 
 func TestBuildGitHubClientUsesSharedCredentialResolution(t *testing.T) {
+	t.Parallel()
 	runner := &runtimeTokenCommand{out: []byte("gh-secret\n")}
 	client, source, err := buildGitHubClient(&config.Config{GitHub: config.GitHubConfig{Auth: "auto"}}, runner)
 	if err != nil {

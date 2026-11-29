@@ -12,6 +12,7 @@ const mainInstance = "srv-0123456789abcdef"
 // A main's token hands off, and lets its Reeve message this one's; nothing
 // more.
 func TestAPairedMainGetsAHandoffAndReeveTokenOfItsOwn(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, err := svc.CreateMain(ctx, "workstation", mainInstance)
@@ -38,6 +39,7 @@ func TestAPairedMainGetsAHandoffAndReeveTokenOfItsOwn(t *testing.T) {
 }
 
 func TestRepairingTheSameMainReplacesItsToken(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	first, _ := svc.CreateMain(ctx, "workstation", mainInstance)
@@ -57,6 +59,7 @@ func TestRepairingTheSameMainReplacesItsToken(t *testing.T) {
 }
 
 func TestAnotherMainCannotTakeAPairedMainsName(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	if _, err := svc.CreateMain(ctx, "workstation", mainInstance); err != nil {
@@ -69,6 +72,7 @@ func TestAnotherMainCannotTakeAPairedMainsName(t *testing.T) {
 }
 
 func TestAMainsNameDoesNotCollideWithAnArgusToken(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	if _, err := svc.Create(ctx, "argus", []string{ScopeDelegate}); err != nil {
@@ -94,6 +98,7 @@ func TestAMainsNameDoesNotCollideWithAnArgusToken(t *testing.T) {
 }
 
 func TestTheHandoffScopeComesOnlyFromPairing(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	for _, scopes := range [][]string{{ScopeHandoff}, {ScopeDelegate, ScopeHandoff}} {
@@ -108,6 +113,7 @@ func TestTheHandoffScopeComesOnlyFromPairing(t *testing.T) {
 }
 
 func TestUnpairingAMainRevokesItsToken(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, _ := svc.CreateMain(ctx, "workstation", mainInstance)
@@ -126,6 +132,7 @@ func TestUnpairingAMainRevokesItsToken(t *testing.T) {
 }
 
 func TestAMainNeedsAnInstanceIDAndAName(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	if _, err := svc.CreateMain(ctx, "workstation", "workstation"); err == nil {

@@ -44,6 +44,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // Clock is a clock a test moves by hand, shared by both instances.
@@ -176,6 +177,10 @@ func StartWorker(t testing.TB, opts WorkerOptions) *Worker {
 		Repos: NewFakeRepos(filepath.Join(dir, "jobs")), ReviewGitHub: NewFakeReviewGitHub(), Checkout: NewFakeCheckout()}
 	if opts.Database != nil {
 		opts.Database(t, w.DBPath)
+	} else {
+		// A copy of a migrated database: migrating one for each
+		// worker is most of a test's time.
+		storetest.CopyTo(t, w.DBPath)
 	}
 	w.start()
 	seedColumns(t, w.Store)
@@ -503,7 +508,7 @@ func NewMain(t testing.TB, opts MainOptions) *Main {
 		opts.Clock = NewClock(time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC))
 	}
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "main.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "main.db"))
 	if err != nil {
 		t.Fatalf("main database: %v", err)
 	}

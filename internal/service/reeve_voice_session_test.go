@@ -15,6 +15,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeTranscriber transcribes by the audio's length, so a test can tell
@@ -126,7 +127,7 @@ type voiceFixture struct {
 
 func newVoiceFixture(t *testing.T) *voiceFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +237,7 @@ func (d *voiceDevice) frames(ms int, amplitude float64) {
 }
 
 func TestAVoiceTurnEndsAfterAPauseAndIsSentToTheReeve(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("Cameron's desktop")
 	d.expectState(t, VoiceIdle)
@@ -264,6 +266,7 @@ func TestAVoiceTurnEndsAfterAPauseAndIsSentToTheReeve(t *testing.T) {
 }
 
 func TestTheTurnUsesTheTextTranscribedAtTheSentenceBoundary(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -276,6 +279,7 @@ func TestTheTurnUsesTheTextTranscribedAtTheSentenceBoundary(t *testing.T) {
 }
 
 func TestSpeechThatResumesDropsTheTextFromTheBoundary(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.whisper.text = func(bytes int) string { return fmt.Sprintf("%d bytes", bytes) }
 	d := f.open("desk")
@@ -301,6 +305,7 @@ func TestSpeechThatResumesDropsTheTextFromTheBoundary(t *testing.T) {
 }
 
 func TestSendEndsTheTurnAtOnce(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -312,6 +317,7 @@ func TestSendEndsTheTurnAtOnce(t *testing.T) {
 }
 
 func TestCancelDropsTheTurn(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -340,6 +346,7 @@ func TestNoSpeechGoesBackToIdle(t *testing.T) {
 }
 
 func TestAudioIsIgnoredWhileNotListening(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.speak(1000)
@@ -352,6 +359,7 @@ func TestAudioIsIgnoredWhileNotListening(t *testing.T) {
 }
 
 func TestANewSessionTakesOverTheOpenOne(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	desk := f.open("desk")
 	phone := f.open("phone")
@@ -376,6 +384,7 @@ func TestANewSessionTakesOverTheOpenOne(t *testing.T) {
 }
 
 func TestSpeechRightAfterASendIsASecondMessage(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.whisper.text = func(bytes int) string { return fmt.Sprintf("%d bytes", bytes) }
 	d := f.open("desk")
@@ -390,6 +399,7 @@ func TestSpeechRightAfterASendIsASecondMessage(t *testing.T) {
 }
 
 func TestSpeechLongAfterASendIsNotListenedTo(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -406,6 +416,7 @@ func TestSpeechLongAfterASendIsNotListenedTo(t *testing.T) {
 }
 
 func TestWhileTheReeveThinksTheDeviceIsToldWhatItIsDoingThenThatItAnsweredInWriting(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	// Every poll that can see the tool must also see the Reeve working,
 	// before the device's activity message lets us move it to waiting.
@@ -429,6 +440,7 @@ func TestWhileTheReeveThinksTheDeviceIsToldWhatItIsDoingThenThatItAnsweredInWrit
 }
 
 func TestStopWhileThinkingInterruptsTheReeve(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -445,6 +457,7 @@ func TestStopWhileThinkingInterruptsTheReeve(t *testing.T) {
 }
 
 func TestStopBeforeTheTurnIsSentInterruptsNothing(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.whisper.gate = make(chan struct{})
 	d := f.open("desk")
@@ -467,6 +480,7 @@ func TestStopBeforeTheTurnIsSentInterruptsNothing(t *testing.T) {
 }
 
 func TestStopWhileTheTurnIsBeingDeliveredInterruptsOnceItLands(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.reeve.gate = make(chan struct{})
 	d := f.open("desk")
@@ -486,6 +500,7 @@ func TestStopWhileTheTurnIsBeingDeliveredInterruptsOnceItLands(t *testing.T) {
 }
 
 func TestTheSettingsAreReadOncePerTurnNotPerFrame(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "listen"})
@@ -500,6 +515,7 @@ func TestTheSettingsAreReadOncePerTurnNotPerFrame(t *testing.T) {
 }
 
 func TestPartialWordsAreSentWhileThePersonSpeaks(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.cfg.Reeve.Voice.Partials = nil
 	d := f.open("desk")
@@ -511,6 +527,7 @@ func TestPartialWordsAreSentWhileThePersonSpeaks(t *testing.T) {
 }
 
 func TestByeEndsTheSession(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.session.Handle(VoiceIn{Type: "bye"})
@@ -543,6 +560,7 @@ func (f *voiceFixture) askAndAnswer(t *testing.T, d *voiceDevice) {
 }
 
 func TestTheReevesLineGoesToTheListeningDeviceAndFollowUpListensForAReply(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.cfg.Reeve.Voice.FollowUp = "1s"
 	d := f.open("desk")
@@ -585,6 +603,7 @@ func TestTheReevesLineGoesToTheListeningDeviceAndFollowUpListensForAReply(t *tes
 }
 
 func TestWithNoFollowUpTheSessionGoesIdleAfterSpeaking(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.cfg.Reeve.Voice.FollowUp = "0s"
 	d := f.open("desk")
@@ -599,6 +618,7 @@ func TestWithNoFollowUpTheSessionGoesIdleAfterSpeaking(t *testing.T) {
 }
 
 func TestALineAnsweringAClosedSessionIsDroppedAndOtherwisePlaysOnTheHost(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	if route := f.voice.Deliver(SpokenLine{Text: "hi"}, lineAudio(t, "hi"), "audio/mpeg"); route != RouteHost {
 		t.Fatalf("with no session and no voice turn: %v", route)
@@ -612,6 +632,7 @@ func TestALineAnsweringAClosedSessionIsDroppedAndOtherwisePlaysOnTheHost(t *test
 }
 
 func TestADeviceThatCannotPlayLeavesLinesToTheHost(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := &voiceDevice{got: make(chan VoiceOut, 1024)}
 	d.session = f.voice.Open(VoiceHello{Device: "watch", Play: false}, func(o VoiceOut) { d.got <- o })
@@ -621,6 +642,7 @@ func TestADeviceThatCannotPlayLeavesLinesToTheHost(t *testing.T) {
 }
 
 func TestADeviceThatCannotPlayStillHearsTheAnswerToItsTurnOnTheHost(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := &voiceDevice{got: make(chan VoiceOut, 4096)}
 	d.session = f.voice.Open(VoiceHello{Device: "watch", Play: false}, func(o VoiceOut) { d.got <- o })
@@ -631,6 +653,7 @@ func TestADeviceThatCannotPlayStillHearsTheAnswerToItsTurnOnTheHost(t *testing.T
 }
 
 func TestALineThatAnswersNoSpokenTurnPlaysOnTheHostThoughASessionIsOpen(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	d.expectState(t, VoiceIdle)
@@ -640,6 +663,7 @@ func TestALineThatAnswersNoSpokenTurnPlaysOnTheHostThoughASessionIsOpen(t *testi
 }
 
 func TestStopBeforeTheTurnIsSentDropsNoLaterLines(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	f.whisper.gate = make(chan struct{})
 	d := f.open("desk")
@@ -656,6 +680,7 @@ func TestStopBeforeTheTurnIsSentDropsNoLaterLines(t *testing.T) {
 }
 
 func TestAfterStopTheReeveIsNoLongerAnsweredOnceItStops(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	f.askAndAnswer(t, d)
@@ -673,6 +698,7 @@ func TestAfterStopTheReeveIsNoLongerAnsweredOnceItStops(t *testing.T) {
 }
 
 func TestStopWhileSpeakingDropsTheLinesLeft(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	f.askAndAnswer(t, d)
@@ -690,6 +716,7 @@ func TestStopWhileSpeakingDropsTheLinesLeft(t *testing.T) {
 }
 
 func TestALinesAudioIsKeptForTenMinutesAtMost(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	now := time.Now()
 	var mu sync.Mutex
@@ -711,6 +738,7 @@ func TestALinesAudioIsKeptForTenMinutesAtMost(t *testing.T) {
 }
 
 func TestAnEndedSessionsLinesAreRemoved(t *testing.T) {
+	t.Parallel()
 	f := newVoiceFixture(t)
 	d := f.open("desk")
 	f.askAndAnswer(t, d)

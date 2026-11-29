@@ -104,6 +104,7 @@ func (f *claudeToolFixture) check() ToolStatus {
 }
 
 func TestClaudeCodeAdoptsTheOperatorsNativeInstallWithoutDownloading(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.332", "2.1.326")
 	got := f.check()
 	if got.Name != "claude" || !got.Managed || got.Version != "2.1.332" || got.Available || got.State != UpdateUpToDate || got.Channel != "stable" {
@@ -125,6 +126,7 @@ func TestClaudeCodeAdoptsTheOperatorsNativeInstallWithoutDownloading(t *testing.
 }
 
 func TestClaudeCodeWithNoNativeInstallIsMissing(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "", "2.1.326")
 	if got := f.check(); got.State != ToolMissing || got.Managed {
 		t.Fatalf("checked = %+v", got)
@@ -138,6 +140,7 @@ func TestClaudeCodeWithNoNativeInstallIsMissing(t *testing.T) {
 }
 
 func TestClaudeCodeUpdateKeepsTheReplacedVersionAsLastKnownGood(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	if got := f.check(); !got.Available || got.Latest != "2.1.330" || got.State != UpdateAvailable {
 		t.Fatalf("checked = %+v", got)
@@ -158,6 +161,7 @@ func TestClaudeCodeUpdateKeepsTheReplacedVersionAsLastKnownGood(t *testing.T) {
 }
 
 func TestClaudeCodeFollowsTheChannelSet(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.326", func(o *ClaudeCodeToolOptions) {
 		o.Channel = func(context.Context) string { return "latest" }
 	})
@@ -168,6 +172,7 @@ func TestClaudeCodeFollowsTheChannelSet(t *testing.T) {
 }
 
 func TestAFailedClaudeCodeUpdateLeavesTheVersionInUse(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	f.check()
 	f.releases.fail = errors.New("Claude Code 2.1.330 failed its checksum: the download is not the release")
@@ -187,6 +192,7 @@ func TestAFailedClaudeCodeUpdateLeavesTheVersionInUse(t *testing.T) {
 }
 
 func TestClaudeCodeRollsBackToTheLastKnownGoodAndHoldsTheBadVersion(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	ctx := context.Background()
 	f.check()
@@ -225,6 +231,7 @@ func TestClaudeCodeRollsBackToTheLastKnownGoodAndHoldsTheBadVersion(t *testing.T
 }
 
 func TestClaudeCodeRollbackFetchesALastKnownGoodNoLongerOnDisk(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	ctx := context.Background()
 	f.check()
@@ -244,6 +251,7 @@ func TestClaudeCodeRollbackFetchesALastKnownGoodNoLongerOnDisk(t *testing.T) {
 }
 
 func TestClaudeCodeWithoutALastKnownGoodCannotRollBack(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.326")
 	f.check()
 	if got := f.tool.Status(); got.CanRollback || got.LastGood != "" {
@@ -255,6 +263,7 @@ func TestClaudeCodeWithoutALastKnownGoodCannotRollBack(t *testing.T) {
 }
 
 func TestClaudeCodeWhoseVersionWentMissingIsRepairedByUpdating(t *testing.T) {
+	t.Parallel()
 	f := newClaudeToolFixture(t, "2.1.326", "2.1.326")
 	f.check()
 	os.Remove(filepath.Join(f.folder.VersionsDir(), "2.1.326"))
@@ -271,6 +280,7 @@ func TestClaudeCodeWhoseVersionWentMissingIsRepairedByUpdating(t *testing.T) {
 }
 
 func TestYourOwnClaudeIsUnmanaged(t *testing.T) {
+	t.Parallel()
 	own := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(own, []byte("#!/bin/sh\necho '9.9.9 (Claude Code)'\n"), 0o755); err != nil {
 		t.Fatal(err)
@@ -299,6 +309,7 @@ func TestYourOwnClaudeIsUnmanaged(t *testing.T) {
 }
 
 func TestInAskModeClaudeCodeWaitsAndRollsBackThroughTheUpdater(t *testing.T) {
+	t.Parallel()
 	c := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	f := newUpdater(t, "v1.3.0", func(o *UpdateOptions) { o.Tools = []ManagedTool{c.tool} })
 	running(t, f)
@@ -332,6 +343,7 @@ func TestAToolWithoutRollbackCannotBeRolledBack(t *testing.T) {
 }
 
 func TestInAutoModeClaudeCodeIsUpdatedAtOnce(t *testing.T) {
+	t.Parallel()
 	c := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	f := newUpdater(t, "v1.3.0", func(o *UpdateOptions) { o.Tools = []ManagedTool{c.tool} })
 	if err := f.svc.SetMode(context.Background(), UpdateModeAuto); err != nil {
@@ -345,6 +357,7 @@ func TestInAutoModeClaudeCodeIsUpdatedAtOnce(t *testing.T) {
 // An agent is found by the name of the process in its pane, which is the
 // name of what was run: Legato's link must be named claude.
 func TestAnAgentLaunchedThroughLegatosClaudeIsRecognised(t *testing.T) {
+	t.Parallel()
 	cmd := claudecode.Folder{Dir: "/data/legato/tools/claude"}.Command()
 	if !agentForeground("claude-code", cmd) {
 		t.Fatalf("an agent run as %s is not recognised", cmd)
@@ -354,6 +367,7 @@ func TestAnAgentLaunchedThroughLegatosClaudeIsRecognised(t *testing.T) {
 // Another process (legato tools) changed a tool: a running updater checks
 // its tools again when told, so the web UI shows the change.
 func TestARunningUpdaterChecksItsToolsAgainWhenTold(t *testing.T) {
+	t.Parallel()
 	c := newClaudeToolFixture(t, "2.1.326", "2.1.326")
 	bus := events.New()
 	f := newUpdater(t, "v1.3.0", func(o *UpdateOptions) {

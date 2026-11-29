@@ -17,6 +17,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/attachments"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // mockProvider implements TicketProvider for testing.
@@ -90,7 +91,7 @@ func (m *mockProvider) DownloadAttachment(_ context.Context, id string) (io.Read
 func newTestSync(t *testing.T) (*syncService, *store.Store, *mockProvider, *events.Bus) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -157,6 +158,7 @@ func getRemoteMeta(t *testing.T, s *store.Store, id string) map[string]string {
 }
 
 func TestPullSyncQueriesOnlyActiveTrackedJiraIDs(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	now := time.Now().UTC()
 	createSyncedTask(t, s, "TEST-1", "Tracked", "Backlog", "To Do", now, nil)
@@ -186,6 +188,7 @@ func TestPullSyncQueriesOnlyActiveTrackedJiraIDs(t *testing.T) {
 }
 
 func TestPullSyncBatchesTrackedJiraIDs(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	now := time.Now().UTC()
 	for i := 0; i < trackedTicketBatchSize+1; i++ {
@@ -203,6 +206,7 @@ func TestPullSyncBatchesTrackedJiraIDs(t *testing.T) {
 }
 
 func TestPullSyncSkipsRemoteRequestWhenNoTicketsTracked(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	result, err := svc.Sync(context.Background())
 	if err != nil {
@@ -218,6 +222,7 @@ func TestPullSyncSkipsRemoteRequestWhenNoTicketsTracked(t *testing.T) {
 
 // Pull sync — skips untracked remote tasks
 func TestPullSyncSkipsNewTasks(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -246,6 +251,7 @@ func TestPullSyncSkipsNewTasks(t *testing.T) {
 
 // Pull sync — update changed task
 func TestPullSyncDownloadsAttachmentsForUnchangedExistingTicket(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	cacheRoot := t.TempDir()
 	svc.attachments = attachments.NewCache(cacheRoot, 1024)
@@ -270,6 +276,7 @@ func TestPullSyncDownloadsAttachmentsForUnchangedExistingTicket(t *testing.T) {
 }
 
 func TestPullSyncUpdateExisting(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -303,6 +310,7 @@ func TestPullSyncUpdateExisting(t *testing.T) {
 
 // Status-to-column mapping on update
 func TestPullSyncColumnMapping(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -344,6 +352,7 @@ func TestPullSyncColumnMapping(t *testing.T) {
 
 // Column update when Jira status changed externally
 func TestPullSyncColumnUpdateOnStatusChange(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -373,6 +382,7 @@ func TestPullSyncColumnUpdateOnStatusChange(t *testing.T) {
 
 // Stale task detection
 func TestPullSyncStaleTasks(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -398,6 +408,7 @@ func TestPullSyncStaleTasks(t *testing.T) {
 
 // Column NOT updated when local move is within conflict window
 func TestPullSyncLocalMoveWithinConflictWindow(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -429,6 +440,7 @@ func TestPullSyncLocalMoveWithinConflictWindow(t *testing.T) {
 }
 
 func TestPullSyncPreservesLocalOnlyColumnOutsideConflictWindow(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	if err := s.CreateColumnMapping(ctx, store.ColumnMapping{
@@ -457,6 +469,7 @@ func TestPullSyncPreservesLocalOnlyColumnOutsideConflictWindow(t *testing.T) {
 }
 
 func TestPullSyncWithStatusSyncDisabledRefreshesTicketWithoutMovingCard(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	svc.jira().statusSync = false
 	ctx := context.Background()
@@ -487,6 +500,7 @@ func TestPullSyncWithStatusSyncDisabledRefreshesTicketWithoutMovingCard(t *testi
 
 // Local-wins outside conflict window
 func TestConflictResolutionOutsideWindow(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -512,6 +526,7 @@ func TestConflictResolutionOutsideWindow(t *testing.T) {
 
 // Conflict logging
 func TestConflictLogging(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	now := time.Now()
@@ -542,6 +557,7 @@ func TestConflictLogging(t *testing.T) {
 
 // Periodic sync events
 func TestSyncPublishesEvents(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, bus := newTestSync(t)
 	ctx := context.Background()
 
@@ -569,6 +585,7 @@ func TestSyncPublishesEvents(t *testing.T) {
 
 // Offline resilience
 func TestSyncOfflineResilience(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -594,6 +611,7 @@ func TestSyncOfflineResilience(t *testing.T) {
 
 // Error event publishing tests
 func TestSyncFailurePublishesSyncErrorEvent(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, bus := newTestSync(t)
 	ctx := context.Background()
 	createSyncedTask(t, s, "TEST-1", "Cached task", "Backlog", "To Do", time.Now(), nil)
@@ -621,6 +639,7 @@ func TestSyncFailurePublishesSyncErrorEvent(t *testing.T) {
 }
 
 func TestPushFailurePublishesTransitionFailedEvent(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, bus := newTestSync(t)
 	ctx := context.Background()
 
@@ -638,7 +657,6 @@ func TestPushFailurePublishesTransitionFailedEvent(t *testing.T) {
 	provider.doTransErr = fmt.Errorf("transition not available")
 
 	svc.PushMove(ctx, "TEST-1", "Doing")
-	time.Sleep(100 * time.Millisecond)
 
 	select {
 	case got := <-errCh:
@@ -652,12 +670,13 @@ func TestPushFailurePublishesTransitionFailedEvent(t *testing.T) {
 		if p.ErrorType != "transition_failed" {
 			t.Errorf("ErrorType = %q, want transition_failed", p.ErrorType)
 		}
-	default:
+	case <-time.After(2 * time.Second):
 		t.Error("expected EventTransitionFailed event")
 	}
 }
 
 func TestSyncRefreshesProviderDescriptionAndPreservesLegatoDetails(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	oldUpdate := time.Now().Add(-time.Hour)
@@ -697,6 +716,7 @@ func TestSyncRefreshesProviderDescriptionAndPreservesLegatoDetails(t *testing.T)
 // SearchRemote tests
 
 func TestSearchRemoteReturnsMatchingTickets(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	svc.jira().projectKeys = []string{"TEST"}
 	ctx := context.Background()
@@ -722,6 +742,7 @@ func TestSearchRemoteReturnsMatchingTickets(t *testing.T) {
 }
 
 func TestSearchRemoteBuildsJQLWithProjectKeys(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	svc.jira().projectKeys = []string{"REX", "INF"}
 	ctx := context.Background()
@@ -750,6 +771,7 @@ func TestSearchRemoteBuildsJQLWithProjectKeys(t *testing.T) {
 }
 
 func TestSearchRemoteSkipsShortQuery(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -774,6 +796,7 @@ func TestSearchRemoteSkipsShortQuery(t *testing.T) {
 // ImportRemoteTask tests
 
 func TestImportRemoteTaskCreatesLocalTask(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -816,6 +839,7 @@ func TestImportRemoteTaskCreatesLocalTask(t *testing.T) {
 }
 
 func TestImportRemoteTaskSerializesConcurrentImports(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	provider.tickets = []RemoteTicket{{ID: "TEST-42", Summary: "Concurrent import", Status: "To Do", UpdatedAt: time.Now()}}
 
@@ -848,6 +872,7 @@ func TestImportRemoteTaskSerializesConcurrentImports(t *testing.T) {
 }
 
 func TestImportRemoteTaskAlreadyTracked(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -869,6 +894,7 @@ func TestImportRemoteTaskAlreadyTracked(t *testing.T) {
 }
 
 func TestImportRemoteTaskWithWorkspace(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -904,6 +930,7 @@ func TestImportRemoteTaskWithWorkspace(t *testing.T) {
 }
 
 func TestImportRemoteTaskNotFound(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -928,6 +955,7 @@ func statusToColumn(status string, mappings []store.ColumnMapping) string {
 }
 
 func TestImportRemoteTaskDownloadsAttachments(t *testing.T) {
+	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
 	svc.attachments = attachments.NewCache(t.TempDir(), 1024)
 	provider.downloads = map[string]string{"100": "PNG"}
@@ -947,6 +975,7 @@ func TestImportRemoteTaskDownloadsAttachments(t *testing.T) {
 
 // Push sync — async transition
 func TestPushSyncCardMove(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -988,6 +1017,7 @@ func TestPushSyncCardMove(t *testing.T) {
 }
 
 func TestPushSyncCardMoveFixtureWaitsForPush(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		svc, s, provider, _ := newTestSync(t)
 		ctx := context.Background()
@@ -1036,6 +1066,7 @@ func TestPushSyncCardMoveFixtureWaitsForPush(t *testing.T) {
 }
 
 func TestPushMoveIntoLocalOnlyColumnDoesNotTransitionJira(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	if err := s.CreateColumnMapping(ctx, store.ColumnMapping{
@@ -1065,6 +1096,7 @@ func TestPushMoveIntoLocalOnlyColumnDoesNotTransitionJira(t *testing.T) {
 }
 
 func TestPushMoveWithStatusSyncDisabledMovesLocallyWithoutTransitioningJira(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	svc.jira().statusSync = false
 	ctx := context.Background()
@@ -1087,6 +1119,7 @@ func TestPushMoveWithStatusSyncDisabledMovesLocallyWithoutTransitioningJira(t *t
 
 // Push success — update remote_status in remote_meta and sync_log
 func TestPushSyncSuccess(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -1105,9 +1138,7 @@ func TestPushSyncSuccess(t *testing.T) {
 	}
 
 	svc.PushMove(ctx, "TEST-1", "Doing")
-
-	// Wait for async transition to complete
-	time.Sleep(100 * time.Millisecond)
+	awaitSyncLogAction(t, s, "TEST-1", "push_success")
 
 	// After successful push, remote_status in remote_meta should update
 	meta := getRemoteMeta(t, s, "TEST-1")
@@ -1130,6 +1161,7 @@ func TestPushSyncSuccess(t *testing.T) {
 
 // Push failure — preserve column, set warning
 func TestPushSyncFailure(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -1146,9 +1178,7 @@ func TestPushSyncFailure(t *testing.T) {
 	provider.doTransErr = fmt.Errorf("transition failed: API error")
 
 	svc.PushMove(ctx, "TEST-1", "Doing")
-
-	// Wait for async transition to complete
-	time.Sleep(100 * time.Millisecond)
+	awaitSyncLogAction(t, s, "TEST-1", "push_failed")
 
 	task, err := s.GetTask(ctx, "TEST-1")
 	if err != nil {
@@ -1208,6 +1238,7 @@ func awaitTransitionCall(t *testing.T, calls <-chan doTransCall) {
 
 // Retry failed pushes on manual sync
 func TestPushRetryOnManualSync(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 
@@ -1252,6 +1283,7 @@ func TestPushRetryOnManualSync(t *testing.T) {
 
 // Local task push — should not trigger remote transition
 func TestPushLocalTaskNoRemoteTransition(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -1290,6 +1322,7 @@ func TestPushLocalTaskNoRemoteTransition(t *testing.T) {
 }
 
 func TestImportRemoteTaskInAPickedColumn(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, bus := newTestSync(t)
 	ctx := context.Background()
 	wsID, err := s.CreateWorkspace(ctx, store.Workspace{Name: "Legato"})
@@ -1324,6 +1357,7 @@ func TestImportRemoteTaskInAPickedColumn(t *testing.T) {
 }
 
 func TestImportRemoteTaskRefusesAnUnknownColumn(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	provider.tickets = []RemoteTicket{{ID: "TEST-61", Summary: "Nowhere", Status: "To Do", UpdatedAt: time.Now()}}
@@ -1338,6 +1372,7 @@ func TestImportRemoteTaskRefusesAnUnknownColumn(t *testing.T) {
 }
 
 func TestImportRemoteTaskAgainLeavesTheTaskWhereItIs(t *testing.T) {
+	t.Parallel()
 	svc, s, provider, _ := newTestSync(t)
 	ctx := context.Background()
 	wsID, err := s.CreateWorkspace(ctx, store.Workspace{Name: "Legato"})

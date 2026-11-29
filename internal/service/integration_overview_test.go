@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheIntegrationsOverviewShowsTokensAndArgus(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	ctx := context.Background()
 	tokens := NewIntegrationTokenService(db)
@@ -57,6 +58,7 @@ func TestTheIntegrationsOverviewShowsTokensAndArgus(t *testing.T) {
 }
 
 func TestTheOverviewSaysWhenArgusIsNotConfigured(t *testing.T) {
+	t.Parallel()
 	o, err := NewIntegrationOverview(newIntegrationStore(t), nil).Overview(context.Background())
 	if err != nil {
 		t.Fatal(err)

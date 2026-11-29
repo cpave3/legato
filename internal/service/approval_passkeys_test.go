@@ -192,6 +192,7 @@ func (f devicesFixture) signWithPasskey(t *testing.T, p *passkey, approvalID, op
 }
 
 func TestAPasskeyEnrollsFromThePageItIsMadeOn(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	key := newPasskey(t, "https://erebus.example:3080", "erebus.example")
 	d, err := f.enrollPasskey(t, key, "Desktop")
@@ -214,6 +215,7 @@ func TestAPasskeyEnrollsFromThePageItIsMadeOn(t *testing.T) {
 }
 
 func TestAPasskeyMadeForAnotherOriginIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	key := newPasskey(t, "https://evil.example", "erebus.example")
@@ -229,6 +231,7 @@ func TestAPasskeyMadeForAnotherOriginIsRefused(t *testing.T) {
 }
 
 func TestALaterPasskeyNeedsAnEnrolledDevice(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	f.enroll(t, newPhone(t), "Pixel")
 	d, err := f.enrollPasskey(t, newPasskey(t, "https://erebus.example:3080", "erebus.example"), "Desktop")
@@ -245,6 +248,7 @@ func TestALaterPasskeyNeedsAnEnrolledDevice(t *testing.T) {
 }
 
 func TestAPasskeySignsADecisionOverTheSameMessage(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	key := newPasskey(t, "https://erebus.example:3080", "erebus.example")
@@ -286,6 +290,7 @@ func TestAPasskeySignsADecisionOverTheSameMessage(t *testing.T) {
 }
 
 func TestAPhoneEnrollmentKeepsItsAttestationChain(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	p := newPhone(t)
 	d := f.enroll(t, p, "Pixel")
@@ -298,6 +303,7 @@ func TestAPhoneEnrollmentKeepsItsAttestationChain(t *testing.T) {
 // A security key signs with a touch alone: presence without verification.
 // Legato accepts it, and records which it was.
 func TestAPasskeySignsWithPresenceAloneAndTheDecisionSaysSo(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	key := newPasskey(t, "https://erebus.example:3080", "erebus.example")
@@ -337,6 +343,7 @@ func TestAPasskeySignsWithPresenceAloneAndTheDecisionSaysSo(t *testing.T) {
 
 // Without even a touch, an assertion is no person's decision.
 func TestAPasskeyAssertionWithoutPresenceIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	key := newPasskey(t, "https://erebus.example:3080", "erebus.example")
@@ -358,6 +365,7 @@ func TestAPasskeyAssertionWithoutPresenceIsRefused(t *testing.T) {
 // Enrolling asks for verification where the authenticator can give it,
 // without requiring it: a security key may then sign with a touch.
 func TestPasskeyOptionsPreferVerification(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	options, err := f.devices.PasskeyOptions(context.Background(), "https://erebus.example:3080")
 	if err != nil {
@@ -381,6 +389,7 @@ func TestPasskeyOptionsPreferVerification(t *testing.T) {
 // The desktop app makes one credential per security key, at an origin of
 // its own, and enrolls that same credential on each server it pairs with.
 func TestOneCredentialEnrollsAndSignsOnSeveralServers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	key := newPasskey(t, "https://legato-desktop.invalid", "legato-desktop.invalid")
 	key.securityKey = true
@@ -412,6 +421,7 @@ func TestOneCredentialEnrollsAndSignsOnSeveralServers(t *testing.T) {
 // for a known key (rewritten by its test with LEGATO_UPDATE_FIXTURES=1);
 // Legato enrolls those bytes and accepts their signature as verified.
 func TestADesktopTouchIDKeyEnrollsAndSignsAsVerified(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../desktop/src-tauri/tests/fixtures/touch-id-key.json")
 	if err != nil {
 		t.Fatal(err)

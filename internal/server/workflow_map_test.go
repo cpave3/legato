@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type workflowMapBody struct {
@@ -36,7 +36,8 @@ type workflowMapBody struct {
 }
 
 func TestTheWorkflowMapRouteGivesEveryWorkflowAndTheCallsBetweenThem(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +151,7 @@ steps:
 }
 
 func TestTheWorkflowMapRouteIsGetOnly(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/workflows/graph", nil))

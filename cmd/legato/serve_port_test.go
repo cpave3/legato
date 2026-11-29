@@ -7,6 +7,7 @@ import (
 )
 
 func TestServeListensOnWebPortUnlessToldOtherwise(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, flag, webPort, want string
 	}{

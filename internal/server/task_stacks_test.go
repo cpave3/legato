@@ -30,6 +30,7 @@ func (f *fakeTaskStacks) Document(_ context.Context, taskID string, cloneID int6
 }
 
 func TestATasksStacksAreListed(t *testing.T) {
+	t.Parallel()
 	stacks := &fakeTaskStacks{stacks: []service.TaskStack{{CloneID: 3, Repo: "acme/widget", Root: "main", Live: true, Importable: true,
 		Branches: []service.TaskStackBranch{{Name: "legato/t1-a", Parent: "main", State: "pushed"}}}}}
 	srv := New(nil, nil, nil, ":0")
@@ -51,6 +52,7 @@ func TestATasksStacksAreListed(t *testing.T) {
 }
 
 func TestAStacksDocumentIsDownloaded(t *testing.T) {
+	t.Parallel()
 	stacks := &fakeTaskStacks{doc: service.TaskStackDocument{Name: "t1-widget-stack.json", Data: []byte(`{"format": 1}`)}}
 	srv := New(nil, nil, nil, ":0")
 	srv.SetTaskStackService(stacks)
@@ -88,6 +90,7 @@ func TestAStacksDocumentIsDownloaded(t *testing.T) {
 }
 
 func TestStacksWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodGet, "/api/tasks/t1/stacks", "", nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)

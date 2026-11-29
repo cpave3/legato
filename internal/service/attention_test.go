@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type recordingAttentionHandler struct {
@@ -22,7 +22,8 @@ func (h *recordingAttentionHandler) Execute(_ context.Context, request Attention
 }
 
 func TestAttentionActionDelegatesToOwningProducer(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-actions.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-actions.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,8 @@ func (p *staticAttentionProducer) Snapshot(context.Context) ([]AttentionInput, e
 }
 
 func TestAttentionEventReconciliationFansOutToEveryRegisteredProducer(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-fanout.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-fanout.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +118,8 @@ func TestAttentionEventReconciliationFansOutToEveryRegisteredProducer(t *testing
 }
 
 func TestAttentionReconcilePublishesOnlyWhenItemChanges(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-events.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-events.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +176,8 @@ func assertNoAttentionEvent(t *testing.T, ch <-chan events.Event) {
 }
 
 func TestAttentionReconcilePublishesWhenMissingItemsResolve(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-resolve-event.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-resolve-event.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +209,8 @@ func TestAttentionReconcilePublishesWhenMissingItemsResolve(t *testing.T) {
 }
 
 func TestAttentionReconcileResolvesMissingOnlyAfterSuccessfulSnapshot(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-reconcile.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-reconcile.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,6 +255,7 @@ func TestAttentionReconcileResolvesMissingOnlyAfterSuccessfulSnapshot(t *testing
 }
 
 func TestPlanAttentionCanBeApprovedThroughInbox(t *testing.T) {
+	t.Parallel()
 	db, planSvc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	plan, err := planSvc.Submit(ctx, "task-1", "search", bundle)
@@ -294,6 +300,7 @@ func TestPlanAttentionCanBeApprovedThroughInbox(t *testing.T) {
 }
 
 func TestChangesRequestedPlanStaysOutOfAttention(t *testing.T) {
+	t.Parallel()
 	db, planSvc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	plan, err := planSvc.Submit(ctx, "task-1", "search", bundle)
@@ -326,7 +333,8 @@ func TestChangesRequestedPlanStaysOutOfAttention(t *testing.T) {
 }
 
 func TestAttentionItemLifecycle(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

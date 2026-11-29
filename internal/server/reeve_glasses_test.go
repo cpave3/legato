@@ -18,6 +18,7 @@ func (m *messagedReeve) Message(_ context.Context, text, by string) error {
 }
 
 func TestAMessageFromTheGlassesReachesTheReeveMarked(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	reeve := &messagedReeve{ReeveSessions: srv.reeve}
 	srv.SetReeveService(reeve)
@@ -31,6 +32,7 @@ func TestAMessageFromTheGlassesReachesTheReeveMarked(t *testing.T) {
 }
 
 func TestATypedMessageReachesTheReeveAsTyped(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	reeve := &messagedReeve{ReeveSessions: srv.reeve}
 	srv.SetReeveService(reeve)
@@ -43,6 +45,7 @@ func TestATypedMessageReachesTheReeveAsTyped(t *testing.T) {
 }
 
 func TestAMessageFromSomewhereUnknownIsRefused(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	reeve := &messagedReeve{ReeveSessions: srv.reeve}
 	srv.SetReeveService(reeve)

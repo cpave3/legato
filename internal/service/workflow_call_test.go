@@ -153,6 +153,7 @@ const customRepo = `{"repo":"o/custom","primary_dir":"/src/custom","base_branch"
 
 // A parent calls example A and reads its declared top_branch.
 func TestAParentCallsBuildMilestoneAndReadsItsTopBranch(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, shipMilestone)
 	ctx := context.Background()
 
@@ -205,6 +206,7 @@ func decodeObject(t *testing.T, text string) map[string]any {
 
 // Outputs that can't be resolved are left out and named as warnings.
 func TestAnUnresolvedOutputIsAWarningOnTheRun(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t)
 	f.agents.outputs["push"] = map[string]any{"prs": []any{}}
 	ctx := context.Background()
@@ -238,6 +240,7 @@ steps:
 // A child's failure follows the parent's on_failure, and its error_code
 // reaches the parent step's outputs.
 func TestAFailedChildsErrorCodeReachesTheParentStep(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, continueCaller)
 	f.svc.SetRepositoryPresets([]workflowengine.RepositoryPreset{{Name: "o-custom", Repo: "o/custom", PrimaryDir: "/src", BaseBranch: "trunk"}})
 	f.agents.failures["push"] = []error{&WorkflowStepError{Code: "review_loop_active", Link: "/workflows/runs/wr-other", Message: "another loop holds the pull request"}}
@@ -267,6 +270,7 @@ func TestAFailedChildsErrorCodeReachesTheParentStep(t *testing.T) {
 // With on_failure: fail the parent fails; Retry resumes the same child,
 // whose own failed step runs again.
 func TestRetryOfAFailedCallResumesTheSameChild(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, shipMilestone)
 	f.agents.failures["push"] = []error{&WorkflowStepError{Code: "push_refused", Message: "the push was refused"}}
 	ctx := context.Background()
@@ -323,6 +327,7 @@ steps:
 // A gate in the child keeps the parent waiting, until the operator
 // chooses.
 func TestAGateInTheChildKeepsTheParentWaiting(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, gatedChild, gatedCaller)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.definition(t, "gated-caller"), nil)
@@ -345,6 +350,7 @@ func TestAGateInTheChildKeepsTheParentWaiting(t *testing.T) {
 // Cancelling a parent cancels its child, and never runs the parent's own
 // on_failure: the child's cancellation is not the child failing.
 func TestCancellingAParentCancelsItsChildWithoutItsOnFailure(t *testing.T) {
+	t.Parallel()
 	// Under continue, a child's failure would run the next step.
 	caller := strings.Replace(gatedCaller, "on_failure: pause", "on_failure: continue", 1) + `  - id: after
     type: task.note
@@ -381,6 +387,7 @@ func TestCancellingAParentCancelsItsChildWithoutItsOnFailure(t *testing.T) {
 // its child is cancelled after that failure is written, so the child's end
 // settles nothing: the step's on_failure has already decided.
 func TestATimedOutCallCancelsItsChild(t *testing.T) {
+	t.Parallel()
 	caller := strings.Replace(gatedCaller, "on_failure: pause", "on_failure: continue\n    timeout: 1h", 1)
 	f := newCallFixture(t, gatedChild, caller)
 	ctx := context.Background()
@@ -408,6 +415,7 @@ func TestATimedOutCallCancelsItsChild(t *testing.T) {
 // A child cancelled on its own fails the step, as one that fails does; a
 // child stopped at its gate does too, with status stopped.
 func TestAChildCancelledOrStoppedOnItsOwnFailsTheStep(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"cancelled", "stopped"} {
 		t.Run(end, func(t *testing.T) {
 			f := newCallFixture(t, gatedChild, strings.Replace(gatedCaller, "on_failure: pause", "on_failure: continue", 1))
@@ -441,6 +449,7 @@ func TestAChildCancelledOrStoppedOnItsOwnFailsTheStep(t *testing.T) {
 // fails the step, as do calls nested deeper than five, and the code
 // travels up through every caller.
 func TestRecursionAndDepthAreCheckedAtRunTime(t *testing.T) {
+	t.Parallel()
 	self := "schema_version: 2\nname: self\ntitle: Self\nsteps:\n  - id: again\n    type: workflow.run\n    with: {workflow: self}\n"
 	f := newCallFixture(t, self)
 	view, err := f.svc.Start(context.Background(), f.definition(t, "self"), nil)
@@ -484,6 +493,7 @@ func TestRecursionAndDepthAreCheckedAtRunTime(t *testing.T) {
 // waiting doesn't start the child twice: the reconcile finds it, marks the
 // step waiting and starts it once.
 func TestACrashBetweenCreatingTheChildAndWaitingStartsItOnce(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, shipMilestone)
 	ctx := context.Background()
 	definition := f.definition(t, "ship-milestone")
@@ -531,6 +541,7 @@ func TestACrashBetweenCreatingTheChildAndWaitingStartsItOnce(t *testing.T) {
 // A child that ended while no host ran is settled by the sweep: its
 // parent's step is one the run-ended hook holds.
 func TestAChildThatEndedWhileLegatoWasDownIsSettledByTheSweep(t *testing.T) {
+	t.Parallel()
 	f := newCallFixture(t, gatedChild, gatedCaller)
 	ctx := context.Background()
 	view, err := f.svc.Start(ctx, f.definition(t, "gated-caller"), nil)
@@ -587,6 +598,7 @@ steps:
 // at the signal, and its parent's step gets them: neither reads the step
 // before the host has filled it.
 func TestARunEndedByAnAgentsCompletionKeepsTheOutputsLegatoFills(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	child, caller := parseControlWorkflow(t, signalChild), parseControlWorkflow(t, signalCaller)
@@ -628,6 +640,7 @@ func TestARunEndedByAnAgentsCompletionKeepsTheOutputsLegatoFills(t *testing.T) {
 // (the follow-up failed, or Legato stopped between the two) has them
 // cancelled by the reconcile, and its own on_failure still never runs.
 func TestTheReconcileCancelsTheChildrenOfAnEndedParent(t *testing.T) {
+	t.Parallel()
 	caller := strings.Replace(gatedCaller, "on_failure: pause", "on_failure: continue", 1) + `  - id: after
     type: task.note
     with: {task: "${{ workflow.task }}", note: "after ${{ steps.call.outputs.status }}"}

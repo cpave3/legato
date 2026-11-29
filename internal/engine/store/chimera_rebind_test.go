@@ -8,6 +8,7 @@ import (
 // An automatic binding refuses every row it does not own outright, and a
 // named slot's agent never counts against the task's main agent.
 func TestAutomaticChimeraBindingRefusesRowsItDoesNotOwn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task")

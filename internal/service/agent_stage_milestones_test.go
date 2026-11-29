@@ -52,6 +52,7 @@ func startMilestones(t *testing.T, db *store.Store, bus *events.Bus) *WorkStageS
 // S2: a plan-first agent goes Exploring, Planning while its plan waits,
 // Implementing once approved, and Reviewing when its pull request opens.
 func TestAPlanFirstAgentsStages(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -79,6 +80,7 @@ func TestAPlanFirstAgentsStages(t *testing.T) {
 // A review tour marked ready puts its task's agent in review, the task
 // found from the tour when the event does not name it (a CLI broadcast).
 func TestAReadyReviewTourIsReviewing(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -100,6 +102,7 @@ func TestAReadyReviewTourIsReviewing(t *testing.T) {
 // Changes requested by a person on a task's pull request is feedback: the
 // agent is back to Implementing.
 func TestChangesRequestedIsFeedback(t *testing.T) {
+	t.Parallel()
 	f := newStageFixture(t)
 	ctx := context.Background()
 	createTask(t, f.store, "LEG-1")
@@ -118,6 +121,7 @@ func TestChangesRequestedIsFeedback(t *testing.T) {
 // review. A new pull request after that is new work in review, and the
 // old merged ones do not finish it again.
 func TestAStackIsFinishedOnlyWhenEveryPullRequestIsMerged(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	// The agent opens the stack after it starts: they are its own.
 	opened := prOpened(time.Minute)

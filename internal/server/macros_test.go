@@ -12,6 +12,7 @@ import (
 )
 
 func TestMacrosHandlerEmpty(t *testing.T) {
+	t.Parallel()
 	s := &Server{macros: nil}
 	h := s.macrosHandler()
 
@@ -32,6 +33,7 @@ func TestMacrosHandlerEmpty(t *testing.T) {
 }
 
 func TestMacrosHandlerUsesLowercaseJSONFields(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	s.SetMacros([]config.Macro{{Name: "run tests", Keys: "task test"}})
 	rec := httptest.NewRecorder()
@@ -53,6 +55,7 @@ func TestMacrosHandlerUsesLowercaseJSONFields(t *testing.T) {
 }
 
 func TestMacrosHandlerPopulated(t *testing.T) {
+	t.Parallel()
 	s := &Server{macros: []config.Macro{
 		{Name: "run tests", Keys: "task test\n"},
 		{Name: "git diff", Keys: "! git diff\n"},
@@ -82,6 +85,7 @@ func TestMacrosHandlerPopulated(t *testing.T) {
 }
 
 func TestMacrosHandlerAuthProtected(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetAuthToken("secret123")
 	h := s.Handler()
@@ -105,6 +109,7 @@ func TestMacrosHandlerAuthProtected(t *testing.T) {
 }
 
 func TestMacrosHandlerMethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	s := &Server{macros: nil}
 	h := s.macrosHandler()
 
@@ -122,6 +127,7 @@ type fakeMacroSource struct{ list []service.MacroEntry }
 func (f *fakeMacroSource) List(context.Context) ([]service.MacroEntry, error) { return f.list, nil }
 
 func TestMacrosHandlerReadsTheMacroServiceAtEachRequest(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	s.SetMacros([]config.Macro{{Name: "stale", Keys: "x"}})
 	src := &fakeMacroSource{list: []service.MacroEntry{{Macro: config.Macro{Name: "Plan", Keys: "plan it", AppliesTo: "task"}, Source: service.MacroBuiltin, Builtin: true}}}
@@ -154,6 +160,7 @@ func TestMacrosHandlerReadsTheMacroServiceAtEachRequest(t *testing.T) {
 
 // The shape of GET /api/macros.
 func TestMacroListResultJSON(t *testing.T) {
+	t.Parallel()
 	lr := macroListResult{
 		Macros: []config.Macro{
 			{Name: "run tests", Keys: "task test\n"},

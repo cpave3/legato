@@ -20,6 +20,7 @@ func (b *activityBoard) TaskActivity(context.Context, string) (*service.TaskActi
 	return b.activity, nil
 }
 func TestTaskActivityEndpointReturnsRelatedCollections(t *testing.T) {
+	t.Parallel()
 	board := &activityBoard{mockBoardService: &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, activity: &service.TaskActivity{Reviews: []store.ReviewTour{{ID: "rt-1"}}, Plans: []store.Plan{{ID: "pl-1"}}, WorkflowRuns: []service.TaskWorkflowActivity{{Run: store.WorkflowRun{ID: "wr-1"}, Artifacts: []store.WorkflowArtifact{{ID: "wfa-1"}}}}}}
 	handler := New(board, nil, nil, ":0").Handler()
 	request := httptest.NewRequest(http.MethodGet, "/api/tasks/T-1/activity", nil)

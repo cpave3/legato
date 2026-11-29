@@ -9,9 +9,11 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestWorkflowMovesSubjectThroughBoardService(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	ctx := context.Background()
@@ -81,6 +83,7 @@ func (s *recordingCardMoveSync) PushMove(_ context.Context, taskID, column strin
 }
 
 func TestWorkflowTaskMoverPrefersConfiguredSync(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	createWorkflowMoveTask(t, db, "subject-1", "Triage", 0)
@@ -99,6 +102,7 @@ func TestWorkflowTaskMoverPrefersConfiguredSync(t *testing.T) {
 }
 
 func TestWorkflowTaskMoveSameColumnIsIdempotent(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	ctx := context.Background()
@@ -124,6 +128,7 @@ func TestWorkflowTaskMoveSameColumnIsIdempotent(t *testing.T) {
 }
 
 func TestWorkflowTaskMoveFailureIsPersistedAndRetryAfterLandingIsIdempotent(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	ctx := context.Background()
@@ -183,6 +188,7 @@ steps:
 }
 
 func TestWorkflowTaskMoveRejectsInvalidInputsAndUnknownColumns(t *testing.T) {
+	t.Parallel()
 	db := newWorkflowMoveStore(t)
 	defer db.Close()
 	createWorkflowMoveTask(t, db, "subject-1", "Triage", 0)
@@ -210,7 +216,7 @@ func TestWorkflowTaskMoveRejectsInvalidInputsAndUnknownColumns(t *testing.T) {
 
 func newWorkflowMoveStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.New(t.TempDir() + "/workflow-move.db")
+	db, err := storetest.Open(t, t.TempDir()+"/workflow-move.db")
 	if err != nil {
 		t.Fatal(err)
 	}

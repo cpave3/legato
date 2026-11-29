@@ -7,6 +7,7 @@ import (
 
 // Every leaf of the CLI has a class for the Reeve's legato tool.
 func TestEveryLegatoSubcommandHasAClass(t *testing.T) {
+	t.Parallel()
 	leaves := map[string]bool{}
 	runnable := map[string]bool{}
 	var walk func(prefix []string, c *commandDef)
@@ -47,6 +48,7 @@ func TestEveryLegatoSubcommandHasAClass(t *testing.T) {
 }
 
 func TestALegatoCommandIsClassedByItsPath(t *testing.T) {
+	t.Parallel()
 	if class, _ := classifyLegatoCommand([]string{"task", "list", "--json"}); class != "read" {
 		t.Errorf("task list = %s", class)
 	}
@@ -66,6 +68,7 @@ func TestALegatoCommandIsClassedByItsPath(t *testing.T) {
 
 // A refused command says what to use instead.
 func TestARefusedCommandNamesItsAlternative(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string][]string{
 		"credential show":     {"legato credential list", "GET /api/credentials"},
 		"audit":               {"legato audit verify", "GET /api/credentials/audit"},
@@ -91,6 +94,7 @@ func TestARefusedCommandNamesItsAlternative(t *testing.T) {
 
 // Every command the Reeve may never run names what to do instead.
 func TestEveryNeverCommandHasAnAlternative(t *testing.T) {
+	t.Parallel()
 	for path, entry := range legatoCommandClasses {
 		if entry.Class == "never" && legatoCommandAlternatives[path] == "" {
 			t.Errorf("legato %s is never run: say what to do instead in legatoCommandAlternatives", path)
@@ -106,6 +110,7 @@ func TestEveryNeverCommandHasAnAlternative(t *testing.T) {
 // The tool's description lists the commands the Reeve may run, by class,
 // and none it may not.
 func TestTheLegatoToolListsTheCommandsItRuns(t *testing.T) {
+	t.Parallel()
 	var list []string
 	for _, c := range (legatoCommands{}).Commands() {
 		list = append(list, c.Path+" "+c.Class)

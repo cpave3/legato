@@ -10,6 +10,7 @@ import (
 )
 
 func TestExportReportMarkdown_Full(t *testing.T) {
+	t.Parallel()
 	report := &service.Report{
 		Period: analytics.TimeRange{Label: "This Week"},
 		Summary: service.ReportSummary{
@@ -96,6 +97,7 @@ func TestExportReportMarkdown_Full(t *testing.T) {
 }
 
 func TestExportReportMarkdown_NoSwarmSectionWhenEmpty(t *testing.T) {
+	t.Parallel()
 	report := &service.Report{
 		Period: analytics.TimeRange{Label: "Today"},
 		Summary: service.ReportSummary{
@@ -114,6 +116,7 @@ func TestExportReportMarkdown_NoSwarmSectionWhenEmpty(t *testing.T) {
 }
 
 func TestExportReportMarkdown_Empty(t *testing.T) {
+	t.Parallel()
 	report := &service.Report{
 		Period: analytics.TimeRange{Label: "Today"},
 	}
@@ -126,6 +129,7 @@ func TestExportReportMarkdown_Empty(t *testing.T) {
 }
 
 func TestExportReportMarkdown_Nil(t *testing.T) {
+	t.Parallel()
 	md := service.ExportReportMarkdown(nil)
 	if md != "" {
 		t.Errorf("expected empty string for nil report, got %q", md)
@@ -133,6 +137,7 @@ func TestExportReportMarkdown_Nil(t *testing.T) {
 }
 
 func TestExportReportMarkdown_AgentTreeTime(t *testing.T) {
+	t.Parallel()
 	tree := service.TreeTime{SubagentWorking: 50 * time.Minute, AggregateWorking: time.Hour, Elapsed: 20 * time.Minute, SubagentCount: 5, SubagentCoverage: "complete"}
 	partial := tree
 	partial.SubagentCoverage = "partial"

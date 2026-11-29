@@ -22,6 +22,7 @@ import (
 // tool's mod and hook files first, before the store opens and before
 // anything that can start, resume or relaunch an agent session.
 func TestServeAndTheTUIInstallAgentModsBeforeAnythingElse(t *testing.T) {
+	t.Parallel()
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
@@ -78,6 +79,7 @@ func callOrder(t *testing.T, file *ast.File, fn string) map[string]token.Pos {
 }
 
 func TestInstallAgentModsWritesTheStatePluginsHooks(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataDir: t.TempDir()}
 	installAgentMods(cfg, "/opt/legato")
 	hooks := filepath.Join(cfg.DataDir, "claude-mod", "legato-state", "hooks", "hooks.json")
@@ -89,6 +91,7 @@ func TestInstallAgentModsWritesTheStatePluginsHooks(t *testing.T) {
 // Several processes share the log file; each line says which one wrote it
 // and with what binary, so a restart's order can be read from it.
 func TestLogLinesNameTheProcessAndItsVersion(t *testing.T) {
+	// Sequential: startLogFile swaps the standard logger's output and prefix.
 	cfg := &config.Config{DataDir: t.TempDir()}
 	var stderr bytes.Buffer
 	stop := startLogFile(cfg, &stderr)

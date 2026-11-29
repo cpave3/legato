@@ -47,6 +47,7 @@ func submitHandoff(t *testing.T, f *reviewFixture, input HandoffInput) *HandoffP
 }
 
 func TestHandoffRetainsPinnedContextAndHumanNotesWithoutRepository(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	ctx := context.Background()
 	packet := submitHandoff(t, f, input)
@@ -107,6 +108,7 @@ func TestHandoffRetainsPinnedContextAndHumanNotesWithoutRepository(t *testing.T)
 }
 
 func TestHandoffLifecycleKeepsHistoryAndInvalidatesOnlyOnChange(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"sync-head", "sync-dirty", "reviewed-head", "restart", "advance", "chapter", "membership", "delete"} {
 		t.Run(action, func(t *testing.T) {
 			f, input := readyHandoffFixture(t)
@@ -187,6 +189,7 @@ func TestHandoffLifecycleKeepsHistoryAndInvalidatesOnlyOnChange(t *testing.T) {
 }
 
 func TestHandoffValidationRejectsEmptyAndMisleadingContent(t *testing.T) {
+	t.Parallel()
 	mutations := map[string]func(*HandoffInput){
 		"blank-overview":      func(i *HandoffInput) { i.Overview = HandoffOverview{} },
 		"blank-claim":         func(i *HandoffInput) { i.Concepts[0].Claim = " " },
@@ -220,6 +223,7 @@ func TestHandoffValidationRejectsEmptyAndMisleadingContent(t *testing.T) {
 }
 
 func TestHandoffRejectsDirtyAndCapturingReview(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"dirty", "capturing"} {
 		t.Run(state, func(t *testing.T) {
 			f, input := readyHandoffFixture(t)
@@ -238,6 +242,7 @@ func TestHandoffRejectsDirtyAndCapturingReview(t *testing.T) {
 }
 
 func TestHandoffNotesValidateScenarioOwnershipAndBounds(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	p := submitHandoff(t, f, input)
 	for _, note := range []HandoffNote{{Answers: map[string]string{"missing": "answer"}}, {Skipped: []string{"missing"}}, {Answers: map[string]string{"offline": ""}, Skipped: []string{"offline"}}, {Body: strings.Repeat("x", MaxHandoffBytes)}, {Readiness: "approved"}} {
@@ -248,6 +253,7 @@ func TestHandoffNotesValidateScenarioOwnershipAndBounds(t *testing.T) {
 }
 
 func TestHandoffDecodeRejectsUntrustedFieldsAndTrailingDocuments(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{`null`, `{}`, `{"schema_version":1,"note":{}}`, `{} {}`, strings.Repeat(" ", MaxHandoffBytes+1)} {
 		input, err := DecodeHandoff(strings.NewReader(raw))
 		if err == nil {
@@ -260,6 +266,7 @@ func TestHandoffDecodeRejectsUntrustedFieldsAndTrailingDocuments(t *testing.T) {
 }
 
 func TestHandoffComparisonIncludesBehaviorAndEvidenceChanges(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	ctx := context.Background()
 	submitHandoff(t, f, input)
@@ -293,6 +300,7 @@ func TestHandoffComparisonIncludesBehaviorAndEvidenceChanges(t *testing.T) {
 }
 
 func TestHandoffQuestionUsesExistingDurableOfflineFlow(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	p := submitHandoff(t, f, input)
 	ctx := context.Background()
@@ -310,6 +318,7 @@ func TestHandoffQuestionUsesExistingDurableOfflineFlow(t *testing.T) {
 }
 
 func TestHandoffSnapshotBoundaryRejectsConcurrentChapterChange(t *testing.T) {
+	t.Parallel()
 	f, input := readyHandoffFixture(t)
 	ctx := context.Background()
 	boundary, err := f.store.ReviewHandoffBoundary(ctx, f.tourID)
@@ -332,6 +341,7 @@ func TestHandoffSnapshotBoundaryRejectsConcurrentChapterChange(t *testing.T) {
 }
 
 func TestReviewedTourWithoutHandoffDoesNotNeedRepository(t *testing.T) {
+	t.Parallel()
 	f, _ := readyHandoffFixture(t)
 	if err := f.svc.Complete(context.Background(), f.tourID); err != nil {
 		t.Fatal(err)

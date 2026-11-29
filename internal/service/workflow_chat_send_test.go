@@ -13,6 +13,7 @@ func chatSendStep(with map[string]any) ResolvedWorkflowStep {
 }
 
 func TestChatSendPostsAndGivesTheMessage(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Configured: true, Conn: conn, DefaultChannel: "CDEF"}}, nil)
 	executor := NewChatSendExecutor(bots)
@@ -33,6 +34,7 @@ func TestChatSendPostsAndGivesTheMessage(t *testing.T) {
 }
 
 func TestChatSendFailsClearly(t *testing.T) {
+	t.Parallel()
 	secret := "xoxb-super-secret"
 	failed := &fakeChatConnection{name: "slack", platform: "slack", runs: []func(context.Context, func(ChatEvent), func()) error{
 		failing(errors.Join(ErrChatAuth, errors.New("invalid_auth for "+secret))),
@@ -63,6 +65,7 @@ func TestChatSendFailsClearly(t *testing.T) {
 }
 
 func TestChatSendDoesNotHang(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord", send: func(ctx context.Context, _, _, _ string) (SentMessage, error) {
 		<-ctx.Done()
 		return SentMessage{}, ctx.Err()

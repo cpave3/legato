@@ -13,6 +13,7 @@ import (
 func number(value float64) *float64 { return &value }
 
 func TestAgentUIShowStoresAComponentCardAsJSON(t *testing.T) {
+	t.Parallel()
 	ui, _ := newAgentUIService(t)
 	ctx := context.Background()
 
@@ -58,6 +59,7 @@ func TestAgentUIShowStoresAComponentCardAsJSON(t *testing.T) {
 }
 
 func TestAgentUIShowRejectsComponentCardsThatCannotBeDrawn(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		components []service.UIComponent
 		wantInErr  string

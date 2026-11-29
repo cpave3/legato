@@ -51,6 +51,7 @@ func (f *chimeraDiscoveryAgentFake) DowngradeToTmux(ctx context.Context, agentSe
 }
 
 func TestChimeraDiscoverEndpointRequiresAgentService(t *testing.T) {
+	t.Parallel()
 	server := New(nil, nil, nil, ":0")
 	request := httptest.NewRequest(http.MethodPost, "/api/agents/TASK-42/chimera/discover", nil)
 	response := httptest.NewRecorder()
@@ -61,6 +62,7 @@ func TestChimeraDiscoverEndpointRequiresAgentService(t *testing.T) {
 }
 
 func TestChimeraDiscoverEndpointUpgradesActiveChimeraAgent(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{session: &store.AgentSession{TaskID: "TASK-42", AgentKind: "chimera", Status: "running"}}
 	server := New(nil, agents, nil, ":0")
 	request := httptest.NewRequest(http.MethodPost, "/api/agents/TASK-42/chimera/discover", nil)
@@ -80,6 +82,7 @@ func TestChimeraDiscoverEndpointUpgradesActiveChimeraAgent(t *testing.T) {
 }
 
 func TestChimeraDowngradeEndpointClearsCurrentBindingAndBroadcasts(t *testing.T) {
+	t.Parallel()
 	endpoint := "http://127.0.0.1:1234"
 	sessionID := "chimera-session"
 	agents := &chimeraDiscoveryAgentFake{
@@ -120,6 +123,7 @@ func TestChimeraDowngradeEndpointClearsCurrentBindingAndBroadcasts(t *testing.T)
 }
 
 func TestChimeraDowngradeEndpointRejectsAlreadyTmuxAndChangedBinding(t *testing.T) {
+	t.Parallel()
 	endpoint := "http://127.0.0.1:1234"
 	sessionID := "chimera-session"
 	tests := []struct {
@@ -143,6 +147,7 @@ func TestChimeraDowngradeEndpointRejectsAlreadyTmuxAndChangedBinding(t *testing.
 }
 
 func TestChimeraDiscoverEndpointRejectsInvalidTargetsAndDiscoveryFailures(t *testing.T) {
+	t.Parallel()
 	endpoint := "http://127.0.0.1:1234"
 	tests := []struct {
 		name       string
@@ -172,6 +177,7 @@ func TestChimeraDiscoverEndpointRejectsInvalidTargetsAndDiscoveryFailures(t *tes
 }
 
 func TestNativeUpgradeEndpointRebindsAClaudeCodeAgent(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{session: &store.AgentSession{TaskID: "TASK-42", AgentKind: "claude-code", Status: "running"}}
 	server := New(nil, agents, nil, ":0")
 	response := httptest.NewRecorder()
@@ -187,6 +193,7 @@ func TestNativeUpgradeEndpointRebindsAClaudeCodeAgent(t *testing.T) {
 }
 
 func TestNativeUpgradeEndpointExplainsAMissingClaudeCodeBridge(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{
 		session:     &store.AgentSession{TaskID: "TASK-42", AgentKind: "claude-code", Status: "running"},
 		discoverErr: service.ErrChimeraDiscoveryNotFound,
@@ -205,6 +212,7 @@ func TestNativeUpgradeEndpointExplainsAMissingClaudeCodeBridge(t *testing.T) {
 }
 
 func TestNativeUpgradeEndpointRebindsACodexAgent(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{session: &store.AgentSession{TaskID: "TASK-42", AgentKind: "codex", Status: "running"}}
 	server := New(nil, agents, nil, ":0")
 	response := httptest.NewRecorder()
@@ -217,6 +225,7 @@ func TestNativeUpgradeEndpointRebindsACodexAgent(t *testing.T) {
 }
 
 func TestNativeUpgradeEndpointExplainsAMissingCodexBridge(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{
 		session:     &store.AgentSession{TaskID: "TASK-42", AgentKind: "codex", Status: "running"},
 		discoverErr: service.ErrChimeraDiscoveryNotFound,
@@ -235,6 +244,7 @@ func TestNativeUpgradeEndpointExplainsAMissingCodexBridge(t *testing.T) {
 }
 
 func TestNativeUpgradeEndpointRejectsAgentsWithNoNativeProtocol(t *testing.T) {
+	t.Parallel()
 	agents := &chimeraDiscoveryAgentFake{session: &store.AgentSession{TaskID: "TASK-42", AgentKind: "aider", Status: "running"}}
 	server := New(nil, agents, nil, ":0")
 	response := httptest.NewRecorder()

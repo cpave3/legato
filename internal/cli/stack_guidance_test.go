@@ -59,6 +59,7 @@ var githubSummary = service.CredentialSummary{Name: "github", Profile: "github",
 	Env: []string{"LEGATO_GITHUB_TOKEN", "LEGATO_GITHUB_API_URL"}, Git: "https://github.com", Repositories: []string{"cpave3/legato"}}
 
 func TestWithStacksAgentsAreToldHowToPushAWholeStack(t *testing.T) {
+	t.Parallel()
 	text := cli.Guidance([]service.CredentialSummary{githubSummary}, nil, true)
 	for _, want := range []string{
 		"st sync", "legato/$LEGATO_TASK_ID-", "failed_pushes", "pending ap-", "[legato approvals]", "st pr",
@@ -74,6 +75,7 @@ func TestWithStacksAgentsAreToldHowToPushAWholeStack(t *testing.T) {
 }
 
 func TestWithoutStacksTheGuidanceIsAsBefore(t *testing.T) {
+	t.Parallel()
 	text := cli.Guidance([]service.CredentialSummary{githubSummary}, nil, false)
 	if text != cli.CredentialGuidance([]service.CredentialSummary{githubSummary}) {
 		t.Errorf("the guidance changed without stacks:\n%s", text)
@@ -84,6 +86,7 @@ func TestWithoutStacksTheGuidanceIsAsBefore(t *testing.T) {
 }
 
 func TestStacksWithoutAGitHubCredentialAskForNoGrant(t *testing.T) {
+	t.Parallel()
 	text := cli.Guidance(nil, nil, true)
 	if !strings.Contains(text, "st sync") {
 		t.Fatalf("no stack guidance:\n%s", text)
@@ -94,6 +97,7 @@ func TestStacksWithoutAGitHubCredentialAskForNoGrant(t *testing.T) {
 }
 
 func TestTheMCPServerTellsAgentsAboutStacksWhenSTCanImport(t *testing.T) {
+	t.Parallel()
 	with := cli.MCPServerOptions(cli.MCPOptions{TaskID: "t1", Stacks: true}).Instructions
 	if !strings.Contains(with, "st sync") {
 		t.Errorf("the server's instructions say nothing about stacks:\n%s", with)
@@ -105,6 +109,7 @@ func TestTheMCPServerTellsAgentsAboutStacksWhenSTCanImport(t *testing.T) {
 }
 
 func TestTheGitHubGuidanceSaysHowToUseActions(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance([]service.CredentialSummary{githubSummary})
 	for _, want := range []string{"gh run list, view, watch and download", "gh run rerun", "gh workflow run", "actions.write"} {
 		if !strings.Contains(text, want) {

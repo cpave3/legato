@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // directoryServer is a server whose directory service has a home of its own,
@@ -25,7 +25,7 @@ func directoryServer(t *testing.T, agents service.AgentService, dirs ...string) 
 			t.Fatal(err)
 		}
 	}
-	db, err := store.New(filepath.Join(t.TempDir(), "directories.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "directories.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +49,7 @@ func serveJSON(t *testing.T, srv *Server, method, target, body string, into any)
 }
 
 func TestDirectoriesEndpointSuggestsDirectoriesForATypedPath(t *testing.T) {
+	t.Parallel()
 	srv, home := directoryServer(t, nil, "Development/autopilot/.git", "Development/automation")
 
 	var found service.DirectorySuggestions
@@ -67,6 +68,7 @@ func TestDirectoriesEndpointSuggestsDirectoriesForATypedPath(t *testing.T) {
 }
 
 func TestDirectoriesEndpointKeepsToTheLimitItIsGiven(t *testing.T) {
+	t.Parallel()
 	srv, _ := directoryServer(t, nil, "a1", "a2", "a3")
 
 	var found service.DirectorySuggestions
@@ -78,6 +80,7 @@ func TestDirectoriesEndpointKeepsToTheLimitItIsGiven(t *testing.T) {
 }
 
 func TestDirectoryPresetsEndpointListsPresetsAndTheDefaultDirectory(t *testing.T) {
+	t.Parallel()
 	srv, home := directoryServer(t, nil)
 
 	var listed directoryPresetsResponse
@@ -95,6 +98,7 @@ func TestDirectoryPresetsEndpointListsPresetsAndTheDefaultDirectory(t *testing.T
 }
 
 func TestDirectoryPresetsEndpointSavesADirectory(t *testing.T) {
+	t.Parallel()
 	srv, home := directoryServer(t, nil, "work/app")
 
 	var saved service.DirectoryPreset
@@ -114,6 +118,7 @@ func TestDirectoryPresetsEndpointSavesADirectory(t *testing.T) {
 }
 
 func TestDirectoryPresetsEndpointRefusesWhatIsNotADirectory(t *testing.T) {
+	t.Parallel()
 	srv, _ := directoryServer(t, nil)
 
 	var refused map[string]string
@@ -125,6 +130,7 @@ func TestDirectoryPresetsEndpointRefusesWhatIsNotADirectory(t *testing.T) {
 }
 
 func TestDirectoryEndpointsAnswerUnavailableWithoutADirectoryService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 
 	for _, target := range []string{"/api/directories?q=~", "/api/directories/presets"} {
@@ -145,6 +151,7 @@ func (s *spawnRecordingAgents) SpawnEphemeralAgent(_ context.Context, _ string, 
 }
 
 func TestSpawnAgentExpandsAWorkingDirectoryThatStartsWithATilde(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, home := directoryServer(t, agents, "work/app")
 

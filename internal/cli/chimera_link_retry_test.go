@@ -14,6 +14,7 @@ import (
 )
 
 func TestChimeraLinkSurvivesABrokerOutageAtStartup(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	const token = "lgb_chimera_retry"
@@ -53,6 +54,7 @@ func TestChimeraLinkSurvivesABrokerOutageAtStartup(t *testing.T) {
 }
 
 func TestChimeraBridgeSessionDoesNotExposeServerSecret(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	ctx := context.Background()

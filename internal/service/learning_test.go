@@ -9,6 +9,7 @@ import (
 )
 
 func TestLearningServiceRecordCreatesCandidateWithEvidence(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	bus := events.New()
 	svc := NewLearningService(db, bus)
@@ -53,6 +54,7 @@ func TestLearningServiceRecordCreatesCandidateWithEvidence(t *testing.T) {
 }
 
 func TestLearningServiceRecordsCategorizesTagsAndEditsValidatedKnowledge(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	view, err := svc.Record(context.Background(), LearningRecordInput{
@@ -84,6 +86,7 @@ func TestLearningServiceRecordsCategorizesTagsAndEditsValidatedKnowledge(t *test
 }
 
 func TestLearningServiceAcceptRequiresCurrentRevision(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	view, err := svc.Record(context.Background(), LearningRecordInput{Scope: "user", Kind: "working_preference", Claim: "Prefer focused diffs.", SourceKind: "explicit_user_entry", SourceRef: "feedback:1", Author: "user"})
@@ -106,6 +109,7 @@ func TestLearningServiceAcceptRequiresCurrentRevision(t *testing.T) {
 }
 
 func TestLearningServiceRequiresVerifiedIncorporation(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	view, err := svc.Record(context.Background(), LearningRecordInput{Scope: "project", ProjectKey: "repo:github.com/acme/widget", Kind: "technical_fact", Claim: "Outputs are limited to 10 MiB.", SourceKind: "explicit_user_entry", SourceRef: "task:T-1", Author: "user"})
@@ -148,6 +152,7 @@ func TestLearningServiceRequiresVerifiedIncorporation(t *testing.T) {
 }
 
 func TestLearningServiceRecordIsIdempotentForSameSourceAndContent(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	input := LearningRecordInput{Scope: "project", ProjectKey: "repo:github.com/acme/widget", Kind: "technical_fact", Claim: "Outputs are limited to 10 MiB.", SourceKind: "explicit_user_entry", SourceRef: "task:T-1:note:2", Author: "user"}

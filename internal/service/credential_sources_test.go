@@ -173,6 +173,7 @@ func keyNames(t *testing.T, channels *CredentialChannels) []string {
 }
 
 func TestEverySSHKeyOfAVaultIsACredential(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "legato_default")
 	vault.add(t, "id-2", "proxmox_vms")
@@ -206,6 +207,7 @@ func TestEverySSHKeyOfAVaultIsACredential(t *testing.T) {
 }
 
 func TestAKeyAddedToTheVaultIsUsedWithoutARestart(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "legato_default")
 	_, channels, now := sourcesFixture(t, vault)
@@ -224,6 +226,7 @@ func TestAKeyAddedToTheVaultIsUsedWithoutARestart(t *testing.T) {
 }
 
 func TestAVaultThatCannotBeListedKeepsItsLastKeys(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "legato_default")
 	_, channels, now := sourcesFixture(t, vault)
@@ -250,6 +253,7 @@ func TestAConfiguredCredentialWinsOverAVaultItemOfItsName(t *testing.T) {
 }
 
 func TestAnItemsTitleIsMadeACredentialName(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "My Home Server!")
 	vault.add(t, "id-2", "  ")
@@ -260,6 +264,7 @@ func TestAnItemsTitleIsMadeACredentialName(t *testing.T) {
 }
 
 func TestTheGuidanceNamesTheVault(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	f, _, _ := sourcesFixture(t, vault)
 	sources := f.broker.Sources()
@@ -269,6 +274,7 @@ func TestTheGuidanceNamesTheVault(t *testing.T) {
 }
 
 func TestEveryItemOfAVaultIsACredential(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "proxmox_vms")
 	vault.addSecret("id-2", "OpenAI", "API_CREDENTIAL", "sk-openai")
@@ -325,6 +331,7 @@ func TestEveryItemOfAVaultIsACredential(t *testing.T) {
 }
 
 func TestASourceOfSecretsGivesThemItsReadRules(t *testing.T) {
+	t.Parallel()
 	vault := &fakeVault{}
 	vault.add(t, "id-1", "proxmox_vms")
 	vault.addSecret("id-4", "Jira", "LOGIN", "jira-pass")

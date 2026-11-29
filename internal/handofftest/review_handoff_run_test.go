@@ -38,6 +38,7 @@ func (r reviewed) reviewRun(t *testing.T) *store.WorkflowRunView {
 }
 
 func TestAcceptingAReviewedHandoffStartsAReviewLoopRunThatCountsCommentsFromOpen(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 
@@ -82,6 +83,7 @@ func TestAcceptingAReviewedHandoffStartsAReviewLoopRunThatCountsCommentsFromOpen
 // Recall cancels the handoff's run: the loop closes, its claims go, the
 // reviewer stops, and nothing posts after (AC 40).
 func TestRecallCancelsAHandoffsReviewLoopRunAndNothingPostsAfter(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.finish(t)
@@ -118,6 +120,7 @@ func TestRecallCancelsAHandoffsReviewLoopRunAndNothingPostsAfter(t *testing.T) {
 // A handoff's run ends at approved and lets go of its pull requests; the
 // handoff is done, as before (AC 41).
 func TestAHandoffsReviewLoopRunEndsAtApprovedAndReleasesItsClaim(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.finish(t)
@@ -153,6 +156,7 @@ func TestAHandoffsReviewLoopRunEndsAtApprovedAndReleasesItsClaim(t *testing.T) {
 // Only the handoff service sets the binding, and never with a steward
 // (handoff_input_refused).
 func TestAHandoffsReviewLoopRunRefusesASteward(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	runs := StartReviewRuns(t, r.worker)

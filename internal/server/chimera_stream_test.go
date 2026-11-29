@@ -25,6 +25,7 @@ func (a *chimeraStreamAgents) GetAgentSession(context.Context, string) (*store.A
 }
 
 func TestChimeraStreamFollowsReplacementExecution(t *testing.T) {
+	t.Parallel()
 	for _, sameEndpoint := range []bool{false, true} {
 		t.Run(map[bool]string{false: "new endpoint", true: "reused endpoint"}[sameEndpoint], func(t *testing.T) {
 			endpoint, sessionID := "http://old", "conversation"
@@ -97,6 +98,7 @@ func TestChimeraStreamFollowsReplacementExecution(t *testing.T) {
 }
 
 func TestChimeraStreamRefreshesBindingOnReconnect(t *testing.T) {
+	t.Parallel()
 	endpoint, sessionID := "http://old", "conversation"
 	agents := &chimeraStreamAgents{session: store.AgentSession{ChimeraEndpoint: &endpoint, ChimeraSessionID: &sessionID}}
 	manager := newChimeraStreamManager()
@@ -141,6 +143,7 @@ func TestChimeraStreamRefreshesBindingOnReconnect(t *testing.T) {
 }
 
 func TestChimeraStreamReplaysMissedEventsFromCursor(t *testing.T) {
+	t.Parallel()
 	manager, emit := newTestChimeraStreamManager(t)
 	first := newRecordingWSClient()
 	manager.subscribe(first.wsClient, "task-1", "")
@@ -165,6 +168,7 @@ func TestChimeraStreamReplaysMissedEventsFromCursor(t *testing.T) {
 }
 
 func TestChimeraStreamRemovesDisconnectedClientAfterGrace(t *testing.T) {
+	t.Parallel()
 	manager, _ := newTestChimeraStreamManager(t)
 	manager.gracePeriod = time.Millisecond
 	client := newRecordingWSClient()
@@ -188,6 +192,7 @@ func TestChimeraStreamRemovesDisconnectedClientAfterGrace(t *testing.T) {
 }
 
 func TestChimeraStreamReplaysRetainedEventsAfterSyncForCursorlessSubscriber(t *testing.T) {
+	t.Parallel()
 	manager, emit := newTestChimeraStreamManager(t)
 	first := newRecordingWSClient()
 	manager.subscribe(first.wsClient, "task-1", "")
@@ -210,6 +215,7 @@ func TestChimeraStreamReplaysRetainedEventsAfterSyncForCursorlessSubscriber(t *t
 }
 
 func TestChimeraStreamRequestsSyncForUnknownCursor(t *testing.T) {
+	t.Parallel()
 	manager, _ := newTestChimeraStreamManager(t)
 	client := newRecordingWSClient()
 

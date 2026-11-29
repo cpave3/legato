@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeSource is a ticket source with tickets in memory.
@@ -72,7 +73,7 @@ func (f *fakeSource) Get(_ context.Context, key string) (*RemoteTicket, error) {
 
 func newSourcesTest(t *testing.T, sources ...TicketSource) (SyncService, *store.Store) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -104,6 +105,7 @@ func createProviderTask(t *testing.T, s *store.Store, provider, id, status strin
 }
 
 func TestEachProviderPullsOnlyItsOwnTasks(t *testing.T) {
+	t.Parallel()
 	old := time.Now().Add(-time.Hour)
 	jira := &fakeSource{name: "jira", tickets: map[string]RemoteTicket{
 		"REX-1": {ID: "REX-1", Summary: "jira one", Status: "In Progress", UpdatedAt: time.Now()},
@@ -137,6 +139,7 @@ func TestEachProviderPullsOnlyItsOwnTasks(t *testing.T) {
 }
 
 func TestATicketFromOneProviderNeverChangesAnotherProvidersTask(t *testing.T) {
+	t.Parallel()
 	// Both providers have the key EST-7; the task is Jira's.
 	jira := &fakeSource{name: "jira", tickets: map[string]RemoteTicket{}}
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{
@@ -161,6 +164,7 @@ func TestATicketFromOneProviderNeverChangesAnotherProvidersTask(t *testing.T) {
 }
 
 func TestAProviderThatFailsOrIsNotConnectedLeavesTheOthersSyncing(t *testing.T) {
+	t.Parallel()
 	jira := &fakeSource{name: "jira", pullErr: errors.New("401 authentication failed")}
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{
 		"EST-7": {ID: "EST-7", Summary: "new", UpdatedAt: time.Now()},
@@ -187,6 +191,7 @@ func TestAProviderThatFailsOrIsNotConnectedLeavesTheOthersSyncing(t *testing.T) 
 }
 
 func TestAChangeWithinASecondIsNotAppliedAgainEachCycle(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 5, 9, 0, 0, 500_000_000, time.UTC)
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{
 		"EST-7": {ID: "EST-7", Summary: "new", UpdatedAt: at},
@@ -201,6 +206,7 @@ func TestAChangeWithinASecondIsNotAppliedAgainEachCycle(t *testing.T) {
 }
 
 func TestImportGoesToTheNamedProvider(t *testing.T) {
+	t.Parallel()
 	jira := &fakeSource{name: "jira", tickets: map[string]RemoteTicket{"REX-1": {ID: "REX-1", Summary: "jira one", Status: "To Do"}}}
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{
 		"EST-7": {ID: "EST-7", Summary: "burnlite seven", Status: "ready", URL: "https://b.example/EST-7"},
@@ -238,6 +244,7 @@ func TestImportGoesToTheNamedProvider(t *testing.T) {
 }
 
 func TestImportWithoutAProviderUsesTheOnlyOne(t *testing.T) {
+	t.Parallel()
 	jira := &fakeSource{name: "jira", tickets: map[string]RemoteTicket{"REX-1": {ID: "REX-1", Summary: "jira one", Status: "To Do"}}}
 	off := &fakeSource{name: "burnlite", disabled: true}
 	svc, s := newSourcesTest(t, jira, off)
@@ -250,6 +257,7 @@ func TestImportWithoutAProviderUsesTheOnlyOne(t *testing.T) {
 }
 
 func TestSearchAsksEveryConnectedProviderAndSaysWhichEachResultIsFrom(t *testing.T) {
+	t.Parallel()
 	jira := &fakeSource{name: "jira", tickets: map[string]RemoteTicket{"REX-1": {ID: "REX-1", Summary: "login page"}}}
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{"EST-7": {ID: "EST-7", Summary: "login api"}}}
 	off := &fakeSource{name: "other", disabled: true, tickets: map[string]RemoteTicket{"OTH-1": {ID: "OTH-1"}}}
@@ -272,6 +280,7 @@ func TestSearchAsksEveryConnectedProviderAndSaysWhichEachResultIsFrom(t *testing
 }
 
 func TestMovingAReadOnlyProvidersCardStaysLocal(t *testing.T) {
+	t.Parallel()
 	provider := &mockProvider{doTransEvents: make(chan doTransCall, 4)}
 	jira := NewJiraSource(provider, "", nil, time.Minute, true)
 	burnlite := &fakeSource{name: "burnlite", tickets: map[string]RemoteTicket{}}
@@ -295,6 +304,7 @@ func TestMovingAReadOnlyProvidersCardStaysLocal(t *testing.T) {
 }
 
 func TestWithNoProviderConnectedSearchAndImportSaySo(t *testing.T) {
+	t.Parallel()
 	svc, _ := newSourcesTest(t, &fakeSource{name: "burnlite", disabled: true})
 	ctx := context.Background()
 	if _, err := svc.SearchRemote(ctx, "login"); !errors.Is(err, ErrNoTicketProvider) {
@@ -309,6 +319,7 @@ func TestWithNoProviderConnectedSearchAndImportSaySo(t *testing.T) {
 }
 
 func TestConnectedProvidersSayWhereTheirSitesAre(t *testing.T) {
+	t.Parallel()
 	jira := NewJiraSourceWith(&mockProvider{}, JiraSourceOptions{Site: "https://example.atlassian.net/", Interval: time.Minute})
 	burnlite := newBurnliteSource(BurnliteSourceOptions{Interval: time.Minute}, func(context.Context) (burnliteReader, string, error) {
 		return &fakeBurnliteReader{}, "https://burnlite.example.com/base/", nil

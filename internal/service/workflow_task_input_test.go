@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type workflowTaskMutationExecutor struct {
@@ -35,7 +36,8 @@ func (e *workflowTaskMutationExecutor) Start(ctx context.Context, step ResolvedW
 }
 
 func TestWorkflowTaskIntrinsicResolvesGeneratedTaskSeparatelyFromSubject(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +115,10 @@ func (e *workflowTaskFailingExecutor) Start(_ context.Context, step ResolvedWork
 }
 
 func TestWorkflowTaskIntrinsicReloadsForManualAndRetryExecution(t *testing.T) {
+	t.Parallel()
 	for _, trigger := range []string{"manual", "automatic"} {
 		t.Run(trigger, func(t *testing.T) {
-			db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -163,7 +166,8 @@ steps:
 }
 
 func TestWorkflowTaskIntrinsicReloadsDuringAgentCompletion(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +213,8 @@ func updateWorkflowTaskTitle(t *testing.T, db *store.Store, taskID, title string
 }
 
 func TestWorkflowTaskInputResolvesCurrentTaskContext(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

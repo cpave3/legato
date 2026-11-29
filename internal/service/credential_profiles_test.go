@@ -19,6 +19,7 @@ func shipped(t *testing.T) map[string]CredentialProfile {
 }
 
 func TestLegatoShipsTheFourProfiles(t *testing.T) {
+	t.Parallel()
 	profiles := shipped(t)
 	for _, name := range []string{"secret", "elevenlabs", "api-key", "ssh"} {
 		if _, ok := profiles[name]; !ok {
@@ -39,6 +40,7 @@ func TestLegatoShipsTheFourProfiles(t *testing.T) {
 }
 
 func TestEveryElevenLabsRouteIsClassified(t *testing.T) {
+	t.Parallel()
 	eleven := shipped(t)["elevenlabs"]
 	inspector := credential.RestInspector{Host: "api.elevenlabs.io", Routes: eleven.Routes}
 	for _, tc := range []struct{ method, path, operation, resource string }{
@@ -83,6 +85,7 @@ func TestEveryElevenLabsRouteIsClassified(t *testing.T) {
 }
 
 func TestTheAPIKeyProfileSplitsReadsFromWrites(t *testing.T) {
+	t.Parallel()
 	p := shipped(t)["api-key"]
 	inspector := credential.RestInspector{Host: "api.example.com", Routes: p.Routes}
 	for method, operation := range map[string]string{"GET": "http.read", "HEAD": "http.read", "POST": "http.write", "DELETE": "http.write", "PATCH": "http.write"} {
@@ -94,6 +97,7 @@ func TestTheAPIKeyProfileSplitsReadsFromWrites(t *testing.T) {
 }
 
 func TestAProfileWithAnUnknownChannelOrBadRoutesIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"unknown channel":     "name: x\nchannels: [carrier-pigeon]\n",
 		"proxy, no inspector": "name: x\nchannels: [http-proxy]\nupstream: https://a.example\nkey: {header: X}\nroutes: [{method: GET, path: /x, operation: r}]\n",
@@ -134,6 +138,7 @@ func withoutActor(text string) string {
 }
 
 func TestAnOverrideOfAGitHubProfileThatNamesNoAppIsNamedWithItsFileAndTheLineToAdd(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := overrideProfile(t, dir, "github-reviewer", withoutActor)
 	// An override that keeps the line, and one of a profile that is not
@@ -160,6 +165,7 @@ func TestAnOverrideOfAGitHubProfileThatNamesNoAppIsNamedWithItsFileAndTheLineToA
 }
 
 func TestEveryJiraRouteIsClassified(t *testing.T) {
+	t.Parallel()
 	jira := shipped(t)["jira"]
 	if jira.Key.Scheme != credential.SchemeBasic || jira.Key.Header != "Authorization" || !listHas(jira.Channels, ChannelHTTPProxy) {
 		t.Fatalf("jira = %+v", jira)

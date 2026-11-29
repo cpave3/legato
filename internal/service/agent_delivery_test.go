@@ -16,6 +16,7 @@ import (
 )
 
 func TestMessageToExitedAgentIsNotTypedAndEndsSession(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "shell-target")
@@ -42,6 +43,7 @@ func TestMessageToExitedAgentIsNotTypedAndEndsSession(t *testing.T) {
 }
 
 func TestLaunchMessageToShellIsRetained(t *testing.T) {
+	t.Parallel()
 	svc, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "launch-shell")
@@ -71,6 +73,7 @@ func TestLaunchMessageToShellIsRetained(t *testing.T) {
 }
 
 func TestExitedWorkflowAgentFailsItsWaitingStep(t *testing.T) {
+	t.Parallel()
 	agents, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	workflows := NewWorkflowService(s, []WorkflowExecutor{NewAgentRunExecutor(NewWorkflowAgentRunner(agents, s))})
@@ -236,6 +239,7 @@ func TestNativeLaunchFailureRetainsMessageWithoutTyping(t *testing.T) {
 }
 
 func TestExitedBorrowedAgentFailsItsWaitingInterview(t *testing.T) {
+	t.Parallel()
 	agents, s, mt := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "interview-target")

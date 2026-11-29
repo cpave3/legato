@@ -8,10 +8,12 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestWorkflowAttentionCountIncludesRunsBeyondListPage(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	ctx := context.Background()
 	for i := 0; i < 101; i++ {
@@ -42,7 +44,8 @@ func (e *promptingWorkflowExecutor) Prompt(context.Context, store.WorkflowStepAt
 }
 
 func TestWorkflowShowFlagsIdleAgentAsNeedingAttention(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: attention\ntitle: Attention\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
 	executor := &promptingWorkflowExecutor{fakeWorkflowExecutor: fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent", AgentSession: &store.AgentSession{ID: 7, TaskID: "placeholder", TmuxSession: "legato-placeholder", AgentKind: "chimera", Status: "running"}}}}
@@ -73,7 +76,8 @@ func TestWorkflowShowFlagsIdleAgentAsNeedingAttention(t *testing.T) {
 }
 
 func TestWorkflowShowFlagsAgentErrorAsNeedingAttention(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: attention-error\ntitle: Attention\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
 	executor := &promptingWorkflowExecutor{fakeWorkflowExecutor: fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent", AgentSession: &store.AgentSession{ID: 7, TaskID: "placeholder", TmuxSession: "legato-placeholder", AgentKind: "chimera", Status: "running"}}}}
@@ -98,7 +102,8 @@ func TestWorkflowShowFlagsAgentErrorAsNeedingAttention(t *testing.T) {
 }
 
 func TestWorkflowCompletionRemainsInHistoryAndOutOfAttention(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +135,7 @@ func TestWorkflowCompletionRemainsInHistoryAndOutOfAttention(t *testing.T) {
 }
 
 func TestNotifyOnCompleteIsRejectedByWorkflowSchema(t *testing.T) {
+	t.Parallel()
 	_, err := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: review\nnotify_on_complete: true\ntitle: Review PR\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: run}\n"))
 	if err == nil {
 		t.Fatal("notify_on_complete remains accepted")

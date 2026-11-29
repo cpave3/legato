@@ -24,6 +24,7 @@ func loopID(t *testing.T, w *Worker, hostTask string) string {
 // On the host, outside any session, the operator reads a loop's feedback
 // and answers it by the loop's ID, with no task (story 24).
 func TestTheOperatorReadsAndAnswersALoopByItsID(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -46,6 +47,7 @@ func TestTheOperatorReadsAndAnswersALoopByItsID(t *testing.T) {
 
 // A loop ID that names no loop, or a closed one, is refused.
 func TestTheOperatorCannotActOnAnUnknownOrClosedLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	if _, err := service.OwnReviewFeedback(ctx, r.worker.Store, service.ReviewAnswerer{Operator: true, LoopID: "rl-000000000000"}); !errors.Is(err, store.ErrNotFound) {
@@ -72,6 +74,7 @@ func hostSteering(w *Worker, opts ReviewPassOptions) service.ReviewLoopSteering 
 
 // Another pass by loop ID runs a stuck run loop's next pass, past its limit.
 func TestTheOperatorRunsAnotherPassOfAStuckRunLoopByItsID(t *testing.T) {
+	t.Parallel()
 	r, view := stuckRun(t)
 	if phase := r.loopPhase(t, view.Run.TaskID).Phase; phase != service.ReviewPhaseStuck {
 		t.Fatalf("phase %q", phase)
@@ -88,6 +91,7 @@ func TestTheOperatorRunsAnotherPassOfAStuckRunLoopByItsID(t *testing.T) {
 // Another pass by loop ID starts the next pass of a run loop that waits for
 // its author, as Run another pass does on the run page.
 func TestTheOperatorStartsTheNextPassOfAWaitingRunLoopByItsID(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, _ := agentPassOne(t, r)
@@ -106,6 +110,7 @@ func TestTheOperatorStartsTheNextPassOfAWaitingRunLoopByItsID(t *testing.T) {
 // A handoff's stuck loop takes another pass by its ID on the worker's host;
 // one that is reviewing is refused.
 func TestTheOperatorRunsAnotherPassOfAStuckHandoffLoopByItsID(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.finish(t)
@@ -131,6 +136,7 @@ func TestTheOperatorRunsAnotherPassOfAStuckHandoffLoopByItsID(t *testing.T) {
 // Message the author by loop ID reaches the author's agent, tagged; a loop
 // whose author is a person has no agent to tell.
 func TestTheOperatorMessagesALoopsAuthorByItsID(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func seedParent(t *testing.T, s *store.Store, parentID string) {
@@ -57,6 +58,7 @@ func spawnSwarmAgent(t *testing.T, s *store.Store, taskID, parentID string) {
 
 // TestAgentStatus_SwarmParticipant returns swarm-aware markup.
 func TestAgentStatus_SwarmParticipant(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -83,6 +85,7 @@ func TestAgentStatus_SwarmParticipant(t *testing.T) {
 // TestAgentStatus_SoloAgent_FallsBackToSummary returns the legacy summary
 // when the task is not a swarm participant.
 func TestAgentStatus_SoloAgent_FallsBackToSummary(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task-solo", "Doing")
@@ -107,6 +110,7 @@ func TestAgentStatus_SoloAgent_FallsBackToSummary(t *testing.T) {
 
 // TestAgentStatus_ScopeWarning_Icon emitted when a scope_warning event exists.
 func TestAgentStatus_ScopeWarning_Icon(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -134,6 +138,7 @@ func TestAgentStatus_ScopeWarning_Icon(t *testing.T) {
 
 // TestAgentStatus_LastEvent_Age formats event kind + age.
 func TestAgentStatus_LastEvent_Age(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -170,6 +175,7 @@ func TestAgentStatus_LastEvent_Age(t *testing.T) {
 // TestAgentStatus_NoSwarmSession_FallsBackToSummary covers when a swarm agent
 // has no DB session record.
 func TestAgentStatus_NoSwarmSession_FallsBackToSummary(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -189,6 +195,7 @@ func TestAgentStatus_NoSwarmSession_FallsBackToSummary(t *testing.T) {
 
 // TestAgentStatus_InvalidFormat returns error for unsupported formats.
 func TestAgentStatus_InvalidFormat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	_, err := cli.AgentStatus(s, "any", "json")
 	if err == nil {
@@ -210,7 +217,7 @@ func TestAgentStatus_InvalidFormat(t *testing.T) {
 // under the 10 ms budget.
 func BenchmarkLegatoAgentStatus(b *testing.B) {
 	dbPath := filepath.Join(b.TempDir(), "bench.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(b, dbPath)
 	if err != nil {
 		b.Fatal(err)
 	}

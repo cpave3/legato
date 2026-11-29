@@ -33,6 +33,7 @@ func postMacro(t *testing.T, s *Server, task, body string) *httptest.ResponseRec
 }
 
 func TestTheMacroEndpointStartsAMacroOnATaskAndPR(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	s := New(board, &taskAgentFake{}, nil, ":0")
 	starter := &fakeMacroStarter{result: service.MacroStartResult{TaskID: "T-1", Started: true, AgentKind: "codex"}}
@@ -56,6 +57,7 @@ func TestTheMacroEndpointStartsAMacroOnATaskAndPR(t *testing.T) {
 }
 
 func TestTheMacroEndpointRefusesWhatItCannotStart(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	s := New(board, &taskAgentFake{}, nil, ":0")
 	starter := &fakeMacroStarter{}
@@ -74,6 +76,7 @@ func TestTheMacroEndpointRefusesWhatItCannotStart(t *testing.T) {
 }
 
 func TestTheTaskAgentEndpointTakesATier(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	s := New(board, agents, nil, ":0")
@@ -88,6 +91,7 @@ func TestTheTaskAgentEndpointTakesATier(t *testing.T) {
 // A task whose folder is gone, with no repository to clone, is a conflict
 // the operator can fix, not a server error (LEG-614).
 func TestTheMacroEndpointSaysTheFolderIsGone(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	s := New(board, &taskAgentFake{}, nil, ":0")
 	s.SetMacroService(&fakeMacroStarter{err: fmt.Errorf("%w: /jobs/ex-1/app", service.ErrMacroFolderGone)})

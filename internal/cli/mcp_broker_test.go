@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheHostRunsAnAgentsToolsForItsOwnSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")

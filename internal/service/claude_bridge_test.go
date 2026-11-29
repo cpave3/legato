@@ -111,6 +111,7 @@ func (a *bridgedClaudeAgent) nextCommand() map[string]any {
 }
 
 func TestMessageToABridgedClaudeAgentIsSubmittedDirectly(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 
 	if err := agent.svc.SendMessage(context.Background(), "TASK-42", "run the linter"); err != nil {
@@ -123,6 +124,7 @@ func TestMessageToABridgedClaudeAgentIsSubmittedDirectly(t *testing.T) {
 }
 
 func TestMessageToABusyBridgedClaudeAgentJoinsItsTurn(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 	agent.mod(`{"type":"turn_start","turnId":"turn-1"}`)
 	queuer, ok := agent.svc.(AgentMessageQueuer)
@@ -147,6 +149,7 @@ func TestMessageToABusyBridgedClaudeAgentJoinsItsTurn(t *testing.T) {
 }
 
 func TestAttachmentsReachABridgedClaudeAgentAheadOfTheMessage(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 	// The session's working directory comes from the bridge snapshot.
 	var snapshot struct {
@@ -179,6 +182,7 @@ func TestAttachmentsReachABridgedClaudeAgentAheadOfTheMessage(t *testing.T) {
 }
 
 func TestInterruptReachesABridgedClaudeAgent(t *testing.T) {
+	t.Parallel()
 	agent := newBridgedClaudeAgent(t, "TASK-42")
 	agent.mod(`{"type":"turn_start","turnId":"turn-1"}`)
 

@@ -14,6 +14,7 @@ import (
 )
 
 func TestSubmitRejectsInvalidPlanVisualBeforePersisting(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	if err := os.WriteFile(filepath.Join(bundle, "plan.md"), []byte("# Plan\n\n```wireframe\nWireframe mobile\n  FancyPanel\n```\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -28,6 +29,7 @@ func TestSubmitRejectsInvalidPlanVisualBeforePersisting(t *testing.T) {
 }
 
 func TestSubmitPlanBundleSnapshotsFilesAndAppearsInQueue(t *testing.T) {
+	t.Parallel()
 	s, svc, bundle := newPlanFixture(t)
 	view, err := svc.Submit(context.Background(), "task-1", "search", bundle)
 	if err != nil {
@@ -65,6 +67,7 @@ func TestSubmitPlanBundleSnapshotsFilesAndAppearsInQueue(t *testing.T) {
 }
 
 func TestPlanApprovalRequiresAnswersAndPublishesVerdict(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	bus := events.New()
 	svc.bus = bus
@@ -101,6 +104,7 @@ func TestPlanApprovalRequiresAnswersAndPublishesVerdict(t *testing.T) {
 }
 
 func TestRequestChangesSubmitsAnchoredCommentsAndResubmissionCreatesRevision(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	view, err := svc.Submit(ctx, "task-1", "search", bundle)
@@ -145,6 +149,7 @@ func TestRequestChangesSubmitsAnchoredCommentsAndResubmissionCreatesRevision(t *
 }
 
 func TestUpdatePlanCommentPreservesAnchorAndSubmittedState(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	view, err := svc.Submit(ctx, "task-1", "search", bundle)
@@ -175,6 +180,7 @@ func TestUpdatePlanCommentPreservesAnchorAndSubmittedState(t *testing.T) {
 }
 
 func TestCompleteApprovedPlanKeepsOrCleansSourceBundle(t *testing.T) {
+	t.Parallel()
 	for _, cleanup := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cleanup=%t", cleanup), func(t *testing.T) {
 			_, svc, bundle := newPlanFixture(t)
@@ -219,6 +225,7 @@ func TestCompleteApprovedPlanKeepsOrCleansSourceBundle(t *testing.T) {
 }
 
 func TestCompleteRefusesUnsafeOrInvalidBundle(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	view, err := svc.Submit(ctx, "task-1", "search", bundle)
@@ -247,6 +254,7 @@ func TestCompleteRefusesUnsafeOrInvalidBundle(t *testing.T) {
 }
 
 func TestPlanQuestionAndAgentAnswerRemainInTranscriptWhenOffline(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	view, err := svc.Submit(context.Background(), "task-1", "search", bundle)
 	if err != nil {
@@ -269,6 +277,7 @@ func TestPlanQuestionAndAgentAnswerRemainInTranscriptWhenOffline(t *testing.T) {
 }
 
 func TestSubmitWithOriginLinksPlanToReviewFindings(t *testing.T) {
+	t.Parallel()
 	s, svc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	tour, err := s.EnsureReviewTour(ctx, "task-1", "")
@@ -292,6 +301,7 @@ func TestSubmitWithOriginLinksPlanToReviewFindings(t *testing.T) {
 }
 
 func TestCompleteLinkedPlanResolvesFindings(t *testing.T) {
+	t.Parallel()
 	s, svc, bundle := newPlanFixture(t)
 	ctx := context.Background()
 	repo := initTestRepo(t)

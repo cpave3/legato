@@ -19,6 +19,7 @@ func pendingAttempt(t *testing.T, s *Store, id, connection string, revision int6
 }
 
 func TestMCPConnectionsAreNamedAndRevisioned(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	created, err := s.CreateMCPConnection(ctx, newMCPConnection("notion"), 5)
@@ -44,6 +45,7 @@ func TestMCPConnectionsAreNamedAndRevisioned(t *testing.T) {
 }
 
 func TestChangingAnMCPResourceFencesAttemptsAndDropsAuthorization(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateMCPConnection(ctx, newMCPConnection("notion"), 1)
@@ -87,6 +89,7 @@ func TestChangingAnMCPResourceFencesAttemptsAndDropsAuthorization(t *testing.T) 
 }
 
 func TestDisablingAnMCPConnectionFencesUnfinishedAttemptsButKeepsAuthorization(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateMCPConnection(ctx, newMCPConnection("notion"), 1)
@@ -117,6 +120,7 @@ func TestDisablingAnMCPConnectionFencesUnfinishedAttemptsButKeepsAuthorization(t
 }
 
 func TestRemovingAnMCPConnectionFencesEverything(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateMCPConnection(ctx, newMCPConnection("notion"), 1)
@@ -139,6 +143,7 @@ func TestRemovingAnMCPConnectionFencesEverything(t *testing.T) {
 }
 
 func TestMCPContactIsRecordedOnlyForTheCurrentRevision(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	c, _ := s.CreateMCPConnection(ctx, newMCPConnection("notion"), 1)
@@ -163,6 +168,7 @@ func TestMCPContactIsRecordedOnlyForTheCurrentRevision(t *testing.T) {
 }
 
 func TestALocalMCPServerKeepsItsCommandAndAChangeToItForgetsItsTools(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	c, err := s.CreateMCPConnection(ctx, MCPConnection{Name: "design", Kind: "stdio", Auth: "none", InstanceID: "srv-1",

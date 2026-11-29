@@ -10,6 +10,7 @@ import (
 )
 
 func TestFallbackBindingDoesNotReplaceNativeBinding(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "launch")
@@ -31,6 +32,7 @@ func TestFallbackBindingDoesNotReplaceNativeBinding(t *testing.T) {
 }
 
 func TestChimeraLaunchSecretStaysOutOfSessionListings(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "launch")
@@ -59,6 +61,7 @@ func TestChimeraLaunchSecretStaysOutOfSessionListings(t *testing.T) {
 }
 
 func TestChimeraBootstrapCleanupRetainsPrivateRecoverySecret(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "launch")

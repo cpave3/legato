@@ -10,6 +10,7 @@ import (
 // Both invalidation broadcasters tell every client once per event of
 // either kind, and say nothing more once stopped, however often stop runs.
 func TestInvalidationBroadcastersStopCleanly(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		start func(*Server, *events.Bus) func()

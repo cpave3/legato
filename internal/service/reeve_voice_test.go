@@ -49,6 +49,7 @@ func newReeveVoiceFixture(t *testing.T, cfg *config.Config, probe VoiceTranscrip
 }
 
 func TestVoiceIsReadyWhenTranscriptionSpeechAndTheReeveAreAllThere(t *testing.T) {
+	t.Parallel()
 	voice, _, _, _ := newReeveVoiceFixture(t, readyVoiceConfig(), fakeVoiceProbe{})
 	got, err := voice.Status(context.Background())
 	if err != nil {
@@ -66,6 +67,7 @@ func TestVoiceIsReadyWhenTranscriptionSpeechAndTheReeveAreAllThere(t *testing.T)
 }
 
 func TestVoiceSaysWhyItIsNotReadyInOneLineAndNamesTheSetting(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		cfg     func(*config.Config)
@@ -98,6 +100,7 @@ func TestVoiceSaysWhyItIsNotReadyInOneLineAndNamesTheSetting(t *testing.T) {
 }
 
 func TestWhisperIsReachableOnlyWhenItWasAskedAndAnswered(t *testing.T) {
+	t.Parallel()
 	cfg := readyVoiceConfig()
 	cfg.Voice.Enabled = false
 	voice, _, _, _ := newReeveVoiceFixture(t, cfg, fakeVoiceProbe{})
@@ -108,6 +111,7 @@ func TestWhisperIsReachableOnlyWhenItWasAskedAndAnswered(t *testing.T) {
 }
 
 func TestVoiceIsNotReadyWithoutAReeve(t *testing.T) {
+	t.Parallel()
 	_, db, _, _ := newReeveFixture(t)
 	voice := NewReeveVoice(ReeveVoiceOptions{Store: db, InstanceName: "tessitura",
 		Settings: func(context.Context) *config.Config { return readyVoiceConfig() }, Transcription: fakeVoiceProbe{}})
@@ -118,6 +122,7 @@ func TestVoiceIsNotReadyWithoutAReeve(t *testing.T) {
 }
 
 func TestTheVoiceStatusNeverGivesTheCommandOrTheCredential(t *testing.T) {
+	t.Parallel()
 	voice, _, _, _ := newReeveVoiceFixture(t, readyVoiceConfig(), fakeVoiceProbe{})
 	got, _ := voice.Status(context.Background())
 	raw, _ := json.Marshal(got)
@@ -130,6 +135,7 @@ func TestTheVoiceStatusNeverGivesTheCommandOrTheCredential(t *testing.T) {
 }
 
 func TestTheVoiceStatusWarmsUpASuspendedReeve(t *testing.T) {
+	t.Parallel()
 	voice, reeve, db, agents := newReeveVoiceFixture(t, readyVoiceConfig(), fakeVoiceProbe{})
 	ctx := context.Background()
 	session, err := reeve.Start(ctx, ReeveStart{StartedBy: "web"})
@@ -156,6 +162,7 @@ func TestTheVoiceStatusWarmsUpASuspendedReeve(t *testing.T) {
 }
 
 func TestTheVoiceStatusDoesNotWarmUpWhenVoiceIsNotReady(t *testing.T) {
+	t.Parallel()
 	cfg := readyVoiceConfig()
 	cfg.Reeve.Voice.Enabled = false
 	voice, reeve, db, agents := newReeveVoiceFixture(t, cfg, fakeVoiceProbe{})
@@ -172,6 +179,7 @@ func TestTheVoiceStatusDoesNotWarmUpWhenVoiceIsNotReady(t *testing.T) {
 }
 
 func TestTheVoiceStatusSaysWhetherTheReeveIsBusy(t *testing.T) {
+	t.Parallel()
 	voice, reeve, db, _ := newReeveVoiceFixture(t, readyVoiceConfig(), fakeVoiceProbe{})
 	ctx := context.Background()
 	session, _ := reeve.Start(ctx, ReeveStart{StartedBy: "web"})
@@ -186,6 +194,7 @@ func TestTheVoiceStatusSaysWhetherTheReeveIsBusy(t *testing.T) {
 }
 
 func TestTheVoiceStatusPassesOnTheSpeechError(t *testing.T) {
+	t.Parallel()
 	reeve, db, _, _ := newReeveFixture(t)
 	voice := NewReeveVoice(ReeveVoiceOptions{Store: db, InstanceName: "tessitura", Reeve: reeve,
 		Settings: func(context.Context) *config.Config { return readyVoiceConfig() }, Transcription: fakeVoiceProbe{},
@@ -209,6 +218,7 @@ func waitUntil(t *testing.T, cond func() bool) {
 }
 
 func TestVoiceIsNotReadyWhenTheReeveCannotStart(t *testing.T) {
+	t.Parallel()
 	reeve, db, _, _ := newReeveFixture(t)
 	voice := NewReeveVoice(ReeveVoiceOptions{Store: db, InstanceName: "tessitura", Reeve: reeve, Transcription: fakeVoiceProbe{},
 		Settings: func(context.Context) *config.Config { return readyVoiceConfig() },

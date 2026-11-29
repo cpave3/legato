@@ -8,14 +8,16 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // An agent step that finished with no output lost what its agent found when
 // the agent was removed: the run view, the run list and `legato workflow
 // show` warn (LEG-532).
 func TestAgentStepThatFinishedWithNoOutputIsWarnedOf(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

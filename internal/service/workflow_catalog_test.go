@@ -18,6 +18,7 @@ import (
 // Type method returning a step type), so a new one fails here until the
 // catalog declares its contract.
 func TestEveryWorkflowExecutorHasACatalogEntry(t *testing.T) {
+	t.Parallel()
 	executors := executorTypesInSource(t)
 	var catalog []string
 	for _, spec := range workflowengine.Catalog() {
@@ -37,6 +38,7 @@ func TestEveryWorkflowExecutorHasACatalogEntry(t *testing.T) {
 
 // The source check finds the executors wired at runtime, by building them.
 func TestExecutorTypesInSourceFindsTheExecutors(t *testing.T) {
+	t.Parallel()
 	found := executorTypesInSource(t)
 	for _, executor := range []WorkflowExecutor{
 		NewAgentRunExecutor(nil), NewAgentDispatchExecutor(nil), NewAgentMessageExecutor(nil, nil), NewAgentStopExecutor(nil),

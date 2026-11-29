@@ -8,6 +8,7 @@ import (
 )
 
 func TestADeviceResetIsAnAttentionItemUntilDismissed(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	adapter := NewDeviceAttentionAdapter(f.devices)
@@ -56,6 +57,7 @@ func TestADeviceResetIsAnAttentionItemUntilDismissed(t *testing.T) {
 }
 
 func TestADeviceResetIsInTheDefaultAttentionPolicy(t *testing.T) {
+	t.Parallel()
 	found := false
 	for _, s := range defaultAttentionSignals {
 		found = found || s == AttentionSignalDevicesReset
@@ -66,6 +68,7 @@ func TestADeviceResetIsInTheDefaultAttentionPolicy(t *testing.T) {
 }
 
 func TestADismissedResetStaysHiddenUntilTheNextReset(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	attention := NewAttentionService(f.db, nil)
@@ -99,6 +102,7 @@ func TestADismissedResetStaysHiddenUntilTheNextReset(t *testing.T) {
 }
 
 func TestAnItemWithNoActionsListsAnEmptyListNotNull(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	attention := NewAttentionService(f.db, nil)
@@ -116,6 +120,7 @@ func TestAnItemWithNoActionsListsAnEmptyListNotNull(t *testing.T) {
 }
 
 func TestTheResetItemOpensSettings(t *testing.T) {
+	t.Parallel()
 	f := newDevicesFixture(t)
 	ctx := context.Background()
 	if _, err := f.devices.Reset(ctx); err != nil {

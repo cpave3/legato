@@ -64,6 +64,7 @@ func getEngrams(t *testing.T, srv *Server, query string) (int, map[string]any) {
 }
 
 func TestEngramsListsTheEngramsWhenEnabled(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetEngramService(&stubEngrams{status: service.EngramStatus{Enabled: true, Mode: "auto", Found: true, Engrams: []service.EngramIdentity{{Name: "mneme", Summary: "Keeps notes"}}}})
 	code, body := getEngrams(t, srv, "")
@@ -77,6 +78,7 @@ func TestEngramsListsTheEngramsWhenEnabled(t *testing.T) {
 }
 
 func TestEngramsSaysNotFound(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetEngramService(&stubEngrams{status: service.EngramStatus{Mode: "auto", Error: "engram was not found", Engrams: []service.EngramIdentity{}}})
 	code, body := getEngrams(t, srv, "")
@@ -86,6 +88,7 @@ func TestEngramsSaysNotFound(t *testing.T) {
 }
 
 func TestEngramsWithoutAServiceIsDisabled(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	code, body := getEngrams(t, srv, "")
 	if code != http.StatusOK || body["enabled"] != false {
@@ -94,6 +97,7 @@ func TestEngramsWithoutAServiceIsDisabled(t *testing.T) {
 }
 
 func TestEngramsAnswersThePickerForAPlace(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngrams{picker: service.EngramPicker{
 		EngramStatus: service.EngramStatus{Enabled: true},
 		Place:        &service.EngramPlace{Key: "repo:github.com/cpave3/legato", Label: "github.com/cpave3/legato", Kind: "repo", Default: "argus"},
@@ -120,6 +124,7 @@ func TestEngramsAnswersThePickerForAPlace(t *testing.T) {
 }
 
 func TestTheSpawnRemembersTheEngramWhenAsked(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	stub := &stubEngrams{}
 	server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, agents, nil, ":0")
@@ -143,6 +148,7 @@ func TestTheSpawnRemembersTheEngramWhenAsked(t *testing.T) {
 }
 
 func TestEngramBindingsAreListedUnboundAndTheirDefaultSet(t *testing.T) {
+	t.Parallel()
 	stub := &stubEngrams{status: service.EngramStatus{Enabled: true}}
 	srv := New(nil, nil, nil, ":0")
 	srv.SetEngramService(stub)

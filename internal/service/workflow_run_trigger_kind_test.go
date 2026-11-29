@@ -8,6 +8,7 @@ import (
 )
 
 func TestShowSaysWhichTriggerStartedARun(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	request, err := db.InsertWorkflowTriggerEvent(ctx, store.WorkflowTriggerRequest{ID: "wtr-1", WorkflowName: "nightly", DefinitionSource: "test", DefinitionJSON: `{}`, InputsJSON: `{}`, MissingInputsJSON: `[]`, Status: "started", TriggerKind: "schedule", Item: "2026-11-21T09:00:00Z", EventKey: "2026-11-21T09:00:00Z"})

@@ -10,6 +10,7 @@ import (
 )
 
 func TestSpawnEndpointsCarryExplicitClaudeAccount(t *testing.T) {
+	t.Parallel()
 	taskAgents := &reportingAgents{}
 	srv := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, taskAgents, nil, ":0")
 	rec := httptest.NewRecorder()
@@ -28,6 +29,7 @@ func TestSpawnEndpointsCarryExplicitClaudeAccount(t *testing.T) {
 }
 
 func TestAgentListExposesAccountLabelWithoutLocalAuthPaths(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	agents := srv.agents.(*manyAgents).list
 	agents[0].AgentKind = "claude-code"
@@ -54,6 +56,7 @@ func (h *accountHandoffHTTP) HandOff(_ context.Context, req service.TaskHandoffR
 	return service.AwayTask{}, nil
 }
 func TestAccountSelectionReachesMacroAndHandoffServices(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, nil, nil, ":0")
 	macro := &fakeMacroStarter{result: service.MacroStartResult{TaskID: "T-1", Started: true, AgentKind: "claude-code"}}
 	srv.SetMacroService(macro)

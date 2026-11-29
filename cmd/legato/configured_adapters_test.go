@@ -13,6 +13,7 @@ import (
 )
 
 func TestConfiguredAdaptersUsesWorkerDefaultAndConfiguredLaunchSettings(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		Swarm: config.SwarmConfig{Worker: config.SwarmParticipantConfig{Agent: "chimera"}},
 		Adapters: map[string]config.AdapterConfig{
@@ -38,6 +39,7 @@ func TestConfiguredAdaptersUsesWorkerDefaultAndConfiguredLaunchSettings(t *testi
 }
 
 func TestTheDefaultAgentToolSettingChoosesTheDefaultAdapter(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, defaultTool, worker, want string
 	}{
@@ -60,6 +62,7 @@ func TestTheDefaultAgentToolSettingChoosesTheDefaultAdapter(t *testing.T) {
 }
 
 func TestBuildValidateOptionsUsesRegisteredDefaultAdapter(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{Adapters: map[string]config.AdapterConfig{
 		"claude-code": {Tiers: map[string]config.TierConfig{"small": {}}},
 	}}
@@ -129,6 +132,7 @@ func TestConfiguredAdaptersHonourTheNativeBridgeOptOut(t *testing.T) {
 }
 
 func TestConfiguredAdaptersLaunchCodexWithItsNativeBridge(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataDir: t.TempDir()}
 
 	_, adapters := configuredAdapters(cfg, "/opt/legato")
@@ -146,6 +150,7 @@ func TestConfiguredAdaptersLaunchCodexWithItsNativeBridge(t *testing.T) {
 }
 
 func TestConfiguredAdaptersHonourTheCodexNativeBridgeOptOut(t *testing.T) {
+	t.Parallel()
 	disabled := false
 	cfg := &config.Config{DataDir: t.TempDir(), Adapters: map[string]config.AdapterConfig{
 		"codex": {NativeBridge: &disabled, LaunchArgs: []string{"--search"}},
@@ -331,6 +336,7 @@ func TestTheLaunchPromptNamesAVaultOfSSHKeys(t *testing.T) {
 }
 
 func TestConfiguredAdaptersTrustTheFolderAClaudeSessionStartsIn(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{DataDir: t.TempDir()}
 
 	_, adapters := configuredAdapters(cfg, "/opt/legato")
@@ -415,6 +421,7 @@ func TestConfiguredChimeraModBundlesToolsOnlyWhenEnabled(t *testing.T) {
 }
 
 func TestConfiguredChimeraModPreservesHandoffBranchGuidance(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{
 		DataDir: t.TempDir(),
 		Agents:  config.AgentsConfig{MCP: config.AgentMCPConfig{Enabled: true}},

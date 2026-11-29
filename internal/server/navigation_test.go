@@ -8,6 +8,7 @@ import (
 )
 
 func TestNavigationSummaryRequiresGETAndConfiguredServices(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 
 	post := httptest.NewRecorder()
@@ -31,6 +32,7 @@ type countingLearning struct {
 func (c countingLearning) CandidateCount(context.Context) (int, error) { return c.candidates, nil }
 
 func TestNavigationSummaryCountsLearningsWaitingForADecision(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	if count, err := s.learningCandidates(context.Background()); err != nil || count != 0 {
 		t.Fatalf("without a learning service: %d, %v", count, err)

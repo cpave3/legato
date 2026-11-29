@@ -11,6 +11,7 @@ import (
 // scripts/case-clashes.sh is how CI keeps paths that differ only in case out
 // of the repository: macOS and Windows see them as one path (LEG-149).
 func TestCaseClashes(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join("..", "..", "scripts", "case-clashes.sh")
 	cases := []struct {
 		name  string
@@ -46,6 +47,7 @@ func TestCaseClashes(t *testing.T) {
 }
 
 func TestCaseClashesRefusesAnUnknownArgument(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join("..", "..", "scripts", "case-clashes.sh")
 	out, err := exec.Command("bash", script, "--stdin").CombinedOutput()
 	var exit *exec.ExitError

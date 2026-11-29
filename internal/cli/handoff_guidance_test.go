@@ -9,6 +9,7 @@ import (
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 var granted = service.SessionBranches{Base: "legato/k7q2", Granted: true}
@@ -16,6 +17,7 @@ var granted = service.SessionBranches{Base: "legato/k7q2", Granted: true}
 // A make-a-change handoff's session names its branches after the main's
 // task, and is told its pushes and draft pull requests are already allowed.
 func TestAHandedOffSessionIsToldItsBranchesAreAlreadyAllowed(t *testing.T) {
+	t.Parallel()
 	for _, stacks := range []bool{false, true} {
 		text := cli.GuidanceFor([]service.CredentialSummary{githubSummary}, nil, stacks, granted)
 		for _, want := range []string{"legato/k7q2-<a few words>", "Work on legato/k7q2", "already allowed", "gh pr create --draft", "never merge"} {
@@ -34,6 +36,7 @@ func TestAHandedOffSessionIsToldItsBranchesAreAlreadyAllowed(t *testing.T) {
 // A find-out handoff's session names branches after the main's task too,
 // but is granted nothing, so it is told to ask as any session is.
 func TestAFindOutSessionNamesTheMainTasksBranchesAndAsksForPushes(t *testing.T) {
+	t.Parallel()
 	text := cli.GuidanceFor([]service.CredentialSummary{githubSummary}, nil, true, service.SessionBranches{Base: "legato/k7q2"})
 	for _, want := range []string{"legato/k7q2-<a few words>", "github:cpave3/legato@refs/heads/legato/k7q2-*"} {
 		if !strings.Contains(text, want) {
@@ -46,6 +49,7 @@ func TestAFindOutSessionNamesTheMainTasksBranchesAndAsksForPushes(t *testing.T) 
 }
 
 func TestAnOrdinarySessionsGuidanceIsUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, stacks := range []bool{false, true} {
 		text := cli.GuidanceFor([]service.CredentialSummary{githubSummary}, nil, stacks, service.SessionBranches{})
 		if text != cli.Guidance([]service.CredentialSummary{githubSummary}, nil, stacks) {
@@ -60,8 +64,9 @@ func TestAnOrdinarySessionsGuidanceIsUnchanged(t *testing.T) {
 // The MCP server of a handed-off task's session reads its handoff from the
 // store, so Claude Code's agent is told the same.
 func TestTheMCPServerOfAHandedOffTaskNamesTheMainTasksBranches(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "worker.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "worker.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,6 +94,7 @@ func TestTheMCPServerOfAHandedOffTaskNamesTheMainTasksBranches(t *testing.T) {
 // adds commits to it, and stacks new branches on top of it; pushing it is
 // allowed with its own.
 func TestASessionStartedFromAPushedBranchWorksOnIt(t *testing.T) {
+	t.Parallel()
 	given := service.SessionBranches{Base: "legato/k7q2", Given: "fix/login-timeout", Granted: true}
 	for _, stacks := range []bool{false, true} {
 		text := cli.GuidanceFor([]service.CredentialSummary{githubSummary}, nil, stacks, given)

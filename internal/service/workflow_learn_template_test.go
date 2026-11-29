@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func learnTemplate(t *testing.T) *workflowengine.Definition {
@@ -29,6 +30,7 @@ func learnTemplate(t *testing.T) *workflowengine.Definition {
 // The template is a copy of the manual Learn workflow's prompts; this keeps
 // the two from drifting apart.
 func TestTheLearnTemplateAsksWhatTheManualLearnWorkflowAsks(t *testing.T) {
+	t.Parallel()
 	template := learnTemplate(t)
 	manual, err := BuiltInLearningWorkflow(LearningWorkflowOptions{Adapter: "fake", PacketMaxItems: 100, PacketMaxBytes: 256 * 1024})
 	if err != nil {
@@ -69,7 +71,7 @@ type learnTemplateFixture struct {
 func newLearnTemplateFixture(t *testing.T, definitions ...*workflowengine.Definition) learnTemplateFixture {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +115,7 @@ func (f learnTemplateFixture) moveToReview(t *testing.T, taskID string) {
 }
 
 func TestTheLearnTemplateSwitchedOnLearnsFromACardEnteringReview(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	definition := learnTemplate(t)
 	f := newLearnTemplateFixture(t, definition)
@@ -207,6 +210,7 @@ func TestTheLearnTemplateSwitchedOnLearnsFromACardEnteringReview(t *testing.T) {
 }
 
 func TestTheLearnTemplatePausedOrAbsentStartsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, definitions := range map[string][]*workflowengine.Definition{
 		"paused": {learnTemplate(t)},
@@ -231,6 +235,7 @@ func TestTheLearnTemplatePausedOrAbsentStartsNothing(t *testing.T) {
 }
 
 func TestOnlyARunOfAWorkflowWithLearnStepsIsMarkedALearnRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		yaml   string

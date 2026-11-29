@@ -9,6 +9,7 @@ import (
 )
 
 func TestMigration052AddsRevisionContentToExistingLearningProposals(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy-revision.db")
 	db, err := sqlx.Open("sqlite", path)
 	if err != nil {
@@ -45,6 +46,7 @@ func TestMigration052AddsRevisionContentToExistingLearningProposals(t *testing.T
 }
 
 func TestMigration050BackfillsExistingLearningProposals(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	db, err := sqlx.Open("sqlite", path)
 	if err != nil {

@@ -33,6 +33,7 @@ func endReason(run AgentConversationRun) string {
 }
 
 func TestRecordingAConversationKeepsItWithItsRun(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -64,6 +65,7 @@ func TestRecordingAConversationKeepsItWithItsRun(t *testing.T) {
 }
 
 func TestANewIdentityInTheSameRunReplacesTheOldOne(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -104,6 +106,7 @@ func TestANewIdentityInTheSameRunReplacesTheOldOne(t *testing.T) {
 }
 
 func TestAConversationResumedInANewExecutionIsOneEntryWithTwoRuns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -132,6 +135,7 @@ func TestAConversationResumedInANewExecutionIsOneEntryWithTwoRuns(t *testing.T) 
 }
 
 func TestEndingAnExecutionEndsItsRunsWithTheReason(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cases := []struct {
 		name string
@@ -182,6 +186,7 @@ func TestEndingAnExecutionEndsItsRunsWithTheReason(t *testing.T) {
 }
 
 func TestDismissingLeavesRunsThatWereNotInterrupted(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -201,6 +206,7 @@ func TestDismissingLeavesRunsThatWereNotInterrupted(t *testing.T) {
 }
 
 func TestAConversationOutlivesItsTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")
@@ -224,6 +230,7 @@ func TestAConversationOutlivesItsTask(t *testing.T) {
 }
 
 func TestAConversationIsFoundByTitleAndByFolder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, Task{ID: "task-1", Title: "scn testing gh app", Status: "Doing", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z"}); err != nil {
@@ -250,6 +257,7 @@ func TestAConversationIsFoundByTitleAndByFolder(t *testing.T) {
 }
 
 func TestEphemeralAndReeveConversationsAreMarked(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	ephemeral, err := s.CreateEphemeralTask(ctx, "quick look")
@@ -276,6 +284,7 @@ func TestEphemeralAndReeveConversationsAreMarked(t *testing.T) {
 }
 
 func TestALegacyChimeraSelectorIsKeptAsAConversation(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "task-1")

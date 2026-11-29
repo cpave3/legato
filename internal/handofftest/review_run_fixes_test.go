@@ -13,6 +13,7 @@ import (
 // A run started on a handoff's pull request before the handoff's first pass:
 // when the handoff's author finishes, its pass refuses to start on it.
 func TestAHandoffPassDoesNotStartOnAPullRequestARunReviews(t *testing.T) {
+	t.Parallel()
 	h := newReviewed(t, ReviewPassOptions{})
 	runs := StartReviewRuns(t, h.worker)
 	view, err := runs.Start(context.Background(), map[string]string{"repo": "acme/widget", "pr_number": "7"})
@@ -32,6 +33,7 @@ func TestAHandoffPassDoesNotStartOnAPullRequestARunReviews(t *testing.T) {
 // A board task's tracked pull request, neither its summary PR nor its
 // checked-out branch, links the task.
 func TestATrackedPullRequestLinksItsBoardTask(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	if err := r.worker.Store.CreateTask(ctx, store.Task{ID: "board-2", Title: "Stack", Status: "Doing"}); err != nil {
@@ -56,6 +58,7 @@ func TestATrackedPullRequestLinksItsBoardTask(t *testing.T) {
 
 // A findings-only run reads no checks, at pass start either.
 func TestAFindingsOnlyRunRaisesNoCheckItems(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "build", State: service.CheckFailing, Conclusion: "failure"})
 	view := r.start(t, pr12)
@@ -72,6 +75,7 @@ func TestAFindingsOnlyRunRaisesNoCheckItems(t *testing.T) {
 // A pull request closed while its reviewer works ends the loop closed, and
 // the reviewer it stopped is not taken for a failed pass.
 func TestClosingAPullRequestDuringAPassEndsTheLoopClosed(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	r.tick()
@@ -92,6 +96,7 @@ func TestClosingAPullRequestDuringAPassEndsTheLoopClosed(t *testing.T) {
 // A board task's agent authors one loop at a time: a second is refused,
 // naming the first.
 func TestATasksAgentAuthorsOneLoopAtATime(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -113,6 +118,7 @@ func TestATasksAgentAuthorsOneLoopAtATime(t *testing.T) {
 // fails to answer is tried again: the run is not approved until it knows
 // the head did not move.
 func TestACleanPassIsApprovedOnlyOnceGitHubConfirmsTheHead(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	r.tick()
@@ -149,6 +155,7 @@ func TestACleanPassIsApprovedOnlyOnceGitHubConfirmsTheHead(t *testing.T) {
 // A loop waiting for GitHub to confirm its clean pass's head is still
 // active: another start on its pull request is refused.
 func TestALoopConfirmingItsHeadIsStillActive(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	first := r.start(t, pr12)
 	r.tick()

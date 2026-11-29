@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 var cliTestPNG = []byte("\x89PNG\r\n\x1a\nthe board")
@@ -17,7 +18,7 @@ var cliTestPNG = []byte("\x89PNG\r\n\x1a\nthe board")
 // database the way the commands do: with the image folders beside it.
 func documentImageServices(t *testing.T, dbPath string) (*store.Store, *service.PlanService, *service.ReviewService) {
 	t.Helper()
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

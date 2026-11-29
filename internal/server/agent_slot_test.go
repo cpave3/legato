@@ -32,6 +32,7 @@ func (s *slotAgentService) GetTaskResumeSessionInSlot(context.Context, string, s
 }
 
 func TestSpawnRoutesRefuseANamedSlotFromThePerson(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ path, body string }{
 		{"/api/agents/spawn", `{"title":"x","slot":"reviewer"}`},
 		{"/api/tasks/TASK-1/agent", `{"slot":"reviewer"}`},
@@ -56,6 +57,7 @@ func TestSpawnRoutesRefuseANamedSlotFromThePerson(t *testing.T) {
 }
 
 func TestKillAgentHandlerKillsTheNamedSlot(t *testing.T) {
+	t.Parallel()
 	agents := &slotAgentService{promptAgentService: promptAgentService{agent: service.AgentSession{TaskID: "AGENT-1"}}}
 	srv := New(nil, agents, nil, "")
 	req := httptest.NewRequest(http.MethodPost, "/api/agents/kill", strings.NewReader(`{"task_id":"AGENT-1","slot":"reviewer"}`))
@@ -79,6 +81,7 @@ func (twoSlotAgents) ListAgents(context.Context) ([]service.AgentSession, error)
 }
 
 func TestABoardCardShowsItsMainAgentAndAChipForItsReviewer(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{{Name: "Doing"}}, cards: map[string][]service.Card{"Doing": {{ID: "T-1", Title: "Fix it"}}}}
 	srv := New(board, &twoSlotAgents{}, nil, "")
 	rec := httptest.NewRecorder()
@@ -120,6 +123,7 @@ func (stagedSlotAgents) ListAgents(context.Context) ([]service.AgentSession, err
 // A card names its main agent's stage and its reviewer's; a stage never
 // moves the card.
 func TestABoardCardNamesItsAgentsStages(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{{Name: "Doing"}}, cards: map[string][]service.Card{"Doing": {{ID: "T-1", Title: "Fix it"}}}}
 	srv := New(board, &stagedSlotAgents{}, nil, "")
 	rec := httptest.NewRecorder()

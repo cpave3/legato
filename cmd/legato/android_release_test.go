@@ -9,6 +9,7 @@ import (
 // The release workflow calls this command; fixtures exercise its real git
 // comparisons and GitHub command boundary without publishing anything.
 func TestAndroidReleaseCommands(t *testing.T) {
+	t.Parallel()
 	python, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 is required for Android release command tests")

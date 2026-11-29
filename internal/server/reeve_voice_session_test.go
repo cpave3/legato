@@ -28,6 +28,7 @@ type voiceFixtureMessages struct {
 // Every message in the shared fixture is one the server's types read and
 // write without losing or adding a field.
 func TestTheVoiceSessionMessagesMatchTheSharedFixture(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/voice-session/messages.json")
 	if err != nil {
 		t.Fatal(err)
@@ -126,6 +127,7 @@ func voiceFrames(ms int, amplitude float64) [][]byte {
 
 // The shared turn fixture, played over a real WebSocket.
 func TestAVoiceSessionCarriesATurnFromTheMicrophoneToTheReeve(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/voice-session/turn.json")
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +203,7 @@ func TestAVoiceSessionCarriesATurnFromTheMicrophoneToTheReeve(t *testing.T) {
 }
 
 func TestAVoiceSessionNeedsTheWebToken(t *testing.T) {
+	t.Parallel()
 	_, _, url := voiceSessionServer(t, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -211,6 +214,7 @@ func TestAVoiceSessionNeedsTheWebToken(t *testing.T) {
 }
 
 func TestAVoiceSessionStartsWithHello(t *testing.T) {
+	t.Parallel()
 	_, _, url := voiceSessionServer(t, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -226,6 +230,7 @@ func TestAVoiceSessionStartsWithHello(t *testing.T) {
 }
 
 func TestALinesAudioIsServedToTheDeviceWithItsType(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	voice := service.NewReeveVoice(service.ReeveVoiceOptions{Store: db, Logf: func(string, ...any) {},
 		Transcription: fixedTranscription{text: "say hi"}, Reeve: &recordingReeve{}})

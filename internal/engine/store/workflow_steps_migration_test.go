@@ -98,6 +98,7 @@ func TestAWorkflowRunInFlightCarriesOnAfterTheStepTreeMigration(t *testing.T) {
 }
 
 func TestNestedStepInstancesAreCreatedOnceAndListedByScope(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
 	run := WorkflowRun{ID: "wr-tree", WorkflowName: "tree", WorkflowTitle: "Tree", DefinitionSource: "t", DefinitionDigest: "d", DefinitionJSON: "{}", InputsJSON: "{}", Status: "running", CurrentStepID: "each", SchemaVersion: 2}
@@ -139,6 +140,7 @@ func TestNestedStepInstancesAreCreatedOnceAndListedByScope(t *testing.T) {
 // An attempt starts the step instance its path names, not a step of the
 // same ID at the top of the run.
 func TestAnAttemptStartsTheInstanceAtItsPath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s := newTestStore(t)
 	run := WorkflowRun{ID: "wr-path", WorkflowName: "p", WorkflowTitle: "P", DefinitionSource: "p", DefinitionDigest: "d", DefinitionJSON: "{}", InputsJSON: "{}", Status: "running", CurrentStepID: "each/0/build", SchemaVersion: 2}

@@ -18,6 +18,7 @@ func (f *fakeAdapter) EnvVars(taskID, socketPath string) map[string]string {
 }
 
 func TestAdapterRegistry_RegisterAndGet(t *testing.T) {
+	t.Parallel()
 	reg := service.NewAdapterRegistry()
 	adapter := &fakeAdapter{name: "test-tool"}
 
@@ -33,6 +34,7 @@ func TestAdapterRegistry_RegisterAndGet(t *testing.T) {
 }
 
 func TestAdapterRegistry_GetUnregistered(t *testing.T) {
+	t.Parallel()
 	reg := service.NewAdapterRegistry()
 
 	_, err := reg.Get("nonexistent")
@@ -43,6 +45,7 @@ func TestAdapterRegistry_GetUnregistered(t *testing.T) {
 }
 
 func TestAdapterRegistry_List(t *testing.T) {
+	t.Parallel()
 	reg := service.NewAdapterRegistry()
 	reg.Register(&fakeAdapter{name: "alpha"})
 	reg.Register(&fakeAdapter{name: "beta"})

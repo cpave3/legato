@@ -33,6 +33,7 @@ func postedEvents(posted []service.ReviewPost) []string {
 }
 
 func TestEachLayerOfAStackIsApprovedOnItsOwn(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	branches := r.threeLayers(t)
 	r.finish(t)
@@ -78,6 +79,7 @@ func TestEachLayerOfAStackIsApprovedOnItsOwn(t *testing.T) {
 }
 
 func TestALayerWithAFailingCheckIsNotApproved(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.threeLayers(t)
 	r.worker.ReviewGitHub.SetChecks("sha138", service.CheckResult{Name: "go", State: service.CheckFailing, Summary: "tests failed"})

@@ -10,15 +10,17 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A restart that moved the database settles in the database the pointer
 // names.
 func TestSettlingUsesThePointersDatabase(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 	movedPath := filepath.Join(t.TempDir(), "moved.db")
-	other, err := store.New(movedPath)
+	other, err := storetest.Open(t, movedPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +39,11 @@ func TestSettlingUsesThePointersDatabase(t *testing.T) {
 
 // A pointer whose record cannot be found is not consumed.
 func TestAPointerWhoseRecordIsMissingIsKept(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	emptyPath := filepath.Join(t.TempDir(), "empty.db")
-	other, err := store.New(emptyPath)
+	other, err := storetest.Open(t, emptyPath)
 	if err != nil {
 		t.Fatal(err)
 	}

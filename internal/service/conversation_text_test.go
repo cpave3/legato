@@ -67,6 +67,7 @@ const turnSnapshot = `{
 }`
 
 func TestATurnEndKeepsTheFirstPromptAndTheLastMessage(t *testing.T) {
+	t.Parallel()
 	capture, s, _ := capturedAgent(t, turnSnapshot)
 	if err := capture.Capture(context.Background(), "TASK-1"); err != nil {
 		t.Fatal(err)
@@ -86,6 +87,7 @@ func TestATurnEndKeepsTheFirstPromptAndTheLastMessage(t *testing.T) {
 }
 
 func TestTheFirstPromptIsSetOnce(t *testing.T) {
+	t.Parallel()
 	capture, s, _ := capturedAgent(t, turnSnapshot)
 	ctx := context.Background()
 	if err := capture.Capture(ctx, "TASK-1"); err != nil {
@@ -100,6 +102,7 @@ func TestTheFirstPromptIsSetOnce(t *testing.T) {
 }
 
 func TestOnlyATaggedPromptIsKeptUntilTheOperatorSpeaks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	capture, s, _ := capturedAgent(t, `{"id": "TASK-1", "status": "idle", "messages": [
 		{"role": "system", "content": ""},
@@ -120,6 +123,7 @@ func TestOnlyATaggedPromptIsKeptUntilTheOperatorSpeaks(t *testing.T) {
 }
 
 func TestABurstOfTurnEndsMakesOneRead(t *testing.T) {
+	t.Parallel()
 	capture, s, reads := capturedAgent(t, turnSnapshot)
 	for range 5 {
 		capture.TurnEnded("TASK-1")
@@ -135,6 +139,7 @@ func TestABurstOfTurnEndsMakesOneRead(t *testing.T) {
 }
 
 func TestAMessageIsClippedAndCleaned(t *testing.T) {
+	t.Parallel()
 	text := "\u001b[31m" + strings.Repeat("é", 3000) + "\x00"
 	got := cleanConversationText(text)
 	if strings.ContainsAny(got, "\u001b\x00") || len([]rune(got)) != conversationTextLimit {
@@ -143,6 +148,7 @@ func TestAMessageIsClippedAndCleaned(t *testing.T) {
 }
 
 func TestAnAgentWithNoEndpointRecordsNothing(t *testing.T) {
+	t.Parallel()
 	svc, s, _ := newDiscoveryTestService(t)
 	runningAgent(t, s, "TASK-1", "claude-code")
 	capture := NewConversationTextCapture(s, svc.(AgentConversationReader), ConversationTextOptions{})

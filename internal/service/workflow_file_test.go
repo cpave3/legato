@@ -9,6 +9,7 @@ import (
 )
 
 func TestFileRemoveExecutorRejectsSymlinkOutsideWorkingDirectory(t *testing.T) {
+	t.Parallel()
 	working := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "report.md")
 	if err := os.WriteFile(outside, []byte("keep me"), 0o600); err != nil {

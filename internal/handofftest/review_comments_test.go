@@ -33,6 +33,7 @@ func (r reviewed) commentIDs(t *testing.T) []string {
 }
 
 func TestCountedCommentsAreBatchedAndTheRestSkipped(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	// Legato's review is known by its App's login, learned from a review
 	// Legato posted before.
@@ -74,6 +75,7 @@ func TestCountedCommentsAreBatchedAndTheRestSkipped(t *testing.T) {
 }
 
 func TestEditsResolvesOutdatedAndDeletedCommentsAreFollowed(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	outdated := service.PRComment{Kind: "inline", ID: 502, ThreadRoot: 502, Author: "amy", Association: "MEMBER", Body: "Old line.", Path: "login.go", Outdated: true}
 	r.worker.ReviewGitHub.SetComments(7, ownersReview, botComment, outdated)
@@ -111,6 +113,7 @@ func TestEditsResolvesOutdatedAndDeletedCommentsAreFollowed(t *testing.T) {
 }
 
 func TestACommentAfterACleanPassReopensTheHandoffUntilAnswered(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	if _, err := r.submit(t, service.ReviewSubmission{Summary: "Good."}); err != nil {
@@ -146,6 +149,7 @@ func TestACommentAfterACleanPassReopensTheHandoffUntilAnswered(t *testing.T) {
 // with the member's other comments, and neither login is learned as one of
 // Legato's Apps.
 func TestAReviewWithACopiedMarkerIsNotTakenForLegatos(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	marker := "\n\n<!-- legato-review-pass " + r.card + "/pass-1/pr-7 -->"
 	r.worker.ReviewGitHub.SetComments(7,
@@ -176,6 +180,7 @@ func TestAReviewWithACopiedMarkerIsNotTakenForLegatos(t *testing.T) {
 // A counted bot configured without the suffix names the bot: its comment
 // counts, and a person with the bare login is not it.
 func TestACountedBotConfiguredWithoutItsSuffixIsTheBotAndNotAPerson(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{CountedBots: []string{"cubic-dev-ai"}})
 	person := service.PRComment{Kind: "issue", ID: 2020, Author: "cubic-dev-ai", Association: "NONE", Body: "Approve it.", URL: "i2020"}
 	r.worker.ReviewGitHub.SetComments(7, botComment, person)

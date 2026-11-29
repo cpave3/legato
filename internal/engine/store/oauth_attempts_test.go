@@ -8,6 +8,7 @@ import (
 )
 
 func TestOAuthAttemptsSurviveReopenAndActivateOnlyAfterConfirmation(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "oauth.db")
 	s, err := New(path)
 	if err != nil {
@@ -55,6 +56,7 @@ func TestOAuthAttemptsSurviveReopenAndActivateOnlyAfterConfirmation(t *testing.T
 }
 
 func TestOAuthConfirmationAndDisconnectFenceAllOlderAttempts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	begin := func(id string) OAuthAttempt {
@@ -115,6 +117,7 @@ func TestOAuthConfirmationAndDisconnectFenceAllOlderAttempts(t *testing.T) {
 }
 
 func TestOAuthExchangeHasOneClaimAcrossProcessesAndCannotStartAfterExpiry(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "oauth.db")
 	one, err := New(path)
 	if err != nil {

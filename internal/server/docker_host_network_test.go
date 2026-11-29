@@ -11,6 +11,7 @@ import (
 )
 
 func TestASpawnCanAskForTheHostNetworkForItsContainers(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents, "work")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","docker_host_network":true}`, nil); status != http.StatusCreated {
@@ -31,6 +32,7 @@ func TestASpawnCanAskForTheHostNetworkForItsContainers(t *testing.T) {
 
 // Where the service refuses it, the caller hears why, as a bad request.
 func TestAHostNetworkTheServiceRefusesIsABadRequest(t *testing.T) {
+	t.Parallel()
 	refused := fmt.Errorf("%w is not allowed for the Reeve", service.ErrDockerHostNetwork)
 	task := &taskAgentFake{spawnErr: refused}
 	if rec := postTaskAgent(t, task, `{"docker_host_network":true}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "host network") {
@@ -41,6 +43,7 @@ func TestAHostNetworkTheServiceRefusesIsABadRequest(t *testing.T) {
 // A running agent is not changed by a spawn: it would go on without what
 // was asked. Reloading it changes it.
 func TestAskingARunningAgentForTheHostNetworkSaysToReloadIt(t *testing.T) {
+	t.Parallel()
 	task := &promptTaskAgents{taskAgentFake: taskAgentFake{live: true}}
 	if rec := postTaskAgent(t, task, `{"docker_host_network":true}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "restart") {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
@@ -61,6 +64,7 @@ func (f *hostNetworkRestartFake) RestartAgentSettingDockerHostNetwork(_ context.
 }
 
 func TestRestartingCanTurnTheHostNetworkOnOrOff(t *testing.T) {
+	t.Parallel()
 	for _, on := range []bool{true, false} {
 		agents := &hostNetworkRestartFake{restartAgentFake: restartAgentFake{attached: []string{"Vault"}}}
 		srv := restartServer(&agents.restartAgentFake)
@@ -91,6 +95,7 @@ func TestRestartingCanTurnTheHostNetworkOnOrOff(t *testing.T) {
 }
 
 func TestAgentsAreListedWithTheHostNetwork(t *testing.T) {
+	t.Parallel()
 	if r := agentResponse(service.AgentSession{TaskID: "T-1", Sandboxed: true, DockerHostNetwork: true}); !r.DockerHostNetwork {
 		t.Fatalf("response = %+v", r)
 	}
@@ -98,6 +103,7 @@ func TestAgentsAreListedWithTheHostNetwork(t *testing.T) {
 
 // The spawn dialog offers the host network only where it can be given.
 func TestSettingsSayWhetherSandboxedAgentsHaveDocker(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetSandboxEnabled(true)
 	srv.SetSandboxDockerEnabled(true)

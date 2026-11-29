@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/engram"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type pickerFixture struct {
@@ -20,7 +21,7 @@ type pickerFixture struct {
 
 func newPickerFixture(t *testing.T) *pickerFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +51,7 @@ func names(p EngramPicker) []string {
 }
 
 func TestThePickerOrdersEngramsForAPlace(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	at := time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -90,6 +92,7 @@ func TestThePickerOrdersEngramsForAPlace(t *testing.T) {
 }
 
 func TestThePickerPreselectsTheDefaultThenNone(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	if p, _ := f.svc.Picker(ctx, EngramPickerRequest{Dir: "/work/legato"}); p.Preselect != "" {
@@ -102,6 +105,7 @@ func TestThePickerPreselectsTheDefaultThenNone(t *testing.T) {
 }
 
 func TestARepoBindingBeatsAFolderBinding(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	_ = f.store.BindEngram(ctx, "dir:/work/legato", "hestia", true, time.Now())
@@ -120,6 +124,7 @@ func TestARepoBindingBeatsAFolderBinding(t *testing.T) {
 }
 
 func TestAFolderOutsideGitIsAFolder(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	p, _ := f.svc.Picker(context.Background(), EngramPickerRequest{Dir: "/notes"})
 	if p.Place == nil || p.Place.Kind != "folder" || p.Place.Label != "/notes" {
@@ -128,6 +133,7 @@ func TestAFolderOutsideGitIsAFolder(t *testing.T) {
 }
 
 func TestAJobClonesPlaceIsItsRepository(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	_ = f.store.BindEngram(context.Background(), "repo:github.com/cpave3/legato", "argus", true, time.Now())
 	p, _ := f.svc.Picker(context.Background(), EngramPickerRequest{Repo: "CPave3/Legato"})
@@ -137,6 +143,7 @@ func TestAJobClonesPlaceIsItsRepository(t *testing.T) {
 }
 
 func TestAMissingEngramIsLeftOutAndAMissingDefaultFallsBackToNone(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	_ = f.store.BindEngram(ctx, "repo:github.com/cpave3/legato", "ghost", true, time.Now())
@@ -151,6 +158,7 @@ func TestAMissingEngramIsLeftOutAndAMissingDefaultFallsBackToNone(t *testing.T) 
 }
 
 func TestThePickerIsOffWhenEngramIs(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	f.cli.whereErr = engram.ErrNotInstalled
 	p, err := f.svc.Picker(context.Background(), EngramPickerRequest{Dir: "/work/legato"})
@@ -160,6 +168,7 @@ func TestThePickerIsOffWhenEngramIs(t *testing.T) {
 }
 
 func TestRemember(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	place := "repo:github.com/cpave3/legato"
@@ -189,6 +198,7 @@ func TestRemember(t *testing.T) {
 }
 
 func TestSpawningABoundEngramRecordsItsUse(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	place := "repo:github.com/cpave3/legato"
@@ -203,6 +213,7 @@ func TestSpawningABoundEngramRecordsItsUse(t *testing.T) {
 }
 
 func TestTheBindingsListEachPlaceWithItsEngrams(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	_ = f.store.BindEngram(ctx, "repo:github.com/cpave3/legato", "argus", true, time.Now())
@@ -231,6 +242,7 @@ func TestTheBindingsListEachPlaceWithItsEngrams(t *testing.T) {
 }
 
 func TestBindingsCanBeUnboundAndTheirDefaultChanged(t *testing.T) {
+	t.Parallel()
 	f := newPickerFixture(t)
 	ctx := context.Background()
 	place := "repo:github.com/cpave3/legato"

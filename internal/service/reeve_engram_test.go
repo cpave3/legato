@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheReevesEngramIsNamedAfterTheInstanceAndKeptInItsFolder(t *testing.T) {
+	t.Parallel()
 	got := ReeveEngramFor("srv-1a2b3c4d5e6f7a8b", "/state/legato/reeve")
 	if got.Name != "reeve-1a2b3c4d" {
 		t.Fatalf("name = %q", got.Name)
@@ -63,6 +64,7 @@ func (f *reeveEngramFixture) issue(t *testing.T, seed string) string {
 }
 
 func TestBeforeItsFirstSessionTheReevesEngramShowsTheBuiltInSeed(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	view, err := f.svc.View(context.Background())
 	if err != nil {
@@ -74,6 +76,7 @@ func TestBeforeItsFirstSessionTheReevesEngramShowsTheBuiltInSeed(t *testing.T) {
 }
 
 func TestTheReevesEngramShowsItsSeedMemoriesAndThreads(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	f.issue(t, ReeveSeedTemplate)
 	f.cli.memories = []engram.Memory{{ID: "m1", Kind: "preference", Body: "Short answers"}}
@@ -96,6 +99,7 @@ func TestTheReevesEngramShowsItsSeedMemoriesAndThreads(t *testing.T) {
 // An earlier version's built-in seed is not an edit: Settings offers the
 // newer one, and Legato does not write it by itself.
 func TestAnOlderBuiltInSeedIsOfferedTheNewOne(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	old := "You are the Reeve. An older seed.\n"
 	f.svc.templates = []string{old, ReeveSeedTemplate}
@@ -110,6 +114,7 @@ func TestAnOlderBuiltInSeedIsOfferedTheNewOne(t *testing.T) {
 }
 
 func TestAnEditedSeedIsKeptAndNotOfferedAnUnchangedTemplate(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	f.issue(t, "Mine: be brief.\n")
 	view, _ := f.svc.View(context.Background())
@@ -119,6 +124,7 @@ func TestAnEditedSeedIsKeptAndNotOfferedAnUnchangedTemplate(t *testing.T) {
 }
 
 func TestEditingTheSeedNeedsASignature(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	if _, err := f.svc.ProposeSeed(context.Background(), "Mine.", "web"); !errors.Is(err, ErrNoDeviceEnrolled) {
 		t.Fatalf("with no device: %v", err)
@@ -126,6 +132,7 @@ func TestEditingTheSeedNeedsASignature(t *testing.T) {
 }
 
 func TestASignedSeedIsWrittenIntoTheEngramKeepingItsHeader(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	path := f.issue(t, ReeveSeedTemplate)
 	p := newPhone(t)
@@ -159,6 +166,7 @@ func TestASignedSeedIsWrittenIntoTheEngramKeepingItsHeader(t *testing.T) {
 }
 
 func TestASignedSeedBeforeTheFirstSessionIssuesTheEngramWithIt(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	ctx := context.Background()
 	p := newPhone(t)
@@ -176,6 +184,7 @@ func TestASignedSeedBeforeTheFirstSessionIssuesTheEngramWithIt(t *testing.T) {
 }
 
 func TestRemovingAMemoryAndAThread(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	f.issue(t, ReeveSeedTemplate)
 	ctx := context.Background()
@@ -191,6 +200,7 @@ func TestRemovingAMemoryAndAThread(t *testing.T) {
 }
 
 func TestWithEngramsOffTheReevesEngramSaysSo(t *testing.T) {
+	t.Parallel()
 	f := newReeveEngramFixture(t)
 	f.svc.opts.Engram = func(context.Context) (ReeveEngram, error) { return ReeveEngram{}, ErrEngramsOff }
 	view, err := f.svc.View(context.Background())

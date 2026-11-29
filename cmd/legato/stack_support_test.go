@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheLaunchPromptSpeaksOfStacksOnlyWhenSTCanImport(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{}
 	if got := credentialPromptGuidance(cfg, true, service.SessionBranches{}); !strings.Contains(got, "st sync") {
 		t.Errorf("no stack guidance in the launch prompt without credentials:\n%s", got)

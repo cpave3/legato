@@ -31,6 +31,7 @@ func (r reviewRun) attention(t *testing.T) []service.AttentionInput {
 }
 
 func TestAStuckReviewLoopRaisesOneAttentionItemOnItsRun(t *testing.T) {
+	t.Parallel()
 	r, view := stuckRun(t)
 	items := r.attention(t)
 	if len(items) != 1 || items[0].SignalKind != service.AttentionSignalWorkflowReviewStuck || items[0].Navigation.Target != view.Run.ID ||
@@ -56,6 +57,7 @@ func TestAStuckReviewLoopRaisesOneAttentionItemOnItsRun(t *testing.T) {
 }
 
 func TestEndingAStuckReviewLoopCompletesTheRunAsStuck(t *testing.T) {
+	t.Parallel()
 	r, view := stuckRun(t)
 	items := r.attention(t)
 	if len(items) != 1 {

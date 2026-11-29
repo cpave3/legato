@@ -12,6 +12,7 @@ import (
 )
 
 func TestServeLogsToTheFileAndStderr(t *testing.T) {
+	// Sequential: startLogFile swaps the standard logger's output and prefix.
 	cfg := &config.Config{DataDir: t.TempDir()}
 	var stderr bytes.Buffer
 	stop := startLogFile(cfg, &stderr)
@@ -27,6 +28,7 @@ func TestServeLogsToTheFileAndStderr(t *testing.T) {
 }
 
 func TestTUILogsOnlyToTheFile(t *testing.T) {
+	// Sequential: startLogFile swaps the standard logger's output and prefix.
 	cfg := &config.Config{DataDir: t.TempDir()}
 	stop := startLogFile(cfg, nil)
 	log.Printf("tui says hello")

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAddTaskNoteRecordsADurableNoteOnTheTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStoreForReport(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{ID: "task1", Title: "Task", Status: "Doing", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z"}); err != nil {

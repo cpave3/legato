@@ -13,12 +13,13 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newTestStore(t *testing.T) *store.Store {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +55,7 @@ func seedTask(t *testing.T, s *store.Store, id, status string) {
 }
 
 func TestTaskList_BoardOrderFiltersAndLimit(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -90,6 +92,7 @@ func TestTaskList_BoardOrderFiltersAndLimit(t *testing.T) {
 }
 
 func TestTaskShow_DefaultsToDescription(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -117,6 +120,7 @@ func TestTaskShow_DefaultsToDescription(t *testing.T) {
 }
 
 func TestTaskShow_FullFormat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -148,6 +152,7 @@ func TestTaskShow_FullFormat(t *testing.T) {
 }
 
 func TestTaskShow_JSONFormat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -204,6 +209,7 @@ func TestTaskShow_JSONFormat(t *testing.T) {
 }
 
 func TestTaskShowFullAndJSONIncludeNotes(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	if err := s.CreateTask(context.Background(), store.Task{ID: "abc123", Title: "Implement", DescriptionMD: "Task description", Status: "Backlog", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z"}); err != nil {
@@ -242,6 +248,7 @@ func TestTaskShowFullAndJSONIncludeNotes(t *testing.T) {
 }
 
 func TestTaskShow_InvalidFormat(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -259,6 +266,7 @@ func TestTaskShow_InvalidFormat(t *testing.T) {
 }
 
 func TestTaskShow_NonexistentTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -269,6 +277,7 @@ func TestTaskShow_NonexistentTask(t *testing.T) {
 }
 
 func TestTaskCreate_CreatesLocalTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -296,6 +305,7 @@ func TestTaskCreate_CreatesLocalTask(t *testing.T) {
 }
 
 func TestTaskCreate_AssignsWorkspaceByName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	workspaceID, err := s.CreateWorkspace(context.Background(), store.Workspace{Name: "Personal"})
@@ -317,6 +327,7 @@ func TestTaskCreate_AssignsWorkspaceByName(t *testing.T) {
 }
 
 func TestTaskCreate_RequiresTitle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -326,6 +337,7 @@ func TestTaskCreate_RequiresTitle(t *testing.T) {
 }
 
 func TestTaskDescription_UpdatesLocalTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -343,6 +355,7 @@ func TestTaskDescription_UpdatesLocalTask(t *testing.T) {
 }
 
 func TestTaskDescription_UpdatesJiraTaskLegatoDetails(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	provider := "jira"
@@ -365,6 +378,7 @@ func TestTaskDescription_UpdatesJiraTaskLegatoDetails(t *testing.T) {
 }
 
 func TestTaskTitle_UpdatesLocalTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -382,6 +396,7 @@ func TestTaskTitle_UpdatesLocalTask(t *testing.T) {
 }
 
 func TestTaskTitle_RejectsJiraTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	provider := "jira"
@@ -398,6 +413,7 @@ func TestTaskTitle_RejectsJiraTask(t *testing.T) {
 }
 
 func TestTaskWorkspace_AssignsAndClearsByName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	workspaceID, err := s.CreateWorkspace(context.Background(), store.Workspace{Name: "Personal"})
@@ -424,6 +440,7 @@ func TestTaskWorkspace_AssignsAndClearsByName(t *testing.T) {
 }
 
 func TestTaskWorkspace_RejectsUnknownName(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -435,6 +452,7 @@ func TestTaskWorkspace_RejectsUnknownName(t *testing.T) {
 }
 
 func TestWorkspaceList_TextAndJSON(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	color := "#7BC47F"
 	if _, err := s.CreateWorkspace(context.Background(), store.Workspace{Name: "Personal", Color: &color}); err != nil {
@@ -463,6 +481,7 @@ func TestWorkspaceList_TextAndJSON(t *testing.T) {
 }
 
 func TestTaskNote_RejectsJiraTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	provider := "jira"
@@ -478,6 +497,7 @@ func TestTaskNote_RejectsJiraTask(t *testing.T) {
 }
 
 func TestTaskUpdate_MovesTaskToColumn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -497,6 +517,7 @@ func TestTaskUpdate_MovesTaskToColumn(t *testing.T) {
 }
 
 func TestTaskUpdate_CaseInsensitiveStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -513,6 +534,7 @@ func TestTaskUpdate_CaseInsensitiveStatus(t *testing.T) {
 }
 
 func TestTaskUpdate_InvalidStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -524,6 +546,7 @@ func TestTaskUpdate_InvalidStatus(t *testing.T) {
 }
 
 func TestTaskUpdate_NonexistentTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 
@@ -549,6 +572,7 @@ func linkTestExecution(t *testing.T, s *store.Store, taskID string) string {
 }
 
 func TestAgentState_LegacyHookUpdatesOperationalStatusWithoutReporting(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -578,6 +602,7 @@ func TestAgentState_LegacyHookUpdatesOperationalStatusWithoutReporting(t *testin
 }
 
 func TestAgentState_UpdatesActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -621,6 +646,7 @@ func (n *recordingNotifier) CanNotify(key string) bool {
 }
 
 func TestAgentState_OnErrorPersistsAndNotifiesOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -666,6 +692,7 @@ func TestAgentState_OnErrorPersistsAndNotifiesOnce(t *testing.T) {
 }
 
 func TestAgentState_UserInputRequiredMarksParentWaiting(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -724,6 +751,7 @@ func TestAgentState_UserInputRequiredMarksParentWaiting(t *testing.T) {
 }
 
 func TestAgentState_ChildUserInputRequiredDoesNotMutateParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -778,6 +806,7 @@ func TestAgentState_ChildUserInputRequiredDoesNotMutateParent(t *testing.T) {
 }
 
 func TestAgentState_ChildOnErrorNotifiesWithoutMutatingParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -816,6 +845,7 @@ func TestAgentState_ChildOnErrorNotifiesWithoutMutatingParent(t *testing.T) {
 }
 
 func TestAgentState_SubagentCompletionNotifiesWithoutClearingParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -872,6 +902,7 @@ func TestAgentState_SubagentCompletionNotifiesWithoutClearingParent(t *testing.T
 }
 
 func TestAgentState_ParentSessionStillClearsActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -897,6 +928,7 @@ func TestAgentState_ParentSessionStillClearsActivity(t *testing.T) {
 }
 
 func TestAgentState_UnresolvedSessionDoesNotMutateParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -920,6 +952,7 @@ func TestAgentState_UnresolvedSessionDoesNotMutateParent(t *testing.T) {
 }
 
 func TestAgentState_SubagentLookupFailureDoesNotMutateParent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -950,6 +983,7 @@ func TestAgentState_SubagentLookupFailureDoesNotMutateParent(t *testing.T) {
 }
 
 func TestAgentState_ClearsActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -973,6 +1007,7 @@ func TestAgentState_ClearsActivity(t *testing.T) {
 }
 
 func TestAgentState_RecordsExecutionActivity(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -998,6 +1033,7 @@ func TestAgentState_RecordsExecutionActivity(t *testing.T) {
 }
 
 func TestAgentState_TransitionClosesAndOpensInterval(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -1035,6 +1071,7 @@ func TestAgentState_TransitionClosesAndOpensInterval(t *testing.T) {
 }
 
 func TestAgentSummary_MixedStates(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")
@@ -1075,6 +1112,7 @@ func TestAgentSummary_MixedStates(t *testing.T) {
 }
 
 func TestAgentSummary_ZeroCountsOmitted(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")
@@ -1101,6 +1139,7 @@ func TestAgentSummary_ZeroCountsOmitted(t *testing.T) {
 }
 
 func TestAgentSummary_NoSessions(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 
 	out, err := cli.AgentSummary(s, "")
@@ -1113,6 +1152,7 @@ func TestAgentSummary_NoSessions(t *testing.T) {
 }
 
 func TestAgentSummary_ExcludeTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")
@@ -1134,6 +1174,7 @@ func TestAgentSummary_ExcludeTask(t *testing.T) {
 }
 
 func TestTaskNote_AppendsNote(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Backlog")
@@ -1150,6 +1191,7 @@ func TestTaskNote_AppendsNote(t *testing.T) {
 }
 
 func TestTaskLink_WithSHARecordsAnchor(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")
@@ -1186,6 +1228,7 @@ func TestTaskLink_WithSHARecordsAnchor(t *testing.T) {
 }
 
 func TestTaskLink_WithoutSHALeavesAnchorEmpty(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")
@@ -1205,6 +1248,7 @@ func TestTaskLink_WithoutSHALeavesAnchorEmpty(t *testing.T) {
 }
 
 func TestTaskLink_NewBranchResetsStalePRData(t *testing.T) {
+	t.Parallel()
 	// An agent spawned on a stack parent branch may have auto-linked its PR.
 	// When the staccato hook links a NEW branch for the same task, the stale
 	// PR fields must be cleared so discovery finds the right PR.
@@ -1239,6 +1283,7 @@ func TestTaskLink_NewBranchResetsStalePRData(t *testing.T) {
 }
 
 func TestTaskLink_SameBranchKeepsPRData(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "task1", "Doing")

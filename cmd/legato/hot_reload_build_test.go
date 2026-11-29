@@ -9,6 +9,7 @@ import (
 )
 
 func TestHotReloadCheckoutRootRequiresChildTaskfileAndResolvesSymlinks(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	executable := filepath.Join(root, "legato")
 	if err := os.WriteFile(executable, []byte("binary"), 0o755); err != nil {

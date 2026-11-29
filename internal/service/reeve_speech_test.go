@@ -114,6 +114,7 @@ func (f *speechFixture) logs() []string {
 }
 
 func TestSpeechSaysLinesInOrderOneAtATime(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 
 	start := time.Now()
@@ -131,6 +132,7 @@ func TestSpeechSaysLinesInOrderOneAtATime(t *testing.T) {
 }
 
 func TestSpeechGivesTheCommandTheTextAnOutFileAndTheCredential(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 
 	f.say(t, "hello there")
@@ -154,6 +156,7 @@ func TestSpeechGivesTheCommandTheTextAnOutFileAndTheCredential(t *testing.T) {
 // Audio is not kept: each file goes once played, and files left by a
 // process that stopped mid-line go when the queue starts.
 func TestSpeechKeepsNoAudio(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	if err := os.MkdirAll(f.dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -181,6 +184,7 @@ func TestSpeechKeepsNoAudio(t *testing.T) {
 // A line whose audio cannot be made is logged, without the key, and the
 // next is still said.
 func TestSpeechLogsAFailedLineAndCarriesOn(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 
 	f.say(t, "fail")
@@ -200,6 +204,7 @@ func TestSpeechLogsAFailedLineAndCarriesOn(t *testing.T) {
 }
 
 func TestSpeechRefusesALongLine(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 
 	err := f.speech.Say(context.Background(), SpokenLine{TaskID: "reeve-1", Text: strings.Repeat("word ", 100)})
@@ -214,6 +219,7 @@ func TestSpeechRefusesALongLine(t *testing.T) {
 
 // Turning the voice off mutes lines already queued.
 func TestSpeechTurnedOffMutesTheQueue(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 
 	f.say(t, "first")
@@ -230,6 +236,7 @@ func TestSpeechTurnedOffMutesTheQueue(t *testing.T) {
 }
 
 func TestSpeechRemembersItsLastFailureUntilALinePlays(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	if got := f.speech.LastError(); got != "" {
 		t.Fatalf("a new voice has an error: %q", got)
@@ -246,6 +253,7 @@ func TestSpeechRemembersItsLastFailureUntilALinePlays(t *testing.T) {
 }
 
 func TestAnOlderLineThatPlaysDoesNotClearANewerLinesError(t *testing.T) {
+	t.Parallel()
 	s := NewReeveSpeech(ReeveSpeechOptions{})
 	s.failed(2, errors.New("the voice command failed"))
 	s.failed(1, nil)
@@ -288,6 +296,7 @@ func (o *fakeSpeechOutput) delivered() int {
 }
 
 func TestALineGoesToTheListeningDeviceInsteadOfTheSpeakers(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	out := &fakeSpeechOutput{route: RouteDevice}
 	f.speech.SetOutput(out)
@@ -307,6 +316,7 @@ func TestALineGoesToTheListeningDeviceInsteadOfTheSpeakers(t *testing.T) {
 }
 
 func TestALineNobodyIsListeningForAnyMoreIsDropped(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	out := &fakeSpeechOutput{route: RouteDrop}
 	f.speech.SetOutput(out)
@@ -322,6 +332,7 @@ func TestALineNobodyIsListeningForAnyMoreIsDropped(t *testing.T) {
 }
 
 func TestWithNoDeviceListeningALinePlaysOnTheHost(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	f.speech.SetOutput(&fakeSpeechOutput{route: RouteHost})
 	f.say(t, "here")
@@ -331,6 +342,7 @@ func TestWithNoDeviceListeningALinePlaysOnTheHost(t *testing.T) {
 }
 
 func TestInQuietHoursTheReeveIsToldToReplyInWriting(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	f.mu.Lock()
 	f.voice.QuietHours = "00:00-23:59"
@@ -343,6 +355,7 @@ func TestInQuietHoursTheReeveIsToldToReplyInWriting(t *testing.T) {
 }
 
 func TestInQuietHoursAReplyToTheListeningDeviceStillGoes(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	f.mu.Lock()
 	f.voice.QuietHours = "00:00-23:59"
@@ -354,6 +367,7 @@ func TestInQuietHoursAReplyToTheListeningDeviceStillGoes(t *testing.T) {
 }
 
 func TestInQuietHoursNothingPlaysOnTheHost(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	out := &fakeSpeechOutput{route: RouteHost, answering: true}
 	f.speech.SetOutput(out)
@@ -369,6 +383,7 @@ func TestInQuietHoursNothingPlaysOnTheHost(t *testing.T) {
 }
 
 func TestALinesAudioIsNamedByWhatItHolds(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	bin := t.TempDir()
 	f.mu.Lock()
@@ -385,6 +400,7 @@ func TestALinesAudioIsNamedByWhatItHolds(t *testing.T) {
 }
 
 func TestTheVoiceSaysWhatBecameOfEachLine(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	var mu sync.Mutex
 	var states []string
@@ -410,6 +426,7 @@ func TestTheVoiceSaysWhatBecameOfEachLine(t *testing.T) {
 // and every event about one line carries that line's number, so a device
 // can tell the end of the line it shows from another line's.
 func TestAHostLineSaysWhenItStartsPlayingUnderItsOwnNumber(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	var mu sync.Mutex
 	var got []SpokeEvent
@@ -454,6 +471,7 @@ func TestAHostLineSaysWhenItStartsPlayingUnderItsOwnNumber(t *testing.T) {
 }
 
 func TestALineSentToTheDeviceIsNeverSaidToPlayOnTheHost(t *testing.T) {
+	t.Parallel()
 	f := newSpeechFixture(t)
 	var mu sync.Mutex
 	var states []string

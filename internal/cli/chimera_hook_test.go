@@ -24,6 +24,7 @@ func sendChimera(t *testing.T, a *hookAgent, payload string) step {
 }
 
 func TestChimeraHook_TurnStartsAndMessagesDoNotResumeAWaitingTurn(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	for _, tc := range []struct{ payload, want string }{
 		{`{"type":"turn.start"}`, "working"},
@@ -53,6 +54,7 @@ func TestChimeraHook_TurnStartsAndMessagesDoNotResumeAWaitingTurn(t *testing.T) 
 }
 
 func TestChimeraHook_OnlyTheLastResolutionResumesTheTurn(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	for _, tc := range []struct{ payload, want string }{
 		{`{"type":"turn.start"}`, "working"},
@@ -69,6 +71,7 @@ func TestChimeraHook_OnlyTheLastResolutionResumesTheTurn(t *testing.T) {
 }
 
 func TestChimeraHook_CompletionReasons(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ reason, want string }{
 		{"stop", ""}, {"interrupted", ""}, {"timeout", ""}, {"cancelled", ""}, {"error", "error"}, {"waiting_for_input", "waiting"},
 	} {
@@ -84,6 +87,7 @@ func TestChimeraHook_CompletionReasons(t *testing.T) {
 }
 
 func TestChimeraHook_RawBackgroundLifecycle(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	for _, tc := range []struct {
 		payload, activity string
@@ -108,6 +112,7 @@ func TestChimeraHook_RawBackgroundLifecycle(t *testing.T) {
 }
 
 func TestChimeraHook_StaleScriptsCannotChangeModState(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"turn.start"}`)
 	if err := cli.AgentState(a.s, cli.AgentStateReport{TaskID: a.taskID, ExecutionID: a.execution, Activity: ""}, a.notifier, a.notifier); err != nil {
@@ -119,6 +124,7 @@ func TestChimeraHook_StaleScriptsCannotChangeModState(t *testing.T) {
 }
 
 func TestChimeraHook_SubagentEmittersAreIgnored(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"turn.start"}`)
 	for _, payload := range []string{
@@ -134,6 +140,7 @@ func TestChimeraHook_SubagentEmittersAreIgnored(t *testing.T) {
 }
 
 func TestChimeraHook_NormalizedJobReportsRemainSupported(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	got := sendChimera(t, a, `{"type":"background.start","started":{"kind":"bash","id":"b1","label":"test"}}`)
 	if len(got.jobs) != 1 || got.jobs[0].ID != "b1" {
@@ -154,6 +161,7 @@ func TestChimeraHook_NormalizedJobReportsRemainSupported(t *testing.T) {
 }
 
 func TestChimeraHook_SubagentOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, background := range []bool{false, true} {
 		for _, reason := range []string{"stop", "error", "interrupted"} {
 			t.Run(fmt.Sprintf("background=%v/%s", background, reason), func(t *testing.T) {
@@ -188,6 +196,7 @@ func TestChimeraHook_SubagentOutcomes(t *testing.T) {
 // A Chimera subagent, foreground or background, is timed from its spawn to
 // its finish; one its subagent emitted is not the session's.
 func TestChimeraHook_SubagentsAreTimedFromSpawnToFinish(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"turn.start","sessionId":"s1"}`)
 	sendChimera(t, a, `{"type":"agent.spawn","sessionId":"s1","agentId":"fg","background":false,"description":"look"}`)
@@ -218,6 +227,7 @@ func chimeraShells(t *testing.T, a *hookAgent) store.BackgroundShells {
 }
 
 func TestChimeraHook_BackgroundShellsAreRecordedWithTheirExitCodes(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"turn.start"}`)
 	sendChimera(t, a, `{"type":"background.start","jobId":"b1","command":"sleep 2; echo hi; sleep 30"}`)
@@ -247,6 +257,7 @@ func TestChimeraHook_BackgroundShellsAreRecordedWithTheirExitCodes(t *testing.T)
 }
 
 func TestChimeraHook_AShellStillRunningWhenTheProcessExitsIsKilled(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"background.start","jobId":"b1","command":"npm run dev"}`)
 	sendChimera(t, a, `{"type":"session.end","reason":"switch"}`)
@@ -260,6 +271,7 @@ func TestChimeraHook_AShellStillRunningWhenTheProcessExitsIsKilled(t *testing.T)
 }
 
 func TestChimeraHook_AnExitWithoutItsStartIsStillRecorded(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	sendChimera(t, a, `{"type":"background.exit","jobId":"b9","command":"make","exitCode":0}`)
 	shells := chimeraShells(t, a)
@@ -269,6 +281,7 @@ func TestChimeraHook_AnExitWithoutItsStartIsStillRecorded(t *testing.T) {
 }
 
 func TestChimeraHook_ShellsAreBounded(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	for i := range 40 {
 		sendChimera(t, a, fmt.Sprintf(`{"type":"background.start","jobId":"b%d","command":"true"}`, i))

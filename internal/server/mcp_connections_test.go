@@ -22,6 +22,7 @@ func mcpServer(t *testing.T) (*Server, string) {
 }
 
 func TestTheOperatorAdministersMCPConnections(t *testing.T) {
+	t.Parallel()
 	srv, _ := mcpServer(t)
 	rec := callAs(srv, "secret", http.MethodPost, "/api/settings/mcp/connections", `{"name":"notion","url":"https://mcp.example.test/mcp"}`)
 	var added service.MCPConnectionState
@@ -68,6 +69,7 @@ func TestTheOperatorAdministersMCPConnections(t *testing.T) {
 // the Reeve's token makes none directly: each is a risky call it proposes
 // as a change set for the operator to approve.
 func TestOnlyTheOperatorAdministersMCPConnections(t *testing.T) {
+	t.Parallel()
 	srv, reeve := mcpServer(t)
 	if rec := callAs(srv, "secret", http.MethodPost, "/api/settings/mcp/connections", `{"name":"notion","url":"https://mcp.example.test/mcp"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body)
@@ -107,6 +109,7 @@ func (f *fakeMCPTester) Test(_ context.Context, name string) (service.MCPTestRes
 // A local server is not added by the call: the operator approves it, and
 // the answer says which approval to look for.
 func TestAddingALocalServerAnswersWithTheApprovalItWaitsFor(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	approvals := service.NewApprovalService(db, service.ApprovalServiceOptions{})
 	conns := service.NewMCPConnectionService(db, service.MCPConnectionOptions{})
@@ -139,6 +142,7 @@ func TestAddingALocalServerAnswersWithTheApprovalItWaitsFor(t *testing.T) {
 }
 
 func TestTheOperatorTestsAConnectionAndTheReeveProposesIt(t *testing.T) {
+	t.Parallel()
 	srv, reeve := mcpServer(t)
 	tester := &fakeMCPTester{}
 	srv.SetMCPTester(tester)

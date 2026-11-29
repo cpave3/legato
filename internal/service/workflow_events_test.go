@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // workflowChanges collects what a workflow service publishes on its bus.
@@ -87,7 +88,7 @@ steps:
 
 func publishingService(t *testing.T) (*WorkflowService, *workflowengine.Definition, *fakeWorkflowExecutor) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +107,7 @@ func publishingService(t *testing.T) (*WorkflowService, *workflowengine.Definiti
 }
 
 func TestEveryRunChangeIsPublished(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, definition, waiting := publishingService(t)
 	changes := watchWorkflowChanges(t, svc)
@@ -158,6 +160,7 @@ func TestEveryRunChangeIsPublished(t *testing.T) {
 }
 
 func TestACancelledAndAFailedRunArePublished(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, definition, _ := publishingService(t)
 	changes := watchWorkflowChanges(t, svc)
@@ -185,6 +188,7 @@ func TestACancelledAndAFailedRunArePublished(t *testing.T) {
 }
 
 func TestATriggeredRunIsPublished(t *testing.T) {
+	t.Parallel()
 	svc, definition, _ := publishingService(t)
 	changes := watchWorkflowChanges(t, svc)
 	view, err := svc.StartTriggered(context.Background(), definition, nil, "")

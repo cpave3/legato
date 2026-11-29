@@ -9,11 +9,12 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newSecretStoreService(t *testing.T) (*SecretStoreService, *store.Store) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "secrets.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "secrets.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,6 +23,7 @@ func newSecretStoreService(t *testing.T) (*SecretStoreService, *store.Store) {
 }
 
 func TestSecretsAddedToLegatoAreSealedAndReadBack(t *testing.T) {
+	t.Parallel()
 	secrets, db := newSecretStoreService(t)
 	ctx := context.Background()
 
@@ -52,6 +54,7 @@ func TestSecretsAddedToLegatoAreSealedAndReadBack(t *testing.T) {
 }
 
 func TestASecretNeedsAGoodNameATypeAndAValue(t *testing.T) {
+	t.Parallel()
 	secrets, _ := newSecretStoreService(t)
 	ctx := context.Background()
 	for name, call := range map[string]func() error{

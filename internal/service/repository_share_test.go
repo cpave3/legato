@@ -31,6 +31,7 @@ func (f *repoFixture) codeContext(t *testing.T, taskID string) *store.CodeContex
 }
 
 func TestASecondTaskStacksABranchInTheFirstsClone(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t)
 	gitIn(t, first.Path, "switch", "-q", "-c", "legato/task1")
 	gitIn(t, first.Path, "commit", "-q", "--allow-empty", "-m", "part one")
@@ -59,6 +60,7 @@ func TestASecondTaskStacksABranchInTheFirstsClone(t *testing.T) {
 }
 
 func TestATaskJoiningWithNoBranchStaysOnTheClonesBranch(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t)
 	gitIn(t, first.Path, "switch", "-q", "-c", "legato/task1")
 	f.task(t, "task2")
@@ -72,6 +74,7 @@ func TestATaskJoiningWithNoBranchStaysOnTheClonesBranch(t *testing.T) {
 }
 
 func TestANewBranchWaitsForTheAgentWorkingInTheClone(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t) // ex-abc is running in it
 	f.task(t, "task2")
 	ctx := context.Background()
@@ -85,6 +88,7 @@ func TestANewBranchWaitsForTheAgentWorkingInTheClone(t *testing.T) {
 }
 
 func TestJoiningRefusesAnotherRepositorysClone(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t)
 	f.task(t, "task2")
 	if _, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "ex-two", TaskID: "task2", CloneID: first.ID, Repo: "acme/other"}); err == nil {
@@ -96,6 +100,7 @@ func TestJoiningRefusesAnotherRepositorysClone(t *testing.T) {
 }
 
 func TestATasksNextAgentReusesItsClone(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t)
 	if err := f.store.TouchJobClone(context.Background(), first.ID, *f.now); err != nil {
 		t.Fatal(err)
@@ -116,6 +121,7 @@ func TestATasksNextAgentReusesItsClone(t *testing.T) {
 }
 
 func TestATaskWhoseCloneWasDeletedGetsAFreshOne(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t)
 	f.end(t, "ex-abc")
 	if err := os.RemoveAll(first.Path); err != nil {
@@ -131,6 +137,7 @@ func TestATaskWhoseCloneWasDeletedGetsAFreshOne(t *testing.T) {
 }
 
 func TestSweepKeepsAnIdleCloneForKeepIdle(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	f.svc.opts.KeepIdle = 7 * 24 * time.Hour
 	*f.now = f.now.Add(3 * 24 * time.Hour)
@@ -150,6 +157,7 @@ func TestSweepKeepsAnIdleCloneForKeepIdle(t *testing.T) {
 }
 
 func TestSweepNeverRemovesAnIdleCloneKeptForever(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	f.svc.opts.KeepIdle = KeepIdleForever
 	f.end(t, "ex-abc")
@@ -161,6 +169,7 @@ func TestSweepNeverRemovesAnIdleCloneKeptForever(t *testing.T) {
 }
 
 func TestListJobClonesSaysWhatEachHolds(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	gitIn(t, clone.Path, "switch", "-q", "-c", "legato/task1")
 	gitIn(t, clone.Path, "commit", "-q", "--allow-empty", "-m", "unpushed")
@@ -179,6 +188,7 @@ func TestListJobClonesSaysWhatEachHolds(t *testing.T) {
 }
 
 func TestRemoveJobCloneWaitsForItsAgentThenRemovesEverything(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	gitIn(t, clone.Path, "commit", "-q", "--allow-empty", "-m", "unpushed")
 	ctx := context.Background()
@@ -198,6 +208,7 @@ func TestRemoveJobCloneWaitsForItsAgentThenRemovesEverything(t *testing.T) {
 }
 
 func TestAnOwnCloneIsNewEvenWhenTheTaskHasALiveOne(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t) // task1's clone, ex-abc running in it
 	own, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "ex-review", TaskID: "task1", Repo: "acme/widget",
 		Own: true, FreshBranch: "legato-review/pr-12"})

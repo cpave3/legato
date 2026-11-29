@@ -6,6 +6,7 @@ import (
 )
 
 func TestListActiveWorkflowAgentAttemptsByTaskTargetsWaitingAgentAttempts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "workflow-task")
@@ -34,6 +35,7 @@ func TestListActiveWorkflowAgentAttemptsByTaskTargetsWaitingAgentAttempts(t *tes
 // A scratch folder is in use while its attempt runs, or while the agent it
 // kept does (LEG-530).
 func TestWorkflowAttemptInUse(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	createTestTask(t, s, "workflow-task")

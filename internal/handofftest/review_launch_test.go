@@ -65,6 +65,7 @@ func reviewItems(t *testing.T, launcher *service.TaskWorkflowLauncher) []service
 }
 
 func TestTheCardMenuStartsReviewLoopAsOneLoopTheRunShows(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	cardWithPR12(t, r, authorApp)
 	ctx := context.Background()
@@ -97,6 +98,7 @@ func TestTheCardMenuStartsReviewLoopAsOneLoopTheRunShows(t *testing.T) {
 // A start from a process without the engine (the TUI beside serve) writes
 // the run, and the holder's tick opens its loop.
 func TestATUIStartWithoutTheEngineOpensItsLoopAtTheHoldersTick(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	cardWithPR12(t, r, authorApp)
 	ctx := context.Background()
@@ -122,6 +124,7 @@ func TestATUIStartWithoutTheEngineOpensItsLoopAtTheHoldersTick(t *testing.T) {
 // step started) offers that loop, not a start; a start on it anyway is
 // refused naming the loop and linking to it, and starts no run.
 func TestAPullRequestAnyLoopHoldsOpensThatLoopInsteadOfStartingAnother(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	cardWithPR12(t, r, authorApp)
 	ctx := context.Background()
@@ -150,6 +153,7 @@ func TestAPullRequestAnyLoopHoldsOpensThatLoopInsteadOfStartingAnother(t *testin
 // The item says "agent" only for a pull request Legato's author App opened;
 // a coworker's is the person's, and its loop is not agent-authored.
 func TestTheMenuSaysAgentOnlyForAPullRequestTheAuthorAppOpened(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	cardWithPR12(t, r, "octocat")
 	launcher := launcherOn(r, r.runs.Workflows)

@@ -27,6 +27,7 @@ func (w *autoCompactWorld) compactor() *AutoCompactor {
 }
 
 func TestAnIdleAgentOverTheThresholdIsCompacted(t *testing.T) {
+	t.Parallel()
 	w := &autoCompactWorld{percent: 60, agents: []AutoCompactAgent{
 		{TaskID: "FULL", Idle: true, Used: 130_000, Window: 200_000},
 		{TaskID: "ROOMY", Idle: true, Used: 110_000, Window: 200_000},
@@ -42,6 +43,7 @@ func TestAnIdleAgentOverTheThresholdIsCompacted(t *testing.T) {
 }
 
 func TestNothingIsCompactedWhileTheSettingIsOff(t *testing.T) {
+	t.Parallel()
 	w := &autoCompactWorld{percent: 0, agents: []AutoCompactAgent{{TaskID: "FULL", Idle: true, Used: 199_000, Window: 200_000}}}
 
 	w.compactor().Check(context.Background())
@@ -54,6 +56,7 @@ func TestNothingIsCompactedWhileTheSettingIsOff(t *testing.T) {
 // A compaction that failed, or left the context over the threshold, is not
 // tried again on every check: only once the context has grown since.
 func TestAnAgentIsNotCompactedAgainUntilItsContextGrows(t *testing.T) {
+	t.Parallel()
 	w := &autoCompactWorld{percent: 60, refuse: errors.New("not enough messages"), agents: []AutoCompactAgent{
 		{TaskID: "FULL", Idle: true, Used: 130_000, Window: 200_000},
 	}}
@@ -75,6 +78,7 @@ func TestAnAgentIsNotCompactedAgainUntilItsContextGrows(t *testing.T) {
 // Compacted below the threshold, the agent is compacted again the next time
 // it fills past it, however full that is.
 func TestAnAgentCompactedBelowTheThresholdIsCompactedWhenItFillsAgain(t *testing.T) {
+	t.Parallel()
 	w := &autoCompactWorld{percent: 60, agents: []AutoCompactAgent{
 		{TaskID: "FULL", Idle: true, Used: 150_000, Window: 200_000},
 	}}

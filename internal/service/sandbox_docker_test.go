@@ -124,6 +124,7 @@ func TestWhatAnExecutionMadeInDockerIsRemovedWhenItEnds(t *testing.T) {
 }
 
 func TestTheSweepCleansEndedExecutionsAndLeavesOthersAlone(t *testing.T) {
+	t.Parallel()
 	s := newServiceTestStore(t)
 	ctx := context.Background()
 	createTask(t, s, "task-1")
@@ -148,6 +149,7 @@ func TestTheSweepCleansEndedExecutionsAndLeavesOthersAlone(t *testing.T) {
 }
 
 func TestTheProxysViewIsTheSandboxsMounts(t *testing.T) {
+	t.Parallel()
 	work, gone := t.TempDir(), filepath.Join(t.TempDir(), "gone")
 	plan := sandbox.Plan{
 		Home: "/home/me", HomeSource: "/scratch/ex-1/home",

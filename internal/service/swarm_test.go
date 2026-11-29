@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // newTestSwarmService stands up a real store + real agent service wrapping a
@@ -31,7 +32,7 @@ func newTestSwarmService(t *testing.T) (SwarmService, AgentService, *store.Store
 func newTestSwarmServiceWithAdapter(t *testing.T, adapter AIToolAdapter, cfg SwarmConfig) (SwarmService, AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +82,7 @@ func seedSubtask(t *testing.T, st *store.Store, id, parentID, status string) {
 }
 
 func TestQuestionPublishesEventOnlySwarmChange(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-events")
 	seedSubtask(t, st, "st-event-question", "parent-events", "in_progress")
@@ -103,6 +105,7 @@ func TestQuestionPublishesEventOnlySwarmChange(t *testing.T) {
 }
 
 func TestDebouncedProgressPublishesEventOnlySwarmChange(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-progress-events")
 	seedSubtask(t, st, "st-event-progress", "parent-progress-events", "in_progress")
@@ -127,6 +130,7 @@ func TestDebouncedProgressPublishesEventOnlySwarmChange(t *testing.T) {
 
 // TestProgressFirstCallNoDeadlock guards the progress debouncer's first insert.
 func TestProgressFirstCallNoDeadlock(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa01", "parent-1", "in_progress")
@@ -149,6 +153,7 @@ func TestProgressFirstCallNoDeadlock(t *testing.T) {
 // within the 1s window collapse to a single deferred event with the latest
 // text.
 func TestProgressDebounceCollapsesWithinWindow(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa02", "parent-1", "in_progress")
@@ -184,6 +189,7 @@ func TestProgressDebounceCollapsesWithinWindow(t *testing.T) {
 // TestProgressTransitionsDispatchedToInProgress verifies the lifecycle hop on
 // the first Progress call from a worker still in `dispatched` state.
 func TestProgressTransitionsDispatchedToInProgress(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa03", "parent-1", "dispatched")
@@ -204,6 +210,7 @@ func TestProgressTransitionsDispatchedToInProgress(t *testing.T) {
 // TestBuiltTransitionsInProgressToReporting verifies the `reporting` transition
 // and that pending progress for the same sub-task is flushed (not lost).
 func TestBuiltTransitionsInProgressToReporting(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa04", "parent-1", "in_progress")
@@ -223,6 +230,7 @@ func TestBuiltTransitionsInProgressToReporting(t *testing.T) {
 
 // TestCloseRatifiesReportingToDone covers the conductor's ratification path.
 func TestCloseRatifiesReportingToDone(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa05", "parent-1", "reporting")
@@ -243,6 +251,7 @@ func TestCloseRatifiesReportingToDone(t *testing.T) {
 // TestStartSwarmRefusesDoubleSpawn verifies the second StartSwarm for the same
 // parent fails when a session is already running.
 func TestStartSwarmRefusesDoubleSpawn(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 
@@ -256,6 +265,7 @@ func TestStartSwarmRefusesDoubleSpawn(t *testing.T) {
 
 // TestApplyApprovedPlanPersistsSubtasks verifies plan → subtask rows mapping.
 func TestApplyApprovedPlanPersistsSubtasks(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 
@@ -290,6 +300,7 @@ func TestApplyApprovedPlanPersistsSubtasks(t *testing.T) {
 // flows into AgentSpawnOptions.Tier and reaches the adapter's LaunchCommand
 // at spawn time.
 func TestDispatchPassesTierToAdapter(t *testing.T) {
+	t.Parallel()
 	var capturedTier string
 	adapter := &fakeAdapter{
 		name:        "fake",
@@ -339,6 +350,7 @@ func TestDispatchPassesTierToAdapter(t *testing.T) {
 // real brief; revisit this if either Contains check starts spuriously
 // failing.
 func TestStartSwarmUsesConductorModelAndAppendsCatalog(t *testing.T) {
+	t.Parallel()
 	var capturedModel string
 	var capturedBrief string
 	adapter := &fakeAdapter{
@@ -461,6 +473,7 @@ func TestCreateAdhocSwarmPromotesExistingSession(t *testing.T) {
 }
 
 func TestCreateAdhocSwarmWorkerQuestionTargetsPromotedConductor(t *testing.T) {
+	t.Parallel()
 	sw, agentSvc, st, mt := newTestSwarmService(t)
 	ctx := context.Background()
 	seedParentTask(t, st, "adhoc-questions")
@@ -506,6 +519,7 @@ func TestCreateAdhocSwarmWorkerQuestionTargetsPromotedConductor(t *testing.T) {
 }
 
 func TestCreateAdhocSwarmRejectsWorkerSession(t *testing.T) {
+	t.Parallel()
 	sw, agentSvc, st, _ := newTestSwarmService(t)
 	ctx := context.Background()
 	seedParentTask(t, st, "parent-worker")
@@ -533,6 +547,7 @@ func TestCreateAdhocSwarmRejectsWorkerSession(t *testing.T) {
 // TestStartSwarmUsesConductorAgentOverride verifies that the conductor profile
 // overrides the worker adapter profile.
 func TestStartSwarmUsesConductorAgentOverride(t *testing.T) {
+	t.Parallel()
 	var capturedAgentKind string
 	conductorAdapter := &fakeAdapter{
 		name:        "conductor-fake",
@@ -550,7 +565,7 @@ func TestStartSwarmUsesConductorAgentOverride(t *testing.T) {
 		},
 	}
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,8 +599,9 @@ func TestStartSwarmUsesConductorAgentOverride(t *testing.T) {
 // CLI's propose-plan validation), the service must re-validate so an injected
 // bogus tier cannot land sub-tasks in the store.
 func TestApplyApprovedPlanRejectsUnknownTier(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -634,6 +650,7 @@ func TestApplyApprovedPlanRejectsUnknownTier(t *testing.T) {
 // the plan flows into the swarm_subtasks row so Dispatch can later pass it
 // to the adapter's LaunchCommand.
 func TestApplyApprovedPlanPersistsTier(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-tier")
 
@@ -670,6 +687,7 @@ func TestApplyApprovedPlanPersistsTier(t *testing.T) {
 // TestHandleAgentDiedTransitionsToCancelled verifies the EventAgentDied
 // subscriber correctly cancels live workers but leaves terminal ones alone.
 func TestHandleAgentDiedTransitionsToCancelled(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa06", "parent-1", "in_progress")
@@ -694,6 +712,7 @@ func TestHandleAgentDiedTransitionsToCancelled(t *testing.T) {
 // the one that fires when every worker is in a terminal state. Verify the
 // notification is recorded as a swarm event in the inbox.
 func TestMaybeNotifyAllIdleFiresOnAllTerminal(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-aaaaaaaa08", "parent-1", "done")
@@ -762,6 +781,7 @@ func seedSubtaskWithStep(t *testing.T, st *store.Store, id, parentID, status str
 // TestApplyApprovedPlanSetsStepIndex verifies each subtask gets the correct
 // step_index from the plan's steps.
 func TestApplyApprovedPlanSetsStepIndex(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 
@@ -801,6 +821,7 @@ func TestApplyApprovedPlanSetsStepIndex(t *testing.T) {
 
 // TestDispatchGatedByStep defers dispatch when subtask step > parent's active step.
 func TestDispatchGatedByStep(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa10", "parent-1", "queued", 1)
@@ -818,6 +839,7 @@ func TestDispatchGatedByStep(t *testing.T) {
 
 // TestDispatchAllowedForCurrentStep dispatches a step-0 subtask when active_step is 0.
 func TestDispatchAllowedForCurrentStep(t *testing.T) {
+	t.Parallel()
 	sw, agentSvc, st, _ := newTestSwarmService(t)
 	// Bypass the real agent service by hijacking its SpawnAgent for the subtask.
 	seedParentTask(t, st, "parent-2")
@@ -839,6 +861,7 @@ func TestDispatchAllowedForCurrentStep(t *testing.T) {
 // TestNextStepAdvancesWhenTerminal moves active_step forward after all current
 // step subtasks are done or cancelled.
 func TestNextStepAdvancesWhenTerminal(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa12", "parent-1", "done", 0)
@@ -858,6 +881,7 @@ func TestNextStepAdvancesWhenTerminal(t *testing.T) {
 // TestNextStepBlockedWhenNotTerminal refuses advancement if a current-step
 // subtask is still active.
 func TestNextStepBlockedWhenNotTerminal(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa15", "parent-1", "done", 0)
@@ -877,6 +901,7 @@ func TestNextStepBlockedWhenNotTerminal(t *testing.T) {
 // TestNextStepBlockedWhenNoMoreSteps refuses advancement if already on the last
 // step.
 func TestNextStepBlockedWhenNoMoreSteps(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa18", "parent-1", "done", 0)
@@ -889,6 +914,7 @@ func TestNextStepBlockedWhenNoMoreSteps(t *testing.T) {
 // TestListSubtaskInfosIncludesStepIndex verifies the StepIndex field is
 // surfaced in the UI DTO.
 func TestListSubtaskInfosIncludesStepIndex(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa19", "parent-1", "queued", 2)
@@ -908,6 +934,7 @@ func TestListSubtaskInfosIncludesStepIndex(t *testing.T) {
 // TestSnapshotIncludesActiveStepAndStepIndex verifies the parent payload carries
 // active_step and each subtask carries step_index.
 func TestSnapshotIncludesActiveStepAndStepIndex(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa20", "parent-1", "queued", 1)
@@ -931,6 +958,7 @@ func TestSnapshotIncludesActiveStepAndStepIndex(t *testing.T) {
 // TestMaybeNotifyAllIdleEmitsStepCompleted detects when the current step is
 // terminal and more steps remain, and notifies with a step-completed message.
 func TestMaybeNotifyAllIdleEmitsStepCompleted(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtaskWithStep(t, st, "st-aaaaaaaa21", "parent-1", "done", 0)
@@ -974,6 +1002,7 @@ func TestMaybeNotifyAllIdleEmitsStepCompleted(t *testing.T) {
 // TestSingleStepPlanBackwardCompatibility verifies a plan with one step produces
 // subtasks all with step_index=0 and follows the existing lifecycle.
 func TestSingleStepPlanBackwardCompatibility(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 
@@ -1017,6 +1046,7 @@ func TestSingleStepPlanBackwardCompatibility(t *testing.T) {
 // step indices, gates step-1 dispatch until next-step is called, and notifies
 // the conductor when step 0 completes.
 func TestTwoStepPlanGatingAndAdvancement(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 
@@ -1106,6 +1136,7 @@ func TestTwoStepPlanGatingAndAdvancement(t *testing.T) {
 }
 
 func TestLatestSnapshotColdCacheRebuildsFromDB(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-snap")
 	seedSubtask(t, st, "st-snap01", "parent-snap", "queued")
@@ -1131,6 +1162,7 @@ func TestLatestSnapshotColdCacheRebuildsFromDB(t *testing.T) {
 }
 
 func TestLatestSnapshotEmptyParentReturnsNil(t *testing.T) {
+	t.Parallel()
 	sw, _, _, _ := newTestSwarmService(t)
 	if snap := sw.LatestSnapshot(""); snap != nil {
 		t.Errorf("LatestSnapshot(\"\") = %+v, want nil", snap)
@@ -1138,6 +1170,7 @@ func TestLatestSnapshotEmptyParentReturnsNil(t *testing.T) {
 }
 
 func TestLatestSnapshotMissingParentReturnsNil(t *testing.T) {
+	t.Parallel()
 	sw, _, _, _ := newTestSwarmService(t)
 	// No parent task seeded — rebuild from empty subtask list still creates an
 	// empty snapshot in the cache. We just want to confirm no panic and counters
@@ -1155,6 +1188,7 @@ func TestLatestSnapshotMissingParentReturnsNil(t *testing.T) {
 // status is allowed, stays reporting, emits a fresh built event, and does not
 // double-count in the snapshot.
 func TestBuiltFromReportingReReports(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	seedSubtask(t, st, "st-reporting01", "parent-1", "reporting")
@@ -1217,6 +1251,7 @@ func TestBuiltFromReportingReReports(t *testing.T) {
 // workers, transitions non-terminal sub-tasks to cancelled, deletes them, clears
 // working dir, and publishes the change event.
 func TestCancelSwarmKillsAgentsAndDeletesSubtasks(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-cancel")
 	wd := t.TempDir()
@@ -1290,6 +1325,7 @@ func TestCancelSwarmKillsAgentsAndDeletesSubtasks(t *testing.T) {
 // TestCancelSwarmNoSwarmIsNoOp verifies CancelSwarm on a parent with no swarm
 // returns without error.
 func TestCancelSwarmNoSwarmIsNoOp(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-noswarm")
 
@@ -1301,6 +1337,7 @@ func TestCancelSwarmNoSwarmIsNoOp(t *testing.T) {
 // TestStartSwarmRefusesLeftoverSubtasks verifies StartSwarm refuses when
 // non-terminal sub-tasks exist.
 func TestStartSwarmRefusesLeftoverSubtasks(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-leftover")
 	seedSubtask(t, st, "st-left01", "parent-leftover", "queued")
@@ -1315,6 +1352,7 @@ func TestStartSwarmRefusesLeftoverSubtasks(t *testing.T) {
 // TestStartSwarmRefusesNonNilWorkingDir verifies StartSwarm refuses when
 // swarm_working_dir is already set (even with no subtasks).
 func TestStartSwarmRefusesNonNilWorkingDir(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-wdset")
 	wd := t.TempDir()
@@ -1331,6 +1369,7 @@ func TestStartSwarmRefusesNonNilWorkingDir(t *testing.T) {
 
 // TestStartSwarmSucceedsAfterCancel verifies the full cancel → recreate cycle.
 func TestStartSwarmSucceedsAfterCancel(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-cycle")
 	seedSubtask(t, st, "st-cycle01", "parent-cycle", "queued")
@@ -1347,6 +1386,7 @@ func TestStartSwarmSucceedsAfterCancel(t *testing.T) {
 // TestExtendApprovedPlanAppendsWithOffsets verifies ExtendApprovedPlan adds
 // new sub-tasks with step indices offset after the existing max.
 func TestExtendApprovedPlanAppendsWithOffsets(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-extend")
 	wd := t.TempDir()
@@ -1393,6 +1433,7 @@ func TestExtendApprovedPlanAppendsWithOffsets(t *testing.T) {
 // TestExtendApprovedPlanRefusesNoSwarm verifies ExtendApprovedPlan refuses when
 // the parent has no swarm_working_dir.
 func TestExtendApprovedPlanRefusesNoSwarm(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-noextend")
 
@@ -1410,6 +1451,7 @@ func TestExtendApprovedPlanRefusesNoSwarm(t *testing.T) {
 // TestExtendApprovedPlanValidatesInput verifies ExtendApprovedPlan runs the
 // same validation as ApplyApprovedPlan.
 func TestExtendApprovedPlanValidatesInput(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-extend-bad")
 	wd := t.TempDir()
@@ -1429,6 +1471,7 @@ func TestExtendApprovedPlanValidatesInput(t *testing.T) {
 // TestBumpSnapshotAfterClose exercises the bumpSnapshot path: dispatch then
 // close a sub-task and assert the in-memory counters move correctly.
 func TestBumpSnapshotAfterClose(t *testing.T) {
+	t.Parallel()
 	sw, _, st, _ := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-bump")
 	seedSubtask(t, st, "st-bump01", "parent-bump", "in_progress")
@@ -1456,6 +1499,7 @@ func TestBumpSnapshotAfterClose(t *testing.T) {
 }
 
 func TestDispatchAppliesWorkerModelPrecedence(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		worker      SwarmParticipantConfig
@@ -1482,7 +1526,7 @@ func TestDispatchAppliesWorkerModelPrecedence(t *testing.T) {
 			workerAdapter := makeAdapter("worker-fake")
 			otherAdapter := makeAdapter("other-fake")
 			dbPath := filepath.Join(t.TempDir(), "swarm.db")
-			st, err := store.New(dbPath)
+			st, err := storetest.Open(t, dbPath)
 			if err != nil {
 				t.Fatal(err)
 			}

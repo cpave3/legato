@@ -37,6 +37,7 @@ func (f *fakeReeveEngram) CloseThread(_ context.Context, id string) error {
 }
 
 func TestTheReevesEngramIsShownAndItsMemoriesAndThreadsRemoved(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	fake := &fakeReeveEngram{view: service.ReeveEngramView{Enabled: true, Name: "reeve-1a2b3c4d", Exists: true,
 		Memories: []engram.Memory{{ID: "m1", Body: "Short answers"}}, Threads: []engram.Thread{}}}
@@ -55,6 +56,7 @@ func TestTheReevesEngramIsShownAndItsMemoriesAndThreadsRemoved(t *testing.T) {
 }
 
 func TestChangingTheReevesSeedWaitsForASignature(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	fake := &fakeReeveEngram{}
 	srv.SetReeveEngram(fake)
@@ -70,6 +72,7 @@ func TestChangingTheReevesSeedWaitsForASignature(t *testing.T) {
 }
 
 func TestWithoutTheReevesEngramServiceItsRoutesSaySo(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	if rec := callAs(srv, "secret", http.MethodGet, "/api/reeve/engram", ""); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("get: %d", rec.Code)

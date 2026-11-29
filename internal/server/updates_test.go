@@ -92,6 +92,7 @@ var availableUpdate = service.UpdateStatus{
 }
 
 func TestUpdatesSayWhereTheyStand(t *testing.T) {
+	t.Parallel()
 	srv, _ := updateServer(t, availableUpdate)
 
 	rec := callUpdates(srv, http.MethodGet, "/api/updates", "")
@@ -103,6 +104,7 @@ func TestUpdatesSayWhereTheyStand(t *testing.T) {
 }
 
 func TestAnUpdateStartsInTheBackground(t *testing.T) {
+	t.Parallel()
 	srv, updates := updateServer(t, availableUpdate)
 
 	if rec := callUpdates(srv, http.MethodPost, "/api/updates/apply", ""); rec.Code != http.StatusAccepted {
@@ -117,6 +119,7 @@ func TestAnUpdateStartsInTheBackground(t *testing.T) {
 }
 
 func TestAnUpdateIsRefusedWithNothingToInstall(t *testing.T) {
+	t.Parallel()
 	for name, status := range map[string]service.UpdateStatus{
 		"up to date":          {Version: "v1.3.0", Release: true, State: service.UpdateUpToDate},
 		"a build from source": {Version: "dev"},
@@ -136,6 +139,7 @@ func TestAnUpdateIsRefusedWithNothingToInstall(t *testing.T) {
 }
 
 func TestACheckThatFailsSaysWhy(t *testing.T) {
+	t.Parallel()
 	srv, updates := updateServer(t, availableUpdate)
 	updates.checkErr = errors.New("GitHub answered 403 Forbidden")
 
@@ -147,6 +151,7 @@ func TestACheckThatFailsSaysWhy(t *testing.T) {
 }
 
 func TestTheUpdateModeIsASetting(t *testing.T) {
+	t.Parallel()
 	srv, _ := updateServer(t, availableUpdate)
 
 	if rec := callUpdates(srv, http.MethodPut, "/api/settings/updates", `{"mode":"auto"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"mode":"auto"`) {
@@ -158,6 +163,7 @@ func TestTheUpdateModeIsASetting(t *testing.T) {
 }
 
 func TestWebUIsAreToldWhenUpdatesChange(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, ":0", nil, bus, "")
 	ch := make(chan WSMessage, 4)
@@ -177,6 +183,7 @@ func TestWebUIsAreToldWhenUpdatesChange(t *testing.T) {
 }
 
 func TestUpdatesWithoutAnUpdater(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 
@@ -188,6 +195,7 @@ func TestUpdatesWithoutAnUpdater(t *testing.T) {
 // The settings every page loads carry the updates, so the bar along the top
 // costs no request of its own.
 func TestTheSettingsCarryTheUpdates(t *testing.T) {
+	t.Parallel()
 	srv, _ := updateServer(t, availableUpdate)
 
 	rec := callUpdates(srv, http.MethodGet, "/api/settings", "")
@@ -207,6 +215,7 @@ func TestTheSettingsCarryTheUpdates(t *testing.T) {
 }
 
 func TestAToolUpdateStartsInTheBackground(t *testing.T) {
+	t.Parallel()
 	for _, toolName := range []string{"st", "chimera"} {
 		t.Run(toolName, func(t *testing.T) {
 			status := availableUpdate
@@ -244,6 +253,7 @@ func TestAToolUpdateStartsInTheBackground(t *testing.T) {
 }
 
 func TestAToolRollbackStartsInTheBackground(t *testing.T) {
+	t.Parallel()
 	status := availableUpdate
 	status.Tools = []service.ToolStatus{{Name: "claude", Managed: true, Version: "2.1.330", LastGood: "2.1.326", CanRollback: true, State: service.UpdateUpToDate}}
 	srv, updates := updateServer(t, status)
@@ -283,6 +293,7 @@ func TestAToolRollbackStartsInTheBackground(t *testing.T) {
 
 // A managed tool whose version went missing is repaired by updating it.
 func TestAFailedToolCanBeUpdatedToRepairIt(t *testing.T) {
+	t.Parallel()
 	status := availableUpdate
 	status.Tools = []service.ToolStatus{{Name: "claude", Managed: true, Version: "2.1.326", State: service.UpdateFailed, Error: "Claude Code 2.1.326 is no longer on disk"}}
 	srv, updates := updateServer(t, status)

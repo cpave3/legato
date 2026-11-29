@@ -5,6 +5,7 @@ import "testing"
 // The agents list, full and compact, gives each agent's open operator
 // items beside its activity, which it leaves as the agent tool said.
 func TestTheAgentsSayHowManyOperatorItemsTheyHaveOpen(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	list := srv.agents.(*manyAgents).list
 	list[0].OpenItems = 2

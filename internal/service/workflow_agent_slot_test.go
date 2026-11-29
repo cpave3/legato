@@ -55,6 +55,7 @@ func startSlotRunBesideTheCardsAgent(t *testing.T, yaml string) (AgentService, *
 }
 
 func TestAnAgentRunStepWithASlotStartsBesideTheCardsOwnAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, mt, workflows, view, main := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	attempt := view.Attempts[0]
@@ -86,6 +87,7 @@ func TestAnAgentRunStepWithASlotStartsBesideTheCardsOwnAgent(t *testing.T) {
 }
 
 func TestASlottedStepIsRefusedWhenItsSlotIsTaken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, _, workflows, first, _ := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	triage, err := s.GetAgentSessionInSlot(ctx, "LEG-7", "triage")
@@ -109,6 +111,7 @@ func TestASlottedStepIsRefusedWhenItsSlotIsTaken(t *testing.T) {
 }
 
 func TestCompletingASlottedStepRemovesOnlyItsAgentUnlessItIsKept(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, keep := range []bool{false, true} {
 		yaml := slotAgentWorkflow
@@ -134,6 +137,7 @@ func TestCompletingASlottedStepRemovesOnlyItsAgentUnlessItIsKept(t *testing.T) {
 }
 
 func TestCancellingASlottedRunStopsOnlyItsAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, mt, workflows, view, main := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	if _, err := workflows.Cancel(ctx, view.Run.ID, "test"); err != nil {
@@ -148,6 +152,7 @@ func TestCancellingASlottedRunStopsOnlyItsAgent(t *testing.T) {
 }
 
 func TestASlottedStepIsPromptedInItsSlot(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, mt, workflows, view, main := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	triage, err := s.GetAgentSessionInSlot(ctx, "LEG-7", "triage")
@@ -177,6 +182,7 @@ func TestASlottedStepIsPromptedInItsSlot(t *testing.T) {
 // The run's attention reads the step's own agent: the triage agent is
 // waiting while the card's agent works.
 func TestAttentionReadsTheSlottedStepsAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, _, workflows, view, main := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	triage, err := s.GetAgentSessionInSlot(ctx, "LEG-7", "triage")
@@ -199,6 +205,7 @@ func TestAttentionReadsTheSlottedStepsAgent(t *testing.T) {
 }
 
 func TestASlottedAgentIsListedUnderTheCardWithItsStage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	agents, s, _, _, _, _ := startSlotRunBesideTheCardsAgent(t, slotAgentWorkflow)
 	list, err := agents.ListAgents(ctx)
@@ -234,6 +241,7 @@ func TestASlottedAgentIsListedUnderTheCardWithItsStage(t *testing.T) {
 
 // The engine checks a step's slot by the agent service's own rules.
 func TestTheEngineChecksSlotsByTheAgentServicesRules(t *testing.T) {
+	t.Parallel()
 	if workflowengine.SlotNamePattern != slotName.String() {
 		t.Fatalf("engine pattern %q, agent service %q", workflowengine.SlotNamePattern, slotName.String())
 	}

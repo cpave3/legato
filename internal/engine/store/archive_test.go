@@ -7,6 +7,7 @@ import (
 )
 
 func TestArchiveTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -33,6 +34,7 @@ func TestArchiveTask(t *testing.T) {
 }
 
 func TestArchiveTask_NotFound(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -43,6 +45,7 @@ func TestArchiveTask_NotFound(t *testing.T) {
 }
 
 func TestArchiveTask_AlreadyArchived(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -65,6 +68,7 @@ func TestArchiveTask_AlreadyArchived(t *testing.T) {
 }
 
 func TestListAndRestoreArchivedTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -91,6 +95,7 @@ func TestListAndRestoreArchivedTasks(t *testing.T) {
 }
 
 func TestArchiveTasksByStatus(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -122,6 +127,7 @@ func TestArchiveTasksByStatus(t *testing.T) {
 }
 
 func TestArchiveTasksByStatus_SkipsAlreadyArchived(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -151,6 +157,7 @@ func TestArchiveTasksByStatus_SkipsAlreadyArchived(t *testing.T) {
 }
 
 func TestListTasksByStatus_ExcludesArchived(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -182,6 +189,7 @@ func TestListTasksByStatus_ExcludesArchived(t *testing.T) {
 }
 
 func TestListTasksByStatusAndWorkspace_ExcludesArchived(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)

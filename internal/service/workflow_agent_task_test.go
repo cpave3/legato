@@ -47,6 +47,7 @@ func startTaskAgentRun(t *testing.T, yaml string, with func(*AgentRunExecutor)) 
 }
 
 func TestAnAgentRunStepWithATaskRunsAsThatTasksOwnAgent(t *testing.T) {
+	t.Parallel()
 	_, s, _, _, view := startTaskAgentRun(t, taskAgentWorkflow, nil)
 	ctx := context.Background()
 	attempt := view.Attempts[0]
@@ -101,6 +102,7 @@ func TestAMacroOnATasksOwnAgentIsSentAsTheCardWouldSendIt(t *testing.T) {
 }
 
 func TestAnAgentRunStepLeavesAnAgentAPersonStartedOnTheCard(t *testing.T) {
+	t.Parallel()
 	agents, s, _ := newTestAgentService(t)
 	ctx := context.Background()
 	createTask(t, s, "LEG-7")
@@ -126,6 +128,7 @@ func TestAnAgentRunStepLeavesAnAgentAPersonStartedOnTheCard(t *testing.T) {
 }
 
 func TestCompletingTheStepRemovesTheCardsAgentUnlessItIsKept(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, keep := range []bool{false, true} {
 		yaml := taskAgentWorkflow
@@ -149,6 +152,7 @@ func TestCompletingTheStepRemovesTheCardsAgentUnlessItIsKept(t *testing.T) {
 }
 
 func TestCancellingTheRunStopsTheCardsAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, s, _, workflows, view := startTaskAgentRun(t, taskAgentWorkflow, nil)
 	if _, err := workflows.Cancel(ctx, view.Run.ID, "test"); err != nil {
@@ -162,6 +166,7 @@ func TestCancellingTheRunStopsTheCardsAgent(t *testing.T) {
 // The card shows its agent's stage: a task's own agent keeps it at the
 // task's place, not the workflow execution's.
 func TestATasksOwnWorkflowAgentKeepsItsStageOnTheCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	agents, s, _, _, _ := startTaskAgentRun(t, taskAgentWorkflow, nil)
 	// The agents list reads the stage from the same place.

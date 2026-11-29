@@ -21,6 +21,7 @@ import (
 
 // Faithfully copied CHIM-69 ordering, not a recording. See testdata/chimera-mod/README.md.
 func TestChimeraLinkAutomaticApprovalAndHumanPrompt(t *testing.T) {
+	t.Parallel()
 	for _, remote := range []bool{false, true} {
 		t.Run(fmt.Sprint("broker=", remote), func(t *testing.T) {
 			s := newTestStore(t)

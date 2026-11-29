@@ -109,6 +109,7 @@ func callJSON(srv *Server, token, method, path, body string) *httptest.ResponseR
 }
 
 func TestTheOperatorAuthorizesAnMCPConnectionFromSettings(t *testing.T) {
+	t.Parallel()
 	srv, _, flows := mcpOAuthServer(t)
 	rec := callJSON(srv, "secret", http.MethodPost, "/api/mcp/connections/notion/oauth/begin", `{"mode":"web"}`)
 	var begun map[string]any
@@ -151,6 +152,7 @@ func TestTheOperatorAuthorizesAnMCPConnectionFromSettings(t *testing.T) {
 // The owner of an attempt is the authenticated operator credential, never
 // anything the request body says.
 func TestAnAttemptsOwnerComesFromTheCredentialNotTheBody(t *testing.T) {
+	t.Parallel()
 	srv, _, flows := mcpOAuthServer(t)
 	if rec := callJSON(srv, "secret", http.MethodPost, "/api/mcp/connections/notion/oauth/begin", `{"mode":"web","owner":"someone"}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("owner in the body: %d %s", rec.Code, rec.Body)
@@ -165,6 +167,7 @@ func TestAnAttemptsOwnerComesFromTheCredentialNotTheBody(t *testing.T) {
 }
 
 func TestOnlyTheOperatorAuthorizesMCPConnections(t *testing.T) {
+	t.Parallel()
 	srv, reeve, flows := mcpOAuthServer(t)
 	for _, token := range []string{reeve, "lgi_main"} {
 		for _, call := range []struct{ method, path string }{
@@ -188,6 +191,7 @@ func TestOnlyTheOperatorAuthorizesMCPConnections(t *testing.T) {
 // A form or text post, which a page of another origin can send without a
 // preflight, changes nothing.
 func TestOAuthChangesMustBeSentAsJSON(t *testing.T) {
+	t.Parallel()
 	srv, _, flows := mcpOAuthServer(t)
 	for _, ct := range []string{"", "text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"} {
 		rec := httptest.NewRecorder()
@@ -207,6 +211,7 @@ func TestOAuthChangesMustBeSentAsJSON(t *testing.T) {
 }
 
 func TestTheAppDeliversTheAuthorizationResponse(t *testing.T) {
+	t.Parallel()
 	srv, _, flows := mcpOAuthServer(t)
 	rec := callJSON(srv, "secret", http.MethodPost, "/api/mcp/connections/notion/oauth/begin", `{"mode":"app","redirect_uri":"http://127.0.0.1:40000/callback"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"return_key":"rk"`) {
@@ -230,6 +235,7 @@ func TestTheAppDeliversTheAuthorizationResponse(t *testing.T) {
 }
 
 func TestOAuthFailuresAreExplainedWithoutUpstreamText(t *testing.T) {
+	t.Parallel()
 	srv, _, flows := mcpOAuthServer(t)
 	for _, c := range []struct {
 		err  error

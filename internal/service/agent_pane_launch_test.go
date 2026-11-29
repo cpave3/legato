@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // LEG-689: an agent's launch is the pane's own process, never a line typed
@@ -36,6 +37,7 @@ func TestSpawnAgentLaunchesAsThePanesProcess(t *testing.T) {
 }
 
 func TestPaneLaunchUsesAPOSIXShellForOtherShells(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		shell string
 		want  []string
@@ -54,6 +56,7 @@ func TestPaneLaunchUsesAPOSIXShellForOtherShells(t *testing.T) {
 // the execution fails and the spawn says why, so a workflow step that
 // started it fails and can be retried.
 func TestSpawnAgentFailsWhenItsLaunchFails(t *testing.T) {
+	t.Parallel()
 	s := newLaunchTestStore(t)
 	mt := newMockTmux()
 	mt.runInPaneErr = errors.New("tmux respawn-pane: no server")
@@ -82,6 +85,7 @@ func TestSpawnAgentFailsWhenItsLaunchFails(t *testing.T) {
 
 // A second launch for a task kills the first session before making its own.
 func TestSpawnAgentKillsTheOldSessionBeforeANewLaunch(t *testing.T) {
+	t.Parallel()
 	s := newLaunchTestStore(t)
 	mt := newMockTmux()
 	svc := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{Adapter: &fakeAdapter{
@@ -114,7 +118,7 @@ func TestSpawnAgentKillsTheOldSessionBeforeANewLaunch(t *testing.T) {
 
 func newLaunchTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

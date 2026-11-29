@@ -12,6 +12,7 @@ import (
 // or GitHub's answer never came back) is found by its marker after the
 // restart: GitHub has one reply, and the answer is marked posted (AC 18).
 func TestAnAnswerIsPostedOnceAcrossACrashBetweenItsPostAndItsMark(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	view, err := service.ReviewFeedback(context.Background(), r.worker.Store, r.card)
@@ -51,6 +52,7 @@ func TestAnAnswerIsPostedOnceAcrossACrashBetweenItsPostAndItsMark(t *testing.T) 
 // The same words answering two findings are two answers: the marker, not
 // the text, says whether an answer is on GitHub.
 func TestTwoIdenticalAnswersToTwoFindingsArePostedEach(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	result, err := r.submit(t, service.ReviewSubmission{Summary: "Two bugs.", Findings: []service.SubmittedFinding{

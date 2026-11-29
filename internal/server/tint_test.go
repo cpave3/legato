@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func tintServer(t *testing.T) *Server {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "tint.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "tint.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,6 +27,7 @@ func tintServer(t *testing.T) *Server {
 // A Legato's tint is set in its settings, and every web UI that uses it
 // (and the switcher of another, without a token) reads it.
 func TestALegatosTintIsSetAndShown(t *testing.T) {
+	t.Parallel()
 	srv := tintServer(t)
 	srv.SetAuthToken("secret")
 	ch := make(chan WSMessage, 4)
@@ -78,6 +79,7 @@ func TestALegatosTintIsSetAndShown(t *testing.T) {
 }
 
 func TestATintCannotBeSetWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodPut, "/api/settings/tint", `{"tint":"purple"}`, nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)

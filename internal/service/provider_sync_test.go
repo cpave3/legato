@@ -63,6 +63,7 @@ func (*providerSyncPRs) FetchPRByNumber(string, string, int) (*github.PRStatus, 
 }
 
 func TestProviderSyncAttemptsEveryConfiguredSource(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{result: &SyncResult{TasksSynced: 4}, err: errors.New("jira unavailable")}
 	prs := &providerSyncPRs{}
 	result, err := NewProviderSyncService(tickets, prs).Sync(context.Background())
@@ -81,6 +82,7 @@ func TestProviderSyncAttemptsEveryConfiguredSource(t *testing.T) {
 }
 
 func TestProviderSyncReportsCountsAndUnavailableSources(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{result: &SyncResult{TasksSynced: 4}}
 	result, err := NewProviderSyncService(tickets, nil).Sync(context.Background())
 	if err != nil {
@@ -100,6 +102,7 @@ func TestProviderSyncReportsCountsAndUnavailableSources(t *testing.T) {
 }
 
 func TestProviderSyncReturnsGitHubFailureWithoutDiscardingJiraSuccess(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{result: &SyncResult{TasksSynced: 2}}
 	prs := &providerSyncPRs{err: errors.New("rate limited")}
 	result, err := NewProviderSyncService(tickets, prs).Sync(context.Background())
@@ -112,6 +115,7 @@ func TestProviderSyncReturnsGitHubFailureWithoutDiscardingJiraSuccess(t *testing
 }
 
 func TestProviderSyncRejectsOverlap(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{started: make(chan struct{}), release: make(chan struct{})}
 	svc := NewProviderSyncService(tickets, nil)
 	var wg sync.WaitGroup
@@ -129,6 +133,7 @@ func TestProviderSyncRejectsOverlap(t *testing.T) {
 }
 
 func TestProviderSyncPropagatesCancellationAsSourceFailure(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{started: make(chan struct{}), release: make(chan struct{})}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -142,6 +147,7 @@ func TestProviderSyncPropagatesCancellationAsSourceFailure(t *testing.T) {
 }
 
 func TestProviderSyncReportsEachTicketProviderByName(t *testing.T) {
+	t.Parallel()
 	tickets := &providerSyncTickets{result: &SyncResult{TasksSynced: 2, Sources: map[string]SourceSyncResult{
 		"jira":     {Disabled: true},
 		"burnlite": {TasksSynced: 2},
@@ -178,6 +184,7 @@ func (s *providerSyncWorkers) SyncWorkers(context.Context) error {
 }
 
 func TestAManualSyncAlsoReconnectsAndPullsTheWorkers(t *testing.T) {
+	t.Parallel()
 	workers := &providerSyncWorkers{}
 	result, err := NewProviderSyncService(nil, nil, SyncWorkersToo(workers)).Sync(context.Background())
 	if err != nil || workers.calls != 1 || result["workers"].Status != ProviderSyncCompleted {

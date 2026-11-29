@@ -11,11 +11,13 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A task's notes, read alone: every note's full body, source and time,
 // oldest first, and nothing else of the task.
 func TestATasksNotesAreReadAloneInFull(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("a long note. ", 300)
 	svc := &mockBoardService{
 		cardDetail: &service.CardDetail{
@@ -59,7 +61,8 @@ func TestATasksNotesAreReadAloneInFull(t *testing.T) {
 
 // A task's plans, newest first; each one's text is read by its ID.
 func TestATasksPlansAreListedAndEachReadByID(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +115,7 @@ func TestATasksPlansAreListedAndEachReadByID(t *testing.T) {
 // Both reads are classed read, so the Reeve and any read-only token may
 // call them.
 func TestTheTaskReadsAreClassedRead(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/api/tasks/LEG-160/notes", "/api/tasks/LEG-160/plans", "/api/plans/pl-1"} {
 		info := ClassifyRequest(httptest.NewRequest(http.MethodGet, path, nil))
 		if info.Class != ClassRead || !info.Known {

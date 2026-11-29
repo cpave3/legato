@@ -35,6 +35,7 @@ func mqttStartSources(t *testing.T, opts MQTTOptions, src *mqttTestSources, bus 
 }
 
 func TestMQTTPublisherPrivacyAndBoundedSafeAttributes(t *testing.T) {
+	t.Parallel()
 	for _, details := range []bool{false, true} {
 		t.Run(map[bool]string{false: "counts only", true: "safe details"}[details], func(t *testing.T) {
 			secret := "SECRET-token /home/operator/private https://private.example/run?password=hunter2"
@@ -103,6 +104,7 @@ func TestMQTTPublisherPrivacyAndBoundedSafeAttributes(t *testing.T) {
 }
 
 func TestMQTTPublisherIncludesReeveWhenRequested(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "waiting", Reeve: true}, {Status: "running", Activity: "working"}, {Status: "interrupted", Activity: "waiting", Reeve: true}}}
 	opts := mqttTestOptions()
 	opts.IncludeReeve = true

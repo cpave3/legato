@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type approvalsResolver struct{ decisions []service.ApprovalDecision }
@@ -22,7 +23,7 @@ func (r *approvalsResolver) Resolve(_ context.Context, _ service.Approval, d ser
 
 func newApprovalsServer(t *testing.T) (*Server, *service.ApprovalService, *approvalsResolver) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "approvals-api.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "approvals-api.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +55,7 @@ func serve(srv *Server, method, path, body string) *httptest.ResponseRecorder {
 }
 
 func TestApprovalsAPIListsPendingApprovalsOldestFirst(t *testing.T) {
+	t.Parallel()
 	srv, approvals, _ := newApprovalsServer(t)
 	first := submitTestApproval(t, approvals, "a", "task-1")
 	second := submitTestApproval(t, approvals, "b", "task-2")
@@ -87,6 +89,7 @@ func TestApprovalsAPIListsPendingApprovalsOldestFirst(t *testing.T) {
 }
 
 func TestApprovalsAPIDecidesOnceAndReportsAConflictAfter(t *testing.T) {
+	t.Parallel()
 	srv, approvals, resolver := newApprovalsServer(t)
 	approval := submitTestApproval(t, approvals, "a", "task-1")
 
@@ -110,6 +113,7 @@ func TestApprovalsAPIDecidesOnceAndReportsAConflictAfter(t *testing.T) {
 }
 
 func TestApprovalsAPIRefusesABadDecisionAndAnUnknownApproval(t *testing.T) {
+	t.Parallel()
 	srv, approvals, _ := newApprovalsServer(t)
 	approval := submitTestApproval(t, approvals, "a", "task-1")
 
@@ -125,6 +129,7 @@ func TestApprovalsAPIRefusesABadDecisionAndAnUnknownApproval(t *testing.T) {
 }
 
 func TestApprovalsAPIDismisses(t *testing.T) {
+	t.Parallel()
 	srv, approvals, resolver := newApprovalsServer(t)
 	approval := submitTestApproval(t, approvals, "a", "task-1")
 
@@ -140,6 +145,7 @@ func TestApprovalsAPIDismisses(t *testing.T) {
 // The navigation summary counts pending approvals, so the web UI mounts its
 // tray (and asks for the list) only when something waits.
 func TestNavigationSummaryCountsPendingApprovals(t *testing.T) {
+	t.Parallel()
 	srv, approvals, _ := newApprovalsServer(t)
 	if count, err := srv.pendingApprovals(context.Background()); err != nil || count != 0 {
 		t.Fatalf("none pending: %d, %v", count, err)

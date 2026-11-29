@@ -107,6 +107,7 @@ func newTestEngramService(cli *fakeEngramCLI, cfg config.EngramConfig) *EngramSe
 var testWhere = engram.Where{Version: "v0.2.0", Binary: "/opt/engram/bin/engram", Store: engram.Store{Root: "/home/me/.local/share/engram", Source: "default", Exists: true}}
 
 func TestEngramStatusAutoIsOnWhenTheProbeSucceeds(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "argus", Summary: "Watches PRs"}}}
 	st := newTestEngramService(cli, config.EngramConfig{Enabled: config.EngramAuto}).Status(context.Background())
 	if !st.Enabled || st.Binary != testWhere.Binary || st.Store != testWhere.Store.Root || st.Error != "" {
@@ -118,6 +119,7 @@ func TestEngramStatusAutoIsOnWhenTheProbeSucceeds(t *testing.T) {
 }
 
 func TestEngramStatusAutoIsQuietlyOffWhenEngramIsAbsent(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{whereErr: engram.ErrNotInstalled}
 	var logged []string
 	svc := newTestEngramService(cli, config.EngramConfig{Enabled: config.EngramAuto})
@@ -132,6 +134,7 @@ func TestEngramStatusAutoIsQuietlyOffWhenEngramIsAbsent(t *testing.T) {
 }
 
 func TestEngramStatusOnReportsAFailedProbe(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{whereErr: engram.ErrNotInstalled}
 	var logged []string
 	svc := newTestEngramService(cli, config.EngramConfig{Enabled: config.EngramOn})
@@ -146,6 +149,7 @@ func TestEngramStatusOnReportsAFailedProbe(t *testing.T) {
 }
 
 func TestEngramStatusAFailedListIsAFailedProbe(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, listErr: errors.New("boom")}
 	st := newTestEngramService(cli, config.EngramConfig{Enabled: config.EngramOn}).Status(context.Background())
 	if st.Enabled || !strings.Contains(st.Error, "boom") {
@@ -154,6 +158,7 @@ func TestEngramStatusAFailedListIsAFailedProbe(t *testing.T) {
 }
 
 func TestEngramStatusOffNeverProbes(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere}
 	probed := false
 	svc := NewEngramService(EngramOptions{
@@ -169,6 +174,7 @@ func TestEngramStatusOffNeverProbes(t *testing.T) {
 }
 
 func TestEngramStatusUsesTheConfiguredCommandAndReadsItEachTime(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere}
 	cfg := config.EngramConfig{Enabled: config.EngramAuto, Command: "/custom/engram"}
 	svc := NewEngramService(EngramOptions{
@@ -215,6 +221,7 @@ func envOf(env []string) map[string]string {
 }
 
 func TestEngramBootSetsTheSessionsEnvironmentAndReturnsThePacket(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "mneme"}}, boot: engram.BootResult{Packet: "# mneme\n"}}
 	svc, commands := bootService(cli)
 	got, err := svc.Boot(context.Background(), EngramBootRequest{
@@ -246,6 +253,7 @@ func TestEngramBootSetsTheSessionsEnvironmentAndReturnsThePacket(t *testing.T) {
 }
 
 func TestEngramBootWithoutAModelSetsNone(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "mneme"}}}
 	svc, _ := bootService(cli)
 	got, err := svc.Boot(context.Background(), EngramBootRequest{Name: "mneme", Session: "ex-1", Harness: "codex", ExecutionID: "ex-1"})
@@ -258,6 +266,7 @@ func TestEngramBootWithoutAModelSetsNone(t *testing.T) {
 }
 
 func TestEngramBootOnAResumeSendsNoPacket(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "mneme"}}, boot: engram.BootResult{Packet: "x"}}
 	svc, _ := bootService(cli)
 	got, err := svc.Boot(context.Background(), EngramBootRequest{Name: "mneme", Session: "ex-old", Harness: "chimera", ExecutionID: "ex-2", Resume: true})
@@ -270,6 +279,7 @@ func TestEngramBootOnAResumeSendsNoPacket(t *testing.T) {
 }
 
 func TestEngramBootFailures(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		cli  *fakeEngramCLI
@@ -298,6 +308,7 @@ func TestEngramBootFailures(t *testing.T) {
 }
 
 func TestEngramBootNeedsAHarness(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "mneme"}}}
 	svc, _ := bootService(cli)
 	if _, err := svc.Boot(context.Background(), EngramBootRequest{Name: "mneme", Session: "ex-1", ExecutionID: "ex-1"}); err == nil {
@@ -306,6 +317,7 @@ func TestEngramBootNeedsAHarness(t *testing.T) {
 }
 
 func TestEngramEndSession(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere}
 	svc, _ := bootService(cli)
 	if err := svc.EndSession(context.Background(), EngramSessionRef{Name: "mneme", Session: "ex-1", Dir: "/w"}); err != nil {
@@ -321,6 +333,7 @@ func TestEngramEndSession(t *testing.T) {
 }
 
 func TestEngramPacketSection(t *testing.T) {
+	t.Parallel()
 	got := EngramPromptSection("mneme", "# mneme\nnotes\n")
 	for _, want := range []string{
 		"You are running as the engram mneme.",
@@ -335,6 +348,7 @@ func TestEngramPacketSection(t *testing.T) {
 }
 
 func TestBootingAnEngramInAStoreOfItsOwnSetsEngramHomeToIt(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "reeve-1a2b3c4d"}}, boot: engram.BootResult{Packet: "# reeve\n"}}
 	svc, _ := bootService(cli)
 	got, err := svc.Boot(context.Background(), EngramBootRequest{Name: "reeve-1a2b3c4d", Home: "/state/reeve/engram", Session: "ex-1", Harness: "claude-code", ExecutionID: "ex-1"})
@@ -350,6 +364,7 @@ func TestBootingAnEngramInAStoreOfItsOwnSetsEngramHomeToIt(t *testing.T) {
 }
 
 func TestBootingWithASeedIssuesAMissingEngramFirst(t *testing.T) {
+	t.Parallel()
 	where := testWhere
 	where.Store.Exists = false
 	cli := &fakeEngramCLI{where: where, boot: engram.BootResult{Packet: "# reeve\n"}}
@@ -367,6 +382,7 @@ func TestBootingWithASeedIssuesAMissingEngramFirst(t *testing.T) {
 }
 
 func TestBootingWithASeedLeavesAnEngramThatExistsAsItIs(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, ids: []engram.Identity{{Name: "reeve-1a2b3c4d"}}, boot: engram.BootResult{Packet: "# reeve\n"}}
 	svc, _ := bootService(cli)
 	if _, err := svc.Boot(context.Background(), EngramBootRequest{Name: "reeve-1a2b3c4d", Seed: "new seed", Session: "ex-1", Harness: "codex"}); err != nil {
@@ -378,6 +394,7 @@ func TestBootingWithASeedLeavesAnEngramThatExistsAsItIs(t *testing.T) {
 }
 
 func TestBootingWithASeedThatEngramCannotIssueFails(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere, newErr: &engram.Error{Code: 1, Message: "permission denied"}}
 	svc, _ := bootService(cli)
 	_, err := svc.Boot(context.Background(), EngramBootRequest{Name: "reeve-1a2b3c4d", Seed: "seed", Session: "ex-1", Harness: "codex"})
@@ -387,6 +404,7 @@ func TestBootingWithASeedThatEngramCannotIssueFails(t *testing.T) {
 }
 
 func TestEndingASessionInAStoreOfItsOwnUsesThatStore(t *testing.T) {
+	t.Parallel()
 	cli := &fakeEngramCLI{where: testWhere}
 	svc, _ := bootService(cli)
 	if err := svc.EndSession(context.Background(), EngramSessionRef{Name: "reeve-1", Session: "ex-1", Home: "/state/reeve/engram"}); err != nil {

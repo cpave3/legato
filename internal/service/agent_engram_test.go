@@ -12,6 +12,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/engram"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type engramSpawnFixture struct {
@@ -23,7 +24,7 @@ type engramSpawnFixture struct {
 
 func newEngramSpawnFixture(t *testing.T, kind string) *engramSpawnFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,6 +95,7 @@ func TestSpawnAgent_AsAnEngram(t *testing.T) {
 }
 
 func TestSpawnAgent_WithoutAnEngramSetsNone(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	if err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0); err != nil {
 		t.Fatal(err)
@@ -137,6 +139,7 @@ func TestSpawnAgent_AFailedBootStartsTheAgentWithoutItsEngram(t *testing.T) {
 }
 
 func TestSpawnAgent_AnEngramThatIsRequiredFailsTheSpawnWhenItIsUnknown(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "codex")
 	err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Engram: "ghost", EngramRequired: true})
 	if !errors.Is(err, engram.ErrUnknownIdentity) {
@@ -148,6 +151,7 @@ func TestSpawnAgent_AnEngramThatIsRequiredFailsTheSpawnWhenItIsUnknown(t *testin
 }
 
 func TestSpawnAgent_EndsTheEngramSessionWhenTheSpawnFailsAfterItsBoot(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	f.tmux.spawnErr = errors.New("tmux is gone")
 	if err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Engram: "mneme"}); err == nil {
@@ -159,6 +163,7 @@ func TestSpawnAgent_EndsTheEngramSessionWhenTheSpawnFailsAfterItsBoot(t *testing
 }
 
 func TestSpawnAgent_SwarmAgentsAreNotStartedAsEngrams(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Engram: "mneme", Role: "conductor"})
 	if err == nil {
@@ -184,6 +189,7 @@ func TestSpawnAgent_AResumedConversationKeepsItsEngramSession(t *testing.T) {
 }
 
 func TestSpawnAgent_AResumeFindsTheTasksLastSessionOfThatEngram(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "chimera")
 	ctx := context.Background()
 	if err := f.svc.SpawnAgent(ctx, "task-1", 0, 0, AgentSpawnOptions{Engram: "mneme"}); err != nil {
@@ -202,6 +208,7 @@ func TestSpawnAgent_AResumeFindsTheTasksLastSessionOfThatEngram(t *testing.T) {
 }
 
 func TestListAgentsSaysWhichEngramAnAgentRunsAs(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	if err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Engram: "mneme"}); err != nil {
 		t.Fatal(err)
@@ -224,6 +231,7 @@ func (t *touchingEngrams) Touch(_ context.Context, dir, name string) error {
 }
 
 func TestAWorkflowAgentNeverTouchesBindings(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	engrams, _ := bootService(f.cli)
 	touching := &touchingEngrams{AgentEngrams: engrams}
@@ -240,6 +248,7 @@ func TestAWorkflowAgentNeverTouchesBindings(t *testing.T) {
 }
 
 func TestFinishingAWorkflowAgentEndsItsEngramSession(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	ctx := context.Background()
 	if err := f.svc.SpawnAgent(ctx, "task-1", 0, 0, AgentSpawnOptions{Engram: "mneme", WorkflowRunID: "wr-1", ExecutionKind: store.ExecutionWorkflowAgent}); err != nil {
@@ -302,6 +311,7 @@ func TestAResumedNativeConversationGetsAFreshPacketAsItsFirstMessage(t *testing.
 }
 
 func TestASpawnThatFailsBeforeItsEngramIsRecordedEndsTheSession(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	// The learnings cannot be compiled: the spawn stops after the boot and
 	// before its execution exists.
@@ -321,6 +331,7 @@ func (failingLearnings) CompileLearningPrompt(context.Context, LearningPromptCom
 }
 
 func TestAResumedRestartWhoseBootFailsEndsTheSessionItKept(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "chimera")
 	// The engram is gone by the time its agent is restarted.
 	f.cli.ids = nil
@@ -335,6 +346,7 @@ func TestAResumedRestartWhoseBootFailsEndsTheSessionItKept(t *testing.T) {
 // Chimera's resumed launch drops --prompt too, so a fresh packet reaches it
 // as its first message.
 func TestAResumedChimeraConversationGetsAFreshPacketAsItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "chimera")
 	if err := f.svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{AgentKind: "chimera", Engram: "mneme", SessionPolicy: "resume", ResumeSessionID: "chimera-1"}); err != nil {
 		t.Fatal(err)
@@ -350,6 +362,7 @@ func TestAResumedChimeraConversationGetsAFreshPacketAsItsFirstMessage(t *testing
 }
 
 func TestFinishingAWorkflowAgentReconcilesItsAttention(t *testing.T) {
+	t.Parallel()
 	f := newEngramSpawnFixture(t, "claude-code")
 	ctx := context.Background()
 	if err := f.svc.SpawnAgent(ctx, "task-1", 0, 0, AgentSpawnOptions{WorkflowRunID: "wr-1", ExecutionKind: store.ExecutionWorkflowAgent}); err != nil {

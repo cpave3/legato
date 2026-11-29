@@ -9,6 +9,7 @@ import (
 // An agent on a workflow run's own task names the card the run is for
 // (LEG-613): the run's task is named after the run.
 func TestAnAgentOnARunsTaskNamesTheRunsCard(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	list := srv.agents.(*manyAgents).list
 	list[0].RunCard = &service.RunCard{TaskID: "c9x2k1m4", Key: "LEG-9", Title: "Fix login"}

@@ -8,6 +8,7 @@ import (
 )
 
 func TestNativeSecurityIncidentsDeduplicateAndSurviveReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "incidents.db")
 	db, err := New(path)

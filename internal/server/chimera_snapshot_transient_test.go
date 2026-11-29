@@ -12,6 +12,7 @@ import (
 // A first panel load that meets a Chimera that is alive but failing for the
 // moment must keep the binding: only a session that is gone clears it.
 func TestInitialChimeraSnapshotTransientFailureKeepsBinding(t *testing.T) {
+	t.Parallel()
 	cases := map[string]http.HandlerFunc{
 		"unavailable": func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "busy", http.StatusServiceUnavailable)
@@ -62,6 +63,7 @@ func TestInitialChimeraSnapshotTransientFailureKeepsBinding(t *testing.T) {
 // A Chimera that no longer listens is gone: its binding is cleared, so the
 // agent is shown through its terminal.
 func TestInitialChimeraSnapshotRefusedConnectionInvalidatesBinding(t *testing.T) {
+	t.Parallel()
 	upstream := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	upstream.Close()
 	sessionID, endpoint := "chimera-old", upstream.URL

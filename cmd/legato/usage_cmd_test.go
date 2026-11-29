@@ -10,6 +10,7 @@ import (
 )
 
 func TestUsageIsPrintedPerProviderWithResetsAndFreshness(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC)
 	asOf := now.Add(-2 * time.Minute)
 	old := now.Add(-3 * time.Hour)
@@ -52,6 +53,7 @@ Codex: unavailable (the codex command is not installed)
 // OpenCode Go prints beside the others, with its monthly window and its own
 // reasons.
 func TestUsagePrintsOpenCodeGoWithItsMonthlyMeter(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 27, 8, 0, 0, 0, time.UTC)
 	asOf := now.Add(-2 * time.Minute)
 	snap := service.SubscriptionUsage{Providers: []service.ProviderUsage{
@@ -80,6 +82,7 @@ func TestUsagePrintsOpenCodeGoWithItsMonthlyMeter(t *testing.T) {
 }
 
 func TestUsageTextListsEachRepositoryDefaultsCurrentProfile(t *testing.T) {
+	t.Parallel()
 	snap := service.SubscriptionUsage{Policy: &service.UsagePolicySnapshot{
 		Active: service.UsageProfileState{Initialized: true, Profile: config.UsageProfile{Name: "Default"}, Reason: service.UsageProfileReason{Text: "No usage rule matches; using fallback defaults"}},
 		Scopes: []service.UsagePolicyScope{{Key: "work", Baseline: "Work", Repositories: []string{"autopilot-dev/autopilot"},

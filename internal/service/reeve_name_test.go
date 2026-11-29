@@ -9,9 +9,11 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestAReeveWithNoNameIsTheReeveWhereverItFallsInASentence(t *testing.T) {
+	t.Parallel()
 	var n ReeveName
 	if n.Label() != "Reeve" || n.Start() != "The Reeve" || n.Mid() != "the Reeve" {
 		t.Fatalf("no name: %q %q %q", n.Label(), n.Start(), n.Mid())
@@ -19,6 +21,7 @@ func TestAReeveWithNoNameIsTheReeveWhereverItFallsInASentence(t *testing.T) {
 }
 
 func TestANamedReeveIsItsNameWhereverItFallsInASentence(t *testing.T) {
+	t.Parallel()
 	n := ReeveName("Tessitura")
 	if n.Label() != "Tessitura" || n.Start() != "Tessitura" || n.Mid() != "Tessitura" {
 		t.Fatalf("named: %q %q %q", n.Label(), n.Start(), n.Mid())
@@ -29,6 +32,7 @@ func TestANamedReeveIsItsNameWhereverItFallsInASentence(t *testing.T) {
 }
 
 func TestTheReeveNameIsReadFromTheConfiguration(t *testing.T) {
+	t.Parallel()
 	if got := ReeveNameOf(nil); got != "" {
 		t.Fatalf("nil config: %q", got)
 	}
@@ -41,6 +45,7 @@ func TestTheReeveNameIsReadFromTheConfiguration(t *testing.T) {
 }
 
 func TestTheReevesPromptSaysItsNameOnlyWhenItHasOne(t *testing.T) {
+	t.Parallel()
 	if got := ReeveNamePrompt(""); got != "" {
 		t.Fatalf("no name: %q", got)
 	}
@@ -53,6 +58,7 @@ func TestTheReevesPromptSaysItsNameOnlyWhenItHasOne(t *testing.T) {
 }
 
 func TestANamedReeveIsToldItsNameAfterItsRoleAndAgainOnResume(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	name := ReeveName("Tessitura")
 	svc.opts.Defaults = func() ReeveDefaults { return ReeveDefaults{Name: name} }
@@ -76,6 +82,7 @@ func TestANamedReeveIsToldItsNameAfterItsRoleAndAgainOnResume(t *testing.T) {
 }
 
 func TestAnUnnamedReeveIsToldNoName(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	if _, err := svc.Start(context.Background(), ReeveStart{}); err != nil {
 		t.Fatal(err)
@@ -86,6 +93,7 @@ func TestAnUnnamedReeveIsToldNoName(t *testing.T) {
 }
 
 func TestTheVoiceSaysTheReevesNameInItsReasons(t *testing.T) {
+	t.Parallel()
 	cfg := readyVoiceConfig()
 	cfg.Reeve.Name = "Tessitura"
 	cfg.Reeve.Voice.Enabled = false
@@ -100,7 +108,8 @@ func TestTheVoiceSaysTheReevesNameInItsReasons(t *testing.T) {
 }
 
 func TestTheReevesEngramItemSaysItsName(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +134,8 @@ func TestTheReevesEngramItemSaysItsName(t *testing.T) {
 // The agents list names the Reeve's agent, so the TUI and the web UI show
 // its name; other agents are not given it.
 func TestTheReevesAgentIsListedUnderItsName(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,6 +35,7 @@ func (s *mqttRetryAgents) ListAgents(context.Context) ([]AgentSession, error) {
 }
 
 func TestMQTTPublisherSourceRetriesBackOffAndResetAfterSnapshot(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		agents := &mqttRetryAgents{attempts: make(chan time.Time, 16)}
 		src := &mqttTestSources{}
@@ -102,6 +103,7 @@ func TestMQTTPublisherLogsOnlinePublicationFailureWithoutRawError(t *testing.T) 
 }
 
 func TestMQTTPublisherHABirthRepublishesClearedRetainedData(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "working"}}}
 	transport := mqttNewTestTransport()
 	p := mqttStartSources(t, mqttTestOptions(), src, events.New(), transport)
@@ -127,6 +129,7 @@ func TestMQTTPublisherHABirthRepublishesClearedRetainedData(t *testing.T) {
 }
 
 func TestMQTTPublisherSnapshotFailureIsOfflineWithoutFalseZeroAndRecovers(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"agents", "attention", "approvals"} {
 		t.Run(source, func(t *testing.T) {
 			src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "working"}}, items: []AttentionItem{{SignalKind: AttentionSignalApproval}}, approvals: []Approval{{}}}
@@ -180,6 +183,7 @@ func TestMQTTPublisherSnapshotFailureIsOfflineWithoutFalseZeroAndRecovers(t *tes
 }
 
 func TestMQTTPublisherReconnectUsesNewestAuthoritativeSnapshot(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "working"}}}
 	bus := events.New()
 	first, second := mqttNewTestTransport(), mqttNewTestTransport()
@@ -256,6 +260,7 @@ func (s *mqttBlockedAgents) ListAgents(ctx context.Context) ([]AgentSession, err
 }
 
 func TestMQTTPublisherConvergesAfterMutationDuringBlockedSnapshot(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "working"}}}
 	blocked := &mqttBlockedAgents{source: src, entered: make(chan struct{}), release: make(chan struct{})}
 	entered := blocked.entered
@@ -291,6 +296,7 @@ func TestMQTTPublisherConvergesAfterMutationDuringBlockedSnapshot(t *testing.T) 
 }
 
 func TestMQTTPublisherSaturatedEventsPreserveFinalInvalidation(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{{Status: "running", Activity: "working"}}}
 	bus := events.New()
 	// Leave a legacy event subscription undrained to reproduce the saturated bus.

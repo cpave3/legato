@@ -10,6 +10,7 @@ import (
 )
 
 func TestSlackMessagesBecomeChatEvents(t *testing.T) {
+	t.Parallel()
 	self := slackbot.Identity{UserID: "UBOT", BotID: "BBOT"}
 	cases := []struct {
 		name  string
@@ -42,6 +43,7 @@ func TestSlackMessagesBecomeChatEvents(t *testing.T) {
 }
 
 func TestDiscordMessagesBecomeChatEvents(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name    string
@@ -70,6 +72,7 @@ func TestDiscordMessagesBecomeChatEvents(t *testing.T) {
 }
 
 func TestDiscordThreadIDsSayHowToReply(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ channel, threadID, replyTo string }{
 		{"c1", "", ""},     // a new message
 		{"t1", "t1", ""},   // into a thread channel
@@ -83,6 +86,7 @@ func TestDiscordThreadIDsSayHowToReply(t *testing.T) {
 }
 
 func TestChatBotSpecsFromSettings(t *testing.T) {
+	t.Parallel()
 	specs := ChatBotSpecs(ChatBotSettings{
 		Slack:   SlackBotSettings{Enabled: true, AppToken: "xoxb-wrong", BotToken: "xoxb-1", DefaultChannel: "C1"},
 		Discord: DiscordBotSettings{Enabled: true, Token: "", Intents: []string{"guilds"}},
@@ -109,6 +113,7 @@ func TestChatBotSpecsFromSettings(t *testing.T) {
 }
 
 func TestSlackSharesBecomeAQuotedForward(t *testing.T) {
+	t.Parallel()
 	self := slackbot.Identity{UserID: "UBOT", BotID: "BBOT"}
 	alert := slackbot.Share{AuthorID: "UALICE", AuthorName: "alice", ChannelID: "C0ALERTS", ChannelName: "alerts",
 		FromURL: "https://example.slack.com/archives/C0ALERTS/p1", Text: "checkout is returning 500s\nsince 10:00"}
@@ -143,6 +148,7 @@ func TestSlackSharesBecomeAQuotedForward(t *testing.T) {
 }
 
 func TestDiscordSnapshotsBecomeAQuotedForward(t *testing.T) {
+	t.Parallel()
 	forward := discordbot.Forward{Content: "checkout is returning 500s <@self>", ChannelID: "alerts", GuildID: "g7", MessageID: "orig1"}
 	cases := []struct {
 		name    string

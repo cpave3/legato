@@ -10,6 +10,7 @@ import (
 )
 
 func TestCheckIncorporationDriftMarksMissingTargetAndLearningStale(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -39,6 +40,7 @@ func TestCheckIncorporationDriftMarksMissingTargetAndLearningStale(t *testing.T)
 }
 
 func TestCheckIncorporationDriftChecksOptionalDigest(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -62,6 +64,7 @@ func TestCheckIncorporationDriftChecksOptionalDigest(t *testing.T) {
 }
 
 func TestCheckIncorporationDriftLeavesMatchingAndSemanticTargetsUnchanged(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -96,6 +99,7 @@ func TestCheckIncorporationDriftLeavesMatchingAndSemanticTargetsUnchanged(t *tes
 }
 
 func TestCheckIncorporationDriftRejectsTargetsOutsideRoot(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()

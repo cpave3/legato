@@ -68,6 +68,7 @@ func fakeArgusAuth(t *testing.T) *httptest.Server {
 }
 
 func TestConnectingToArgusKeepsTheRegistrationAndTheRefreshToken(t *testing.T) {
+	t.Parallel()
 	srv := fakeArgusAuth(t)
 	db := newIntegrationStore(t)
 	secrets := &memorySecrets{values: map[string]string{}}

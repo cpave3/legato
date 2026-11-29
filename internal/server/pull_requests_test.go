@@ -29,6 +29,7 @@ func stackedCardDetail() *service.CardDetail {
 }
 
 func TestBoardCardsListEveryPRInStackOrder(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:    []service.Column{{Name: "Doing"}},
 		cards:      map[string][]service.Card{"Doing": {{ID: "t1", Title: "Task one", Status: "Doing"}}},
@@ -51,6 +52,7 @@ func TestBoardCardsListEveryPRInStackOrder(t *testing.T) {
 }
 
 func TestTaskDetailListsEveryPRAndTrackedBranch(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}, cardDetail: stackedCardDetail()}
 	w := httptest.NewRecorder()
 	New(svc, nil, nil, ":0").Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/tasks/t1", nil))
@@ -90,6 +92,7 @@ func (s *stewardStates) StewardState(_ context.Context, repo string, pr int) str
 // The board's PR chip says stewarding or held (spec LEG-559 story 13, AC
 // 39), from the loop that holds each pull request.
 func TestBoardPullRequestsSayWhetherAStewardWatchesThem(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:    []service.Column{{Name: "Doing"}},
 		cards:      map[string][]service.Card{"Doing": {{ID: "t1", Title: "Task one", Status: "Doing"}}},

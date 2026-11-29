@@ -11,6 +11,7 @@ import (
 // scripts/next-version.sh is how the release workflow names a release: the
 // newest stable tag, bumped.
 func TestNextReleaseVersion(t *testing.T) {
+	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "next-version.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +47,7 @@ func TestNextReleaseVersion(t *testing.T) {
 }
 
 func TestNextReleaseVersionRefusesAnUnknownBump(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join("..", "..", "scripts", "next-version.sh")
 	if out, err := exec.Command("bash", script, "huge").CombinedOutput(); err == nil {
 		t.Errorf("accepted bump huge: %s", out)

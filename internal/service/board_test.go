@@ -10,12 +10,13 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func setupTestBoard(t *testing.T) (*store.Store, *events.Bus, BoardService) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatalf("creating store: %v", err)
 	}
@@ -27,6 +28,7 @@ func setupTestBoard(t *testing.T) (*store.Store, *events.Bus, BoardService) {
 }
 
 func TestListCardsByWorkspacePreservesWorkspaceIdentity(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)
@@ -59,6 +61,7 @@ func TestListCardsByWorkspacePreservesWorkspaceIdentity(t *testing.T) {
 }
 
 func TestListArchivedTasksPreservesWorkspace(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	color := "#123456"
@@ -118,6 +121,7 @@ func seedTasks(t *testing.T, s *store.Store) {
 // ListColumns tests
 
 func TestListColumns_ReturnsInOrder(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -137,6 +141,7 @@ func TestListColumns_ReturnsInOrder(t *testing.T) {
 }
 
 func TestListColumns_EmptyReturnsEmptySlice(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupTestBoard(t)
 
 	cols, err := svc.ListColumns(context.Background())
@@ -151,6 +156,7 @@ func TestListColumns_EmptyReturnsEmptySlice(t *testing.T) {
 // ListCards tests
 
 func TestListCards_ReturnsSorted(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -168,6 +174,7 @@ func TestListCards_ReturnsSorted(t *testing.T) {
 }
 
 func TestListCards_ReportsPersistedWorktree(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -189,6 +196,7 @@ func TestListCards_ReportsPersistedWorktree(t *testing.T) {
 }
 
 func TestListCards_EmptyColumn(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -202,6 +210,7 @@ func TestListCards_EmptyColumn(t *testing.T) {
 }
 
 func TestListCards_InvalidColumn(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -214,6 +223,7 @@ func TestListCards_InvalidColumn(t *testing.T) {
 // GetCard tests
 
 func TestGetCard_Exists(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -234,6 +244,7 @@ func TestGetCard_Exists(t *testing.T) {
 }
 
 func TestGetCardIncludesPersistedWorktree(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -282,6 +293,7 @@ func TestGetCardReportsPersistedChimeraSession(t *testing.T) {
 }
 
 func TestGetCardIncludesTaskNotes(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -299,6 +311,7 @@ func TestGetCardIncludesTaskNotes(t *testing.T) {
 }
 
 func TestGetCard_NotFound(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupTestBoard(t)
 
 	card, err := svc.GetCard(context.Background(), "NOPE-1")
@@ -313,6 +326,7 @@ func TestGetCard_NotFound(t *testing.T) {
 // MoveCard tests
 
 func TestMoveCard_Success(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -343,6 +357,7 @@ func TestMoveCard_Success(t *testing.T) {
 }
 
 func TestMoveCard_SameColumn_NoOp(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -363,6 +378,7 @@ func TestMoveCard_SameColumn_NoOp(t *testing.T) {
 }
 
 func TestMoveCard_InvalidColumn(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -380,6 +396,7 @@ func TestMoveCard_InvalidColumn(t *testing.T) {
 }
 
 func TestMoveCard_PlacedAtEnd(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -403,6 +420,7 @@ func TestMoveCard_PlacedAtEnd(t *testing.T) {
 // PlaceCard tests
 
 func TestPlaceCard_PutsItBeforeItsNeighbour(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -429,6 +447,7 @@ func TestPlaceCard_PutsItBeforeItsNeighbour(t *testing.T) {
 }
 
 func TestPlaceCard_NoNeighbourPutsItLast(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -444,6 +463,7 @@ func TestPlaceCard_NoNeighbourPutsItLast(t *testing.T) {
 }
 
 func TestPlaceCard_NeighbourInAnotherColumnIsAConflict(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -463,6 +483,7 @@ func TestPlaceCard_NeighbourInAnotherColumnIsAConflict(t *testing.T) {
 // A card dropped into another column lands where it was let go: moved,
 // then placed before the card under it.
 func TestPlaceCard_AfterAMoveLandsAmongTheTargetColumnsCards(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -484,6 +505,7 @@ func TestPlaceCard_AfterAMoveLandsAmongTheTargetColumnsCards(t *testing.T) {
 // SearchCards tests
 
 func TestSearchCards_ByKey(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -498,6 +520,7 @@ func TestSearchCards_ByKey(t *testing.T) {
 }
 
 func TestSearchCards_ByTitle(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -512,6 +535,7 @@ func TestSearchCards_ByTitle(t *testing.T) {
 }
 
 func TestSearchCards_CaseInsensitive(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -526,6 +550,7 @@ func TestSearchCards_CaseInsensitive(t *testing.T) {
 }
 
 func TestSearchCards_EmptyQueryReturnsAll(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -540,6 +565,7 @@ func TestSearchCards_EmptyQueryReturnsAll(t *testing.T) {
 }
 
 func TestSearchCards_NoMatch(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -556,6 +582,7 @@ func TestSearchCards_NoMatch(t *testing.T) {
 // CreateTask tests
 
 func TestCreateTask_Success(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -592,6 +619,7 @@ func TestCreateTask_Success(t *testing.T) {
 // DeleteTask tests
 
 func TestDeleteTask_LocalTask(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s) // T-1, T-2 in Backlog; T-3 in In Progress (all local)
@@ -627,6 +655,7 @@ func TestDeleteTask_LocalTask(t *testing.T) {
 }
 
 func TestDeleteTask_WorkflowAssociatedTask(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{ID: "T-WORKFLOW", Title: "Workflow task", Status: "Doing"}); err != nil {
@@ -682,6 +711,7 @@ func TestDeleteTask_WorkflowAssociatedTask(t *testing.T) {
 }
 
 func TestDeleteTask_RemoteTask_RemovesLocalOnly(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -714,6 +744,7 @@ func TestDeleteTask_RemoteTask_RemovesLocalOnly(t *testing.T) {
 }
 
 func TestDeleteTask_NotFound(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupTestBoard(t)
 
 	err := svc.DeleteTask(context.Background(), "NOPE-1")
@@ -723,6 +754,7 @@ func TestDeleteTask_NotFound(t *testing.T) {
 }
 
 func TestCreateTask_WithDescription(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -743,6 +775,7 @@ func TestCreateTask_WithDescription(t *testing.T) {
 // UpdateTaskDescription tests
 
 func TestUpdateTaskDescription_Success(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s) // T-1 is a local task
@@ -770,6 +803,7 @@ func TestUpdateTaskDescription_Success(t *testing.T) {
 }
 
 func TestUpdateTaskDescription_RemoteTaskUpdatesLegatoDetails(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -821,6 +855,7 @@ func TestUpdateTaskDescription_RemoteTaskUpdatesLegatoDetails(t *testing.T) {
 }
 
 func TestUpdateTaskDescription_NotFound(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupTestBoard(t)
 
 	err := svc.UpdateTaskDescription(context.Background(), "NOPE-1", "desc")
@@ -830,6 +865,7 @@ func TestUpdateTaskDescription_NotFound(t *testing.T) {
 }
 
 func TestCreateTask_PlacedAtEndOfColumn(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -846,6 +882,7 @@ func TestCreateTask_PlacedAtEndOfColumn(t *testing.T) {
 }
 
 func TestTaskMetadataUpdatesAreMergedAndReadable(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -873,6 +910,7 @@ func TestTaskMetadataUpdatesAreMergedAndReadable(t *testing.T) {
 // UpdateTaskTitle tests
 
 func TestUpdateTaskTitle_Success(t *testing.T) {
+	t.Parallel()
 	s, bus, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s) // T-1 is a local task
@@ -900,6 +938,7 @@ func TestUpdateTaskTitle_Success(t *testing.T) {
 }
 
 func TestUpdateTaskTitle_RemoteTaskRejected(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 
@@ -924,6 +963,7 @@ func TestUpdateTaskTitle_RemoteTaskRejected(t *testing.T) {
 }
 
 func TestUpdateTaskTitle_NotFound(t *testing.T) {
+	t.Parallel()
 	_, _, svc := setupTestBoard(t)
 
 	err := svc.UpdateTaskTitle(context.Background(), "NOPE-1", "title")
@@ -933,6 +973,7 @@ func TestUpdateTaskTitle_NotFound(t *testing.T) {
 }
 
 func TestUpdateTaskTitle_EmptyRejected(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	seedColumns(t, s)
 	seedTasks(t, s)
@@ -944,6 +985,7 @@ func TestUpdateTaskTitle_EmptyRejected(t *testing.T) {
 }
 
 func TestListCards_CarriesTheTicketKeyAndAddress(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)
@@ -971,6 +1013,7 @@ func TestListCards_CarriesTheTicketKeyAndAddress(t *testing.T) {
 }
 
 func TestListCards_CarriesBurnlitesBlockersMilestoneAndLabels(t *testing.T) {
+	t.Parallel()
 	s, _, svc := setupTestBoard(t)
 	ctx := context.Background()
 	seedColumns(t, s)

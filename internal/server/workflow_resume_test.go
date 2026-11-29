@@ -39,6 +39,7 @@ func resumeRequest(t *testing.T, workflows WorkflowService, body string) *httpte
 }
 
 func TestResumeAgentStartsTheRunsCardAgentWithAMacro(t *testing.T) {
+	t.Parallel()
 	workflows := &resumingWorkflows{}
 	rec := resumeRequest(t, workflows, `{"macro":"Rebase and repush"}`)
 	if rec.Code != http.StatusOK {
@@ -54,6 +55,7 @@ func TestResumeAgentStartsTheRunsCardAgentWithAMacro(t *testing.T) {
 }
 
 func TestResumeAgentSaysWhyItCannot(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		err  error
 		body string
@@ -75,6 +77,7 @@ func TestResumeAgentSaysWhyItCannot(t *testing.T) {
 }
 
 func TestResumeAgentNeedsAServiceThatCanResume(t *testing.T) {
+	t.Parallel()
 	if rec := resumeRequest(t, &forceWorkflowService{}, `{"macro":"x"}`); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", rec.Code)
 	}

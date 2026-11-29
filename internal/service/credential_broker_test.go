@@ -48,7 +48,8 @@ func newBrokerFixture(t *testing.T, credentials ...config.CredentialConfig) brok
 }
 
 // newBrokerFixtureWith is newBrokerFixture with options of the test's own;
-// the fixture still sets the credentials, messenger and wait.
+// the fixture still sets the credentials and messenger, and the wait unless
+// the test gives one.
 func newBrokerFixtureWith(t *testing.T, opts CredentialBrokerOptions, credentials ...config.CredentialConfig) brokerFixture {
 	t.Helper()
 	approvals, db, _ := newApprovalFixture(t)
@@ -60,7 +61,10 @@ func newBrokerFixtureWith(t *testing.T, opts CredentialBrokerOptions, credential
 	}
 	t.Setenv("BROKER_TEST_KEY", "sk-eleven")
 	messenger := &recordingMessenger{}
-	opts.Credentials, opts.Messenger, opts.WaitTimeout = credentials, messenger, 100*time.Millisecond
+	opts.Credentials, opts.Messenger = credentials, messenger
+	if opts.WaitTimeout == 0 {
+		opts.WaitTimeout = 100 * time.Millisecond
+	}
 	broker, err := NewCredentialBroker(db, approvals, opts)
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +146,9 @@ func TestTheMostSpecificRuleApplies(t *testing.T) {
 }
 
 func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
-	f := newBrokerFixture(t, eleven(config.CredentialRule{Operation: config.StringList{"push"}, Resource: "github://acme/app/refs/heads/legato/**", Approve: "session"}))
+	// The decision must land while the request still waits, however
+	// loaded the machine: with the fixture's 100ms it sometimes did not.
+	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: time.Second}, eleven(config.CredentialRule{Operation: config.StringList{"push"}, Resource: "github://acme/app/refs/heads/legato/**", Approve: "session"}))
 	ctx := context.Background()
 
 	go func() {
@@ -282,6 +288,7 @@ func TestABroaderRequestIsMarkedSo(t *testing.T) {
 }
 
 func TestACredentialNamingAnUnknownProfileIsRefused(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	_, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{Credentials: []config.CredentialConfig{{Name: "x", Secret: "env://X", Profile: "nope"}}})
 	if err == nil || !strings.Contains(err.Error(), "nope") {
@@ -293,6 +300,7 @@ func TestACredentialNamingAnUnknownProfileIsRefused(t *testing.T) {
 // registrations, pre-registered client secrets) are Legato's alone: no
 // credential definition can hand them to an agent.
 func TestACredentialCannotNameAnMCPOAuthRecord(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	for _, ref := range []string{"legato://oauth-attempt-abc", "legato://oauth-client-abc", "legato://mcp-static-client-notion"} {
 		_, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{Credentials: []config.CredentialConfig{{Name: "x", Secret: ref, Profile: "secret"}}})
@@ -386,6 +394,7 @@ func TestARequestThatDidNotWaitHearsAQuickDecision(t *testing.T) {
 }
 
 func TestOnePasswordReferencesAreReadThroughTheSDKByDefault(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	broker, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{
 		Credentials: []config.CredentialConfig{{Name: "eleven", Secret: "op://Legato/eleven/credential", Profile: "secret", Policy: []config.CredentialRule{rule("auto", "read")}}},

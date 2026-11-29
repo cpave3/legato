@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestTaskActivityReturnsRelatedReviewsPlansAndWorkflowArtifacts(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,6 +57,7 @@ func TestTaskActivityReturnsRelatedReviewsPlansAndWorkflowArtifacts(t *testing.T
 }
 
 func TestTaskActivityListsDelegationsWithTheirReplies(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -97,7 +100,7 @@ func activityRunIDs(t *testing.T, db *store.Store, taskID string) []string {
 
 func newActivityStore(t *testing.T, tasks ...string) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +126,7 @@ func activitySteps(runID string) []store.WorkflowStep {
 // on it (agent.run on: ${{ steps.card.outputs.task }}) has no related task;
 // the card's activity lists it through the step's attempt.
 func TestTaskActivityListsARunWhoseStepRanAnAgentOnTheTask(t *testing.T) {
+	t.Parallel()
 	db := newActivityStore(t, "run-task", "card")
 	ctx := context.Background()
 	if err := db.CreateWorkflowRun(ctx, activityRun("wr-1", "run-task", ""), activitySteps("wr-1")); err != nil {
@@ -141,6 +145,7 @@ func TestTaskActivityListsARunWhoseStepRanAnAgentOnTheTask(t *testing.T) {
 
 // A step's agent on the run's own task sees the run it works for.
 func TestTaskActivityListsTheRunWhoseOwnTaskItIs(t *testing.T) {
+	t.Parallel()
 	db := newActivityStore(t, "run-task")
 	if err := db.CreateWorkflowRun(context.Background(), activityRun("wr-1", "run-task", ""), activitySteps("wr-1")); err != nil {
 		t.Fatal(err)
@@ -153,6 +158,7 @@ func TestTaskActivityListsTheRunWhoseOwnTaskItIs(t *testing.T) {
 // A child run started by workflow.run brings its parent along, and the
 // parent's parent: the Slack fix run above a one-off above its review loop.
 func TestTaskActivityListsAChildRunsParents(t *testing.T) {
+	t.Parallel()
 	db := newActivityStore(t, "slack-task", "oneoff-task", "review-task", "card", "other")
 	ctx := context.Background()
 	if err := db.CreateWorkflowRun(ctx, activityRun("wr-slack", "slack-task", ""), activitySteps("wr-slack")); err != nil {

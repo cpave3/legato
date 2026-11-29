@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/hooks"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestSpawnAgentNewWorkDefaults(t *testing.T) {
@@ -22,7 +22,7 @@ func TestSpawnAgentNewWorkDefaults(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", "")
-			db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,8 @@ func TestSpawnAgentNewWorkDefaults(t *testing.T) {
 }
 
 func TestSpawnAgentSurfacesNewWorkDefaultsError(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestSpawnAgentNewWorkDefaultsExcludeSwarmAndReeve(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			t.Setenv("CLAUDE_CONFIG_DIR", "")
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -137,8 +138,9 @@ func TestSpawnAgentNewWorkDefaultsExcludeSwarmAndReeve(t *testing.T) {
 }
 
 func TestSpawnAgentValidatesProfileTierBeforeLaunch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

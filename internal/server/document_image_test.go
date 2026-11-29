@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 var testPNG = []byte("\x89PNG\r\n\x1a\nthe board")
@@ -20,7 +21,7 @@ var testPNG = []byte("\x89PNG\r\n\x1a\nthe board")
 // service that keep image files, over one store with one task.
 func newDocumentImageServer(t *testing.T) (*Server, *store.Store, *service.PlanService, *service.ReviewService) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "documents.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "documents.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +73,7 @@ func submitTestPlan(t *testing.T, srv *Server, plans *service.PlanService) servi
 }
 
 func TestPlanImageIsServedFromTheAddressThePlanNames(t *testing.T) {
+	t.Parallel()
 	srv, _, plans, _ := newDocumentImageServer(t)
 	view := submitTestPlan(t, srv, plans)
 	if len(view.Images) != 1 || view.Images[0].Name != "assets/board.png" || !strings.HasPrefix(view.Images[0].URL, "/plan-images/") {
@@ -98,6 +100,7 @@ func TestPlanImageIsServedFromTheAddressThePlanNames(t *testing.T) {
 }
 
 func TestPlanImageRouteGivesOutNothingElse(t *testing.T) {
+	t.Parallel()
 	srv, _, plans, _ := newDocumentImageServer(t)
 	view := submitTestPlan(t, srv, plans)
 	address := view.Images[0].URL
@@ -126,6 +129,7 @@ func TestPlanImageRouteGivesOutNothingElse(t *testing.T) {
 }
 
 func TestReviewImageIsServedFromTheAddressTheTourNames(t *testing.T) {
+	t.Parallel()
 	srv, db, _, reviews := newDocumentImageServer(t)
 	ctx := context.Background()
 	repo := t.TempDir()

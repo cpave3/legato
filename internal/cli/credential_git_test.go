@@ -50,6 +50,7 @@ func helper(t *testing.T, session cli.GitHubSession, action, input string) (stri
 }
 
 func TestTheGitHelperGivesAReadTokenForTheRepositoryGitNames(t *testing.T) {
+	t.Parallel()
 	srv, asked := tokenProxy(t)
 	session := cli.GitHubSession{APIURL: srv.URL + "/c/gh/api", Placeholder: "lgk_place"}
 	out, _ := helper(t, session, "get", "protocol=https\nhost=github.com\npath=cpave3/legato.git\n\n")
@@ -66,6 +67,7 @@ func TestTheGitHelperGivesAReadTokenForTheRepositoryGitNames(t *testing.T) {
 }
 
 func TestTheGitHelperGivesTheProxyThePlaceholder(t *testing.T) {
+	t.Parallel()
 	srv, asked := tokenProxy(t)
 	host := strings.TrimPrefix(srv.URL, "http://")
 	session := cli.GitHubSession{APIURL: srv.URL + "/c/gh/api", Placeholder: "lgk_place"}
@@ -82,6 +84,7 @@ func TestTheGitHelperGivesTheProxyThePlaceholder(t *testing.T) {
 }
 
 func TestGHFindsItsRepository(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	noOrigin := func() string { return "" }
 	for _, tc := range []struct {
@@ -113,6 +116,7 @@ func TestGHFindsItsRepository(t *testing.T) {
 }
 
 func TestGHOperationSaysWhichCommandsWriteToAPullRequest(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		"pr edit 1529 -R autopilot-dev/autopilot --body-file b.md": "pr.write",
 		"pr create --fill":           "pr.create",
@@ -149,6 +153,7 @@ func TestGHOperationSaysWhichCommandsWriteToAPullRequest(t *testing.T) {
 // pr.create, also from one branch, which a handoff allows in a repository
 // whose pull request mode is ready.
 func TestGHOperationTellsADraftPullRequestApart(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		"pr create --draft --fill":              "pr.create-draft",
 		"pr create -d -t Fix -b body":           "pr.create-draft",
@@ -166,6 +171,7 @@ func TestGHOperationTellsADraftPullRequestApart(t *testing.T) {
 }
 
 func TestGHPRCreateHeadIsTheBranchNamedOrNone(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		"pr create --draft --head legato/k7q2-fix":     "legato/k7q2-fix",
 		"pr create --draft -H cpave3:legato/k7q2":      "legato/k7q2",
@@ -180,6 +186,7 @@ func TestGHPRCreateHeadIsTheBranchNamedOrNone(t *testing.T) {
 }
 
 func TestGHOperationSaysWhichCommandsWriteToAnIssue(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		"issue create --title t --body b":                   "issue.write",
 		"issue edit 5 --add-assignee cpave3":                "issue.write",
@@ -210,6 +217,7 @@ func TestGHOperationSaysWhichCommandsWriteToAnIssue(t *testing.T) {
 }
 
 func TestGHReadyTargetFindsThePullRequestAndWhetherToUndo(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]struct {
 		number int
 		undo   bool
@@ -228,6 +236,7 @@ func TestGHReadyTargetFindsThePullRequestAndWhetherToUndo(t *testing.T) {
 }
 
 func TestGHRepoReadsTheRepositoryFromAnAPIPath(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	origin := func() string { return "git@github.com:someone/else.git" }
 	for args, want := range map[string]string{
@@ -243,6 +252,7 @@ func TestGHRepoReadsTheRepositoryFromAnAPIPath(t *testing.T) {
 }
 
 func TestGHOperationSaysWhichCommandsUseActions(t *testing.T) {
+	t.Parallel()
 	for args, want := range map[string]string{
 		"run list":                                   "actions.read",
 		"run view 123 --log-failed":                  "actions.read",
@@ -271,6 +281,7 @@ func TestGHOperationSaysWhichCommandsUseActions(t *testing.T) {
 }
 
 func TestOnlyATokenThatCanWriteIsRevokedAfterGH(t *testing.T) {
+	t.Parallel()
 	for op, revoked := range map[string]bool{
 		"api.read": false, "actions.read": false,
 		"pr.write": true, "issue.write": true, "actions.write": true,
@@ -282,6 +293,7 @@ func TestOnlyATokenThatCanWriteIsRevokedAfterGH(t *testing.T) {
 }
 
 func TestGHOpenedPRSaysWhichCommandsOpenAPullRequestAndFromWhere(t *testing.T) {
+	t.Parallel()
 	type opened struct {
 		ok   bool
 		head string
@@ -311,6 +323,7 @@ func TestGHOpenedPRSaysWhichCommandsOpenAPullRequestAndFromWhere(t *testing.T) {
 }
 
 func TestGHTellsTheProxyOfTheBranchItOpenedAPullRequestFrom(t *testing.T) {
+	t.Parallel()
 	var got map[string]string
 	var path, auth string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -329,6 +342,7 @@ func TestGHTellsTheProxyOfTheBranchItOpenedAPullRequestFrom(t *testing.T) {
 }
 
 func TestGHOpenedPRReadsTheRequestFromAFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name, text string) string {
 		path := filepath.Join(dir, name)

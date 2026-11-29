@@ -18,6 +18,7 @@ func fakeBinary(t *testing.T, script string) string {
 }
 
 func TestABinaryIsTrustedWhenItRunsAsTheRelease(t *testing.T) {
+	t.Parallel()
 	bin := fakeBinary(t, `[ "$1 $2" = "version --json" ] && echo '{"ok":true,"command":"version","data":{"version":"v1.2.0","release":true}}'`)
 
 	if err := verifyLegatoBinary("v1.2.0")(context.Background(), bin); err != nil {
@@ -26,6 +27,7 @@ func TestABinaryIsTrustedWhenItRunsAsTheRelease(t *testing.T) {
 }
 
 func TestABinaryIsRefused(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"another version":   `echo '{"ok":true,"data":{"version":"v1.1.0","release":true}}'`,
 		"that fails to run": `exit 3`,

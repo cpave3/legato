@@ -49,6 +49,7 @@ func TestTheMCPRuntimeServesSettings(t *testing.T) {
 // Without a credential broker there is no runtime, and attaching it is
 // harmless.
 func TestNoMCPRuntimeAttachesNothing(t *testing.T) {
+	t.Parallel()
 	var rt *mcpBrokerRuntime
 	srv := server.New(nil, nil, nil, ":0")
 	rt.attach(srv)

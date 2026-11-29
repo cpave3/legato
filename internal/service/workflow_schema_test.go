@@ -13,6 +13,7 @@ import (
 // The built-in workflows this package defines match the workflow schema, as
 // a file written the same way would.
 func TestBuiltInWorkflowsMatchTheSchema(t *testing.T) {
+	t.Parallel()
 	var schema jsonschema.Schema
 	if err := json.Unmarshal(workflowengine.JSONSchema(), &schema); err != nil {
 		t.Fatal(err)

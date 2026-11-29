@@ -6,10 +6,12 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestAgentSessionCreatedLinksSessionToTask(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,6 +27,7 @@ func TestAgentSessionCreatedLinksSessionToTask(t *testing.T) {
 }
 
 func TestAgentSessionCreatedFromHookLinksTaskNamedParent(t *testing.T) {
+	t.Parallel()
 	s := newChimeraSessionTestStore(t)
 
 	registered, err := AgentSessionCreatedFromHook(s, "TASK-1", "random-parent-id", strings.NewReader(`{"event":"SessionCreated","session_id":"random-parent-id","session_name":"TASK-1"}`))
@@ -38,6 +41,7 @@ func TestAgentSessionCreatedFromHookLinksTaskNamedParent(t *testing.T) {
 }
 
 func TestAgentSessionCreatedFromHookIgnoresSpawnedChild(t *testing.T) {
+	t.Parallel()
 	s := newChimeraSessionTestStore(t)
 	if err := AgentSessionCreated(s, "TASK-1", "durable-parent"); err != nil {
 		t.Fatal(err)
@@ -54,6 +58,7 @@ func TestAgentSessionCreatedFromHookIgnoresSpawnedChild(t *testing.T) {
 }
 
 func TestAgentSessionCreatedFromHookRejectsInvalidPayloadWithoutMutation(t *testing.T) {
+	t.Parallel()
 	tests := map[string]string{
 		"malformed JSON":      `{`,
 		"wrong event":         `{"event":"Stop","session_id":"parent","session_name":"TASK-1"}`,
@@ -75,7 +80,7 @@ func TestAgentSessionCreatedFromHookRejectsInvalidPayloadWithoutMutation(t *test
 
 func newChimeraSessionTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +103,8 @@ func assertTaskChimeraSessionID(t *testing.T, s *store.Store, taskID, want strin
 }
 
 func TestAgentSessionCreatedRejectsMissingIdentity(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

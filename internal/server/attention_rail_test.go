@@ -12,6 +12,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // railSettings is a settings registry whose effective configuration has
@@ -29,7 +30,7 @@ func (r railSettings) Effective(context.Context) (*config.Config, error) {
 
 func railServer(t *testing.T, rail config.RailConfig) *Server {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "rail.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "rail.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +66,7 @@ func listAttention(t *testing.T, srv *Server, query string) []service.AttentionI
 }
 
 func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
+	t.Parallel()
 	on := true
 	srv := railServer(t, config.RailConfig{Review: &on})
 
@@ -97,6 +99,7 @@ func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
 }
 
 func TestTheRailViewSaysHowLongAClosedSheetStaysAway(t *testing.T) {
+	t.Parallel()
 	snooze := func(srv *Server) int {
 		t.Helper()
 		response := httptest.NewRecorder()
@@ -120,8 +123,9 @@ func TestTheRailViewSaysHowLongAClosedSheetStaysAway(t *testing.T) {
 // The rail's list and its count leave out an agent's Waiting while the
 // agent asks a question; the plain list keeps it.
 func TestTheRailViewShowsOneItemForOneWait(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "rail.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "rail.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

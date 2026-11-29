@@ -3,6 +3,7 @@ package main
 import "testing"
 
 func TestParseMessageArgs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		args    []string
@@ -86,6 +87,7 @@ func TestParseMessageArgs(t *testing.T) {
 }
 
 func TestParseSwarmCreateArgs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		args        []string

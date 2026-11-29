@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // awayTaskStore is a database with task T-1 away on worker srv-1.
 func awayTaskStore(t *testing.T) *store.Store {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,6 +31,7 @@ func awayTaskStore(t *testing.T) *store.Store {
 }
 
 func TestTheMetadataStepRefusesATaskThatIsAway(t *testing.T) {
+	t.Parallel()
 	db := awayTaskStore(t)
 	_, err := NewTaskMetadataExecutor(db).Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
 		"task": map[string]any{"id": "T-1"}, "values": map[string]any{"triaged": true}}})
@@ -44,6 +46,7 @@ func TestTheMetadataStepRefusesATaskThatIsAway(t *testing.T) {
 }
 
 func TestTheNoteStepSaysTheWorkersAgentWillNotSeeANoteOnAnAwayTask(t *testing.T) {
+	t.Parallel()
 	db := awayTaskStore(t)
 	result, err := NewTaskNoteExecutor(db).Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
 		"task": map[string]any{"id": "T-1"}, "body": "Triaged: low risk."}})

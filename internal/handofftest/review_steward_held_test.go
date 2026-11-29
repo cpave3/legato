@@ -49,6 +49,7 @@ func (r reviewRun) reenterClean(t *testing.T, task, head string) {
 }
 
 func TestTheSixthReEntryMakesTheStewardStuckAndWatchAgainAllowsExactlyOneMore(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -109,6 +110,7 @@ func TestTheSixthReEntryMakesTheStewardStuckAndWatchAgainAllowsExactlyOneMore(t 
 }
 
 func TestStopWatchingSendsNothingAndWatchAgainReEntersOnceForPushesWhileHeld(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -176,6 +178,7 @@ func TestStopWatchingSendsNothingAndWatchAgainReEntersOnceForPushesWhileHeld(t *
 }
 
 func TestAHeldStewardStillEndsWhenAPullRequestCloses(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -194,6 +197,7 @@ func TestAHeldStewardStillEndsWhenAPullRequestCloses(t *testing.T) {
 }
 
 func TestEndOnAStewardGivesEnded(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -213,6 +217,7 @@ func TestEndOnAStewardGivesEnded(t *testing.T) {
 }
 
 func TestEndOnAStuckStewardGivesEnded(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	inputs := map[string]string{"max_reentries": "1"}
@@ -244,6 +249,7 @@ func TestEndOnAStuckStewardGivesEnded(t *testing.T) {
 // End while a re-entry's pass waits for its author ends the loop too, and
 // the steps waiting on it go on.
 func TestEndOnAStewardDuringAReEntryGivesEnded(t *testing.T) {
+	t.Parallel()
 	r, view := reenteredWithAFinding(t)
 	if err := r.stewardAct(t, view, "end"); err != nil {
 		t.Fatal(err)
@@ -258,6 +264,7 @@ func TestEndOnAStewardDuringAReEntryGivesEnded(t *testing.T) {
 }
 
 func TestStopWatchingDuringAReEntryIsRefused(t *testing.T) {
+	t.Parallel()
 	r, view := reenteredWithAFinding(t)
 	if err := r.stewardAct(t, view, "stop_watching"); err == nil {
 		t.Fatal("Stop watching was taken while the author fixes a re-entry's findings")
@@ -268,6 +275,7 @@ func TestStopWatchingDuringAReEntryIsRefused(t *testing.T) {
 }
 
 func TestSevenQuietDaysEndTheStewardIdle(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -297,6 +305,7 @@ func TestSevenQuietDaysEndTheStewardIdle(t *testing.T) {
 }
 
 func TestAHeldStewardStillEndsIdle(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -317,6 +326,7 @@ func TestAHeldStewardStillEndsIdle(t *testing.T) {
 // A held steward posts nothing either: an answer the author gives while it
 // is held waits, and is posted once it watches again.
 func TestAHeldStewardPostsNoAnswerUntilItWatchesAgain(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()

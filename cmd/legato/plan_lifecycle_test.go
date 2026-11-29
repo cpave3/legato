@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestPlanValidateAcceptsMarkdownWithoutTaskOrConfiguration(t *testing.T) {
@@ -93,7 +94,7 @@ func TestPlanCompleteCommandCleansApprovedBundle(t *testing.T) {
 	if _, err := os.Stat(bundle); !os.IsNotExist(err) {
 		t.Fatalf("bundle still exists: %v", err)
 	}
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

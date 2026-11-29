@@ -11,6 +11,7 @@ import (
 )
 
 func TestProjectIdentityPrefersNormalizedCodeContextRepository(t *testing.T) {
+	t.Parallel()
 	called := false
 	inspector := CheckoutInspectFunc(func(string) (*store.CodeContext, error) {
 		called = true
@@ -32,6 +33,7 @@ func TestProjectIdentityPrefersNormalizedCodeContextRepository(t *testing.T) {
 }
 
 func TestProjectIdentityUsesCheckoutInspectorRepository(t *testing.T) {
+	t.Parallel()
 	inspector := CheckoutInspectFunc(func(directory string) (*store.CodeContext, error) {
 		if directory != "/checkout" {
 			t.Fatalf("directory = %q", directory)
@@ -49,6 +51,7 @@ func TestProjectIdentityUsesCheckoutInspectorRepository(t *testing.T) {
 }
 
 func TestProjectIdentityFallsBackWhenNoRemoteCanBeInspected(t *testing.T) {
+	t.Parallel()
 	repo := initIdentityTestRepository(t)
 	inspector := CheckoutInspectFunc(func(string) (*store.CodeContext, error) {
 		return nil, errors.New("origin is not configured")
@@ -64,6 +67,7 @@ func TestProjectIdentityFallsBackWhenNoRemoteCanBeInspected(t *testing.T) {
 }
 
 func TestProjectIdentityGitCommonDirectoryConvergesForSiblingWorktrees(t *testing.T) {
+	t.Parallel()
 	repo := initIdentityTestRepository(t)
 	worktree := filepath.Join(t.TempDir(), "sibling")
 	runIdentityGit(t, repo, "worktree", "add", "-b", "sibling", worktree)
@@ -83,6 +87,7 @@ func TestProjectIdentityGitCommonDirectoryConvergesForSiblingWorktrees(t *testin
 }
 
 func TestProjectIdentityKeepsUnrelatedRepositoriesIsolated(t *testing.T) {
+	t.Parallel()
 	firstRepo := initIdentityTestRepository(t)
 	secondRepo := initIdentityTestRepository(t)
 	resolver := NewProjectIdentityResolver(nil)
@@ -101,6 +106,7 @@ func TestProjectIdentityKeepsUnrelatedRepositoriesIsolated(t *testing.T) {
 }
 
 func TestProjectIdentityDoesNotInventScopeWhenUnresolved(t *testing.T) {
+	t.Parallel()
 	identity, err := NewProjectIdentityResolver(nil).Resolve(nil, t.TempDir())
 	if err == nil {
 		t.Fatal("expected resolution error")

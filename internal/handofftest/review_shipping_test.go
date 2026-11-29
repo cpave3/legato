@@ -40,6 +40,7 @@ func oneShippingLoop(t *testing.T, view service.ShippingView) service.ShippingLo
 }
 
 func TestShippingListsAStewardedLoopWithItsLayerAuthorReviewerAndActions(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -84,6 +85,7 @@ func TestShippingListsAStewardedLoopWithItsLayerAuthorReviewerAndActions(t *test
 }
 
 func TestShippingFollowsALoopFromReviewingToChangesRequestedToStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{MaxPasses: 1})
 	withBoardAuthor(t, r)
 	view := r.startLoop(t, agentAuthored)
@@ -141,6 +143,7 @@ func TestShippingFollowsALoopFromReviewingToChangesRequestedToStuck(t *testing.T
 }
 
 func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.stewarded(t, stewardInputs)
@@ -167,6 +170,7 @@ func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
 // pull request's: the page notes it and says the checks pass; once the base
 // is green again it is the author's (LEG-711).
 func TestShippingNotesACheckFailingOnTheBaseToo(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.stewarded(t, stewardInputs)
@@ -197,6 +201,7 @@ func TestShippingNotesACheckFailingOnTheBaseToo(t *testing.T) {
 }
 
 func TestShippingSaysAStewardIsStuckAtItsReentryLimit(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true", "max_reentries": "1"})
@@ -219,6 +224,7 @@ func TestShippingSaysAStewardIsStuckAtItsReentryLimit(t *testing.T) {
 }
 
 func TestShippingListsAStackWithEveryLayerInOrder(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	view := r.start(t, middleOfStack)
 	r.tick()
@@ -238,6 +244,7 @@ func TestShippingListsAStackWithEveryLayerInOrder(t *testing.T) {
 }
 
 func TestShippingListsTicketToMergedPRsLoopAsAChildRunOfItsCaller(t *testing.T) {
+	t.Parallel()
 	s := startShip(t, ReviewPassOptions{})
 	s.approved(t)
 
@@ -278,6 +285,7 @@ steps:
 `
 
 func TestShippingListsAnApprovedLoopWhoseCallerStillRunsAsWaitingForTheMerge(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	parent := r.startFile(t, shipWithoutSteward, map[string]string{"repo": "acme/widget", "pr_number": "12"})
 	r.runs.Open(context.Background())
@@ -301,6 +309,7 @@ func TestShippingListsAnApprovedLoopWhoseCallerStillRunsAsWaitingForTheMerge(t *
 }
 
 func TestShippingListsAHandoffsLoopOnItsCard(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	resp := r.worker.Do(http.MethodGet, "/api/shipping", r.worker.WebToken(), "")
 	var view service.ShippingView

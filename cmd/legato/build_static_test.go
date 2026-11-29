@@ -13,6 +13,7 @@ import (
 // alone and is one static binary that runs on any Linux. `task build` sets
 // CGO_ENABLED=0. This fails when a dependency starts to need C.
 func TestLegatoBuildsWithoutC(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
@@ -27,6 +28,7 @@ func TestLegatoBuildsWithoutC(t *testing.T) {
 // This builds them all, so code that compiles only on Linux fails here and
 // not in the release workflow.
 func TestLegatoBuildsForEveryReleasePlatform(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds the binary for each platform")
 	}

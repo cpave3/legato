@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/chimera"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeCompactor is the agents' tools as the compact step reaches them: each
@@ -98,7 +99,7 @@ func startCompactWith(t *testing.T, with string, compactor *fakeCompactor) *comp
 // newCompactRun is a Legato whose agents compactor compacts.
 func newCompactRun(t *testing.T, compactor *fakeCompactor) *compactRun {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +132,7 @@ func (r *compactRun) event(t *testing.T, eventType, data string) {
 }
 
 func TestACompactStepCompactsTheAgentAndWaitsForTheCompactionToFinish(t *testing.T) {
+	t.Parallel()
 	run := startCompact(t, `{task: "${{ workflow.task }}", instructions: "Keep the API decisions"}`)
 	asks := run.compactor.asked()
 	if len(asks) != 1 || asks[0].taskID != run.run.Run.TaskID || asks[0].instructions != "Keep the API decisions" {
@@ -155,6 +157,7 @@ func TestACompactStepCompactsTheAgentAndWaitsForTheCompactionToFinish(t *testing
 }
 
 func TestACompactStepWaitsForTheAgentsTurnToEndBeforeCompacting(t *testing.T) {
+	t.Parallel()
 	// The agent completed the step before inside its turn, which still runs.
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`, ErrAgentWorking, ErrAgentWorking, nil)
 	ctx := context.Background()
@@ -205,6 +208,7 @@ func stepError(t *testing.T, workflows *WorkflowService, runID, step string) str
 }
 
 func TestACompactStepFailsWhenTheAgentIsStillWorkingAtTheDeadline(t *testing.T) {
+	t.Parallel()
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`, ErrAgentWorking)
 	ctx := context.Background()
 	*run.now = run.now.Add(CompactStepLimit - time.Minute)
@@ -228,6 +232,7 @@ func TestACompactStepFailsWhenTheAgentIsStillWorkingAtTheDeadline(t *testing.T) 
 }
 
 func TestACompactStepFailsWhenItSeesNoEndToTheCompactionByTheDeadline(t *testing.T) {
+	t.Parallel()
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`)
 	*run.now = run.now.Add(CompactStepLimit + time.Minute)
 	if err := run.workflows.CheckCompactions(context.Background()); err != nil {
@@ -242,6 +247,7 @@ func TestACompactStepFailsWhenItSeesNoEndToTheCompactionByTheDeadline(t *testing
 }
 
 func TestACompactStepFailsInTheRefusalsWordsWhenTheAgentCannotBeCompacted(t *testing.T) {
+	t.Parallel()
 	refusal := refuseCompact(ErrCompactFocusUnsupported, "Codex compacts with its own prompt only and takes no focus instructions. Compact without them.")
 	run := startCompact(t, `{task: "${{ workflow.task }}", instructions: "Keep the plan"}`, refusal)
 	workflows, view := run.workflows, run.run
@@ -254,6 +260,7 @@ func TestACompactStepFailsInTheRefusalsWordsWhenTheAgentCannotBeCompacted(t *tes
 }
 
 func TestACompactStepFailsWhenItsAgentEndsBeforeItCouldBeCompacted(t *testing.T) {
+	t.Parallel()
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`, ErrAgentWorking, store.ErrNotFound)
 	if err := run.workflows.CheckCompactions(context.Background()); err != nil {
 		t.Fatal(err)
@@ -268,6 +275,7 @@ func TestACompactStepFailsWhenItsAgentEndsBeforeItCouldBeCompacted(t *testing.T)
 }
 
 func TestACompactStepFailsWhenTheCompactionItAskedForFails(t *testing.T) {
+	t.Parallel()
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`)
 	run.event(t, "compaction_failed", `{"type":"compaction_failed","error":"a PreCompact hook vetoed it"}`)
 	if status, _ := stepStatus(t, run.workflows, run.run.Run.ID, "compact"); status != "failed" {
@@ -279,6 +287,7 @@ func TestACompactStepFailsWhenTheCompactionItAskedForFails(t *testing.T) {
 }
 
 func TestTheCompactionsAnAgentsStreamReportsReachItsCompactStep(t *testing.T) {
+	t.Parallel()
 	// The watcher follows task-1's agent, as it does every native agent.
 	agent := newWatcherFixture(t)
 	agent.start(t)
@@ -313,6 +322,7 @@ func TestTheCompactionsAnAgentsStreamReportsReachItsCompactStep(t *testing.T) {
 }
 
 func TestACompactionThatEndsBeforeItsAskReturnsStillEndsTheStep(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		answers []error
@@ -365,6 +375,7 @@ steps:
 `
 
 func TestALateCopyOfOneCompactionsEndDoesNotEndTheNextCompactStep(t *testing.T) {
+	t.Parallel()
 	// serve runs the workflow; the TUI beside it follows the same agent,
 	// with its copy of the agent's stream running late: here it gets the
 	// first compaction's whole story, as a reconnect replays it, only after
@@ -410,6 +421,7 @@ func TestALateCopyOfOneCompactionsEndDoesNotEndTheNextCompactStep(t *testing.T) 
 }
 
 func TestACompactionWhoseStartWentUnheardStillEndsItsStep(t *testing.T) {
+	t.Parallel()
 	// The step asked before the agent's stream was followed: the start of
 	// its compaction came before, its end after.
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`)
@@ -424,6 +436,7 @@ func TestACompactionWhoseStartWentUnheardStillEndsItsStep(t *testing.T) {
 }
 
 func TestAReplayedEndOfAnEarlierCompactionDoesNotEndTheStepThatAskedLater(t *testing.T) {
+	t.Parallel()
 	// The agent finished an earlier compaction, so it took this step's ask;
 	// then its stream, reconnecting, replays that earlier end.
 	run := startCompact(t, `{task: "${{ workflow.task }}"}`)

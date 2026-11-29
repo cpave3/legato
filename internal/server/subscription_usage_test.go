@@ -12,8 +12,8 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type usageTestReader struct {
@@ -31,7 +31,7 @@ func (r *usageTestReader) Read(context.Context) (service.ProviderUsage, error) {
 
 func usageServer(t *testing.T) (*Server, *service.SubscriptionUsageService, *usageTestReader, *usageTestReader) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +59,7 @@ func getUsage(t *testing.T, srv *Server) (int, map[string]any) {
 }
 
 func TestGetUsageServesTheCacheWithoutReading(t *testing.T) {
+	t.Parallel()
 	srv, svc, claude, _ := usageServer(t)
 	code, body := getUsage(t, srv)
 	if code != http.StatusOK || claude.reads != 0 {
@@ -89,6 +90,7 @@ func TestGetUsageServesTheCacheWithoutReading(t *testing.T) {
 }
 
 func TestGetUsageWithoutTheServiceIsEmptyNotAnError(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	code, body := getUsage(t, srv)
 	if code != http.StatusOK || len(body["providers"].([]any)) != 0 {
@@ -102,6 +104,7 @@ func TestGetUsageWithoutTheServiceIsEmptyNotAnError(t *testing.T) {
 }
 
 func TestRefreshUsageAsksForAReadAndAnswersAtOnce(t *testing.T) {
+	t.Parallel()
 	refreshed := make(chan struct{}, 1)
 	srv, svc, claude, _ := usageServer(t)
 	_ = svc
@@ -134,6 +137,7 @@ type usageWithForward struct {
 func (u usageWithForward) RequestRefresh() { u.forward() }
 
 func TestUsageChangesAreBroadcast(t *testing.T) {
+	t.Parallel()
 	srv, _, _, _ := usageServer(t)
 	bus := events.New()
 	stop := srv.StartSubscriptionUsageEvents(bus)
@@ -154,7 +158,8 @@ func TestUsageChangesAreBroadcast(t *testing.T) {
 }
 
 func TestUsagePinAPIKeepsAndClearsAnOperatorPin(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "pin.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "pin.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +207,8 @@ func TestUsagePinAPIKeepsAndClearsAnOperatorPin(t *testing.T) {
 }
 
 func TestUsageDefaultsAPIExplainsNewWorkInARepository(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "defaults.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "defaults.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

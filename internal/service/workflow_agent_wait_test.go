@@ -67,6 +67,7 @@ func (f placeFixture) check(t *testing.T, workflows *WorkflowService, runID stri
 // restarts between the two reports, and the second report ends the run.
 // The agent reports the same note both times: each report is an event.
 func TestAnAgentThatReportsFinishedTwiceMovesTheRunTwiceAcrossARestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -137,6 +138,7 @@ steps:
 // agent.stop with wait_for: [ended] waits for the agent to end (the
 // operator closes it), then the run goes on.
 func TestAgentStopWaitsForTheAgentToEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith("")+" - {id: stop, title: Stop, type: agent.stop, with: {agent: {from: implement}}, wait_for: [ended]}\n")
@@ -161,6 +163,7 @@ func TestAgentStopWaitsForTheAgentToEnd(t *testing.T) {
 // An agent on a task that ends while its step waits for something else
 // fails the step, so Retry can start it again.
 func TestAnAgentOnATaskThatEndsFailsAStepThatDoesNotWaitForEnded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -184,6 +187,7 @@ steps:
 
 // An agent on a task with no outputs waits for its agent to end.
 func TestAnAgentOnATaskWithNoOutputsWaitsForItToEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	if err := f.agents.SpawnAgent(ctx, "LEG-7", 0, 0); err != nil {
@@ -212,6 +216,7 @@ steps:
 // A timeout is absolute and swept with a claim: it fails the step, stops a
 // workflow's own agent and leaves a task's agent alone.
 func TestATimeoutFailsTheStepAndStopsOnlyAWorkflowsOwnAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	own := f.start(t, `
@@ -274,6 +279,7 @@ func (c cancelFails) Cancel(context.Context, store.WorkflowStepAttempt) error { 
 // agent failed, or the host stopped) does not use the timeout up: once its
 // claim is stale a later sweep times the step out.
 func TestATimeoutThatCouldNotStopItsAgentIsTimedOutAtALaterSweep(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -308,6 +314,7 @@ steps:
 // A timeout fails through on_failure like any other failure: continued, the
 // step's outputs carry error_code timeout and the run goes on.
 func TestATimedOutStepFollowsItsOnFailureWithErrorCodeTimeout(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -439,6 +446,7 @@ func newCloneFixture(t *testing.T) (placeFixture, *fileCloner, *recordedGrant, *
 // branch it names is made with the legato/ prefix and granted for pushes.
 // At the signal Legato fills the clone, branch, stack and PRs.
 func TestAVersion2StepGetsAFreshCloneOnAGrantedBranchAndFillsItsOutputs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, cloner, grants, _ := newCloneFixture(t)
 	view := f.start(t, `
@@ -487,6 +495,7 @@ steps:
 }
 
 func TestCloneFromAnEarlierStepJoinsItsClone(t *testing.T) {
+	t.Parallel()
 	f, cloner, grants, _ := newCloneFixture(t)
 	view := f.start(t, `
 schema_version: 2
@@ -516,6 +525,7 @@ steps:
 // step: the attempt keeps the folder its session worked in, since ending
 // the agent deletes its session.
 func TestAnAgentThatEndsInItsCloneGivesItToALaterStep(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, cloner, _, _ := newCloneFixture(t)
 	view := f.start(t, `
@@ -549,6 +559,7 @@ steps:
 // A GitHub error at the signal fails the step: stale PRs would let a
 // later step skip a review.
 func TestAGitHubErrorAtTheSignalFailsTheStep(t *testing.T) {
+	t.Parallel()
 	f, _, _, prs := newCloneFixture(t)
 	prs.err = errors.New("github: 502")
 	view := f.start(t, `
@@ -610,6 +621,7 @@ steps:
 // agent marked it ready since, and a later step must not read it as a
 // draft.
 func TestAPRFoundBeforeIsFetchedAgainAtTheSignal(t *testing.T) {
+	t.Parallel()
 	ready := prsAtTwoSignals(t, func(gh *mockGitHub) { gh.repositoryPRs["acme/widget"][0].IsDraft = false })
 	var outputs map[string]any
 	_ = json.Unmarshal([]byte(ready.OutputsJSON), &outputs)
@@ -622,6 +634,7 @@ func TestAPRFoundBeforeIsFetchedAgainAtTheSignal(t *testing.T) {
 // A GitHub error fetching a PR found before fails the step as a discovery
 // error does: its stale state would mislead a later step.
 func TestAGitHubErrorFetchingAPRFoundBeforeFailsTheStep(t *testing.T) {
+	t.Parallel()
 	ready := prsAtTwoSignals(t, func(gh *mockGitHub) { gh.fetchErr = errors.New("github: 502") })
 	if ready.Status != "failed" || ready.ErrorCode != WorkflowErrorOutputsUnavailable || !strings.Contains(ready.Error, "github: 502") {
 		t.Fatalf("ready = %+v", ready)
@@ -630,6 +643,7 @@ func TestAGitHubErrorFetchingAPRFoundBeforeFailsTheStep(t *testing.T) {
 
 // The contract names the signals that end the step.
 func TestTheContractNamesTheAwaitedSignals(t *testing.T) {
+	t.Parallel()
 	for signals, want := range map[string][]string{
 		"finished": {"report your stage as finished", "workflow step fail"},
 		"ended":    {"when your session ends"},
@@ -650,6 +664,7 @@ func TestTheContractNamesTheAwaitedSignals(t *testing.T) {
 // An agent that completes its step fills what it declared; the host fills
 // the rest before it moves the run on.
 func TestACompletionGetsLegatosOutputsBesideTheDeclaredOnes(t *testing.T) {
+	t.Parallel()
 	f, _, _, _ := newCloneFixture(t)
 	view := f.start(t, `
 schema_version: 2
@@ -678,6 +693,7 @@ steps:
 // A message that declares outputs waits for the agent to complete it, on
 // the message's own attempt, which its contract names.
 func TestAMessageWithOutputsWaitsForTheAgentToCompleteIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, implementWith("")+` - id: ask
@@ -713,6 +729,7 @@ func TestAMessageWithOutputsWaitsForTheAgentToCompleteIt(t *testing.T) {
 // An interrupted agent on a task does not fail its step: the wait is the
 // place's, so it binds to the agent that is resumed there.
 func TestAWaitBindsAgainToTheAgentResumedInItsPlace(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	view := f.start(t, `
@@ -751,6 +768,7 @@ steps:
 // otherwise skip a review on stale pull requests. Continued, the run goes on
 // with the failure as the step's outputs.
 func TestAGitHubErrorFillingACompletedStepFailsItAndFollowsOnFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _, _, prs := newCloneFixture(t)
 	prs.err = errors.New("github: 502")
@@ -792,6 +810,7 @@ steps:
 // once GitHub answers completes it with its pull requests. The step is
 // Ship's implement step: a workflow's own agent on the task, kept.
 func TestAStepFailedFillingItsOutputsSucceedsOnRetry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _, _, prs := newCloneFixture(t)
 	pane := NewWorkflowService(f.store, nil)
@@ -860,6 +879,7 @@ steps:
 // ends, it leaves the step to the workflow host, which reads the tables
 // again, rather than failing a step that may wait for exactly that end.
 func TestAnUnreadableWaitIsLeftToTheHostWhenTheAgentEnds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newPlaceFixture(t)
 	if err := f.agents.SpawnAgent(ctx, "LEG-7", 0, 0); err != nil {
@@ -895,6 +915,7 @@ steps:
 // The last step's completion has ended its run, and nothing reads its
 // outputs: a GitHub error leaves its prs out rather than undo the end.
 func TestAGitHubErrorFillingTheLastStepLeavesItsPRsOut(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _, _, prs := newCloneFixture(t)
 	prs.err = errors.New("github: 502")
@@ -926,6 +947,7 @@ steps:
 // loop's on_failure: here fail, so the loop fails rather than go on to
 // the next pass without the step's pull requests.
 func TestAPassStepFailedFillingItsOutputsFailsItsLoop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _, _, prs := newCloneFixture(t)
 	pane := NewWorkflowService(f.store, nil)
@@ -984,6 +1006,7 @@ steps:
 // A step's prs are its clone's, and filling them asks GitHub about the
 // clone's branches only, never the task's PRs from earlier work (LEG-650).
 func TestFillingPRsAsksOnlyAboutTheClonesBranches(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	gh := &mockGitHub{repositoryPRs: map[string][]github.PRStatus{"acme/widget": {
 		{HasPR: true, Number: 40, URL: "https://github.com/acme/widget/pull/40", State: "OPEN", HeadBranch: "legato/leg-7-one", HeadRepo: "acme/widget"},
@@ -1037,6 +1060,7 @@ steps:
 // A GitHub server error while filling prs is tried again, so one 502 does
 // not pause the step (LEG-650).
 func TestABriefGitHubFailureFillingPRsIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	gh := &mockGitHub{
 		repositoryPRs: map[string][]github.PRStatus{"acme/widget": {
 			{HasPR: true, Number: 40, URL: "https://github.com/acme/widget/pull/40", State: "OPEN", HeadBranch: "legato/leg-7-one", HeadRepo: "acme/widget"},
@@ -1064,6 +1088,7 @@ func TestABriefGitHubFailureFillingPRsIsTriedAgain(t *testing.T) {
 // step with outputs_unavailable: after three tries for a server error, at
 // once for the rest.
 func TestAGitHubFailureFillingPRsThatATryCannotFixFailsTheStep(t *testing.T) {
+	t.Parallel()
 	server := &github.APIError{Kind: github.ErrorServer, StatusCode: 502}
 	for name, tc := range map[string]struct {
 		errs  []error
@@ -1099,6 +1124,7 @@ func (timeoutError) Timeout() bool   { return true }
 func (timeoutError) Temporary() bool { return true }
 
 func TestOnlyABriefGitHubFailureIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	server := &github.APIError{Kind: github.ErrorServer, StatusCode: 502}
 	for name, tc := range map[string]struct {
 		err  error

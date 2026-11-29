@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func managedHooksServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "hooks.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "hooks.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,14 +34,15 @@ func dropManagedHook(t *testing.T, dir, name, manifest string) {
 }
 
 type managedHookList struct {
-	Dir          string                `json:"dir"`
+	Dir          string                       `json:"dir"`
 	Hooks        []service.ManagedHookListing `json:"hooks"`
-	Repositories []any                 `json:"repositories"`
+	Repositories []any                        `json:"repositories"`
 }
 
 const codeevalManifest = "name: codeeval\ndescription: Net-debt gate.\nevents:\n  stop: {command: ./stop.sh}\n"
 
 func TestManagedHooksAreListedAndTurnedOffAndOn(t *testing.T) {
+	t.Parallel()
 	srv, dir := managedHooksServer(t)
 	const path = "/api/settings/managed-hooks"
 
@@ -85,6 +86,7 @@ func TestManagedHooksAreListedAndTurnedOffAndOn(t *testing.T) {
 }
 
 func TestTurningAManagedHookOnOrOffIsRefusedWhenItCannotBe(t *testing.T) {
+	t.Parallel()
 	srv, dir := managedHooksServer(t)
 	dropManagedHook(t, dir, "codeeval", codeevalManifest)
 	dropManagedHook(t, dir, "broken", "name: other\ndescription: x\nevents:\n  stop: {command: ./a}\n")

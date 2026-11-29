@@ -13,6 +13,7 @@ import (
 // loop: concurrent starts never exceed max_concurrent, a refused start
 // writes nothing, and a pass that ends frees its slot.
 func TestConcurrentEnginePassStartsNeverExceedMaxConcurrent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	const loops, max = 8, 3

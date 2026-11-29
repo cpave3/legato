@@ -71,6 +71,7 @@ func folderNames(t *testing.T, dir string) []string {
 // -wal and -shm files again. Close waits for it, so its own close removes
 // them, and the folder can be removed once Close returns (LEG-654).
 func TestCloseWaitsForAConnectionStillInUse(t *testing.T) {
+	t.Parallel()
 	s, dir, releaseC2, queryC2 := openCloseFixture(t)
 
 	var released atomic.Bool

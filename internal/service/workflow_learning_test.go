@@ -27,6 +27,7 @@ func (f *fakeWorkflowLearningService) SubmitCuratorOperations(_ context.Context,
 }
 
 func TestLearningPacketPrepareExecutorResolvesContextAndReturnsPacket(t *testing.T) {
+	t.Parallel()
 	learning := &fakeWorkflowLearningService{}
 	executor := NewLearningPacketPrepareExecutor(learning)
 	result, err := executor.Start(context.Background(), ResolvedWorkflowStep{
@@ -55,6 +56,7 @@ func TestLearningPacketPrepareExecutorResolvesContextAndReturnsPacket(t *testing
 }
 
 func TestLearningProposalsSubmitExecutorAcceptsJSONString(t *testing.T) {
+	t.Parallel()
 	learning := &fakeWorkflowLearningService{}
 	executor := NewLearningProposalsSubmitExecutor(learning)
 	result, err := executor.Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
@@ -73,6 +75,7 @@ func TestLearningProposalsSubmitExecutorAcceptsJSONString(t *testing.T) {
 }
 
 func TestLearningProposalsSubmitExecutorAcceptsJSONCompatibleOperations(t *testing.T) {
+	t.Parallel()
 	learning := &fakeWorkflowLearningService{}
 	_, err := NewLearningProposalsSubmitExecutor(learning).Start(context.Background(), ResolvedWorkflowStep{With: map[string]any{
 		"generation": map[string]any{"attempt_id": "wa-prepare"},

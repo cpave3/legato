@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type macroRunSpy struct {
@@ -54,7 +55,7 @@ func macroRunFixture(t *testing.T) *macroRunSpy {
 		t.Fatal(err)
 	}
 	t.Setenv("LEGATO_CONFIG", configPath)
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,6 +114,7 @@ func TestMacroRunRefusesWhatItCannotFind(t *testing.T) {
 }
 
 func TestMacroRunIsForwardedFromTheSandbox(t *testing.T) {
+	t.Parallel()
 	if allowed := forwardedCommands["macro"]; len(allowed) != 1 || allowed[0] != "run" {
 		t.Fatalf("forwarded macro = %v", allowed)
 	}

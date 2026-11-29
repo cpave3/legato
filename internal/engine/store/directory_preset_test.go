@@ -6,6 +6,7 @@ import (
 )
 
 func TestDirectoryPresetsAreListedInTheOrderTheyWereSaved(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -28,6 +29,7 @@ func TestDirectoryPresetsAreListedInTheOrderTheyWereSaved(t *testing.T) {
 }
 
 func TestSavingADirectoryPresetAgainKeepsOneRow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

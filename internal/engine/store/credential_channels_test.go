@@ -23,6 +23,7 @@ func hashOf(placeholder string) string {
 }
 
 func TestAPlaceholderResolvesOnlyWhileItsExecutionRuns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	runningExecution(t, s, "ex-1", "t1")
@@ -48,6 +49,7 @@ func TestAPlaceholderResolvesOnlyWhileItsExecutionRuns(t *testing.T) {
 }
 
 func TestRevokedPlaceholdersResolveToNothing(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	runningExecution(t, s, "ex-1", "t1")
@@ -61,6 +63,7 @@ func TestRevokedPlaceholdersResolveToNothing(t *testing.T) {
 }
 
 func TestTheStoreHoldsNoPlaceholderInPlainForm(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "legato.db")
 	s, err := New(path)
@@ -83,6 +86,7 @@ func TestTheStoreHoldsNoPlaceholderInPlainForm(t *testing.T) {
 }
 
 func TestMeterTotalsSurviveAReopenedStore(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "legato.db")
 	ctx := context.Background()
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
@@ -111,6 +115,7 @@ func TestMeterTotalsSurviveAReopenedStore(t *testing.T) {
 }
 
 func TestRunningExecutionsAreListedWithTheirTasks(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	runningExecution(t, s, "ex-1", "t1")

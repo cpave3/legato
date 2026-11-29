@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestPinnedSettingsMoveToTheDatabaseAndLegatoRestarts(t *testing.T) {
@@ -18,7 +18,7 @@ func TestPinnedSettingsMoveToTheDatabaseAndLegatoRestarts(t *testing.T) {
 	path := filepath.Join(dir, "config.yaml")
 	os.WriteFile(path, []byte("icons: nerdfonts\nagents:\n  reviews: false\n"), 0o600)
 	t.Setenv("LEGATO_CONFIG", path)
-	db, _ := store.New(filepath.Join(dir, "legato.db"))
+	db, _ := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	t.Cleanup(func() { db.Close() })
 	settings := service.NewSettingsService(db, nil)
 	srv := New(nil, nil, nil, ":0")

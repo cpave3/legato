@@ -49,6 +49,7 @@ func (r reviewRun) approveAll(t *testing.T, inputs map[string]string) *store.Wor
 }
 
 func TestReadyMarksAnApprovedStacksDraftsReadyBottomUp(t *testing.T) {
+	t.Parallel()
 	r := readyStack(t, ReviewPassOptions{})
 	view := r.approveAll(t, readyInputs)
 	if view.Run.Status != "succeeded" {
@@ -68,6 +69,7 @@ func TestReadyMarksAnApprovedStacksDraftsReadyBottomUp(t *testing.T) {
 }
 
 func TestReadyLeavesAReadyLayerAloneAndNothingGoesBackToDraft(t *testing.T) {
+	t.Parallel()
 	r := readyStack(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.Draft(21, false)
 	view := r.approveAll(t, readyInputs)
@@ -80,6 +82,7 @@ func TestReadyLeavesAReadyLayerAloneAndNothingGoesBackToDraft(t *testing.T) {
 }
 
 func TestWithoutReadyTheStackIsLeftADraft(t *testing.T) {
+	t.Parallel()
 	r := readyStack(t, ReviewPassOptions{})
 	view := r.approveAll(t, map[string]string{"repo": "acme/widget", "pr_number": "22"})
 	if view.Run.Status != "succeeded" || len(r.worker.ReviewGitHub.Readied()) != 0 || runOutputs(t, view)["ready"] != false {
@@ -91,6 +94,7 @@ func TestWithoutReadyTheStackIsLeftADraft(t *testing.T) {
 }
 
 func TestALayerThatWillNotBeMarkedReadyFailsTheStepIntoItsOnFailure(t *testing.T) {
+	t.Parallel()
 	r := readyStack(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.RefuseReady(22)
 	view := r.approveAll(t, readyInputs)
@@ -119,6 +123,7 @@ steps:
 `
 
 func TestReadyBeforeApprovalIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.Draft(12, true)
 	view := r.startFile(t, readyEarlyFile, nil)
@@ -135,6 +140,7 @@ func TestReadyBeforeApprovalIsRefused(t *testing.T) {
 // An outsider's pull request is clean but gets a COMMENT, not an APPROVE:
 // it is never marked ready on the withheld approval.
 func TestReadyRefusesAnApprovalWithheldFromAnOutsider(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.Draft(12, true)
 	r.worker.ReviewGitHub.SetAuthor(12, "stranger", "CONTRIBUTOR")
@@ -152,6 +158,7 @@ func TestReadyRefusesAnApprovalWithheldFromAnOutsider(t *testing.T) {
 // The sign-off seam: a hold keeps every later approval off GitHub, the one
 // posted once checks settle and the ready step's.
 func TestAHoldOnThePublishSeamSuppressesEveryLaterApproval(t *testing.T) {
+	t.Parallel()
 	held := func(context.Context, string, int) bool { return true }
 	r := newReviewRun(t, ReviewPassOptions{HoldApproval: held})
 	withBoardAuthor(t, r)
@@ -188,6 +195,7 @@ func TestAHoldOnThePublishSeamSuppressesEveryLaterApproval(t *testing.T) {
 }
 
 func TestTheAuthorOfARunThatMarksReadyIsToldNotToMarkItItself(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, err := r.runs.StartReviewLoop(context.Background(), map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "ready": "true"})

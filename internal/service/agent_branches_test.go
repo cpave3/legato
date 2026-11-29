@@ -125,6 +125,7 @@ func TestAnAgentsPushOfALegatoBranchNamesIt(t *testing.T) {
 }
 
 func TestAnAgentsBranchIsTrackedOnItsTaskAndItsPullRequestFoundAtOnce(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	s, svc, _ := newBranchTracking(t, gh)
 	ctx := context.Background()
@@ -165,6 +166,7 @@ func TestAnAgentsBranchIsTrackedOnItsTaskAndItsPullRequestFoundAtOnce(t *testing
 // request is looked for, so PR tracking's author for it is known as
 // Legato's own (spec LEG-559 D8).
 func TestTheAppAnAgentsBranchGoesThroughIsLearnedBeforeItsPullRequestIsFound(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	s, svc, _ := newBranchTracking(t, gh)
 	createPRTask(t, s, "task-1")
@@ -195,6 +197,7 @@ func hasBranch(rows []store.TaskBranch, branch, source string) bool {
 }
 
 func TestTheAgentsContextFollowsItsCheckoutToAnotherBranch(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 210, Head: "legato/task-1-rail"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -247,6 +250,7 @@ func TestTheAgentsContextFollowsItsCheckoutToAnotherBranch(t *testing.T) {
 }
 
 func TestLookingAgainInARepositoryLinksItsTasksAndNoOthers(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 210, Head: "legato/leg-423-rail-sheet"})
 	gh.set("acme/other", fakePR{Number: 5, Head: "legato/leg-9"})
@@ -313,6 +317,7 @@ func TestAPullRequestOpenedThroughTheBrokerIsLinkedToTheTaskWithNoPoll(t *testin
 // its own branch: A's context stays where A left it, and B's pull request
 // is not A's.
 func TestACheckoutAnotherTaskNowUsesIsNotFollowed(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 77, Head: "feature/b"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -342,6 +347,7 @@ func TestACheckoutAnotherTaskNowUsesIsNotFollowed(t *testing.T) {
 // Outside a job clone, the directory a task's running agent works in is
 // its own, and is followed; once that agent has ended it is not.
 func TestARunningAgentsDirectoryIsFollowed(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	s, svc, _ := newBranchTracking(t, gh)
 	ctx := context.Background()
@@ -385,6 +391,7 @@ func runAgentIn(t *testing.T, s *store.Store, taskID, executionID, dir string) {
 // (JobClone with CloneID attaches B): A's context does not follow B's
 // branch, whoever the clone was made for.
 func TestAReusedCloneIsNotFollowedForTheTaskItWasMadeFor(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 211, Head: "legato/new-task"})
 	s, svc, _ := newBranchTracking(t, gh)

@@ -13,6 +13,7 @@ import (
 // git runs legato as its askpass helper for the repository cache: it must
 // answer with the token from the pipe it inherits, before anything else.
 func TestLegatoAnswersAsGitAskPass(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}

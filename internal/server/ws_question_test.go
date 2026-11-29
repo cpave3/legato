@@ -10,6 +10,7 @@ import (
 )
 
 func TestHandleAgentQuestionForwardsTheAnswers(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	server := New(nil, agents, nil, "")
 	var messages []WSMessage
@@ -35,6 +36,7 @@ func TestHandleAgentQuestionForwardsTheAnswers(t *testing.T) {
 }
 
 func TestHandleAgentQuestionForwardsADismissal(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	server := New(nil, agents, nil, "")
 	client := &wsClient{ctx: context.Background(), sendFn: func(WSMessage) {}}
@@ -47,6 +49,7 @@ func TestHandleAgentQuestionForwardsADismissal(t *testing.T) {
 }
 
 func TestHandleAgentQuestionReturnsCorrelatedErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		message  WSMessage

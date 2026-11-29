@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheBoardAPIShowsAnAwayTasksLiveStateAndItsWorkersReach(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)

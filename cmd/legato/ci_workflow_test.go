@@ -86,6 +86,7 @@ var (
 )
 
 func TestCIRunsTheHeavyJobsOnlyOnTheTopOfAStack(t *testing.T) {
+	t.Parallel()
 	ci := readWorkflow(t, "ci.yml")
 
 	pr, ok := ci.On["pull_request"]
@@ -131,6 +132,7 @@ func TestCIRunsTheHeavyJobsOnlyOnTheTopOfAStack(t *testing.T) {
 }
 
 func TestCIPostsTheTopBuildsResultToTheStack(t *testing.T) {
+	t.Parallel()
 	ci := readWorkflow(t, "ci.yml")
 	for _, name := range stackJobs {
 		job := ci.Jobs[name]
@@ -170,6 +172,7 @@ func TestCIPostsTheTopBuildsResultToTheStack(t *testing.T) {
 // stack-status.cjs reads the top PR's run of ci.yml by the name of its
 // result job.
 func TestStackStatusScriptNamesTheCIWorkflowAndItsResultJob(t *testing.T) {
+	t.Parallel()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
@@ -190,6 +193,7 @@ func TestStackStatusScriptNamesTheCIWorkflowAndItsResultJob(t *testing.T) {
 }
 
 func TestDocsBuildsPullRequestsInCI(t *testing.T) {
+	t.Parallel()
 	docs := readWorkflow(t, "docs.yml")
 	// A path-filtered workflow compares a stacked PR with the layer below, and
 	// a check it skips stays pending: ci.yml's docs job builds PRs instead.
@@ -202,6 +206,7 @@ func TestDocsBuildsPullRequestsInCI(t *testing.T) {
 }
 
 func TestStackWorkflowHandlesReviewsAndCloses(t *testing.T) {
+	t.Parallel()
 	stack := readWorkflow(t, "stack.yml")
 	review := stack.On["pull_request_review"]
 	if review == nil || !slices.Equal(review.Types, []string{"submitted", "dismissed"}) {
@@ -232,6 +237,7 @@ func TestStackWorkflowHandlesReviewsAndCloses(t *testing.T) {
 // what posts ci/stack. So it loads the script from the default branch, and
 // posts nothing while the default branch has none.
 func TestStatusWritingJobsLoadTheScriptFromTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	const trusted = "${{ github.event.repository.default_branch }}"
 	for _, name := range []string{"ci.yml", "stack.yml"} {
 		w := readWorkflow(t, name)
@@ -263,6 +269,7 @@ func TestStatusWritingJobsLoadTheScriptFromTheDefaultBranch(t *testing.T) {
 
 // Each script a workflow requires must exist.
 func TestStackWorkflowsLoadTheStackScript(t *testing.T) {
+	t.Parallel()
 	re := regexp.MustCompile(`require\("\./(scripts/[^"]+)"\)`)
 	for _, name := range []string{"ci.yml", "stack.yml"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", name))

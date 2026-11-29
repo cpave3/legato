@@ -33,6 +33,7 @@ func (l *statusLog) states(repo string) []string {
 }
 
 func TestTheCacheSaysWhatItHoldsAndReportsACopy(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	log := &statusLog{}
@@ -62,6 +63,7 @@ func TestTheCacheSaysWhatItHoldsAndReportsACopy(t *testing.T) {
 }
 
 func TestACopyThatFailsSaysWhy(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t)
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	log := &statusLog{}
@@ -79,6 +81,7 @@ func TestACopyThatFailsSaysWhy(t *testing.T) {
 }
 
 func TestWarmCopiesEachRepositoryItCanAndSkipsTheRest(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget", "acme/gadget")
 	tokens := &refusingTokens{fakeTokens: fakeTokens{gh: gh}, refused: map[string]bool{"acme/secret": true}}
 	f := newRepoFixture(t, tokens, gh)

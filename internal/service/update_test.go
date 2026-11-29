@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/selfupdate"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeReleases is GitHub's latest release, and records what was installed.
@@ -69,7 +70,7 @@ type updaterFixture struct {
 
 func newUpdater(t *testing.T, current string, opts ...func(*UpdateOptions)) *updaterFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +112,7 @@ func (f *updaterFixture) restartCount() int {
 }
 
 func TestABuildFromSourceNeverUpdates(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "dev")
 	ctx := context.Background()
 
@@ -132,6 +134,7 @@ func TestABuildFromSourceNeverUpdates(t *testing.T) {
 }
 
 func TestCheckFindsANewerRelease(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 
 	st, err := f.svc.Check(context.Background())
@@ -151,6 +154,7 @@ func TestCheckFindsANewerRelease(t *testing.T) {
 }
 
 func TestCheckFindsNothingNewer(t *testing.T) {
+	t.Parallel()
 	for _, latest := range []string{"v1.2.0", "v1.1.9"} {
 		f := newUpdater(t, "v1.2.0")
 		f.releases.latest = release(latest)
@@ -166,6 +170,7 @@ func TestCheckFindsNothingNewer(t *testing.T) {
 }
 
 func TestAFailedCheckIsReported(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	f.releases.latestErr = errors.New("GitHub answered 403")
 
@@ -178,6 +183,7 @@ func TestAFailedCheckIsReported(t *testing.T) {
 }
 
 func TestUpdatesAskByDefaultAndKeepTheirMode(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	ctx := context.Background()
 
@@ -196,6 +202,7 @@ func TestUpdatesAskByDefaultAndKeepTheirMode(t *testing.T) {
 }
 
 func TestApplyInstallsTheNewestReleaseAndRestarts(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	ctx := context.Background()
 
@@ -215,6 +222,7 @@ func TestApplyInstallsTheNewestReleaseAndRestarts(t *testing.T) {
 }
 
 func TestAnUpdateWaitsForARestartWhereLegatoCannotRestartItself(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	f.restarts = false
 	ctx := context.Background()
@@ -239,6 +247,7 @@ func TestAnUpdateWaitsForARestartWhereLegatoCannotRestartItself(t *testing.T) {
 }
 
 func TestAFailedInstallIsReported(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	f.releases.installErr = errors.New("legato-linux-amd64 of v1.3.0 does not match its checksum")
 	ctx := context.Background()
@@ -257,6 +266,7 @@ func TestAFailedInstallIsReported(t *testing.T) {
 }
 
 func TestApplyWithNothingNewer(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.3.0")
 
 	if err := f.svc.Apply(context.Background()); !errors.Is(err, ErrNoUpdate) {
@@ -287,6 +297,7 @@ func running(t *testing.T, f *updaterFixture) {
 }
 
 func TestInAskModeAnUpdateWaitsForThePerson(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	running(t, f)
 
@@ -299,6 +310,7 @@ func TestInAskModeAnUpdateWaitsForThePerson(t *testing.T) {
 }
 
 func TestInAutoModeAnUpdateWaitsForTheAgentsToFinishTheirTurns(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	if err := f.svc.SetMode(context.Background(), UpdateModeAuto); err != nil {
 		t.Fatal(err)
@@ -318,6 +330,7 @@ func TestInAutoModeAnUpdateWaitsForTheAgentsToFinishTheirTurns(t *testing.T) {
 }
 
 func TestInAutoModeAnUpdateStopsWaitingForAgentsInTheEnd(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0", func(o *UpdateOptions) { o.MaxWait = 20 * time.Millisecond })
 	if err := f.svc.SetMode(context.Background(), UpdateModeAuto); err != nil {
 		t.Fatal(err)
@@ -329,6 +342,7 @@ func TestInAutoModeAnUpdateStopsWaitingForAgentsInTheEnd(t *testing.T) {
 }
 
 func TestSwitchingToAutoInstallsAWaitingUpdate(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	running(t, f)
 	eventually(t, "the update to be found", func() bool { return f.svc.Status(context.Background()).Available })
@@ -341,6 +355,7 @@ func TestSwitchingToAutoInstallsAWaitingUpdate(t *testing.T) {
 }
 
 func TestWithUpdatesOffNothingIsChecked(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	if err := f.svc.SetMode(context.Background(), UpdateModeOff); err != nil {
 		t.Fatal(err)

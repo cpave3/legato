@@ -87,6 +87,7 @@ func TestHandoffSubmitShowExport(t *testing.T) {
 }
 
 func TestHandoffTemplateExposesNestedAuthoringFields(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 	if err := ReviewReady(svc, tourID, "Ready"); err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestHandoffTemplateExposesNestedAuthoringFields(t *testing.T) {
 }
 
 func TestHandoffSubmitRejectsUntrustedJSON(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 	for _, input := range []string{`{"note":{"readiness":"ready"}}`, `{}`, `{} {}`, strings.Repeat(" ", service.MaxHandoffBytes+1)} {
 		if _, err := ReviewHandoffSubmit(svc, tourID, strings.NewReader(input)); err == nil {

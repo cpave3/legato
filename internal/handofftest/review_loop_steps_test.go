@@ -96,6 +96,7 @@ func stepOf(t *testing.T, view *store.WorkflowRunView, id string) store.Workflow
 }
 
 func TestTheOpenStepOpensALoopAndTheCloseStepClosesItWithTheContractsOutputs(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.startFile(t, openCloseFile, pr12)
@@ -149,6 +150,7 @@ func TestTheOpenStepOpensALoopAndTheCloseStepClosesItWithTheContractsOutputs(t *
 }
 
 func TestAStepGivenAnotherRunsLoopIsRefusedAsNotOwned(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	holder := r.startFile(t, openOnlyFile, pr12)
@@ -173,6 +175,7 @@ func TestAStepGivenAnotherRunsLoopIsRefusedAsNotOwned(t *testing.T) {
 }
 
 func TestTheOpenStepRefusesBothOrNeitherSubjectAsInvalid(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	for _, tc := range []struct {
 		name   string
@@ -193,6 +196,7 @@ func TestTheOpenStepRefusesBothOrNeitherSubjectAsInvalid(t *testing.T) {
 }
 
 func TestTheOpenStepRefusesWhatAWorkflowMayNotSetWithACode(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	for _, tc := range []struct {
 		name   string
@@ -212,6 +216,7 @@ func TestTheOpenStepRefusesWhatAWorkflowMayNotSetWithACode(t *testing.T) {
 }
 
 func TestARefusedOpenCarriesItsCodeAndTheOtherLoopsID(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	holder := r.startFile(t, openOnlyFile, pr12)
 	loopID, _ := outputs(t, holder, "open")["loop_id"].(string)
@@ -227,6 +232,7 @@ func TestARefusedOpenCarriesItsCodeAndTheOtherLoopsID(t *testing.T) {
 }
 
 func TestTheOpenStepLowersMaxReentriesAndKeepsReadyAndSteward(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	withBoardAuthor(t, r)
@@ -271,6 +277,7 @@ steps:
 // A bottom layer whose approval from pass 1 stands (kept) is approved in
 // the close outputs, and each layer says whether GitHub has it a draft.
 func TestCloseOutputsCountAKeptApprovalAndReadTheDraftState(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.worker.ReviewGitHub.OpenStackedPR(21, "stack/one", "main", "sha21")

@@ -10,6 +10,7 @@ import (
 // LEG-715 review: a profile's Claude Code reviewer left on Default account
 // keeps the default login; the pass must not take the author's account.
 func TestAProfileReviewerOnTheDefaultLoginStaysThere(t *testing.T) {
+	t.Parallel()
 	base := service.ReviewPassSettings{Enabled: true, Agent: "codex", Model: "gpt"}
 	for _, tc := range []struct {
 		reviewer config.UsageProfileReviewer

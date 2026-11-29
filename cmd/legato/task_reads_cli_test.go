@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // readsInstance is an instance with task LEG-160, outside any agent
@@ -24,7 +25,7 @@ func readsInstance(t *testing.T) string {
 	t.Setenv("LEGATO_CONFIG", cfgPath)
 	t.Setenv("LEGATO_TASK_ID", "")
 	t.Setenv("LEGATO_PLAN_NAME", "")
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +39,7 @@ func readsInstance(t *testing.T) string {
 // taskDescription is the task's description, which task note appends to.
 func taskDescription(t *testing.T, dbPath, taskID string) string {
 	t.Helper()
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +88,7 @@ func TestTaskNoteRefusesAWordThatAsksToRead(t *testing.T) {
 // The Reeve's legato tool refuses such a call before proposing it, and
 // says what reads notes.
 func TestTheReeveIsNeverOfferedANoteThatAsksToRead(t *testing.T) {
+	t.Parallel()
 	class, description := classifyLegatoCommand([]string{"task", "note", "LEG-160", "list"})
 	if class != "never" || !strings.Contains(description, "legato task notes") {
 		t.Fatalf("task note LEG-160 list = %s %q", class, description)
@@ -103,7 +105,7 @@ func TestTheReeveIsNeverOfferedANoteThatAsksToRead(t *testing.T) {
 // name is given, as the Reeve asked for LEG-160's.
 func TestPlanShowFindsTheTasksLatestPlan(t *testing.T) {
 	dbPath := readsInstance(t)
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

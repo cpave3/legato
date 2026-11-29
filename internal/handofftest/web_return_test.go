@@ -8,6 +8,7 @@ import (
 )
 
 func TestTheWebBoardReturnsRecallsAndReturnsAllDone(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)

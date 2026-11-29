@@ -47,6 +47,7 @@ func treeOf(s step) string {
 // a SubagentStart of the same agent, and tells the main loop only after
 // that. Every level is listed, under its parent, until the last ends.
 func TestClaudeHook_ASubagentsOwnSubagentsAreListedUnderIt(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("nested-woken-parent")
@@ -88,6 +89,7 @@ func TestClaudeHook_ASubagentsOwnSubagentsAreListedUnderIt(t *testing.T) {
 // end goes to the main loop too. The parent stays listed while its child
 // runs, and the child while the shell it left runs.
 func TestClaudeHook_AParentThatEndsBeforeItsChildrenStaysUntilTheyDo(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("nested-background")
@@ -138,6 +140,7 @@ func writeSubagentMeta(t *testing.T, metas map[string]string) string {
 // report of the start it lists. A subagent's parent is then read from what
 // Claude Code wrote beside the transcript, and the parent stays.
 func TestClaudeHook_HooksThatArriveOutOfOrderStillMakeTheTree(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	transcript := writeSubagentMeta(t, map[string]string{
 		"a1": `{"agentType":"general-purpose","description":"Orchestrate","spawnDepth":1,"finished":true}`,
@@ -191,6 +194,7 @@ func TestClaudeHook_HooksThatArriveOutOfOrderStillMakeTheTree(t *testing.T) {
 // A foreground subagent runs inside its caller's work: only background
 // ones are listed, at any depth.
 func TestClaudeHook_OnlyBackgroundSubagentsAreListed(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("nested-foreground")
@@ -220,6 +224,7 @@ func TestClaudeHook_OnlyBackgroundSubagentsAreListed(t *testing.T) {
 // next list that does not name it, and so does its parent once nothing it
 // started runs.
 func TestClaudeHook_ASubagentTheListNoLongerNamesLeaves(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send([]byte(`{"hook_event_name":"UserPromptSubmit","prompt":"go"}`))
 	agent.send([]byte(`{"hook_event_name":"PostToolUse","tool_name":"Agent","tool_input":{"description":"outer"},"tool_response":{"isAsync":true,"agentId":"s1"}}`))
@@ -239,6 +244,7 @@ func TestClaudeHook_ASubagentTheListNoLongerNamesLeaves(t *testing.T) {
 // A subagent's ID names a job's parent, so it is kept to what Legato can
 // show: one line, clipped.
 func TestClaudeHook_ATreeIsKeptToWhatLegatoCanShowSafely(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	long := strings.Repeat("p", 300)
 	agent.send([]byte(`{"hook_event_name":"UserPromptSubmit","prompt":"go"}`))
@@ -255,6 +261,7 @@ func TestClaudeHook_ATreeIsKeptToWhatLegatoCanShowSafely(t *testing.T) {
 
 // A nested subagent's time is recorded under the subagent that started it.
 func TestClaudeHook_ANestedSubagentIsTimedUnderItsParent(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	agent.replay("nested-woken-parent")

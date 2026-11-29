@@ -122,6 +122,7 @@ func newReplyFixture(t *testing.T) *replyFixture {
 }
 
 func TestAReplyFromTheDelegatedTaskIsSentToArgus(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	res, err := f.svc.Reply(context.Background(), "t1", "ex-7", CaseReplyInput{DelegationID: "dl-1", Outcome: "finding", Text: "The test is flaky."})
 	if err != nil || res.State != "sent" {
@@ -150,6 +151,7 @@ func TestAReplyFromTheDelegatedTaskIsSentToArgus(t *testing.T) {
 }
 
 func TestAReplyIsRefusedUnlessTheDelegationIsTheCallersTask(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -171,6 +173,7 @@ func TestAReplyIsRefusedUnlessTheDelegationIsTheCallersTask(t *testing.T) {
 }
 
 func TestAReplyArgusCannotTakeNowIsQueuedAndSentLaterWithTheSameKey(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	f.argus.replyStatus = []int{503}
@@ -194,6 +197,7 @@ func TestAReplyArgusCannotTakeNowIsQueuedAndSentLaterWithTheSameKey(t *testing.T
 }
 
 func TestARefusedReplyIsFinal(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	f.argus.replyStatus = []int{409}
@@ -209,6 +213,7 @@ func TestARefusedReplyIsFinal(t *testing.T) {
 }
 
 func TestADeadRefreshTokenDisconnectsAndHoldsReplies(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	f.argus.refresh = "something-else" // the stored token was rotated elsewhere and lost
@@ -232,6 +237,7 @@ func TestADeadRefreshTokenDisconnectsAndHoldsReplies(t *testing.T) {
 }
 
 func TestATokenRotatedByAnotherProcessIsReadAgain(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	// Another process refreshed: Argus and the store hold refresh-5, while
@@ -249,6 +255,7 @@ func TestATokenRotatedByAnotherProcessIsReadAgain(t *testing.T) {
 }
 
 func TestAReplyUnsentAfterADayFails(t *testing.T) {
+	t.Parallel()
 	f := newReplyFixture(t)
 	ctx := context.Background()
 	f.argus.replyStatus = []int{503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503, 503}

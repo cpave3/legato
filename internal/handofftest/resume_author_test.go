@@ -111,6 +111,7 @@ func TestAHandoffsAuthorIsResumedWithEverythingItHad(t *testing.T) {
 }
 
 func TestAnAuthorWithNoSavedConversationIsNotStartedAfresh(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, away, _ := handOffAndSettle(t, service.HandoffMakeChange)
 	_ = worker.Tmux.Kill("legato-" + away.WorkerTaskID)

@@ -198,6 +198,7 @@ func newTestServerWithSwarm(token string, swarm SwarmService) *Server {
 }
 
 func TestSwarmStartHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		startSwarmFunc: func(ctx context.Context, parentID, workingDir string) error {
 			if parentID != "task-1" || workingDir != "/tmp/wd" {
@@ -224,6 +225,7 @@ func TestSwarmStartHappyPath(t *testing.T) {
 }
 
 func TestSwarmStartMethodNotAllowed(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	srv := newTestServerWithSwarm("", sw)
 	req := httptest.NewRequest("GET", "/api/swarm/start", nil)
@@ -236,6 +238,7 @@ func TestSwarmStartMethodNotAllowed(t *testing.T) {
 }
 
 func TestSwarmStartParentNotFound(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		startSwarmFunc: func(ctx context.Context, parentID, workingDir string) error {
 			return store.ErrNotFound
@@ -254,6 +257,7 @@ func TestSwarmStartParentNotFound(t *testing.T) {
 }
 
 func TestSwarmStartDoubleStart(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		startSwarmFunc: func(ctx context.Context, parentID, workingDir string) error {
 			return errors.New("parent task task-1 already has a running agent — kill it before starting a swarm")
@@ -272,6 +276,7 @@ func TestSwarmStartDoubleStart(t *testing.T) {
 }
 
 func TestSwarmStartInvalidWorkingDir(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	srv := newTestServerWithSwarm("", sw)
 	body := `{"parent_task_id":"task-1"}`
@@ -286,6 +291,7 @@ func TestSwarmStartInvalidWorkingDir(t *testing.T) {
 }
 
 func TestSwarmDispatchHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		dispatchFunc: func(ctx context.Context, subtaskID string) error {
 			if subtaskID != "st-abc" {
@@ -307,6 +313,7 @@ func TestSwarmDispatchHappyPath(t *testing.T) {
 }
 
 func TestSwarmMessageHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		messageFunc: func(ctx context.Context, subtaskID, text string, urgent bool) error {
 			if subtaskID != "st-abc" || text != "hello" || urgent != false {
@@ -328,6 +335,7 @@ func TestSwarmMessageHappyPath(t *testing.T) {
 }
 
 func TestSwarmMessageFallbackToParent(t *testing.T) {
+	t.Parallel()
 	messageCalled := false
 	parentCalled := false
 	sw := &mockSwarmService{
@@ -362,6 +370,7 @@ func TestSwarmMessageFallbackToParent(t *testing.T) {
 }
 
 func TestSwarmBroadcastHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		broadcastFunc: func(ctx context.Context, parentID, text string, urgent bool) (int, error) {
 			if parentID != "task-1" || text != "hello all" {
@@ -391,6 +400,7 @@ func TestSwarmBroadcastHappyPath(t *testing.T) {
 }
 
 func TestSwarmBroadcastParentNotFound(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		broadcastFunc: func(ctx context.Context, parentID, text string, urgent bool) (int, error) {
 			return 0, store.ErrNotFound
@@ -408,6 +418,7 @@ func TestSwarmBroadcastParentNotFound(t *testing.T) {
 	}
 }
 func TestSwarmCloseHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		closeFunc: func(ctx context.Context, subtaskID string) error {
 			if subtaskID != "st-abc" {
@@ -429,6 +440,7 @@ func TestSwarmCloseHappyPath(t *testing.T) {
 }
 
 func TestSwarmFinishHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		finishFunc: func(ctx context.Context, parentID, summary string) error {
 			if parentID != "task-1" || summary != "done" {
@@ -450,6 +462,7 @@ func TestSwarmFinishHappyPath(t *testing.T) {
 }
 
 func TestSwarmStatusHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		snapshotFunc: func(ctx context.Context, parentID string) ([]byte, error) {
 			b, _ := json.Marshal(map[string]interface{}{"parent": map[string]string{"id": "task-1"}})
@@ -475,6 +488,7 @@ func TestSwarmStatusHappyPath(t *testing.T) {
 }
 
 func TestSwarmInboxHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		fetchInboxFunc: func(ctx context.Context, parentID string) ([]service.InboxEntry, error) {
 			return []service.InboxEntry{{ID: 1, Kind: "built", Payload: "x"}}, nil
@@ -498,6 +512,7 @@ func TestSwarmInboxHappyPath(t *testing.T) {
 }
 
 func TestSwarmInboxPeek(t *testing.T) {
+	t.Parallel()
 	calledPeek := false
 	sw := &mockSwarmService{
 		peekInboxFunc: func(ctx context.Context, parentID string) ([]service.InboxEntry, error) {
@@ -523,6 +538,7 @@ func TestSwarmInboxPeek(t *testing.T) {
 }
 
 func TestSwarmPendingPlanHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	sw.InsertPendingPlan(context.Background(), "task-1", "/tmp/plan.json", "/tmp/reply.sock")
 	srv := newTestServerWithSwarm("", sw)
@@ -542,6 +558,7 @@ func TestSwarmPendingPlanHappyPath(t *testing.T) {
 }
 
 func TestSwarmPendingPlanNotFound(t *testing.T) {
+	t.Parallel()
 	srv := newTestServerWithSwarm("", &mockSwarmService{})
 	req := httptest.NewRequest("GET", "/api/swarm/pending-plan/task-missing", nil)
 	w := httptest.NewRecorder()
@@ -553,6 +570,7 @@ func TestSwarmPendingPlanNotFound(t *testing.T) {
 }
 
 func TestSwarmAllPendingPlans(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	sw.InsertPendingPlan(context.Background(), "task-1", "/tmp/plan1.json", "/tmp/r1.sock")
 	sw.InsertPendingPlan(context.Background(), "task-2", "/tmp/plan2.json", "/tmp/r2.sock")
@@ -585,6 +603,7 @@ func TestSwarmAllPendingPlans(t *testing.T) {
 // arriving on a server constructed via `New(...)` (without swarm wired) must
 // not crash the process when the verdict carries a parent_task_id.
 func TestHandlePlanVerdictNilSwarmNoPanic(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(board, nil, nil, ":0") // s.swarm intentionally left nil
 	defer func() {
@@ -601,6 +620,7 @@ func TestHandlePlanVerdictNilSwarmNoPanic(t *testing.T) {
 }
 
 func TestSwarmCancelHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		cancelSwarmFunc: func(ctx context.Context, parentID string) error {
 			if parentID != "task-1" {
@@ -627,6 +647,7 @@ func TestSwarmCancelHappyPath(t *testing.T) {
 }
 
 func TestSwarmCancelNotFound(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		cancelSwarmFunc: func(ctx context.Context, parentID string) error {
 			return store.ErrNotFound
@@ -645,6 +666,7 @@ func TestSwarmCancelNotFound(t *testing.T) {
 }
 
 func TestSwarmExtendPlanHappyPath(t *testing.T) {
+	t.Parallel()
 	// Write a minimal valid plan file.
 	dir := t.TempDir()
 	planPath := dir + "/plan.yaml"
@@ -683,6 +705,7 @@ steps:
 }
 
 func TestSwarmExtendPlanInvalidPlan(t *testing.T) {
+	t.Parallel()
 	// Write an invalid plan (no subtasks).
 	dir := t.TempDir()
 	planPath := dir + "/plan.yaml"
@@ -709,6 +732,7 @@ steps:
 }
 
 func TestSwarmStartConflictCancelExistingSwarm(t *testing.T) {
+	t.Parallel()
 	// When StartSwarm returns the "cancel the existing swarm first" error,
 	// the handler should return 409 Conflict.
 	sw := &mockSwarmService{
@@ -734,6 +758,7 @@ func TestSwarmStartConflictCancelExistingSwarm(t *testing.T) {
 }
 
 func TestSwarmUnauthorized(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	srv := newTestServerWithSwarm("secret", sw)
 	req := httptest.NewRequest("POST", "/api/swarm/start", strings.NewReader(`{"parent_task_id":"t","working_dir":"/"}`))
@@ -752,6 +777,7 @@ func TestSwarmUnauthorized(t *testing.T) {
 }
 
 func TestSwarmCORSPreflight(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{}
 	srv := newTestServerWithSwarm("secret", sw)
 	req := httptest.NewRequest("OPTIONS", "/api/swarm/start", nil)
@@ -768,6 +794,7 @@ func TestSwarmCORSPreflight(t *testing.T) {
 }
 
 func TestStartSwarmEventsBroadcastsPlanProposed(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	sw := &mockSwarmService{}
 	srv := NewWithSwarm(&mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}, nil, nil, ":0", sw, bus, "")
@@ -795,6 +822,7 @@ func TestStartSwarmEventsBroadcastsPlanProposed(t *testing.T) {
 }
 
 func TestStartSwarmEventsBroadcastsSwarmChanged(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	sw := &mockSwarmService{}
 	sw.InsertPendingPlan(context.Background(), "p1", "/tmp/plan.json", "/tmp/reply.sock")
@@ -822,6 +850,7 @@ func TestStartSwarmEventsBroadcastsSwarmChanged(t *testing.T) {
 }
 
 func TestStartSwarmEventsPendingPlanNotClearedOnOtherStatus(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	sw := &mockSwarmService{}
 	sw.InsertPendingPlan(context.Background(), "p1", "/tmp/plan.json", "/tmp/reply.sock")
@@ -849,6 +878,7 @@ func TestStartSwarmEventsPendingPlanNotClearedOnOtherStatus(t *testing.T) {
 }
 
 func TestSwarmNextStepHappyPath(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		nextStepFunc: func(ctx context.Context, parentID string) error {
 			if parentID != "task-1" {
@@ -875,6 +905,7 @@ func TestSwarmNextStepHappyPath(t *testing.T) {
 }
 
 func TestSwarmNextStepBlocked(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		nextStepFunc: func(ctx context.Context, parentID string) error {
 			return errors.New("step 0 is not terminal: sub-task st-a (SubA) is in_progress")
@@ -893,6 +924,7 @@ func TestSwarmNextStepBlocked(t *testing.T) {
 }
 
 func TestSwarmNextStepNoMoreSteps(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		nextStepFunc: func(ctx context.Context, parentID string) error {
 			return errors.New("no more steps (current = 1, max = 1)")
@@ -911,6 +943,7 @@ func TestSwarmNextStepNoMoreSteps(t *testing.T) {
 }
 
 func TestSwarmNextStepParentNotFound(t *testing.T) {
+	t.Parallel()
 	sw := &mockSwarmService{
 		nextStepFunc: func(ctx context.Context, parentID string) error {
 			return store.ErrNotFound
@@ -929,6 +962,7 @@ func TestSwarmNextStepParentNotFound(t *testing.T) {
 }
 
 func TestSwarmServiceUnavailable(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(board, nil, nil, ":0") // swarm is nil
 

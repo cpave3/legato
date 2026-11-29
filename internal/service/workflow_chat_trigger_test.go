@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func chatTriggerFixture(t *testing.T, on string) (*store.Store, *WorkflowTriggerCoordinator, *fakeWorkflowExecutor) {
@@ -19,7 +20,7 @@ func chatTriggerFixture(t *testing.T, on string) (*store.Store, *WorkflowTrigger
 // chatTriggerFixtureWithInputs is chatTriggerFixture with more inputs.
 func chatTriggerFixtureWithInputs(t *testing.T, inputs, on string) (*store.Store, *WorkflowTriggerCoordinator, *fakeWorkflowExecutor) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +62,7 @@ func requestsOfKind(t *testing.T, db *store.Store, status, kind string) []store.
 }
 
 func TestAChatMessageStartsTheWorkflowWithTheEvent(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n    text: {contains: deploy}\n"+chatInputs)
 	ctx := context.Background()
 	if err := coordinator.ChatEvent(ctx, chatMessage("1.1", "C1", "please deploy")); err != nil {
@@ -90,6 +92,7 @@ func TestAChatMessageStartsTheWorkflowWithTheEvent(t *testing.T) {
 }
 
 func TestAMentionFiresBothKindsAndAMessageOnlyOne(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n  chat.mention:\n    bot: slack\n")
 	ctx := context.Background()
 	plain := chatMessage("1.1", "C1", "hello")
@@ -109,6 +112,7 @@ func TestAMentionFiresBothKindsAndAMessageOnlyOne(t *testing.T) {
 }
 
 func TestAChatMessageFiresOnce(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n    max_runs_per_day: 10\n")
 	ctx := context.Background()
 	// Slack redelivers; the same ts in another channel is another message.
@@ -123,6 +127,7 @@ func TestAChatMessageFiresOnce(t *testing.T) {
 }
 
 func TestTheLoopStopCountsChatRunsPerChannelOrThread(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n")
 	ctx := context.Background()
 	for _, id := range []string{"1", "2", "3", "4"} {
@@ -152,6 +157,7 @@ func TestTheLoopStopCountsChatRunsPerChannelOrThread(t *testing.T) {
 }
 
 func TestChatTriggersConfirmAndPause(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n    confirm: true\n  chat.mention:\n    bot: slack\n    enabled: false\n")
 	e := chatMessage("1", "C1", "<@UBOT>")
 	e.Mention = true
@@ -167,6 +173,7 @@ func TestChatTriggersConfirmAndPause(t *testing.T) {
 }
 
 func TestChatTriggersSkipOtherBotsAndOtherChatBots(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n")
 	fromBot := chatMessage("1", "C1", "x")
 	fromBot.FromBot = true
@@ -183,6 +190,7 @@ func TestChatTriggersSkipOtherBotsAndOtherChatBots(t *testing.T) {
 }
 
 func TestLongChatTextIsCutBeforeItIsKept(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n"+chatInputs)
 	if err := coordinator.ChatEvent(context.Background(), chatMessage("1", "C1", strings.Repeat("é", MaxChatEventText))); err != nil {
 		t.Fatal(err)
@@ -194,6 +202,7 @@ func TestLongChatTextIsCutBeforeItIsKept(t *testing.T) {
 }
 
 func TestChatTriggerInputsReadFallbacksAndExpressionsInText(t *testing.T) {
+	t.Parallel()
 	db, coordinator, _ := chatTriggerFixture(t, "  chat.message:\n    bot: slack\n    inputs:\n      text: ${{ event.subject ?? event.text }}\n      thread: \"re ${{ event.thread_id }}\"\n")
 	if err := coordinator.ChatEvent(context.Background(), chatMessage("1.1", "C1", "deploy")); err != nil {
 		t.Fatal(err)

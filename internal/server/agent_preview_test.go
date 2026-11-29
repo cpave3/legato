@@ -12,6 +12,7 @@ import (
 )
 
 func TestAgentPreviewReturnsPlainBoundedTail(t *testing.T) {
+	t.Parallel()
 	prefix := strings.Repeat("old", agentPreviewMaxRunes)
 	agents := &promptAgentService{captureOutput: prefix + "\x1b[31mrecent output\x1b[0m"}
 	server := New(nil, agents, nil, ":0")
@@ -45,6 +46,7 @@ func TestAgentPreviewReturnsPlainBoundedTail(t *testing.T) {
 }
 
 func TestAgentPreviewRejectsNativeAgent(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{chimeraEndpoint: "http://chimera", chimeraSessionID: "session-1"}
 	server := New(nil, agents, nil, ":0")
 	request := httptest.NewRequest(http.MethodGet, "/api/agents/worker-1/preview", nil)
@@ -61,6 +63,7 @@ func TestAgentPreviewRejectsNativeAgent(t *testing.T) {
 }
 
 func TestAgentPreviewReturnsNotFoundForStoppedAgent(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{captureErr: errors.Join(errors.New("session missing"), store.ErrNotFound)}
 	server := New(nil, agents, nil, ":0")
 	request := httptest.NewRequest(http.MethodGet, "/api/agents/worker-1/preview", nil)

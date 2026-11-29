@@ -11,6 +11,7 @@ import (
 // A spawn whose agent tool cannot start answers with the check's reason
 // and fix, which the spawn dialog shows.
 func TestASpawnWhoseToolIsMissingSaysWhyAndHowToFixIt(t *testing.T) {
+	t.Parallel()
 	refused := &service.AgentToolUnavailableError{Check: service.DoctorCheck{ID: "codex", Title: "Codex", Result: service.DoctorMissing,
 		Detail: "codex not found on Legato's PATH", Fix: "Install Codex: npm install -g @openai/codex"}}
 	task := &taskAgentFake{spawnErr: refused}

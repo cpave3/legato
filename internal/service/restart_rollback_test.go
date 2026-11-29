@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type rollbackFixture struct {
@@ -33,7 +34,7 @@ func newRollbackFixture(t *testing.T) *rollbackFixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := &rollbackFixture{dbPath: filepath.Join(dir, "legato.db"), configPath: filepath.Join(dir, "config.yaml"), backup: filepath.Join(dir, "config.yaml.20261109T120000.bak")}
-	db, err := store.New(f.dbPath)
+	db, err := storetest.Open(t, f.dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +64,7 @@ func (f *rollbackFixture) config(t *testing.T) string {
 }
 
 func TestOnlyOneRestartIsPendingAtATime(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	if _, err := f.rb.Begin(context.Background(), RestartPlan{ConfigPath: f.configPath}); !errors.Is(err, ErrRestartPending) {
@@ -71,6 +73,7 @@ func TestOnlyOneRestartIsPendingAtATime(t *testing.T) {
 }
 
 func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 	f.db.Close()
@@ -82,7 +85,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
 	if got := f.config(t); got != "theme: old\n" {
 		t.Fatalf("config.yaml = %q, want the backup", got)
 	}
-	db, _ := store.New(f.dbPath)
+	db, _ := storetest.Open(t, f.dbPath)
 	defer db.Close()
 	got, _ := db.GetRestartRecord(context.Background(), rec.ID)
 	if got.State != store.RestartRolledBack || !strings.Contains(got.Failure, "did not find expected key") {
@@ -96,6 +99,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
 // A move writes the database before the restart; a start that cannot load
 // the file it left puts the database back too, not only the file.
 func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	ctx := context.Background()
 	f.begin(t) // updates.mode was "ask" before it
@@ -107,7 +111,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T
 	if rolled, err := RollBackUnloadable(ctx, f.configPath, errors.New("manticore.url is required when manticore.api_key is set"), nil); err != nil || !rolled {
 		t.Fatalf("RollBackUnloadable = %v, %v", rolled, err)
 	}
-	db, _ := store.New(f.dbPath)
+	db, _ := storetest.Open(t, f.dbPath)
 	defer db.Close()
 	if got, _, _ := db.GetSetting(ctx, "updates.mode"); string(got) != `"ask"` {
 		t.Fatalf("updates.mode = %s, want the value from before the restart", got)
@@ -115,6 +119,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T
 }
 
 func TestAHealthyStartAppliesTheRestart(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 
@@ -132,6 +137,7 @@ func TestAHealthyStartAppliesTheRestart(t *testing.T) {
 }
 
 func TestAStartNotHealthyInTimeIsRolledBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 
@@ -152,6 +158,7 @@ func TestAStartNotHealthyInTimeIsRolledBack(t *testing.T) {
 }
 
 func TestWithNoPendingRestartThereIsNothingToSettle(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	outcome, err := f.rb.Settle(context.Background(), f.configPath, func(context.Context) error { return errors.New("never") }, 20*time.Millisecond, 5*time.Millisecond)
 	if err != nil || outcome != "" {
@@ -160,6 +167,7 @@ func TestWithNoPendingRestartThereIsNothingToSettle(t *testing.T) {
 }
 
 func TestARolledBackRestartIsInAttention(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	f.rb.Settle(context.Background(), f.configPath, func(context.Context) error { return errors.New("the broker did not answer") }, 20*time.Millisecond, 5*time.Millisecond)

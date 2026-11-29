@@ -65,6 +65,7 @@ func TestRestartingAHandedOffAgentKeepsItUnattendedAndSandboxed(t *testing.T) {
 }
 
 func TestAHandedOffAgentCannotLeaveTheSandbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, away, _ := handOffAndSettle(t, service.HandoffMakeChange)
 	card := away.WorkerTaskID
@@ -88,6 +89,7 @@ func TestAHandedOffAgentCannotLeaveTheSandbox(t *testing.T) {
 // A handed-off agent with no saved conversation cannot come back as the
 // handoff starts it: the restart is refused before the agent is stopped.
 func TestAHandedOffAgentThatCannotBeResumedIsLeftRunning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, away, _ := handOffAndSettle(t, service.HandoffMakeChange)
 	card := away.WorkerTaskID

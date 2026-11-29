@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestJobClonesAreKeptIdleAsConfigured(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		keepIdle string
 		want     time.Duration
@@ -25,7 +26,8 @@ func TestJobClonesAreKeptIdleAsConfigured(t *testing.T) {
 }
 
 func TestTheRepositoriesCopiedAtTheStartAreTheGitHubOnesOffered(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,8 @@ func (a *primaryDirsAgents) SetPrimaryDirs(f func(string) string) { a.primaryDir
 
 // A fresh clone's setup takes files from the repository's primary_dir.
 func TestAgentsAreToldWhereEachRepositorysMainCheckoutIs(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

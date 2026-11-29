@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeUsageReader answers with what the test sets and counts its reads.
@@ -52,7 +53,7 @@ type usageFixture struct {
 
 func newUsageFixture(t *testing.T) *usageFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +98,7 @@ func (f *usageFixture) snapshot(t *testing.T) map[string]ProviderUsage {
 }
 
 func TestUsageNeverReadIsUnavailableAndASnapshotNeverReads(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	got := f.snapshot(t)
 	if got["claude"].State != UsageUnavailable || got["claude"].Reason != UsageReasonNotRead {
@@ -108,6 +110,7 @@ func TestUsageNeverReadIsUnavailableAndASnapshotNeverReads(t *testing.T) {
 }
 
 func TestUsageRefreshReadsAndCachesEachProvider(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(91.5), Plan: "max", Source: "endpoint"}, nil)
 	codexAsOf := f.now.Add(-time.Minute)
@@ -143,6 +146,7 @@ func TestUsageRefreshReadsAndCachesEachProvider(t *testing.T) {
 }
 
 func TestUsageRefreshIsDebouncedToOnceAMinute(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(10)}, nil)
 	f.svc.Refresh(context.Background())
@@ -159,6 +163,7 @@ func TestUsageRefreshIsDebouncedToOnceAMinute(t *testing.T) {
 }
 
 func TestUsagePollsOnTheInterval(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(10)}, nil)
 	f.svc.Poll(context.Background())
@@ -175,6 +180,7 @@ func TestUsagePollsOnTheInterval(t *testing.T) {
 }
 
 func TestAFailedReadKeepsTheLastReadingAsStale(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(50)}, nil)
 	f.svc.Refresh(context.Background())
@@ -194,6 +200,7 @@ func TestAFailedReadKeepsTheLastReadingAsStale(t *testing.T) {
 }
 
 func TestAFailureWithNothingToKeepIsUnavailableWithItsReason(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{}, &UsageUnavailableError{Reason: UsageReasonNotSignedIn})
 	f.codex.set(ProviderUsage{}, errors.New("anything else"))
@@ -208,6 +215,7 @@ func TestAFailureWithNothingToKeepIsUnavailableWithItsReason(t *testing.T) {
 }
 
 func TestSigningOutDropsTheLastReading(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(50)}, nil)
 	f.svc.Refresh(context.Background())
@@ -220,6 +228,7 @@ func TestSigningOutDropsTheLastReading(t *testing.T) {
 }
 
 func TestAnOldReadingIsStale(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(50)}, nil)
 	f.svc.Refresh(context.Background())
@@ -235,6 +244,7 @@ func TestAnOldReadingIsStale(t *testing.T) {
 }
 
 func TestARateLimitWaitsAsTheProviderAsked(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{}, &UsageUnavailableError{Reason: UsageReasonRateLimited, RetryAfter: 12 * time.Minute})
 	f.svc.Poll(context.Background())
@@ -256,6 +266,7 @@ func TestARateLimitWaitsAsTheProviderAsked(t *testing.T) {
 }
 
 func TestRepeatedFailuresBackOffUpToHalfAnHour(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{}, &UsageUnavailableError{Reason: UsageReasonUnreachable})
 	var gaps []time.Duration
@@ -285,6 +296,7 @@ func TestRepeatedFailuresBackOffUpToHalfAnHour(t *testing.T) {
 // A restarted Legato goes on from the kept readings' schedule instead of
 // asking every provider again at once.
 func TestARestartedPollerWaitsOutTheKeptReadingsInterval(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(10)}, nil)
 	f.codex.set(ProviderUsage{Windows: claudeWindows(10)}, nil)
@@ -311,6 +323,7 @@ func TestARestartedPollerWaitsOutTheKeptReadingsInterval(t *testing.T) {
 // Each `legato usage --refresh` is a new service: the minute between two
 // reads holds across them too.
 func TestRefreshFromAnotherServiceHoldsTheMinute(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	f.claude.set(ProviderUsage{Windows: claudeWindows(10)}, nil)
 	f.svc.Refresh(context.Background())

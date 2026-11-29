@@ -14,6 +14,7 @@ import (
 const versionLDFlag = "-X github.com/cpave3/legato/internal/engine/version.stamped="
 
 func TestAReleaseBuildReportsItsVersion(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
@@ -49,6 +50,7 @@ func TestAReleaseBuildReportsItsVersion(t *testing.T) {
 }
 
 func TestTheReleaseTaskStampsTheVersion(t *testing.T) {
+	t.Parallel()
 	taskfile, err := os.ReadFile(filepath.Join("..", "..", "Taskfile.yml"))
 	if err != nil {
 		t.Fatal(err)

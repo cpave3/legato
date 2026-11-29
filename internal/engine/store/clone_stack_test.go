@@ -8,6 +8,7 @@ import (
 )
 
 func TestACloneStackIsListedForItsTasksAndOutlivesTheClone(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	at := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)

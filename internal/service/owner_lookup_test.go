@@ -52,6 +52,7 @@ func (f *ownerFixture) running(taskID, kind, activity string) {
 }
 
 func TestOwnerLookupFindsATaskByBranchBeforeItsPRIsLinked(t *testing.T) {
+	t.Parallel()
 	f := newOwnerFixture(t)
 	f.task("t1", "2026-11-01T00:00:00Z", store.CodeContext{Repo: "acme/widget", Branch: "feat-x", WorkingDir: "/src/widget"}, 0)
 	f.task("other", "2026-11-01T00:00:00Z", store.CodeContext{Repo: "acme/other", Branch: "feat-x"}, 0)
@@ -73,6 +74,7 @@ func TestOwnerLookupFindsATaskByBranchBeforeItsPRIsLinked(t *testing.T) {
 }
 
 func TestOwnerLookupRanksPRThenSHAThenBranchThenLiveAgents(t *testing.T) {
+	t.Parallel()
 	f := newOwnerFixture(t)
 	f.task("by-branch-old", "2026-10-01T00:00:00Z", store.CodeContext{Repo: "acme/widget", Branch: "feat-x"}, 0)
 	f.task("by-branch-live", "2026-09-01T00:00:00Z", store.CodeContext{Repo: "acme/widget", Branch: "feat-x"}, 0)
@@ -129,6 +131,7 @@ func TestOwnerLookupReportsAgentStates(t *testing.T) {
 }
 
 func TestOwnerLookupNeedsARepoAndOneMoreThing(t *testing.T) {
+	t.Parallel()
 	f := newOwnerFixture(t)
 	for _, q := range []OwnerQuery{{PR: 1}, {Repo: "acme/widget"}, {Repo: "acme/widget", SHA: "abc"}} {
 		if _, err := f.svc.Lookup(context.Background(), q); !errors.Is(err, ErrOwnerQuery) {

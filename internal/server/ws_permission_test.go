@@ -9,6 +9,7 @@ import (
 )
 
 func TestHandleAgentPermissionForwardsTypedAction(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	server := New(nil, agents, nil, "")
 	var messages []WSMessage
@@ -35,6 +36,7 @@ func TestHandleAgentPermissionForwardsTypedAction(t *testing.T) {
 }
 
 func TestHandleAgentPermissionReturnsCorrelatedErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		message  WSMessage

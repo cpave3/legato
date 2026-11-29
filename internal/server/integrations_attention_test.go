@@ -58,6 +58,7 @@ func caseRequest(t *testing.T, srv *Server, method, path, body string) (int, map
 }
 
 func TestTheAttentionRoutesPassArgusCasesOn(t *testing.T) {
+	t.Parallel()
 	cases := &fakeCaseAttention{}
 	srv := caseAttentionServer(t, cases)
 
@@ -82,6 +83,7 @@ func TestTheAttentionRoutesPassArgusCasesOn(t *testing.T) {
 }
 
 func TestTheAttentionRoutesAnswerErrorsWithTheirStatus(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		code   string
 		status int
@@ -113,6 +115,7 @@ func (fakeOverview) Overview(context.Context) (service.IntegrationsOverview, err
 }
 
 func TestTheSettingsShowIntegrationsToTheFullTokenOnly(t *testing.T) {
+	t.Parallel()
 	srv := caseAttentionServer(t, nil)
 	get := func(token string) (int, map[string]any) {
 		req := httptest.NewRequest("GET", "/api/settings/integrations", nil)

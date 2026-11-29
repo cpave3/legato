@@ -8,6 +8,7 @@ import (
 )
 
 func TestAgentSkillsAreTheSkillFoldersOfTheAgentTools(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	for _, dir := range []string{".claude/skills/3-tier-review", ".claude/skills/tdd", ".codex/skills/3-tier-review", ".agents/skills/code-review", ".claude/skills/not-a-skill"} {
 		if err := os.MkdirAll(filepath.Join(home, dir), 0o755); err != nil {
@@ -25,6 +26,7 @@ func TestAgentSkillsAreTheSkillFoldersOfTheAgentTools(t *testing.T) {
 	}
 }
 func TestAReviewOverrideIsCheckedAgainstWhatTheWorkerHas(t *testing.T) {
+	t.Parallel()
 	advert := ReviewPassesAdvert{
 		Defaults: ReviewPassSettings{Enabled: true, Agent: "codex", Model: "gpt-5.5", Skill: "3-tier-review", MaxPasses: 3},
 		Adapters: []ReviewAdapter{{Name: "codex", Tiers: []string{"careful"}}, {Name: "claude-code"}},
@@ -60,6 +62,7 @@ func TestAReviewOverrideIsCheckedAgainstWhatTheWorkerHas(t *testing.T) {
 // A skill in the worker's own Legato skills folder can be the reviewer's,
 // named plainly or as Claude Code sees it (legato-skills:<name>).
 func TestAReviewOverrideMayNameAManagedSkill(t *testing.T) {
+	t.Parallel()
 	advert := ReviewPassesAdvert{
 		Defaults:      ReviewPassSettings{Enabled: true, Agent: "claude-code", MaxPasses: 3},
 		Adapters:      []ReviewAdapter{{Name: "claude-code"}, {Name: "codex"}},
@@ -78,6 +81,7 @@ func TestAReviewOverrideMayNameAManagedSkill(t *testing.T) {
 }
 
 func TestTheReviewerIsToldTheSkillByTheNameItsToolKnows(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		settings ReviewPassSettings
 		want     string
@@ -93,6 +97,7 @@ func TestTheReviewerIsToldTheSkillByTheNameItsToolKnows(t *testing.T) {
 }
 
 func TestReviewerToolOverrideDoesNotCarryAClaudeAccountToAnotherTool(t *testing.T) {
+	t.Parallel()
 	advert := ReviewPassesAdvert{
 		Defaults: ReviewPassSettings{Enabled: true, Agent: "claude-code", Account: "work"},
 		Adapters: []ReviewAdapter{{Name: "claude-code"}, {Name: "codex"}},

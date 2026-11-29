@@ -145,6 +145,7 @@ func chatStatusOf(bots *ChatBots, name string) ChatBotStatus {
 }
 
 func TestChatBotsConnectAndDeliverEvents(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	conn.runs = append(conn.runs, func(ctx context.Context, emit func(ChatEvent), connected func()) error {
 		connected()
@@ -167,6 +168,7 @@ func TestChatBotsConnectAndDeliverEvents(t *testing.T) {
 }
 
 func TestChatBotsBackOffWithGrowingDelays(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord"}
 	for range 4 {
 		conn.runs = append(conn.runs, failing(errors.New("connection refused")))
@@ -191,6 +193,7 @@ func TestChatBotsBackOffWithGrowingDelays(t *testing.T) {
 // A session that connects and soon drops keeps the backoff growing: only
 // one that lasts StableAfter starts it over.
 func TestChatBotsKeepBackingOffAfterShortSessions(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	for range 3 {
 		conn.runs = append(conn.runs, func(_ context.Context, _ func(ChatEvent), connected func()) error {
@@ -209,6 +212,7 @@ func TestChatBotsKeepBackingOffAfterShortSessions(t *testing.T) {
 }
 
 func TestChatBotsJitterTheirBackoff(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord", runs: []func(context.Context, func(ChatEvent), func()) error{failing(errors.New("down"))}}
 	bots, delays := testChatBots(t, []ChatBotSpec{{Name: "discord", Platform: "discord", Enabled: true, Conn: conn}}, nil)
 	bots.BaseDelay, bots.rand = 4*time.Second, func() float64 { return 0.25 }
@@ -220,6 +224,7 @@ func TestChatBotsJitterTheirBackoff(t *testing.T) {
 }
 
 func TestChatBotsReconnectAtOnceWhenAskedTo(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	conn.runs = append(conn.runs, func(_ context.Context, _ func(ChatEvent), connected func()) error {
 		connected()
@@ -235,6 +240,7 @@ func TestChatBotsReconnectAtOnceWhenAskedTo(t *testing.T) {
 }
 
 func TestChatBotsStopTryingOnAuthFailureUntilReconnect(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack", runs: []func(context.Context, func(ChatEvent), func()) error{
 		failing(fmt.Errorf("%w: invalid_auth", ErrChatAuth)),
 	}}
@@ -255,6 +261,7 @@ func TestChatBotsStopTryingOnAuthFailureUntilReconnect(t *testing.T) {
 }
 
 func TestChatBotsWithAProblemNeverConnect(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: conn, Problem: "the app-level token must start xapp-"}}, nil)
 	bots.Start(context.Background())
@@ -269,6 +276,7 @@ func TestChatBotsWithAProblemNeverConnect(t *testing.T) {
 }
 
 func TestChatBotsLeaveDisabledBotsAlone(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "discord", Platform: "discord", Enabled: false, Configured: true, Conn: conn}}, nil)
 	bots.Start(context.Background())
@@ -282,6 +290,7 @@ func TestChatBotsLeaveDisabledBotsAlone(t *testing.T) {
 }
 
 func TestChatBotsStopEndsEveryConnection(t *testing.T) {
+	t.Parallel()
 	var conns []*fakeChatConnection
 	var specs []ChatBotSpec
 	for _, name := range []string{"slack", "discord"} {
@@ -303,6 +312,7 @@ func TestChatBotsStopEndsEveryConnection(t *testing.T) {
 }
 
 func TestChatBotsScrubSecretsFromTheirErrors(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack", runs: []func(context.Context, func(ChatEvent), func()) error{
 		failing(errors.New(`dial wss://wss-primary.slack.com/link/?ticket=abc123&app_id=A1: Bearer xoxb-secret-bot refused`)),
 	}}
@@ -320,6 +330,7 @@ func TestChatBotsScrubSecretsFromTheirErrors(t *testing.T) {
 }
 
 func TestChatBotsSend(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: conn, DefaultChannel: "CDEF"}}, nil)
 	if _, err := bots.Send(context.Background(), "teams", "C1", "hi", ""); !errors.Is(err, ErrChatBotUnknown) {
@@ -345,6 +356,7 @@ func TestChatBotsSend(t *testing.T) {
 }
 
 func TestChatBotsNoDefaultChannel(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "discord", platform: "discord"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "discord", Platform: "discord", Enabled: true, Conn: conn}}, nil)
 	if _, err := bots.Send(context.Background(), "discord", "", "hi", ""); err == nil || !strings.Contains(err.Error(), "channel") {
@@ -353,6 +365,7 @@ func TestChatBotsNoDefaultChannel(t *testing.T) {
 }
 
 func TestChatBotsHeldElsewhere(t *testing.T) {
+	t.Parallel()
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	bots, _ := testChatBots(t, []ChatBotSpec{{Name: "slack", Platform: "slack", Enabled: true, Conn: conn}}, nil)
 	bots.SetElsewhere()
@@ -367,6 +380,7 @@ func TestChatBotsHeldElsewhere(t *testing.T) {
 }
 
 func TestChatBotsKnow(t *testing.T) {
+	t.Parallel()
 	bots, _ := testChatBots(t, []ChatBotSpec{
 		{Name: "slack", Platform: "slack", Enabled: true, Configured: true, Conn: &fakeChatConnection{}},
 		{Name: "discord", Platform: "discord", Conn: &fakeChatConnection{}},
@@ -383,6 +397,7 @@ func TestChatBotsKnow(t *testing.T) {
 }
 
 func TestChatBotsReact(t *testing.T) {
+	t.Parallel()
 	secret := "xoxb-react-secret"
 	conn := &fakeChatConnection{name: "slack", platform: "slack"}
 	off := &fakeChatConnection{name: "discord", platform: "discord"}

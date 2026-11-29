@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // ownerChecker clones the repositories of one owner.
@@ -23,7 +24,7 @@ func (o ownerChecker) CloneProblem(repo string) string {
 
 func newPresetFixture(t *testing.T) (*RepositoryPresetService, string) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +39,7 @@ func newPresetFixture(t *testing.T) (*RepositoryPresetService, string) {
 }
 
 func TestRepositoriesAddedInTheUIComeAfterTheConfiguredOnes(t *testing.T) {
+	t.Parallel()
 	svc, home := newPresetFixture(t)
 	ctx := context.Background()
 	if _, err := svc.Save(ctx, RepositoryPreset{Name: "Chimera", Repo: "cpave3/chimera"}); err != nil {
@@ -81,6 +83,7 @@ func TestRepositoriesAddedInTheUIComeAfterTheConfiguredOnes(t *testing.T) {
 }
 
 func TestARepositoryIsCheckedWhenAdded(t *testing.T) {
+	t.Parallel()
 	svc, _ := newPresetFixture(t)
 	ctx := context.Background()
 	for _, bad := range []RepositoryPreset{
@@ -106,6 +109,7 @@ func TestARepositoryIsCheckedWhenAdded(t *testing.T) {
 }
 
 func TestOnlyARepositoryAddedInTheUICanBeRemoved(t *testing.T) {
+	t.Parallel()
 	svc, _ := newPresetFixture(t)
 	ctx := context.Background()
 	saved, err := svc.Save(ctx, RepositoryPreset{Name: "Chimera", Repo: "cpave3/chimera"})
@@ -131,6 +135,7 @@ func (statusChecker) CacheStatus(repo string) RepositoryCacheStatus {
 }
 
 func TestRepositoriesSayHowTheirCopyStands(t *testing.T) {
+	t.Parallel()
 	svc, _ := newPresetFixture(t)
 	svc.SetCloneChecker(statusChecker{ownerChecker("cpave3")})
 	ctx := context.Background()
@@ -150,6 +155,7 @@ func TestRepositoriesSayHowTheirCopyStands(t *testing.T) {
 }
 
 func TestARepositoryAddedIsCopiedAtOnce(t *testing.T) {
+	t.Parallel()
 	svc, _ := newPresetFixture(t)
 	var added []string
 	svc.SetOnAdded(func(repo string) { added = append(added, repo) })
@@ -168,6 +174,7 @@ func TestARepositoryAddedIsCopiedAtOnce(t *testing.T) {
 // A fresh clone's setup copies files from the repository's main checkout:
 // the primary_dir of the first repository that names it and has one.
 func TestARepositorysMainCheckoutIsItsPrimaryDir(t *testing.T) {
+	t.Parallel()
 	svc, home := newPresetFixture(t)
 	ctx := context.Background()
 	if _, err := svc.Save(ctx, RepositoryPreset{Name: "Widget", Repo: "acme/widget", PrimaryDir: "~/src/notes"}); err != nil {

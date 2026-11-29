@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func storedStage(t *testing.T, db *store.Store, place WorkStagePlace) string {
@@ -31,6 +32,7 @@ func storedStage(t *testing.T, db *store.Store, place WorkStagePlace) string {
 // review once built and finished once closed done; worker st-b dies and
 // keeps its stage.
 func TestASwarmsStages(t *testing.T) {
+	t.Parallel()
 	sw, agents, db, _ := newTestSwarmService(t)
 	ctx := context.Background()
 	seedParentTask(t, db, "parent-1")
@@ -146,7 +148,8 @@ func (e *sessionWorkflowExecutor) Cancel(context.Context, store.WorkflowStepAtte
 // S11: a two-step workflow's step 1 agent is finished once its step
 // succeeds, on its execution's place; step 2's agent is not.
 func TestAWorkflowStepsAgentIsFinishedWhenItsStepSucceeds(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +185,7 @@ func TestAWorkflowStepsAgentIsFinishedWhenItsStepSucceeds(t *testing.T) {
 // A swarm worker's task is its sub-task, which is no task row: the agents
 // list titles it from the sub-task.
 func TestASwarmWorkerIsTitledFromItsSubtask(t *testing.T) {
+	t.Parallel()
 	sw, agents, db, _ := newTestSwarmService(t)
 	ctx := context.Background()
 	seedParentTask(t, db, "parent-1")

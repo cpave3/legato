@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func skillsServer(t *testing.T) (*Server, string) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "skills.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "skills.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +39,7 @@ type skillList struct {
 }
 
 func TestSkillsAreListedAndTurnedOnAndOff(t *testing.T) {
+	t.Parallel()
 	srv, dir := skillsServer(t)
 	const path = "/api/settings/skills"
 
@@ -72,6 +73,7 @@ func TestSkillsAreListedAndTurnedOnAndOff(t *testing.T) {
 }
 
 func TestTurningASkillOnOrOffIsRefusedWhenItCannotBe(t *testing.T) {
+	t.Parallel()
 	srv, dir := skillsServer(t)
 	dropSkill(t, dir, "tdd", "---\nname: tdd\ndescription: Tests first.\n---\n")
 	for _, tc := range []struct {
@@ -96,6 +98,7 @@ func TestTurningASkillOnOrOffIsRefusedWhenItCannotBe(t *testing.T) {
 }
 
 func TestTurningASkillOnOrOffIsAChangeTheReeveMustPropose(t *testing.T) {
+	t.Parallel()
 	for method, want := range map[string]RouteClass{http.MethodGet: ClassRead, http.MethodPut: ClassChange} {
 		req, _ := http.NewRequest(method, "/api/settings/skills/tdd", nil)
 		if method == http.MethodGet {

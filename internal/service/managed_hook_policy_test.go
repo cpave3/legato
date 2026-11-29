@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // hookPolicyFixture is an agent service in Legato's sandbox (the Reeve and
@@ -30,7 +31,7 @@ type hookPolicyFixture struct {
 
 func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "policy.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "policy.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +140,7 @@ func (f hookPolicyFixture) given(t *testing.T, session string) []string {
 }
 
 func TestEveryLayerOfTheHookPolicyIsRecordedAndAnyOffWins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -200,6 +202,7 @@ func TestEveryLayerOfTheHookPolicyIsRecordedAndAnyOffWins(t *testing.T) {
 }
 
 func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -236,6 +239,7 @@ func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *test
 }
 
 func TestAFindOutHandoffsAgentStaysOffWhenStartedAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -251,6 +255,7 @@ func TestAFindOutHandoffsAgentStaysOffWhenStartedAgain(t *testing.T) {
 }
 
 func TestAToolThatCannotRunHooksStartsWithNoneAndOneSkipNote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, kind := range []string{"codex", "chimera"} {
 		t.Run(kind, func(t *testing.T) {
@@ -282,6 +287,7 @@ func TestAToolThatCannotRunHooksStartsWithNoneAndOneSkipNote(t *testing.T) {
 }
 
 func TestAnAgentFromBeforeManagedHooksHasNoneRecorded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.spawn(t, "task-old", AgentSpawnOptions{})
@@ -295,6 +301,7 @@ func TestAnAgentFromBeforeManagedHooksHasNoneRecorded(t *testing.T) {
 }
 
 func TestAStoppedAgentsManagedHooksCanStillBeRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -316,6 +323,7 @@ func TestAStoppedAgentsManagedHooksCanStillBeRead(t *testing.T) {
 }
 
 func TestAStoppedAgentWithNoHooksIsNotMistakenForAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")

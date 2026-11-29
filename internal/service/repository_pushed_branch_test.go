@@ -23,6 +23,7 @@ func (g repoUpstream) pushBranch(t *testing.T, repo, branch string) string {
 }
 
 func TestAPushedBranchIsLookedForAfterAFetch(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	ctx := context.Background()
@@ -45,6 +46,7 @@ func TestAPushedBranchIsLookedForAfterAFetch(t *testing.T) {
 }
 
 func TestABranchNotOnGitHubIsSaidSo(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 
@@ -55,6 +57,7 @@ func TestABranchNotOnGitHubIsSaidSo(t *testing.T) {
 }
 
 func TestAJobCloneOfAPushedBranchChecksOutGitHubsBranch(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	ctx := context.Background()
@@ -85,6 +88,7 @@ func TestAJobCloneOfAPushedBranchChecksOutGitHubsBranch(t *testing.T) {
 }
 
 func TestAJobCloneOfAPushedBranchThatIsGoneMakesNoBranch(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	ctx := context.Background()

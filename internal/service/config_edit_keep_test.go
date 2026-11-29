@@ -209,6 +209,7 @@ func TestAFailedConfigEditWriteLeavesTheDatabaseAsItWas(t *testing.T) {
 // What the Reeve is told after the edit names what was kept, never the
 // database's older values, which it could not read before.
 func TestTheReeveIsToldWhatWasKeptWithoutTheOlderValues(t *testing.T) {
+	t.Parallel()
 	keep := ConfigEditKeep{Keep: []KeptSetting{{Key: "swarm.worker.agent", Value: []byte(`"claude-code"`), Replaced: []byte(`"chimera"`)}}}
 	got := keptReport("config.yaml.bak", keep)
 	if !strings.Contains(got, "swarm.worker.agent") || strings.Contains(got, "chimera") {

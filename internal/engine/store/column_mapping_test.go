@@ -6,6 +6,7 @@ import (
 )
 
 func TestColumnMappingCRUDCycle(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 
@@ -67,6 +68,7 @@ func TestColumnMappingCRUDCycle(t *testing.T) {
 }
 
 func TestDuplicateColumnNameReturnsError(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 

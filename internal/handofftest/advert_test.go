@@ -34,6 +34,7 @@ func advertSources() service.HandoffAdvertSources {
 }
 
 func TestAMainKeepsWhatAWorkerAdvertises(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Wire: func(w *Worker) { w.Handoffs.SetAdvertSources(advertSources()) }})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -93,6 +94,7 @@ func TestAMainKeepsWhatAWorkerAdvertises(t *testing.T) {
 }
 
 func TestAMainRefreshesTheAdvertWhenItConnects(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	skills := []string{"tdd"}
 	sources := advertSources()
@@ -115,6 +117,7 @@ func TestAMainRefreshesTheAdvertWhenItConnects(t *testing.T) {
 }
 
 func TestTheAdvertIsOnlyForAPairedMain(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Wire: func(w *Worker) { w.Handoffs.SetAdvertSources(advertSources()) }})
 
 	// A stranger on the network reads the features and nothing more.
@@ -145,6 +148,7 @@ func TestTheAdvertIsOnlyForAPairedMain(t *testing.T) {
 }
 
 func TestAWorkerWithoutTheAdvertStillPairs(t *testing.T) {
+	t.Parallel()
 	// An older worker has no capabilities route: the main pairs and keeps
 	// no advert.
 	worker := StartWorker(t, WorkerOptions{Handler: func(next http.Handler) http.Handler {
@@ -163,6 +167,7 @@ func TestAWorkerWithoutTheAdvertStillPairs(t *testing.T) {
 }
 
 func TestAWorkerThatStopsAdvertisingLosesItsAdvert(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var old atomic.Bool
 	worker := StartWorker(t, WorkerOptions{Handler: func(next http.Handler) http.Handler {
@@ -192,6 +197,7 @@ func TestAWorkerThatStopsAdvertisingLosesItsAdvert(t *testing.T) {
 }
 
 func TestAWorkerWithoutTheSandboxPairsButCannotTakeHandoffs(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{NoSandbox: true})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 
@@ -207,6 +213,7 @@ func TestAWorkerWithoutTheSandboxPairsButCannotTakeHandoffs(t *testing.T) {
 }
 
 func TestAWorkerWhoseBoardHasNoColumnsCannotTakeHandoffs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	columns, err := worker.Store.ListColumnMappings(ctx)
@@ -228,6 +235,7 @@ func TestAWorkerWhoseBoardHasNoColumnsCannotTakeHandoffs(t *testing.T) {
 }
 
 func TestAWorkerThatCanTakeHandoffsIsNotMarked(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	if paired := Pair(t, main, worker); paired.CannotTakeHandoffs != "" {
@@ -236,6 +244,7 @@ func TestAWorkerThatCanTakeHandoffsIsNotMarked(t *testing.T) {
 }
 
 func TestAHandoffToARepositoryTheWorkerCannotCloneIsRefusedBeforeSending(t *testing.T) {
+	t.Parallel()
 	sources := advertSources()
 	sources.Repositories = func() []string { return []string{"acme/*"} }
 	worker := StartWorker(t, WorkerOptions{Name: "legato-1", Wire: func(w *Worker) { w.Handoffs.SetAdvertSources(sources) }})
@@ -255,6 +264,7 @@ func TestAHandoffToARepositoryTheWorkerCannotCloneIsRefusedBeforeSending(t *test
 }
 
 func TestAWorkerThatCannotListItsRepositoriesIsNotSecondGuessed(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -268,6 +278,7 @@ func TestAWorkerThatCannotListItsRepositoriesIsNotSecondGuessed(t *testing.T) {
 }
 
 func TestTheCredentialBrokerListsWhatItsGitHubCredentialsCanClone(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{GitHubRepositories: []string{"acme/*", "cpave3/legato"}})
 	if got := worker.Credentials.GitHubRepositories(); !slices.Equal(got, []string{"acme/*", "cpave3/legato"}) {
 		t.Fatalf("repositories %v", got)
@@ -280,6 +291,7 @@ func TestTheCredentialBrokerListsWhatItsGitHubCredentialsCanClone(t *testing.T) 
 // A worker given a repository after pairing takes it at once: the main
 // reads the advert again before it decides, with no connection to refresh it.
 func TestAHandoffReadsTheWorkersAdvertAfresh(t *testing.T) {
+	t.Parallel()
 	var repos atomic.Value
 	repos.Store([]string{"acme/*"})
 	sources := advertSources()
@@ -298,6 +310,7 @@ func TestAHandoffReadsTheWorkersAdvertAfresh(t *testing.T) {
 // The brief asks the agent to record its decisions with add_task_note, one
 // of Legato's MCP tools: a worker that gives its agents none refuses.
 func TestAWorkerWithoutTheMCPToolsRefusesAHandoff(t *testing.T) {
+	t.Parallel()
 	sources := advertSources()
 	sources.Repositories = nil
 	sources.MCPTools = func() bool { return false }
@@ -319,6 +332,7 @@ func TestAWorkerWithoutTheMCPToolsRefusesAHandoff(t *testing.T) {
 // The worker refuses for itself, whatever the main knows: a main with no
 // advert of it (an older one) still gets 422 no_mcp_tools, and nothing is made.
 func TestAWorkerWithoutTheMCPToolsRefusesTheCallItself(t *testing.T) {
+	t.Parallel()
 	sources := advertSources()
 	sources.Repositories = nil
 	sources.MCPTools = func() bool { return false }
@@ -342,6 +356,7 @@ func TestAWorkerWithoutTheMCPToolsRefusesTheCallItself(t *testing.T) {
 // A worker's review passes are public in /api/meta, its skill names are
 // not: only a paired main reads them, in the advert, for the Hand off form.
 func TestAWorkersReviewSkillsAreOnlyForAPairedMain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{GitHubRepositories: []string{"acme/*"}, ReviewPasses: &ReviewPassOptions{}})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})

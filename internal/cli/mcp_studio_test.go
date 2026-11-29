@@ -39,6 +39,7 @@ func writeMCPStoryboard(t *testing.T) string {
 }
 
 func TestMCPShowStudioOpensAStudioOnAStoryboard(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithLibretto(t, nil)
 	storyboard := writeMCPStoryboard(t)
 
@@ -62,6 +63,7 @@ func TestMCPShowStudioOpensAStudioOnAStoryboard(t *testing.T) {
 }
 
 func TestMCPShowStudioSaysWhenLibrettoCannotServeOne(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		probe error
@@ -96,6 +98,7 @@ func TestMCPShowStudioSaysWhenLibrettoCannotServeOne(t *testing.T) {
 }
 
 func TestMCPShowStudioNeedsAStoryboardThatIsThere(t *testing.T) {
+	t.Parallel()
 	session, _ := connectMCPWithLibretto(t, nil)
 	for name, arguments := range map[string]map[string]any{
 		"no storyboard":     {"title": "Demo", "storyboard": " "},
