@@ -45,6 +45,35 @@ The browser extension starts `review-pr` and `discuss-pr` with the repository an
 
 Legato also reads `~/.legato/workflows` for compatibility. Precedence is legacy global, XDG global, each repository's folder in the order the presets are listed, then project-local. A folder that is more than one of these is read once, at its highest precedence. A later definition overrides an earlier definition with the same `name`. The Workflows tab shows only the one that wins, with a note that it replaces the others. The selected source path is stored on every run.
 
+## Describing a workflow
+
+A workflow's `description` is how people and agents choose it, as a skill's description is: the [Reeve](/legato/using/reeve/) and other agents search the workflows by what they are for, and read the description to decide whether one fits. Write it as the answer to "when should I run this?":
+
+- **what it does**, in a sentence, naming the agents and the outcome
+- **when to pick it**: the situation or trigger it is for
+- **what it needs**: its key inputs, and anything that must be set up first
+
+```yaml
+name: review-pr
+title: Review pull request
+description: >-
+  Review a pull request in a fresh clone with your Review macro, then keep
+  the agent open for your questions. Use it for a one-off review you want to
+  talk through; for reviews posted to GitHub in passes, run review-loop.
+  Needs repo and pr_number.
+```
+
+Descriptions that help nobody choose:
+
+| Description | What is wrong |
+| --- | --- |
+| `Review pull request` | It repeats the title. |
+| `Built-in review workflow.` | It says what it is, not when to use it. |
+| `Runs agent.run then task.note.` | It lists the steps, which the workflow's page already shows. |
+| (none) | Nothing to search or read. |
+
+A workflow with no description, or one that only repeats its title or name, still loads and runs. `legato workflow validate`, the editor and the **Workflows** tab warn of it. The built-in workflows and the templates Legato ships all have one.
+
 ## Repository presets
 
 Repositories you use often can be configured once, and then chosen in the web UI's workflow and agent forms:
@@ -294,22 +323,23 @@ The graph updates as the run moves while its nodes stay in place. Each step says
 
 The **Workflows** tab lists the workflows in a table, one row each:
 
-- the workflow's title and name, **built in** for one of Legato's own, and its other tags; hover over the title for its description
+- the workflow's title and name, **built in** for one of Legato's own, and its other tags
+- under them, the width of the row, its [description](#describing-a-workflow) (**No description** when it has none) and how much it runs: its runs in all, in the last 30 days, and how many are running now
 - **Starts**: what starts it on its own and when, such as **Every 15 minutes** with its next time, **Card enters Ready** with **asks first**, a chat mention, a chat button or a pull request; **Run by hand** for a workflow with no trigger
 - **Triggers**: **On**, **Paused**, or **1 of 2 on** for a workflow whose triggers differ. Select it to switch a workflow's only trigger on or off here; for several, it opens the row to switch each
 - **Last run**: how its newest run ended and when, linked to the run, or **Never run**
 - **Last 7 days**: a bar for each day, red on a day a run failed, with how many runs there were and how many failed
 - **Run**, which opens the form for its inputs, and ⋯ for **Open**, **Edit**, **Tags…** and, for a built-in, **Copy to my workflows**
 
-The arrow at the start of a row opens it: the workflow's description, its steps (✋ marks one that waits for you or for its agent to end), what it takes, each trigger's switch with a schedule's next and missed runs, and its file. The values of secret inputs are never shown. Sort by **Workflow** or by **Last run**. Search finds a workflow by its title, its name or a tag. **Starts** keeps the workflows a manual run, a schedule, a chat message, a chat button, a board column or a pull request starts, and **Triggers** those with a trigger on, or one paused. **Clear search and filters** brings every workflow back.
+The arrow at the start of a row opens it: the workflow's description, its steps (✋ marks one that waits for you or for its agent to end), what it takes, each trigger's switch with a schedule's next and missed runs, and its file. The values of secret inputs are never shown. Sort by **Workflow** or by **Last run**. Search finds a workflow by what it is for: it keeps the workflows whose title, name, description or tags hold every word you type, so `review pr` finds the workflows that review pull requests. **Starts** keeps the workflows a manual run, a schedule, a chat message, a chat button, a board column or a pull request starts, and **Triggers** those with a trigger on, or one paused. **Clear search and filters** brings every workflow back.
 
-The rows are grouped by tag, a group to each tag in name order with **Untagged** last; select a group's heading to fold it. A workflow with two tags is listed in both groups. A workflow that has no trigger of its own and that other workflows run with `workflow.run`, such as `review-loop`, is folded at the end of its group under **Run by other workflows**, and its row says which workflows run it. **Group: None** lists every workflow once, without groups. Flows remembers the tab you used last and how you grouped the list. On a phone each workflow is two lines: its title and its triggers, then what starts it and its last run; **Filter** shows the filters, and Run is in the ⋯ menu.
+The rows are grouped by tag, a group to each tag in name order with **Untagged** last; select a group's heading to fold it. A workflow with two tags is listed in both groups. A workflow that has no trigger of its own and that other workflows run with `workflow.run`, such as `review-loop`, is folded at the end of its group under **Run by other workflows**, and its row says which workflows run it. **Group: None** lists every workflow once, without groups. Flows remembers the tab you used last and how you grouped the list. On a phone each workflow is its title and its triggers, then what starts it and its last run, then two lines of its description and its runs; **Filter** shows the filters, and Run is in the ⋯ menu.
 
 ### The map
 
 **Map**, beside **List** at the top of the **Workflows** tab, fills the page as a workflow's own graph does, under one header row that keeps the **Runs** and **Workflows** tabs, **List | Map** and **New workflow**. It draws every workflow as a box and a line from each workflow to each workflow it runs with `workflow.run`, a call inside a loop included. Callers sit above the workflows they call, so `review-loop` sits under every workflow that reviews. A box shows the workflow's title and name, **built in** for one of Legato's own, its tags, and a small icon for each kind of trigger (a schedule, a board column, a pull request, chat), faint while it is paused here; a dot says whether its triggers are on (green), paused (grey) or some of each. A workflow with no trigger that nothing calls has ▷, run by hand. A line is labelled when several steps make the call (**2 calls**), when one is in a loop (**in a loop**), or when the workflow it runs is one of an input's `choices` (**one choice**, drawn dashed, to each choice). A file that does not parse is a red box that says **does not parse**, and a name a call gives that no file defines is a dashed box, **no such workflow**. The workflows that call none and that none call are in a box of their own at the foot, **Stand alone**.
 
-Hover a workflow to light everything it calls and everything that calls it, through every level, and dim the rest; click it to open its page. Clicking a red or dashed box opens the side panel on what is wrong with it: the file and why it does not parse, or that no workflow has that name (on a phone, a sheet). Escape or ✕ closes it. On a phone, tap once to light a workflow and again to open it. Drag to pan, pinch or scroll to zoom, and use the toolbar (at the bottom left, at the top on a phone) to zoom or **Fit**. The cards on the left hold **Tags**, whose chips keep the workflows with that tag and, faintly, the workflows they call or are called by, and **How to read it**. **Panels** in the toolbar, or `.`, hides and shows them. A workflow file that cannot be read is listed in a **Problems** card above them, and other notices, such as a failed refresh, float over the map. Flows remembers whether you used the list or the map.
+Hover a workflow to light everything it calls and everything that calls it, through every level, and dim the rest, and the **Workflow** card beside the map gives its description and its runs (in all, in the last 30 days, running now); click it to open its page. Clicking a red or dashed box opens the side panel on what is wrong with it: the file and why it does not parse, or that no workflow has that name (on a phone, a sheet). Escape or ✕ closes it. On a phone, tap once to light a workflow and again to open it. Drag to pan, pinch or scroll to zoom, and use the toolbar (at the bottom left, at the top on a phone) to zoom or **Fit**. The cards on the left hold **Tags**, whose chips keep the workflows with that tag and, faintly, the workflows they call or are called by, and **How to read it**. **Panels** in the toolbar, or `.`, hides and shows them. A workflow file that cannot be read is listed in a **Problems** card above them, and other notices, such as a failed refresh, float over the map. Flows remembers whether you used the list or the map.
 
 ### Tags
 
@@ -978,6 +1008,8 @@ The check on `agent` applies to every workflow: an `agent.run` step whose `agent
 ## Running and inspecting
 
 ```bash
+legato workflow list
+legato workflow list --search "review pr"
 legato workflow list --json
 legato workflow validate review-pr --json
 legato workflow run review-pr \
@@ -990,6 +1022,8 @@ legato workflow trigger <run-id> <step-id> [--force] --json
 legato workflow retry <run-id> <step-id> [--force] --json
 legato workflow cancel <run-id> --json
 ```
+
+`legato workflow list` prints each workflow's name, title and tags, its description cut to three lines, and its runs: in all, in the last 30 days, running now, and the newest run's time and state. Files that do not load are listed after them with what is wrong. `--search` keeps the workflows whose name, title, description or tags hold every word, as the web UI's search does. `--json` gives every field of each definition, with its runs as `runs` (`total`, `last_30_days`, `running`, `last_run_id`, `last_run_at`, `last_status`), and the files that did not load as `errors`. `GET /api/workflows` gives the same `runs` on each definition and takes `?q=` for the same search.
 
 For a `worktree.remove` step, `--force` forwards Yggdrasil's force option and discards uncommitted worktree changes. It can be selected when first triggering a manual removal or when retrying a failed removal; other step types reject it.
 
