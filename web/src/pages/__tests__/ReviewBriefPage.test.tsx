@@ -26,7 +26,7 @@ vi.mock("../../lib/review", async (importOriginal) => ({
 
 vi.mock("../../hooks/useReview", () => ({
   useReviewBriefEntry: () => ({ data: mocks.entry, loading: false, error: null, refresh: mocks.refresh }),
-  useReviewBriefDiff: (_loop: string, enabled: boolean) => {
+  useReviewBriefDiff: (_loop: string, _brief: string, enabled: boolean) => {
     mocks.diffEnabled.push(enabled)
     return { data: enabled ? mocks.diff : null, loading: false, error: enabled ? mocks.diffError : null, refresh: vi.fn() }
   },

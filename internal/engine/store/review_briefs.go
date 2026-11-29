@@ -48,6 +48,9 @@ type ReviewBrief struct {
 	// QueueDoneAt is when the operator completed or removed the loop's
 	// review queue entry at this brief (migration 171); "" while queued.
 	QueueDoneAt string `db:"queue_done_at" json:"queue_done_at,omitempty"`
+	// Bases: {"<pr>": "<sha>"}, the commit each layer's changes are read
+	// from, fixed when the brief was written (migration 171).
+	Bases string `db:"bases" json:"-"`
 }
 
 // ReviewBriefItem is one thing a brief says needs the operator. Source and
@@ -107,10 +110,10 @@ func randomHex(n int) string {
 }
 
 const reviewBriefColumns = `id, loop_id, run_id, attempt_id, step_path, host_task, task_id, revision, previous_id, state, heads, signals,
-	nothing_needed, reason, execution_id, briefer_settings, deaths, started_at, ended_at, created_at, updated_at`
+	nothing_needed, reason, execution_id, briefer_settings, deaths, started_at, ended_at, created_at, updated_at, bases`
 
 const reviewBriefValues = `:id, :loop_id, :run_id, :attempt_id, :step_path, :host_task, :task_id, :revision, :previous_id, :state, :heads, :signals,
-	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at`
+	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at, :bases`
 
 const reviewBriefItemColumns = `brief_id, id, seq, key, kind, severity, title, why_human, check_text, source, anchors, change,
 	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at`
@@ -146,6 +149,9 @@ func (s *Store) InsertReviewBrief(ctx context.Context, b ReviewBrief) (*ReviewBr
 	}
 	if b.Signals == "" {
 		b.Signals = "{}"
+	}
+	if b.Bases == "" {
+		b.Bases = "{}"
 	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {

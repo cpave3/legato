@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -373,5 +374,48 @@ func TestABriefsChangesComeFromTheLoopsCloneAtItsHead(t *testing.T) {
 	svc.SetRepositoryCache(func(string) string { return repo })
 	if layers, err := svc.BriefDiff(ctx, gone); err != nil || len(layers) != 1 || len(layers[0].Files) != 1 {
 		t.Fatalf("from the cache %+v, %v", layers, err)
+	}
+}
+
+// A brief records where each layer's changes start when it is written: once
+// the pull request merges and its base branch moves past the approved head,
+// Remaining changes still shows the change the brief is about.
+func TestABriefsChangesSurviveTheMergeOfItsPullRequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	repo := initTestRepo(t)
+	writeRepoFile(t, repo, "a.go", "package a\n")
+	head := gitCommitAll(t, repo, "add a")
+
+	db := newReviewTestStore(t)
+	createTask(t, db, "task-1")
+	svc := NewReviewService(db, newMockTmux(), nil)
+	loopID := briefLoop(t, db, true, repo)
+	layers, err := db.ListReviewLoopPRs(ctx, loopID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heads := map[string]string{"12": head}
+	bases := briefLayerBases(ctx, repo, layers, heads)
+	if bases["12"] == "" || bases["12"] == head {
+		t.Fatalf("bases %v", bases)
+	}
+	basesJSON, _ := json.Marshal(bases)
+	brief, err := db.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: loopID, RunID: "wr-1", AttemptID: "a-brief", HostTask: "host-12", TaskID: "task-1",
+		State: store.ReviewBriefBriefing, Heads: `{"12":"` + head + `"}`, Bases: string(basesJSON)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceReviewBriefItems(ctx, brief.ID, nil, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	// The pull request merges: main moves to its head and past it.
+	writeRepoFile(t, repo, "later.go", "package later\n")
+	later := gitCommitAll(t, repo, "after the merge")
+	gitRun(t, repo, "branch", "-f", "main", later)
+
+	diff, err := svc.BriefDiff(ctx, loopID)
+	if err != nil || len(diff) != 1 || diff[0].Error != "" || len(diff[0].Files) != 1 || diff[0].Files[0].NewPath != "a.go" || diff[0].Base != bases["12"] {
+		t.Fatalf("diff after the merge %+v, %v", diff, err)
 	}
 }

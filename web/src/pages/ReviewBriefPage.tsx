@@ -46,7 +46,7 @@ export function ReviewBriefPage() {
   const decodedLoopId = decodeURIComponent(loopId)
   const { data, loading, error, refresh } = useReviewBriefEntry(decodedLoopId)
   const [view, setView] = useState<"brief" | "diff">("brief")
-  const diff = useReviewBriefDiff(decodedLoopId, view === "diff")
+  const diff = useReviewBriefDiff(decodedLoopId, data?.brief.id ?? "", view === "diff")
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [confirmingRemove, setConfirmingRemove] = useState(false)

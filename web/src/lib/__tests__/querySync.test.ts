@@ -56,12 +56,15 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "review-tour", "tour-1"], exact: true },
       { queryKey: [base, "handoff", "tour-1"], exact: true },
       { queryKey: [base, "review-brief"], exact: false },
+      { queryKey: [base, "review-brief-diff"], exact: false },
       { queryKey: [base, "navigation-summary"], exact: true },
     ])
     expect(keysOf({ type: "review_changed" })).toEqual([
       { queryKey: [base, "review-queue", false], exact: true },
       { queryKey: [base, "review-queue", true], exact: true },
       { queryKey: [base, "review-brief"], exact: false },
+      { queryKey: [base, "review-brief-diff"], exact: false },
+      { queryKey: [base, "review-tour"], exact: false },
       { queryKey: [base, "navigation-summary"], exact: true },
     ])
   })

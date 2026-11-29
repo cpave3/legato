@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -299,8 +300,9 @@ func (r *ReviewService) SetRepositoryCache(path func(repo string) string) { r.re
 // BriefDiff is what a loop's pull requests change at the heads of the brief
 // its entry shows, in stack order (GET /api/review/briefs/{loop}/diff): a
 // layer on the one below against that layer's head, any other against its
-// merge-base with its base branch. Read from the loop's clone, else the
-// repository cache.
+// merge-base with its base branch, as recorded when the brief was written
+// (review_briefs.bases), so a merge since changes nothing. Read from the
+// loop's clone, else the repository cache.
 func (r *ReviewService) BriefDiff(ctx context.Context, loopID string) ([]ReviewBriefLayerDiff, error) {
 	rec, err := r.store.GetReviewLoop(ctx, loopID)
 	if err != nil {
@@ -334,52 +336,99 @@ func (r *ReviewService) BriefDiff(ctx context.Context, loopID string) ([]ReviewB
 	if err != nil {
 		return nil, err
 	}
+	var bases map[string]string
+	_ = json.Unmarshal([]byte(brief.Bases), &bases)
 	out := make([]ReviewBriefLayerDiff, 0, len(layers))
 	for i, l := range layers {
 		layer := ReviewBriefLayerDiff{PR: l.Number, Title: l.Title, Head: layerHead(view.Heads, l), Files: []gitpkg.FileDiff{}}
-		stacked := i > 0 && layers[i-1].Branch == l.Base && layerHead(view.Heads, layers[i-1]) != ""
-		var lower string
-		if stacked {
-			lower = layerHead(view.Heads, layers[i-1])
-		}
-		layer.Files, layer.Base, layer.Error = briefLayerDiff(ctx, present, l.Base, lower, layer.Head)
+		base := bases[strconv.Itoa(l.Number)]
+		layer.Files, layer.Base, layer.Error = briefLayerDiff(ctx, present, base, func(dir string) (string, error) {
+			return briefLayerBase(ctx, dir, layers, i, view.Heads)
+		}, layer.Head)
 		out = append(out, layer)
 	}
 	return out, nil
 }
 
-// briefLayerDiff diffs a layer in the first folder that has its head:
-// against lower (the layer below's head) when stacked, else against its
-// merge-base with base.
-func briefLayerDiff(ctx context.Context, dirs []string, base, lower, head string) ([]gitpkg.FileDiff, string, string) {
+// briefLayerBases are the commits each layer's changes are read from, fixed
+// when a brief is written (review_briefs.bases): a merge of the pull
+// request later moves its base branch past its head, and a base resolved
+// then would leave nothing to show. A layer whose base cannot be read is
+// left out, and is resolved when the diff is read.
+func briefLayerBases(ctx context.Context, dir string, layers []store.ReviewLoopPR, heads map[string]string) map[string]string {
+	bases := map[string]string{}
+	if dir == "" {
+		return bases
+	}
+	for i, l := range layers {
+		if base, err := briefLayerBase(ctx, dir, layers, i, heads); err == nil && base != "" {
+			bases[strconv.Itoa(l.Number)] = base
+		}
+	}
+	return bases
+}
+
+// briefLayerBase is the commit a layer's changes are read from in dir: the
+// head of the layer below when stacked on it, else the merge-base of its
+// head with its base branch (origin's, else the local branch).
+func briefLayerBase(ctx context.Context, dir string, layers []store.ReviewLoopPR, i int, heads map[string]string) (string, error) {
+	l := layers[i]
+	head := layerHead(heads, l)
+	if head == "" {
+		return "", errors.New("the brief names no head for this pull request")
+	}
+	if !gitpkg.CommitExists(ctx, dir, head) {
+		return "", fmt.Errorf("the head %s is not in the loop's clone or the repository cache", shortSHA(head))
+	}
+	if i > 0 && layers[i-1].Branch == l.Base {
+		if lower := layerHead(heads, layers[i-1]); lower != "" && gitpkg.CommitExists(ctx, dir, lower) {
+			return lower, nil
+		}
+	}
+	for _, ref := range []string{"refs/remotes/origin/" + l.Base, "refs/heads/" + l.Base} {
+		tip, err := gitpkg.ResolveCommit(ctx, dir, ref)
+		if err != nil || tip == "" {
+			continue
+		}
+		return gitpkg.MergeBaseOf(ctx, dir, tip, head)
+	}
+	return "", fmt.Errorf("the base branch %q is not in the loop's clone", l.Base)
+}
+
+// briefLayerDiff diffs a layer from base to head in the first folder that
+// has both; with no base recorded (a brief written before bases were), or
+// none of the folders holding it, the base is resolved there now.
+func briefLayerDiff(ctx context.Context, dirs []string, base string, resolve func(dir string) (string, error), head string) ([]gitpkg.FileDiff, string, string) {
 	if head == "" {
 		return []gitpkg.FileDiff{}, "", "the brief names no head for this pull request"
 	}
+	if base != "" {
+		for _, dir := range dirs {
+			if gitpkg.CommitExists(ctx, dir, head) && gitpkg.CommitExists(ctx, dir, base) {
+				return diffBetween(ctx, dir, base, head)
+			}
+		}
+	}
+	failure := ""
 	for _, dir := range dirs {
-		if !gitpkg.CommitExists(ctx, dir, head) {
+		resolved, err := resolve(dir)
+		if err != nil {
+			if failure == "" {
+				failure = err.Error()
+			}
 			continue
 		}
-		if lower != "" && gitpkg.CommitExists(ctx, dir, lower) {
-			text, err := gitpkg.DiffRange(ctx, dir, lower, head)
-			if err != nil {
-				return []gitpkg.FileDiff{}, lower, err.Error()
-			}
-			return nonNilFiles(gitpkg.ParseUnifiedDiff(text)), lower, ""
-		}
-		for _, ref := range []string{"refs/remotes/origin/" + base, "refs/heads/" + base} {
-			tip, err := gitpkg.ResolveCommit(ctx, dir, ref)
-			if err != nil || tip == "" {
-				continue
-			}
-			text, err := gitpkg.DiffMergeBase(ctx, dir, tip, head)
-			if err != nil {
-				return []gitpkg.FileDiff{}, tip, err.Error()
-			}
-			return nonNilFiles(gitpkg.ParseUnifiedDiff(text)), tip, ""
-		}
-		return []gitpkg.FileDiff{}, "", fmt.Sprintf("the base branch %q is not in the loop's clone", base)
+		return diffBetween(ctx, dir, resolved, head)
 	}
-	return []gitpkg.FileDiff{}, "", fmt.Sprintf("the head %s is not in the loop's clone or the repository cache", shortSHA(head))
+	return []gitpkg.FileDiff{}, base, failure
+}
+
+func diffBetween(ctx context.Context, dir, base, head string) ([]gitpkg.FileDiff, string, string) {
+	text, err := gitpkg.DiffRange(ctx, dir, base, head)
+	if err != nil {
+		return []gitpkg.FileDiff{}, base, err.Error()
+	}
+	return nonNilFiles(gitpkg.ParseUnifiedDiff(text)), base, ""
 }
 
 func nonNilFiles(files []gitpkg.FileDiff) []gitpkg.FileDiff {

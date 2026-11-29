@@ -176,10 +176,13 @@ func DiffRange(ctx context.Context, dir, base, head string) (string, error) {
 	return runGit(ctx, dir, "diff", base+".."+head)
 }
 
-// DiffMergeBase returns the unified diff of head against its merge-base
-// with base: what a pull request of head onto base changes.
-func DiffMergeBase(ctx context.Context, dir, base, head string) (string, error) {
-	return runGit(ctx, dir, "diff", base+"..."+head)
+// MergeBaseOf returns the best common ancestor of two commits.
+func MergeBaseOf(ctx context.Context, dir, a, b string) (string, error) {
+	out, err := runGit(ctx, dir, "merge-base", a, b)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // ResolveCommit returns the commit a ref names, an error when it names none.

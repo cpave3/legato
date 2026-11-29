@@ -32,8 +32,12 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.reviewTour(baseUrl, message.tour_id))
         exact(queryKeys.handoff(baseUrl, message.tour_id))
       }
-      // A brief's question, answer or queue mark: any open brief entry.
+      // A brief's question, answer or queue mark (no tour_id): any open
+      // brief entry, its changes, and any open tour, whose Brief tab may
+      // carry the brief.
       prefix([baseUrl, "review-brief"])
+      prefix([baseUrl, "review-brief-diff"])
+      if (!message.tour_id) prefix([baseUrl, "review-tour"])
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "plan_changed":

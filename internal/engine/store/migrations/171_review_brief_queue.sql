@@ -3,6 +3,10 @@
 -- queue_done_at: when the operator completed or removed the entry; a later
 -- revision is a new row, so it enters the queue again.
 ALTER TABLE review_briefs ADD COLUMN queue_done_at TEXT NOT NULL DEFAULT '';
+-- bases: {"<pr>": "<sha>"}, the commit each layer's changes are read from
+-- (the layer below's head, else the merge-base with its base branch), fixed
+-- when the brief is written, so a merge later never empties the diff.
+ALTER TABLE review_briefs ADD COLUMN bases TEXT NOT NULL DEFAULT '{}';
 
 -- The questions the operator asks about a brief's items, and the author's
 -- answers, kept with the loop and the item's key, so they carry across the

@@ -56,13 +56,14 @@ export function useReviewBriefEntry(loopId: string): AsyncReviewState<ReviewBrie
 }
 
 // useReviewBriefDiff reads what the loop's pull requests change at the
-// brief's heads, once enabled (the Remaining changes tab).
-export function useReviewBriefDiff(loopId: string, enabled: boolean): AsyncReviewState<ReviewBriefLayerDiff[]> {
+// heads of the brief shown (briefId), once enabled (the Remaining changes
+// tab). A later revision is another query, so it never shows the old one's.
+export function useReviewBriefDiff(loopId: string, briefId: string, enabled: boolean): AsyncReviewState<ReviewBriefLayerDiff[]> {
   const { baseUrl } = useServer()
   return queryState(useQuery<ReviewBriefLayerDiff[], Error>({
-    queryKey: queryKeys.reviewBriefDiff(baseUrl, loopId),
+    queryKey: queryKeys.reviewBriefDiff(baseUrl, loopId, briefId),
     queryFn: () => fetchReviewBriefDiff(baseUrl, loopId),
-    enabled: Boolean(loopId) && enabled,
+    enabled: Boolean(loopId) && Boolean(briefId) && enabled,
     retry: false,
   }))
 }
