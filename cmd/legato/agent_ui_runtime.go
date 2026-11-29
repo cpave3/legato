@@ -24,6 +24,7 @@ func wireAgentUI(srv *server.Server, cfg *config.Config, db *store.Store, bus *e
 	})
 	srv.SetAgentUIService(ui)
 	srv.StartAgentUIEvents()
+	srv.StartManagedHookEvents()
 	// Nothing is started here, and libretto need not be installed: a studio
 	// is a process started when its panel is first opened.
 	studios := service.NewAgentStudioService(ui, libretto.Runner{})

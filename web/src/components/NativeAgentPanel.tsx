@@ -59,6 +59,8 @@ import { useNativeSyncState, useSnapshotResync } from "./useNativeAgentSync"
 import { useNativeAgentFeed } from "./useNativeAgentFeed"
 import { useSubagentTiles, type FeedTiles } from "./useSubagentTiles"
 import { NativeComposer } from "./NativeComposer"
+import { hookRunLine, placeHookRuns, type AgentManagedHookRun } from "../lib/agentManagedHooks"
+import { useAgentManagedHooks } from "../hooks/useAgentManagedHooks"
 
 function permissionFindingLabel(finding: NonNullable<NativePermissionItem["policyAnalysis"]>["findings"][number]): string {
   if (finding.kind === "risk") return `${finding.level} risk`
@@ -197,6 +199,8 @@ interface NativeAgentPanelProps {
   title?: string
   activity?: string
   stateTime?: string
+  // What a held stop waits on ("checking codeeval"), from the agent list.
+  hookGate?: string
   // The pull request of the agent's task.
   pullRequest?: number
   // The workflow run the agent was opened from, for the way back to it.
@@ -208,7 +212,7 @@ interface NativeAgentPanelProps {
   backgroundJobs?: BackgroundJob[]
 }
 
-export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
+export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
   const { send, subscribe, connected } = useWebSocket()
   // Out of view the panel stops following the agent and catches up from its
   // cursor on return, so a phone with its screen off does not keep receiving
@@ -224,6 +228,10 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const { isScrolledUp, scrollToBottom, scrollToBottomAfterRender, followLatest, restartInitialScroll } = scroll
   const { items, busy, error, contextUsage, model } = syncState
   const blocks = useMemo(() => conversationBlocks(items), [items])
+  // The agent's managed hook runs that did not pass, each a row where it
+  // happened among the conversation's items.
+  const { view: hookView } = useAgentManagedHooks(agentId, baseUrl, subscribe)
+  const runsByBlock = useMemo(() => hookRunsByBlock(items, blocks, hookView?.runs ?? []), [items, blocks, hookView])
   const subagents = useSubagentTiles(items, syncState.backgroundShells, backgroundShells, backgroundJobs)
   const { panelRef, tiles } = subagents
   const step = useMemo(() => busy ? currentStep(items) : null, [busy, items])
@@ -306,6 +314,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
       <AgentChatHeader
         state={headerState}
         time={stateTime}
+        gate={hookGate}
         title={name}
         taskId={agentId}
         agentKind={agentKind}
@@ -334,6 +343,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         onScroll={scroll.onScroll}
         items={items}
         blocks={blocks}
+        hookRuns={runsByBlock}
         agentId={agentId}
         agentKind={agentKind}
         tiles={subagents.feed}
@@ -462,11 +472,14 @@ interface FeedRowProps {
 
 // ConversationFeed is the conversation's viewport: the messages and steps,
 // a prompt only the terminal shows, and the way back to the latest.
-function ConversationFeed({ scrollRef, onScroll, items, blocks, terminal, isScrolledUp, onScrollToBottom, ...row }: FeedRowProps & {
+function ConversationFeed({ scrollRef, onScroll, items, blocks, hookRuns, terminal, isScrolledUp, onScrollToBottom, ...row }: FeedRowProps & {
   scrollRef: React.RefObject<HTMLDivElement | null>
   onScroll: (event: React.UIEvent<HTMLDivElement>) => void
   items: NativeConversationItem[]
   blocks: ConversationBlock[]
+  // The managed hook runs drawn after each block (by its key; "" before
+  // them all).
+  hookRuns: Map<string, AgentManagedHookRun[]>
   terminal: ReactNode
   isScrolledUp: boolean
   onScrollToBottom: () => void
@@ -482,11 +495,12 @@ function ConversationFeed({ scrollRef, onScroll, items, blocks, terminal, isScro
           </div>
         )}
         <div data-conversation-column className="mx-auto w-full max-w-[820px] py-3 md:px-2">
+        <HookRunRows runs={hookRuns.get("")} />
         {blocks.map((block) => block.kind === "steps"
-          ? <StepsBlock key={block.key} block={block} agentId={row.agentId} tiles={row.tiles} />
+          ? <Fragment key={block.key}><StepsBlock block={block} agentId={row.agentId} tiles={row.tiles} /><HookRunRows runs={hookRuns.get(block.key)} /></Fragment>
           // One item of the conversation: something said, or something the
           // agent did or asks.
-          : <Fragment key={block.item.key}>{messageRow({ ...row, item: block.item }) ?? actionRow({ ...row, item: block.item })}</Fragment>)}
+          : <Fragment key={block.item.key}>{messageRow({ ...row, item: block.item }) ?? actionRow({ ...row, item: block.item })}<HookRunRows runs={hookRuns.get(block.item.key)} /></Fragment>)}
           {terminal}
         </div>
         </div>
@@ -807,6 +821,32 @@ const ThinkingRow = memo(function ThinkingRow({ item, boxed }: { item: NativeCon
 })
 
 // One row of a StepGroup, which draws the border around it.
+// HookRunRows are managed hook runs that did not pass, each drawn as a
+// Legato event: one line, which opens to the hook's feedback.
+function HookRunRows({ runs }: { runs?: AgentManagedHookRun[] }) {
+  if (!runs?.length) return null
+  return <>{runs.map((run, index) => (
+    <LegatoEventRow key={`${run.at}-${run.hook}-${index}`} label="hook" body={[hookRunLine(run), run.feedback && run.feedback !== hookRunLine(run) ? run.feedback : ""].filter(Boolean).join("\n\n")} />
+  ))}</>
+}
+
+// hookRunsByBlock is where each run goes: after the block holding the item
+// placeHookRuns puts it after, by the block's key ("" before them all).
+function hookRunsByBlock(items: NativeConversationItem[], blocks: ConversationBlock[], runs: AgentManagedHookRun[]): Map<string, AgentManagedHookRun[]> {
+  const out = new Map<string, AgentManagedHookRun[]>()
+  if (runs.length === 0) return out
+  const blockOf = new Map<string, string>()
+  for (const block of blocks) {
+    if (block.kind === "steps") for (const row of block.rows) blockOf.set(row.key, block.key)
+    else blockOf.set(block.item.key, block.item.key)
+  }
+  for (const [index, placed] of placeHookRuns(items, runs)) {
+    const key = index < 0 ? "" : blockOf.get(items[index]?.key ?? "") ?? ""
+    out.set(key, [...(out.get(key) ?? []), ...placed])
+  }
+  return out
+}
+
 // LegatoEventRow is an event Legato told the agent of, drawn as a tool call
 // is: one line with a summary, which opens to the whole text.
 function LegatoEventRow({ label, body }: { label: string; body: string }) {

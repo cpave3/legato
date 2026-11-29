@@ -183,6 +183,8 @@ If the agent cannot reach Legato when a hook has run (Legato is restarting, say)
 
 `GET /api/agents/{task_id}/managed-hooks` lists the agent's newest 50 runs as `runs`, newest first, beside the hooks it has and why the others are off.
 
+In the web UI, each run that did not pass is a one-line **Legato · hook** row in the agent's conversation, where it happened; open it to read what the hook said. **Agent info** has a **Managed hooks** section: the hooks the agent has, each one that is off and why, and its recent runs, passes included. While a stop is checked, the agent's card, its row in the agents list and the chat header say so: `working · checking codeeval`.
+
 ## Resources
 
 A hook's tools often live outside its folder: CodeEval's hook runs the `codeeval` binary, which is not on the agent's `PATH`. Define a [resource](/legato/agent-tools/resources/) for it, in the configuration's `resources` or under **Settings › Resources**, and name it in `HOOK.yaml`:
@@ -211,5 +213,4 @@ A sandboxed agent never sees the managed-hooks folder, also when a wider mount, 
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning: the hooks do not run and nothing records it.
 - Legato does not yet warn you when an agent's hooks never ran.
-- Hook runs are recorded, and the agent's managed-hooks API lists them, but the web UI does not show them yet.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

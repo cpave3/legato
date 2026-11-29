@@ -118,3 +118,16 @@ func TestACardsAgentWaitingOnTheReeveSaysSo(t *testing.T) {
 		t.Fatalf("task-b = %#v", got)
 	}
 }
+
+// A card says what its working main agent's held stop waits on (LEG-703).
+func TestACardSummaryNamesTheGateItsWorkingAgentWaitsOn(t *testing.T) {
+	t.Parallel()
+	summaries := SummarizeRelatedAgents([]AgentSession{
+		{TaskID: "t1", Status: "running", Activity: "working", HookGate: "checking codeeval"},
+		{TaskID: "t2", Status: "running", Activity: "", HookGate: "checking codeeval"},
+		{TaskID: "t3", Status: "running", Activity: "working"},
+	})
+	if summaries["t1"].HookGate != "checking codeeval" || summaries["t2"].HookGate != "" || summaries["t3"].HookGate != "" {
+		t.Fatalf("gates = %q %q %q", summaries["t1"].HookGate, summaries["t2"].HookGate, summaries["t3"].HookGate)
+	}
+}

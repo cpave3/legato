@@ -62,7 +62,10 @@ type CardResponse struct {
 	WorkspaceColor string   `json:"workspace_color"`
 	AgentActive    bool     `json:"agent_active"`
 	AgentState     string   `json:"agent_state"`
-	AgentKind      string   `json:"agent_kind,omitempty"`
+	// AgentHookGate is what the main agent's held stop waits on while its
+	// managed stop hooks run ("checking codeeval"); absent when none.
+	AgentHookGate string `json:"agent_hook_gate,omitempty"`
+	AgentKind     string `json:"agent_kind,omitempty"`
 	// AgentEngram is the engram the card's agents run as; absent for none.
 	AgentEngram string `json:"agent_engram,omitempty"`
 	// SlotAgents are the task's running named slots (a reviewer), each

@@ -14,6 +14,7 @@ import { filterByStage, glanceSection, needsYouOutside, stageLabel, unreadDone, 
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
 import { SubagentsLine } from "./SubagentTree";
 import { StageMenu } from "./StageMenu";
+import { hookGateText } from "../lib/agentManagedHooks";
 
 interface AgentSidebarProps {
   agents: AgentInfo[];
@@ -401,6 +402,14 @@ function EntryFooter({ agent, context }: { agent: AgentInfo; context?: AgentCont
   </>;
 }
 
+// What a working agent's held stop waits on while its managed stop hooks run:
+// "working · checking codeeval".
+function HookGateLine({ agent }: { agent: AgentInfo }) {
+  const gate = hookGateText(agent);
+  if (!gate) return null;
+  return <span className="truncate text-[11px] text-lw-live">working · {gate}</span>;
+}
+
 // A swarm agent's menu: message, close or finish (AgentActionMenu).
 function SwarmEntryMenu({ agent }: { agent: AgentInfo }) {
   return (
@@ -494,6 +503,7 @@ function AgentEntry({
         {finished ? <FinishedReason agent={agent} unread={unread} /> : <StageLine agent={agent} />}
         <NeedsYouLine agent={agent} />
         <ReeveWaitLine agent={agent} />
+        <HookGateLine agent={agent} />
         <EntryFooter agent={agent} context={context} />
       </button>
       {isSwarm && <SwarmEntryMenu agent={agent} />}

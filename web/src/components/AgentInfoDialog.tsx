@@ -7,6 +7,8 @@ import { accountLabel, agentKindLabel } from "../lib/agentKind"
 import { attachedResources } from "../lib/resources"
 import { cn } from "../lib/utils"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
+import { ManagedHooksSection } from "./ManagedHooksSection"
+import { hookGateText } from "../lib/agentManagedHooks"
 
 type CopyState = "" | "done" | "failed"
 
@@ -122,6 +124,8 @@ function sandboxLabel(agent: AgentInfo): string {
 
 function activityLabel(agent: AgentInfo): string {
   if (agent.status !== "running") return agent.status
+  const gate = hookGateText(agent)
+  if (gate) return `running, working · ${gate}`
   return agent.activity ? `running, ${agent.activity}` : "running, idle"
 }
 
@@ -204,6 +208,8 @@ export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose:
                     : <span className="flex flex-wrap gap-1">{resources.map((name) => <span key={name} className="rounded bg-lw-raised px-1.5 font-lw-mono text-xs">{name}</span>)}</span>}
             />
           </Section>
+
+          <ManagedHooksSection taskId={agent.task_id} refresh={`${agent.activity}:${agent.hook_gate ?? ""}`} />
 
           <Section title="Identifiers">
             {agent.execution_id && <CopyField label="Execution" value={agent.execution_id} copyLabel="execution ID" />}

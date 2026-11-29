@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -45,4 +46,21 @@ func runsOrEmpty(runs []service.AgentManagedHookRun) []service.AgentManagedHookR
 		return []service.AgentManagedHookRun{}
 	}
 	return runs
+}
+
+// StartManagedHookEvents tells web clients when an agent's managed hook runs
+// were recorded (managed_hook_runs, the task in task_id), so its Hooks
+// section and chat rows follow the gate.
+func (s *Server) StartManagedHookEvents() {
+	if s.bus == nil {
+		return
+	}
+	ch := s.bus.Subscribe(events.EventManagedHookRunsRecorded)
+	go func() {
+		for ev := range ch {
+			if p, ok := ev.Payload.(events.ManagedHookRunsRecordedPayload); ok {
+				s.hub.Broadcast(WSMessage{Type: MsgManagedHookRuns, TaskID: p.TaskID})
+			}
+		}
+	}()
 }

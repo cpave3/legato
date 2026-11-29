@@ -60,7 +60,8 @@ export function agentStripLook(card: BoardCard, reeve: ReeveName = reeveName()):
   const quiet = { stage: true, reason, tool }
   switch (card.agent_state) {
     case "working":
-      return { glyph: "●", label: "Working", time: card.working_seconds, tint: "bg-lw-live-soft", tone: "text-lw-live", ...quiet }
+      // While its managed stop hooks check its work: "Working · checking codeeval".
+      return { glyph: "●", label: card.agent_hook_gate ? `Working · ${card.agent_hook_gate}` : "Working", time: card.working_seconds, tint: "bg-lw-live-soft", tone: "text-lw-live", ...quiet }
     case "waiting":
       return { glyph: "◆", label: "Needs you", time: card.waiting_seconds, tint: "bg-lw-needs-soft", tone: "text-lw-needs", stage: true, reason: "", tool }
     case "error":

@@ -10,7 +10,7 @@ export interface WSMessage {
     | "agent_message" | "agent_message_sent" | "agent_interrupt" | "agent_permission" | "agent_question"
     | "plan_proposed" | "plan_verdict" | "plan_changed" | "swarm_changed" | "cards_changed" | "review_changed" | "workflow_changed" | "attention_changed" | "approvals_changed"
     | "answer_terminal_prompt" | "terminal_prompt_answered"
-    | "agent_ui_changed" | "agent_context" | "agent_stage_changed" | "pairing_changed" | "repository_cache" | "settings_changed" | "server_theme_changed" | "usage_changed" | "update_changed"
+    | "agent_ui_changed" | "managed_hook_runs" | "agent_context" | "agent_stage_changed" | "pairing_changed" | "repository_cache" | "settings_changed" | "server_theme_changed" | "usage_changed" | "update_changed"
   agent_id?: string
   // How full a native agent's context window is (agent_context).
   context_used?: number
@@ -137,6 +137,10 @@ export interface AgentInfo {
   // What the agent started that still runs and will wake it; absent for
   // none. See docs/ai/agent-states.md.
   background_jobs?: BackgroundJob[]
+  // What a held stop waits on while the agent's managed stop hooks run
+  // ("checking codeeval"); absent when none is held. Its activity stays
+  // working.
+  hook_gate?: string
   // The background shells its mod reported, running and ended (Chimera's);
   // absent for none. A Claude Code agent's come from its native endpoint.
   background_shells?: StoredBackgroundShell[]

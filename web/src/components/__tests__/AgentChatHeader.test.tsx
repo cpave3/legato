@@ -34,6 +34,15 @@ describe("AgentChatHeader", () => {
     expect(within(header).getByLabelText("Claude Code, native session")).toBeTruthy()
   })
 
+  it("says what a held stop waits on while the agent works, and clears", () => {
+    const { rerender } = render(<AgentChatHeader state="running" time="2m" gate="checking codeeval" title="T" taskId="t-1" menu={[]} />)
+    expect(within(screen.getByRole("banner")).getByText(/Running/).textContent).toBe("● Running · checking codeeval 2m")
+    rerender(<AgentChatHeader state="running" time="2m" title="T" taskId="t-1" menu={[]} />)
+    expect(within(screen.getByRole("banner")).getByText(/Running/).textContent).toBe("● Running 2m")
+    rerender(<AgentChatHeader state="idle" time="1s" gate="checking codeeval" title="T" taskId="t-1" menu={[]} />)
+    expect(within(screen.getByRole("banner")).getByText(/Idle/).textContent).toBe("○ Idle 1s")
+  })
+
   it("leaves the state to the agent picker on a phone, except a request to bring into view", () => {
     const { rerender } = render(<AgentChatHeader state="running" time="5h 44m" title="T" taskId="t-1" menu={[]} />)
     const chip = within(screen.getByRole("banner")).getByText(/Running/)

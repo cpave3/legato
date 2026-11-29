@@ -19,6 +19,9 @@ interface AgentChatHeaderProps {
   state: AgentChatState
   // How long the agent has been in that state.
   time?: string
+  // What a held stop waits on while its managed stop hooks run ("checking
+  // codeeval"), said beside Running.
+  gate?: string
   title: string
   taskId: string
   agentKind?: string
@@ -168,7 +171,7 @@ export function SidePanelSwitch({ open, related, artifacts, onSelect, studio }: 
 // be done with it. On a phone, where the conversation needs the height, it is
 // one line of what the agent is doing and the More actions menu, which holds
 // the rest; a way back to a workflow run takes a line above it, with Needs you.
-export function AgentChatHeader({ state, time, title, taskId, agentKind, engram, native = false, notes, pullRequest, panels, subagents, backgroundJobs, onShowRequest, askReeve, workflowRun, menu, stage }: AgentChatHeaderProps) {
+export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, engram, native = false, notes, pullRequest, panels, subagents, backgroundJobs, onShowRequest, askReeve, workflowRun, menu, stage }: AgentChatHeaderProps) {
   const chip = chips[state]
   const phone = useMediaQuery(phoneQuery)
   const routed = useInRouterContext()
@@ -183,7 +186,8 @@ export function AgentChatHeader({ state, time, title, taskId, agentKind, engram,
   ]
   const fresh = phone ? panels?.artifacts.fresh ?? 0 : 0
   // On a phone the agent picker above says how long; the time is left out.
-  const chipText = <><span aria-hidden="true">{chip.glyph} </span>{chip.label}{time && <span className="max-sm:hidden"> {time}</span>}</>
+  const gateText = state === "running" && gate ? ` · ${gate}` : ""
+  const chipText = <><span aria-hidden="true">{chip.glyph} </span>{chip.label}{gateText}{time && <span className="max-sm:hidden"> {time}</span>}</>
   const chipClass = cn("shrink-0 rounded px-2 font-lw-mono text-[11px] uppercase", chip.tone)
   const request = state === "needs-you" && onShowRequest
     ? <button type="button" onClick={onShowRequest} aria-label="Needs you" className={cn(chipClass, "animate-pulse hover:animate-none max-sm:h-11")}>{chipText}</button>

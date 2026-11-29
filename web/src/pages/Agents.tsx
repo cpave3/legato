@@ -907,6 +907,7 @@ export function AgentsPage() {
               <AgentChatHeader
                 state={terminalHeaderState(selectedAgent.activity)}
                 time={formatAgentTime(stateSeconds(selectedAgent))}
+                gate={selectedAgent.hook_gate}
                 title={selectedAgent.task_title || selectedAgent.task_id}
                 taskId={selectedAgent.task_id}
                 agentKind={selectedAgent.agent_kind}
@@ -954,6 +955,7 @@ export function AgentsPage() {
                       onShowInfo={() => openInfo(agent)}
                       activity={agent.activity}
                       stateTime={formatAgentTime(stateSeconds(agent))}
+                      hookGate={agent.hook_gate}
                       onOpenUIItem={agent.task_id === selectedId ? artifacts.openItem : undefined}
                       panels={agent.task_id === selectedId ? sidePanels : undefined}
                       pullRequest={agent.task_id === selectedId ? pullRequest : undefined}
@@ -998,6 +1000,7 @@ export function AgentsPage() {
                   title={selectedAgent?.task_title}
                   activity={selectedAgent?.activity}
                   stateTime={selectedAgent ? formatAgentTime(stateSeconds(selectedAgent)) : undefined}
+                  hookGate={selectedAgent?.hook_gate}
                   backgroundShells={selectedAgent?.background_shells}
                   backgroundJobs={selectedAgent?.background_jobs}
                 />

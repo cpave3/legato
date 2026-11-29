@@ -4,6 +4,9 @@
 // steward), `[legato]` for a swarm inbox pointer, and `[swarm event]`. It reaches the agent as a user
 // turn, so the conversation needs the tag to tell it from what a person typed.
 //
+// `[legato hook <name>]` opens a managed hook's report to the agent (a
+// blocked stop's reason), drawn as Legato's message labelled "hook <name>".
+//
 // `[legato peer <task-id>]` opens words another agent wrote and Legato only
 // relayed (`legato agent message`, `legato agent broadcast`). They end with a
 // footer telling the recipient how to reply, which is for the agent to read.
@@ -28,7 +31,12 @@ const tagPattern = /^\[(legato|swarm event)([^\]]*)\]\s*/
 const peerPattern = /^ peer(?: (\S+))?$/
 const peerFooterPattern = /\n+---\nAgent-to-agent message[^\n]*$/
 
+// Claude Code hands a Stop hook's reason to the agent under this line; a
+// managed hook's reason opens with its [legato hook <name>] tag after it.
+const stopHookFeedback = /^Stop hook feedback:\s*\n(?=\[legato hook )/
+
 export function parseLegatoMessage(text: string): LegatoMessage | null {
+  text = text.replace(stopHookFeedback, "")
   const match = tagPattern.exec(text)
   if (!match) return null
   const [tag, family, rest] = match
