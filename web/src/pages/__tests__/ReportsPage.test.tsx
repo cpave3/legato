@@ -6,6 +6,8 @@ import { ReportsPage } from "../ReportsPage"
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "https://remote.example" }) }))
 vi.mock("../../lib/api", () => ({ apiFetch: vi.fn() }))
+// The review brief counts below the report are not this test's.
+vi.mock("../../components/BriefOutcomeCounts", () => ({ BriefOutcomeCounts: () => null }))
 
 const mockedApiFetch = vi.mocked(apiFetch)
 

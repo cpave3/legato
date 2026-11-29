@@ -164,6 +164,7 @@ func (s *ReviewPassService) waitingForAuthor(ctx context.Context, loop *store.Ha
 		{ItemBlocking, "blocking finding", "blocking findings"}, {ItemNit, "nit", "nits"},
 		{ItemComment, "new comment", "new comments"}, {ItemCheck, "failing check", "failing checks"},
 		{ItemMergeability, "mergeability problem", "mergeability problems"}, {ItemMergedLayer, "merged layer", "merged layers"},
+		{ItemBrief, "flagged brief item", "flagged brief items"},
 	} {
 		if n := counts[kind.key]; n > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", n, plural(n, kind.one, kind.many)))

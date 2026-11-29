@@ -244,9 +244,9 @@ Turn it on for every loop with `review_passes.brief` (Settings, or `config.yaml`
 - `merge`: nothing waits; the brief's count and link are on the run's merge wait instead of a bare "Review and merge".
 - `none`: the brief is written, and that is all.
 
-You can acknowledge an item through `POST /api/review-briefs/{brief_id}/items/{item_id}/outcome` (`{"outcome": "acknowledged", "note": "..."}`) until the review page offers it.
+A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. In the card's review tour you **Acknowledge**, **Ask** about or **Flag** each item ([The review brief in a tour](/legato/using/reviews/#the-review-brief-in-a-tour)). A flag sends the item back to the loop as a blocking finding the author must answer; the gate then waits for the author's round, the loop takes another pass, and a brief of what changed follows. **Post to PR** (or `review_passes.brief_post`) posts the brief to the pull requests as the reviewer App, updating one comment per pull request.
 
-A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. After a re-entry the steward writes a new brief of the same loop, and the gate holds only on what is new or changed. With `review_passes.brief` on, a workflow run's agents capture a review tour but are not asked for a review handoff packet: the brief replaces it. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
+After a re-entry the steward writes a new brief of the same loop, and the gate holds only on what is new or changed. With `review_passes.brief` on, a workflow run's agents capture a review tour but are not asked for a review handoff packet: the brief replaces it. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
 
 ## Every review loop at once: Shipping
 

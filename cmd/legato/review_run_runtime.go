@@ -48,6 +48,9 @@ func wireReviewRuns(srv *server.Server, engine *reviewEngine) {
 	}
 	srv.SetReviewRuns(engine.runs)
 	srv.SetShipping(engine.runs)
+	if engine.reviews != nil {
+		srv.SetReviewBriefPoster(engine.reviews)
+	}
 }
 
 // reviewAuthors derives the agent_author the card menu and the TUI start

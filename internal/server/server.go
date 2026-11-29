@@ -80,6 +80,7 @@ type Server struct {
 	voiceSvc                 VoiceService
 	voiceAutoSend            bool
 	reviews                  ReviewService
+	briefPoster              ReviewBriefPoster
 	handoffs                 HandoffService
 	plans                    PlanService
 	artifacts                ArtifactService
@@ -306,6 +307,9 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/review/tours/{tour_id}/sync", s.reviewSyncHandler())
 	mux.HandleFunc("/api/review-briefs/{brief_id}", s.reviewBriefHandler())
 	mux.HandleFunc("/api/review-briefs/{brief_id}/items/{item_id}/outcome", s.reviewBriefOutcomeHandler())
+	mux.HandleFunc("/api/review-briefs/{brief_id}/post", s.reviewBriefPostHandler())
+	mux.HandleFunc("/api/review-briefs/{brief_id}/markdown", s.reviewBriefMarkdownHandler())
+	mux.HandleFunc("/api/reports/brief-outcomes", s.reviewBriefOutcomesHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/handoff", s.handoffHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/handoff/export", s.handoffExportHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/handoff/{packet_id}/note", s.handoffNoteHandler())

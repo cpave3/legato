@@ -611,10 +611,10 @@ func (s *Store) ListReviewHunkNotes(ctx context.Context, tourID string) ([]Revie
 // the agent session is dead are stored with a NULL delivered_at).
 func (s *Store) InsertReviewMessage(ctx context.Context, m ReviewMessage, delivered bool) (*ReviewMessage, error) {
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at)
+		INSERT INTO review_transcript (task_id, tour_id, pass_id, step_id, kind, author, body, images, delivered_at, brief_item_id)
 		VALUES (?, ?, COALESCE(NULLIF(?, ''), (SELECT id FROM review_passes WHERE tour_id = ? ORDER BY number DESC LIMIT 1), ''),
-			?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now') ELSE NULL END)`,
-		m.TaskID, m.TourID, m.PassID, m.TourID, m.StepID, m.Kind, m.Author, m.Body, m.Images, delivered)
+			?, ?, ?, ?, ?, CASE WHEN ? THEN datetime('now') ELSE NULL END, ?)`,
+		m.TaskID, m.TourID, m.PassID, m.TourID, m.StepID, m.Kind, m.Author, m.Body, m.Images, delivered, m.BriefItemID)
 	if err != nil {
 		return nil, err
 	}

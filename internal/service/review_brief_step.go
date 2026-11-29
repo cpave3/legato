@@ -127,6 +127,7 @@ func (c *ReviewRunCaller) settleBrief(ctx context.Context, step ResolvedWorkflow
 	}
 	switch brief.State {
 	case store.ReviewBriefReady:
+		c.autoPostBrief(ctx, brief)
 		outputs, err := c.briefOutputs(ctx, brief)
 		if err != nil {
 			return err

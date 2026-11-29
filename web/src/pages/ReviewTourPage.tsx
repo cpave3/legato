@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { ArrowLeft, Check, Circle, Flag, List, Loader2, MessageSquare, RefreshCw, Send, X } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { HandoffView } from "../components/handoff/HandoffView"
+import { ReviewBriefPanel } from "../components/ReviewBriefPanel"
 import { DiffView } from "../components/DiffView"
 import { MarkdownBody } from "../components/MarkdownBody"
 import { useDocumentImages } from "../hooks/useDocumentImages"
@@ -78,6 +79,16 @@ export function ReviewTourPage() {
   const stepsRef = useRef<HTMLElement>(null)
   const qaRef = useRef<HTMLElement>(null)
   const stepsModal = phone && stepsOpen && view === "diff" && !!data
+  // A tour with a review brief opens on it: what needs you first, the
+  // remaining changes after.
+  const hasBrief = !!data?.brief
+  const [briefOpened, setBriefOpened] = useState(false)
+  useEffect(() => {
+    if (hasBrief && !briefOpened) {
+      setBriefOpened(true)
+      setView("brief")
+    }
+  }, [hasBrief, briefOpened])
   const qaModal = phone && qaOpen && view === "diff" && !!data
   useModalLayer({ open: stepsModal, onClose: () => setStepsOpen(false), containerRef: stepsRef })
   useModalLayer({ open: qaModal, onClose: () => setQAOpen(false), containerRef: qaRef })
@@ -274,7 +285,10 @@ export function ReviewTourPage() {
       </header>
 
       <nav aria-label="Review view" className="flex gap-2 border-b border-zinc-800 p-2">
-        <Button size="sm" variant="outline" aria-pressed={view === "diff"} onClick={() => setView("diff")}>Diff review</Button>
+        {data.brief && <Button size="sm" variant="outline" aria-pressed={view === "brief"} onClick={() => setView("brief")}>
+          Brief{data.brief.count > 0 ? ` (${data.brief.count})` : ""}
+        </Button>}
+        <Button size="sm" variant="outline" aria-pressed={view === "diff"} onClick={() => setView("diff")}>{data.brief ? "Remaining changes" : "Diff review"}</Button>
         <Button size="sm" variant="outline" aria-pressed={view === "handoff"} onClick={() => { setHandoffVisited(true); setView("handoff") }}>Handoff</Button>
       </nav>
       <Dialog open={regenerating} onClose={() => setRegenerating(false)} dismissible={!busy}>
@@ -305,6 +319,9 @@ export function ReviewTourPage() {
       {actionError && <InlineNotice variant="error" className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">{actionError}</InlineNotice>}
       {actionNotice && <InlineNotice variant={actionNotice.variant} className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">{actionNotice.message}</InlineNotice>}
 
+      {view === "brief" && data.brief && <div className="min-h-0 flex-1 overflow-y-auto">
+        <ReviewBriefPanel baseUrl={baseUrl} brief={data.brief} messages={data.messages} onChanged={() => void refresh()} />
+      </div>}
       {handoffVisited && <div hidden={view !== "handoff"} className={view === "handoff" ? "flex min-h-0 flex-1 flex-col" : "hidden"}><HandoffView active={view === "handoff"} key={`${baseUrl}:${decodedTourId}`} tourId={decodedTourId} review={data} onChapter={(id) => { setSelectedStepId(id); setView("diff") }} /></div>}
       {view === "diff" && <div
         data-review-layout

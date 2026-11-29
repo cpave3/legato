@@ -720,6 +720,9 @@ const (
 	// MarkerRuling marks a reviewer's ruling, replied in a finding's
 	// thread as the reviewer App.
 	MarkerRuling = "ruling"
+	// MarkerBrief marks a review brief posted to a pull request as the
+	// reviewer App (review brief 3/3), one comment per pull request.
+	MarkerBrief = "brief"
 )
 
 // CommentMarker names one reply or conversation comment Legato posts. It
@@ -736,7 +739,7 @@ type CommentMarker struct {
 func (m CommentMarker) hidden() string { return "<!-- legato-" + m.Kind + " " + m.Key + " -->" }
 
 func (m CommentMarker) valid() error {
-	if (m.Kind != MarkerAnswer && m.Kind != MarkerRuling) || m.Key == "" || strings.Contains(m.Key, "\n") || strings.Contains(m.Key, "-->") {
+	if (m.Kind != MarkerAnswer && m.Kind != MarkerRuling && m.Kind != MarkerBrief) || m.Key == "" || strings.Contains(m.Key, "\n") || strings.Contains(m.Key, "-->") {
 		return fmt.Errorf("a comment needs a marker (%s or %s, with a key), not %+v", MarkerAnswer, MarkerRuling, m)
 	}
 	return nil
@@ -757,6 +760,29 @@ func (p *ReviewPublisher) Reply(ctx context.Context, who GitHubIdentity, repo st
 func (p *ReviewPublisher) PostIssueComment(ctx context.Context, who GitHubIdentity, repo string, number int, body string, marker CommentMarker) (int64, error) {
 	list := fmt.Sprintf("/repos/%s/issues/%d/comments", repo, number)
 	return p.postComment(ctx, who, repo, marker, list, list, body, 0)
+}
+
+// ErrCommentGone is an issue comment GitHub no longer has: someone deleted
+// it, so it is posted again.
+var ErrCommentGone = errors.New("the comment is gone from GitHub")
+
+// UpdateIssueComment replaces a pull request comment's body, keeping its
+// hidden marker, as who; ErrCommentGone when GitHub no longer has it.
+func (p *ReviewPublisher) UpdateIssueComment(ctx context.Context, who GitHubIdentity, repo string, commentID int64, body string, marker CommentMarker) error {
+	if err := marker.valid(); err != nil {
+		return err
+	}
+	call, release, err := p.open(ctx, who, repo, true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	err = call.do(ctx, http.MethodPatch, fmt.Sprintf("/repos/%s/issues/comments/%d", repo, commentID), map[string]string{"body": body + "\n\n" + marker.hidden()}, nil)
+	var refused *GitHubError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return ErrCommentGone
+	}
+	return err
 }
 
 // postComment posts body with its hidden marker to create, unless a comment

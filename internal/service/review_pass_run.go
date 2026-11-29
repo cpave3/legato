@@ -1221,7 +1221,7 @@ func (c *ReviewRunCaller) agentDone(ctx context.Context, l ReviewLoop, pushed bo
 func stewardRoundDone(items []store.HandoffReviewItem, pushed bool) bool {
 	disputed := false
 	for _, item := range items {
-		if item.Kind != ItemBlocking {
+		if !mustAnswer(item.Kind) {
 			continue
 		}
 		if item.Answer == "" {
@@ -1247,7 +1247,7 @@ func reviewRoundDone(items []store.HandoffReviewItem, pushed bool) bool {
 		if item.Kind != ItemNit && item.Answer == "" {
 			return false
 		}
-		disputed = disputed || (item.Kind == ItemBlocking && item.Answer == AnswerReplied)
+		disputed = disputed || (mustAnswer(item.Kind) && item.Answer == AnswerReplied)
 		checksSettled = checksSettled && (item.Kind == ItemNit || (item.Kind == ItemCheck && item.Answer == AnswerReplied))
 	}
 	return pushed || disputed || (checksSettled && checks > 0)

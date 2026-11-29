@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useServer } from "../../hooks/useServer"
 import { fetchHandoff, type HandoffPacket } from "../../lib/handoff"
 import { queryKeys } from "../../lib/query"
-import type { ReviewTourView } from "../../lib/review"
+import { reviewBriefMarkdown, type ReviewTourView } from "../../lib/review"
 import { MarkdownBody } from "../MarkdownBody"
 import { HandoffSources as Sources } from "./HandoffSources"
 import { HandoffEvidence } from "./HandoffEvidence"
@@ -29,7 +29,18 @@ export function HandoffView(props: HandoffProps) {
   return <main aria-label="Handoff" className="min-h-0 flex-1 overflow-y-auto p-3 md:p-5">
     <div className="mx-auto max-w-5xl space-y-5">
       {query.error && <div role="alert">Refresh failed: {query.error.message}. Showing the cached snapshot.<Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry handoff</Button></div>}
-      {!packet ? <section><h2>No handoff packet</h2><p>Ask the author to prepare a clean, ready review snapshot, then submit with <code>legato review handoff submit --file packet.json</code>. Diff review remains available.</p>{props.review.tour.status === "capturing" && <p>Review is draft; publication requires a clean, ready snapshot.</p>}</section> : <>
+      {!packet && props.review.brief?.state === "ready" ? <section aria-label="The brief instead of a packet" className={sectionClass}>
+        <h2 className="font-semibold">The review brief replaces the packet</h2>
+        <p className="text-sm text-zinc-400">This review has a brief of what needs you, written after the review loop approved, so a handoff packet is optional. Export the brief to keep or share it.</p>
+        <Button size="sm" variant="outline" onClick={() => void reviewBriefMarkdown(baseUrl, props.review.brief!.id).then((text) => {
+          const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }))
+          const link = document.createElement("a")
+          link.href = url
+          link.download = `review-brief-${props.review.brief!.id}.md`
+          link.click()
+          URL.revokeObjectURL(url)
+        })}>Export brief</Button>
+      </section> : !packet ? <section><h2>No handoff packet</h2><p>Ask the author to prepare a clean, ready review snapshot, then submit with <code>legato review handoff submit --file packet.json</code>. Diff review remains available.</p>{props.review.tour.status === "capturing" && <p>Review is draft; publication requires a clean, ready snapshot.</p>}</section> : <>
         {packet.id !== query.data.packets[0].id && <p role="status">A newer handoff revision is available.</p>}
         <label className="block">Revision history<select className={fieldClass} value={packet.id} onChange={(e) => setSelected(e.target.value)}>{query.data.packets.map((p) => <option key={p.id} value={p.id}>Revision {p.revision} · {p.input.head_sha} {p.outdated ? "· Outdated" : ""}</option>)}</select></label>
         <p className="text-sm text-zinc-400">Last checked: {query.data.checked_at || "Not yet observed"}. Freshness is only known through the last successful sync, not continuously.</p>

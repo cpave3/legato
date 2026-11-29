@@ -60,3 +60,35 @@ func TestAReviewBriefIsReadAndItsItemsAcknowledgedThroughTheAPI(t *testing.T) {
 		t.Fatalf("a missing brief: %d", missing.Code)
 	}
 }
+
+type recordingBriefPoster struct{ posted []string }
+
+func (p *recordingBriefPoster) PostBrief(_ context.Context, briefID string) ([]store.ReviewBriefPost, error) {
+	p.posted = append(p.posted, briefID)
+	return []store.ReviewBriefPost{{PR: 12, CommentID: 7, PostedAt: "2026-11-29T00:00:00Z"}}, nil
+}
+
+func TestAReviewBriefIsExportedCountedAndPostedThroughTheAPI(t *testing.T) {
+	srv, db, _, _ := newDocumentImageServer(t)
+	ctx := context.Background()
+	brief, _ := db.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: "rl-1", RunID: "wr-1", AttemptID: "a-1", HostTask: "task1", TaskID: "task1", State: store.ReviewBriefBriefing})
+	_ = db.ReplaceReviewBriefItems(ctx, brief.ID, []store.ReviewBriefItem{{ID: "bi-1", Key: "k", Kind: service.BriefKindUnverified, Severity: "low", Title: "No UI check", WhyHuman: "Only a person sees it.", CheckText: "Open the page.", Change: "new"}}, false, "")
+
+	md := agentUIRequest(srv, http.MethodGet, "/api/review-briefs/"+brief.ID+"/markdown")
+	if md.Code != http.StatusOK || !strings.Contains(md.Body.String(), "Unverified: No UI check") || !strings.HasPrefix(md.Header().Get("Content-Type"), "text/markdown") {
+		t.Fatalf("markdown %d: %s", md.Code, md.Body.String())
+	}
+	counts := agentUIRequest(srv, http.MethodGet, "/api/reports/brief-outcomes")
+	if counts.Code != http.StatusOK || !strings.Contains(counts.Body.String(), `"kind":"unverified"`) {
+		t.Fatalf("counts %d: %s", counts.Code, counts.Body.String())
+	}
+	if got := agentUIRequest(srv, http.MethodPost, "/api/review-briefs/"+brief.ID+"/post"); got.Code != http.StatusServiceUnavailable {
+		t.Fatalf("post without the engine: %d", got.Code)
+	}
+	poster := &recordingBriefPoster{}
+	srv.SetReviewBriefPoster(poster)
+	got := agentUIRequest(srv, http.MethodPost, "/api/review-briefs/"+brief.ID+"/post")
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"comment_id":7`) || len(poster.posted) != 1 || poster.posted[0] != brief.ID {
+		t.Fatalf("post %d: %s", got.Code, got.Body.String())
+	}
+}

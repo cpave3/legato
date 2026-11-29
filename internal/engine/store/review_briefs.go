@@ -349,3 +349,11 @@ func (s *Store) LatestReviewBriefForPR(ctx context.Context, repo string, number 
 		WHERE l.repo = ? COLLATE NOCASE AND p.number = ?
 		ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`, repo, number)
 }
+
+// ReviewBriefPostsOf returns the comments a loop's briefs were posted as,
+// by pull request.
+func (s *Store) ReviewBriefPostsOf(ctx context.Context, loopID string) ([]ReviewBriefPost, error) {
+	var out []ReviewBriefPost
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_posts WHERE loop_id = ? ORDER BY pr`, loopID)
+	return out, err
+}
