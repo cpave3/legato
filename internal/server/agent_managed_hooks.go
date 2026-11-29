@@ -10,7 +10,7 @@ import (
 
 // agentManagedHooksHandler serves GET /api/agents/{task_id}/managed-hooks:
 // the managed hooks the agent's spawn gave it, and why each other one is
-// off, as recorded on its execution. runs stays empty until the runs op
+// off, as recorded on its execution, and its recent runs newest first
 // (LEG-699). recorded is false for an execution with no records: one from
 // before managed hooks, or started while the folder held none.
 func (s *Server) agentManagedHooksHandler() http.HandlerFunc {
@@ -35,7 +35,14 @@ func (s *Server) agentManagedHooksHandler() http.HandlerFunc {
 			return
 		}
 		s.writeJSON(w, http.StatusOK, map[string]any{
-			"task_id": taskID, "execution_id": hooks.ExecutionID, "recorded": hooks.Recorded, "hooks": hooks.Hooks, "runs": []any{},
+			"task_id": taskID, "execution_id": hooks.ExecutionID, "recorded": hooks.Recorded, "hooks": hooks.Hooks, "runs": runsOrEmpty(hooks.Runs),
 		})
 	}
+}
+
+func runsOrEmpty(runs []service.AgentManagedHookRun) []service.AgentManagedHookRun {
+	if runs == nil {
+		return []service.AgentManagedHookRun{}
+	}
+	return runs
 }

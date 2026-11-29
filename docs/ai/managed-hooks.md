@@ -16,8 +16,9 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 - the Claude Code bundle (LEG-696): a `legato-hooks` plugin per execution whose entries call the runner, with each hook's copy and `hook.env`, the seed, the context and the index (§ The bundle).
 - spawn offs (LEG-702): a checkbox per hook in the web spawn dialog, and the offs chosen at spawn kept through restart and interrupted resume (§ Spawning and relaunches).
 - the runner (LEG-698): `legato agent managed-hooks run`, which runs an event's hooks in parallel, combines what they say, caps Stop blocks and reports each run to the broker op `agent.managed_hooks` (§ The runner).
+- the runs (LEG-699): the broker op records each run in `managed_hook_runs`, the runner keeps a report it could not send in an outbox, and the agent's managed-hooks route lists recent runs (§ Runs).
 
-Until the runs op (LEG-699) builds the host side of `agent.managed_hooks`, the host refuses the op and the runner's reports are dropped: the hooks run and gate, but nothing records their runs. Next come resources and the sandbox (LEG-697), the runs op (LEG-699), the stop hold (LEG-700), warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+Next come resources and the sandbox (LEG-697), the stop hold (LEG-700), warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -29,7 +30,7 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **No repository offs and no `yields_to`.** A repository whose own `.claude/settings.json`, or the operator's `~/.claude/settings.json`, already runs CodeEval's Stop hook runs it twice: once there, once as the managed hook. code-evaluator is one. The workaround is to untick `codeeval` at spawn, or send `hooks_off: [codeeval]`.
 - **`disableAllHooks` silently turns the gate off,** with no warning.
 - **No never-ran warning.**
-- **Runs are not recorded yet** (LEG-699): the runner's reports reach no table, and there is no outbox, so the agent's Hooks list (`runs`) stays empty.
+- **Runs are recorded but not shown** (LEG-703): the managed-hooks route lists them; the web UI does not yet.
 - **No stop hold** (LEG-700): while a Stop hook runs, the agent shows idle, as with any Claude Code Stop hook; a block then sets it working again.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
@@ -182,7 +183,20 @@ It always exits 0, and passes the runner's stdout on only when the runner exited
            "feedback": "net debt rose by 14 points …"}]}
 ```
 
-`outcome` is one of `pass`, `block`, `failed`, `timeout`, `capped`, `canary` (the host adds `skipped:step-complete` and `unreported`). `feedback` is at most 500 characters (`ManagedHookFeedbackExcerpt`): the start of a block's reason, or `exit <n>: ` and the end of a failure's stderr, or `timed out after <d>`; empty for a pass. The host is to check `task_id` and `execution_id` against the calling session's token, as `agent.hook` does (LEG-699).
+`outcome` is one of `pass`, `block`, `failed`, `timeout`, `capped`, `canary` (the host adds `skipped:step-complete` and `unreported`). `feedback` is at most 500 characters (`ManagedHookFeedbackExcerpt`): the start of a block's reason, or `exit <n>: ` and the end of a failure's stderr, or `timed out after <d>`; empty for a pass.
+
+**The outbox.** A report the host could not be reached for (no broker listening, the 1 s passed) is appended to `/tmp/legato-hooks/<execution>/.runner/outbox.jsonl`, one report a line, the newest 200 kept; the next call that reaches the host sends them as its report's `earlier` (oldest first) and removes the file. A report the host refuses (`*broker.Error`: forbidden, bad request) is dropped with the outbox, since sending it again would be refused again. Sending holds `.runner/outbox.lock` (never the state's lock), so calls of one execution send one at a time. The decision never waits on any of this. A session with no broker variables reports nothing and keeps no outbox; the runner never opens the store itself.
+
+## Runs
+
+The host side of the reports (LEG-699): the broker op `agent.managed_hooks` (`brokerManagedHooks`, `internal/cli/managed_hooks_report.go`).
+
+- **Checked as `agent.hook` is**: the token names the execution, and a report (or any of its `earlier`) naming another task or execution is `forbidden`. An outcome the runner may not report (`unreported`, `skipped:step-complete`, or anything unknown) is `bad_request`, and nothing of the call is recorded. More than 200 `earlier` reports is `bad_request`.
+- **Recorded** in `managed_hook_runs` (migration 173; [Database](database.md) § Managed hook runs), the `earlier` ones first, so ids follow the order the runs happened. A run's `event` defaults to its report's. Hook names are cut at 64 characters, `stop_id` at 128, `feedback` at 500. Each execution keeps its newest 200 runs (`store.ManagedHookRunsPerExecution`); older ones are dropped as new ones come.
+- **Told**: once recorded, the op broadcasts the IPC message `managed_hook_runs` (`cli.IPCManagedHookRuns`; task, execution in `content`), which the TUI and `legato serve` publish as `events.EventManagedHookRunsRecorded` (`ManagedHookRunsRecordedPayload{TaskID, ExecutionID}`), for the warnings (LEG-701) and the web UI (LEG-703).
+- **Read**: `GET /api/agents/{task_id}/managed-hooks` lists the execution's newest 50 runs (`service.AgentManagedHookRunsShown`) as `runs`, newest first: `{hook, event, outcome, duration_ms, turn, stop_id?, feedback?, at}` (`service.AgentManagedHookRun`). The canary is one with `hook: ""`.
+
+**Tests.** The state seam `internal/cli/managed_hooks_report_test.go` (the real broker handler and SQLite), the store's `managed_hook_runs_test.go`, and the runner seam's `TestManagedHooksRunnerKeepsAnUnsentReportForTheNextOne`.
 
 **Tests.** The runner seam, `cmd/legato/managed_hooks_run_test.go`: the test binary started as `legato` (`LEGATO_TEST_RUN_CLI=1`, `TestMain`), against a fixture bundle and a fake broker socket, fed Claude Code's recorded payloads.
 
@@ -229,4 +243,4 @@ One vocabulary everywhere (records, API, panel, notes): `off:global`, `off:repos
 - a `hooks_off` name that is no hook in the folder: "hooks_off named no managed hook, so it was ignored: <names>." Nothing is recorded for it.
 - the skip note, when the tool cannot run managed hooks and at least one hook would otherwise apply (`ManagedHookDecision.ToolSkipped`: off for no reason but the tool): "Managed hooks skipped for <tool>, which cannot run them yet: <names>. The agent started without them." No folder, or only hooks off for other reasons, writes none. There is no skills skip note, so Phase 1 never writes "skills and managed hooks skipped".
 
-**Route.** `GET /api/agents/{task_id}/managed-hooks` (read; `internal/server/agent_managed_hooks.go`, through `service.ManagedHooksReader`; the slot as other agent routes take it) → `{task_id, execution_id, recorded, hooks: [{name, events, on, off: [reasons], chosen_off: [sources]}], runs: []}` for the slot's latest execution. `runs` stays empty until the runs op (LEG-699). `recorded` is false for an execution with no rows: one from before the feature, or started while the folder held none. `404` with no agent, `501` without the reader.
+**Route.** `GET /api/agents/{task_id}/managed-hooks` (read; `internal/server/agent_managed_hooks.go`, through `service.ManagedHooksReader`; the slot as other agent routes take it) → `{task_id, execution_id, recorded, hooks: [{name, events, on, off: [reasons], chosen_off: [sources]}], runs: [...]}` for the slot's latest execution; `runs` are its newest runs (§ Runs), `[]` when there are none. `recorded` is false for an execution with no rows: one from before the feature, or started while the folder held none. `404` with no agent, `501` without the reader.

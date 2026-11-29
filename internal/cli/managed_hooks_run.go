@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cpave3/legato/internal/engine/broker"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -32,8 +33,8 @@ import (
 // pass (§ Entries fail open): a block is Claude Code's JSON decision on
 // stdout.
 
-// ManagedHooksOp is the broker op the runner reports its runs through. The
-// host side and the outbox are LEG-699's.
+// ManagedHooksOp is the broker op the runner reports its runs through
+// (brokerManagedHooks, managed_hooks_report.go).
 const ManagedHooksOp = "agent.managed_hooks"
 
 // The runner's internal events, beside the author events it delivers
@@ -84,6 +85,9 @@ type ManagedHooksReport struct {
 	Turn        int              `json:"turn"`
 	StopID      string           `json:"stop_id"`
 	Runs        []ManagedHookRun `json:"runs"`
+	// Earlier are reports a call could not send, from the runner's outbox,
+	// oldest first: sent with the next report that reaches the host.
+	Earlier []ManagedHooksReport `json:"earlier,omitempty"`
 }
 
 // ManagedHookRun is one hook's run. Hook is empty for the canary.
@@ -307,14 +311,98 @@ func (r *hookRunner) hooksFor(event string) []service.ManagedHookIndexEntry {
 	return hooks
 }
 
+// report sends a call's report, with any its outbox kept, and keeps it in
+// the outbox when the host cannot be reached.
 func (r *hookRunner) report(event string, turn int, runs []ManagedHookRun) {
 	if r.opts.Report == nil {
 		return
 	}
 	report := ManagedHooksReport{TaskID: r.ctx.TaskID, ExecutionID: r.ctx.ExecutionID, Tool: r.opts.Tool, Event: event, Turn: turn, Runs: runs}
-	if err := r.opts.Report(report); err != nil {
+	if err := r.outbox().send(report, r.opts.Report); err != nil {
 		fmt.Fprintf(r.opts.Stderr, "legato managed hooks: the report was not sent: %v\n", err)
 	}
+}
+
+func (r *hookRunner) outbox() *hookOutbox {
+	return &hookOutbox{dir: filepath.Join(r.opts.StateRoot, r.ctx.ExecutionID, ".runner")}
+}
+
+// managedHookOutboxLimit is how many unsent reports the outbox keeps; the
+// oldest go first.
+const managedHookOutboxLimit = 200
+
+// hookOutbox holds the reports a runner call could not send, one JSON line
+// each in <state root>/<execution>/.runner/outbox.jsonl, until a later call
+// reaches the host and sends them with its own (LEG-699).
+type hookOutbox struct{ dir string }
+
+// send sends report with every kept one as its Earlier. When the host is
+// unreachable, the report joins the outbox; when the host refuses it, the
+// outbox is dropped with it, since sending it again would be refused again.
+func (o *hookOutbox) send(report ManagedHooksReport, deliver func(ManagedHooksReport) error) error {
+	if err := os.MkdirAll(o.dir, 0o700); err != nil {
+		return deliver(report)
+	}
+	unlock, lockErr := (&stateFile{dir: o.dir}).lockNamed("outbox.lock")
+	if lockErr != nil {
+		return deliver(report)
+	}
+	defer unlock()
+	path := filepath.Join(o.dir, "outbox.jsonl")
+	kept := readOutbox(path)
+	report.Earlier = kept
+	err := deliver(report)
+	var refusal *broker.Error
+	switch {
+	case err == nil, errors.As(err, &refusal):
+		if len(kept) > 0 {
+			_ = os.Remove(path)
+		}
+		return err
+	}
+	report.Earlier = nil
+	kept = append(kept, report)
+	if len(kept) > managedHookOutboxLimit {
+		kept = kept[len(kept)-managedHookOutboxLimit:]
+	}
+	if writeErr := writeOutbox(path, kept); writeErr != nil {
+		return fmt.Errorf("%w; and it was not kept: %v", err, writeErr)
+	}
+	return fmt.Errorf("%w; kept for the next report", err)
+}
+
+func readOutbox(path string) []ManagedHooksReport {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var kept []ManagedHooksReport
+	for _, line := range bytes.Split(content, []byte("\n")) {
+		var report ManagedHooksReport
+		if len(bytes.TrimSpace(line)) == 0 || json.Unmarshal(line, &report) != nil {
+			continue
+		}
+		report.Earlier = nil
+		kept = append(kept, report)
+	}
+	return kept
+}
+
+func writeOutbox(path string, reports []ManagedHooksReport) error {
+	var buf bytes.Buffer
+	for _, report := range reports {
+		line, err := json.Marshal(report)
+		if err != nil {
+			return err
+		}
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 type hookFeedback struct{ name, text string }
@@ -599,8 +687,11 @@ func (r *hookRunner) openState() (*stateFile, error) {
 }
 
 // lock holds the state's lock until the returned func is called.
-func (s *stateFile) lock() (func(), error) {
-	file, err := os.OpenFile(filepath.Join(s.dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+func (s *stateFile) lock() (func(), error) { return s.lockNamed("lock") }
+
+// lockNamed holds the lock file name in the state's folder.
+func (s *stateFile) lockNamed(name string) (func(), error) {
+	file, err := os.OpenFile(filepath.Join(s.dir, name), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}

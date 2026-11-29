@@ -45,21 +45,31 @@ func TestTheAgentsManagedHooksRouteSaysWhatItHasAndWhyTheRestAreOff(t *testing.T
 	agents := &managedHooksAgents{hooks: service.AgentManagedHooks{ExecutionID: "ex-1", Recorded: true, Hooks: []service.AgentManagedHook{
 		{Name: "codeeval", Events: []string{"stop"}, On: true, Off: []string{}, ChosenOff: []string{}},
 		{Name: "lint", Events: []string{"stop"}, Off: []string{"off:global", "off:spawn"}, ChosenOff: []string{"spawn"}},
+	}, Runs: []service.AgentManagedHookRun{
+		{Hook: "codeeval", Event: "stop", Outcome: "block", DurationMS: 2400, Turn: 1, StopID: "s1", Feedback: "complexity 14"},
 	}}}
 	srv := New(nil, agents, nil, "")
 	var answer struct {
-		TaskID      string                     `json:"task_id"`
-		ExecutionID string                     `json:"execution_id"`
-		Recorded    bool                       `json:"recorded"`
-		Hooks       []service.AgentManagedHook `json:"hooks"`
-		Runs        []any                      `json:"runs"`
+		TaskID      string                        `json:"task_id"`
+		ExecutionID string                        `json:"execution_id"`
+		Recorded    bool                          `json:"recorded"`
+		Hooks       []service.AgentManagedHook    `json:"hooks"`
+		Runs        []service.AgentManagedHookRun `json:"runs"`
 	}
 	if status := serveJSON(t, srv, http.MethodGet, "/api/agents/T-1/managed-hooks", "", &answer); status != http.StatusOK {
 		t.Fatalf("status = %d", status)
 	}
 	if agents.asked != "T-1" || answer.TaskID != "T-1" || answer.ExecutionID != "ex-1" || !answer.Recorded || len(answer.Hooks) != 2 ||
-		!slices.Equal(answer.Hooks[1].Off, []string{"off:global", "off:spawn"}) || answer.Runs == nil || len(answer.Runs) != 0 {
+		!slices.Equal(answer.Hooks[1].Off, []string{"off:global", "off:spawn"}) || len(answer.Runs) != 1 || answer.Runs[0].Outcome != "block" || answer.Runs[0].Feedback != "complexity 14" {
 		t.Fatalf("answer = %+v", answer)
+	}
+
+	agents.hooks = service.AgentManagedHooks{ExecutionID: "ex-0"}
+	var none struct {
+		Runs []service.AgentManagedHookRun `json:"runs"`
+	}
+	if status := serveJSON(t, srv, http.MethodGet, "/api/agents/T-1/managed-hooks", "", &none); status != http.StatusOK || none.Runs == nil {
+		t.Fatalf("no runs: status %d, runs %#v; want an empty list", status, none.Runs)
 	}
 
 	agents.err = store.ErrNotFound

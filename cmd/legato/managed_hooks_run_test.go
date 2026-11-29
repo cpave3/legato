@@ -138,7 +138,14 @@ func startRunnerBroker(t *testing.T) *runnerBroker {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	b := &runnerBroker{socket: filepath.Join(dir, "b.sock")}
+	return startRunnerBrokerAt(t, filepath.Join(dir, "b.sock"))
+}
+
+// startRunnerBrokerAt starts the fake broker on a socket path of the test's
+// choosing, such as one a run found no broker on.
+func startRunnerBrokerAt(t *testing.T, socket string) *runnerBroker {
+	t.Helper()
+	b := &runnerBroker{socket: socket}
 	srv, err := broker.Listen(b.socket, func(_ context.Context, req broker.Request) (any, error) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -599,5 +606,46 @@ func TestManagedHooksRunnerCombinedFeedbackFitsForManyHooks(t *testing.T) {
 	}
 	if !slices.IsSorted(names) {
 		t.Fatal("fixture names unsorted")
+	}
+}
+
+func TestManagedHooksRunnerKeepsAnUnsentReportForTheNextOne(t *testing.T) {
+	t.Parallel()
+	fx := writeRunnerBundle(t, fixtureHook{name: "gate", scripts: map[string]string{"stop": "echo no >&2; exit 2"}})
+	dir, err := os.MkdirTemp("", "lmh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "b.sock")
+
+	// No broker: the run still decides.
+	down := runRunner(t, &runnerBroker{socket: socket}, fx.bundle, "stop", claudeStopPayload)
+	if decision, _ := stopDecision(t, down.stdout); decision != "block" {
+		t.Fatalf("with the broker down: decision %q", decision)
+	}
+
+	// The broker is back: the next run delivers both, the kept one first.
+	b := startRunnerBrokerAt(t, socket)
+	up := runRunner(t, b, fx.bundle, "stop", claudeStopPayload)
+	if decision, _ := stopDecision(t, up.stdout); decision != "block" {
+		t.Fatalf("with the broker up: decision %q", decision)
+	}
+	reports := b.reports(t)
+	if len(reports) != 1 {
+		t.Fatalf("the broker got %d calls, want 1 carrying both reports", len(reports))
+	}
+	got := reports[0]
+	if len(got.Earlier) != 1 || got.Earlier[0].Event != "stop" || outcomes(got.Earlier[0])["gate"] != "block" || got.Earlier[0].ExecutionID != fx.execution {
+		t.Fatalf("earlier = %+v, want the unsent block", got.Earlier)
+	}
+	if outcomes(got)["gate"] != "block" {
+		t.Fatalf("report = %+v", got)
+	}
+
+	// Delivered once: a third run sends only its own.
+	runRunner(t, b, fx.bundle, "stop", claudeStopPayload)
+	if third := b.last(t); len(third.Earlier) != 0 {
+		t.Fatalf("the outbox was sent again: %+v", third.Earlier)
 	}
 }

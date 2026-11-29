@@ -7,6 +7,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -251,6 +252,26 @@ type AgentManagedHooks struct {
 	// managed hooks, or one started while the folder held none.
 	Recorded bool               `json:"recorded"`
 	Hooks    []AgentManagedHook `json:"hooks"`
+	// Runs are the execution's newest runs, newest first, at most
+	// AgentManagedHookRunsShown.
+	Runs []AgentManagedHookRun `json:"runs"`
+}
+
+// AgentManagedHookRunsShown is how many recent runs an agent's managed
+// hooks list.
+const AgentManagedHookRunsShown = 50
+
+// AgentManagedHookRun is one run of a managed hook, as reported by the
+// runner (or recorded by the host). Hook is empty for the canary.
+type AgentManagedHookRun struct {
+	Hook       string    `json:"hook"`
+	Event      string    `json:"event"`
+	Outcome    string    `json:"outcome"`
+	DurationMS int64     `json:"duration_ms"`
+	Turn       int       `json:"turn"`
+	StopID     string    `json:"stop_id,omitempty"`
+	Feedback   string    `json:"feedback,omitempty"`
+	At         time.Time `json:"at"`
 }
 
 // AgentManagedHook is one hook of an execution's records.
@@ -270,9 +291,17 @@ func (a *agentService) AgentManagedHooks(ctx context.Context, taskID string) (Ag
 	if err != nil {
 		return AgentManagedHooks{}, err
 	}
-	out := AgentManagedHooks{ExecutionID: executionID, Hooks: []AgentManagedHook{}}
+	out := AgentManagedHooks{ExecutionID: executionID, Hooks: []AgentManagedHook{}, Runs: []AgentManagedHookRun{}}
 	if executionID == "" {
 		return out, nil
+	}
+	runs, err := a.store.ManagedHookRuns(ctx, executionID, AgentManagedHookRunsShown)
+	if err != nil {
+		return AgentManagedHooks{}, err
+	}
+	for _, run := range runs {
+		out.Runs = append(out.Runs, AgentManagedHookRun{Hook: run.Hook, Event: run.Event, Outcome: run.Outcome, DurationMS: run.DurationMS,
+			Turn: run.Turn, StopID: run.StopID, Feedback: run.Feedback, At: run.RecordedAt})
 	}
 	hooks, offs, err := a.store.ExecutionManagedHooks(ctx, executionID)
 	if err != nil {

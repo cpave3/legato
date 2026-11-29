@@ -1,0 +1,18 @@
+-- One row per managed hook run, as the runner reported it through the broker
+-- op agent.managed_hooks (or the host recorded it: unreported). hook is ''
+-- for the canary. Bounded per execution: RecordManagedHookRuns keeps the
+-- newest ManagedHookRunsPerExecution rows and drops the rest.
+CREATE TABLE IF NOT EXISTS managed_hook_runs (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    execution_id TEXT NOT NULL,
+    task_id      TEXT NOT NULL,
+    hook         TEXT NOT NULL DEFAULT '',
+    event        TEXT NOT NULL,
+    outcome      TEXT NOT NULL,
+    duration_ms  INTEGER NOT NULL DEFAULT 0,
+    turn         INTEGER NOT NULL DEFAULT 0,
+    stop_id      TEXT NOT NULL DEFAULT '',
+    feedback     TEXT NOT NULL DEFAULT '',
+    recorded_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_managed_hook_runs_execution ON managed_hook_runs (execution_id, id);

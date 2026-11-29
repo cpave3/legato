@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/server"
@@ -458,5 +459,23 @@ func TestTheTUIsWorkflowChangesReachOtherProcesses(t *testing.T) {
 	case event := <-changed:
 		t.Fatalf("the TUI published its own change again: %+v", event.Payload)
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// A managed hook run recorded through the broker reaches every process, for
+// the warnings and the web UI (LEG-699).
+func TestIPCMessage_ManagedHookRunsReachTheBusInBothRuntimes(t *testing.T) {
+	t.Parallel()
+	for name, handle := range map[string]func(ipc.Message, *events.Bus){
+		"tui":   func(msg ipc.Message, bus *events.Bus) { handleIPCMessage(msg, bus, nil) },
+		"serve": func(msg ipc.Message, bus *events.Bus) { handleServeIPCMessage(msg, bus, &recordingServeNotifier{}) },
+	} {
+		bus := events.New()
+		ch := bus.Subscribe(events.EventManagedHookRunsRecorded)
+		handle(ipc.Message{Type: cli.IPCManagedHookRuns, TaskID: "task1", Content: "ex-1"}, bus)
+		payload, ok := drainEvent(t, ch).Payload.(events.ManagedHookRunsRecordedPayload)
+		if !ok || payload.TaskID != "task1" || payload.ExecutionID != "ex-1" {
+			t.Fatalf("%s: payload = %+v", name, payload)
+		}
 	}
 }
