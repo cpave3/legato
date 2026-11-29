@@ -148,7 +148,9 @@ func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop
 }
 
 // draftedSinceApproval are the open layers the record has as drafts that
-// Legato turned into drafts after the loop's approval was confirmed.
+// Legato turned into drafts after the loop's approval was confirmed, and
+// whose approval no one has dismissed since (the watch's
+// approval_dismissed): a dismissed approval does not stand.
 func (s *ReviewPassService) draftedSinceApproval(ctx context.Context, rec *store.ReviewLoop) map[int]bool {
 	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
 	if err != nil {
@@ -156,7 +158,7 @@ func (s *ReviewPassService) draftedSinceApproval(ctx context.Context, rec *store
 	}
 	out := map[int]bool{}
 	for _, layer := range layers {
-		if layer.State == "open" && layer.Draft && layer.LegatoDraftedAt > rec.ConfirmedAt {
+		if layer.State == "open" && layer.Draft && layer.LegatoDraftedAt > rec.ConfirmedAt && !layer.ApprovalDismissed {
 			out[layer.Number] = true
 		}
 	}

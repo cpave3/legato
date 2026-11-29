@@ -272,3 +272,20 @@ func TestADraftProblemClearsWhenThePRIsADraftAnyway(t *testing.T) {
 		t.Fatalf("layer %+v; want the problem gone and no conversion recorded", layer)
 	}
 }
+
+// An approval a person dismissed while the check failed does not stand:
+// the check passing again leaves the pull request a draft.
+func TestACheckThatRecoversAfterTheApprovalWasDismissedLeavesTheDraft(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	r.stewarded(t, draftStewardInputs)
+	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+
+	r.worker.ReviewGitHub.DismissReview(12)
+	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "go", State: service.CheckPassing})
+	r.watchTick()
+	r.watchTick()
+	wantFlips(t, r, "draft 12", "ready 12", "draft 12")
+}
