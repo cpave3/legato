@@ -124,11 +124,15 @@ type ReviewLoop struct {
 	Reason      string `db:"reason"`
 	// The settings. PassesOff is a handoff whose main turned its review
 	// passes off.
-	PassesOff        bool   `db:"passes_off"`
-	MaxPasses        int    `db:"max_passes"`
-	MaxReentries     int    `db:"max_reentries"`
-	Ready            bool   `db:"ready"`
-	Steward          bool   `db:"steward"`
+	PassesOff    bool `db:"passes_off"`
+	MaxPasses    int  `db:"max_passes"`
+	MaxReentries int  `db:"max_reentries"`
+	Ready        bool `db:"ready"`
+	Steward      bool `db:"steward"`
+	// Brief: the loop writes a review brief once it approves (migration
+	// 169); HumanGate is what the brief holds back: none, ready or merge.
+	Brief            bool   `db:"brief"`
+	HumanGate        string `db:"human_gate"`
 	Reviewer         string `db:"reviewer"`
 	ReviewerModel    string `db:"reviewer_model"`
 	ReviewerTier     string `db:"reviewer_tier"`
@@ -485,6 +489,9 @@ func openReviewLoopTx(ctx context.Context, tx *sqlx.Tx, open ReviewLoopOpen) (*R
 	}
 	if l.Replies == "" {
 		l.Replies = "[]"
+	}
+	if l.HumanGate == "" {
+		l.HumanGate = "none"
 	}
 	l.Rev = 1
 	l.State = ReviewLoopOpenState
@@ -1193,7 +1200,7 @@ func closeReviewLoopTx(ctx context.Context, tx *sqlx.Tx, id, outcome, at string)
 
 const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, handoff_id, handoff_columns, main_instance_id, host_task, repo,
 	subject_pr, scope, agent_author, author_task, linked_task, state, phase, outcome, reason,
-	passes_off, max_passes, max_reentries, ready, steward, reviewer, reviewer_model, reviewer_tier, reviewer_override, skill, skill_managed,
+	passes_off, max_passes, max_reentries, ready, steward, brief, human_gate, reviewer, reviewer_model, reviewer_tier, reviewer_override, skill, skill_managed,
 	pass, window_start, reentries, passes_since_approval, pass_deaths, not_converging, mismatches, delivered_pass,
 	last_wake, last_wake_at, held, idle_deadline, confirmed_at, clean_pass, confirm_clean,
 	nudged_at, author_busy_since_nudge, seen_head, seen_at, replies,
@@ -1202,7 +1209,7 @@ const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, h
 
 const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :repo,
 	:subject_pr, :scope, :agent_author, :author_task, :linked_task, :state, :phase, :outcome, :reason,
-	:passes_off, :max_passes, :max_reentries, :ready, :steward, :reviewer, :reviewer_model, :reviewer_tier, :reviewer_override, :skill, :skill_managed,
+	:passes_off, :max_passes, :max_reentries, :ready, :steward, :brief, :human_gate, :reviewer, :reviewer_model, :reviewer_tier, :reviewer_override, :skill, :skill_managed,
 	:pass, :window_start, :reentries, :passes_since_approval, :pass_deaths, :not_converging, :mismatches, :delivered_pass,
 	:last_wake, :last_wake_at, :held, :idle_deadline, :confirmed_at, :clean_pass, :confirm_clean,
 	:nudged_at, :author_busy_since_nudge, :seen_head, :seen_at, :replies,
@@ -1215,7 +1222,7 @@ const reviewLoopUpdates = `owner_kind = :owner_kind, run_id = :run_id, step_path
 	handoff_id = :handoff_id, handoff_columns = :handoff_columns, main_instance_id = :main_instance_id, host_task = :host_task, repo = :repo,
 	subject_pr = :subject_pr, scope = :scope, agent_author = :agent_author, author_task = :author_task,
 	linked_task = :linked_task, phase = :phase, outcome = :outcome, reason = :reason,
-	passes_off = :passes_off, max_passes = :max_passes, max_reentries = :max_reentries, ready = :ready, steward = :steward,
+	passes_off = :passes_off, max_passes = :max_passes, max_reentries = :max_reentries, ready = :ready, steward = :steward, brief = :brief, human_gate = :human_gate,
 	reviewer = :reviewer, reviewer_model = :reviewer_model, reviewer_tier = :reviewer_tier, reviewer_override = :reviewer_override, skill = :skill,
 	skill_managed = :skill_managed, pass = :pass, window_start = :window_start, reentries = :reentries,
 	passes_since_approval = :passes_since_approval, pass_deaths = :pass_deaths, not_converging = :not_converging,

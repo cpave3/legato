@@ -145,10 +145,11 @@ func TestTheBuiltInReviewLoopIsAV2WorkflowOfTheReviewSteps(t *testing.T) {
 			types = append(types, inner.Type)
 		}
 	}
-	if got := strings.Join(types, ","); got != "github.pr.review.open,,github.pr.review.pass,github.pr.review.confirm,github.pr.review.wait,github.pr.ready,,github.pr.review.wait,github.pr.review.pass,github.pr.review.confirm,github.pr.ready,github.pr.review.close" {
+	if got := strings.Join(types, ","); got != "github.pr.review.open,,github.pr.review.pass,github.pr.review.confirm,github.pr.review.wait,github.pr.review.brief,github.pr.review.wait,"+
+		"github.pr.ready,,github.pr.review.wait,github.pr.review.pass,github.pr.review.confirm,github.pr.review.brief,github.pr.review.wait,github.pr.ready,github.pr.review.close" {
 		t.Fatalf("steps = %s", got)
 	}
-	for _, name := range []string{"outcome", "loop_id", "passes", "clean_pass", "confirmed_at", "findings", "prs", "summary_path", "linked_task", "ready"} {
+	for _, name := range []string{"outcome", "loop_id", "passes", "clean_pass", "confirmed_at", "findings", "prs", "summary_path", "linked_task", "ready", "brief_id"} {
 		if _, ok := d.Outputs[name]; !ok {
 			t.Fatalf("no output %q", name)
 		}
@@ -156,7 +157,7 @@ func TestTheBuiltInReviewLoopIsAV2WorkflowOfTheReviewSteps(t *testing.T) {
 	if d.Outputs["findings"].Type != "json" {
 		t.Fatalf("findings is %s", d.Outputs["findings"].Type)
 	}
-	for _, name := range []string{"repo", "pr_number", "prs", "scope", "agent_author", "reviewer", "skill", "max_passes", "max_reentries", "ready", "steward"} {
+	for _, name := range []string{"repo", "pr_number", "prs", "scope", "agent_author", "reviewer", "skill", "max_passes", "max_reentries", "ready", "steward", "brief", "human_gate"} {
 		if _, ok := d.Inputs[name]; !ok {
 			t.Fatalf("no input %q", name)
 		}
@@ -171,9 +172,9 @@ func TestAWrittenReviewLoopNeverReplacesTheBuiltIn(t *testing.T) {
 	}
 }
 
-// The steward waits in mode watch (spec LEG-559 C1): a file may write it,
-// and no other mode.
-func TestAWaitStepTakesModeWatchAndNoOther(t *testing.T) {
+// The steward waits in mode watch (spec LEG-559 C1) and the human gate in
+// mode brief: a file may write them, and no other mode.
+func TestAWaitStepTakesModeWatchOrBriefAndNoOther(t *testing.T) {
 	wait := func(mode string) []byte {
 		return []byte(strings.Replace(string(reviewLoopYAML("pr_number: 12")), "  - id: close\n", `  - id: watch
     title: Watch
@@ -186,6 +187,9 @@ func TestAWaitStepTakesModeWatchAndNoOther(t *testing.T) {
 	}
 	if errs := checkErrors(t, wait("watch")); len(errs) != 0 {
 		t.Fatalf("mode watch: %+v", errs)
+	}
+	if errs := checkErrors(t, wait("brief")); len(errs) != 0 {
+		t.Fatalf("mode brief: %+v", errs)
 	}
 	if errs := checkErrors(t, wait("nap")); len(errs) == 0 {
 		t.Fatal("mode nap loaded")

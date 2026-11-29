@@ -165,3 +165,10 @@ const reviewsOnPrompt = "## Reviews\n\n" +
 	"The operator reviews your work in Legato as a guided tour. When a piece of work " +
 	"is done, use the legato-review skill to capture a review tour and mark it ready. " +
 	"If `LEGATO_TASK_EPHEMERAL=1`, skip it unless the operator asks for a review."
+
+// reviewsBriefPrompt is reviewsOnPrompt for a workflow run's agent while
+// review_passes.brief is on: the review brief replaces the handoff packet.
+const reviewsBriefPrompt = "## Reviews\n\n" +
+	"Capture a review tour from your commits with the legato-review skill and mark it ready, " +
+	"but do not write a review handoff packet: after the review loop approves, Legato writes " +
+	"a review brief of what needs the operator."

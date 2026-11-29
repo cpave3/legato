@@ -34,10 +34,22 @@ type MergeWait struct {
 	Agent string `json:"agent,omitempty"`
 	// Notify is the step's notify: false makes no needs-you item.
 	Notify bool `json:"notify"`
+	// The review brief of the pull request's loop, when its human gate is
+	// merge (or ready): its ID, how many items need the operator, the item
+	// title that says so, and where it is read.
+	BriefID    string `json:"brief_id,omitempty"`
+	BriefCount int    `json:"brief_count,omitempty"`
+	BriefTitle string `json:"brief_title,omitempty"`
+	BriefURL   string `json:"brief_url,omitempty"`
 }
 
-// Title is the needs-you item's.
-func (w MergeWait) Title() string { return fmt.Sprintf("Review and merge PR #%d", w.Number) }
+// Title is the needs-you item's: what the brief asks, when there is one.
+func (w MergeWait) Title() string {
+	if w.BriefTitle != "" {
+		return w.BriefTitle
+	}
+	return fmt.Sprintf("Review and merge PR #%d", w.Number)
+}
 
 // Reason is what the item says: the conflict and failing CI first, then
 // the card, then what Resume agent would do with its agent.
@@ -72,7 +84,12 @@ func (w MergeWait) Reason() string {
 // CI changes, so a dismissed item comes back; not when the agent starts or
 // stops, which only changes the item's actions.
 func (w MergeWait) revision(attempt store.WorkflowStepAttempt) string {
-	return fmt.Sprintf("merge:%s:%d:%t:%s", attempt.Path, attempt.AttemptNumber, w.Conflicts, w.CheckStatus)
+	revision := fmt.Sprintf("merge:%s:%d:%t:%s", attempt.Path, attempt.AttemptNumber, w.Conflicts, w.CheckStatus)
+	if w.BriefID != "" {
+		// A new brief brings a dismissed item back.
+		revision += ":" + w.BriefID
+	}
+	return revision
 }
 
 // mergeWait is where a waiting github.pr.wait attempt stands, false for
@@ -109,6 +126,7 @@ func (s *WorkflowService) mergeWait(ctx context.Context, view *store.WorkflowRun
 		}
 		wait.Agent = s.cardAgent(ctx, wait.TaskID)
 	}
+	s.addMergeBrief(ctx, &wait)
 	return wait, true
 }
 
@@ -277,4 +295,25 @@ func (s *WorkflowService) stopResumedAgent(ctx context.Context, attempt store.Wo
 // agentHref is the web UI's page of a card's agent, shown for a run.
 func agentHref(taskID, runID string) string {
 	return "/agents?task=" + url.QueryEscape(taskID) + "&workflow=" + url.QueryEscape(runID)
+}
+
+// addMergeBrief puts the newest review brief of the pull request's loops on
+// a merge wait, when that loop gates on it (human_gate merge or ready): a
+// loop with human_gate none only writes it.
+func (s *WorkflowService) addMergeBrief(ctx context.Context, wait *MergeWait) {
+	brief, err := s.store.LatestReviewBriefForPR(ctx, wait.Repo, wait.Number)
+	if err != nil || brief.State != store.ReviewBriefReady {
+		return
+	}
+	loop, err := s.store.GetReviewLoop(ctx, brief.LoopID)
+	if err != nil || !loop.Brief || humanGate(loop) == HumanGateNone {
+		return
+	}
+	items, err := s.store.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil {
+		return
+	}
+	wait.BriefID, wait.BriefCount = brief.ID, briefPending(items)
+	wait.BriefTitle = briefNeedTitle([]int{wait.Number}, wait.BriefCount)
+	wait.BriefURL = BriefLink(ctx, s.store, brief)
 }

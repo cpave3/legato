@@ -834,6 +834,7 @@ A reviewer on another model reviews pull requests in passes until a pass is clea
 | `review_passes.quiet_time` | duration | `2m` | How long new feedback waits for more before the author is told. |
 | `review_passes.counted_bots` | list of strings | none | Bot logins whose comments count as feedback, as the repository's owners, members and collaborators do. A name without the `[bot]` suffix is given it, so `cubic-dev-ai` counts the bot `cubic-dev-ai[bot]` and never a person called `cubic-dev-ai`. |
 | `review_passes.required_checks` | list of strings | none | Checks that must pass even when the base branch fails them too. Every check on a pull request counts without this; a failing one the base fails too is only noted. Empty means the branch protection's required checks. |
+| `review_passes.brief` | true or false | `false` | After a review loop approves, have a fresh briefer list only what needs you ([the review brief](/legato/using/review-passes/#the-review-brief)), and hold the loop until you acknowledge or flag each item. A workflow may turn it on or off for its own loop (`brief` and `human_gate` of `review-loop` and `github.pr.review.open`). |
 
 ```yaml
 review_passes:

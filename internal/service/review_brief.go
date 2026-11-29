@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -231,9 +232,9 @@ var ErrBriefOutcome = errors.New("brief item outcome refused")
 type BriefOutcomes struct {
 	db  *store.Store
 	now func() time.Time
-	// changed is told of the brief's loop's host task after an outcome, so
-	// a gate waiting on the brief settles at once.
-	changed func(hostTask string)
+	// changed is told of the brief after an outcome, so a gate waiting on
+	// it settles at once.
+	changed func(brief *store.ReviewBrief)
 }
 
 // NewBriefOutcomes records outcomes in db.
@@ -241,8 +242,17 @@ func NewBriefOutcomes(db *store.Store) *BriefOutcomes {
 	return &BriefOutcomes{db: db, now: time.Now}
 }
 
-// OnChanged is told of a brief's host task after each outcome.
-func (b *BriefOutcomes) OnChanged(changed func(hostTask string)) { b.changed = changed }
+// OnChanged is told of a brief after each outcome.
+func (b *BriefOutcomes) OnChanged(changed func(brief *store.ReviewBrief)) { b.changed = changed }
+
+// Brief is one brief with its items.
+func (b *BriefOutcomes) Brief(ctx context.Context, briefID string) (*ReviewBriefView, error) {
+	brief, err := b.db.GetReviewBrief(ctx, briefID)
+	if err != nil {
+		return nil, err
+	}
+	return reviewBriefView(ctx, b.db, brief)
+}
 
 // SetBriefItemOutcome records the operator's outcome of one brief item:
 // acknowledged, with an optional note. A resolved item (the previous
@@ -278,7 +288,31 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 		return nil, err
 	}
 	if b.changed != nil {
-		b.changed(brief.HostTask)
+		b.changed(brief)
 	}
 	return reviewBriefView(ctx, b.db, brief)
+}
+
+// briefs are the review briefs the review service serves: an outcome
+// publishes the run's change, so the engine ticks and a gate waiting on the
+// brief settles at once.
+func (r *ReviewService) briefs() *BriefOutcomes {
+	outcomes := NewBriefOutcomes(r.store)
+	outcomes.OnChanged(func(brief *store.ReviewBrief) {
+		if r.bus != nil && brief.RunID != "" {
+			r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
+		}
+	})
+	return outcomes
+}
+
+// ReviewBrief is one review brief with its items (GET /api/review-briefs/{id}).
+func (r *ReviewService) ReviewBrief(ctx context.Context, briefID string) (*ReviewBriefView, error) {
+	return r.briefs().Brief(ctx, briefID)
+}
+
+// SetBriefItemOutcome records the operator's outcome of a brief item
+// (POST /api/review-briefs/{id}/items/{item}/outcome).
+func (r *ReviewService) SetBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note string) (*ReviewBriefView, error) {
+	return r.briefs().SetBriefItemOutcome(ctx, briefID, itemID, outcome, note)
 }

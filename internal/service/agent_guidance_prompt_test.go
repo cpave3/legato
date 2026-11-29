@@ -136,6 +136,33 @@ func TestSpawnAgent_ReviewsOnAsksForATourWhereNothingElseDoes(t *testing.T) {
 	}
 }
 
+// With review_passes.brief on, a workflow run's agent is asked for a tour
+// but no review handoff packet: the review brief replaces it. Its other
+// agents, and every agent with the brief off, are asked as before.
+func TestSpawnAgent_TheBriefReplacesTheHandoffPacketForAWorkflowRunsAgent(t *testing.T) {
+	spawn := func(t *testing.T, brief bool, opt AgentSpawnOptions) string {
+		t.Helper()
+		db := newServiceTestStore(t)
+		createTask(t, db, "task-1")
+		mt := newMockTmux()
+		svc := NewAgentService(db, mt, t.TempDir(), AgentServiceOptions{Adapter: reviewsPromptAdapter{fakeAdapter: &fakeAdapter{name: "claude-code"}}, BriefDefault: brief})
+		if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, opt); err != nil {
+			t.Fatal(err)
+		}
+		return spawnedLaunchPrompt(t, mt, "task-1")
+	}
+	inRun := AgentSpawnOptions{WorkflowRunID: "wr-1"}
+	if prompt := spawn(t, true, inRun); !strings.Contains(prompt, "do not write a review handoff packet") || !strings.Contains(prompt, "review brief") || strings.Contains(prompt, reviewsOnPrompt) {
+		t.Fatalf("a run's agent with the brief on: %q", prompt)
+	}
+	if prompt := spawn(t, false, inRun); !strings.Contains(prompt, reviewsOnPrompt) || strings.Contains(prompt, "handoff packet") {
+		t.Fatalf("a run's agent with the brief off: %q", prompt)
+	}
+	if prompt := spawn(t, true, AgentSpawnOptions{}); !strings.Contains(prompt, reviewsOnPrompt) || strings.Contains(prompt, "review brief") {
+		t.Fatalf("an agent outside a run with the brief on: %q", prompt)
+	}
+}
+
 type reviewsPromptAdapter struct{ *fakeAdapter }
 
 func (reviewsPromptAdapter) NeedsReviewsPrompt() bool { return true }

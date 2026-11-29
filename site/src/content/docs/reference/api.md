@@ -243,6 +243,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/review/tours/{tour_id}` | read | Read a review |  |
 | `DELETE` | `/api/review/tours/{tour_id}` | risky | Delete a review |  |
 | `POST` | `/api/review/tours/{tour_id}/sync` | change | Sync a review with its branch |  |
+| `GET` | `/api/review-briefs/{brief_id}` | read | Read a review brief |  |
+| `POST` | `/api/review-briefs/{brief_id}/items/{item_id}/outcome` | change | Record what you did with a review brief's item |  |
 | `GET` | `/api/review/tours/{tour_id}/handoff` | read | Read a review's handoff packet |  |
 | `POST` | `/api/review/tours/{tour_id}/handoff/export` | read | Export a review's handoff packet |  |
 | `POST` | `/api/review/tours/{tour_id}/handoff/{packet_id}/note` | change | Save a note on a handoff packet |  |

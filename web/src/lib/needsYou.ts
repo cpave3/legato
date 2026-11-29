@@ -40,7 +40,7 @@ export function needsYouKind(item: Pick<AttentionItem, "signal_kind">): NeedsYou
     case "workflow_failed": case "workflow_trigger_failed": case "handoff_failed": case "restart_rolled_back": return "failed"
     case "workflow_manual_gate": case "workflow_gate": case "workflow_trigger_input": case "workflow_trigger_confirmation": case "workflow_trigger_loop_stop": case "workflow_review_stuck": return "gate"
     case "plan_decision": return "plan"
-    case "review_ready": case "handoff_done": return "review"
+    case "review_ready": case "handoff_done": case "workflow_review_brief": return "review"
     case "pr_merge_blocked": case "workflow_merge_waiting": case "argus_case": case "argus_needs_you": return "merge"
     default: return "legato"
   }

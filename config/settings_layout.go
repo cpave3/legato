@@ -150,6 +150,7 @@ var settingLayout = map[string]settingPlace{
 	"review_passes.quiet_time":        {SectionReviewPasses, "Timing", ""},
 	"review_passes.counted_bots":      {SectionReviewPasses, "Bots and checks", ""},
 	"review_passes.required_checks":   {SectionReviewPasses, "Bots and checks", ""},
+	"review_passes.brief":             {SectionReviewPasses, "After approval", ""},
 
 	// Learn.
 	"learning.enabled":                 {SectionLearn, GroupLead, ""},

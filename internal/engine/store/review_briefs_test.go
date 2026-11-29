@@ -158,3 +158,23 @@ func TestReviewBriefOutcomesAreCountedByKind(t *testing.T) {
 		t.Fatalf("counts %v", got)
 	}
 }
+
+func TestTheLatestReviewBriefOfAPullRequestIsFoundThroughItsLoops(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	loop := mustOpen(t, s, runLoop(t, s, "run-1", "acme/widget", 12, 13))
+	if _, err := s.LatestReviewBriefForPR(ctx, "acme/widget", 13); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("before: %v", err)
+	}
+	first, _ := s.InsertReviewBrief(ctx, briefFixture(loop.ID, "card-1"))
+	second := briefFixture(loop.ID, "card-1")
+	second.AttemptID = "a-2"
+	latest, _ := s.InsertReviewBrief(ctx, second)
+	got, err := s.LatestReviewBriefForPR(ctx, "ACME/widget", 13)
+	if err != nil || got.ID != latest.ID || got.ID == first.ID {
+		t.Fatalf("latest for #13: %v, %+v", err, got)
+	}
+	if _, err := s.LatestReviewBriefForPR(ctx, "acme/widget", 14); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another pull request: %v", err)
+	}
+}
