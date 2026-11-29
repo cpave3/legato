@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { WorkflowsPage } from "../WorkflowsPage"
 import { mockReactFlow } from "../../test/reactFlow"
 
-const { apiFetch, refresh } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn() }))
+const { apiFetch, refresh, discovery } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn(), discovery: { errors: [] as { path: string; error: string }[] } }))
 
 const trigger = (kind: string, summary: string) => ({ id: `trigger:${kind}`, kind: "trigger", trigger: { kind, summary, enabled: true } })
 const manual = { id: "trigger:manual", kind: "trigger", trigger: { kind: "manual", summary: "Run by hand", enabled: true } }
@@ -47,7 +47,7 @@ const workflowMap = {
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useWorkflow", () => ({
-  useWorkflows: () => ({ data: { definitions, errors: [], trigger_states: triggerStates }, refresh }),
+  useWorkflows: () => ({ data: { definitions, errors: discovery.errors, trigger_states: triggerStates }, refresh }),
   useWorkflowRuns: () => ({ data: [], refresh: vi.fn() }),
   useWorkflowStats: () => ({ data: stats, refresh: vi.fn() }),
   useWorkflowMap: (enabled: boolean) => ({ data: enabled ? workflowMap : null, loading: !enabled, error: null, refresh: vi.fn() }),
@@ -61,7 +61,7 @@ const group = (name: string) => screen.getByRole("region", { name })
 const rowsOf = (region: HTMLElement) => within(region).queryAllByRole("listitem")
 const row = (region: HTMLElement, title: string) => rowsOf(region).find(item => within(item).queryByRole("link", { name: title }))!
 
-beforeEach(() => { try { localStorage.clear() } catch { /* no storage */ } })
+beforeEach(() => { discovery.errors = []; try { localStorage.clear() } catch { /* no storage */ } })
 afterEach(() => { cleanup(); apiFetch.mockReset(); refresh.mockReset() })
 
 describe("the workflows list", () => {
@@ -263,6 +263,16 @@ describe("the workflows map", () => {
     expect(screen.queryByRole("region", { name: "Tags" })).toBeNull()
     fireEvent.keyDown(document, { key: "." })
     expect(screen.getByRole("region", { name: "Tags" })).toBeTruthy()
+  })
+
+  it("lists the workflow files that could not be read in a Problems card, not over the map", async () => {
+    discovery.errors = [{ path: "/w/odd.workflow.yaml", error: "steps: oops" }]
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Map" }))
+    await screen.findByRole("button", { name: /^CI health/ })
+    const problems = screen.getByRole("region", { name: "Problems" })
+    expect(problems.textContent).toContain("odd.workflow.yaml")
+    expect(problems.textContent).toContain("steps: oops")
   })
 
   it("on a phone, says what is wrong with a broken file in a sheet", async () => {

@@ -321,18 +321,16 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   const narrow = useMediaQuery("(max-width: 767px)")
   const newWorkflow = <Link to="/workflows/new" className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,white)] hover:opacity-90"><Plus size={14} aria-hidden="true" />New workflow</Link>
   if (list.length > 0 && view === "map") {
-    // What the list shows above it floats over the map; the run counts,
-    // which the map does not show, are left out.
-    const reviewNotice = <ReviewLoopNotice definitions={list} className={floating} />
-    const errors = definitions.data?.errors ?? []
+    // What the list shows above it floats over the map, but for the files
+    // that could not be read, a card of their own; the run counts, which
+    // the map does not show, are left out.
     const oldReview = list.some(d => !d.source.startsWith("builtin:") && usesInlineReview(d.steps))
-    const notices = (definitions.error || errors.length > 0 || oldReview) ? <>
+    const notices = (definitions.error || oldReview) ? <>
       {definitions.error && <LoadFailure error={definitions.error} saved label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} className={floating} />}
-      {reviewNotice}
-      <DiscoveryErrors errors={errors} className="text-[13px] shadow-[var(--shadow-lw-panel)]" />
+      <ReviewLoopNotice definitions={list} className={floating} />
     </> : null
     return <MapFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} view={view} setView={setView} actions={newWorkflow}>
-      <MapTab map={map} notices={notices} narrow={narrow} />
+      <MapTab map={map} notices={notices} problems={definitions.data?.errors ?? []} narrow={narrow} />
     </MapFrame>
   }
   return <PageFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll}>
@@ -372,13 +370,13 @@ function ViewSwitch({ view, setView, className = "mt-4" }: { view: WorkflowView;
 
 // MapTab is the map of the workflows' calls on the canvas, with what
 // keeps it from being current floating over it.
-function MapTab({ map, notices, narrow }: { map: ReturnType<typeof useWorkflowMap>; notices: React.ReactNode; narrow: boolean }) {
+function MapTab({ map, notices, problems, narrow }: { map: ReturnType<typeof useWorkflowMap>; notices: React.ReactNode; problems: { path: string; error: string }[]; narrow: boolean }) {
   const all = <>
     {notices}
     {map.error && <LoadFailure error={map.error} saved={map.data !== null} label="the map" refreshing={map.refreshing} refresh={map.refresh} className={floating} />}
   </>
   const hasNotices = Boolean(notices) || Boolean(map.error)
-  return <WorkflowMapView map={map.data} narrow={narrow} notices={hasNotices ? all : null}
+  return <WorkflowMapView map={map.data} narrow={narrow} notices={hasNotices ? all : null} problems={problems}
     empty={map.loading ? <LoadingState label="Loading the map…" size="inline" /> : map.error ? "The map could not be loaded." : "No workflows to map"} />
 }
 

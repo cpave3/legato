@@ -194,6 +194,9 @@ function flowEdges(layout: MapLayout, lit: Set<string> | null, context: Readonly
   })
 }
 
+// toolbarRoom is the height the toolbar takes at the top of a phone's map.
+const toolbarRoom = 56
+
 // placedRects are what a fit shows: every workflow and the box.
 const placedRects = (layout: MapLayout) => [...layout.nodes, ...(layout.standalone ? [layout.standalone] : [])]
 
@@ -274,12 +277,14 @@ function useFraming(layout: MapLayout, insets: Insets) {
 function MapView({ map, context, onOpen, canvas }: WorkflowMapCanvasProps) {
   const layout: MapLayout = useMemo(() => layoutWorkflowMap(map), [map])
   const { pointed, selected, setHovered, choose, onKeyDown, onFocus, clear } = useMapChoice(layout, onOpen)
-  const insets = canvas?.insets ?? noInsets
+  // On a phone the canvas's cards are a sheet along the bottom, so the
+  // toolbar goes to the top, as the step graph's does, and the map starts
+  // under it.
+  const top = useMediaQuery("(max-width: 767px)")
+  const given = canvas?.insets ?? noInsets
+  const insets = useMemo(() => top ? { ...given, top: given.top + toolbarRoom } : given, [top, given])
   const { frame, fitAll } = useFraming(layout, insets)
   const zoom = useViewportStore(state => state.transform[2])
-  // On a phone the canvas's cards are a sheet along the bottom, so the
-  // toolbar goes to the top, as the step graph's does.
-  const top = useMediaQuery("(max-width: 767px)")
   const lit = useMemo(() => related(map, pointed), [map, pointed])
   const called = useMemo(() => new Set(map.edges.map(edge => edge.target)), [map])
   const nodes = useMemo(() => flowNodes(layout, called, lit, context, selected), [layout, lit, context, selected, called])
