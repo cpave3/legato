@@ -37,6 +37,11 @@ export type ShippingLoop = {
   needs_you: boolean
   open: boolean
   outcome?: string
+  // GitHub's last read found every layer merged or closed before the loop
+  // caught up: listed as ended with that outcome.
+  settling?: boolean
+  // Refresh read a head that is not the one the clean pass approved.
+  head_moved?: boolean
   updated_at?: string
   closed_at?: string
 }
@@ -46,17 +51,128 @@ export const fetchShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/shippi
   return response.json() as Promise<{ loops: ShippingLoop[] }>
 })
 
-export type ShippingFilter = "needs" | "active" | "ended"
+// A refresh's answer (POST /api/shipping/refresh, LEG-714): the list after
+// GitHub was read again, when it was read, and what refused the read.
+export type ShippingRefreshError = { repo?: string; code: "rate_limited" | "unreachable" | "refused" | "unavailable" | string; message: string; retry_at?: string }
+export type ShippingRefresh = { loops: ShippingLoop[]; refreshed_at: string; errors?: ShippingRefreshError[] }
 
-// inFilter says whether a loop is shown under a filter: Needs you (held,
-// stuck, failing after approval, an author waiting on the operator), Active
-// (open, or approved and waiting for the merge), Recently ended.
+export const refreshShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/shipping/refresh", { method: "POST" }).then(async response => {
+  if (!response.ok) throw new Error((await response.text()) || `Refresh failed (${response.status})`)
+  return response.json() as Promise<ShippingRefresh>
+})
+
+// A loop's status on the page, in the order the page lists them:
+//   ready     approved at the head, checks passing, mergeable, out of draft:
+//             waiting only for the operator to merge it;
+//   needs     needs the operator, but not to merge: held, stuck, failing
+//             after approval, an author waiting on them;
+//   agent     the author agent is at work: fixing findings, rebasing,
+//             answering the steward;
+//   review    a review pass runs or is due;
+//   approved  approved, but not ready yet: checks running, a draft, behind
+//             its base or conflicting (the steward or the author sees to it);
+//   ended     closed, or merged or closed on GitHub.
+export type ShippingStatus = "ready" | "needs" | "agent" | "review" | "approved" | "ended"
+
+export const shippingStatusOrder: ShippingStatus[] = ["ready", "needs", "agent", "review", "approved", "ended"]
+
+const approvedPhases = new Set<ShippingPhase>(["approved", "watching", "waiting_for_merge"])
+
+function isActive(loop: ShippingLoop): boolean {
+  return loop.open || loop.phase === "waiting_for_merge"
+}
+
+const openLayers = (loop: ShippingLoop) => loop.layers.filter(layer => !layer.state || layer.state === "open")
+
+// notReady says what keeps an approved loop from merging, "" when nothing.
+function notReady(loop: ShippingLoop): string {
+  const layers = openLayers(loop)
+  if (layers.some(layer => layer.mergeable === "CONFLICTING")) return "conflicts"
+  if (layers.some(layer => layer.mergeable === "BEHIND")) return "behind its base"
+  if (layers.some(layer => layer.draft)) return "still a draft"
+  if (loop.checks === "pending") return "checks running"
+  return ""
+}
+
+export function shippingStatus(loop: ShippingLoop): ShippingStatus {
+  if (!isActive(loop)) return "ended"
+  const approved = approvedPhases.has(loop.phase)
+  if (loop.needs_you || loop.phase === "held" || loop.phase === "stuck" || loop.author?.state === "waiting") return "needs"
+  if (approved && (loop.checks === "failing" || loop.head_moved)) return "needs"
+  const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
+  if (loop.phase === "changes_requested" || loop.phase === "authoring") return "agent"
+  // A pass under way is the reviewer's, whatever the author does meanwhile.
+  if (loop.phase === "reviewing") return "review"
+  if (authorBusy) return "agent"
+  if (approved && !notReady(loop)) return "ready"
+  return "approved"
+}
+
+// statusLabel is the status in a few words, its detail after a dot.
+export function statusLabel(loop: ShippingLoop): string {
+  const status = shippingStatus(loop)
+  switch (status) {
+    case "ready": return "Ready to merge"
+    case "needs":
+      if (loop.phase === "held") return "Needs you · steward held"
+      if (loop.phase === "stuck") return `Needs you · ${phaseWords(loop).replace(/^Stuck/, "stuck")}`
+      if (approvedPhases.has(loop.phase) && loop.checks === "failing") return "Needs you · checks failing"
+      if (approvedPhases.has(loop.phase) && loop.head_moved) return "Needs you · new commits since approval"
+      if (loop.author?.state === "waiting") return "Needs you · author waiting for you"
+      return "Needs you"
+    case "agent": return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
+    case "review": return loop.max_passes > 0 ? `In review · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `In review · pass ${Math.max(loop.pass, 1)}`
+    case "approved": return `Approved · ${notReady(loop) || "not ready yet"}`
+    case "ended": return outcomeWord(loop.outcome)
+  }
+}
+
+// sortShipping lists loops by status, ready to merge first; within a
+// status, as the server listed them.
+export function sortShipping(loops: ShippingLoop[]): ShippingLoop[] {
+  const rank = (loop: ShippingLoop) => shippingStatusOrder.indexOf(shippingStatus(loop))
+  return loops.map((loop, i) => ({ loop, i })).sort((a, b) => rank(a.loop) - rank(b.loop) || a.i - b.i).map(({ loop }) => loop)
+}
+
+export type ShippingFilter = "ready" | "needs" | "active" | "ended"
+
+// inFilter says whether a loop is shown under a filter: Ready to merge,
+// Needs you (held, stuck, failing after approval, an author waiting on the
+// operator), Active (open, or approved and waiting for the merge), Recently
+// ended (a loop GitHub says merged or closed among them).
 export function inFilter(loop: ShippingLoop, filter: ShippingFilter): boolean {
-  const active = loop.open || loop.phase === "waiting_for_merge"
   switch (filter) {
-    case "needs": return active && loop.needs_you
-    case "active": return active
-    case "ended": return !active
+    case "ready": return shippingStatus(loop) === "ready"
+    case "needs": return shippingStatus(loop) === "needs"
+    case "active": return isActive(loop)
+    case "ended": return !isActive(loop)
+  }
+}
+
+// updatedWords says when the list was last read: "Updated just now",
+// "Updated 12 s ago"; "" before it was.
+export function updatedWords(at: number, now: number): string {
+  if (!at) return ""
+  const seconds = Math.max(0, Math.round((now - at) / 1000))
+  if (seconds < 5) return "Updated just now"
+  if (seconds < 60) return `Updated ${seconds} s ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `Updated ${minutes} min ago`
+  return `Updated ${Math.floor(minutes / 60)} h ago`
+}
+
+// refreshErrorWords says why GitHub was not read for a refresh.
+export function refreshErrorWords(error: ShippingRefreshError, now: number = Date.now()): string {
+  const repo = error.repo ? ` ${error.repo}` : ""
+  switch (error.code) {
+    case "rate_limited": {
+      const until = error.retry_at ? Date.parse(error.retry_at) : NaN
+      const minutes = Number.isNaN(until) ? 0 : Math.max(1, Math.ceil((until - now) / 60_000))
+      return `GitHub rate-limited the read of${repo || " the pull requests"}${minutes ? `: try again in ${minutes} min` : ""}`
+    }
+    case "unreachable": return `Couldn't reach GitHub for${repo || " the pull requests"}: ${error.message}`
+    case "refused": return `GitHub refused the read of${repo || " the pull requests"}: ${error.message}`
+    default: return error.message
   }
 }
 

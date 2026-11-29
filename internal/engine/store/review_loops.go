@@ -1007,6 +1007,25 @@ func (s *Store) SetReviewLoopPRStatus(ctx context.Context, loopID string, layers
 	return tx.Commit()
 }
 
+// RefreshReviewLoopPRs writes what a read of GitHub found of a loop's
+// layers, open or closed: their state, draft and mergeability, nothing
+// else (the Shipping page's Refresh, LEG-714). Like SetReviewLoopPRStatus
+// it is GitHub's word, not a transition: the loop's rev does not move.
+func (s *Store) RefreshReviewLoopPRs(ctx context.Context, loopID string, layers []ReviewLoopPRStatus) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, layer := range layers {
+		if _, err := tx.ExecContext(ctx, `UPDATE review_loop_prs SET state = ?, draft = ?, mergeable = ? WHERE loop_id = ? AND number = ?`,
+			layer.State, layer.Draft, layer.Mergeable, loopID, layer.Number); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // GetReviewLoopPass returns one pass, ErrNotFound when there is none.
 func (s *Store) GetReviewLoopPass(ctx context.Context, loopID string, pass int) (*ReviewLoopPass, error) {
 	var p ReviewLoopPass

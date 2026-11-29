@@ -49,6 +49,9 @@ type FakeReviewGitHub struct {
 	// (a rate limit, a 5xx) while set.
 	pollsOf    map[string]int
 	pollErrors map[string]error
+	// watchErrors makes every watch read of a repository fail with its
+	// error (FailWatches).
+	watchErrors map[string]error
 	// checks are the counted checks of each head; baseChecks the checks of
 	// each base branch's head.
 	checks     map[string][]service.CheckResult
@@ -570,6 +573,22 @@ func (f *FakeReviewGitHub) FailPolls(repo string, err error) {
 	f.pollErrors[repo] = err
 }
 
+// FailWatches makes every watch read of repo's pull requests (the
+// steward's, and the Shipping page's refresh) fail with err, until it is
+// called again with nil.
+func (f *FakeReviewGitHub) FailWatches(repo string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.watchErrors == nil {
+		f.watchErrors = map[string]error{}
+	}
+	if err == nil {
+		delete(f.watchErrors, repo)
+		return
+	}
+	f.watchErrors[repo] = err
+}
+
 // PollsOf counts the polls of repo's pull requests, failed ones included.
 func (f *FakeReviewGitHub) PollsOf(repo string) int {
 	f.mu.Lock()
@@ -965,6 +984,9 @@ func (s *fakeWatchSession) Watch(_ context.Context, numbers []int) ([]service.PR
 	f := s.f
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.watchErrors[s.repo]; err != nil {
+		return nil, err
+	}
 	out := make([]service.PRWatch, 0, len(numbers))
 	for _, n := range numbers {
 		var pr *service.ReviewGitHubPR

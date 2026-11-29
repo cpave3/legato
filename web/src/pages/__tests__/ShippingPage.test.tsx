@@ -5,11 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ShippingPage } from "../ShippingPage"
 import type { ShippingLoop } from "../../lib/shipping"
 
-const { apiFetch, refresh, shipping } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn(), shipping: { loops: [] as unknown[] } }))
+const { apiFetch, refresh, reload, shipping, state } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn(), reload: vi.fn(), shipping: { loops: [] as unknown[] },
+  state: { refreshing: false, refreshErrors: [] as unknown[], updatedAt: 0 } }))
 
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../hooks/useShipping", () => ({ useShipping: () => ({ data: shipping, loading: false, error: null, refresh }) }))
+vi.mock("../../hooks/useShipping", () => ({ useShipping: () => ({ data: shipping, loading: false, error: null, refresh, reload, githubReadAt: 0, ...state }) }))
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
 
@@ -41,7 +42,10 @@ function open(loops: ShippingLoop[]) {
 }
 const rowOf = (title: string) => screen.getAllByRole("listitem").find(item => within(item).queryByRole("link", { name: title }))!
 
-afterEach(() => { cleanup(); apiFetch.mockReset(); refresh.mockReset() })
+afterEach(() => {
+  cleanup(); apiFetch.mockReset(); refresh.mockReset(); reload.mockReset()
+  state.refreshing = false; state.refreshErrors = []; state.updatedAt = 0
+})
 
 describe("the Shipping page", () => {
   it("shows each loop's task, pull requests, phase, CI, steward, author and reviewer", () => {
@@ -50,6 +54,9 @@ describe("the Shipping page", () => {
     expect(within(row).getByRole("link", { name: "Fix login" })).toHaveAttribute("href", "/board?highlight_task=LEG-7")
     expect(within(row).getByRole("link", { name: "#12" })).toHaveAttribute("href", "https://github.com/acme/widget/pull/12")
     expect(row).toHaveTextContent("acme/widget")
+    // Its author is at work: a push is coming, so it is not ready to merge.
+    expect(row).toHaveAttribute("data-status", "agent")
+    expect(row).toHaveTextContent("Agent working")
     expect(row).toHaveTextContent("Steward watching")
     expect(row).toHaveTextContent("Checks passing")
     expect(row).toHaveTextContent("Last woke: a push · 5m ago")
@@ -61,7 +68,7 @@ describe("the Shipping page", () => {
     // A stack lists every layer, bottom first.
     const stack = rowOf("Add dark mode")
     expect(within(stack).getAllByRole("link", { name: /^#\d+$/ }).map(link => link.textContent)).toEqual(["#21", "#22"])
-    expect(stack).toHaveTextContent("Reviewing · pass 2 of 5")
+    expect(stack).toHaveTextContent("In review · pass 2 of 5")
   })
 
   it("notes a check failing on the base too, which is not the pull request's", () => {
@@ -77,7 +84,8 @@ describe("the Shipping page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Needs you 2" }))
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
-    expect(rowOf("Retry uploads")).toHaveTextContent("Steward held")
+    expect(rowOf("Retry uploads")).toHaveTextContent("Needs you · steward held")
+    expect(rowOf("Cache headers")).toHaveTextContent("Needs you · checks failing")
     expect(rowOf("Cache headers")).toHaveTextContent("1 check failing: go · Behind its base")
 
     fireEvent.click(screen.getByRole("button", { name: "Recently ended 1" }))
@@ -91,7 +99,7 @@ describe("the Shipping page", () => {
     open([watching])
     fireEvent.click(screen.getByRole("button", { name: "Stop watching" }))
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("", "/api/workflow-runs/wr-child/steps/steward%5B0%5D%2Fwatch/action", expect.objectContaining({ method: "POST", body: JSON.stringify({ action: "stop_watching" }) })))
-    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    await waitFor(() => expect(reload).toHaveBeenCalled())
 
     apiFetch.mockClear()
     fireEvent.click(screen.getByRole("button", { name: "End" }))
@@ -108,6 +116,36 @@ describe("the Shipping page", () => {
     open([held])
     fireEvent.click(screen.getByRole("button", { name: "Watch again" }))
     expect(await within(rowOf("Retry uploads")).findByRole("alert")).toHaveTextContent("the loop is closed")
+  })
+
+  it("leads each row with its status, ready to merge first and tinted", () => {
+    const ready = loop({ loop_id: "rl-9", task: { id: "board-9", title: "Ship it" }, author: { task: "board-9", state: "idle" } })
+    open([reviewing, held, watching, ready])
+    const rows = screen.getAllByRole("listitem")
+    expect(rows.map(row => row.getAttribute("data-status"))).toEqual(["ready", "needs", "agent", "review"])
+    expect(rows[0]).toHaveTextContent("Ready to merge")
+    expect(rows[0].className).toContain("bg-lw-live-soft")
+    expect(screen.getByRole("button", { name: "Ready to merge 1" })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Ready to merge 1" }))
+    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+  })
+
+  it("shows Refresh working, when the list was read, and why GitHub was not read", () => {
+    state.updatedAt = Date.now() - 12_000
+    state.refreshErrors = [{ repo: "acme/widget", code: "unreachable", message: "GitHub answered 502: Bad Gateway" }]
+    open([watching])
+    expect(screen.getByText("Updated 12 s ago")).toBeInTheDocument()
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't reach GitHub for acme/widget: GitHub answered 502: Bad Gateway")
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    cleanup()
+
+    state.refreshing = true
+    open([watching])
+    const button = screen.getByRole("button", { name: "Refreshing" })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByText("Reading GitHub…")).toBeInTheDocument()
   })
 
   it("says when nothing is open", () => {

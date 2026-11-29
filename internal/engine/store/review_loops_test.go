@@ -476,6 +476,37 @@ func TestSetReviewLoopPRStatusWritesTheLayersWithoutMovingTheRev(t *testing.T) {
 	}
 }
 
+// The Shipping page's Refresh writes what GitHub reports of a loop's
+// layers, a closed loop's too (one approved and waiting for its merge),
+// without moving the rev or touching a dismissed approval.
+func TestRefreshReviewLoopPRsWritesOpenAndClosedLoops(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	loop := mustOpen(t, s, runLoop(t, s, "run-1", "o/r", 1, 2))
+	if err := s.SetReviewLoopPRStatus(ctx, loop.ID, []ReviewLoopPRStatus{{Number: 1, State: "open", ApprovalDismissed: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshReviewLoopPRs(ctx, loop.ID, []ReviewLoopPRStatus{{Number: 1, State: "open", Draft: true, Mergeable: "BEHIND"}}); err != nil {
+		t.Fatal(err)
+	}
+	layers, _ := s.ListReviewLoopPRs(ctx, loop.ID)
+	if !layers[0].Draft || layers[0].Mergeable != "BEHIND" || !layers[0].ApprovalDismissed {
+		t.Fatalf("layer = %+v", layers[0])
+	}
+	if got, _ := s.GetReviewLoop(ctx, loop.ID); got.Rev != loop.Rev {
+		t.Fatalf("rev moved from %d to %d", loop.Rev, got.Rev)
+	}
+	if _, _, err := s.CloseReviewLoop(ctx, loop.ID, "approved", loopAt); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RefreshReviewLoopPRs(ctx, loop.ID, []ReviewLoopPRStatus{{Number: 1, State: "merged"}, {Number: 2, State: "merged"}}); err != nil {
+		t.Fatal(err)
+	}
+	if layers, _ := s.ListReviewLoopPRs(ctx, loop.ID); layers[0].State != "merged" || layers[1].State != "merged" {
+		t.Fatalf("a closed loop's layers were not written: %+v", layers)
+	}
+}
+
 // The steward's idle-end notice reads the run loops that closed with an
 // outcome since a time (spec LEG-559 AC 35).
 func TestListReviewLoopsClosedSince(t *testing.T) {

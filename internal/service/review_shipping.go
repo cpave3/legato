@@ -106,8 +106,19 @@ type ShippingLoop struct {
 	// another_pass, message, stop_watching, watch_again, end.
 	Actions  []string `json:"actions,omitempty"`
 	NeedsYou bool     `json:"needs_you"`
-	Open     bool     `json:"open"`
-	Outcome  string   `json:"outcome,omitempty"`
+	// Open says the loop is listed as active: its record is open, or it
+	// waits for the merge. False once GitHub says every layer merged or
+	// closed (Settling), before the loop itself catches up.
+	Open    bool   `json:"open"`
+	Outcome string `json:"outcome,omitempty"`
+	// Settling says GitHub's last read found every layer merged or closed
+	// while the loop had not ended yet: it is listed as ended with that
+	// outcome, and its loop and steward catch up on their next tick.
+	Settling bool `json:"settling,omitempty"`
+	// HeadMoved says a layer's head, as Refresh last read it, is no longer
+	// the head its clean pass was confirmed at: the approval does not cover
+	// it. Read for a loop waiting for the merge, which nothing else polls.
+	HeadMoved bool `json:"head_moved,omitempty"`
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
 	ClosedAt  string `json:"closed_at,omitempty"`
@@ -164,13 +175,20 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 	}
 	closed = append(closed, waits...)
 	view := ShippingView{Loops: []ShippingLoop{}}
-	var waiting, ended []ShippingLoop
+	var waiting, settling, ended []ShippingLoop
 	for i := range open {
-		view.Loops = append(view.Loops, c.shippingLoop(ctx, &open[i]))
+		loop := c.shippingLoop(ctx, &open[i])
+		if loop.Settling {
+			settling = append(settling, loop)
+			continue
+		}
+		view.Loops = append(view.Loops, loop)
 	}
 	for i := range closed {
 		loop := c.shippingLoop(ctx, &closed[i])
 		switch {
+		case loop.Settling:
+			settling = append(settling, loop)
 		case loop.Phase == ShippingWaitingForMerge:
 			waiting = append(waiting, loop)
 		case loop.ClosedAt >= since:
@@ -178,6 +196,8 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 		}
 	}
 	sort.SliceStable(ended, func(i, j int) bool { return ended[i].ClosedAt > ended[j].ClosedAt })
+	// The loops GitHub just said merged or closed head the ended ones.
+	ended = append(settling, ended...)
 	view.Loops = append(append(view.Loops, waiting...), ended...)
 	return view, nil
 }
@@ -227,8 +247,20 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	}
 
 	failing, onBase := c.failingChecks(ctx, rec.ID), checksOnBase(ctx, db, rec.ID)
+	// A closed loop's items are polled no more: Refresh's last read of
+	// GitHub is its checks and heads (a loop waiting for the merge).
+	live, haveLive := shippingLive{}, false
+	if !loop.Open {
+		live, haveLive = c.liveFacts(rec.ID)
+	}
+	if haveLive {
+		failing, onBase = live.failing, live.onBase
+	}
 	layers, _ := db.ListReviewLoopPRs(ctx, rec.ID)
 	for _, layer := range layers {
+		if head := live.heads[layer.Number]; haveLive && head != "" && layer.CleanHead != "" && head != layer.CleanHead {
+			loop.HeadMoved = true
+		}
 		url := layer.URL
 		if url == "" {
 			url = "https://github.com/" + rec.Repo + "/pull/" + strconv.Itoa(layer.Number)
@@ -242,6 +274,10 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	switch {
 	case len(failing) > 0:
 		loop.Checks = ShippingChecksFailing
+	case haveLive && live.pending:
+		loop.Checks = ShippingChecksPending
+	case haveLive:
+		loop.Checks = ShippingChecksPassing
 	case rec.ChecksPending > 0:
 		loop.Checks = ShippingChecksPending
 	case rec.ChecksPolledAt != "":
@@ -258,16 +294,44 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Pass = rec.Pass + 1
 	}
 	loop.Phase = shippingPhase(rec, d, chain)
+	if outcome := layersEnded(loop.Layers); outcome != "" && (loop.Open || loop.Phase == ShippingWaitingForMerge) {
+		// GitHub has the whole stack merged or closed: the page lists it
+		// as ended now, though its loop has not caught up.
+		loop.Phase, loop.Open, loop.Settling, loop.Step, loop.Outcome = ShippingEnded, false, true, "", outcome
+	}
 	if !loop.Open {
-		loop.Summary, loop.Actions, loop.NeedsYou, loop.Steward = closedSummary(loop.Phase, rec.Outcome), nil, false, nil
+		loop.Summary, loop.Actions, loop.NeedsYou, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, false, nil
 	}
 	switch loop.Phase {
 	case ShippingStuck, ShippingHeld:
 		loop.NeedsYou = true
 	case ShippingWatching:
 		loop.NeedsYou = loop.NeedsYou || loop.Checks == ShippingChecksFailing
+	case ShippingWaitingForMerge:
+		// Failing, or pushed past its approval: not a merge to make.
+		loop.NeedsYou = loop.Checks == ShippingChecksFailing || loop.HeadMoved
 	}
 	return loop
+}
+
+// layersEnded is the outcome of a stack GitHub has every layer of merged
+// or closed: merged when every layer merged, else closed; "" while one is
+// open or before any was read.
+func layersEnded(layers []ShippingLayer) string {
+	if len(layers) == 0 {
+		return ""
+	}
+	outcome := ReviewOutcomeMerged
+	for _, layer := range layers {
+		switch layer.State {
+		case "merged":
+		case "closed":
+			outcome = ReviewOutcomeClosed
+		default:
+			return ""
+		}
+	}
+	return outcome
 }
 
 // shippingPhase is where a loop stands, from its record and the run page's

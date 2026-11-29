@@ -478,6 +478,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/sessions/{id}/restore` | change | Restore a conversation of the session history (start it again as it last ran), or start a new one in its place with a hand-over |  |
 | `DELETE` | `/api/sessions/{id}` | change | Forget a conversation: remove it from the session history (the tool's transcript stays) |  |
 | `GET` | `/api/shipping` | read | List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, pull requests, CI, steward, author and actions |  |
+| `POST` | `/api/shipping/refresh` | read | Read GitHub again now for every pull request the Shipping page lists as active, then list the loops as GET /api/shipping does, with when GitHub was read and what refused the read; at most one read every 10 seconds |  |
 | `GET` | `/ws` | never | Open the live connection that can type into agents |  |
 | `GET` | `/` | read | Load the web UI |  |
 
