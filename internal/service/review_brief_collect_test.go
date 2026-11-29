@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -231,5 +232,31 @@ func TestABriefItemKeyIsStable(t *testing.T) {
 	}
 	if a == briefItemKey(BriefKindDecision, BriefSource{Type: BriefSourcePathRule, Ref: "migration"}, []BriefAnchor{{Path: "x.sql"}}) {
 		t.Fatal("another kind has the same key")
+	}
+}
+
+// The plan the brief checks the change against is the newest approved one,
+// completed included: an agent completes its plan before review approves.
+func TestTheBriefsPlanIsTheNewestApprovedOrCompletedOne(t *testing.T) {
+	db := newServiceTestStore(t)
+	ctx := context.Background()
+	createTask(t, db, "card-1")
+	insert := func(id, name, status, markdown string) {
+		t.Helper()
+		if err := db.InsertPlanRevision(ctx, store.Plan{ID: id, TaskID: "card-1", Name: name, Title: "Plan " + name, Status: status, LatestRevision: 1},
+			store.PlanRevision{ID: id + "-r1", PlanID: id, Revision: 1, Markdown: markdown}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &ReviewRunCaller{engine: &ReviewPassService{db: db}}
+	note := func(what string, err error) { t.Fatalf("%s: %v", what, err) }
+	insert("pl-draft", "draft", "draft", "a draft")
+	if got := c.approvedPlan(ctx, "card-1", note); got != nil {
+		t.Fatalf("a draft plan was taken: %+v", got)
+	}
+	insert("pl-done", "done", "completed", "the agreed scope")
+	got := c.approvedPlan(ctx, "card-1", note)
+	if got == nil || got.ID != "pl-done" || got.Body != "the agreed scope" {
+		t.Fatalf("a completed plan: %+v", got)
 	}
 }

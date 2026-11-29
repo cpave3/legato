@@ -314,7 +314,9 @@ func (c *ReviewRunCaller) layerStats(ctx context.Context, rec *store.ReviewLoop,
 }
 
 // approvedPlan is a task's newest approved plan with its latest revision's
-// text; nil when it has none.
+// text, a completed one included (it was approved before it was completed,
+// and its scope is what the brief checks the change against); nil when it
+// has none.
 func (c *ReviewRunCaller) approvedPlan(ctx context.Context, card string, note func(string, error)) *briefPlan {
 	plans, err := c.engine.db.ListPlansByTask(ctx, card)
 	if err != nil {
@@ -322,7 +324,7 @@ func (c *ReviewRunCaller) approvedPlan(ctx context.Context, card string, note fu
 		return nil
 	}
 	for _, p := range plans {
-		if p.Status != "approved" {
+		if p.Status != "approved" && p.Status != "completed" {
 			continue
 		}
 		plan := &briefPlan{ID: p.ID, Title: p.Title, Summary: p.Summary}
