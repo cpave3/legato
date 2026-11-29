@@ -91,7 +91,7 @@ func TestInstallAgentModsWritesTheStatePluginsHooks(t *testing.T) {
 // Several processes share the log file; each line says which one wrote it
 // and with what binary, so a restart's order can be read from it.
 func TestLogLinesNameTheProcessAndItsVersion(t *testing.T) {
-	t.Parallel()
+	// Sequential: startLogFile swaps the standard logger's output and prefix.
 	cfg := &config.Config{DataDir: t.TempDir()}
 	var stderr bytes.Buffer
 	stop := startLogFile(cfg, &stderr)
