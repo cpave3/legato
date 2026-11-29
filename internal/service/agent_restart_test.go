@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // restartFixture is an agent service with a Claude Code adapter over a mock
@@ -25,7 +26,7 @@ func newRestartFixture(t *testing.T) restartFixture {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
-	s, err := store.New(filepath.Join(t.TempDir(), "restart.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "restart.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +181,7 @@ func TestRestartAgentLeavesAnAgentItCannotRestartRunning(t *testing.T) {
 
 func TestRestartAgentResumesAChimeraAgentsOwnSession(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	s, err := store.New(filepath.Join(t.TempDir(), "restart.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "restart.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

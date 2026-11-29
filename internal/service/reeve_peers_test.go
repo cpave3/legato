@@ -13,6 +13,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type mapSecrets struct {
@@ -61,7 +62,7 @@ type instance struct {
 
 func newInstance(t *testing.T, id, name string) *instance {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

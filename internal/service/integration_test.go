@@ -8,11 +8,12 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "integration.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +140,7 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 
 func TestIntegration_SyncThenBoard(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "sync_integration.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

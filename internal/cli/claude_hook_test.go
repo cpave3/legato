@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // hookAgent is a running Claude Code agent whose hooks the tests replay.
@@ -319,7 +320,7 @@ func TestClaudeHook_OldInstalledScriptsAreIgnoredOnceThePluginReports(t *testing
 func TestClaudeHook_StateAndJobsOutliveLegato(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "legato.db")
-	s, err := store.New(path)
+	s, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +335,7 @@ func TestClaudeHook_StateAndJobsOutliveLegato(t *testing.T) {
 	agent.send(lineOf(t, "background-bash", 4))
 	s.Close()
 
-	reopened, err := store.New(path)
+	reopened, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

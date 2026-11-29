@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	engineworktree "github.com/cpave3/legato/internal/engine/worktree"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type fakeCheckoutInspector struct {
@@ -173,7 +174,7 @@ func TestWorktreeWorkflowRemovePreservesMetadataOnRunnerFailure(t *testing.T) {
 
 func newServiceTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "service.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "service.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

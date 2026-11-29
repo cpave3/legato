@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // Mount a synthetic policy over /etc only in the test subprocess. The host's
@@ -81,7 +82,7 @@ func TestCommandAgentsRefuseManagedAuthForNamedSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("LEGATO_CONFIG", path)
-	db, err := store.New(cfg.DB.Path)
+	db, err := storetest.Open(t, cfg.DB.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

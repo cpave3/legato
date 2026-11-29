@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // waitingExecutor parks its step until its service completes or fails it.
@@ -28,7 +29,7 @@ func (w *waitingExecutor) Cancel(_ context.Context, attempt store.WorkflowStepAt
 
 func newWaitingWorkflow(t *testing.T) (*store.Store, *workflowengine.Definition, *waitingExecutor, *fakeWorkflowExecutor) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,7 @@ func TestWaitingAttemptsListsAnExecutorsParkedSteps(t *testing.T) {
 }
 
 func TestAnOptionalTaskNoteWithNoTaskAddsNothing(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestAnOptionalTaskNoteWithNoTaskAddsNothing(t *testing.T) {
 }
 
 func TestATaskNoteTakesATaskIDAsText(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

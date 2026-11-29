@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // hookPolicyFixture is an agent service in Legato's sandbox (the Reeve and
@@ -30,7 +31,7 @@ type hookPolicyFixture struct {
 
 func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "policy.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "policy.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

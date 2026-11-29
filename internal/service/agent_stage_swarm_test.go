@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func storedStage(t *testing.T, db *store.Store, place WorkStagePlace) string {
@@ -146,7 +147,7 @@ func (e *sessionWorkflowExecutor) Cancel(context.Context, store.WorkflowStepAtte
 // S11: a two-step workflow's step 1 agent is finished once its step
 // succeeds, on its execution's place; step 2's agent is not.
 func TestAWorkflowStepsAgentIsFinishedWhenItsStepSucceeds(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

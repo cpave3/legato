@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/opencodeusage"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func opencodeReaderFor(t *testing.T, handler http.HandlerFunc) *OpenCodeUsageReader {
@@ -196,7 +196,7 @@ func TestUsageCatalogNamesProvidersAndMeters(t *testing.T) {
 // consumers can label providers and choose rule and pin meters without a
 // list of their own.
 func TestTheSnapshotCarriesTheCatalog(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

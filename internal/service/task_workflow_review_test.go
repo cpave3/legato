@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // authorApp is Legato's author App's login, as PR tracking keeps a pull
@@ -15,7 +16,7 @@ const authorApp = "legato-author[bot]"
 
 func launcherWithReviewPasses(t *testing.T, prMeta *store.PRMeta) *TaskWorkflowLauncher {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

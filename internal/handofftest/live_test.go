@@ -16,6 +16,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 	"nhooyr.io/websocket"
 )
 
@@ -474,7 +475,7 @@ func TestAHandoffTheWorkerNoLongerHasIsLostOnWorker(t *testing.T) {
 
 	// Deleted while the worker is down: lost at the next pull.
 	worker.Stop()
-	db, err := store.New(worker.DBPath)
+	db, err := storetest.Open(t, worker.DBPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +508,7 @@ func TestAWorkerAnsweringAsAnotherInstanceLosesItsAwayTasks(t *testing.T) {
 	eventually(t, "a row", func() bool { return mainAway(t, main, taskID).View == service.AwayViewIdle })
 
 	worker.Stop()
-	db, err := store.New(worker.DBPath)
+	db, err := storetest.Open(t, worker.DBPath)
 	if err != nil {
 		t.Fatal(err)
 	}

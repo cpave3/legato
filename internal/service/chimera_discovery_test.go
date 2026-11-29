@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestDiscoverChimeraVerifiesAndPersistsExactTaskSession(t *testing.T) {
@@ -328,7 +329,7 @@ func newChimeraDiscoveryServer(t *testing.T, sessionID, sessionName string) *htt
 
 func newDiscoveryTestService(t *testing.T) (AgentService, *store.Store, *recordingPublisher) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

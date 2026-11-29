@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -113,7 +114,7 @@ type repoFixture struct {
 
 func newRepoFixture(t *testing.T, tokens RepoTokenSource, gh repoUpstream) *repoFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestTaskActivityReturnsRelatedReviewsPlansAndWorkflowArtifacts(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func activityRunIDs(t *testing.T, db *store.Store, taskID string) []string {
 
 func newActivityStore(t *testing.T, tasks ...string) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

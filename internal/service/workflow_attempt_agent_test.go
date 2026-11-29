@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // An interview borrows another task's agent: its attempt keeps the run's
 // task, so the run page needs the agent's own ID to link to it.
 func TestShowNamesTheAgentAnInterviewBorrows(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

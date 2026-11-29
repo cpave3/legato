@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestServerThemeSettingsCommitReachesMetadataAndLiveClients(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "themes.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "themes.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 	"nhooyr.io/websocket"
 )
 
@@ -31,7 +32,7 @@ type scopeTestServer struct {
 
 func newScopeTestServer(t *testing.T) *scopeTestServer {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "scope.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "scope.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

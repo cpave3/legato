@@ -12,13 +12,14 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // groupsServer is a server over a real agent service with one running agent
 // for each task ID.
 func groupsServer(t *testing.T, taskIDs ...string) (*Server, *store.Store) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "groups.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "groups.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

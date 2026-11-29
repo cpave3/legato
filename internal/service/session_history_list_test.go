@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // recordedAgent is an agent of kind on taskID in cwd whose conversation
@@ -35,7 +36,7 @@ func recordedAgent(t *testing.T, s *store.Store, taskID, kind, cwd, reason strin
 
 func historyService(t *testing.T, opts SessionHistoryOptions) (*SessionHistoryService, *store.Store) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "history.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "history.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,11 +11,14 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/swarm"
+	"github.com/cpave3/legato/internal/storetest"
 	"github.com/cpave3/legato/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
-	os.Exit(testenv.Run(m.Run))
+	// A migrated database is copied for each test (storetest), built
+	// before any test runs.
+	os.Exit(testenv.Run(func() int { return storetest.Run(m.Run) }))
 }
 
 func TestCLIEnvironmentIsIsolated(t *testing.T) {

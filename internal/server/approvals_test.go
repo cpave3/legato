@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type approvalsResolver struct{ decisions []service.ApprovalDecision }
@@ -22,7 +23,7 @@ func (r *approvalsResolver) Resolve(_ context.Context, _ service.Approval, d ser
 
 func newApprovalsServer(t *testing.T) (*Server, *service.ApprovalService, *approvalsResolver) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "approvals-api.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "approvals-api.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

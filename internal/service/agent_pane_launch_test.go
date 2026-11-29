@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // LEG-689: an agent's launch is the pane's own process, never a line typed
@@ -114,7 +115,7 @@ func TestSpawnAgentKillsTheOldSessionBeforeANewLaunch(t *testing.T) {
 
 func newLaunchTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

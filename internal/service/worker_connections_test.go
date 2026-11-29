@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestReconnectsBackOffFromASecondDoublingToAMinute(t *testing.T) {
@@ -59,7 +60,7 @@ func TestTheMainShowsItsOwnViewOfTheWorkerFirst(t *testing.T) {
 // worker, and marking it then would undo that from the old outage's time.
 func TestAReachCheckDoesNotMarkAWorkerAPullHeardSinceItLooked(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func reeveAutoServer(t *testing.T) (*Server, *store.Store) {
@@ -18,7 +19,7 @@ func reeveAutoServer(t *testing.T) (*Server, *store.Store) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "config.yaml"), nil, 0o600)
 	t.Setenv("LEGATO_CONFIG", filepath.Join(dir, "config.yaml"))
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

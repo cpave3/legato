@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A task's notes, read alone: every note's full body, source and time,
@@ -59,7 +60,7 @@ func TestATasksNotesAreReadAloneInFull(t *testing.T) {
 
 // A task's plans, newest first; each one's text is read by its ID.
 func TestATasksPlansAreListedAndEachReadByID(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

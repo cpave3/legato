@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type recordingResolver struct {
@@ -23,7 +24,7 @@ func (r *recordingResolver) Resolve(_ context.Context, _ Approval, d ApprovalDec
 
 func newApprovalFixture(t *testing.T) (*ApprovalService, *store.Store, *events.Bus) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "approvals.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "approvals.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

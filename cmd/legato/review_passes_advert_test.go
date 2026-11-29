@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The review-pass advert offers the worker's Legato-managed skills that are
@@ -27,7 +27,7 @@ func TestTheReviewPassAdvertOffersTheManagedSkillsThatAreOn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	db, err := store.New(filepath.Join(root, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(root, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

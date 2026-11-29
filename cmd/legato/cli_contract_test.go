@@ -16,6 +16,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func captureStderrWithCode(t *testing.T, run func() int) (string, int) {
@@ -71,7 +72,7 @@ func TestReadTextInputPreservesMultilineStdin(t *testing.T) {
 
 func TestAgentPeersJSONListsOnlySameWorktreeAgents(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +135,7 @@ func initCLIRepo(t *testing.T) string {
 
 func TestAgentMessageJSONQueuesToAddressedExecutionWithReplyFooter(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +184,7 @@ func TestAgentMessageJSONQueuesToAddressedExecutionWithReplyFooter(t *testing.T)
 
 func TestAgentBroadcastJSONReportsDeliveredAndFailedPeers(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +325,7 @@ func TestTaskCommandRejectsUnsupportedConfiguredDatabaseDriver(t *testing.T) {
 func setupTaskCreateWorkspaceContract(t *testing.T) string {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +389,7 @@ func TestTaskCreateUsesConfiguredWorkspaceDefaultAndPreservesOverrides(t *testin
 				}
 			}
 
-			s, err := store.New(dbPath)
+			s, err := storetest.Open(t, dbPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -444,7 +445,7 @@ func TestTaskCreateRejectsUnknownWorkspaceWithoutCreatingTask(t *testing.T) {
 		t.Fatalf("envelope = %#v", envelope)
 	}
 
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +469,7 @@ func TestTaskCreateTextOutputRemainsGeneratedID(t *testing.T) {
 		t.Fatalf("output = %q, want generated task ID only", out)
 	}
 
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +481,7 @@ func TestTaskCreateTextOutputRemainsGeneratedID(t *testing.T) {
 
 func TestTaskUpdateJSONUsesEnvironmentTaskAndDescriptionFile(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +528,7 @@ func TestTaskUpdateJSONUsesEnvironmentTaskAndDescriptionFile(t *testing.T) {
 
 func TestTaskDescriptionDescriptionFileTargetsNamedTaskWithEnvSet(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -578,7 +579,7 @@ func TestTaskDescriptionDescriptionFileTargetsNamedTaskWithEnvSet(t *testing.T) 
 		t.Fatalf("description = %q, want %q", envelope.Data.Description, description)
 	}
 
-	ds, err := store.New(dbPath)
+	ds, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +602,7 @@ func TestTaskDescriptionDescriptionFileTargetsNamedTaskWithEnvSet(t *testing.T) 
 
 func TestTaskDescriptionStdinWithEnvSetTargetsNamedTask(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -654,7 +655,7 @@ func TestTaskDescriptionStdinWithEnvSetTargetsNamedTask(t *testing.T) {
 
 func TestTaskDescriptionFlagTargetsNamedTaskWithEnvSet(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -697,7 +698,7 @@ func TestTaskDescriptionFlagTargetsNamedTaskWithEnvSet(t *testing.T) {
 
 func TestTaskDescriptionConflictingInputRejectsBothFlags(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -742,7 +743,7 @@ func TestTaskDescriptionConflictingInputRejectsBothFlags(t *testing.T) {
 
 func TestTaskDescriptionMissingArgumentWithOnlyTaskID(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -783,7 +784,7 @@ func TestTaskDescriptionMissingArgumentWithOnlyTaskID(t *testing.T) {
 
 func TestTaskDescriptionDefaultsToEnvTaskWithoutPositional(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

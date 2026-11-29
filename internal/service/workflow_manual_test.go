@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newManualWorkflow(t *testing.T) (*workflowengine.Definition, *fakeWorkflowExecutor, *fakeWorkflowExecutor) {
@@ -35,7 +36,7 @@ steps:
 }
 
 func TestWorkflowWaitsBeforeStartingManualStep(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{automatic, cleanup})
@@ -59,7 +60,7 @@ func TestWorkflowWaitsBeforeStartingManualStep(t *testing.T) {
 }
 
 func TestCancelWaitingManualStepDoesNotRunIt(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{automatic, cleanup})
@@ -77,7 +78,7 @@ func TestCancelWaitingManualStepDoesNotRunIt(t *testing.T) {
 }
 
 func TestTriggerManualWorktreeRemovalCanSelectForce(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{automatic, cleanup})
@@ -94,7 +95,7 @@ func TestTriggerManualWorktreeRemovalCanSelectForce(t *testing.T) {
 }
 
 func TestTriggerManualStepStartsItExactlyOnce(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, automatic, cleanup := newManualWorkflow(t)
 	svc := NewWorkflowService(db, []WorkflowExecutor{automatic, cleanup})

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // countingCaller is a review caller that only counts how often the engine
@@ -25,7 +25,7 @@ func (c *countingCaller) Loops(context.Context) ([]ReviewLoop, error) {
 // than the one it knows (spec LEG-559 M7, AC 45).
 func TestTheReviewTickDoesNothingOnANewerSchema(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

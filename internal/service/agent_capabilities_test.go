@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type capabilityFixture struct {
@@ -26,7 +27,7 @@ type capabilityFixture struct {
 
 func newCapabilityFixture(t *testing.T) capabilityFixture {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "capabilities.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "capabilities.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestTheSweepClearsTheFoldersOfEndedExecutionsOnly(t *testing.T) {
 }
 
 func TestASandboxedAgentSeesItsOwnSkillsReadOnlyAndNotTheSkillsFolder(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "sandboxed.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "sandboxed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

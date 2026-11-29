@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // toolsPromptAdapter stands in for an agent tool whose sessions get Legato's
@@ -21,7 +21,7 @@ func (a toolsPromptAdapter) ToolsPrompt() string { return a.tools }
 
 func spawnAndReadPrompt(t *testing.T, adapter AIToolAdapter, taskID string, opts ...AgentSpawnOptions) (string, bool) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

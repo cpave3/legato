@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // resumeAgents records what a handoff's resume asks of the agent service.
@@ -42,7 +43,7 @@ func TestAChimeraAuthorIsResumedWithItsSelector(t *testing.T) {
 	for _, requested := range []string{"", "chimera"} {
 		t.Run("agent="+requested, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "w.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "w.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +75,7 @@ func TestAChimeraAuthorIsResumedWithItsSelector(t *testing.T) {
 func handoffCardFixture(t *testing.T) (*store.Store, context.Context) {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "w.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "w.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +155,7 @@ func TestHandoffCapturesNewWorkAgentAndTierAtAcceptance(t *testing.T) {
 	for _, explicit := range []string{"", "claude-code"} {
 		t.Run("agent="+explicit, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "handoff.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "handoff.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -211,7 +212,7 @@ func TestHandoffAccountIsCapturedBeforePendingStart(t *testing.T) {
 	for _, selected := range []string{"personal", ""} {
 		t.Run("account="+selected, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "handoff.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "handoff.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -270,7 +271,7 @@ func TestHandoffResumePassesSavedIdentity(t *testing.T) {
 
 func TestHandoffRefusesAnAccountAbsentOnTheWorkerBeforeMakingACard(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "handoff.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "handoff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +337,7 @@ func TestHandoffNamingTheProfilesToolKeepsTheWorkersAccount(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "handoff.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "handoff.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

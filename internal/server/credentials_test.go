@@ -13,11 +13,12 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newCredentialsServer(t *testing.T) (*Server, *service.CredentialBroker) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "credentials-api.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "credentials-api.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

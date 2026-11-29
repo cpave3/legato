@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestHowAnUpdatedLegatoRestarts(t *testing.T) {
@@ -45,7 +45,7 @@ func TestHowAnUpdatedLegatoRestarts(t *testing.T) {
 }
 
 func TestRuntimeLooksAfterSTChimeraAndClaudeCode(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "updates.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "updates.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

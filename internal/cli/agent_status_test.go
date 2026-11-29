@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func seedParent(t *testing.T, s *store.Store, parentID string) {
@@ -210,7 +211,7 @@ func TestAgentStatus_InvalidFormat(t *testing.T) {
 // under the 10 ms budget.
 func BenchmarkLegatoAgentStatus(b *testing.B) {
 	dbPath := filepath.Join(b.TempDir(), "bench.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(b, dbPath)
 	if err != nil {
 		b.Fatal(err)
 	}

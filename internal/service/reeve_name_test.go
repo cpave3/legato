@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestAReeveWithNoNameIsTheReeveWhereverItFallsInASentence(t *testing.T) {
@@ -100,7 +101,7 @@ func TestTheVoiceSaysTheReevesNameInItsReasons(t *testing.T) {
 }
 
 func TestTheReevesEngramItemSaysItsName(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func TestTheReevesEngramItemSaysItsName(t *testing.T) {
 // The agents list names the Reeve's agent, so the TUI and the web UI show
 // its name; other agents are not given it.
 func TestTheReevesAgentIsListedUnderItsName(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

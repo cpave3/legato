@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // briefingCheckout is a repository on branch feat/login whose briefing is
@@ -65,7 +66,7 @@ func runningAgentIn(t *testing.T, s *store.Store, taskID, dir string) {
 
 func newBriefingStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

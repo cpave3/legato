@@ -17,6 +17,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/attachments"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // mockProvider implements TicketProvider for testing.
@@ -90,7 +91,7 @@ func (m *mockProvider) DownloadAttachment(_ context.Context, id string) (io.Read
 func newTestSync(t *testing.T) (*syncService, *store.Store, *mockProvider, *events.Bus) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}

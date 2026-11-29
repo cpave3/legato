@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type nopReeveAgents struct{}
@@ -23,7 +24,7 @@ func (nopReeveAgents) KillAgent(context.Context, string) error { return nil }
 func reeveServer(t *testing.T) (*Server, *store.Store) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func (k *killRecordingReeveAgents) KillAgent(_ context.Context, taskID string) e
 // goes, and a new session can start.
 func TestKillingTheReevesAgentEndsItsSession(t *testing.T) {
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

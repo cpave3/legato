@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 var testPNG = []byte("\x89PNG\r\n\x1a\nthe board")
@@ -20,7 +21,7 @@ var testPNG = []byte("\x89PNG\r\n\x1a\nthe board")
 // service that keep image files, over one store with one task.
 func newDocumentImageServer(t *testing.T) (*Server, *store.Store, *service.PlanService, *service.ReviewService) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "documents.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "documents.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

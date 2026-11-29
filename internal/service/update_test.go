@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/selfupdate"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeReleases is GitHub's latest release, and records what was installed.
@@ -69,7 +70,7 @@ type updaterFixture struct {
 
 func newUpdater(t *testing.T, current string, opts ...func(*UpdateOptions)) *updaterFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type killingWorkflowExecutor struct {
@@ -84,7 +85,7 @@ func (e *killingWorkflowExecutor) Finish(ctx context.Context, a store.WorkflowSt
 }
 
 func TestWorkflowCompleteStopsAgentBeforeNextSharedTaskStep(t *testing.T) {
-	db, _ := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, _ := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	defer db.Close()
 	definition, _ := workflowengine.Parse("test.yaml", []byte("schema_version: 1\nname: chain\ntitle: Chain\nsteps:\n  - id: one\n    title: One\n    type: agent.run\n    with: {prompt: one}\n  - id: two\n    title: Two\n    type: agent.run\n    with: {prompt: two}\n"))
 	executor := &killingWorkflowExecutor{store: db, fakeWorkflowExecutor: fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}}

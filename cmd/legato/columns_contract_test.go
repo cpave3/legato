@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestColumnsSyncCommandReconcilesConfigAndReportsJSON(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestColumnsSyncCommandReconcilesConfigAndReportsJSON(t *testing.T) {
 		t.Fatalf("envelope = %#v", envelope)
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

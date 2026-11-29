@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeSource is a ticket source with tickets in memory.
@@ -72,7 +73,7 @@ func (f *fakeSource) Get(_ context.Context, key string) (*RemoteTicket, error) {
 
 func newSourcesTest(t *testing.T, sources ...TicketSource) (SyncService, *store.Store) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}

@@ -9,12 +9,13 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestNativeSecurityAttentionSurvivesExecutionEndAndStableDismissal(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "attention.db")
-	db, err := store.New(path)
+	db, err := storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func TestNativeSecurityAttentionSurvivesExecutionEndAndStableDismissal(t *testin
 	if item.SignalKind != AttentionSignalNativeSecurityIncident || item.SourceRevision != "generation" || item.TaskID != "task" || item.Urgency != "high" || item.Navigation.Kind != "task" || item.Navigation.Target != "task" || !strings.Contains(item.Reason, "refused") {
 		t.Fatalf("incident attention = %+v", item)
 	}
-		rail := RailView(items, config.RailConfig{}, RailAsks{})
+	rail := RailView(items, config.RailConfig{}, RailAsks{})
 	if len(rail) != 1 || rail[0].RailGroup != "legato" {
 		t.Fatalf("rail = %+v", rail)
 	}
@@ -92,7 +93,7 @@ func TestNativeSecurityAttentionSurvivesExecutionEndAndStableDismissal(t *testin
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	db, err = store.New(path)
+	db, err = storetest.Open(t, path)
 	if err != nil {
 		t.Fatal(err)
 	}

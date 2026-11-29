@@ -14,6 +14,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/skills"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // recordingCapabilities is a CapabilitySource that gives the same
@@ -33,7 +34,7 @@ func (r *recordingCapabilities) Capabilities(_ context.Context, req CapabilityRe
 // capability source and claude as its only tool.
 func newSandboxedCapabilityService(t *testing.T, source CapabilitySource, claude AIToolAdapter) (AgentService, *store.Store, *mockTmux, string) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "kinds.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "kinds.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // planOfTask stores a plan with one revision, without the validator.
@@ -22,7 +23,7 @@ func planOfTask(t *testing.T, db *store.Store, taskID, name, status, markdown st
 
 func planReadStore(t *testing.T) *store.Store {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

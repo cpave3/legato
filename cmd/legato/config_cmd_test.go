@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // configCmdInstance is an instance whose file pins icons and whose database
@@ -21,7 +21,7 @@ func configCmdInstance(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.yaml")
 	os.WriteFile(cfgPath, []byte("db:\n  path: "+dbPath+"\nicons: nerdfonts\n"), 0o600)
 	t.Setenv("LEGATO_CONFIG", cfgPath)
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

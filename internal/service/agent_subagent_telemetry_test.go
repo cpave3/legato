@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/hooks"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // An execution records whether its agent tool reports its sub-agents, so a
@@ -26,7 +26,7 @@ func TestSpawnRecordsWhetherTheAgentToolReportsItsSubagents(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			s, err := store.New(filepath.Join(t.TempDir(), "telemetry.db"))
+			s, err := storetest.Open(t, filepath.Join(t.TempDir(), "telemetry.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // LEG-668: an agent a command starts (legato workflow …, legato swarm …)
@@ -45,7 +46,7 @@ func TestACommandsSandboxedAgentGetsTheHostBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(cfg.DB.Path)
+	db, err := storetest.Open(t, cfg.DB.Path)
 	if err != nil {
 		t.Fatal(err)
 	}

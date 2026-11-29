@@ -10,6 +10,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // oneAgentPerTask is an agent.run executor that refuses a second agent on
@@ -43,7 +44,7 @@ const twoAgentSteps = "schema_version: 1\nname: chain\ntitle: Chain\nsteps:\n" +
 
 func advanceFixture(t *testing.T, yaml string) (*store.Store, *oneAgentPerTask, *workflowengine.Definition) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The owning workflow run's end closes its review loop (spec LEG-559 B3,
@@ -285,7 +286,7 @@ func TestARunThatEndedWhileLegatoWasDownHasItsLoopClosedAtStartup(t *testing.T) 
 	loopID, cloneID := r.runLoop(t, view)
 
 	r.worker.Stop()
-	db, err := store.New(r.worker.DBPath)
+	db, err := storetest.Open(t, r.worker.DBPath)
 	if err != nil {
 		t.Fatal(err)
 	}

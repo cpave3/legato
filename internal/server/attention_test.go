@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 	"nhooyr.io/websocket"
 )
 
@@ -37,7 +37,7 @@ func (p *testAttentionProducer) Execute(_ context.Context, request service.Atten
 }
 
 func TestAttentionAPIExecutesSourceActionAndRefreshesQueue(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-api.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-api.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestAttentionAPIExecutesSourceActionAndRefreshesQueue(t *testing.T) {
 }
 
 func TestAttentionAPIDismissesItemAtCurrentRevision(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-dismiss.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-dismiss.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestAttentionAPIDismissesItemAtCurrentRevision(t *testing.T) {
 }
 
 func TestAttentionAPIRejectsStaleActionWithConflict(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-stale.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-stale.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestAttentionChangedEventBroadcastsToWebSocket(t *testing.T) {
 }
 
 func TestAttentionAPIAndCountShareHighSignalPolicy(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-policy.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-policy.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestAttentionAPIAndCountShareHighSignalPolicy(t *testing.T) {
 // An action refused because what it would start is going already answers
 // 409 with where it is, which the web UI opens instead (LEG-597).
 func TestAttentionAPIAnswersARefusalElsewhereWithWhereItIs(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "attention-elsewhere.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-elsewhere.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

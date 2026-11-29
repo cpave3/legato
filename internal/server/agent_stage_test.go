@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // stagedAgents lists agents at several stages.
@@ -72,7 +73,7 @@ func TestAgentsCarryTheirStageAndFilterByIt(t *testing.T) {
 // The operator sets an agent's stage by its address, and reads its history.
 func TestTheOperatorSetsAnAgentsStage(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "stage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "stage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

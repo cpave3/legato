@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/swarm"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // newTestSwarmService stands up a real store + real agent service wrapping a
@@ -31,7 +32,7 @@ func newTestSwarmService(t *testing.T) (SwarmService, AgentService, *store.Store
 func newTestSwarmServiceWithAdapter(t *testing.T, adapter AIToolAdapter, cfg SwarmConfig) (SwarmService, AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -550,7 +551,7 @@ func TestStartSwarmUsesConductorAgentOverride(t *testing.T) {
 		},
 	}
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -585,7 +586,7 @@ func TestStartSwarmUsesConductorAgentOverride(t *testing.T) {
 // bogus tier cannot land sub-tasks in the store.
 func TestApplyApprovedPlanRejectsUnknownTier(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "swarm.db")
-	st, err := store.New(dbPath)
+	st, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1482,7 +1483,7 @@ func TestDispatchAppliesWorkerModelPrecedence(t *testing.T) {
 			workerAdapter := makeAdapter("worker-fake")
 			otherAdapter := makeAdapter("other-fake")
 			dbPath := filepath.Join(t.TempDir(), "swarm.db")
-			st, err := store.New(dbPath)
+			st, err := storetest.Open(t, dbPath)
 			if err != nil {
 				t.Fatal(err)
 			}

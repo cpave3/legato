@@ -11,6 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func learnTemplate(t *testing.T) *workflowengine.Definition {
@@ -69,7 +70,7 @@ type learnTemplateFixture struct {
 func newLearnTemplateFixture(t *testing.T, definitions ...*workflowengine.Definition) learnTemplateFixture {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

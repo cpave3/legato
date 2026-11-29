@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/handofftest"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The review engine a TUI builds without its web server (another process
@@ -43,7 +43,7 @@ review_passes:
 		t.Fatal(err)
 	}
 
-	defaultsDB, err := store.New(filepath.Join(root, "defaults.db"))
+	defaultsDB, err := storetest.Open(t, filepath.Join(root, "defaults.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

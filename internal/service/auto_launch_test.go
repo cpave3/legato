@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeAdapter implements AIToolAdapter + LaunchCommandAdapter + RolePromptingAdapter
@@ -46,7 +47,7 @@ func (f *fakeAdapter) LaunchCommand(env map[string]string, brief, model, tier st
 
 func TestSpawnAgent_AutoLaunchHappyPath(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +137,7 @@ func TestSpawnAgent_NoAdapterFallsBackToShell(t *testing.T) {
 
 func TestSpawnAgent_AdapterWithoutLaunchCommandSkipsAutoLaunch(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +167,7 @@ func TestSpawnAgent_AdapterWithoutLaunchCommandSkipsAutoLaunch(t *testing.T) {
 
 func TestSpawnAgent_AdapterWithoutRolePromptSkipsLaunch(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +242,7 @@ func (selfKickoffAdapter) LaunchIsSelfKickoff() bool { return true }
 
 func TestSpawnAgent_LaunchSelfKickoffSuppressesBriefMessage(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func (p preambleAdapter) RolePromptPreamble() string { return p.preamble }
 
 func TestSpawnAgent_RolePromptPreambleIsPrepended(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -384,7 +385,7 @@ func TestSpawnAgent_TaskIDIsChimeraSessionIdentity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dbPath := filepath.Join(t.TempDir(), "test.db")
-			s, err := store.New(dbPath)
+			s, err := storetest.Open(t, dbPath)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -422,7 +423,7 @@ func TestSpawnAgent_TaskIDIsChimeraSessionIdentity(t *testing.T) {
 
 func TestSpawnAgent_NewTaskChimeraSessionIncludesInitialPrompt(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -453,7 +454,7 @@ func TestSpawnAgent_NewTaskChimeraSessionIncludesInitialPrompt(t *testing.T) {
 
 func TestSpawnAgent_GeneralPromptDrivesLaunchForPlainSpawn(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +502,7 @@ func TestSpawnAgent_GeneralPromptDrivesLaunchForPlainSpawn(t *testing.T) {
 // doesn't exist.
 func TestSpawnAgent_PreambleNotInjectedForPlainSpawn(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +532,7 @@ func TestSpawnAgent_PreambleNotInjectedForPlainSpawn(t *testing.T) {
 
 func TestSpawnAgent_PublishesEventAgentStarted(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -551,7 +552,7 @@ func TestSpawnAgent_PublishesEventAgentStarted(t *testing.T) {
 
 func TestSetAgentActivityPublishesEvent(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -574,7 +575,7 @@ func TestSetAgentActivityPublishesEvent(t *testing.T) {
 
 func TestKillAgent_PublishesEventAgentDied(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

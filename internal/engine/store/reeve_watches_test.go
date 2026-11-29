@@ -2,13 +2,12 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 )
 
 func TestTheReeveWatchesAgentsItStarted(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "watch.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func TestTheReeveWatchesAgentsItStarted(t *testing.T) {
 // A task worked since a time when one of its executions was working at any
 // moment after it.
 func TestATaskWorkedSince(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "worked.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +71,7 @@ func TestATaskWorkedSince(t *testing.T) {
 
 // A watch keeps the events it was asked for; watching again replaces them.
 func TestAWatchKeepsItsEvents(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "events.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestAWatchKeepsItsEvents(t *testing.T) {
 // Events wait in a queue, oldest first, until the Reeve takes them; taking
 // them removes those up to the last one taken, not any that came since.
 func TestWatchEventsWaitInAQueue(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "queue.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +123,7 @@ func TestWatchEventsWaitInAQueue(t *testing.T) {
 // spell of activity (working, waiting, error), and not when it goes idle:
 // two equal marks mean it did not work between them (LEG-543).
 func TestATaskActivityMarkMovesWhenItWorksAgain(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "mark.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

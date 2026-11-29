@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type watchFixture struct {
@@ -29,7 +30,7 @@ type watchFixture struct {
 // task with a running agent at work.
 func newWatchFixture(t *testing.T) *watchFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

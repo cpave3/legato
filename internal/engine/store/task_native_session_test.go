@@ -326,7 +326,7 @@ func TestTaskNativeSessionPinsProviderStorageDirectory(t *testing.T) {
 
 func TestNewestTaskNativeSessionIsSlotScopedAndDeterministic(t *testing.T) {
 	ctx := context.Background()
-	s, err := New(filepath.Join(t.TempDir(), "native.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

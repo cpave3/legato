@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type selfKickoffWorkflowAdapter struct{ *fakeAdapter }
@@ -16,7 +16,7 @@ func (a selfKickoffWorkflowAdapter) GeneralPrompt() string     { return "GENERIC
 func (a selfKickoffWorkflowAdapter) LaunchIsSelfKickoff() bool { return true }
 
 func TestSpawnAgentUsesWorkflowAssignmentAsSelfKickoffPrompt(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSpawnAgentUsesWorkflowAssignmentAsSelfKickoffPrompt(t *testing.T) {
 }
 
 func TestWorkflowAgentRunnerNamesSpawnedAgent(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/storetest"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
@@ -36,7 +37,7 @@ func (f *recordingReflectionWorkflow) Complete(_ context.Context, runID, stepID,
 
 func newLearningAPITestServer(t *testing.T) (*Server, *service.LearningService, *store.Store) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "learning.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "learning.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

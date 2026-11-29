@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,8 +15,7 @@ import (
 
 func newTestDB(t *testing.T) (*store.Store, *sqlx.DB) {
 	t.Helper()
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := store.New(store.TestStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

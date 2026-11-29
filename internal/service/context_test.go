@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/attachments"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func seedTaskForExport(t *testing.T, s *store.Store) {
@@ -280,7 +281,7 @@ func TestExport_NoANSIEscapeSequences(t *testing.T) {
 func setupExportBoard(t *testing.T) (*store.Store, *events.Bus, BoardService) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/claudeusage"
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T) {
@@ -36,7 +36,7 @@ func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T
 		fmt.Fprintf(w, `{"seven_day":{"utilization":%d,"resets_at":"2030-12-01T09:00:00Z"}}`, used)
 	}))
 	defer srv.Close()
-	db, err := store.New(filepath.Join(t.TempDir(), "usage.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

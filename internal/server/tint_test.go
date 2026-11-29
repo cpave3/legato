@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func tintServer(t *testing.T) *Server {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "tint.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "tint.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

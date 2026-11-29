@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestReviewDiscardRemovesSelectedTour(t *testing.T) {
@@ -33,7 +34,7 @@ func TestReviewDiscardRemovesSelectedTour(t *testing.T) {
 		t.Fatalf("runReviewCmd() = %d, want 0", code)
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestReviewRestartReplacesPacketAndPreservesCaptureBoundary(t *testing.T) {
 		t.Fatalf("runReviewCmd() = %d, want 0", code)
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +127,7 @@ func TestReviewChapterEditAndRemoveCLI(t *testing.T) {
 	if code := runReviewCmd([]string{"chapter", "edit", chapterID[:8], "New", "New narration", "--risk", "high", "--order", "4", "--task", "task-1"}); code != 0 {
 		t.Fatalf("edit code = %d", code)
 	}
-	s, _ = store.New(dbPath)
+	s, _ = storetest.Open(t, dbPath)
 	edited, _ := s.GetReviewStep(ctx, chapterID)
 	if edited.Title != "New" || edited.Narration != "New narration" || edited.Risk != "high" || edited.OrderHint == nil || *edited.OrderHint != 4 {
 		t.Fatalf("edited = %+v", edited)
@@ -136,7 +137,7 @@ func TestReviewChapterEditAndRemoveCLI(t *testing.T) {
 	if code := runReviewCmd([]string{"chapter", "remove", chapterID[:8], "--task", "task-1"}); code != 0 {
 		t.Fatalf("remove code = %d", code)
 	}
-	s, _ = store.New(dbPath)
+	s, _ = storetest.Open(t, dbPath)
 	defer s.Close()
 	if _, err := s.GetReviewStep(ctx, chapterID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("chapter still exists: %v", err)
@@ -160,7 +161,7 @@ func TestReviewAnnotationEditAndRemoveCLI(t *testing.T) {
 	noteID := strings.TrimSpace(captureStdout(t, func() int {
 		return runReviewCmd([]string{"annotate", "old", "--file", "chapter.go", "--hunk", "1", "--lines", "1-1", "--task", "task-1"})
 	}))
-	s, _ = store.New(dbPath)
+	s, _ = storetest.Open(t, dbPath)
 	notes, _ := s.ListReviewHunkNotes(ctx, tour.ID)
 	if len(notes) != 1 || notes[0].LineStart == nil || notes[0].LineEnd == nil || *notes[0].LineStart != 1 || *notes[0].LineEnd != 1 {
 		t.Fatalf("created line notes = %+v", notes)
@@ -170,7 +171,7 @@ func TestReviewAnnotationEditAndRemoveCLI(t *testing.T) {
 	if code := runReviewCmd([]string{"annotation", "edit", noteID[:8], "new", "--task", "task-1"}); code != 0 {
 		t.Fatalf("edit code = %d", code)
 	}
-	s, _ = store.New(dbPath)
+	s, _ = storetest.Open(t, dbPath)
 	notes, _ = s.ListReviewHunkNotes(ctx, tour.ID)
 	if len(notes) != 1 || notes[0].Body != "new" {
 		t.Fatalf("edited notes = %+v", notes)
@@ -180,7 +181,7 @@ func TestReviewAnnotationEditAndRemoveCLI(t *testing.T) {
 	if code := runReviewCmd([]string{"annotation", "remove", noteID[:8], "--task", "task-1"}); code != 0 {
 		t.Fatalf("remove code = %d", code)
 	}
-	s, _ = store.New(dbPath)
+	s, _ = storetest.Open(t, dbPath)
 	defer s.Close()
 	notes, _ = s.ListReviewHunkNotes(ctx, tour.ID)
 	if len(notes) != 0 {
@@ -286,7 +287,7 @@ func TestPublicReviewMutationCommandsUpdatePacket(t *testing.T) {
 		t.Fatalf("annotation envelope = %s, err=%v", annotationOut, err)
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +330,7 @@ func TestPublicReviewAnswerPreservesMarkdownAndReplacesRetry(t *testing.T) {
 			t.Fatalf("stdin answer code = %d", code)
 		}
 	})
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +352,7 @@ func TestPublicReviewAnswerPreservesMarkdownAndReplacesRetry(t *testing.T) {
 		t.Fatalf("file answer code = %d", code)
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +411,7 @@ func TestPublicReviewAnswerRejectsUnsafeOrInvalidInputWithoutMutation(t *testing
 		}
 	}
 
-	s, err = store.New(dbPath)
+	s, err = storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,7 +511,7 @@ func captureStdout(t *testing.T, run func() int) string {
 func reviewCLITestStore(t *testing.T) (string, *store.Store) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "legato.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

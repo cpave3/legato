@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestTaskWorkflowLauncherListsOnlyUnambiguousTaskWorkflows(t *testing.T) {
@@ -22,7 +23,7 @@ func TestTaskWorkflowLauncherListsOnlyUnambiguousTaskWorkflows(t *testing.T) {
 	write("one", "  card: {type: task, required: true}\n  label: {type: string, default: ready}\n")
 	write("zero", "  label: {type: string}\n")
 	write("two", "  source: {type: task}\n  target: {type: task}\n")
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ steps:
 	if err := os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

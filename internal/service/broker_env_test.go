@@ -11,12 +11,13 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestASessionGetsTheBrokerSocketAndATokenOnlyItsHashIsKeptOf(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "legato.db")
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func newIntegrationStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "integrations.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "integrations.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

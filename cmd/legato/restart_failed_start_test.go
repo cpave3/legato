@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // The TUI or serve that exits with an error while a restart is pending
@@ -19,7 +19,7 @@ func TestAStartThatExitsWithAnErrorAfterARestartRollsItBack(t *testing.T) {
 	os.WriteFile(backup, []byte("theme: old\n"), 0o600)
 	os.WriteFile(configPath, []byte("web:\n  port: \"22\"\n"), 0o600)
 	dbPath := filepath.Join(dir, "legato.db")
-	db, err := store.New(dbPath)
+	db, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,12 +2,11 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
 func TestLearningPromptCandidatesAndManifestPersistence(t *testing.T) {
-	db, err := New(filepath.Join(t.TempDir(), "prompt.db"))
+	db, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

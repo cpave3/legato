@@ -16,8 +16,8 @@ import (
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // Only one process of a data folder polls the subscriptions' usage.
@@ -65,7 +65,7 @@ func TestUsageReadersFollowTheSettings(t *testing.T) {
 // sealed store, and a key that cannot be read leaves the reader to say so.
 func TestOpenCodeUsageReaderIsWiredWithTheResolvedKey(t *testing.T) {
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestASurvivingProcessTakesOverThePoller(t *testing.T) {
 	t.Cleanup(func() { usageClaimRetry = old })
 
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

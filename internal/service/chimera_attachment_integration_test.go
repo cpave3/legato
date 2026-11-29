@@ -14,6 +14,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/chimera"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestChimeraSendMessageExpandsAttachments(t *testing.T) {
@@ -76,7 +77,7 @@ func TestChimeraSendMessageExpandsAttachments(t *testing.T) {
 
 	// Mock store to return a session with the test server's endpoint
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestChimeraQueueMessageStartsIdleSessionWithoutExpandingAttachments(t *test
 	defer srv.Close()
 
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestChimeraQueueMessageAppendsWhenSessionIsBusy(t *testing.T) {
 	defer srv.Close()
 
 	dbPath := filepath.Join(t.TempDir(), "busy.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +242,7 @@ func TestChimeraQueueMessageRetriesASealedTurnWithoutLosingTheMessage(t *testing
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer srv.Close()
-	s, err := store.New(filepath.Join(t.TempDir(), "sealed.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "sealed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +305,7 @@ func TestChimeraSendMessageContinuesWhenAttachmentFails(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

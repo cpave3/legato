@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // mockTmux is a TmuxManager test double whose internal maps are guarded by a
@@ -393,7 +394,7 @@ func (m *mockTmux) spawnDimsFor(name string) [2]int {
 func newTestAgentService(t *testing.T) (AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +407,7 @@ func newTestAgentService(t *testing.T) (AgentService, *store.Store, *mockTmux) {
 
 func TestSendPeerMessageQueuesForBusyChimeraAndAddsReplyFooter(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +526,7 @@ func TestSendPeerMessageAcceptsExecutionIDAsRecipient(t *testing.T) {
 
 func TestListPeersGroupsAgentsByGitWorktreeRoot(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +572,7 @@ func TestListPeersGroupsAgentsByGitWorktreeRoot(t *testing.T) {
 
 func TestListPeersReconcilesDeadSessions(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +602,7 @@ func TestListPeersReconcilesDeadSessions(t *testing.T) {
 
 func TestBroadcastToPeersExcludesSenderAndReportsPartialFailure(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,7 +645,7 @@ func TestBroadcastToPeersExcludesSenderAndReportsPartialFailure(t *testing.T) {
 
 func TestSpawnAgentNotifiesNewAndExistingWorktreePeers(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -694,7 +695,7 @@ func TestSpawnAgentNotifiesNewAndExistingWorktreePeers(t *testing.T) {
 
 func TestDisabledPeerAwarenessSuppressesNoticesButKeepsDiscovery(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +729,7 @@ func TestDisabledPeerAwarenessSuppressesNoticesButKeepsDiscovery(t *testing.T) {
 
 func TestSpawnAgentBeginsReviewCaptureInOrdinaryRepository(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -754,7 +755,7 @@ func TestSpawnAgentBeginsReviewCaptureInOrdinaryRepository(t *testing.T) {
 func newTestAgentServiceWithNotifier(t *testing.T, notifier Notifier) (AgentService, *store.Store, *mockTmux) {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -846,7 +847,7 @@ func TestSpawnAgentRemembersWorkingDirectoryAndPreservesCodeContext(t *testing.T
 
 func TestSpawnAgentRemembersFallbackDirectoryForAdapter(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1099,7 +1100,7 @@ func (a *testAdapter) EnvVars(taskID, socketPath string) map[string]string {
 
 func TestSpawnAgentInjectsEnvVarsWhenAdapterConfigured(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1237,7 +1238,7 @@ func TestSpawnAgentMatchesChimeraLockfileByExpectedSession(t *testing.T) {
 	}
 
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1289,7 +1290,7 @@ func TestSpawnAgentMatchesChimeraLockfileByExpectedSession(t *testing.T) {
 
 func TestSpawnAgentPersistsResolvedAdapterKind(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1552,7 +1553,7 @@ func TestListAgentsEmptyTitleWhenTaskMissing(t *testing.T) {
 
 func TestSpawnAgentAppliesTmuxOptions(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1676,7 +1677,7 @@ func TestGetAgentSummary_ReconcilesCleansDeadSessions(t *testing.T) {
 
 func TestSpawnAgentInjectsStatusLineOptions(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1708,7 +1709,7 @@ func TestSpawnAgentInjectsStatusLineOptions(t *testing.T) {
 
 func TestSpawnAgentSwarmParticipantUsesStatusCommand(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1743,7 +1744,7 @@ func TestSpawnAgentSwarmParticipantUsesStatusCommand(t *testing.T) {
 
 func TestSpawnAgentUserOptionsOverrideStatusLine(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1944,7 +1945,7 @@ func TestSetAgentActivity_ErrorNotifiesOnEntryOnly(t *testing.T) {
 	push := &fakeNotifier{configured: true, canNotify: true}
 	osNotifier := &fakeNotifier{configured: true, canNotify: true}
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1978,7 +1979,7 @@ func TestSetAgentActivity_ErrorOSNotificationIgnoresPushPreference(t *testing.T)
 	push := &fakeNotifier{configured: true, canNotify: true}
 	osNotifier := &fakeNotifier{configured: true, canNotify: true}
 	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := store.New(dbPath)
+	s, err := storetest.Open(t, dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

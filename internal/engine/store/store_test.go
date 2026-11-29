@@ -9,8 +9,7 @@ import (
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	s, err := New(dbPath)
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

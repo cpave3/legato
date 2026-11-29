@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type rollbackFixture struct {
@@ -33,7 +34,7 @@ func newRollbackFixture(t *testing.T) *rollbackFixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := &rollbackFixture{dbPath: filepath.Join(dir, "legato.db"), configPath: filepath.Join(dir, "config.yaml"), backup: filepath.Join(dir, "config.yaml.20261109T120000.bak")}
-	db, err := store.New(f.dbPath)
+	db, err := storetest.Open(t, f.dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
 	if got := f.config(t); got != "theme: old\n" {
 		t.Fatalf("config.yaml = %q, want the backup", got)
 	}
-	db, _ := store.New(f.dbPath)
+	db, _ := storetest.Open(t, f.dbPath)
 	defer db.Close()
 	got, _ := db.GetRestartRecord(context.Background(), rec.ID)
 	if got.State != store.RestartRolledBack || !strings.Contains(got.Failure, "did not find expected key") {
@@ -107,7 +108,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T
 	if rolled, err := RollBackUnloadable(ctx, f.configPath, errors.New("manticore.url is required when manticore.api_key is set"), nil); err != nil || !rolled {
 		t.Fatalf("RollBackUnloadable = %v, %v", rolled, err)
 	}
-	db, _ := store.New(f.dbPath)
+	db, _ := storetest.Open(t, f.dbPath)
 	defer db.Close()
 	if got, _, _ := db.GetSetting(ctx, "updates.mode"); string(got) != `"ask"` {
 		t.Fatalf("updates.mode = %s, want the value from before the restart", got)

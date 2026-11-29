@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func savedNativeConversation(t *testing.T, s *store.Store, taskID, kind, cwd, storageDir string) {
@@ -39,7 +40,7 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 	for _, kind := range []string{"claude-code", "codex"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
-			s, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+			s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,7 +94,7 @@ func TestSpawnAgentResumesNativeConversationWithoutFreshKickoff(t *testing.T) {
 func TestSpawnAgentRejectsIncompatibleNativeResumeBeforeLaunch(t *testing.T) {
 	for _, failure := range []string{"missing-record", "wrong-id", "different-directory", "deleted-directory", "wrong-adapter", "wrong-adapter-new"} {
 		t.Run(failure, func(t *testing.T) {
-			s, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+			s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -134,7 +135,7 @@ func TestSpawnAgentRejectsIncompatibleNativeResumeBeforeLaunch(t *testing.T) {
 
 func TestNativeHistoryDoesNotChangeWorkflowLaunchDefault(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	s, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +157,7 @@ func TestSpawnAgentRejectsConfiguredNativeSessionOverride(t *testing.T) {
 	for _, kind := range []string{"claude-code", "codex"} {
 		for _, tier := range []string{"", "selected"} {
 			t.Run(kind+"/"+tier, func(t *testing.T) {
-				s, err := store.New(filepath.Join(t.TempDir(), "resume.db"))
+				s, err := storetest.Open(t, filepath.Join(t.TempDir(), "resume.db"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -201,7 +202,7 @@ func TestSpawnAgentRejectsConfiguredNativeSessionOverride(t *testing.T) {
 func TestSpawnAgentResumeUsesNewestConversationInItsOwnSlot(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "slots.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "slots.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

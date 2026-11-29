@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/hooks"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // newSlotFixture is an agent service with Claude Code, Codex and Chimera over
@@ -18,7 +19,7 @@ import (
 func newSlotFixture(t *testing.T) restartFixture {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
-	s, err := store.New(filepath.Join(t.TempDir(), "slots.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "slots.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

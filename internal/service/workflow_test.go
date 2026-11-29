@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type fakeWorkflowExecutor struct {
@@ -23,7 +24,7 @@ func (f *fakeWorkflowExecutor) Start(_ context.Context, step ResolvedWorkflowSte
 func (f *fakeWorkflowExecutor) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
 
 func TestWorkflowStartPassesDeterministicOutputToAgentStep(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

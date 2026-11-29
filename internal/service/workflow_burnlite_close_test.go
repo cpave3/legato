@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/burnlite"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type fakeBurnliteCloser struct {
@@ -26,7 +27,7 @@ func (f *fakeBurnliteCloser) CloseTask(_ context.Context, key, reason, summary s
 
 func burnliteCloseFixture(t *testing.T) (*store.Store, context.Context) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

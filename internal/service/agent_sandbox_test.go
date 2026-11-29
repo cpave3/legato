@@ -13,6 +13,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeBackend renders a plan as one word per mount, so tests can read what
@@ -39,7 +40,7 @@ func (f *fakeBackend) Wrap(plan sandbox.Plan, command []string) ([]string, error
 
 func sandboxedService(t *testing.T, backend *fakeBackend, adjust ...func(*SandboxSettings)) (AgentService, *store.Store, *mockTmux) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +680,7 @@ func TestAnUnattendedAgentRunsInTheSandboxWithItsPromptsOff(t *testing.T) {
 }
 
 func TestAnUnattendedAgentIsRefusedWithoutTheSandbox(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

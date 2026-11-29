@@ -9,6 +9,7 @@ import (
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 var granted = service.SessionBranches{Base: "legato/k7q2", Granted: true}
@@ -61,7 +62,7 @@ func TestAnOrdinarySessionsGuidanceIsUnchanged(t *testing.T) {
 // store, so Claude Code's agent is told the same.
 func TestTheMCPServerOfAHandedOffTaskNamesTheMainTasksBranches(t *testing.T) {
 	ctx := context.Background()
-	db, err := store.New(filepath.Join(t.TempDir(), "worker.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "worker.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,9 +13,9 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/server"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // fakeWhisper answers Wyoming describe and transcribe with fixed text.
@@ -63,7 +63,7 @@ func fakeWhisper(t *testing.T, text string) string {
 }
 
 func TestServeTranscribesAndReportsVoiceWhenVoiceIsOn(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

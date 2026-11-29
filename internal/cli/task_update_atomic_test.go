@@ -7,6 +7,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func strptr(value string) *string {
@@ -144,7 +145,7 @@ func TestTaskUpdateFieldsProviderRestrictionIsAtomic(t *testing.T) {
 
 func newInternalTestStore(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.New(t.TempDir() + "/test.db")
+	s, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func TestAnEngramThatDidNotBootIsAnAttentionItemOnItsTask(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestAnEngramThatDidNotBootIsAnAttentionItemOnItsTask(t *testing.T) {
 // The Reeve's task is hidden: its item says it is the Reeve's engram and
 // leads to the Reeve's engram in Settings.
 func TestTheReevesEngramThatDidNotBootLeadsToItsSettings(t *testing.T) {
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

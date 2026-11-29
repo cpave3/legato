@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func boardCards(t *testing.T, svc *mockBoardService) []CardResponse {
@@ -62,7 +62,7 @@ func (p *needsYouProducer) Snapshot(context.Context) ([]service.AttentionInput, 
 }
 
 func TestBoardCardsSayWhatNeedsTheOperator(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "needs-you.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "needs-you.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

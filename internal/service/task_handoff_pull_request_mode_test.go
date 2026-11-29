@@ -8,6 +8,7 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // A make-a-change handoff's brief says the repository's pull request mode
@@ -20,7 +21,7 @@ func TestAHandoffsBriefSaysTheRepositorysPullRequestMode(t *testing.T) {
 	} {
 		t.Run("mode "+mode, func(t *testing.T) {
 			ctx := context.Background()
-			db, err := store.New(filepath.Join(t.TempDir(), "w.db"))
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "w.db"))
 			if err != nil {
 				t.Fatal(err)
 			}

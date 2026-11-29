@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // trustingAdapter records the folders it is asked to trust, and how many
@@ -32,7 +32,7 @@ func (f *trustingAdapter) TrustWorkDir(env map[string]string, dir string) error 
 
 func spawnWithTrustingAdapter(t *testing.T, trustErr error) (*trustingAdapter, *mockTmux, string) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

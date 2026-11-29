@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // historyEntry records a conversation on taskID as an agent's bridge does,
@@ -36,7 +37,7 @@ func historyEntry(t *testing.T, s *store.Store, taskID, reason string) {
 func TestTheSessionHistoryKeepsEntriesForTheSetting(t *testing.T) {
 	ctx := context.Background()
 	day := 24 * time.Hour
-	s, err := store.New(filepath.Join(t.TempDir(), "history.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "history.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

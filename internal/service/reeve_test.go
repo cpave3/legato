@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type fakeReeveAgents struct {
@@ -39,7 +40,7 @@ func (f *fakeReeveAgents) KillAgent(ctx context.Context, taskID string) error {
 func newReeveFixture(t *testing.T) (*ReeveService, *store.Store, *fakeReeveAgents, string) {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := store.New(filepath.Join(dir, "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestResumingWhileAnotherRunsIsRefused(t *testing.T) {
 
 // A reeve task never runs outside the sandbox.
 func TestAReeveTaskIsRefusedOutsideTheSandbox(t *testing.T) {
-	db, err := store.New(filepath.Join(t.TempDir(), "legato.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

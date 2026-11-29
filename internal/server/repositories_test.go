@@ -6,13 +6,13 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func repositoryServer(t *testing.T) *Server {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "repositories.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "repositories.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

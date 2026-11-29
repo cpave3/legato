@@ -2,12 +2,11 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
 func TestProviderUpsertPreservesLocalTaskMetadata(t *testing.T) {
-	s, err := New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := New(testStorePath(t))
 	if err != nil {
 		t.Fatal(err)
 	}

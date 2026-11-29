@@ -11,6 +11,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // chatWorkflowsFixture writes one workflow file per name, each with the
@@ -18,7 +19,7 @@ import (
 // folder the coordinator discovers.
 func chatWorkflowsFixture(t *testing.T, workflows map[string]string) (*store.Store, *WorkflowTriggerCoordinator, *fakeWorkflowExecutor) {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

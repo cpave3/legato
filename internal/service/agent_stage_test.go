@@ -10,6 +10,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 type stageFixture struct {
@@ -20,7 +21,7 @@ type stageFixture struct {
 
 func newStageFixture(t *testing.T) stageFixture {
 	t.Helper()
-	db, err := store.New(filepath.Join(t.TempDir(), "stages.db"))
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "stages.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

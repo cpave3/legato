@@ -12,6 +12,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 // scriptedExecutor fails its first starts with the errors given, then
@@ -37,7 +38,7 @@ func (f *scriptedExecutor) Cancel(context.Context, store.WorkflowStepAttempt) er
 
 func controlService(t *testing.T, executors ...WorkflowExecutor) (*WorkflowService, *store.Store) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +392,7 @@ func TestAGateReadsBodyPathOnlyFromTheRunsOwnFileOutputs(t *testing.T) {
 	ctx := context.Background()
 	start := func(t *testing.T, bodyPath string) (*WorkflowService, *store.WorkflowRunView, string) {
 		t.Helper()
-		db, err := store.New(filepath.Join(t.TempDir(), "test.db"))
+		db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

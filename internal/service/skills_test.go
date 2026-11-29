@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/storetest"
 )
 
 func writeLegatoSkill(t *testing.T, dir, name, description string) string {
@@ -28,7 +28,7 @@ func writeLegatoSkill(t *testing.T, dir, name, description string) string {
 
 func newSkillService(t *testing.T) (*SkillService, string) {
 	t.Helper()
-	s, err := store.New(filepath.Join(t.TempDir(), "skills.db"))
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "skills.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
