@@ -204,26 +204,30 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
           {builtIn && <span>· built in</span>}
           {others.map(tag => <TagChip key={tag} tag={tag} />)}
         </div>
-        {definition.description
-          ? <p className="mt-1 line-clamp-2 max-w-[80ch] text-[13px] leading-[1.35rem] text-lw-text-2 md:line-clamp-1">{definition.description}</p>
-          : <p className="mt-1 text-[13px] italic text-lw-faint">No description</p>}
         <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-lw-text-2 md:hidden">
           <span className="truncate">{row.start.text}</span>
           <LastRun row={row} statsLoaded={statsLoaded} now={now} link={false} />
         </div>
-        <RunCount definition={definition} className="mt-0.5 md:hidden" />
+
       </div>
       <div className="hidden min-w-0 items-start gap-2 text-[13px] md:flex">
         <StartIcon kind={row.start.kind} />
         <span className="min-w-0"><span className="block truncate" title={row.start.text}>{row.start.text}</span>{row.start.detail && <span className="block text-xs text-lw-text-2">{row.start.detail}</span>}</span>
       </div>
       <div><SwitchButton row={row} onOpen={onToggle} onChanged={onChanged} /></div>
-      <div className="hidden min-w-0 md:block"><LastRun row={row} statsLoaded={statsLoaded} now={now} /><RunCount definition={definition} className="mt-1" /></div>
+      <div className="hidden md:block"><LastRun row={row} statsLoaded={statsLoaded} now={now} /></div>
       <div className="hidden md:block">{statsLoaded && <Week row={row} />}</div>
       <div className="flex items-center justify-end gap-1">
         <Button variant="outline" size="sm" className="hidden md:inline-flex" aria-label={`Run ${definition.title}`} onClick={() => onRun(definition)}><Play size={12} aria-hidden="true" />Run</Button>
         <AgentMoreMenu label={`More for ${definition.title}`} entries={entries} />
       </div>
+    </div>
+    {/* What it is for and how much it runs, the width of the row (LEG-717). */}
+    <div className="-mt-1 flex flex-col gap-0.5 px-3 pb-2.5 md:flex-row md:items-baseline md:gap-6 md:pl-14 md:pr-4">
+      {definition.description
+        ? <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 text-lw-text-2 md:line-clamp-1" title={definition.description}>{definition.description}</p>
+        : <p className="min-w-0 flex-1 text-[13px] italic leading-5 text-lw-faint">No description</p>}
+      <RunCount definition={definition} className="shrink-0" />
     </div>
     {actionError && <p role="alert" className="px-3 pb-2 text-xs text-lw-error md:pl-14">{actionError}</p>}
     {open && <Details row={row} onChanged={onChanged} onTags={() => onTags(definition)} />}
