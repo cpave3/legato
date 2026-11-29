@@ -293,6 +293,8 @@ func burnliteStatusText(link service.BurnliteLink) string {
 	}
 	text := fmt.Sprintf("Burnlite at %s: connected since %s, for the board and for agents' MCP connection %s.\n", link.URL, link.ConnectedAt, link.Connection)
 	switch {
+	case len(link.Scopes) == 0 && link.ReadOnly:
+		text += "Access: none Legato uses\n"
 	case len(link.Scopes) > 0:
 		text += "Access: " + strings.Join(link.Scopes, " ") + "\n"
 	case len(link.RequestedScopes) > 0:

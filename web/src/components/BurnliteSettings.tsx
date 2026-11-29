@@ -189,10 +189,12 @@ function Connected({ baseUrl, burnlite, onChanged, onDisconnected }: {
           </Row>
         )}
         <Row label="Connection">Connected since {when(burnlite.connection.connected_at)}</Row>
-        {(burnlite.connection.scopes?.length || burnlite.connection.requested_scopes?.length) ? (
+        {(burnlite.connection.scopes?.length || burnlite.connection.requested_scopes?.length || burnlite.connection.read_only) ? (
           <Row label="Access">
             {burnlite.connection.scopes?.length
               ? <span className="font-lw-mono">{burnlite.connection.scopes.join(" ")}</span>
+              : burnlite.connection.read_only
+              ? <>None that Legato uses.</>
               : <>Asked for <span className="font-lw-mono">{burnlite.connection.requested_scopes?.join(" ")}</span>; Burnlite did not say what it granted.</>}
             {burnlite.connection.read_only && (
               <span className="mt-1.5 flex flex-col items-start gap-1.5 text-xs text-lw-danger sm:flex-row sm:items-center sm:gap-3">

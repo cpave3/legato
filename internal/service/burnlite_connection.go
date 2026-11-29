@@ -234,10 +234,12 @@ func (b *BurnliteConnections) Status(ctx context.Context) (BurnliteLink, error) 
 		// unreadable: say nothing of its scopes.
 		return link, nil
 	}
-	if link.Scopes = shownScopes(granted); link.Scopes == nil {
+	if strings.TrimSpace(granted) == "" {
 		link.RequestedScopes = shownScopes(requested)
 		return link, nil
 	}
+	// A known grant, even one that is only offline_access.
+	link.Scopes = shownScopes(granted)
 	link.ReadOnly = !slices.Contains(link.Scopes, BurnliteWriteScope)
 	return link, nil
 }

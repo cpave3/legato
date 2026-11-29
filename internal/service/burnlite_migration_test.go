@@ -377,18 +377,19 @@ func (f burnliteLinkFixture) keptRefresh(t *testing.T) string {
 	return secret.Token.RefreshToken
 }
 
-// Keeping the board's own token records it as read:tasks, the scope it was
-// connected with, so status says it reads only, and keeps the date it was
-// connected: the migration is not a new consent (c8zdjste).
-func TestMigratingTheBoardsTokenKeepsItsScopeAndDate(t *testing.T) {
+// Keeping the board's own token keeps the date it was connected (the
+// migration is not a new consent, c8zdjste) and leaves its grant unknown: the
+// board recorded none, and a LEG-540 connection can write. A refresh answer
+// that names no scope keeps it unknown, never read-only; one that names it
+// records it.
+func TestMigratingTheBoardsTokenKeepsItsDateAndLeavesItsGrantUnknown(t *testing.T) {
 	f := newBurnliteLinkFixture(t, nil)
 	ctx := context.Background()
-	f.connectLegacyBoard(t)
+	f.connectLegacyBoard(t) // granted read:tasks write:tasks
 	in, err := f.db.GetIntegration(ctx, BurnliteIntegration)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Burnlite's refresh answers name no scope.
 	f.provider.mu.Lock()
 	f.provider.refreshOmitsScope = true
 	f.provider.mu.Unlock()
@@ -397,17 +398,27 @@ func TestMigratingTheBoardsTokenKeepsItsScopeAndDate(t *testing.T) {
 		t.Fatalf("migration = %+v, %v", got, err)
 	}
 	link, err := f.links.Status(ctx)
-	if err != nil || strings.Join(link.Scopes, " ") != legacyBurnliteScope || !link.ReadOnly {
+	if err != nil || link.Scopes != nil || link.RequestedScopes != nil || link.ReadOnly {
 		t.Fatalf("status = %+v, %v", link, err)
 	}
 	if link.ConnectedAt != in.ConnectedAt {
 		t.Errorf("connected_at %q, was %q", link.ConnectedAt, in.ConnectedAt)
 	}
-	// The first refresh, which names no scope, keeps read:tasks.
+	// The first refresh names no scope: still unknown, and not read-only.
 	if _, err := f.links.Tokens().Token(ctx, false); err != nil {
 		t.Fatal(err)
 	}
-	if link, _ := f.links.Status(ctx); !link.ReadOnly || strings.Join(link.Scopes, " ") != legacyBurnliteScope {
-		t.Fatalf("after refresh = %+v", link)
+	if link, _ := f.links.Status(ctx); link.ReadOnly || link.Scopes != nil {
+		t.Fatalf("after a refresh naming no scope = %+v", link)
+	}
+	// A refresh that names the grant records it.
+	f.provider.mu.Lock()
+	f.provider.refreshOmitsScope = false
+	f.provider.mu.Unlock()
+	if _, err := f.links.Tokens().Token(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if link, _ := f.links.Status(ctx); link.ReadOnly || strings.Join(link.Scopes, " ") != "read:tasks write:tasks" {
+		t.Fatalf("after a refresh naming the grant = %+v", link)
 	}
 }

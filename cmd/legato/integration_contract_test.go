@@ -123,6 +123,11 @@ func TestBurnliteStatusShowsTheGrantedAccess(t *testing.T) {
 	if !strings.Contains(text, "Access: read:tasks\n") || !strings.Contains(text, "Read only: connect again to let workflows write tickets") {
 		t.Fatalf("read only: %q", text)
 	}
+	none := full
+	none.Scopes, none.ReadOnly = nil, true
+	if text = burnliteStatusText(none); !strings.Contains(text, "Access: none Legato uses") || !strings.Contains(text, "Read only") {
+		t.Fatalf("offline_access only: %q", text)
+	}
 	unknown := full
 	unknown.Scopes, unknown.RequestedScopes = nil, []string{"read:tasks", "write:tasks"}
 	if text = burnliteStatusText(unknown); !strings.Contains(text, "asked for read:tasks write:tasks; Burnlite did not say") || strings.Contains(text, "Read only") {

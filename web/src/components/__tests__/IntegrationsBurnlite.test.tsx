@@ -135,6 +135,15 @@ describe("IntegrationsSettings › Burnlite", () => {
     expect(posted).toEqual({ url: "https://burnlite.example" })
   })
 
+  it("warns about a grant with no scope Legato uses", async () => {
+    const none = { ...connected, connection: { ...connected.connection, read_only: true } }
+    serve({ "GET /api/settings/integrations": () => json(200, overview(none)) })
+    render(<IntegrationsSettings baseUrl="" />)
+    const card = await burnliteCard()
+    expect(await within(card).findByText("Read only: connect again to let workflows write tickets.")).toBeTruthy()
+    expect(within(card).getByRole("button", { name: "Connect again" })).toBeTruthy()
+  })
+
   it("says what was asked for when Burnlite never said what it granted", async () => {
     const unknown = { ...connected, connection: { ...connected.connection, requested_scopes: ["read:tasks", "write:tasks"] } }
     serve({ "GET /api/settings/integrations": () => json(200, overview(unknown)) })

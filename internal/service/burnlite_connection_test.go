@@ -348,6 +348,15 @@ func TestStatusShowsTheGrantedScopes(t *testing.T) {
 	if err != nil || strings.Join(link.Scopes, " ") != "read:tasks" || !link.ReadOnly {
 		t.Fatalf("read-only grant: %+v, %v", link, err)
 	}
+	// A grant of offline_access alone is known, and reads only.
+	f.provider.mu.Lock()
+	f.provider.grantScope = "offline_access"
+	f.provider.mu.Unlock()
+	f.connectBoard(t)
+	link, err = f.links.Status(ctx)
+	if err != nil || len(link.Scopes) != 0 || link.RequestedScopes != nil || !link.ReadOnly {
+		t.Fatalf("offline_access only: %+v, %v", link, err)
+	}
 	// Current stays cheap: it reads no sealed record.
 	if cur, _ := f.links.Current(ctx); cur.Scopes != nil || cur.ReadOnly {
 		t.Errorf("Current = %+v", cur)
