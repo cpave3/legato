@@ -69,6 +69,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"agent stopped":             {"never", "Report that an agent stopped"},
 	"agent allow-read":          {"never", "Allow an agent to read a pasted image"},
 	"agent bridge-hook":         {"never", "Answer a Claude Code hook for the session's native bridge"},
+	"agent managed-hooks run":   {"never", "Run an agent session's managed hooks"},
 	"agent hook":                {"never", "Report an agent tool's hook"},
 	"agent session-created":     {"never", "Record an agent session"},
 	"agent peers":               {"read", "List the agents sharing a worktree"},

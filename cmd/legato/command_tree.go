@@ -322,6 +322,10 @@ func commandTree() *commandDef {
 			[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
 			[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
 			"legato agent bridge <task-id> --execution-id <id>"),
+		group("managed-hooks", "Run the operator's managed hooks in an agent session", []string{"legato agent managed-hooks run --tool claude-code --event stop --bundle <folder> < stop-payload.json"},
+			leaf("run", "Run an event's managed hooks from the session's bundle and answer the agent tool; Legato's legato-hooks plugin calls it", runAgentManagedHooksRunContract, nil,
+				[]commandFlag{valueFlag("tool", "claude-code", "The agent tool whose payload is on stdin"), valueFlag("event", "session_start|stop|canary|turn_reset", "The event to run"), valueFlag("bundle", "folder", "The execution's legato-hooks bundle")},
+				"legato agent managed-hooks run --tool claude-code --event stop --bundle <folder> < stop-payload.json")),
 		group("link", "Connect an agent tool's mod to Legato", []string{"legato agent link chimera"},
 			leaf("chimera", "Connect a Chimera session to Legato", runAgentLinkChimeraContract,
 				[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
@@ -332,6 +336,9 @@ func commandTree() *commandDef {
 	for _, child := range agent.Children {
 		if child.Name == "bridge" || child.Name == "codex" || child.Name == "codex-bridge" {
 			child.Capabilities = commandCapabilities{Integration: true, LongRunning: true}
+		}
+		if child.Name == "managed-hooks" {
+			child.Children[0].Capabilities.Integration = true
 		}
 		if child.Name == "link" {
 			child.Children[0].Capabilities = commandCapabilities{Integration: true, LongRunning: true}

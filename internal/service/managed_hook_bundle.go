@@ -24,8 +24,8 @@ import (
 // See docs/ai/managed-hooks.md § The bundle.
 //
 //	<bundle>/
-//	  index.json          the hooks the agent runs: hookIndex, written last
-//	  context.json        the runner's legato object, fixed fields: hookContext
+//	  index.json          the hooks the agent runs: ManagedHookIndex, written last
+//	  context.json        the runner's legato object, fixed fields: ManagedHookContext
 //	  seed.json           the checkout at this launch: hookSeed
 //	  copies/<name>/      each hook's files, copied as a skill's are
 //	  env/<name>.env      each hook's hook.env: KEY=VALUE lines
@@ -34,12 +34,12 @@ import (
 // them. Every path in the files is absolute: the sandbox shows the
 // capability folder at its own path, read-only.
 
-// hookContractVersion is the version of every file of the contract.
-const hookContractVersion = 1
+// ManagedHookContractVersion is the version of every file of the contract.
+const ManagedHookContractVersion = 1
 
-// hookStateRoot holds each hook's state folder,
+// ManagedHookStateRoot holds each hook's state folder,
 // /tmp/legato-hooks/<execution>/<name>, which the runner makes (G8).
-const hookStateRoot = "/tmp/legato-hooks"
+const ManagedHookStateRoot = "/tmp/legato-hooks"
 
 // deliveredHookEvents are the author events Phase 1 delivers. pre_tool
 // and post_tool are validated and listed but registered for nothing until
@@ -62,39 +62,39 @@ type hookSeed struct {
 	Time string `json:"time"`
 }
 
-// hookContext is context.json: the fields of the runner's legato object
+// ManagedHookContext is context.json: the fields of the runner's legato object
 // that do not change during the execution. The runner adds tool-time ones
 // (event, stop_id, turn, stop_blocks_this_turn) and each hook's state_dir.
-type hookContext struct {
-	Version     int          `json:"version"`
-	Tool        string       `json:"tool"`
-	TaskID      string       `json:"task_id"`
-	ExecutionID string       `json:"execution_id"`
-	Slot        string       `json:"slot"`
-	Role        string       `json:"role"`
-	Repo        string       `json:"repo"`
-	WorkDir     string       `json:"work_dir"`
-	Workflow    hookWorkflow `json:"workflow"`
-	Seed        string       `json:"seed"`
+type ManagedHookContext struct {
+	Version     int                 `json:"version"`
+	Tool        string              `json:"tool"`
+	TaskID      string              `json:"task_id"`
+	ExecutionID string              `json:"execution_id"`
+	Slot        string              `json:"slot"`
+	Role        string              `json:"role"`
+	Repo        string              `json:"repo"`
+	WorkDir     string              `json:"work_dir"`
+	Workflow    ManagedHookWorkflow `json:"workflow"`
+	Seed        string              `json:"seed"`
 }
 
-// hookWorkflow is the workflow step attempt that started the agent; empty
+// ManagedHookWorkflow is the workflow step attempt that started the agent; empty
 // for any other agent.
-type hookWorkflow struct {
+type ManagedHookWorkflow struct {
 	RunID     string `json:"run_id"`
 	AttemptID string `json:"attempt_id"`
 	StepID    string `json:"step_id"`
 }
 
-// hookIndex is index.json: every hook the agent runs, sorted by name, each
+// ManagedHookIndex is index.json: every hook the agent runs, sorted by name, each
 // with the delivered events it runs on. A hook whose copy failed is not in
 // it.
-type hookIndex struct {
-	Version int              `json:"version"`
-	Hooks   []hookIndexEntry `json:"hooks"`
+type ManagedHookIndex struct {
+	Version int                     `json:"version"`
+	Hooks   []ManagedHookIndexEntry `json:"hooks"`
 }
 
-type hookIndexEntry struct {
+type ManagedHookIndexEntry struct {
 	Name string `json:"name"`
 	// Dir is the hook's copy, which its commands run from.
 	Dir string `json:"dir"`
@@ -103,10 +103,10 @@ type hookIndexEntry struct {
 	StateDir string `json:"state_dir"`
 	// Events are its handlers of the delivered events; none for a hook
 	// that has only events not delivered yet.
-	Events map[string]hookIndexHandler `json:"events"`
+	Events map[string]ManagedHookHandler `json:"events"`
 }
 
-type hookIndexHandler struct {
+type ManagedHookHandler struct {
 	Command string `json:"command"`
 	// Timeout is in seconds.
 	Timeout int `json:"timeout"`
@@ -114,8 +114,8 @@ type hookIndexHandler struct {
 
 // hookHandlers are a hook's handlers of the delivered events. A hook made
 // by hand, with no manifest, gets each event's default time limit.
-func hookHandlers(hook ManagedHook) map[string]hookIndexHandler {
-	handlers := map[string]hookIndexHandler{}
+func hookHandlers(hook ManagedHook) map[string]ManagedHookHandler {
+	handlers := map[string]ManagedHookHandler{}
 	for _, name := range hook.Events {
 		event := managedhooks.Event(name)
 		if !slices.Contains(deliveredHookEvents, event) {
@@ -125,7 +125,7 @@ func hookHandlers(hook ManagedHook) map[string]hookIndexHandler {
 		if !ok || handler.Timeout == 0 {
 			handler.Timeout, _, _ = managedhooks.TimeLimit(event)
 		}
-		handlers[name] = hookIndexHandler{Command: handler.Command, Timeout: handler.Timeout}
+		handlers[name] = ManagedHookHandler{Command: handler.Command, Timeout: handler.Timeout}
 	}
 	return handlers
 }
@@ -149,14 +149,14 @@ func deliveredHookTimeouts(given []ManagedHook) map[string]int {
 // the bundle's.
 func writeHooksContract(bundle string, given []ManagedHook, req CapabilityRequest, now time.Time) error {
 	seedPath := filepath.Join(bundle, "seed.json")
-	index := hookIndex{Version: hookContractVersion, Hooks: []hookIndexEntry{}}
+	index := ManagedHookIndex{Version: ManagedHookContractVersion, Hooks: []ManagedHookIndexEntry{}}
 	sorted := slices.SortedFunc(slices.Values(given), func(a, b ManagedHook) int { return strings.Compare(a.Name, b.Name) })
 	for _, hook := range sorted {
-		entry := hookIndexEntry{
+		entry := ManagedHookIndexEntry{
 			Name:     hook.Name,
 			Dir:      filepath.Join(bundle, "copies", hook.Name),
 			Env:      filepath.Join(bundle, "env", hook.Name+".env"),
-			StateDir: filepath.Join(hookStateRoot, req.ExecutionID, hook.Name),
+			StateDir: filepath.Join(ManagedHookStateRoot, req.ExecutionID, hook.Name),
 			Events:   hookHandlers(hook),
 		}
 		if !copyFolderLogged("managed hook", skills.Skill{Name: hook.Name, Path: hook.Path}, entry.Dir, req) {
@@ -174,10 +174,10 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 	if slot == "" {
 		slot = store.SlotMain
 	}
-	hookCtx := hookContext{
-		Version: hookContractVersion, Tool: req.AgentKind, TaskID: req.TaskID, ExecutionID: req.ExecutionID,
+	hookCtx := ManagedHookContext{
+		Version: ManagedHookContractVersion, Tool: req.AgentKind, TaskID: req.TaskID, ExecutionID: req.ExecutionID,
 		Slot: slot, Role: req.Role, Repo: req.Repository, WorkDir: req.WorkDir,
-		Workflow: hookWorkflow{RunID: req.WorkflowRunID, AttemptID: req.WorkflowAttemptID, StepID: req.WorkflowStepID},
+		Workflow: ManagedHookWorkflow{RunID: req.WorkflowRunID, AttemptID: req.WorkflowAttemptID, StepID: req.WorkflowStepID},
 		Seed:     seedPath,
 	}
 	if err := writeContractFile(filepath.Join(bundle, "context.json"), hookCtx); err != nil {
@@ -188,7 +188,7 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 
 // newHookSeed reads the agent's checkout as git's files: no git runs in it.
 func newHookSeed(req CapabilityRequest, now time.Time) hookSeed {
-	seed := hookSeed{Version: hookContractVersion, Repo: req.Repository, TaskID: req.TaskID, ExecutionID: req.ExecutionID,
+	seed := hookSeed{Version: ManagedHookContractVersion, Repo: req.Repository, TaskID: req.TaskID, ExecutionID: req.ExecutionID,
 		WorkDir: req.WorkDir, Time: now.UTC().Format(time.RFC3339)}
 	if req.WorkDir == "" {
 		return seed
@@ -207,7 +207,7 @@ func newHookSeed(req CapabilityRequest, now time.Time) hookSeed {
 // writeHookEnv writes a hook's hook.env: one KEY=VALUE line each, unquoted,
 // the value everything after the first =. The resource variables
 // (LEGATO_HOOK_RESOURCE_<NAME>) are added by the resources ticket.
-func writeHookEnv(entry hookIndexEntry, seedPath string) error {
+func writeHookEnv(entry ManagedHookIndexEntry, seedPath string) error {
 	vars := [][2]string{
 		{"LEGATO_HOOK_NAME", entry.Name},
 		{"LEGATO_HOOK_DIR", entry.Dir},
