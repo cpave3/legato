@@ -97,11 +97,17 @@ type SandboxPlanInput struct {
 	PastedImagesDir string
 	AgentFilesDir   string // ~/.legato/agents/<task>: role prompt and brief
 	// CapabilitiesDir is the execution's own copy of what it is given (its
-	// skills), <data_dir>/capabilities/<execution>: read-only.
+	// skills and its managed hooks' bundle),
+	// <data_dir>/capabilities/<execution>: read-only.
 	CapabilitiesDir string
 	// SkillsDir is the operator's skills folder (skills.dir), which no
 	// agent may write: never shown, an agent gets its copy of a skill.
-	SkillsDir        string
+	SkillsDir string
+	// ManagedHooksDir is the operator's managed-hooks folder
+	// (managed_hooks.dir), which no agent may change or read: never shown,
+	// an agent's hooks run from the copies in its bundle, read-only in
+	// CapabilitiesDir.
+	ManagedHooksDir  string
 	ChimeraSecretDir string // host bootstrap material, hidden even during clone setup
 	GitCommonDir     string // a worktree's main .git, written by commits
 	// JobDir is the job clone Legato made for the session's task, in its
@@ -301,6 +307,9 @@ func forbidden(in SandboxPlanInput) []string {
 		// The skills folder: agents get copies, and must not change the
 		// skills every later agent is given.
 		in.SkillsDir,
+		// The managed-hooks folder, likewise: an agent must not change the
+		// hooks later agents run.
+		in.ManagedHooksDir,
 		filepath.Join(home, ".ssh"), filepath.Join(home, ".config/gh"), filepath.Join(home, ".gitconfig"),
 		filepath.Join(home, ".git-credentials"), filepath.Join(home, ".config/git/credentials"), filepath.Join(home, ".netrc"),
 		filepath.Join(home, ".1password"), filepath.Join(home, ".config/op"), filepath.Join(home, ".config/legato"),
@@ -453,7 +462,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		in.JobDir = real(in.JobDir)
 		in.BinaryPath, in.GitCommonDir, in.AgentFilesDir, in.PastedImagesDir = real(in.BinaryPath), real(in.GitCommonDir), real(in.AgentFilesDir), real(in.PastedImagesDir)
 		in.ChimeraSecretDir = real(in.ChimeraSecretDir)
-		in.CapabilitiesDir, in.SkillsDir = real(in.CapabilitiesDir), real(in.SkillsDir)
+		in.CapabilitiesDir, in.SkillsDir, in.ManagedHooksDir = real(in.CapabilitiesDir), real(in.SkillsDir), real(in.ManagedHooksDir)
 		in.CredentialWrapperDir, in.GHConfigDir = real(in.CredentialWrapperDir), real(in.GHConfigDir)
 		in.SSHConfigDir, in.KnownHosts = real(in.SSHConfigDir), real(in.KnownHosts)
 		installs := make(map[string][]string, len(in.ToolInstalls))

@@ -57,7 +57,7 @@ events:
 - `events` names what to run and when. Each event has a `command`, run from the hook's folder, and an optional `timeout` in seconds.
 - `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`. Leave it out for every tool Legato can give hooks to.
 - `read_only: true` gives the hook to read-only agents and reviewers too. They get no managed hooks otherwise.
-- `resources` names [resources](/legato/agent-tools/resources/) the hook's scripts need. An entry is a name, or `{name: ..., as: ...}` when the name has characters other than letters, digits and `_`.
+- `resources` names [resources](/legato/agent-tools/resources/) the hook's scripts need, such as the CodeEval binary. An entry is a name, or `{name: ..., as: ...}` when the name has characters other than letters, digits and `_`. See [Resources](#resources).
 - `yields_to` names the same check in a repository's own hooks, so that the repository's runs instead of yours: `claude_code_command` is a regular expression matched against the commands of a repository's Claude Code hooks, `chimera_hook` a glob matched against the file names in its `.chimera/hooks/` folders.
 
 | Event | When it runs | Default timeout | Longest timeout |
@@ -94,6 +94,7 @@ Each time Legato starts an agent, it checks every hook in the folder and records
 | `off:reeve` | The agent is the Reeve. `read_only: true` does not change this. |
 | `off:find-out` | The agent works on a find-out task handed from another Legato. |
 | `off:workflow` | A workflow started the agent. Workflow agents get no managed hooks for now. |
+| `off:missing-resource` | A resource the hook names is not defined, or none of its paths exists. |
 
 To leave a hook out of one agent, untick it in the web UI's [spawn dialog](/legato/using/agents/#the-web-spawn-dialog), which shows a ticked box for each hook that agent would get with the tool you picked (none for a tool that cannot run managed hooks). Or start the agent with `hooks_off`, a list of hook names, on `POST /api/agents/spawn` or `POST /api/tasks/{id}/agent`.
 
@@ -117,6 +118,7 @@ Each hook's command runs from its copy, with these variables:
 | `LEGATO_HOOK_DIR` | The hook's copy. It is read-only. |
 | `LEGATO_HOOK_STATE_DIR` | A folder for the hook to keep state in during the agent's session: `/tmp/legato-hooks/<execution>/<name>`. |
 | `LEGATO_HOOK_SEED` | A JSON file saying where the agent's checkout was when it started (below). |
+| `LEGATO_HOOK_RESOURCE_<NAME>` | The path of each resource the hook names (below). |
 
 The seed file holds the commit checked out when the agent started (`head`), its branch, the repository, the task, the agent's execution, its folder and the time:
 
@@ -129,6 +131,26 @@ A hook such as CodeEval's compares the working tree with `head`, so it judges on
 
 A hook that fails, runs out of time or cannot start lets the agent carry on.
 
+## Resources
+
+A hook's tools often live outside its folder: CodeEval's hook runs the `codeeval` binary, which is not on the agent's `PATH`. Define a [resource](/legato/agent-tools/resources/) for it, in the configuration's `resources` or under **Settings › Resources**, and name it in `HOOK.yaml`:
+
+```yaml
+resources: [codeeval]                       # LEGATO_HOOK_RESOURCE_CODEEVAL
+# or
+resources: [{name: code-eval, as: CODEEVAL}]
+```
+
+When Legato starts an agent, it looks each one up. The hook then finds the path in `LEGATO_HOOK_RESOURCE_<NAME>`, where `<NAME>` is the entry's `as`, else its name in capitals. A resource with several paths gives them all, separated by `:`.
+
+A hook's resources are for the hook, not the agent. In the [sandbox](/legato/security/sandbox/) they are mounted read-only, whatever access the resource gives. The agent is not told about them: they are not listed in its launch prompt or among its resources, and are not in its environment.
+
+If a resource is not defined, or none of its paths exists, the hook is off for that agent (`off:missing-resource`), and Legato writes a note on the task naming the hook and the resource. The agent starts without that hook.
+
+## What the sandbox shows
+
+A sandboxed agent never sees the managed-hooks folder, also when a wider mount, such as a resource that holds `~/.legato`, would include it. Its hooks run from a read-only copy in a folder of its own, so an agent cannot change the hooks that later agents get. A resource inside the managed-hooks folder cannot be mounted, and a sandboxed agent whose hook names one fails to start: keep a hook's tools outside the folder.
+
 ## Phase 1 limits
 
 - Only Claude Code agents get managed hooks.
@@ -136,5 +158,5 @@ A hook that fails, runs out of time or cannot start lets the agent carry on.
 - `pre_tool` and `post_tool` hooks are checked and listed, but not run yet. An agent given a hook that has them gets a note on its task.
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning.
-- Legato does not yet warn you when an agent's hooks never ran.
+- Legato does not yet warn you when an agent's hooks never ran, and a missing resource gives a note on the task but no Attention item yet.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

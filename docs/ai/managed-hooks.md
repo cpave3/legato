@@ -14,9 +14,10 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 - Settings › Agents › Managed hooks and its routes;
 - the policy (LEG-695): every spawn decides and records which hooks its agent has and why each other is off, takes `hooks_off`, and notes a tool that cannot run them (§ The policy);
 - the Claude Code bundle (LEG-696): a `legato-hooks` plugin per execution whose entries call the runner, with each hook's copy and `hook.env`, the seed, the context and the index (§ The bundle).
-- spawn offs (LEG-702): a checkbox per hook in the web spawn dialog, and the offs chosen at spawn kept through restart and interrupted resume (§ Spawning and relaunches).
+- spawn offs (LEG-702): a checkbox per hook in the web spawn dialog, and the offs chosen at spawn kept through restart and interrupted resume (§ Spawning and relaunches);
+- resources and the sandbox (LEG-697): a hook's named resources mounted read-only and named in its `hook.env`, `off:missing-resource` with a note, and the managed-hooks folder hidden from every sandbox (§ Resources and the sandbox).
 
-The runner itself (`legato agent managed-hooks run`) is LEG-698: until it lands, every entry finds no such command and passes (§ Entries fail open), so a Claude Code agent with hooks on behaves as one without. Next come resources and the sandbox (LEG-697), the runner (LEG-698), the runs op (LEG-699), the stop hold (LEG-700), warnings (LEG-701), spawn offs (LEG-702) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+The runner itself (`legato agent managed-hooks run`) is LEG-698: until it lands, every entry finds no such command and passes (§ Entries fail open), so a Claude Code agent with hooks on behaves as one without. Next come the runner (LEG-698), the runs op (LEG-699), the stop hold (LEG-700), warnings (LEG-701), spawn offs (LEG-702) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -27,7 +28,7 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **`pre_tool` and `post_tool` are not delivered yet.** They are validated, listed and shown, but only `session_start` and `stop` run: the bundle registers no entry for them and leaves them out of the index, and a spawn whose on hooks have any writes one launch note (§ The bundle).
 - **No repository offs and no `yields_to`.** A repository whose own `.claude/settings.json`, or the operator's `~/.claude/settings.json`, already runs CodeEval's Stop hook runs it twice: once there, once as the managed hook. code-evaluator is one. The workaround is to untick `codeeval` at spawn, or send `hooks_off: [codeeval]`.
 - **`disableAllHooks` silently turns the gate off,** with no warning.
-- **No never-ran warning.**
+- **No never-ran warning,** and no Attention item for a missing resource (LEG-701): only the task note.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
 ## The managed-hooks folder
@@ -103,7 +104,7 @@ This layout is **the contract** `legato agent managed-hooks run` (LEG-698) reads
 - **`index.json`** (`hookIndex`): `{"version": 1, "hooks": [{"name", "dir", "env", "state_dir", "events": {"<event>": {"command", "timeout"}}}]}`, sorted by name. `events` holds only the delivered events (Phase 1: `session_start`, `stop`; `deliveredHookEvents`), `timeout` in seconds (the manifest's, else the event's default). A hook with only undelivered events is listed with `events: {}`. A hook whose copy failed is left out, logged. `command` runs from `dir`.
 - **`context.json`** (`hookContext`): `{"version": 1, "tool": "claude-code", "task_id", "execution_id", "slot", "role", "repo", "work_dir", "workflow": {"run_id", "attempt_id", "step_id"}, "seed": "<path of seed.json>"}`. `slot` is `main` for the main slot; `repo` the `host/owner/name` key, "" outside a repository Legato can name; `workflow` empty for an agent no workflow started (in Phase 1 every agent, since workflow agents get no hooks). The runner adds `event`, `stop_id`, `turn`, `stop_blocks_this_turn` and each hook's `state_dir` to make the spec's `legato` object.
 - **`seed.json`** (`hookSeed`, pinned for CodeEval, CE-2): `{"version": 1, "head", "branch", "repo", "task_id", "execution_id", "work_dir", "time"}`. `head` is the commit checked out at *this* launch, `branch` its branch ("" when detached), both "" outside a git checkout; read as git's files by `gitrepo.HeadOf` (the work dir or the nearest folder above with a `.git`, a linked worktree's `.git` file followed to its git folder and `commondir`), so no git runs in the work tree. `time` is RFC 3339 UTC. A relaunch (restart, resume, Reload) is a new execution, so its seed is HEAD at the relaunch. The seed is read when the bundle is written, before a fresh job clone's setup commands run in the pane (`.legato.toml` `[setup]`), so a setup command that commits or checks out another commit is not in it: CodeEval then counts that change as the agent's. Taking the seed after setup is a follow-up.
-- **`env/<name>.env`** (hook.env): one `KEY=VALUE` line each, unquoted, the value everything after the first `=` (a value with a newline fails the bundle): `LEGATO_HOOK_NAME`, `LEGATO_HOOK_DIR` (the copy), `LEGATO_HOOK_STATE_DIR` (`/tmp/legato-hooks/<execution>/<name>`, G8; the runner makes it), `LEGATO_HOOK_SEED` (the seed's path). `LEGATO_HOOK_RESOURCE_<AS>` lines come with LEG-697.
+- **`env/<name>.env`** (hook.env): one `KEY=VALUE` line each, unquoted, the value everything after the first `=` (a value with a newline fails the bundle): `LEGATO_HOOK_NAME`, `LEGATO_HOOK_DIR` (the copy), `LEGATO_HOOK_STATE_DIR` (`/tmp/legato-hooks/<execution>/<name>`, G8; the runner makes it), `LEGATO_HOOK_SEED` (the seed's path), then `LEGATO_HOOK_RESOURCE_<AS>` for each resource the manifest names, in its order: the resource's path, or its paths joined with `:` when it has several (§ Resources and the sandbox).
 - **`copies/<name>/`**: the hook's folder copied as a skill is (`skills.Copy`: from inside the folder only, links out left out, executable bits kept, 32 MiB at most).
 
 **Claude Code's part** (`ClaudeCodeAdapter.HooksBundle`, `internal/engine/hooks/hooks_bundle.go`): the plugin `legato-hooks` (`hooks.HooksBundleName`) appended to `CLAUDE_CODE_PLUGIN_DIRS`, with `LEGATO_BIN` set if the session lacks it. `hooks/hooks.json` holds, each as one `matcher: ""` group:
@@ -132,6 +133,16 @@ It always exits 0, and passes the runner's stdout on only when the runner exited
 - print nothing on stdout for a pass, and keep its diagnostics to stderr (dropped) and its reports;
 - end within the entry's time limit (the event's longest hook timeout + 15 s).
 
+## Resources and the sandbox
+
+A hook's tools (the CodeEval binary) reach its scripts without the agent being told about them, and no agent can change the hooks later agents get (spec LEG-687 "Resources are mount-only"; AC 18, 19).
+
+- **Found at each spawn.** `ManagedHookService.SetResources` gives the service a `ResourceResolver`: `cmd/legato`'s `managedHookService` passes `configuredResourceService(cfg, db)`, the configuration's resources then the saved ones, the same agents are offered. Repository resources (`agents.repository_resources`) are not looked in. For each entry of the manifest's `resources`, layer 8 of `decideManagedHook` resolves the name (ignoring case) and keeps the paths that exist (`usableResources`). The found ones are `ManagedHook.Resources` (`HookResource{Name, As, Paths}`).
+- **A missing resource**, one not found or with no path that exists, records `off:missing-resource` (`ManagedHookDecision.MissingResources`). Every valid hook is checked, so a hook off for another reason records it too. One task note per execution (source `legato`) names each hook off for that reason alone (`ManagedHookDecision.MissingResource`), so would have run: "Managed hooks off (off:missing-resource), as a resource they name is missing or has no path that exists: gate (codeeval); …. The agent started without them; add the resource, or take it out of the hook's HOOK.yaml." Without a resolver every named resource is missing. The Attention item is the warnings ticket's (LEG-701).
+- **Mount-only.** The resources of the hooks the bundle lists (`writeHooksContract` returns them; none when the bundle failed) come back from `giveCapabilities` as `hookResourceMounts` and are added to the sandbox's mounts only (`sandboxPrefix`'s resources), each path **read-only** whatever access the resource gives. They are not in the execution's resources (`execution_resources`), not in the launch prompt's Resources section, not offered to attach, and not in the session's environment: only `hook.env` names them. Unsandboxed, nothing is mounted and `hook.env` still names the host paths.
+- **The folder stays hidden.** `SandboxPlanInput.ManagedHooksDir` (`managedHooksDir(cfg)`, in `sandboxSettings`) is a forbidden path, as `SkillsDir` is: a mount or working directory at or inside it is refused, and a wider mount that holds it has it covered. The agent's hooks run from their copies in the bundle, inside the execution's capability folder, mounted read-only.
+- **A resource the sandbox refuses** (inside a forbidden path, such as the managed-hooks folder itself) fails the spawn, as an agent's own resource would. Keep a hook's tools outside the folder.
+
 ## Off reasons
 
 One vocabulary everywhere (records, API, panel, notes): `off:global`, `off:repository`, `off:step`, `off:spawn`, `off:handoff`, `off:read-only`, `off:reviewer`, `off:reeve`, `off:find-out`, `off:unsupported-tool`, `off:yields-to`, `off:missing-resource`, `off:invalid`, and in Phase 1 only `off:workflow` (`service.ManagedHookOff`, `Off*` constants in `internal/service/managed_hook_policy.go`).
@@ -155,7 +166,7 @@ One vocabulary everywhere (records, API, panel, notes): `off:global`, `off:repos
 | | a find-out handoff (`HandoffPurpose`), always | `off:find-out` |
 | | a workflow run or attempt on the spawn (Phase 1 only) | `off:workflow` |
 | | a tool whose adapter is not a `HooksAdapter` (`ToolTakesHooks`) | `off:unsupported-tool` |
-| 8. Launch checks | `yields_to` (Phase 3), a missing resource (LEG-697) | `off:yields-to`, `off:missing-resource` |
+| 8. Launch checks | `yields_to` (Phase 3); a resource the manifest names that is not found, or has no path that exists | `off:yields-to`, `off:missing-resource` |
 
 - The comments in `decideManagedHook` mark where the Phase 3 layers and the launch checks go.
 - `off:unsupported-tool` is recorded once, whether the manifest or the adapter (or both) gave it.

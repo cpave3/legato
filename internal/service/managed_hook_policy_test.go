@@ -26,6 +26,8 @@ type hookPolicyFixture struct {
 	hooks *ManagedHookService
 	dir   string // the managed-hooks folder
 	root  string // the capability folders
+	// backend records each sandbox plan the spawns made.
+	backend *fakeBackend
 }
 
 func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
@@ -40,14 +42,16 @@ func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
 	dataDir := t.TempDir()
 	root := filepath.Join(dataDir, "capabilities")
 	mt := newMockTmux()
+	backend := &fakeBackend{}
 	claude := hooks.NewClaudeCodeAdapter("legato")
 	svc := NewAgentService(s, mt, t.TempDir(), AgentServiceOptions{
 		Adapter: claude,
 		Adapters: map[string]AIToolAdapter{
 			"claude-code": claude, "codex": hooks.NewCodexAdapter("legato"), "chimera": hooks.NewChimeraAdapter("legato"),
 		},
-		Sandbox: &SandboxSettings{Backend: &fakeBackend{}, Base: SandboxPlanInput{
+		Sandbox: &SandboxSettings{Backend: backend, Base: SandboxPlanInput{
 			Home: t.TempDir(), DataDir: dataDir, RuntimeDir: filepath.Join(t.TempDir(), "legato"), DefaultMounts: true,
+			ManagedHooksDir: dir,
 		}},
 		ManagedHooks:         hookSvc,
 		CapabilityFolders:    CapabilityFolders{Root: root},
@@ -55,7 +59,7 @@ func newHookPolicyFixture(t *testing.T) hookPolicyFixture {
 	})
 	svc.(*agentService).nativeBindTimeout = time.Millisecond
 	svc.(*agentService).SetBrokerEnv(testBrokerEnv(t))
-	return hookPolicyFixture{svc: svc, store: s, tmux: mt, hooks: hookSvc, dir: dir, root: root}
+	return hookPolicyFixture{svc: svc, store: s, tmux: mt, hooks: hookSvc, dir: dir, root: root, backend: backend}
 }
 
 // hook writes a managed hook that runs ./stop.sh at stop, whose manifest
