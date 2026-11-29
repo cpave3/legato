@@ -68,22 +68,22 @@ func runWorkflowCmd(args []string) int {
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	db, err := openStore(cfg)
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	defer db.Close()
 	svc, err := workflowServiceFactory(db, cfg)
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	ctx := context.Background()
 	repositories := workflowRepositoriesFor(cfg, db)()
 	verb := args[0]
 	fail := func(err error) int {
-		return renderCommandError("workflow."+verb, workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+verb, workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	switch verb {
 	case "list":
@@ -91,7 +91,7 @@ func runWorkflowCmd(args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		if err := cli.WorkflowList(os.Stdout, cli.WorkflowDefinitions(workflowFolders(repositories)), runs, flags["search"], flags["json"] != ""); err != nil {
+		if err := cli.WorkflowList(os.Stdout, cli.WorkflowDefinitions(workflowFolders(repositories)), runs, flags["search"], flagPresent(flags, "json")); err != nil {
 			return fail(err)
 		}
 	case "runs":
