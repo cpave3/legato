@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The test binary is also the askpass helper git runs, as legato is.
@@ -423,6 +425,69 @@ func TestHeadReadsTheBranchAndCommit(t *testing.T) {
 	run(t, dest, "switch", "-q", "--detach")
 	if branch, commit, err := Head(dest); err != nil || branch != "" || commit != want {
 		t.Fatalf("Head detached = %q %q %v", branch, commit, err)
+	}
+}
+
+func TestHeadOfFindsTheCheckoutAFolderIsIn(t *testing.T) {
+	dest := jobClone(t)
+	run(t, dest, "commit", "-q", "--allow-empty", "-m", "one")
+	want := run(t, dest, "rev-parse", "HEAD")
+	sub := filepath.Join(dest, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if branch, commit, err := HeadOf(sub); err != nil || branch != "stack/one" || commit != want {
+		t.Fatalf("HeadOf a subfolder = %q %q %v", branch, commit, err)
+	}
+
+	// A linked worktree's .git is a file naming its own folder, whose refs
+	// are the main checkout's.
+	linked := filepath.Join(t.TempDir(), "linked")
+	run(t, dest, "worktree", "add", "-q", "-b", "stack/linked", linked)
+	run(t, linked, "commit", "-q", "--allow-empty", "-m", "two")
+	wantLinked := run(t, linked, "rev-parse", "HEAD")
+	if branch, commit, err := HeadOf(linked); err != nil || branch != "stack/linked" || commit != wantLinked {
+		t.Fatalf("HeadOf a linked worktree = %q %q %v, want stack/linked %s", branch, commit, err, wantLinked)
+	}
+	run(t, dest, "pack-refs", "--all")
+	if branch, commit, err := HeadOf(linked); err != nil || branch != "stack/linked" || commit != wantLinked {
+		t.Fatalf("HeadOf a linked worktree with packed refs = %q %q %v", branch, commit, err)
+	}
+
+	if _, _, err := HeadOf(t.TempDir()); !errors.Is(err, ErrNoCheckout) {
+		t.Fatalf("HeadOf outside a checkout = %v, want ErrNoCheckout", err)
+	}
+}
+
+func TestHeadOfRefusesAFIFOWithoutBlocking(t *testing.T) {
+	// An agent can write its checkout's .git; a FIFO with no writer there
+	// must be refused, not hang whoever reads the HEAD.
+	for _, name := range []string{"HEAD", "refs/heads/stack/one"} {
+		t.Run(name, func(t *testing.T) {
+			dest := jobClone(t)
+			run(t, dest, "commit", "-q", "--allow-empty", "-m", "one")
+			path := filepath.Join(dest, ".git", filepath.FromSlash(name))
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, _, err := HeadOf(dest); done <- err }()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("HeadOf read a FIFO")
+				}
+			case <-time.After(5 * time.Second):
+				// Release the open so the goroutine ends.
+				if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+					f.Close()
+				}
+				t.Fatal("HeadOf blocked on a FIFO")
+			}
+		})
 	}
 }
 
