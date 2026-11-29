@@ -284,7 +284,7 @@ Migration `116_skill_states.sql` adds `skill_states`: `name` (a skill's folder n
 
 ## Managed hook states
 
-Migration `163_managed_hook_states.sql` adds `managed_hook_states`: `name` (a managed hook's folder name, the key), `enabled`, `updated_at`. A hook with no row is on. `ManagedHookStates` reads them all as a map; `SetManagedHookEnabled` upserts one (both share `enabledStates`/`setEnabled` with the skill states). The hooks themselves are files on disk, never rows. See [Managed hooks](managed-hooks.md).
+Migration `165_managed_hook_states.sql` (numbered 163 when LEG-694 merged, beside LEG-686's 163; renumbered before any release) adds `managed_hook_states`: `name` (a managed hook's folder name, the key), `enabled`, `updated_at`. A hook with no row is on. `ManagedHookStates` reads them all as a map; `SetManagedHookEnabled` upserts one (both share `enabledStates`/`setEnabled` with the skill states). The hooks themselves are files on disk, never rows. See [Managed hooks](managed-hooks.md).
 
 ## Execution managed hooks
 
