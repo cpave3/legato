@@ -585,6 +585,7 @@ func TestTheShellsStartupFilesDoNotPutAnotherGHBeforeLegatos(t *testing.T) {
 }
 
 func TestOnlyLegatosHelperAnswersForGitHub(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -609,6 +610,7 @@ func TestOnlyLegatosHelperAnswersForGitHub(t *testing.T) {
 }
 
 func TestEveryRepositoryOfAnOwnerCanBeListedAtOnce(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	createTask(t, db, "task-1")
 	_ = db.CreateExecution(context.Background(), store.Execution{ID: "ex-1", Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, TaskID: "task-1", ExecutionTaskID: "task-1", StartedAt: time.Now().UTC()})
@@ -811,6 +813,7 @@ func TestInTheSandboxGHSaysWhenItWaitsForThePerson(t *testing.T) {
 }
 
 func TestInTheSandboxGitHubFetchesOverSSHUseHTTPS(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -895,6 +898,7 @@ func TestTheHostGetsAReadTokenForAListedRepository(t *testing.T) {
 }
 
 func TestTheHostGetsNoReadTokenWithoutAGitHubCredential(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	broker, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{})
 	if err != nil {

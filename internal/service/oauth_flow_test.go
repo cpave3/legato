@@ -25,6 +25,7 @@ func (s flowMemorySecrets) Remove(_ context.Context, name string) error {
 }
 
 func TestOAuthLocalWebFlowRegistersTheListenerAndWaitsForOperatorConfirmation(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := flowMemorySecrets{&memorySecrets{values: map[string]string{}}}
@@ -86,6 +87,7 @@ type oauthFlowTransportFunc func(*http.Request) (*http.Response, error)
 func (f oauthFlowTransportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestOAuthAppDeliveryUsesTheSavedServerVerifierAndCanReachAnotherWebProcess(t *testing.T) {
+	t.Parallel()
 	provider := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := flowMemorySecrets{&memorySecrets{values: map[string]string{}}}
@@ -135,6 +137,7 @@ func TestOAuthAppDeliveryUsesTheSavedServerVerifierAndCanReachAnotherWebProcess(
 }
 
 func TestOAuthFlowDisconnectInvalidatesAppDeliveryAndStagedConfirmation(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := flowMemorySecrets{&memorySecrets{values: map[string]string{}}}
@@ -174,6 +177,7 @@ func TestOAuthFlowDisconnectInvalidatesAppDeliveryAndStagedConfirmation(t *testi
 }
 
 func TestOAuthFlowCanDeliverThroughTheExistingSealedStoreAfterReconstruction(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	hostSecrets, db := newSecretStoreService(t)
 	secrets := SealedIntegrationSecrets{Store: hostSecrets}
@@ -205,6 +209,7 @@ func TestOAuthFlowCanDeliverThroughTheExistingSealedStoreAfterReconstruction(t *
 }
 
 func TestOAuthFlowCancellationAndExpiryPreventLateExchange(t *testing.T) {
+	t.Parallel()
 	for _, terminal := range []string{"cancelled", "expired"} {
 		t.Run(terminal, func(t *testing.T) {
 			f := newFakeOAuth(t)
@@ -242,6 +247,7 @@ func TestOAuthFlowCancellationAndExpiryPreventLateExchange(t *testing.T) {
 }
 
 func TestOAuthFlowCloseInterruptsItsPendingLocalReceiver(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := flowMemorySecrets{&memorySecrets{values: map[string]string{}}}
@@ -267,6 +273,7 @@ func TestOAuthFlowCloseInterruptsItsPendingLocalReceiver(t *testing.T) {
 }
 
 func TestOAuthFlowReauthorizationRemovesSupersededCredentials(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := flowMemorySecrets{&memorySecrets{values: map[string]string{}}}
@@ -309,6 +316,7 @@ func (s failOAuthTokenWrite) Write(ctx context.Context, name, value string) erro
 	return s.flowMemorySecrets.Write(ctx, name, value)
 }
 func TestOAuthFlowFailedTokenStorageEndsTheConsumedAttempt(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := failOAuthTokenWrite{flowMemorySecrets{&memorySecrets{values: map[string]string{}}}}

@@ -72,6 +72,7 @@ func (f grantsFixture) audit(t *testing.T) []store.CredentialAuditEntry {
 }
 
 func TestAnMCPConnectionGrantsNothingByDefault(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{})
 	if d := f.call(t, "ex-1", "search"); d.Allowed {
 		t.Fatal("a tool was allowed with no rule")
@@ -86,6 +87,7 @@ func TestAnMCPConnectionGrantsNothingByDefault(t *testing.T) {
 }
 
 func TestRulesGrantByToolAndRepository(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "search", Repository: "acme/app", Approve: "auto"}}})
 	if d := f.call(t, "ex-1", "search"); !d.Allowed {
 		t.Fatalf("granted tool refused: %+v", d)
@@ -112,6 +114,7 @@ func TestRulesGrantByToolAndRepository(t *testing.T) {
 // Legato attributes the caller from its execution: a task or repository the
 // caller claims is ignored, and an ended execution is refused.
 func TestTheCallerIsWhoLegatoSaysItIs(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "acme/app", Approve: "auto"}}})
 	ctx := context.Background()
 	d, err := f.grants.Authorize(ctx, "notion", MCPCaller{ExecutionID: "ex-2", TaskID: "task-1", Repository: "acme/app"}, "search")
@@ -130,6 +133,7 @@ func TestTheCallerIsWhoLegatoSaysItIs(t *testing.T) {
 }
 
 func TestARequestRuleAsksTheOperatorAndTheGrantLasts(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "request"}}})
 	ctx := context.Background()
 	// Nobody answers: the call waits, then reports the pending approval.
@@ -156,6 +160,7 @@ func TestARequestRuleAsksTheOperatorAndTheGrantLasts(t *testing.T) {
 }
 
 func TestALookOnlyAgentCallsOnlyToolsTheOperatorCalledReadOnly(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{ReadOnlyTools: []string{"search", "get_*"}, Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "auto"}}})
 	ctx := context.Background()
 	if err := f.db.SetExecutionReadOnly(ctx, "ex-1"); err != nil {
@@ -173,6 +178,7 @@ func TestALookOnlyAgentCallsOnlyToolsTheOperatorCalledReadOnly(t *testing.T) {
 }
 
 func TestRuleAccessSeparatesReadAndWriteTools(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{ReadOnlyTools: []string{"search"}, Rules: []MCPRule{{Tools: "*", Repository: "*/*", Access: "read", Approve: "auto"}}})
 	if d := f.call(t, "ex-1", "search"); !d.Allowed {
 		t.Fatal("read tool refused")
@@ -185,6 +191,7 @@ func TestRuleAccessSeparatesReadAndWriteTools(t *testing.T) {
 // Granted access ends when the connection's resource changes, when the
 // operator revokes the grant, or when the connection is turned off.
 func TestGrantsEndWithTheResourceTheyWereFor(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "session"}}})
 	ctx := context.Background()
 	approve := func() {
@@ -234,6 +241,7 @@ func TestGrantsEndWithTheResourceTheyWereFor(t *testing.T) {
 // The broker uses an MCP connection for the agent; no agent can read or
 // exec its token, whatever grant it holds.
 func TestAnMCPConnectionIsNeverAValue(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "auto"}}})
 	_, _, err := f.broker.Value(context.Background(), CredentialUse{TaskID: "task-1", ExecutionID: "ex-1", Credential: "mcp:notion", Operation: "mcp.write", Resource: "acme/app/search"})
 	if err == nil || !strings.Contains(err.Error(), "broker") {
@@ -242,6 +250,7 @@ func TestAnMCPConnectionIsNeverAValue(t *testing.T) {
 }
 
 func TestToolNamesAndRulesAreChecked(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "auto"}}})
 	for _, bad := range []string{"", "../x", "a/b", "a b", strings.Repeat("x", 129), "*"} {
 		if _, err := f.grants.Authorize(context.Background(), "notion", MCPCaller{ExecutionID: "ex-1"}, bad); !errors.Is(err, ErrMCPToolName) {
@@ -267,6 +276,7 @@ func TestToolNamesAndRulesAreChecked(t *testing.T) {
 // What an agent passes to a tool never reaches the audit log: Legato
 // records which tool, not its arguments.
 func TestTheAuditRecordsTheToolNotItsArguments(t *testing.T) {
+	t.Parallel()
 	f := newGrantsFixture(t, MCPConnectionInput{Rules: []MCPRule{{Tools: "*", Repository: "*/*", Approve: "auto"}}})
 	f.call(t, "ex-1", "search")
 	entries := f.audit(t)

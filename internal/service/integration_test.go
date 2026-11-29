@@ -12,6 +12,7 @@ import (
 )
 
 func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "integration.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {
@@ -139,6 +140,7 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 }
 
 func TestIntegration_SyncThenBoard(t *testing.T) {
+	t.Parallel()
 	dbPath := filepath.Join(t.TempDir(), "sync_integration.db")
 	s, err := storetest.Open(t, dbPath)
 	if err != nil {

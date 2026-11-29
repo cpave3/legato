@@ -133,6 +133,7 @@ func (f mcpBrokerFixture) call(t *testing.T, execution, tool, args string) (*MCP
 // One server-owned authorization serves two permitted agents, neither of
 // which sees a token; a third agent is refused, and the refusal is audited.
 func TestTwoPermittedAgentsShareOneAuthorizationAndAThirdIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	for _, ex := range []string{"ex-1", "ex-2"} {
 		result, err := f.call(t, ex, "burnlite__search", `{"query":"x"}`)
@@ -173,6 +174,7 @@ func TestTwoPermittedAgentsShareOneAuthorizationAndAThirdIsRefused(t *testing.T)
 }
 
 func TestAgentsAreOfferedOnlyTheirToolsUnderLocalNames(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	tools, problems, err := f.broker.ListTools(context.Background(), MCPCaller{ExecutionID: "ex-1"})
 	if err != nil {
@@ -200,6 +202,7 @@ func TestAgentsAreOfferedOnlyTheirToolsUnderLocalNames(t *testing.T) {
 
 // A call is authorized on its own, however the agent learned of the tool.
 func TestAStaleCatalogDoesNotAuthorizeACall(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	ctx := context.Background()
 	if _, _, err := f.broker.ListTools(ctx, MCPCaller{ExecutionID: "ex-1"}); err != nil {
@@ -223,6 +226,7 @@ func TestAStaleCatalogDoesNotAuthorizeACall(t *testing.T) {
 }
 
 func TestBadArgumentsNeverReachTheServer(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	if _, err := f.call(t, "ex-1", "burnlite__search", `{"query":3}`); err == nil {
 		t.Fatal("bad arguments were accepted")
@@ -240,6 +244,7 @@ func TestBadArgumentsNeverReachTheServer(t *testing.T) {
 // A tool whose definition changes ends the grants the operator gave for the
 // connection: the operator reviews it again.
 func TestAChangedToolEndsTheConnectionsGrants(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	ctx := context.Background()
 	got, _ := f.conns.Get(ctx, "burnlite")
@@ -274,6 +279,7 @@ func TestAChangedToolEndsTheConnectionsGrants(t *testing.T) {
 // When the server refuses the token, the broker refreshes it once and the
 // call goes through; no agent is involved.
 func TestARefusedTokenIsRefreshedByTheBroker(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	if _, err := f.call(t, "ex-1", "burnlite__search", `{"query":"x"}`); err != nil {
 		t.Fatal(err)
@@ -296,6 +302,7 @@ func TestARefusedTokenIsRefreshedByTheBroker(t *testing.T) {
 }
 
 func TestATurnedOffConnectionOffersAndServesNothing(t *testing.T) {
+	t.Parallel()
 	f := newMCPBrokerFixture(t)
 	ctx := context.Background()
 	got, _ := f.conns.Get(ctx, "burnlite")

@@ -23,6 +23,7 @@ func prNumbers(prs []PRMetaView) []string {
 }
 
 func TestTaskPullRequestsAreInStackOrderBottomFirst(t *testing.T) {
+	t.Parallel()
 	task := &store.Task{ID: "t1"}
 	t.Run("the bottom tracked last comes first", func(t *testing.T) {
 		rows := []store.TaskBranch{
@@ -95,6 +96,7 @@ func TestTaskPullRequestsAreInStackOrderBottomFirst(t *testing.T) {
 }
 
 func TestAPRsBaseIsKeptAndFilledOnRefresh(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 21, Head: "legato/task-1-a", Base: "main"}, fakePR{Number: 22, Head: "legato/task-1-b", Base: "legato/task-1-a"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -144,6 +146,7 @@ func TestAPRsBaseIsKeptAndFilledOnRefresh(t *testing.T) {
 // before it was kept: the review prompt reads an App's PR as an agent's and a
 // person's as theirs (LEG-597, D8).
 func TestAPRsAuthorIsKeptAndFilledOnRefresh(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 21, Head: "legato/task-1-a", Author: "legato-author[bot]"})
 	s, svc, _ := newBranchTracking(t, gh)

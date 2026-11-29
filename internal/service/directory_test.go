@@ -32,6 +32,7 @@ func suggestionNames(result service.DirectorySuggestions) string {
 }
 
 func TestSuggestListsTheDirectoriesThatStartWithWhatWasTyped(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "Development/automation", "Development/autopilot", "Development/other")
 	if err := os.WriteFile(filepath.Join(home, "Development", "auto.txt"), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -56,6 +57,7 @@ func TestSuggestListsTheDirectoriesThatStartWithWhatWasTyped(t *testing.T) {
 }
 
 func TestSuggestPutsRepositoriesFirstAndPresetsBeforeThem(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t,
 		"dev/alpha",
 		"dev/beta/.git",
@@ -86,6 +88,7 @@ func TestSuggestPutsRepositoriesFirstAndPresetsBeforeThem(t *testing.T) {
 }
 
 func TestSuggestPutsTheDirectoryThatWasTypedInFullFirst(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "p/legato", "p/legato-old/.git")
 	svc := service.NewDirectoryService(nil, nil, home)
 
@@ -100,6 +103,7 @@ func TestSuggestPutsTheDirectoryThatWasTypedInFullFirst(t *testing.T) {
 }
 
 func TestSuggestShowsHiddenDirectoriesOnlyWhenADotWasTyped(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, ".config", "code")
 	svc := service.NewDirectoryService(nil, nil, home)
 	ctx := context.Background()
@@ -122,6 +126,7 @@ func TestSuggestShowsHiddenDirectoriesOnlyWhenADotWasTyped(t *testing.T) {
 }
 
 func TestSuggestKeepsToTheLimitAndSaysHowManyMatched(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "a1", "a2", "a3", "b1")
 	svc := service.NewDirectoryService(nil, nil, home)
 
@@ -136,6 +141,7 @@ func TestSuggestKeepsToTheLimitAndSaysHowManyMatched(t *testing.T) {
 }
 
 func TestSuggestSaysWhetherWhatWasTypedIsADirectory(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "work/app")
 	svc := service.NewDirectoryService(nil, nil, home)
 	ctx := context.Background()
@@ -158,6 +164,7 @@ func TestSuggestSaysWhetherWhatWasTypedIsADirectory(t *testing.T) {
 }
 
 func TestSuggestMatchesWithoutRegardToCase(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "Projects", "private")
 	svc := service.NewDirectoryService(nil, nil, home)
 
@@ -172,6 +179,7 @@ func TestSuggestMatchesWithoutRegardToCase(t *testing.T) {
 }
 
 func TestExpandAndDisplayTurnTheHomeDirectoryIntoATildeAndBack(t *testing.T) {
+	t.Parallel()
 	svc := service.NewDirectoryService(nil, nil, "/home/me")
 
 	for typed, want := range map[string]string{
@@ -199,6 +207,7 @@ func TestExpandAndDisplayTurnTheHomeDirectoryIntoATildeAndBack(t *testing.T) {
 }
 
 func TestPresetsListTheConfiguredDirectoriesThenTheSavedOnes(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "Projects/legato", "Development/autopilot")
 	configured := []service.DirectoryPreset{{Name: "Legato", Path: "~/Projects/legato"}}
 	svc := service.NewDirectoryService(newTestStoreForReport(t), configured, home)
@@ -228,6 +237,7 @@ func TestPresetsListTheConfiguredDirectoriesThenTheSavedOnes(t *testing.T) {
 }
 
 func TestSavingADirectoryThatIsAlreadyAPresetAddsNothing(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "Projects/legato", "work")
 	configured := []service.DirectoryPreset{{Name: "Legato", Path: "~/Projects/legato"}}
 	svc := service.NewDirectoryService(newTestStoreForReport(t), configured, home)
@@ -256,6 +266,7 @@ func TestSavingADirectoryThatIsAlreadyAPresetAddsNothing(t *testing.T) {
 }
 
 func TestSavePresetRefusesWhatIsNotADirectory(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t)
 	svc := service.NewDirectoryService(newTestStoreForReport(t), nil, home)
 
@@ -275,6 +286,7 @@ func (r *repositorySource) DirectoryPresets(context.Context) ([]service.Director
 }
 
 func TestPresetsFollowTheRepositoriesAsTheyChange(t *testing.T) {
+	t.Parallel()
 	home := directoryTree(t, "src/legato", "src/notes")
 	svc := service.NewDirectoryService(nil, nil, home)
 	repos := &repositorySource{presets: []service.DirectoryPreset{{Name: "Legato", Path: filepath.Join(home, "src/legato")}}}

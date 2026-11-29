@@ -22,6 +22,7 @@ func mqttAssertStates(t *testing.T, transport *mqttTestTransport, want map[strin
 }
 
 func TestMQTTPublisherRealSourcesMapStartupStateAndPublicMutations(t *testing.T) {
+	t.Parallel()
 	approvals, db, bus := newApprovalFixture(t)
 	ctx := context.Background()
 	tmux := newMockTmux()

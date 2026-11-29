@@ -9,6 +9,7 @@ import (
 )
 
 func TestTheRolePromptSaysASetMayRunAtOnceAndToKeepToOneStep(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"may run at once", "one step at a time", "read its result before"} {
 		if !strings.Contains(ReeveRolePrompt, want) {
 			t.Errorf("the role prompt does not say %q", want)
@@ -17,6 +18,7 @@ func TestTheRolePromptSaysASetMayRunAtOnceAndToKeepToOneStep(t *testing.T) {
 }
 
 func TestTheSnapshotSaysWhatRunsWithoutAsking(t *testing.T) {
+	t.Parallel()
 	_, db, _, _ := newReeveFixture(t)
 	on := true
 	reeve := &config.ReeveConfig{
@@ -35,6 +37,7 @@ func TestTheSnapshotSaysWhatRunsWithoutAsking(t *testing.T) {
 // The role prompt points to the manual's API page rather than leaving the
 // Reeve to guess routes.
 func TestTheRolePromptPointsToTheAPIPage(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(ReeveRolePrompt, "reference/api") {
 		t.Error("the role prompt does not name the API page, reference/api")
 	}
@@ -44,6 +47,7 @@ func TestTheRolePromptPointsToTheAPIPage(t *testing.T) {
 // is woken by [legato agent] messages rather than polling, reads before it
 // decides, and never answers a permission prompt.
 func TestTheRolePromptSaysHowToSuperviseAgents(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"### Supervising agents", "[legato agent]", "watch_agent", "Do not poll", "task's notes", "one step at a time", "permission prompt"} {
 		if !strings.Contains(ReeveRolePrompt, want) {
 			t.Errorf("the role prompt lacks %q", want)
@@ -54,6 +58,7 @@ func TestTheRolePromptSaysHowToSuperviseAgents(t *testing.T) {
 // The role prompt names the reads of a task's notes and plans, and tells
 // task notes (a read) from task note (a write).
 func TestTheRolePromptSaysHowToReadNotesAndPlans(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"GET /api/tasks/<id>/notes", "GET /api/tasks/<id>/plans", "GET /api/plans/<plan-id>", "legato task notes <id>", "legato task note writes", "legato plan show --task <id>"} {
 		if !strings.Contains(ReeveRolePrompt, want) {
 			t.Errorf("the role prompt lacks %q", want)
@@ -64,6 +69,7 @@ func TestTheRolePromptSaysHowToReadNotesAndPlans(t *testing.T) {
 // The Reeve does not have an agent post a question twice: one asked with
 // the agent tool's own question tool is already in the operator's rail.
 func TestTheReeveDoesNotHaveAgentsPostTheirQuestionsTwice(t *testing.T) {
+	t.Parallel()
 	const want = "never ask an agent to post with for_operator a question it asks with its agent tool's own question tool"
 	if !strings.Contains(ReeveRolePrompt, want) {
 		t.Fatalf("the Reeve's prompt does not say %q", want)

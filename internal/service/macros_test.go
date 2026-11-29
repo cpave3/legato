@@ -259,6 +259,7 @@ func TestMacroTiersAreEachAgentsTiersInOrder(t *testing.T) {
 }
 
 func TestAMacroEntryReadsBackWhole(t *testing.T) {
+	t.Parallel()
 	in := MacroEntry{Macro: config.Macro{Name: "Plan", Keys: "plan", AppliesTo: "task", Agent: "codex", Tier: "large"}, Source: MacroOverride, Builtin: true, Overridden: true}
 	data, err := json.Marshal(in)
 	if err != nil {

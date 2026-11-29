@@ -61,6 +61,7 @@ func TestSpawnAgent_TheLaunchPromptSaysTheRepositorysPullRequestMode(t *testing.
 }
 
 func TestThePullRequestModeReadsTheRulesEachTime(t *testing.T) {
+	t.Parallel()
 	rules := []config.PullRequestRule{}
 	modes := PullRequestModes(func(context.Context) (config.PullRequestsConfig, error) {
 		return config.PullRequestsConfig{Rules: rules}, nil
@@ -79,6 +80,7 @@ func TestThePullRequestModeReadsTheRulesEachTime(t *testing.T) {
 }
 
 func TestReadyAfterReviewReadsTheRulesEachTime(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	rules := []config.PullRequestRule{{Match: "acme/*", Mode: config.PullRequestsDraft}}
 	modes := PullRequestModes(func(context.Context) (config.PullRequestsConfig, error) {
@@ -103,6 +105,7 @@ func TestReadyAfterReviewReadsTheRulesEachTime(t *testing.T) {
 // Both questions read the rules each time; no rules, or rules that cannot
 // be read, give the answer that changes nothing ("" and false).
 func TestPullRequestModesAnswerFromTheRulesOrNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var none PullRequestModes
 	if got := none.PullRequestMode(ctx, "acme/api"); got != "" {

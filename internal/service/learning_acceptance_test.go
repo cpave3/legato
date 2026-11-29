@@ -59,6 +59,7 @@ func (f *acceptanceAgentTransport) FinishWorkflowAgent(context.Context, store.Wo
 }
 
 func TestLegatoLearnConnectedAcceptance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := newServiceTestStore(t)
 	learning := NewLearningService(db, events.New())
@@ -324,6 +325,7 @@ func TestLegatoLearnConnectedAcceptance(t *testing.T) {
 }
 
 func TestLegatoLearnEmptyReflectionCompletesWithoutLearning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := newServiceTestStore(t)
 	bus := events.New()

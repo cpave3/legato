@@ -23,6 +23,7 @@ func writeHookManifest(t *testing.T, dir, name, manifest string) {
 }
 
 func TestAManagedHookFoundOnDiskIsOnUntilTurnedOff(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "hooks.db"))
 	if err != nil {
 		t.Fatal(err)

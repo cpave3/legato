@@ -81,6 +81,7 @@ func newSlowReeve(t *testing.T) (*ReeveService, *store.Store, *slowReeveAgents, 
 }
 
 func TestAMessageDuringAResumeWaitsForTheReeveAndIsDelivered(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, taskID := newSlowReeve(t)
 	ctx := context.Background()
 
@@ -115,6 +116,7 @@ func TestAMessageDuringAResumeWaitsForTheReeveAndIsDelivered(t *testing.T) {
 }
 
 func TestAMessageThatFindsTheReeveSuspendedDuringAResumeIsNotDropped(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, taskID := newSlowReeve(t)
 	ctx := context.Background()
 

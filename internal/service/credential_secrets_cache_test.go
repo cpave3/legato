@@ -77,6 +77,7 @@ func systemdCredsSecrets(t *testing.T) (*store.Store, credential.MasterKeyOption
 // Each secret setting is read through a store of its own (settingSecrets
 // builds one per read), so the key must be shared across them.
 func TestSecretReadsThroughSeparateStoresUnsealTheKeyOnce(t *testing.T) {
+	t.Parallel()
 	db, opts, creds, names := systemdCredsSecrets(t)
 
 	for _, name := range names {
@@ -91,6 +92,7 @@ func TestSecretReadsThroughSeparateStoresUnsealTheKeyOnce(t *testing.T) {
 }
 
 func TestASecretTheCachedKeyCannotOpenIsTriedOnceMoreWithTheKeyUnsealedAgain(t *testing.T) {
+	t.Parallel()
 	db, opts, creds, names := systemdCredsSecrets(t)
 	secrets := NewSecretStoreService(db, opts)
 	if _, err := secrets.Get(context.Background(), credential.Ref{Scheme: "legato", Path: names[0]}); err != nil {

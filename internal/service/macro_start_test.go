@@ -149,6 +149,7 @@ func TestAMacroStartRefusesAnUnknownMacroOrTask(t *testing.T) {
 }
 
 func TestTheSuggestedMacroFollowsWhatItIsStartedOn(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		target MacroTarget
 		want   string

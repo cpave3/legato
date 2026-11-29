@@ -131,6 +131,7 @@ func eventuallyGone(t *testing.T, pid int) {
 }
 
 func TestAGrantedAgentUsesALocalServerAndOthersDoNotSeeIt(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	ctx := context.Background()
 	tools, problems, err := f.broker.ListTools(ctx, MCPCaller{ExecutionID: "ex-1"})
@@ -169,6 +170,7 @@ func TestAGrantedAgentUsesALocalServerAndOthersDoNotSeeIt(t *testing.T) {
 }
 
 func TestListingToolsLeavesNoServerRunning(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	if _, _, err := f.broker.ListTools(context.Background(), MCPCaller{ExecutionID: "ex-1"}); err != nil {
 		t.Fatal(err)
@@ -188,6 +190,7 @@ func TestListingToolsLeavesNoServerRunning(t *testing.T) {
 }
 
 func TestEachSessionHasItsOwnServerWhichEndsWithIt(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	ctx := context.Background()
 	one := f.text(t, "ex-1", "design__pid", `{}`)
@@ -216,6 +219,7 @@ func TestEachSessionHasItsOwnServerWhichEndsWithIt(t *testing.T) {
 }
 
 func TestACrashIsAToolErrorAndTheNextCallStartsAFreshServer(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	ctx := context.Background()
 	first := f.text(t, "ex-1", "design__pid", `{}`)
@@ -260,6 +264,7 @@ func TestALocalServerGetsItsOwnEnvironmentAndNotLegatos(t *testing.T) {
 }
 
 func TestTestingAServerListsItsToolsOrSaysWhyItCannot(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	ctx := context.Background()
 	res, err := f.broker.Test(ctx, "design")
@@ -305,6 +310,7 @@ func TestTestingAServerListsItsToolsOrSaysWhyItCannot(t *testing.T) {
 }
 
 func TestTurningALocalServerOffStopsItsSessions(t *testing.T) {
+	t.Parallel()
 	f := newStdioBrokerFixture(t, nil)
 	ctx := context.Background()
 	pid, _ := strconv.Atoi(f.text(t, "ex-1", "design__pid", `{}`))

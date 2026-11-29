@@ -154,6 +154,7 @@ func TestTheOperatorsOwnMessageClosesTheAgentsItemsButLegatosDoNot(t *testing.T)
 }
 
 func TestOperatorTextIsWhatLegatoDidNotTag(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{
 		"/to-tickets":                     true,
 		"Use Postgres":                    true,
@@ -212,6 +213,7 @@ func TestAnAgentWithAnOpenItemNeedsTheOperator(t *testing.T) {
 }
 
 func TestAnAgentInErrorStaysInErrorWithAnOpenItem(t *testing.T) {
+	t.Parallel()
 	agents := []AgentSession{{TaskID: "t", Status: "running", Activity: store.ActivityError, OpenItems: 2}}
 	if got := SummarizeRelatedAgents(agents)["t"]; got.State != store.ActivityError {
 		t.Fatalf("card state = %q, want error", got.State)

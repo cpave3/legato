@@ -81,6 +81,7 @@ func mqttAwait(t *testing.T, f func() bool) {
 }
 
 func TestMQTTPublisherPublishesTenAggregateEntities(t *testing.T) {
+	t.Parallel()
 	src := &mqttTestSources{agents: []AgentSession{
 		{Status: "running", Activity: "working"}, {Status: "running", Activity: "waiting", Slot: "reviewer"}, {Status: "running", Activity: ""}, {Status: "running", Activity: "background"}, {Status: "running", Activity: "error"}, {Status: "running", Activity: "working", Reeve: true}, {Status: "stopped", Activity: "waiting"},
 	}, items: []AttentionItem{{SignalKind: AttentionSignalApproval, Title: "secret /home/password", Detail: "never export"}}, approvals: []Approval{{}}}

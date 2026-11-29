@@ -9,6 +9,7 @@ import (
 )
 
 func TestFreshReeveUsesConfiguredAccount(t *testing.T) {
+	t.Parallel()
 	for _, override := range []string{"", "session-account"} {
 		t.Run("override="+override, func(t *testing.T) {
 			svc, _, agents, _ := newReeveFixture(t)
@@ -28,6 +29,7 @@ func TestFreshReeveUsesConfiguredAccount(t *testing.T) {
 }
 
 func TestReeveResumeLeavesAccountToSavedConversation(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, err := svc.Start(ctx, ReeveStart{})
@@ -57,6 +59,7 @@ func (a *accountReeveAgents) KillAgent(ctx context.Context, task string) error {
 }
 
 func TestGivingReeveVoiceKeepsRunningAccountIdentity(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, err := svc.Start(ctx, ReeveStart{})
@@ -90,6 +93,7 @@ func TestGivingReeveVoiceKeepsRunningAccountIdentity(t *testing.T) {
 }
 
 func TestReeveToolOverrideDoesNotInheritAnotherToolsAccount(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Defaults = func() ReeveDefaults { return ReeveDefaults{Agent: "claude-code", Account: "work"} }
 	if _, err := svc.Start(context.Background(), ReeveStart{Agent: "chimera"}); err != nil {

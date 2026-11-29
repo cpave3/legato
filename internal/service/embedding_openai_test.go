@@ -10,6 +10,7 @@ import (
 )
 
 func TestOpenAICompatibleEmbeddingProviderSupportsSelfHostedEndpoint(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/embeddings" || r.Header.Get("Authorization") != "Bearer secret" {
 			t.Fatalf("request path=%q auth=%q", r.URL.Path, r.Header.Get("Authorization"))

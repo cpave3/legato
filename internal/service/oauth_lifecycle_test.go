@@ -99,6 +99,7 @@ func (f lifecycleFixture) sealed() string {
 }
 
 func TestAFreshTokenIsUsedWithoutRefreshing(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	token, err := f.flows.AccessToken(context.Background(), "burnlite")
@@ -113,6 +114,7 @@ func TestAFreshTokenIsUsedWithoutRefreshing(t *testing.T) {
 // The rotated refresh token is sealed before the new access token is handed
 // out, so a crash after use cannot leave only the dead refresh token.
 func TestAnExpiredTokenIsRefreshedAndTheRotationSealedFirst(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	f.clock.Add(2 * time.Hour)
@@ -129,6 +131,7 @@ func TestAnExpiredTokenIsRefreshedAndTheRotationSealedFirst(t *testing.T) {
 }
 
 func TestConcurrentRefreshesAcrossProcessesRefreshOnce(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	f.clock.Add(2 * time.Hour)
@@ -157,6 +160,7 @@ func TestConcurrentRefreshesAcrossProcessesRefreshOnce(t *testing.T) {
 }
 
 func TestADeadRefreshTokenNeedsTheOperatorAgain(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	f.clock.Add(2 * time.Hour)
@@ -183,6 +187,7 @@ func TestADeadRefreshTokenNeedsTheOperatorAgain(t *testing.T) {
 }
 
 func TestATokenWithoutRefreshExpiresIntoReauthorization(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.set(func(p *fakeOAuth) { p.noRefresh = true })
 	f.connect(t)
@@ -199,6 +204,7 @@ func TestATokenWithoutRefreshExpiresIntoReauthorization(t *testing.T) {
 }
 
 func TestAnUnreachableServerKeepsTheAuthorization(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	f.clock.Add(2 * time.Hour)
@@ -217,6 +223,7 @@ func TestAnUnreachableServerKeepsTheAuthorization(t *testing.T) {
 }
 
 func TestDisconnectRevokesUpstreamWhereSupported(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.set(func(p *fakeOAuth) { p.revocation = true })
 	f.connect(t)
@@ -239,6 +246,7 @@ func TestDisconnectRevokesUpstreamWhereSupported(t *testing.T) {
 }
 
 func TestDisconnectSaysWhenTheServerCannotRevoke(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	result, err := f.flows.Disconnect(context.Background(), "burnlite")
@@ -249,6 +257,7 @@ func TestDisconnectSaysWhenTheServerCannotRevoke(t *testing.T) {
 
 // A refresh that finishes after a disconnect cannot bring the connection back.
 func TestARefreshRacingDisconnectLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	f.clock.Add(2 * time.Hour)
@@ -277,6 +286,7 @@ func TestARefreshRacingDisconnectLeavesNothingBehind(t *testing.T) {
 }
 
 func TestConfirmationShowsWhatWasAuthorizedWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	begun, q := f.begin(t, OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback", Scope: "read:tasks"})
 	status, err := f.flows.Deliver(context.Background(), begun.ID, "operator", begun.ReturnKey, oauthAppResponse(q))
@@ -296,6 +306,7 @@ func TestConfirmationShowsWhatWasAuthorizedWithoutSecrets(t *testing.T) {
 }
 
 func TestTheSweepReconcilesAbandonedAttempts(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	ctx := context.Background()
 	app := OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"}
@@ -345,6 +356,7 @@ func TestTheSweepReconcilesAbandonedAttempts(t *testing.T) {
 
 // A callback that arrives after its attempt was swept cannot settle it.
 func TestAStaleCallbackAfterASweepIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	begun, q := f.begin(t, OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"})
 	f.clock.Add(20 * time.Minute)
@@ -367,6 +379,7 @@ func TestAStaleCallbackAfterASweepIsRefused(t *testing.T) {
 // expired, once: a second process asking with the same refused token gets
 // the replacement.
 func TestARefusedTokenIsRefreshedEvenWhenFresh(t *testing.T) {
+	t.Parallel()
 	f := newLifecycleFixture(t)
 	f.connect(t)
 	token, err := f.flows.RefreshAccessToken(context.Background(), "burnlite")

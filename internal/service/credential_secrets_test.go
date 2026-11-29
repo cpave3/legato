@@ -23,6 +23,7 @@ func newSecretStoreService(t *testing.T) (*SecretStoreService, *store.Store) {
 }
 
 func TestSecretsAddedToLegatoAreSealedAndReadBack(t *testing.T) {
+	t.Parallel()
 	secrets, db := newSecretStoreService(t)
 	ctx := context.Background()
 
@@ -53,6 +54,7 @@ func TestSecretsAddedToLegatoAreSealedAndReadBack(t *testing.T) {
 }
 
 func TestASecretNeedsAGoodNameATypeAndAValue(t *testing.T) {
+	t.Parallel()
 	secrets, _ := newSecretStoreService(t)
 	ctx := context.Background()
 	for name, call := range map[string]func() error{

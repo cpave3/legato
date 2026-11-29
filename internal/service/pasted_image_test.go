@@ -69,6 +69,7 @@ func TestIsPastedImage(t *testing.T) {
 }
 
 func TestValidPastedImageTaskID(t *testing.T) {
+	t.Parallel()
 	for _, id := range []string{"fekz3ove", "REX-1234", "st-0123456789", "a.b_c-d"} {
 		if !ValidPastedImageTaskID(id) {
 			t.Errorf("%q should be a valid task ID", id)

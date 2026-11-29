@@ -7,6 +7,7 @@ import (
 )
 
 func TestAutoAsTheChangeLevelRunsChangesAtOnceButNotRiskyOnes(t *testing.T) {
+	t.Parallel()
 	cfg := config.ReeveConfig{Levels: config.ReeveLevels{Change: "auto"}}
 	got := ResolveReeveLevel(cfg, LevelCall{Class: "change", Calls: []string{"PATCH /api/tasks/T-1"}}, true)
 	if got.Level != LevelAuto || got.By != "reeve.levels.change" {
@@ -18,6 +19,7 @@ func TestAutoAsTheChangeLevelRunsChangesAtOnceButNotRiskyOnes(t *testing.T) {
 }
 
 func TestRiskyIsAutoOnlyWhenChosenAndItsOldDefaultIsCalledDefault(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		risky    string
 		enrolled bool
@@ -38,6 +40,7 @@ func TestRiskyIsAutoOnlyWhenChosenAndItsOldDefaultIsCalledDefault(t *testing.T) 
 }
 
 func TestARuleAutoRunsOnlyTheCallsItMatches(t *testing.T) {
+	t.Parallel()
 	cfg := config.ReeveConfig{Rules: []config.ReeveRule{{Pattern: "POST /api/tasks*", Level: "auto"}}}
 	got := ResolveReeveLevel(cfg, LevelCall{Class: "change", Calls: []string{"POST /api/tasks"}}, true)
 	if got.Level != LevelAuto || got.By != "rule POST /api/tasks*" {
@@ -49,6 +52,7 @@ func TestARuleAutoRunsOnlyTheCallsItMatches(t *testing.T) {
 }
 
 func TestHostAutoRunsHostCallsNotAsRootAtOnce(t *testing.T) {
+	t.Parallel()
 	on := true
 	cfg := config.ReeveConfig{HostOperationsAuto: &on}
 	for _, kind := range []string{CallHostShell, CallEditFile, CallManageService} {
@@ -73,6 +77,7 @@ func TestHostAutoRunsHostCallsNotAsRootAtOnce(t *testing.T) {
 }
 
 func TestANarrowHostRuleAutoRunsOnlyPlainCommandsItMatches(t *testing.T) {
+	t.Parallel()
 	cfg := config.ReeveConfig{Rules: []config.ReeveRule{
 		{Pattern: "host_shell:journalctl *", Level: "auto"},
 		{Pattern: "edit_file:/home/me/Projects/**", Level: "auto"},
@@ -96,6 +101,7 @@ func TestANarrowHostRuleAutoRunsOnlyPlainCommandsItMatches(t *testing.T) {
 }
 
 func TestAFloorIsNeverLoweredByAuto(t *testing.T) {
+	t.Parallel()
 	on := true
 	cfg := config.ReeveConfig{
 		Levels:             config.ReeveLevels{Change: "auto", Risky: "auto"},
@@ -121,6 +127,7 @@ func TestAFloorIsNeverLoweredByAuto(t *testing.T) {
 }
 
 func TestReadsStayFreeAndAutoIsBelowApprove(t *testing.T) {
+	t.Parallel()
 	if got := ResolveReeveLevel(config.ReeveConfig{}, LevelCall{Class: "read", Calls: []string{"GET /api/agents"}}, true); got.Level != LevelFree {
 		t.Fatalf("read = %+v", got)
 	}
@@ -135,6 +142,7 @@ func TestReadsStayFreeAndAutoIsBelowApprove(t *testing.T) {
 // The Reeve's MCP connection calls always wait for the operator, whatever
 // is set to auto: a connection gives agents a server's tools.
 func TestMCPConnectionCallsAreNeverAutomatic(t *testing.T) {
+	t.Parallel()
 	for _, call := range []struct{ method, path string }{
 		{"POST", "/api/settings/mcp/connections"},
 		{"PATCH", "/api/settings/mcp/connections/design"},

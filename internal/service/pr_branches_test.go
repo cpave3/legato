@@ -233,6 +233,7 @@ func prList(t *testing.T, svc *prTrackingService, taskID string) []string {
 }
 
 func TestAddedBranchesFindTheirPRsInStackOrder(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
 		fakePR{Number: 11, Head: "legato/task-1-a", Check: "failure", Review: "CHANGES_REQUESTED"},
@@ -288,6 +289,7 @@ func TestAddedBranchesFindTheirPRsInStackOrder(t *testing.T) {
 }
 
 func TestAStackRecordedForTheTasksCloneIsTracked(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
 		fakePR{Number: 21, Head: "legato/task-1-api"},
@@ -316,6 +318,7 @@ func TestAStackRecordedForTheTasksCloneIsTracked(t *testing.T) {
 }
 
 func TestATicketKeyStackIsNotAmbiguous(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
 		fakePR{Number: 31, Head: "legato/task-1-model"},
@@ -341,6 +344,7 @@ func TestATicketKeyStackIsNotAmbiguous(t *testing.T) {
 }
 
 func TestRediscoveryLooksAgainAtEveryBranch(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
 		fakePR{Number: 41, Head: "legato/task-1-a"},
@@ -379,6 +383,7 @@ func TestRediscoveryLooksAgainAtEveryBranch(t *testing.T) {
 }
 
 func TestDiscoveringPRsKeepsThoseFoundAndFindsNewOnes(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 51, Head: "legato/task-1-a"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -414,6 +419,7 @@ func TestDiscoveringPRsKeepsThoseFoundAndFindsNewOnes(t *testing.T) {
 }
 
 func TestASinglePRTaskFromBeforeKeepsItsPR(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 7, Head: "feature/task-1", Review: "APPROVED"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -453,6 +459,7 @@ func TestASinglePRTaskFromBeforeKeepsItsPR(t *testing.T) {
 }
 
 func TestMergeBlockersAreRaisedForEachReadyPRWithABlocker(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
 		fakePR{Number: 61, Head: "legato/task-1-a", Check: "failure"},
@@ -489,6 +496,7 @@ func TestMergeBlockersAreRaisedForEachReadyPRWithABlocker(t *testing.T) {
 }
 
 func TestAPushIsKeptAsTheTrackedPRsHeadOnRefresh(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 21, Head: "legato/task-1-a", SHA: "aaa111", Draft: true})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -540,6 +548,7 @@ func (f *fakeGitHub) countWhere(match func(path string) bool) int {
 // GitHub about those four, reads each PR's state alone (no reviews or
 // checks), and keeps the review and check state it had.
 func TestRefreshingBranchStatesLooksUpOnlyThoseBranches(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	var old []fakePR
 	var oldBranches []string
@@ -619,6 +628,7 @@ func TestRefreshingBranchStatesLooksUpOnlyThoseBranches(t *testing.T) {
 
 // A refresh of some branches leaves an ephemeral task alone, as polls do.
 func TestRefreshingBranchStatesOfAnEphemeralTaskAsksNothing(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 1, Head: "legato/x"})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -643,6 +653,7 @@ func TestRefreshingBranchStatesOfAnEphemeralTaskAsksNothing(t *testing.T) {
 // the listing, it is adopted onto its branch and its state fetched, rather
 // than the single field's stale state read as the branch's.
 func TestRefreshingBranchStatesAdoptsALegacyPROfTheRepository(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 7, Head: "feature/task-1", Unlisted: true})
 	s, svc, _ := newBranchTracking(t, gh)
@@ -677,6 +688,7 @@ func TestRefreshingBranchStatesAdoptsALegacyPROfTheRepository(t *testing.T) {
 // cannot reach the reader, and a failure fetching it must not fail the
 // branches asked about.
 func TestRefreshingBranchStatesLeavesALegacyPROfAnotherBranchAlone(t *testing.T) {
+	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget", fakePR{Number: 8, Head: "new-feature"}) // #7 is not served: fetching it fails
 	s, svc, _ := newBranchTracking(t, gh)

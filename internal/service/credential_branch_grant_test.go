@@ -60,6 +60,7 @@ func (f githubFixture) token(t *testing.T, body string) (int, map[string]string)
 }
 
 func TestHandoffBranchesAreTheMainTasksBranchAndItsStack(t *testing.T) {
+	t.Parallel()
 	if got := HandoffGrantBranches("K7Q2", ""); strings.Join(got, " ") != "legato/k7q2 legato/k7q2-*" {
 		t.Fatalf("new branch: %v", got)
 	}

@@ -85,6 +85,7 @@ func readDocumentImage(t *testing.T, opener imageOpener, route, url string) []by
 }
 
 func TestSubmittedPlanNamesWhereItsImagesAreServed(t *testing.T) {
+	t.Parallel()
 	svc, bundle, _ := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![The board today](assets/board.png)\n\n![Elsewhere](https://example.com/remote.png)\n"))
@@ -119,6 +120,7 @@ func TestSubmittedPlanNamesWhereItsImagesAreServed(t *testing.T) {
 }
 
 func TestSubmitTurnsDownAnImageItCannotShowAndStoresNothing(t *testing.T) {
+	t.Parallel()
 	elsewhere := filepath.Join(t.TempDir(), "outside.png")
 	if err := os.WriteFile(elsewhere, pngImage("outside"), 0o644); err != nil {
 		t.Fatal(err)
@@ -182,6 +184,7 @@ func TestSubmitTurnsDownAnImageItCannotShowAndStoresNothing(t *testing.T) {
 }
 
 func TestSubmitNamesTheLineOfEachImageItTurnsDown(t *testing.T) {
+	t.Parallel()
 	svc, bundle, _ := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/one.png)\n\nText.\n\n![b](assets/two.png)\n"))
 
@@ -197,6 +200,7 @@ func TestSubmitNamesTheLineOfEachImageItTurnsDown(t *testing.T) {
 }
 
 func TestSubmitWithoutAFolderForImagesTurnsDownAPlanThatHasThem(t *testing.T) {
+	t.Parallel()
 	_, svc, bundle := newPlanFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/board.png)\n"))
@@ -207,6 +211,7 @@ func TestSubmitWithoutAFolderForImagesTurnsDownAPlanThatHasThem(t *testing.T) {
 }
 
 func TestRevisionsWithTheSameImageKeepOneCopy(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/board.png)\n"))
@@ -234,6 +239,7 @@ func TestRevisionsWithTheSameImageKeepOneCopy(t *testing.T) {
 }
 
 func TestWithdrawingAPlanRemovesItsImages(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/board.png)\n"))
@@ -251,6 +257,7 @@ func TestWithdrawingAPlanRemovesItsImages(t *testing.T) {
 }
 
 func TestPlanLeavesOutAnImageWhoseCopyIsGone(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/board.png)\n"))
@@ -274,6 +281,7 @@ func TestPlanLeavesOutAnImageWhoseCopyIsGone(t *testing.T) {
 }
 
 func TestOpenImageGivesOutOnlyAPlansOwnCopies(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
 	writeBundleFile(t, bundle, "plan.md", []byte("# Plan\n\n![a](assets/board.png)\n"))
@@ -306,6 +314,7 @@ func TestOpenImageGivesOutOnlyAPlansOwnCopies(t *testing.T) {
 }
 
 func TestPlanImageProblemsAreFoundWithNoTaskAndNothingStored(t *testing.T) {
+	t.Parallel()
 	bundle := t.TempDir()
 	writeBundleFile(t, bundle, "assets/good.png", pngImage("good"))
 	writeBundleFile(t, bundle, "assets/notes.png", []byte("plain text"))
@@ -328,6 +337,7 @@ func TestPlanImageProblemsAreFoundWithNoTaskAndNothingStored(t *testing.T) {
 }
 
 func TestPlanAnswerNamesWhereItsImagesAreServed(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	ctx := context.Background()
 	view, err := svc.Submit(ctx, "task-1", "shots", bundle)
@@ -370,6 +380,7 @@ func TestPlanAnswerNamesWhereItsImagesAreServed(t *testing.T) {
 }
 
 func TestSweepRemovesPlanImagesThatNothingNames(t *testing.T) {
+	t.Parallel()
 	svc, bundle, imageDir := newPlanImageFixture(t)
 	ctx := context.Background()
 	writeBundleFile(t, bundle, "assets/board.png", pngImage("board"))
@@ -416,6 +427,7 @@ func TestSweepRemovesPlanImagesThatNothingNames(t *testing.T) {
 // A folder beside the bundle whose name starts with the bundle's is still
 // outside it.
 func TestPlanImageInASiblingFolderSharingTheBundlesPrefixIsOutside(t *testing.T) {
+	t.Parallel()
 	parent := t.TempDir()
 	bundle := filepath.Join(parent, "bundle")
 	writeBundleFile(t, bundle, "plan.md", nil)

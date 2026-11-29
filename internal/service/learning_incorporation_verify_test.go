@@ -11,6 +11,7 @@ import (
 )
 
 func TestVerifyIncorporationTargetFileContentAndDigest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, kind, evidence string
 	}{
@@ -43,6 +44,7 @@ func TestVerifyIncorporationTargetFileContentAndDigest(t *testing.T) {
 }
 
 func TestVerifyIncorporationTargetDigestDrivesLaterDrift(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -71,6 +73,7 @@ func TestVerifyIncorporationTargetDigestDrivesLaterDrift(t *testing.T) {
 }
 
 func TestVerifyIncorporationTargetRejectsUnsafePathWithoutMutation(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	inc := seedPendingTargetIncorporation(t, svc, "existing_source", "../outside", "source", "exists")
@@ -85,6 +88,7 @@ func TestVerifyIncorporationTargetRejectsUnsafePathWithoutMutation(t *testing.T)
 }
 
 func TestVerifyIncorporationTargetNamedSkillAndExplicitCheck(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -107,6 +111,7 @@ func TestVerifyIncorporationTargetNamedSkillAndExplicitCheck(t *testing.T) {
 }
 
 func TestVerifyNamedResourceDigestDrivesDriftAtResolvedTarget(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	root := t.TempDir()
@@ -139,6 +144,7 @@ func TestVerifyNamedResourceDigestDrivesDriftAtResolvedTarget(t *testing.T) {
 }
 
 func TestVerifyIncorporationTargetPromptProfileUsesApprovedClaim(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	inc := seedPendingTargetIncorporation(t, svc, "prompt_profile", "claim prompt_profile", "wording", "submitted")

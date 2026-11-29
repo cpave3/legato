@@ -93,6 +93,7 @@ func TestAnAPIKeyCredentialGetsVariablesNamedAfterIt(t *testing.T) {
 }
 
 func TestAnAPIKeyCredentialWithNoUpstreamIsRefused(t *testing.T) {
+	t.Parallel()
 	approvals, db, _ := newApprovalFixture(t)
 	_, err := NewCredentialBroker(db, approvals, CredentialBrokerOptions{Credentials: []config.CredentialConfig{{Name: "x", Secret: "env://A", Profile: "api-key"}}})
 	if err == nil || !strings.Contains(err.Error(), `"x"`) {
@@ -334,6 +335,7 @@ func (f fixedEnv) SessionEnv(context.Context, string, string) (map[string]string
 }
 
 func TestASpawnedSessionGetsTheChannelsEnvironment(t *testing.T) {
+	t.Parallel()
 	_, db, _ := newApprovalFixture(t)
 	createTask(t, db, "task-1")
 	tmux := newMockTmux()
@@ -349,6 +351,7 @@ func TestASpawnedSessionGetsTheChannelsEnvironment(t *testing.T) {
 }
 
 func TestWithoutChannelsASessionKeepsItsInheritedAgent(t *testing.T) {
+	t.Parallel()
 	_, db, _ := newApprovalFixture(t)
 	createTask(t, db, "task-1")
 	tmux := newMockTmux()

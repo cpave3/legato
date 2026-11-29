@@ -132,6 +132,7 @@ func delegationCode(err error) string {
 }
 
 func TestADelegationToARunningAgentIsATaggedMessage(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", Branch: "feat-x", WorkingDir: "/src/widget"})
 	if err := f.store.InsertAgentSession(context.Background(), store.AgentSession{TaskID: "t1", AgentKind: "codex", TmuxSession: "legato-t1", Status: "running"}); err != nil {
@@ -162,6 +163,7 @@ func TestADelegationToARunningAgentIsATaggedMessage(t *testing.T) {
 }
 
 func TestARepeatedDelegationIsTheSameOneAndAChangedOneConflicts(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget"})
 	_ = f.store.InsertAgentSession(context.Background(), store.AgentSession{TaskID: "t1", AgentKind: "codex", TmuxSession: "legato-t1", Status: "running"})
@@ -208,6 +210,7 @@ func TestAStoppedAgentIsResumedWithTheBrief(t *testing.T) {
 }
 
 func TestATaskWithoutAnAgentStartsOneInItsCheckout(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget.feat"})
 	status, _, err := f.svc.Delegate(context.Background(), fixRequest(DelegationTarget{Task: "t1"}))
@@ -228,6 +231,7 @@ func TestATaskWithoutAnAgentStartsOneInItsCheckout(t *testing.T) {
 }
 
 func TestDelegationsThatCannotBeRoutedAreRefusedAndNotStored(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t, func(o *DelegationOptions) { o.Worktrees = nil })
 	f.task("swarm", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget"})
 	_ = f.store.CreateTask(context.Background(), store.Task{ID: "gone", Title: "gone", Status: "Done", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z"})
@@ -270,6 +274,7 @@ func TestDelegationsThatCannotBeRoutedAreRefusedAndNotStored(t *testing.T) {
 }
 
 func TestAFindOutForAPRNobodyOwnsStartsReadOnlyInTheMainCheckout(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t, func(o *DelegationOptions) { o.Worktrees = nil })
 	req := fixRequest(DelegationTarget{Repo: "acme/widget", PR: 12, Branch: "feat-x"})
 	req.Mode, req.Title = "find_out", "Argus: CI failing on acme/widget#12"
@@ -288,6 +293,7 @@ func TestAFindOutForAPRNobodyOwnsStartsReadOnlyInTheMainCheckout(t *testing.T) {
 }
 
 func TestAFixForAPRNobodyOwnsGetsAWorktreeOnItsBranch(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	status, _, err := f.svc.Delegate(context.Background(), fixRequest(DelegationTarget{Repo: "acme/widget", PR: 12, Branch: "feat-x"}))
 	if err != nil || status.Route != "start" || status.TaskID == "" {
@@ -302,6 +308,7 @@ func TestAFixForAPRNobodyOwnsGetsAWorktreeOnItsBranch(t *testing.T) {
 }
 
 func TestAPROwnedByATaskGoesToThatTask(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.task("owner", &store.CodeContext{Repo: "acme/widget", Branch: "feat-x", WorkingDir: "/src/widget.feat-x"})
 	_ = f.store.InsertAgentSession(context.Background(), store.AgentSession{TaskID: "owner", AgentKind: "codex", TmuxSession: "legato-owner", Status: "running"})
@@ -312,6 +319,7 @@ func TestAPROwnedByATaskGoesToThatTask(t *testing.T) {
 }
 
 func TestAFailedSpawnFailsTheDelegation(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.agents.spawnErr = errors.New("tmux is gone")
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget"})
@@ -326,6 +334,7 @@ func TestAFailedSpawnFailsTheDelegation(t *testing.T) {
 }
 
 func TestAFollowUpMessageReachesTheSameAgentOnceDelivered(t *testing.T) {
+	t.Parallel()
 	f := newDelegationFixture(t)
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget"})
 	_ = f.store.InsertAgentSession(context.Background(), store.AgentSession{TaskID: "t1", AgentKind: "codex", TmuxSession: "legato-t1", Status: "running"})
@@ -356,6 +365,7 @@ func TestAFollowUpMessageReachesTheSameAgentOnceDelivered(t *testing.T) {
 }
 
 func TestAskModeWaitsForThePersonsDecision(t *testing.T) {
+	t.Parallel()
 	var approvals *ApprovalService
 	f := newDelegationFixture(t, func(o *DelegationOptions) {
 		o.Delivery = "ask"
@@ -420,6 +430,7 @@ func swarmWorkerWithSavedConversation(t *testing.T, s *store.Store, taskID strin
 }
 
 func TestADelegationLeftPendingIsDeliveredLater(t *testing.T) {
+	t.Parallel()
 	var held []func()
 	f := newDelegationFixture(t, func(o *DelegationOptions) { o.Run = func(fn func()) { held = append(held, fn) } })
 	f.task("t1", &store.CodeContext{Repo: "acme/widget", WorkingDir: "/src/widget"})

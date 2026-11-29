@@ -9,6 +9,7 @@ import (
 )
 
 func TestLearningListAndSearchApplyScopedFilters(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -44,6 +45,7 @@ func TestLearningListAndSearchApplyScopedFilters(t *testing.T) {
 }
 
 func TestLearningListAndSearchFilterCategoryAndTags(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -81,6 +83,7 @@ func (f fakeEmbeddingProvider) Embed(_ context.Context, text string) ([]float32,
 func (f fakeEmbeddingProvider) Model() string { return "test-model" }
 
 func TestLearningSearchCombinesLexicalAndSemanticResultsWithFallback(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	provider := fakeEmbeddingProvider{vectors: map[string][]float32{
 		"Database transaction boundaries": {1, 0},
@@ -120,6 +123,7 @@ func TestLearningSearchCombinesLexicalAndSemanticResultsWithFallback(t *testing.
 }
 
 func TestLearningSearchThresholdDropsWeakSemanticOnlyMatchesButKeepsLexicalMatches(t *testing.T) {
+	t.Parallel()
 	lexical := store.Learning{ID: "lexical", Claim: "Date arithmetic"}
 	weak := store.SemanticLearningResult{Learning: store.Learning{ID: "weak", Claim: "Terminal colors"}, Score: 0.2}
 	items := reciprocalRankFusion([]store.Learning{lexical}, []store.SemanticLearningResult{weak}, 0.55, 10)
@@ -129,6 +133,7 @@ func TestLearningSearchThresholdDropsWeakSemanticOnlyMatchesButKeepsLexicalMatch
 }
 
 func TestLearningContextIncludesOnlyActiveUserAndMatchingProject(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 
@@ -164,6 +169,7 @@ func TestLearningContextIncludesOnlyActiveUserAndMatchingProject(t *testing.T) {
 }
 
 func TestLearningContextForTaskUsesRepositoryIdentity(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -183,6 +189,7 @@ func TestLearningContextForTaskUsesRepositoryIdentity(t *testing.T) {
 }
 
 func TestLearningContextForTaskFallsBackWithoutRemote(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	repo := initIdentityTestRepository(t)

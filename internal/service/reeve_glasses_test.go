@@ -9,12 +9,14 @@ import (
 )
 
 func TestAGlassesTurnIsMarkedForTheReeve(t *testing.T) {
+	t.Parallel()
 	if got := GlassesMessage("start an agent on LEG-212"); got != "[legato glasses] start an agent on LEG-212" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestEveryReevePromptSaysHowToAnswerFromTheGlasses(t *testing.T) {
+	t.Parallel()
 	for _, voice := range []bool{false, true} {
 		prompt := ReeveLaunchPrompt("", "## This instance", "", voice)
 		for _, want := range []string{"## Glasses", "[legato glasses]", "short", "plain text"} {
@@ -26,6 +28,7 @@ func TestEveryReevePromptSaysHowToAnswerFromTheGlasses(t *testing.T) {
 }
 
 func TestAFirstGlassesTurnStartsTheReeveWithTheMarkedTextAsItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	if err := svc.Message(context.Background(), GlassesMessage("is the sync fixed?"), "glasses"); err != nil {
 		t.Fatal(err)
@@ -40,6 +43,7 @@ func TestAFirstGlassesTurnStartsTheReeveWithTheMarkedTextAsItsFirstMessage(t *te
 }
 
 func TestAGlassesTurnThatResumesTheReeveStartsItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, _ := svc.Start(ctx, ReeveStart{StartedBy: "web"})

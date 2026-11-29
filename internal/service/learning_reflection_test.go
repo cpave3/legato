@@ -9,6 +9,7 @@ import (
 )
 
 func TestLearningServiceCreateAndSubmitReflection(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	sessionID := 17
@@ -45,6 +46,7 @@ func TestLearningServiceCreateAndSubmitReflection(t *testing.T) {
 }
 
 func TestLearningServiceSubmitEmptyReflectionCompletesWithoutEvidence(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -74,6 +76,7 @@ func TestLearningServiceSubmitEmptyReflectionCompletesWithoutEvidence(t *testing
 }
 
 func TestLearningServiceDefaultsReflectionToFutureUsefulGuidance(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	req, err := svc.CreateReflectionRequest(context.Background(), CreateReflectionRequestInput{
@@ -98,6 +101,7 @@ func TestLearningServiceDefaultsReflectionToFutureUsefulGuidance(t *testing.T) {
 }
 
 func TestLearningServiceReflectionValidationRejectsMalformedAndBoundedInput(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -137,6 +141,7 @@ func TestLearningServiceReflectionValidationRejectsMalformedAndBoundedInput(t *t
 }
 
 func TestLearningServiceSubmitReflectionJSONRequiresExplicitObservationArray(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -155,6 +160,7 @@ func TestLearningServiceSubmitReflectionJSONRequiresExplicitObservationArray(t *
 }
 
 func TestLearningServiceSubmitReflectionJSONAcceptsRequiredFieldsOnly(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()
@@ -173,6 +179,7 @@ func TestLearningServiceSubmitReflectionJSONAcceptsRequiredFieldsOnly(t *testing
 }
 
 func TestLearningServiceSubmitReflectionJSONRejectsUnknownFieldsAndDeepInput(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	svc := NewLearningService(db, nil)
 	ctx := context.Background()

@@ -22,6 +22,7 @@ func newIntegrationStore(t *testing.T) *store.Store {
 }
 
 func TestAnIntegrationTokenAuthenticatesWithItsScopes(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, err := svc.Create(ctx, "argus", []string{ScopeOwnerRead, ScopeDelegate})
@@ -48,6 +49,7 @@ func TestAnIntegrationTokenAuthenticatesWithItsScopes(t *testing.T) {
 }
 
 func TestAnIntegrationTokenCanHoldTheAttentionScope(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	token, err := svc.Create(ctx, "argus", []string{ScopeOwnerRead, ScopeDelegate, ScopeAttention})
@@ -61,6 +63,7 @@ func TestAnIntegrationTokenCanHoldTheAttentionScope(t *testing.T) {
 }
 
 func TestIntegrationTokensRefuseBadScopesAndNames(t *testing.T) {
+	t.Parallel()
 	svc := NewIntegrationTokenService(newIntegrationStore(t))
 	ctx := context.Background()
 	for _, tc := range []struct {

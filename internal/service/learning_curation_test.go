@@ -12,6 +12,7 @@ import (
 )
 
 func TestPrepareLearningPacketIsDeterministicBoundedAndRecordsExclusions(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	seedCurationEvidence(t, db, "lev-b", "TASK-1", "repo:one", "second evidence")
@@ -61,6 +62,7 @@ func TestPrepareLearningPacketIsDeterministicBoundedAndRecordsExclusions(t *test
 }
 
 func TestPrepareLearningPacketAutomaticallyResolvesTaskProject(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	createQueryTask(t, db, "TASK-AUTO")
@@ -85,6 +87,7 @@ func TestPrepareLearningPacketAutomaticallyResolvesTaskProject(t *testing.T) {
 }
 
 func TestSubmitCuratorOperationsRejectsProjectKeyUnrelatedToPacket(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -105,6 +108,7 @@ func TestSubmitCuratorOperationsRejectsProjectKeyUnrelatedToPacket(t *testing.T)
 }
 
 func TestPrepareLearningPacketUsesWholeRecordsAndByteExclusions(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	seedCurationEvidence(t, db, "lev-small", "TASK", "", "small")
@@ -134,6 +138,7 @@ func TestPrepareLearningPacketUsesWholeRecordsAndByteExclusions(t *testing.T) {
 }
 
 func TestSubmitCuratorOperationsValidatesReferencesAndPersistsAtomically(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -182,6 +187,7 @@ func TestSubmitCuratorOperationsValidatesReferencesAndPersistsAtomically(t *test
 }
 
 func TestSubmitCuratorOperationsPersistsHumanDecisionProposals(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -228,6 +234,7 @@ func TestSubmitCuratorOperationsPersistsHumanDecisionProposals(t *testing.T) {
 }
 
 func TestLearningServiceAcceptsReviseProposalAndPreservesEvidence(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -278,6 +285,7 @@ func TestLearningServiceAcceptsReviseProposalAndPreservesEvidence(t *testing.T) 
 }
 
 func TestLearningServiceRejectsReviseWithoutEvidence(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -295,6 +303,7 @@ func TestLearningServiceRejectsReviseWithoutEvidence(t *testing.T) {
 }
 
 func TestLearningServiceRejectsReviseThatBroadensProjectLearningToUserScope(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -316,6 +325,7 @@ func TestLearningServiceRejectsReviseThatBroadensProjectLearningToUserScope(t *t
 }
 
 func TestLearningServiceRejectsOversizedReviseProposal(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -337,6 +347,7 @@ func TestLearningServiceRejectsOversizedReviseProposal(t *testing.T) {
 }
 
 func TestLearningServiceStaleReviseProposalConflictsAndStaysPending(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)
@@ -373,6 +384,7 @@ func TestLearningServiceStaleReviseProposalConflictsAndStaysPending(t *testing.T
 }
 
 func TestSubmitCuratorOperationsRejectsForbiddenAndUnknownJSONFields(t *testing.T) {
+	t.Parallel()
 	db := newServiceTestStore(t)
 	ctx := context.Background()
 	svc := NewLearningService(db, nil)

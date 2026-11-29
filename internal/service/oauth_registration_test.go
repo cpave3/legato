@@ -66,6 +66,7 @@ func (f registrationFixture) registrations() int {
 // A web attempt reuses its earlier registration by binding the same loopback
 // port again, so re-authorizing does not register a new client every time.
 func TestAWebAttemptReusesItsRegistrationOnTheSamePort(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	first, q1 := f.begin(t, OAuthFlowRequest{})
 	if err := f.flows.Cancel(context.Background(), first.ID, "operator"); err != nil {
@@ -81,6 +82,7 @@ func TestAWebAttemptReusesItsRegistrationOnTheSamePort(t *testing.T) {
 // When the earlier port is taken, Legato does not pretend: it binds a new
 // port and registers that exact redirect.
 func TestAnOccupiedPortGetsANewRegistration(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	first, q1 := f.begin(t, OAuthFlowRequest{})
 	_ = first // its receiver still holds the port
@@ -97,6 +99,7 @@ func TestAnOccupiedPortGetsANewRegistration(t *testing.T) {
 }
 
 func TestAnAppReceiverIsRegisteredExactly(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	_, q1 := f.begin(t, OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"})
 	_, q2 := f.begin(t, OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"})
@@ -108,6 +111,7 @@ func TestAnAppReceiverIsRegisteredExactly(t *testing.T) {
 
 // A pre-registered client is used first: no registration, its exact redirect.
 func TestAPreRegisteredClientComesFirst(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	redirect := "http://127.0.0.1:" + port + "/callback"
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{StaticClientID: "console-client", StaticRedirectURI: redirect, StaticClientSecret: "console-secret"})
@@ -141,6 +145,7 @@ func TestAPreRegisteredClientComesFirst(t *testing.T) {
 }
 
 func TestPreRegistrationIsABareLoopbackRedirect(t *testing.T) {
+	t.Parallel()
 	db := newIntegrationStore(t)
 	conns := NewMCPConnectionService(db, MCPConnectionOptions{Secrets: flowMemorySecrets{&memorySecrets{values: map[string]string{}}}})
 	for _, bad := range []string{
@@ -164,6 +169,7 @@ func TestPreRegistrationIsABareLoopbackRedirect(t *testing.T) {
 // A client ID metadata document is used only when Legato has one that lists
 // the receiver's redirect, and the server advertises support.
 func TestAClientMetadataDocumentIsUsedOnlyWhenItDescribesTheReceiver(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	document := f.provider.srv.URL + "/client.json"
 	f.flows.opts.ClientMetadataDocument = document
@@ -182,6 +188,7 @@ func TestAClientMetadataDocumentIsUsedOnlyWhenItDescribesTheReceiver(t *testing.
 }
 
 func TestNoUsableRegistrationIsAClearLimit(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	f.provider.mu.Lock()
 	f.provider.noDCR, f.provider.cimd = true, true
@@ -193,6 +200,7 @@ func TestNoUsableRegistrationIsAClearLimit(t *testing.T) {
 }
 
 func TestMissingServerMetadataStopsBeforeAnyGuessedEndpoint(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	f.provider.mu.Lock()
 	f.provider.noASMetadata = true
@@ -206,6 +214,7 @@ func TestMissingServerMetadataStopsBeforeAnyGuessedEndpoint(t *testing.T) {
 }
 
 func TestRequestedScopesFollowTheServer(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	set := func(change func(p *fakeOAuth)) {
 		f.provider.mu.Lock()
@@ -239,6 +248,7 @@ func TestRequestedScopesFollowTheServer(t *testing.T) {
 // A reused registration the server no longer knows is forgotten, so the next
 // attempt registers again instead of failing forever.
 func TestARejectedReusedRegistrationIsForgotten(t *testing.T) {
+	t.Parallel()
 	f := newRegistrationFixture(t, OAuthFlowOptions{}, MCPConnectionInput{})
 	app := OAuthFlowRequest{Mode: "app", RedirectURI: "http://127.0.0.1:34567/callback"}
 	f.begin(t, app)

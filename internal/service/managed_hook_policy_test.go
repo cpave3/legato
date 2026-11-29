@@ -140,6 +140,7 @@ func (f hookPolicyFixture) given(t *testing.T, session string) []string {
 }
 
 func TestEveryLayerOfTheHookPolicyIsRecordedAndAnyOffWins(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -201,6 +202,7 @@ func TestEveryLayerOfTheHookPolicyIsRecordedAndAnyOffWins(t *testing.T) {
 }
 
 func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -237,6 +239,7 @@ func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *test
 }
 
 func TestAFindOutHandoffsAgentStaysOffWhenStartedAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -252,6 +255,7 @@ func TestAFindOutHandoffsAgentStaysOffWhenStartedAgain(t *testing.T) {
 }
 
 func TestAToolThatCannotRunHooksStartsWithNoneAndOneSkipNote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, kind := range []string{"codex", "chimera"} {
 		t.Run(kind, func(t *testing.T) {
@@ -283,6 +287,7 @@ func TestAToolThatCannotRunHooksStartsWithNoneAndOneSkipNote(t *testing.T) {
 }
 
 func TestAnAgentFromBeforeManagedHooksHasNoneRecorded(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.spawn(t, "task-old", AgentSpawnOptions{})
@@ -296,6 +301,7 @@ func TestAnAgentFromBeforeManagedHooksHasNoneRecorded(t *testing.T) {
 }
 
 func TestAStoppedAgentsManagedHooksCanStillBeRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")
@@ -317,6 +323,7 @@ func TestAStoppedAgentsManagedHooksCanStillBeRead(t *testing.T) {
 }
 
 func TestAStoppedAgentWithNoHooksIsNotMistakenForAnEarlierOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
 	f.hook(t, "gate")

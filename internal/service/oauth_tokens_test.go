@@ -252,6 +252,7 @@ func connectBurnlite(t *testing.T, f *fakeOAuth, db *store.Store, secrets Integr
 }
 
 func TestConnectingThroughLegatosCallbackKeepsTheConnection(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := &memorySecrets{values: map[string]string{}}
@@ -273,6 +274,7 @@ func TestConnectingThroughLegatosCallbackKeepsTheConnection(t *testing.T) {
 }
 
 func TestOAuthTokensRefreshKeepTheRotatedTokenAndReuseTheAccessToken(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := &memorySecrets{values: map[string]string{}}
@@ -296,6 +298,7 @@ func TestOAuthTokensRefreshKeepTheRotatedTokenAndReuseTheAccessToken(t *testing.
 }
 
 func TestARefusedRefreshTokenEndsTheConnection(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := &memorySecrets{values: map[string]string{}}
@@ -317,6 +320,7 @@ func TestARefusedRefreshTokenEndsTheConnection(t *testing.T) {
 }
 
 func TestAServerThatGivesASecretGetsItBackOnEveryTokenRequest(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	f.confidential = true
 	db := newIntegrationStore(t)
@@ -338,6 +342,7 @@ func TestAServerThatGivesASecretGetsItBackOnEveryTokenRequest(t *testing.T) {
 }
 
 func TestAPublicClientSendsNoSecret(t *testing.T) {
+	t.Parallel()
 	f := newFakeOAuth(t)
 	db := newIntegrationStore(t)
 	secrets := &memorySecrets{values: map[string]string{}}

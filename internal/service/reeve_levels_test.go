@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheReevesDefaultLevels(t *testing.T) {
+	t.Parallel()
 	var cfg config.ReeveConfig
 	for _, tc := range []struct {
 		class    string
@@ -26,6 +27,7 @@ func TestTheReevesDefaultLevels(t *testing.T) {
 }
 
 func TestLevelsPerClassAndRulesThatRaiseOrLowerThem(t *testing.T) {
+	t.Parallel()
 	cfg := config.ReeveConfig{
 		Levels: config.ReeveLevels{Change: "signed", Risky: "verified"},
 		Rules: []config.ReeveRule{
@@ -53,6 +55,7 @@ func TestLevelsPerClassAndRulesThatRaiseOrLowerThem(t *testing.T) {
 }
 
 func TestTheStrictestLevelOfASetIsItsLevel(t *testing.T) {
+	t.Parallel()
 	if got := StrictestLevel(LevelApprove, LevelVerified, LevelSigned); got != LevelVerified {
 		t.Fatalf("strictest = %s", got)
 	}
