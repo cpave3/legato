@@ -201,6 +201,13 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 			continue
 		}
 		live[loop.LoopID] = liveFromWatch(layers, configured)
+		if loop.Open {
+			// An open loop's CI state is its check items: those the
+			// heads read now settle close at once.
+			if err := c.engine.settleWatchedChecks(ctx, loop.LoopID, layers); err != nil {
+				return nil, err
+			}
+		}
 		statuses := make([]store.ReviewLoopPRStatus, 0, len(layers))
 		for _, layer := range layers {
 			statuses = append(statuses, store.ReviewLoopPRStatus{Number: layer.Number, State: layer.State, Draft: layer.Draft, Mergeable: layerMergeability(layer)})

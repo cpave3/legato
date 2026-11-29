@@ -157,8 +157,9 @@ func (s *ReviewPassService) applyCheck(l ReviewLoop, loop *store.HandoffReview, 
 	return item, false, false
 }
 
-// passedCheck is what a passing check makes of its item: an open one not
-// answered by a reply closes, and a note that the base fails it goes.
+// passedCheck is what a passing check makes of its item: an open one
+// closes whatever answered it, a reply included, as a check item belongs to
+// the head it failed on (LEG-719); and a note that the base fails it goes.
 func passedCheck(item store.HandoffReviewItem, known bool) (store.HandoffReviewItem, bool, bool) {
 	switch {
 	case !known:
@@ -166,11 +167,58 @@ func passedCheck(item store.HandoffReviewItem, known bool) (store.HandoffReviewI
 	case item.Closed && item.Answer == AnswerOnBase:
 		item.Answer = ""
 		return item, true, false
-	case !item.Closed && item.Answer != AnswerReplied:
+	case !item.Closed:
 		item.Closed = true
 		return item, true, false
 	}
 	return item, false, false
+}
+
+// settleWatchedChecks closes the open check items of a loop that a read of
+// its layers shows settled at their heads now: the check passes, fails on
+// the base too (noted as AnswerOnBase, LEG-711), or the head runs it no
+// more (goneChecks). It opens nothing and reopens nothing: a failing check
+// is routed by the loop's polls and the steward's watch, which tell the
+// author. The Shipping page's Refresh calls it, so an open loop's CI state
+// is the current heads' (LEG-719). It takes s.mu.
+func (s *ReviewPassService) settleWatchedChecks(ctx context.Context, loopID string, layers []PRWatch) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	items, err := s.db.ListReviewLoopItems(ctx, loopID)
+	if err != nil {
+		return err
+	}
+	configured := s.config().RequiredChecks
+	for _, layer := range layers {
+		if layer.State != "open" {
+			continue
+		}
+		counted := countedWatchChecks(layer, configured)
+		states := make(map[string]string, len(counted))
+		for _, c := range counted {
+			states[c.Name] = c.State
+		}
+		for _, item := range items {
+			if item.Kind != ItemCheck || item.PR != layer.Number || item.Closed {
+				continue
+			}
+			state, ok := states[checkName(item)]
+			switch {
+			case ok && state == CheckPassing:
+				item.Closed = true
+			case ok && state == CheckFailingOnBase:
+				item.Closed, item.Delivered, item.Answer, item.SourceID = true, true, AnswerOnBase, layer.HeadSHA
+			case !ok && !layer.ChecksTruncated && len(counted) > 0 && item.SourceID != layer.HeadSHA:
+				item.Closed = true
+			default:
+				continue
+			}
+			if err := s.db.UpsertReviewLoopItem(ctx, item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // noteOnBase is what a check failing on the base too makes of its item:
