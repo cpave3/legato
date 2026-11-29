@@ -118,13 +118,8 @@ func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoo
 // approval: they were ready then, so no gate of the ready step (a brief to
 // work) is skipped.
 func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) {
-	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
-	if err != nil || !keepsDraft(rec) || !rec.Steward || loop.Phase != ReviewPhaseClean || !approvedAtConfirm(rec) {
-		return
-	}
-	drafted := s.draftedSinceApproval(ctx, rec)
-	ready, ok := s.opts.GitHub.(ReviewReadyGitHub)
-	if len(drafted) == 0 || !ok || s.failingChecks(ctx, l.TaskID) {
+	rec, drafted, ready := s.readyAgain(ctx, l, loop)
+	if ready == nil {
 		return
 	}
 	open, err := s.approvedOpenLayers(ctx, rec, s.opts.GitHub)
@@ -132,19 +127,43 @@ func (s *ReviewPassService) restoreReady(ctx context.Context, l ReviewLoop, loop
 		return // not approved at the heads now, or no longer the owner's
 	}
 	for _, layer := range open {
-		if !layer.draft || !drafted[layer.number] {
-			continue
+		if layer.draft && drafted[layer.number] {
+			s.markReadyAgain(ctx, rec, ready, layer.number)
 		}
-		if _, err := ready.MarkReady(ctx, rec.Repo, layer.number); err != nil {
-			log.Printf("review passes: %s: marking #%d ready again: %v", rec.ID, layer.number, err)
-			continue
-		}
-		log.Printf("review passes: %s: marked %s#%d ready again: its checks settled", rec.ID, rec.Repo, layer.number)
-		if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.number, false, "", ""); err != nil {
-			log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, layer.number, err)
-		}
-		s.changed(rec.HostTask)
 	}
+}
+
+// readyAgain gives the loop's record, the layers drafted since its
+// approval and the App that marks them ready, when restoreReady may act:
+// an approved, stewarding loop that keeps drafts, with some layer drafted
+// since the approval and no counted check failing. ready is nil otherwise.
+func (s *ReviewPassService) readyAgain(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (*store.ReviewLoop, map[int]bool, ReviewReadyGitHub) {
+	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
+	if err != nil || !keepsDraft(rec) || !rec.Steward || loop.Phase != ReviewPhaseClean || !approvedAtConfirm(rec) {
+		return nil, nil, nil
+	}
+	ready, ok := s.opts.GitHub.(ReviewReadyGitHub)
+	if !ok {
+		return nil, nil, nil
+	}
+	drafted := s.draftedSinceApproval(ctx, rec)
+	if len(drafted) == 0 || s.failingChecks(ctx, l.TaskID) {
+		return nil, nil, nil
+	}
+	return rec, drafted, ready
+}
+
+// markReadyAgain marks one layer ready as the author App and records it.
+func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.ReviewLoop, ready ReviewReadyGitHub, number int) {
+	if _, err := ready.MarkReady(ctx, rec.Repo, number); err != nil {
+		log.Printf("review passes: %s: marking #%d ready again: %v", rec.ID, number, err)
+		return
+	}
+	log.Printf("review passes: %s: marked %s#%d ready again: its checks settled", rec.ID, rec.Repo, number)
+	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
+		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
+	}
+	s.changed(rec.HostTask)
 }
 
 // draftedSinceApproval are the open layers the record has as drafts that
