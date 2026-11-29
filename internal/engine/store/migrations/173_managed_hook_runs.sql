@@ -22,3 +22,14 @@ CREATE TABLE IF NOT EXISTS managed_hook_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_managed_hook_runs_execution ON managed_hook_runs (execution_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_managed_hook_runs_report ON managed_hook_runs (execution_id, report_id, seq) WHERE report_id <> '';
+
+-- The runner reports each execution has delivered, by report_id, kept apart
+-- from the runs so a report replayed from the outbox is recognised even
+-- after retention dropped its runs. Bounded per execution to the newest
+-- ManagedHookReportsPerExecution, far more than an outbox can replay.
+CREATE TABLE IF NOT EXISTS managed_hook_reports (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    execution_id TEXT NOT NULL,
+    report_id    TEXT NOT NULL,
+    UNIQUE (execution_id, report_id)
+);

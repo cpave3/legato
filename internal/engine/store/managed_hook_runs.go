@@ -9,6 +9,11 @@ import (
 // one execution; older ones are dropped as new ones are recorded.
 const ManagedHookRunsPerExecution = 200
 
+// ManagedHookReportsPerExecution is how many delivered report IDs an
+// execution keeps for recognising a replay: more than the runner's outbox
+// (200 reports) can send again.
+const ManagedHookReportsPerExecution = 1000
+
 // managedHookRunTime is how recorded_at is written (strftime's %f gives
 // milliseconds).
 const managedHookRunTime = "2006-01-02T15:04:05.000Z"
@@ -34,9 +39,11 @@ type ManagedHookRun struct {
 	RecordedAt time.Time `db:"-"`
 }
 
-// RecordManagedHookRuns writes runs in one transaction, leaving out a run
-// already recorded under its report and place, then drops all but the
-// newest ManagedHookRunsPerExecution of each execution they name.
+// RecordManagedHookRuns writes runs in one transaction, leaving out every
+// run of a report already delivered (managed_hook_reports, kept apart from
+// the runs so retention cannot forget it), then drops all but the newest
+// ManagedHookRunsPerExecution runs and ManagedHookReportsPerExecution
+// reports of each execution they name.
 func (s *Store) RecordManagedHookRuns(ctx context.Context, runs []ManagedHookRun) error {
 	if len(runs) == 0 {
 		return nil
@@ -47,7 +54,25 @@ func (s *Store) RecordManagedHookRuns(ctx context.Context, runs []ManagedHookRun
 	}
 	defer tx.Rollback() //nolint:errcheck // a committed transaction ignores it
 	executions := map[string]bool{}
+	// Whether each report of the call is new: decided at its first run.
+	fresh := map[[2]string]bool{}
 	for _, run := range runs {
+		if run.ReportID != "" {
+			key := [2]string{run.ExecutionID, run.ReportID}
+			isNew, seen := fresh[key]
+			if !seen {
+				res, err := tx.ExecContext(ctx, `INSERT INTO managed_hook_reports (execution_id, report_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, run.ExecutionID, run.ReportID)
+				if err != nil {
+					return err
+				}
+				n, _ := res.RowsAffected()
+				isNew = n == 1
+				fresh[key] = isNew
+			}
+			if !isNew {
+				continue
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO managed_hook_runs (execution_id, task_id, hook, event, outcome, duration_ms, turn, stop_id, feedback, report_id, seq)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
 			run.ExecutionID, run.TaskID, run.Hook, run.Event, run.Outcome, run.DurationMS, run.Turn, run.StopID, run.Feedback, run.ReportID, run.Seq); err != nil {
@@ -59,6 +84,11 @@ func (s *Store) RecordManagedHookRuns(ctx context.Context, runs []ManagedHookRun
 		if _, err := tx.ExecContext(ctx, `DELETE FROM managed_hook_runs WHERE execution_id = ? AND id <= (
 			SELECT id FROM managed_hook_runs WHERE execution_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`,
 			executionID, executionID, ManagedHookRunsPerExecution); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM managed_hook_reports WHERE execution_id = ? AND id <= (
+			SELECT id FROM managed_hook_reports WHERE execution_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`,
+			executionID, executionID, ManagedHookReportsPerExecution); err != nil {
 			return err
 		}
 	}

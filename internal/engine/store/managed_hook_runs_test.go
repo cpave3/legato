@@ -79,3 +79,41 @@ func TestManagedHookRunsKeepTheNewestPerExecution(t *testing.T) {
 		t.Fatalf("another execution's run was dropped: %v", other)
 	}
 }
+
+// A replay of reports whose runs retention already dropped records nothing
+// again (review f-582ab0ef, pass 2).
+func TestAReplayedReportStaysRecordedOnceAfterRetention(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	report := func(turn int) []ManagedHookRun {
+		id := fmt.Sprintf("r-%d", turn)
+		return []ManagedHookRun{
+			{ExecutionID: "ex", TaskID: "t", Hook: "a", Event: "stop", Outcome: "pass", Turn: turn, ReportID: id, Seq: 0},
+			{ExecutionID: "ex", TaskID: "t", Hook: "b", Event: "stop", Outcome: "pass", Turn: turn, ReportID: id, Seq: 1},
+		}
+	}
+	var batch []ManagedHookRun
+	for turn := 1; turn <= 101; turn++ {
+		batch = append(batch, report(turn)...)
+	}
+	if err := s.RecordManagedHookRuns(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	// The acknowledgement was lost: every report comes again, with a new one.
+	if err := s.RecordManagedHookRuns(ctx, append(batch, report(102)...)); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := s.ManagedHookRuns(ctx, "ex", 1000)
+	if err != nil || len(runs) != ManagedHookRunsPerExecution {
+		t.Fatalf("kept %d runs (%v)", len(runs), err)
+	}
+	for i, want := range []int{102, 102, 101, 101} {
+		if runs[i].Turn != want {
+			t.Fatalf("run %d is turn %d, want %d", i, runs[i].Turn, want)
+		}
+	}
+	if oldest := runs[len(runs)-1].Turn; oldest != 3 {
+		t.Fatalf("oldest kept turn %d, want 3", oldest)
+	}
+}
