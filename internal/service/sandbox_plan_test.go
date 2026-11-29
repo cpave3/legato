@@ -306,20 +306,43 @@ func TestToolchainsCanBeTurnedOff(t *testing.T) {
 
 func TestTheSessionsOwnSocketsAndGitIdentityReachIn(t *testing.T) {
 	in := baseInput()
-	in.SSHSocket = "/run/user/1000/legato/ssh/ex-1.sock"
+	in.SSHSocket = "/run/user/1000/legato/ssh/ex-1/agent.sock"
 	in.GitCommonDir = "/var/home/me/Projects/app-main/.git"
 	in.GitIdentity = [2]string{"Ada", "ada@example.com"}
 	fs := hostFS()
 	fs["/var/home/me/Projects/app-main/.git"] = "dir"
+	fs["/run/user/1000/legato/ssh/ex-1"] = "dir"
+	fs["/run/user/1000/legato/ssh/ex-1/agent.sock"] = "file"
+	in.FS = fs
+	plan, _ := BuildSandboxPlan(in)
+	m := mounted(plan)
+	// The socket's folder, so a socket made again there is seen (LEG-720).
+	if m["/run/user/1000/legato/ssh/ex-1"].Kind != sandbox.ReadOnly || m["/var/home/me/Projects/app-main/.git"].Kind != sandbox.ReadWrite {
+		t.Fatalf("ssh %+v git %+v", m["/run/user/1000/legato/ssh/ex-1"], m["/var/home/me/Projects/app-main/.git"])
+	}
+	if _, ok := m["/run/user/1000/legato/ssh"]; ok {
+		t.Fatal("the folder of every execution's socket is mounted")
+	}
+	if plan.Setenv["GIT_AUTHOR_NAME"] != "Ada" || plan.Setenv["GIT_COMMITTER_EMAIL"] != "ada@example.com" {
+		t.Fatalf("env = %v", plan.Setenv)
+	}
+}
+
+// An older flat socket path is bound as the file: its folder holds every
+// execution's socket.
+func TestAFlatSSHSocketPathIsBoundAsTheSocketAlone(t *testing.T) {
+	in := baseInput()
+	in.SSHSocket = "/run/user/1000/legato/ssh/ex-1.sock"
+	fs := hostFS()
 	fs["/run/user/1000/legato/ssh/ex-1.sock"] = "file"
 	in.FS = fs
 	plan, _ := BuildSandboxPlan(in)
 	m := mounted(plan)
-	if m["/run/user/1000/legato/ssh/ex-1.sock"].Kind != sandbox.ReadOnly || m["/var/home/me/Projects/app-main/.git"].Kind != sandbox.ReadWrite {
-		t.Fatalf("ssh %+v git %+v", m["/run/user/1000/legato/ssh/ex-1.sock"], m["/var/home/me/Projects/app-main/.git"])
+	if m["/run/user/1000/legato/ssh/ex-1.sock"].Kind != sandbox.ReadOnly {
+		t.Fatalf("ssh %+v", m["/run/user/1000/legato/ssh/ex-1.sock"])
 	}
-	if plan.Setenv["GIT_AUTHOR_NAME"] != "Ada" || plan.Setenv["GIT_COMMITTER_EMAIL"] != "ada@example.com" {
-		t.Fatalf("env = %v", plan.Setenv)
+	if _, ok := m["/run/user/1000/legato/ssh"]; ok {
+		t.Fatal("the folder of every execution's socket is mounted")
 	}
 }
 

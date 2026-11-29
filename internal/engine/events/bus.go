@@ -95,6 +95,10 @@ const (
 	// were recorded (the broker op agent.managed_hooks, or the host's own).
 	// Payload: ManagedHookRunsRecordedPayload.
 	EventManagedHookRunsRecorded
+	// EventCredentialChannelsChanged: the channel host found an
+	// execution's SSH agent socket it cannot serve, or served one it could
+	// not before (LEG-720). No payload.
+	EventCredentialChannelsChanged
 )
 
 // ManagedHookRunsRecordedPayload names the task and execution whose managed

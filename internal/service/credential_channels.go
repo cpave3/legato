@@ -97,8 +97,21 @@ func (c *CredentialChannels) HasSSH() bool {
 	return len(c.withChannel(ChannelSSHAgent)) > 0 || c.broker.hasSourceChannel(ChannelSSHAgent)
 }
 
-// SSHSocketPath is the agent socket of an execution.
+// SSHSocketName names the agent socket in its execution's folder.
+const SSHSocketName = "agent.sock"
+
+// SSHSocketPath is the agent socket of an execution, alone in a folder of
+// its own (<ssh>/<execution>/agent.sock). The sandbox binds that folder, not
+// the socket: a socket made again at the path (a restarted Legato serving
+// it, LEG-720) is a new file, which a bind of the old one never shows.
 func (c *CredentialChannels) SSHSocketPath(executionID string) string {
+	return filepath.Join(c.opts.SSHSocketDir, executionID, SSHSocketName)
+}
+
+// LegacySSHSocketPath is where Legato put an execution's agent socket
+// before it had a folder of its own (<ssh>/<execution>.sock). An agent
+// started then still names it after an upgrade.
+func (c *CredentialChannels) LegacySSHSocketPath(executionID string) string {
 	return filepath.Join(c.opts.SSHSocketDir, executionID+".sock")
 }
 

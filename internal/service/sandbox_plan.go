@@ -390,7 +390,7 @@ func claudeToolDir(in SandboxPlanInput) string {
 // allowedInside are mounts that may sit inside a forbidden folder: the parts
 // of Legato's runtime and data folders a session needs.
 func allowedInside(in SandboxPlanInput, path string) bool {
-	for _, ok := range []string{filepath.Dir(in.BrokerSocket), in.SSHSocket, in.CredentialWrapperDir, in.GHConfigDir, in.JobDir, in.CapabilitiesDir, workflowScratchDir(in),
+	for _, ok := range []string{filepath.Dir(in.BrokerSocket), sshSocketMount(in), in.CredentialWrapperDir, in.GHConfigDir, in.JobDir, in.CapabilitiesDir, workflowScratchDir(in),
 		filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod"), filepath.Join(in.DataDir, "repos"), claudeToolDir(in), filepath.Join(in.RuntimeDir, "sandbox", in.ExecutionID)} {
 		if ok != "" && ok != "." && within(path, ok) {
 			return true
@@ -637,7 +637,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.BrokerSocket)})
 	}
 	if in.SSHSocket != "" {
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: in.SSHSocket})
+		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: sshSocketMount(in)})
 	}
 	if in.DockerSocket != "" {
 		// The folder, so a socket made again by another serving process is
@@ -829,6 +829,20 @@ func nugetPackagesEnv(home string, mounts []sandbox.Mount) (string, bool) {
 // scratch folder, and another Claude account's folder.
 func coveredInsideExemptMounts(in SandboxPlanInput, scratchRoot, path string) bool {
 	return path == scratchRoot || slices.Contains(in.ProtectedClaudeAccounts, path)
+}
+
+// sshSocketMount is what the sandbox binds for the session's SSH agent: the
+// socket's own folder when it has one (SSHSocketName), so the socket made
+// again there after a restart is seen (LEG-720); the socket itself for an
+// older flat path, whose folder holds every execution's.
+func sshSocketMount(in SandboxPlanInput) string {
+	if in.SSHSocket == "" {
+		return ""
+	}
+	if filepath.Base(in.SSHSocket) == SSHSocketName {
+		return filepath.Dir(in.SSHSocket)
+	}
+	return in.SSHSocket
 }
 
 // sshConfigMounts put the copies of the system ssh configuration over the

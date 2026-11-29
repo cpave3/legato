@@ -4,11 +4,14 @@ import (
 	"context"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/credential"
+	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -27,7 +30,7 @@ func sshChanneledService(t *testing.T, wait time.Duration) (AgentService, *store
 		t.Cleanup(func() { os.RemoveAll(dir) })
 		settings.Base.RuntimeDir = dir
 		settings.SocketWait = wait
-		sock = filepath.Join(dir, "ssh", "ex.sock")
+		sock = filepath.Join(dir, "ssh", "ex", SSHSocketName)
 	})
 	svc.(interface{ SetSessionEnv(SessionEnvProvider) }).SetSessionEnv(fixedEnv{"SSH_AUTH_SOCK": sock})
 	return svc, s, mt, sock
@@ -100,8 +103,8 @@ func TestBwrapStartsWithAnSSHSocketOpenedLateOnceItIsWaitedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	in.SSHSocket = filepath.Join(dir, "ssh", "ex-1.sock")
-	if out, err := runInSandbox(t, in, "true"); err == nil || !strings.Contains(out, "Can't find source path "+in.SSHSocket) {
+	in.SSHSocket = filepath.Join(dir, "ssh", "ex-1", SSHSocketName)
+	if out, err := runInSandbox(t, in, "true"); err == nil || !strings.Contains(out, "Can't find source path "+filepath.Dir(in.SSHSocket)) {
 		t.Fatalf("bwrap started without the socket: %v %s", err, out)
 	}
 	go func() {
@@ -134,5 +137,97 @@ func TestASpawnCancelledWhileWaitingForItsSocketRecordsTheFailure(t *testing.T) 
 	// The session is dead, so no live one is found.
 	if session, err := s.GetAgentSessionByTaskID(bg, "task-1"); err == nil && session.Status != "dead" {
 		t.Fatalf("session still live: %+v", session)
+	}
+}
+
+// LEG-720: a sandboxed agent that lives through a Legato restart keeps the
+// SSH agent path it was given. The old Legato's listener goes with it and
+// the new one makes the socket again at the same path; the sandbox must see
+// the new socket, not the dead one it bound at its start.
+func TestASandboxedAgentKeepsItsSSHAgentThroughARestart(t *testing.T) {
+	in := bwrapFixture(t)
+	if _, err := exec.LookPath("ssh-add"); err != nil {
+		t.Skip("ssh-add is not installed")
+	}
+	keyPEM, _ := sshKeyPEM(t)
+	t.Setenv("BROKER_SSH_KEY", keyPEM)
+	// A short folder: the fixture's may pass a Unix socket's 108 bytes.
+	dir, err := os.MkdirTemp("", "lg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	channelsOf := func() *CredentialChannels {
+		f := newBrokerFixture(t, sshCredential())
+		return NewCredentialChannels(f.broker, CredentialChannelsOptions{SSHSocketDir: filepath.Join(dir, "ssh")})
+	}
+	execution := credential.Execution{TaskID: "task-1", ExecutionID: "ex-1"}
+	before := channelsOf()
+	closer, err := before.SSHServer().Listen(before.SSHSocketPath("ex-1"), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.SSHSocket = before.SSHSocketPath("ex-1")
+	ready, restarted := filepath.Join(in.WorkDir, "ready"), filepath.Join(in.WorkDir, "restarted")
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := sandbox.Bwrap{}.Wrap(plan, []string{"sh", "-c", `ssh-add -l && touch ` + ready + `
+while [ ! -e ` + restarted + ` ]; do sleep 0.05; done
+ssh-add -l`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = append(os.Environ(), "HOME="+in.Home, "SSH_AUTH_SOCK="+in.SSHSocket)
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("the sandbox ended before the restart: %v: %s", err, out.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the sandbox never listed its keys: %s", out.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// The restart: the old listener closes, a new process serves the path.
+	_ = closer.Close()
+	after := channelsOf()
+	if after.SSHSocketPath("ex-1") != in.SSHSocket {
+		t.Fatalf("the path moved: %s, was %s", after.SSHSocketPath("ex-1"), in.SSHSocket)
+	}
+	closer, err = after.SSHServer().Listen(after.SSHSocketPath("ex-1"), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer.Close()
+	if err := os.WriteFile(restarted, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("after the restart: %v: %s", err, out.String())
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("the sandbox did not finish: %s", out.String())
+	}
+	if got := strings.Count(out.String(), "homelab"); got != 2 {
+		t.Fatalf("listed the key %d times, want before and after the restart:\n%s", got, out.String())
 	}
 }

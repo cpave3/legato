@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
@@ -130,6 +131,148 @@ func TestTheHostOpensASocketForEachRunningExecution(t *testing.T) {
 	host.Reconcile(ctx)
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("socket of an ended execution still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("folder of an ended execution still there: %v", err)
+	}
+}
+
+func sshChannelsConfig(t *testing.T) (*config.Config, []config.CredentialConfig) {
+	t.Helper()
+	t.Setenv("CH_SSH_KEY", sshTestKey(t))
+	creds := []config.CredentialConfig{{Name: "homelab", Secret: "env://CH_SSH_KEY", Profile: "ssh", Type: "keypair"}}
+	return &config.Config{Credentials: creds}, creds
+}
+
+func listKeysAt(t *testing.T, path string) []*agent.Key {
+	t.Helper()
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("no agent at %s: %v", path, err)
+	}
+	defer conn.Close()
+	keys, err := agent.NewClient(conn).List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+func runningExecution(t *testing.T, db *store.Store, id string, started time.Time, sandboxed bool) {
+	t.Helper()
+	ctx := context.Background()
+	sessionID, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "t-" + id, TmuxSession: "legato-t-" + id, Status: "running", Sandboxed: sandboxed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateExecution(ctx, store.Execution{ID: id, Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, TaskID: "t-" + id, ExecutionTaskID: "t-" + id, TaskTitle: "Task " + id, AgentSessionID: &sessionID, StartedAt: started.UTC()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// LEG-720: an agent that lives through a restart keeps its SSH agent at the
+// path it was given. The folder that holds the socket outlives the stop, as
+// the sandbox binds the folder.
+func TestARunningAgentKeepsItsSSHAgentThroughARestart(t *testing.T) {
+	dir := shortDir(t)
+	db := channelsTestDB(t)
+	cfg, creds := sshChannelsConfig(t)
+	ctx := context.Background()
+	runningExecution(t, db, "ex-run", time.Now(), true)
+	before := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	before.Reconcile(ctx)
+	path := before.Channels().SSHSocketPath("ex-run")
+	if keys := listKeysAt(t, path); len(keys) != 1 || keys[0].Comment != "homelab" {
+		t.Fatalf("keys before = %v", keys)
+	}
+
+	before.Stop()
+	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+		t.Fatalf("the socket's folder went with the old host: %v", err)
+	}
+	after := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	defer after.Stop()
+	if !after.Owner() {
+		t.Fatal("the new host does not serve")
+	}
+	after.Reconcile(ctx)
+	if keys := listKeysAt(t, path); len(keys) != 1 || keys[0].Comment != "homelab" {
+		t.Fatalf("keys after the restart = %v", keys)
+	}
+	if problems, _ := db.ListSSHSocketProblems(ctx); len(problems) != 0 {
+		t.Fatalf("problems = %+v", problems)
+	}
+}
+
+// An agent started before sockets had folders names the flat path. Outside
+// the sandbox it sees that path made again, so it is served there; inside,
+// it bound the dead socket itself, so it is recorded for Attention.
+func TestAnAgentGivenAFlatSocketPathIsServedThereOrFlagged(t *testing.T) {
+	dir := shortDir(t)
+	db := channelsTestDB(t)
+	cfg, creds := sshChannelsConfig(t)
+	ctx := context.Background()
+	bus := events.New()
+	changed := bus.Subscribe(events.EventCredentialChannelsChanged)
+	runningExecution(t, db, "ex-plain", time.Now().Add(-time.Hour), false)
+	runningExecution(t, db, "ex-box", time.Now().Add(-time.Hour), true)
+	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), bus, dir)
+	defer host.Stop()
+	host.Reconcile(ctx)
+
+	if keys := listKeysAt(t, host.Channels().LegacySSHSocketPath("ex-plain")); len(keys) != 1 {
+		t.Fatalf("flat path keys = %v", keys)
+	}
+	listKeysAt(t, host.Channels().SSHSocketPath("ex-box"))
+	problems, err := db.ListSSHSocketProblems(ctx)
+	if err != nil || len(problems) != 1 || problems[0].ExecutionID != "ex-box" || !strings.Contains(problems[0].Problem, "Reload the agent") {
+		t.Fatalf("problems = %+v, %v", problems, err)
+	}
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no change published for Attention")
+	}
+
+	// Once the agent ends, both sockets go.
+	_ = db.TerminalizeExecution(ctx, "ex-plain", store.ExecutionSucceeded)
+	host.Reconcile(ctx)
+	if _, err := os.Stat(host.Channels().LegacySSHSocketPath("ex-plain")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the flat socket of an ended agent is still there: %v", err)
+	}
+}
+
+// A path the host cannot serve is recorded, and cleared once it can.
+func TestASocketTheHostCannotServeIsRecordedUntilItCan(t *testing.T) {
+	dir := shortDir(t)
+	db := channelsTestDB(t)
+	cfg, creds := sshChannelsConfig(t)
+	ctx := context.Background()
+	runningExecution(t, db, "ex-taken", time.Now(), true)
+	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	defer host.Stop()
+	path := host.Channels().SSHSocketPath("ex-taken")
+	// Something else serves the path.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stranger, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.Reconcile(ctx)
+	problems, _ := db.ListSSHSocketProblems(ctx)
+	if len(problems) != 1 || problems[0].ExecutionID != "ex-taken" || !strings.Contains(problems[0].Problem, path) {
+		t.Fatalf("problems = %+v", problems)
+	}
+
+	stranger.Close()
+	host.Reconcile(ctx)
+	if problems, _ := db.ListSSHSocketProblems(ctx); len(problems) != 0 {
+		t.Fatalf("problems once served = %+v", problems)
+	}
+	if keys := listKeysAt(t, path); len(keys) != 1 {
+		t.Fatalf("keys = %v", keys)
 	}
 }
 

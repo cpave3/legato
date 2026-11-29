@@ -259,7 +259,7 @@ func TestAnSSHCredentialGivesTheSessionItsOwnSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if env["SSH_AUTH_SOCK"] != channels.SSHSocketPath("ex-1") || !strings.HasSuffix(env["SSH_AUTH_SOCK"], "/ex-1.sock") {
+	if env["SSH_AUTH_SOCK"] != channels.SSHSocketPath("ex-1") || !strings.HasSuffix(env["SSH_AUTH_SOCK"], "/ex-1/agent.sock") {
 		t.Fatalf("SSH_AUTH_SOCK = %q", env["SSH_AUTH_SOCK"])
 	}
 	keys, err := channels.Keys(ctx)
