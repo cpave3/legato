@@ -52,6 +52,7 @@ func reeveToolNames(t *testing.T, session *mcp.ClientSession) map[string]bool {
 }
 
 func TestTheReevesToolsAreServedOnlyToTheReeve(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	reeve := &cli.MCPReeve{Snapshot: func(context.Context) string { return "## This instance\n- Running agents: 3" }}
 	taskID, executionID := seedReeve(t, s)
@@ -70,6 +71,7 @@ func TestTheReevesToolsAreServedOnlyToTheReeve(t *testing.T) {
 }
 
 func TestTheReeveReadsTheManualTheStatusAndTheLog(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	logPath := filepath.Join(t.TempDir(), "legato.log")
 	os.WriteFile(logPath, []byte("2026/11/09 sync: ok\n2026/11/09 sync: jira answered 401\n"), 0o600)
@@ -92,6 +94,7 @@ func TestTheReeveReadsTheManualTheStatusAndTheLog(t *testing.T) {
 }
 
 func TestTheReeveCallsTheAPIWithItsOwnToken(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	var auth string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -122,6 +125,7 @@ func (f *fakeChangeSets) Propose(_ context.Context, _ string, reason string, cal
 }
 
 func TestAnAutoSetTellsTheReeveItRunsWithoutAnApproval(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sets := &fakeChangeSets{out: &service.ChangeSetOutcome{ID: "cs-2", ApprovalID: "ap-2", State: "approved", Level: service.LevelAuto}}
 	taskID, executionID := seedReeve(t, s)
@@ -136,6 +140,7 @@ func TestAnAutoSetTellsTheReeveItRunsWithoutAnApproval(t *testing.T) {
 }
 
 func TestAnAutoSetThatRanAnswersItsResultsInTheToolCall(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	report := "Change set cs-3 (disk): 1 of 1 ran.\n1. Run on the host: df -h: ran: /dev/sda1 24%\n"
 	for state, want := range map[string]string{"done": "ran with no approval asked", "failed": "ran with no approval asked"} {
@@ -153,6 +158,7 @@ func TestAnAutoSetThatRanAnswersItsResultsInTheToolCall(t *testing.T) {
 }
 
 func TestAnAutoSetStillRunningSaysAMessageFollows(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sets := &fakeChangeSets{out: &service.ChangeSetOutcome{ID: "cs-4", State: "running", Level: service.LevelAuto}}
 	taskID, executionID := seedReeve(t, s)
@@ -167,6 +173,7 @@ func TestAnAutoSetStillRunningSaysAMessageFollows(t *testing.T) {
 }
 
 func TestTheReeveProposesAChangeSet(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sets := &fakeChangeSets{}
 	taskID, executionID := seedReeve(t, s)
@@ -183,6 +190,7 @@ func TestTheReeveProposesAChangeSet(t *testing.T) {
 // A change made with legato_api is refused to the Reeve's token and becomes
 // a change set of one.
 func TestAChangeThroughTheAPIToolBecomesASetOfOne(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sets := &fakeChangeSets{}
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -220,6 +228,7 @@ func (f *fakeLegato) Run(_ context.Context, args []string) (int, string, error) 
 }
 
 func TestTheLegatoToolReadsAtOnceAndProposesChanges(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	legato, sets := &fakeLegato{}, &fakeChangeSets{}
 	taskID, executionID := seedReeve(t, s)
@@ -240,6 +249,7 @@ func TestTheLegatoToolReadsAtOnceAndProposesChanges(t *testing.T) {
 }
 
 func TestHostToolsAreOfferedOnlyWhileHostOperationsAreOn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	taskID, executionID := seedReeve(t, s)
 	on := true
@@ -269,6 +279,7 @@ func (f *fakeReevePeers) Send(_ context.Context, to, text string) (service.SendO
 // The Reeve messages a paired instance's Reeve, and lists them when it
 // names none.
 func TestTheReeveMessagesAnotherInstancesReeve(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	peers := &fakeReevePeers{}
 	taskID, executionID := seedReeve(t, s)
@@ -286,6 +297,7 @@ func TestTheReeveMessagesAnotherInstancesReeve(t *testing.T) {
 // The legato tool says which commands it runs, and takes its arguments as
 // a string too, split as a shell would.
 func TestTheLegatoToolListsItsCommandsAndTakesAString(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	legato := &fakeLegato{}
 	taskID, executionID := seedReeve(t, s)
@@ -318,6 +330,7 @@ func TestTheLegatoToolListsItsCommandsAndTakesAString(t *testing.T) {
 // watch_agent, unwatch_agent and list_watches call the watch routes with
 // the Reeve's own token.
 func TestTheReeveWatchesAgentsThroughItsTools(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	var calls []string
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -361,6 +374,7 @@ func TestTheReeveWatchesAgentsThroughItsTools(t *testing.T) {
 // agent, and one resumed in a new execution, each served through the host's
 // broker as a sandboxed agent's tools are (LEG-143).
 func TestEveryAgentTheReeveStartsCanMessageIt(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()

@@ -14,6 +14,7 @@ import (
 // These synthetic CHIM69 shapes go through the same parser the link uses,
 // then the authenticated broker handler and its real SQLite store.
 func TestChimeraHook_BrokerAndStoreAgree(t *testing.T) {
+	t.Parallel()
 	direct := newHookAgent(t)
 	s := newTestStore(t)
 	seedColumns(t, s)
@@ -84,6 +85,7 @@ func TestChimeraHook_BrokerAndStoreAgree(t *testing.T) {
 }
 
 func TestChimeraHook_BrokerIgnoresOtherHookWritersAfterModClaim(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")
@@ -120,6 +122,7 @@ func TestChimeraHook_BrokerIgnoresOtherHookWritersAfterModClaim(t *testing.T) {
 }
 
 func TestChimeraHook_BrokerRefusesAnotherTaskOrExecution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")
@@ -144,6 +147,7 @@ func TestChimeraHook_BrokerRefusesAnotherTaskOrExecution(t *testing.T) {
 }
 
 func TestChimeraHook_JobTextIsCleanedAndBoundedThroughStoreAndBroker(t *testing.T) {
+	t.Parallel()
 	for _, brokered := range []bool{false, true} {
 		t.Run(fmt.Sprint("broker=", brokered), func(t *testing.T) {
 			s := newTestStore(t)

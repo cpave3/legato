@@ -20,6 +20,7 @@ import (
 // (through the broker) or not. Its conversation is not its task's to
 // resume, so the link saves no identity for it (LEG-539).
 func TestChimeraLinkBindsWorkflowAgents(t *testing.T) {
+	t.Parallel()
 	for _, related := range []bool{false, true} {
 		for _, remote := range []bool{false, true} {
 			t.Run(fmt.Sprintf("related=%v/broker=%v", related, remote), func(t *testing.T) {

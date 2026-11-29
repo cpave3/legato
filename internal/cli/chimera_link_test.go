@@ -29,6 +29,7 @@ func seedChimeraLinkAgent(t *testing.T, s *store.Store) {
 }
 
 func TestChimeraLinkBindsSwitchesAndReleases(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	r, w := io.Pipe()
@@ -79,6 +80,7 @@ func TestChimeraLinkBindsSwitchesAndReleases(t *testing.T) {
 }
 
 func TestChimeraLinkRefusesNonLoopback(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	err := cli.RunChimeraLink(context.Background(), s, cli.ChimeraLinkOptions{TaskID: "link-task", Stdin: strings.NewReader(`{"seq":1,"type":"session.start","sessionId":"s","serverUrl":"http://example.com:4444","apiVersion":1}` + "\n")})
@@ -88,6 +90,7 @@ func TestChimeraLinkRefusesNonLoopback(t *testing.T) {
 }
 
 func TestChimeraLinkRequiresAnEventSequence(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedChimeraLinkAgent(t, s)
 	err := cli.RunChimeraLink(context.Background(), s, cli.ChimeraLinkOptions{TaskID: "link-task", Stdin: strings.NewReader(`{"type":"session.start","sessionId":"s","cwd":"/repo","serverUrl":"http://127.0.0.1:4444","apiVersion":1}` + "\n")})
@@ -98,6 +101,7 @@ func TestChimeraLinkRequiresAnEventSequence(t *testing.T) {
 
 // Synthetic overlap and duplicate-sequence cases complement runtime recordings.
 func TestChimeraLinkKeepsStateOrderedThroughStoreAndBroker(t *testing.T) {
+	t.Parallel()
 	for _, remote := range []bool{false, true} {
 		t.Run(fmt.Sprint("broker=", remote), func(t *testing.T) {
 			s := newTestStore(t)
@@ -179,6 +183,7 @@ func TestChimeraLinkKeepsStateOrderedThroughStoreAndBroker(t *testing.T) {
 }
 
 func TestChimeraLinkRetainsSubagentLifecycle(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("../../contracts/chimera-subagents.json")
 	if err != nil {
 		t.Fatal(err)

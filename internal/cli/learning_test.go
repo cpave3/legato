@@ -35,6 +35,7 @@ func (f *fakeLifecycleService) SubmitIncorporation(_ context.Context, id string,
 }
 
 func TestLearningLifecycleUsesRevisionAwareServiceOperations(t *testing.T) {
+	t.Parallel()
 	fake := &fakeLifecycleService{}
 	out := &strings.Builder{}
 	if err := LearningAccept(context.Background(), fake, "learn-1", 3, "new", "project", "repo:key", out); err != nil {
@@ -52,6 +53,7 @@ func TestLearningLifecycleUsesRevisionAwareServiceOperations(t *testing.T) {
 }
 
 func TestLearningIncorporationSubmitParsesReferencesAndVerification(t *testing.T) {
+	t.Parallel()
 	fake := &fakeLifecycleService{}
 	doc := []byte(`{"references":["docs/a.md:4"],"verification":{"kind":"source_comparison","result":"matches"}}`)
 	if err := LearningIncorporationSubmit(context.Background(), fake, "inc-1", 1, doc, &strings.Builder{}); err != nil {
@@ -63,6 +65,7 @@ func TestLearningIncorporationSubmitParsesReferencesAndVerification(t *testing.T
 }
 
 func TestLearningLifecycleRequiresPositiveRevision(t *testing.T) {
+	t.Parallel()
 	err := LearningReject(context.Background(), &fakeLifecycleService{}, "learn-1", 0, &strings.Builder{})
 	if err == nil || !strings.Contains(err.Error(), "positive integer") {
 		t.Fatalf("error = %v", err)
@@ -95,6 +98,7 @@ func (f *fakeWorkflowCompletion) Complete(_ context.Context, runID, stepID, atte
 }
 
 func TestLearningReflectionSubmitPersistsThenCompletesRecordedAttempt(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{submission: &service.ReflectionSubmission{
 		Request:  &store.LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run-1", StepID: "reflect", AttemptID: "try-1"},
 		Evidence: []store.LearningEvidence{{ID: "one"}, {ID: "two"}},
@@ -119,6 +123,7 @@ func TestLearningReflectionSubmitPersistsThenCompletesRecordedAttempt(t *testing
 }
 
 func TestLearningReflectionSubmitDoesNotCompleteAfterSubmissionError(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{err: errors.New("invalid reflection")}
 	workflow := &fakeWorkflowCompletion{}
 	err := LearningReflectionSubmit(context.Background(), learn, workflow, "lrq-1", []byte(`{}`), &strings.Builder{})
@@ -128,6 +133,7 @@ func TestLearningReflectionSubmitDoesNotCompleteAfterSubmissionError(t *testing.
 }
 
 func TestLearningReflectionSubmitReportsWorkflowCompletionError(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{submission: &service.ReflectionSubmission{Request: &store.LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt"}}}
 	workflow := &fakeWorkflowCompletion{err: errors.New("stale attempt")}
 	err := LearningReflectionSubmit(context.Background(), learn, workflow, "lrq-1", []byte(`{}`), &strings.Builder{})
@@ -139,6 +145,7 @@ func TestLearningReflectionSubmitReportsWorkflowCompletionError(t *testing.T) {
 // A retry of a reflection whose step was already completed is answered as
 // recorded, not as a workflow state conflict (LEG-156).
 func TestLearningReflectionSubmitRetryOfARecordedReflectionSaysItWasRecorded(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{submission: &service.ReflectionSubmission{
 		Request:  &store.LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt"},
 		Replayed: true,
@@ -155,6 +162,7 @@ func TestLearningReflectionSubmitRetryOfARecordedReflectionSaysItWasRecorded(t *
 
 // A new submission that meets a step no longer waiting is still refused.
 func TestLearningReflectionSubmitConflictOnAFirstSubmissionIsAnError(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{submission: &service.ReflectionSubmission{Request: &store.LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt"}}}
 	workflow := &fakeWorkflowCompletion{err: store.ErrWorkflowStateConflict}
 	if err := LearningReflectionSubmit(context.Background(), learn, workflow, "lrq-1", []byte(`{}`), &strings.Builder{}); err == nil {
@@ -165,6 +173,7 @@ func TestLearningReflectionSubmitConflictOnAFirstSubmissionIsAnError(t *testing.
 // A reflection recorded whose workflow could not go on is reported as
 // recorded, with what went wrong after it: submitting again cannot help.
 func TestLearningReflectionSubmitRecordedButTheNextStepFailedSaysSo(t *testing.T) {
+	t.Parallel()
 	learn := &fakeReflectionService{submission: &service.ReflectionSubmission{Request: &store.LearningReflectionRequest{ID: "lrq-1", WorkflowRunID: "run", StepID: "step", AttemptID: "attempt"}}}
 	workflow := &fakeWorkflowCompletion{err: &service.StepRecordedError{StepID: "interview", NextStepID: "curator", Err: errors.New("Legato's sandbox: refused")}}
 	var out strings.Builder

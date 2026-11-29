@@ -33,6 +33,7 @@ func toolNames(t *testing.T, opts cli.MCPOptions) string {
 }
 
 func TestSubmitReviewIsOfferedToTheReviewerOnly(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	author := seedMCPAgent(t, s, "task1")
 	reviewer := seedReviewer(t, s, "task1")

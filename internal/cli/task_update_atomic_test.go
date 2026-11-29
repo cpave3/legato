@@ -60,6 +60,7 @@ func TestTaskUpdateFieldsAppliesOneWriteAndRefresh(t *testing.T) {
 }
 
 func TestTaskUpdateFieldsInvalidStatusIsAtomic(t *testing.T) {
+	t.Parallel()
 	s := newInternalTestStore(t)
 	seedInternalColumns(t, s)
 	seedInternalTask(t, s, store.Task{
@@ -76,6 +77,7 @@ func TestTaskUpdateFieldsInvalidStatusIsAtomic(t *testing.T) {
 }
 
 func TestTaskUpdateFieldsMissingTask(t *testing.T) {
+	t.Parallel()
 	s := newInternalTestStore(t)
 	seedInternalColumns(t, s)
 
@@ -86,6 +88,7 @@ func TestTaskUpdateFieldsMissingTask(t *testing.T) {
 }
 
 func TestTaskUpdateFieldsProviderDescriptionIsEditable(t *testing.T) {
+	t.Parallel()
 	s := newInternalTestStore(t)
 	seedInternalColumns(t, s)
 	provider := "jira"
@@ -107,6 +110,7 @@ func TestTaskUpdateFieldsProviderDescriptionIsEditable(t *testing.T) {
 }
 
 func TestTaskUpdateFieldsProviderDescriptionRollsBackOnValidationFailure(t *testing.T) {
+	t.Parallel()
 	s := newInternalTestStore(t)
 	seedInternalColumns(t, s)
 	provider := "jira"
@@ -126,6 +130,7 @@ func TestTaskUpdateFieldsProviderDescriptionRollsBackOnValidationFailure(t *test
 }
 
 func TestTaskUpdateFieldsProviderRestrictionIsAtomic(t *testing.T) {
+	t.Parallel()
 	s := newInternalTestStore(t)
 	seedInternalColumns(t, s)
 	provider := "jira"

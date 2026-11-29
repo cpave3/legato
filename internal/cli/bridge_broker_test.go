@@ -18,6 +18,7 @@ import (
 )
 
 func TestTheClaudeBridgeBindsThroughTheBroker(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, "task1")
 	linkNativeTestExecution(t, s, session)

@@ -63,6 +63,7 @@ func newReviewCLIFixture(t *testing.T) (*service.ReviewService, string, string) 
 }
 
 func TestReviewShowHumanReadable(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 
 	if err := ReviewReady(svc, tourID, "all done"); err != nil {
@@ -81,6 +82,7 @@ func TestReviewShowHumanReadable(t *testing.T) {
 }
 
 func TestReviewShowJSON(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 	if err := ReviewSync(svc, tourID); err != nil {
 		t.Fatal(err)
@@ -96,6 +98,7 @@ func TestReviewShowJSON(t *testing.T) {
 }
 
 func TestReviewChapterCreatesVisibleChapter(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 
 	stepID, err := ReviewChapter(svc, tourID, service.ChapterArgs{
@@ -120,6 +123,7 @@ func TestReviewChapterCreatesVisibleChapter(t *testing.T) {
 }
 
 func TestReviewAnnotateReturnsStepID(t *testing.T) {
+	t.Parallel()
 	svc, _, tourID := newReviewCLIFixture(t)
 
 	stepID, err := ReviewAnnotate(svc, tourID, service.AnnotateArgs{Text: "careful here", Risk: "high"})

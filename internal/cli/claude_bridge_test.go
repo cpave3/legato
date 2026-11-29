@@ -110,6 +110,7 @@ func runningBridge(t *testing.T, s *store.Store, opts cli.ClaudeBridgeOptions) (
 }
 
 func TestClaudeBridgeBindsTheRunningAgentForAsLongAsItRuns(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningClaudeAgent(t, s, "task1")
 	runtimeDir := t.TempDir()
@@ -165,6 +166,7 @@ func TestClaudeBridgeBindsTheRunningAgentForAsLongAsItRuns(t *testing.T) {
 }
 
 func TestClaudeBridgeRefusesATaskWithNoRunningAgent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTask(t, s, "task1", "Doing")
 
@@ -176,6 +178,7 @@ func TestClaudeBridgeRefusesATaskWithNoRunningAgent(t *testing.T) {
 }
 
 func TestClaudeBridgeRefusesAnExecutionThatDoesNotOwnTheAgent(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, "task1")
 	ctx := context.Background()
@@ -194,6 +197,7 @@ func TestClaudeBridgeRefusesAnExecutionThatDoesNotOwnTheAgent(t *testing.T) {
 }
 
 func TestClaudeBridgeDoesNotTakeOverALiveBinding(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, "task1")
 	// Another Claude process inside the same Legato session (a nested run)
@@ -221,6 +225,7 @@ func TestClaudeBridgeDoesNotTakeOverALiveBinding(t *testing.T) {
 }
 
 func TestClaudeBridgeTakesOverFromABridgeThatIsLeaving(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, "task1")
 	// `/background`: the conversation moves to another Claude process, which
@@ -244,6 +249,7 @@ func TestClaudeBridgeTakesOverFromABridgeThatIsLeaving(t *testing.T) {
 }
 
 func TestClaudeBridgeReplacesADeadBinding(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	session := seedRunningClaudeAgent(t, s, "task1")
 	dead := httptest.NewServer(http.NotFoundHandler())
@@ -262,6 +268,7 @@ func TestClaudeBridgeReplacesADeadBinding(t *testing.T) {
 }
 
 func TestClaudeBridgeTraceRecordsBothDirectionsForDebugging(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningClaudeAgent(t, s, "task1")
 	trace := filepath.Join(t.TempDir(), "bridge.jsonl")
@@ -289,6 +296,7 @@ func TestClaudeBridgeTraceRecordsBothDirectionsForDebugging(t *testing.T) {
 }
 
 func TestClaudeBridgeOffersTheConfiguredModels(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningClaudeAgent(t, s, "task1")
 
@@ -428,6 +436,7 @@ func TestClaudeBridgeReportsRejectedOwnershipRatherThanReplacingSavedIdentity(t 
 // Escape in the terminal fires no Claude Code hook; the bridge sees the turn
 // end and the agent stops working.
 func TestClaudeBridgeEndsAnInterruptedTurn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	owner := seedRunningClaudeAgent(t, s, "task1")
 	linkNativeTestExecution(t, s, owner)
@@ -485,6 +494,7 @@ func TestHostClaudeBridgeRecordsTheExecutionsSelectedAccountStorage(t *testing.T
 }
 
 func TestReplacementHostBridgeKeepsTheOperatorsTerminalChoice(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	owner := seedRunningClaudeAgent(t, s, "task1")
 	_, stop := runningBridge(t, s, cli.ClaudeBridgeOptions{TaskID: "task1", RuntimeDir: t.TempDir()})

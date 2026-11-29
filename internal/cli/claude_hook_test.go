@@ -109,6 +109,7 @@ func jobsOf(s step) string {
 }
 
 func TestClaudeHook_BackgroundBashKeepsTheAgentInTheBackgroundUntilItWakesIt(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("background-bash")
@@ -130,6 +131,7 @@ func TestClaudeHook_BackgroundBashKeepsTheAgentInTheBackgroundUntilItWakesIt(t *
 }
 
 func TestClaudeHook_ASubagentStillRunningAtTheEndOfTheTurnIsNamed(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("several-jobs-and-subagent")
@@ -162,6 +164,7 @@ func TestClaudeHook_ASubagentStillRunningAtTheEndOfTheTurnIsNamed(t *testing.T) 
 }
 
 func TestClaudeHook_AMonitorIsListedAsAMonitor(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("monitor")
@@ -179,6 +182,7 @@ func TestClaudeHook_AMonitorIsListedAsAMonitor(t *testing.T) {
 }
 
 func TestClaudeHook_ASessionCronWillWakeTheAgent(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("cron")
@@ -193,6 +197,7 @@ func TestClaudeHook_ASessionCronWillWakeTheAgent(t *testing.T) {
 }
 
 func TestClaudeHook_AnAPIErrorIsAnError(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	if err := agent.s.UpdateTaskNotifyEnabled(context.Background(), agent.taskID, true); err != nil {
 		t.Fatal(err)
@@ -209,6 +214,7 @@ func TestClaudeHook_AnAPIErrorIsAnError(t *testing.T) {
 }
 
 func TestClaudeHook_PermissionPromptsAndQuestionsWaitForTheOperator(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ name, want string }{
 		{"permission-allowed", "UserPromptSubmit=working PreToolUse=working PermissionRequest=waiting Notification=waiting PostToolUse=working Stop=idle SubagentStop=idle"},
 		{"question", "UserPromptSubmit=working PreToolUse=working PermissionRequest=waiting Notification=waiting PostToolUse=working Stop=idle SubagentStop=idle"},
@@ -226,6 +232,7 @@ func TestClaudeHook_PermissionPromptsAndQuestionsWaitForTheOperator(t *testing.T
 
 // No hook fires for an interrupted turn; the native bridge reports it.
 func TestClaudeHook_AnInterruptedTurnEndsWhenTheBridgeSaysSo(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct{ name, before, after string }{
 		{"interrupt", "working", "idle"},
 		{"permission-denied", "waiting", "idle"},
@@ -247,6 +254,7 @@ func TestClaudeHook_AnInterruptedTurnEndsWhenTheBridgeSaysSo(t *testing.T) {
 }
 
 func TestClaudeHook_AnInterruptedTurnWithJobsStillRunningIsInTheBackground(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "several-jobs-and-subagent", 1))  // the turn starts
 	agent.send(lineOf(t, "several-jobs-and-subagent", 9))  // Stop: three jobs
@@ -261,6 +269,7 @@ func TestClaudeHook_AnInterruptedTurnWithJobsStillRunningIsInTheBackground(t *te
 }
 
 func TestClaudeHook_TheBridgeNeverUndoesAStop(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1)) // a turn
 	agent.send(lineOf(t, "background-bash", 4)) // its Stop: a shell runs
@@ -273,6 +282,7 @@ func TestClaudeHook_TheBridgeNeverUndoesAStop(t *testing.T) {
 }
 
 func TestClaudeHook_ManualCompactionWorksThenSettles(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 
 	steps := agent.replay("compact")
@@ -283,6 +293,7 @@ func TestClaudeHook_ManualCompactionWorksThenSettles(t *testing.T) {
 }
 
 func TestClaudeHook_ClearEndsTheTurnAndItsJobs(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 	agent.send(lineOf(t, "background-bash", 3))
@@ -303,6 +314,7 @@ func TestClaudeHook_ClearEndsTheTurnAndItsJobs(t *testing.T) {
 // Hook scripts `legato hooks install` wrote may still fire beside the
 // plugin; the old Stop script reports idle whatever runs.
 func TestClaudeHook_OldInstalledScriptsAreIgnoredOnceThePluginReports(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 0))
 	agent.send(lineOf(t, "background-bash", 1))
@@ -318,6 +330,7 @@ func TestClaudeHook_OldInstalledScriptsAreIgnoredOnceThePluginReports(t *testing
 }
 
 func TestClaudeHook_StateAndJobsOutliveLegato(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "legato.db")
 	s, err := storetest.Open(t, path)
@@ -378,6 +391,7 @@ func orIdle(activity string) string {
 // A sandboxed agent's hook reaches Legato through the broker, an
 // unsandboxed one's may apply directly; the same sequence lands the same.
 func TestClaudeHook_SandboxedAndUnsandboxedAgentsReportTheSameStates(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"several-jobs-and-subagent", "monitor", "permission-allowed", "api-error"} {
 		t.Run(name, func(t *testing.T) {
 			direct := newHookAgent(t)
@@ -412,6 +426,7 @@ func TestClaudeHook_SandboxedAndUnsandboxedAgentsReportTheSameStates(t *testing.
 // The Codex bridge reports turns the same way. A report from a bridge never
 // marks the session as the plugin's, so Codex's own hooks still count.
 func TestABridgeReportLeavesTheSessionsOwnHooksInCharge(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ reason, want string }{
 		{"interrupted", "idle"},
 		{"failed", "error"},
@@ -442,6 +457,7 @@ func TestABridgeReportLeavesTheSessionsOwnHooksInCharge(t *testing.T) {
 // the Reeve, the API and the operator's terminal: Legato keeps known kinds,
 // one short line of text and a bounded list.
 func TestClaudeHook_JobsAreKeptToWhatLegatoCanShowSafely(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 	var running []map[string]any
@@ -469,6 +485,7 @@ func TestClaudeHook_JobsAreKeptToWhatLegatoCanShowSafely(t *testing.T) {
 // subagent, in the background for one that outlived the turn. The payloads
 // follow the recorded shapes (a subagent's hooks carry its agent_id).
 func TestClaudeHook_ASubagentsPermissionPromptEndsWhenItIsAnswered(t *testing.T) {
+	t.Parallel()
 	permission := func(agentID string) []byte {
 		return []byte(`{"hook_event_name":"PermissionRequest","agent_id":"` + agentID + `","tool_name":"Bash","tool_input":{"command":"touch x"}}`)
 	}
@@ -502,6 +519,7 @@ func TestClaudeHook_ASubagentsPermissionPromptEndsWhenItIsAnswered(t *testing.T)
 
 // A subagent's API error is not the session's: its turn goes on.
 func TestClaudeHook_ASubagentsErrorIsNotTheSessions(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 
@@ -514,6 +532,7 @@ func TestClaudeHook_ASubagentsErrorIsNotTheSessions(t *testing.T) {
 
 // Jobs that end together may wake the session with one prompt.
 func TestClaudeHook_OnePromptCanReportSeveralJobsEnding(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "several-jobs-and-subagent", 1))
 	agent.send(lineOf(t, "several-jobs-and-subagent", 9))
@@ -530,6 +549,7 @@ func TestClaudeHook_OnePromptCanReportSeveralJobsEnding(t *testing.T) {
 // An interrupt is the operator's doing and ends the turn quietly; a turn
 // that failed is still news.
 func TestTurnEnded_NotifiesOnlyOfAnError(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		reason string
 		notify bool
@@ -559,6 +579,7 @@ func TestTurnEnded_NotifiesOnlyOfAnError(t *testing.T) {
 // A resumed or reloaded agent is a new session: what ran in the old process
 // ended with it, and the new one reports for itself from its first hook.
 func TestClaudeHook_AResumedAgentStartsWithNothingInTheBackground(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 	agent.send(lineOf(t, "background-bash", 3))
@@ -598,6 +619,7 @@ func TestClaudeHook_AResumedAgentStartsWithNothingInTheBackground(t *testing.T) 
 }
 
 func TestClaudeHook_ARateLimitIsAnError(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 
@@ -610,6 +632,7 @@ func TestClaudeHook_ARateLimitIsAnError(t *testing.T) {
 
 // Compaction Claude Code starts itself happens inside a turn, which goes on.
 func TestClaudeHook_AutomaticCompactionKeepsTheTurnWorking(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 
@@ -627,6 +650,7 @@ func TestClaudeHook_AutomaticCompactionKeepsTheTurnWorking(t *testing.T) {
 // A subagent run in the foreground is part of the turn: its tool calls keep
 // it working, and its return starts nothing that runs on.
 func TestClaudeHook_AForegroundSubagentIsPartOfTheTurn(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send(lineOf(t, "background-bash", 1))
 
@@ -655,6 +679,7 @@ func (a *hookAgent) openSubagents() []string {
 }
 
 func TestClaudeHook_ASubagentIsTimedFromItsStartToItsStop(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	const subagent = "ad5f8a8d3914377a8"
 	opened := map[int][]string{}
@@ -689,6 +714,7 @@ func TestClaudeHook_ASubagentIsTimedFromItsStartToItsStop(t *testing.T) {
 // Claude Code's own agents (prompt suggestions, compaction) fire SubagentStop
 // with no SubagentStart: they are not the agent's sub-agents.
 func TestClaudeHook_ClaudeCodesOwnAgentsAreNotTimed(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"permission-allowed", "question", "compact"} {
 		t.Run(name, func(t *testing.T) {
 			agent := newHookAgent(t)
@@ -708,6 +734,7 @@ func TestClaudeHook_ClaudeCodesOwnAgentsAreNotTimed(t *testing.T) {
 // A foreground subagent cannot outlive the turn that ran it: a Stop that
 // does not list it ends it, should its SubagentStop have been lost.
 func TestClaudeHook_TheEndOfTheTurnEndsSubagentsNoLongerRunning(t *testing.T) {
+	t.Parallel()
 	agent := newHookAgent(t)
 	agent.send([]byte(`{"hook_event_name":"UserPromptSubmit","prompt":"go"}`))
 	agent.send([]byte(`{"hook_event_name":"SubagentStart","agent_id":"fg","agent_type":"Explore"}`))
@@ -730,6 +757,7 @@ func TestClaudeHook_TheEndOfTheTurnEndsSubagentsNoLongerRunning(t *testing.T) {
 // PostToolUse hooks: only the tool's kind and path travel, and an edit
 // inside the session's working folder makes it Implementing.
 func TestClaudeHook_AnEditInTheWorkingFolderIsEvidence(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -778,6 +806,7 @@ func TestClaudeHook_AnEditInTheWorkingFolderIsEvidence(t *testing.T) {
 // Only the kind and the path of an edit travel to the host, never what was
 // written.
 func TestClaudeHook_AnEditCarriesItsPathOnly(t *testing.T) {
+	t.Parallel()
 	hook, err := cli.ParseClaudeHook([]byte(`{"hook_event_name":"PostToolUse","tool_name":"Write","tool_input":{"file_path":"/work/a.go","content":"secret"},"tool_response":{}}`))
 	if err != nil {
 		t.Fatal(err)

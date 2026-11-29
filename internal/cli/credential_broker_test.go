@@ -25,6 +25,7 @@ func (f *fakeValues) Value(_ context.Context, use service.CredentialUse) (creden
 }
 
 func TestTheHostGivesACredentialsValueToTheSessionItsTokenNames(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	execID, token := brokerSession(t, s, "abc123")
@@ -45,6 +46,7 @@ func TestTheHostGivesACredentialsValueToTheSessionItsTokenNames(t *testing.T) {
 }
 
 func TestTheHostSaysWhyAUseWasRefusedAndGivesNoValue(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")

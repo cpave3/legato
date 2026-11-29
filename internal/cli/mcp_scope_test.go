@@ -54,6 +54,7 @@ func sendScopePin(t *testing.T, scope *service.ScopeService, origin, comment str
 }
 
 func TestMCPPagePinToolsAreRefusedOutsideARunningSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedTask(t, s, "idle-task", "Doing")
 	scope, _ := newMCPScope(t, s)
@@ -75,6 +76,7 @@ func TestMCPPagePinToolsAreRefusedOutsideARunningSession(t *testing.T) {
 }
 
 func TestMCPPagePinSubscribeAndListAreScopedToTheCallingSlot(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	other := seedMCPAgent(t, s, "task2")
@@ -117,6 +119,7 @@ func TestMCPPagePinSubscribeAndListAreScopedToTheCallingSlot(t *testing.T) {
 }
 
 func TestMCPPagePinGetReturnsTheContextAndTheScreenshot(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
@@ -150,6 +153,7 @@ func TestMCPPagePinGetReturnsTheContextAndTheScreenshot(t *testing.T) {
 }
 
 func TestMCPPagePinResolveRecordsTheOutcomeAndNote(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
@@ -180,6 +184,7 @@ func TestMCPPagePinResolveRecordsTheOutcomeAndNote(t *testing.T) {
 }
 
 func TestMCPPagePinToolsAreNotOfferedWithoutScope(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	listed, err := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID}).ListTools(context.Background(), nil)
@@ -196,6 +201,7 @@ func TestMCPPagePinToolsAreNotOfferedWithoutScope(t *testing.T) {
 // The broker relays a tool's images, so page_pin_get shows the screenshot
 // to a sandboxed agent too.
 func TestMCPBrokerRelaysAToolsImages(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	scope, _ := newMCPScope(t, s)
@@ -217,6 +223,7 @@ func TestMCPBrokerRelaysAToolsImages(t *testing.T) {
 }
 
 func TestMCPGuidanceTellsAgentsToSubscribeTheirDevServer(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"page_pin_subscribe", "page_pin_get", "page_pin_resolve", "page_pin_list", "dev server", "[legato scope]"} {
 		if !strings.Contains(cli.MCPGuidance, want) {
 			t.Errorf("guidance does not mention %q", want)

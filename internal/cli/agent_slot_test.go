@@ -27,6 +27,7 @@ func seedReviewer(t *testing.T, s *store.Store, taskID string) string {
 }
 
 func TestAgentState_FromAReviewerLandsOnItsOwnSlot(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")
@@ -49,6 +50,7 @@ func TestAgentState_FromAReviewerLandsOnItsOwnSlot(t *testing.T) {
 }
 
 func TestChimeraSessionCreatedByAReviewerIsKeptInItsSlot(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")

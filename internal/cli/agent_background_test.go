@@ -11,6 +11,7 @@ import (
 // A turn that ended with a shell still running: the agent is neither working
 // nor finished, and nobody needs telling.
 func TestAgentState_BackgroundWorkIsShownWithoutClaimingTimeOrAttention(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	seedTask(t, s, "abc123", "Doing")

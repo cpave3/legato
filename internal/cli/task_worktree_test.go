@@ -105,6 +105,7 @@ func (f *fakeWorktreeRecorder) Record(_ context.Context, taskID string, meta *st
 }
 
 func TestTaskWorktreeSetRoutesExternalMetadataThroughContextRecorder(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)
@@ -124,6 +125,7 @@ func TestTaskWorktreeSetRoutesExternalMetadataThroughContextRecorder(t *testing.
 }
 
 func TestTaskWorktreeSetPersistsMetadata(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, t.TempDir()+"/test.db")
 	if err != nil {
 		t.Fatal(err)

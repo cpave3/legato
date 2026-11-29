@@ -19,6 +19,7 @@ steps:
 `
 
 func TestTheReeveDraftsAWorkflowAndProposesItPaused(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	sets := &fakeChangeSets{}
 	taskID, executionID := seedReeve(t, s)
@@ -56,6 +57,7 @@ func TestTheReeveDraftsAWorkflowAndProposesItPaused(t *testing.T) {
 }
 
 func TestOnlyTheReeveIsOfferedDraftWorkflow(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	reeve := &cli.MCPReeve{ChangeSets: &fakeChangeSets{}}
 	taskID, executionID := seedReeve(t, s)

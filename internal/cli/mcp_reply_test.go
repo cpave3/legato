@@ -24,6 +24,7 @@ func (f *fakeCaseReplies) Reply(_ context.Context, taskID, executionID string, i
 }
 
 func TestMCPReplyCaseSendsTheReplyAsTheCallingSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	replies := &fakeCaseReplies{}
@@ -43,6 +44,7 @@ func TestMCPReplyCaseSendsTheReplyAsTheCallingSession(t *testing.T) {
 }
 
 func TestMCPReplyCaseIsNotOfferedWithoutAnIntegration(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})

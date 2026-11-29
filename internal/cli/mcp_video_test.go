@@ -39,6 +39,7 @@ func connectMCPWithVideos(t *testing.T) (*mcp.ClientSession, *service.AgentUISer
 }
 
 func TestMCPShowVideoStoresTheManifestAndTheVideoItNames(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithVideos(t)
 	manifest := writeMCPTestVideo(t, "first cut")
 
@@ -70,6 +71,7 @@ func TestMCPShowVideoStoresTheManifestAndTheVideoItNames(t *testing.T) {
 }
 
 func TestMCPShowVideoTakesAVideoFileNamedByItself(t *testing.T) {
+	t.Parallel()
 	session, ui := connectMCPWithVideos(t)
 	manifest := writeMCPTestVideo(t, "a")
 	elsewhere := filepath.Join(t.TempDir(), "final.mp4")
@@ -83,6 +85,7 @@ func TestMCPShowVideoTakesAVideoFileNamedByItself(t *testing.T) {
 }
 
 func TestMCPShowVideoSaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
 	session, _ := connectMCPWithVideos(t)
 	manifest := writeMCPTestVideo(t, "a")
 

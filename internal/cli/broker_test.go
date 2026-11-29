@@ -42,6 +42,7 @@ func code(err error) string {
 }
 
 func TestTheBrokerActsOnlyForTheExecutionItsTokenNames(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	execID, token := brokerSession(t, s, "abc123")
@@ -83,6 +84,7 @@ func TestTheBrokerActsOnlyForTheExecutionItsTokenNames(t *testing.T) {
 }
 
 func TestTheBrokerRecordsAChimeraSessionForItsOwnTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	_, token := brokerSession(t, s, "abc123")

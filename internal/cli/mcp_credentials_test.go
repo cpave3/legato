@@ -24,6 +24,7 @@ func (f *fakeCredentials) Credentials() []service.CredentialSummary {
 }
 
 func TestRequestAccessIsOfferedOnlyWithCredentials(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	for _, with := range []bool{false, true} {
@@ -51,6 +52,7 @@ func TestRequestAccessIsOfferedOnlyWithCredentials(t *testing.T) {
 }
 
 func TestRequestAccessSaysWhatToDoForEachOutcome(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	for status, want := range map[string][]string{
@@ -86,6 +88,7 @@ type namedCredentials struct {
 func (n *namedCredentials) Credentials() []service.CredentialSummary { return n.list }
 
 func TestTheGuidanceSaysHowToUseEachCredential(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance([]service.CredentialSummary{
 		{Name: "legato_default", Profile: "ssh", Channels: []string{"ssh-agent"}},
 		{Name: "eleven", Profile: "elevenlabs", Channels: []string{"http-proxy"}, Env: []string{"ELEVENLABS_API_KEY", "ELEVENLABS_BASE_URL"}},
@@ -107,6 +110,7 @@ func TestTheGuidanceSaysHowToUseEachCredential(t *testing.T) {
 }
 
 func TestTheGuidanceSaysAzSignsItselfInWithAnAzureCredential(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance([]service.CredentialSummary{{Name: "azure-reader", Profile: "azure", Channels: []string{"helper"}}})
 	for _, want := range []string{"azure-reader", "run az", "signs in", "az login", "[legato approvals]", "Outside Legato's sandbox"} {
 		if !strings.Contains(text, want) {
@@ -119,6 +123,7 @@ func TestTheGuidanceSaysAzSignsItselfInWithAnAzureCredential(t *testing.T) {
 }
 
 func TestTheGuidanceSaysHowToSearchAndReadJira(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance([]service.CredentialSummary{{Name: "work-jira", Profile: "jira", Channels: []string{"http-proxy"},
 		Env: []string{"WORK_JIRA_API_TOKEN", "WORK_JIRA_BASE_URL", "WORK_JIRA_EMAIL"}}})
 	for _, want := range []string{
@@ -132,6 +137,7 @@ func TestTheGuidanceSaysHowToSearchAndReadJira(t *testing.T) {
 }
 
 func TestTheServersInstructionsIncludeTheCredentials(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	creds := &namedCredentials{list: []service.CredentialSummary{{Name: "legato_default", Profile: "ssh", Channels: []string{"ssh-agent"}}}}
@@ -142,6 +148,7 @@ func TestTheServersInstructionsIncludeTheCredentials(t *testing.T) {
 }
 
 func TestTheGuidanceNamesAVaultOfSSHKeysOnce(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance(
 		[]service.CredentialSummary{
 			{Name: "legato_default", Profile: "ssh", Channels: []string{"ssh-agent"}, Source: "op://Legato"},
@@ -169,6 +176,7 @@ func TestTheGuidanceNamesAVaultOfSSHKeysOnce(t *testing.T) {
 var vaultSecrets = service.CredentialSourceSummary{Vault: "op://Legato", Profiles: []string{"ssh", "secret"}, Channels: []string{"ssh-agent", "helper"}}
 
 func TestTheGuidanceNamesAVaultOfSecretsOnce(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance(
 		[]service.CredentialSummary{
 			{Name: "OpenAI", Profile: "secret", Channels: []string{"helper"}, Source: "op://Legato"},
@@ -194,6 +202,7 @@ func (vaultCredentials) Sources() []service.CredentialSourceSummary {
 }
 
 func TestRequestAccessNamesAVaultOfSecrets(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	listed, err := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Credentials: &vaultCredentials{}}).ListTools(context.Background(), nil)
@@ -208,6 +217,7 @@ func TestRequestAccessNamesAVaultOfSecrets(t *testing.T) {
 }
 
 func TestTheGuidanceSaysHowToWorkWithGitHub(t *testing.T) {
+	t.Parallel()
 	text := cli.CredentialGuidance([]service.CredentialSummary{{Name: "github", Profile: "github", Channels: []string{"http-proxy"},
 		Env: []string{"LEGATO_GITHUB_TOKEN", "LEGATO_GITHUB_API_URL"}, Git: "https://github.com", Repositories: []string{"cpave3/legato"}}})
 	for _, want := range []string{

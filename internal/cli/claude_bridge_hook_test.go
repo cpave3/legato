@@ -113,6 +113,7 @@ func colorQuestion() map[string]any {
 }
 
 func TestBridgeHookAllowsWhatLegatoAllows(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t, map[string]any{"decision": "allow"})
 
 	output := runBridgeHook(t, fake.url(), permissionPayload("Bash", map[string]any{"command": "git push"}))
@@ -131,6 +132,7 @@ func TestBridgeHookAllowsWhatLegatoAllows(t *testing.T) {
 // Claude Code reads a question's answers from the tool's own input, where
 // its dialog would have put them.
 func TestBridgeHookAnswersAQuestionInsideTheToolsInput(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t, map[string]any{"decision": "allow", "answers": map[string]any{"Which color?": "Blue"}})
 
 	output := runBridgeHook(t, fake.url(), permissionPayload("AskUserQuestion", colorQuestion()))
@@ -146,6 +148,7 @@ func TestBridgeHookAnswersAQuestionInsideTheToolsInput(t *testing.T) {
 }
 
 func TestBridgeHookAsksAgainUnderOneRequestWhileLegatoWaits(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t, map[string]any{"decision": "wait"}, map[string]any{"decision": "wait"}, map[string]any{"decision": "allow"})
 
 	output := runBridgeHook(t, fake.url(), permissionPayload("Bash", map[string]any{"command": "git push"}))
@@ -164,6 +167,7 @@ func TestBridgeHookAsksAgainUnderOneRequestWhileLegatoWaits(t *testing.T) {
 }
 
 func TestBridgeHookDenialReadsAsLegatoWordedIt(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		answer map[string]any
 		want   string
@@ -187,6 +191,7 @@ func TestBridgeHookDenialReadsAsLegatoWordedIt(t *testing.T) {
 
 // Claude Code accepts a plan only with its input handed back.
 func TestBridgeHookApprovesAPlanWithTheEditModeChosenInLegato(t *testing.T) {
+	t.Parallel()
 	acceptEdits := []any{map[string]any{"type": "setMode", "mode": "acceptEdits", "destination": "session"}}
 	fake := newFakeBridge(t, map[string]any{"decision": "allow", "returnInput": true, "updatedPermissions": acceptEdits})
 	plan := map[string]any{"plan": "# Add a comment", "planFilePath": "/home/me/.claude/plans/p.md"}
@@ -200,6 +205,7 @@ func TestBridgeHookApprovesAPlanWithTheEditModeChosenInLegato(t *testing.T) {
 }
 
 func TestBridgeHookPassesTheEnginesSuggestionsOn(t *testing.T) {
+	t.Parallel()
 	suggestions := []any{map[string]any{"type": "addRules", "behavior": "allow", "destination": "localSettings",
 		"rules": []any{map[string]any{"toolName": "Bash", "ruleContent": "npm run:*"}}}}
 	fake := newFakeBridge(t, map[string]any{"decision": "allow", "updatedPermissions": suggestions})
@@ -219,6 +225,7 @@ func TestBridgeHookPassesTheEnginesSuggestionsOn(t *testing.T) {
 // A long argument reaches the panel cut short; the decision still hands back
 // the tool's whole input.
 func TestBridgeHookCutsLongArgumentsForThePanel(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t, map[string]any{"decision": "ask"})
 	long := strings.Repeat("x", 30_000)
 
@@ -234,6 +241,7 @@ func TestBridgeHookCutsLongArgumentsForThePanel(t *testing.T) {
 // Whenever Legato has no decision, the hook prints nothing: the terminal's
 // dialog alone decides, and a hook never fails the tool call.
 func TestBridgeHookLeavesTheDialogAloneWithoutADecision(t *testing.T) {
+	t.Parallel()
 	ask := newFakeBridge(t, map[string]any{"decision": "ask"})
 	broken := newFakeBridge(t)
 	broken.status = http.StatusInternalServerError
@@ -259,6 +267,7 @@ func TestBridgeHookLeavesTheDialogAloneWithoutADecision(t *testing.T) {
 }
 
 func TestBridgeHookReportsAFailedRequestWithoutTheProviderEndpoint(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t)
 
 	output := runBridgeHook(t, fake.url(), map[string]any{
@@ -277,6 +286,7 @@ func TestBridgeHookReportsAFailedRequestWithoutTheProviderEndpoint(t *testing.T)
 }
 
 func TestBridgeHookReportsTheErrorWhenNothingWasSaid(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t)
 
 	runBridgeHook(t, fake.url(), map[string]any{"hook_event_name": "StopFailure", "error": "rate_limit"})
@@ -287,6 +297,7 @@ func TestBridgeHookReportsTheErrorWhenNothingWasSaid(t *testing.T) {
 }
 
 func TestBridgeHookIgnoresOtherEvents(t *testing.T) {
+	t.Parallel()
 	fake := newFakeBridge(t)
 
 	if output := runBridgeHook(t, fake.url(), map[string]any{"hook_event_name": "Stop"}); output != "" {

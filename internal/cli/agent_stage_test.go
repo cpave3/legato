@@ -25,6 +25,7 @@ func placeStage(t *testing.T, s *store.Store, taskID string) store.WorkStage {
 // An agent reports its stage with report_stage: the stage is the agent's,
 // with its note as the reason. A stage that is not one is the call's error.
 func TestReportStageRecordsTheAgentsStage(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -49,6 +50,7 @@ func TestReportStageRecordsTheAgentsStage(t *testing.T) {
 
 // A for_operator item of kind done reports Finished, with its title.
 func TestADoneItemReportsFinished(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -68,6 +70,7 @@ func TestADoneItemReportsFinished(t *testing.T) {
 // legato agent stage reports for the caller's own session, over the broker
 // or straight to the store.
 func TestAgentStageReportsOverTheBrokerAndDirectly(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	execID, token := brokerSession(t, s, "abc123")
 	h := cli.NewBrokerHandler(s, cli.BrokerDeps{})
@@ -94,6 +97,7 @@ func TestAgentStageReportsOverTheBrokerAndDirectly(t *testing.T) {
 // A report from an execution that does not own the running session (an
 // earlier conversation's) is refused, and changes nothing.
 func TestAgentStageRefusesAnotherExecution(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	brokerSession(t, s, "abc123")
 

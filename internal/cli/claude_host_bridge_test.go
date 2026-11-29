@@ -19,6 +19,7 @@ import (
 )
 
 func TestHostBrokerKeepsClaudeControlCredentialsOutOfRelay(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	execID, token := brokerSession(t, s, "host-claude")
@@ -31,6 +32,7 @@ func TestHostBrokerKeepsClaudeControlCredentialsOutOfRelay(t *testing.T) {
 }
 
 func TestHostOwnedClaudeRelayAnnouncesOnlyPublicEndpoint(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedRunningClaudeAgent(t, s, "host-claude")
 	session, _ := s.GetAgentSessionByTaskID(context.Background(), "host-claude")
@@ -103,6 +105,7 @@ func TestHostOwnedClaudeRelayAnnouncesOnlyPublicEndpoint(t *testing.T) {
 }
 
 func TestClaudeRelayReconnectsAfterItsHostRestarts(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	owner := seedRunningClaudeAgent(t, s, "reconnect-claude")
 	linkNativeTestExecution(t, s, owner)
@@ -169,6 +172,7 @@ func TestClaudeRelayReconnectsAfterItsHostRestarts(t *testing.T) {
 }
 
 func TestReplacementClaudeRelayRespectsLeaseHandover(t *testing.T) {
+	t.Parallel()
 	for _, live := range []bool{false, true} {
 		name := "abandoned"
 		if live {

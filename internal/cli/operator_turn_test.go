@@ -35,6 +35,7 @@ func promptPayload(prompt string) []byte {
 
 // A slash command typed in the agent's own terminal is the operator's turn.
 func TestClaudeHook_TheOperatorsPromptClosesTheAgentsItems(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	first, second := a.post("Run /to-tickets"), a.post("Look at the spec")
 
@@ -63,6 +64,7 @@ func TestClaudeHook_TheOperatorsPromptClosesTheAgentsItems(t *testing.T) {
 // A sandboxed agent's hook comes through the broker; the bridge of a Codex
 // session reports a user message through its host.
 func TestAnOperatorTurnReachesTheHostThroughTheBroker(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	execution, token := brokerSession(t, s, "abc123")
@@ -108,6 +110,7 @@ func TestAnOperatorTurnReachesTheHostThroughTheBroker(t *testing.T) {
 }
 
 func TestTheStoreBridgeHostClosesItemsOnTheOperatorsMessage(t *testing.T) {
+	t.Parallel()
 	a := newHookAgent(t)
 	id := a.post("Merge the PR")
 	host := cli.StoreBridgeHost(a.s)

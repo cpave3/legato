@@ -125,6 +125,7 @@ func TestMCPShowArtifactStoresItForTheCallingSessionAndNotifiesLegato(t *testing
 }
 
 func TestMCPOffersNoToolsOutsideALegatoSession(t *testing.T) {
+	t.Parallel()
 	session := connectMCP(t, cli.MCPOptions{Store: newTestStore(t)})
 
 	if listed, err := session.ListTools(context.Background(), nil); err == nil && len(listed.Tools) != 0 {
@@ -136,6 +137,7 @@ func TestMCPOffersNoToolsOutsideALegatoSession(t *testing.T) {
 }
 
 func TestMCPToolsRefuseASessionLegatoIsNotRunning(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedMCPAgent(t, s, "task1")
 	seedTask(t, s, "idle-task", "Doing")
@@ -161,6 +163,7 @@ func TestMCPToolsRefuseASessionLegatoIsNotRunning(t *testing.T) {
 }
 
 func TestMCPShowCardStoresAnInlineCardWithItsFallbackText(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -190,6 +193,7 @@ func TestMCPShowCardStoresAnInlineCardWithItsFallbackText(t *testing.T) {
 }
 
 func TestMCPShowComponentsStoresACardBuiltFromLegatosComponents(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -242,6 +246,7 @@ func TestMCPShowComponentsStoresACardBuiltFromLegatosComponents(t *testing.T) {
 }
 
 func TestMCPShowingAgainUnderTheSameKeyReplacesTheItem(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -258,6 +263,7 @@ func TestMCPShowingAgainUnderTheSameKeyReplacesTheItem(t *testing.T) {
 }
 
 func TestMCPSessionInfoDescribesTheCallingSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	ctx := context.Background()
 	seedTask(t, s, "task1", "Doing")
@@ -305,6 +311,7 @@ func TestMCPSessionInfoDescribesTheCallingSession(t *testing.T) {
 }
 
 func TestMCPTaskContextReturnsTheTasksFullContext(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	executionID := seedMCPAgent(t, s, "task1")
@@ -367,6 +374,7 @@ func TestMCPAddTaskNoteRecordsADurableNoteAndRefreshesLegato(t *testing.T) {
 // A swarm worker's own identity is its sub-task, which has no description or
 // notes of its own: its task tools act on the task the swarm is working on.
 func TestMCPTaskToolsOfASwarmWorkerActOnTheParentTask(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
@@ -419,6 +427,7 @@ func (f *fakePeers) BroadcastToPeers(_ context.Context, taskID, executionID, dir
 }
 
 func TestMCPPeerToolsReachOtherAgentsAsTheCallingSession(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	peers := &fakePeers{
@@ -452,6 +461,7 @@ func TestMCPPeerToolsReachOtherAgentsAsTheCallingSession(t *testing.T) {
 }
 
 func TestMCPPeerToolsAreNotOfferedWithoutAWayToReachAgents(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -479,6 +489,7 @@ func TestMCPPeerToolsAreNotOfferedWithoutAWayToReachAgents(t *testing.T) {
 // Agent tools that ask before each MCP call are told which of Legato's tools
 // to run without asking. That list must be every tool the server can offer.
 func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedMCPAgent(t, s, "task1")
 	// A reviewer is offered every tool, submit_review too.
@@ -519,6 +530,7 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 // reach its model whichever agent tool it runs in: the server's instructions
 // where the client reads them, and each tool's own description everywhere.
 func TestMCPGuidanceTellsAnAgentToUseTheToolsWithoutBeingAsked(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID, Agents: &fakePeers{}})
@@ -555,6 +567,7 @@ func TestMCPGuidanceTellsAnAgentToUseTheToolsWithoutBeingAsked(t *testing.T) {
 // a terminal. It must leave room for one sentence of reply, so somebody who
 // cannot see the card still learns what happened.
 func TestMCPShowResultAsksForAShortReplyInsteadOfSilence(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	executionID := seedMCPAgent(t, s, "task1")
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: executionID})
@@ -590,6 +603,7 @@ func mcpDescriptions(t *testing.T, resourceDomains []string) map[string]string {
 // components are the simple way, and custom HTML is there to be used fully
 // when it gives the person something better.
 func TestMCPGuidancePrefersComponentsWhenSimplerAndEncouragesCustomHTML(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"simplest", "CSS", "SVG", "JavaScript", "Mermaid", "better experience"} {
 		if !strings.Contains(cli.MCPGuidance, want) {
 			t.Errorf("the guidance does not mention %q", want)
@@ -618,6 +632,7 @@ func TestMCPGuidancePrefersComponentsWhenSimplerAndEncouragesCustomHTML(t *testi
 // libraries from the allowed hosts work; storage and workers do not. An
 // agent that is not told writes pages that fail in ways it cannot see.
 func TestMCPHTMLToolsSayWhatTheFrameAllows(t *testing.T) {
+	t.Parallel()
 	withHosts := mcpDescriptions(t, []string{"cdn.jsdelivr.net", "unpkg.com"})
 	for _, tool := range []string{"show_artifact", "show_card"} {
 		d := withHosts[tool]
@@ -646,6 +661,7 @@ func TestMCPHTMLToolsSayWhatTheFrameAllows(t *testing.T) {
 // diagram in it: correct, and dull. The guidance asks for a page that is
 // designed and can be explored, and keeps Markdown for plain prose.
 func TestMCPGuidanceAsksForADesignedPageNotADocument(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"design", "Mermaid", "click", "plain prose"} {
 		if !strings.Contains(cli.MCPGuidance, want) {
 			t.Errorf("the guidance does not mention %q", want)
@@ -664,6 +680,7 @@ func TestMCPGuidanceAsksForADesignedPageNotADocument(t *testing.T) {
 // name. Each of those went wrong when an agent did it by hand, so the HTML
 // tools teach Legato's way and give an example that was run in the frame.
 func TestMCPHTMLToolsTeachDiagramsThroughLegato(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		domains   []string
 		available bool

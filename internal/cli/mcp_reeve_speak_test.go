@@ -23,6 +23,7 @@ func (f *fakeSpeech) Say(_ context.Context, line service.SpokenLine) error {
 
 // speak is the Reeve's, and offered only while its voice is on.
 func TestSpeakIsOfferedOnlyToTheReeveWhileItsVoiceIsOn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	taskID, executionID := seedReeve(t, s)
 	other := seedMCPAgent(t, s, "work-1")
@@ -43,6 +44,7 @@ func TestSpeakIsOfferedOnlyToTheReeveWhileItsVoiceIsOn(t *testing.T) {
 
 // A call queues the line for the calling session and answers at once.
 func TestSpeakQueuesTheLineAndAnswersAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	taskID, executionID := seedReeve(t, s)
 	speech := &fakeSpeech{on: true}
@@ -61,6 +63,7 @@ func TestSpeakQueuesTheLineAndAnswersAtOnce(t *testing.T) {
 
 // Muted mid-session, speak refuses rather than queue.
 func TestSpeakRefusesWhileTheVoiceIsOff(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	taskID, executionID := seedReeve(t, s)
 	speech := &fakeSpeech{on: true}
@@ -77,6 +80,7 @@ func TestSpeakRefusesWhileTheVoiceIsOff(t *testing.T) {
 // speak says where a line is heard: on the device the person listens on,
 // and what a spoken message asks of the Reeve.
 func TestSpeakSaysTheLineIsHeardOnTheDeviceThePersonListensOn(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	taskID, executionID := seedReeve(t, s)
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: taskID, ExecutionID: executionID, Reeve: &cli.MCPReeve{Speech: &fakeSpeech{on: true}}})

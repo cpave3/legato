@@ -14,6 +14,7 @@ import (
 )
 
 func TestPlanShowReturnsSubmittedMermaidFenceComment(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

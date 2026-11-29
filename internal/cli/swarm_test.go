@@ -78,6 +78,7 @@ func newTestSwarmServiceForCLI(t *testing.T) (service.SwarmService, *store.Store
 }
 
 func TestSwarmValidatePlan_Valid(t *testing.T) {
+	t.Parallel()
 	planDir := t.TempDir()
 	planPath := filepath.Join(planDir, "plan.yaml")
 	plan := `swarm:
@@ -105,6 +106,7 @@ steps:
 }
 
 func TestSwarmValidatePlan_Invalid(t *testing.T) {
+	t.Parallel()
 	planDir := t.TempDir()
 	planPath := filepath.Join(planDir, "plan.yaml")
 	plan := `swarm:
@@ -128,6 +130,7 @@ func TestSwarmValidatePlan_Invalid(t *testing.T) {
 }
 
 func TestSwarmValidatePlan_MalformedYAML(t *testing.T) {
+	t.Parallel()
 	planDir := t.TempDir()
 	planPath := filepath.Join(planDir, "plan.yaml")
 	if err := os.WriteFile(planPath, []byte("not: valid: yaml: ::"), 0o600); err != nil {
@@ -234,6 +237,7 @@ func TestSwarmInbox_PrintsAndAcksEvents(t *testing.T) {
 }
 
 func TestSwarmNextStep_HappyPath(t *testing.T) {
+	t.Parallel()
 	sw, s := newTestSwarmServiceForCLI(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{
@@ -281,6 +285,7 @@ func TestSwarmNextStep_HappyPath(t *testing.T) {
 }
 
 func TestSwarmNextStep_Blocked(t *testing.T) {
+	t.Parallel()
 	sw, s := newTestSwarmServiceForCLI(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{
@@ -321,6 +326,7 @@ func TestSwarmNextStep_Blocked(t *testing.T) {
 }
 
 func TestSwarmNextStep_NoMoreSteps(t *testing.T) {
+	t.Parallel()
 	sw, s := newTestSwarmServiceForCLI(t)
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{

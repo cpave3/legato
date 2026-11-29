@@ -89,6 +89,7 @@ var fiveSubagents = []string{"sa1", "sa2", "sa3", "sa4", "sa5"}
 // The parent works 10 minutes, starts five background sub-agents and ends its
 // turn; they work 10 minutes together while it waits in the background.
 func TestSubagentTime_FromClaudeCodeHooksToTheReport(t *testing.T) {
+	t.Parallel()
 	t0 := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Minute)
 	agent := newSubagentTimeAgent(t, t0)
 	agent.hook(t0, `{"hook_event_name":"UserPromptSubmit","prompt":"split the work"}`)
@@ -136,6 +137,7 @@ func TestSubagentTime_FromClaudeCodeHooksToTheReport(t *testing.T) {
 
 // Without the sub-agent's wait: the ticket's sixty agent-minutes.
 func TestSubagentTime_SixtyAgentMinutesFromTenParentAndFiveSubagentMinutes(t *testing.T) {
+	t.Parallel()
 	t0 := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Minute)
 	agent := newSubagentTimeAgent(t, t0)
 	agent.hook(t0, `{"hook_event_name":"UserPromptSubmit","prompt":"split the work"}`)

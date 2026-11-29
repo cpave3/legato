@@ -12,6 +12,7 @@ import (
 )
 
 func TestTaskShowListsEveryPullRequestInStackOrder(t *testing.T) {
+	t.Parallel()
 	s := newTestStore(t)
 	seedColumns(t, s)
 	ctx := context.Background()
