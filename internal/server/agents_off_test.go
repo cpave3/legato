@@ -10,6 +10,7 @@ import (
 // Without tmux there is no agent service: a spawn answers with why and the
 // fix, as the TUI and the serve log say it.
 func TestASpawnWithAgentsOffSaysWhy(t *testing.T) {
+	t.Parallel()
 	const reason = "tmux not found: agents are off. Install tmux (apt install tmux, brew install tmux): agents run in tmux sessions."
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	srv.SetAgentsOff(reason)

@@ -28,6 +28,7 @@ func (f *fakeJobClones) RemoveJobClone(_ context.Context, id int64) error {
 }
 
 func TestJobClonesAreListedAndRemoved(t *testing.T) {
+	t.Parallel()
 	clones := &fakeJobClones{clones: []service.JobCloneInfo{{ID: 3, Repo: "acme/widget", Branch: "stack/two", TaskIDs: []string{"t1", "t2"}, Busy: true}}}
 	srv := New(nil, nil, nil, ":0")
 	srv.SetJobCloneService(clones)
@@ -55,6 +56,7 @@ func TestJobClonesAreListedAndRemoved(t *testing.T) {
 }
 
 func TestJobClonesWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodGet, "/api/job-clones", "", nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)

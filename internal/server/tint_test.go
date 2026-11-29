@@ -27,6 +27,7 @@ func tintServer(t *testing.T) *Server {
 // A Legato's tint is set in its settings, and every web UI that uses it
 // (and the switcher of another, without a token) reads it.
 func TestALegatosTintIsSetAndShown(t *testing.T) {
+	t.Parallel()
 	srv := tintServer(t)
 	srv.SetAuthToken("secret")
 	ch := make(chan WSMessage, 4)
@@ -78,6 +79,7 @@ func TestALegatosTintIsSetAndShown(t *testing.T) {
 }
 
 func TestATintCannotBeSetWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodPut, "/api/settings/tint", `{"tint":"purple"}`, nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)

@@ -11,6 +11,7 @@ import (
 )
 
 func TestBothSpawnRoutesPassHooksOffToTheSpawn(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents, "work")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","hooks_off":["codeeval"]}`, nil); status != http.StatusCreated {
@@ -40,6 +41,7 @@ func (m *managedHooksAgents) AgentManagedHooks(_ context.Context, taskID string)
 }
 
 func TestTheAgentsManagedHooksRouteSaysWhatItHasAndWhyTheRestAreOff(t *testing.T) {
+	t.Parallel()
 	agents := &managedHooksAgents{hooks: service.AgentManagedHooks{ExecutionID: "ex-1", Recorded: true, Hooks: []service.AgentManagedHook{
 		{Name: "codeeval", Events: []string{"stop"}, On: true, Off: []string{}, ChosenOff: []string{}},
 		{Name: "lint", Events: []string{"stop"}, Off: []string{"off:global", "off:spawn"}, ChosenOff: []string{"spawn"}},

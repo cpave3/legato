@@ -54,6 +54,7 @@ func getAgentImage(t *testing.T, server *Server, taskID, path string) *httptest.
 // An agent read an image file; the person opens it in the web UI. The file
 // is on the machine Legato runs on, so Legato reads it for the browser.
 func TestAgentImageServesAnImageFileFromItsPath(t *testing.T) {
+	t.Parallel()
 	content := pngBytes(t)
 	path := writeFile(t, filepath.Join(t.TempDir(), "shot.png"), content)
 	server := New(nil, &promptAgentService{}, nil, ":0")
@@ -82,6 +83,7 @@ func TestAgentImageServesAnImageFileFromItsPath(t *testing.T) {
 // What a file is called does not make it an image: only its content does.
 // Anything else on the disk stays unreadable through this door.
 func TestAgentImageRefusesAFileThatIsNotAnImage(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	cases := map[string][]byte{
 		"secret.png": []byte("api_key = sk-not-an-image\n"),
@@ -105,6 +107,7 @@ func TestAgentImageRefusesAFileThatIsNotAnImage(t *testing.T) {
 }
 
 func TestAgentImageSaysWhenThereIsNoSuchFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	server := New(nil, &promptAgentService{}, nil, ":0")
 
@@ -121,6 +124,7 @@ func TestAgentImageSaysWhenThereIsNoSuchFile(t *testing.T) {
 }
 
 func TestAgentImageRefusesAFileOverTheSizeLimit(t *testing.T) {
+	t.Parallel()
 	content := append(pngBytes(t), make([]byte, agentImageMaxBytes)...)
 	path := writeFile(t, filepath.Join(t.TempDir(), "huge.png"), content)
 	server := New(nil, &promptAgentService{}, nil, ":0")
@@ -133,6 +137,7 @@ func TestAgentImageRefusesAFileOverTheSizeLimit(t *testing.T) {
 // Chimera's read tool takes a path relative to the session's working
 // directory, which the session's own endpoint reports.
 func TestAgentImageResolvesARelativePathInTheSessionsDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	content := pngBytes(t)
 	writeFile(t, filepath.Join(dir, "docs", "shot.png"), content)
@@ -157,6 +162,7 @@ func TestAgentImageResolvesARelativePathInTheSessionsDirectory(t *testing.T) {
 
 // With no session to ask, a relative path has no meaning.
 func TestAgentImageRefusesARelativePathWithoutASessionDirectory(t *testing.T) {
+	t.Parallel()
 	server := New(nil, &promptAgentService{}, nil, ":0")
 
 	response := getAgentImage(t, server, "task-1", "docs/shot.png")
@@ -167,6 +173,7 @@ func TestAgentImageRefusesARelativePathWithoutASessionDirectory(t *testing.T) {
 }
 
 func TestAgentImageAnswersGetAndPostOnly(t *testing.T) {
+	t.Parallel()
 	server := New(nil, &promptAgentService{}, nil, ":0")
 	request := httptest.NewRequest(http.MethodDelete, "/api/agents/task-1/image?path=/tmp/x.png", nil)
 	response := httptest.NewRecorder()
@@ -181,6 +188,7 @@ func TestAgentImageAnswersGetAndPostOnly(t *testing.T) {
 // The door reads from the whole disk, so it is behind the token like the
 // rest of the API.
 func TestAgentImageNeedsTheToken(t *testing.T) {
+	t.Parallel()
 	path := writeFile(t, filepath.Join(t.TempDir(), "shot.png"), pngBytes(t))
 	server := New(nil, &promptAgentService{}, nil, ":0")
 	server.SetAuthToken("secret-token")

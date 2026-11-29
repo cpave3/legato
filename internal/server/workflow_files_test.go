@@ -332,6 +332,7 @@ func TestTheWorkflowListSaysWhereEachFileIs(t *testing.T) {
 }
 
 func TestARunKeepsItsDefinitionWhenItsFileIsSaved(t *testing.T) {
+	t.Parallel()
 	s := serverWithRun(t, reviewOneStep, runWithCopy(t, reviewOneStep))
 	f := &filesFixture{s: s}
 	_, file := f.call(t, http.MethodGet, "/api/workflows/review/file", nil)

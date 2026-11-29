@@ -13,6 +13,7 @@ import (
 )
 
 func TestTaskArtifactsReturnsCompleteTypedLineage(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	ctx := context.Background()
 

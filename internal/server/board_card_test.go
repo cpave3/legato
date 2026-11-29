@@ -27,6 +27,7 @@ func boardCards(t *testing.T, svc *mockBoardService) []CardResponse {
 }
 
 func TestBoardCardsCarryTheTicketKeyAndAddress(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{{Name: "Doing"}},
 		cards: map[string][]service.Card{"Doing": {
@@ -62,6 +63,7 @@ func (p *needsYouProducer) Snapshot(context.Context) ([]service.AttentionInput, 
 }
 
 func TestBoardCardsSayWhatNeedsTheOperator(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "needs-you.db"))
 	if err != nil {
 		t.Fatal(err)

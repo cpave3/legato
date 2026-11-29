@@ -77,6 +77,7 @@ func TestCredentialsAPIListsCredentialsGrantsAndTheAudit(t *testing.T) {
 }
 
 func TestCredentialsAPIWithoutABroker(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	rec := serve(srv, http.MethodGet, "/api/credentials", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"credentials":[]`) {

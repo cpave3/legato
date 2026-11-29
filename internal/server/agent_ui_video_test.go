@@ -53,6 +53,7 @@ func showTestVideo(t *testing.T) (*Server, service.AgentUIItem, []byte) {
 }
 
 func TestAgentUIVideoIsServedFromTheAddressTheItemNames(t *testing.T) {
+	t.Parallel()
 	srv, item, content := showTestVideo(t)
 	if item.Format != "video" || item.Video == nil || !strings.HasPrefix(item.Video.URL, "/agent-ui-videos/task1/") {
 		t.Fatalf("the item = format %q, video %#v", item.Format, item.Video)
@@ -77,6 +78,7 @@ func TestAgentUIVideoIsServedFromTheAddressTheItemNames(t *testing.T) {
 }
 
 func TestAgentUIVideoRouteAnswersARangeSoThePlayerCanSeek(t *testing.T) {
+	t.Parallel()
 	srv, item, content := showTestVideo(t)
 	req := httptest.NewRequest(http.MethodGet, item.Video.URL, nil)
 	req.Header.Set("Range", "bytes=100-199")
@@ -91,6 +93,7 @@ func TestAgentUIVideoRouteAnswersARangeSoThePlayerCanSeek(t *testing.T) {
 }
 
 func TestAgentUIVideoRouteGivesOutNothingElse(t *testing.T) {
+	t.Parallel()
 	srv, item, _ := showTestVideo(t)
 	file := filepath.Base(item.Video.URL)
 	for name, path := range map[string]string{

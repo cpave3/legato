@@ -38,6 +38,7 @@ func reportFrom(ctx context.Context) *service.SpawnReport {
 }
 
 func TestTaskAgentEndpointStartsTheAgentAsAnEngram(t *testing.T) {
+	t.Parallel()
 	agents := &reportingAgents{}
 	server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, agents, nil, ":0")
 	server.workDir = "/default"
@@ -57,6 +58,7 @@ func TestTaskAgentEndpointStartsTheAgentAsAnEngram(t *testing.T) {
 }
 
 func TestTaskAgentEndpointSaysWhenTheEngramDidNotBoot(t *testing.T) {
+	t.Parallel()
 	agents := &reportingAgents{warning: "mneme did not boot"}
 	server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, agents, nil, ":0")
 	server.workDir = "/default"
@@ -70,6 +72,7 @@ func TestTaskAgentEndpointSaysWhenTheEngramDidNotBoot(t *testing.T) {
 }
 
 func TestSpawnEndpointStartsTheAgentAsAnEngram(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents)
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","engram":" mneme "}`, nil); status != http.StatusCreated {

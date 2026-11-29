@@ -34,6 +34,7 @@ func getConversation(agents service.AgentService, target string) *httptest.Respo
 }
 
 func TestAgentConversationReturnsWhatANativeAgentSaidAndDid(t *testing.T) {
+	t.Parallel()
 	agents := &conversationAgentService{promptAgentService: &promptAgentService{}, tail: &service.ConversationTail{
 		Status: "waiting_for_permission",
 		Entries: []service.ConversationEntry{
@@ -83,6 +84,7 @@ func TestAgentConversationReturnsWhatANativeAgentSaidAndDid(t *testing.T) {
 // there is none: the thought behind a step, a subagent's newest call, and
 // what the agent is writing now.
 func TestAgentConversationCarriesThoughtsSubagentsAndWhatIsBeingWritten(t *testing.T) {
+	t.Parallel()
 	agents := &conversationAgentService{promptAgentService: &promptAgentService{}, tail: &service.ConversationTail{
 		Status: "running",
 		Entries: []service.ConversationEntry{
@@ -112,6 +114,7 @@ func TestAgentConversationCarriesThoughtsSubagentsAndWhatIsBeingWritten(t *testi
 }
 
 func TestAgentConversationOfASilentAgentIsAnEmptyList(t *testing.T) {
+	t.Parallel()
 	agents := &conversationAgentService{promptAgentService: &promptAgentService{}, tail: &service.ConversationTail{Status: "idle"}}
 
 	response := getConversation(agents, "/api/agents/worker-1/conversation")
@@ -130,6 +133,7 @@ func TestAgentConversationOfASilentAgentIsAnEmptyList(t *testing.T) {
 }
 
 func TestAgentConversationReadsAsManyEntriesAsAsked(t *testing.T) {
+	t.Parallel()
 	for target, want := range map[string]int{
 		"/api/agents/worker-1/conversation?limit=5":    5,
 		"/api/agents/worker-1/conversation?limit=9999": maxConversationEntries,
@@ -145,6 +149,7 @@ func TestAgentConversationReadsAsManyEntriesAsAsked(t *testing.T) {
 }
 
 func TestAgentConversationSaysWhyThereIsNoneToRead(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		agents service.AgentService
 		status int
@@ -169,6 +174,7 @@ func TestAgentConversationSaysWhyThereIsNoneToRead(t *testing.T) {
 }
 
 func TestAgentConversationIsReadOnly(t *testing.T) {
+	t.Parallel()
 	agents := &conversationAgentService{promptAgentService: &promptAgentService{}, tail: &service.ConversationTail{}}
 	response := httptest.NewRecorder()
 

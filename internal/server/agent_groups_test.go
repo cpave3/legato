@@ -65,6 +65,7 @@ func listedGroups(t *testing.T, srv *Server) map[string]string {
 }
 
 func TestAgentGroupRouteSetsAndClearsTheGroupTheAgentListShows(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	notified := []string{}
 	srv.notifyTaskChanged = func(id string) { notified = append(notified, id) }
@@ -97,6 +98,7 @@ func TestAgentGroupRouteSetsAndClearsTheGroupTheAgentListShows(t *testing.T) {
 }
 
 func TestAgentGroupRouteRefusesAnUnknownTask(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t)
 	rec := groupsRequest(t, srv, http.MethodPut, "/api/agents/NOPE/group", `{"group":"x"}`)
 	if rec.Code != http.StatusNotFound {
@@ -105,6 +107,7 @@ func TestAgentGroupRouteRefusesAnUnknownTask(t *testing.T) {
 }
 
 func TestAgentGroupsListsTheDefaultsThenTheGroupsInUse(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	srv.SetGroupDefaults([]string{"Tickets", "Tooling"})
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-1/group", `{"group":"Autopilot"}`)
@@ -130,6 +133,7 @@ func TestAgentGroupsListsTheDefaultsThenTheGroupsInUse(t *testing.T) {
 }
 
 func TestAgentGroupsRenameAndDelete(t *testing.T) {
+	t.Parallel()
 	srv, _ := groupsServer(t, "T-1", "T-2")
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-1/group", `{"group":"Side projects"}`)
 	groupsRequest(t, srv, http.MethodPut, "/api/agents/T-2/group", `{"group":"Side projects"}`)

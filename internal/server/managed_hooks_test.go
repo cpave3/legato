@@ -42,6 +42,7 @@ type managedHookList struct {
 const codeevalManifest = "name: codeeval\ndescription: Net-debt gate.\nevents:\n  stop: {command: ./stop.sh}\n"
 
 func TestManagedHooksAreListedAndTurnedOffAndOn(t *testing.T) {
+	t.Parallel()
 	srv, dir := managedHooksServer(t)
 	const path = "/api/settings/managed-hooks"
 
@@ -85,6 +86,7 @@ func TestManagedHooksAreListedAndTurnedOffAndOn(t *testing.T) {
 }
 
 func TestTurningAManagedHookOnOrOffIsRefusedWhenItCannotBe(t *testing.T) {
+	t.Parallel()
 	srv, dir := managedHooksServer(t)
 	dropManagedHook(t, dir, "codeeval", codeevalManifest)
 	dropManagedHook(t, dir, "broken", "name: other\ndescription: x\nevents:\n  stop: {command: ./a}\n")

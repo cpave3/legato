@@ -22,6 +22,7 @@ import (
 // last reading as stale while the other providers read on. The test fails
 // if the Go reader is disconnected from this path.
 func TestOpenCodeUsageFlowsFromTheEndpointToTheAPIBesideTheOthers(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)

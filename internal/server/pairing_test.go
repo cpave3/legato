@@ -100,6 +100,7 @@ func phoneOverHTTP(t *testing.T, srv *Server, words []string) (int, service.Pair
 }
 
 func TestAPhonePairsOverHTTPWithoutTheToken(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	var opened service.PairingStatus
 	if status := call(t, srv, http.MethodPost, "/api/pairing", true, nil, &opened); status != http.StatusOK || len(opened.Phrase) != 4 {
@@ -119,6 +120,7 @@ func TestAPhonePairsOverHTTPWithoutTheToken(t *testing.T) {
 }
 
 func TestOpeningOrReadingARequestNeedsTheToken(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
 		if status := call(t, srv, method, "/api/pairing", false, nil, nil); status != http.StatusUnauthorized {
@@ -128,6 +130,7 @@ func TestOpeningOrReadingARequestNeedsTheToken(t *testing.T) {
 }
 
 func TestAWrongPhraseIsForbiddenAndAClosedRequestIsGone(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	if status, _ := phoneOverHTTP(t, srv, []string{"acid", "acid", "acid", "acid"}); status != http.StatusGone {
 		t.Fatalf("with no request: %d", status)
@@ -145,6 +148,7 @@ func TestAWrongPhraseIsForbiddenAndAClosedRequestIsGone(t *testing.T) {
 }
 
 func TestAShareThatIsNotBase64IsABadRequest(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	call(t, srv, http.MethodPost, "/api/pairing", true, nil, nil)
 	if status := call(t, srv, http.MethodPost, "/api/pair/exchange", false, map[string]string{"share": "%%%"}, nil); status != http.StatusBadRequest {
@@ -153,6 +157,7 @@ func TestAShareThatIsNotBase64IsABadRequest(t *testing.T) {
 }
 
 func TestMetaSaysTheServerPairsByPhrase(t *testing.T) {
+	t.Parallel()
 	var meta MobileMetaResponse
 	call(t, pairingServer(), http.MethodGet, "/api/meta", false, nil, &meta)
 	if meta.PhrasePairing != 1 {
@@ -181,6 +186,7 @@ func pairURIFor(t *testing.T, srv *Server, host string) string {
 }
 
 func TestTheQRCodeOfARequestNamesTheAddressTheBrowserUsed(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	got := pairURIFor(t, srv, "192.168.1.5:3080")
 	if want := "legato://pair?phrase=PHRASE&url=http%3A%2F%2F192.168.1.5%3A3080"; got != want {
@@ -189,6 +195,7 @@ func TestTheQRCodeOfARequestNamesTheAddressTheBrowserUsed(t *testing.T) {
 }
 
 func TestOnLocalhostTheQRCodeNamesTheMachinesNetworkAddress(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	srv.SetPairingAddresses(func() []string { return []string{"http://192.168.1.200:3080"} })
 	got := pairURIFor(t, srv, "localhost:3080")
@@ -198,6 +205,7 @@ func TestOnLocalhostTheQRCodeNamesTheMachinesNetworkAddress(t *testing.T) {
 }
 
 func TestWithNoAddressAPhoneCouldUseThereIsNoQRCode(t *testing.T) {
+	t.Parallel()
 	if got := pairURIFor(t, pairingServer(), "127.0.0.1:3080"); got != "" {
 		t.Fatalf("pair_uri = %q", got)
 	}

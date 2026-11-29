@@ -12,6 +12,7 @@ import (
 // The web UI reads the Reeve's name with its settings, each time, so a
 // change shows without a restart; an unnamed Reeve has none.
 func TestTheSettingsGiveTheReevesNameAsItIsNow(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	get := func() string {

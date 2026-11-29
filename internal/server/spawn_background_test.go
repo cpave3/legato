@@ -88,6 +88,7 @@ func waitFor(t *testing.T, srv *Server, want func(preparingList) bool) preparing
 // An agent in a clone is started in the background: the answer comes at
 // once with its task, and it is listed as preparing until it runs.
 func TestASpawnInACloneAnswersAtOnceAndRunsInTheBackground(t *testing.T) {
+	t.Parallel()
 	agents := newSlowCloneAgents()
 	srv := New(nil, agents, nil, ":0")
 
@@ -117,6 +118,7 @@ func TestASpawnInACloneAnswersAtOnceAndRunsInTheBackground(t *testing.T) {
 }
 
 func TestASpawnThatFailsInTheBackgroundStaysUntilDismissed(t *testing.T) {
+	t.Parallel()
 	agents := newSlowCloneAgents()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1", Title: "Task one"}}
 	srv := New(board, agents, nil, ":0")
@@ -149,6 +151,7 @@ func TestASpawnThatFailsInTheBackgroundStaysUntilDismissed(t *testing.T) {
 }
 
 func TestASpawnInAFolderStillWaitsForTheAgent(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents)
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","working_dir":"~/Projects/legato"}`, nil); status != http.StatusCreated {
@@ -157,6 +160,7 @@ func TestASpawnInAFolderStillWaitsForTheAgent(t *testing.T) {
 }
 
 func TestTheRepositoryCacheIsBroadcast(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	ch := make(chan WSMessage, 1)
 	srv.hub.add(&wsClient{sendFn: func(msg WSMessage) { ch <- msg }})
@@ -190,6 +194,7 @@ func (a *settingUpAgents) AwaitCloneSetup(ctx context.Context, taskID string) er
 // Once its clone is made, an agent stays listed while the clone is set up,
 // and says so, until its agent tool can start.
 func TestAnAgentStaysPreparingWhileItsCloneIsSetUp(t *testing.T) {
+	t.Parallel()
 	agents := &settingUpAgents{slowCloneAgents: newSlowCloneAgents(), setupDone: make(chan struct{})}
 	srv := New(nil, agents, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"Fix it","agent_kind":"claude-code","repo":"acme/widget"}`, nil); status != http.StatusAccepted {

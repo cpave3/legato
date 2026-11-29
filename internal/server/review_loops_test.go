@@ -35,6 +35,7 @@ func getReviewLoops(t *testing.T, srv *Server, query string) *httptest.ResponseR
 // The loop that holds a pull request is reported as the lookup gives it,
 // asked with the repository and number of the query.
 func TestReviewLoopsReportsTheLoopThatHoldsAPullRequest(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	lookup := &fakeReviewLoops{loop: &service.FoundReviewLoop{LoopID: "rl-0123456789ab", Kind: "run", RunID: "wr-1",
@@ -68,6 +69,7 @@ func (f fakeReviewAuthors) AgentAuthor(_ context.Context, _ string, pr int) bool
 // now would treat it as an agent's: only when Legato's author App opened it
 // (spec LEG-559 D8). A held one says nothing of it.
 func TestReviewLoopsSaysWhoseAPullRequestIsWhenNoLoopHoldsIt(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	lookup := &fakeReviewLoops{}
@@ -88,6 +90,7 @@ func TestReviewLoopsSaysWhoseAPullRequestIsWhenNoLoopHoldsIt(t *testing.T) {
 // A bad query is a 400 before any lookup, wired or not; a server not given
 // the lookup finds no loop.
 func TestReviewLoopsRefusesABadQuery(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	if rec := getReviewLoops(t, srv, "repo=acme/widget&pr=12"); rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"agent_author":false,"loop":null}` {

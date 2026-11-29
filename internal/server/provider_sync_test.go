@@ -23,6 +23,7 @@ func (s *fakeProviderSync) Sync(context.Context) (service.ProviderSyncResult, er
 }
 
 func TestBoardSyncHandlerReturnsProviderOutcomes(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	sync := &fakeProviderSync{result: service.ProviderSyncResult{
 		"jira":     {Status: service.ProviderSyncCompleted, TasksSynced: 3},
@@ -46,6 +47,7 @@ func TestBoardSyncHandlerReturnsProviderOutcomes(t *testing.T) {
 }
 
 func TestBoardSyncHandlerRejectsOverlapAndUnsupportedMethod(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(board, nil, nil, ":0")
 	srv.SetProviderSyncService(&fakeProviderSync{err: service.ErrProviderSyncInProgress})
@@ -64,6 +66,7 @@ func TestBoardSyncHandlerRejectsOverlapAndUnsupportedMethod(t *testing.T) {
 }
 
 func TestBoardSyncHandlerRequiresConfiguredCoordinator(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(board, nil, nil, ":0")
 	recorder := httptest.NewRecorder()
@@ -74,6 +77,7 @@ func TestBoardSyncHandlerRequiresConfiguredCoordinator(t *testing.T) {
 }
 
 func TestBoardSyncHandlerReturnsUnexpectedCoordinatorError(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(board, nil, nil, ":0")
 	srv.SetProviderSyncService(&fakeProviderSync{err: errors.New("unexpected")})

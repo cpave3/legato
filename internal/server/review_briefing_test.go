@@ -39,6 +39,7 @@ func reviewBriefingServer(t *testing.T, briefings ReviewBriefingService) *Server
 }
 
 func TestReviewBriefingAPIListsTheAgentsPagesAndReadsOne(t *testing.T) {
+	t.Parallel()
 	srv := reviewBriefingServer(t, stubReviewBriefings{
 		index: &reviewbriefing.Index{Root: "/home/me/repo", Branch: "feat/login", Base: "main", Files: []string{".review/feat-login/index.html"}, Pages: []reviewbriefing.Page{
 			{Path: ".review/feat-login/index.html", Folder: "feat-login", Label: "Overview", Version: "abc"},
@@ -86,6 +87,7 @@ func TestReviewBriefingAPIListsTheAgentsPagesAndReadsOne(t *testing.T) {
 }
 
 func TestReviewBriefingAPIListsNothingForAnAgentWithoutACheckout(t *testing.T) {
+	t.Parallel()
 	srv := reviewBriefingServer(t, stubReviewBriefings{err: service.ErrNoReviewBriefing})
 	list := agentUIRequest(srv, http.MethodGet, "/api/agents/task1/review-briefing")
 	if list.Code != http.StatusOK || list.Body.String() != "{\"pages\":[]}\n" {

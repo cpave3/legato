@@ -60,6 +60,7 @@ func studioRequest(srv *Server, method, path string, body []byte) *httptest.Resp
 }
 
 func TestTheStudioRoutePassesRequestsOnToTheItemsStudio(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := newAgentUIAPITestServer(t)
 	upstream, seen := pretendStudio(t)
 	studios := &fakeStudios{address: upstream.URL}
@@ -91,6 +92,7 @@ func TestTheStudioRoutePassesRequestsOnToTheItemsStudio(t *testing.T) {
 }
 
 func TestTheStudioRouteSaysWhyThereIsNoStudio(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		err    error
@@ -148,6 +150,7 @@ func (a *toldAgents) QueueMessage(_ context.Context, taskID, message string) err
 }
 
 func TestTheAgentIsToldOfATakeWhenThePanelAsksForThat(t *testing.T) {
+	t.Parallel()
 	srv, ui, _ := newAgentUIAPITestServer(t)
 	storyboard := filepath.Join(t.TempDir(), "storyboard.json")
 	if err := os.WriteFile(storyboard, []byte(`{"scenes":[]}`), 0o644); err != nil {

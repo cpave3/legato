@@ -48,6 +48,7 @@ func integrationRequest(t *testing.T, h http.Handler, method, path, token string
 }
 
 func TestAScopedTokenReachesOnlyIntegrationRoutes(t *testing.T) {
+	t.Parallel()
 	h := integrationTestServer(t)
 	for _, tc := range []struct {
 		name, method, path, token string
@@ -93,6 +94,7 @@ func TestAScopedTokenReachesOnlyIntegrationRoutes(t *testing.T) {
 }
 
 func TestTheWebSocketRefusesAScopedToken(t *testing.T) {
+	t.Parallel()
 	h := integrationTestServer(t)
 	req := httptest.NewRequest("GET", "/ws?token=lgi_both", nil)
 	w := httptest.NewRecorder()
@@ -116,6 +118,7 @@ func (f *fakeOwners) Lookup(_ context.Context, q service.OwnerQuery) ([]service.
 }
 
 func TestOwnerLookupRoute(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}, nil, nil, ":0")
 	srv.SetAuthToken("full-token")
 	srv.SetIntegrationAuth(fakeIntegrationAuth{"lgi_owner": {Name: "argus", Scopes: []string{service.ScopeOwnerRead}}})
@@ -213,6 +216,7 @@ func postJSON(t *testing.T, h http.Handler, path, body string) (int, map[string]
 }
 
 func TestDelegationRoutes(t *testing.T) {
+	t.Parallel()
 	d := &fakeDelegations{created: true}
 	h := delegationServer(t, d)
 	status, body := postJSON(t, h, "/api/integrations/delegations",

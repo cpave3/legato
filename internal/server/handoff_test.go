@@ -53,6 +53,7 @@ func handoffRequest(s *Server, method, path, body string) *httptest.ResponseReco
 }
 
 func TestHandoffGETThroughReviewServiceCapability(t *testing.T) {
+	t.Parallel()
 	want := &service.HandoffView{TourID: "tour-1", CheckedAt: "2026-09-07", Packets: []service.HandoffPacket{{ID: "packet-2", Revision: 2, Input: service.HandoffInput{Overview: service.HandoffOverview{Why: "Durable context"}}}, {ID: "packet-1", Revision: 1}}}
 	svc := &handoffHTTPService{view: want}
 	srv := New(nil, nil, nil, "")
@@ -72,6 +73,7 @@ func TestHandoffGETThroughReviewServiceCapability(t *testing.T) {
 }
 
 func TestHandoffNoteSavesPacketAndBroadcasts(t *testing.T) {
+	t.Parallel()
 	svc := &handoffHTTPService{}
 	srv := New(nil, nil, nil, "")
 	srv.SetReviewService(svc)
@@ -110,6 +112,7 @@ func TestHandoffNoteSavesPacketAndBroadcasts(t *testing.T) {
 }
 
 func TestHandoffExportReturnsServicePreview(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		`{"packet_id":"packet-1","format":"github"}`,
 		`{"packet_id":"packet-2","format":"maintenance","concept_ids":["concept-2","concept-1"],"include_sources":true,"include_notes":true}`,
@@ -142,6 +145,7 @@ func TestHandoffExportReturnsServicePreview(t *testing.T) {
 }
 
 func TestHandoffPOSTRejectsInvalidJSONBeforeService(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/packet-1/note", "/export"} {
 		for name, body := range map[string]string{
 			"empty": "", "malformed": "{", "unknown": `{"surprise":true}`,
@@ -163,6 +167,7 @@ func TestHandoffPOSTRejectsInvalidJSONBeforeService(t *testing.T) {
 }
 
 func TestHandoffServiceErrors(t *testing.T) {
+	t.Parallel()
 	for _, route := range []struct{ method, path string }{{http.MethodGet, ""}, {http.MethodPost, "/packet-1/note"}, {http.MethodPost, "/export"}} {
 		for _, tc := range []struct {
 			name   string
@@ -205,6 +210,7 @@ func TestHandoffServiceErrors(t *testing.T) {
 type reviewWithoutHandoff struct{ ReviewService }
 
 func TestHandoffAuthMethodsAndOptionalCapability(t *testing.T) {
+	t.Parallel()
 	for _, route := range []struct{ method, path string }{{http.MethodGet, ""}, {http.MethodPost, "/packet-1/note"}, {http.MethodPost, "/export"}} {
 		t.Run(route.path, func(t *testing.T) {
 			svc := &handoffHTTPService{}
@@ -240,6 +246,7 @@ func TestHandoffAuthMethodsAndOptionalCapability(t *testing.T) {
 }
 
 func TestHandoffReadsExportsAndFailedNotesDoNotBroadcast(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	svc := &handoffHTTPService{view: &service.HandoffView{TourID: "tour-1", Packets: []service.HandoffPacket{}}, export: &service.HandoffExport{Markdown: "Preview"}}
 	srv.SetReviewService(svc)
@@ -272,6 +279,7 @@ func TestHandoffReadsExportsAndFailedNotesDoNotBroadcast(t *testing.T) {
 }
 
 func TestHandoffPOSTSizeBoundaryWithoutContentLength(t *testing.T) {
+	t.Parallel()
 	for _, route := range []struct{ path, body string }{
 		{"/packet-1/note", `{"body":"A note"}`},
 		{"/export", `{"packet_id":"packet-1","format":"github"}`},
@@ -299,6 +307,7 @@ func TestHandoffPOSTSizeBoundaryWithoutContentLength(t *testing.T) {
 }
 
 func TestHandoffHTTPUsesPersistedServiceAndNoteConflicts(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	ctx := context.Background()
 	review, err := f.svc.Tour(ctx, f.tourID)

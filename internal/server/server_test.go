@@ -144,6 +144,7 @@ func (m *mockBoardService) RestoreTask(_ context.Context, _ string) error { retu
 func (m *mockBoardService) CountDoneCards(_ context.Context) (int, error) { return 0, nil }
 
 func TestSettingsEndpointReportsWorktreeCapability(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetWorktreeService(&worktreeServiceFake{})
 	rec := httptest.NewRecorder()
@@ -160,6 +161,7 @@ func TestSettingsEndpointReportsWorktreeCapability(t *testing.T) {
 }
 
 func TestSettingsEndpointReportsHotReloadBuildCapability(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	request := httptest.NewRequest(http.MethodGet, "/api/settings", nil)
 
@@ -190,6 +192,7 @@ func TestSettingsEndpointReportsHotReloadBuildCapability(t *testing.T) {
 }
 
 func TestHotReloadBuildEndpointStartsConfiguredBuild(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	calls := 0
 	released := make(chan struct{}, 1)
@@ -219,6 +222,7 @@ func TestHotReloadBuildEndpointStartsConfiguredBuild(t *testing.T) {
 }
 
 func TestHotReloadBuildEndpointRejectsUnavailableAndRunningBuilds(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	response := httptest.NewRecorder()
 	s.server.Handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/hot-reload/build", nil))
@@ -235,6 +239,7 @@ func TestHotReloadBuildEndpointRejectsUnavailableAndRunningBuilds(t *testing.T) 
 }
 
 func TestHotReloadBuildEndpointReportsTriggerErrorsAndRejectsOtherMethods(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetHotReloadBuildTrigger(func(<-chan struct{}) (bool, error) { return false, errors.New("cannot prepare build") })
 
@@ -252,6 +257,7 @@ func TestHotReloadBuildEndpointReportsTriggerErrorsAndRejectsOtherMethods(t *tes
 }
 
 func TestSettingsEndpointIncludesRepositoryPresets(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(nil, "", "", workflowengine.RepositoryPreset{
 		Name:       "Legato",
@@ -279,6 +285,7 @@ func TestSettingsEndpointIncludesRepositoryPresets(t *testing.T) {
 }
 
 func TestAgentMessageQueuesThroughServiceWhenRequested(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	s := New(nil, agents, nil, "")
 	client := &wsClient{ctx: context.Background(), sendFn: func(WSMessage) {}}
@@ -298,6 +305,7 @@ func TestAgentMessageQueuesThroughServiceWhenRequested(t *testing.T) {
 // The page keeps a message pending until it hears what became of it: each
 // answer names the agent and the message it is about.
 func TestAgentMessageIsAnsweredForTheMessageItWasAbout(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{}
 	s := New(nil, agents, nil, "")
 	var answers []WSMessage
@@ -319,6 +327,7 @@ func TestAgentMessageIsAnsweredForTheMessageItWasAbout(t *testing.T) {
 }
 
 func TestArchivedTasksEndpointUsesBoardCardJSONShape(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{archivedCards: []service.Card{{ID: "LEG-44", Title: "Archived task", Status: "Done", WorkspaceName: "Platform", WorkspaceColor: "#123456"}}}
 	s := New(board, nil, nil, "")
 	req := httptest.NewRequest(http.MethodGet, "/api/tasks/archived", nil)
@@ -560,6 +569,7 @@ func (m *mockPRTrackingService) FetchPRByNumber(owner, repo string, prNumber int
 }
 
 func TestHealthEndpointReturnsOK(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{
 			{Name: "Backlog", SortOrder: 0},
@@ -617,6 +627,7 @@ func TestHealthEndpointReturnsOK(t *testing.T) {
 }
 
 func TestAgentResponsesExposeAttributionForHTTPAndWebsocket(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{agent: service.AgentSession{
 		ID: 7, TaskID: "workflow-task", ExecutionID: "exec-1", AttributionTaskID: "user-task",
 		ExecutionKind: store.ExecutionWorkflowAgent, WorkflowRunID: "run-1", Status: "running",
@@ -650,6 +661,7 @@ func TestAgentResponsesExposeAttributionForHTTPAndWebsocket(t *testing.T) {
 }
 
 func TestAgentsEndpointNoService(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -676,6 +688,7 @@ func TestAgentsEndpointNoService(t *testing.T) {
 }
 
 func TestFrontendMetaIsPublicAndNotCached(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	req := httptest.NewRequest(http.MethodGet, "/frontend-meta", nil)
@@ -699,6 +712,7 @@ func TestFrontendMetaIsPublicAndNotCached(t *testing.T) {
 }
 
 func TestMobileMetaIsPublicAndVersioned(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	req := httptest.NewRequest(http.MethodGet, "/api/meta", nil)
@@ -717,6 +731,7 @@ func TestMobileMetaIsPublicAndVersioned(t *testing.T) {
 }
 
 func TestTasksEndpoint(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{
 			{Name: "Backlog", SortOrder: 0},
@@ -754,6 +769,7 @@ func TestTasksEndpoint(t *testing.T) {
 }
 
 func TestAuthMiddlewareRejectsWithoutToken(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -769,6 +785,7 @@ func TestAuthMiddlewareRejectsWithoutToken(t *testing.T) {
 }
 
 func TestAuthMiddlewareRejectsWrongToken(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -788,6 +805,7 @@ func TestAuthMiddlewareRejectsWrongToken(t *testing.T) {
 // asks for a token: without CORS headers on the 401 the browser hides it
 // behind a network error.
 func TestARefusedRequestFromAnotherOriginCarriesCORSHeaders(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -811,6 +829,7 @@ func TestARefusedRequestFromAnotherOriginCarriesCORSHeaders(t *testing.T) {
 // A web UI switched to this server from another sends every method it
 // uses across origins: the browser asks first, and refuses what is not listed.
 func TestEveryMethodTheWebUIUsesIsAllowedAcrossOrigins(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
@@ -826,6 +845,7 @@ func TestEveryMethodTheWebUIUsesIsAllowedAcrossOrigins(t *testing.T) {
 }
 
 func TestAuthMiddlewareAcceptsCorrectToken(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -842,6 +862,7 @@ func TestAuthMiddlewareAcceptsCorrectToken(t *testing.T) {
 }
 
 func TestAuthMiddlewareHealthExempt(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{{Name: "Backlog", SortOrder: 0}},
 		cards:   map[string][]service.Card{"Backlog": {}},
@@ -877,6 +898,7 @@ func TestAuthMiddlewareHealthExempt(t *testing.T) {
 // The CA certificate is public, and a device fetches it before it has a
 // token: the web UI's download is a plain link, which sends none.
 func TestTheCACertificateDownloadsWithoutAToken(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -901,6 +923,7 @@ func TestTheCACertificateDownloadsWithoutAToken(t *testing.T) {
 }
 
 func TestAuthMiddlewareOptionsExempt(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -919,6 +942,7 @@ func TestAuthMiddlewareOptionsExempt(t *testing.T) {
 }
 
 func TestAuthMiddlewareNoTokenConfigured(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	// No SetAuthToken call — auth disabled.
@@ -934,6 +958,7 @@ func TestAuthMiddlewareNoTokenConfigured(t *testing.T) {
 }
 
 func TestAuthMiddlewareWSRejectsWithoutToken(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -949,6 +974,7 @@ func TestAuthMiddlewareWSRejectsWithoutToken(t *testing.T) {
 }
 
 func TestAuthMiddlewareWSAcceptsTokenInQuery(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAuthToken("test-secret-token")
@@ -967,6 +993,7 @@ func TestAuthMiddlewareWSAcceptsTokenInQuery(t *testing.T) {
 }
 
 func TestCORSHeadersOnResponse(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	handler := srv.Handler()
@@ -981,6 +1008,7 @@ func TestCORSHeadersOnResponse(t *testing.T) {
 }
 
 func TestServerStartAndStop(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -995,6 +1023,7 @@ func TestServerStartAndStop(t *testing.T) {
 }
 
 func TestFindIncompleteEscape(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input []byte
@@ -1091,6 +1120,7 @@ func (m *mockTmuxManager) PaneCommands() (map[string]string, error)       { retu
 func (m *mockTmuxManager) ShellReturned(string) (bool, error)             { return false, nil }
 
 func TestHandleSendKeysNamedSequence(t *testing.T) {
+	t.Parallel()
 	mock := &mockTmuxManager{}
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, mock, ":0")
@@ -1118,6 +1148,7 @@ func TestHandleSendKeysNamedSequence(t *testing.T) {
 }
 
 func TestStreamSubscribeUnsubscribe(t *testing.T) {
+	t.Parallel()
 	mock := &mockTmuxManager{}
 	sm := newStreamManager(mock)
 
@@ -1154,6 +1185,7 @@ func (m *failPipeMock) PipeOutput(name string) (io.Reader, func(), error) {
 }
 
 func TestStartPipeResetsOnFailure(t *testing.T) {
+	t.Parallel()
 	mock := &failPipeMock{}
 	sm := newStreamManager(mock)
 
@@ -1176,6 +1208,7 @@ func TestStartPipeResetsOnFailure(t *testing.T) {
 }
 
 func TestStartPipeAbortOnCancel(t *testing.T) {
+	t.Parallel()
 	mock := &mockTmuxManager{}
 	sm := newStreamManager(mock)
 
@@ -1201,6 +1234,7 @@ func TestStartPipeAbortOnCancel(t *testing.T) {
 }
 
 func TestPromptDetectionSetsDetectorOwnedWaiting(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{
 		agent: service.AgentSession{TaskID: "agent-1", AgentKind: "codex", Activity: ""},
 	}
@@ -1230,6 +1264,7 @@ func TestPromptDetectionSetsDetectorOwnedWaiting(t *testing.T) {
 }
 
 func TestPromptDetectionDoesNotClearHookOwnedWaiting(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{
 		agent: service.AgentSession{TaskID: "agent-1", AgentKind: "codex", Activity: "waiting"},
 	}
@@ -1246,6 +1281,7 @@ func TestPromptDetectionDoesNotClearHookOwnedWaiting(t *testing.T) {
 }
 
 func TestClearDetectorWaitingClearsOnlyOwnedWaiting(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{
 		agent: service.AgentSession{TaskID: "agent-1", AgentKind: "codex", Activity: "waiting"},
 	}
@@ -1262,6 +1298,7 @@ func TestClearDetectorWaitingClearsOnlyOwnedWaiting(t *testing.T) {
 // ---------- New board endpoint tests ----------
 
 func TestBoardEndpointProjectsRelatedAgentSummaryOntoAttributedTask(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{{Name: "Doing"}},
 		cards:   map[string][]service.Card{"Doing": {{ID: "task-a", Title: "Task A", Status: "Doing"}}},
@@ -1289,6 +1326,7 @@ func TestBoardEndpointProjectsRelatedAgentSummaryOntoAttributedTask(t *testing.T
 }
 
 func TestBoardEndpointReturnsShape(t *testing.T) {
+	t.Parallel()
 	workspaceID := 1
 	svc := &mockBoardService{
 		columns: []service.Column{
@@ -1356,6 +1394,7 @@ func TestBoardEndpointReturnsShape(t *testing.T) {
 }
 
 func TestDeleteTaskMissingReturns404(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	handler := srv.Handler()
@@ -1370,6 +1409,7 @@ func TestDeleteTaskMissingReturns404(t *testing.T) {
 }
 
 func TestCreateTaskReturns201(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:     []service.Column{},
 		cards:       map[string][]service.Card{},
@@ -1398,6 +1438,7 @@ func TestCreateTaskReturns201(t *testing.T) {
 }
 
 func TestCreateTaskWorkspaceDefaultDistinguishesOmittedNullAndExplicit(t *testing.T) {
+	t.Parallel()
 	defaultID := 7
 	tests := []struct {
 		name   string
@@ -1432,6 +1473,7 @@ func TestCreateTaskWorkspaceDefaultDistinguishesOmittedNullAndExplicit(t *testin
 }
 
 func TestArchiveDoneReturnsCount(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:      []service.Column{},
 		cards:        map[string][]service.Card{},
@@ -1458,6 +1500,7 @@ func TestArchiveDoneReturnsCount(t *testing.T) {
 }
 
 func TestSearchTasksShortQuery(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	handler := srv.Handler()
@@ -1480,6 +1523,7 @@ func TestSearchTasksShortQuery(t *testing.T) {
 }
 
 func TestSearchTasksLongerQuery(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -1508,6 +1552,7 @@ func TestSearchTasksLongerQuery(t *testing.T) {
 }
 
 func TestRemoteSearchNilSyncService(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	// sync service is nil by default
@@ -1523,6 +1568,7 @@ func TestRemoteSearchNilSyncService(t *testing.T) {
 }
 
 func TestRemoteSearchWithSyncService(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetSyncService(&mockSyncService{
@@ -1550,6 +1596,7 @@ func TestRemoteSearchWithSyncService(t *testing.T) {
 }
 
 func TestBoardEventsBroadcastCardsChanged(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := NewWithSwarm(svc, nil, nil, ":0", nil, bus, "")
@@ -1628,6 +1675,7 @@ func TestBoardEventsBroadcastCardsChanged(t *testing.T) {
 }
 
 func TestGetTaskDetail_Returns200(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -1685,6 +1733,7 @@ func TestGetTaskDetail_Returns200(t *testing.T) {
 }
 
 func TestGetTaskDetail_Returns404(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:    []service.Column{},
 		cards:      map[string][]service.Card{},
@@ -1703,6 +1752,7 @@ func TestGetTaskDetail_Returns404(t *testing.T) {
 }
 
 func TestGetTaskDetail_FullFormat(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -1733,6 +1783,7 @@ func TestGetTaskDetail_FullFormat(t *testing.T) {
 }
 
 func TestArchiveTaskReturns200(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -1756,6 +1807,7 @@ func TestArchiveTaskReturns200(t *testing.T) {
 }
 
 func TestArchiveTaskMissingReturns404(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns:    []service.Column{},
 		cards:      map[string][]service.Card{},
@@ -1774,6 +1826,7 @@ func TestArchiveTaskMissingReturns404(t *testing.T) {
 }
 
 func TestRemoteImportReturns201(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{
 		columns: []service.Column{},
 		cards:   map[string][]service.Card{},
@@ -1808,6 +1861,7 @@ func TestRemoteImportReturns201(t *testing.T) {
 }
 
 func TestRemoteImportAndSearchSayWhichProviderATicketIsFrom(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	sync := &mockSyncService{
@@ -1832,6 +1886,7 @@ func TestRemoteImportAndSearchSayWhichProviderATicketIsFrom(t *testing.T) {
 }
 
 func TestRemoteImportAndSearchStatusesSayWhatWentWrong(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	for _, tt := range []struct {
 		name string
@@ -1859,6 +1914,7 @@ func TestRemoteImportAndSearchStatusesSayWhatWentWrong(t *testing.T) {
 }
 
 func TestRemoteImportWorkspaceDefaultDistinguishesOmittedNullAndExplicit(t *testing.T) {
+	t.Parallel()
 	defaultID := 7
 	tests := []struct {
 		name   string
@@ -1894,6 +1950,7 @@ func TestRemoteImportWorkspaceDefaultDistinguishesOmittedNullAndExplicit(t *test
 }
 
 func TestRemoteImportPassesAPickedColumnAndSaysWhereTheTaskIs(t *testing.T) {
+	t.Parallel()
 	wsID := 4
 	for _, tt := range []struct {
 		name, body, wantColumn string
@@ -1925,6 +1982,7 @@ func TestRemoteImportPassesAPickedColumnAndSaysWhereTheTaskIs(t *testing.T) {
 }
 
 func TestRemoteImportRefusesAnUnknownColumn(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	srv.SetSyncService(&mockSyncService{importErr: fmt.Errorf("%w: \"Nowhere\"; pick one of Backlog, Done", service.ErrUnknownColumn)})
 	w := httptest.NewRecorder()
@@ -1935,6 +1993,7 @@ func TestRemoteImportRefusesAnUnknownColumn(t *testing.T) {
 }
 
 func TestSettingsExposeWorkspaceDefaults(t *testing.T) {
+	t.Parallel()
 	taskID, importID := 2, 3
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	srv.SetWorkspaceDefaults(&taskID, &importID)
@@ -1957,6 +2016,7 @@ func TestSettingsExposeWorkspaceDefaults(t *testing.T) {
 }
 
 func TestPatchTaskRoutesEdits(t *testing.T) {
+	t.Parallel()
 	t.Run("title", func(t *testing.T) {
 		svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 		srv := New(svc, nil, nil, ":0")
@@ -2189,6 +2249,7 @@ func TestPatchTaskRoutesEdits(t *testing.T) {
 }
 
 func TestPRPreviewHandler_Returns200(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	srv.SetPRTrackingService(&mockPRTrackingService{
@@ -2228,6 +2289,7 @@ func TestPRPreviewHandler_Returns200(t *testing.T) {
 }
 
 func TestPRPreviewHandler_NilService_Returns503(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	// prTracking is nil by default
@@ -2243,6 +2305,7 @@ func TestPRPreviewHandler_NilService_Returns503(t *testing.T) {
 }
 
 func TestTargetedPRAndCodeContextHandlersForwardTaskActions(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{}
 	actions := &mockPRTaskActions{}
 	srv := New(board, nil, nil, ":0")
@@ -2273,6 +2336,7 @@ func TestTargetedPRAndCodeContextHandlersForwardTaskActions(t *testing.T) {
 }
 
 func TestLinkPRHandler_Returns200(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	mockPR := &mockPRTrackingService{}
@@ -2294,6 +2358,7 @@ func TestLinkPRHandler_Returns200(t *testing.T) {
 }
 
 func TestLinkPRHandler_NilService_Returns503(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	// prTracking is nil by default
@@ -2311,6 +2376,7 @@ func TestLinkPRHandler_NilService_Returns503(t *testing.T) {
 }
 
 func TestCORSAllowsBoardMethods(t *testing.T) {
+	t.Parallel()
 	svc := &mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}
 	srv := New(svc, nil, nil, ":0")
 	handler := srv.Handler()
@@ -2349,6 +2415,7 @@ func TestCORSAllowsBoardMethods(t *testing.T) {
 }
 
 func TestKillAgentHandlerCancelsConductorSwarm(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{agent: service.AgentSession{TaskID: "PARENT-1", Role: "conductor"}}
 	var cancelled string
 	swarmSvc := &mockSwarmService{cancelSwarmFunc: func(_ context.Context, parentID string) error {
@@ -2373,6 +2440,7 @@ func TestKillAgentHandlerCancelsConductorSwarm(t *testing.T) {
 }
 
 func TestKillAgentHandlerKillsOrdinaryAgentOnly(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{agent: service.AgentSession{TaskID: "AGENT-1", Role: "worker"}}
 	cancelled := false
 	swarmSvc := &mockSwarmService{cancelSwarmFunc: func(context.Context, string) error {
@@ -2397,6 +2465,7 @@ func TestKillAgentHandlerKillsOrdinaryAgentOnly(t *testing.T) {
 }
 
 func TestNativePromptKeysDoNotFallBackToTyping(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{chimeraEndpoint: "http://127.0.0.1:1", chimeraSessionID: "native"}
 	tmux := &mockTmuxManager{}
 	server := New(nil, agents, tmux, ":0")

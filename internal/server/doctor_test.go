@@ -57,6 +57,7 @@ func doctorRequest(srv *Server, method, path, token string) *httptest.ResponseRe
 }
 
 func TestTheDoctorReportNeedsAToken(t *testing.T) {
+	t.Parallel()
 	srv := doctorServer(&fakeDoctorReports{report: tmuxMissingReport})
 	if rec := doctorRequest(srv, http.MethodGet, "/api/doctor", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("without a token: %d", rec.Code)
@@ -75,6 +76,7 @@ func TestTheDoctorReportNeedsAToken(t *testing.T) {
 }
 
 func TestCheckAgainRunsTheChecks(t *testing.T) {
+	t.Parallel()
 	fixed := service.DoctorReport{Checks: []service.DoctorCheck{{ID: "tmux", Title: "tmux", Required: true, Result: service.DoctorOK}}}
 	reports := &fakeDoctorReports{report: tmuxMissingReport, after: &fixed}
 	srv := doctorServer(reports)
@@ -88,6 +90,7 @@ func TestCheckAgainRunsTheChecks(t *testing.T) {
 }
 
 func TestMetaSaysOnlyWhetherSetupIsIncomplete(t *testing.T) {
+	t.Parallel()
 	srv := doctorServer(&fakeDoctorReports{report: tmuxMissingReport, known: true})
 	rec := doctorRequest(srv, http.MethodGet, "/api/meta", "")
 	if rec.Code != http.StatusOK {
@@ -109,6 +112,7 @@ func TestMetaSaysOnlyWhetherSetupIsIncomplete(t *testing.T) {
 }
 
 func TestSettingsSayWhenSetupIsIncomplete(t *testing.T) {
+	t.Parallel()
 	srv := doctorServer(&fakeDoctorReports{report: tmuxMissingReport, known: true})
 	rec := doctorRequest(srv, http.MethodGet, "/api/settings", "secret")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"setup_incomplete":true`) {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAnEphemeralSpawnCarriesItsPrompt(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents, "work")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","prompt":"Fix the sync test."}`, nil); status != http.StatusCreated {
@@ -41,6 +42,7 @@ func postTaskAgent(t *testing.T, agents service.AgentService, body string) *http
 }
 
 func TestATaskAgentSpawnCarriesItsPrompt(t *testing.T) {
+	t.Parallel()
 	agents := &promptTaskAgents{}
 	if rec := postTaskAgent(t, agents, `{"agent_kind":"chimera","prompt":"Review the PR."}`); rec.Code != http.StatusCreated {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
@@ -51,6 +53,7 @@ func TestATaskAgentSpawnCarriesItsPrompt(t *testing.T) {
 }
 
 func TestAPromptForARunningTaskAgentIsAMessage(t *testing.T) {
+	t.Parallel()
 	agents := &promptTaskAgents{taskAgentFake: taskAgentFake{live: true}}
 	if rec := postTaskAgent(t, agents, `{"prompt":"Also update the docs."}`); rec.Code != http.StatusOK {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)

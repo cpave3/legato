@@ -107,6 +107,7 @@ func (h *contextHarness) waitFor(ok func() bool) {
 }
 
 func TestContextWatcherSendsTheFirstReadingOfAWatchedAgent(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	used := 90_400
 	h.readings["http://task-a"] = &chimera.SessionContext{ContextWindow: 1_000_000, LastPromptTokens: &used}
@@ -124,6 +125,7 @@ func TestContextWatcherSendsTheFirstReadingOfAWatchedAgent(t *testing.T) {
 }
 
 func TestContextWatcherPushesAChangeAndNothingWhenTheFillStaysTheSame(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	h.watcher.Reconcile([]string{"task-a"})
 
@@ -138,6 +140,7 @@ func TestContextWatcherPushesAChangeAndNothingWhenTheFillStaysTheSame(t *testing
 }
 
 func TestContextWatcherIgnoresOtherEvents(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	h.watcher.Reconcile([]string{"task-a"})
 	h.waitFor(func() bool {
@@ -156,6 +159,7 @@ func TestContextWatcherIgnoresOtherEvents(t *testing.T) {
 }
 
 func TestContextWatcherStopsWatchingAnAgentNoLongerListed(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	h.watcher.Reconcile([]string{"task-a", "task-b"})
 	h.emitUsage("task-a", 10, 100)
@@ -173,6 +177,7 @@ func TestContextWatcherStopsWatchingAnAgentNoLongerListed(t *testing.T) {
 }
 
 func TestContextWatcherGivesUpOnAnEndpointThatKeepsFailing(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	h.subscribe["http://task-a"] = errors.New("connection refused")
 
@@ -182,6 +187,7 @@ func TestContextWatcherGivesUpOnAnEndpointThatKeepsFailing(t *testing.T) {
 }
 
 func TestAgentsEndpointCarriesTheLastContextReading(t *testing.T) {
+	t.Parallel()
 	agents := &promptAgentService{agent: service.AgentSession{TaskID: "task-a", AgentKind: "claude-code", Status: "running"}, chimeraEndpoint: "http://bridge", chimeraSessionID: "session"}
 	srv := New(&mockBoardService{}, agents, nil, ":0")
 	t.Cleanup(srv.agentContexts.Stop)
@@ -224,6 +230,7 @@ func TestAgentsEndpointCarriesTheLastContextReading(t *testing.T) {
 // With the service layer's approval watcher holding each agent's stream, the
 // context watcher opens none of its own and reads the events it is given.
 func TestContextWatcherReadsTheEventsItIsGivenInsteadOfItsOwnStream(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	subscribed := false
 	h.watcher.subscribeEvents = func(context.Context, string, string, string, func(chimera.EventEnvelope)) error {
@@ -254,6 +261,7 @@ func TestContextWatcherReadsTheEventsItIsGivenInsteadOfItsOwnStream(t *testing.T
 // A reviewer slot's events fill the reviewer's context meter, which the
 // agents list names LEG-1_reviewer, and not its task's main agent's.
 func TestAReviewerSlotsContextIsItsOwn(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	s := New(nil, nil, nil, "")
 	s.agentContexts = h.watcher
@@ -288,6 +296,7 @@ func (h *contextHarness) emit(taskID string, event map[string]any) {
 // A finished compaction says how full the context is now: Chimera's says so
 // without a usage_updated, so the meter follows it for every tool.
 func TestContextWatcherFollowsAFinishedCompaction(t *testing.T) {
+	t.Parallel()
 	h := newContextHarness(t)
 	h.watcher.Reconcile([]string{"task-a"})
 	h.emitUsage("task-a", 180_000, 200_000)

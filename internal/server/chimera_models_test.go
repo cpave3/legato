@@ -13,6 +13,7 @@ import (
 )
 
 func TestChimeraModelSettingsPreservesExplicitValuesAndErrors(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{http.StatusOK, http.StatusBadRequest, http.StatusConflict} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			mockChimera := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +61,7 @@ func (f *chimeraModelsAgentFake) HasChimeraEndpoint(_ context.Context, _ string)
 }
 
 func TestChimeraModelsHandlerRejectsNonGet(t *testing.T) {
+	t.Parallel()
 	server := New(nil, &chimeraModelsAgentFake{
 		endpoint: true,
 		session: &store.AgentSession{
@@ -76,6 +78,7 @@ func TestChimeraModelsHandlerRejectsNonGet(t *testing.T) {
 }
 
 func TestChimeraModelsHandlerReturnsNoEndpoint(t *testing.T) {
+	t.Parallel()
 	server := New(nil, &chimeraModelsAgentFake{
 		endpoint: false,
 		session:  &store.AgentSession{TaskID: "TASK-1"},
@@ -89,6 +92,7 @@ func TestChimeraModelsHandlerReturnsNoEndpoint(t *testing.T) {
 }
 
 func TestChimeraModelsHandlerProxiesModelsFromChimera(t *testing.T) {
+	t.Parallel()
 	mockChimera := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/sessions/s1/models" || r.Method != http.MethodGet {
 			http.Error(w, "not found", http.StatusNotFound)

@@ -12,6 +12,7 @@ import (
 // An agent can be started in a fresh clone of a repository instead of a
 // directory: Legato makes the clone for it.
 func TestSpawnAgentInAClone(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents)
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","repo":"acme/widget","ref":"main","branch":"legato/fix"}`, nil); status != http.StatusCreated {
@@ -26,6 +27,7 @@ func TestSpawnAgentInAClone(t *testing.T) {
 }
 
 func TestTaskAgentEndpointStartsTheAgentInAClone(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, agents, nil, ":0")
 	server.workDir = "/default"
@@ -41,6 +43,7 @@ func TestTaskAgentEndpointStartsTheAgentInAClone(t *testing.T) {
 }
 
 func TestSettingsSayWhetherFreshClonesAreOffered(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	var settings struct {
 		FreshClonesEnabled bool `json:"fresh_clones_enabled"`
@@ -57,6 +60,7 @@ func TestSettingsSayWhetherFreshClonesAreOffered(t *testing.T) {
 // An agent can be started in a job clone another task made: the next
 // branch of a stack, in the same folder.
 func TestSpawnAgentInAJobClone(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents)
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","clone_id":7,"branch":"stack/two"}`, nil); status != http.StatusCreated {
@@ -71,6 +75,7 @@ func TestSpawnAgentInAJobClone(t *testing.T) {
 }
 
 func TestTaskAgentEndpointStartsTheAgentInAJobClone(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, agents, nil, ":0")
 	server.workDir = "/default"

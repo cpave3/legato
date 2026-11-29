@@ -29,6 +29,7 @@ func chatBotsServer(t *testing.T) (http.Handler, *service.ChatBots) {
 }
 
 func TestChatBotStatusNamesNoToken(t *testing.T) {
+	t.Parallel()
 	h, _ := chatBotsServer(t)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/settings/integrations/chat-bots", nil))
@@ -55,6 +56,7 @@ func TestChatBotStatusNamesNoToken(t *testing.T) {
 }
 
 func TestReconnectingAChatBot(t *testing.T) {
+	t.Parallel()
 	h, _ := chatBotsServer(t)
 	for path, want := range map[string]int{
 		"/api/settings/integrations/chat-bots/slack/reconnect":   http.StatusOK,
@@ -70,6 +72,7 @@ func TestReconnectingAChatBot(t *testing.T) {
 }
 
 func TestChatBotRoutesWithoutChatBots(t *testing.T) {
+	t.Parallel()
 	h := New(&mockBoardService{}, nil, nil, ":0").Handler()
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", "/api/settings/integrations/chat-bots", nil))
@@ -79,6 +82,7 @@ func TestChatBotRoutesWithoutChatBots(t *testing.T) {
 }
 
 func TestTheWorkflowCheckNamesBotsThatAreNotSetUp(t *testing.T) {
+	t.Parallel()
 	h, _ := chatBotsServer(t)
 	yaml := "schema_version: 1\nname: ops\ntitle: Ops\non:\n  chat.mention:\n    bot: discord\nsteps:\n  - {id: a, title: A, type: chat.message.send, with: {bot: teams, text: hi}}\n"
 	payload, _ := json.Marshal(map[string]string{"yaml": yaml})

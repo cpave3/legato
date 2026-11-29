@@ -23,6 +23,7 @@ func repositoryServer(t *testing.T) *Server {
 }
 
 func TestRepositoriesCanBeAddedListedAndRemoved(t *testing.T) {
+	t.Parallel()
 	srv := repositoryServer(t)
 
 	var added service.RepositoryPreset
@@ -54,6 +55,7 @@ func TestRepositoriesCanBeAddedListedAndRemoved(t *testing.T) {
 }
 
 func TestARepositoryThatCannotBeAddedSaysWhy(t *testing.T) {
+	t.Parallel()
 	srv := repositoryServer(t)
 	var failure struct{ Error string }
 	if status := serveJSON(t, srv, http.MethodPost, "/api/repositories", `{"name":"Legato","repo":"cpave3/other"}`, &failure); status != http.StatusBadRequest || failure.Error == "" {

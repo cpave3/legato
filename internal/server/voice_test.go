@@ -45,6 +45,7 @@ func (s *stubVoiceService) Deliver(ctx context.Context, taskID, tmuxSession, age
 func (s *stubVoiceService) AutoSend() bool { return s.deliverAutoSend }
 
 func TestVoiceTranscribe_Success(t *testing.T) {
+	t.Parallel()
 	vs := &stubVoiceService{transcribeText: "hello from web"}
 	srv := newTestServerWithVoice(vs)
 
@@ -94,6 +95,7 @@ func TestVoiceTranscribe_Success(t *testing.T) {
 }
 
 func TestVoiceTranscribe_TranscriptionOnlyDoesNotDeliver(t *testing.T) {
+	t.Parallel()
 	vs := &stubVoiceService{transcribeText: "editable review question"}
 	srv := newTestServerWithVoice(vs)
 	bodyJSON, _ := json.Marshal(voiceTranscribeRequest{
@@ -116,6 +118,7 @@ func TestVoiceTranscribe_TranscriptionOnlyDoesNotDeliver(t *testing.T) {
 }
 
 func TestVoiceTranscribe_TranscriptionError(t *testing.T) {
+	t.Parallel()
 	vs := &stubVoiceService{transcribeErr: errVoiceTest}
 	srv := newTestServerWithVoice(vs)
 
@@ -143,6 +146,7 @@ func TestVoiceTranscribe_TranscriptionError(t *testing.T) {
 }
 
 func TestVoiceTranscribe_Disabled(t *testing.T) {
+	t.Parallel()
 	srv := newTestServerWithVoice(nil)
 
 	body := voiceTranscribeRequest{
@@ -160,6 +164,7 @@ func TestVoiceTranscribe_Disabled(t *testing.T) {
 }
 
 func TestVoiceTranscribe_MissingAgentID(t *testing.T) {
+	t.Parallel()
 	vs := &stubVoiceService{transcribeText: "hello"}
 	srv := newTestServerWithVoice(vs)
 
@@ -177,6 +182,7 @@ func TestVoiceTranscribe_MissingAgentID(t *testing.T) {
 }
 
 func TestSettings_VoiceEnabled(t *testing.T) {
+	t.Parallel()
 	vs := &stubVoiceService{}
 	srv := newTestServerWithVoice(vs)
 
@@ -193,6 +199,7 @@ func TestSettings_VoiceEnabled(t *testing.T) {
 }
 
 func TestSettings_VoiceDisabled(t *testing.T) {
+	t.Parallel()
 	srv := newTestServerWithVoice(nil)
 
 	resp := srv.get("/api/settings")

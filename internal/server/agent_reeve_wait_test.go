@@ -10,6 +10,7 @@ import (
 // An agent that waits on the Reeve says so, with since when; one past the
 // wait needs the operator (LEG-613).
 func TestAnAgentWaitingOnTheReeveSaysSo(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	list := srv.agents.(*manyAgents).list
 	since := time.Date(2026, 11, 24, 5, 0, 0, 0, time.UTC)

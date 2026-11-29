@@ -28,6 +28,7 @@ func getReviewEngine(t *testing.T, srv *Server) service.ReviewEngineStatus {
 // The card menu asks whether some Legato on the data folder runs the review
 // engine, as it opens, and says why not when none does.
 func TestTheServerSaysWhetherTheReviewEngineRuns(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	running := false
@@ -43,6 +44,7 @@ func TestTheServerSaysWhetherTheReviewEngineRuns(t *testing.T) {
 
 // A server not told of the engine says none runs.
 func TestAServerNotToldOfTheReviewEngineSaysNoneRuns(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetAuthToken("secret")
 	if got := getReviewEngine(t, srv); got.Running || got.Reason != service.ReviewEngineStoppedReason {

@@ -14,6 +14,7 @@ import (
 )
 
 func TestEachWorkflowDefinitionComesWithItsGraph(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "review.yaml"), []byte("schema_version: 1\nname: review\ntitle: Review\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: review}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -114,6 +115,7 @@ func graphNodeIDs(body map[string]any) []string {
 }
 
 func TestARunsGraphComesFromItsOwnCopyOfTheDefinition(t *testing.T) {
+	t.Parallel()
 	body := getRun(t, serverWithRun(t, reviewTwoSteps, runWithCopy(t, reviewOneStep)))
 	if ids := graphNodeIDs(body); len(ids) != 2 || ids[1] != "step:run" {
 		t.Fatalf("graph nodes = %v, want the run's one step", ids)
@@ -130,6 +132,7 @@ func TestARunsGraphComesFromItsOwnCopyOfTheDefinition(t *testing.T) {
 }
 
 func TestARunOfTheCurrentDefinitionHasNotChanged(t *testing.T) {
+	t.Parallel()
 	view := runWithCopy(t, reviewOneStep)
 	view.TriggerKind = ""
 	body := getRun(t, serverWithRun(t, reviewOneStep, view))
@@ -142,6 +145,7 @@ func TestARunOfTheCurrentDefinitionHasNotChanged(t *testing.T) {
 }
 
 func TestARunWhoseWorkflowFileIsGone(t *testing.T) {
+	t.Parallel()
 	body := getRun(t, serverWithRun(t, "", runWithCopy(t, reviewOneStep)))
 	if body["definition_missing"] != true || body["definition_changed"] == true {
 		t.Fatalf("changed=%v missing=%v", body["definition_changed"], body["definition_missing"])

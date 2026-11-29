@@ -16,6 +16,7 @@ import (
 )
 
 func TestServerThemeSettingsCommitReachesMetadataAndLiveClients(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "themes.db"))
 	if err != nil {
 		t.Fatal(err)

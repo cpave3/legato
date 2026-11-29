@@ -19,6 +19,7 @@ import (
 // A Claude Code agent's bridge is bound to the agent session exactly as a
 // Chimera endpoint is, so the web panel's snapshot route serves it unchanged.
 func TestNativeSnapshotServesAClaudeCodeSessionThroughItsBridge(t *testing.T) {
+	t.Parallel()
 	bridge := claudebridge.New(claudebridge.Options{DecisionKey: "test-host-key", TaskID: "TASK-42", Token: "secret"})
 	bridgeServer := httptest.NewServer(bridge.Handler())
 	t.Cleanup(func() {
@@ -89,6 +90,7 @@ func TestNativeSnapshotServesAClaudeCodeSessionThroughItsBridge(t *testing.T) {
 // The panel's model and settings routes reach a Claude Code session's bridge
 // through the same handlers that proxy a Chimera session.
 func TestNativeModelRoutesDriveAClaudeCodeSessionThroughItsBridge(t *testing.T) {
+	t.Parallel()
 	bridge := claudebridge.New(claudebridge.Options{DecisionKey: "test-host-key", TaskID: "TASK-42", Models: []string{"claude-sonnet-5-5"}})
 	bridgeServer := httptest.NewServer(bridge.Handler())
 	t.Cleanup(func() {

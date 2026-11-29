@@ -9,6 +9,7 @@ import (
 )
 
 func TestASpawnCanAskToRunWithoutTheSandbox(t *testing.T) {
+	t.Parallel()
 	agents := &spawnRecordingAgents{}
 	srv, _ := directoryServer(t, agents, "work")
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/spawn", `{"title":"t","sandbox":false}`, nil); status != http.StatusCreated {
@@ -23,6 +24,7 @@ func TestASpawnCanAskToRunWithoutTheSandbox(t *testing.T) {
 }
 
 func TestSettingsSayWhetherAgentsAreSandboxed(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	srv.SetSandboxEnabled(true)
 	var settings struct {
@@ -34,6 +36,7 @@ func TestSettingsSayWhetherAgentsAreSandboxed(t *testing.T) {
 }
 
 func TestAddingAResourceToASandboxedAgentReloadsItWhenAsked(t *testing.T) {
+	t.Parallel()
 	srv, _, attacher := resourceServer(t)
 	agents := &restartAgentFake{}
 	srv.agents = agents
@@ -60,6 +63,7 @@ func TestAddingAResourceToASandboxedAgentReloadsItWhenAsked(t *testing.T) {
 type swarmFake struct{ SwarmService }
 
 func TestSettingsSayWhetherSwarmIsEnabled(t *testing.T) {
+	t.Parallel()
 	var settings struct {
 		SwarmEnabled bool `json:"swarm_enabled"`
 	}

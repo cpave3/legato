@@ -9,6 +9,7 @@ import (
 
 // Every route the server serves has a class for each method it takes.
 func TestEveryRouteHasAClass(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	classed := map[string]bool{}
 	for _, e := range routeClassTable {
@@ -51,6 +52,7 @@ func hasEntry(method, pattern string) bool {
 }
 
 func TestARequestIsClassedByItsRoute(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		method, path string
 		want         RouteClass
@@ -85,6 +87,7 @@ func TestARequestIsClassedByItsRoute(t *testing.T) {
 
 // The settings routes take their classes from the registry.
 func TestSettingsRoutesTakeTheirClassFromTheRegistry(t *testing.T) {
+	t.Parallel()
 	if got := ClassifyRequest(httptest.NewRequest(http.MethodPut, "/api/config/settings/agents.sandbox.enabled", nil)); got.Class != ClassRisky || !strings.Contains(got.Description, "agents.sandbox.enabled") {
 		t.Errorf("sandbox setting = %+v", got)
 	}
@@ -103,6 +106,7 @@ func TestSettingsRoutesTakeTheirClassFromTheRegistry(t *testing.T) {
 // the Reeve learns that at once instead of asking the operator to approve
 // it. These are routes the Reeve guessed in a session.
 func TestAGETOnARouteLegatoDoesNotServeIsARead(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/api/handoffs", "/api/columns", "/api/reeve/change-sets/cs-1"} {
 		got := ClassifyRequest(httptest.NewRequest(http.MethodGet, path, nil))
 		if got.Class != ClassRead || got.Known {
@@ -114,6 +118,7 @@ func TestAGETOnARouteLegatoDoesNotServeIsARead(t *testing.T) {
 // A GET on a path Legato serves for other methods only is not a read: its
 // handler, not the table, would decide what a GET does there.
 func TestAGETOnARouteServedForOtherMethodsIsNotARead(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/api/agents/T-1/chimera/send", "/api/agents/kill", "/api/restart"} {
 		if got := ClassifyRequest(httptest.NewRequest(http.MethodGet, path, nil)); got.Class == ClassRead {
 			t.Errorf("GET %s = %+v, want it refused or approved", path, got)
@@ -123,6 +128,7 @@ func TestAGETOnARouteServedForOtherMethodsIsNotARead(t *testing.T) {
 
 // The GETs the Reeve made in a session all read.
 func TestTheReevesEverydayReadsAreReads(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/api/tasks/T-1", "/api/agents", "/api/board", "/api/reeve/sessions/T-1/change-sets", "/api/approvals/ap-1", "/api/credentials"} {
 		if got := ClassifyRequest(httptest.NewRequest(http.MethodGet, path, nil)); got.Class != ClassRead || !got.Known {
 			t.Errorf("GET %s = %+v, want a known read", path, got)
@@ -142,6 +148,7 @@ var getNotRead = map[string]string{
 }
 
 func TestEveryGETIsAReadUnlessListedOnPurpose(t *testing.T) {
+	t.Parallel()
 	for _, e := range routeClassTable {
 		if e.Method != http.MethodGet {
 			continue
@@ -160,6 +167,7 @@ func TestEveryGETIsAReadUnlessListedOnPurpose(t *testing.T) {
 // or is never a read: a served route the table has no GET for must not
 // pass as one Legato does not serve.
 func TestEveryServedRouteHasAClassForGET(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	for _, p := range s.routes {
 		method, pattern, ok := strings.Cut(p, " ")
@@ -193,6 +201,7 @@ func samplePath(pattern string) string {
 // Attention item's action, it is as risky as Cancel, never a change
 // (LEG-486 review).
 func TestStoppingAWorkflowRunIsAsRiskyAsCancellingIt(t *testing.T) {
+	t.Parallel()
 	cancel := ClassifyCall(httptest.NewRequest(http.MethodPost, "/api/workflow-runs/wr-1/cancel", nil), nil)
 	for _, tc := range []struct {
 		path, body string

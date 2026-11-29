@@ -53,6 +53,7 @@ func showTestImage(t *testing.T) (*Server, service.AgentUIItem, []byte) {
 }
 
 func TestAgentUIImageIsServedFromTheAddressTheItemNames(t *testing.T) {
+	t.Parallel()
 	srv, item, content := showTestImage(t)
 	if len(item.Images) != 1 || item.Images[0].Name != "board" || !strings.HasPrefix(item.Images[0].URL, "/agent-ui-images/task1/") {
 		t.Fatalf("the item's images = %#v", item.Images)
@@ -80,6 +81,7 @@ func TestAgentUIImageIsServedFromTheAddressTheItemNames(t *testing.T) {
 }
 
 func TestAgentUIImageRouteGivesOutNothingElse(t *testing.T) {
+	t.Parallel()
 	srv, item, _ := showTestImage(t)
 	file := filepath.Base(item.Images[0].URL)
 	for name, path := range map[string]string{

@@ -28,6 +28,7 @@ func (f *compactAgentFake) CompactAgent(_ context.Context, taskID, instructions 
 }
 
 func TestCompactingAnAgentPassesItsFocusOn(t *testing.T) {
+	t.Parallel()
 	agents := &compactAgentFake{}
 
 	status := serveJSON(t, New(nil, agents, nil, ":0"), http.MethodPost, "/api/agents/T-1/compact", `{"instructions":"keep the plan"}`, nil)
@@ -38,6 +39,7 @@ func TestCompactingAnAgentPassesItsFocusOn(t *testing.T) {
 }
 
 func TestCompactingWithNoBodyHasNoFocus(t *testing.T) {
+	t.Parallel()
 	agents := &compactAgentFake{}
 
 	status := serveJSON(t, New(nil, agents, nil, ":0"), http.MethodPost, "/api/agents/T-1/compact", "", nil)
@@ -49,6 +51,7 @@ func TestCompactingWithNoBodyHasNoFocus(t *testing.T) {
 
 // A refusal says why, in words the panel and the Reeve show as they are.
 func TestARefusedCompactionSaysWhy(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		err  error
@@ -73,6 +76,7 @@ func TestARefusedCompactionSaysWhy(t *testing.T) {
 // Codex and Chimera list no compact of their own; Legato offers it for
 // every agent it can compact, once.
 func TestTheSkillListOffersCompactOnce(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		kind, listed string
 		want         []string

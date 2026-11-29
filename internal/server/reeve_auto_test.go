@@ -72,6 +72,7 @@ func TestHostAutoTurnsOffDirectlyButOnOnlyWithASignature(t *testing.T) {
 }
 
 func TestTheOffSwitchRoutesAreClassed(t *testing.T) {
+	t.Parallel()
 	for method, want := range map[string]RouteClass{http.MethodGet: ClassRead, http.MethodPost: ClassChange} {
 		path := "/api/reeve/auto"
 		if method == http.MethodPost {

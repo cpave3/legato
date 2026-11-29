@@ -31,6 +31,7 @@ func reeveToken(t *testing.T, srv *Server, db *store.Store) string {
 // file's old contents, config.yaml's diff, a setting's value before) from
 // the Reeve, which reads approvals with its own token; the person sees all.
 func TestTheReeveReadsItsChangeSetsWithoutWhatItReadFromTheHost(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	approvals := service.NewApprovalService(db, service.ApprovalServiceOptions{})
 	srv.SetApprovalService(approvals)
@@ -59,6 +60,7 @@ func TestTheReeveReadsItsChangeSetsWithoutWhatItReadFromTheHost(t *testing.T) {
 // The pairing phrase authenticates the exchange that hands out the web
 // token, so the Reeve never reads an open request nor opens one.
 func TestTheReeveNeverReadsOrOpensAPairingRequest(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	srv.SetPairingService(service.NewPairingService(func(context.Context, service.PairingClient) (service.PairingSecret, error) {
 		return service.PairingSecret{}, nil

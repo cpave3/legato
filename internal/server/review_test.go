@@ -91,6 +91,7 @@ func newReviewServerFixture(t *testing.T) *reviewServerFixture {
 }
 
 func TestReviewGETDoesNotSyncAndExplicitSyncDoes(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	ctx := context.Background()
 	before, err := f.store.ListReviewSteps(ctx, f.tourID)
@@ -125,6 +126,7 @@ func TestReviewGETDoesNotSyncAndExplicitSyncDoes(t *testing.T) {
 }
 
 func TestReviewTourAndStepDiff(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	tourView, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -178,6 +180,7 @@ func TestReviewTourAndStepDiff(t *testing.T) {
 }
 
 func TestDeleteReviewRemovesTourAndRetainsTask(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/review/tours/"+f.tourID, nil)
@@ -205,6 +208,7 @@ func TestDeleteReviewRemovesTourAndRetainsTask(t *testing.T) {
 }
 
 func TestBulkDeleteReviewsRemovesSelectedToursAndRetainsTask(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	ctx := context.Background()
 	second, err := f.svc.EnsureReviewTour(ctx, "task-1", "follow-up")
@@ -243,6 +247,7 @@ func TestBulkDeleteReviewsRemovesSelectedToursAndRetainsTask(t *testing.T) {
 }
 
 func TestBulkDeleteReviewsIsAtomicWhenTourIsMissing(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 
 	body := fmt.Sprintf(`{"tour_ids":[%q,"missing"]}`, f.tourID)
@@ -259,6 +264,7 @@ func TestBulkDeleteReviewsIsAtomicWhenTourIsMissing(t *testing.T) {
 }
 
 func TestReviewMutationsUpdateTour(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	tour, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -297,6 +303,7 @@ func TestReviewMutationsUpdateTour(t *testing.T) {
 }
 
 func TestReviewFindingCreatesSelectedFinding(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	tour, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -329,6 +336,7 @@ func TestReviewFindingCreatesSelectedFinding(t *testing.T) {
 }
 
 func TestReviewRequestPlanPersistsWhenAgentOffline(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	finding, err := f.svc.CreateFinding(context.Background(), f.tourID, service.ReviewFindingInput{Body: "Needs a follow-up plan"})
 	if err != nil {
@@ -363,6 +371,7 @@ func TestReviewRequestPlanPersistsWhenAgentOffline(t *testing.T) {
 }
 
 func TestReviewRegenerateRestartsWithRequiredFeedback(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 
 	emptyReq := httptest.NewRequest(http.MethodPost, "/api/review/tours/"+f.tourID+"/regenerate", strings.NewReader(`{"feedback":"  "}`))
@@ -388,6 +397,7 @@ func TestReviewRegenerateRestartsWithRequiredFeedback(t *testing.T) {
 }
 
 func TestReviewQuestionRejectsStaleLineSelection(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	tour, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -413,6 +423,7 @@ func TestReviewQuestionRejectsStaleLineSelection(t *testing.T) {
 }
 
 func TestReviewAPIRejectsInvalidRequests(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	tour, err := f.svc.Tour(context.Background(), f.tourID)
 	if err != nil {
@@ -459,6 +470,7 @@ func TestReviewAPIRejectsInvalidRequests(t *testing.T) {
 }
 
 func TestStartReviewEventsBroadcastsReviewChanged(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	server := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	server.StartReviewEvents()
@@ -501,6 +513,7 @@ func TestStartReviewEventsBroadcastsReviewChanged(t *testing.T) {
 }
 
 func TestBoardIncludesAggregatedReviewBadgeTarget(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	f.server.board = &mockBoardService{
 		columns: []service.Column{{Name: "Doing"}},
@@ -526,6 +539,7 @@ func TestBoardIncludesAggregatedReviewBadgeTarget(t *testing.T) {
 }
 
 func TestReviewAPIUnavailableWithoutService(t *testing.T) {
+	t.Parallel()
 	server := New(nil, nil, nil, "")
 	req := httptest.NewRequest(http.MethodGet, "/api/review/queue", nil)
 	res := httptest.NewRecorder()
@@ -536,6 +550,7 @@ func TestReviewAPIUnavailableWithoutService(t *testing.T) {
 }
 
 func TestReviewQueueHidesCapturingToursUnlessRequested(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	if err := os.WriteFile(filepath.Join(f.repo, "capture.go"), []byte("package capture\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -567,6 +582,7 @@ func TestReviewQueueHidesCapturingToursUnlessRequested(t *testing.T) {
 }
 
 func TestReviewQueueReturnsReviewableTours(t *testing.T) {
+	t.Parallel()
 	f := newReviewServerFixture(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/review/queue", nil)
 	res := httptest.NewRecorder()

@@ -14,6 +14,7 @@ import (
 // Watching is a read: the Reeve's own token watches, lists and unwatches
 // without an approval.
 func TestTheReeveWatchesAnAgentWithItsOwnToken(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	ctx := context.Background()
 	srv.SetReeveWatches(service.NewReeveWatcher(service.ReeveWatcherOptions{Store: db}))
@@ -48,6 +49,7 @@ func TestTheReeveWatchesAnAgentWithItsOwnToken(t *testing.T) {
 }
 
 func TestWatchingRefusesWhatItCannotWatch(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	srv.SetReeveWatches(service.NewReeveWatcher(service.ReeveWatcherOptions{Store: db}))
 	db.CreateTask(context.Background(), store.Task{ID: "T-1", Title: "t", Status: "Doing"})
@@ -63,6 +65,7 @@ func TestWatchingRefusesWhatItCannotWatch(t *testing.T) {
 }
 
 func TestTheWatchRoutesAreReads(t *testing.T) {
+	t.Parallel()
 	for _, tc := range [][2]string{{http.MethodGet, "/api/reeve/watches"}, {http.MethodPost, "/api/reeve/watches"}, {http.MethodDelete, "/api/reeve/watches/T-1"}} {
 		req, _ := http.NewRequest(tc[0], tc[1], nil)
 		if got := ClassifyRequest(req); got.Class != ClassRead || !got.Known {

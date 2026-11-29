@@ -5,6 +5,7 @@ import "testing"
 // The agents list, full and compact, says where each agent was started and
 // the job clone it works in (LEG-220).
 func TestTheAgentsSayWhereTheyWereStarted(t *testing.T) {
+	t.Parallel()
 	srv := agentsServer()
 	list := srv.agents.(*manyAgents).list
 	list[0].WorkingDir = "/home/me/jobs/ex-1/widget"

@@ -24,6 +24,7 @@ func (reeveKindAgents) ListAgents(context.Context) ([]service.AgentSession, erro
 // The Reeve is its task's kind, everywhere: a Reeve-kind agent is the Reeve
 // on the web whether or not it is the current session.
 func TestAReeveKindAgentIsTheReeveOnTheWeb(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, &reeveKindAgents{}, nil, "")
 	for _, query := range []string{"", "?view=compact"} {
 		rec := httptest.NewRecorder()

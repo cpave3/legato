@@ -30,6 +30,7 @@ type guidanceList struct {
 }
 
 func TestRepositoryGuidanceCanBeSavedListedAndRemoved(t *testing.T) {
+	t.Parallel()
 	srv := repositoryGuidanceServer(t)
 	const path = "/api/settings/repository-guidance"
 
@@ -62,6 +63,7 @@ func TestRepositoryGuidanceCanBeSavedListedAndRemoved(t *testing.T) {
 }
 
 func TestRepositoryGuidanceThatCannotBeSavedSaysWhy(t *testing.T) {
+	t.Parallel()
 	srv := repositoryGuidanceServer(t)
 	const path = "/api/settings/repository-guidance"
 	for name, tc := range map[string]struct {
@@ -84,6 +86,7 @@ func TestRepositoryGuidanceThatCannotBeSavedSaysWhy(t *testing.T) {
 }
 
 func TestRepositoryGuidanceWithoutTheServiceIsUnavailable(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	if status := serveJSON(t, srv, http.MethodGet, "/api/settings/repository-guidance", "", nil); status != http.StatusServiceUnavailable {
 		t.Fatalf("status %d", status)

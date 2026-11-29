@@ -13,6 +13,7 @@ import (
 // The schema of the version Legato writes, 2 (LEG-484), unless ?version=1
 // asks for version 1's.
 func TestTheWorkflowSchemaIsServedWithItsVersion(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, ":0")
 	for query, version := range map[string]int{"": 2, "?version=2": 2, "?version=1": 1} {
 		rec := httptest.NewRecorder()

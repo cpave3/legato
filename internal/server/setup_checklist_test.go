@@ -42,6 +42,7 @@ func checklistRequest(srv *Server, method, path, body, token string) *httptest.R
 }
 
 func TestTheSetupChecklistNeedsAToken(t *testing.T) {
+	t.Parallel()
 	srv := checklistServer(&fakeChecklist{})
 	for _, r := range []struct{ method, path, body string }{{http.MethodGet, "/api/setup", ""}, {http.MethodPut, "/api/setup/dismissed", `{"dismissed":true}`}} {
 		if rec := checklistRequest(srv, r.method, r.path, r.body, ""); rec.Code != http.StatusUnauthorized {
@@ -51,6 +52,7 @@ func TestTheSetupChecklistNeedsAToken(t *testing.T) {
 }
 
 func TestDismissingTheSetupChecklistIsKeptForEveryDevice(t *testing.T) {
+	t.Parallel()
 	list := &fakeChecklist{}
 	srv := checklistServer(list)
 	rec := checklistRequest(srv, http.MethodPut, "/api/setup/dismissed", `{"dismissed":true}`, "secret")

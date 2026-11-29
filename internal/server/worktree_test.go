@@ -29,6 +29,7 @@ func (f *worktreeServiceFake) Create(_ context.Context, taskID, primaryDir, bran
 }
 
 func TestTaskWorktreeEndpointCreatesThroughSharedWorkflow(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	worktrees := &worktreeServiceFake{}
 	srv := New(board, nil, nil, ":0")
@@ -53,6 +54,7 @@ func TestTaskWorktreeEndpointCreatesThroughSharedWorkflow(t *testing.T) {
 }
 
 func TestTaskWorktreeEndpointRejectsUnavailableAndExistingWorktrees(t *testing.T) {
+	t.Parallel()
 	t.Run("unavailable", func(t *testing.T) {
 		srv := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}, nil, nil, ":0")
 		rec := httptest.NewRecorder()
@@ -74,6 +76,7 @@ func TestTaskWorktreeEndpointRejectsUnavailableAndExistingWorktrees(t *testing.T
 }
 
 func TestTaskWorktreeEndpointValidatesTaskAndRequest(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		board *mockBoardService
@@ -98,6 +101,7 @@ func TestTaskWorktreeEndpointValidatesTaskAndRequest(t *testing.T) {
 }
 
 func TestTaskWorktreeEndpointSurfacesWorkflowFailureWithoutNotification(t *testing.T) {
+	t.Parallel()
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	srv := New(board, nil, nil, ":0")
 	srv.SetWorktreeService(&worktreeServiceFake{createErr: errors.New("yg failed")})

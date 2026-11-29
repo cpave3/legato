@@ -116,6 +116,7 @@ type scopeBatchAnswer struct {
 }
 
 func TestScopeAPISendsABatchAndListsItsPins(t *testing.T) {
+	t.Parallel()
 	s := newScopeTestServer(t)
 	rec := s.do(t, http.MethodPost, "/api/scope/batches", map[string]any{
 		"origin": "http://localhost:5173",
@@ -160,6 +161,7 @@ func TestScopeAPISendsABatchAndListsItsPins(t *testing.T) {
 }
 
 func TestScopeAPIReopensAndWithdrawsPins(t *testing.T) {
+	t.Parallel()
 	s := newScopeTestServer(t)
 	ctx := context.Background()
 	result, err := s.scope.SendBatch(ctx, "http://localhost:5173", []service.ScopePinInput{
@@ -206,6 +208,7 @@ func TestScopeAPIReopensAndWithdrawsPins(t *testing.T) {
 }
 
 func TestScopeAPIRefusesWhatItCannotKeep(t *testing.T) {
+	t.Parallel()
 	s := newScopeTestServer(t)
 	send := func(body any) *httptest.ResponseRecorder {
 		return s.do(t, http.MethodPost, "/api/scope/batches", body)
@@ -250,6 +253,7 @@ func TestScopeAPIRefusesWhatItCannotKeep(t *testing.T) {
 }
 
 func TestScopeAPIIsUnavailableWithoutItsService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/scope/pins?origin=http://localhost:5173", nil))
@@ -261,6 +265,7 @@ func TestScopeAPIIsUnavailableWithoutItsService(t *testing.T) {
 // The extension's service worker pings over /ws so Chrome keeps it running;
 // Legato answers pong rather than an unknown-message error.
 func TestTheWebSocketAnswersAPingWithAPong(t *testing.T) {
+	t.Parallel()
 	srv := NewWithSwarm(nil, nil, nil, "", nil, events.New(), "")
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

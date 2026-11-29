@@ -44,6 +44,7 @@ func callAs(srv *Server, token, method, path, body string) *httptest.ResponseRec
 }
 
 func TestAReeveSessionIsStartedEndedResumedAndDeleted(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	rec := callAs(srv, "secret", http.MethodPost, "/api/reeve/sessions", `{"model": "sonnet"}`)
 	var started store.ReeveSession
@@ -74,6 +75,7 @@ func TestAReeveSessionIsStartedEndedResumedAndDeleted(t *testing.T) {
 
 // The Reeve's token reads; it never changes anything directly.
 func TestTheReevesTokenPassesOnlyReadRoutes(t *testing.T) {
+	t.Parallel()
 	srv, db := reeveServer(t)
 	rec := callAs(srv, "secret", http.MethodPost, "/api/reeve/sessions", `{}`)
 	var started store.ReeveSession
@@ -108,6 +110,7 @@ func (l listedSets) ChangeSetsOf(context.Context, string) ([]store.ReeveChangeSe
 }
 
 func TestAChangeSetShowsInTheConversationAsALineWithItsState(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	srv.SetReeveChangeSets(listedSets{
 		{ID: "cs-1", Reason: "rename", State: "pending", Calls: `[{},{}]`, Results: `[]`},
@@ -137,6 +140,7 @@ func (k *killRecordingReeveAgents) KillAgent(_ context.Context, taskID string) e
 // Killing the Reeve's agent from the sidebar ends its session: the token
 // goes, and a new session can start.
 func TestKillingTheReevesAgentEndsItsSession(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	db, err := storetest.Open(t, filepath.Join(dir, "legato.db"))
 	if err != nil {

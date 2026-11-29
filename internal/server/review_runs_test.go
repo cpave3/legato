@@ -33,6 +33,7 @@ func (showingWorkflows) Show(_ context.Context, runID string) (*store.WorkflowRu
 }
 
 func TestRunAnotherPassReachesTheRunsReviewStep(t *testing.T) {
+	t.Parallel()
 	runs := &fakeReviewRuns{}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(&showingWorkflows{}, "", "")
@@ -52,6 +53,7 @@ func TestRunAnotherPassReachesTheRunsReviewStep(t *testing.T) {
 }
 
 func TestRunAnotherPassWithoutReviewLoopsIsUnavailable(t *testing.T) {
+	t.Parallel()
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(&showingWorkflows{}, "", "")
 	rec := httptest.NewRecorder()
@@ -62,6 +64,7 @@ func TestRunAnotherPassWithoutReviewLoopsIsUnavailable(t *testing.T) {
 }
 
 func TestAReviewLoopChangeReachesAnOpenRunPage(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, ":0", nil, bus, "")
 	srv.StartWorkflowEvents()

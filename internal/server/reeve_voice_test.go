@@ -24,6 +24,7 @@ func (f *fakeReeveVoice) Status(context.Context) (service.VoiceReadiness, error)
 }
 
 func TestTheVoiceStatusIsServedWithTheWebToken(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	srv.SetReeveVoice(&fakeReeveVoice{status: service.VoiceReadiness{
 		Instance: service.VoiceInstance{ID: "srv-1", Name: "tessitura", Role: "main"},
@@ -43,6 +44,7 @@ func TestTheVoiceStatusIsServedWithTheWebToken(t *testing.T) {
 }
 
 func TestTheVoiceStatusSaysWhenThisServerHasNoVoice(t *testing.T) {
+	t.Parallel()
 	srv, _ := reeveServer(t)
 	rec := callAs(srv, "secret", http.MethodGet, "/api/reeve/voice", "")
 	if rec.Code != http.StatusServiceUnavailable {
@@ -56,6 +58,7 @@ func TestTheVoiceStatusSaysWhenThisServerHasNoVoice(t *testing.T) {
 // (testdata/reeve-spoke/messages.json, in desktop/src-tauri/src/hostline.rs),
 // so the two keep to one shape.
 func TestWhatBecameOfALineIsBroadcastAsTheFixtureHasIt(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/reeve-spoke/messages.json")
 	if err != nil {
 		t.Fatal(err)

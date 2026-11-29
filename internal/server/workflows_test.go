@@ -59,6 +59,7 @@ func (f *forceWorkflowService) Artifact(context.Context, string) (*store.Workflo
 }
 
 func TestNotifyAgentChangedEmitsTargetedWorkflowEvent(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	workflows := &forceWorkflowService{attempts: []store.WorkflowStepAttempt{{RunID: "wr-1", Path: "agent", StepID: "agent"}}}
 	s := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
@@ -82,6 +83,7 @@ func TestNotifyAgentChangedEmitsTargetedWorkflowEvent(t *testing.T) {
 }
 
 func TestWorkflowStepEndpointsForwardForce(t *testing.T) {
+	t.Parallel()
 	workflows := &forceWorkflowService{}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, "", "")
@@ -99,6 +101,7 @@ func TestWorkflowStepEndpointsForwardForce(t *testing.T) {
 }
 
 func TestWorkflowArtifactEndpointServesTextInlineAndBinaryWithSafeFilename(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, mediaType, originalPath, wantType, wantDisposition string
 	}{
@@ -134,6 +137,7 @@ func TestWorkflowArtifactEndpointServesTextInlineAndBinaryWithSafeFilename(t *te
 }
 
 func TestWorkflowsEndpointReturnsDefinitionsAndValidationErrors(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "review.yaml"), []byte("schema_version: 1\nname: review\ntitle: Review\nsteps:\n  - id: run\n    title: Run\n    type: agent.run\n    with: {prompt: review}\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -163,6 +167,7 @@ func (f *startRecordingWorkflowService) Start(_ context.Context, definition *wor
 }
 
 func TestBuiltInWorkflowIsListedAndStartable(t *testing.T) {
+	t.Parallel()
 	workflows := &startRecordingWorkflowService{}
 	s := New(nil, nil, nil, "")
 	s.SetWorkflowService(workflows, t.TempDir(), "")

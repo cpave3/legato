@@ -115,6 +115,7 @@ func TestTaskAgentEndpointLaunchesSavedNativeConversation(t *testing.T) {
 }
 
 func TestTaskAgentEndpointReturnsNativeResumeConflict(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"claude-code", "codex"} {
 		agents := &taskAgentFake{defaultAdapter: kind}
 		server := New(&mockBoardService{cardDetail: &service.CardDetail{ID: "task-1"}}, agents, nil, ":0")

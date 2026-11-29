@@ -19,6 +19,7 @@ func (f *fakeRelatedAgents) RelatedAgents(_ context.Context, agentID string) ([]
 }
 
 func TestAnAgentsRelatedAgentsAreListedByItsAgentID(t *testing.T) {
+	t.Parallel()
 	related := &fakeRelatedAgents{rows: []service.RelatedAgent{{AgentID: "card-1", TaskID: "card-1", Role: service.RelatedRoleAuthor, Status: service.RelatedAgentRunning}}}
 	srv := New(nil, nil, nil, ":0")
 	srv.SetRelatedAgentsService(related)
@@ -33,6 +34,7 @@ func TestAnAgentsRelatedAgentsAreListedByItsAgentID(t *testing.T) {
 }
 
 func TestRelatedAgentsAreAnEmptyListWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
 	var listed struct {
 		RelatedAgents []service.RelatedAgent `json:"related_agents"`

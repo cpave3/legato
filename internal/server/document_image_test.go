@@ -73,6 +73,7 @@ func submitTestPlan(t *testing.T, srv *Server, plans *service.PlanService) servi
 }
 
 func TestPlanImageIsServedFromTheAddressThePlanNames(t *testing.T) {
+	t.Parallel()
 	srv, _, plans, _ := newDocumentImageServer(t)
 	view := submitTestPlan(t, srv, plans)
 	if len(view.Images) != 1 || view.Images[0].Name != "assets/board.png" || !strings.HasPrefix(view.Images[0].URL, "/plan-images/") {
@@ -99,6 +100,7 @@ func TestPlanImageIsServedFromTheAddressThePlanNames(t *testing.T) {
 }
 
 func TestPlanImageRouteGivesOutNothingElse(t *testing.T) {
+	t.Parallel()
 	srv, _, plans, _ := newDocumentImageServer(t)
 	view := submitTestPlan(t, srv, plans)
 	address := view.Images[0].URL
@@ -127,6 +129,7 @@ func TestPlanImageRouteGivesOutNothingElse(t *testing.T) {
 }
 
 func TestReviewImageIsServedFromTheAddressTheTourNames(t *testing.T) {
+	t.Parallel()
 	srv, db, _, reviews := newDocumentImageServer(t)
 	ctx := context.Background()
 	repo := t.TempDir()

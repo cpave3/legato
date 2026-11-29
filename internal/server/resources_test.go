@@ -55,6 +55,7 @@ func resourceServer(t *testing.T) (*Server, string, *fakeAttacher) {
 }
 
 func TestResourcesCanBeSavedListedChangedAndRemoved(t *testing.T) {
+	t.Parallel()
 	srv, home, _ := resourceServer(t)
 
 	var created service.Resource
@@ -94,6 +95,7 @@ func TestResourcesCanBeSavedListedChangedAndRemoved(t *testing.T) {
 }
 
 func TestResourcesAreAttachedToARunningAgentByName(t *testing.T) {
+	t.Parallel()
 	srv, _, attacher := resourceServer(t)
 
 	var answer struct{ Attached []string }
@@ -120,6 +122,7 @@ func TestResourcesAreAttachedToARunningAgentByName(t *testing.T) {
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
 
 func TestATaskAgentIsStartedWithTheResourcesNamed(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	srv := New(board, agents, nil, ":0")

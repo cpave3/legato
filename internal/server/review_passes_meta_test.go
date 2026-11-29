@@ -8,6 +8,7 @@ import (
 )
 
 func TestMetaAdvertisesReviewPassesOnlyWhenTheyAreOn(t *testing.T) {
+	t.Parallel()
 	srv := pairingServer()
 	var meta map[string]any
 	call(t, srv, http.MethodGet, "/api/meta", false, nil, &meta)

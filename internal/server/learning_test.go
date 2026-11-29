@@ -67,6 +67,7 @@ func learningRequest(t *testing.T, srv *Server, method, path string, body any) *
 }
 
 func TestLearningAPIRecordListShowSearchAndContext(t *testing.T) {
+	t.Parallel()
 	srv, _, _ := newLearningAPITestServer(t)
 	record := learningRequest(t, srv, http.MethodPost, "/api/learnings", service.LearningRecordInput{
 		Scope: "user", Kind: "preference", Claim: "Prefer table tests", SourceKind: "explicit", SourceRef: "api-test", Author: "user",
@@ -118,6 +119,7 @@ func TestLearningAPIRecordListShowSearchAndContext(t *testing.T) {
 }
 
 func TestLearningAPIEditPreservesOmittedFieldsForValidatedEntry(t *testing.T) {
+	t.Parallel()
 	srv, svc, _ := newLearningAPITestServer(t)
 	view, err := svc.Record(context.Background(), service.LearningRecordInput{Scope: "user", Kind: "fact", Category: "workflow", Tags: []string{"agents"}, Claim: "Original claim", Rationale: "Original rationale", SourceKind: "test", SourceRef: "edit", Author: "user"})
 	if err != nil {
@@ -141,6 +143,7 @@ func TestLearningAPIEditPreservesOmittedFieldsForValidatedEntry(t *testing.T) {
 }
 
 func TestLearningAPIDecisionsIncorporationAndRevisionConflict(t *testing.T) {
+	t.Parallel()
 	srv, learning, _ := newLearningAPITestServer(t)
 	view, err := learning.Record(context.Background(), service.LearningRecordInput{Scope: "user", Kind: "fact", Claim: "original", SourceKind: "explicit", SourceRef: "decision", Author: "user"})
 	if err != nil {
@@ -185,6 +188,7 @@ func TestLearningAPIDecisionsIncorporationAndRevisionConflict(t *testing.T) {
 func stringPtr(value string) *string { return &value }
 
 func TestLearningAPIPromptActivationAndPreview(t *testing.T) {
+	t.Parallel()
 	srv, learning, db := newLearningAPITestServer(t)
 	ctx := context.Background()
 	if err := db.CreateTask(ctx, store.Task{ID: "preview-task", Title: "preview", Status: "Backlog", CodeContext: stringPtr(`{"repo":"acme/widget"}`)}); err != nil {
@@ -213,6 +217,7 @@ func TestLearningAPIPromptActivationAndPreview(t *testing.T) {
 }
 
 func TestLearningAPIReflectionManifestValidationAndAuth(t *testing.T) {
+	t.Parallel()
 	srv, learning, db := newLearningAPITestServer(t)
 	reflection, err := learning.CreateReflectionRequest(context.Background(), service.CreateReflectionRequestInput{WorkflowRunID: "run-1", StepID: "step-1", AttemptID: "attempt-1", TaskID: "task-1"})
 	if err != nil {
@@ -259,6 +264,7 @@ func TestLearningAPIReflectionManifestValidationAndAuth(t *testing.T) {
 }
 
 func TestLearningAPIReflectionCompletionFailureIsRecoverableAfterPersistence(t *testing.T) {
+	t.Parallel()
 	srv, learning, _ := newLearningAPITestServer(t)
 	reflection, err := learning.CreateReflectionRequest(context.Background(), service.CreateReflectionRequestInput{WorkflowRunID: "run", StepID: "step", AttemptID: "attempt", TaskID: "task"})
 	if err != nil {
@@ -286,6 +292,7 @@ func mustJSON(t *testing.T, value any) []byte {
 }
 
 func TestLearningErrorClassification(t *testing.T) {
+	t.Parallel()
 	srv := New(nil, nil, nil, "")
 	for _, tc := range []struct {
 		name string
@@ -308,6 +315,7 @@ func TestLearningErrorClassification(t *testing.T) {
 }
 
 func TestLearningVerifyTargetAndDriftPublicPaths(t *testing.T) {
+	t.Parallel()
 	srv, learning, _ := newLearningAPITestServer(t)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("durable"), 0o600); err != nil {
@@ -371,6 +379,7 @@ func TestLearningVerifyTargetAndDriftPublicPaths(t *testing.T) {
 }
 
 func TestStartAgentLifecycleEventsBroadcastsAgentsChanged(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	client := newRecordingWSClient()
@@ -387,6 +396,7 @@ func TestStartAgentLifecycleEventsBroadcastsAgentsChanged(t *testing.T) {
 }
 
 func TestStartLearningEventsBroadcastsLearningChanged(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	messages := make(chan WSMessage, 1)

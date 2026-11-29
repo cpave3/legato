@@ -21,6 +21,7 @@ func (a *operatorTurnAgents) RecordOperatorMessage(_ context.Context, taskID, te
 // tool whose own reports carry no text: the agent service is told once it
 // is delivered, and not when it failed.
 func TestTheOperatorsWebMessageIsNotedOnceDelivered(t *testing.T) {
+	t.Parallel()
 	agents := &operatorTurnAgents{}
 	s := New(nil, agents, nil, "")
 	client := &wsClient{ctx: context.Background(), sendFn: func(WSMessage) {}}

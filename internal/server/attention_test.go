@@ -37,6 +37,7 @@ func (p *testAttentionProducer) Execute(_ context.Context, request service.Atten
 }
 
 func TestAttentionAPIExecutesSourceActionAndRefreshesQueue(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-api.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +102,7 @@ func TestAttentionAPIExecutesSourceActionAndRefreshesQueue(t *testing.T) {
 }
 
 func TestAttentionAPIDismissesItemAtCurrentRevision(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-dismiss.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -155,6 +157,7 @@ func TestAttentionAPIDismissesItemAtCurrentRevision(t *testing.T) {
 }
 
 func TestAttentionAPIRejectsStaleActionWithConflict(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-stale.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -202,6 +205,7 @@ func TestAttentionAPIRejectsStaleActionWithConflict(t *testing.T) {
 }
 
 func TestAttentionChangedEventBroadcastsToWebSocket(t *testing.T) {
+	t.Parallel()
 	bus := events.New()
 	srv := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
 	srv.StartAttentionEvents()
@@ -244,6 +248,7 @@ func TestAttentionChangedEventBroadcastsToWebSocket(t *testing.T) {
 }
 
 func TestAttentionAPIAndCountShareHighSignalPolicy(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-policy.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -312,6 +317,7 @@ func TestAttentionAPIAndCountShareHighSignalPolicy(t *testing.T) {
 // An action refused because what it would start is going already answers
 // 409 with where it is, which the web UI opens instead (LEG-597).
 func TestAttentionAPIAnswersARefusalElsewhereWithWhereItIs(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-elsewhere.db"))
 	if err != nil {
 		t.Fatal(err)

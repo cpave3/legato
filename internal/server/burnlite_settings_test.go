@@ -52,6 +52,7 @@ func burnliteServer(f *fakeBurnliteSettings) http.Handler {
 }
 
 func TestConnectingBurnliteSendsTheBrowserBackToThisServer(t *testing.T) {
+	t.Parallel()
 	f := &fakeBurnliteSettings{}
 	h := burnliteServer(f)
 	w := httptest.NewRecorder()
@@ -81,6 +82,7 @@ func TestConnectingBurnliteSendsTheBrowserBackToThisServer(t *testing.T) {
 }
 
 func TestTheCallbackFinishesAndReturnsToSettings(t *testing.T) {
+	t.Parallel()
 	f := &fakeBurnliteSettings{}
 	h := burnliteServer(f)
 	w := httptest.NewRecorder()
@@ -112,6 +114,7 @@ func TestTheCallbackFinishesAndReturnsToSettings(t *testing.T) {
 }
 
 func TestBurnliteProjectsAndDisconnect(t *testing.T) {
+	t.Parallel()
 	f := &fakeBurnliteSettings{}
 	h := burnliteServer(f)
 	w := httptest.NewRecorder()
@@ -138,6 +141,7 @@ func TestBurnliteProjectsAndDisconnect(t *testing.T) {
 }
 
 func TestBurnliteSettingsAreUnavailableWithoutTheService(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, httptest.NewRequest("POST", "/api/settings/integrations/burnlite/connect", strings.NewReader(`{}`)))
@@ -153,6 +157,7 @@ func (listingSync) TicketProviders(context.Context) []service.TicketProviderInfo
 }
 
 func TestTicketProvidersAreListedForTheExtension(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{}, nil, nil, ":0")
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/api/ticket-providers", nil))

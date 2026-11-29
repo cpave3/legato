@@ -63,6 +63,7 @@ func (f *taskAgentFake) NewWorkDefaultsFor(context.Context, string, service.Agen
 // A fresh session is checked against the task's repository default, which
 // is the tool the spawn will start, not the global default.
 func TestTaskAgentSessionPolicyFollowsTheTasksRepositoryDefault(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{defaultAdapter: "shell", taskDefaults: "claude-code"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -78,6 +79,7 @@ func TestTaskAgentSessionPolicyFollowsTheTasksRepositoryDefault(t *testing.T) {
 }
 
 func TestTaskAgentEndpointCreatesTaskBoundAgent(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -97,6 +99,7 @@ func TestTaskAgentEndpointCreatesTaskBoundAgent(t *testing.T) {
 }
 
 func TestTaskAgentEndpointResumesPersistedDefaultChimeraSession(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{defaultAdapter: "chimera", chimeraSessionID: "persisted-session"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -115,6 +118,7 @@ func TestTaskAgentEndpointResumesPersistedDefaultChimeraSession(t *testing.T) {
 }
 
 func TestTaskAgentEndpointResumesPersistedChimeraSession(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{chimeraSessionID: "persisted-session"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -133,6 +137,7 @@ func TestTaskAgentEndpointResumesPersistedChimeraSession(t *testing.T) {
 }
 
 func TestTaskAgentEndpointExplicitlyResumesPersistedChimeraSession(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{chimeraSessionID: "persisted-session"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -148,6 +153,7 @@ func TestTaskAgentEndpointExplicitlyResumesPersistedChimeraSession(t *testing.T)
 }
 
 func TestTaskAgentEndpointStartsNewPersistedChimeraSession(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{chimeraSessionID: "persisted-session"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -163,6 +169,7 @@ func TestTaskAgentEndpointStartsNewPersistedChimeraSession(t *testing.T) {
 }
 
 func TestTaskAgentEndpointRejectsStaleChimeraSessionChoice(t *testing.T) {
+	t.Parallel()
 	for _, policy := range []string{"resume", "new"} {
 		t.Run(policy, func(t *testing.T) {
 			agents := &taskAgentFake{}
@@ -182,6 +189,7 @@ func TestTaskAgentEndpointRejectsStaleChimeraSessionChoice(t *testing.T) {
 }
 
 func TestTaskAgentEndpointRejectsInvalidChimeraSessionPolicy(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{chimeraSessionID: "persisted-session"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -197,6 +205,7 @@ func TestTaskAgentEndpointRejectsInvalidChimeraSessionPolicy(t *testing.T) {
 }
 
 func TestTaskAgentEndpointRejectsChimeraSessionPolicyForOtherAdapter(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{defaultAdapter: "claude"}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -212,6 +221,7 @@ func TestTaskAgentEndpointRejectsChimeraSessionPolicyForOtherAdapter(t *testing.
 }
 
 func TestTaskAgentEndpointResumesLiveAgentWithoutSpawning(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{live: true}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")
@@ -227,6 +237,7 @@ func TestTaskAgentEndpointResumesLiveAgentWithoutSpawning(t *testing.T) {
 }
 
 func TestTaskAgentEndpointExpandsAWorkingDirectoryThatStartsWithATilde(t *testing.T) {
+	t.Parallel()
 	agents := &taskAgentFake{}
 	board := &mockBoardService{cardDetail: &service.CardDetail{ID: "T-1"}}
 	server := New(board, agents, nil, ":0")

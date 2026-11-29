@@ -221,6 +221,7 @@ func TestAnAnswerMustSayWhichPromptItAnswers(t *testing.T) {
 // (the Reeve's, an integration's, the broker's), in the query or a header.
 // So an agent cannot answer its own terminal prompt (LEG-688, beside LEG-686).
 func TestOnlyTheOperatorsWebTokenOpensTheConnectionThatAnswersTerminalPrompts(t *testing.T) {
+	t.Parallel()
 	srv := New(&mockBoardService{columns: []service.Column{}, cards: map[string][]service.Card{}}, nil, nil, ":0")
 	srv.SetAuthToken("web-token")
 	handler := srv.Handler()
@@ -245,6 +246,7 @@ func TestOnlyTheOperatorsWebTokenOpensTheConnectionThatAnswersTerminalPrompts(t 
 // operator's /ws handler may call it. A broker op, CLI command or MCP tool
 // that called it would let an agent answer its own prompt.
 func TestOnlyTheWebSocketHandlerAnswersTerminalPrompts(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..")
 	var callers []string
 	for _, dir := range []string{"cmd", "internal"} {
