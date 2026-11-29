@@ -351,6 +351,13 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	switch hook.Event {
 	case ClaudeUserPromptSubmit:
 		set(store.ActivityWorking)
+		if hook.AgentID == "" && report.ExecutionID != "" {
+			// A new turn: a stop still held belongs to the turn before it,
+			// and its late answer must not settle this one.
+			if err := s.SupersedePendingStops(ctx, report.ExecutionID); err != nil {
+				return fmt.Errorf("superseding held stops: %w", err)
+			}
+		}
 		for _, id := range hook.Woke {
 			jobs = endedJob(jobs, id)
 		}

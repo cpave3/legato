@@ -266,3 +266,24 @@ func TestABridgesTurnEndedWaitsForAHeldStop(t *testing.T) {
 	a.runner(stopPayload(1), cli.ManagedHookPass)
 	a.want("passed", holdState{activity: "idle", notified: 1})
 }
+
+// A new prompt supersedes a stop still held: its late answer never settles
+// the newer turn (review f-4cba7b11).
+func TestALateAnswerForASupersededStopLeavesTheNewTurnWorking(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []string{cli.ManagedHookPass, cli.ManagedHookBlock} {
+		a := newHoldAgent(t, "codeeval")
+		a.hook(holdPromptPayload)
+		a.hook(stopPayload(1))
+		a.want("held", holdState{activity: "working", gate: "checking codeeval"})
+		a.hook(holdPromptPayload)
+		a.want("new turn", holdState{activity: "working"})
+		a.runner(stopPayload(1), outcome)
+		a.want("old stop's late "+outcome, holdState{activity: "working"})
+		// The new turn's own stop is held and settled as any.
+		a.hook(stopPayload(2))
+		a.want("new stop held", holdState{activity: "working", gate: "checking codeeval"})
+		a.runner(stopPayload(2), cli.ManagedHookPass)
+		a.want("new stop passed", holdState{activity: "idle", notified: 1})
+	}
+}

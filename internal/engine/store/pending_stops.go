@@ -105,3 +105,17 @@ func (s *Store) SetAgentHookGate(ctx context.Context, id int, gate string) error
 	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET hook_gate = ? WHERE id = ? AND status = 'running'`, strings.TrimSpace(gate), id)
 	return err
 }
+
+// PendingStopSuperseded is the outcome of a stop a new prompt ended while
+// it was still held: nothing settles it later.
+const PendingStopSuperseded = "superseded"
+
+// SupersedePendingStops resolves every stop of an execution still held,
+// as a new main-loop prompt starts a turn: a late answer for one, or its
+// deadline, then pairs with nothing and settles nothing.
+func (s *Store) SupersedePendingStops(ctx context.Context, executionID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE pending_stops SET resolved_at = ?, outcome = ?
+		WHERE execution_id = ? AND resolved_at IS NULL`,
+		time.Now().UTC().Format(pendingStopTime), PendingStopSuperseded, executionID)
+	return err
+}
