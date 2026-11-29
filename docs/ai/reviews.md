@@ -16,6 +16,10 @@ Agents are told to capture tours only while `agents.reviews` is on (the default)
 - Events: `review_changed` (IPC from the CLI, `EventReviewChanged` in process, the WebSocket message of the same name) with a `tour_id` and a kind (`synced`, `chapter`, `annotated`, `ready`, `reviewed`, …).
 - Agents receive questions as `[legato review] Question on step <id> …` messages with the quoted-heredoc `legato review answer <step-id> --file -` command; `legato review claim` and `inbox` share the plan service's claim and interaction queue.
 
+### The review brief in the tour
+
+`GET /api/review/tours/{tour_id}` carries `brief`: the newest review brief of the tour's task (`LatestReviewBriefForTask`, `review_briefs.task_id`), with its items (`ReviewBriefView`: state, revision, heads, `count` of items not resolved; each item's kind and label, severity and `risk` (the same words as a step's risk), title, `why_human`, `check`, `source`, anchors with excerpts at the approved head, `change` and outcome). The brief is no tour pass: it is found by task. The step that writes it, `github.pr.review.brief`, is in [Workflows](workflows.md) § Review loop steps; the store in [Database](database.md) § Review briefs. `BriefOutcomes.SetBriefItemOutcome` records an item's outcome (acknowledged in this slice).
+
 ### Plan and review lineage
 
 Plans and review tours stay independent task artifacts; when both are used, Legato records the links between agreed scope, review feedback and follow-up implementation.

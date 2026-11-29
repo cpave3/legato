@@ -21,6 +21,9 @@ const (
 	ReviewCloseStepType   = "github.pr.review.close"
 	// ReviewReadyStepType marks a loop's approved stack ready (LEG-588).
 	ReviewReadyStepType = "github.pr.ready"
+	// ReviewBriefStepType writes the review brief of an approved loop: only
+	// what needs the operator.
+	ReviewBriefStepType = "github.pr.review.brief"
 )
 
 // The modes of github.pr.review.wait: the author's round, or the
@@ -119,6 +122,23 @@ var reviewReadySpec = ExecutorSpec{
 	Outputs: []OutputSpec{
 		{Name: "ready", Type: "boolean", Description: "true once every open pull request of the stack is ready"},
 		{Name: "flipped", Type: "json", Description: "The pull requests marked ready, bottom first"},
+		{Name: "loop_id", Type: "string", Description: "The loop's ID"},
+	},
+}
+
+var reviewBriefSpec = ExecutorSpec{
+	Type: ReviewBriefStepType, Group: "Code", Title: "Write the review brief",
+	Description: "After a review loop approves, list only what needs the operator: Legato collects the signals (disputed and waived findings, open nits, the triage's open questions, an approved plan, sensitive paths, weakened tests, skipped checks), and a fresh read-only briefer on the reviewer's settings reconciles them into at most 7 items, each with why a person must look and a check that takes under two minutes. Nothing needs you is a good result. Before approval the step is refused.",
+	With: []Field{
+		reviewLoopField,
+		{Name: "since", Kind: KindString, Label: "Compare with", Description: "A brief's ID to report changes against; empty for the loop's previous brief, if any", Order: 2},
+	},
+	Summary: []string{"loop"},
+	Outputs: []OutputSpec{
+		{Name: "brief_id", Type: "string", Description: "The brief's ID"},
+		{Name: "count", Type: "integer", Description: "How many items need the operator"},
+		{Name: "items", Type: "json", Description: "The items: id, kind, severity, title, why_human, check, source, anchors and change (new, changed, unchanged or resolved)"},
+		{Name: "nothing_needed", Type: "boolean", Description: "true when nothing needs the operator"},
 		{Name: "loop_id", Type: "string", Description: "The loop's ID"},
 	},
 }

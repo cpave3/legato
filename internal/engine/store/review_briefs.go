@@ -1,0 +1,341 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+
+	"github.com/jmoiron/sqlx"
+)
+
+// The states of a review brief: the collector reading its signals, the
+// briefer writing its items, the brief written, or the briefer failed.
+const (
+	ReviewBriefCollecting = "collecting"
+	ReviewBriefBriefing   = "briefing"
+	ReviewBriefReady      = "ready"
+	ReviewBriefFailed     = "failed"
+)
+
+// ReviewBrief is one brief of a review loop: what needs the operator after
+// the loop approved (migration 168). Revision counts a loop's briefs from
+// 1; PreviousID is the brief a later one is compared with.
+type ReviewBrief struct {
+	ID              string `db:"id" json:"id"`
+	LoopID          string `db:"loop_id" json:"loop_id"`
+	RunID           string `db:"run_id" json:"run_id,omitempty"`
+	AttemptID       string `db:"attempt_id" json:"-"`
+	StepPath        string `db:"step_path" json:"-"`
+	HostTask        string `db:"host_task" json:"host_task,omitempty"`
+	TaskID          string `db:"task_id" json:"task_id,omitempty"`
+	Revision        int    `db:"revision" json:"revision"`
+	PreviousID      string `db:"previous_id" json:"previous_id,omitempty"`
+	State           string `db:"state" json:"state"`
+	Heads           string `db:"heads" json:"-"`
+	Signals         string `db:"signals" json:"-"`
+	NothingNeeded   bool   `db:"nothing_needed" json:"nothing_needed"`
+	Reason          string `db:"reason" json:"reason,omitempty"`
+	ExecutionID     string `db:"execution_id" json:"-"`
+	BrieferSettings string `db:"briefer_settings" json:"-"`
+	Deaths          int    `db:"deaths" json:"-"`
+	StartedAt       string `db:"started_at" json:"started_at,omitempty"`
+	EndedAt         string `db:"ended_at" json:"ended_at,omitempty"`
+	CreatedAt       string `db:"created_at" json:"created_at"`
+	UpdatedAt       string `db:"updated_at" json:"updated_at"`
+}
+
+// ReviewBriefItem is one thing a brief says needs the operator. Source and
+// Anchors are JSON, as the service encodes them.
+type ReviewBriefItem struct {
+	BriefID     string `db:"brief_id"`
+	ID          string `db:"id"`
+	Seq         int    `db:"seq"`
+	Key         string `db:"key"`
+	Kind        string `db:"kind"`
+	Severity    string `db:"severity"`
+	Title       string `db:"title"`
+	WhyHuman    string `db:"why_human"`
+	CheckText   string `db:"check_text"`
+	Source      string `db:"source"`
+	Anchors     string `db:"anchors"`
+	Change      string `db:"change"`
+	Outcome     string `db:"outcome"`
+	OutcomeNote string `db:"outcome_note"`
+	OutcomeAt   string `db:"outcome_at"`
+	OutcomeBy   string `db:"outcome_by"`
+	LoopItemID  string `db:"loop_item_id"`
+	CreatedAt   string `db:"created_at"`
+}
+
+// ReviewBriefPost is the comment a loop's brief was posted as on one pull
+// request.
+type ReviewBriefPost struct {
+	LoopID    string `db:"loop_id"`
+	PR        int    `db:"pr"`
+	CommentID int64  `db:"comment_id"`
+	Marker    string `db:"marker"`
+	BriefID   string `db:"brief_id"`
+	PostedAt  string `db:"posted_at"`
+}
+
+// ReviewBriefOutcomeCount is how many brief items of a kind got an outcome
+// ("" for none yet).
+type ReviewBriefOutcomeCount struct {
+	Kind    string `db:"kind" json:"kind"`
+	Outcome string `db:"outcome" json:"outcome"`
+	Count   int    `db:"n" json:"count"`
+}
+
+// NewReviewBriefID is a new brief's ID: rb- and 12 hex characters.
+func NewReviewBriefID() string { return "rb-" + randomHex(6) }
+
+// NewReviewBriefItemID is a new brief item's ID: bi- and 12 hex characters.
+func NewReviewBriefItemID() string { return "bi-" + randomHex(6) }
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(fmt.Sprintf("reading random bytes: %v", err))
+	}
+	return hex.EncodeToString(b)
+}
+
+const reviewBriefColumns = `id, loop_id, run_id, attempt_id, step_path, host_task, task_id, revision, previous_id, state, heads, signals,
+	nothing_needed, reason, execution_id, briefer_settings, deaths, started_at, ended_at, created_at, updated_at`
+
+const reviewBriefValues = `:id, :loop_id, :run_id, :attempt_id, :step_path, :host_task, :task_id, :revision, :previous_id, :state, :heads, :signals,
+	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at`
+
+const reviewBriefItemColumns = `brief_id, id, seq, key, kind, severity, title, why_human, check_text, source, anchors, change,
+	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at`
+
+const reviewBriefItemValues = `:brief_id, :id, :seq, :key, :kind, :severity, :title, :why_human, :check_text, :source, :anchors, :change,
+	:outcome, :outcome_note, :outcome_at, :outcome_by, :loop_item_id, :created_at`
+
+func getReviewBrief(ctx context.Context, q sqlx.QueryerContext, query string, args ...any) (*ReviewBrief, error) {
+	var b ReviewBrief
+	err := sqlx.GetContext(ctx, q, &b, query, args...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// InsertReviewBrief writes a new brief of its loop at the next revision,
+// with a new ID when it has none, and returns it as written.
+func (s *Store) InsertReviewBrief(ctx context.Context, b ReviewBrief) (*ReviewBrief, error) {
+	if b.ID == "" {
+		b.ID = NewReviewBriefID()
+	}
+	now := reviewLoopNow()
+	if b.CreatedAt == "" {
+		b.CreatedAt = now
+	}
+	b.UpdatedAt = now
+	if b.Heads == "" {
+		b.Heads = "{}"
+	}
+	if b.Signals == "" {
+		b.Signals = "{}"
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if err := tx.GetContext(ctx, &b.Revision, `SELECT COALESCE(MAX(revision), 0) + 1 FROM review_briefs WHERE loop_id = ?`, b.LoopID); err != nil {
+		return nil, err
+	}
+	if _, err := sqlx.NamedExecContext(ctx, tx, `INSERT INTO review_briefs (`+reviewBriefColumns+`) VALUES (`+reviewBriefValues+`)`, b); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.GetReviewBrief(ctx, b.ID)
+}
+
+// UpdateReviewBrief changes a brief in one transaction: change gets the
+// brief as it stands and writes what it sets. Its identity (ID, loop,
+// revision) stays.
+func (s *Store) UpdateReviewBrief(ctx context.Context, id string, change func(*ReviewBrief) error) (*ReviewBrief, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	b, err := getReviewBrief(ctx, tx, `SELECT * FROM review_briefs WHERE id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	loopID, revision := b.LoopID, b.Revision
+	if err := change(b); err != nil {
+		return nil, err
+	}
+	b.ID, b.LoopID, b.Revision, b.UpdatedAt = id, loopID, revision, reviewLoopNow()
+	if _, err := sqlx.NamedExecContext(ctx, tx, `UPDATE review_briefs SET run_id = :run_id, attempt_id = :attempt_id, step_path = :step_path,
+		host_task = :host_task, task_id = :task_id, previous_id = :previous_id, state = :state, heads = :heads, signals = :signals,
+		nothing_needed = :nothing_needed, reason = :reason, execution_id = :execution_id, briefer_settings = :briefer_settings,
+		deaths = :deaths, started_at = :started_at, ended_at = :ended_at, updated_at = :updated_at WHERE id = :id`, b); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// GetReviewBrief returns one brief, ErrNotFound when there is none.
+func (s *Store) GetReviewBrief(ctx context.Context, id string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE id = ?`, id)
+}
+
+// LatestReviewBrief returns a loop's newest brief, in any state.
+func (s *Store) LatestReviewBrief(ctx context.Context, loopID string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE loop_id = ? ORDER BY revision DESC LIMIT 1`, loopID)
+}
+
+// LatestReviewBriefForTask returns the newest brief about a board task, of
+// any of its loops.
+func (s *Store) LatestReviewBriefForTask(ctx context.Context, taskID string) (*ReviewBrief, error) {
+	if taskID == "" {
+		return nil, ErrNotFound
+	}
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, taskID)
+}
+
+// ListReviewBriefs returns a loop's briefs, first revision first.
+func (s *Store) ListReviewBriefs(ctx context.Context, loopID string) ([]ReviewBrief, error) {
+	var out []ReviewBrief
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_briefs WHERE loop_id = ? ORDER BY revision`, loopID)
+	return out, err
+}
+
+// ReviewBriefForAttempt returns the brief a workflow step's attempt made,
+// so the step never makes two.
+func (s *Store) ReviewBriefForAttempt(ctx context.Context, runID, attemptID string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE run_id = ? AND attempt_id = ? ORDER BY revision DESC LIMIT 1`, runID, attemptID)
+}
+
+// ReplaceReviewBriefItems writes a brief's items in place of any it had, in
+// order (seq from 1), and marks it ready with nothingNeeded, in one
+// transaction.
+func (s *Store) ReplaceReviewBriefItems(ctx context.Context, briefID string, items []ReviewBriefItem, nothingNeeded bool, at string) error {
+	if at == "" {
+		at = reviewLoopNow()
+	}
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE review_briefs SET state = ?, nothing_needed = ?, ended_at = ?, updated_at = ? WHERE id = ?`,
+		ReviewBriefReady, nothingNeeded, at, reviewLoopNow(), briefID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM review_brief_items WHERE brief_id = ?`, briefID); err != nil {
+		return err
+	}
+	for i, item := range items {
+		item.BriefID, item.Seq = briefID, i+1
+		if item.ID == "" {
+			item.ID = NewReviewBriefItemID()
+		}
+		if item.Source == "" {
+			item.Source = "{}"
+		}
+		if item.Anchors == "" {
+			item.Anchors = "[]"
+		}
+		if item.Change == "" {
+			item.Change = "new"
+		}
+		if item.CreatedAt == "" {
+			item.CreatedAt = at
+		}
+		if _, err := sqlx.NamedExecContext(ctx, tx, `INSERT INTO review_brief_items (`+reviewBriefItemColumns+`) VALUES (`+reviewBriefItemValues+`)`, item); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ListReviewBriefItems returns a brief's items in order.
+func (s *Store) ListReviewBriefItems(ctx context.Context, briefID string) ([]ReviewBriefItem, error) {
+	var out []ReviewBriefItem
+	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_items WHERE brief_id = ? ORDER BY seq`, briefID)
+	return out, err
+}
+
+// SetReviewBriefItemOutcome records what the operator did with an item.
+func (s *Store) SetReviewBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note, by, at string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE review_brief_items SET outcome = ?, outcome_note = ?, outcome_by = ?, outcome_at = ?
+		WHERE brief_id = ? AND id = ?`, outcome, note, by, at, briefID, itemID)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetReviewBriefItemLoopItem records the review loop item a flagged brief
+// item made.
+func (s *Store) SetReviewBriefItemLoopItem(ctx context.Context, briefID, itemID, loopItemID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE review_brief_items SET loop_item_id = ? WHERE brief_id = ? AND id = ?`, loopItemID, briefID, itemID)
+	return err
+}
+
+// ReviewBriefPost returns the comment a loop's brief was posted as on a
+// pull request, ErrNotFound when none was.
+func (s *Store) ReviewBriefPost(ctx context.Context, loopID string, pr int) (*ReviewBriefPost, error) {
+	var p ReviewBriefPost
+	err := s.db.GetContext(ctx, &p, `SELECT * FROM review_brief_posts WHERE loop_id = ? AND pr = ?`, loopID, pr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// SaveReviewBriefPost records the comment a brief was posted as, in place
+// of the one before on that pull request.
+func (s *Store) SaveReviewBriefPost(ctx context.Context, p ReviewBriefPost) error {
+	_, err := s.db.NamedExecContext(ctx, `INSERT INTO review_brief_posts (loop_id, pr, comment_id, marker, brief_id, posted_at)
+		VALUES (:loop_id, :pr, :comment_id, :marker, :brief_id, :posted_at)
+		ON CONFLICT(loop_id, pr) DO UPDATE SET comment_id = excluded.comment_id, marker = excluded.marker,
+			brief_id = excluded.brief_id, posted_at = excluded.posted_at`, p)
+	return err
+}
+
+// ReviewBriefOutcomeCounts counts the brief items made since (RFC 3339; ""
+// for all) by kind and outcome. An item a later brief marks resolved is
+// counted once, in the brief that raised it.
+func (s *Store) ReviewBriefOutcomeCounts(ctx context.Context, since string) ([]ReviewBriefOutcomeCount, error) {
+	var out []ReviewBriefOutcomeCount
+	err := s.db.SelectContext(ctx, &out, `SELECT i.kind, i.outcome, COUNT(*) AS n FROM review_brief_items i
+		JOIN review_briefs b ON b.id = i.brief_id
+		WHERE i.change != 'resolved' AND b.created_at >= ?
+		GROUP BY i.kind, i.outcome ORDER BY i.kind, i.outcome`, since)
+	return out, err
+}
+
+// BriefingReviewBrief returns the brief whose briefer a host task's
+// briefer slot runs: its newest brief still briefing.
+func (s *Store) BriefingReviewBrief(ctx context.Context, hostTask string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE host_task = ? AND state = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+		hostTask, ReviewBriefBriefing)
+}

@@ -1,0 +1,359 @@
+package handofftest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// briefFile reviews #12, and once the loop is approved writes a brief, then
+// a second one (compared with the first), and closes.
+const briefFile = `schema_version: 2
+name: brief-after-review
+title: Brief after review
+steps:
+  - id: open
+    title: Open
+    type: github.pr.review.open
+    with: {repo: acme/widget, pr_number: 12}
+  - id: pass
+    title: Pass
+    type: github.pr.review.pass
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: confirm
+    title: Confirm
+    type: github.pr.review.confirm
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: brief
+    title: Brief
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: again
+    title: Brief again
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: close
+    title: Close
+    type: github.pr.review.close
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+`
+
+// briefEarlyFile writes a brief before any review.
+const briefEarlyFile = `schema_version: 2
+name: brief-early
+title: Brief early
+steps:
+  - id: open
+    title: Open
+    type: github.pr.review.open
+    with: {repo: acme/widget, pr_number: 12}
+  - id: brief
+    title: Brief
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+`
+
+// briefOfLoopFile writes a brief of the loop its input names.
+const briefOfLoopFile = `schema_version: 2
+name: brief-of-loop
+title: Brief of a loop
+inputs:
+  loop: {type: string, required: true}
+steps:
+  - id: brief
+    title: Brief
+    type: github.pr.review.brief
+    with: {loop: "${{ workflow.inputs.loop }}"}
+`
+
+// approvedForBrief runs briefFile to its first brief step: the loop's pass
+// 1 clean and confirmed, and the briefer started.
+func (r reviewRun) approvedForBrief(t *testing.T) *store.WorkflowRunView {
+	t.Helper()
+	view := r.startFile(t, briefFile, nil)
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	r.tick()
+	r.tick()
+	r.tick()
+	return r.show(t, view.Run.ID)
+}
+
+// briefer is the session of the briefer the run's host task runs, if any.
+func (r reviewRun) briefer(t *testing.T, task string) *store.AgentSession {
+	t.Helper()
+	session, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), task, service.SlotBriefer)
+	if err != nil {
+		return nil
+	}
+	return session
+}
+
+// submitBrief hands the briefer's brief in.
+func (r reviewRun) submitBrief(t *testing.T, task string, sub service.BriefSubmission) (service.BriefSubmitResult, error) {
+	t.Helper()
+	session := r.briefer(t, task)
+	if session == nil {
+		t.Fatal("no briefer runs")
+	}
+	result, err := r.worker.Reviews.SubmitBrief(context.Background(), task, session.ExecutionID, sub)
+	r.worker.Settle()
+	return result, err
+}
+
+func briefItem(kind, title, ref string, line int) service.SubmittedBriefItem {
+	return service.SubmittedBriefItem{Kind: kind, Severity: "medium", Title: title, WhyHuman: "Only the operator knows which way the product should go.",
+		Check: "Read the lines and decide.", Source: service.BriefSource{Type: "triage", Ref: ref},
+		Anchors: []service.SubmittedBriefAnchor{{PR: 12, Path: "greet.go", StartLine: line, EndLine: line + 2}}}
+}
+
+func TestABriefStartsOneReadOnlyBrieferAfterApprovalAndCompletesWithItsItems(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	if s := stepOf(t, view, "brief"); s.Status != service.WorkflowStepWaiting {
+		t.Fatalf("brief %q: %s", s.Status, s.Error)
+	}
+	first := r.briefer(t, task)
+	if first == nil {
+		t.Fatal("no briefer started")
+	}
+	spawns := len(r.worker.Tmux.Spawned())
+	r.tick()
+	if again := r.briefer(t, task); again == nil || again.ExecutionID != first.ExecutionID || len(r.worker.Tmux.Spawned()) != spawns {
+		t.Fatalf("a second tick started another briefer: %+v (spawns %d, then %d)", again, spawns, len(r.worker.Tmux.Spawned()))
+	}
+	spawned := r.worker.Tmux.Spawned()
+	last := spawned[len(spawned)-1]
+	if !strings.HasSuffix(last.Name, "_"+service.SlotBriefer) {
+		t.Fatalf("the briefer started in %s", last.Name)
+	}
+	prompt := briefOf(t, last)
+	for _, want := range []string{"Do not summarise the change", "submit_brief", "<signals>", "approved head `bbb222`", "### Pass 1: clean"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("the briefer's assignment lacks %q:\n%s", want, prompt)
+		}
+	}
+	if strings.Contains(prompt, "[legato") {
+		t.Fatal("the briefer's assignment is tagged as a message")
+	}
+	if !strings.Contains(prompt, "You may only look") {
+		t.Fatalf("the briefer is not told it only looks:\n%s", prompt)
+	}
+
+	result, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Closed loops take a brief", "q1", 3)}})
+	if err != nil || result.Count != 1 {
+		t.Fatalf("submit: %+v, %v", result, err)
+	}
+	if r.briefer(t, task) != nil {
+		t.Fatal("the briefer still runs after it submitted")
+	}
+	r.tick()
+	view = r.show(t, view.Run.ID)
+	out := outputs(t, view, "brief")
+	items, _ := out["items"].([]any)
+	if out["count"] != float64(1) || out["nothing_needed"] != false || len(items) != 1 || !strings.HasPrefix(out["brief_id"].(string), "rb-") {
+		t.Fatalf("brief outputs %v", out)
+	}
+	item := items[0].(map[string]any)
+	anchors := item["anchors"].([]any)
+	if item["kind"] != service.BriefKindDecision || item["change"] != service.BriefChangeNew || len(anchors) != 1 ||
+		anchors[0].(map[string]any)["head_sha"] != "bbb222" || anchors[0].(map[string]any)["excerpt"] != nil {
+		t.Fatalf("item %v", item)
+	}
+	brief, err := r.worker.Store.GetReviewBrief(context.Background(), out["brief_id"].(string))
+	if err != nil || brief.Revision != 1 || brief.HostTask != task {
+		t.Fatalf("brief %+v, %v", brief, err)
+	}
+	stored, _ := r.worker.Store.ListReviewBriefItems(context.Background(), brief.ID)
+	var pinned []service.BriefAnchor
+	_ = json.Unmarshal([]byte(stored[0].Anchors), &pinned)
+	if len(pinned) != 1 || pinned[0].Excerpt != "greet.go:3\ngreet.go:4\ngreet.go:5" {
+		t.Fatalf("stored anchors %+v", pinned)
+	}
+}
+
+func TestABriefOfNothingSaysNothingIsNeeded(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	if _, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Nothing: "A rename with tests; nothing a person must judge."}); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	out := outputs(t, r.show(t, view.Run.ID), "brief")
+	if out["count"] != float64(0) || out["nothing_needed"] != true {
+		t.Fatalf("brief outputs %v", out)
+	}
+}
+
+func TestABriefIsRefusedBeforeTheLoopIsApproved(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.startFile(t, briefEarlyFile, nil)
+	r.tick()
+	view = r.show(t, view.Run.ID)
+	if brief := stepOf(t, view, "brief"); view.Run.Status != "failed" || brief.ErrorCode != service.ReviewRefusalNotApproved {
+		t.Fatalf("run %q, brief %q (%s): %s", view.Run.Status, brief.Status, brief.ErrorCode, brief.Error)
+	}
+}
+
+func TestABriefOfAnotherRunsLoopIsRefused(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	held := r.startFile(t, openOnlyFile, pr12)
+	loopID, _ := outputs(t, held, "open")["loop_id"].(string)
+	view := r.startFile(t, briefOfLoopFile, map[string]string{"loop": loopID})
+	if brief := stepOf(t, view, "brief"); view.Run.Status != "failed" || brief.ErrorCode != service.ReviewRefusalLoopNotOwned {
+		t.Fatalf("run %q, brief %q (%s): %s", view.Run.Status, brief.Status, brief.ErrorCode, brief.Error)
+	}
+}
+
+func TestABrieferThatDiesIsStartedOnceMoreThenTheStepFails(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first := r.briefer(t, task)
+	_ = r.worker.Tmux.Kill("legato-" + task + "_" + service.SlotBriefer)
+	r.tick()
+	second := r.briefer(t, task)
+	if second == nil || second.ExecutionID == first.ExecutionID {
+		t.Fatalf("no new briefer: %+v", second)
+	}
+	if s := stepOf(t, r.show(t, view.Run.ID), "brief"); s.Status != service.WorkflowStepWaiting {
+		t.Fatalf("after one death the brief is %q", s.Status)
+	}
+	_ = r.worker.Tmux.Kill("legato-" + task + "_" + service.SlotBriefer)
+	r.tick()
+	view = r.show(t, view.Run.ID)
+	if s := stepOf(t, view, "brief"); s.ErrorCode != service.ReviewRefusalBriefFailed || !strings.Contains(s.Error, "exited twice") {
+		t.Fatalf("after two deaths the brief is %q (%s): %s", s.Status, s.ErrorCode, s.Error)
+	}
+}
+
+func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	ctx := context.Background()
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
+		briefItem(service.BriefKindDecision, "Stays", "q1", 1),
+		briefItem(service.BriefKindDecision, "Will change", "q2", 1),
+		briefItem(service.BriefKindDecision, "Goes away", "q3", 1),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := r.worker.Store.ListReviewBriefItems(ctx, first.BriefID)
+	outcomes := service.NewBriefOutcomes(r.worker.Store)
+	for _, item := range items {
+		if item.Title == "Stays" || item.Title == "Will change" {
+			if _, err := outcomes.SetBriefItemOutcome(ctx, first.BriefID, item.ID, service.BriefAcknowledged, "seen"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	r.tick() // the first brief completes, and the second step starts
+	r.tick() // the second brief starts its briefer
+	if r.briefer(t, task) == nil {
+		t.Fatal("the second brief started no briefer")
+	}
+	changed := briefItem(service.BriefKindDecision, "Will change", "q2", 1)
+	changed.WhyHuman = "Now it also changes the default."
+	second, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
+		briefItem(service.BriefKindDecision, "Stays", "q1", 1),
+		changed,
+		briefItem(service.BriefKindUnverified, "Is new", "q4", 1),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief, _ := r.worker.Store.GetReviewBrief(ctx, second.BriefID)
+	if brief.Revision != 2 || brief.PreviousID != first.BriefID || second.Count != 3 {
+		t.Fatalf("second brief %+v, count %d", brief, second.Count)
+	}
+	got := map[string]store.ReviewBriefItem{}
+	items, _ = r.worker.Store.ListReviewBriefItems(ctx, second.BriefID)
+	for _, item := range items {
+		got[item.Title] = item
+	}
+	if got["Stays"].Change != service.BriefChangeUnchanged || got["Stays"].Outcome != service.BriefAcknowledged || got["Stays"].OutcomeNote != "seen" {
+		t.Fatalf("unchanged item %+v", got["Stays"])
+	}
+	if got["Will change"].Change != service.BriefChangeChanged || got["Will change"].Outcome != "" {
+		t.Fatalf("changed item %+v", got["Will change"])
+	}
+	if got["Is new"].Change != service.BriefChangeNew || got["Goes away"].Change != service.BriefChangeResolved || len(items) != 4 {
+		t.Fatalf("items %+v", got)
+	}
+	r.tick()
+	view = r.show(t, view.Run.ID)
+	if out := outputs(t, view, "again"); out["count"] != float64(3) {
+		t.Fatalf("second brief outputs %v", out)
+	}
+	if view.Run.Status != "succeeded" {
+		t.Fatalf("run %q: %s", view.Run.Status, view.Run.Error)
+	}
+	// The review tour of the card shows the newest brief.
+	if view, err := service.LatestReviewBriefForTask(ctx, r.worker.Store, ""); err != nil || view != nil {
+		t.Fatalf("a brief for no task: %+v, %v", view, err)
+	}
+}
+
+// A submission is checked in full, and every problem is listed so the
+// briefer can fix them at once.
+func TestABriefSubmissionIsCheckedAgainstTheContract(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	good := briefItem(service.BriefKindDecision, "Fine", "q1", 1)
+	with := func(change func(*service.SubmittedBriefItem)) []service.SubmittedBriefItem {
+		item := good
+		item.Anchors = append([]service.SubmittedBriefAnchor(nil), good.Anchors...)
+		change(&item)
+		return []service.SubmittedBriefItem{item}
+	}
+	eight := make([]service.SubmittedBriefItem, 8)
+	for i := range eight {
+		eight[i] = briefItem(service.BriefKindDecision, "One of eight", "q"+string(rune('a'+i)), 1)
+	}
+	for _, tc := range []struct {
+		name string
+		sub  service.BriefSubmission
+		want string
+	}{
+		{"unknown kind", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Kind = "summary" })}, `kind "summary" is not one of`},
+		{"unknown severity", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Severity = "critical" })}, `severity "critical" is not high, medium or low`},
+		{"eight items", service.BriefSubmission{Items: eight}, "8 items: a brief holds at most 7"},
+		{"no why_human", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.WhyHuman = " " })}, "why_human is empty"},
+		{"a change is no reason", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.WhyHuman = "I changed the default to 5." })}, "why_human only says what changed"},
+		{"no check", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Check = "" })}, "check is empty"},
+		{"past the file's end", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Anchors[0].StartLine, i.Anchors[0].EndLine = 29, 31 })}, "greet.go has 30 lines at bbb222, not 31"},
+		{"a path not at the head", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Anchors[0].Path = "gone.go" })}, "gone.go is not in #12 at bbb222"},
+		{"a pull request outside the loop", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Anchors[0].PR = 99 })}, "pr 99 is not a pull request of this review"},
+		{"an unknown source", service.BriefSubmission{Items: with(func(i *service.SubmittedBriefItem) { i.Source.Type = "vibes" })}, `source type "vibes"`},
+		{"empty", service.BriefSubmission{}, "the brief is empty"},
+		{"items and nothing", service.BriefSubmission{Nothing: "none", Items: with(func(*service.SubmittedBriefItem) {})}, "not both"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := r.submitBrief(t, task, tc.sub)
+			var refused *service.ReviewSubmissionError
+			if !errors.As(err, &refused) || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "call submit_brief again") {
+				t.Fatalf("submit = %v; want it refused with %q", err, tc.want)
+			}
+		})
+	}
+	// The wrong execution is refused.
+	if _, err := r.worker.Reviews.SubmitBrief(context.Background(), task, "exec-somebody-else", service.BriefSubmission{Nothing: "x"}); !errors.Is(err, service.ErrNotTheBriefer) {
+		t.Fatalf("another execution's brief: %v", err)
+	}
+	// Nothing was stored, and the briefer still runs.
+	if r.briefer(t, task) == nil {
+		t.Fatal("a refused brief stopped the briefer")
+	}
+	if s := stepOf(t, r.show(t, view.Run.ID), "brief"); s.Status != service.WorkflowStepWaiting {
+		t.Fatalf("the brief step is %q", s.Status)
+	}
+}

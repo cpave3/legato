@@ -224,6 +224,20 @@ While the steward watches, its waiting step takes three actions (through the run
 - **Watch again** lets a held steward watch again. If anything was pushed while it was held, the pull requests go back to review once, however many pushes there were. On a steward stuck at its last re-entry, Watch again allows exactly one more re-entry.
 - **End** ends the steward, and the run ends **ended**. The author's agent is left running.
 
+## The review brief
+
+Once a loop approves, a workflow can have Legato write a **review brief** with the [`github.pr.review.brief`](/legato/using/workflows/#review-loop-steps) step: a short list of only what needs you, written after the review, so it can speak to the findings, the disputes and what changed while the loop ran. It is not a summary of the change, and "nothing needs you" is a good result.
+
+Legato first collects what it can see without a model: findings the author disputed or waived, nits still open, an approval withheld from an outsider, the triage's open questions and an approved plan of the task, files changed under sensitive paths (migrations, config, credentials and auth, the API route table, docs), tests the change deleted or weakened, and checks that were skipped or never ran. Then a fresh, read-only **briefer** starts in the loop's `briefer` slot, on the reviewer's settings (the usage profile's account included), never the author's agent. It reads the diffs, the pass history and those signals, and hands in at most 7 items through `submit_brief`. Each item has:
+
+- a **kind**: Decision made for you, Irreversible or wide, Unverified, Deviation, Disputed or waived finding, or Follow-up;
+- **why** a person must look: why an agent could not or should not settle it (what changed is not a reason, and Legato refuses it);
+- a **check** that takes under two minutes;
+- its **source**: the finding, the triage question, the plan line, the path rule, the check or the test it came from;
+- the lines it is about, pinned at the approved heads, and a severity.
+
+The card's review tour shows the newest brief. A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
+
 ## Every review loop at once: Shipping
 
 **Shipping**, beside Review in the rail (under **More** on a phone), lists every review loop, whichever started it: `ticket-to-merged-pr` or another workflow, the card menu, or a handed-off task. Each row leads with its status, so you can read it on a phone without opening anything, and the list is in this order:

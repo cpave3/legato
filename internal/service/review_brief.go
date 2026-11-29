@@ -1,0 +1,284 @@
+package service
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The review brief (github.pr.review.brief): after a review loop approves,
+// a fresh read-only briefer lists only what needs the operator, from the
+// signals Legato collects without a model (review_brief_collect.go). Each
+// brief is stored against its loop and the board task it is about, and
+// revisioned, so a later brief says what changed since the one before.
+
+// SlotBriefer is the named slot a review brief's briefer runs in, on the
+// loop's host task beside the reviewer.
+const SlotBriefer = "briefer"
+
+// MaxBriefItems is the most items a brief may hold: more is a summary, not
+// a list of what needs a person.
+const MaxBriefItems = 7
+
+// The kinds of brief item.
+const (
+	BriefKindDecision     = "decision"
+	BriefKindIrreversible = "irreversible"
+	BriefKindUnverified   = "unverified"
+	BriefKindDeviation    = "deviation"
+	BriefKindDisputed     = "disputed"
+	BriefKindFollowUp     = "follow_up"
+)
+
+// BriefKinds are the kinds of brief item, in the order the operator reads
+// them, with their labels.
+var BriefKinds = []struct{ Kind, Label string }{
+	{BriefKindDecision, "Decision made for you"},
+	{BriefKindIrreversible, "Irreversible or wide"},
+	{BriefKindUnverified, "Unverified"},
+	{BriefKindDeviation, "Deviation"},
+	{BriefKindDisputed, "Disputed or waived finding"},
+	{BriefKindFollowUp, "Follow-up"},
+}
+
+// BriefKindLabel is a kind's label, the kind itself when it has none.
+func BriefKindLabel(kind string) string {
+	for _, k := range BriefKinds {
+		if k.Kind == kind {
+			return k.Label
+		}
+	}
+	return kind
+}
+
+func knownBriefKind(kind string) bool {
+	for _, k := range BriefKinds {
+		if k.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// The severities of a brief item, the review tour's risk words.
+const (
+	BriefSeverityHigh   = "high"
+	BriefSeverityMedium = "medium"
+	BriefSeverityLow    = "low"
+)
+
+// What the operator did with a brief item.
+const (
+	BriefAcknowledged = "acknowledged"
+	BriefAsked        = "asked"
+	BriefFlagged      = "flagged"
+)
+
+// How a brief item stands against the previous brief.
+const (
+	BriefChangeNew       = "new"
+	BriefChangeChanged   = "changed"
+	BriefChangeUnchanged = "unchanged"
+	BriefChangeResolved  = "resolved"
+)
+
+// The brief step's refusal codes.
+const (
+	// ReviewRefusalNotApproved: a brief before the loop is approved.
+	ReviewRefusalNotApproved = "loop_not_approved"
+	// ReviewRefusalBriefFailed: the briefer could not write the brief.
+	ReviewRefusalBriefFailed = "brief_failed"
+)
+
+// The source types a brief item names.
+const (
+	BriefSourceFinding  = "finding"
+	BriefSourceTriage   = "triage"
+	BriefSourcePlan     = "plan"
+	BriefSourcePathRule = "path_rule"
+	BriefSourceCheck    = "check"
+	BriefSourceTest     = "test"
+)
+
+var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceCheck, BriefSourceTest}
+
+// BriefSource is what a brief item came from: a finding's ID, a triage open
+// question, a plan line, a path rule, a check or a test file.
+type BriefSource struct {
+	Type string `json:"type"`
+	Ref  string `json:"ref,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
+// BriefAnchor is a range of lines a brief item points at, at the loop's
+// approved head of its pull request. Excerpt is those lines (at most
+// briefExcerptLines), read when the brief was stored.
+type BriefAnchor struct {
+	PR        int    `json:"pr"`
+	Path      string `json:"path"`
+	StartLine int    `json:"start_line"`
+	EndLine   int    `json:"end_line"`
+	Side      string `json:"side,omitempty"`
+	HeadSHA   string `json:"head_sha,omitempty"`
+	Excerpt   string `json:"excerpt,omitempty"`
+}
+
+// briefExcerptLines is the most lines of an anchor kept as its excerpt.
+const briefExcerptLines = 40
+
+// ReviewBriefItemView is one item of a brief as the operator reads it.
+type ReviewBriefItemView struct {
+	ID        string `json:"id"`
+	Key       string `json:"key"`
+	Kind      string `json:"kind"`
+	KindLabel string `json:"kind_label"`
+	Severity  string `json:"severity"`
+	// Risk is the severity in the review tour's words.
+	Risk        string        `json:"risk"`
+	Title       string        `json:"title"`
+	WhyHuman    string        `json:"why_human"`
+	Check       string        `json:"check"`
+	Source      BriefSource   `json:"source"`
+	Anchors     []BriefAnchor `json:"anchors"`
+	Change      string        `json:"change"`
+	Outcome     string        `json:"outcome,omitempty"`
+	OutcomeNote string        `json:"outcome_note,omitempty"`
+	OutcomeAt   string        `json:"outcome_at,omitempty"`
+	LoopItemID  string        `json:"loop_item_id,omitempty"`
+}
+
+// ReviewBriefView is a brief with its items, as the review tour and the API
+// show it. Count is the items that are not resolved.
+type ReviewBriefView struct {
+	store.ReviewBrief
+	Repo  string                `json:"repo,omitempty"`
+	Heads map[string]string     `json:"heads"`
+	Items []ReviewBriefItemView `json:"items"`
+	Count int                   `json:"count"`
+}
+
+// briefItemKey is an item's identity across a loop's briefs: its kind, its
+// source and the first file it points at. A later brief's item with the
+// same key is the same item, changed or not.
+func briefItemKey(kind string, source BriefSource, anchors []BriefAnchor) string {
+	path := ""
+	if len(anchors) > 0 {
+		path = anchors[0].Path
+	}
+	sum := sha1.Sum([]byte(kind + "|" + source.Type + "|" + source.Ref + "|" + path))
+	return hex.EncodeToString(sum[:])
+}
+
+// briefItemView reads a stored item.
+func briefItemView(item store.ReviewBriefItem) ReviewBriefItemView {
+	view := ReviewBriefItemView{ID: item.ID, Key: item.Key, Kind: item.Kind, KindLabel: BriefKindLabel(item.Kind), Severity: item.Severity, Risk: item.Severity,
+		Title: item.Title, WhyHuman: item.WhyHuman, Check: item.CheckText, Change: item.Change, Outcome: item.Outcome, OutcomeNote: item.OutcomeNote,
+		OutcomeAt: item.OutcomeAt, LoopItemID: item.LoopItemID, Anchors: []BriefAnchor{}}
+	_ = json.Unmarshal([]byte(item.Source), &view.Source)
+	_ = json.Unmarshal([]byte(item.Anchors), &view.Anchors)
+	if view.Anchors == nil {
+		view.Anchors = []BriefAnchor{}
+	}
+	return view
+}
+
+// reviewBriefView is a brief with its items.
+func reviewBriefView(ctx context.Context, db *store.Store, brief *store.ReviewBrief) (*ReviewBriefView, error) {
+	items, err := db.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil {
+		return nil, err
+	}
+	view := &ReviewBriefView{ReviewBrief: *brief, Heads: map[string]string{}, Items: []ReviewBriefItemView{}}
+	_ = json.Unmarshal([]byte(brief.Heads), &view.Heads)
+	if loop, err := db.GetReviewLoop(ctx, brief.LoopID); err == nil {
+		view.Repo = loop.Repo
+	}
+	for _, item := range items {
+		v := briefItemView(item)
+		view.Items = append(view.Items, v)
+		if v.Change != BriefChangeResolved {
+			view.Count++
+		}
+	}
+	return view, nil
+}
+
+// LatestReviewBriefForTask is the newest brief about a board task, with its
+// items; nil when it has none.
+func LatestReviewBriefForTask(ctx context.Context, db *store.Store, taskID string) (*ReviewBriefView, error) {
+	brief, err := db.LatestReviewBriefForTask(ctx, taskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return reviewBriefView(ctx, db, brief)
+}
+
+// ErrBriefOutcome is a brief item outcome refused: an unknown outcome, or
+// one this Legato does not take yet.
+var ErrBriefOutcome = errors.New("brief item outcome refused")
+
+// BriefOutcomes records what the operator did with a brief's items.
+type BriefOutcomes struct {
+	db  *store.Store
+	now func() time.Time
+	// changed is told of the brief's loop's host task after an outcome, so
+	// a gate waiting on the brief settles at once.
+	changed func(hostTask string)
+}
+
+// NewBriefOutcomes records outcomes in db.
+func NewBriefOutcomes(db *store.Store) *BriefOutcomes {
+	return &BriefOutcomes{db: db, now: time.Now}
+}
+
+// OnChanged is told of a brief's host task after each outcome.
+func (b *BriefOutcomes) OnChanged(changed func(hostTask string)) { b.changed = changed }
+
+// SetBriefItemOutcome records the operator's outcome of one brief item:
+// acknowledged, with an optional note. A resolved item (the previous
+// brief's, which this one no longer has) takes none.
+func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note string) (*ReviewBriefView, error) {
+	outcome = strings.TrimSpace(outcome)
+	if outcome != BriefAcknowledged {
+		return nil, fmt.Errorf("%w: %q (acknowledged is what a brief item takes)", ErrBriefOutcome, outcome)
+	}
+	brief, err := b.db.GetReviewBrief(ctx, briefID)
+	if err != nil {
+		return nil, err
+	}
+	items, err := b.db.ListReviewBriefItems(ctx, briefID)
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	for _, item := range items {
+		if item.ID != itemID {
+			continue
+		}
+		if item.Change == BriefChangeResolved {
+			return nil, fmt.Errorf("%w: item %s is resolved: the brief no longer has it", ErrBriefOutcome, itemID)
+		}
+		found = true
+	}
+	if !found {
+		return nil, store.ErrNotFound
+	}
+	at := b.now().UTC().Format(time.RFC3339)
+	if err := b.db.SetReviewBriefItemOutcome(ctx, briefID, itemID, outcome, strings.TrimSpace(note), "operator", at); err != nil {
+		return nil, err
+	}
+	if b.changed != nil {
+		b.changed(brief.HostTask)
+	}
+	return reviewBriefView(ctx, b.db, brief)
+}

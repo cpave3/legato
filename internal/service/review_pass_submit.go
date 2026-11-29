@@ -55,9 +55,17 @@ type ReviewSubmitResult struct {
 
 // ReviewSubmissionError lists what is wrong with a submission; the reviewer
 // fixes it and submits again.
-type ReviewSubmissionError struct{ Problems []string }
+type ReviewSubmissionError struct {
+	Problems []string
+	// Tool is the tool to call again: submit_review when empty, or
+	// submit_brief for a brief.
+	Tool string
+}
 
 func (e *ReviewSubmissionError) Error() string {
+	if e.Tool == "submit_brief" {
+		return "the brief was not accepted; fix these and call submit_brief again:\n- " + strings.Join(e.Problems, "\n- ")
+	}
 	return "the review was not accepted; fix these and call submit_review again:\n- " + strings.Join(e.Problems, "\n- ")
 }
 

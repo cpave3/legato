@@ -136,6 +136,14 @@ _Avoid_: review round, review cycle, auto-review, automated review, review tour
 The agent in a task's reviewer slot that does a review pass, and only looks. It is independent by structure: its own slot, a read-only checkout, and a brief that fences what it reads. A reviewer on the author's own tool and model gives a warning.
 _Avoid_: review agent, critic
 
+**Review brief**:
+The short list, written after a review loop approves, of only what needs the operator: decisions made for them, what is irreversible or wide, what is unverified, deviations, disputed or waived findings and follow-ups, each with why a person must look and a two-minute check. "Nothing needs you" is a valid brief. It is not a summary of the change, nor a review handoff.
+_Avoid_: summary, PR description, briefing (the `.review/` pages on a branch are review briefings)
+
+**Briefer**:
+The fresh, read-only agent in a task's briefer slot that writes a review brief, on the reviewer's settings, never the author's agent.
+_Avoid_: summariser
+
 **Finding**:
 One problem a reviewer reports on one pull request, kept with a stable ID across passes.
 _Avoid_: comment, issue

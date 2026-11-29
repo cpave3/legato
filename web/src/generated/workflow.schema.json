@@ -571,6 +571,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "github.pr.review.brief"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.github.pr.review.brief"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -1043,6 +1065,7 @@
             "github.pr.review.confirm",
             "github.pr.review.close",
             "github.pr.ready",
+            "github.pr.review.brief",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -3208,6 +3231,75 @@
           "loop"
         ],
         "type": "github.pr.ready"
+      }
+    },
+    "with.github.pr.review.brief": {
+      "additionalProperties": false,
+      "description": "After a review loop approves, list only what needs the operator: Legato collects the signals (disputed and waived findings, open nits, the triage's open questions, an approved plan, sensitive paths, weakened tests, skipped checks), and a fresh read-only briefer on the reviewer's settings reconciles them into at most 7 items, each with why a person must look and a check that takes under two minutes. Nothing needs you is a good result. Before approval the step is refused.",
+      "properties": {
+        "loop": {
+          "description": "The loop's ID: ${{ steps.\u003copen step\u003e.outputs.loop_id }}",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Review loop",
+            "order": 1
+          }
+        },
+        "since": {
+          "description": "A brief's ID to report changes against; empty for the loop's previous brief, if any",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Compare with",
+            "order": 2
+          }
+        }
+      },
+      "required": [
+        "loop"
+      ],
+      "title": "Write the review brief",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Code",
+        "outputs": [
+          {
+            "description": "The brief's ID",
+            "name": "brief_id",
+            "type": "string"
+          },
+          {
+            "description": "How many items need the operator",
+            "name": "count",
+            "type": "integer"
+          },
+          {
+            "description": "The items: id, kind, severity, title, why_human, check, source, anchors and change (new, changed, unchanged or resolved)",
+            "name": "items",
+            "type": "json"
+          },
+          {
+            "description": "true when nothing needs the operator",
+            "name": "nothing_needed",
+            "type": "boolean"
+          },
+          {
+            "description": "The loop's ID",
+            "name": "loop_id",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "loop"
+        ],
+        "type": "github.pr.review.brief"
       }
     },
     "with.github.pr.review.close": {
@@ -6118,6 +6210,37 @@
         ],
         "title": "Mark the stack ready",
         "type": "github.pr.ready"
+      },
+      {
+        "description": "After a review loop approves, list only what needs the operator: Legato collects the signals (disputed and waived findings, open nits, the triage's open questions, an approved plan, sensitive paths, weakened tests, skipped checks), and a fresh read-only briefer on the reviewer's settings reconciles them into at most 7 items, each with why a person must look and a check that takes under two minutes. Nothing needs you is a good result. Before approval the step is refused.",
+        "group": "Code",
+        "outputs": [
+          {
+            "name": "brief_id",
+            "type": "string"
+          },
+          {
+            "name": "count",
+            "type": "integer"
+          },
+          {
+            "name": "items",
+            "type": "json"
+          },
+          {
+            "name": "nothing_needed",
+            "type": "boolean"
+          },
+          {
+            "name": "loop_id",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "loop"
+        ],
+        "title": "Write the review brief",
+        "type": "github.pr.review.brief"
       },
       {
         "description": "Close the Burnlite ticket a task was imported from, with a reason and a summary. Needs Legato connected to Burnlite with write access.",

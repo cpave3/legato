@@ -3,6 +3,7 @@ package handofftest
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -665,6 +666,8 @@ type FakeCheckout struct {
 	// since are changes from one commit to another, "from..to" -> file ->
 	// lines; they win over changes.
 	since map[string]map[string][][2]int
+	// stats are what Numstat says of a commit, by file.
+	stats map[string][]service.FileStat
 }
 
 // NewFakeCheckout is a clean checkout with no branches.
@@ -800,6 +803,58 @@ func (f *FakeCheckout) Pin(_ context.Context, _, ref, sha string) error {
 	defer f.mu.Unlock()
 	f.pins[ref] = sha
 	return nil
+}
+
+// Stat records that commit sha gains added and loses deleted lines of
+// path, against any other commit; removed says it deletes the file.
+func (f *FakeCheckout) Stat(sha, path string, added, deleted int, removed bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.stats == nil {
+		f.stats = map[string][]service.FileStat{}
+	}
+	f.stats[sha] = append(f.stats[sha], service.FileStat{Path: path, Added: added, Deleted: deleted, Removed: removed})
+}
+
+// Numstat is what Stat recorded of to, then each file Change recorded of
+// to, counted as its ranges' lines added.
+func (f *FakeCheckout) Numstat(_ context.Context, _, from, to string) ([]service.FileStat, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if from == to {
+		return nil, nil
+	}
+	out := append([]service.FileStat(nil), f.stats[to]...)
+	seen := map[string]bool{}
+	for _, s := range out {
+		seen[s.Path] = true
+	}
+	var paths []string
+	for path := range f.changes[to] {
+		if !seen[path] {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		added := 0
+		for _, r := range f.changes[to][path] {
+			added += r[1] - r[0] + 1
+		}
+		out = append(out, service.FileStat{Path: path, Added: added})
+	}
+	return out, nil
+}
+
+// Excerpt is "<path>:<n>" for each line start to end, at most 40.
+func (f *FakeCheckout) Excerpt(_ context.Context, _, _, path string, start, end int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var lines []string
+	for n := start; n <= end && n < start+40; n++ {
+		lines = append(lines, fmt.Sprintf("%s:%d", path, n))
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 func (f *FakeCheckout) Lines(_ context.Context, _, _, path string) (int, bool, error) {

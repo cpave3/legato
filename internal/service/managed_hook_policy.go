@@ -160,7 +160,7 @@ func decideManagedHook(req CapabilityRequest, listing ManagedHookListing) Manage
 	// hook into read-only and reviewer agents, never the Reeve or a
 	// find-out.
 	offs.addIf(req.ReadOnly && !listing.ReadOnly, OffReadOnly)
-	offs.addIf(req.Slot == SlotReviewer && !listing.ReadOnly, OffReviewer)
+	offs.addIf((req.Slot == SlotReviewer || req.Slot == SlotBriefer) && !listing.ReadOnly, OffReviewer)
 	offs.addIf(req.Reeve, OffReeve)
 	offs.addIf(req.HandoffPurpose == HandoffFindOut, OffFindOut)
 	offs.addIf(req.WorkflowAttemptID != "" || req.WorkflowRunID != "", OffWorkflow)

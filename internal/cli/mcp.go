@@ -155,7 +155,7 @@ func MCPToolNames() []string {
 	}
 	// request_access is offered only with credentials and reply_case only
 	// with an integration; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak"} {
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak"} {
 		if !listHasName(names, always) {
 			names = append(names, always)
 		}
@@ -215,6 +215,9 @@ func (m *mcpTools) all() []mcpserver.Tool {
 	}
 	if m.reviewerSession() {
 		tools = append(tools, m.submitReview())
+	}
+	if m.brieferSession() {
+		tools = append(tools, m.submitBrief())
 	}
 	if m.reeveSession() {
 		tools = append(tools, m.reeveTools()...)
