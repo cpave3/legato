@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Check, FileDown, Flag, Loader2, MessageSquare, Send } from "lucide-react"
 import { Button } from "./ui/Button"
 import { InlineNotice } from "./ui/InlineNotice"
@@ -98,12 +98,16 @@ export type ReviewBriefPanelProps = {
   onChanged?: (brief: ReviewBrief) => void
 }
 
-export function ReviewBriefPanel({ baseUrl, brief: initial, messages = [], onChanged }: ReviewBriefPanelProps) {
-  const [brief, setBrief] = useState(initial)
+export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChanged }: ReviewBriefPanelProps) {
+  // The brief the server answered an action with, until the parent hands
+  // down a fresh one: the parent's is the source of truth, so a brief that
+  // finishes being written, or an outcome set elsewhere, shows at once.
+  const [answered, setAnswered] = useState<ReviewBrief | null>(null)
+  useEffect(() => setAnswered(null), [given])
+  const brief = answered && answered.id === given.id ? answered : given
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  if (brief.id !== initial.id) setBrief(initial)
   const open = brief.items.filter((item) => item.change !== "resolved")
   const resolved = brief.items.filter((item) => item.change === "resolved")
 
@@ -122,7 +126,7 @@ export function ReviewBriefPanel({ baseUrl, brief: initial, messages = [], onCha
 
   const onOutcome = (item: ReviewBriefItem, outcome: Exclude<ReviewBriefOutcome, "">, note: string) => act(async () => {
     const next = await setBriefItemOutcome(baseUrl, brief.id, item.id, outcome, note)
-    setBrief(next)
+    setAnswered(next)
     onChanged?.(next)
     if (outcome === "flagged") setNotice("Flagged: the author is sent it as a blocking finding, and the review loop reviews the fix.")
   })

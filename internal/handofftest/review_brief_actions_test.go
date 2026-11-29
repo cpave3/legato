@@ -83,6 +83,20 @@ func TestAFlaggedBriefItemGoesBackToTheLoopAndTheReviewTakesAnotherPass(t *testi
 	if brief.Revision != 2 || brief.PreviousID != result.BriefID || again[0].Change != service.BriefChangeUnchanged || again[0].Outcome != "" {
 		t.Fatalf("second brief rev %d, items %+v", brief.Revision, again)
 	}
+	// The item the author disputed is back unchanged: it holds the gate
+	// until the operator decides on it again.
+	r.settle()
+	view = r.show(t, view.Run.ID)
+	if gate, _ := gateOf(view); gate.Status != service.WorkflowStepWaiting || view.Run.Status == "succeeded" {
+		t.Fatalf("the repeated item let the run through: gate %q, run %q", gate.Status, view.Run.Status)
+	}
+	if _, err := outcomes.SetBriefItemOutcome(ctx, second.BriefID, again[0].ID, service.BriefAcknowledged, "the dispute stands"); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if view = r.show(t, view.Run.ID); view.Run.Status != "succeeded" {
+		t.Fatalf("run %q after the acknowledgement: %s", view.Run.Status, view.Run.Error)
+	}
 }
 
 func TestAFlagOnAnEndedLoopIsRefused(t *testing.T) {
@@ -153,5 +167,73 @@ func TestReviewPassesBriefPostPostsABriefOnceItIsWritten(t *testing.T) {
 	}
 	if view = r.show(t, view.Run.ID); view.Run.Status != "succeeded" {
 		t.Fatalf("run %q", view.Run.Status)
+	}
+}
+
+// stackBriefFile reviews the stack under #22 and writes two briefs.
+const stackBriefFile = `schema_version: 2
+name: stack-brief
+title: Stack brief
+steps:
+  - id: open
+    title: Open
+    type: github.pr.review.open
+    with: {repo: acme/widget, pr_number: 22}
+  - id: pass
+    title: Pass
+    type: github.pr.review.pass
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: confirm
+    title: Confirm
+    type: github.pr.review.confirm
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: brief
+    title: Brief
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: again
+    title: Brief again
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+`
+
+// A lower pull request's comment is brought up to date when its items
+// resolve, instead of claiming them still.
+func TestPostingALaterBriefUpdatesALowerPullRequestsComment(t *testing.T) {
+	r := readyStack(t, ReviewPassOptions{})
+	ctx := context.Background()
+	view := r.startFile(t, stackBriefFile, nil)
+	task := view.Run.TaskID
+	r.tick()
+	r.submit(t, task, service.ReviewSubmission{Summary: "Looks right."})
+	for i := 0; i < 6 && r.briefer(t, task) == nil; i++ {
+		r.tick()
+	}
+	lower := briefItem(service.BriefKindUnverified, "Check the lower layer", "q1", 1)
+	lower.Anchors[0].PR = 21
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{lower}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if posts, err := r.worker.Reviews.PostBrief(ctx, first.BriefID); err != nil || len(posts) != 2 {
+		t.Fatalf("first post %+v, %v", posts, err)
+	}
+	if comments := r.worker.ReviewGitHub.Comments(); len(comments) != 2 || !strings.Contains(comments[0], "Check the lower layer") {
+		t.Fatalf("comments %q", comments)
+	}
+	r.tick() // the first brief completes, and the second starts
+	for i := 0; i < 6 && r.briefer(t, task) == nil; i++ {
+		r.tick()
+	}
+	second, err := r.submitBrief(t, task, service.BriefSubmission{Nothing: "The lower layer was checked."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.worker.Reviews.PostBrief(ctx, second.BriefID); err != nil {
+		t.Fatal(err)
+	}
+	comments := r.worker.ReviewGitHub.Comments()
+	if len(comments) != 2 || strings.Contains(comments[0], "Check the lower layer") || !strings.Contains(comments[0], "Nothing needs a human") || r.worker.ReviewGitHub.CommentUpdates() != 2 {
+		t.Fatalf("comments %q, updates %d", comments, r.worker.ReviewGitHub.CommentUpdates())
 	}
 }

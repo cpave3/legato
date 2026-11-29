@@ -79,6 +79,28 @@ describe("ReviewBriefPanel", () => {
     expect(await screen.findByText("Posted to #12.")).toBeTruthy()
   })
 
+  // The same brief, refreshed by the parent: written since, and an outcome
+  // set in another browser. The panel shows what the parent hands down.
+  it("follows the parent's refreshed brief of the same ID", () => {
+    const { rerender } = render(<ReviewBriefPanel baseUrl="" brief={brief([], { state: "briefing" })} />)
+    expect(screen.getByText("The briefer is writing the brief.")).toBeTruthy()
+    rerender(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "Written now")])} />)
+    expect(screen.getByRole("article", { name: "Decision made for you: Written now" })).toBeTruthy()
+    rerender(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "Written now", { outcome: "acknowledged" })])} />)
+    expect(screen.getByRole("article", { name: "Decision made for you: Written now" }).textContent).toContain("Acknowledged")
+  })
+
+  it("shows the author's answer beside the item asked about", () => {
+    const messages = [
+      { id: 1, task_id: "T", step_id: "S", kind: "question" as const, author: "user" as const, body: "Why?", delivered_at: null, created_at: "x", brief_item_id: "bi-1" },
+      { id: 2, task_id: "T", step_id: "S", kind: "answer" as const, author: "agent" as const, body: "Because.", delivered_at: null, created_at: "x", brief_item_id: "bi-1" },
+    ]
+    render(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "One")])} messages={messages} />)
+    const list = within(screen.getByRole("article", { name: "Decision made for you: One" })).getByRole("list", { name: "Questions" })
+    expect(list.textContent).toContain("You asked: Why?")
+    expect(list.textContent).toContain("The author: Because.")
+  })
+
   it("says the brief is being written", () => {
     render(<ReviewBriefPanel baseUrl="" brief={brief([], { state: "briefing" })} />)
     expect(screen.getByText("The briefer is writing the brief.")).toBeTruthy()

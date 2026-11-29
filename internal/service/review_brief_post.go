@@ -15,7 +15,8 @@ import (
 // comment per open pull request of the loop, as the reviewer App (never an
 // agent's token), holding that pull request's items, with the stack-wide
 // ones (no lines) on the top pull request. A later post updates the same
-// comment; one GitHub no longer has is posted again.
+// comment, one whose items all resolved included; one GitHub no longer has
+// is posted again.
 
 // ReviewBriefGitHub updates a comment Legato posted (ReviewPublisher); the
 // review engine's GitHub must have it to post briefs.
@@ -85,7 +86,11 @@ func (s *ReviewPassService) PostBrief(ctx context.Context, briefID string) ([]st
 			}
 		}
 		if len(mine) == 0 && layer.Number != top {
-			continue // only the top says when nothing needs a person
+			// Only the top says when nothing needs a person, unless an
+			// earlier brief left a comment here: it is brought up to date.
+			if _, err := s.db.ReviewBriefPost(ctx, rec.ID, layer.Number); err != nil {
+				continue
+			}
 		}
 		body := briefCommentBody(rec.Repo, view, mine, layer.Number, top, len(open) > 1)
 		post, err := s.postBriefComment(ctx, poster, rec, brief.ID, layer.Number, body)

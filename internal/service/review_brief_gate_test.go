@@ -124,4 +124,16 @@ func TestAskingAboutABriefItemGoesToTheAuthorThroughTheTour(t *testing.T) {
 	if len(msgs) != 1 || msgs[0].BriefItemID != "bi-1" || msgs[0].Kind != "question" || msgs[0].DeliveredAt == nil {
 		t.Fatalf("messages %+v", msgs)
 	}
+	// The author answers with the command it was given: the answer is
+	// about the same item, so the Brief view shows it beside the item.
+	if err := f.svc.Answer(ctx, f.tourID, msgs[0].StepID, "Closed loops keep their record."); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Answer(ctx, f.tourID, msgs[0].StepID, "Closed loops keep their whole record."); err != nil {
+		t.Fatal(err)
+	}
+	msgs, _ = f.store.ListReviewMessages(ctx, f.tourID)
+	if len(msgs) != 2 || msgs[1].Kind != "answer" || msgs[1].BriefItemID != "bi-1" || msgs[1].Body != "Closed loops keep their whole record." {
+		t.Fatalf("messages after the answer %+v", msgs)
+	}
 }
