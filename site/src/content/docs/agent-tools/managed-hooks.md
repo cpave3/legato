@@ -30,7 +30,7 @@ A link to a folder elsewhere works too. CodeEval's release has a ready `legato-h
 ln -s /path/to/codeeval/legato-hook ~/.legato/managed-hooks/codeeval
 ```
 
-Legato reads the folder each time it lists hooks and each time it starts an agent, so a hook you add, change or remove counts at once: no restart. Legato never writes into the folder.
+Legato reads the folder each time it lists hooks and each time it starts an agent, so a hook you add, change or remove counts at once: no restart. Legato never writes into the folder; it only makes the empty folder when it is missing.
 
 To keep hooks somewhere else, set `managed_hooks.dir` (it takes effect at the next restart):
 
@@ -141,7 +141,7 @@ resources: [codeeval]                       # LEGATO_HOOK_RESOURCE_CODEEVAL
 resources: [{name: code-eval, as: CODEEVAL}]
 ```
 
-When Legato starts an agent, it looks each one up. The hook then finds the path in `LEGATO_HOOK_RESOURCE_<NAME>`, where `<NAME>` is the entry's `as`, else its name in capitals. A resource with several paths gives them all, separated by `:`.
+When Legato starts an agent, it looks each one up. The hook then finds the path in `LEGATO_HOOK_RESOURCE_<NAME>`, where `<NAME>` is the entry's `as`, else its name in capitals. A resource with several paths gives them all, separated by `:`. A path that goes through a link is given as the place the link leads to, which is what the sandbox mounts.
 
 A hook's resources are for the hook, not the agent. In the [sandbox](/legato/security/sandbox/) they are mounted read-only, whatever access the resource gives. The agent is not told about them: they are not listed in its launch prompt or among its resources, and are not in its environment.
 
@@ -149,7 +149,7 @@ If a resource is not defined, or none of its paths exists, the hook is off for t
 
 ## What the sandbox shows
 
-A sandboxed agent never sees the managed-hooks folder, also when a wider mount, such as a resource that holds `~/.legato`, would include it. Its hooks run from a read-only copy in a folder of its own, so an agent cannot change the hooks that later agents get. A resource inside the managed-hooks folder cannot be mounted, and a sandboxed agent whose hook names one fails to start: keep a hook's tools outside the folder.
+A sandboxed agent never sees the managed-hooks folder, also when a wider mount, such as a resource that holds `~/.legato`, would include it. This holds before you add your first hook too: Legato makes the empty folder when it starts a sandboxed agent, so an agent cannot make it and put a hook there. Its hooks run from a read-only copy in a folder of its own, so an agent cannot change the hooks that later agents get. A resource inside the managed-hooks folder cannot be mounted, and a sandboxed agent whose hook names one fails to start: keep a hook's tools outside the folder.
 
 ## Phase 1 limits
 

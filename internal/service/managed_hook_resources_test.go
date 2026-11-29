@@ -170,3 +170,50 @@ func TestASpawnedAgentsSandboxHidesTheManagedHooksFolder(t *testing.T) {
 		t.Fatalf("the managed-hooks folder under a wider mount: %+v, %v; want it hidden", m, ok)
 	}
 }
+
+// Before any hook is installed the folder does not exist; a wider writable
+// mount must not let an agent make it and plant a hook later agents run.
+func TestTheManagedHooksFolderIsHiddenBeforeItExists(t *testing.T) {
+	t.Parallel()
+	f := newHookPolicyFixture(t)
+	parent := filepath.Dir(f.dir)
+	if _, err := os.Stat(f.dir); !os.IsNotExist(err) {
+		t.Fatalf("the managed-hooks folder exists before the spawn: %v", err)
+	}
+	f.spawn(t, "task-n", AgentSpawnOptions{Resources: []Resource{{Name: "wide", Paths: []ResourcePath{{Path: parent, Access: "write"}}}}})
+	if len(f.backend.plans) != 1 {
+		t.Fatalf("plans = %d, want 1", len(f.backend.plans))
+	}
+	if m, ok := mountOf(f.backend.plans[0], f.dir); !ok || (m.Kind != sandbox.HideDir && m.Kind != sandbox.Hide) {
+		t.Fatalf("the absent managed-hooks folder under a wider mount: %+v, %v; want it made and hidden", m, ok)
+	}
+}
+
+// A resource named by a link is given at the path the sandbox mounts: its
+// real one.
+func TestALinkedHookResourceIsNamedWhereTheSandboxMountsIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	real := toolFile(t, "codeeval")
+	link := filepath.Join(t.TempDir(), "tools")
+	if err := os.Symlink(filepath.Dir(real), link); err != nil {
+		t.Fatal(err)
+	}
+	f.withResources(Resource{Name: "codeeval", Paths: []ResourcePath{{Path: filepath.Join(link, "codeeval"), Access: "read"}}})
+	f.hook(t, "gate", "resources: [codeeval]")
+	f.spawn(t, "task-l", AgentSpawnOptions{})
+
+	wantOffs(t, "task-l", f.offs(t, ctx, "task-l"), map[string][]string{"gate": nil})
+	bundle, _, _ := f.bundle(t, "legato-task-l")
+	resolved, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readHookEnv(t, filepath.Join(bundle, "env", "gate.env"))["LEGATO_HOOK_RESOURCE_CODEEVAL"]; got != resolved {
+		t.Fatalf("LEGATO_HOOK_RESOURCE_CODEEVAL = %q, want the real path %q", got, resolved)
+	}
+	if m, ok := mountOf(f.backend.plans[0], resolved); !ok || m.Kind != sandbox.ReadOnly {
+		t.Fatalf("the resource's real path: %+v, %v; want it mounted read-only", m, ok)
+	}
+}

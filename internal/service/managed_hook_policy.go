@@ -150,8 +150,10 @@ func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityReq
 	return set, nil
 }
 
-// findResource is a resource's paths that exist; false for a resource not
-// found, or none of whose paths exists.
+// findResource is a resource's paths that exist, each where it really is
+// (links resolved), as the sandbox mounts it: hook.env names a path the
+// hook can open inside. False for a resource not found, or none of whose
+// paths exists.
 func (s *ManagedHookService) findResource(ctx context.Context, name string) ([]string, bool) {
 	if s.resources == nil {
 		return nil, false
@@ -163,7 +165,7 @@ func (s *ManagedHookService) findResource(ctx context.Context, name string) ([]s
 	var paths []string
 	for _, resource := range usableResources(found) {
 		for _, p := range resource.Paths {
-			paths = append(paths, p.Path)
+			paths = append(paths, HostFS{}.Real(p.Path))
 		}
 	}
 	return paths, len(paths) > 0
