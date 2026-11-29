@@ -180,6 +180,10 @@ func TestARunningAgentKeepsItsSSHAgentThroughARestart(t *testing.T) {
 	ctx := context.Background()
 	runningExecution(t, db, "ex-run", time.Now(), true)
 	before := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	// As a spawn gives it, in this process or another.
+	if _, err := before.Channels().SessionEnv(ctx, "t-ex-run", "ex-run"); err != nil {
+		t.Fatal(err)
+	}
 	before.Reconcile(ctx)
 	path := before.Channels().SSHSocketPath("ex-run")
 	if keys := listKeysAt(t, path); len(keys) != 1 || keys[0].Comment != "homelab" {
@@ -224,21 +228,39 @@ func TestAnAgentGivenAFlatSocketPathIsServedThereOrFlagged(t *testing.T) {
 		t.Fatalf("flat path keys = %v", keys)
 	}
 	listKeysAt(t, host.Channels().SSHSocketPath("ex-box"))
-	problems, err := db.ListSSHSocketProblems(ctx)
-	if err != nil || len(problems) != 1 || problems[0].ExecutionID != "ex-box" || !strings.Contains(problems[0].Problem, "Reload the agent") {
-		t.Fatalf("problems = %+v, %v", problems, err)
+	flagged := func(when string) {
+		t.Helper()
+		problems, err := db.ListSSHSocketProblems(ctx)
+		if err != nil || len(problems) != 1 || problems[0].ExecutionID != "ex-box" || !strings.Contains(problems[0].Problem, "Reload the agent") {
+			t.Fatalf("%s: problems = %+v, %v", when, problems, err)
+		}
 	}
+	flagged("first host")
 	select {
 	case <-changed:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no change published for Attention")
 	}
 
+	// Another restart: the folders the first host made do not make these
+	// agents new ones. The flat path is served again, the flag stays.
+	host.Stop()
+	host = startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), bus, dir)
+	defer host.Stop()
+	host.Reconcile(ctx)
+	if keys := listKeysAt(t, host.Channels().LegacySSHSocketPath("ex-plain")); len(keys) != 1 {
+		t.Fatalf("flat path keys after a second restart = %v", keys)
+	}
+	flagged("second host")
+
 	// Once the agent ends, both sockets go.
 	_ = db.TerminalizeExecution(ctx, "ex-plain", store.ExecutionSucceeded)
 	host.Reconcile(ctx)
 	if _, err := os.Stat(host.Channels().LegacySSHSocketPath("ex-plain")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the flat socket of an ended agent is still there: %v", err)
+	}
+	if entries, _ := filepath.Glob(filepath.Join(dir, sshSocketDirName, "ex-plain*")); len(entries) != 0 {
+		t.Fatalf("left of an ended agent: %v", entries)
 	}
 }
 

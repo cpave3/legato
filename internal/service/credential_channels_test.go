@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -392,5 +393,21 @@ func TestAgentSessionsHideTheTokenWithNoCredentials(t *testing.T) {
 	env, _ := channels.SessionEnv(context.Background(), "task-1", "ex-1")
 	if value, ok := env["OP_SERVICE_ACCOUNT_TOKEN"]; !ok || value != "" {
 		t.Fatalf("OP_SERVICE_ACCOUNT_TOKEN = %q, %v", value, ok)
+	}
+}
+
+// LEG-720: giving a session its socket path makes the socket's folder, in
+// whichever process spawns, so the channel host can tell it from an agent
+// an older Legato gave the flat path.
+func TestGivingASessionItsSocketPathMakesItsFolder(t *testing.T) {
+	keyPEM, _ := sshKeyPEM(t)
+	t.Setenv("BROKER_SSH_KEY", keyPEM)
+	_, channels := channelsFixture(t, sshCredential())
+	env, err := channels.SessionEnv(context.Background(), "task-1", "ex-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(filepath.Dir(env["SSH_AUTH_SOCK"])); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Fatalf("folder = %v, %v", info, err)
 	}
 }

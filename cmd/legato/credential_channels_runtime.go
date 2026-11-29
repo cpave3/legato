@@ -266,6 +266,7 @@ func (h *channelHost) sessionStarting(taskID, executionID string) {
 // own, and the flat path of an older Legato when its agent was given that.
 type executionSockets struct {
 	folder  string
+	flat    string // the flat-path mark, "" when the agent has its folder's path
 	closers []io.Closer
 }
 
@@ -278,6 +279,9 @@ func (e *executionSockets) close(end bool) {
 	}
 	if end {
 		_ = os.Remove(e.folder)
+		if e.flat != "" {
+			_ = os.Remove(e.flat)
+		}
 	}
 }
 
@@ -301,8 +305,21 @@ func (h *channelHost) openLocked(execution credential.Execution, started time.Ti
 	}
 	path := h.channels.SSHSocketPath(id)
 	folder := filepath.Dir(path)
-	_, statErr := os.Stat(folder)
-	opened := socketOpened{execution: id, legacy: errors.Is(statErr, os.ErrNotExist) && !started.IsZero() && started.Before(h.ownedAt)}
+	// The mark says so to every later host, since the folder Listen makes
+	// below would make the agent look like one with its folder's path. It
+	// is beside the folders, so no sandbox sees it.
+	flat := h.channels.LegacySSHSocketPath(id) + ".flat"
+	_, markErr := os.Stat(flat)
+	_, folderErr := os.Stat(folder)
+	opened := socketOpened{execution: id, legacy: markErr == nil ||
+		errors.Is(folderErr, os.ErrNotExist) && !started.IsZero() && started.Before(h.ownedAt)}
+	if opened.legacy && markErr != nil {
+		if err := os.MkdirAll(filepath.Dir(flat), 0o700); err == nil {
+			if err := os.WriteFile(flat, nil, 0o600); err != nil {
+				log.Printf("credentials: SSH agent of %s: %v", id, err)
+			}
+		}
+	}
 	closer, err := h.ssh.Listen(path, execution)
 	if err != nil {
 		opened.problem = fmt.Sprintf("Legato could not serve its SSH agent socket %s: %v. Reload the agent to give it a new one.", path, err)
@@ -310,6 +327,7 @@ func (h *channelHost) openLocked(execution credential.Execution, started time.Ti
 	}
 	sockets := &executionSockets{folder: folder, closers: []io.Closer{closer}}
 	if opened.legacy {
+		sockets.flat = flat
 		// Outside the sandbox the agent sees its flat path made again.
 		if old, err := h.ssh.Listen(h.channels.LegacySSHSocketPath(id), execution); err == nil {
 			sockets.closers = append(sockets.closers, old)
@@ -388,6 +406,7 @@ func (h *channelHost) Reconcile(ctx context.Context) {
 		}
 	}
 	var ended []string
+	h.sweepFlatMarksLocked(live)
 	for id, sockets := range h.sockets {
 		if !live[id] {
 			sockets.close(true)
@@ -399,6 +418,18 @@ func (h *channelHost) Reconcile(ctx context.Context) {
 	h.recordSockets(ctx, found)
 	for _, id := range ended {
 		_ = h.channels.EndSession(ctx, id)
+	}
+}
+
+// sweepFlatMarksLocked removes the flat-path marks of executions that are
+// not running, which a host that never served them (a failed listen) would
+// otherwise leave.
+func (h *channelHost) sweepFlatMarksLocked(live map[string]bool) {
+	marks, _ := filepath.Glob(filepath.Join(h.dir, sshSocketDirName, "*.sock.flat"))
+	for _, mark := range marks {
+		if id := strings.TrimSuffix(filepath.Base(mark), ".sock.flat"); !live[id] && h.sockets[id] == nil {
+			_ = os.Remove(mark)
+		}
 	}
 }
 

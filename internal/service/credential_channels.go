@@ -189,6 +189,12 @@ func (c *CredentialChannels) SessionEnv(ctx context.Context, taskID, executionID
 	}
 	if c.HasSSH() && c.opts.SSHSocketDir != "" {
 		env["SSH_AUTH_SOCK"] = c.SSHSocketPath(executionID)
+		// The socket's folder, made now by whichever process spawns, says
+		// to every channel host that this agent has the folder's path, not
+		// an older Legato's flat one (LEG-720).
+		if err := os.MkdirAll(filepath.Dir(env["SSH_AUTH_SOCK"]), 0o700); err != nil {
+			log.Printf("credentials: the SSH agent socket's folder: %v", err)
+		}
 		if c.opts.OnSession != nil {
 			c.opts.OnSession(taskID, executionID)
 		}
