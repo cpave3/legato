@@ -143,6 +143,21 @@ func (c *CredentialChannels) SetPullRequestReady(ctx context.Context, _ credenti
 // loop's github.pr.ready step. A pull request that is not a draft is left
 // alone (false).
 func (c *CredentialChannels) MarkReadyAsAuthor(ctx context.Context, repo string, number int) (bool, error) {
+	return c.setReadyAsAuthor(ctx, repo, number, false)
+}
+
+// ConvertToDraftAsAuthor turns a pull request back into a draft as the
+// author App, host-side, as MarkReadyAsAuthor marks one ready: the review
+// loop keeps an agent's pull request a draft while it is under review
+// (LEG-712). A draft is left alone (false).
+func (c *CredentialChannels) ConvertToDraftAsAuthor(ctx context.Context, repo string, number int) (bool, error) {
+	return c.setReadyAsAuthor(ctx, repo, number, true)
+}
+
+// setReadyAsAuthor marks a pull request ready, or a draft with undo, as
+// the author App (the github credential that lists the repository), with
+// a pr.ready token made for it and revoked after: whether it changed.
+func (c *CredentialChannels) setReadyAsAuthor(ctx context.Context, repo string, number int, undo bool) (bool, error) {
 	bc, err := c.githubCredentialFor(repo)
 	if err != nil {
 		return false, err
@@ -157,7 +172,7 @@ func (c *CredentialChannels) MarkReadyAsAuthor(ctx context.Context, repo string,
 	if release != nil {
 		defer release()
 	}
-	_, changed, err := c.setReady(ctx, bc, repo, token, number, "", false)
+	_, changed, err := c.setReady(ctx, bc, repo, token, number, "", undo)
 	return changed, err
 }
 

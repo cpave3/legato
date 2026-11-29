@@ -41,9 +41,22 @@ function untilWords(time: string, now: number): string {
   return `in ${Math.round(hours / 24)} days`
 }
 
+// openStateWords says an open layer's state; a draft Legato keeps until
+// approved says so (LEG-712).
+function openStateWords(layer: ReviewRunLayer): string {
+  if (!layer.draft) return "Open"
+  return layer.drafted_by_legato ? "Draft until approved" : "Draft"
+}
+
+// DraftProblem says why Legato could not turn a layer into a draft.
+function DraftProblem({ problem }: { problem?: string }) {
+  if (!problem) return null
+  return <><span aria-hidden="true">·</span><span className="text-lw-needs">Not a draft: {problem}</span></>
+}
+
 function Layer({ layer }: { layer: ReviewRunLayer }) {
   const open = !layer.state || layer.state === "open"
-  const state = open ? (layer.draft ? "Draft" : "Open") : stateWords[layer.state ?? ""] ?? layer.state
+  const state = open ? openStateWords(layer) : stateWords[layer.state ?? ""] ?? layer.state
   const merge = open && layer.mergeable ? mergeWords[layer.mergeable] ?? layer.mergeable : ""
   const trouble = layer.mergeable === "CONFLICTING" || layer.mergeable === "BEHIND"
   const onBase = layer.checks_on_base ?? []
@@ -54,6 +67,7 @@ function Layer({ layer }: { layer: ReviewRunLayer }) {
     <span aria-hidden="true">·</span><span>{state}</span>
     {merge && <><span aria-hidden="true">·</span><span className={cn(trouble && "text-lw-needs")}>{merge}</span></>}
     {open && onBase.length > 0 && <><span aria-hidden="true">·</span><span>Also failing on its base: {onBase.join(", ")}</span></>}
+    {open && <DraftProblem problem={layer.draft_problem} />}
   </li>
 }
 

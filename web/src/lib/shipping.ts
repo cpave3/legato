@@ -176,6 +176,13 @@ export function refreshErrorWords(error: ShippingRefreshError, now: number = Dat
   }
 }
 
+// draftProblemWords says why a loop could not turn its pull requests into
+// drafts (LEG-712); "" when nothing stood in the way.
+export function draftProblemWords(loop: ShippingLoop): string {
+  const problems = [...new Set(loop.layers.map(layer => layer.draft_problem).filter(Boolean))]
+  return problems.length > 0 ? `Not a draft: ${problems.join("; ")}` : ""
+}
+
 // phaseWords says where a loop stands, in a few words.
 export function phaseWords(loop: ShippingLoop): string {
   switch (loop.phase) {

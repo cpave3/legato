@@ -76,6 +76,13 @@ describe("the Shipping page", () => {
     expect(rowOf("Fix login")).toHaveTextContent("Checks passing · Also failing on its base: docs")
   })
 
+  // Draft until approved (LEG-712): why a pull request could not be turned
+  // into a draft.
+  it("warns when a pull request could not be turned into a draft", () => {
+    open([loop({ phase: "reviewing", steward: undefined, layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, draft_problem: "the author App cannot turn #12 into a draft: Resource not accessible by integration" }] })])
+    expect(rowOf("Fix login")).toHaveTextContent("Not a draft: the author App cannot turn #12 into a draft: Resource not accessible by integration")
+  })
+
   it("filters by Needs you, Active and Recently ended, with counts", () => {
     open([watching, reviewing, held, failing, merged])
     const active = screen.getByRole("button", { name: "Active 4" })
