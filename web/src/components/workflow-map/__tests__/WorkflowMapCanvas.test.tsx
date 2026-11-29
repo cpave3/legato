@@ -99,3 +99,44 @@ describe("framing the map", () => {
     }
   })
 })
+
+describe("on the canvas", () => {
+  const viewport = () => document.querySelector<HTMLElement>(".react-flow__viewport")!.style.transform
+  const offsetX = () => Number(viewport().match(/translate\(([-\d.]+)px/)![1])
+
+  it("has the canvas toolbar with the page's tools, not React Flow's controls", async () => {
+    draw({ canvas: { insets: { top: 0, right: 0, bottom: 0, left: 0 }, tools: <button type="button">Panels</button> } })
+    await nodeOf(/^Review loop/)
+    const toolbar = screen.getByRole("toolbar", { name: "View" })
+    expect(toolbar.textContent).toMatch(/\d+%/)
+    for (const name of ["Zoom in", "Zoom out", "Fit the whole flow", "Panels"]) expect(screen.getByRole("button", { name })).toBeTruthy()
+    expect(document.querySelector(".react-flow__controls")).toBeNull()
+  })
+
+  it("fits the map clear of the docks, and again when they open or close", async () => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return 1400 } })
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return 800 } })
+    try {
+      const onOpen = vi.fn()
+      const at = (left: number) => <div style={{ width: 1400, height: 800 }}><WorkflowMapCanvas map={map} context={new Set()} onOpen={onOpen} canvas={{ insets: { top: 0, right: 0, bottom: 0, left } }} /></div>
+      const { rerender } = render(at(392))
+      await nodeOf(/^Review loop/)
+      await waitFor(() => expect(offsetX()).toBeGreaterThanOrEqual(392))
+      const docked = offsetX()
+      // The small map fits at full size, centred in the room left: closing
+      // the dock moves it left by half the dock.
+      rerender(at(0))
+      await waitFor(() => expect(offsetX()).toBe(docked - 196))
+      rerender(at(392))
+      await waitFor(() => expect(offsetX()).toBe(docked))
+      // Fit puts it back there after the operator's own pan.
+      fireEvent.click(screen.getByRole("button", { name: "Zoom out" }))
+      await waitFor(() => expect(offsetX()).not.toBe(docked))
+      fireEvent.click(screen.getByRole("button", { name: "Fit the whole flow" }))
+      await waitFor(() => expect(offsetX()).toBe(docked))
+    } finally {
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
+    }
+  })
+})

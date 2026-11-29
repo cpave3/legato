@@ -15,6 +15,8 @@ import { toneText } from "../lib/workflowTones"
 import { Button } from "../components/ui/Button"
 import { LoadingState } from "../components/ui/LoadingState"
 import { cn } from "../lib/utils"
+import { useMediaQuery } from "../hooks/useMediaQuery"
+import { CanvasHeader } from "../components/workflow-canvas/WorkflowCanvas"
 
 type WorkflowTab = "runs" | "workflows"
 const TAB_KEY = "legato:workflows-tab"
@@ -58,22 +60,50 @@ function storeTab(tab: WorkflowTab) {
 
 const active = (run: WorkflowRun) => run.status === "running" || run.status === "waiting" || run.status === "suspended"
 
-function PageFrame({ tab, setTab, needsYou, refresh, children }: { tab: WorkflowTab; setTab: (tab: WorkflowTab) => void; needsYou: number; refresh: () => Promise<void>; children: React.ReactNode }) {
+type TabsProps = { tab: WorkflowTab; setTab: (tab: WorkflowTab) => void; needsYou: number }
+
+// PageTabs switch between the runs and the workflows.
+function PageTabs({ tab, setTab, needsYou, className }: TabsProps & { className?: string }) {
   const tabClass = (on: boolean) => cn("-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm", on ? "border-lw-accent text-lw-text" : "border-transparent text-lw-text-2 hover:text-lw-text")
+  return <div role="tablist" aria-label="Runs or workflows" className={cn("flex gap-1", className)}>
+    <button role="tab" aria-selected={tab === "runs"} onClick={() => setTab("runs")} className={tabClass(tab === "runs")}>
+      Runs{needsYou > 0 && <span aria-label={`${needsYou} need you`} className="rounded-full bg-lw-needs-soft px-1.5 text-[11px] text-lw-needs">{needsYou}</span>}
+    </button>
+    <button role="tab" aria-selected={tab === "workflows"} onClick={() => setTab("workflows")} className={tabClass(tab === "workflows")}>Workflows</button>
+  </div>
+}
+
+function RefreshButton({ refresh }: { refresh: () => Promise<void> }) {
+  return <Button variant="ghost" size="icon" aria-label="Refresh workflows" onClick={() => { void refresh() }}><RefreshCw size={16} /></Button>
+}
+
+function PageFrame({ tab, setTab, needsYou, refresh, children }: TabsProps & { refresh: () => Promise<void>; children: React.ReactNode }) {
   return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
     <div className="mx-auto w-full max-w-5xl">
       <header className="flex items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">Workflows</h1>
-        <Button variant="ghost" size="icon" aria-label="Refresh workflows" onClick={() => { void refresh() }}><RefreshCw size={16} /></Button>
+        <RefreshButton refresh={refresh} />
       </header>
-      <div role="tablist" aria-label="Runs or workflows" className="mt-3 flex gap-1 border-b border-lw-line">
-        <button role="tab" aria-selected={tab === "runs"} onClick={() => setTab("runs")} className={tabClass(tab === "runs")}>
-          Runs{needsYou > 0 && <span aria-label={`${needsYou} need you`} className="rounded-full bg-lw-needs-soft px-1.5 text-[11px] text-lw-needs">{needsYou}</span>}
-        </button>
-        <button role="tab" aria-selected={tab === "workflows"} onClick={() => setTab("workflows")} className={tabClass(tab === "workflows")}>Workflows</button>
-      </div>
+      <PageTabs tab={tab} setTab={setTab} needsYou={needsYou} className="mt-3 border-b border-lw-line" />
       {children}
     </div>
+  </main>
+}
+
+// MapFrame is the Workflows tab's map as the page (LEG-651's canvas): one
+// header row with the tabs, the view switch and New workflow, and the map
+// filling the rest.
+function MapFrame({ tab, setTab, needsYou, refresh, view, setView, actions, children }: TabsProps & { refresh: () => Promise<void>; view: WorkflowView; setView: (view: WorkflowView) => void; actions: React.ReactNode; children: React.ReactNode }) {
+  return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
+    <CanvasHeader title="Workflows">
+      <PageTabs tab={tab} setTab={setTab} needsYou={needsYou} className="-my-2.5" />
+      <ViewSwitch view={view} setView={setView} className="mt-0" />
+      <div className="flex items-center gap-2">
+        <RefreshButton refresh={refresh} />
+        {actions}
+      </div>
+    </CanvasHeader>
+    {children}
   </main>
 }
 
@@ -164,8 +194,12 @@ function RunList({ label, runs, tree, reveal, tone }: { label: string; runs: Wor
   </ul>
 }
 
-function LoadFailure({ error, saved, label, refreshing, refresh }: { error: string; saved: boolean; label: string; refreshing: boolean; refresh: () => Promise<void> }) {
-  return <div role="alert" className="mt-4 rounded-lg border border-lw-line bg-lw-surface p-3 text-sm">
+// floating is the look of a notice over the map's canvas, in place of the
+// list's top margin.
+const floating = "rounded-lg border border-lw-line bg-lw-surface p-3 text-[13px] shadow-[var(--shadow-lw-panel)]"
+
+function LoadFailure({ error, saved, label, refreshing, refresh, className = "mt-4" }: { error: string; saved: boolean; label: string; refreshing: boolean; refresh: () => Promise<void>; className?: string }) {
+  return <div role="alert" className={cn("rounded-lg border border-lw-line bg-lw-surface p-3 text-sm", className)}>
     <p className={saved ? "text-lw-needs" : "text-lw-error"}>{saved ? `Showing saved ${label}. Refresh failed: ` : `Could not load ${label}: `}{error}</p>
     <Button variant="outline" size="sm" className="mt-2" disabled={refreshing} onClick={() => { void refresh() }}>Retry</Button>
   </div>
@@ -258,12 +292,12 @@ function usesInlineReview(steps: unknown[] | undefined): boolean {
 // ReviewLoopNotice says that the built-in review-loop replaces an old
 // review-pr-passes copy (spec LEG-559 story 10; LEG-599), and names each
 // workflow still on the deprecated inline step, with the way to rewrite it.
-function ReviewLoopNotice({ definitions }: { definitions: WorkflowDefinition[] }) {
+function ReviewLoopNotice({ definitions, className = "mt-4" }: { definitions: WorkflowDefinition[]; className?: string }) {
   // Only a file still on the inline step: a copy already rewritten, which
   // keeps its name, has nothing left to do.
   const old = definitions.filter(d => !d.source.startsWith("builtin:") && usesInlineReview(d.steps))
   if (old.length === 0) return null
-  return <section role="note" aria-label="review-loop replaces review-pr-passes" className="mt-4 rounded-lg border border-lw-line bg-lw-surface p-3 text-sm">
+  return <section role="note" aria-label="review-loop replaces review-pr-passes" className={cn("rounded-lg border border-lw-line bg-lw-surface p-3 text-sm", className)}>
     <p><span className="font-medium"><code className="font-lw-mono">review-loop</code> replaces <code className="font-lw-mono">review-pr-passes</code>.</span>{" "}
       <span className="text-lw-text-2">The built-in <Link to="/workflows/review-loop" className="text-lw-link hover:underline">Review loop</Link> runs every review loop now, and every Legato has it. {old.length === 1 ? "This workflow still uses" : "These workflows still use"} the deprecated review step, which runs unchanged until a later release removes it. Rewrite {old.length === 1 ? "it" : "each"} to call review-loop: the editor's quick fix, or <code className="font-lw-mono">legato workflow upgrade &lt;file&gt;</code>, makes the change.</span></p>
     <ul className="mt-2 flex flex-col gap-1">
@@ -284,7 +318,23 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   const list = definitions.data?.definitions ?? []
   const needsYou = (runs.data ?? []).filter(run => run.needs_attention).length
   const { view, setView, map, refreshAll } = useWorkflowsView([definitions.refresh, runs.refresh, stats.refresh])
+  const narrow = useMediaQuery("(max-width: 767px)")
   const newWorkflow = <Link to="/workflows/new" className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,white)] hover:opacity-90"><Plus size={14} aria-hidden="true" />New workflow</Link>
+  if (list.length > 0 && view === "map") {
+    // What the list shows above it floats over the map; the run counts,
+    // which the map does not show, are left out.
+    const reviewNotice = <ReviewLoopNotice definitions={list} className={floating} />
+    const errors = definitions.data?.errors ?? []
+    const oldReview = list.some(d => !d.source.startsWith("builtin:") && usesInlineReview(d.steps))
+    const notices = (definitions.error || errors.length > 0 || oldReview) ? <>
+      {definitions.error && <LoadFailure error={definitions.error} saved label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} className={floating} />}
+      {reviewNotice}
+      <DiscoveryErrors errors={errors} className="text-[13px] shadow-[var(--shadow-lw-panel)]" />
+    </> : null
+    return <MapFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} view={view} setView={setView} actions={newWorkflow}>
+      <MapTab map={map} notices={notices} narrow={narrow} />
+    </MapFrame>
+  }
   return <PageFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll}>
     {definitions.loading && <LoadingState label="Loading workflows…" size="inline" className="mt-6" />}
     {definitions.error && <LoadFailure error={definitions.error} saved={definitions.data !== null} label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} />}
@@ -293,7 +343,6 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
     <DiscoveryErrors errors={definitions.data?.errors} />
     {list.length > 0 && <>
       <ViewSwitch view={view} setView={setView} />
-      {view === "map" && <MapTab map={map} />}
       {view === "list" && <WorkflowList definitions={list} triggerStates={definitions.data?.trigger_states} stats={stats.data} now={now} onRun={setSelected} refresh={refreshAll} actions={newWorkflow} />}
     </>}
     {!definitions.loading && !definitions.error && list.length === 0 && <section aria-label="Start a workflow" className="mt-6 flex flex-col gap-3 text-sm">
@@ -307,27 +356,30 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
 }
 
 // DiscoveryErrors are the workflow files that could not be read.
-function DiscoveryErrors({ errors }: { errors: { path: string; error: string }[] | null | undefined }) {
-  return <>{(errors ?? []).map(error => <p key={error.path} className="mt-4 break-words rounded-lg border border-lw-danger-line bg-lw-error-soft p-3 text-sm text-lw-danger"><span className="font-lw-mono">{sourceLabel(error.path)}</span>: {error.error}</p>)}</>
+function DiscoveryErrors({ errors, className = "mt-4" }: { errors: { path: string; error: string }[] | null | undefined; className?: string }) {
+  return <>{(errors ?? []).map(error => <p key={error.path} className={cn("break-words rounded-lg border border-lw-danger-line bg-lw-error-soft p-3 text-sm text-lw-danger", className)}><span className="font-lw-mono">{sourceLabel(error.path)}</span>: {error.error}</p>)}</>
 }
 
 // ViewSwitch picks the Workflows tab's list or its map.
-function ViewSwitch({ view, setView }: { view: WorkflowView; setView: (view: WorkflowView) => void }) {
+function ViewSwitch({ view, setView, className = "mt-4" }: { view: WorkflowView; setView: (view: WorkflowView) => void; className?: string }) {
   const options: { value: WorkflowView; label: string }[] = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
-  return <div role="group" aria-label="View" className="mt-4 inline-flex self-start overflow-hidden rounded-md border border-lw-line-strong">
+  return <div role="group" aria-label="View" className={cn("inline-flex self-start overflow-hidden rounded-md border border-lw-line-strong", className)}>
     {options.map(option => <button key={option.value} type="button" aria-pressed={view === option.value} onClick={() => setView(option.value)}
       className={cn("min-h-9 border-r border-lw-line px-3 text-[13px] last:border-r-0",
         view === option.value ? "bg-lw-selected text-lw-text shadow-[inset_0_-2px_0_var(--color-lw-accent)]" : "bg-lw-surface text-lw-text-2 hover:text-lw-text")}>{option.label}</button>)}
   </div>
 }
 
-// MapTab is the map of the workflows' calls, or why it is not there.
-function MapTab({ map }: { map: ReturnType<typeof useWorkflowMap> }) {
-  return <>
-    {map.loading && <LoadingState label="Loading the map…" size="inline" className="mt-6" />}
-    {map.error && <LoadFailure error={map.error} saved={map.data !== null} label="the map" refreshing={map.refreshing} refresh={map.refresh} />}
-    {map.data && <WorkflowMapView map={map.data} />}
+// MapTab is the map of the workflows' calls on the canvas, with what
+// keeps it from being current floating over it.
+function MapTab({ map, notices, narrow }: { map: ReturnType<typeof useWorkflowMap>; notices: React.ReactNode; narrow: boolean }) {
+  const all = <>
+    {notices}
+    {map.error && <LoadFailure error={map.error} saved={map.data !== null} label="the map" refreshing={map.refreshing} refresh={map.refresh} className={floating} />}
   </>
+  const hasNotices = Boolean(notices) || Boolean(map.error)
+  return <WorkflowMapView map={map.data} narrow={narrow} notices={hasNotices ? all : null}
+    empty={map.loading ? <LoadingState label="Loading the map…" size="inline" /> : map.error ? "The map could not be loaded." : "No workflows to map"} />
 }
 
 // EmptyStart is the start page on an empty Workflows tab (LEG-514): what
