@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 )
 
 type fakeReeveAgents struct {
+	// mu guards spawned and tasks, which a restart in the background
+	// appends to while a test polls spawnCount.
+	mu           sync.Mutex
 	spawned      []AgentSpawnOptions
 	tasks        []string
 	killed       []string
@@ -24,7 +28,15 @@ func (f *fakeReeveAgents) EndTaskEngramSession(_ context.Context, taskID string)
 	f.engramsEnded = append(f.engramsEnded, taskID)
 }
 
+func (f *fakeReeveAgents) spawnCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.spawned)
+}
+
 func (f *fakeReeveAgents) SpawnAgent(_ context.Context, taskID string, _, _ int, opts ...AgentSpawnOptions) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.tasks = append(f.tasks, taskID)
 	f.spawned = append(f.spawned, opts[0])
 	return nil
@@ -66,6 +78,7 @@ func TestTheReeveFolderIsInTheStateFolder(t *testing.T) {
 }
 
 func TestAReeveSessionIsAHiddenTaskInTheReevesFolder(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, folder := newReeveFixture(t)
 	ctx := context.Background()
 	session, err := svc.Start(ctx, ReeveStart{Model: "sonnet", Brief: "why did the sync fail?"})
@@ -89,6 +102,7 @@ func TestAReeveSessionIsAHiddenTaskInTheReevesFolder(t *testing.T) {
 }
 
 func TestOneReeveSessionRunsAtATime(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := newReeveFixture(t)
 	ctx := context.Background()
 	if _, err := svc.Start(ctx, ReeveStart{}); err != nil {
@@ -100,6 +114,7 @@ func TestOneReeveSessionRunsAtATime(t *testing.T) {
 }
 
 func TestEndingRevokesTheTokenAndResumingMakesAnother(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, _ := svc.Start(ctx, ReeveStart{})
@@ -144,6 +159,7 @@ func TestEndingRevokesTheTokenAndResumingMakesAnother(t *testing.T) {
 }
 
 func TestResumingWhileAnotherRunsIsRefused(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := newReeveFixture(t)
 	ctx := context.Background()
 	old, _ := svc.Start(ctx, ReeveStart{})
@@ -156,6 +172,7 @@ func TestResumingWhileAnotherRunsIsRefused(t *testing.T) {
 
 // A reeve task never runs outside the sandbox.
 func TestAReeveTaskIsRefusedOutsideTheSandbox(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -173,6 +190,7 @@ func TestAReeveTaskIsRefusedOutsideTheSandbox(t *testing.T) {
 }
 
 func TestTheReevesLaunchPromptIsInTheSpecsOrder(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Snapshot = func(context.Context) string { return "## This instance\n- Running agents: 2" }
 	ctx := context.Background()
@@ -195,6 +213,7 @@ func TestTheReevesLaunchPromptIsInTheSpecsOrder(t *testing.T) {
 }
 
 func TestAResumedReeveSessionIsSentAFreshSnapshotFirst(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	snap := "first"
 	svc.opts.Snapshot = func(context.Context) string { return "## This instance: " + snap }
@@ -214,6 +233,7 @@ var testReeveEngram = ReeveEngram{Name: "reeve-1a2b3c4d", Home: "/state/legato/r
 // own store and its seed, and the line that stands in for the packet when
 // the boot fails.
 func TestAReeveSessionStartsAsItsOwnEngram(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Engram = func(context.Context) (ReeveEngram, error) { return testReeveEngram, nil }
 	svc.opts.Snapshot = func(context.Context) string { return "## This instance" }
@@ -234,6 +254,7 @@ func TestAReeveSessionStartsAsItsOwnEngram(t *testing.T) {
 }
 
 func TestAResumedReeveSessionKeepsItsEngram(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Engram = func(context.Context) (ReeveEngram, error) { return testReeveEngram, nil }
 	ctx := context.Background()
@@ -250,6 +271,7 @@ func TestAResumedReeveSessionKeepsItsEngram(t *testing.T) {
 // With engrams off (or no instance to name it after), the Reeve starts
 // without one, and its launch prompt says so first.
 func TestAReeveWithoutAnEngramSaysSoFirst(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	svc.opts.Engram = func(context.Context) (ReeveEngram, error) { return ReeveEngram{}, ErrEngramsOff }
 	if _, err := svc.Start(context.Background(), ReeveStart{}); err != nil {
@@ -264,6 +286,7 @@ func TestAReeveWithoutAnEngramSaysSoFirst(t *testing.T) {
 // Suspending for idleness keeps the engram session for the resume; ending
 // a suspended session ends it.
 func TestSuspendingKeepsTheEngramSessionAndEndingEndsIt(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	svc.opts.Engram = func(context.Context) (ReeveEngram, error) { return testReeveEngram, nil }
 	ctx := context.Background()
@@ -286,6 +309,7 @@ func TestSuspendingKeepsTheEngramSessionAndEndingEndsIt(t *testing.T) {
 }
 
 func TestAnIdleReeveSessionIsSuspendedAndTheNextMessageResumesIt(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, _ := svc.Start(ctx, ReeveStart{})
@@ -325,6 +349,7 @@ func TestAnIdleReeveSessionIsSuspendedAndTheNextMessageResumesIt(t *testing.T) {
 }
 
 func TestAMessageWithNoSessionStartsOne(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	if err := svc.Message(ctx, "pair the new worker", "web"); err != nil {
@@ -336,6 +361,7 @@ func TestAMessageWithNoSessionStartsOne(t *testing.T) {
 }
 
 func TestTheOverviewSaysTheInstanceItsRoleAndWhatWaitsForApproval(t *testing.T) {
+	t.Parallel()
 	svc, db, _, _ := newReeveFixture(t)
 	ctx := context.Background()
 	s, _ := svc.Start(ctx, ReeveStart{})
@@ -356,6 +382,7 @@ func (e *expiringApprovals) ExpireTask(_ context.Context, taskID string) error {
 }
 
 func TestPendingApprovalsExpireWhenTheSessionEndsNotWhenItIsSuspended(t *testing.T) {
+	t.Parallel()
 	svc, db, _, _ := newReeveFixture(t)
 	approvals := &expiringApprovals{}
 	svc.opts.Approvals = approvals
@@ -376,6 +403,7 @@ func TestPendingApprovalsExpireWhenTheSessionEndsNotWhenItIsSuspended(t *testing
 // Opening the Reeve (the TUI's R) starts a session, goes to the running
 // one, or resumes a suspended one.
 func TestOpeningTheReeveStartsGoesToOrResumesItsSession(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	first, err := svc.Open(ctx, "tui")
@@ -398,6 +426,7 @@ func TestOpeningTheReeveStartsGoesToOrResumesItsSession(t *testing.T) {
 // Asking the Reeve (the TUI's a) starts a session with the brief, and says
 // which session has it.
 func TestAskingTheReeveSaysWhichSessionHasTheBrief(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	taskID, err := svc.Ask(ctx, "why is agent T-1 stuck?", "tui")
@@ -409,6 +438,7 @@ func TestAskingTheReeveSaysWhichSessionHasTheBrief(t *testing.T) {
 // A crash leaves the Reeve's session marked running with no agent: resuming
 // it as an interrupted agent starts its conversation again.
 func TestAnInterruptedReeveSessionResumesItsConversation(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	ctx := context.Background()
 	session, err := svc.Start(ctx, ReeveStart{})
@@ -432,6 +462,7 @@ func TestAnInterruptedReeveSessionResumesItsConversation(t *testing.T) {
 // The conversation's status bar names the engram the Reeve's agent runs
 // as, or none when it did not boot.
 func TestTheOverviewNamesTheEngramTheReevesAgentRunsAs(t *testing.T) {
+	t.Parallel()
 	svc, db, _, _ := newReeveFixture(t)
 	ctx := context.Background()
 	s, _ := svc.Start(ctx, ReeveStart{})
@@ -459,6 +490,7 @@ func TestTheOverviewNamesTheEngramTheReevesAgentRunsAs(t *testing.T) {
 // The person stopping the Reeve's agent (the sidebar's or the TUI's kill)
 // ends its session, as End does; any other agent is not the Reeve's.
 func TestStoppingTheReevesAgentEndsItsSession(t *testing.T) {
+	t.Parallel()
 	svc, db, agents, _ := newReeveFixture(t)
 	approvals := &expiringApprovals{}
 	svc.opts.Approvals = approvals
@@ -486,6 +518,7 @@ func TestStoppingTheReevesAgentEndsItsSession(t *testing.T) {
 // The Reeve posts what it waits on in the operator's rail, and tells the
 // operator of what watched agents posted.
 func TestTheReeveIsToldToUseTheOperatorsRail(t *testing.T) {
+	t.Parallel()
 	svc, _, agents, _ := newReeveFixture(t)
 	if _, err := svc.Start(context.Background(), ReeveStart{}); err != nil {
 		t.Fatal(err)
