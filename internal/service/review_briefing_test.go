@@ -75,6 +75,7 @@ func newBriefingStore(t *testing.T) *store.Store {
 }
 
 func TestReviewBriefingsReadsTheBriefingInTheAgentsCheckout(t *testing.T) {
+	t.Parallel()
 	s := newBriefingStore(t)
 	dir := briefingCheckout(t)
 	runningAgentIn(t, s, "task1", dir)
@@ -97,6 +98,7 @@ func TestReviewBriefingsReadsTheBriefingInTheAgentsCheckout(t *testing.T) {
 }
 
 func TestReviewBriefingsSaysWhenTheAgentHasNoCheckout(t *testing.T) {
+	t.Parallel()
 	s := newBriefingStore(t)
 	runningAgentIn(t, s, "task1", t.TempDir())
 	briefings := NewReviewBriefingService(s)

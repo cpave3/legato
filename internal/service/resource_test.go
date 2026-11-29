@@ -22,6 +22,7 @@ func newResourceStore(t *testing.T) *store.Store {
 }
 
 func TestResourcesFromTheConfigurationComeFirstAndHideSavedOnesOfTheSameName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := newResourceStore(t)
 	for _, name := range []string{"Vault", "Specs"} {
@@ -47,6 +48,7 @@ func TestResourcesFromTheConfigurationComeFirstAndHideSavedOnesOfTheSameName(t *
 }
 
 func TestSavingAResourceExpandsTheHomeDirectoryAndChecksItCanBeUsed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := t.TempDir()
 	vault := filepath.Join(home, "Documents", "My Vault")
@@ -84,6 +86,7 @@ func TestSavingAResourceExpandsTheHomeDirectoryAndChecksItCanBeUsed(t *testing.T
 }
 
 func TestResolvingResourcesByNameFindsThemWhateverTheCase(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db := newResourceStore(t)
 	saved, err := db.SaveResource(ctx, store.Resource{Name: "Specs", Paths: []store.ResourcePath{{Path: "/specs", Access: "read"}}})
@@ -127,6 +130,7 @@ func (r *recordingAttacher) AttachedResources(context.Context, string) ([]string
 }
 
 func TestAttachingResourcesByNameGivesThemToTheRunningAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	attacher := &recordingAttacher{attached: []string{"Vault"}}
 	svc := NewResourceService(nil, []Resource{{Name: "Vault", Paths: []ResourcePath{{Path: "/vault", Access: "write"}}}}, "/home/me")
@@ -148,6 +152,7 @@ func TestAttachingResourcesByNameGivesThemToTheRunningAgent(t *testing.T) {
 }
 
 func TestAddingPathsByNameCreatesTheResourceOrGrowsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	home := t.TempDir()
 	vault, templates := filepath.Join(home, "My Vault"), filepath.Join(home, "templates")

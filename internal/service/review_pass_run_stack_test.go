@@ -6,6 +6,7 @@ import (
 )
 
 func TestARunSavedBeforeStacksIsAStackOfOne(t *testing.T) {
+	t.Parallel()
 	var run reviewRun
 	if err := json.Unmarshal([]byte(`{"run_id":"wr-1","repo":"acme/widget","pr":12,"branch":"legato-review/pr-12","seen_head":"bbb222"}`), &run); err != nil {
 		t.Fatal(err)

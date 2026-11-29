@@ -16,6 +16,7 @@ import (
 // A restart that moved the database settles in the database the pointer
 // names.
 func TestSettlingUsesThePointersDatabase(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 	movedPath := filepath.Join(t.TempDir(), "moved.db")
@@ -38,6 +39,7 @@ func TestSettlingUsesThePointersDatabase(t *testing.T) {
 
 // A pointer whose record cannot be found is not consumed.
 func TestAPointerWhoseRecordIsMissingIsKept(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	emptyPath := filepath.Join(t.TempDir(), "empty.db")

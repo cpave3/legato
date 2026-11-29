@@ -14,6 +14,7 @@ import (
 // A make-a-change handoff's brief says the repository's pull request mode
 // on this worker; with none, it says drafts, as before.
 func TestAHandoffsBriefSaysTheRepositorysPullRequestMode(t *testing.T) {
+	t.Parallel()
 	for mode, want := range map[string]string{
 		config.PullRequestsReady: "This repository opens PRs ready for review",
 		config.PullRequestsDraft: "This repository opens PRs as drafts, and Legato refuses any other",

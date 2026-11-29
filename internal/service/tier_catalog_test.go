@@ -6,6 +6,7 @@ import (
 )
 
 func TestFormatTierCatalogEmptyReturnsEmptyString(t *testing.T) {
+	t.Parallel()
 	if got := formatTierCatalog(nil); got != "" {
 		t.Errorf("nil catalog should return empty, got %q", got)
 	}
@@ -15,6 +16,7 @@ func TestFormatTierCatalogEmptyReturnsEmptyString(t *testing.T) {
 }
 
 func TestFormatTierCatalogSkipsAdaptersWithNoTiers(t *testing.T) {
+	t.Parallel()
 	got := formatTierCatalog(map[string]map[string]string{
 		"claude-code": {},
 		"chimera":     nil,
@@ -25,6 +27,7 @@ func TestFormatTierCatalogSkipsAdaptersWithNoTiers(t *testing.T) {
 }
 
 func TestFormatTierCatalogIncludesAdapterAndTierNames(t *testing.T) {
+	t.Parallel()
 	got := formatTierCatalog(map[string]map[string]string{
 		"claude-code": {
 			"small": "fast/cheap; trivial edits",
@@ -49,6 +52,7 @@ func TestFormatTierCatalogIncludesAdapterAndTierNames(t *testing.T) {
 }
 
 func TestFormatTierCatalogStableOrder(t *testing.T) {
+	t.Parallel()
 	// Adapters and tiers should sort alphabetically so map iteration order
 	// doesn't make the brief vary across runs.
 	got := formatTierCatalog(map[string]map[string]string{
@@ -68,6 +72,7 @@ func TestFormatTierCatalogStableOrder(t *testing.T) {
 }
 
 func TestFormatTierCatalogTolerantOfMissingDescription(t *testing.T) {
+	t.Parallel()
 	got := formatTierCatalog(map[string]map[string]string{
 		"claude-code": {
 			"small": "",

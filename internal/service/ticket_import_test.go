@@ -8,6 +8,7 @@ import (
 // Importing a ticket says whether it put it on the board; a ticket already
 // there stays in its column, and an archived one is restored (LEG-488).
 func TestImportingATicketSaysWhetherItWasCreated(t *testing.T) {
+	t.Parallel()
 	fake := buildMilestoneBurnlite()
 	svc, s := newSourcesTest(t, fake.source(t))
 	importer := svc.(TicketImporter)

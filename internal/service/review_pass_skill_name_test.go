@@ -13,6 +13,7 @@ import (
 // The worker's default reviewer skill, a managed one, is named as Claude
 // Code knows it, as an override naming it is.
 func TestTheReviewerBriefNamesAManagedDefaultSkillAsItsToolKnowsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

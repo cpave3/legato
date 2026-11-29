@@ -11,6 +11,7 @@ import (
 // An instance with review passes on and no handoffs (no paired main) has the
 // engine, which does nothing until a caller has a loop.
 func TestTheReviewPassEngineDoesNothingWithoutACallersLoop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

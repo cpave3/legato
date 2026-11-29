@@ -24,6 +24,7 @@ func opencodeReaderFor(t *testing.T, handler http.HandlerFunc) *OpenCodeUsageRea
 // The reader maps OpenCode's meters onto the shared window meters and says
 // where the reading came from.
 func TestOpenCodeUsageReaderNamesTheMeters(t *testing.T) {
+	t.Parallel()
 	reader := opencodeReaderFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"usage":{"rolling":{"status":"ok","percent":30,"resetsAt":"2026-11-27T13:00:00Z"},"weekly":{"status":"ok","percent":66,"resetsAt":"2026-11-30T00:00:00Z"},"monthly":{"status":"ok","percent":50,"resetsAt":"2026-12-01T00:00:00Z"}}}`))
 	})
@@ -57,6 +58,7 @@ func TestOpenCodeUsageReaderNamesTheMeters(t *testing.T) {
 // The endpoint's failures become the reasons the Usage surfaces show, each
 // with what to do; no error carries the key.
 func TestOpenCodeUsageReaderGivesReasons(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name       string
 		handler    http.HandlerFunc
@@ -118,6 +120,7 @@ func TestOpenCodeUsageReaderGivesReasons(t *testing.T) {
 // No key configured is a reason of its own, and it makes no request: the
 // operator has not finished setup.
 func TestOpenCodeUsageReaderWithoutAKeyMakesNoRequest(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	reader := opencodeReaderFor(t, func(w http.ResponseWriter, r *http.Request) { calls++ })
 	reader.Client.APIKey = ""
@@ -134,6 +137,7 @@ func TestOpenCodeUsageReaderWithoutAKeyMakesNoRequest(t *testing.T) {
 // The provider and meter words every surface shows come from the config
 // provider table, not from switches here.
 func TestProviderAndMeterWordsComeFromTheTable(t *testing.T) {
+	t.Parallel()
 	if got := UsageProviderName(UsageProviderOpenCode); got != "OpenCode Go" {
 		t.Fatalf("OpenCode Go named %q", got)
 	}
@@ -169,6 +173,7 @@ func TestProviderAndMeterWordsComeFromTheTable(t *testing.T) {
 // and the meters they report, from the config provider table, not from a
 // reading.
 func TestUsageCatalogNamesProvidersAndMeters(t *testing.T) {
+	t.Parallel()
 	catalog := UsageCatalog()
 	if len(catalog) != 3 {
 		t.Fatalf("catalog = %+v", catalog)
@@ -196,6 +201,7 @@ func TestUsageCatalogNamesProvidersAndMeters(t *testing.T) {
 // consumers can label providers and choose rule and pin meters without a
 // list of their own.
 func TestTheSnapshotCarriesTheCatalog(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "usage.db"))
 	if err != nil {
 		t.Fatal(err)

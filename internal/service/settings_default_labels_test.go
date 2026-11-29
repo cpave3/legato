@@ -10,6 +10,7 @@ import (
 // The registry's DefaultLabel of a setting whose zero value means a
 // built-in one is the value the service uses then.
 func TestTheRegistrysDefaultLabelsAreWhatTheServicesUse(t *testing.T) {
+	t.Parallel()
 	runtime := map[string]string{
 		"swarm.max_concurrent_agents":  strconv.Itoa(DefaultSwarmMaxConcurrentAgents),
 		"swarm.max_subtasks_per_plan":  strconv.Itoa(DefaultSwarmMaxSubtasksPerPlan),

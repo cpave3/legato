@@ -71,6 +71,7 @@ func (f *reeveWaitFixture) agent(t *testing.T) AgentSession {
 }
 
 func TestAnAgentThatAskedTheReeveAndStoppedWaitsOnTheReeve(t *testing.T) {
+	t.Parallel()
 	f := newReeveWaitFixture(t)
 	asked := time.Now().UTC().Add(-2 * time.Minute).Truncate(time.Second)
 	f.ask(t, asked)
@@ -117,6 +118,7 @@ func (f *reeveWaitFixture) tell(t *testing.T, at time.Time) {
 // agent's question is still queued. However long that takes (up to the
 // backstop), the agent waits on the Reeve; it does not need the operator.
 func TestAQuestionTheReeveWasNotYetToldStaysWithTheReeve(t *testing.T) {
+	t.Parallel()
 	f := newReeveWaitFixture(t)
 	f.ask(t, time.Now().UTC().Add(-20*time.Minute))
 	if a := f.agent(t); a.Glance() != GlanceWorking || a.WaitingOnReeve() != ReeveWaitOpen {
@@ -134,6 +136,7 @@ func TestAQuestionTheReeveWasNotYetToldStaysWithTheReeve(t *testing.T) {
 // Once the Reeve is told, it has ReeveAnswerWait to answer, counted from
 // then, not from when the agent asked.
 func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
+	t.Parallel()
 	if ReeveAnswerWait != 15*time.Minute {
 		t.Fatalf("ReeveAnswerWait is %v, want 15m", ReeveAnswerWait)
 	}
@@ -169,6 +172,7 @@ func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
 }
 
 func TestTheOperatorsTurnEndsAReeveWait(t *testing.T) {
+	t.Parallel()
 	f := newReeveWaitFixture(t)
 	ctx := context.Background()
 	f.ask(t, time.Now().UTC())
@@ -195,6 +199,7 @@ func TestTheOperatorsTurnEndsAReeveWait(t *testing.T) {
 }
 
 func TestANewExecutionDoesNotInheritAReeveWait(t *testing.T) {
+	t.Parallel()
 	f := newReeveWaitFixture(t)
 	ctx := context.Background()
 	f.ask(t, time.Now().UTC())
@@ -214,6 +219,7 @@ func TestANewExecutionDoesNotInheritAReeveWait(t *testing.T) {
 // nothing else changes then: ReeveAnswerWait after the Reeve was told, not
 // after the agent asked while the Reeve was busy.
 func TestTheWatcherSaysWhenAReeveWaitGoesUnanswered(t *testing.T) {
+	t.Parallel()
 	f := newWatchFixture(t)
 	due := 0
 	f.watch = NewReeveWatcher(ReeveWatcherOptions{Store: f.db, Deliver: func(context.Context, string) error { return nil },

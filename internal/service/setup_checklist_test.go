@@ -40,6 +40,7 @@ func (w *checklistWorld) checklist() *SetupChecklist {
 var failingTmux = DoctorReport{Checks: []DoctorCheck{{ID: "tmux", Required: true, Result: DoctorMissing}}}
 
 func TestTheSetupChecklistCountsWhatIsDone(t *testing.T) {
+	t.Parallel()
 	w := &checklistWorld{known: true, defaultTool: "codex", repos: 2}
 	st := w.checklist().Status(context.Background())
 	if st.Done != 3 || st.Total != 4 || !st.Show {
@@ -57,6 +58,7 @@ func TestTheSetupChecklistCountsWhatIsDone(t *testing.T) {
 }
 
 func TestTheSetupChecklistHidesWhenDismissedAndReturnsOnAFailedCheck(t *testing.T) {
+	t.Parallel()
 	w := &checklistWorld{known: true}
 	list := w.checklist()
 	if err := list.SetDismissed(context.Background(), true); err != nil {
@@ -72,6 +74,7 @@ func TestTheSetupChecklistHidesWhenDismissedAndReturnsOnAFailedCheck(t *testing.
 }
 
 func TestAPhonePairedByPhraseCountsAsADevice(t *testing.T) {
+	t.Parallel()
 	w := &checklistWorld{known: true}
 	list := w.checklist()
 	list.RecordPairing(context.Background(), PairingStatus{State: PairingPaired, Purpose: PairingPhone, Device: "Pixel"})

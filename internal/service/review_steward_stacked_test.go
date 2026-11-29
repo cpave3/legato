@@ -12,6 +12,7 @@ import (
 // one whose branch a layer already checks out, or whose branch name git
 // would refuse, is checked out on legato-review/pr-N instead.
 func TestStackedLayersToAddAreTheAuthorsOwn(t *testing.T) {
+	t.Parallel()
 	rec := &store.ReviewLoop{Repo: "cpave3/legato", AuthorTask: "author"}
 	layers := []store.ReviewLoopPR{
 		{Number: 10, Branch: "base", Author: "dev"},

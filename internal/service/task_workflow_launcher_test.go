@@ -12,6 +12,7 @@ import (
 )
 
 func TestTaskWorkflowLauncherListsOnlyUnambiguousTaskWorkflows(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name, inputs string) {
 		t.Helper()
@@ -48,6 +49,7 @@ func TestTaskWorkflowLauncherListsOnlyUnambiguousTaskWorkflows(t *testing.T) {
 }
 
 func TestTaskWorkflowLauncherPrefillsSingleRepositoryAndStartsRelatedRun(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	data := `schema_version: 1
 name: triage

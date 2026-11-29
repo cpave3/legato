@@ -11,6 +11,7 @@ import (
 )
 
 func TestRepositoryGuidanceService(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	newService := func(t *testing.T) *RepositoryGuidanceService {
 		return NewRepositoryGuidanceService(newServiceTestStore(t), []config.AgentGuidance{

@@ -14,6 +14,7 @@ func roundItem(kind, answer string) store.HandoffReviewItem {
 // finding is answered and it pushed or disputed one: nothing else waits
 // for an answer.
 func TestAStewardedRoundWaitsOnlyForBlockingFindings(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		items  []store.HandoffReviewItem
@@ -38,6 +39,7 @@ func TestAStewardedRoundWaitsOnlyForBlockingFindings(t *testing.T) {
 // done on a push, a disputed blocking finding, or failing checks that were
 // all answered by a reply (nothing to review again).
 func TestARoundWaitsForEveryItemButNits(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		items  []store.HandoffReviewItem

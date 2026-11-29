@@ -45,6 +45,7 @@ func linear() *fakePulls {
 }
 
 func TestALinearStackIsFoundFromAnyOfItsBranchesInOrder(t *testing.T) {
+	t.Parallel()
 	for _, seed := range []string{"s1", "s3", "s5"} {
 		stack, err := FindReviewStack(context.Background(), linear(), "acme/widget", []string{seed}, nil)
 		if err != nil || !slices.Equal(numbers(stack.PRs), []int{137, 138, 139, 140, 141}) || stack.CutShort {
@@ -54,6 +55,7 @@ func TestALinearStackIsFoundFromAnyOfItsBranchesInOrder(t *testing.T) {
 }
 
 func TestAForkIsKeptAsATreeDepthFirst(t *testing.T) {
+	t.Parallel()
 	f := &fakePulls{}
 	f.open(10, "a", "main").open(11, "b1", "a").open(12, "b2", "a").open(13, "c1", "b1")
 
@@ -69,6 +71,7 @@ func TestAForkIsKeptAsATreeDepthFirst(t *testing.T) {
 }
 
 func TestAMergedBottomRetargetedToMainIsLeftOut(t *testing.T) {
+	t.Parallel()
 	// #137 merged; GitHub moved #138's base to main.
 	f := &fakePulls{}
 	f.open(138, "s2", "main").open(139, "s3", "s2")
@@ -80,6 +83,7 @@ func TestAMergedBottomRetargetedToMainIsLeftOut(t *testing.T) {
 }
 
 func TestAStrangersPullRequestOnOurHeadIsLeftOut(t *testing.T) {
+	t.Parallel()
 	f := linear()
 	f.prs = append(f.prs,
 		ReviewGitHubPR{Number: 200, Branch: "theirs", Base: "s5", Author: "stranger", HeadRepo: "acme/widget"},
@@ -92,6 +96,7 @@ func TestAStrangersPullRequestOnOurHeadIsLeftOut(t *testing.T) {
 }
 
 func TestAStackIsCutShortAtTheCap(t *testing.T) {
+	t.Parallel()
 	f := &fakePulls{}
 	base := "main"
 	for i := 1; i <= MaxReviewStack+5; i++ {
@@ -107,6 +112,7 @@ func TestAStackIsCutShortAtTheCap(t *testing.T) {
 }
 
 func TestASeedWithNoOpenPullRequestIsAnEmptyStack(t *testing.T) {
+	t.Parallel()
 	stack, err := FindReviewStack(context.Background(), linear(), "acme/widget", []string{"nothing"}, nil)
 	if err != nil || len(stack.PRs) != 0 {
 		t.Fatalf("stack %v, %v", numbers(stack.PRs), err)

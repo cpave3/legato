@@ -54,6 +54,7 @@ func entryOf(t *testing.T, h *SessionHistoryService, taskID string) SessionEntry
 }
 
 func TestEachEntrySaysHowItStandsAndWhetherItCanBeRestored(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h, s := historyService(t, SessionHistoryOptions{
 		ToolConfigured: func(kind string) bool { return kind != "codex" },
@@ -105,6 +106,7 @@ func TestEachEntrySaysHowItStandsAndWhetherItCanBeRestored(t *testing.T) {
 }
 
 func TestANamedSlotsConversationIsNotRestoredIntoItsSlot(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	createTask(t, s, "task-r")
 	ctx := context.Background()
@@ -128,6 +130,7 @@ func TestANamedSlotsConversationIsNotRestoredIntoItsSlot(t *testing.T) {
 }
 
 func TestSearchTermsAreQuotedAndMatchedAsPrefixes(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	ctx := context.Background()
 	if err := s.CreateTask(ctx, store.Task{ID: "t-1", Title: "Docker in the sandbox", Status: "Doing"}); err != nil {
@@ -148,6 +151,7 @@ func TestSearchTermsAreQuotedAndMatchedAsPrefixes(t *testing.T) {
 }
 
 func TestTheListPagesWithACursor(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	ctx := context.Background()
 	for _, task := range []string{"t-1", "t-2", "t-3"} {
@@ -181,6 +185,7 @@ func TestTheListPagesWithACursor(t *testing.T) {
 }
 
 func TestAnEntryShowsItsRunsAndCanBeForgotten(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	ctx := context.Background()
 	createTask(t, s, "t-1")
@@ -203,6 +208,7 @@ func TestAnEntryShowsItsRunsAndCanBeForgotten(t *testing.T) {
 }
 
 func TestARunningConversationCannotBeForgotten(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{})
 	createTask(t, s, "t-1")
 	recordedAgent(t, s, "t-1", "claude-code", "/repo", "")

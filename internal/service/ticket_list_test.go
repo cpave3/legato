@@ -25,6 +25,7 @@ func keysOf(items []TicketItem) string {
 // tickets.list on a Burnlite milestone gives its frontier, in Burnlite's
 // order, as data a later step reads (LEG-488).
 func TestTicketsListGivesABurnliteMilestonesFrontier(t *testing.T) {
+	t.Parallel()
 	fake := buildMilestoneBurnlite()
 	svc, _ := newSourcesTest(t, fake.source(t))
 	lister := svc.(TicketLister)
@@ -67,6 +68,7 @@ func TestTicketsListGivesABurnliteMilestonesFrontier(t *testing.T) {
 // A milestone is ready when it is open, has an open work task, and none of
 // its open tasks waits on an open task outside it.
 func TestTicketsListGivesTheReadyBurnliteMilestones(t *testing.T) {
+	t.Parallel()
 	fake := buildMilestoneBurnlite()
 	svc, _ := newSourcesTest(t, fake.source(t))
 	lister := svc.(TicketLister)
@@ -111,6 +113,7 @@ func TestTicketsListGivesTheReadyBurnliteMilestones(t *testing.T) {
 }
 
 func TestTicketsListRefusesAQueryItCannotAnswer(t *testing.T) {
+	t.Parallel()
 	fake := buildMilestoneBurnlite()
 	svc, _ := newSourcesTest(t, fake.source(t))
 	lister := svc.(TicketLister)
@@ -254,6 +257,7 @@ func jiraBoard() *listingJira {
 // tickets.list reads Jira through JQL: an epic's issues, its frontier (not
 // started, blocked by nothing open), and its ready epics.
 func TestTicketsListReadsJira(t *testing.T) {
+	t.Parallel()
 	fake := jiraBoard()
 	svc, _ := newSourcesTest(t, fake.source(t))
 	lister := svc.(TicketLister)
@@ -300,6 +304,7 @@ func TestTicketsListReadsJira(t *testing.T) {
 // A milestone in a project the Jira source does not search is read in its own
 // project, as Burnlite reads it, not intersected with the source's projects.
 func TestTicketsListReadsAJiraEpicOfAnotherProject(t *testing.T) {
+	t.Parallel()
 	fake := jiraBoard()
 	fake.add(fakeJiraIssue{key: "OTHER-10", summary: "Elsewhere", issueType: "Epic", category: "new"})
 	fake.add(fakeJiraIssue{key: "OTHER-11", summary: "Child", issueType: "Story", category: "new", parent: "OTHER-10"})

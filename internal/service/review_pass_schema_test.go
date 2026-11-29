@@ -24,6 +24,7 @@ func (c *countingCaller) Loops(context.Context) ([]ReviewLoop, error) {
 // must not move reviews on: its review tick does nothing on a schema newer
 // than the one it knows (spec LEG-559 M7, AC 45).
 func TestTheReviewTickDoesNothingOnANewerSchema(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

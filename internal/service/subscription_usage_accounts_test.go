@@ -16,6 +16,7 @@ import (
 )
 
 func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	now := time.Now()
 	failWork := false
@@ -101,6 +102,7 @@ func TestClaudeAccountReadingsRemainIndependentThroughPollAndReopen(t *testing.T
 }
 
 func TestUsageRulesSelectNamedAccountMeterWithoutChangingLegacyIDs(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	order := 1
 	profiles := []config.UsageProfile{{Name: "Work", Agent: "claude-code", Account: "work"}, {Name: "Default", Agent: "claude-code"}}
@@ -121,6 +123,7 @@ func TestUsageRulesSelectNamedAccountMeterWithoutChangingLegacyIDs(t *testing.T)
 }
 
 func TestNamedAccountResetPinCapturesItsOwnDeadline(t *testing.T) {
+	t.Parallel()
 	f := newUsageFixture(t)
 	ctx := context.Background()
 	named := &fakeUsageReader{provider: "claude:work", usage: ProviderUsage{Windows: []UsageWindow{{Meter: "weekly", UsedPercent: 40, ResetsAt: f.now.Add(time.Hour)}}}}

@@ -40,6 +40,7 @@ func (r *resumeAgents) SpawnAgent(_ context.Context, _ string, _, _ int, opts ..
 }
 
 func TestAChimeraAuthorIsResumedWithItsSelector(t *testing.T) {
+	t.Parallel()
 	for _, requested := range []string{"", "chimera"} {
 		t.Run("agent="+requested, func(t *testing.T) {
 			ctx := context.Background()
@@ -92,6 +93,7 @@ func handoffCardFixture(t *testing.T) (*store.Store, context.Context) {
 // The main sees that a crash on the worker interrupted the agent of a card
 // it handed off.
 func TestTheMainSeesAnInterruptedAuthor(t *testing.T) {
+	t.Parallel()
 	db, ctx := handoffCardFixture(t)
 	if err := db.InsertAgentSession(ctx, store.AgentSession{TaskID: "card-1", TmuxSession: "legato-card-1", AgentKind: "chimera", Status: store.AgentSessionInterrupted}); err != nil {
 		t.Fatal(err)
@@ -109,6 +111,7 @@ func TestTheMainSeesAnInterruptedAuthor(t *testing.T) {
 // handoff, which starts it unattended in its clone; another card is left
 // to the agent service.
 func TestAnInterruptedAuthorResumesThroughItsHandoff(t *testing.T) {
+	t.Parallel()
 	db, ctx := handoffCardFixture(t)
 	agents := &resumeAgents{saved: &TaskResumeSession{AgentKind: "chimera", ID: "chimera-author"}}
 	svc := NewHandoffWorkerService(db, HandoffWorkerOptions{Agents: agents})
@@ -152,6 +155,7 @@ func (captureHandoffRepos) PushedBranch(context.Context, string, string) (string
 func (captureHandoffRepos) Refresh(context.Context, string) (string, error) { return "", nil }
 
 func TestHandoffCapturesNewWorkAgentAndTierAtAcceptance(t *testing.T) {
+	t.Parallel()
 	for _, explicit := range []string{"", "claude-code"} {
 		t.Run("agent="+explicit, func(t *testing.T) {
 			ctx := context.Background()
@@ -209,6 +213,7 @@ func (a *capturedHandoffAgents) resolveClaudeAccount(_ context.Context, opts Age
 }
 
 func TestHandoffAccountIsCapturedBeforePendingStart(t *testing.T) {
+	t.Parallel()
 	for _, selected := range []string{"personal", ""} {
 		t.Run("account="+selected, func(t *testing.T) {
 			ctx := context.Background()
@@ -257,6 +262,7 @@ func TestHandoffAccountIsCapturedBeforePendingStart(t *testing.T) {
 }
 
 func TestHandoffResumePassesSavedIdentity(t *testing.T) {
+	t.Parallel()
 	db, ctx := handoffCardFixture(t)
 	identity := &store.AgentAccountIdentity{Provider: "claude", Account: "work", ConfigDir: "/account/work", ResolvedDir: "/account/work"}
 	agents := &resumeAgents{saved: &TaskResumeSession{AgentKind: "claude-code", ID: "s1", AccountIdentity: identity}}
@@ -270,6 +276,7 @@ func TestHandoffResumePassesSavedIdentity(t *testing.T) {
 }
 
 func TestHandoffRefusesAnAccountAbsentOnTheWorkerBeforeMakingACard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "handoff.db"))
 	if err != nil {
@@ -290,6 +297,7 @@ func TestHandoffRefusesAnAccountAbsentOnTheWorkerBeforeMakingACard(t *testing.T)
 }
 
 func TestHandoffWireAccountRejectsHostPaths(t *testing.T) {
+	t.Parallel()
 	call := HandoffCall{HandoffID: "h-path", MainTaskID: "T1", Title: "Work", Purpose: HandoffMakeChange, Kind: HandoffNewBranch, Repo: "acme/widget", Branch: "legato/T1", AgentKind: "claude-code", Account: "/home/user/.claude"}
 	db, ctx := handoffCardFixture(t)
 	svc := NewHandoffWorkerService(db, HandoffWorkerOptions{})
@@ -299,6 +307,7 @@ func TestHandoffWireAccountRejectsHostPaths(t *testing.T) {
 }
 
 func TestHandoffRestartSnapshotsRunningAccountBeforeStop(t *testing.T) {
+	t.Parallel()
 	db, ctx := handoffCardFixture(t)
 	id, err := db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "card-1", TmuxSession: "author", AgentKind: "claude-code", Status: "running"})
 	if err != nil {
@@ -325,6 +334,7 @@ func TestHandoffRestartSnapshotsRunningAccountBeforeStop(t *testing.T) {
 // LEG-715: a main naming Claude Code and no account leaves the account to
 // the worker's usage profile; "default" or a named account overrides it.
 func TestHandoffNamingTheProfilesToolKeepsTheWorkersAccount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, agent, account string
 		defaults             NewWorkDefaults
@@ -381,6 +391,7 @@ func TestHandoffNamingTheProfilesToolKeepsTheWorkersAccount(t *testing.T) {
 // LEG-715: the main's away task shows the tool and account the worker said
 // it launched with, over the tool the main asked for.
 func TestAnAwayTaskShowsTheWorkersAccount(t *testing.T) {
+	t.Parallel()
 	summary := `{"handoff_id":"h-1","worker_task_id":"W1","state":"in_progress","agent_kind":"claude-code","account":"work","account_label":"Work"}`
 	away := awayTaskFromRow(store.AwayTask{HandoffID: "h-1", TaskID: "T1", AgentKind: "", LastSummary: &summary})
 	if away.AgentKind != "claude-code" || away.Account != "work" || away.AccountLabel != "Work" {

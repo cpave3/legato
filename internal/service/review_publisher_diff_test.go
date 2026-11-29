@@ -25,6 +25,7 @@ func TestAPullRequestsOwnDiffIsReadFromGitHub(t *testing.T) {
 // Lines only deleted change the head where they were: the lines either
 // side.
 func TestAPatchsDeletionChangesTheLinesAroundIt(t *testing.T) {
+	t.Parallel()
 	patch := "@@ -10,4 +10,2 @@ func f() {\n \ta()\n-\tb()\n-\tc()\n \td()"
 	if got, want := patchChangedLines(patch), [][2]int{{10, 11}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("changed = %v, want %v", got, want)

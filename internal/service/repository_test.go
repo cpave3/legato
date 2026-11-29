@@ -130,6 +130,7 @@ func newRepoFixture(t *testing.T, tokens RepoTokenSource, gh repoUpstream) *repo
 }
 
 func TestEnsureClonesIntoTheCache(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 
@@ -146,6 +147,7 @@ func TestEnsureClonesIntoTheCache(t *testing.T) {
 }
 
 func TestEnsureFetchesOnlyWhenOlderThanMaxAge(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	ctx := context.Background()
@@ -173,6 +175,7 @@ func TestEnsureFetchesOnlyWhenOlderThanMaxAge(t *testing.T) {
 }
 
 func TestEnsureConcurrentCallersShareOneClone(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	f.git.slow = 100 * time.Millisecond
@@ -196,6 +199,7 @@ func TestEnsureConcurrentCallersShareOneClone(t *testing.T) {
 }
 
 func TestEnsureMissingRepositoryLeavesNothing(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t)
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	_, err := f.svc.Ensure(context.Background(), "acme/missing")
@@ -209,6 +213,7 @@ func TestEnsureMissingRepositoryLeavesNothing(t *testing.T) {
 }
 
 func TestEnsureWithoutACredential(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	refusal := errors.New("acme/widget is not one of the repositories of github (settings.repositories in config.yaml)")
 	f := newRepoFixture(t, fakeTokens{gh: gh, refuse: refusal}, gh)
@@ -222,6 +227,7 @@ func TestEnsureWithoutACredential(t *testing.T) {
 }
 
 func TestEnsureRefusesANameThatIsNotARepository(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t)
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	for _, bad := range []string{"../etc", "acme/..", "acme", "acme/widget/more", ""} {
@@ -232,6 +238,7 @@ func TestEnsureRefusesANameThatIsNotARepository(t *testing.T) {
 }
 
 func TestJobCloneChecksOutTheRefBesideTheCache(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	ctx := context.Background()
@@ -271,6 +278,7 @@ func TestJobCloneChecksOutTheRefBesideTheCache(t *testing.T) {
 }
 
 func TestJobCloneWithoutTheProxyCannotPush(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: false}, gh)
 	clone, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "ex-abc", TaskID: "task1", Repo: "acme/widget"})
@@ -286,6 +294,7 @@ func TestJobCloneWithoutTheProxyCannotPush(t *testing.T) {
 }
 
 func TestJobCloneRefusesAnExecutionIDThatIsAPath(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	if _, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "../x", TaskID: "task1", Repo: "acme/widget"}); err == nil {
@@ -337,6 +346,7 @@ func exists(path string) bool {
 }
 
 func TestSweepKeepsTheCloneOfARunningAgent(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	*f.now = f.now.Add(time.Hour)
 	f.sweep(t)
@@ -348,6 +358,7 @@ func TestSweepKeepsTheCloneOfARunningAgent(t *testing.T) {
 // An agent started again in a clone may name its folder through a link (a
 // /home that is var/home): the clone is still in use.
 func TestSweepKeepsACloneAnAgentWorksInThroughALink(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	f.end(t, "ex-abc")
 	link := filepath.Join(t.TempDir(), "linked")
@@ -366,6 +377,7 @@ func TestSweepKeepsACloneAnAgentWorksInThroughALink(t *testing.T) {
 }
 
 func TestSweepRemovesACloneWithNothingUnpushed(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	f.end(t, "ex-abc")
 	f.idle()
@@ -379,6 +391,7 @@ func TestSweepRemovesACloneWithNothingUnpushed(t *testing.T) {
 }
 
 func TestSweepKeepsUnpushedWorkForSevenDaysWithANote(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	gitIn(t, clone.Path, "commit", "-q", "--allow-empty", "-m", "unpushed")
 	f.end(t, "ex-abc")
@@ -411,6 +424,7 @@ func TestSweepKeepsUnpushedWorkForSevenDaysWithANote(t *testing.T) {
 }
 
 func TestSweepRemovesACloneWhoseWorkWasPushed(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	gitIn(t, clone.Path, "switch", "-q", "-c", "legato/task1-fix")
 	gitIn(t, clone.Path, "commit", "-q", "--allow-empty", "-m", "pushed")
@@ -425,6 +439,7 @@ func TestSweepRemovesACloneWhoseWorkWasPushed(t *testing.T) {
 }
 
 func TestSweepLeavesACloneWhoseExecutionIsNotRecordedYet(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	clone, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "ex-new", TaskID: "task1", Repo: "acme/widget"})
@@ -443,6 +458,7 @@ func TestSweepLeavesACloneWhoseExecutionIsNotRecordedYet(t *testing.T) {
 }
 
 func TestTheCacheTakesItsCredentialWhenTheChannelsAreBuilt(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, nil, gh)
 	if _, err := f.svc.Ensure(context.Background(), "acme/widget"); err == nil {
@@ -455,6 +471,7 @@ func TestTheCacheTakesItsCredentialWhenTheChannelsAreBuilt(t *testing.T) {
 }
 
 func TestJobCloneOnANewBranchRecordsItAndItsBase(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh, proxy: true}, gh)
 	ctx := context.Background()
@@ -476,6 +493,7 @@ func TestJobCloneOnANewBranchRecordsItAndItsBase(t *testing.T) {
 }
 
 func TestTheCacheSaysWhyARepositoryCannotBeCloned(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t)
 	none := newRepoFixture(t, nil, gh)
 	if problem := none.svc.CloneProblem("acme/widget"); !strings.Contains(problem, "github credential") {

@@ -6,6 +6,7 @@ import (
 )
 
 func TestSummarizeRelatedAgentsGroupsByAttributionAndDetectsMixedState(t *testing.T) {
+	t.Parallel()
 	agents := []AgentSession{
 		{TaskID: "workflow-b", AttributionTaskID: "task-a", Status: "running", Activity: "working"},
 		{TaskID: "workflow-c", AttributionTaskID: "task-a", Status: "running", Activity: "waiting"},
@@ -23,6 +24,7 @@ func TestSummarizeRelatedAgentsGroupsByAttributionAndDetectsMixedState(t *testin
 }
 
 func TestSummarizeRelatedAgentsTreatsIdleAsAStateAndIsOrderIndependent(t *testing.T) {
+	t.Parallel()
 	forward := []AgentSession{
 		{TaskID: "task-a", Status: "running", Activity: ""},
 		{TaskID: "workflow-b", AttributionTaskID: "task-a", Status: "running", Activity: "working"},
@@ -38,6 +40,7 @@ func TestSummarizeRelatedAgentsTreatsIdleAsAStateAndIsOrderIndependent(t *testin
 }
 
 func TestSummarizeRelatedAgentsPreservesSharedAndIdleStates(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		agents []AgentSession
@@ -57,6 +60,7 @@ func TestSummarizeRelatedAgentsPreservesSharedAndIdleStates(t *testing.T) {
 }
 
 func TestSummarizeRelatedAgentsNamesTheAgentToolOnlyWhenTheAgentsShareOne(t *testing.T) {
+	t.Parallel()
 	same := SummarizeRelatedAgents([]AgentSession{
 		{TaskID: "a", AgentKind: "codex", Status: "running"},
 		{TaskID: "b", AttributionTaskID: "a", AgentKind: "codex", Status: "running"},
@@ -74,6 +78,7 @@ func TestSummarizeRelatedAgentsNamesTheAgentToolOnlyWhenTheAgentsShareOne(t *tes
 }
 
 func TestSummarizeRelatedAgentsNamesTheEngramOnlyWhenTheAgentsShareOne(t *testing.T) {
+	t.Parallel()
 	one := SummarizeRelatedAgents([]AgentSession{{TaskID: "t", Status: "running", AgentKind: "claude-code", Engram: "hestia"}})
 	if one["t"].Engram != "hestia" {
 		t.Fatalf("one agent: %+v", one["t"])
@@ -88,6 +93,7 @@ func TestSummarizeRelatedAgentsNamesTheEngramOnlyWhenTheAgentsShareOne(t *testin
 }
 
 func TestSummarizeRelatedAgentsKeepsTheMainAgentsOwnStateBesideAWaitingSlot(t *testing.T) {
+	t.Parallel()
 	summaries := SummarizeRelatedAgents([]AgentSession{
 		{TaskID: "t1", Status: "running", Activity: "working"},
 		{TaskID: "t1_reviewer", CardTaskID: "t1", Slot: SlotReviewer, Status: "running", Activity: "waiting"},
@@ -99,6 +105,7 @@ func TestSummarizeRelatedAgentsKeepsTheMainAgentsOwnStateBesideAWaitingSlot(t *t
 
 // A card's agent that waits on the Reeve says so, with since when (LEG-613).
 func TestACardsAgentWaitingOnTheReeveSaysSo(t *testing.T) {
+	t.Parallel()
 	since := time.Date(2026, 11, 24, 5, 0, 0, 0, time.UTC)
 	summaries := SummarizeRelatedAgents([]AgentSession{
 		{TaskID: "task-a", AttributionTaskID: "task-a", Status: "running", Stage: "implementing", ReeveWait: ReeveWaitOpen, ReeveWaitSince: &since},

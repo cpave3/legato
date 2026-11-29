@@ -8,6 +8,7 @@ import (
 )
 
 func TestAnAwayTasksHistoryIsOnItsWorker(t *testing.T) {
+	t.Parallel()
 	summary := `{"handoff_id": "h-1", "worker_task_id": "w-task", "state": "in_progress", "url": "/board?highlight_task=w-task"}`
 	got := WorkerHistoryURL(store.AwayTask{WorkerTaskID: "w-task", WorkerAddress: "https://worker.lan:7432/", LastSummary: &summary})
 	if got != "https://worker.lan:7432/agents/history?task=w-task" {
@@ -19,6 +20,7 @@ func TestAnAwayTasksHistoryIsOnItsWorker(t *testing.T) {
 }
 
 func TestAnAwayEntryLinksToTheWorkersHistory(t *testing.T) {
+	t.Parallel()
 	h, s := historyService(t, SessionHistoryOptions{
 		Away:           func(context.Context, string) bool { return true },
 		AwayHistoryURL: func(_ context.Context, taskID string) string { return "https://worker/agents/history?task=w-" + taskID },

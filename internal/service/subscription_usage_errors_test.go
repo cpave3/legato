@@ -15,6 +15,7 @@ import (
 // wrapped or not; cancellation passes through and anything else is a
 // plain error that carries none of the engine's words.
 func TestProviderUsageErrorsGiveReasons(t *testing.T) {
+	t.Parallel()
 	type mapping struct {
 		name string
 		err  error

@@ -118,6 +118,7 @@ func pngBytes(t *testing.T) []byte {
 }
 
 func TestABatchFromASubscribedOriginIsOneScopeMessage(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -155,6 +156,7 @@ func TestABatchFromASubscribedOriginIsOneScopeMessage(t *testing.T) {
 }
 
 func TestABatchGoesToTheSubscribingSlot(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -171,6 +173,7 @@ func TestABatchGoesToTheSubscribingSlot(t *testing.T) {
 }
 
 func TestANewSubscriberTakesTheOriginAndTheOldOneIsTold(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -201,6 +204,7 @@ func TestANewSubscriberTakesTheOriginAndTheOldOneIsTold(t *testing.T) {
 }
 
 func TestASubscriptionSurvivesARestartAndEndsWhenTheAgentIsKilled(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -231,6 +235,7 @@ func TestASubscriptionSurvivesARestartAndEndsWhenTheAgentIsKilled(t *testing.T) 
 }
 
 func TestAnInterruptedAgentKeepsItsSubscriptionUntilDismissed(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -270,6 +275,7 @@ func TestAnInterruptedAgentKeepsItsSubscriptionUntilDismissed(t *testing.T) {
 }
 
 func TestAnArchivedTasksSubscriptionsEnd(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -290,6 +296,7 @@ func TestAnArchivedTasksSubscriptionsEnd(t *testing.T) {
 // publishes EventCardsRefreshed, and neither AgentDied nor an interrupted
 // change: the loop prunes on it.
 func TestTheScopeEventLoopEndsSubscriptionsOfAnArchivedTask(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -316,6 +323,7 @@ func TestTheScopeEventLoopEndsSubscriptionsOfAnArchivedTask(t *testing.T) {
 }
 
 func TestABatchWithNoSubscriberWaitsAndTheNextSubscribeReportsIt(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -342,6 +350,7 @@ func TestABatchWithNoSubscriberWaitsAndTheNextSubscribeReportsIt(t *testing.T) {
 }
 
 func TestListingForASlotReportsWaitingPinsOnItsOrigins(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -372,6 +381,7 @@ func TestListingForASlotReportsWaitingPinsOnItsOrigins(t *testing.T) {
 }
 
 func TestAFailedPushLeavesTheBatchUndelivered(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -403,6 +413,7 @@ func TestAFailedPushLeavesTheBatchUndelivered(t *testing.T) {
 }
 
 func TestResolveReopenAndWithdrawFollowThePinStates(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -463,6 +474,7 @@ func TestResolveReopenAndWithdrawFollowThePinStates(t *testing.T) {
 }
 
 func TestWithdrawingAnUndeliveredPinRemovesItAndItsScreenshot(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	pin := scopePin("/", "x")
@@ -493,6 +505,7 @@ func TestWithdrawingAnUndeliveredPinRemovesItAndItsScreenshot(t *testing.T) {
 // A withdrawal waits for a push in flight, so the agent is never told of a
 // pin that is gone.
 func TestWithdrawWaitsForAPushInFlight(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -533,6 +546,7 @@ func TestWithdrawWaitsForAPushInFlight(t *testing.T) {
 }
 
 func TestPinDetailCarriesTheCapturedContext(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	pin := scopePin("/settings", "x")
@@ -562,6 +576,7 @@ func TestPinDetailCarriesTheCapturedContext(t *testing.T) {
 }
 
 func TestScopeLimitsAndOriginsAreChecked(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	many := make([]service.ScopePinInput, service.ScopeMaxPinsPerBatch+1)
@@ -610,6 +625,7 @@ func TestScopeLimitsAndOriginsAreChecked(t *testing.T) {
 }
 
 func TestUnsubscribingEndsOnlyTheSlotsOwnSubscription(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx := context.Background()
 	f.task(t, "task1")
@@ -631,6 +647,7 @@ func TestUnsubscribingEndsOnlyTheSlotsOwnSubscription(t *testing.T) {
 }
 
 func TestTheScopeEventLoopEndsSubscriptionsOfDeadAgents(t *testing.T) {
+	t.Parallel()
 	f := newScopeFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -654,6 +671,7 @@ func TestTheScopeEventLoopEndsSubscriptionsOfDeadAgents(t *testing.T) {
 }
 
 func TestScopeTellsNotifyOfEachChangedOrigin(t *testing.T) {
+	t.Parallel()
 	s := newTestStoreForReport(t)
 	var told []string
 	svc := service.NewScopeService(service.ScopeServiceOptions{Store: s, Dir: t.TempDir(), Notify: func(origin string) { told = append(told, origin) }})

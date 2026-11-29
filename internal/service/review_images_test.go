@@ -34,6 +34,7 @@ func writeImageFile(t *testing.T, dir, name string, content []byte) string {
 }
 
 func TestChapterNamesWhereItsNarrationsImagesAreServed(t *testing.T) {
+	t.Parallel()
 	f, _ := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()
@@ -71,6 +72,7 @@ func TestChapterNamesWhereItsNarrationsImagesAreServed(t *testing.T) {
 }
 
 func TestChapterTurnsDownAnImageItCannotShowAndStoresNothing(t *testing.T) {
+	t.Parallel()
 	f, imageDir := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()
@@ -104,6 +106,7 @@ func TestChapterTurnsDownAnImageItCannotShowAndStoresNothing(t *testing.T) {
 }
 
 func TestEditingAChaptersNarrationReplacesItsImages(t *testing.T) {
+	t.Parallel()
 	f, _ := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()
@@ -144,6 +147,7 @@ func TestEditingAChaptersNarrationReplacesItsImages(t *testing.T) {
 }
 
 func TestReviewAnswerNamesWhereItsImagesAreServed(t *testing.T) {
+	t.Parallel()
 	f, _ := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()
@@ -187,6 +191,7 @@ func TestReviewAnswerNamesWhereItsImagesAreServed(t *testing.T) {
 }
 
 func TestRemovingATourRemovesItsImages(t *testing.T) {
+	t.Parallel()
 	f, imageDir := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()
@@ -210,6 +215,7 @@ func TestRemovingATourRemovesItsImages(t *testing.T) {
 }
 
 func TestReviewPassShowsTheCapturedPlansImages(t *testing.T) {
+	t.Parallel()
 	s, plans, bundle := newPlanFixture(t)
 	planImages := filepath.Join(t.TempDir(), "plan-images")
 	plans.SetImageDir(planImages)
@@ -247,6 +253,7 @@ func TestReviewPassShowsTheCapturedPlansImages(t *testing.T) {
 }
 
 func TestSweepRemovesReviewImagesThatNothingNames(t *testing.T) {
+	t.Parallel()
 	f, imageDir := newReviewImageFixture(t)
 	ctx := context.Background()
 	shots := t.TempDir()

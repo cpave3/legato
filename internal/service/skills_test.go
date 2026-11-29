@@ -38,6 +38,7 @@ func newSkillService(t *testing.T) (*SkillService, string) {
 }
 
 func TestASkillFoundOnDiskIsOnUntilTurnedOff(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
@@ -67,6 +68,7 @@ func TestASkillFoundOnDiskIsOnUntilTurnedOff(t *testing.T) {
 }
 
 func TestTurningOnASkillThatIsNotThereIsRefused(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
 	for _, name := range []string{"missing", "../tdd", ""} {
@@ -77,6 +79,7 @@ func TestTurningOnASkillThatIsNotThereIsRefused(t *testing.T) {
 }
 
 func TestAgentsAreGivenTheSkillsThatAreOnAndUsable(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")
@@ -103,6 +106,7 @@ func TestAgentsAreGivenTheSkillsThatAreOnAndUsable(t *testing.T) {
 }
 
 func TestUsableNamesTheSkillsAgentsAreGiven(t *testing.T) {
+	t.Parallel()
 	svc, dir := newSkillService(t)
 	ctx := context.Background()
 	writeLegatoSkill(t, dir, "tdd", "Tests first.")

@@ -57,6 +57,7 @@ func seedSwarmWorker(t *testing.T, st *store.Store, parentID, subtaskID string) 
 }
 
 func TestSwarmMessageReachesABridgedWorkerWithoutTheTerminal(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedSwarmWorker(t, st, "parent-1", "st-worker-01")
 	commands := bridgeSwarmParticipant(t, st, mt, "st-worker-01")
@@ -74,6 +75,7 @@ func TestSwarmMessageReachesABridgedWorkerWithoutTheTerminal(t *testing.T) {
 }
 
 func TestUrgentSwarmMessageInterruptsABridgedWorkerDirectly(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedSwarmWorker(t, st, "parent-1", "st-worker-01")
 	commands := bridgeSwarmParticipant(t, st, mt, "st-worker-01")
@@ -94,6 +96,7 @@ func TestUrgentSwarmMessageInterruptsABridgedWorkerDirectly(t *testing.T) {
 }
 
 func TestSwarmMessageToABridgedConductorSkipsTheTerminal(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedParentTask(t, st, "parent-1")
 	commands := bridgeSwarmParticipant(t, st, mt, "parent-1")
@@ -111,6 +114,7 @@ func TestSwarmMessageToABridgedConductorSkipsTheTerminal(t *testing.T) {
 }
 
 func TestSwarmBroadcastCountsBridgedAndTerminalWorkersAlike(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedSwarmWorker(t, st, "parent-1", "st-worker-01")
 	commands := bridgeSwarmParticipant(t, st, mt, "st-worker-01")
@@ -144,6 +148,7 @@ func TestSwarmBroadcastCountsBridgedAndTerminalWorkersAlike(t *testing.T) {
 }
 
 func TestWorkerEventsReachABridgedConductorDirectly(t *testing.T) {
+	t.Parallel()
 	sw, _, st, mt := newTestSwarmService(t)
 	seedSwarmWorker(t, st, "parent-1", "st-worker-01")
 	mt.sessions["legato-st-worker-01"] = true
@@ -169,6 +174,7 @@ func TestWorkerEventsReachABridgedConductorDirectly(t *testing.T) {
 }
 
 func TestPromotingABridgedSessionToConductorSubmitsItsKickoffDirectly(t *testing.T) {
+	t.Parallel()
 	adapter := &fakeAdapter{name: "fake", rolePrompts: map[string]string{"conductor": "be a conductor"}}
 	sw, agentSvc, st, mt := newTestSwarmServiceWithAdapter(t, adapter, SwarmConfig{
 		MaxConcurrentAgents: 4, Worker: SwarmParticipantConfig{Agent: "fake"},

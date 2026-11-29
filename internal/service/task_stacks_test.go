@@ -50,6 +50,7 @@ func stackNames(s TaskStack) string {
 }
 
 func TestAStackIsRecordedBeforeItsCloneIsRemoved(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	stacks := NewTaskStackService(f.store, func() time.Time { return *f.now })
 	f.svc.SetBeforeRemove(stacks.Record)
@@ -82,6 +83,7 @@ func TestAStackIsRecordedBeforeItsCloneIsRemoved(t *testing.T) {
 }
 
 func TestAStackIsReadAgainWhileItsCloneExists(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	stacks := NewTaskStackService(f.store, func() time.Time { return *f.now })
 	ctx := context.Background()
@@ -105,6 +107,7 @@ func TestAStackIsReadAgainWhileItsCloneExists(t *testing.T) {
 }
 
 func TestACloneWithoutAStackLeavesNoRecord(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	stacks := NewTaskStackService(f.store, func() time.Time { return *f.now })
 	ctx := context.Background()
@@ -124,6 +127,7 @@ func TestACloneWithoutAStackLeavesNoRecord(t *testing.T) {
 }
 
 func TestAStackIsRecordedWhenItsAgentEnds(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	stacks := NewTaskStackService(f.store, func() time.Time { return *f.now })
 	stackIn(t, clone, true, "legato/task1-a")
@@ -146,6 +150,7 @@ func TestAStackIsRecordedWhenItsAgentEnds(t *testing.T) {
 }
 
 func TestAStackIsOnlyForTheTasksOfItsClone(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	stacks := NewTaskStackService(f.store, func() time.Time { return *f.now })
 	ctx := context.Background()

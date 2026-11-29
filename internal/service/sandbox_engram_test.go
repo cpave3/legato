@@ -25,6 +25,7 @@ func engramInput() SandboxPlanInput {
 }
 
 func TestAnEngramSessionSeesItsBinaryAndItsStore(t *testing.T) {
+	t.Parallel()
 	plan, err := BuildSandboxPlan(engramInput())
 	if err != nil {
 		t.Fatal(err)
@@ -39,6 +40,7 @@ func TestAnEngramSessionSeesItsBinaryAndItsStore(t *testing.T) {
 }
 
 func TestAnEngramStoreThatIsMissingRefusesTheSandbox(t *testing.T) {
+	t.Parallel()
 	in := engramInput()
 	delete(in.FS.(fakeFS), "/var/home/me/.local/share/engram")
 	if _, err := BuildSandboxPlan(in); err == nil || !strings.Contains(err.Error(), "store") {
@@ -47,6 +49,7 @@ func TestAnEngramStoreThatIsMissingRefusesTheSandbox(t *testing.T) {
 }
 
 func TestAnEngramStoreInsideLegatosStateIsRefused(t *testing.T) {
+	t.Parallel()
 	in := engramInput()
 	in.Engram.Store = "/var/home/me/.local/share/legato/engram"
 	in.FS.(fakeFS)[in.Engram.Store] = "dir"
@@ -56,6 +59,7 @@ func TestAnEngramStoreInsideLegatosStateIsRefused(t *testing.T) {
 }
 
 func TestANormalSessionHasNoEngramMounts(t *testing.T) {
+	t.Parallel()
 	plan, err := BuildSandboxPlan(baseInput())
 	if err != nil {
 		t.Fatal(err)
@@ -134,6 +138,7 @@ func TestASandboxedEngramSessionHasItsBinaryFirstOnPathAndItsStore(t *testing.T)
 // The Reeve's store is inside the Reeve's folder, which its session is
 // given read-write: the store is still mounted, with the binary.
 func TestTheReevesEngramStoreInsideItsFolderIsMountedWithTheBinary(t *testing.T) {
+	t.Parallel()
 	in := engramInput()
 	folder := "/var/home/me/.local/state/legato/reeve"
 	in.FS.(fakeFS)[folder] = "dir"

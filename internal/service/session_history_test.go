@@ -35,6 +35,7 @@ func historyEntry(t *testing.T, s *store.Store, taskID, reason string) {
 }
 
 func TestTheSessionHistoryKeepsEntriesForTheSetting(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	day := 24 * time.Hour
 	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "history.db"))

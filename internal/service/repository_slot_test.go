@@ -9,6 +9,7 @@ import (
 // the card's, never joined by the card's next agent, and leaving the card's
 // code context the author's (LEG-618).
 func TestASlottedCloneIsNewWhenTheCardHasALiveOne(t *testing.T) {
+	t.Parallel()
 	f, first := jobFixture(t) // task1's clone, ex-abc running in it
 	before := f.codeContext(t, "task1")
 	triage, err := f.svc.JobClone(context.Background(), JobCloneRequest{ExecutionID: "ex-triage", TaskID: "task1", Repo: "acme/widget",
@@ -28,6 +29,7 @@ func TestASlottedCloneIsNewWhenTheCardHasALiveOne(t *testing.T) {
 }
 
 func TestTheCardsNextAgentNeverJoinsASlottedClone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, first := jobFixture(t)
 	triage, err := f.svc.JobClone(ctx, JobCloneRequest{ExecutionID: "ex-triage", TaskID: "task1", Repo: "acme/widget", Slot: "triage"})
@@ -55,6 +57,7 @@ func TestTheCardsNextAgentNeverJoinsASlottedClone(t *testing.T) {
 
 // With only a slot's clone, the card's agent gets a new one.
 func TestACardWithOnlyASlottedCloneGetsANewOne(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, _ := jobFixture(t)
 	f.task(t, "task2")

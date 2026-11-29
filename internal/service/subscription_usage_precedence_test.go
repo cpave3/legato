@@ -14,6 +14,7 @@ import (
 // precedence is fixed: cancellation, then the rate limit, then each
 // provider's sentinels in its own order.
 func TestProviderUsageErrorsPrecedence(t *testing.T) {
+	t.Parallel()
 	claudeLimit := &claudeusage.RateLimitedError{RetryAfter: time.Minute}
 	openLimit := &opencodeusage.RateLimitedError{RetryAfter: time.Minute}
 	for _, tc := range []struct {

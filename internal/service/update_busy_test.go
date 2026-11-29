@@ -3,6 +3,7 @@ package service
 import "testing"
 
 func TestAgentsMidTurn(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name     string
 		sessions []AgentSession

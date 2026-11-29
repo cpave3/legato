@@ -80,6 +80,7 @@ func TestTheWatchReadsEveryLayerInOneGraphQLQuery(t *testing.T) {
 // is pending until it completes with one; a status context takes its
 // state; any other kind of context is left out.
 func TestTheWatchMapsEachCheckContext(t *testing.T) {
+	t.Parallel()
 	read := `{"number":7,"state":"OPEN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"PENDING","contexts":{"pageInfo":{"hasNextPage":true},"nodes":[
 		{"__typename":"CheckRun","name":"neutral","status":"COMPLETED","conclusion":"NEUTRAL","databaseId":1},
 		{"__typename":"CheckRun","name":"skipped","status":"COMPLETED","conclusion":"SKIPPED","databaseId":2},
@@ -201,6 +202,7 @@ func TestARateLimitedWatchIsTypedAndTheSessionWaits(t *testing.T) {
 // query, and the steward counts every check on the head: a failing one the
 // base fails too is noted, not routed (LEG-711).
 func TestTheWatchReadsTheBasesChecksAndCountsEveryCheck(t *testing.T) {
+	t.Parallel()
 	read := `{"number":458,"state":"OPEN","headRefOid":"aaa","baseRefName":"main",
 	"baseRef":{"target":{"history":{"nodes":[
 		{"statusCheckRollup":{"contexts":{"nodes":[{"__typename":"CheckRun","name":"go","status":"IN_PROGRESS","conclusion":null},{"__typename":"StatusContext","context":"ci/stack","state":"FAILURE"}]}}},

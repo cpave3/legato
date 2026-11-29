@@ -5,6 +5,7 @@ import "testing"
 // A worker's card for a provider-backed task is a copy under the provider's
 // name and "-copy", which says where the copy came from.
 func TestAHandedOffTicketIsACopyUnderItsProvidersName(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"jira", "burnlite"} {
 		copied := HandoffCopyProvider(provider)
 		if copied != provider+"-copy" || !IsHandoffCopy(copied) || HandoffCopyOf(copied) != provider {
@@ -24,6 +25,7 @@ func TestAHandedOffTicketIsACopyUnderItsProvidersName(t *testing.T) {
 // A ticket's provider is named for people by its own name, and a copy by the
 // provider it came from.
 func TestATicketProviderIsNamedForPeople(t *testing.T) {
+	t.Parallel()
 	for provider, want := range map[string]string{
 		"jira": "Jira", "jira-copy": "Jira", "burnlite": "Burnlite", "burnlite-copy": "Burnlite",
 		"github": "GitHub", "linear": "linear", "linear-copy": "linear",

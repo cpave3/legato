@@ -155,6 +155,7 @@ func (f stewardWatchFixture) openLoop(t *testing.T, run, repo string, steward bo
 // comment reads (spec LEG-559 C7, AC 38). Loops without the steward are
 // not read.
 func TestTheWatchOpensOneSessionPerLoopPerTick(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	stack := f.openLoop(t, "wr-1", "cpave3/legato", true, 12, 13)
 	other := f.openLoop(t, "wr-2", "acme/widgets", true, 30)
@@ -188,6 +189,7 @@ func TestTheWatchOpensOneSessionPerLoopPerTick(t *testing.T) {
 // Polls run every minute for an hour after a change, then every five
 // minutes; a change brings the minute back (AC 38).
 func TestTheWatchFollowsItsCadence(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	f.openLoop(t, "wr-1", "cpave3/legato", true, 12)
 	polls := func() int { return len(f.github.tickSessions(t, f.svc)) }
@@ -246,6 +248,7 @@ func TestTheWatchFollowsItsCadence(t *testing.T) {
 // A layer whose mergeability GitHub has not worked out (UNKNOWN) is read
 // again after a minute, even past the hour of minute polls (AC 31).
 func TestAnUnknownMergeabilityIsReadAgainAfterAMinute(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	f.github.mergeable = map[int]string{13: "UNKNOWN"}
 	f.openLoop(t, "wr-1", "cpave3/legato", true, 12, 13)
@@ -275,6 +278,7 @@ func TestAnUnknownMergeabilityIsReadAgainAfterAMinute(t *testing.T) {
 // A PR status event brings a poll forward, but never closer than the
 // gap to the last one (AC 38).
 func TestAPRStatusEventBringsThePollForward(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	bus := events.New()
 	stop := f.svc.StartWatchEvents(context.Background(), bus)
@@ -311,6 +315,7 @@ func TestAPRStatusEventBringsThePollForward(t *testing.T) {
 // A rate limit holds the loop's polls until the limit's end, and keeps
 // what was read before (LEG-564: a failed poll closes nothing).
 func TestARateLimitedWatchWaitsForTheLimit(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	loop := f.openLoop(t, "wr-1", "cpave3/legato", true, 12)
 	polls := func() int { return len(f.github.tickSessions(t, f.svc)) }
@@ -345,6 +350,7 @@ func TestARateLimitedWatchWaitsForTheLimit(t *testing.T) {
 // stacked on the top layer of a stack-scoped loop. A failed read is no
 // change and keeps what was read before.
 func TestAWatchReadIsAChangeAgainstTheReadBefore(t *testing.T) {
+	t.Parallel()
 	f := newStewardWatchFixture(t)
 	ctx := context.Background()
 	loop := f.openLoop(t, "wr-1", "cpave3/legato", true, 12, 13)

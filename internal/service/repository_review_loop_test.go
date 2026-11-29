@@ -12,6 +12,7 @@ import (
 // author's checkout every pass reviews, so the sweep keeps it however long
 // the loop waits, and lets it go once the handoff closes.
 func TestSweepKeepsTheCloneOfAnOpenHandoffReviewLoop(t *testing.T) {
+	t.Parallel()
 	f, clone := jobFixture(t)
 	ctx := context.Background()
 	if err := f.store.CreateHandoffCard(ctx, store.Task{ID: "card-1", Title: "x", Status: "Doing"}, nil, store.Handoff{

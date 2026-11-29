@@ -29,6 +29,7 @@ func updateItems(t *testing.T, f *updaterFixture) (*AttentionService, []Attentio
 }
 
 func TestAnAvailableUpdateAsksThePersonInAttention(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	ctx := context.Background()
 	if _, err := f.svc.Check(ctx); err != nil {
@@ -60,6 +61,7 @@ func TestAnAvailableUpdateAsksThePersonInAttention(t *testing.T) {
 }
 
 func TestAFailedUpdateOffersToTryAgain(t *testing.T) {
+	t.Parallel()
 	f := newUpdater(t, "v1.2.0")
 	f.releases.installErr = errors.New("checksum does not match")
 	_ = f.svc.Apply(context.Background())
@@ -75,6 +77,7 @@ func TestAFailedUpdateOffersToTryAgain(t *testing.T) {
 }
 
 func TestNoUpdateItemWhenThereIsNothingToAsk(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, f *updaterFixture){
 		"up to date": func(t *testing.T, f *updaterFixture) {
 			f.releases.latest = release("v1.2.0")
@@ -156,6 +159,7 @@ func TestAChimeraReleaseAsksTheOperatorInAttentionInAskMode(t *testing.T) {
 }
 
 func TestAClaudeCodeReleaseSaysWhatUpdatingDoes(t *testing.T) {
+	t.Parallel()
 	c := newClaudeToolFixture(t, "2.1.326", "2.1.330")
 	f := newUpdater(t, "v1.3.0", func(o *UpdateOptions) { o.Tools = []ManagedTool{c.tool} })
 	ctx := context.Background()

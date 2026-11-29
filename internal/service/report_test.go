@@ -313,6 +313,7 @@ func TestReportService_SwarmBreakdown(t *testing.T) {
 }
 
 func TestReportService_EmptyRange(t *testing.T) {
+	t.Parallel()
 	s := newTestStoreForReport(t)
 	ctx := context.Background()
 

@@ -32,6 +32,7 @@ func (a *profileReviewAgents) resolveClaudeAccount(_ context.Context, opts Agent
 // LEG-715: a Claude Code reviewer that names no account keeps the usage
 // profile's account; a named account, "default" included, stands.
 func TestAClaudeReviewerKeepsTheProfilesAccount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		defaults ReviewPassSettings

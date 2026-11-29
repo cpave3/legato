@@ -102,6 +102,7 @@ func TestTheSandboxSeesItsWorkAndToolsAndNoCredentials(t *testing.T) {
 }
 
 func TestEachAgentToolSeesItsOwnState(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	in.AgentKind = "codex"
 	plan, _ := BuildSandboxPlan(in)
@@ -251,6 +252,7 @@ func TestChimeraRefusesHookAliasesIntoWritableCheckout(t *testing.T) {
 }
 
 func TestAMountThatHoldsACredentialHidesIt(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	in.Extra = []SandboxPath{{Path: "/var/home/me", Access: "read"}}
 	plan, err := BuildSandboxPlan(in)
@@ -277,6 +279,7 @@ func TestAMountThatHoldsACredentialHidesIt(t *testing.T) {
 }
 
 func TestAMountInsideACredentialIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/var/home/me/.ssh", "/var/home/me/.config/gh/hosts.yml", "/var/home/me/.local/share/legato", "/var/home/me/.azure"} {
 		in := baseInput()
 		in.Extra = []SandboxPath{{Path: path, Access: "read"}}
@@ -292,6 +295,7 @@ func TestAMountInsideACredentialIsRefused(t *testing.T) {
 }
 
 func TestToolchainsCanBeTurnedOff(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	in.DefaultMounts = false
 	plan, _ := BuildSandboxPlan(in)
@@ -331,6 +335,7 @@ func (l linkedFS) Real(path string) string {
 }
 
 func TestPathsThroughALinkAreCheckedAndMountedWhereTheyReallyAre(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	in.FS = linkedFS{hostFS()}
 	in.Home = "/home/me"
@@ -350,6 +355,7 @@ func TestPathsThroughALinkAreCheckedAndMountedWhereTheyReallyAre(t *testing.T) {
 }
 
 func TestAConfigFileBesideTheWorkIsHiddenNotItsFolder(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/legato.yaml"] = "file"
@@ -366,6 +372,7 @@ func TestAConfigFileBesideTheWorkIsHiddenNotItsFolder(t *testing.T) {
 }
 
 func TestAnAgentSeesOnlyItsOwnToolsInstallation(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/Projects/chimera"] = "dir"
@@ -397,6 +404,7 @@ func TestAnAgentSeesOnlyItsOwnToolsInstallation(t *testing.T) {
 }
 
 func TestNuGetsPackageCacheIsMountedButNotItsConfiguration(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/.nuget/packages"] = "dir"
@@ -428,6 +436,7 @@ func mountIndex(plan sandbox.Plan, path string) int {
 // local.settings.json), so the main checkout is seen read-only; its .git
 // stays writable for commits, and the worktree itself is writable.
 func TestAWorktreeSeesItsMainCheckoutReadOnly(t *testing.T) {
+	t.Parallel()
 	for name, layout := range map[string]struct{ main, work string }{
 		"beside": {"/var/home/me/Development/app", "/var/home/me/Development/app.feature"},
 		"inside": {"/var/home/me/Development/app", "/var/home/me/Development/app/.worktrees/feature"},
@@ -461,6 +470,7 @@ func TestAWorktreeSeesItsMainCheckoutReadOnly(t *testing.T) {
 // Bun keeps its install cache inside ~/.bun, beside its binary: the binary
 // stays read-only and the cache is writable on top of it.
 func TestBunsInstallCacheIsWritableInsideItsReadOnlyFolder(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/.bun"] = "dir"
@@ -481,6 +491,7 @@ func TestBunsInstallCacheIsWritableInsideItsReadOnlyFolder(t *testing.T) {
 }
 
 func TestPackageManagersCachesAreWritableAndTheirLoginsHidden(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	caches := []string{".local/state/pnpm", ".cache/yarn", ".yarn/berry/cache", ".cache/composer", ".gradle/caches", ".gradle/wrapper",
@@ -515,6 +526,7 @@ func TestPackageManagersCachesAreWritableAndTheirLoginsHidden(t *testing.T) {
 // A find-out delegation reads the checkout and its git history, and changes
 // neither.
 func TestAReadOnlyCheckoutIsMountedReadOnly(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/Development/app"] = "dir"
@@ -540,6 +552,7 @@ func TestAReadOnlyCheckoutIsMountedReadOnly(t *testing.T) {
 // A job's clone is in Legato's data folder, which the sandbox never sees:
 // only the clone the session's task was given is its work.
 func TestTheTasksJobCloneIsItsWorkAndNoOtherJobIs(t *testing.T) {
+	t.Parallel()
 	const clone = "/var/home/me/.local/share/legato/jobs/ex-1/widget"
 	in := baseInput()
 	in.WorkDir = clone
@@ -567,6 +580,7 @@ func TestTheTasksJobCloneIsItsWorkAndNoOtherJobIs(t *testing.T) {
 }
 
 func TestSccachesCacheIsMounted(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/.cache/sccache"] = "dir"
@@ -607,6 +621,7 @@ func debianInput() SandboxPlanInput {
 // that is a folder of the host is not mounted, or the whole home would be
 // seen under the empty one.
 func TestOnAHostWhoseHomeIsAFolderTheHomeStillStartsEmpty(t *testing.T) {
+	t.Parallel()
 	plan, err := BuildSandboxPlan(debianInput())
 	if err != nil {
 		t.Fatal(err)
@@ -625,6 +640,7 @@ func TestOnAHostWhoseHomeIsAFolderTheHomeStillStartsEmpty(t *testing.T) {
 // after one the sandbox must see inside it: the job clone the agent works
 // in, Legato's mod and its repository cache are all in the data folder.
 func TestACoverNeverHidesWhatTheSandboxMustSee(t *testing.T) {
+	t.Parallel()
 	in := debianInput()
 	in.Extra = []SandboxPath{{Path: "/home/me/.local/share", Access: "read"}} // a resource that holds the data folder
 	plan, err := BuildSandboxPlan(in)
@@ -660,6 +676,7 @@ func TestACoverNeverHidesWhatTheSandboxMustSee(t *testing.T) {
 // A reviewer builds and tests in the author's checkout: its writes land in a
 // throwaway layer over the checkout and its git folder.
 func TestAThrowawayCheckoutIsOverlaid(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/Development/app"] = "dir"
@@ -688,6 +705,7 @@ func TestAThrowawayCheckoutIsOverlaid(t *testing.T) {
 // /tmp and the home are the execution's own folders on disk, so what an
 // agent writes there is not held in memory.
 func TestTheSandboxsTmpAndHomeAreItsScratchFoldersOnDisk(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	in.ScratchDir = "/var/home/me/.local/share/legato/sandbox"
 	plan, err := BuildSandboxPlan(in)
@@ -705,6 +723,7 @@ func TestTheSandboxsTmpAndHomeAreItsScratchFoldersOnDisk(t *testing.T) {
 
 // Without a scratch folder named, the data folder's is used.
 func TestTheScratchFoldersAreInTheDataFolderByDefault(t *testing.T) {
+	t.Parallel()
 	plan, err := BuildSandboxPlan(baseInput())
 	if err != nil {
 		t.Fatal(err)
@@ -719,6 +738,7 @@ func TestTheScratchFoldersAreInTheDataFolderByDefault(t *testing.T) {
 
 // A throwaway checkout's layer is in the scratch folder too, one per mount.
 func TestAThrowawayCheckoutsLayerIsOnDisk(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/Development/app"] = "dir"
@@ -746,6 +766,7 @@ func TestAThrowawayCheckoutsLayerIsOnDisk(t *testing.T) {
 // other execution's /tmp and home: it is covered, and a mount into it is
 // refused.
 func TestAScratchFolderInsideAMountIsHidden(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/opt"], fs["/opt/scratch"] = "dir", "dir"
@@ -771,6 +792,7 @@ func TestAScratchFolderInsideAMountIsHidden(t *testing.T) {
 // (a cache, /opt) is not mounted: through it every execution would see the
 // others' /tmp and home.
 func TestAScratchFolderThatIsADefaultMountIsNotMounted(t *testing.T) {
+	t.Parallel()
 	for _, root := range []string{"/var/home/me/.cache/go-build", "/opt"} {
 		in := baseInput()
 		fs := hostFS()
@@ -796,6 +818,7 @@ func TestAScratchFolderThatIsADefaultMountIsNotMounted(t *testing.T) {
 // allowed inside the data folder, but not over the scratch folder: a
 // scratch folder that is one of them, or inside one, is still private.
 func TestAScratchFolderAtOrInsideASharedDataMountIsPrivate(t *testing.T) {
+	t.Parallel()
 	repos := "/var/home/me/.local/share/legato/repos"
 	for _, root := range []string{repos, repos + "/scratch"} {
 		in := baseInput()
@@ -839,6 +862,7 @@ func TestAScratchFolderAtOrInsideASharedDataMountIsPrivate(t *testing.T) {
 // A workflow step's scratch folder is in Legato's data folder, which the
 // sandbox hides: the agent sees its own scratch folder and no other (LEG-530).
 func TestTheSandboxSeesItsOwnWorkflowScratchFolderOnly(t *testing.T) {
+	t.Parallel()
 	in := debianInput()
 	scratch := "/home/me/.local/share/legato/workflow-scratch/wa-1"
 	in.WorkDir, in.JobDir = scratch, ""
@@ -965,6 +989,7 @@ func TestDotnetIsQuietInEverySandbox(t *testing.T) {
 // ~/.dotnet is the execution's own, in its writable home: the host's, which
 // can hold global tools the host runs, is never mounted over it.
 func TestDotnetsHomeIsTheSandboxsOwnAndWritable(t *testing.T) {
+	t.Parallel()
 	for name, in := range authorAndReviewerInputs() {
 		t.Run(name, func(t *testing.T) {
 			fs := hostFS()
@@ -1000,6 +1025,7 @@ func authorAndReviewerInputs() map[string]SandboxPlanInput {
 // its folder holds the version `current` links to, so mounting the folder
 // shows both, read-only like the other tools.
 func TestTheSandboxSeesTheSharedCodeEvalInstall(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := hostFS()
 	fs["/var/home/me/.local/share/codeeval"] = "dir"

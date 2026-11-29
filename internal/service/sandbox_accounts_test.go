@@ -38,6 +38,7 @@ func TestNamedClaudeAccountCannotReadOtherLoginsInsideBwrap(t *testing.T) {
 }
 
 func TestSandboxMountsOnlySelectedClaudeStateAndCoversOtherAccounts(t *testing.T) {
+	t.Parallel()
 	in := baseInput()
 	fs := in.FS.(fakeFS)
 	fs["/accounts"] = "dir"

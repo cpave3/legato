@@ -27,6 +27,7 @@ func setupTestSync(t *testing.T) (*store.Store, *events.Bus, SyncService, BoardS
 }
 
 func TestSync_FirstCall_SeedsData(t *testing.T) {
+	t.Parallel()
 	_, _, sync, board := setupTestSync(t)
 	ctx := context.Background()
 
@@ -62,6 +63,7 @@ func TestSync_FirstCall_SeedsData(t *testing.T) {
 }
 
 func TestSync_SubsequentCall_NoOp(t *testing.T) {
+	t.Parallel()
 	_, _, sync, _ := setupTestSync(t)
 	ctx := context.Background()
 
@@ -80,6 +82,7 @@ func TestSync_SubsequentCall_NoOp(t *testing.T) {
 }
 
 func TestSync_PublishesEvents(t *testing.T) {
+	t.Parallel()
 	_, bus, sync, _ := setupTestSync(t)
 
 	startCh := bus.Subscribe(events.EventSyncStarted)
@@ -109,6 +112,7 @@ func TestSync_PublishesEvents(t *testing.T) {
 }
 
 func TestStatus_BeforeSync(t *testing.T) {
+	t.Parallel()
 	_, _, sync, _ := setupTestSync(t)
 
 	status := sync.Status()
@@ -121,6 +125,7 @@ func TestStatus_BeforeSync(t *testing.T) {
 }
 
 func TestStatus_AfterSync(t *testing.T) {
+	t.Parallel()
 	_, _, sync, _ := setupTestSync(t)
 
 	before := time.Now()
@@ -137,6 +142,7 @@ func TestStatus_AfterSync(t *testing.T) {
 }
 
 func TestSubscribe_ReceivesEvents(t *testing.T) {
+	t.Parallel()
 	_, _, sync, _ := setupTestSync(t)
 
 	ch := sync.Subscribe()
@@ -166,6 +172,7 @@ func TestSubscribe_ReceivesEvents(t *testing.T) {
 }
 
 func TestSubscribe_MultipleSubscribers(t *testing.T) {
+	t.Parallel()
 	_, _, sync, _ := setupTestSync(t)
 
 	ch1 := sync.Subscribe()
@@ -192,6 +199,7 @@ func TestSubscribe_MultipleSubscribers(t *testing.T) {
 }
 
 func TestFakeData_Variety(t *testing.T) {
+	t.Parallel()
 	now := time.Now().UTC().Format(time.RFC3339)
 	tasks := fakeTasks(now)
 

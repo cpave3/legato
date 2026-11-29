@@ -12,6 +12,7 @@ import (
 // After an agent pushes, the cache fetches, so it has the agent's commits
 // whatever its age.
 func TestAPushFetchesTheRepositoryCache(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	ctx := context.Background()
@@ -29,6 +30,7 @@ func TestAPushFetchesTheRepositoryCache(t *testing.T) {
 
 // A push to a repository Legato keeps no copy of makes none.
 func TestAPushToARepositoryWithNoCacheMakesNone(t *testing.T) {
+	t.Parallel()
 	gh := newRepoUpstream(t, "acme/widget")
 	f := newRepoFixture(t, fakeTokens{gh: gh}, gh)
 	f.svc.FetchPushed(context.Background(), "acme/widget")
@@ -42,6 +44,7 @@ func TestAPushToARepositoryWithNoCacheMakesNone(t *testing.T) {
 
 // The credential channels pass each push on to whoever listens.
 func TestTheCredentialChannelsPassPushesOn(t *testing.T) {
+	t.Parallel()
 	var got []string
 	c := &CredentialChannels{}
 	c.Pushed(context.Background(), credential.Execution{}, "github", "acme/widget", []string{"refs/heads/legato/x"})

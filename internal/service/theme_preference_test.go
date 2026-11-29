@@ -14,6 +14,7 @@ import (
 // The service is the shared caller for manual settings and MQTT; listeners
 // can reread the saved snapshot, including through another opener.
 func TestServerThemeChangeNotifiesAndSurvivesReopen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "themes.db")
 	db, err := storetest.Open(t, path)
@@ -50,6 +51,7 @@ func TestServerThemeChangeNotifiesAndSurvivesReopen(t *testing.T) {
 }
 
 func TestServerThemeRejectsStaleAndUnknownChoicesWithoutNotification(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "themes.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -90,6 +92,7 @@ func TestServerThemeRejectsStaleAndUnknownChoicesWithoutNotification(t *testing.
 }
 
 func TestServerThemeConcurrentProcessesCannotOverwriteTheSameRevision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "shared.db")
 	first, err := storetest.Open(t, path)
@@ -134,6 +137,7 @@ func TestServerThemeConcurrentProcessesCannotOverwriteTheSameRevision(t *testing
 }
 
 func TestServerThemeSaveFailureDoesNotNotify(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "closed.db"))
 	if err != nil {
 		t.Fatal(err)

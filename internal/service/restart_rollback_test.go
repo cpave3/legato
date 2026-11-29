@@ -64,6 +64,7 @@ func (f *rollbackFixture) config(t *testing.T) string {
 }
 
 func TestOnlyOneRestartIsPendingAtATime(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	if _, err := f.rb.Begin(context.Background(), RestartPlan{ConfigPath: f.configPath}); !errors.Is(err, ErrRestartPending) {
@@ -72,6 +73,7 @@ func TestOnlyOneRestartIsPendingAtATime(t *testing.T) {
 }
 
 func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 	f.db.Close()
@@ -97,6 +99,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldFileBack(t *testing.T) {
 // A move writes the database before the restart; a start that cannot load
 // the file it left puts the database back too, not only the file.
 func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	ctx := context.Background()
 	f.begin(t) // updates.mode was "ask" before it
@@ -116,6 +119,7 @@ func TestAStartThatCannotLoadItsConfigurationPutsTheOldSettingsBack(t *testing.T
 }
 
 func TestAHealthyStartAppliesTheRestart(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 
@@ -133,6 +137,7 @@ func TestAHealthyStartAppliesTheRestart(t *testing.T) {
 }
 
 func TestAStartNotHealthyInTimeIsRolledBack(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	rec := f.begin(t)
 
@@ -153,6 +158,7 @@ func TestAStartNotHealthyInTimeIsRolledBack(t *testing.T) {
 }
 
 func TestWithNoPendingRestartThereIsNothingToSettle(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	outcome, err := f.rb.Settle(context.Background(), f.configPath, func(context.Context) error { return errors.New("never") }, 20*time.Millisecond, 5*time.Millisecond)
 	if err != nil || outcome != "" {
@@ -161,6 +167,7 @@ func TestWithNoPendingRestartThereIsNothingToSettle(t *testing.T) {
 }
 
 func TestARolledBackRestartIsInAttention(t *testing.T) {
+	t.Parallel()
 	f := newRollbackFixture(t)
 	f.begin(t)
 	f.rb.Settle(context.Background(), f.configPath, func(context.Context) error { return errors.New("the broker did not answer") }, 20*time.Millisecond, 5*time.Millisecond)

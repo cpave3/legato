@@ -27,6 +27,7 @@ func claudeReaderFor(t *testing.T, handler http.HandlerFunc) *ClaudeUsageReader 
 }
 
 func TestClaudeUsageReaderNamesTheMeters(t *testing.T) {
+	t.Parallel()
 	reader := claudeReaderFor(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"five_hour":{"utilization":42,"resets_at":"2026-11-26T10:00:00Z"},"seven_day":{"utilization":91,"resets_at":"2026-12-01T09:00:00Z"},"seven_day_opus":{"utilization":3,"resets_at":null},"seven_day_sonnet":null}`))
 	})
@@ -44,6 +45,7 @@ func TestClaudeUsageReaderNamesTheMeters(t *testing.T) {
 }
 
 func TestClaudeUsageReaderGivesReasons(t *testing.T) {
+	t.Parallel()
 	for status, want := range map[int]string{401: UsageReasonLoginExpired, 403: UsageReasonNoSubscription, 404: UsageReasonEndpointChanged, 500: UsageReasonError} {
 		reader := claudeReaderFor(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) })
 		_, err := reader.Read(context.Background())
@@ -83,6 +85,7 @@ func writeCodexLog(t *testing.T) string {
 }
 
 func TestCodexUsageReaderAsksTheAppServerFirst(t *testing.T) {
+	t.Parallel()
 	reader := &CodexUsageReader{
 		AppServer: fakeCodexAppServer{reading: codexusage.Reading{Source: codexusage.SourceAppServer, PlanType: "pro", Windows: []codexusage.Window{
 			{Minutes: 10080, UsedPercent: 5}, {Minutes: 300, UsedPercent: 61.5}, {Minutes: 1440, UsedPercent: 1},
@@ -100,6 +103,7 @@ func TestCodexUsageReaderAsksTheAppServerFirst(t *testing.T) {
 }
 
 func TestCodexUsageReaderFallsBackToTheLogs(t *testing.T) {
+	t.Parallel()
 	for _, appErr := range []error{codexusage.ErrCodexMissing, codexusage.ErrUnsupported, errors.New("timed out")} {
 		reader := &CodexUsageReader{AppServer: fakeCodexAppServer{err: appErr}, SessionsDir: writeCodexLog(t)}
 		usage, err := reader.Read(context.Background())
@@ -114,6 +118,7 @@ func TestCodexUsageReaderFallsBackToTheLogs(t *testing.T) {
 }
 
 func TestCodexUsageReaderGivesTheAppServersReasonWithoutLogs(t *testing.T) {
+	t.Parallel()
 	for appErr, want := range map[error]string{
 		codexusage.ErrCodexMissing: UsageReasonCodexMissing,
 		codexusage.ErrNotSignedIn:  UsageReasonNotSignedIn,

@@ -42,6 +42,7 @@ func launcherWithReviewPasses(t *testing.T, prMeta *store.PRMeta) *TaskWorkflowL
 }
 
 func TestACardWithAPullRequestOffersAReviewLoopWithItsAuthorModeDerived(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, &store.PRMeta{Repo: "acme/widget", Branch: "feature/greeting", PRNumber: 12, State: "OPEN", Author: authorApp})
 	items, err := launcher.List(context.Background(), "task-1")
 	if err != nil {
@@ -55,6 +56,7 @@ func TestACardWithAPullRequestOffersAReviewLoopWithItsAuthorModeDerived(t *testi
 
 // A pull request a person opened is a person's.
 func TestACardWithAPersonsPullRequestOffersItAsAPersons(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, &store.PRMeta{Repo: "acme/widget", Branch: "feature/greeting", PRNumber: 12, State: "OPEN", Author: "octocat"})
 	items, err := launcher.List(context.Background(), "task-1")
 	if err != nil || len(items) != 1 || items[0].Title != "Review passes · #12 · person" || items[0].Values["agent_author"] != "false" {
@@ -63,6 +65,7 @@ func TestACardWithAPersonsPullRequestOffersItAsAPersons(t *testing.T) {
 }
 
 func TestACardWithNoPullRequestOffersNoReviewPasses(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, nil)
 	items, err := launcher.List(context.Background(), "task-1")
 	if err != nil || len(items) != 0 {
@@ -71,6 +74,7 @@ func TestACardWithNoPullRequestOffersNoReviewPasses(t *testing.T) {
 }
 
 func TestACardWhosePullRequestsAreAStackOffersTheStackFirst(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, nil)
 	ctx := context.Background()
 	db := launcher.store
@@ -101,6 +105,7 @@ func TestACardWhosePullRequestsAreAStackOffersTheStackFirst(t *testing.T) {
 
 // A stack with a person's pull request in it is a person's.
 func TestAStackWithAPersonsPullRequestIsAPersons(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, nil)
 	ctx := context.Background()
 	db := launcher.store
@@ -123,6 +128,7 @@ func TestAStackWithAPersonsPullRequestIsAPersons(t *testing.T) {
 // With no Legato on the data folder running the review engine, a card's
 // menu offers no review and says why (spec LEG-559 D9, AC 5).
 func TestACardOffersNoReviewPassesWithoutTheReviewEngineAndSaysWhy(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, &store.PRMeta{Repo: "acme/widget", Branch: "feature/greeting", PRNumber: 12, State: "OPEN", Author: authorApp})
 	ctx := context.Background()
 	for _, tc := range []struct {
@@ -149,6 +155,7 @@ func TestACardOffersNoReviewPassesWithoutTheReviewEngineAndSaysWhy(t *testing.T)
 // The engine in another process on the data folder is enough: the item is
 // offered, whatever this process's own setting says.
 func TestACardOffersReviewPassesWhenAnotherProcessRunsTheEngine(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, &store.PRMeta{Repo: "acme/widget", Branch: "feature/greeting", PRNumber: 12, State: "OPEN", Author: authorApp})
 	ctx := context.Background()
 	launcher.SetReviewEngine(func() ReviewEngineStatus { return ReviewEngineStatusOf(false, true) })
@@ -163,6 +170,7 @@ func TestACardOffersReviewPassesWhenAnotherProcessRunsTheEngine(t *testing.T) {
 
 // A card with nothing to review says nothing of the engine.
 func TestACardWithNoPullRequestSaysNothingOfTheReviewEngine(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, nil)
 	launcher.SetReviewEngine(func() ReviewEngineStatus { return ReviewEngineStatusOf(true, false) })
 	if got := launcher.ReviewUnavailable(context.Background(), "task-1"); got != "" {
@@ -173,6 +181,7 @@ func TestACardWithNoPullRequestSaysNothingOfTheReviewEngine(t *testing.T) {
 // GET /api/review-loops asks of a pull request alone: the card that tracks
 // it says whose it is, and one no card tracks is a person's.
 func TestAPullRequestAloneIsAnAgentsOnlyWhenTheCardThatTracksItSaysSo(t *testing.T) {
+	t.Parallel()
 	launcher := launcherWithReviewPasses(t, &store.PRMeta{Repo: "acme/widget", Branch: "feature/greeting", PRNumber: 12, State: "OPEN", Author: authorApp})
 	authors := NewReviewAuthors(launcher.store, []string{"legato-author"})
 	ctx := context.Background()
