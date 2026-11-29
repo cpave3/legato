@@ -127,3 +127,19 @@ func TestWorkflowValidateWarnsOfAFallbackThatCanNeverFire(t *testing.T) {
 		t.Fatalf("exit %d, stderr = %q", code, stderr)
 	}
 }
+
+// A workflow with no description is valid, with a warning at its title
+// (LEG-717).
+func TestWorkflowValidateWarnsOfAMissingDescription(t *testing.T) {
+	path := writeWorkflowFile(t, "schema_version: 1\nname: check\ntitle: Check\nsteps:\n  - id: a\n    title: A\n    type: agent.run\n    with: {prompt: hi}\n    outputs: {result: {type: string}}\n")
+	var code int
+	stderr := captureStderr(t, func() {
+		captureStdout(t, func() int {
+			code = runCLI([]string{"workflow", "validate", path})
+			return code
+		})
+	})
+	if code != 0 || !strings.Contains(stderr, path+":3:8: warning: the workflow has no description") {
+		t.Fatalf("exit %d, stderr = %q", code, stderr)
+	}
+}

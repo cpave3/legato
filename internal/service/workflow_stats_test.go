@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/storetest"
 )
 
@@ -85,5 +87,25 @@ func TestWorkflowRunSummariesGiveCountsAndTheLastRunOfEachWorkflow(t *testing.T)
 	}
 	if later["triage"].Total != 2 || later["triage"].Last30Days != 0 {
 		t.Fatalf("31 days on, triage = %+v, want none in the last 30 days", later["triage"])
+	}
+}
+
+func TestEveryBuiltInWorkflowHasAUsefulDescription(t *testing.T) {
+	t.Parallel()
+	learning, err := BuiltInLearningWorkflow(LearningWorkflowOptions{Adapter: "chimera", WorkingDir: "/tmp/project", PacketMaxItems: 25, PacketMaxBytes: 8192})
+	if err != nil {
+		t.Fatal(err)
+	}
+	consolidation, err := BuiltInConsolidationWorkflow("user", "", "", LearningWorkflowOptions{Adapter: "chimera", WorkingDir: "/tmp/project", PacketMaxItems: 25, PacketMaxBytes: 8192})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, definition := range append(BuiltInWorkflows(), learning, consolidation) {
+		if problem := workflowengine.DescriptionProblem(definition); problem != "" {
+			t.Errorf("%s: %s", definition.Name, problem)
+		}
+		if strings.HasPrefix(definition.Description, "Built-in") {
+			t.Errorf("%s: the description %q says what it is, not what it is for", definition.Name, definition.Description)
+		}
 	}
 }

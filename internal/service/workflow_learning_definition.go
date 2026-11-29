@@ -24,7 +24,7 @@ func BuiltInLearningWorkflow(options LearningWorkflowOptions) (*workflowengine.D
 		SchemaVersion: workflowengine.SchemaVersion,
 		Name:          "legato-learning",
 		Title:         "Curate task learning",
-		Description:   "Built-in task reflection and learning curation workflow.",
+		Description:   "Ask a task's running agent what it learned, have a curator agent draft learnings from that and the ones you have, and a critic agent keep only what is new and backed by evidence; the result waits as candidates on the Learning page. Run by legato learn curate for one task, whose agent must be running.",
 		Tags:          []string{"learning"},
 		Source:        "builtin:legato-learning",
 		Inputs: map[string]workflowengine.Input{
@@ -63,7 +63,7 @@ func BuiltInConsolidationWorkflow(scope, projectKey, projectLabel string, option
 		SchemaVersion: workflowengine.SchemaVersion,
 		Name:          "legato-learning-consolidation",
 		Title:         "Consolidate " + scope + " learnings",
-		Description:   "Built-in manual learning consolidation workflow.",
+		Description:   "Have a curator agent tidy the learnings you already have for a scope (merge duplicates, revise over-specific wording) and a critic agent check its proposals, which wait on the Learning page; nothing is changed until you accept. Run by legato learn consolidate; needs no task.",
 		Tags:          []string{"learning"},
 		Source:        "builtin:legato-learning-consolidation",
 		Steps: []workflowengine.Step{

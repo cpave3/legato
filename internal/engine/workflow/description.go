@@ -76,3 +76,8 @@ func Matches(definition *Definition, query string) bool {
 	}
 	return true
 }
+
+// IsBuiltIn says whether the workflow is one of Legato's own, not a file.
+func (d *Definition) IsBuiltIn() bool {
+	return strings.HasPrefix(d.Source, builtInSourcePrefix)
+}

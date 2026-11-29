@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
@@ -86,7 +87,13 @@ func runWorkflowCmd(args []string) int {
 	}
 	switch verb {
 	case "list":
-		return encodeWorkflowOutput(cli.WorkflowDefinitions(workflowFolders(repositories)), flags["json"] != "")
+		runs, err := svc.RunSummaries(ctx, time.Now())
+		if err != nil {
+			return fail(err)
+		}
+		if err := cli.WorkflowList(os.Stdout, cli.WorkflowDefinitions(workflowFolders(repositories)), runs, flags["search"], flags["json"] != ""); err != nil {
+			return fail(err)
+		}
 	case "runs":
 		limit, _ := strconv.Atoi(flags["limit"])
 		if err := cli.WorkflowRuns(ctx, svc, flags["status"], limit, os.Stdout); err != nil {
@@ -193,6 +200,7 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 		return encodeWorkflowOutput(definition, true)
 	}
 	definition, diagnostics := workflowengine.Check(name, data)
+	diagnostics = append(diagnostics, workflowengine.DescriptionDiagnostics(data, definition)...)
 	if definition != nil && definition.HasChatFallback() {
 		diagnostics = append(diagnostics, validateChatFallbacks(data, definition)...)
 	}

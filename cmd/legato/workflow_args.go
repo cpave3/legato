@@ -13,7 +13,7 @@ func flagPresent(flags map[string]string, name string) bool {
 func parseWorkflowArgs(args []string) (positionals []string, flags map[string]string, lists map[string][]string, err error) {
 	flags = map[string]string{}
 	lists = map[string][]string{}
-	scalar := map[string]bool{"run": true, "step": true, "attempt": true, "status": true, "limit": true}
+	scalar := map[string]bool{"run": true, "step": true, "attempt": true, "status": true, "limit": true, "search": true}
 	repeatable := map[string]bool{"input": true, "output": true, "artifact": true}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

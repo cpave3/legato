@@ -17,7 +17,7 @@ func BuiltInJobWorkflow() *workflowengine.Definition {
 		SchemaVersion: workflowengine.SchemaVersion,
 		Name:          JobWorkflowName,
 		Title:         "Agent job",
-		Description:   "Run one agent on a prompt, in a repository checkout or a directory.",
+		Description:   "Run one agent on a prompt, in a fresh clone of a GitHub repository (from a ref, on a branch you name) or in a directory. Use it for a one-off job with no ticket or review: give the prompt, and repo or working_dir. The agent reports a summary as the run's result and stays running for your questions.",
 		Source:        "builtin:" + JobWorkflowName,
 		Inputs: map[string]workflowengine.Input{
 			"prompt":      {Type: "string", Required: true, Description: "What the agent is asked to do"},
