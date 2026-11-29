@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 )
 
 // AskPassEnv, set in git's environment, makes the program GIT_ASKPASS names
@@ -341,21 +342,16 @@ func (r Runner) UnpushedTips(ctx context.Context, clone, cache string) ([]string
 	return absent, nil
 }
 
-// readRegular reads a small regular file, never through a link.
+// readRegular reads a small regular file, never through a link. The open
+// never blocks (a FIFO with no writer would), and what is read is checked
+// on the descriptor, so a swap after a path check cannot slip through.
 func readRegular(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(f, 1<<24))
+	return readRegularFile(f, path)
 }
 
 // OriginURL is the address a bare clone fetches from.
@@ -408,12 +404,20 @@ func openGitDir(clone string) (*os.Root, error) {
 	return gitDir, nil
 }
 
+// readSmall reads a small regular file in root. The open never blocks: an
+// agent can write a checkout's .git, and a FIFO with no writer planted
+// there would otherwise hang whoever reads it.
 func readSmall(root *os.Root, name string) ([]byte, error) {
-	f, err := root.Open(name)
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	return readRegularFile(f, name)
+}
+
+// readRegularFile reads at most 16 MiB of f if it is a regular file.
+func readRegularFile(f *os.File, name string) ([]byte, error) {
 	if info, err := f.Stat(); err != nil {
 		return nil, err
 	} else if !info.Mode().IsRegular() {

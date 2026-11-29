@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The test binary is also the askpass helper git runs, as legato is.
@@ -454,6 +456,38 @@ func TestHeadOfFindsTheCheckoutAFolderIsIn(t *testing.T) {
 
 	if _, _, err := HeadOf(t.TempDir()); !errors.Is(err, ErrNoCheckout) {
 		t.Fatalf("HeadOf outside a checkout = %v, want ErrNoCheckout", err)
+	}
+}
+
+func TestHeadOfRefusesAFIFOWithoutBlocking(t *testing.T) {
+	// An agent can write its checkout's .git; a FIFO with no writer there
+	// must be refused, not hang whoever reads the HEAD.
+	for _, name := range []string{"HEAD", "refs/heads/stack/one"} {
+		t.Run(name, func(t *testing.T) {
+			dest := jobClone(t)
+			run(t, dest, "commit", "-q", "--allow-empty", "-m", "one")
+			path := filepath.Join(dest, ".git", filepath.FromSlash(name))
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, _, err := HeadOf(dest); done <- err }()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("HeadOf read a FIFO")
+				}
+			case <-time.After(5 * time.Second):
+				// Release the open so the goroutine ends.
+				if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+					f.Close()
+				}
+				t.Fatal("HeadOf blocked on a FIFO")
+			}
+		})
 	}
 }
 
