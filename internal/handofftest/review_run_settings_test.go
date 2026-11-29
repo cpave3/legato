@@ -23,6 +23,7 @@ func (r reviewRun) settings(t *testing.T, taskID string) service.ReviewPassSetti
 }
 
 func TestAReviewLoopTakesThisLegatosSettingsUnlessItsInputsSayOtherwise(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	plain := r.start(t, pr12)
 	if s := r.settings(t, plain.Run.TaskID); s.MaxPasses != 3 || s.Agent != "codex" || s.Skill != "3-tier-review" {
@@ -50,6 +51,7 @@ func TestAReviewLoopTakesThisLegatosSettingsUnlessItsInputsSayOtherwise(t *testi
 }
 
 func TestAStepParameterOverridesTheSettingAndAnInputOverridesBoth(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	definition, err := workflowengine.Parse("tuned.yaml", []byte(`
 schema_version: 1
@@ -81,6 +83,7 @@ steps:
 }
 
 func TestAReviewerThisLegatoDoesNotOfferIsRefusedAtStart(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "reviewer": "gemini"})
 	refused(t, view, `no reviewer tool "gemini"`)

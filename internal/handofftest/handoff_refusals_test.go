@@ -56,6 +56,7 @@ func stillHome(t *testing.T, main *Main, worker *Worker, taskID string) {
 }
 
 func TestTheWorkerRefusesWhatItCannotRunBeforeMakingAnything(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -81,6 +82,7 @@ func TestTheWorkerRefusesWhatItCannotRunBeforeMakingAnything(t *testing.T) {
 }
 
 func TestAWorkerWithoutTheSandboxRefusesEveryHandoff(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{NoSandbox: true})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -105,6 +107,7 @@ func TestAWorkerWithoutTheSandboxRefusesEveryHandoff(t *testing.T) {
 }
 
 func TestAMainSaysToUpdateAWorkerTooOldToTakeAHandoff(t *testing.T) {
+	t.Parallel()
 	var old atomic.Bool
 	worker := StartWorker(t, WorkerOptions{Handler: func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -126,6 +129,7 @@ func TestAMainSaysToUpdateAWorkerTooOldToTakeAHandoff(t *testing.T) {
 }
 
 func TestTheMainRefusesAnUnreachableWorkerAndARunningAgent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -155,6 +159,7 @@ func TestTheMainRefusesAnUnreachableWorkerAndARunningAgent(t *testing.T) {
 }
 
 func TestRetryingAHandoffMakesNoSecondCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	// The worker's first answer to a handoff is lost on the way back.
 	var dropped atomic.Bool
@@ -209,6 +214,7 @@ func TestRetryingAHandoffMakesNoSecondCard(t *testing.T) {
 }
 
 func TestAStartThatFailsMakesTheHandoffFailedWithItsReason(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -230,6 +236,7 @@ func TestAStartThatFailsMakesTheHandoffFailedWithItsReason(t *testing.T) {
 }
 
 func TestAPendingHandoffStartsAfterAWorkerRestart(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

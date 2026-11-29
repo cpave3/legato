@@ -37,6 +37,7 @@ func (r reviewRun) told() {
 }
 
 func TestAConflictRaisesOneMergeabilityItemThatClosesOnceMergeable(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -94,6 +95,7 @@ func TestAConflictRaisesOneMergeabilityItemThatClosesOnceMergeable(t *testing.T)
 // BEHIND is routed only when GitHub's mergeStateStatus says so (Q6: no
 // branch protection read); BLOCKED, say, is not a mergeability problem.
 func TestBehindIsRoutedOnlyWhenTheMergeStateIsBehind(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.stewarded(t, stewardInputs)
@@ -126,6 +128,7 @@ func TestBehindIsRoutedOnlyWhenTheMergeStateIsBehind(t *testing.T) {
 // While GitHub is still working mergeability out (UNKNOWN), the item stays
 // as it was: neither raised nor closed.
 func TestAnUnknownMergeabilityLeavesTheItemAsItWas(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.stewarded(t, stewardInputs)
@@ -152,6 +155,7 @@ var stewardStackInputs = map[string]string{"repo": "acme/widget", "pr_number": "
 // is restacked and approved again, the loop watches on, and when every
 // layer has merged its outcome is merged (AC 32).
 func TestAMergedLowerLayerRoutesRestackTheRestAndAllMergedIsMerged(t *testing.T) {
+	t.Parallel()
 	r := stewardStack(t)
 	view := r.stewarded(t, stewardStackInputs)
 	task := view.Run.TaskID
@@ -217,6 +221,7 @@ func TestAMergedLowerLayerRoutesRestackTheRestAndAllMergedIsMerged(t *testing.T)
 // Every layer merging while the author fixes a re-entry pass's finding
 // ends the loop merged, not closed.
 func TestEveryLayerMergingDuringAReEntryIsMerged(t *testing.T) {
+	t.Parallel()
 	r, view := reenteredWithAFinding(t)
 	r.worker.ReviewGitHub.MergePR(12)
 	r.watchTick()
@@ -231,6 +236,7 @@ func TestEveryLayerMergingDuringAReEntryIsMerged(t *testing.T) {
 // claimed when it is added and re-enters review; with ready, it is marked
 // ready after its re-entry's confirm (AC 26).
 func TestADraftLayerAddedWhileStewardingFlipsAfterItsReEntrysConfirm(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -275,6 +281,7 @@ func TestADraftLayerAddedWhileStewardingFlipsAfterItsReEntrysConfirm(t *testing.
 // A layer stacked on top that another loop holds cannot be claimed: the
 // stewarded loop goes stuck, naming the loop that holds it.
 func TestAStackedLayerAnotherLoopHoldsMakesTheLoopStuckNamingIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -317,6 +324,7 @@ func TestAStackedLayerAnotherLoopHoldsMakesTheLoopStuckNamingIt(t *testing.T) {
 // A held steward (Stop watching) sends nothing, but still ends merged when
 // every layer merges.
 func TestAHeldStewardStillEndsMergedWhenEveryLayerMerges(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -340,6 +348,7 @@ func TestAHeldStewardStillEndsMergedWhenEveryLayerMerges(t *testing.T) {
 // A stacked layer re-enters within the re-entry budget, as a push does:
 // past it, the loop is stuck and no pass starts.
 func TestAStackedLayerPastTheReEntryBudgetMakesTheLoopStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true", "max_reentries": "1"})
@@ -365,6 +374,7 @@ func TestAStackedLayerPastTheReEntryBudgetMakesTheLoopStuck(t *testing.T) {
 // is approved again: its confirm reads it as moved, and the next pass pins
 // it.
 func TestALayerStackedDuringAPassIsReviewedBeforeApproval(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -412,6 +422,7 @@ func TestALayerStackedDuringAPassIsReviewedBeforeApproval(t *testing.T) {
 // A layer stacked on a held steward's top that stays as it is moves no
 // idle deadline: seven quiet days still end the loop idle.
 func TestAnUnchangedStackedLayerDoesNotKeepAHeldStewardAwake(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -432,6 +443,7 @@ func TestAnUnchangedStackedLayerDoesNotKeepAHeldStewardAwake(t *testing.T) {
 // A layer stacked during a pass whose pinned layers all merge before the
 // confirm is still reviewed: the loop does not end closed with it open.
 func TestALayerStackedDuringAPassIsReviewedWhenThePinnedLayersMerge(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -460,6 +472,7 @@ func TestALayerStackedDuringAPassIsReviewedWhenThePinnedLayersMerge(t *testing.T
 // passes: once a pass of the other layers is approved, the steward
 // watches again with no re-entry spent on it.
 func TestAStackedLayerThatMergedUnreviewedStartsNoMorePasses(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)

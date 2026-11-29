@@ -77,6 +77,7 @@ func pushBranches(t *testing.T, clonePath string, branches ...string) {
 }
 
 func TestPullListsEachUnfinishedHandoffOfTheCallingMain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -131,6 +132,7 @@ func TestPullListsEachUnfinishedHandoffOfTheCallingMain(t *testing.T) {
 }
 
 func TestPullListsAStacksPushedBranchesInStackOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -188,6 +190,7 @@ func (s *streamMessages) rows() []service.HandoffSummary {
 }
 
 func TestTheEventsStreamSendsAPullThenEachChangeWithActivityDebounced(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -283,6 +286,7 @@ func waitUp(t *testing.T, d time.Duration, what string, ok func() bool) {
 }
 
 func TestTheEventsRouteTakesOnlyAMainsHandoffToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	argus, err := worker.Tokens.Create(ctx, "argus", []string{service.ScopeOwnerRead})
@@ -314,6 +318,7 @@ func liveMain(t *testing.T, worker *Worker, edit ...func(*service.WorkerConnecti
 }
 
 func TestTheMainHearsAnAwayTaskChangeAsItHappens(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -369,6 +374,7 @@ func TestTheMainHearsAnAwayTaskChangeAsItHappens(t *testing.T) {
 }
 
 func TestAWorkerDownIsMarkedUnreachableOnlyAfterTheGrace(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)
@@ -409,6 +415,7 @@ func TestAWorkerDownIsMarkedUnreachableOnlyAfterTheGrace(t *testing.T) {
 }
 
 func TestAHandoffCallWithNoAnswerMarksTheWorkerAtOnce(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)
@@ -428,6 +435,7 @@ func TestAHandoffCallWithNoAnswerMarksTheWorkerAtOnce(t *testing.T) {
 }
 
 func TestAWorkerThatUnpairedTheMainNoLongerAcceptsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -457,6 +465,7 @@ func TestAWorkerThatUnpairedTheMainNoLongerAcceptsIt(t *testing.T) {
 }
 
 func TestAHandoffTheWorkerNoLongerHasIsLostOnWorker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -499,6 +508,7 @@ func TestAHandoffTheWorkerNoLongerHasIsLostOnWorker(t *testing.T) {
 }
 
 func TestAWorkerAnsweringAsAnotherInstanceLosesItsAwayTasks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -524,6 +534,7 @@ func TestAWorkerAnsweringAsAnotherInstanceLosesItsAwayTasks(t *testing.T) {
 }
 
 func TestAWorkerThatStopsAnsweringPingsIsDroppedAndReconnected(t *testing.T) {
+	t.Parallel()
 	var dials atomic.Int32
 	deaf := true
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Handler: func(next http.Handler) http.Handler {
@@ -554,6 +565,7 @@ func TestAWorkerThatStopsAnsweringPingsIsDroppedAndReconnected(t *testing.T) {
 }
 
 func TestAManualSyncReconnectsAndPullsEveryWorker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var dials atomic.Int32
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Handler: func(next http.Handler) http.Handler {

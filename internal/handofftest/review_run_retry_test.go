@@ -44,6 +44,7 @@ func (r reviewRun) retry(t *testing.T, runID string) *store.WorkflowRunView {
 // retries it: the step resumes the same loop, with pass 1, its finding and
 // its item, and the author's push starts pass 2, not pass 1 again.
 func TestRetryAfterAFailureResumesTheSameReviewLoop(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	task := view.Run.TaskID
@@ -103,6 +104,7 @@ func TestRetryAfterAFailureResumesTheSameReviewLoop(t *testing.T) {
 // holder's next tick closes its loop, and the pull request is free for
 // another review (LEG-605 review).
 func TestCancellingAFailedReviewRunFreesItsPullRequest(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	attempt := latestAttempt(t, r.show(t, view.Run.ID), "review")
@@ -136,6 +138,7 @@ func TestCancellingAFailedReviewRunFreesItsPullRequest(t *testing.T) {
 // that pass pinned again under its number, 2, following the last posted
 // pass: no primary-key error, and no pass 3.
 func TestRetryOfAStepThatFailedMidPassPinsThatPassAgain(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	task := view.Run.TaskID

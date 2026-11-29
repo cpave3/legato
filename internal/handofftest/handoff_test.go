@@ -32,6 +32,7 @@ func localTask(t *testing.T, main *Main, title, description, note string) (strin
 }
 
 func TestAMainHandsALocalTaskToAWorker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -127,6 +128,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 }
 
 func TestTheWorkerStartsASandboxedBriefedAgentOnTheCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -196,6 +198,7 @@ func TestTheWorkerStartsASandboxedBriefedAgentOnTheCard(t *testing.T) {
 }
 
 func TestAMainSeesOnlyItsOwnHandoffs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})

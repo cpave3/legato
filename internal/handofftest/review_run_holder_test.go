@@ -45,6 +45,7 @@ func waitingStep(t *testing.T, view *store.WorkflowRunView) {
 }
 
 func TestAReviewStartedWhereThereIsNoEngineWaitsAndTheHoldersTickRunsItsPass(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	other := otherProcess(r.worker)
@@ -71,6 +72,7 @@ func TestAReviewStartedWhereThereIsNoEngineWaitsAndTheHoldersTickRunsItsPass(t *
 }
 
 func TestAProcessWithoutTheEngineNeverFailsAWaitingReviewStep(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	other := otherProcess(r.worker)
@@ -99,6 +101,7 @@ func TestAProcessWithoutTheEngineNeverFailsAWaitingReviewStep(t *testing.T) {
 // `legato serve` holds it) only writes the step: the holder's tick opens it,
 // with the holder's GitHub, and runs its pass.
 func TestAReviewStartedFromTheTUIWhileServeHoldsTheBrokerRunsItsPass(t *testing.T) {
+	t.Parallel()
 	serve := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	tuiEngine := service.NewReviewPassService(serve.worker.Store, service.ReviewPassOptions{
@@ -138,6 +141,7 @@ func TestAReviewStartedFromTheTUIWhileServeHoldsTheBrokerRunsItsPass(t *testing.
 // When the holder changes (the TUI exits, serve takes the broker), the new
 // holder's tick picks up a step nobody opened.
 func TestANewHolderPicksUpAReviewStepNoProcessOpened(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := startReviewIn(t, otherProcess(r.worker), pr12)
 	// The first holder exited without ticking; this engine holds now.
@@ -150,6 +154,7 @@ func TestANewHolderPicksUpAReviewStepNoProcessOpened(t *testing.T) {
 // A refusal the holder finds when it opens the step fails it there, with the
 // same words a start gave.
 func TestAStepTheHolderCannotOpenFailsAtItsTick(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.ClosePR(12)
 	view := startReviewIn(t, otherProcess(r.worker), pr12)
@@ -164,6 +169,7 @@ func TestAStepTheHolderCannotOpenFailsAtItsTick(t *testing.T) {
 // Two starts on one pull request before the holder ticks: the second is
 // refused at once where the process has the engine, naming the first.
 func TestASecondStartOnAPullRequestWaitingToOpenIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	first := startReviewIn(t, otherProcess(r.worker), pr12)
 	second := startReviewIn(t, r.runs.Workflows, pr12)
@@ -199,6 +205,7 @@ func holderExitsAfterTasks(t *testing.T, w *Worker) (restart func()) {
 // the next holder opens it and runs its pass: the step is never recorded as
 // opened without its loop.
 func TestAHolderThatExitsWhileOpeningLeavesTheStepForTheNextHolder(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := startReviewIn(t, otherProcess(r.worker), pr12)

@@ -29,6 +29,7 @@ func handedOffCard(t *testing.T) (*Worker, string) {
 const belongsToMain = "this task belongs to workstation; return or recall it from there"
 
 func TestTheWorkerRefusesToArchiveOrDeleteAHandedOffCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, card := handedOffCard(t)
 
@@ -74,6 +75,7 @@ func TestTheWorkerRefusesToArchiveOrDeleteAHandedOffCard(t *testing.T) {
 }
 
 func TestTheWorkersWebAPIRefusesToArchiveOrDeleteAHandedOffCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker, card := handedOffCard(t)
 	if err := worker.Board.MoveCard(ctx, card, "Done"); err != nil {

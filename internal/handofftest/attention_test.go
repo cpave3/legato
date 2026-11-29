@@ -130,6 +130,7 @@ func action(t *testing.T, item service.AttentionItem, id string) service.Attenti
 }
 
 func TestADoneAwayTaskAsksToBeReturnedAndNeedsYouRaisesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -185,6 +186,7 @@ func TestADoneAwayTaskAsksToBeReturnedAndNeedsYouRaisesNothing(t *testing.T) {
 }
 
 func TestDismissingADoneItemHidesOnlyThatState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -219,6 +221,7 @@ func TestDismissingADoneItemHidesOnlyThatState(t *testing.T) {
 }
 
 func TestAFailedHandoffRaisesRecallAndNotifiesThePhoneOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -260,6 +263,7 @@ func TestAFailedHandoffRaisesRecallAndNotifiesThePhoneOnce(t *testing.T) {
 }
 
 func TestALostTaskOffersTakeBackAfterAConfirmAndNotifies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -299,6 +303,7 @@ func TestALostTaskOffersTakeBackAfterAConfirmAndNotifies(t *testing.T) {
 }
 
 func TestAWorkerUnreachableFor15MinutesRaisesOneItemAndOneNotificationPerOutage(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)
@@ -347,6 +352,7 @@ func TestAWorkerUnreachableFor15MinutesRaisesOneItemAndOneNotificationPerOutage(
 }
 
 func TestAWorkerThatNoLongerAcceptsTheMainAsksToPairAgain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)

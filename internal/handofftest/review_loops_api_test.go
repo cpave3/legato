@@ -55,6 +55,7 @@ func reviewLoopOn(t *testing.T, w *Worker, query string) *foundLoop {
 // A review-loop run's loop: found by its pull request, the repository's
 // case ignored, pointing at the run's page.
 func TestThePullRequestOfARunsLoopFindsThatLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.startLoop(t, map[string]string{"repo": "acme/widget", "pr_number": "12"})
 	r.tick()
@@ -77,6 +78,7 @@ func TestThePullRequestOfARunsLoopFindsThatLoop(t *testing.T) {
 // A handoff's loop: found by a pull request its pass pinned, pointing at
 // the handed-off card.
 func TestThePullRequestOfAHandoffsLoopFindsThatLoop(t *testing.T) {
+	t.Parallel()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t) // pass 1 of the handoff's loop pins #7
 	held, err := h.worker.Store.ActiveReviewLoop(context.Background(), "acme/widget", 7)
@@ -99,6 +101,7 @@ func TestThePullRequestOfAHandoffsLoopFindsThatLoop(t *testing.T) {
 // pull request: the lookup finds its loop, as the refusal of a new review
 // names it. Once Confirm records it approved, it lets go.
 func TestAHandoffsCleanPassHoldsItsPullRequestUntilConfirmed(t *testing.T) {
+	t.Parallel()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t)
 	// The confirm's read after the clean post fails.
@@ -123,6 +126,7 @@ func TestAHandoffsCleanPassHoldsItsPullRequestUntilConfirmed(t *testing.T) {
 // A loop opened by a child run (a workflow.run step's, LEG-489) is a
 // child_run, pointing at the child's page.
 func TestThePullRequestOfAChildRunsLoopFindsThatLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	hosts(t, r.worker, "parent-task", "child-task")
@@ -152,6 +156,7 @@ func TestThePullRequestOfAChildRunsLoopFindsThatLoop(t *testing.T) {
 // A pull request no loop holds gives {loop: null}; so does one whose loop
 // closed, which let its claim go.
 func TestAPullRequestNoLoopHoldsGivesNoLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	if got := reviewLoopOn(t, r.worker, "repo=acme/widget&pr=12"); got != nil {
 		t.Fatalf("loop = %+v", got)
@@ -180,6 +185,7 @@ func TestAPullRequestNoLoopHoldsGivesNoLoop(t *testing.T) {
 
 // A missing or invalid parameter is a 400; the route needs the web token.
 func TestABadReviewLoopQueryIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	for _, query := range []string{"", "repo=acme/widget", "pr=12", "repo=acme/widget&pr=x", "repo=acme/widget&pr=0",
 		"repo=acme/widget&pr=-3", "repo=widget&pr=12", "repo=acme/widget/extra&pr=12", "repo=../widget&pr=12"} {

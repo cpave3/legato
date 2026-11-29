@@ -150,6 +150,7 @@ func (r reviewRun) notes(t *testing.T) []string {
 }
 
 func TestTicketToMergedPRCallsReviewLoopWithTheRepoPRAndScopeStack(t *testing.T) {
+	t.Parallel()
 	s := startShip(t, ReviewPassOptions{})
 	child := s.child(t)
 	if child.Run.WorkflowName != "review-loop" {
@@ -174,6 +175,7 @@ func TestTicketToMergedPRCallsReviewLoopWithTheRepoPRAndScopeStack(t *testing.T)
 // AC 32 on ticket-to-merged-pr: reviewed, marked ready, stewarded, and once
 // every layer has merged the ticket closes and the card's agent stops.
 func TestTicketToMergedPRClosesTheTicketAndStopsTheAgentOnceMerged(t *testing.T) {
+	t.Parallel()
 	s := startShip(t, ReviewPassOptions{})
 	s.approved(t)
 	if got := s.worker.ReviewGitHub.Readied(); len(got) != 1 || got[0] != 12 {
@@ -209,6 +211,7 @@ func TestTicketToMergedPRClosesTheTicketAndStopsTheAgentOnceMerged(t *testing.T)
 // card and stop its agent; stuck and ended note it and leave the agent
 // running; none of them closes the ticket.
 func TestTicketToMergedPRNotesTheCardOnEveryOtherOutcome(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		outcome string
 		opts    ReviewPassOptions
@@ -302,6 +305,7 @@ func TestTicketToMergedPRNotesTheCardOnEveryOtherOutcome(t *testing.T) {
 // the parent's review step for the operator, closing nothing and stopping
 // nothing.
 func TestARefusedReviewLoopPausesTicketToMergedPR(t *testing.T) {
+	t.Parallel()
 	s := launchShip(t, ReviewPassOptions{})
 	if _, err := s.runs.StartReviewLoop(context.Background(), pr12); err != nil {
 		t.Fatal(err)

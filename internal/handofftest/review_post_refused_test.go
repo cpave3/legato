@@ -14,6 +14,7 @@ import (
 // posts once.
 
 func TestARefusedPostEndsItsPassFreesItsSlotAndAnotherPassStartsTheNext(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newReviewRun(t, ReviewPassOptions{MaxConcurrent: 1})
 	view := r.start(t, pr12)

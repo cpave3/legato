@@ -17,6 +17,7 @@ import (
 // the deprecation warning but loading, it reviews and approves with the
 // inline step's own outputs (findings an integer, reviews the list).
 func TestAnOldReviewPRPassesCopyStillRunsUnchanged(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	dir := t.TempDir()

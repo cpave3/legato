@@ -83,6 +83,7 @@ func (r reviewRun) record(t *testing.T, view *store.WorkflowRunView) *store.Revi
 }
 
 func TestAFailingCheckAfterApprovalReachesTheAuthorOnceTaggedSteward(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -144,6 +145,7 @@ func stewardStack(t *testing.T) reviewRun {
 }
 
 func TestAPushReEntersReviewAndIsApprovedAgainAtTheNewHeads(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -193,6 +195,7 @@ func TestAPushReEntersReviewAndIsApprovedAgainAtTheNewHeads(t *testing.T) {
 }
 
 func TestARestackAcrossThreeLayersIsOneReEntry(t *testing.T) {
+	t.Parallel()
 	r := stewardStack(t)
 	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "23", "agent_author": "true", "steward": "true"})
 	task := view.Run.TaskID
@@ -235,6 +238,7 @@ func TestARestackAcrossThreeLayersIsOneReEntry(t *testing.T) {
 }
 
 func TestAReplyWithoutAPushStartsNoPassAndADisputedBlockingFindingStartsOne(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -293,6 +297,7 @@ func TestAReplyWithoutAPushStartsNoPassAndADisputedBlockingFindingStartsOne(t *t
 }
 
 func TestAPullRequestClosedUnmergedWhileWatchedEndsTheLoopClosed(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -315,6 +320,7 @@ func TestAPullRequestClosedUnmergedWhileWatchedEndsTheLoopClosed(t *testing.T) {
 
 // A workflow file's own watch needs a loop opened with steward.
 func TestAWatchOnALoopWithoutAStewardIsRefused(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.startFile(t, `schema_version: 2
 name: watch-it
@@ -359,6 +365,7 @@ func reenteredWithAFinding(t *testing.T) (reviewRun, *store.WorkflowRunView) {
 // A re-entry's pass waits for answers to its blocking findings: a push
 // with a blocking finding unanswered starts no pass.
 func TestAReEntryPassWaitsForItsBlockingFindingsToBeAnswered(t *testing.T) {
+	t.Parallel()
 	r, view := reenteredWithAFinding(t)
 	task := view.Run.TaskID
 
@@ -377,6 +384,7 @@ func TestAReEntryPassWaitsForItsBlockingFindingsToBeAnswered(t *testing.T) {
 // While the steward watches, a re-entry's wait for its author reads GitHub
 // only through the watch: a tick with no watch due reads nothing.
 func TestAReEntryWaitReadsGitHubOnlyThroughTheWatch(t *testing.T) {
+	t.Parallel()
 	r, _ := reenteredWithAFinding(t)
 	r.watchTick() // the watch is read now, so the next is not due for a minute
 	reads, polls := r.worker.ReviewGitHub.Reads(), r.worker.ReviewGitHub.Polls()
@@ -395,6 +403,7 @@ func TestAReEntryWaitReadsGitHubOnlyThroughTheWatch(t *testing.T) {
 // read, answers it even after a push moved a head, so the next pass is
 // not held for an answer GitHub already has.
 func TestAWatchedReplyAnswersAReEntryFindingAfterAPush(t *testing.T) {
+	t.Parallel()
 	r, view := reenteredWithAFinding(t)
 	task := view.Run.TaskID
 	findings, _ := r.worker.Store.ListHandoffReviewFindings(context.Background(), task)

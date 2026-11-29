@@ -14,6 +14,7 @@ import (
 // The worker's agent claims and closes the ticket as the main's task, so a
 // claim the main's agent made earlier is the same holder's.
 func TestAHandedOffAgentHoldsItsTicketUnderTheMainsTaskID(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -38,6 +39,7 @@ func TestAHandedOffAgentHoldsItsTicketUnderTheMainsTaskID(t *testing.T) {
 // (the provider's state wins); bringing the task home does not move it
 // back to the worker's column.
 func TestATicketClosedWhileAwayStaysClosedWhenTheTaskComesHome(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -76,6 +78,7 @@ func TestATicketClosedWhileAwayStaysClosedWhenTheTaskComesHome(t *testing.T) {
 // The other order: the task comes home first, into the worker's column,
 // and the provider closes the ticket after; the next sync moves it there.
 func TestATicketClosedAfterItsTaskCameHomeMovesItThere(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -110,6 +113,7 @@ func TestATicketClosedAfterItsTaskCameHomeMovesItThere(t *testing.T) {
 // A Return, as well as a Recall, keeps the column the provider moved an
 // away task to.
 func TestATicketClosedWhileAwayStaysClosedAfterAReturn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -143,6 +147,7 @@ func TestATicketClosedWhileAwayStaysClosedAfterAReturn(t *testing.T) {
 // The main's task ID becomes the agent's holder and is named in the brief's
 // own words: anything but a task ID's characters is refused.
 func TestTheWorkerRefusesAMainTaskIDThatIsNoTaskID(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

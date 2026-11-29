@@ -114,6 +114,7 @@ func (p prompted) move(t *testing.T, column string) {
 }
 
 func TestALocalCardInDoneWithOpenPRsPromptsOneStackReview(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	if items := p.items(t); len(items) != 0 {
 		t.Fatalf("a card in Doing raised %+v", items)
@@ -162,6 +163,7 @@ func (p prompted) loopOn(t *testing.T, number int) *store.ReviewLoop {
 }
 
 func TestAnActiveLoopOrAHandoffCardRaisesNothing(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Review")
 	p.r.startLoop(t, map[string]string{"repo": "acme/widget", "pr_number": "32", "scope": "pr"})
@@ -171,6 +173,7 @@ func TestAnActiveLoopOrAHandoffCardRaisesNothing(t *testing.T) {
 }
 
 func TestWithReviewPassesOffTheItemSaysSoAndOffersNothing(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, false)
 	p.move(t, "Done")
 	items := p.items(t)
@@ -185,6 +188,7 @@ func TestWithReviewPassesOffTheItemSaysSoAndOffersNothing(t *testing.T) {
 }
 
 func TestAPushChangesTheItemsRevision(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Done")
 	before := p.items(t)[0].SourceRevision
@@ -197,6 +201,7 @@ func TestAPushChangesTheItemsRevision(t *testing.T) {
 }
 
 func TestAnAwayCardRaisesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -227,6 +232,7 @@ func TestAnAwayCardRaisesNothing(t *testing.T) {
 // review-loop is built in, so the item never asks for a workflow to be
 // added, and an old review-pr-passes copy is not what it starts (LEG-597).
 func TestTheItemStartsTheBuiltInReviewLoopNeverAnAddedCopy(t *testing.T) {
+	t.Parallel()
 	example := workflowengine.OldReviewPassesCopy()
 	for name, yaml := range map[string][]byte{"no copy": nil, "an old copy": example.YAML, "a copy from before stacks": beforeStacks(t)} {
 		t.Run(name, func(t *testing.T) {
@@ -251,6 +257,7 @@ func TestTheItemStartsTheBuiltInReviewLoopNeverAnAddedCopy(t *testing.T) {
 // is opened instead of a second (AC 2): the action refuses, naming where the
 // loop is, and starts nothing.
 func TestOnAPRALoopHoldsTheActionOpensTheHolder(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Done")
 	if items := p.items(t); len(items) != 1 {
@@ -273,6 +280,7 @@ func TestOnAPRALoopHoldsTheActionOpensTheHolder(t *testing.T) {
 // Legato, as Legato's author App (D8): a branch the operator linked by hand,
 // or a pull request a person opened, is reviewed as a person's.
 func TestTheAuthorIsTheCardsAgentOnlyForPRsLegatosAuthorAppOpened(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("linked by hand", func(t *testing.T) {
 		p := newPrompted(t, true)
@@ -359,6 +367,7 @@ func TestTheAuthorIsTheCardsAgentOnlyForPRsLegatosAuthorAppOpened(t *testing.T) 
 // their review, though it is kept on the run's own task (LEG-613); a push
 // after the approval asks again.
 func TestARunLoopThatApprovedTheCardsPRsRaisesNothing(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Done")
 	view := p.r.startLoop(t, map[string]string{"repo": "acme/widget", "pr_number": "31"})
@@ -397,6 +406,7 @@ func (p prompted) approve(t *testing.T, number int) {
 // What counts is Legato's latest review at the head: a later pass at the
 // same head that found a problem undoes the approval before it (LEG-573).
 func TestALaterCommentAtTheApprovedHeadAsksAgain(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Done")
 	p.approve(t, 31)
@@ -423,6 +433,7 @@ func TestALaterCommentAtTheApprovedHeadAsksAgain(t *testing.T) {
 // with the bottom of the stack approved, Start review passes reviews the
 // rest without it (LEG-573).
 func TestStartingAfterAnApprovalLeavesTheApprovedPROut(t *testing.T) {
+	t.Parallel()
 	p := newPrompted(t, true)
 	p.move(t, "Done")
 	p.approve(t, 31)
@@ -466,6 +477,7 @@ func promptFor(t *testing.T, adapter *service.ReviewPromptAttentionAdapter, card
 // the same pull request is not prompted while it does, nor once the loop
 // approved it, until a push moves past the approval (LEG-573).
 func TestAHandoffLoopHoldsItsPRFromThePrompt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newReviewed(t, ReviewPassOptions{})
 	db := r.worker.Store

@@ -26,6 +26,7 @@ func openComments(t *testing.T, w *Worker, card string) string {
 }
 
 func TestAPollThatGetsA5xxClosesNoItem(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetComments(7, ownersReview, botComment)
 	r.tick()
@@ -55,6 +56,7 @@ func TestAPollThatGetsA5xxClosesNoItem(t *testing.T) {
 }
 
 func TestAGraphQLRateLimitLeavesItemsOpenAndThePollWaitsForTheReset(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetComments(7, ownersReview, botComment)
 	r.tick()
@@ -88,6 +90,7 @@ func TestAGraphQLRateLimitLeavesItemsOpenAndThePollWaitsForTheReset(t *testing.T
 }
 
 func TestALimitOnOneInstallationDoesNotDelayALoopOnAnother(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*", "zeta/*"}, ReviewPasses: &ReviewPassOptions{}})
 	main := liveMain(t, worker)

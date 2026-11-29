@@ -42,6 +42,7 @@ func (r reviewRun) pageDetails(t *testing.T, runID string) service.ReviewRunDeta
 }
 
 func TestTheRunPageShowsTheStewardsLayersMergeabilityWakeBudgetDeadlineAndHeld(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -109,6 +110,7 @@ func TestTheRunPageShowsTheStewardsLayersMergeabilityWakeBudgetDeadlineAndHeld(t
 // The watch keeps the record's layers as GitHub last reported them, so a
 // process without the engine shows them too.
 func TestTheWatchWritesEachLayersStateAndMergeabilityToTheRecord(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -122,6 +124,7 @@ func TestTheWatchWritesEachLayersStateAndMergeabilityToTheRecord(t *testing.T) {
 }
 
 func TestAStuckWaitOffersAnotherPassMessageTheAuthorAndEnd(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{MaxPasses: 1})
 	withBoardAuthor(t, r)
 	view, finding := agentPassOne(t, r)
@@ -168,6 +171,7 @@ func TestAStuckWaitOffersAnotherPassMessageTheAuthorAndEnd(t *testing.T) {
 }
 
 func TestAStewardStuckAtItsBudgetSaysTheApprovalStandsAndOffersWatchAgain(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	inputs := map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true", "max_reentries": "1"}
@@ -191,6 +195,7 @@ func TestAStewardStuckAtItsBudgetSaysTheApprovalStandsAndOffersWatchAgain(t *tes
 }
 
 func TestAnEndedStewardSaysItsAuthorWasLeftRunningAndAMergedOneDoesNot(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -224,6 +229,7 @@ func TestAnEndedStewardSaysItsAuthorWasLeftRunningAndAMergedOneDoesNot(t *testin
 
 // The board's PR chip: stewarding, or held, from the claim.
 func TestTheLookupSaysAPullRequestIsStewardedOrHeld(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	lookup := service.NewReviewLoopLookup(r.worker.Store)
@@ -262,6 +268,7 @@ func waitingPath(t *testing.T, view *store.WorkflowRunView) string {
 // layer's mergeability changed tells the page, though the held steward
 // routes nothing.
 func TestAHeldStewardsWatchTellsTheRunPageWhatChanged(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)

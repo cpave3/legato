@@ -21,6 +21,7 @@ func (r *recordingCapabilities) Capabilities(_ context.Context, req service.Capa
 }
 
 func TestAHandedOffAgentIsAskedForWithItsPurpose(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	source := &recordingCapabilities{}
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Capabilities: source})

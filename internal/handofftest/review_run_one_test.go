@@ -8,6 +8,7 @@ import (
 )
 
 func TestASecondReviewLoopOnAPullRequestIsRefusedWithALinkToTheFirst(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	first := r.start(t, pr12)
 	second := r.start(t, pr12)
@@ -26,6 +27,7 @@ func TestASecondReviewLoopOnAPullRequestIsRefusedWithALinkToTheFirst(t *testing.
 // opens: an open step (review-loop) as much as an inline passes step, and
 // either refuses the other.
 func TestAStepWaitingToOpenHoldsItsPullRequest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, tc := range []struct {
 		name       string
@@ -57,6 +59,7 @@ func TestAStepWaitingToOpenHoldsItsPullRequest(t *testing.T) {
 }
 
 func TestAReviewLoopOnAPullRequestAHandoffReviewsIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newReviewed(t, ReviewPassOptions{})
 	h.finish(t) // pass 1 of the handoff's loop on #7
 	runs := StartReviewRuns(t, h.worker)

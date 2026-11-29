@@ -107,6 +107,7 @@ func jiraTask(t *testing.T, main *Main, jira *fakeJira, details, note string) se
 }
 
 func TestAJiraBackedTaskGoesToTheWorkerAsAReadOnlyCopyWithEditableDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -182,6 +183,7 @@ func TestAJiraBackedTaskGoesToTheWorkerAsAReadOnlyCopyWithEditableDetails(t *tes
 }
 
 func TestOnlyTheLegatoDetailsOfAJiraBackedTaskComeBack(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -273,6 +275,7 @@ func TestOnlyTheLegatoDetailsOfAJiraBackedTaskComeBack(t *testing.T) {
 
 // The worker refuses a ticket it could not show safely, making nothing.
 func TestTheWorkerRefusesAMalformedTicket(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
 	paired := Pair(t, main, worker)

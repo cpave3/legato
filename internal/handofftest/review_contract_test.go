@@ -121,6 +121,7 @@ func contractDiff(path string, want, got any) []string {
 }
 
 func TestTheContractCheckFailsARenameOrARemovalAndPassesAnAddition(t *testing.T) {
+	t.Parallel()
 	c := loadReviewContract(t)
 	want := c.Blocks["waiting_for_author"]
 	if want == nil {
@@ -314,6 +315,7 @@ func (r reviewed) rowReview(t *testing.T, handoffs any) any {
 }
 
 func TestTheWorkerSendsTheRecordedReviewBlocks(t *testing.T) {
+	t.Parallel()
 	c := loadReviewContract(t)
 	if c.Pull.Path != service.HandoffPullPath {
 		t.Errorf("the main pulls %s; the contract says %s", service.HandoffPullPath, c.Pull.Path)
@@ -345,6 +347,7 @@ func TestTheWorkerSendsTheRecordedReviewBlocks(t *testing.T) {
 }
 
 func TestTheMainReadsEveryRecordedReviewBlock(t *testing.T) {
+	t.Parallel()
 	// A main updated before its worker reads the worker's recorded block
 	// whole, and has words for every phase and wait in it.
 	c := loadReviewContract(t)
@@ -368,6 +371,7 @@ func TestTheMainReadsEveryRecordedReviewBlock(t *testing.T) {
 }
 
 func TestTheReviewRoutesKeepTheirRecordedShape(t *testing.T) {
+	t.Parallel()
 	c := loadReviewContract(t)
 	another, message := c.Routes["another_pass"], c.Routes["message"]
 	if another.Path == "" || message.Path == "" {

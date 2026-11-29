@@ -63,6 +63,7 @@ func reviewAttempt(t *testing.T, view *store.WorkflowRunView) store.WorkflowStep
 }
 
 func TestAnAgentAuthorAtWorkOnTheFindingsDoesNotNeedTheOperator(t *testing.T) {
+	t.Parallel()
 	for _, activity := range []string{store.ActivityWorking, store.ActivityBackground} {
 		t.Run(activity, func(t *testing.T) {
 			r := newReviewRun(t, ReviewPassOptions{})
@@ -84,6 +85,7 @@ func TestAnAgentAuthorAtWorkOnTheFindingsDoesNotNeedTheOperator(t *testing.T) {
 }
 
 func TestAnAgentAuthorWaitingOnTheOperatorNeedsTheOperatorAtOnce(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, _ := agentPassOne(t, r)
@@ -100,6 +102,7 @@ func TestAnAgentAuthorWaitingOnTheOperatorNeedsTheOperatorAtOnce(t *testing.T) {
 }
 
 func TestAnAgentAuthorThatStopsWithFindingsUnansweredNeedsTheOperatorAfterTheQuietTime(t *testing.T) {
+	t.Parallel()
 	for _, activity := range []string{"idle", store.ActivityError} {
 		t.Run(activity, func(t *testing.T) {
 			r := newReviewRun(t, ReviewPassOptions{})
@@ -137,6 +140,7 @@ func TestAnAgentAuthorThatStopsWithFindingsUnansweredNeedsTheOperatorAfterTheQui
 // A turn shorter than a tick (the operator prompted it, say) starts the
 // quiet time again: the author worked, and is not yet the operator's.
 func TestAnAgentAuthorThatWorksBetweenTicksGetsAFreshQuietTime(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, _ := agentPassOne(t, r)
@@ -169,6 +173,7 @@ func TestAnAgentAuthorThatWorksBetweenTicksGetsAFreshQuietTime(t *testing.T) {
 }
 
 func TestAnIdleAgentAuthorWithEveryFindingAnsweredDoesNotNeedTheOperator(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, finding := agentPassOne(t, r)
@@ -188,6 +193,7 @@ func TestAnIdleAgentAuthorWithEveryFindingAnsweredDoesNotNeedTheOperator(t *test
 }
 
 func TestAnAgentAuthorThatEndedNeedsTheOperator(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, _ := agentPassOne(t, r)
@@ -207,6 +213,7 @@ func TestAnAgentAuthorThatEndedNeedsTheOperator(t *testing.T) {
 }
 
 func TestALoopWaitingForAPersonAuthorNeedsTheOperator(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	items := r.attention(t)
 	if len(items) != 1 || items[0].SignalKind != service.AttentionSignalWorkflowReviewAuthor || items[0].Navigation.Target != view.Run.ID {

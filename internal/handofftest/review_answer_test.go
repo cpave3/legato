@@ -14,6 +14,7 @@ import (
 // clone was reset to for the pass (S1, LEG-571's probe: before the fix, the
 // reply read "Fixed in bbb222", the reviewed head).
 func TestAFixedAnswerNamesTheAuthorsPushedTip(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -51,6 +52,7 @@ func refusedAnswer(t *testing.T, err error, want string) {
 // The author's own session reads and answers its handoff's feedback with
 // no task ID: the loop is found from the session (story 80).
 func TestTheAuthorsSessionAnswersItsHandoffsFeedbackWithNoTaskID(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	ctx := context.Background()
@@ -72,6 +74,7 @@ func TestTheAuthorsSessionAnswersItsHandoffsFeedbackWithNoTaskID(t *testing.T) {
 // The reviewer runs on the card too, in its own slot: it is refused,
 // while it reviews and after (AC 15).
 func TestTheReviewerSlotDoesNotAnswerTheFeedback(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.finish(t)
@@ -95,6 +98,7 @@ func TestTheReviewerSlotDoesNotAnswerTheFeedback(t *testing.T) {
 // Another task's session cannot answer a loop it does not author, and a
 // run's reviewer slot cannot answer the run's loop (AC 15).
 func TestAnotherSessionOrARunsReviewerDoesNotAnswerARunsLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -137,6 +141,7 @@ func TestAnotherSessionOrARunsReviewerDoesNotAnswerARunsLoop(t *testing.T) {
 // A loop whose author is a person takes no answers from the command, not
 // even the operator's on the host: the person answers on GitHub.
 func TestAPersonAuthoredLoopTakesNoCommandAnswers(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.start(t, pr12)

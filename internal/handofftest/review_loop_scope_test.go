@@ -36,6 +36,7 @@ func (r reviewed) another(t *testing.T, repo string, number int, head string) re
 // loop sees its own failing check, and neither is approved and done with
 // the other's.
 func TestEachLoopSeesItsOwnCheckWhenTwoRepositoriesShareAPRNumber(t *testing.T) {
+	t.Parallel()
 	widget := newReviewed(t, ReviewPassOptions{})
 	widget.worker.ReviewGitHub.SetChecks("aaa111", buildFails)
 	widget.finish(t)
@@ -73,6 +74,7 @@ func TestEachLoopSeesItsOwnCheckWhenTwoRepositoriesShareAPRNumber(t *testing.T) 
 // Ending a handoff mid-pass (Recall, Drop, or step 1 of a Return) ends its
 // pass and frees its reviewer slot: max_concurrent admits the next loop.
 func TestEndingAHandoffMidPassFreesItsReviewerSlot(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(t *testing.T, r reviewed){
 		"recall": func(t *testing.T, r reviewed) {
 			if _, err := r.main.Handoffs.Recall(context.Background(), r.taskID); err != nil {

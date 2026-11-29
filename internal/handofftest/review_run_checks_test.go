@@ -12,6 +12,7 @@ import (
 var failingGo = service.CheckResult{Name: "go", State: service.CheckFailing, Summary: "tests failed"}
 
 func TestAnAgentAuthoredRunGetsAFailingCheckAndIsNotApprovedUntilItIsSettled(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
@@ -59,6 +60,7 @@ func TestAnAgentAuthoredRunGetsAFailingCheckAndIsNotApprovedUntilItIsSettled(t *
 }
 
 func TestAPersonAuthoredRunGetsNoCheckItems(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
 	view := r.start(t, pr12)

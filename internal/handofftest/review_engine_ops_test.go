@@ -44,6 +44,7 @@ func refusalCode(t *testing.T, err error, code string) {
 // posts is not approved: the card stays out of Done, the handoff is not
 // done, and the main is not told it approved. Once GitHub answers, it is.
 func TestAHandoffIsNotApprovedUntilGitHubConfirmsTheCleanPassHeads(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	// The reads at submit, before posting, and before posting the layer
@@ -78,6 +79,7 @@ func TestAHandoffIsNotApprovedUntilGitHubConfirmsTheCleanPassHeads(t *testing.T)
 // A push that lands between a handoff's clean post and its confirm sends
 // the loop to another pass, and the handoff is never done at the old head.
 func TestAPushBeforeTheConfirmSendsAHandoffToAnotherPass(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	r.worker.ReviewGitHub.FailReadsAfter(3, 1)
@@ -101,6 +103,7 @@ func TestAPushBeforeTheConfirmSendsAHandoffToAnotherPass(t *testing.T) {
 // settles it: the run waits, and ends approved only once the APPROVE is
 // posted.
 func TestARunIsNotApprovedWhileItsSettledChecksApproveIsNotPosted(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
@@ -142,6 +145,7 @@ func TestARunIsNotApprovedWhileItsSettledChecksApproveIsNotPosted(t *testing.T) 
 // Confirm, called on a loop, records it approved only at GitHub's heads, and
 // says moved when a head is not the clean pass's pin.
 func TestConfirmRecordsApprovedOnlyAtTheCleanPassPins(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	r.worker.ReviewGitHub.FailReadsAfter(3, 1)
@@ -174,6 +178,7 @@ func TestConfirmRecordsApprovedOnlyAtTheCleanPassPins(t *testing.T) {
 
 // Another pass, Message the author and End act on a run's loop by its ID.
 func TestTheOperatorActsOnARunsLoopByItsID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, view := stuckRun(t)
 	id := r.loopID(t, view.Run.TaskID)
@@ -218,6 +223,7 @@ func TestTheOperatorActsOnARunsLoopByItsID(t *testing.T) {
 // Another pass and Message the author act on a handoff's loop by its ID; End
 // is refused, since a handoff's loop ends with its handoff.
 func TestTheOperatorActsOnAHandoffsLoopByItsID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
@@ -250,6 +256,7 @@ func TestTheOperatorActsOnAHandoffsLoopByItsID(t *testing.T) {
 
 // ActiveLoop is the loop that holds a pull request, nil once it closed.
 func TestActiveLoopIsTheLoopHoldingAPullRequest(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
@@ -267,6 +274,7 @@ func TestActiveLoopIsTheLoopHoldingAPullRequest(t *testing.T) {
 
 // Pass and Wait say where a loop stands, by its ID, and change nothing.
 func TestPassAndWaitSayWhereALoopStands(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)

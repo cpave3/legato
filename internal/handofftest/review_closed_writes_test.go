@@ -46,6 +46,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 }
 
 func TestACancelWhileAPassIsSubmittedPostsNoReviewAndTheRunEndsCancelled(t *testing.T) {
+	t.Parallel()
 	for name, cancel := range map[string]func(t *testing.T, r reviewRun, view *store.WorkflowRunView) (wait func()){
 		// A Cancel from a process without the engine (a TUI beside
 		// serve) only writes the run: the holder's post finds its
@@ -117,6 +118,7 @@ const readsBeforeAHandoffPost = 1
 // A Recall or a Drop that lands while the holder is about to post a
 // handoff's submitted pass: nothing posts then or after.
 func TestEndingAHandoffWhileItsPassIsSubmittedPostsNothing(t *testing.T) {
+	t.Parallel()
 	for name, end := range map[string]func(r reviewed) error{
 		"recall": func(r reviewed) error {
 			_, err := r.main.Handoffs.Recall(context.Background(), r.taskID)
@@ -181,6 +183,7 @@ func TestEndingAHandoffWhileItsPassIsSubmittedPostsNothing(t *testing.T) {
 // An answer the author gave before a Cancel is not posted after it, though
 // the tick that would post it had already found the loop.
 func TestAnAnswerQueuedBeforeACancelIsNotPostedAfterIt(t *testing.T) {
+	t.Parallel()
 	for name, cancel := range map[string]func(t *testing.T, r reviewRun, view *store.WorkflowRunView) (wait func()){
 		"in a process without the engine": func(t *testing.T, r reviewRun, view *store.WorkflowRunView) func() {
 			if _, err := otherProcess(r.worker).Cancel(context.Background(), view.Run.ID, "not needed"); err != nil {

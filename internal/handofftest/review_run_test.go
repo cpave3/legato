@@ -96,6 +96,7 @@ func outputs(t *testing.T, view *store.WorkflowRunView, step string) map[string]
 var pr12 = map[string]string{"repo": "acme/widget", "pr_number": "12"}
 
 func TestAReviewRunPostsPassOneAsTheReviewerAppAndWaitsForTheAuthor(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	if view.Run.Status != "running" || view.Steps[0].Status != service.WorkflowStepWaiting {
@@ -135,6 +136,7 @@ func TestAReviewRunPostsPassOneAsTheReviewerAppAndWaitsForTheAuthor(t *testing.T
 }
 
 func TestACleanPassApprovesAndCompletesTheRunWithItsOutputs(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	task := view.Run.TaskID
@@ -172,6 +174,7 @@ func TestACleanPassApprovesAndCompletesTheRunWithItsOutputs(t *testing.T) {
 }
 
 func TestTheOutcomeIsNotedOnTheBoardTaskThePullRequestBelongsTo(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	if err := r.worker.Store.CreateTask(ctx, store.Task{ID: "board-1", Title: "Greeting", Status: "Doing"}); err != nil {
@@ -195,6 +198,7 @@ func TestTheOutcomeIsNotedOnTheBoardTaskThePullRequestBelongsTo(t *testing.T) {
 }
 
 func TestAReviewRunIsRefusedAtStartWhenItCannotReview(t *testing.T) {
+	t.Parallel()
 	t.Run("review passes off", func(t *testing.T) {
 		r := newReviewRun(t, ReviewPassOptions{Runtime: func(o service.ReviewPassOptions) service.ReviewPassOptions {
 			o.Config = func() service.ReviewPassConfig { return service.ReviewPassConfig{} }
@@ -233,6 +237,7 @@ func refused(t *testing.T, view *store.WorkflowRunView, want string) {
 }
 
 func TestCancellingAReviewRunEndsItsLoopAndRemovesItsClone(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.start(t, pr12)
@@ -260,6 +265,7 @@ func TestCancellingAReviewRunEndsItsLoopAndRemovesItsClone(t *testing.T) {
 }
 
 func TestTheRunSaysWhereItsReviewLoopStands(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	task := view.Run.TaskID

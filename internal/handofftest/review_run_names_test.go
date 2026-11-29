@@ -9,6 +9,7 @@ import (
 )
 
 func TestARunLoopsFeedbackNamesTheCardAndTheRunTask(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view, _ := agentPassOne(t, r)
@@ -34,6 +35,7 @@ func TestARunLoopsFeedbackNamesTheCardAndTheRunTask(t *testing.T) {
 }
 
 func TestARunReviewersBriefGivesTheCardAsTheTask(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	card, err := r.worker.Store.GetTask(context.Background(), "board-1")

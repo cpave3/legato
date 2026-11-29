@@ -12,6 +12,7 @@ import (
 // The engine resolves policy only at a new pass. A crash retry and the
 // review posted from it retain that pass's selected reviewer.
 func TestReviewerPolicyChangesAtNewPassNotCrashRetry(t *testing.T) {
+	t.Parallel()
 	agent := "codex"
 	var repos []string
 	opts := ReviewPassOptions{Runtime: func(o service.ReviewPassOptions) service.ReviewPassOptions {
@@ -59,6 +60,7 @@ func TestReviewerPolicyChangesAtNewPassNotCrashRetry(t *testing.T) {
 }
 
 func TestReviewerPolicyPreservesExplicitChoicesButNotSkillOnlyDefaults(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		override service.ReviewPassOverride
@@ -103,6 +105,7 @@ func TestReviewerPolicyPreservesExplicitChoicesButNotSkillOnlyDefaults(t *testin
 }
 
 func TestReviewerPolicyKeepsLegacySettingsFrozen(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{Runtime: func(o service.ReviewPassOptions) service.ReviewPassOptions {
 		o.Config, o.Advert = ReviewPassOptions{}.config, ReviewPassOptions{}.advert
 		o.ReviewerDefaults = func(_ context.Context, _ string, _ service.ReviewPassSettings) (service.ReviewPassSettings, error) {
@@ -126,6 +129,7 @@ func TestReviewerPolicyKeepsLegacySettingsFrozen(t *testing.T) {
 }
 
 func TestReviewerPolicyWorkflowChoicesWinAndSkillOnlyStaysLive(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ reviewer, want, model string }{
 		{"codex:careful", "codex", "tier careful"},
 		{"", "claude-code", "policy-model"},
@@ -155,6 +159,7 @@ func TestReviewerPolicyWorkflowChoicesWinAndSkillOnlyStaysLive(t *testing.T) {
 }
 
 func TestReviewerPolicyFailureIsVisibleAndStartsNoReviewer(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{Runtime: func(o service.ReviewPassOptions) service.ReviewPassOptions {
 		o.Config, o.Advert = ReviewPassOptions{}.config, ReviewPassOptions{}.advert
 		o.ReviewerDefaults = func(_ context.Context, _ string, _ service.ReviewPassSettings) (service.ReviewPassSettings, error) {

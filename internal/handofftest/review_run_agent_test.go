@@ -44,6 +44,7 @@ func agentPassOne(t *testing.T, r reviewRun) (*store.WorkflowRunView, string) {
 }
 
 func TestABoardTasksAgentAuthorsTheLoopAndItsAnswersAreRuledOn(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -100,6 +101,7 @@ func TestAnExitedAgentAuthorIsResumedFromItsConversation(t *testing.T) {
 }
 
 func TestAnAgentAuthorThatCannotBeResumedMakesTheLoopStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	_ = r.worker.Tmux.Kill("legato-board-1")
@@ -117,6 +119,7 @@ func TestAnAgentAuthorThatCannotBeResumedMakesTheLoopStuck(t *testing.T) {
 }
 
 func TestMessageTheAuthorReachesTheAgentOfAStuckLoop(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{MaxPasses: 1})
 	withBoardAuthor(t, r)
 	ctx := context.Background()
@@ -152,6 +155,7 @@ func TestMessageTheAuthorReachesTheAgentOfAStuckLoop(t *testing.T) {
 // An agent opened #12 a moment ago and no poll has linked it yet: the run
 // looks again before it refuses, and finds the task.
 func TestAnAgentAuthorIsFoundByLookingAgainBeforeRefusing(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	dir := withBoardAuthor(t, r)
@@ -182,6 +186,7 @@ func TestAnAgentAuthorIsFoundByLookingAgainBeforeRefusing(t *testing.T) {
 
 // Still unlinked after looking again: the refusal says why and how to link.
 func TestAnUnlinkedAgentAuthorIsRefusedWithHowToLinkIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, agentAuthored)
 	for _, want := range []string{

@@ -50,6 +50,7 @@ func sweeper(t *testing.T, w *Worker) *service.RepositoryService {
 // while it is open, whichever step of the run waits; once the run ends,
 // they are no longer kept.
 func TestAnOpenStepsLoopKeepsItsClones(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view, err := r.runs.StartReviewLoop(ctx, map[string]string{"repo": "acme/widget", "pr_number": "12"})
@@ -92,6 +93,7 @@ func TestAnOpenStepsLoopKeepsItsClones(t *testing.T) {
 // AC 46: a loop waiting days for its author keeps its reviewer's clone past
 // keep_idle; once the loop ends, the sweep may take it.
 func TestTheJobCloneSweepKeepsAnOpenLoopsClone(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.start(t, pr12)

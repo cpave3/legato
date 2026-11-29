@@ -25,6 +25,7 @@ func newStackRun(t *testing.T) reviewRun {
 var middleOfStack = map[string]string{"repo": "acme/widget", "pr_number": "22"}
 
 func TestAStackRunReviewsEveryLayerAgainstItsOwnBaseInOnePass(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	ctx := context.Background()
 
@@ -63,6 +64,7 @@ func TestAStackRunReviewsEveryLayerAgainstItsOwnBaseInOnePass(t *testing.T) {
 }
 
 func TestScopePRReviewsOnlyTheNamedPullRequest(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	view := r.start(t, map[string]string{"repo": "acme/widget", "pr_number": "22", "scope": "pr"})
 	r.tick()
@@ -77,6 +79,7 @@ func TestScopePRReviewsOnlyTheNamedPullRequest(t *testing.T) {
 }
 
 func TestAPushToTheBottomWithARestackStartsAPassOverWhatChanged(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	ctx := context.Background()
 	view := r.start(t, middleOfStack)
@@ -111,6 +114,7 @@ func TestAPushToTheBottomWithARestackStartsAPassOverWhatChanged(t *testing.T) {
 }
 
 func TestASecondRunOnAnyLayerIsRefusedNamingTheFirst(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	first := r.start(t, middleOfStack)
 

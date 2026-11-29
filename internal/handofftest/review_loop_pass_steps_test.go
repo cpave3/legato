@@ -98,6 +98,7 @@ func passOneChanges(t *testing.T, opts ReviewPassOptions, inputs map[string]stri
 }
 
 func TestThePassWaitAndConfirmStepsRunAReviewToApproval(t *testing.T) {
+	t.Parallel()
 	r, view := passOneChanges(t, ReviewPassOptions{}, pr12)
 	passes := stepsOf(view, "pass")
 	if len(passes) != 1 || passes[0].Status != "succeeded" {
@@ -150,6 +151,7 @@ func TestThePassWaitAndConfirmStepsRunAReviewToApproval(t *testing.T) {
 }
 
 func TestAReviewerKilledOnceRerunsThePassAtTheSamePinsAndASecondKillIsStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
 	view := r.startFile(t, passStepsFile, pr12)
@@ -204,6 +206,7 @@ func TestAReviewerKilledOnceRerunsThePassAtTheSamePinsAndASecondKillIsStuck(t *t
 // The limit is reached as the author's round ends, so the step that waits
 // on the stuck loop is the wait; End ends it, and the loop, as stuck.
 func TestAStuckLoopWaitsWithItsThreeActionsAndEndGivesStuck(t *testing.T) {
+	t.Parallel()
 	r, view := passOneChanges(t, ReviewPassOptions{}, map[string]string{"repo": "acme/widget", "pr_number": "12", "max_passes": "1"})
 	r.worker.ReviewGitHub.Push(12, "ccc333")
 	r.tick()
@@ -248,6 +251,7 @@ func TestAStuckLoopWaitsWithItsThreeActionsAndEndGivesStuck(t *testing.T) {
 }
 
 func TestAnotherPassRaisesOnlyTheCurrentWindowByOne(t *testing.T) {
+	t.Parallel()
 	r, view := passOneChanges(t, ReviewPassOptions{}, map[string]string{"repo": "acme/widget", "pr_number": "12", "max_passes": "1"})
 	task := view.Run.TaskID
 	r.worker.ReviewGitHub.Push(12, "ccc333")

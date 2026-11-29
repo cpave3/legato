@@ -9,6 +9,7 @@ import (
 )
 
 func TestFeedbackOnAStackListsItsPullRequestsAndHowToFixThem(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	branches := r.threeLayers(t)
 	r.finish(t)
@@ -52,6 +53,7 @@ func TestFeedbackOnAStackListsItsPullRequestsAndHowToFixThem(t *testing.T) {
 }
 
 func TestFeedbackOnOnePullRequestIsUnchanged(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	changesPass(t, r, "The loop has no bound.")
 

@@ -76,6 +76,7 @@ func unreachable(t *testing.T, main *Main, worker *Worker, workerID, taskID stri
 }
 
 func TestTakingBackATaskFromAnUnreachableWorkerDropsItOnTheNextConnect(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -129,6 +130,7 @@ func TestTakingBackATaskFromAnUnreachableWorkerDropsItOnTheNextConnect(t *testin
 }
 
 func TestTakingBackALostTaskEndsItsAwayState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -154,6 +156,7 @@ func TestTakingBackALostTaskEndsItsAwayState(t *testing.T) {
 }
 
 func TestADropOwedToAWorkerThatRefusesTheMainStaysOwed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -205,6 +208,7 @@ func forgotten(t *testing.T, main *Main, workerID string) bool {
 }
 
 func TestRemovingAReachableWorkerRecallsWhatItCanTakesBackTheRestAndLeaves(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -247,6 +251,7 @@ func TestRemovingAReachableWorkerRecallsWhatItCanTakesBackTheRestAndLeaves(t *te
 }
 
 func TestRemovingAnUnreachableWorkerKeepsItHiddenToSendDropAndLeave(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -287,6 +292,7 @@ func TestRemovingAnUnreachableWorkerKeepsItHiddenToSendDropAndLeave(t *testing.T
 }
 
 func TestARemovedWorkerUnreachableFor30DaysIsForgotten(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -322,6 +328,7 @@ func TestARemovedWorkerUnreachableFor30DaysIsForgotten(t *testing.T) {
 }
 
 func TestUnpairingAMainOnTheWorkerLeavesItsCardsAsOrdinaryCards(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -373,6 +380,7 @@ func TestUnpairingAMainOnTheWorkerLeavesItsCardsAsOrdinaryCards(t *testing.T) {
 }
 
 func TestADropAndALeaveAreSafeToRepeat(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -404,6 +412,7 @@ func TestADropAndALeaveAreSafeToRepeat(t *testing.T) {
 }
 
 func TestTheWebAPITakesBackRemovesAWorkerAndCountsItsAwayTasks(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)

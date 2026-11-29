@@ -13,6 +13,7 @@ import (
 func (r reviewed) away(t *testing.T) service.AwayTask { return mainAway(t, r.main, r.taskID) }
 
 func TestTheMainSeesEachPhaseOfTheReview(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.main.StartConnections()
 
@@ -50,6 +51,7 @@ func TestTheMainSeesEachPhaseOfTheReview(t *testing.T) {
 }
 
 func TestReturnIsRefusedMidReviewAndAllowedWhenStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.main.StartConnections()
 	ctx := context.Background()
@@ -79,6 +81,7 @@ func TestReturnIsRefusedMidReviewAndAllowedWhenStuck(t *testing.T) {
 }
 
 func TestRecallMidPassStopsEverySlotAndPostsNothingMore(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	ctx := context.Background()
 	r.finish(t)
@@ -103,6 +106,7 @@ func TestRecallMidPassStopsEverySlotAndPostsNothingMore(t *testing.T) {
 }
 
 func TestTakeBackNotesTheLastReviewHeard(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.main.StartConnections()
 	ctx := context.Background()
@@ -120,6 +124,7 @@ func TestTakeBackNotesTheLastReviewHeard(t *testing.T) {
 }
 
 func TestDropStopsTheLoopAndUnpairLeavesTheAuthorRunning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("drop", func(t *testing.T) {
 		r := newReviewed(t, ReviewPassOptions{})

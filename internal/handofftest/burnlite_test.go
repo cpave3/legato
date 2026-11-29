@@ -132,6 +132,7 @@ func burnliteTask(t *testing.T, main *Main, burnlite *fakeBurnlite, details, not
 }
 
 func TestABurnliteBackedTaskGoesToTheWorkerAsAReadOnlyCopyWithEditableDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -201,6 +202,7 @@ func TestABurnliteBackedTaskGoesToTheWorkerAsAReadOnlyCopyWithEditableDetails(t 
 }
 
 func TestOnlyTheLegatoDetailsOfABurnliteBackedTaskComeBack(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -292,6 +294,7 @@ func TestOnlyTheLegatoDetailsOfABurnliteBackedTaskComeBack(t *testing.T) {
 // A provider-backed task with no key of its provider's has no ticket to
 // send: it is refused, and nothing is made.
 func TestAProviderBackedTaskWithNoKeyIsNotHandedOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})

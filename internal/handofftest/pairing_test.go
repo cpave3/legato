@@ -20,6 +20,7 @@ import (
 )
 
 func TestAMainPairsWithAWorkerEndToEnd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "Workstation", Clock: worker.Clock})
@@ -83,6 +84,7 @@ func TestAMainPairsWithAWorkerEndToEnd(t *testing.T) {
 }
 
 func TestPairingTheSameMainAgainReplacesItsToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -109,6 +111,7 @@ func TestPairingTheSameMainAgainReplacesItsToken(t *testing.T) {
 }
 
 func TestAnotherMainCannotPairUnderAPairedMainsName(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	Pair(t, NewMain(t, MainOptions{Name: "laptop"}), worker)
 
@@ -124,6 +127,7 @@ func TestAnotherMainCannotPairUnderAPairedMainsName(t *testing.T) {
 }
 
 func TestAWrongPhrasePairsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{})
@@ -142,6 +146,7 @@ func TestAWrongPhrasePairsNothing(t *testing.T) {
 }
 
 func TestAMainSaysToUpdateAnOldWorker(t *testing.T) {
+	t.Parallel()
 	old := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/meta" {
 			_, _ = w.Write([]byte(`{"version":"v0.9.0","phrase_pairing":1}`))
@@ -159,6 +164,7 @@ func TestAMainSaysToUpdateAnOldWorker(t *testing.T) {
 }
 
 func TestAMainRefusesAWorkerThatSendsTheFullToken(t *testing.T) {
+	t.Parallel()
 	// A worker that answers a main as it answers a phone.
 	worker := StartWorker(t, WorkerOptions{Wire: func(w *Worker) {
 		w.Pairing = service.NewPairingService(func(_ context.Context, _ service.PairingClient) (service.PairingSecret, error) {
@@ -182,6 +188,7 @@ func TestAMainRefusesAWorkerThatSendsTheFullToken(t *testing.T) {
 }
 
 func TestUnpairingAMainOnTheWorkerRevokesItsToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{})
@@ -197,6 +204,7 @@ func TestUnpairingAMainOnTheWorkerRevokesItsToken(t *testing.T) {
 }
 
 func TestAPairingOutlivesAWorkerRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{})
@@ -217,6 +225,7 @@ func TestAPairingOutlivesAWorkerRestart(t *testing.T) {
 }
 
 func TestAPhonePairingWithTheWorkerStillGetsTheWebToken(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	var opened struct {
 		Phrase  []string `json:"phrase"`

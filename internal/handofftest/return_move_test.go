@@ -19,6 +19,7 @@ import (
 // (source handoff) the main's workflow triggers act on, and a card.moved
 // event naming it.
 func TestAReturnIntoAnotherColumnIsARecordedMove(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -51,6 +52,7 @@ func TestAReturnIntoAnotherColumnIsARecordedMove(t *testing.T) {
 }
 
 func TestARecallIntoTheColumnItLeftIsNoMove(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	// A column the main does not have: the task lands in the one it left.
@@ -75,6 +77,7 @@ func TestARecallIntoTheColumnItLeftIsNoMove(t *testing.T) {
 // End to end: a workflow on the main that starts when a task enters Done
 // runs once when a task comes home there, with the task as it came back.
 func TestAMainsWorkflowRunsWhenATaskComesHomeIntoItsColumn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)

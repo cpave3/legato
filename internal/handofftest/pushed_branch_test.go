@@ -35,6 +35,7 @@ func fromPushedBranch(branch string) func(*service.TaskHandoffRequest) {
 }
 
 func TestAHandoffFromAPushedBranchStartsOnGitHubsBranch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*"}})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -93,6 +94,7 @@ func TestAHandoffFromAPushedBranchStartsOnGitHubsBranch(t *testing.T) {
 }
 
 func TestAHandoffFromABranchNotOnGitHubFails(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -120,6 +122,7 @@ func TestAHandoffFromABranchNotOnGitHubFails(t *testing.T) {
 }
 
 func TestAHandoffFromTheDefaultBranchFails(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -142,6 +145,7 @@ func TestAHandoffFromTheDefaultBranchFails(t *testing.T) {
 }
 
 func TestTheMainRefusesAPushedBranchWithNoName(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -156,6 +160,7 @@ func TestTheMainRefusesAPushedBranchWithNoName(t *testing.T) {
 }
 
 func TestTheWebBoardHandsOffFromAPushedBranch(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

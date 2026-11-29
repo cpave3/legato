@@ -159,6 +159,7 @@ func TestARunLoopConvertedMidReviewFinishesOnTheLoopRecord(t *testing.T) {
 // run caller's Cancel: the holder's next tick closes its loop record, so
 // the pull request it claimed is free for another loop.
 func TestARunCancelledWithoutTheEngineFreesItsPullRequest(t *testing.T) {
+	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	ctx := context.Background()
 	if held, _ := r.worker.Store.ActiveReviewLoop(ctx, "acme/widget", 12); held == nil {

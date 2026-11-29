@@ -14,6 +14,7 @@ import (
 )
 
 func TestAnAwayTaskIsReadOnlyOnTheMainFromEverySurface(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})

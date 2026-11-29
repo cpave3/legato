@@ -119,6 +119,7 @@ func (r reviewed) handoffState(t *testing.T) string {
 }
 
 func TestAFinishedAuthorsPullRequestsAreReviewedAndACleanPassApprovesThem(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 
 	r.finish(t)
@@ -159,6 +160,7 @@ func TestAFinishedAuthorsPullRequestsAreReviewedAndACleanPassApprovesThem(t *tes
 }
 
 func TestAPassWithChangesIsAComment(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 
@@ -182,6 +184,7 @@ func TestAPassWithChangesIsAComment(t *testing.T) {
 }
 
 func TestADirtyCheckoutIsToldOnceThenTheReviewIsStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.worker.Checkout.Dirty(true)
 
@@ -204,6 +207,7 @@ func TestADirtyCheckoutIsToldOnceThenTheReviewIsStuck(t *testing.T) {
 }
 
 func TestAResultWhoseCheckoutMovedIsDiscarded(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	r.worker.Checkout.Commit(r.branch, "bbb222")
@@ -223,6 +227,7 @@ func TestAResultWhoseCheckoutMovedIsDiscarded(t *testing.T) {
 }
 
 func TestAReviewerPastItsTimeIsUnableAndTheReviewStuck(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 
@@ -241,6 +246,7 @@ func TestAReviewerPastItsTimeIsUnableAndTheReviewStuck(t *testing.T) {
 // A blocking finding says how it fails: what happens, and what goes wrong.
 // It is posted with the finding. A nit needs none.
 func TestABlockingFindingNeedsAFailureScenario(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 	blocking := service.SubmittedFinding{PR: 7, Severity: "blocking", Title: "Retries never stop", Body: "The loop has no bound.",
@@ -265,6 +271,7 @@ func TestABlockingFindingNeedsAFailureScenario(t *testing.T) {
 }
 
 func TestAMalformedSubmissionIsRefusedAndThePassGoesOn(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.finish(t)
 
@@ -311,6 +318,7 @@ func takeTheOnlyReviewer(t *testing.T, st *store.Store) (finish func()) {
 }
 
 func TestPassesBeyondTheCapacityWaitForAReviewer(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{MaxConcurrent: 1})
 	// A second reviewing card takes the only reviewer.
 	finishOther := takeTheOnlyReviewer(t, r.worker.Store)

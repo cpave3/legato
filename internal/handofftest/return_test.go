@@ -139,6 +139,7 @@ func archivedOnWorker(t *testing.T, worker *Worker, main *Main, away service.Awa
 }
 
 func TestReturningADoneTaskBringsItsResultsHome(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -193,6 +194,7 @@ func returnCall(t *testing.T, main *Main, workerID, handoffID string, archive bo
 }
 
 func TestTheWorkersTwoStepsAreSafeToRepeatInAnyOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -266,6 +268,7 @@ func TestTheWorkersTwoStepsAreSafeToRepeatInAnyOrder(t *testing.T) {
 }
 
 func TestStep2WithoutStep1StopsTheAgentAndArchives(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -316,6 +319,7 @@ func (d *dropper) handler(next http.Handler) http.Handler {
 }
 
 func TestAReturnWhoseStep2GoesUnansweredIsArchivedLater(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	drops := &dropper{}
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Handler: drops.handler})
@@ -342,6 +346,7 @@ func TestAReturnWhoseStep2GoesUnansweredIsArchivedLater(t *testing.T) {
 }
 
 func TestAReturnWhoseStep1GoesUnansweredIsFinishedOnceTheWorkerSaysItIsReturning(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	drops := &dropper{}
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Handler: drops.handler})
@@ -366,6 +371,7 @@ func TestAReturnWhoseStep1GoesUnansweredIsFinishedOnceTheWorkerSaysItIsReturning
 }
 
 func TestAReturnLeftReturningByAMainThatStoppedIsFinishedOnConnect(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -388,6 +394,7 @@ func TestAReturnLeftReturningByAMainThatStoppedIsFinishedOnConnect(t *testing.T)
 }
 
 func TestRecallingAWorkingTaskBringsBackWhatThereIsWithANote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	// A column the main does not have: the task lands in the one it left.
@@ -428,6 +435,7 @@ func TestRecallingAWorkingTaskBringsBackWhatThereIsWithANote(t *testing.T) {
 }
 
 func TestAFailedHandoffCanOnlyBeRecalled(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	worker.Repos.Fail("acme/widget", errors.New("clone failed: no space left"))
@@ -463,6 +471,7 @@ func TestAFailedHandoffCanOnlyBeRecalled(t *testing.T) {
 }
 
 func TestRecallingAPendingHandoffCancelsItsStart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	worker.HoldStarts(true)
@@ -492,6 +501,7 @@ func TestRecallingAPendingHandoffCancelsItsStart(t *testing.T) {
 }
 
 func TestReturnAllDoneReturnsEveryDoneTaskOfOneWorker(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
@@ -521,6 +531,7 @@ func TestReturnAllDoneReturnsEveryDoneTaskOfOneWorker(t *testing.T) {
 }
 
 func TestATaskHandedOffAgainAfterAReturnIsANewHandoffAndCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)

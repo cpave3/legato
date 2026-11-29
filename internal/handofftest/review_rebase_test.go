@@ -14,6 +14,7 @@ import (
 // pass 1 covers main's lines too, but the pull request's own diff does
 // not. A new blocking finding on main's lines is refused unless critical.
 func TestAfterARebaseANewBlockingFindingOnAnUpstreamLineIsRefusedUnlessCritical(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	r.answer(t, finding, service.AnswerFixed, "bounded the retries")
@@ -51,6 +52,7 @@ func TestAfterARebaseANewBlockingFindingOnAnUpstreamLineIsRefusedUnlessCritical(
 // A pass the reviewer could not do posted nothing: the next pass reviews
 // what changed since the last pass that was posted, and its brief says so.
 func TestALaterPassReviewsWhatChangedSinceTheLastPostedPass(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	r.answer(t, finding, service.AnswerFixed, "bounded the retries")
@@ -87,6 +89,7 @@ func TestALaterPassReviewsWhatChangedSinceTheLastPostedPass(t *testing.T) {
 // A pass whose head moved is discarded and pinned again: what changed is
 // still measured from the last posted pass, never from the discarded pin.
 func TestADiscardedPassDoesNotMoveTheBaseline(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	r.answer(t, finding, service.AnswerFixed, "bounded the retries")
@@ -122,6 +125,7 @@ func TestADiscardedPassDoesNotMoveTheBaseline(t *testing.T) {
 // that, promptly: its span is never walked line by line under the
 // engine's lock, and it is not held to the diff as well.
 func TestALaterPassFindingOnAnEnormousSpanOfNoFileIsRefusedPromptly(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	finding := changesPass(t, r, "The loop has no bound.")
 	r.answer(t, finding, service.AnswerFixed, "bounded the retries")

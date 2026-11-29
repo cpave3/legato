@@ -57,6 +57,7 @@ func releaseWithout(version string, drop ...string) func(http.Handler) http.Hand
 }
 
 func TestAWorkerWithoutTheTicketFeatureIsNotSentATicket(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "legato-1", Handler: withoutFeatures(service.HandoffFeatureTicket)})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -74,6 +75,7 @@ func TestAWorkerWithoutTheTicketFeatureIsNotSentATicket(t *testing.T) {
 }
 
 func TestAWorkerWithoutThePushedBranchFeatureIsNotSentOne(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Handler: withoutFeatures(service.HandoffFeaturePushedBranch)})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -90,6 +92,7 @@ func TestAWorkerWithoutThePushedBranchFeatureIsNotSentOne(t *testing.T) {
 }
 
 func TestAWorkerThatListsNoFeaturesTakesWhatItsReleaseTook(t *testing.T) {
+	t.Parallel()
 	// v0.21.0 was built before features were advertised, and took tickets,
 	// pushed branches and review overrides on protocol 2.
 	worker := StartWorker(t, WorkerOptions{Name: "legato-1", Handler: releaseWithout("v0.21.0", service.HandoffFeatures()...)})
@@ -103,6 +106,7 @@ func TestAWorkerThatListsNoFeaturesTakesWhatItsReleaseTook(t *testing.T) {
 }
 
 func TestAWorkerFromBeforeTicketsIsNotSentOne(t *testing.T) {
+	t.Parallel()
 	// v0.7.1 dropped a ticket and answered 201 (the LEG-224 audit).
 	worker := StartWorker(t, WorkerOptions{Name: "legato-1", Handler: releaseWithout("v0.7.1", service.HandoffFeatures()...)})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -123,6 +127,7 @@ func TestAWorkerFromBeforeTicketsIsNotSentOne(t *testing.T) {
 }
 
 func TestAWorkerWithoutTheReviewOverrideFeatureIsSentNoOverride(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "legato-1", GitHubRepositories: []string{"acme/*"}, ReviewPasses: &ReviewPassOptions{},
 		Handler: withoutFeatures(service.HandoffFeatureReviewOverride)})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
@@ -148,6 +153,7 @@ func TestAWorkerWithoutTheReviewOverrideFeatureIsSentNoOverride(t *testing.T) {
 }
 
 func TestTheWorkerRefusesAFieldItDoesNotKnow(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)

@@ -111,6 +111,7 @@ func (b boardJSON) away(t *testing.T, column, taskID string) *awayJSON {
 }
 
 func TestAMainHandsOffFromItsWebBoardAndTheBoardShowsTheTaskAway(t *testing.T) {
+	t.Parallel()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := NewMain(t, MainOptions{Clock: worker.Clock})
 	paired := Pair(t, main, worker)
@@ -171,6 +172,7 @@ func TestAMainHandsOffFromItsWebBoardAndTheBoardShowsTheTaskAway(t *testing.T) {
 }
 
 func TestTheWebHandoffRouteSaysWhyAHandoffWasRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	bare := StartWorker(t, WorkerOptions{Name: "vm-2", NoSandbox: true})
@@ -235,6 +237,7 @@ func TestTheWebHandoffRouteSaysWhyAHandoffWasRefused(t *testing.T) {
 }
 
 func TestABoardWithoutWorkersListsNone(t *testing.T) {
+	t.Parallel()
 	main := NewMain(t, MainOptions{})
 	web := newMainWeb(t, main)
 	var raw map[string]json.RawMessage

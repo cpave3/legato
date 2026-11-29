@@ -32,6 +32,7 @@ func (r reviewRun) lastBrief(t *testing.T) string {
 }
 
 func TestARunsReviewerGetsACloneOfItsOwnOnThePullRequestsHeadBranch(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.start(t, pr12)
 	req := r.reviewClone(t, view)
@@ -55,6 +56,7 @@ func TestARunsReviewerGetsACloneOfItsOwnOnThePullRequestsHeadBranch(t *testing.T
 }
 
 func TestAForkedHeadIsReviewedOnALegatoBranchThatTheBriefExplains(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.OpenForkPR(14, "patch-1", "ccc333", "someone/widget")
 	view := r.start(t, map[string]string{"repo": "acme/widget", "pr_number": "14"})
@@ -72,6 +74,7 @@ func TestAForkedHeadIsReviewedOnALegatoBranchThatTheBriefExplains(t *testing.T) 
 }
 
 func TestEveryLayerOfAStackIsCheckedOutOnItsOwnHeadBranch(t *testing.T) {
+	t.Parallel()
 	r := newStackRun(t)
 	view := r.start(t, middleOfStack)
 	if req := r.reviewClone(t, view); req.FreshBranch != "stack/two" {

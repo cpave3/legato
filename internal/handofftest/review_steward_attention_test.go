@@ -43,6 +43,7 @@ func actionNamed(item service.AttentionInput, id string) service.AttentionAction
 }
 
 func TestAStewardStuckAtItsReEntryBudgetNeedsYouAndSaysItsApprovalStands(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	inputs := map[string]string{"max_reentries": "1"}
@@ -88,6 +89,7 @@ func TestAStewardStuckAtItsReEntryBudgetNeedsYouAndSaysItsApprovalStands(t *test
 }
 
 func TestAHeldStewardSaysItsApprovalStandsAndOffersWatchAgain(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -116,6 +118,7 @@ func TestAHeldStewardSaysItsApprovalStandsAndOffersWatchAgain(t *testing.T) {
 }
 
 func TestAPersonDismissingTheApprovalWithoutAPushNeedsYouAndGetsNoReApproval(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -157,6 +160,7 @@ func TestAPersonDismissingTheApprovalWithoutAPushNeedsYouAndGetsNoReApproval(t *
 // that is a re-entry, which the next clean pass answers with a fresh
 // APPROVE, and no item.
 func TestADismissalByAPushIsAReEntryNotAnItem(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -169,6 +173,7 @@ func TestADismissalByAPushIsAReEntryNotAnItem(t *testing.T) {
 }
 
 func TestAStewardWhoseAuthorCannotBeResumedNamesWhatWaits(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -194,6 +199,7 @@ func TestAStewardWhoseAuthorCannotBeResumedNamesWhatWaits(t *testing.T) {
 }
 
 func TestAnAuthorThatCannotBeResumedNamesWhatWaitsForIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	_ = r.worker.Tmux.Kill("legato-board-1")
@@ -214,6 +220,7 @@ func TestAnAuthorThatCannotBeResumedNamesWhatWaitsForIt(t *testing.T) {
 }
 
 func TestAStewardThatEndsIdleLeavesANotice(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)
@@ -245,6 +252,7 @@ func TestAStewardThatEndsIdleLeavesANotice(t *testing.T) {
 // the dismissal the engine's holder read, so it neither resolves the item
 // nor says the approval still stands.
 func TestADismissedApprovalIsSeenByAProcessWithoutTheEngine(t *testing.T) {
+	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	r.stewarded(t, stewardInputs)

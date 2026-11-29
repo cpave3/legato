@@ -11,6 +11,7 @@ import (
 )
 
 func TestAStuckReviewRaisesAnItemWhoseAnotherPassRunsIt(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	attention := attentionOf(t, r.main)
 	r.main.StartConnections()
@@ -54,6 +55,7 @@ func TestAStuckReviewRaisesAnItemWhoseAnotherPassRunsIt(t *testing.T) {
 }
 
 func TestTheMainCanMessageTheAuthor(t *testing.T) {
+	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	r.main.StartConnections()
 	r.finish(t)
@@ -68,6 +70,7 @@ func TestTheMainCanMessageTheAuthor(t *testing.T) {
 }
 
 func TestTheHandOffOverrideTurnsReviewsOffOrIsRefused(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*"}, ReviewPasses: &ReviewPassOptions{}})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
@@ -115,6 +118,7 @@ func TestTheHandOffOverrideTurnsReviewsOffOrIsRefused(t *testing.T) {
 }
 
 func TestAWorkerWithoutReviewPassesTakesNoOverride(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/*"}})
 	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
