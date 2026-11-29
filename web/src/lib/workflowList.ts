@@ -38,6 +38,8 @@ export interface WorkflowRow {
   inner: boolean
   last?: WorkflowRun
   days: WorkflowDayCount[]
+  // runs comes from the stats, which refresh on every run change.
+  runs?: WorkflowRunSummary
 }
 
 type GraphTrigger = { kind: string; summary: string; confirm?: boolean }
@@ -96,6 +98,7 @@ export function workflowRows(definitions: WorkflowDefinition[], triggerStates: R
       definition, tags: definition.tags ?? [], kinds, start, states, inner,
       switches: switchState(states),
       last: stat?.last,
+      runs: stat?.runs,
       days: stat?.days ?? Array.from({ length: days }, () => ({ runs: 0, failed: 0 })),
     }
   })

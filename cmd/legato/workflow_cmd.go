@@ -197,6 +197,7 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 		if err != nil {
 			return fail(workflowCommandError(err))
 		}
+		warnOfDescription(definition)
 		return encodeWorkflowOutput(definition, true)
 	}
 	definition, diagnostics := workflowengine.Check(name, data)
@@ -220,6 +221,22 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 		fmt.Fprintf(os.Stderr, "%s:%s\n", name, d)
 	}
 	return exitUsage
+}
+
+// warnOfDescription prints the description warning of a workflow found by
+// name, as validating its file would; a built-in has no file to point at,
+// and its description is held to the rule by tests.
+func warnOfDescription(definition *workflowengine.Definition) {
+	if definition.IsBuiltIn() {
+		return
+	}
+	data, err := os.ReadFile(definition.Source)
+	if err != nil {
+		return
+	}
+	for _, d := range workflowengine.DescriptionDiagnostics(data, definition) {
+		fmt.Fprintf(os.Stderr, "%s:%d:%d: %s: %s\n", definition.Source, d.Line, d.Column, d.Severity, d.Message)
+	}
 }
 
 // validateChatFallbacks warns of the file's fallback chat triggers that a

@@ -20,6 +20,9 @@ type WorkflowStats struct {
 type WorkflowStat struct {
 	Last *store.WorkflowRun `json:"last,omitempty"`
 	Days []WorkflowDayCount `json:"days"`
+	// Runs counts its runs as GET /api/workflows does; here because the web
+	// UI refreshes the stats on every run change, never the definitions.
+	Runs WorkflowRunSummary `json:"runs"`
 }
 
 // WorkflowDayCount is how many runs started on a day, and how many of them
@@ -77,6 +80,15 @@ func (s *WorkflowService) Stats(ctx context.Context, now time.Time, loc *time.Lo
 		described := stat(latest[i].WorkflowName)
 		described.Last = &latest[i]
 		out.Workflows[latest[i].WorkflowName] = described
+	}
+	summaries, err := s.RunSummaries(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for name, summary := range summaries {
+		counted := stat(name)
+		counted.Runs = summary
+		out.Workflows[name] = counted
 	}
 	return out, nil
 }

@@ -44,6 +44,11 @@ func TestWorkflowStatsCountTodaysRunsAndFailuresAndGiveTheNewestRun(t *testing.T
 	if triage.Last == nil || triage.Last.ID != "second" {
 		t.Fatalf("last = %+v, want second", triage.Last)
 	}
+	// The run counts ride on the stats too, which the web UI refreshes on
+	// every run change (LEG-717).
+	if triage.Runs.Total != 2 || triage.Runs.Last30Days != 2 || triage.Runs.LastRunID != "second" {
+		t.Fatalf("runs = %+v", triage.Runs)
+	}
 }
 
 func TestWorkflowRunSummariesGiveCountsAndTheLastRunOfEachWorkflow(t *testing.T) {

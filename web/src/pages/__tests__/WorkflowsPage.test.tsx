@@ -13,10 +13,8 @@ const step = (id: string, title: string, start?: string) => ({ id, title, type: 
 
 const definitions = [
   { schema_version: 2, name: "prod-health-check", title: "Prod health check", tags: ["autopilot", "ops"], description: "Probes the production endpoints every 15 minutes.", source: "/home/me/.config/legato/workflows/prod-health-check.workflow.yaml", editable: true,
-    runs: { total: 2880, last_30_days: 2880, running: 1, last_run_id: "wr-1", last_run_at: new Date(Date.now() - 4 * 60_000).toISOString(), last_status: "failed" },
     on: { schedule: { every: "15m" } }, graph: graph(trigger("schedule", "Every 15 minutes")), steps: [step("probe", "Probe endpoints"), step("post", "Post to #ops-alerts")] },
-  { schema_version: 2, name: "ci-health", title: "CI health", tags: ["autopilot"], source: "ci-health.workflow.yaml", editable: true, graph: graph(), steps: [step("read", "Read CI runs")],
-    runs: { total: 7, last_30_days: 0, running: 0 } },
+  { schema_version: 2, name: "ci-health", title: "CI health", tags: ["autopilot"], source: "ci-health.workflow.yaml", editable: true, graph: graph(), steps: [step("read", "Read CI runs")] },
   { schema_version: 2, name: "ci-flake-check", title: "CI flake check", tags: ["autopilot"], called_by: ["ci-health"], source: "ci-flake-check.workflow.yaml", editable: true, graph: graph(), steps: [step("retry", "Retry job")] },
   { schema_version: 2, name: "review-pr", title: "Review PR", description: "Review code", source: "/project/.legato/workflows/review.yaml", editable: true, inputs: { repo: { type: "string", required: true } }, graph: graph(),
     steps: [step("prepare", "Prepare"), step("review", "Review"), step("cleanup", "Remove worktree", "manual")] },
@@ -32,8 +30,12 @@ const triggerStates = {
 }
 const failedRun = { id: "wr-1", workflow_name: "prod-health-check", workflow_title: "Prod health check", definition_source: "x", definition_digest: "d", inputs_json: "{}", status: "failed", current_step_id: "probe", created_at: new Date(Date.now() - 4 * 60_000).toISOString() }
 const day = (runs: number, failed = 0) => ({ runs, failed })
+// The run counts come with the stats, which refresh on every run change;
+// the definitions do not (LEG-717).
 const stats = { days: ["d1", "d2", "d3", "d4", "d5", "d6", "d7"], workflows: {
-  "prod-health-check": { last: failedRun, days: [day(96), day(96, 1), day(96), day(96), day(96), day(96), day(96)] },
+  "prod-health-check": { last: failedRun, days: [day(96), day(96, 1), day(96), day(96), day(96), day(96), day(96)],
+    runs: { total: 2880, last_30_days: 2880, running: 1, last_run_id: "wr-1", last_run_at: failedRun.created_at, last_status: "failed" } },
+  "ci-health": { days: [day(0), day(0), day(0), day(0), day(0), day(0), day(0)], runs: { total: 7, last_30_days: 0, running: 0 } },
 } }
 
 // The map of the same workflows: ci-health calls ci-flake-check.

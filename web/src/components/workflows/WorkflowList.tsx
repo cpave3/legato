@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { ArrowDown, ArrowUp, ChevronRight, Clock, Columns3, CornerDownRight, GitPullRequest, MessageSquare, MousePointerClick, Play, Search, SlidersHorizontal } from "lucide-react"
 import { useServer } from "../../hooks/useServer"
-import { setWorkflowTrigger, stepStart, type WorkflowDefinition, type WorkflowStats, type WorkflowTriggerState } from "../../lib/workflow"
+import { setWorkflowTrigger, stepStart, type WorkflowDefinition, type WorkflowRunSummary, type WorkflowStats, type WorkflowTriggerState } from "../../lib/workflow"
 import { ago, inputsLabel, runState, sourceLabel, triggerText } from "../../lib/workflowView"
 import { allTags, errorText, groupRows, knownTags, matches, noFilters, runsText, sortRows, startKinds, switchLabel, workflowRows, type Filters, type SortBy, type WorkflowGroup, type WorkflowRow } from "../../lib/workflowList"
 import { copyBuiltInWorkflow } from "../../lib/workflowFiles"
@@ -118,8 +118,8 @@ function LastRun({ row, statsLoaded, now, link = true }: { row: WorkflowRow; sta
 
 // RunCount is how much a workflow runs: in all, in the last 30 days and
 // now (LEG-717); nothing for one never run, which LastRun says.
-export function RunCount({ definition, className }: { definition: WorkflowDefinition; className?: string }) {
-  const runs = runsText(definition.runs)
+export function RunCount({ summary, className }: { summary: WorkflowRunSummary | undefined; className?: string }) {
+  const runs = runsText(summary)
   if (!runs) return null
   return <span aria-label={runs.label} className={cn("block truncate font-lw-mono text-[11px] text-lw-text-2", className)}>
     {runs.text.split(" · ").map((part, index) => <span key={part}>{index > 0 && " · "}<span className={part.endsWith("running") ? "text-lw-live" : undefined}>{part}</span></span>)}
@@ -227,7 +227,7 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
       {definition.description
         ? <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 text-lw-text-2 md:line-clamp-1" title={definition.description}>{definition.description}</p>
         : <p className="min-w-0 flex-1 text-[13px] italic leading-5 text-lw-faint">No description</p>}
-      <RunCount definition={definition} className="shrink-0" />
+      <RunCount summary={row.runs} className="shrink-0" />
     </div>
     {actionError && <p role="alert" className="px-3 pb-2 text-xs text-lw-error md:pl-14">{actionError}</p>}
     {open && <Details row={row} onChanged={onChanged} onTags={() => onTags(definition)} />}

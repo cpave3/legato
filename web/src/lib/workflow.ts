@@ -57,7 +57,9 @@ export const fetchWorkflowRuns=(baseUrl:string)=>apiFetch(baseUrl,"/api/workflow
 // WorkflowStats is each workflow's newest run and its runs and failures on
 // each of days, the last 7 dates of the viewer's zone, oldest first.
 export type WorkflowDayCount = { runs:number; failed:number }
-export type WorkflowStats = { days:string[]; workflows:Record<string,{ last?:WorkflowRun; days:WorkflowDayCount[] }> }
+// runs is the same summary GET /api/workflows gives, here because these
+// stats refresh on every run change and the definitions do not.
+export type WorkflowStats = { days:string[]; workflows:Record<string,{ last?:WorkflowRun; days:WorkflowDayCount[]; runs?:WorkflowRunSummary }> }
 export const viewerTimeZone=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch{return ""}}
 export const fetchWorkflowStats=(baseUrl:string)=>{const zone=viewerTimeZone();return apiFetch(baseUrl,`/api/workflow-stats${zone?`?${new URLSearchParams({tz:zone})}`:""}`).then(decode<WorkflowStats>)}
 // setWorkflowTags writes a workflow's tags into its file.
