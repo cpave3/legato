@@ -238,7 +238,7 @@ Migration 097 adds `agent_sessions.native_off`: set by **Downgrade to tmux** (`K
 
 ### The Reeve
 
-Migration 101 adds `tasks.kind` (`""`, or `reeve` for a Reeve session's hidden task) and `reeve_sessions` (one row per session: state, agent tool, model, launch arguments, the API token and its hash, `active_at`). See [The Reeve](reeve.md).
+Migration 101 adds `tasks.kind` (`""`, or `reeve` for a Reeve session's hidden task) and `reeve_sessions` (one row per session: state, agent tool, model, launch arguments, the API token and its hash, `active_at`). Migration 167 adds `reeve_sessions.tier`, the tier a session launched with from the usage profile, which a resume launches with again. See [The Reeve](reeve.md).
 
 ### Directory presets
 

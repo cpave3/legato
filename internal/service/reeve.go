@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +72,11 @@ type ReeveServiceOptions struct {
 	Agents   ReeveSpawner
 	Folder   string
 	Defaults func() ReeveDefaults
+	// NewWorkDefaults is the usage profile in force for new work with no
+	// repository (the fallback, a pin or a matching rule). A new session
+	// takes its agent tool, tier and account from it where neither the
+	// session nor the reeve.* settings name them. Nil: no profile.
+	NewWorkDefaults func(ctx context.Context) (NewWorkDefaults, error)
 	// Snapshot is the instance's snapshot, put in the launch prompt and
 	// sent to a resumed session first.
 	Snapshot func(ctx context.Context) string
@@ -221,23 +227,19 @@ func (s *ReeveService) startLocked(ctx context.Context, in ReeveStart) (*store.R
 		return nil, ErrReeveRunning
 	}
 	defaults := s.opts.Defaults()
-	agent, model := firstNonEmpty(in.Agent, defaults.Agent), firstNonEmpty(in.Model, defaults.Model)
-	account := firstNonEmpty(in.Account, defaults.Account)
-	if in.Agent != "" && in.Agent != defaults.Agent && in.Account == "" {
-		account = ""
-	}
+	choice := reeveLaunch(in, defaults, s.profile(ctx))
 	taskID, err := s.opts.Store.CreateReeveTask(ctx, "The Reeve")
 	if err != nil {
 		return nil, err
 	}
 	token, hash := newReeveToken()
 	args, _ := json.Marshal(nonNilStrings(defaults.LaunchArgs))
-	row := store.ReeveSession{TaskID: taskID, State: store.ReeveRunning, AgentKind: agent, Model: model, LaunchArgs: string(args),
+	row := store.ReeveSession{TaskID: taskID, State: store.ReeveRunning, AgentKind: choice.Agent, Model: choice.Model, Tier: choice.Tier, LaunchArgs: string(args),
 		APIToken: token, APITokenHash: hash, StartedBy: in.StartedBy}
 	if err := s.opts.Store.InsertReeveSession(ctx, row); err != nil {
 		return nil, err
 	}
-	if err := s.spawn(ctx, row, in.Brief, false, AgentSpawnOptions{Account: account}); err != nil {
+	if err := s.spawn(ctx, row, in.Brief, false, AgentSpawnOptions{Account: choice.Account}); err != nil {
 		_ = s.opts.Store.SetReeveSessionState(ctx, taskID, store.ReeveEnded)
 		return nil, err
 	}
@@ -245,7 +247,69 @@ func (s *ReeveService) startLocked(ctx context.Context, in ReeveStart) (*store.R
 	return s.opts.Store.GetReeveSession(ctx, taskID)
 }
 
-func (s *ReeveService) spawn(ctx context.Context, row store.ReeveSession, brief string, resumed bool, account AgentSpawnOptions) error {
+// reeveLaunchChoice is what a new session launches with.
+type reeveLaunchChoice struct {
+	Agent, Model, Tier, Account string
+}
+
+// reeveLaunch decides a new session's agent tool, model, tier and account.
+// Highest first: the session's own choice (in), the reeve.* settings (d),
+// then the usage profile for new work (p); with none of them, the agent
+// service's default tool and no account. An account names a Claude
+// account, so one with no tool runs Claude Code. The profile's account goes
+// with its tool, named or not (LEG-715); its tier only when the tool came
+// from the profile and no model was named, as tiers belong to a tool.
+func reeveLaunch(in ReeveStart, d ReeveDefaults, p NewWorkDefaults) reeveLaunchChoice {
+	c := reeveLaunchChoice{Model: firstNonEmpty(in.Model, d.Model)}
+	// The tool reeve.account was set for.
+	settingsAgent := d.Agent
+	if settingsAgent == "" && d.Account != "" {
+		settingsAgent = "claude-code"
+	}
+	fromProfile := false
+	switch {
+	case in.Agent != "":
+		c.Agent = in.Agent
+	case settingsAgent != "":
+		c.Agent = settingsAgent
+	case in.Account != "":
+		c.Agent = "claude-code"
+	default:
+		c.Agent, fromProfile = p.Agent, true
+	}
+	if fromProfile && c.Model == "" {
+		c.Tier = p.Tier
+	}
+	switch {
+	case in.Account != "":
+		c.Account = in.Account
+	case d.Account != "" && (in.Agent == "" || in.Agent == settingsAgent):
+		c.Account = d.Account
+	default:
+		c.Account = p.AccountFor(c.Agent)
+	}
+	return c
+}
+
+// profile is the usage profile for new work with no repository. On an
+// error it logs and gives none: unlike other new work, which is refused,
+// the Reeve still starts, since it is how the operator fixes a broken
+// configuration.
+func (s *ReeveService) profile(ctx context.Context) NewWorkDefaults {
+	if s.opts.NewWorkDefaults == nil {
+		return NewWorkDefaults{}
+	}
+	p, err := s.opts.NewWorkDefaults(ctx)
+	if err != nil {
+		log.Printf("reeve: the usage profile for new work: %v; starting without it", err)
+		return NewWorkDefaults{}
+	}
+	return p
+}
+
+// spawn launches a session's agent: row's tool, model and tier, with the
+// account (or its identity) in launch.
+func (s *ReeveService) spawn(ctx context.Context, row store.ReeveSession, brief string, resumed bool, launch AgentSpawnOptions) error {
 	if err := os.MkdirAll(s.WorkDir(), 0o700); err != nil {
 		return fmt.Errorf("making the Reeve's folder: %w", err)
 	}
@@ -273,7 +337,7 @@ func (s *ReeveService) spawn(ctx context.Context, row store.ReeveSession, brief 
 	if spoken {
 		launchBrief = ""
 	}
-	launch := ReeveLaunchPrompt(noEngram, snapshot, launchBrief, voice)
+	launchPrompt := ReeveLaunchPrompt(noEngram, snapshot, launchBrief, voice)
 	first := ""
 	switch {
 	case resumed && spoken:
@@ -289,8 +353,8 @@ func (s *ReeveService) spawn(ctx context.Context, row store.ReeveSession, brief 
 		first = "[legato] Look into the brief at the end of your instructions, and tell me what you find."
 	}
 	opt := AgentSpawnOptions{
-		Account: account.Account, AccountIdentity: account.AccountIdentity,
-		AgentKind: row.AgentKind, Model: row.Model, WorkingDir: s.WorkDir(), Ephemeral: true, Prompt: first, LaunchPrompt: launch,
+		Account: launch.Account, AccountIdentity: launch.AccountIdentity,
+		AgentKind: row.AgentKind, Model: row.Model, Tier: row.Tier, WorkingDir: s.WorkDir(), Ephemeral: true, Prompt: first, LaunchPrompt: launchPrompt,
 		Resources: []Resource{{Name: "The Reeve's folder", Paths: []ResourcePath{{Path: s.opts.Folder, Access: "write"}}, Configured: true}},
 		ExtraEnv:  map[string]string{"LEGATO_REEVE": "1"},
 	}
@@ -433,7 +497,13 @@ func (s *ReeveService) resumeLocked(ctx context.Context, taskID string, in Reeve
 	if row.State == store.ReeveRunning {
 		return row, nil
 	}
+	// A resume never consults the usage profile: it keeps the session's
+	// tool, model, tier and (in its saved conversation) account. A tier
+	// belongs to its tool and gives way to a model, so naming either drops it.
 	defaults := s.opts.Defaults()
+	if (in.Agent != "" && in.Agent != row.AgentKind) || in.Model != "" {
+		row.Tier = ""
+	}
 	row.AgentKind = firstNonEmpty(in.Agent, row.AgentKind, defaults.Agent)
 	row.Model = firstNonEmpty(in.Model, row.Model, defaults.Model)
 	if row.State == store.ReeveEnded || row.APIToken == "" {
