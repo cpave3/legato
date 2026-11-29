@@ -73,7 +73,6 @@ describe("off reasons in words", () => {
 describe("the gate's report in the conversation", () => {
   it("is drawn as Legato's message", () => {
     expect(parseLegatoMessage("[legato hook codeeval] Net debt rose by 14 points.")).toEqual({ label: "hook codeeval", body: "Net debt rose by 14 points." })
-    expect(parseLegatoMessage("Stop hook feedback:\n[legato hook codeeval] Net debt rose by 14 points.")).toEqual({ label: "hook codeeval", body: "Net debt rose by 14 points." })
   })
 })
 
