@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ChevronRight, Clock, Columns3, CornerDownRight, Git
 import { useServer } from "../../hooks/useServer"
 import { setWorkflowTrigger, stepStart, type WorkflowDefinition, type WorkflowStats, type WorkflowTriggerState } from "../../lib/workflow"
 import { ago, inputsLabel, runState, sourceLabel, triggerText } from "../../lib/workflowView"
-import { allTags, errorText, groupRows, knownTags, matches, noFilters, sortRows, startKinds, switchLabel, workflowRows, type Filters, type SortBy, type WorkflowGroup, type WorkflowRow } from "../../lib/workflowList"
+import { allTags, errorText, groupRows, knownTags, matches, noFilters, runsText, sortRows, startKinds, switchLabel, workflowRows, type Filters, type SortBy, type WorkflowGroup, type WorkflowRow } from "../../lib/workflowList"
 import { copyBuiltInWorkflow } from "../../lib/workflowFiles"
 import { cn } from "../../lib/utils"
 import { StatePill } from "../workflow-status/WorkflowRunStatus"
@@ -116,6 +116,16 @@ function LastRun({ row, statsLoaded, now, link = true }: { row: WorkflowRow; sta
   </span>
 }
 
+// RunCount is how much a workflow runs: in all, in the last 30 days and
+// now (LEG-717); nothing for one never run, which LastRun says.
+export function RunCount({ definition, className }: { definition: WorkflowDefinition; className?: string }) {
+  const runs = runsText(definition.runs)
+  if (!runs) return null
+  return <span aria-label={runs.label} className={cn("block truncate font-lw-mono text-[11px] text-lw-text-2", className)}>
+    {runs.text.split(" · ").map((part, index) => <span key={part}>{index > 0 && " · "}<span className={part.endsWith("running") ? "text-lw-live" : undefined}>{part}</span></span>)}
+  </span>
+}
+
 function Details({ row, onChanged, onTags }: { row: WorkflowRow; onChanged: () => Promise<unknown>; onTags: () => void }) {
   const { definition } = row
   const takes = inputsLabel(definition.inputs)
@@ -194,17 +204,21 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
           {builtIn && <span>· built in</span>}
           {others.map(tag => <TagChip key={tag} tag={tag} />)}
         </div>
+        {definition.description
+          ? <p className="mt-1 line-clamp-2 max-w-[80ch] text-[13px] leading-[1.35rem] text-lw-text-2 md:line-clamp-1">{definition.description}</p>
+          : <p className="mt-1 text-[13px] italic text-lw-faint">No description</p>}
         <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-lw-text-2 md:hidden">
           <span className="truncate">{row.start.text}</span>
           <LastRun row={row} statsLoaded={statsLoaded} now={now} link={false} />
         </div>
+        <RunCount definition={definition} className="mt-0.5 md:hidden" />
       </div>
       <div className="hidden min-w-0 items-start gap-2 text-[13px] md:flex">
         <StartIcon kind={row.start.kind} />
         <span className="min-w-0"><span className="block truncate" title={row.start.text}>{row.start.text}</span>{row.start.detail && <span className="block text-xs text-lw-text-2">{row.start.detail}</span>}</span>
       </div>
       <div><SwitchButton row={row} onOpen={onToggle} onChanged={onChanged} /></div>
-      <div className="hidden md:block"><LastRun row={row} statsLoaded={statsLoaded} now={now} /></div>
+      <div className="hidden min-w-0 md:block"><LastRun row={row} statsLoaded={statsLoaded} now={now} /><RunCount definition={definition} className="mt-1" /></div>
       <div className="hidden md:block">{statsLoaded && <Week row={row} />}</div>
       <div className="flex items-center justify-end gap-1">
         <Button variant="outline" size="sm" className="hidden md:inline-flex" aria-label={`Run ${definition.title}`} onClick={() => onRun(definition)}><Play size={12} aria-hidden="true" />Run</Button>
@@ -266,7 +280,7 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
     <div className="mt-4 flex flex-wrap items-center gap-2 md:gap-3">
       <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-lw-text-2 focus-within:border-lw-accent md:max-w-80 md:flex-none md:basis-80">
         <Search size={15} aria-hidden="true" />
-        <input type="search" aria-label="Search workflows" placeholder="Search by title, name or tag" value={filters.query} onChange={event => setFilters({ ...filters, query: event.target.value })}
+        <input type="search" aria-label="Search workflows" placeholder="Search by what it’s for, title, name or tag" value={filters.query} onChange={event => setFilters({ ...filters, query: event.target.value })}
           className="min-w-0 flex-1 bg-transparent text-sm text-lw-text placeholder:text-lw-faint focus:outline-none" />
       </label>
       <Button variant="outline" size="sm" className="md:hidden" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><SlidersHorizontal size={14} aria-hidden="true" />Filter</Button>

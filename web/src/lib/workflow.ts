@@ -10,7 +10,10 @@ export type WorkflowStepStart = "automatic"|"manual"|"agent_ended"
 // the server reads into start but a file being edited may still say.
 export type WorkflowStepDefinition = { id:string; title:string; type:string; start?:WorkflowStepStart; trigger?:WorkflowStepStart; with:Record<string,unknown>; outputs?:Record<string,WorkflowOutput> }
 export const stepStart=(step:Pick<WorkflowStepDefinition,"start"|"trigger">):WorkflowStepStart=>step.start??step.trigger??"automatic"
-export type WorkflowDefinition = { schema_version:number; name:string; title:string; run_title?:string; description?:string; tags?:string[] | null; called_by?:string[] | null; after_start?:"workflow"|"agent"|"stay"; inputs?:Record<string,WorkflowInput>; outputs?:Record<string,WorkflowRunOutput> | null; on?:Record<string,unknown>; steps:WorkflowStepDefinition[]; source:string; graph?:WorkflowGraphModel | null; folder?:string; editable?:boolean; read_only_reason?:string; shadows?:string[] | null; warnings?:{severity:string;message:string;path?:string;line:number;column:number}[] | null }
+// WorkflowRunSummary is how much a workflow runs (LEG-717): in all, in the
+// last 30 days, now, and its newest run.
+export type WorkflowRunSummary = { total:number; last_30_days:number; running:number; last_run_id?:string; last_run_at?:string; last_status?:string }
+export type WorkflowDefinition = { runs?:WorkflowRunSummary | null; schema_version:number; name:string; title:string; run_title?:string; description?:string; tags?:string[] | null; called_by?:string[] | null; after_start?:"workflow"|"agent"|"stay"; inputs?:Record<string,WorkflowInput>; outputs?:Record<string,WorkflowRunOutput> | null; on?:Record<string,unknown>; steps:WorkflowStepDefinition[]; source:string; graph?:WorkflowGraphModel | null; folder?:string; editable?:boolean; read_only_reason?:string; shadows?:string[] | null; warnings?:{severity:string;message:string;path?:string;line:number;column:number}[] | null }
 export type WorkflowRepositoryPreset = { name:string; repo:string; primary_dir:string; base_branch?:string }
 // A trigger as this Legato runs it: on or paused here (enabled), what its
 // file says (file_enabled), and whether this Legato switched it (overridden).
