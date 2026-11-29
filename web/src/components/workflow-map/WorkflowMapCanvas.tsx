@@ -1,8 +1,8 @@
 // The workflow map drawn with React Flow (LEG-710). Loaded only through
 // LazyWorkflowMapCanvas, so React Flow stays out of every other page's
 // bundle. Places come from layoutWorkflowMap; this file only draws them.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { BaseEdge, Controls, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type EdgeProps, type EdgeTypes, type Node, type NodeProps, type NodeTypes } from "@xyflow/react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { BaseEdge, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type EdgeTypes, type Node, type NodeProps, type NodeTypes } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { FlowHandles } from "../agent-graph/FlowHandles"
 import { CircleAlert, Clock, Columns3, GitPullRequest, MessageSquare, Play, type LucideIcon } from "lucide-react"
@@ -10,6 +10,9 @@ import { edgeLabel, nodeStatus, related, triggerMarkers, type MarkerKind, type T
 import { cn } from "../../lib/utils"
 import { TagChip } from "../workflows/WorkflowTagsDialog"
 import { roundedPath } from "../agent-graph/roundedPath"
+import { useMediaQuery } from "../../hooks/useMediaQuery"
+import { CanvasToolbar } from "../workflow-graph/CanvasToolbar"
+import { fitView, noInsets, type Insets } from "../../lib/graphViewport"
 import { layoutWorkflowMap, type MapLayout, type PlacedEdge, type PlacedNode, type StandaloneBox } from "./mapLayout"
 
 export type WorkflowMapCanvasProps = {
@@ -20,6 +23,9 @@ export type WorkflowMapCanvasProps = {
   // Opens a workflow: the whole node, so a broken file or a missing
   // workflow is never taken for a workflow of its name.
   onOpen: (node: WorkflowMapNode) => void
+  // canvas is the page's canvas around the map (LEG-651): the room its
+  // docks take, which every fit keeps clear of, and its tools.
+  canvas?: { insets: Insets; tools?: ReactNode }
 }
 
 type NodeData = { placed?: PlacedNode; box?: StandaloneBox; called: boolean; dimmed: boolean }
@@ -188,15 +194,23 @@ function flowEdges(layout: MapLayout, lit: Set<string> | null, context: Readonly
   })
 }
 
+// toolbarRoom is the height the toolbar takes at the top of a phone's map.
+const toolbarRoom = 56
+
+// placedRects are what a fit shows: every workflow and the box.
+const placedRects = (layout: MapLayout) => [...layout.nodes, ...(layout.standalone ? [layout.standalone] : [])]
+
 // phoneViewport is where a narrow screen starts: the map's width fitted
-// (at a readable zoom at least), from its top, to scroll down.
-function phoneViewport(layout: MapLayout, width: number) {
-  const all = [...layout.nodes, ...(layout.standalone ? [layout.standalone] : [])]
+// (at a readable zoom at least), from its top, to scroll down, within
+// the room the canvas's docks and notices leave.
+function phoneViewport(layout: MapLayout, width: number, insets: Insets) {
+  const all = placedRects(layout)
   const minX = Math.min(...all.map(item => item.x)), maxX = Math.max(...all.map(item => item.x + item.width))
   const minY = Math.min(...all.map(item => item.y))
   const pad = 12
-  const zoom = Math.min(1, Math.max(0.45, (width - 2 * pad) / (maxX - minX)))
-  return { x: pad - minX * zoom, y: pad - minY * zoom, zoom }
+  const room = width - insets.left - insets.right
+  const zoom = Math.min(1, Math.max(0.45, (room - 2 * pad) / (maxX - minX)))
+  return { x: insets.left + pad - minX * zoom, y: insets.top + pad - minY * zoom, zoom }
 }
 
 // workflowId is a React Flow node's ID when it is a workflow, not the box.
@@ -234,38 +248,50 @@ function useMapChoice(layout: MapLayout, onOpen: (node: WorkflowMapNode) => void
   return { pointed: hovered ?? selected, selected, setHovered, choose, onKeyDown, onFocus, clear }
 }
 
-// useFraming fits the map to the frame: all of it on a wide screen, its
-// width from its top on a phone; again whenever the layout changes (a tag
-// chosen), since the old view may show none of it. onInit frames the first.
-function useFraming(layout: MapLayout) {
+// useFraming fits the map to the room the canvas's docks leave: all of
+// it on a wide screen, its width from its top on a phone; again whenever
+// the layout changes (a tag chosen), since the old view may show none of
+// it, and when a dock opens or closes. onInit frames the first.
+function useFraming(layout: MapLayout, insets: Insets) {
   const flow = useReactFlow()
   const frame = useRef<HTMLDivElement>(null)
   const fitAll = useCallback(() => {
     const width = frame.current?.clientWidth ?? 0
+    const height = frame.current?.clientHeight ?? 0
     if (!width || layout.nodes.length === 0) return
-    if (width >= 768) void flow.fitView({ padding: 0.1, minZoom: 0.3, maxZoom: 1 })
-    else void flow.setViewport(phoneViewport(layout, width))
-  }, [flow, layout])
-  const framed = useRef(layout)
+    if (width >= 768) void flow.setViewport(fitView(placedRects(layout), { width, height }, insets))
+    else void flow.setViewport(phoneViewport(layout, width, insets))
+  }, [flow, layout, insets])
+  // Framed again only when the layout or the room changes, never on any
+  // other render, so the operator's own pan and zoom stand.
+  const room = JSON.stringify(insets)
+  const framed = useRef({ layout, room })
   useEffect(() => {
-    if (framed.current === layout) return
-    framed.current = layout
+    if (framed.current.layout === layout && framed.current.room === room) return
+    framed.current = { layout, room }
     fitAll()
-  }, [layout, fitAll])
+  }, [layout, room, fitAll])
   return { frame, fitAll }
 }
 
-function MapView({ map, context, onOpen }: WorkflowMapCanvasProps) {
+function MapView({ map, context, onOpen, canvas }: WorkflowMapCanvasProps) {
   const layout: MapLayout = useMemo(() => layoutWorkflowMap(map), [map])
   const { pointed, selected, setHovered, choose, onKeyDown, onFocus, clear } = useMapChoice(layout, onOpen)
-  const { frame, fitAll } = useFraming(layout)
+  // On a phone the canvas's cards are a sheet along the bottom, so the
+  // toolbar goes to the top, as the step graph's does, and the map starts
+  // under it.
+  const top = useMediaQuery("(max-width: 767px)")
+  const given = canvas?.insets ?? noInsets
+  const insets = useMemo(() => top ? { ...given, top: given.top + toolbarRoom } : given, [top, given])
+  const { frame, fitAll } = useFraming(layout, insets)
+  const zoom = useViewportStore(state => state.transform[2])
   const lit = useMemo(() => related(map, pointed), [map, pointed])
   const called = useMemo(() => new Set(map.edges.map(edge => edge.target)), [map])
   const nodes = useMemo(() => flowNodes(layout, called, lit, context, selected), [layout, lit, context, selected, called])
   const edges = useMemo(() => flowEdges(layout, lit, context), [layout, lit, context])
 
   return <div ref={frame} onKeyDown={onKeyDown} onFocus={onFocus} className="relative h-full w-full"
-    style={{ "--xy-background-color": "var(--color-lw-ground)", "--xy-controls-button-background-color": "var(--color-lw-surface)", "--xy-controls-button-color": "var(--color-lw-text)", "--xy-controls-button-border-color": "var(--color-lw-line)" } as React.CSSProperties}>
+    style={{ "--xy-background-color": "var(--color-lw-ground)" } as React.CSSProperties}>
     <Arrow />
     <ReactFlow
       nodes={nodes}
@@ -289,7 +315,7 @@ function MapView({ map, context, onOpen }: WorkflowMapCanvasProps) {
       onNodeClick={(_, node) => { const id = workflowId(node); if (id) choose(id) }}
       onPaneClick={clear}
     >
-      <Controls showInteractive={false} position="bottom-left" />
+      <CanvasToolbar top={top} zoom={zoom} onFit={fitAll} tools={canvas?.tools} />
     </ReactFlow>
   </div>
 }

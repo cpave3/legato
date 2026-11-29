@@ -16,10 +16,13 @@ const graphRoom = 480
 
 // CanvasHeader is the one row over a workflow's graph (LEG-651): the way
 // back, the title with a line under it, then the page's state and actions.
-export function CanvasHeader({ back, title, subtitle, children }: { back: { to: string; label: string }; title: string; subtitle?: ReactNode; children?: ReactNode }) {
+// A page at the top of its section (the workflows map) has no way back.
+export function CanvasHeader({ back, title, subtitle, children }: { back?: { to: string; label: string }; title: string; subtitle?: ReactNode; children?: ReactNode }) {
   return <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-lw-line bg-lw-surface px-4 py-2.5">
-    <Link to={back.to} className="text-sm text-lw-link">← {back.label}</Link>
-    <span aria-hidden="true" className="hidden h-7 w-px bg-lw-line sm:block" />
+    {back && <>
+      <Link to={back.to} className="text-sm text-lw-link">← {back.label}</Link>
+      <span aria-hidden="true" className="hidden h-7 w-px bg-lw-line sm:block" />
+    </>}
     <div className="min-w-0 flex-1 basis-56">
       <h1 className="truncate text-base font-semibold leading-snug" title={title}>{title}</h1>
       {subtitle && <p className="truncate text-xs text-lw-text-2">{subtitle}</p>}
@@ -27,6 +30,10 @@ export function CanvasHeader({ back, title, subtitle, children }: { back: { to: 
     {children}
   </header>
 }
+
+// CanvasRoom is what the canvas tells what it draws: the room the docks
+// take, and the page's tools for its toolbar (the Panels button).
+export type CanvasRoom = { insets: Insets; tools: ReactNode }
 
 // Keys pressed in these belong to them, not to the canvas.
 const own = "input, textarea, select, [contenteditable=true], [role=dialog], [role=menu]"
@@ -36,7 +43,10 @@ export type WorkflowCanvasProps = {
   label: string
   /** graph is what the graph draws; the canvas adds its insets and tools.
    * Null while there is none yet: empty says why, in its place. */
-  graph: Omit<WorkflowGraphProps, "canvas"> | null
+  graph?: Omit<WorkflowGraphProps, "canvas"> | null
+  /** draw is a drawing of the page's own in place of a workflow's steps
+   * (the workflows map), handed the same insets and tools. */
+  draw?: (canvas: CanvasRoom) => ReactNode
   empty?: ReactNode
   /** focusId is the node the view opens on when the whole graph is too
    * small to read (where a run is); without one it opens at the start. */
@@ -150,7 +160,7 @@ function FloatingNotices({ narrow, insets, children }: { narrow: boolean; insets
 // WorkflowCanvas is a workflow's graph as the page (LEG-651, LEG-655), with
 // cards docked left and the selected node's details docked right: the
 // Panels button and . show or hide them, Escape closes the details.
-export function WorkflowCanvas({ label, graph, empty, focusId = null, cards, panel, panelTitle = "", onClosePanel, selected, panelWidth: width = panelWidth, notices, hiddenPill, narrow, dockYields = false }: WorkflowCanvasProps) {
+export function WorkflowCanvas({ label, graph, draw, empty, focusId = null, cards, panel, panelTitle = "", onClosePanel, selected, panelWidth: width = panelWidth, notices, hiddenPill, narrow, dockYields = false }: WorkflowCanvasProps) {
   const [panelsOn, setPanelsOn] = useState(true)
   const [dockAsked, setDockAsked] = useState(false)
   const { section, room } = useRoom(dockYields)
@@ -169,6 +179,7 @@ export function WorkflowCanvas({ label, graph, empty, focusId = null, cards, pan
       {/* The graph under the docks, or in its place why there is none, clear of the docks. */}
       <div className="absolute inset-0">
         {graph ? <LazyWorkflowGraph {...graph} canvas={{ insets, focusId, tools: panelsButton }} />
+          : draw ? draw({ insets, tools: panelsButton })
           : <p role="status" className="flex h-full items-center justify-center p-4 text-sm text-lw-text-2" style={{ paddingLeft: insets.left, paddingRight: insets.right }}>{empty}</p>}
       </div>
       <FloatingNotices narrow={narrow} insets={insets}>{notices}</FloatingNotices>

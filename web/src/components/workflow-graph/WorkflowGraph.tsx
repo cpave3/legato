@@ -2,11 +2,12 @@
 // only through LazyWorkflowGraph, so neither library is in the bundle of any
 // other page.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Background, BaseEdge, MarkerType, Controls, EdgeLabelRenderer, getBezierPath, Handle, MiniMap, Panel, Position, ReactFlow, ReactFlowProvider, type Edge, type EdgeProps, type EdgeTypes, type NodeProps, type NodeTypes, useReactFlow, useViewportStore } from "@xyflow/react"
+import { Background, BaseEdge, MarkerType, Controls, EdgeLabelRenderer, getBezierPath, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, type Edge, type EdgeProps, type EdgeTypes, type NodeProps, type NodeTypes, useReactFlow, useViewportStore } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { Link } from "react-router-dom"
 import { CircleAlert, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleX, CornerDownRight, SkipForward, Hand, Hourglass, Repeat, Workflow, type LucideIcon } from "lucide-react"
 import { stepIcons, triggerIcons } from "./graphIcons"
+import { CanvasToolbar } from "./CanvasToolbar"
 import { layout, sizes, type FlowNode } from "./graphLayout"
 import { chosenOf, isCompact, keyedNode, lookOf, miniColor, withState } from "./graphView"
 import { useGraphViewport } from "./useGraphViewport"
@@ -283,28 +284,17 @@ function edgesOf(graph: WorkflowGraphModel, selected: string | null): Edge[] {
   })), ...branches, ...data]
 }
 
-const toolButton = "inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-xs text-lw-text hover:bg-lw-selected aria-pressed:bg-lw-selected"
-
 type View = ReturnType<typeof useGraphViewport>
 
-// CanvasToolbar is a canvas's view toolbar: zoom, Fit, Where it is (with
-// a step to centre on) and the page's tools. On a phone the run's cards
-// are a sheet along the bottom, so the toolbar goes to the top.
-function CanvasToolbar({ canvas, direction, zoom, view }: { canvas: NonNullable<WorkflowGraphProps["canvas"]>; direction: "LR" | "TB"; zoom: number; view: View }) {
+// GraphToolbar is the step graph's canvas toolbar: Where it is when there
+// is a step to centre on. On a phone the graph runs top to bottom and the
+// run's cards are a sheet along the bottom, so the toolbar goes to the top.
+function GraphToolbar({ canvas, direction, zoom, view }: { canvas: NonNullable<WorkflowGraphProps["canvas"]>; direction: "LR" | "TB"; zoom: number; view: View }) {
   const flow = useReactFlow()
   const { focusId } = canvas
   const whereItIs = () => { const rect = view.rect(focusId!); if (rect) void flow.setViewport(centerView(rect, view.frameSize(), view.insets, focusZoom)) }
-  return <Panel position={direction === "TB" ? "top-right" : "bottom-left"} className="!m-4">
-    <div role="toolbar" aria-label="View" className="flex items-center gap-0.5 rounded-lg border border-lw-line bg-lw-surface p-0.5 font-lw text-lw-text shadow-[var(--shadow-lw-panel)]">
-      <button type="button" aria-label="Zoom out" className={toolButton} onClick={() => { void flow.zoomOut() }}>−</button>
-      <span className="w-11 text-center font-lw-mono text-xs text-lw-text-2">{Math.round(zoom * 100)}%</span>
-      <button type="button" aria-label="Zoom in" className={toolButton} onClick={() => { void flow.zoomIn() }}>+</button>
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-lw-line" />
-      <button type="button" aria-label="Fit the whole flow" title="Fit the whole flow" className={toolButton} onClick={() => { void flow.setViewport(fitAll(view.tops, view.frameSize(), view.insets)) }}>Fit</button>
-      {focusId && <button type="button" title="Centre on the step the run is at" className={toolButton} onClick={whereItIs}>Where it is</button>}
-      {canvas.tools && <><span aria-hidden="true" className="mx-1 h-5 w-px bg-lw-line" />{canvas.tools}</>}
-    </div>
-  </Panel>
+  return <CanvasToolbar top={direction === "TB"} zoom={zoom} tools={canvas.tools}
+    onFit={() => { void flow.setViewport(fitAll(view.tops, view.frameSize(), view.insets)) }} onWhere={focusId ? whereItIs : null} />
 }
 
 function Graph({ graph, selectedId = null, onSelect, direction = "LR", extras, run = false, centerOn, canvas, className }: WorkflowGraphProps) {
@@ -356,7 +346,7 @@ function Graph({ graph, selectedId = null, onSelect, direction = "LR", extras, r
       onPaneClick={() => choose(null)}
     >
       <Background gap={20} size={1} />
-      {canvas ? <CanvasToolbar canvas={canvas} direction={direction} zoom={zoom} view={view} /> : <Controls showInteractive={false} />}
+      {canvas ? <GraphToolbar canvas={canvas} direction={direction} zoom={zoom} view={view} /> : <Controls showInteractive={false} />}
       {/* The overview of a graph drawn left to right: on a canvas coloured
           by state, clear of the page's right panel. */}
       {direction === "LR" && <MiniMap pannable zoomable ariaLabel="Workflow graph overview"

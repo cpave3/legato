@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { WorkflowsPage } from "../WorkflowsPage"
 import { mockReactFlow } from "../../test/reactFlow"
 
-const { apiFetch, refresh } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn() }))
+const { apiFetch, refresh, discovery } = vi.hoisted(() => ({ apiFetch: vi.fn(), refresh: vi.fn(), discovery: { errors: [] as { path: string; error: string }[] } }))
 
 const trigger = (kind: string, summary: string) => ({ id: `trigger:${kind}`, kind: "trigger", trigger: { kind, summary, enabled: true } })
 const manual = { id: "trigger:manual", kind: "trigger", trigger: { kind: "manual", summary: "Run by hand", enabled: true } }
@@ -47,7 +47,7 @@ const workflowMap = {
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useWorkflow", () => ({
-  useWorkflows: () => ({ data: { definitions, errors: [], trigger_states: triggerStates }, refresh }),
+  useWorkflows: () => ({ data: { definitions, errors: discovery.errors, trigger_states: triggerStates }, refresh }),
   useWorkflowRuns: () => ({ data: [], refresh: vi.fn() }),
   useWorkflowStats: () => ({ data: stats, refresh: vi.fn() }),
   useWorkflowMap: (enabled: boolean) => ({ data: enabled ? workflowMap : null, loading: !enabled, error: null, refresh: vi.fn() }),
@@ -61,7 +61,7 @@ const group = (name: string) => screen.getByRole("region", { name })
 const rowsOf = (region: HTMLElement) => within(region).queryAllByRole("listitem")
 const row = (region: HTMLElement, title: string) => rowsOf(region).find(item => within(item).queryByRole("link", { name: title }))!
 
-beforeEach(() => { try { localStorage.clear() } catch { /* no storage */ } })
+beforeEach(() => { discovery.errors = []; try { localStorage.clear() } catch { /* no storage */ } })
 afterEach(() => { cleanup(); apiFetch.mockReset(); refresh.mockReset() })
 
 describe("the workflows list", () => {
@@ -222,6 +222,73 @@ describe("the workflows map", () => {
     fireEvent.click(broken)
     expect(screen.getByRole("alert").textContent).toContain("can't be parsed: steps: oops")
     expect(screen.getByRole("region", { name: "Workflow map" })).toBeTruthy()
+    // It opens in the side panel, which its close button and Escape close.
+    const panel = screen.getByRole("complementary", { name: "ci-health" })
+    fireEvent.click(within(panel).getByRole("button", { name: "Close" }))
+    expect(screen.queryByRole("alert")).toBeNull()
+    fireEvent.click(broken)
+    expect(screen.getByRole("alert")).toBeTruthy()
+    fireEvent.keyDown(document, { key: "Escape" })
+    expect(screen.queryByRole("alert")).toBeNull()
+  })
+
+  it("fills the page under one header, with the tabs, the view switch and New workflow", async () => {
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Map" }))
+    const map = screen.getByRole("region", { name: "Workflow map" })
+    await screen.findByRole("button", { name: /^CI health/ })
+    // Not in the list's padded column.
+    expect(map.closest(".max-w-5xl")).toBeNull()
+    const header = screen.getByRole("banner")
+    expect(within(header).getByRole("heading", { name: "Workflows" })).toBeTruthy()
+    expect(within(header).getByRole("tablist", { name: "Runs or workflows" })).toBeTruthy()
+    expect(within(header).getByRole("group", { name: "View" })).toBeTruthy()
+    expect(within(header).getByRole("link", { name: "New workflow" })).toBeTruthy()
+    expect(within(header).getByRole("button", { name: "Refresh workflows" })).toBeTruthy()
+    // The canvas's toolbar, with the Panels button.
+    expect(within(map).getByRole("toolbar", { name: "View" })).toBeTruthy()
+    // Back to the list, in its column again.
+    fireEvent.click(within(header).getByRole("button", { name: "List" }))
+    expect(screen.getByRole("searchbox", { name: "Search workflows" }).closest(".max-w-5xl")).toBeTruthy()
+  })
+
+  it("docks the tags and the legend, which Panels and . hide and show", async () => {
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Map" }))
+    await screen.findByRole("button", { name: /^CI health/ })
+    const tags = screen.getByRole("region", { name: "Tags" })
+    expect(within(tags).getByRole("group", { name: "Tag" })).toBeTruthy()
+    expect(screen.getByRole("region", { name: "How to read the map" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }))
+    expect(screen.queryByRole("region", { name: "Tags" })).toBeNull()
+    fireEvent.keyDown(document, { key: "." })
+    expect(screen.getByRole("region", { name: "Tags" })).toBeTruthy()
+  })
+
+  it("lists the workflow files that could not be read in a Problems card, not over the map", async () => {
+    discovery.errors = [{ path: "/w/odd.workflow.yaml", error: "steps: oops" }]
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Map" }))
+    await screen.findByRole("button", { name: /^CI health/ })
+    const problems = screen.getByRole("region", { name: "Problems" })
+    expect(problems.textContent).toContain("odd.workflow.yaml")
+    expect(problems.textContent).toContain("steps: oops")
+  })
+
+  it("on a phone, says what is wrong with a broken file in a sheet", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 767px)", addEventListener() {}, removeEventListener() {} }))
+    try {
+      open()
+      fireEvent.click(screen.getByRole("button", { name: "Map" }))
+      const broken = (await screen.findByRole("button", { name: /^ci-health, does not parse/ })).closest<HTMLElement>(".react-flow__node")!
+      fireEvent.click(broken)
+      const sheet = screen.getByRole("dialog", { name: "ci-health" })
+      expect(within(sheet).getByRole("alert").textContent).toContain("can't be parsed")
+      fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
+      expect(screen.queryByRole("dialog")).toBeNull()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it("filters the map by tag", async () => {

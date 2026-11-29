@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { WorkflowCanvas, type WorkflowCanvasProps } from "../WorkflowCanvas"
+import { CanvasHeader, WorkflowCanvas, type WorkflowCanvasProps } from "../WorkflowCanvas"
 import type { WorkflowGraphModel } from "../../../lib/workflow"
 
 // The canvas on its own, with the graph stood in for: its docks, its
@@ -104,5 +104,32 @@ describe("on a phone", () => {
   it("has no bottom inset without cards", () => {
     draw({ narrow: true })
     expect(insets()).toEqual({ top: 0, left: 0, right: 0, bottom: 0 })
+  })
+})
+
+describe("drawing something other than a workflow's steps", () => {
+  it("hands its own drawing the insets and the Panels tool, and draws no step graph", () => {
+    draw({
+      graph: undefined, cards: <p>the cards</p>, panel: <p>the panel</p>,
+      draw: canvas => <div data-testid="drawing" data-insets={JSON.stringify(canvas.insets)}>{canvas.tools}</div>,
+    })
+    expect(screen.queryByTestId("graph")).toBeNull()
+    const drawing = screen.getByTestId("drawing")
+    expect(JSON.parse(drawing.getAttribute("data-insets")!)).toEqual({ top: 0, bottom: 0, left: 392, right: 412 })
+    fireEvent.click(screen.getByRole("button", { name: "Panels" }))
+    expect(JSON.parse(screen.getByTestId("drawing").getAttribute("data-insets")!)).toEqual({ top: 0, bottom: 0, left: 0, right: 0 })
+  })
+
+  it("says why there is nothing to draw without a drawing or a graph", () => {
+    draw({ graph: undefined, empty: "No workflows to map" })
+    expect(screen.getByRole("status").textContent).toBe("No workflows to map")
+  })
+})
+
+describe("the header", () => {
+  it("leaves out the way back on a page that has none", () => {
+    render(<MemoryRouter><CanvasHeader title="Workflows">tools</CanvasHeader></MemoryRouter>)
+    expect(screen.getByRole("heading", { name: "Workflows" })).toBeTruthy()
+    expect(screen.queryByRole("link")).toBeNull()
   })
 })
