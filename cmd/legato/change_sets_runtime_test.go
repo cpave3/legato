@@ -8,6 +8,7 @@ import (
 // A call that is not a request at all is never made, and does not bring
 // the process down.
 func TestClassifyCallRefusesWhatDoesNotParse(t *testing.T) {
+	t.Parallel()
 	if class, _ := classifyCall("DELETE", "/api/tasks/hello world", nil); class != "never" {
 		t.Fatalf("a path with a space: %s", class)
 	}
@@ -20,6 +21,7 @@ func TestClassifyCallRefusesWhatDoesNotParse(t *testing.T) {
 // that for a running one, is a risky change for the Reeve, whatever the
 // route's own class.
 func TestTheHostNetworkForAnAgentsContainersIsARiskyChange(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		method, path, body, want string
 	}{

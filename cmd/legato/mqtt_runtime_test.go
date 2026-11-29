@@ -13,6 +13,7 @@ import (
 )
 
 func TestMQTTOwnershipExcludesSecondPublisher(t *testing.T) {
+	t.Parallel()
 	if dir := os.Getenv("LEGATO_MQTT_TEST_LOCK_DIR"); dir != "" {
 		if release, err := claimMQTTPublisher(dir); err == nil {
 			release()
@@ -48,6 +49,7 @@ func TestMQTTOwnershipExcludesSecondPublisher(t *testing.T) {
 }
 
 func TestMQTTIPCInvalidatesBothRuntimes(t *testing.T) {
+	t.Parallel()
 	for _, serve := range []bool{false, true} {
 		bus := events.New()
 		changes, cancel := bus.SubscribeInvalidations(events.EventMQTTInvalidated)

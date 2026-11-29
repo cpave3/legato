@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkflowAddWritesAnExampleIntoTheChosenFolder(t *testing.T) {
+	t.Parallel()
 	global, project := filepath.Join(t.TempDir(), "global"), filepath.Join(t.TempDir(), ".legato", "workflows")
 	added, err := addWorkflowExample("triage", global, project, false, false)
 	if err != nil {
@@ -30,6 +31,7 @@ func TestWorkflowAddWritesAnExampleIntoTheChosenFolder(t *testing.T) {
 }
 
 func TestWorkflowAddRefusesToOverwriteWithoutForce(t *testing.T) {
+	t.Parallel()
 	global := t.TempDir()
 	path := filepath.Join(global, "review-pr.workflow.yaml")
 	if err := os.WriteFile(path, []byte("# mine\n"), 0o644); err != nil {
@@ -50,6 +52,7 @@ func TestWorkflowAddRefusesToOverwriteWithoutForce(t *testing.T) {
 }
 
 func TestWorkflowAddListsItsExamplesAndRefusesAnUnknownOne(t *testing.T) {
+	t.Parallel()
 	names := []string{}
 	for _, example := range workflowExamples() {
 		names = append(names, example.Name)
@@ -66,6 +69,7 @@ func TestWorkflowAddListsItsExamplesAndRefusesAnUnknownOne(t *testing.T) {
 // review-pr-passes left the templates when the built-in review-loop
 // replaced it (LEG-599): asking for it says so and writes nothing.
 func TestWorkflowAddSaysReviewLoopReplacedReviewPRPasses(t *testing.T) {
+	t.Parallel()
 	global := t.TempDir()
 	_, err := addWorkflowExample("review-pr-passes", global, "", false, false)
 	if err == nil || !strings.Contains(err.Error(), "built-in review-loop replaces review-pr-passes") || !strings.Contains(err.Error(), "legato workflow run review-loop") {
@@ -80,6 +84,7 @@ func TestWorkflowAddSaysReviewLoopReplacedReviewPRPasses(t *testing.T) {
 }
 
 func TestWorkflowAddIsReachableFromTheCommandLine(t *testing.T) {
+	t.Parallel()
 	root := commandTree()
 	for _, args := range [][]string{
 		{"workflow", "add"},

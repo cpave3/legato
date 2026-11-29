@@ -114,6 +114,7 @@ func TestMacroRunRefusesWhatItCannotFind(t *testing.T) {
 }
 
 func TestMacroRunIsForwardedFromTheSandbox(t *testing.T) {
+	t.Parallel()
 	if allowed := forwardedCommands["macro"]; len(allowed) != 1 || allowed[0] != "run" {
 		t.Fatalf("forwarded macro = %v", allowed)
 	}

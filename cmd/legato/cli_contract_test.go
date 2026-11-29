@@ -39,6 +39,7 @@ func captureStderrWithCode(t *testing.T, run func() int) (string, int) {
 }
 
 func TestParseCommandArgsRejectsUnknownAndDuplicateFlags(t *testing.T) {
+	t.Parallel()
 	specs := map[string]flagSpec{"status": {}}
 	if _, err := parseCommandArgs([]string{"--wat", "x"}, specs); err == nil || err.Code != "unknown_flag" {
 		t.Fatalf("unknown flag error = %#v", err)
@@ -49,6 +50,7 @@ func TestParseCommandArgsRejectsUnknownAndDuplicateFlags(t *testing.T) {
 }
 
 func TestReviewAndSwarmParsersRejectUnknownFlags(t *testing.T) {
+	t.Parallel()
 	if _, _, _, err := parseReviewArgs([]string{"--wat", "value"}); err == nil {
 		t.Fatal("review parser accepted unknown flag")
 	}
@@ -61,6 +63,7 @@ func TestReviewAndSwarmParsersRejectUnknownFlags(t *testing.T) {
 }
 
 func TestReadTextInputPreservesMultilineStdin(t *testing.T) {
+	t.Parallel()
 	got, err := readTextInput("", false, "-", true, bytes.NewBufferString("one\n\ntwo\n"))
 	if err != nil {
 		t.Fatal(err)

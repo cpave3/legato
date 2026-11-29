@@ -12,6 +12,7 @@ import (
 )
 
 func TestUsageProfileReviewerAppearsInTheLiveAdvert(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "policy.db"))
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestLearningPromptProviderDisabled(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "disabled.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -24,6 +25,7 @@ func TestLearningPromptProviderDisabled(t *testing.T) {
 }
 
 func TestLearningWorkflowExecutorsAreRegisteredWithSharedService(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

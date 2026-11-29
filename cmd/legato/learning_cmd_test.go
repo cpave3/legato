@@ -45,6 +45,7 @@ func hasCommandFlag(command *commandDef, name string) bool {
 }
 
 func TestLearningSearchDefaultsToCurrentRepositoryAcceptedStatusesAndRelevantTopTen(t *testing.T) {
+	t.Parallel()
 	parsed := parsedArgs{Values: map[string]string{}, Present: map[string]bool{}}
 	filter, err := learningSearchFilter(parsed, func() (service.ProjectIdentity, error) {
 		return service.ProjectIdentity{Key: "repo:github.com/acme/widget"}, nil
@@ -58,6 +59,7 @@ func TestLearningSearchDefaultsToCurrentRepositoryAcceptedStatusesAndRelevantTop
 }
 
 func TestLearningSearchAllowsExplicitCrossRepositoryAndStatusOverrides(t *testing.T) {
+	t.Parallel()
 	parsed := parsedArgs{Values: map[string]string{"status": "candidate", "limit": "25", "min-score": "0.7"}, Present: map[string]bool{"status": true, "limit": true, "min-score": true, "all-projects": true}}
 	filter, err := learningSearchFilter(parsed, func() (service.ProjectIdentity, error) {
 		t.Fatal("repository resolution should be skipped")
@@ -94,6 +96,7 @@ func TestLearningSearchHelpDocumentsSafeDefaultsAndOverrides(t *testing.T) {
 }
 
 func TestLearningWorkflowOptionsFallBackToSwarmWorkerAgent(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{Swarm: config.SwarmConfig{Worker: config.SwarmParticipantConfig{Agent: "chimera"}}, Learning: config.LearningConfig{PacketMaxItems: 1, PacketMaxBytes: 1}}
 	options := learningWorkflowOptions(cfg)
 	if options.Adapter != "chimera" {
@@ -102,6 +105,7 @@ func TestLearningWorkflowOptionsFallBackToSwarmWorkerAgent(t *testing.T) {
 }
 
 func TestReadLearningDocumentUsesStdinByDefault(t *testing.T) {
+	t.Parallel()
 	got, err := readLearningDocument("", false, strings.NewReader(`{"schema_version":1}`))
 	if err != nil || string(got) != `{"schema_version":1}` {
 		t.Fatalf("document=%q error=%v", got, err)

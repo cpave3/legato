@@ -136,6 +136,7 @@ func (f *themeMQTTTest) result() string {
 }
 
 func TestMQTTThemeRuntimeToPreferenceAndState(t *testing.T) {
+	t.Parallel()
 	f := themeBroker(t)
 	db := channelsTestDB(t)
 	bus := events.New()
@@ -188,6 +189,7 @@ func TestMQTTThemeRuntimeToPreferenceAndState(t *testing.T) {
 }
 
 func TestMQTTThemeInvalidEnvelopesNeverMutate(t *testing.T) {
+	t.Parallel()
 	f := themeBroker(t)
 	db := channelsTestDB(t)
 	bus := events.New()
@@ -271,6 +273,7 @@ func themeSession(t *testing.T, payload []byte) string {
 }
 
 func TestMQTTThemeRetainedReconnectAndRevisionProtection(t *testing.T) {
+	t.Parallel()
 	f := themeBroker(t)
 	db := channelsTestDB(t)
 	bus := events.New()
@@ -404,6 +407,7 @@ func (h *aggregateOnlyMQTTACL) OnACLCheck(c *broker.Client, topic string, write 
 	return false
 }
 func TestMQTTThemeDisabledPreservesAggregateOnlyACL(t *testing.T) {
+	t.Parallel()
 	hook := new(aggregateOnlyMQTTACL)
 	f := themeBrokerHook(t, hook)
 	db := channelsTestDB(t)
@@ -436,6 +440,7 @@ func TestMQTTThemeDisabledPreservesAggregateOnlyACL(t *testing.T) {
 }
 
 func TestMQTTThemeRateLimitsMutationsAndRecovers(t *testing.T) {
+	t.Parallel()
 	f := themeBroker(t)
 	db := channelsTestDB(t)
 	bus := events.New()

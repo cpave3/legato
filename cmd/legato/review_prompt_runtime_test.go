@@ -12,6 +12,7 @@ import (
 // The TUI's Attention service and the web server's are separate: each must
 // have the review prompt's action, or Start review passes fails from one.
 func TestTheReviewPromptsActionIsRegisteredOnAnAttentionService(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)

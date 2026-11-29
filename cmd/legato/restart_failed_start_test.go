@@ -13,6 +13,7 @@ import (
 // The TUI or serve that exits with an error while a restart is pending
 // rolls it back and starts again, instead of staying down on the change.
 func TestAStartThatExitsWithAnErrorAfterARestartRollsItBack(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "config.yaml")
 	backup := configPath + ".bak"

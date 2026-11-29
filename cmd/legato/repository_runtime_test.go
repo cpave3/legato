@@ -13,6 +13,7 @@ import (
 )
 
 func TestJobClonesAreKeptIdleAsConfigured(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		keepIdle string
 		want     time.Duration
@@ -25,6 +26,7 @@ func TestJobClonesAreKeptIdleAsConfigured(t *testing.T) {
 }
 
 func TestTheRepositoriesCopiedAtTheStartAreTheGitHubOnesOffered(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +52,7 @@ func (a *primaryDirsAgents) SetPrimaryDirs(f func(string) string) { a.primaryDir
 
 // A fresh clone's setup takes files from the repository's primary_dir.
 func TestAgentsAreToldWhereEachRepositorysMainCheckoutIs(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)

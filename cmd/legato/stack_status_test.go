@@ -10,6 +10,7 @@ import (
 // the CI of the PRs below the top of a GitHub stack (LEG-629). Its tests are
 // node's; this runs them with the Go suite.
 func TestStackStatusScript(t *testing.T) {
+	t.Parallel()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")

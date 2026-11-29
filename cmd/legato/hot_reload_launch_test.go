@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseLaunchHotReloadTUI(t *testing.T) {
+	t.Parallel()
 	launch, err := parseLaunch([]string{"--hot-reload"}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -16,6 +17,7 @@ func TestParseLaunchHotReloadTUI(t *testing.T) {
 }
 
 func TestParseLaunchHotReloadServePreservesArguments(t *testing.T) {
+	t.Parallel()
 	launch, err := parseLaunch([]string{"--hot-reload", "serve", "--port", "3080"}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +28,7 @@ func TestParseLaunchHotReloadServePreservesArguments(t *testing.T) {
 }
 
 func TestParseLaunchChildBypassesSupervisor(t *testing.T) {
+	t.Parallel()
 	launch, err := parseLaunch([]string{"serve", "--port", "3080"}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +39,7 @@ func TestParseLaunchChildBypassesSupervisor(t *testing.T) {
 }
 
 func TestParseLaunchRejectsUnsupportedHotReloadShapes(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"--hot-reload", "task", "list"},
 		{"--hot-reload", "--hot-reload"},
@@ -49,6 +53,7 @@ func TestParseLaunchRejectsUnsupportedHotReloadShapes(t *testing.T) {
 }
 
 func TestHotReloadAppearsInRootAndServeHelp(t *testing.T) {
+	t.Parallel()
 	for _, path := range [][]string{nil, {"serve"}} {
 		out := helpText(path)
 		if !strings.Contains(out, "--hot-reload") {

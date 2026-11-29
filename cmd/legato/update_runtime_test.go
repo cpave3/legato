@@ -13,6 +13,7 @@ import (
 )
 
 func TestHowAnUpdatedLegatoRestarts(t *testing.T) {
+	t.Parallel()
 	const pid = 4242
 	cases := []struct {
 		name          string
@@ -45,6 +46,7 @@ func TestHowAnUpdatedLegatoRestarts(t *testing.T) {
 }
 
 func TestRuntimeLooksAfterSTChimeraAndClaudeCode(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "updates.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +62,7 @@ func TestRuntimeLooksAfterSTChimeraAndClaudeCode(t *testing.T) {
 }
 
 func TestAgentsLaunchLegatosOwnClaudeOnceItHasOne(t *testing.T) {
+	t.Parallel()
 	cfg := config.Defaults()
 	cfg.DataDir = t.TempDir()
 	if cmd, managed := claudeLaunch(cfg)(); cmd != "claude" || managed {

@@ -11,6 +11,7 @@ import (
 // leaves its file in place (removing it could let two processes lock
 // different files at one path).
 func TestRuntimeRolesLockTheirOwnFiles(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "data")
 	claims := map[string]func(string) (func(), error){
 		"usage.lock":    claimUsagePoller,

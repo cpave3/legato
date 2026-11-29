@@ -12,6 +12,7 @@ import (
 )
 
 func TestNativeSecurityRuntimeRegistrationProjectsDurableAndLiveRefusals(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention.db"))

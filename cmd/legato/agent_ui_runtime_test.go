@@ -9,6 +9,7 @@ import (
 // The TUI links to the web UI for what it cannot draw. The address is where
 // this machine serves the web UI, or empty when it serves none.
 func TestLocalWebURL(t *testing.T) {
+	t.Parallel()
 	web := func(mutate func(*config.WebConfig)) *config.Config {
 		cfg := &config.Config{Web: config.WebConfig{Enabled: true, Port: "3080"}}
 		mutate(&cfg.Web)

@@ -6,6 +6,7 @@ import (
 )
 
 func TestParseReviewArgsAcceptsReviewName(t *testing.T) {
+	t.Parallel()
 	positional, flags, _, _ := parseReviewArgs([]string{"summary", "--name=security"})
 	if len(positional) != 1 || positional[0] != "summary" {
 		t.Fatalf("positionals = %v, want [summary]", positional)
@@ -16,6 +17,7 @@ func TestParseReviewArgsAcceptsReviewName(t *testing.T) {
 }
 
 func TestParseReviewChapterArgs(t *testing.T) {
+	t.Parallel()
 	positional, flags, listFlags, _ := parseReviewArgs([]string{
 		"Auth flow", "Read validation before persistence",
 		"--include", "internal/auth.go:1", "--include", "fixtures/C:drive/input.go:2",
@@ -37,6 +39,7 @@ func TestParseReviewChapterArgs(t *testing.T) {
 }
 
 func TestParseReviewChapterArgsValidatesIncludes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		include string
 		want    string
@@ -60,6 +63,7 @@ func TestParseReviewChapterArgsValidatesIncludes(t *testing.T) {
 }
 
 func TestParseReviewAnnotateArgsHunk(t *testing.T) {
+	t.Parallel()
 	positional, flags, listFlags, _ := parseReviewArgs([]string{"abc123", "check this", "--file", "main.go", "--hunk", "2"})
 	got, err := parseReviewAnnotateArgs(positional, flags, listFlags)
 	if err != nil {
@@ -74,6 +78,7 @@ func TestParseReviewAnnotateArgsHunk(t *testing.T) {
 }
 
 func TestParseReviewAnnotateArgsRejectsInvalidHunk(t *testing.T) {
+	t.Parallel()
 	for _, value := range []string{"zero", "0", "-1"} {
 		positional, flags, listFlags, _ := parseReviewArgs([]string{"text", "--file", "main.go", "--hunk", value})
 		if _, err := parseReviewAnnotateArgs(positional, flags, listFlags); err == nil {
@@ -83,6 +88,7 @@ func TestParseReviewAnnotateArgsRejectsInvalidHunk(t *testing.T) {
 }
 
 func TestParseReviewAnnotateArgsAcceptsLineRangeWithinHunk(t *testing.T) {
+	t.Parallel()
 	positional, flags, listFlags, _ := parseReviewArgs([]string{"explain range", "--file", "main.go", "--hunk", "2", "--lines", "4-9"})
 	got, err := parseReviewAnnotateArgs(positional, flags, listFlags)
 	if err != nil {
@@ -94,6 +100,7 @@ func TestParseReviewAnnotateArgsAcceptsLineRangeWithinHunk(t *testing.T) {
 }
 
 func TestParseReviewAnnotateArgsRejectsInvalidLineRange(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"text", "--file", "main.go", "--lines", "1-2"},
 		{"text", "--file", "main.go", "--hunk", "1", "--lines", "0-2"},
@@ -108,6 +115,7 @@ func TestParseReviewAnnotateArgsRejectsInvalidLineRange(t *testing.T) {
 }
 
 func TestParseReviewAnnotateArgsHunkRequiresExactlyOneFile(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"text", "--hunk", "1"},
 		{"text", "--file", "a.go", "--file", "b.go", "--hunk", "1"},

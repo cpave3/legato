@@ -426,6 +426,7 @@ func TestPublicReviewAnswerRejectsUnsafeOrInvalidInputWithoutMutation(t *testing
 }
 
 func TestPublicReviewMutationHelpResolves(t *testing.T) {
+	t.Parallel()
 	for _, path := range [][]string{{"review", "chapter", "edit"}, {"review", "chapter", "remove"}, {"review", "annotation", "edit"}, {"review", "annotation", "remove"}} {
 		out := helpText(path)
 		if strings.Contains(out, "Unknown command") || !strings.Contains(out, "Usage:") {

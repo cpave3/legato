@@ -28,6 +28,7 @@ func (r *runtimeTokenCommand) Run(name string, args ...string) ([]byte, error) {
 }
 
 func TestBuildWorkflowServiceDoesNotRequireGitHubAuthenticationForLocalWorkflows(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +72,7 @@ func TestTaskGitHubContextDoesNotRequireAuthentication(t *testing.T) {
 }
 
 func TestBuildGitHubClientUsesSharedCredentialResolution(t *testing.T) {
+	t.Parallel()
 	runner := &runtimeTokenCommand{out: []byte("gh-secret\n")}
 	client, source, err := buildGitHubClient(&config.Config{GitHub: config.GitHubConfig{Auth: "auto"}}, runner)
 	if err != nil {

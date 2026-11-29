@@ -81,6 +81,7 @@ func learningConfig(enabled bool, columns ...string) *config.Config {
 }
 
 func TestLearnOnAColumnBecomesTheLearnWorkflowSwitchedOn(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	f.migrate(t, learningConfig(true, "Review"))
 	if got := f.installed(t); len(got) != 1 || got["learn"] != "Review on" {
@@ -96,6 +97,7 @@ func TestLearnOnAColumnBecomesTheLearnWorkflowSwitchedOn(t *testing.T) {
 }
 
 func TestLearnOnTwoColumnsBecomesAWorkflowForEach(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	f.migrate(t, learningConfig(true, "Review", "Done"))
 	if got := f.installed(t); len(got) != 2 || got["learn"] != "Review on" || got["learn-done"] != "Done on" {
@@ -104,6 +106,7 @@ func TestLearnOnTwoColumnsBecomesAWorkflowForEach(t *testing.T) {
 }
 
 func TestTheCuratorSettingsAreWrittenIntoTheWorkflow(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	cfg := learningConfig(true, "Review")
 	cfg.Learning.CuratorAdapter, cfg.Learning.CuratorTier, cfg.Learning.CuratorWorkingDir = "codex", "large", "/srv/notes"
@@ -121,6 +124,7 @@ func TestTheCuratorSettingsAreWrittenIntoTheWorkflow(t *testing.T) {
 }
 
 func TestTheDefaultAgentToolRunsTheCuratorWhenNoneWasNamed(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	cfg := learningConfig(true, "Review")
 	cfg.Agents.DefaultTool = "chimera"
@@ -133,6 +137,7 @@ func TestTheDefaultAgentToolRunsTheCuratorWhenNoneWasNamed(t *testing.T) {
 }
 
 func TestTheMigrationRunsOnceForThisLegato(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	f.migrate(t, learningConfig(true, "Review"))
 	if err := f.coordinator.SetTriggerEnabled(context.Background(), "learn", workflowengine.TriggerTaskEnteredColumn, false); err != nil {
@@ -148,6 +153,7 @@ func TestTheMigrationRunsOnceForThisLegato(t *testing.T) {
 }
 
 func TestTwoProcessesStartingTogetherInstallOneWorkflow(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	var wg sync.WaitGroup
 	for range 4 {
@@ -164,6 +170,7 @@ func TestTwoProcessesStartingTogetherInstallOneWorkflow(t *testing.T) {
 }
 
 func TestLearnOffInstallsNothingNowOrLater(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	f.migrate(t, learningConfig(false, "Review"))
 	if got := f.installed(t); len(got) != 0 {
@@ -180,6 +187,7 @@ func TestLearnOffInstallsNothingNowOrLater(t *testing.T) {
 }
 
 func TestAnOperatorsOwnSwitchIsNeverOverridden(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	if err := f.db.SetWorkflowTriggerSwitch(context.Background(), "learn", workflowengine.TriggerTaskEnteredColumn, false); err != nil {
 		t.Fatal(err)
@@ -191,6 +199,7 @@ func TestAnOperatorsOwnSwitchIsNeverOverridden(t *testing.T) {
 }
 
 func TestAWorkflowOfTheSameNameIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	own := []byte("schema_version: 1\nname: learn\ntitle: Mine\nsteps:\n  - {id: note, title: Note, type: task.note, with: {task: {id: x}, body: hi}}\n")
 	if _, err := workflowengine.CreateFile(f.dir, "learn", own); err != nil {
@@ -207,6 +216,7 @@ func TestAWorkflowOfTheSameNameIsLeftAlone(t *testing.T) {
 }
 
 func TestAColumnTheBoardDoesNotHaveIsSkipped(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	f.migrate(t, learningConfig(true, "Shipped", "Review"))
 	if got := f.installed(t); len(got) != 1 || got["learn"] != "Review on" {
@@ -215,6 +225,7 @@ func TestAColumnTheBoardDoesNotHaveIsSkipped(t *testing.T) {
 }
 
 func TestAFailedWriteIsTriedAgainAtTheNextStart(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	if err := os.WriteFile(f.dir, []byte("not a folder"), 0o600); err != nil {
 		t.Fatal(err)
@@ -232,6 +243,7 @@ func TestAFailedWriteIsTriedAgainAtTheNextStart(t *testing.T) {
 // The built-in this replaces could be paused by its own name; that pause
 // carries over to the workflow that takes its place.
 func TestAPausedBuiltInLearnStaysPaused(t *testing.T) {
+	t.Parallel()
 	f := newLearningMigrationFixture(t)
 	ctx := context.Background()
 	if err := f.db.SetWorkflowTriggerSwitch(ctx, "legato-learning-review-aff0766a", workflowengine.TriggerTaskEnteredColumn, false); err != nil {
@@ -246,6 +258,7 @@ func TestAPausedBuiltInLearnStaysPaused(t *testing.T) {
 // A start that stopped between claiming and installing leaves its claim; a
 // later start takes over a claim older than a few minutes, never a fresh one.
 func TestAnAbandonedMigrationIsFinishedByALaterStart(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		age  time.Duration
 		want int

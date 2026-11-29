@@ -155,6 +155,7 @@ func TestMCPServeOffersNothingOutsideALegatoSession(t *testing.T) {
 }
 
 func TestMCPServeIsARegisteredIntegrationCommand(t *testing.T) {
+	t.Parallel()
 	node, ok := findCommand(commandTree(), []string{"mcp", "serve"})
 	if !ok || node.Run == nil {
 		t.Fatal("mcp serve is not a registered leaf command")

@@ -10,6 +10,7 @@ import (
 // this server: web.public_url, else the TLS host name with the web port,
 // else a local network address.
 func TestTheApprovalLinkNamesTheAddressAPhoneUses(t *testing.T) {
+	t.Parallel()
 	ips := func() []string { return []string{"192.168.1.20"} }
 	cases := []struct {
 		name string

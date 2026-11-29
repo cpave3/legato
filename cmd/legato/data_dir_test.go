@@ -18,6 +18,7 @@ func (attachmentDownloader) DownloadAttachment(context.Context, string) (io.Read
 }
 
 func TestRuntimeFileRootsUseExplicitDataDir(t *testing.T) {
+	t.Parallel()
 	dataDir := filepath.Join(t.TempDir(), "shared-data")
 	cfg := &config.Config{DataDir: dataDir, DB: config.DBConfig{Path: filepath.Join(t.TempDir(), "database", "legato.db")}}
 

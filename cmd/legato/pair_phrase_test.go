@@ -26,6 +26,7 @@ func phraseServer(t *testing.T) (*phrasePairing, *service.PairingService) {
 }
 
 func TestPairOpensARequestOnTheRunningServer(t *testing.T) {
+	t.Parallel()
 	p, svc := phraseServer(t)
 	st, err := p.open(context.Background())
 	if err != nil {
@@ -40,6 +41,7 @@ func TestPairOpensARequestOnTheRunningServer(t *testing.T) {
 }
 
 func TestPairWaitsUntilTheRequestEnds(t *testing.T) {
+	t.Parallel()
 	p, svc := phraseServer(t)
 	if _, err := p.open(context.Background()); err != nil {
 		t.Fatal(err)
@@ -58,6 +60,7 @@ func TestPairWaitsUntilTheRequestEnds(t *testing.T) {
 }
 
 func TestStoppingPairCancelsTheRequest(t *testing.T) {
+	t.Parallel()
 	p, svc := phraseServer(t)
 	if _, err := p.open(context.Background()); err != nil {
 		t.Fatal(err)
@@ -74,6 +77,7 @@ func TestStoppingPairCancelsTheRequest(t *testing.T) {
 }
 
 func TestPairWithNoServerRunningSaysSo(t *testing.T) {
+	t.Parallel()
 	p := &phrasePairing{base: "http://127.0.0.1:1", token: "tok", client: httptest.NewServer(nil).Client()}
 	if _, err := p.open(context.Background()); err == nil {
 		t.Fatal("opened a request with no server")
@@ -81,6 +85,7 @@ func TestPairWithNoServerRunningSaysSo(t *testing.T) {
 }
 
 func TestPairsQRCodeCarriesThePhraseNotTheToken(t *testing.T) {
+	t.Parallel()
 	opened := pairingState{
 		PairingStatus: service.PairingStatus{State: service.PairingOpen, Phrase: []string{"acid", "acorn", "acre", "acts"}},
 		PairURI:       "legato://pair?phrase=acid-acorn-acre-acts&url=http%3A%2F%2F192.168.1.200%3A3080",
@@ -99,6 +104,7 @@ func TestPairsQRCodeCarriesThePhraseNotTheToken(t *testing.T) {
 }
 
 func TestPairMainOpensARequestForAMainInstance(t *testing.T) {
+	t.Parallel()
 	p, svc := phraseServer(t)
 	st, err := p.openFor(context.Background(), service.PairingMain)
 	if err != nil {
@@ -110,6 +116,7 @@ func TestPairMainOpensARequestForAMainInstance(t *testing.T) {
 }
 
 func TestPairsOutcomeNamesAPairedMain(t *testing.T) {
+	t.Parallel()
 	message, paired := pairingOutcome(service.PairingStatus{State: service.PairingPaired, Purpose: service.PairingMain, Device: "workstation"})
 	if !paired || message != "Paired with main instance workstation. It can now hand tasks to this Legato." {
 		t.Fatalf("%q %v", message, paired)
@@ -117,6 +124,7 @@ func TestPairsOutcomeNamesAPairedMain(t *testing.T) {
 }
 
 func TestPairMainTellsWhatToEnterOnTheMain(t *testing.T) {
+	t.Parallel()
 	got := mainPairingInstructions("https://vm-1.lan:3080", []string{"acid", "acorn", "acre", "acts"})
 	for _, want := range []string{"Settings › Workers › Add a worker", "https://vm-1.lan:3080", "acid acorn acre acts"} {
 		if !strings.Contains(got, want) {

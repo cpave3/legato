@@ -11,6 +11,7 @@ import (
 // holder holds the engine's lock while it ticks, and the operating system
 // lets it go when that process ends.
 func TestTheReviewEngineLockSaysWhetherAnyProcessRunsTheEngine(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if reviewEngineRunning(dir) {
 		t.Fatal("running before any process holds the engine")

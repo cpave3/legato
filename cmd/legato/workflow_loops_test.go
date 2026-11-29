@@ -10,6 +10,7 @@ import (
 // A runtime without workflows (buildWorkflowService failed) still calls
 // startWorkflowLoops, with nothing to start.
 func TestStartWorkflowLoopsWithoutWorkflowsStartsNothing(t *testing.T) {
+	t.Parallel()
 	stop := startWorkflowLoops(nil, nil, nil)
 	if stop == nil {
 		t.Fatal("startWorkflowLoops returned no stop func")
@@ -22,6 +23,7 @@ func TestStartWorkflowLoopsWithoutWorkflowsStartsNothing(t *testing.T) {
 // startApprovals gives sessions the broker and credential channels runs
 // without them, so in both runtimes the loops start only after that wiring.
 func TestWorkflowLoopsStartAfterTheBrokerInBothRuntimes(t *testing.T) {
+	t.Parallel()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "main.go", nil, 0)
 	if err != nil {

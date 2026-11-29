@@ -109,6 +109,7 @@ func TestDoctorJSONIsTheReport(t *testing.T) {
 }
 
 func TestDoctorIsForwardedFromTheSandbox(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"doctor"}, {"doctor", "--json"}, {"doctor", "--online", "--json"}} {
 		if !forwardable(args) {
 			t.Errorf("%v is not forwarded", args)
@@ -120,6 +121,7 @@ func TestDoctorIsForwardedFromTheSandbox(t *testing.T) {
 }
 
 func TestDoctorRequiresWhatTheSettingsUse(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{}
 	cfg.Swarm.Worker.Agent = "codex"
 	cfg.Agents.Sandbox.Enabled = true

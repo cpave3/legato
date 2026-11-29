@@ -17,6 +17,7 @@ import (
 )
 
 func TestARestartReachesOnlyTheProcessesOfItsConfiguration(t *testing.T) {
+	t.Parallel()
 	msg := restartMessage("/srv/legato/config.yaml")
 	if !isRestartFor(msg, "/srv/legato/./config.yaml") {
 		t.Fatal("the instance's own processes did not take the restart")
@@ -30,6 +31,7 @@ func TestARestartReachesOnlyTheProcessesOfItsConfiguration(t *testing.T) {
 }
 
 func TestUnderTheSupervisorARestartIsTheSupervisors(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{hotReloadChildEnv: "1"}
 	if got := restartHow(func(k string) string { return env[k] }); got != "supervisor" {
 		t.Fatalf("restartHow = %q", got)

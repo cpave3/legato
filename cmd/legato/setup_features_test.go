@@ -22,6 +22,7 @@ func featureStates(features []service.SetupFeature) map[string]service.SetupFeat
 }
 
 func TestMoreSetupSaysWhatIsOnOffOrNeedsSomething(t *testing.T) {
+	t.Parallel()
 	cfg := &config.Config{}
 	off := featureStates(setupFeatures(cfg, service.DoctorReport{}, featureCounts{}))
 	for _, id := range []string{"sandbox", "credentials", "workers", "review_passes", "swarms", "learn", "workflows"} {
@@ -69,6 +70,7 @@ func TestMoreSetupSaysWhatIsOnOffOrNeedsSomething(t *testing.T) {
 }
 
 func TestEveryMoreSetupCardLinksToASitePageThatExists(t *testing.T) {
+	t.Parallel()
 	for _, f := range setupFeatures(&config.Config{}, service.DoctorReport{}, featureCounts{}) {
 		page := strings.TrimSuffix(strings.TrimPrefix(f.Docs, siteDocs), "/")
 		if page == f.Docs {
@@ -82,6 +84,7 @@ func TestEveryMoreSetupCardLinksToASitePageThatExists(t *testing.T) {
 }
 
 func TestLearnIsOnInSetupWhenALearnWorkflowsTriggerIsOnHere(t *testing.T) {
+	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
 	if err != nil {
 		t.Fatal(err)

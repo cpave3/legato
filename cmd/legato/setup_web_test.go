@@ -10,6 +10,7 @@ import (
 )
 
 func TestTurningOnTheWebUIAddsOnlyWebEnabled(t *testing.T) {
+	t.Parallel()
 	firstRun := filepath.Join(t.TempDir(), "config.yaml")
 	if _, err := config.WriteFirstConfig(firstRun); err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestTurningOnTheWebUIAddsOnlyWebEnabled(t *testing.T) {
 }
 
 func TestAWebSettingInTheFileIsPinned(t *testing.T) {
+	t.Parallel()
 	cfg, err := config.LoadBytes([]byte("web:\n  enabled: false\n"))
 	if err != nil {
 		t.Fatal(err)
