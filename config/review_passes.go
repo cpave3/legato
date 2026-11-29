@@ -33,6 +33,10 @@ type ReviewPassesConfig struct {
 	// fails them too; empty means its branch protection's required checks.
 	// Every other check counts as well unless the base fails it (LEG-711).
 	RequiredChecks []string `yaml:"required_checks"`
+	// Brief makes review loops write a review brief once they approve, and
+	// hold the stack until the operator works through it, unless a
+	// workflow turns it off for its loop.
+	Brief bool `yaml:"brief"`
 }
 
 // ReviewerAgentConfig is the reviewer's agent tool, its model or tier, and

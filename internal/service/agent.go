@@ -458,6 +458,7 @@ type agentService struct {
 	repoResources            RepositoryResourceSource
 	docker                   *SandboxDocker
 	reviewsOff               bool
+	briefDefault             bool
 	hasSkill                 func(name string) bool
 	binaryPath               string
 	bus                      EventPublisher
@@ -714,6 +715,10 @@ type AgentServiceOptions struct {
 	// ReviewsOff tells agents to skip Legato's review tours and handoff
 	// packets unless the person asks for one.
 	ReviewsOff bool
+	// BriefDefault is review_passes.brief: a workflow run's agents are told
+	// to capture a tour but not to write a review handoff packet, since the
+	// review brief replaces it.
+	BriefDefault bool
 	// HasSkill says whether agents have a skill of that name (managed or
 	// the agent tools' own): the reviews prompt names legato-review only
 	// then. Nil: assume they do.
@@ -839,6 +844,7 @@ func NewAgentService(s *store.Store, tmux TmuxManager, workDir string, opts ...A
 			svc.docker = opts[0].Sandbox.Docker
 		}
 		svc.reviewsOff = opts[0].ReviewsOff
+		svc.briefDefault = opts[0].BriefDefault
 		svc.hasSkill = opts[0].HasSkill
 		svc.binaryPath = opts[0].BinaryPath
 		svc.bus = opts[0].EventBus
@@ -1219,7 +1225,11 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		rolePrompt = joinPromptSections(rolePrompt, reviewsOffPrompt)
 	} else if rp, ok := adapter.(ReviewsPromptAdapter); ok && rp.NeedsReviewsPrompt() && !nativeResume && !isSwarm && !ownPrompt &&
 		(a.hasSkill == nil || a.hasSkill(reviewSkill)) {
-		rolePrompt = joinPromptSections(rolePrompt, reviewsOnPrompt)
+		if a.briefDefault && opt.WorkflowRunID != "" {
+			rolePrompt = joinPromptSections(rolePrompt, reviewsBriefPrompt)
+		} else {
+			rolePrompt = joinPromptSections(rolePrompt, reviewsOnPrompt)
+		}
 	}
 	// An agent that launches with a prompt is asked to report its stage. A
 	// reviewer slot only ever reviews, the Reeve (its own prompt) has no

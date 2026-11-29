@@ -9,5 +9,7 @@ describe("needsYouKind", () => {
     expect(needsYouKind({ signal_kind: "workflow_review_steward" })).toBe("waiting")
     expect(needsYouKind({ signal_kind: "workflow_review_author" })).toBe("waiting")
     expect(needsYouKind({ signal_kind: "workflow_review_stuck" })).toBe("gate")
+    // A human gate waiting on its review brief asks for a review.
+    expect(needsYouKind({ signal_kind: "workflow_review_brief" })).toBe("review")
   })
 })

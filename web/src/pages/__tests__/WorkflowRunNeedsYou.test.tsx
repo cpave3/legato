@@ -213,6 +213,29 @@ describe("a run's Needs you list", () => {
     await waitFor(() => expect(calls.resume).toHaveBeenCalledWith("", "wr-1", "Rebase and repush"))
   })
 
+  // Review brief 2/3: a loop gated at merge names what its brief asks.
+  it("names what the review brief asks of a waiting PR, with Open brief", async () => {
+    const data = view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [mergeAttempt],
+      details: { merged: { ...mergeDetails().merged, brief_id: "rb-1", brief_count: 3, brief_title: "PR #12: 3 things need you", brief_url: "/review/rt-1#brief" } }, resume_task_id: "card0001", can_resume_agent: true })
+    data.run.status = "running"
+    data.run.current_step_id = "merged"
+    show(data)
+    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "PR #12: 3 things need you" })
+    expect(within(row).getByRole("link", { name: /Open brief/ }).getAttribute("href")).toBe("/review/rt-1#brief")
+  })
+
+  // Review brief 2/3: the human gate holds the loop until the brief is worked through.
+  it("shows the human gate with what the brief asks, and Open brief", async () => {
+    const gateAttempt = { id: "wa-7", run_id: "wr-1", step_id: "gate", attempt_number: 1, executor_type: "github.pr.review.wait", task_id: "wf-task", status: "waiting", needs_attention: true,
+      attention_signal: "workflow_review_brief", attention_reason: "PR #12: 2 things need you. Acknowledge or flag each item of the review brief", started_at: "2026-11-21T10:00:00Z" }
+    const data = view([stepRun("gate", "github.pr.review.wait", "waiting")], { attempts: [gateAttempt], details: { gate: { brief_id: "rb-1", pending: 2, title: "PR #12: 2 things need you", url: "/review/rt-1#brief" } } })
+    data.run.status = "running"
+    data.run.current_step_id = "gate"
+    show(data)
+    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "PR #12: 2 things need you" })
+    expect(within(row).getByRole("link", { name: /Open brief/ }).getAttribute("href")).toBe("/review/rt-1#brief")
+  })
+
   it("says where the merge stands and offers Resume agent on the run page", async () => {
     const data = mergeView()
     data.run.status = "running"

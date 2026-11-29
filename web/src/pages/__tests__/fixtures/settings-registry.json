@@ -2000,6 +2000,17 @@
       "mode": "restart"
     },
     {
+      "key": "review_passes.brief",
+      "title": "Review brief",
+      "section": "review-passes",
+      "group": "After approval",
+      "help": "After a review loop approves, a briefer lists only what needs you, and the loop waits until you work through it; workflows may turn it on or off per loop.",
+      "description": "After a review loop approves, a briefer lists only what needs you, and the loop waits until you work through it; workflows may turn it on or off per loop.",
+      "kind": "bool",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
       "key": "review_passes.required_checks",
       "title": "Checks to wait for",
       "section": "review-passes",

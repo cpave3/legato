@@ -31,6 +31,9 @@ const (
 const (
 	ReviewWaitModeAuthor = "author"
 	ReviewWaitModeWatch  = "watch"
+	// ReviewWaitModeBrief is the human gate: it waits until the operator
+	// works through the loop's review brief.
+	ReviewWaitModeBrief = "brief"
 )
 
 // MaxReviewLoopPRs is the most pull requests one review loop takes.
@@ -54,6 +57,8 @@ var reviewOpenSpec = ExecutorSpec{
 		{Name: "max_reentries", Kind: KindInteger, Label: "Most re-entries", Description: "Times a stewarded pull request may go back to review after approval; 0 for this Legato's setting, which a workflow may lower but never raise", Default: 0, Checked: true, Invalid: "must be 0 (this Legato's setting) or a number of re-entries", Order: 9},
 		{Name: "ready", Kind: KindBoolean, Label: "Mark the stack ready", Description: "Mark the stack's draft pull requests ready once the loop approves them", Default: false, Checked: true, Invalid: "must be true or false", Order: 10},
 		{Name: "steward", Kind: KindBoolean, Label: "Look after it until it merges", Description: "After approval, watch an agent-authored pull request until it merges, closes or goes idle, and send its author what GitHub reports; needs agent_author", Default: false, Checked: true, Invalid: "must be true or false", Order: 11},
+		{Name: "brief", Kind: KindString, Label: "Write a review brief", Description: "true or false: after approval, list only what needs the operator; empty for this Legato's review_passes.brief", Enum: []string{"", "true", "false"}, Order: 12},
+		{Name: "human_gate", Kind: KindString, Label: "What the brief holds back", Description: "none: it informs; ready: the run waits until the operator works through it before the stack is marked ready; merge: it is shown before the merge wait. Empty: ready with a brief, none without", Enum: []string{"", "none", "ready", "merge"}, Order: 13},
 	},
 	// pr_number and prs: exactly one, scope only with pr_number. A file
 	// that writes them as values is checked when it loads
@@ -70,6 +75,8 @@ var reviewOpenSpec = ExecutorSpec{
 		{Name: "linked_task", Type: "string", Description: "The board task the pull requests belong to, or empty"},
 		{Name: "prs", Type: "json", Description: "The pull requests the loop reviews, bottom first: number, url, branch, base, author_task"},
 		{Name: "warnings", Type: "json", Description: "What Legato warns of, such as a reviewer on the author's own tool"},
+		{Name: "brief", Type: "boolean", Description: "Whether the loop writes a review brief once it approves, resolved"},
+		{Name: "human_gate", Type: "string", Description: "What the brief holds back, resolved: none, ready or merge"},
 	},
 }
 
@@ -91,11 +98,11 @@ var reviewWaitSpec = ExecutorSpec{
 	Description: "Wait while the author works on a pass's findings: Legato tells an agent author of them once it is idle (resuming it when it has stopped), and the wait ends when the author pushes, disputes a blocking finding, or the pull requests close. A person author gets a quiet time after a push. In mode watch (the steward, after approval of a loop opened with steward), Legato sends the author agent the failing counted checks and the new counted comments and reviews, each naming the operation a fix may need, and the wait ends when the author pushes (pushed: review again), disputes a blocking finding (disputed), or a pull request closes unmerged (closed).",
 	With: []Field{
 		reviewLoopField,
-		{Name: "mode", Kind: KindString, Label: "Waits for", Description: "author: the author's round; watch: the steward's watch after approval", Default: "author", Enum: []string{ReviewWaitModeAuthor, ReviewWaitModeWatch}, Checked: true, Invalid: "must be author or watch", Order: 2},
+		{Name: "mode", Kind: KindString, Label: "Waits for", Description: "author: the author's round; watch: the steward's watch after approval; brief: the operator working through the loop's review brief", Default: "author", Enum: []string{ReviewWaitModeAuthor, ReviewWaitModeWatch, ReviewWaitModeBrief}, Checked: true, Invalid: "must be author, watch or brief", Order: 2},
 	},
 	Summary: []string{"loop"},
 	Outputs: []OutputSpec{
-		{Name: "state", Type: "string", Description: "Mode author: ready (the author is done), closed, or stuck when the operator ended the stuck loop"},
+		{Name: "state", Type: "string", Description: "Mode author: ready (the author is done), closed, or stuck when the operator ended the stuck loop. Mode brief: approved once every new or changed item of the brief is acknowledged or flagged"},
 		{Name: "woke", Type: "string", Description: "Mode watch: what woke the steward: pushed or disputed (review again), closed (a pull request closed unmerged), merged, idle or ended"},
 		{Name: "loop_id", Type: "string", Description: "The loop's ID"},
 	},
@@ -157,6 +164,7 @@ var reviewCloseSpec = ExecutorSpec{
 		{Name: "prs", Type: "json", Description: "Each pull request: number, url, state, draft, author_task, approved, head_sha (the confirmed head, else the last pinned) and review_url"},
 		{Name: "approval_withheld", Type: "boolean", Description: "true when the loop is approved but a pull request got a COMMENT instead of an APPROVE, because its author is outside the repository"},
 		{Name: "summary_path", Type: "string", Description: "A Markdown summary of every pass"},
+		{Name: "brief_id", Type: "string", Description: "The loop's newest review brief, or empty"},
 		{Name: "linked_task", Type: "string", Description: "The board task the pull requests belong to, or empty"},
 		{Name: "loop_id", Type: "string", Description: "The loop's ID"},
 	},

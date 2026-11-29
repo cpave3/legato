@@ -20,6 +20,8 @@ The review-loop and steward features described here need a Legato build that inc
 | Keep an agent responsible for CI, comments and stack maintenance after approval | Opt into the [steward](/legato/using/review-passes/#after-approval-the-steward), the post-approval part of an agent-authored review loop. |
 | Run implementation, review and outcome-dependent cleanup together | A [workflow](/legato/using/workflows/), calling `review-loop` with `workflow.run`. |
 
+After approval, a loop can write a [review brief](/legato/using/review-passes/#the-review-brief): only what needs you, and, with `human_gate: ready`, the stack waits until you work through it. Turn it on with `review_passes.brief` or `review-loop`'s `brief` input.
+
 Turning off tour prompts with `agents.reviews: false` does not configure review passes. Conversely, enabling review passes does not require you to read or complete a tour.
 
 ## Choose what you enable

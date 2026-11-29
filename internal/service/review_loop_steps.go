@@ -112,6 +112,10 @@ type reviewOpenInput struct {
 	MaxReentries int
 	Ready        bool
 	Steward      bool
+	// Brief and HumanGate, resolved: brief from the input or this Legato's
+	// review_passes.brief, the gate none, ready or merge.
+	Brief     bool
+	HumanGate string
 }
 
 // numbers are the pull requests the subject names before its stack is
@@ -193,8 +197,9 @@ func reviewPRList(value any) ([]int, error) {
 // parseReviewOpen reads an open step's inputs and refuses what a workflow
 // may not ask for, with its code: what any process can say of the step
 // without GitHub. instanceReentries is this Legato's
-// review_passes.max_reentries (0: not known here).
-func parseReviewOpen(with map[string]any, instanceReentries int) (reviewOpenInput, error) {
+// review_passes.max_reentries (0: not known here), briefDefault its
+// review_passes.brief.
+func parseReviewOpen(with map[string]any, instanceReentries int, briefDefault bool) (reviewOpenInput, error) {
 	if _, ok := with["handoff"]; ok {
 		return reviewOpenInput{}, reviewRefused(ReviewRefusalHandoffInput, "the handoff binding is set by Legato's handoff service, never by a workflow, a launcher or the API")
 	}
@@ -260,7 +265,51 @@ func parseReviewOpen(with map[string]any, instanceReentries int) (reviewOpenInpu
 	in.Reviewer = strings.TrimSpace(in.Reviewer)
 	in.Skill, _ = with["skill"].(string)
 	in.Skill = strings.TrimSpace(in.Skill)
+	if in.Brief, in.HumanGate, err = parseBriefGate(with, briefDefault); err != nil {
+		return in, err
+	}
 	return in, nil
+}
+
+// The human gates of a loop with a brief: none (the brief informs), ready
+// (the run waits until the operator works through it), or merge (it is
+// shown before the merge wait).
+const (
+	HumanGateNone  = "none"
+	HumanGateReady = "ready"
+	HumanGateMerge = "merge"
+)
+
+// ReviewRefusalBriefOff: a human_gate other than none on a loop without a
+// brief.
+const ReviewRefusalBriefOff = "brief_off"
+
+// parseBriefGate reads an open step's brief and human_gate: an empty brief
+// is briefDefault (review_passes.brief), an empty human_gate ready with a
+// brief and none without. A gate other than none needs a brief.
+func parseBriefGate(with map[string]any, briefDefault bool) (bool, string, error) {
+	brief := briefDefault
+	if present(with["brief"]) {
+		var err error
+		if brief, err = inputBool(with, "brief"); err != nil {
+			return false, "", reviewRefused(ReviewRefusalInvalidSettings, "%v", err)
+		}
+	}
+	gate, _ := with["human_gate"].(string)
+	switch gate = strings.TrimSpace(strings.ToLower(gate)); gate {
+	case "":
+		gate = HumanGateNone
+		if brief {
+			gate = HumanGateReady
+		}
+	case HumanGateNone, HumanGateReady, HumanGateMerge:
+	default:
+		return false, "", reviewRefused(ReviewRefusalInvalidSettings, "human_gate must be none, ready or merge, not %q", gate)
+	}
+	if !brief && gate != HumanGateNone {
+		return false, "", reviewRefused(ReviewRefusalBriefOff, "human_gate %s needs a brief: give brief: true, or turn on review_passes.brief", gate)
+	}
+	return brief, gate, nil
 }
 
 // ReviewLoopSteps are the review loop step executors every workflow service
@@ -273,6 +322,7 @@ type ReviewLoopSteps struct {
 	caller       *ReviewRunCaller
 	enabled      func() bool
 	maxReentries func() int
+	briefDefault func() bool
 }
 
 // NewReviewLoopSteps are the steps with no caller yet.
@@ -294,6 +344,23 @@ func (s *ReviewLoopSteps) SetMaxReentries(max func() int) {
 	s.maxReentries = max
 }
 
+// SetBriefDefault gives the steps review_passes.brief: the brief of an open
+// step that names none.
+func (s *ReviewLoopSteps) SetBriefDefault(brief func() bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.briefDefault = brief
+	if s.caller != nil {
+		s.caller.briefDefault = brief
+	}
+}
+
+func (s *ReviewLoopSteps) instanceBrief() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.briefDefault != nil && s.briefDefault()
+}
+
 // Attach runs the steps on caller.
 func (s *ReviewLoopSteps) Attach(caller *ReviewRunCaller) {
 	s.mu.Lock()
@@ -301,6 +368,7 @@ func (s *ReviewLoopSteps) Attach(caller *ReviewRunCaller) {
 	s.caller = caller
 	if caller != nil {
 		caller.maxReentries = s.maxReentries
+		caller.briefDefault = s.briefDefault
 	}
 }
 
@@ -364,7 +432,7 @@ func (e reviewOpenExecutor) Start(ctx context.Context, step ResolvedWorkflowStep
 			return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 		}
 	}
-	in, err := parseReviewOpen(step.With, e.steps.instanceReentries())
+	in, err := parseReviewOpen(step.With, e.steps.instanceReentries(), e.steps.instanceBrief())
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
@@ -558,7 +626,7 @@ func (c *ReviewRunCaller) openStep(ctx context.Context, step ResolvedWorkflowSte
 	if c.maxReentries != nil {
 		reentries = c.maxReentries()
 	}
-	in, err := parseReviewOpen(step.With, reentries)
+	in, err := parseReviewOpen(step.With, reentries, c.briefDefault != nil && c.briefDefault())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -610,7 +678,8 @@ func (c *ReviewRunCaller) openOutputs(ctx context.Context, rec *store.ReviewLoop
 	if warnings == nil {
 		warnings = []string{}
 	}
-	return map[string]any{"loop_id": rec.ID, "linked_task": rec.LinkedTask, "prs": prs, "warnings": warnings}, nil
+	return map[string]any{"loop_id": rec.ID, "linked_task": rec.LinkedTask, "prs": prs, "warnings": warnings,
+		"brief": rec.Brief, "human_gate": humanGate(rec)}, nil
 }
 
 // reviewSettler is a caller whose waiting steps the engine's tick settles
@@ -757,8 +826,13 @@ func (c *ReviewRunCaller) closeOutputs(ctx context.Context, rec *store.ReviewLoo
 	if err != nil {
 		return nil, err
 	}
+	briefID := ""
+	if brief, err := c.engine.db.LatestReviewBrief(ctx, rec.ID); err == nil {
+		briefID = brief.ID
+	}
 	return map[string]any{"outcome": rec.Outcome, "passes": c.postedPasses(ctx, rec.ID), "clean_pass": rec.CleanPass, "confirmed_at": rec.ConfirmedAt,
-		"findings": counts, "prs": prs, "approval_withheld": withheld, "summary_path": path, "linked_task": rec.LinkedTask, "loop_id": rec.ID}, nil
+		"findings": counts, "prs": prs, "approval_withheld": withheld, "summary_path": path, "linked_task": rec.LinkedTask, "loop_id": rec.ID,
+		"brief_id": briefID}, nil
 }
 
 // postedPasses counts a loop's passes posted to GitHub: one discarded at
@@ -844,15 +918,26 @@ func (reviewConfirmExecutor) Type() string { return ReviewConfirmStepType }
 // and waits. A watch (the steward) needs a loop opened with steward, and
 // may start on one that closed: it says how it ended.
 func (e reviewObserver) Start(ctx context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
-	watch := false
+	watch, gate := false, false
 	if e.kind == ReviewWaitStepType {
 		switch mode := waitMode(step); mode {
 		case ReviewWaitModeAuthor:
 		case ReviewWaitModeWatch:
 			watch = true
+		case ReviewWaitModeBrief:
+			gate = true
 		default:
-			return WorkflowExecutionResult{}, reviewRefused(ReviewRefusalInvalidSettings, "a wait takes mode author or watch, not %q", mode)
+			return WorkflowExecutionResult{}, reviewRefused(ReviewRefusalInvalidSettings, "a wait takes mode author, watch or brief, not %q", mode)
 		}
+	}
+	if gate {
+		// The human gate waits on the loop's brief, closed loops too.
+		if db := e.steps.store(); db != nil {
+			if _, err := ownedStepLoop(ctx, db, step, true); err != nil {
+				return WorkflowExecutionResult{}, err
+			}
+		}
+		return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 	}
 	if db := e.steps.store(); db != nil {
 		rec, err := ownedStepLoop(ctx, db, step, watch)
@@ -881,6 +966,14 @@ func (e reviewObserver) Cancel(context.Context, store.WorkflowStepAttempt) error
 // Details is where the step's loop stands, as the run page shows it.
 func (e reviewObserver) Details(ctx context.Context, attempt store.WorkflowStepAttempt) any {
 	if caller := e.steps.current(); caller != nil {
+		if e.kind == ReviewWaitStepType {
+			if step, err := caller.waitingStep(ctx, attempt); err == nil && waitMode(step) == ReviewWaitModeBrief {
+				if details, ok := caller.briefGate(ctx, step); ok {
+					return details
+				}
+				return nil
+			}
+		}
 		return caller.loopDetails(ctx, caller.stepHost(ctx, attempt))
 	}
 	return nil
@@ -895,11 +988,17 @@ func (c *ReviewRunCaller) stepHost(ctx context.Context, attempt store.WorkflowSt
 	return attempt.TaskID
 }
 
-// Need is why the step's loop needs the operator (review_steward_attention.go).
+// Need is why the step's loop needs the operator (review_steward_attention.go),
+// or for the human gate, what its brief asks of them.
 func (e reviewObserver) Need(ctx context.Context, attempt store.WorkflowStepAttempt) WorkflowStepNeed {
 	caller := e.steps.current()
 	if caller == nil {
 		return WorkflowStepNeed{}
+	}
+	if e.kind == ReviewWaitStepType {
+		if step, err := caller.waitingStep(ctx, attempt); err == nil && waitMode(step) == ReviewWaitModeBrief {
+			return caller.briefNeed(ctx, step)
+		}
 	}
 	return caller.need(ctx, caller.stepHost(ctx, attempt))
 }
@@ -937,6 +1036,7 @@ func (e reviewObserver) Act(ctx context.Context, attempt store.WorkflowStepAttem
 const (
 	ReviewWaitModeAuthor = workflowengine.ReviewWaitModeAuthor
 	ReviewWaitModeWatch  = workflowengine.ReviewWaitModeWatch
+	ReviewWaitModeBrief  = workflowengine.ReviewWaitModeBrief
 )
 
 // settleObservers ends the waiting steps of one observer kind whose loop
@@ -975,8 +1075,11 @@ func (c *ReviewRunCaller) observe(ctx context.Context, kind string, step Resolve
 	case ReviewPassStepType:
 		return c.observePass(ctx, step, rec)
 	case ReviewWaitStepType:
-		if waitMode(step) == ReviewWaitModeWatch {
+		switch waitMode(step) {
+		case ReviewWaitModeWatch:
 			return c.observeWatch(ctx, rec)
+		case ReviewWaitModeBrief:
+			return c.observeBrief(ctx, rec)
 		}
 		return c.observeWait(ctx, rec)
 	case ReviewConfirmStepType:
@@ -1246,6 +1349,9 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 	if !approvedAtConfirm(rec) {
 		return nil, notApprovedAtHeads("review loop %s is not approved at GitHub's heads", rec.ID)
 	}
+	if err := c.briefNotWorked(ctx, rec); err != nil {
+		return nil, err
+	}
 	ready, ok := c.opts.GitHub.(ReviewReadyGitHub)
 	if !ok {
 		return nil, reviewRefused(ReviewRefusalReadyFailed, "this Legato cannot mark pull requests ready")
@@ -1274,6 +1380,14 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 		}
 	}
 	return map[string]any{"ready": true, "flipped": flipped, "loop_id": rec.ID}, nil
+}
+
+// humanGate is a loop's human gate, none for a loop from before it had one.
+func humanGate(rec *store.ReviewLoop) string {
+	if rec.HumanGate == "" {
+		return HumanGateNone
+	}
+	return rec.HumanGate
 }
 
 // approvedAtConfirm says a loop is approved: its latest pass is the clean

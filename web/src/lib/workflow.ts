@@ -81,7 +81,10 @@ export const promptWorkflowStep=(baseUrl:string,id:string,step:string)=>apiFetch
 export async function fetchWorkflowArtifact(baseUrl:string,id:string):Promise<Blob>{const response=await apiFetch(baseUrl,`/api/workflow-artifacts/${encodeURIComponent(id)}`);if(!response.ok)throw new Error(await response.text());return response.blob()}
 // MergeWaitDetails is a waiting github.pr.wait step, as the run's details
 // give it (LEG-614).
-export type MergeWaitDetails = { repo:string; pr_number:number; url?:string; state?:string; head_branch?:string; base_branch?:string; conflicts?:boolean; check_status?:string; task_id?:string; task_title?:string; agent?:"" | "running" | "waiting"; notify:boolean }
+export type MergeWaitDetails = { repo:string; pr_number:number; url?:string; state?:string; head_branch?:string; base_branch?:string; conflicts?:boolean; check_status?:string; task_id?:string; task_title?:string; agent?:"" | "running" | "waiting"; notify:boolean; brief_id?:string; brief_count?:number; brief_title?:string; brief_url?:string }
+// BriefGateDetails is a review loop's human gate (github.pr.review.wait,
+// mode brief): its brief, how many items still hold it, and where it is read.
+export type BriefGateDetails = { brief_id?:string; pending:number; title:string; url?:string }
 // resumeWorkflowAgent starts the run's card agent with a macro, or sends the
 // macro to the one running.
 export const resumeWorkflowAgent=(baseUrl:string,id:string,macro:string)=>apiFetch(baseUrl,`/api/workflow-runs/${encodeURIComponent(id)}/resume-agent`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({macro})}).then(decode<{task_id:string;started:boolean;queued:boolean;agent_kind?:string}>)

@@ -3369,6 +3369,11 @@
             "type": "string"
           },
           {
+            "description": "The loop's newest review brief, or empty",
+            "name": "brief_id",
+            "type": "string"
+          },
+          {
             "description": "The board task the pull requests belong to, or empty",
             "name": "linked_task",
             "type": "string"
@@ -3461,6 +3466,55 @@
             "kind": "boolean",
             "label": "The author's agent fixes findings",
             "order": 5
+          }
+        },
+        "brief": {
+          "anyOf": [
+            {
+              "enum": [
+                "",
+                "true",
+                "false"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "true or false: after approval, list only what needs the operator; empty for this Legato's review_passes.brief",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Write a review brief",
+            "order": 12
+          }
+        },
+        "human_gate": {
+          "anyOf": [
+            {
+              "enum": [
+                "",
+                "none",
+                "ready",
+                "merge"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "none: it informs; ready: the run waits until the operator works through it before the stack is marked ready; merge: it is shown before the merge wait. Empty: ready with a brief, none without",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "What the brief holds back",
+            "order": 13
           }
         },
         "max_passes": {
@@ -3660,6 +3714,16 @@
             "description": "What Legato warns of, such as a reviewer on the author's own tool",
             "name": "warnings",
             "type": "json"
+          },
+          {
+            "description": "Whether the loop writes a review brief once it approves, resolved",
+            "name": "brief",
+            "type": "boolean"
+          },
+          {
+            "description": "What the brief holds back, resolved: none, ready or merge",
+            "name": "human_gate",
+            "type": "string"
           }
         ],
         "run_constraints": [
@@ -3758,7 +3822,8 @@
             {
               "enum": [
                 "author",
-                "watch"
+                "watch",
+                "brief"
               ],
               "type": "string"
             },
@@ -3768,7 +3833,7 @@
             }
           ],
           "default": "author",
-          "description": "author: the author's round; watch: the steward's watch after approval",
+          "description": "author: the author's round; watch: the steward's watch after approval; brief: the operator working through the loop's review brief",
           "x-legato": {
             "context": "with",
             "expressions": true,
@@ -3788,7 +3853,7 @@
         "group": "Code",
         "outputs": [
           {
-            "description": "Mode author: ready (the author is done), closed, or stuck when the operator ended the stuck loop",
+            "description": "Mode author: ready (the author is done), closed, or stuck when the operator ended the stuck loop. Mode brief: approved once every new or changed item of the brief is acknowledged or flagged",
             "name": "state",
             "type": "string"
           },
@@ -6052,6 +6117,14 @@
           {
             "name": "warnings",
             "type": "json"
+          },
+          {
+            "name": "brief",
+            "type": "boolean"
+          },
+          {
+            "name": "human_gate",
+            "type": "string"
           }
         ],
         "summary": [
@@ -6171,6 +6244,10 @@
           },
           {
             "name": "summary_path",
+            "type": "string"
+          },
+          {
+            "name": "brief_id",
             "type": "string"
           },
           {

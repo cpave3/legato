@@ -362,6 +362,9 @@ func mergeWaitState(run store.WorkflowRun, attempt store.WorkflowStepAttempt, wa
 			more = append(more, AttentionAction{ID: "open_agent", Label: "Open agent", Kind: "navigate", Href: agentHref(wait.TaskID, run.ID)})
 		}
 	}
+	if wait.BriefURL != "" {
+		more = append([]AttentionAction{{ID: "open_brief", Label: "Open brief", Kind: "navigate", Href: wait.BriefURL}}, more...)
+	}
 	return workflowAttentionState{
 		runID: run.ID, stepID: attempt.Path, kind: "merge",
 		revision: wait.revision(attempt),

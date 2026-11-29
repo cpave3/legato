@@ -28,6 +28,7 @@ var railGroups = map[string]string{
 	AttentionSignalWorkflowReviewStuck:         "workflows",
 	AttentionSignalWorkflowReviewAuthor:        "workflows",
 	AttentionSignalWorkflowReviewSteward:       "workflows",
+	AttentionSignalWorkflowReviewBrief:         "workflows",
 	AttentionSignalWorkflowMergeWaiting:        "workflows",
 	AttentionSignalWorkflowGate:                "workflows",
 	AttentionSignalWorkflowCompletion:          "workflows",

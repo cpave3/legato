@@ -102,8 +102,10 @@ type ReviewRunCaller struct {
 	workflows ReviewRunWorkflows
 	// opening keeps two ticks from opening one step twice.
 	opening sync.Mutex
-	// maxReentries is review_passes.max_reentries (ReviewLoopSteps.Attach).
+	// maxReentries is review_passes.max_reentries, briefDefault
+	// review_passes.brief (ReviewLoopSteps.Attach).
 	maxReentries func() int
+	briefDefault func() bool
 	// refresh is the Shipping page's last read of GitHub (RefreshShipping).
 	refresh shippingRefreshState
 }
@@ -577,7 +579,7 @@ func (c *ReviewRunCaller) openStepWaitingOn(ctx context.Context, repo string, nu
 		if err != nil {
 			continue
 		}
-		in, err := parseReviewOpen(step.With, 0)
+		in, err := parseReviewOpen(step.With, 0, true)
 		if err != nil || !strings.EqualFold(in.Repo, repo) {
 			continue
 		}
@@ -740,6 +742,7 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		open.Loop.SubjectPR = 0 // a list, not one pull request and its stack
 	}
 	open.Loop.MaxReentries, open.Loop.Ready, open.Loop.Steward = in.MaxReentries, in.Ready, in.Steward
+	open.Loop.Brief, open.Loop.HumanGate = in.Brief, in.HumanGate
 	_, created, err := c.engine.Open(ctx, open)
 	if err == nil && !created {
 		err = fmt.Errorf("run %s's step %s has opened its review loop already", run.RunID, run.StepID)

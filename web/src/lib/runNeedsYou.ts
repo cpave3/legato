@@ -4,7 +4,7 @@
 // with the rail's own row and approval card.
 import type { Approval } from "./approvals"
 import type { AttentionAction, AttentionItem } from "./attention"
-import type { GateDetails, MergeWaitDetails, ReviewRunDetails, WorkflowRunView } from "./workflow"
+import type { BriefGateDetails, GateDetails, MergeWaitDetails, ReviewRunDetails, WorkflowRunView } from "./workflow"
 import { stepPathOf } from "./workflowRunTree"
 import { templatePath } from "./workflowRunGraph"
 
@@ -112,7 +112,13 @@ export function runNeedsYou(view: WorkflowRunView, attention: AttentionItem[], a
         stuck ? `${step.title} is stuck` : `${step.title} waits on its author`,
         hide(details.summary || (stuck ? details.reason ?? "" : `${details.blocking_open} blocking findings to fix or answer.`)), [execute("another_pass", "Run another pass")]) })
     }
-    if (step.status === "waiting" && reviewLoopSteps.has(step.executor_type) && latest?.needs_attention && latest.attention_signal) {
+    // A review loop's human gate: its brief, linked to where it is read.
+    if (step.status === "waiting" && latest?.needs_attention && latest.attention_signal === "workflow_review_brief") {
+      const gate = view.details?.[path] as BriefGateDetails | undefined
+      const actions: AttentionItem["actions"] = gate?.url ? [{ id: "open_brief", label: "Open brief", kind: "navigate", href: gate.url }] : []
+      rows.push({ kind: "item", node, run: { step: path }, item: runItem(view, path, "workflow_review_brief", "review", gate?.title || "The review brief needs you",
+        hide(latest.attention_reason || ""), actions) })
+    } else if (step.status === "waiting" && reviewLoopSteps.has(step.executor_type) && latest?.needs_attention && latest.attention_signal) {
       const ids = latest.attention_actions ?? []
       const stuck = latest.attention_signal === "workflow_review_stuck"
       rows.push({ kind: "item", node, run: { step: path, stepActions: true }, item: runItem(view, path, latest.attention_signal, "review",
@@ -122,9 +128,10 @@ export function runNeedsYou(view: WorkflowRunView, attention: AttentionItem[], a
     const merge = step.executor_type === "github.pr.wait" && step.status === "waiting" ? details as unknown as MergeWaitDetails | undefined : undefined
     if (merge?.notify && latest?.needs_attention) {
       const actions: AttentionItem["actions"] = [{ id: "open_pr", label: "Open PR", kind: "navigate", href: merge.url || `https://github.com/${merge.repo}/pull/${merge.pr_number}` }]
+      if (merge.brief_url) actions.push({ id: "open_brief", label: "Open brief", kind: "navigate", href: merge.brief_url })
       if (merge.task_id && merge.agent !== "waiting") actions.push({ id: "resume_agent", label: merge.agent === "running" ? "Send a macro" : "Resume agent", kind: "execute", picks: "macro" })
       if (merge.task_id && merge.agent) actions.push({ id: "open_agent", label: "Open agent", kind: "navigate", href: agentHref(merge.task_id) })
-      rows.push({ kind: "item", node, run: { step: path }, item: { ...runItem(view, path, "workflow_merge_waiting", "merge", `Review and merge PR #${merge.pr_number}`, hide(latest.attention_reason || merge.repo), actions), task_id: merge.task_id || view.run.related_task_id || undefined } })
+      rows.push({ kind: "item", node, run: { step: path }, item: { ...runItem(view, path, "workflow_merge_waiting", "merge", merge.brief_title || `Review and merge PR #${merge.pr_number}`, hide(latest.attention_reason || merge.repo), actions), task_id: merge.task_id || view.run.related_task_id || undefined } })
     }
     // A failed step the run went on from (on_failure: continue) needs no one.
     if (step.status === "paused") {

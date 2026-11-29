@@ -21,7 +21,9 @@ const builtInSourcePrefix = "builtin:"
 // stack ready (LEG-588); then, with steward, the steward (LEG-590): a
 // repeat loop that watches the approved pull requests and reviews them
 // again after each push or dispute, until they merge, close, go idle or the
-// operator ends it; then close.
+// operator ends it; then close. With brief (review brief 2/3), each
+// approval writes a review brief, and with human_gate ready a gate waits
+// until the operator works through it.
 const reviewLoopYAML = `schema_version: 2
 name: review-loop
 title: Review loop
@@ -76,6 +78,14 @@ inputs:
     type: boolean
     default: false
     description: "After approval, look after the pull requests until they merge: send the author agent what GitHub reports, and review again after each push; needs agent_author"
+  brief:
+    type: string
+    default: ""
+    description: "true or false: after approval, a briefer lists only what needs you; empty for this Legato's review_passes.brief"
+  human_gate:
+    type: string
+    default: ""
+    description: "What the brief holds back: none (it informs), ready (wait until you work through it before the stack is marked ready) or merge (shown before the merge wait); empty for ready with a brief, none without"
 outputs:
   outcome: {type: string, value: "${{ steps.close.outputs.outcome }}", description: "approved, closed, stuck, merged, idle or ended"}
   loop_id: {type: string, value: "${{ steps.close.outputs.loop_id }}", description: The review loop's ID}
@@ -88,6 +98,7 @@ outputs:
   summary_path: {type: string, value: "${{ steps.close.outputs.summary_path }}", description: A Markdown summary of every pass}
   linked_task: {type: string, value: "${{ steps.close.outputs.linked_task }}", description: "The board task the pull requests belong to, or empty"}
   ready: {type: boolean, value: "${{ steps.ready.outputs.ready ?? false }}", description: "true when the stack was marked ready"}
+  brief_id: {type: string, value: "${{ steps.close.outputs.brief_id }}", description: "The loop's newest review brief, or empty"}
 steps:
   - id: open
     title: Open the review loop
@@ -104,13 +115,15 @@ steps:
       max_reentries: ${{ workflow.inputs.max_reentries }}
       ready: ${{ workflow.inputs.ready }}
       steward: ${{ workflow.inputs.steward }}
+      brief: ${{ workflow.inputs.brief }}
+      human_gate: ${{ workflow.inputs.human_gate }}
   - id: review
     title: Review in passes
     # A failed step fails review-loop, so the caller's workflow.run step
     # fails and its on_failure decides; Retry resumes this loop.
     loop: {repeat: true, max: 100, until: {field: loop.last.state, in: [approved, closed, stuck]}, on_failure: fail}
     outputs:
-      state: {type: string, value: "${{ steps.confirm.outputs.state ?? steps.author.outputs.state ?? steps.pass.outputs.state }}"}
+      state: {type: string, value: "${{ steps.gate.outputs.state ?? steps.confirm.outputs.state ?? steps.author.outputs.state ?? steps.pass.outputs.state }}"}
     steps:
       - id: pass
         title: Review pass
@@ -126,6 +139,16 @@ steps:
         if: {field: steps.pass.outputs.verdict, equals: changes}
         type: github.pr.review.wait
         with: {loop: "${{ steps.open.outputs.loop_id }}", mode: author}
+      - id: brief
+        title: Write the review brief
+        if: {all: [{field: steps.open.outputs.brief, equals: true}, {field: steps.confirm.outputs.state, equals: approved}]}
+        type: github.pr.review.brief
+        with: {loop: "${{ steps.open.outputs.loop_id }}"}
+      - id: gate
+        title: Work through the brief
+        if: {all: [{field: steps.open.outputs.human_gate, equals: ready}, {field: steps.brief.outputs.nothing_needed, equals: false}]}
+        type: github.pr.review.wait
+        with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
   - id: ready
     title: Mark the stack ready
     if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.review.outputs.last.state, equals: approved}]}
@@ -157,6 +180,16 @@ steps:
         if: {field: steps.pass.outputs.verdict, equals: clean}
         type: github.pr.review.confirm
         with: {loop: "${{ steps.open.outputs.loop_id }}"}
+      - id: brief
+        title: Write the review brief again
+        if: {all: [{field: steps.open.outputs.brief, equals: true}, {field: steps.confirm.outputs.state, equals: approved}]}
+        type: github.pr.review.brief
+        with: {loop: "${{ steps.open.outputs.loop_id }}"}
+      - id: gate
+        title: Work through what changed
+        if: {all: [{field: steps.open.outputs.human_gate, equals: ready}, {field: steps.brief.outputs.nothing_needed, equals: false}]}
+        type: github.pr.review.wait
+        with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
       - id: ready
         title: Mark the stack ready
         if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}]}

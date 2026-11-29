@@ -68,6 +68,10 @@ const (
 	// watching), a person dismissed legato-reviews' approval with no push,
 	// or the notice that it ended idle (LEG-593).
 	AttentionSignalWorkflowReviewSteward = "workflow_review_steward"
+	// AttentionSignalWorkflowReviewBrief is a run's review loop held by
+	// its human gate until the operator works through its review brief
+	// (review brief 2/3).
+	AttentionSignalWorkflowReviewBrief = "workflow_review_brief"
 	// AttentionSignalWorkflowMergeWaiting is a run's github.pr.wait step
 	// waiting for the operator to review and merge its pull request
 	// (LEG-614).
@@ -95,6 +99,7 @@ var defaultAttentionSignals = []string{
 	AttentionSignalWorkflowReviewStuck,
 	AttentionSignalWorkflowReviewAuthor,
 	AttentionSignalWorkflowReviewSteward,
+	AttentionSignalWorkflowReviewBrief,
 	AttentionSignalWorkflowMergeWaiting,
 	AttentionSignalWorkflowGate,
 	AttentionSignalWorkflowTriggerInput,
@@ -142,6 +147,7 @@ var knownAttentionSignals = map[string]bool{
 	AttentionSignalWorkflowReviewStuck:         true,
 	AttentionSignalWorkflowReviewAuthor:        true,
 	AttentionSignalWorkflowReviewSteward:       true,
+	AttentionSignalWorkflowReviewBrief:         true,
 	AttentionSignalWorkflowMergeWaiting:        true,
 	AttentionSignalWorkflowGate:                true,
 	AttentionSignalWorkflowTriggerInput:        true,

@@ -171,6 +171,8 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/review/tours/{tour_id}", ClassRead, "Read a review"},
 	{"DELETE", "/api/review/tours/{tour_id}", ClassRisky, "Delete a review"},
 	{"POST", "/api/review/tours/{tour_id}/sync", ClassChange, "Sync a review with its branch"},
+	{"GET", "/api/review-briefs/{brief_id}", ClassRead, "Read a review brief"},
+	{"POST", "/api/review-briefs/{brief_id}/items/{item_id}/outcome", ClassChange, "Record what you did with a review brief's item"},
 	{"GET", "/api/review/tours/{tour_id}/handoff", ClassRead, "Read a review's handoff packet"},
 	{"POST", "/api/review/tours/{tour_id}/handoff/export", ClassRead, "Export a review's handoff packet"},
 	{"POST", "/api/review/tours/{tour_id}/handoff/{packet_id}/note", ClassChange, "Save a note on a handoff packet"},

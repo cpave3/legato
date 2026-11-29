@@ -339,3 +339,13 @@ func (s *Store) BriefingReviewBrief(ctx context.Context, hostTask string) (*Revi
 	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE host_task = ? AND state = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`,
 		hostTask, ReviewBriefBriefing)
 }
+
+// LatestReviewBriefForPR returns the newest brief of any loop that reviews
+// a pull request (the repository named in any case).
+func (s *Store) LatestReviewBriefForPR(ctx context.Context, repo string, number int) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT b.* FROM review_briefs b
+		JOIN review_loops l ON l.id = b.loop_id
+		JOIN review_loop_prs p ON p.loop_id = b.loop_id
+		WHERE l.repo = ? COLLATE NOCASE AND p.number = ?
+		ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`, repo, number)
+}

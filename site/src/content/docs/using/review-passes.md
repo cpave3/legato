@@ -236,7 +236,17 @@ Legato first collects what it can see without a model: findings the author dispu
 - its **source**: the finding, the triage question, the plan line, the path rule, the check or the test it came from;
 - the lines it is about, pinned at the approved heads, and a severity.
 
-The card's review tour shows the newest brief. A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
+The card's review tour shows the newest brief.
+
+Turn it on for every loop with `review_passes.brief` (Settings, or `config.yaml`), or for one loop with `review-loop`'s `brief` input; `brief: "false"` turns it off for a loop. `human_gate` says what the brief holds back:
+
+- `ready` (the default with a brief): the run waits after the brief until you **acknowledge** or **flag** each item, and only then marks the stack ready. Attention says "PR #12: 3 things need you", with **Open brief**. An item you only asked about still holds it. A brief where nothing needs you holds nothing.
+- `merge`: nothing waits; the brief's count and link are on the run's merge wait instead of a bare "Review and merge".
+- `none`: the brief is written, and that is all.
+
+You can acknowledge an item through `POST /api/review-briefs/{brief_id}/items/{item_id}/outcome` (`{"outcome": "acknowledged", "note": "..."}`) until the review page offers it.
+
+A later brief of the same loop is compared with the one before: each item is new, changed, unchanged (your acknowledgement carries over) or resolved. After a re-entry the steward writes a new brief of the same loop, and the gate holds only on what is new or changed. With `review_passes.brief` on, a workflow run's agents capture a review tour but are not asked for a review handoff packet: the brief replaces it. Triage is read from the task's `metadata.triage`, else from its newest note that starts with a `# Triage` heading.
 
 ## Every review loop at once: Shipping
 
