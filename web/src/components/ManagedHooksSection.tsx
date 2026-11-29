@@ -18,7 +18,7 @@ function runTime(at: string): string {
 export function ManagedHooksSection({ taskId, refresh }: { taskId: string; refresh?: unknown }) {
   const { baseUrl } = useServer()
   const ws = useWebSocket()
-  const { view, loading, error } = useAgentManagedHooks(taskId, baseUrl, ws?.subscribe, refresh)
+  const { view, loading, error } = useAgentManagedHooks(taskId, baseUrl, ws?.subscribe, refresh, ws?.connectionGeneration)
   return (
     <section aria-label="Managed hooks">
       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Managed hooks</h3>

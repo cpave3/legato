@@ -8,8 +8,10 @@ type Subscribe = (handler: (message: WSMessage) => void) => () => void
 // again each time managed_hook_runs names the agent when subscribe is given
 // (the page's WebSocket). It subscribes once per agent, whatever
 // subscribe's identity does between renders. refresh reads it again when it
-// changes (the agent's activity, say).
-export function useAgentManagedHooks(agentId: string, baseUrl: string, subscribe?: Subscribe | null, refresh?: unknown) {
+// changes (the agent's activity, say), and so does generation (the
+// WebSocket's connectionGeneration), so a run pushed while the page was
+// offline is read once it reconnects.
+export function useAgentManagedHooks(agentId: string, baseUrl: string, subscribe?: Subscribe | null, refresh?: unknown, generation?: number) {
   const [view, setView] = useState<AgentManagedHooksView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const subscribeRef = useRef(subscribe)
@@ -26,6 +28,6 @@ export function useAgentManagedHooks(agentId: string, baseUrl: string, subscribe
       if (message.type === "managed_hook_runs" && message.task_id === agentId) read()
     })
     return () => { live = false; unsubscribe?.() }
-  }, [agentId, baseUrl, refresh])
+  }, [agentId, baseUrl, refresh, generation])
   return { view, error, loading: view === null && error === null }
 }

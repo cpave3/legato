@@ -213,7 +213,7 @@ interface NativeAgentPanelProps {
 }
 
 export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
-  const { send, subscribe, connected } = useWebSocket()
+  const { send, subscribe, connected, connectionGeneration } = useWebSocket()
   // Out of view the panel stops following the agent and catches up from its
   // cursor on return, so a phone with its screen off does not keep receiving
   // the conversation.
@@ -230,7 +230,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
   const blocks = useMemo(() => conversationBlocks(items), [items])
   // The agent's managed hook runs that did not pass, each a row where it
   // happened among the conversation's items.
-  const { view: hookView } = useAgentManagedHooks(agentId, baseUrl, subscribe)
+  const { view: hookView } = useAgentManagedHooks(agentId, baseUrl, subscribe, undefined, connectionGeneration)
   const runsByBlock = useMemo(() => hookRunsByBlock(items, blocks, hookView?.runs ?? []), [items, blocks, hookView])
   const subagents = useSubagentTiles(items, syncState.backgroundShells, backgroundShells, backgroundJobs)
   const { panelRef, tiles } = subagents
