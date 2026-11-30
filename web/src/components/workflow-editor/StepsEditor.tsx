@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, GripVertical, Maximize2, Plus, Trash2 } from "lucide-react"
 import { insertStep, moveStep, removeStep, renameStep, setField, stepsOf, type WorkflowEdit, type WorkflowValues, type YamlPath } from "../../lib/workflowDocument"
+import { hooksOffText, hooksOffValue } from "../../lib/hooksOff"
 import { checkExpression, references, type ExpressionLocation } from "../../lib/workflowExpressions"
 import { valueGroups, type ValueGroup, type ValueSource } from "./valueGroups"
 import { ExpressionText, UseValueFrom } from "./ValuePicker"
@@ -226,6 +227,7 @@ function PlainControl(props: FieldControlProps) {
     case "boolean": return <BooleanControl {...props} />
     case "integer": return <IntegerControl {...props} />
     case "json": return <CommitField aria-label={name} multiline value={jsonText(props.value)} onCommit={raw => props.onChange(jsonValue(raw))} />
+    case "managed_hooks": return <CommitField aria-label={name} placeholder="all, or names such as codeeval, lint" value={hooksOffText(props.value)} onCommit={raw => props.onChange(hooksOffValue(raw))} />
     case "chat_buttons": return expression ? <CommitField aria-label={name} value={text} onCommit={set} /> : <ChatButtonsField name={name} stepId={props.stepId} value={props.value} refs={props.refs} onChange={props.onChange} />
     case "task": return <TaskControl {...props} />
     default: return <ChoiceControl {...props} />

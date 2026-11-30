@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/service"
@@ -114,5 +115,22 @@ func TestTurningAManagedHookOnOrOffIsRefusedWhenItCannotBe(t *testing.T) {
 	}
 	if status := serveJSON(t, unwired, http.MethodPut, "/api/settings/managed-hooks/codeeval", `{"enabled":true}`, &body); status != http.StatusServiceUnavailable {
 		t.Fatalf("unwired PUT = %d", status)
+	}
+}
+
+func TestTheEditorWarnsOfAHookThatAWorkflowTurnsOffAndThisLegatoLacks(t *testing.T) {
+	t.Parallel()
+	srv, dir := managedHooksServer(t)
+	dropManagedHook(t, dir, "codeeval", codeevalManifest)
+	f := &filesFixture{s: srv}
+	file := strings.Replace(reviewFile, "{prompt: review}", "{prompt: review, hooks_off: [codeeval, gone]}", 1)
+	code, out := f.call(t, http.MethodPost, "/api/workflow-files/check", map[string]string{"yaml": file})
+	diagnostics, _ := out["diagnostics"].([]any)
+	if code != http.StatusOK || len(diagnostics) != 1 {
+		t.Fatalf("check: %d %v", code, out)
+	}
+	warning := diagnostics[0].(map[string]any)
+	if warning["severity"] != "warning" || warning["path"] != "steps[0].with.hooks_off[1]" {
+		t.Fatalf("warning = %v", warning)
 	}
 }

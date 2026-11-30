@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { addInput, removeInput, renameInput, setField, type WorkflowEdit, type WorkflowValues, type YamlPath } from "../../lib/workflowDocument"
+import { hooksOffText, hooksOffValue } from "../../lib/hooksOff"
 import { references } from "../../lib/workflowExpressions"
 import { pathText } from "../../lib/workflowSchema"
 import type { WorkflowDiagnostic } from "../../lib/workflowFiles"
@@ -39,7 +40,7 @@ function helpers({ text, diagnostics, apply }: FormProps) {
 /** DetailsForm is the workflow's own fields: name, title, description,
  * run title and what opens after a run starts. */
 export function DetailsForm(props: FormProps & { nameFixed?: boolean }) {
-  const { values, nameFixed } = props
+  const { text, values, nameFixed, apply } = props
   const { set, at } = helpers(props)
   const described = (path: YamlPath) => at(path).length > 0 ? { "aria-invalid": true, "aria-describedby": `problem-${pathText(path)}` } : {}
   const runTitleRefs = references(values, { kind: "run_title" }).map(r => r.expression).filter(e => !e.endsWith("."))
@@ -66,6 +67,12 @@ export function DetailsForm(props: FormProps & { nameFixed?: boolean }) {
         <option value="stay">Stay where I am</option>
       </select>
       <Problems diagnostics={at(["after_start"])} />
+    </label>
+    <label className={label}>Managed hooks off
+      <CommitField aria-label="Managed hooks off" placeholder="all, or names such as codeeval, lint" value={hooksOffText(values.managed_hooks?.off)}
+        onCommit={raw => { const off = hooksOffValue(raw); apply(() => setField(text, ["managed_hooks"], off === undefined ? undefined : { off })) }} {...described(["managed_hooks", "off"])} />
+      <span className="text-xs text-lw-text-2">Managed hooks this workflow's agents are not given. A step's own field adds to it.</span>
+      <Problems diagnostics={at(["managed_hooks", "off"])} id={`problem-${pathText(["managed_hooks", "off"])}`} />
     </label>
   </>
 }

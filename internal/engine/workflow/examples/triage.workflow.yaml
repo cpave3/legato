@@ -7,6 +7,8 @@ description: >-
   When a card enters Triage, an agent investigates it in the repository's
   checkout and writes its triage, which becomes a note on the task. The task
   is marked triaged and moves to Ready. Paused until you switch it on.
+# Its agents change no code, so no managed hook checks them.
+managed_hooks: {off: all}
 inputs:
   task: {type: task, required: true}
   repository: {type: repository, required: true}

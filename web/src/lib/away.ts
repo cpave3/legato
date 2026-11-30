@@ -316,6 +316,8 @@ export interface HandOffRequest {
   review?: ReviewOverride
   // The worker's handoff workflow to run; absent for its default.
   workflow?: string
+  // The worker's managed hooks its agent is not given.
+  hooks_off?: string[]
 }
 
 // A worker's review passes, as its /api/meta says them: its defaults, and

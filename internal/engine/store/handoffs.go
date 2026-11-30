@@ -44,6 +44,9 @@ type Handoff struct {
 	// process) and WorkflowRunID its run once started.
 	Workflow      string `db:"workflow"`
 	WorkflowRunID string `db:"workflow_run_id"`
+	// HooksOff is the managed hooks the main turned off for its agent, as
+	// JSON; "" for none.
+	HooksOff string `db:"hooks_off"`
 }
 
 // CreateHandoffCard makes a handed-off card in one transaction: the task,
@@ -70,9 +73,9 @@ func (s *Store) CreateHandoffCard(ctx context.Context, task Task, notes []TaskNo
 		}
 	}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO handoffs (main_instance_id, handoff_id, main_name, main_task_id, task_id, purpose, kind,
-			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow)
+			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow, hooks_off)
 		VALUES (:main_instance_id, :handoff_id, :main_name, :main_task_id, :task_id, :purpose, :kind,
-			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow)`, h); err != nil {
+			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow, :hooks_off)`, h); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrConflict
 		}

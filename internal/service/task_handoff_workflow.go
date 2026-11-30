@@ -265,6 +265,10 @@ func (e *HandoffAgentExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	hooksOff, err := step.hookOffs()
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	opts, failure := worker.launchOptions(ctx, h, true)
 	if failure != "" {
 		return WorkflowExecutionResult{}, errors.New(failure)
@@ -273,6 +277,7 @@ func (e *HandoffAgentExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	if extra, _ := workflowString(step.With, "prompt", false); strings.TrimSpace(extra) != "" {
 		brief += "\n## From this worker's workflow\n\n" + strings.TrimSpace(extra) + "\n"
 	}
+	opts.ChosenHooksOff = append(opts.ChosenHooksOff, hooksOff...)
 	// The contract says the agent stays, as it does (Finish leaves it).
 	contractStep := step
 	contractStep.With = map[string]any{"keep_agent": true}

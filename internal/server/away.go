@@ -39,6 +39,8 @@ type handOffRequest struct {
 	Review *service.ReviewPassOverride `json:"review,omitempty"`
 	// Workflow names the worker's handoff workflow; empty for its default.
 	Workflow string `json:"workflow,omitempty"`
+	// HooksOff names the worker's managed hooks its agent is not given.
+	HooksOff []string `json:"hooks_off,omitempty"`
 }
 
 // taskHandOffHandler hands a task to a worker: 201 with {"away": ...} as the
@@ -62,7 +64,7 @@ func (s *Server) taskHandOffHandler() http.HandlerFunc {
 		}
 		away, err := s.instances.mainHandoffs.HandOff(r.Context(), service.TaskHandoffRequest{
 			TaskID: id, Worker: body.Worker, Purpose: body.Purpose, Kind: body.Kind, Branch: body.Branch, Repo: body.Repo, AgentKind: body.AgentKind, Account: body.Account,
-			Review: body.Review, Workflow: body.Workflow,
+			Review: body.Review, Workflow: body.Workflow, HooksOff: body.HooksOff,
 		})
 		if err != nil {
 			writeJSONError(w, handOffStatus(err), err.Error())

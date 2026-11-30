@@ -47,6 +47,8 @@ type TaskHandoffRequest struct {
 	// Workflow names the worker's handoff workflow the task runs there;
 	// empty for the worker's default, or its built-in process.
 	Workflow string
+	// HooksOff names the worker's managed hooks its agent is not given.
+	HooksOff []string
 }
 
 // AwayTask is a task of this main away on a worker: where it went, how,
@@ -331,6 +333,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		{HandoffFeatureBase, base != ""},
 		{HandoffFeatureAccount, req.Account != ""},
 		{HandoffFeatureWorkflow, req.Workflow != ""},
+		{HandoffFeatureManagedHooks, len(req.HooksOff) > 0},
 	} {
 		if need.used && !slices.Contains(meta.HandoffFeatures, need.feature) {
 			return AwayTask{}, &handoffWorkerError{ErrWorkerTooOld, fmt.Sprintf("%s is too old for %s: update it (it runs Legato %s)", name, need.feature, orUnknown(meta.Version))}
@@ -387,6 +390,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	call.Review = req.Review
 	call.Base = base
 	call.Workflow = req.Workflow
+	call.HooksOff = req.HooksOff
 	var accepted HandoffAccepted
 	if err := client.Call(ctx, http.MethodPost, HandoffCallPath, call, &accepted); err != nil {
 		if errors.Is(err, ErrWorkerUnreachable) {

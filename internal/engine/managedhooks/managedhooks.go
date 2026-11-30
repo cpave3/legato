@@ -152,6 +152,10 @@ var namePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 const maxNameLength = 64
 
+// AllHooks stands for every hook where hooks are turned off by name
+// (hooks_off: all), so no hook may have it.
+const AllHooks = "all"
+
 var (
 	variableSuffix = regexp.MustCompile(`^[A-Z0-9_]+$`)
 	mcpServer      = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -177,6 +181,10 @@ func read(name, path string) Hook {
 	hook := Hook{Name: name, Path: path}
 	if len(name) > maxNameLength || !namePattern.MatchString(name) {
 		hook.Err = fmt.Sprintf("the folder's name must be lowercase letters, digits and hyphens, at most %d characters", maxNameLength)
+		return hook
+	}
+	if name == AllHooks {
+		hook.Err = fmt.Sprintf("the name %s stands for every hook, so a hook may not have it", AllHooks)
 		return hook
 	}
 	content, err := os.ReadFile(filepath.Join(path, FileName))

@@ -312,6 +312,10 @@ type AgentSpawnOptions struct {
 	// the spawn routes): recorded off:spawn, with a chosen-off row of
 	// source spawn. A name that is no managed hook is ignored, with a note.
 	HooksOff []string
+	// ChosenHooksOff are the managed hooks others turn off for this agent: a
+	// workflow step, its workflow, a handoff's main. Each is recorded with
+	// its source, and a relaunch carries them.
+	ChosenHooksOff []ManagedHookOffChoice
 	// Slot is the task's agent slot the agent runs in: "" or "main" for the
 	// main slot, a name such as "reviewer" for a named one, which only
 	// Legato's own services start. Each slot keeps its own tmux session,
@@ -1451,7 +1455,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	}
 	capabilityRequest := CapabilityRequest{TaskID: taskID, ExecutionID: executionID, AgentKind: agentKind, Role: opt.Role, Slot: slot, WorkDir: workDir,
 		Repository: repositoryOfKey(identityKey), ReadOnly: opt.ReadOnlyCheckout, Reeve: reeve, HandoffPurpose: a.handoffPurpose(ctx, taskID, named, opt),
-		HooksOff: slices.Clone(opt.HooksOff)}
+		HooksOff: slices.Clone(opt.HooksOff), ChosenHooksOff: slices.Clone(opt.ChosenHooksOff)}
 	capabilityRequest.WorkflowRunID, capabilityRequest.WorkflowAttemptID, capabilityRequest.WorkflowStepID = spawnWorkflowStep(opt)
 	// A managed hook's resources are mounted for its hook, never attached
 	// to the execution or named in the launch prompt.
@@ -2609,14 +2613,28 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 			}
 			continue
 		}
-		if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, stepReason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+		// A held step's signal is in (LEG-727): its agent's end releases it,
+		// which the workflow host does.
+		if err := a.failUnlessHeld(ctx, attempt, stepReason); err != nil {
 			return err
 		}
-		log.Printf("workflow agent exited run=%s step=%s attempt=%s", attempt.RunID, attempt.Path, attempt.ID)
 		if a.bus != nil {
 			a.bus.PublishWorkflowChanged(attempt.RunID)
 		}
 	}
+	return nil
+}
+
+// failUnlessHeld fails a step whose agent ended before completing it,
+// unless it is held.
+func (a *agentService) failUnlessHeld(ctx context.Context, attempt store.WorkflowStepAttempt, reason string) error {
+	if held, err := a.settleHeld(ctx, attempt); err != nil || held {
+		return err
+	}
+	if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, reason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+		return err
+	}
+	log.Printf("workflow agent exited run=%s step=%s attempt=%s", attempt.RunID, attempt.Path, attempt.ID)
 	return nil
 }
 

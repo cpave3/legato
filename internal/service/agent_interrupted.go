@@ -385,7 +385,7 @@ func (a *agentService) planInterruptedResume(ctx context.Context, s store.AgentS
 // runSpawnOptions is how a run of an agent started, as a spawn would start
 // it again: its tool, its folder, its sandbox choice (nil leaves the
 // default), its Docker host network, its engram and engram session, and
-// the managed hooks turned off at its spawn (keptHookOffs). It
+// the managed hooks someone turned off for it (keepHookOffs). It
 // also returns the names of the resources it was given.
 func (a *agentService) runSpawnOptions(ctx context.Context, kind string, sandboxed *bool, dockerHostNetwork bool, executionID string) (AgentSpawnOptions, []string, error) {
 	opt := AgentSpawnOptions{AgentKind: kind}
@@ -407,7 +407,7 @@ func (a *agentService) runSpawnOptions(ctx context.Context, kind string, sandbox
 			opt.Engram, opt.EngramSession = name, engramSession
 		}
 		resources, _ = a.store.ListExecutionResources(ctx, executionID)
-		opt.HooksOff = a.keptHookOffs(ctx, executionID)
+		keepHookOffs(ctx, a.store, executionID, &opt)
 	}
 	return opt, resources, nil
 }

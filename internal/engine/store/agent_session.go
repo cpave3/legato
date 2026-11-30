@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // ErrAgentStateIgnored means the report did not update a running session;
@@ -432,8 +433,10 @@ func (s *Store) EndInterruptedAgentSession(ctx context.Context, taskID, slot str
 func (s *Store) SetAgentHookState(ctx context.Context, id int, activity string, jobs BackgroundJobs, source string) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
 		UPDATE agent_sessions SET activity = ?, background_jobs = ?,
+			turn_ended_at = CASE WHEN activity IN ('working', 'waiting') AND ? NOT IN ('working', 'waiting') THEN ? ELSE turn_ended_at END,
 			hook_source = CASE WHEN ? = '' THEN hook_source ELSE ? END
-		WHERE id = ? AND status = 'running' AND (hook_source <> 'mod' OR ? = 'mod')`, activity, jobs, source, source, id, source))
+		WHERE id = ? AND status = 'running' AND (hook_source <> 'mod' OR ? = 'mod')`,
+		activity, jobs, activity, time.Now().UTC().Format(pendingStopTime), source, source, id, source))
 }
 
 // SetChimeraHookState atomically saves activity, active jobs, child lifecycle

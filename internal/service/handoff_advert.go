@@ -36,12 +36,15 @@ const (
 	HandoffFeatureBase = "base"
 	// HandoffFeatureAccount accepts logical agent account IDs.
 	HandoffFeatureAccount = "account"
+	// HandoffFeatureManagedHooks: a handoff may turn the worker's managed
+	// hooks off for its agent (hooks_off), and the advert lists them.
+	HandoffFeatureManagedHooks = "managed_hooks"
 )
 
 // HandoffFeatures are the handoff features this build supports.
 func HandoffFeatures() []string {
 	return []string{
-		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeaturePushedBranch,
+		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeatureManagedHooks, HandoffFeaturePushedBranch,
 		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureTicket, HandoffFeatureWorkflow,
 	}
 }
@@ -117,6 +120,18 @@ type HandoffAdvert struct {
 	// Workflows are its handoff workflows (LEG-722), which a handoff may
 	// name; empty when it has none, absent from an older worker.
 	Workflows []HandoffAdvertWorkflow `json:"workflows"`
+	// ManagedHooks are the managed hooks its agents get, each with the
+	// agent tools it runs in; empty when it has none, absent from an older
+	// worker.
+	ManagedHooks []HandoffAdvertHook `json:"managed_hooks"`
+}
+
+// HandoffAdvertHook is one of a worker's managed hooks that a handoff may
+// turn off for its agent.
+type HandoffAdvertHook struct {
+	Name        string   `json:"name"`
+	Description string   `json:"description,omitempty"`
+	AgentTools  []string `json:"agent_tools"`
 }
 
 // Why a worker refuses every handoff, with what to do. A worker says them
@@ -175,6 +190,8 @@ type HandoffAdvertSources struct {
 	MCPConnections func(ctx context.Context) ([]string, error)
 	// Skills names the Legato-managed skills that are on and usable.
 	Skills func(ctx context.Context) ([]string, error)
+	// ManagedHooks lists the managed hooks of the managed-hooks folder.
+	ManagedHooks func(ctx context.Context) ([]ManagedHookListing, error)
 	// Repositories are the patterns the GitHub credentials list.
 	Repositories func() []string
 	// ReviewPasses is the review passes advert, nil while they are off.
@@ -236,6 +253,7 @@ func (s *HandoffWorkerService) Advert(ctx context.Context) HandoffAdvert {
 		advert.ReviewPasses = src.ReviewPasses()
 	}
 	advert.Workflows = s.advertWorkflows(ctx)
+	advert.ManagedHooks = s.advertManagedHooks(ctx, src)
 	if !advert.Sandbox {
 		advert.Refuses = append(advert.Refuses, refusesNoSandbox)
 	}
@@ -246,6 +264,29 @@ func (s *HandoffWorkerService) Advert(ctx context.Context) HandoffAdvert {
 		advert.Refuses = append(advert.Refuses, refusesNoMCPTools)
 	}
 	return advert
+}
+
+// advertManagedHooks are the managed hooks a handed-off agent may get: on
+// for every agent, usable, and run by a tool it knows; never nil.
+func (s *HandoffWorkerService) advertManagedHooks(ctx context.Context, src HandoffAdvertSources) []HandoffAdvertHook {
+	out := []HandoffAdvertHook{}
+	lookup, ok := s.opts.Agents.(AdapterLookup)
+	if src.ManagedHooks == nil || !ok {
+		return out
+	}
+	list, err := src.ManagedHooks(ctx)
+	if err != nil {
+		log.Printf("handoff advert: managed hooks: %v", err)
+		return out
+	}
+	supported := ManagedHookTools(lookup)
+	for _, hook := range list {
+		tools := slices.DeleteFunc(slices.Clone(supported), func(tool string) bool { return !hook.runsIn(tool) })
+		if len(tools) > 0 {
+			out = append(out, HandoffAdvertHook{Name: hook.Name, Description: hook.Description, AgentTools: tools})
+		}
+	}
+	return out
 }
 
 func advertList(ctx context.Context, what string, list func(context.Context) ([]string, error)) []string {

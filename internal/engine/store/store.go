@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -361,6 +362,19 @@ func validateMigrationLedger(queryer migrationQueryer) (int, error) {
 	return len(rows), nil
 }
 
+// agentSessionMigrations alter agent_sessions, which a legacy database built
+// in part may lack.
+var agentSessionMigrations = []string{
+	"075_agent_session_sandboxed.sql",
+	"097_agent_native_off.sql",
+	"110_agent_background_jobs.sql",
+	"112_chimera_subagents.sql",
+	"117_agent_docker_host_network.sql",
+	"121_agent_background_shells.sql",
+	"175_agent_sessions_hook_gate.sql",
+	"178_agent_sessions_turn_ended.sql",
+}
+
 func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (string, error) {
 	if oldReviewTableMigrations[name] {
 		// Replayed after the old review tables were dropped (migration
@@ -561,7 +575,7 @@ func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (stri
 			migrationSQL = migrationSQL[:strings.Index(migrationSQL, "-- The tint, the update mode")]
 		}
 	}
-	if name == "075_agent_session_sandboxed.sql" || name == "097_agent_native_off.sql" || name == "110_agent_background_jobs.sql" || name == "112_chimera_subagents.sql" || name == "117_agent_docker_host_network.sql" || name == "121_agent_background_shells.sql" || name == "175_agent_sessions_hook_gate.sql" {
+	if slices.Contains(agentSessionMigrations, name) {
 		var tables int
 		if err := queryer.Get(&tables, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'agent_sessions'`); err != nil {
 			return "", err

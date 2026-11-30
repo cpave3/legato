@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -90,4 +91,21 @@ func (s *Server) managedHookHandler() http.HandlerFunc {
 		}
 		s.writeError(w, http.StatusNotFound, notFound)
 	}
+}
+
+// managedHookDiagnostics warns of the managed hooks a workflow turns off
+// that this Legato does not have; nothing without managed hooks here.
+func (s *Server) managedHookDiagnostics(ctx context.Context, data []byte, definition *workflowengine.Definition) []workflowengine.Diagnostic {
+	if s.managedHooks == nil || definition == nil {
+		return nil
+	}
+	list, err := s.managedHooks.List(ctx)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, len(list))
+	for _, hook := range list {
+		names = append(names, hook.Name)
+	}
+	return workflowengine.ManagedHookDiagnostics(data, definition, names)
 }

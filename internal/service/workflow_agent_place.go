@@ -116,8 +116,13 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 	// A plain agent of the task, as an operator's spawn: no workflow run or
 	// attempt of its own, so its stage is the card's and it outlives the
 	// step. The contract names the step it completes.
+	hooksOff, err := step.hookOffs()
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	opts := AgentSpawnOptions{
-		AgentKind: kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Assignment: assignment,
+		ChosenHooksOff: hooksOff,
+		AgentKind:      kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Assignment: assignment,
 		ExtraEnv: map[string]string{},
 	}
 	// agent.dispatch's repo is only the pull request a macro reads, as it

@@ -298,7 +298,7 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 	}
 	record := store.Handoff{MainInstanceID: main.InstanceID, HandoffID: call.HandoffID, MainName: main.Name, MainTaskID: call.MainTaskID,
 		TaskID: task.ID, Purpose: call.Purpose, Kind: call.Kind, Repo: call.Repo, Branch: call.Branch, Base: call.Base, AgentKind: agentKind, AgentTier: defaults.Tier,
-		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, Workflow: workflow}
+		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, Workflow: workflow, HooksOff: hooksOffJSON(call.HooksOff)}
 	if account != nil {
 		raw, err := json.Marshal(account)
 		if err != nil {
@@ -541,6 +541,7 @@ func (s *HandoffWorkerService) launchOptions(ctx context.Context, h *store.Hando
 	if failure := withAcceptedAccount(h, &opts); failure != "" {
 		return AgentSpawnOptions{}, failure
 	}
+	opts.ChosenHooksOff = handoffHooksOff(h)
 	if h.Kind == HandoffNewBranch {
 		opts.Ref = h.Base
 	}

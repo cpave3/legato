@@ -40,6 +40,17 @@ describe("the frame", () => {
 })
 
 describe("the controls by kind", () => {
+  it("writes the managed hooks to turn off as names, all, or nothing", () => {
+    const { onChange, field } = draw({ kind: "managed_hooks" }, ["codeeval"])
+    expect((field() as HTMLInputElement).value).toBe("codeeval")
+    commit(field(), "codeeval, lint")
+    expect(onChange).toHaveBeenLastCalledWith(["codeeval", "lint"])
+    commit(field(), "all")
+    expect(onChange).toHaveBeenLastCalledWith("all")
+    commit(field(), "")
+    expect(onChange).toHaveBeenLastCalledWith(undefined)
+  })
+
   it("writes text, and drops an empty optional value", () => {
     const { onChange, field } = draw({}, "a")
     commit(field(), "")

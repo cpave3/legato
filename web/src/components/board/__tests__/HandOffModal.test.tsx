@@ -126,6 +126,23 @@ describe("HandOffModal", () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it("turns off the worker's managed hooks that were unticked, for a change only", async () => {
+    vm1Advert = { version: "dev", features: ["managed_hooks"], sandbox: true, agents: [{ name: "claude-code", installed: true, tiers: [], prompts_off: true }], default_agent: "claude-code", mcp_tools: true, mcp_connections: [], skills: [], repositories: null,
+      managed_hooks: [{ name: "gate", description: "Net debt.", agent_tools: ["claude-code"] }, { name: "chimera-only", agent_tools: ["chimera"] }] }
+    renderForm()
+    const gate = await screen.findByRole("checkbox", { name: "gate" }) as HTMLInputElement
+    expect(gate.checked).toBe(true)
+    expect(screen.queryByRole("checkbox", { name: "chimera-only" })).toBeNull()
+    fireEvent.click(gate)
+    fireEvent.click(screen.getByRole("radio", { name: /Find out/ }))
+    expect(screen.queryByRole("checkbox", { name: "gate" })).toBeNull()
+    fireEvent.click(screen.getByRole("radio", { name: /Make a change/ }))
+    fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "acme/gadget" } })
+    fireEvent.click(screen.getByRole("button", { name: "Hand off" }))
+    await waitFor(() => expect(posts.length).toBe(1))
+    expect(posts[0].body.hooks_off).toEqual(["gate"])
+  })
+
   it("starts from a branch already pushed, named in a field of its own", async () => {
     const { onHandedOff } = renderForm()
     const worker = await screen.findByRole("combobox", { name: "Worker" }) as HTMLSelectElement

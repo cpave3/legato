@@ -36,7 +36,7 @@ func TestCatalogEntriesAreWellFormed(t *testing.T) {
 		workflow.KindString, workflow.KindText, workflow.KindInteger, workflow.KindBoolean,
 		workflow.KindTask, workflow.KindTaskOrID, workflow.KindRepository, workflow.KindPath,
 		workflow.KindColumn, workflow.KindMacro, workflow.KindAgent, workflow.KindTier, workflow.KindJSON,
-		workflow.KindChatBot, workflow.KindChatButtons,
+		workflow.KindChatBot, workflow.KindChatButtons, workflow.KindManagedHooks,
 	}
 	outputTypes := []string{"string", "integer", "boolean", "json"}
 	for _, spec := range workflow.Catalog() {

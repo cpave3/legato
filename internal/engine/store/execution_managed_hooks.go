@@ -27,8 +27,8 @@ type ExecutionManagedHook struct {
 }
 
 // ExecutionManagedHookOff is a managed hook someone chose to turn off for
-// an execution, and where the choice came from (spawn; later step,
-// handoff).
+// an execution, and where the choice came from (workflow-step,
+// workflow, spawn, handoff). Name is "all" for every hook.
 type ExecutionManagedHookOff struct {
 	Name   string `db:"name"`
 	Source string `db:"source"`

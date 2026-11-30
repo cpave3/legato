@@ -93,12 +93,18 @@ Each time Legato starts an agent, it checks every hook in the folder and records
 | `off:reviewer` | The agent reviews a pull request, and the hook does not say `read_only: true`. |
 | `off:reeve` | The agent is the Reeve. `read_only: true` does not change this. |
 | `off:find-out` | The agent works on a find-out task handed from another Legato. |
-| `off:workflow` | A workflow started the agent. Workflow agents get no managed hooks for now. |
+| `off:workflow-step` | The [workflow step](/legato/using/workflows/#managed-hooks-in-workflows) that started the agent turns it off (`hooks_off`). |
+| `off:workflow` | The workflow that started the agent turns it off (`managed_hooks: {off: …}`). |
+| `off:handoff` | The main that handed the task off turned it off in the Hand off form. |
 | `off:missing-resource` | A resource the hook names is not defined, or none of its paths exists. |
 
 To leave a hook out of one agent, untick it in the web UI's [spawn dialog](/legato/using/agents/#the-web-spawn-dialog), which shows a ticked box for each hook that agent would get with the tool you picked (none for a tool that cannot run managed hooks). Or start the agent with `hooks_off`, a list of hook names, on `POST /api/agents/spawn` or `POST /api/tasks/{id}/agent`.
 
-The hooks you leave out stay out when the agent is started again: reloaded, switched in or out of the sandbox, resumed after a crash or started new in its place, restored or started fresh from the session history. Everything else is worked out again then, so a hook you turned off in Settings meanwhile is off, and one you turned back on is on. A name that is no hook is ignored, with a note on the task. `GET /api/agents/{task_id}/managed-hooks` lists what an agent has and why the rest are off. An agent started before managed hooks existed has none recorded.
+An agent that a workflow starts gets the hooks it would get if you started it. Its workflow file can [turn hooks off](/legato/using/workflows/#managed-hooks-in-workflows), for one step or for all of them.
+
+An agent on a [handed-off task](/legato/using/handoff/) gets the worker's hooks, from the worker's own folder. The Hand off form lists them, each ticked; untick one and the agent starts without it. A main can turn a worker's hook off, never on.
+
+The hooks left out stay out when the agent is started again: reloaded, switched in or out of the sandbox, resumed after a crash or started new in its place, restored or started fresh from the session history. Everything else is worked out again then, so a hook you turned off in Settings meanwhile is off, and one you turned back on is on. A name that is no hook is ignored, with a note on the task. `GET /api/agents/{task_id}/managed-hooks` lists what an agent has and why the rest are off. An agent started before managed hooks existed has none recorded.
 
 ## What agents get
 
@@ -166,6 +172,12 @@ A hook that fails, runs out of time or cannot start lets the agent carry on, and
 
 While an agent's `stop` hooks run, the agent stays working, and its card, list row and `GET /api/agents` (`hook_gate`) say what it waits on, such as `checking codeeval`. A block keeps it working with no notification. You get one "finished" notification when a stop goes through: its hooks passed, failed, ran out of time, or the cap let it through. The time between a blocked stop and the next counts as working time.
 
+### Workflow steps
+
+A workflow's agent completes its step in the middle of a turn, and the stop at the end of that turn may still be blocked. So the step waits: its outputs are recorded, and the run's page says what is checked, such as **Build is done · checking codeeval**. When a stop goes through, the step succeeds and the next one starts. While a hook sends the agent back, the step keeps waiting, and the files it gave as outputs are taken again when it goes on. See [Agent completion](/legato/using/workflows/#agent-completion).
+
+A review loop waits too: an author whose stop is blocked is still at work, so no review pass starts and no new findings are sent.
+
 ## When a hook cannot do its job
 
 [Attention](/legato/using/attention/) tells you when a managed hook could not check an agent's work:
@@ -208,9 +220,8 @@ A sandboxed agent never sees the managed-hooks folder, also when a wider mount, 
 ## Phase 1 limits
 
 - Only Claude Code agents get managed hooks.
-- Agents that a workflow starts get none.
 - `pre_tool` and `post_tool` hooks are checked and listed, but not run yet. An agent given a hook that has them gets a note on its task.
-- There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
-- A `disableAllHooks` setting in Claude Code turns the gate off without a warning: the hooks do not run and nothing records it.
+- There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, send `hooks_off: [codeeval]`, or turn it off in the workflow.
+- A `disableAllHooks` setting in Claude Code turns the gate off without a warning: the hooks do not run and nothing records it. A workflow step of such an agent does not wait for a stop.
 - Legato does not yet warn you when an agent's hooks never ran.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

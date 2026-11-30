@@ -19,6 +19,7 @@ export class WorkflowDocumentError extends Error {}
 
 export type WorkflowValues = {
   schema_version?: number; name?: string; title?: string; description?: string; run_title?: string; after_start?: string
+  managed_hooks?: { off?: unknown } | null
   inputs?: Record<string, Record<string, unknown>> | null
   on?: Record<string, Record<string, unknown> | null> | null
   steps?: (Record<string, unknown> & { id?: string })[] | null
@@ -113,8 +114,8 @@ export function shapeProblem(values: unknown): string | null {
 // --- Reads ----------------------------------------------------------------
 
 export function metadata(values: WorkflowValues) {
-  const { schema_version, name, title, description, run_title, after_start } = values
-  return { schema_version, name, title, description, run_title, after_start }
+  const { schema_version, name, title, description, run_title, after_start, managed_hooks } = values
+  return { schema_version, name, title, description, run_title, after_start, managed_hooks }
 }
 
 export function inputsOf(values: WorkflowValues): Record<string, Record<string, unknown>> {

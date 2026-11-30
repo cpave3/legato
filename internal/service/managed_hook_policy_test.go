@@ -212,7 +212,7 @@ func TestEveryLayerOfTheHookPolicyIsRecordedAndAnyOffWins(t *testing.T) {
 	}
 }
 
-func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *testing.T) {
+func TestReadOnlyReviewerReeveAndFindOutAgentsAreOffByThemselves(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newHookPolicyFixture(t)
@@ -240,13 +240,41 @@ func TestReadOnlyReviewerReeveFindOutAndWorkflowAgentsAreOffByThemselves(t *test
 	f.spawn(t, "task-f", AgentSpawnOptions{HandoffPurpose: HandoffFindOut})
 	wantOffs(t, "find-out", f.offs(t, ctx, "task-f"), map[string][]string{"gate": {"off:find-out"}, "looker": {"off:find-out"}})
 
-	f.spawn(t, "task-w", AgentSpawnOptions{ExecutionKind: store.ExecutionWorkflowAgent, WorkflowRunID: "run-1", WorkflowAttemptID: "attempt-1"})
-	wantOffs(t, "workflow", f.offs(t, ctx, "task-w"), map[string][]string{"gate": {"off:workflow"}, "looker": {"off:workflow"}})
-	if err := f.svc.KillAgent(ctx, "task-w"); err != nil {
-		t.Fatal(err)
+}
+
+func TestAWorkflowAgentGetsItsHooksAndTheWorkflowsOffsAreRecorded(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	for _, name := range []string{"gate", "stepped", "flowed", "handed", "both"} {
+		f.hook(t, name)
 	}
-	f.spawn(t, "task-w", AgentSpawnOptions{})
-	wantOffs(t, "the same task outside the workflow", f.offs(t, ctx, "task-w"), map[string][]string{"gate": nil, "looker": nil})
+	f.spawn(t, "task-w", AgentSpawnOptions{
+		ExecutionKind: store.ExecutionWorkflowAgent, WorkflowRunID: "run-1", WorkflowAttemptID: "attempt-1",
+		HooksOff: []string{"both"},
+		ChosenHooksOff: []ManagedHookOffChoice{
+			{Source: ChosenOffStep, Names: []string{"stepped", "both", "unknown-here"}},
+			{Source: ChosenOffWorkflow, Names: []string{"flowed", "both"}},
+			{Source: ChosenOffHandoff, Names: []string{"handed"}},
+		},
+	})
+	wantOffs(t, "workflow", f.offs(t, ctx, "task-w"), map[string][]string{
+		"gate": nil, "stepped": {"off:workflow-step"}, "flowed": {"off:workflow"}, "handed": {"off:handoff"},
+		"both": {"off:workflow-step", "off:workflow", "off:spawn"},
+	})
+	if got := f.given(t, "legato-task-w"); !slices.Equal(got, []string{"gate"}) {
+		t.Fatalf("given %v, want only the hook that is on", got)
+	}
+	if notes := f.notes(t, "task-w"); len(notes) != 0 {
+		t.Fatalf("notes = %+v: a workflow file's unknown name is its file's warning, not the card's", notes)
+	}
+
+	f.spawn(t, "task-all", AgentSpawnOptions{ChosenHooksOff: []ManagedHookOffChoice{{Source: ChosenOffStep, Names: []string{AllManagedHooks}}}})
+	for name, off := range f.offs(t, ctx, "task-all") {
+		if !slices.Equal(off, []string{"off:workflow-step"}) {
+			t.Fatalf("hooks_off: all left %s off for %v", name, off)
+		}
+	}
 }
 
 func TestAFindOutHandoffsAgentStaysOffWhenStartedAgain(t *testing.T) {

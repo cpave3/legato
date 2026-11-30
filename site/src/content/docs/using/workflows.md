@@ -300,6 +300,7 @@ Workflow definitions do not support `notify_on_complete`. Successful runs remain
 A run's page says the same in its header, with the run's ID and file, and under it, in the **Now** card, what you can do now:
 
 - an agent at work: **Open agent**, and **Show on agents graph**, which opens the [agents graph](/legato/using/agents/#the-graph) on that agent with this run's graph open
+- an agent that completed its step while managed hooks check its work: what checks it, and **Open agent**
 - an agent that went idle or is waiting for an answer: **Open agent** and **Prompt to continue**
 - a manual step: what it will do (such as "Moves LEG-42 to Ready") and **Run step**
 - a step that waits for the agent to end: **Open agent**, **Show on agents graph**, and **End now** to run the step without waiting
@@ -338,7 +339,7 @@ The rows are grouped by tag, a group to each tag in name order with **Untagged**
 
 ### The map
 
-**Map**, beside **List** at the top of the **Workflows** tab, fills the page as a workflow's own graph does, under one header row that keeps the **Runs** and **Workflows** tabs, **List | Map** and **New workflow**. It draws every workflow as a box and a line from each workflow to each workflow it runs with `workflow.run`, a call inside a loop included. Callers sit above the workflows they call, so `review-loop` sits under every workflow that reviews. A box shows the workflow's title and name, **built in** for one of Legato's own, its tags, and a small icon for each kind of trigger (a schedule, a board column, a pull request, chat), faint while it is paused here; a dot says whether its triggers are on (green), paused (grey) or some of each. A workflow with no trigger that nothing calls has ▷, run by hand. A line is labelled when several steps make the call (**2 calls**), when one is in a loop (**in a loop**), or when the workflow it runs is one of an input's `choices` (**one choice**, drawn dashed, to each choice). A file that does not parse is a red box that says **does not parse**, and a name a call gives that no file defines is a dashed box, **no such workflow**. The workflows that call none and that none call are in a box of their own at the foot, **Stand alone**.
+**Map**, beside **List** at the top of the **Workflows** tab, fills the page as a workflow's own graph does, under one header row that keeps the **Runs** and **Workflows** tabs, **List | Map** and **New workflow**. It draws every workflow as a box and a line from each workflow to each workflow it runs with `workflow.run`, a call inside a loop included. Callers sit above the workflows they call, so `review-loop` sits under every workflow that reviews. A box shows the workflow's title and name, **built in** for one of Legato's own, its tags, and a small icon for each kind of trigger (a schedule, a board column, a pull request, chat), faint while it is paused here, and a crossed-out shield when it turns managed hooks off for its agents; a dot says whether its triggers are on (green), paused (grey) or some of each. A workflow with no trigger that nothing calls has ▷, run by hand. A line is labelled when several steps make the call (**2 calls**), when one is in a loop (**in a loop**), or when the workflow it runs is one of an input's `choices` (**one choice**, drawn dashed, to each choice). A file that does not parse is a red box that says **does not parse**, and a name a call gives that no file defines is a dashed box, **no such workflow**. The workflows that call none and that none call are in a box of their own at the foot, **Stand alone**.
 
 Hover a workflow to light everything it calls and everything that calls it, through every level, and dim the rest, and the **Workflow** card beside the map gives its description and its runs (in all, in the last 30 days, running now); click it to open its page. Clicking a red or dashed box opens the side panel on what is wrong with it: the file and why it does not parse, or that no workflow has that name (on a phone, a sheet). Escape or ✕ closes it. On a phone, tap once to light a workflow and again to open it. Drag to pan, pinch or scroll to zoom, and use the toolbar (at the bottom left, at the top on a phone) to zoom or **Fit**. The cards on the left hold **Tags**, whose chips keep the workflows with that tag and, faintly, the workflows they call or are called by, and **How to read it**. **Panels** in the toolbar, or `.`, hides and shows them. A workflow file that cannot be read is listed in a **Problems** card above them, and other notices, such as a failed refresh, float over the map. Flows remembers whether you used the list or the map.
 
@@ -1372,7 +1373,7 @@ The trigger's inputs may read the handoff, as `${{ event.<field> }}`. These come
 | `event.review` | The handoff's review passes: `enabled`, and the reviewer's `agent`, `model`, `tier`, `skill` and `max_passes` |
 | `event.main.name`, `event.main.instance_id` | The main that handed it off |
 
-The `handoff.agent` step starts the agent the built-in process starts, on the card: the handoff's brief, a clone on its branch, in the sandbox with its permission prompts off, and its branches allowed to push. Its `prompt` is added after the brief; it never replaces it. The brief tells the agent to complete the step when it finishes, rather than move the card, and the agent stays afterwards for you to talk to. The workflow moves the card: the handoff is done when the card is in **Done**, as before.
+The `handoff.agent` step starts the agent the built-in process starts, on the card: the handoff's brief, a clone on its branch, in the sandbox with its permission prompts off, and its branches allowed to push. Its `prompt` is added after the brief; it never replaces it. Its `hooks_off` leaves out [managed hooks](#managed-hooks-in-workflows) of this worker. The brief tells the agent to complete the step when it finishes, rather than move the card, and the agent stays afterwards for you to talk to. The workflow moves the card: the handoff is done when the card is in **Done**, as before.
 
 Everything the main sees works as for the built-in process: the agent's state on the Away lane, its branches and pull requests, notes, and Return, Recall, Take back and Drop. Each of those cancels the run. [Review passes](/legato/using/review-passes/) run beside the workflow, as for the built-in process: a reviewed handoff is done only once its review is clean, whatever moves the card.
 
@@ -1504,6 +1505,32 @@ Only an approval confirmed at the heads makes them ready again: `github.pr.ready
 
 A workflow file may not set the `handoff` input, which only Legato's handoff service sets; the editor marks it, `steward` without `agent_author`, and a `max_reentries` above this Legato's setting as errors.
 
+## Managed hooks in workflows
+
+A workflow's agents get the [managed hooks](/legato/agent-tools/managed-hooks/) they would get if you started them by hand. A workflow file can leave some out, in either schema version:
+
+```yaml
+managed_hooks: {off: [lint]}        # for every agent the workflow starts; or off: all
+steps:
+  - id: explore
+    title: Explore
+    type: agent.run
+    with:
+      prompt: Read the code and answer in a note.
+      hooks_off: all                # for this step's agent; or a list, such as [codeeval]
+    outputs:
+      answer: {type: string}
+```
+
+- `hooks_off` is for `agent.run`, `agent.dispatch` and `handoff.agent`. It takes `all`, a list of names, or a reference to a `json` value, such as `${{ workflow.inputs.hooks_off }}`. The agent's record says `off:workflow-step`.
+- `managed_hooks.off` takes `all` or a list of names, and adds to each step's own. The record says `off:workflow`. A workflow that `workflow.run` calls follows its own file, not its caller's.
+- A name that is no managed hook on this Legato is a warning and does nothing, so a file can be shared by Legatos with different hooks.
+- A step that messages an agent already running changes nothing: the agent keeps the hooks it started with. A restart or a resume of the agent keeps what was off.
+
+The editor has **Managed hooks off** on those steps and in **About**. The workflow's graph marks a step that turns hooks off with a crossed-out shield, and the map marks a workflow that does.
+
+The shipped `discuss-pr`, `review-pr`, `triage` and `learn` templates turn every hook off, since their agents change no code. `legato-job` takes the hooks to turn off as its `hooks_off` input.
+
 ## Agent completion
 
 Workflow agents receive these environment variables:
@@ -1535,6 +1562,8 @@ Report an unrecoverable failure:
 ```bash
 legato workflow step fail "review tool unavailable" --json
 ```
+
+A step whose agent has managed `stop` hooks waits a little longer. The command records the outputs, but the step only goes on once the agent's turn ends and its hooks let it: until then the step still waits on its agent, and the run's page says **is done**, with what checks it (`checking codeeval`). If a hook sends the agent back, it fixes what the hook reports and stops again. The outputs stay valid; the agent completes the step again only to change one, and files it gave are taken again when the step goes on. The step also goes on when the agent ends, when its turn ends in an error, or when the step's `timeout` runs out. A report of Finished under `wait_for: [finished]` waits in the same way. An agent Legato stopped with suspends its step as usual; once it is resumed, its next stop lets the step go on.
 
 An agent that exits while Legato runs, including one whose pane is back at a shell, fails its unfinished step with **agent exited before step completion**. An agent a crash took suspends its step instead; see [After a crash](#after-a-crash-suspended-steps). **Reload agent** on a step's agent keeps the step: the agent comes back on it, resuming its conversation. If you stop the agent of a step that is still waiting on it, the step fails with **its agent was stopped before the step completed**, and if its agent could not be started at all, the step fails with the reason. Use **Retry step** to try again. An agent that never connects to Legato (its agent tool started, but the session's bridge to Legato did not come up within 30 seconds, so it could not be given its prompt) fails its step too, with **the agent never connected to Legato**, the reason and the name of its terminal, instead of waiting forever. Its prompt is dropped with the step. Exit has not succeeded: only `legato workflow step complete` completes a step. Missing or invalid outputs leave the step incomplete or failed. Learn's interview follows the same rule through `legato learn reflection submit`; see [Legato Learn](/legato/using/learn/). The command only saves the outputs. The Legato that runs the board or the web UI then removes the step's agent (unless `keep_agent` is set) and only then starts the next step, so two `agent.run` steps in a row work. That happens at once, or within 30 seconds if Legato missed the message. A step completed while no Legato ran moves on when one starts. If a completion is interrupted and the agent runs the command again, a file that has not changed is accepted again, and a file that changed is refused.
 

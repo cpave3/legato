@@ -489,6 +489,9 @@ type AgentSession struct {
 	// HookGate is what a held Stop waits on, for display ("checking
 	// codeeval"); "" when none is held. See PairPendingStop.
 	HookGate string `db:"hook_gate"`
+	// TurnEndedAt is when its turn last ended for good, "" before the
+	// first: a Stop its managed hooks blocked does not end one.
+	TurnEndedAt string `db:"turn_ended_at"`
 }
 
 // HookSourcePlugin marks a session whose state Legato's Claude Code plugin

@@ -48,6 +48,9 @@ type Definition struct {
 	AfterStart string           `yaml:"after_start,omitempty" json:"after_start,omitempty"`
 	Inputs     map[string]Input `yaml:"inputs,omitempty" json:"inputs,omitempty"`
 	On         Triggers         `yaml:"on,omitempty" json:"on,omitempty"`
+	// ManagedHooks turns managed hooks off for the workflow's agents
+	// (LEG-727).
+	ManagedHooks *ManagedHooks `yaml:"managed_hooks,omitempty" json:"managed_hooks,omitempty"`
 	// ChatHelp lists the workflow in ${{ event.commands }} of the chat
 	// triggers on the bots its own chat triggers run on.
 	ChatHelp bool `yaml:"chat_help,omitempty" json:"chat_help,omitempty"`
@@ -262,6 +265,9 @@ func (d *Definition) problems() []*PathError {
 	}
 	if err := ValidateTags(d.Tags); err != nil {
 		add("tags", err)
+	}
+	if err := d.hooksOffProblem(); err != nil {
+		add("managed_hooks.off", err)
 	}
 	if err := d.reservedNameProblem(); err != nil {
 		add("name", err)
