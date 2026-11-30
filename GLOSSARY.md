@@ -130,7 +130,7 @@ Something a work item waits for, worked out from its facts or declared: a pull r
 _Avoid_: dependency, blocker (a ticket's own blockers are one source of conditions)
 
 **Declare**:
-To say that a work item waits for something. An agent declares for its own card, the steward for the cards of its review loop, the operator for any. Nothing is declared by what a pull request's text says.
+To say that a work item waits for something. An agent declares for its own card, the steward for the card of the agent that answers its failing check, the operator for any. Nothing is declared by what a pull request's text says.
 _Avoid_: flag, mark as blocked
 
 **Unblocks**:

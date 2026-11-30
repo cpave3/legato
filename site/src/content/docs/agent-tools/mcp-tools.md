@@ -41,7 +41,7 @@ Each agent tool runs Legato's tools without asking you first. Legato also tells 
 | `list_peers` | Lists the other agents in the same Git worktree. |
 | `message_peer` | Sends a message to one of those agents. |
 | `broadcast_peers` | Sends a message to all of them, and says which ones it reached. |
-| `declare_block` | Says that the agent's own card waits for something: a pull request to merge, a ticket to close, or a Legato instance to run something. Only for its own card, and not for a reviewer. Agents are asked to declare what they know, never a guess. See [Declaring what a card waits for](/legato/reference/cli/#work-items). |
+| `declare_block` | Says that the agent's own card waits for something: a pull request to merge, a ticket to close, or a Legato instance to run something. Only for its own card, not for a reviewer, and only for pull requests in repositories Legato works in. Agents are asked to declare what they know, never a guess. See [Declaring what a card waits for](/legato/reference/cli/#work-items). |
 | `clear_block` | Clears one that no longer holds. An agent cannot clear one you declared. |
 | `message_reeve` | Sends a message to this Legato's [Reeve](/legato/using/reeve/): a report it asked for, or a question. Every agent but the Reeve has it. |
 | `request_access` | Asks you for a credential that Legato holds. See [Credential broker](/legato/security/credential-broker/). |
