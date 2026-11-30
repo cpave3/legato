@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -51,6 +53,30 @@ type NeedsYouSources struct {
 	Approvals   []Approval
 	Agents      []AgentSession
 	Interrupted []InterruptedAgent
+}
+
+// NeedsYouReaders read those sources. One that is nil, or that failed, is
+// left out of what they read.
+type NeedsYouReaders struct {
+	Attention   *AttentionService
+	Approvals   *ApprovalService
+	Interrupted InterruptedAgents
+}
+
+// Read reads the sources beside the agents, and says what failed.
+func (r NeedsYouReaders) Read(ctx context.Context, agents []AgentSession) (NeedsYouSources, error) {
+	src := NeedsYouSources{Agents: agents}
+	var attention, approvals, interrupted error
+	if r.Attention != nil {
+		src.Attention, attention = r.Attention.List(ctx, AttentionFilter{})
+	}
+	if r.Approvals != nil {
+		src.Approvals, approvals = r.Approvals.Pending(ctx)
+	}
+	if r.Interrupted != nil {
+		src.Interrupted, interrupted = r.Interrupted.ListInterruptedAgents(ctx)
+	}
+	return src, errors.Join(attention, approvals, interrupted)
 }
 
 // NeedsYouApprovals are a task's pending approvals: how many, and the

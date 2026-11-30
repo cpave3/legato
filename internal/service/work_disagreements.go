@@ -150,6 +150,9 @@ type workComparison struct {
 	runs     WorkRunSurface
 	shipping WorkShippingSurface
 
+	// sources are the board's, read once: the cards' and Attention's.
+	sources func() (NeedsYouSources, error)
+
 	open     map[[2]string]store.WorkDisagreement
 	resolved []int64
 	recorded []store.WorkDisagreement
@@ -160,6 +163,7 @@ func (c *workComparison) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.sources = sync.OnceValues(func() (NeedsYouSources, error) { return c.needsYouSources(ctx) })
 	c.open = map[[2]string]store.WorkDisagreement{}
 	for _, row := range rows {
 		c.open[[2]string{row.TaskID, row.Surface}] = row
@@ -216,8 +220,8 @@ func needsYouAnswer(item WorkItem, why []string) workAnswer {
 
 // cards is what the board's cards say. An ephemeral task has none, and a
 // card away on a worker says what the worker's summary does.
-func (c *workComparison) cards(ctx context.Context) (map[string]workAnswer, error) {
-	src, err := c.needsYouSources(ctx)
+func (c *workComparison) cards(context.Context) (map[string]workAnswer, error) {
+	src, err := c.sources()
 	if err != nil {
 		return nil, err
 	}
@@ -238,28 +242,20 @@ func (c *workComparison) cards(ctx context.Context) (map[string]workAnswer, erro
 	return answers, nil
 }
 
-// needsYouSources are the board's (NeedsYouSources), without what says
+// needsYouSources are the board's (NeedsYouReaders), without what says
 // nothing of the operator (an interrupted agent).
 func (c *workComparison) needsYouSources(ctx context.Context) (NeedsYouSources, error) {
-	src := NeedsYouSources{}
-	var err error
-	if src.Attention, err = NewAttentionService(c.log.db, nil).List(ctx, AttentionFilter{}); err != nil {
-		return src, err
-	}
-	approvals, err := c.log.db.ListApprovals(ctx, store.ApprovalFilter{Status: store.ApprovalPending})
-	if err != nil {
-		return src, err
-	}
-	for _, row := range approvals {
-		src.Approvals = append(src.Approvals, decodeApproval(row))
-	}
 	sessions, err := c.log.db.ListAgentSessions(ctx)
+	if err != nil {
+		return NeedsYouSources{}, err
+	}
+	var agents []AgentSession
 	for _, s := range sessions {
-		src.Agents = append(src.Agents, AgentSession{TaskID: s.TaskID, CardTaskID: s.TaskID, ExecutionID: s.ExecutionID,
+		agents = append(agents, AgentSession{TaskID: s.TaskID, CardTaskID: s.TaskID, ExecutionID: s.ExecutionID,
 			AttributionTaskID: firstNonEmpty(s.AttributionTaskID, s.TaskID), Slot: s.Slot, AgentKind: s.AgentKind, Status: s.Status,
 			Activity: s.Activity, OpenItems: s.OpenItems, OpenDoneItems: s.OpenDoneItems})
 	}
-	return src, err
+	return NeedsYouReaders{Attention: NewAttentionService(c.log.db, nil), Approvals: NewApprovalService(c.log.db, ApprovalServiceOptions{})}.Read(ctx, agents)
 }
 
 // cardWhy is why a card's needs-you block says it needs the operator.
@@ -287,12 +283,12 @@ func cardWhy(needs *CardNeedsYou) []string {
 // attention is what Attention's open items say: those of the needs-you tier,
 // by the work item they are tied to.
 func (c *workComparison) attention(ctx context.Context) (map[string]workAnswer, error) {
-	items, err := NewAttentionService(c.log.db, nil).List(ctx, AttentionFilter{})
+	src, err := c.sources()
 	if err != nil {
 		return nil, err
 	}
 	signals := map[string]string{}
-	for _, item := range items {
+	for _, item := range src.Attention {
 		if item.Tier == AttentionTierNeedsYou {
 			signals[item.ID] = item.SignalKind
 		}

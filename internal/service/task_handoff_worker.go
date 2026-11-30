@@ -326,7 +326,7 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 			log.Printf("handoff %s: starting its review: %v", call.HandoffID, err)
 		}
 	}
-	s.publish(events.EventCardsRefreshed, events.CardsRefreshedPayload{TaskIDs: []string{task.ID}})
+	s.refreshed(task.ID)
 	s.publish(events.EventHandoffChanged, task.ID)
 	mainID, handoffID := main.InstanceID, call.HandoffID
 	s.opts.Run(func() { s.start(context.Background(), mainID, handoffID) })
@@ -824,6 +824,13 @@ func (s *HandoffWorkerService) OpenMainHandoffs(ctx context.Context) (map[string
 func (s *HandoffWorkerService) publish(t events.EventType, payload any) {
 	if s.opts.Bus != nil {
 		s.opts.Bus.Publish(events.Event{Type: t, At: time.Now(), Payload: payload})
+	}
+}
+
+// refreshed tells the board of some cards.
+func (s *HandoffWorkerService) refreshed(taskIDs ...string) {
+	if s.opts.Bus != nil {
+		s.opts.Bus.Publish(cardsChanged(events.EventCardsRefreshed, taskIDs))
 	}
 }
 

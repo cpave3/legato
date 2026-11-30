@@ -56,12 +56,28 @@ func (s *Store) ApplyWorkDisagreements(ctx context.Context, resolved []int64, re
 }
 
 // SettleWorkDisagreements resolves those whose task is no work item any
-// more, and drops the resolved ones recorded before a time.
+// more, and drops the resolved ones recorded before a time. With none to
+// settle it only reads.
 func (s *Store) SettleWorkDisagreements(ctx context.Context, at, before time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `UPDATE work_disagreements SET resolved_at = ?
-		WHERE resolved_at = '' AND NOT EXISTS (SELECT 1 FROM work_items i WHERE i.task_id = work_disagreements.task_id)`, at.UTC().Format(time.RFC3339)); err != nil {
+	var settle []struct {
+		ID    int64 `db:"id"`
+		Stood bool  `db:"stood"`
+	}
+	if err := s.db.SelectContext(ctx, &settle, `SELECT id, resolved_at = '' AS stood FROM work_disagreements
+		WHERE (resolved_at = '' AND NOT EXISTS (SELECT 1 FROM work_items i WHERE i.task_id = work_disagreements.task_id))
+			OR (resolved_at <> '' AND at < ?)`, before.UTC().Format(time.RFC3339)); err != nil || len(settle) == 0 {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM work_disagreements WHERE resolved_at <> '' AND at < ?`, before.UTC().Format(time.RFC3339))
-	return err
+	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
+		for _, row := range settle {
+			query, args := `DELETE FROM work_disagreements WHERE id = ?`, []any{row.ID}
+			if row.Stood {
+				query, args = `UPDATE work_disagreements SET resolved_at = ? WHERE id = ?`, []any{at.UTC().Format(time.RFC3339), row.ID}
+			}
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

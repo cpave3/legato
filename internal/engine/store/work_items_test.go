@@ -51,3 +51,57 @@ func TestWorkItemsAreWrittenWithOneRevisionAndLogged(t *testing.T) {
 		t.Fatalf("log = %+v after pruning, want the later change only", log)
 	}
 }
+
+// Settling writes nothing when nothing is to be settled: it takes no write
+// lock, which another writer may hold.
+func TestSettlingDisagreementsWritesOnlyWhatChanged(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := testStorePath(t)
+	open := func() *Store {
+		s, err := New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	s, other := open(), open()
+	at := time.Date(2026, 11, 30, 16, 0, 0, 0, time.UTC)
+	if _, err := s.ApplyWorkItems(ctx, WorkItemsWrite{Changed: []WorkItemRow{{TaskID: "a", State: "building", ResultJSON: `{}`, SourcesJSON: `[]`, AsOf: at.Format(time.RFC3339)}}}); err != nil {
+		t.Fatal(err)
+	}
+	stands := []WorkDisagreement{{TaskID: "a", Surface: "card", ItemSays: "x", SurfaceSays: "y", At: at.Format(time.RFC3339)}}
+	if err := s.ApplyWorkDisagreements(ctx, nil, stands, at); err != nil {
+		t.Fatal(err)
+	}
+	writer, err := other.db.Connx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	if _, err := writer.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	waits, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	if err := s.SettleWorkDisagreements(waits, at, at.Add(-time.Hour)); err != nil {
+		t.Errorf("with nothing to settle: %v", err)
+	}
+	if _, err := writer.ExecContext(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	// Its item goes: resolved, then dropped once it is old.
+	if _, err := s.ApplyWorkItems(ctx, WorkItemsWrite{Gone: []string{"a"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, before := range []time.Time{at.Add(-time.Hour), at.Add(time.Hour)} {
+		if err := s.SettleWorkDisagreements(ctx, at, before); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.ListWorkDisagreements(ctx, false, 10)
+		if kept := before.Before(at); err != nil || (len(rows) == 1) != kept || kept && rows[0].ResolvedAt == "" {
+			t.Errorf("settled before %s: %+v, %v", before, rows, err)
+		}
+	}
+}

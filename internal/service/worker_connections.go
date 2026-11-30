@@ -890,15 +890,6 @@ func (c *WorkerConnections) publish(t events.EventType, taskIDs ...string) {
 	}
 }
 
-// cardsChanged is an event about some cards, or any when there are none.
-func cardsChanged(t events.EventType, taskIDs []string) events.Event {
-	ev := events.Event{Type: t, At: time.Now()}
-	if len(taskIDs) > 0 {
-		ev.Payload = events.CardsRefreshedPayload{TaskIDs: taskIDs}
-	}
-	return ev
-}
-
 // HandoffStreamRefused is the close status a worker ends the Events
 // connection with once it no longer accepts the main's token.
 const HandoffStreamRefused = websocket.StatusCode(4401)

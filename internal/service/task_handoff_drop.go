@@ -42,7 +42,7 @@ func (s *HandoffWorkerService) Drop(ctx context.Context, mainInstanceID, handoff
 		}
 		if closed {
 			s.publish(events.EventHandoffChanged, h.TaskID)
-			s.publish(events.EventCardsRefreshed, events.CardsRefreshedPayload{TaskIDs: []string{h.TaskID}})
+			s.refreshed(h.TaskID)
 		}
 	}
 	return HandoffDropped{HandoffID: h.HandoffID, WorkerInstanceID: id}, nil
@@ -77,7 +77,7 @@ func (s *HandoffWorkerService) UnpairMain(ctx context.Context, mainInstanceID st
 		s.publish(events.EventHandoffChanged, h.TaskID)
 	}
 	if len(closed) > 0 {
-		s.publish(events.EventCardsRefreshed, events.CardsRefreshedPayload{TaskIDs: cards})
+		s.refreshed(cards...)
 	}
 	return len(closed), nil
 }

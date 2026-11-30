@@ -22,7 +22,7 @@ func TestARelinkSaysWhichCardsItsEventsConcern(t *testing.T) {
 		{"card moved", events.EventCardMoved, map[string]string{"id": "card"}, []string{"card"}},
 		{"card updated", events.EventCardUpdated, map[string]string{"id": "card"}, []string{"card"}},
 		{"a step completed", events.EventCardUpdated, events.WorkflowChangedPayload{RunID: "wr-1"}, []string{"card", "layer"}},
-		{"cards refreshed", events.EventCardsRefreshed, events.CardsRefreshedPayload{TaskIDs: []string{"card"}}, []string{"card"}},
+		{"cards refreshed", events.EventCardsRefreshed, events.CardsPayload{TaskIDs: []string{"card"}}, []string{"card"}},
 		{"agent started", events.EventAgentStarted, "card", []string{"card"}},
 		{"reviewer started", events.EventAgentStarted, "card_reviewer", []string{"card"}},
 		{"workflow agent started", events.EventAgentStarted, "own-wr-1", []string{"card"}},
@@ -91,7 +91,7 @@ func TestAnEventThatNamesNothingConcernsEveryCard(t *testing.T) {
 	for _, tc := range []struct {
 		event   events.EventType
 		payload any
-	}{{events.EventCardsRefreshed, nil}, {events.EventCardsRefreshed, events.CardsRefreshedPayload{}}, {events.EventPRStatusUpdated, nil}, {events.EventReviewChanged, events.ReviewChangedPayload{StepID: "i-1", Kind: "brief_answer"}}} {
+	}{{events.EventCardsRefreshed, nil}, {events.EventCardsRefreshed, events.CardsPayload{}}, {events.EventPRStatusUpdated, nil}, {events.EventReviewChanged, events.ReviewChangedPayload{StepID: "i-1", Kind: "brief_answer"}}} {
 		if scope, all := workScopeOf(events.Event{Type: tc.event, Payload: tc.payload}); !all {
 			t.Errorf("%d %+v names %+v, want everything", tc.event, tc.payload, scope)
 		}
@@ -105,5 +105,26 @@ func TestEveryWorkEventHasAName(t *testing.T) {
 		if workEventNames[event] == "" {
 			t.Errorf("event %d has no name", event)
 		}
+	}
+}
+
+// A relink left to a sweep gives it each of its causes once.
+func TestACauseIsNamedOnce(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	w := &workWatch{links: f.links, owner: func() bool { return true }}
+	f.ok(f.db.Close())
+	w.take(events.Event{Type: events.EventCardsRefreshed})
+	for range 2 {
+		w.take(events.Event{Type: events.EventCardsRefreshed, Payload: events.CardsPayload{TaskIDs: []string{"card"}}})
+		w.take(events.Event{Type: events.EventPlanChanged, Payload: events.PlanChangedPayload{TaskID: "card"}})
+		for range workLinkTries {
+			if w.relink(context.Background()) == nil {
+				t.Fatal("a relink of a closed database worked")
+			}
+		}
+	}
+	if want := []string{"cards refreshed", "plan"}; !slices.Equal(w.sweepCauses, want) {
+		t.Errorf("causes %v, want %v", w.sweepCauses, want)
 	}
 }

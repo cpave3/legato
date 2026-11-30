@@ -88,7 +88,7 @@ func cardEventTasks(payload any) ([]string, bool) {
 		return []string{p}, true
 	case map[string]string:
 		return []string{p["id"]}, true
-	case events.CardsRefreshedPayload:
+	case events.CardsPayload:
 		return p.TaskIDs, len(p.TaskIDs) > 0
 	}
 	return nil, false
@@ -263,7 +263,9 @@ func (w *workWatch) relink(ctx context.Context) error {
 		w.relinkDue = time.After(workLinkRetry)
 		return err
 	}
-	w.sweepCauses = append(w.sweepCauses, w.causes...)
+	for _, cause := range w.causes {
+		w.sweepCauses = addCause(w.sweepCauses, cause)
+	}
 	w.scope, w.causes, w.tries = WorkScope{}, nil, 0
 	w.planSweep()
 	return err

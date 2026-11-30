@@ -422,9 +422,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	if err := s.db.SetAwayTaskSummaryIfNone(ctx, row.HandoffID, string(summary), at); err != nil {
 		return AwayTask{}, err
 	}
-	if s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now(), Payload: events.CardsRefreshedPayload{TaskIDs: []string{task.ID}}})
-	}
+	s.publish(events.EventCardsRefreshed, task.ID)
 	away, err := s.Away(ctx, task.ID)
 	if err != nil {
 		return AwayTask{}, err

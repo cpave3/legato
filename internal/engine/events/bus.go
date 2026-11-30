@@ -11,7 +11,7 @@ const (
 	EventCardMoved EventType = iota
 	EventCardUpdated
 	// EventCardsRefreshed: cards changed, or where their work is. Payload:
-	// CardsRefreshedPayload; none when any may have.
+	// CardsPayload; none when any may have.
 	EventCardsRefreshed
 	EventSyncStarted
 	EventSyncCompleted
@@ -110,8 +110,9 @@ const (
 	EventWorkItemsChanged
 )
 
-// CardsRefreshedPayload names the cards that changed.
-type CardsRefreshedPayload struct {
+// CardsPayload names the cards an event is about (EventCardsRefreshed, and
+// EventCardUpdated where Legato itself changed what is shown of them).
+type CardsPayload struct {
 	TaskIDs []string
 }
 

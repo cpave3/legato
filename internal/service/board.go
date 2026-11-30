@@ -532,7 +532,7 @@ func (b *boardService) CreateTask(ctx context.Context, title, description, colum
 
 // refreshed says cards changed beyond a move or their place.
 func (b *boardService) refreshed(ids ...string) {
-	b.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now(), Payload: events.CardsRefreshedPayload{TaskIDs: ids}})
+	b.bus.Publish(cardsChanged(events.EventCardsRefreshed, ids))
 }
 
 func (b *boardService) DeleteTask(ctx context.Context, id string) error {
