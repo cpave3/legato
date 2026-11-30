@@ -153,6 +153,35 @@ func TestASkillReachesAChimeraSessionByItsPlainNameOnceItIsIdle(t *testing.T) {
 	}
 }
 
+// A session that has started and has no skills at all lacks this one too:
+// only one that has yet to say where it works is still starting.
+func TestAnEmptySkillListIsAStartOnlyUntilTheSessionHasSaidWhereItWorks(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cwd     string
+		working bool
+	}{"started": {"/tmp", false}, "starting": {"", true}} {
+		t.Run(name, func(t *testing.T) {
+			server := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/skills") {
+					_, _ = w.Write([]byte(`[]`))
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "session-1", "cwd": c.cwd, "status": "idle"})
+			})
+
+			err := skillRunner(t, newSkilledAgent(t, "chimera", server)).RunSkill(context.Background(), "TASK-7", "handoff", "")
+
+			if errors.Is(err, ErrAgentWorking) != c.working {
+				t.Fatalf("err = %v, want ErrAgentWorking: %v", err, c.working)
+			}
+			if !c.working && (err == nil || !strings.Contains(err.Error(), `"handoff"`)) {
+				t.Fatalf("err = %v, want one naming the skill", err)
+			}
+		})
+	}
+}
+
 func TestASkillOnACodexAgentIsUnsupported(t *testing.T) {
 	t.Parallel()
 	session := &skilledChimera{status: "idle"}

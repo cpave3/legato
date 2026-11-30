@@ -86,16 +86,14 @@ func (a *agentService) nativeReadyForSkill(ctx context.Context, session *store.A
 	if err != nil {
 		return err
 	}
-	if snapshot.Status != "idle" {
+	// A session says where it works and which commands it has together, so
+	// one with no folder yet is still starting.
+	if snapshot.Status != "idle" || snapshot.CWD == "" {
 		return ErrAgentWorking
 	}
 	has, err := client.ListSkills(ctx, *session.ChimeraSessionID)
 	if err != nil {
 		return err
-	}
-	// A session that has said nothing of its commands is still starting.
-	if len(has) == 0 {
-		return ErrAgentWorking
 	}
 	name, _, _ := strings.Cut(strings.TrimPrefix(command, "/"), " ")
 	if !slices.ContainsFunc(has, func(s chimera.SkillInfo) bool { return s.Name == name }) {
