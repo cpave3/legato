@@ -734,6 +734,17 @@ func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (stri
 			return "", nil
 		}
 	}
+	if strings.HasSuffix(name, "_work_links.sql") {
+		// A legacy database built in part may have no workflow tables to
+		// index.
+		var tables int
+		if err := queryer.Get(&tables, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('workflow_runs', 'workflow_step_attempts')`); err != nil {
+			return "", err
+		}
+		if tables != 2 {
+			migrationSQL, _, _ = strings.Cut(migrationSQL, "-- Which runs name a task")
+		}
+	}
 	if name == "135_workflow_steps.sql" {
 		// A legacy database built in part may have no workflow tables to
 		// move.
