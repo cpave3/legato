@@ -390,8 +390,8 @@ func (r *workFactsReader) readAgents(ctx context.Context, _ []string) error {
 		since, wait := sessionReeveWait(s, reachable, r.now)
 		fact := WorkAgentFact{ExecutionID: s.ExecutionID, TaskID: s.TaskID, Slot: s.Slot, Kind: s.AgentKind, Status: s.Status, Activity: s.Activity,
 			Stage: s.WorkStage, StageReason: s.WorkStageReason, StageSince: storeTime(s.WorkStageSince), StartKind: s.StartKind,
-			RunID: s.WorkflowRunID, StartedAt: storeTime(s.StartedAt), ReadAt: r.now, Gate: s.HookGate,
-			ActivityAt: storeTime(s.ActivityAt), NoStarts: noStarts(s), LastToolAt: storeTime(s.LastToolAt), ToolSince: storeTime(s.ToolSince),
+			RunID: s.WorkflowRunID, StartedAt: storeTime(s.StartedAt), ReadAt: r.now,
+			ActivityAt: storeTime(s.ActivityAt), WorkToolFact: toolFact(s),
 			Glance: Glance(GlanceInput{Status: s.Status, Activity: s.Activity, NeedsItems: s.OpenItems - s.OpenDoneItems,
 				PlanPending: s.PlanPending, Stage: s.WorkStage, ReeveWait: wait})}
 		f.Agents = append(f.Agents, fact)

@@ -151,7 +151,7 @@ type WorkEngine struct {
 	// actors do what is done about stalls, nil for nobody; healing keeps one
 	// sweep's tries at a time.
 	actorsMu sync.Mutex
-	actors   *WorkActors
+	actors   WorkActors
 	healing  sync.Mutex
 
 	times workTimes

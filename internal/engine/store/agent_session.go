@@ -227,15 +227,18 @@ func activityNow() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // UpdateAgentActivity sets legacy activity unless a plugin/mod owns the session.
 func (s *Store) UpdateAgentActivity(ctx context.Context, taskID string, activity string) error {
-	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?, `+activityChanged+`
-		WHERE task_id = ? AND slot = 'main' AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, activity, activityNow(), taskID))
+	return s.setLegacyActivity(ctx, activity, `task_id = ? AND slot = 'main'`, taskID)
 }
 
 // UpdateAgentActivityForSession sets legacy activity unless a plugin/mod owns it.
 func (s *Store) UpdateAgentActivityForSession(ctx context.Context, id int, activity string) error {
+	return s.setLegacyActivity(ctx, activity, `id = ?`, id)
+}
+
+func (s *Store) setLegacyActivity(ctx context.Context, activity, where string, of any) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?, `+activityChanged+` WHERE id = ? AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, activity, activityNow(), id))
+		UPDATE agent_sessions SET activity = ?, `+activityChanged+`
+		WHERE `+where+` AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, activity, activityNow(), of))
 }
 
 // GetAgentActivityCounts returns the count of running agent sessions grouped by activity state.

@@ -338,7 +338,7 @@ func TestAnAuthorThatCannotBeToldIsHealing(t *testing.T) {
 	if h := got.Stall.Healing; got.State != WorkStalledHealing || got.Rule != WorkRuleAuthorAway || h.Act != WorkActReconcile || h.Try != 3 || h.Of != 10 || !h.NextAt.Equal(workNow.Add(30*time.Second)) {
 		t.Errorf("%s by %s: %+v", got.State, got.Rule, h)
 	}
-	if got := Derive(facts(10*time.Minute), workNow); got.State != WorkStalledNudge || got.Stall.Nudge.Act != WorkActMessage {
+	if got := Derive(facts(10*time.Minute), workNow); got.State != WorkStalledNudge || got.Stall.Nudge.Act != WorkActAuthor {
 		t.Errorf("after ten minutes: %s %+v", got.State, got.Stall)
 	}
 }

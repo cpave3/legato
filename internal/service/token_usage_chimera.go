@@ -71,14 +71,21 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 			InputTokens: r.InputTokens - cached, OutputTokens: r.OutputTokens, CacheReadTokens: cached,
 			Subagent: r.Subagent, Compaction: r.Compaction, Estimated: r.Compaction, Hook: r.Hook != ""})
 	}
-	// Chimera's mod reports no tool call, and one model request follows
-	// another only over one: the progress clock takes a request for it.
-	if session, err := s.GetRunningAgentSession(ctx, execution.ExecutionTaskID, executionID); err == nil && session.ExecutionID == executionID && len(events) > 0 {
-		if err := s.TouchAgentTool(ctx, session.ID, now); err != nil {
-			return err
-		}
+	if err := noteChimeraRequest(ctx, s, execution, len(events), now); err != nil {
+		return err
 	}
 	return s.RecordUsageEvents(ctx, events)
+}
+
+// noteChimeraRequest takes a model request for a tool call of the progress
+// clock: Chimera's mod reports none, and one request follows another only
+// over one.
+func noteChimeraRequest(ctx context.Context, s *store.Store, execution *store.Execution, requests int, now time.Time) error {
+	session, err := s.GetRunningAgentSession(ctx, execution.ExecutionTaskID, execution.ID)
+	if err != nil || session.ExecutionID != execution.ID || requests == 0 {
+		return ignoreNotFound(err)
+	}
+	return s.TouchAgentTool(ctx, session.ID, now)
 }
 
 func (r ChimeraUsage) check() error {

@@ -28,10 +28,17 @@ type Clock struct {
 	pending bool
 }
 
-// New is a clock that gives report at most one report in every. report may be
+// Every is how often a bridge reports its agent's tool calls, at most.
+const Every = 30 * time.Second
+
+// New is a clock that gives report at most one report in every, nil for no
+// report: a nil clock follows nothing. report may be
 // called from another goroutine, never from two at once for one clock's lock
 // is held meanwhile: it must not call the clock, nor block.
 func New(every time.Duration, report func(Report)) *Clock {
+	if report == nil {
+		return nil
+	}
 	return &Clock{every: every, report: report, calls: map[string]time.Time{}, after: func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }}
 }
 
@@ -90,4 +97,24 @@ func (c *Clock) send() {
 		}
 	}
 	c.report(r)
+}
+
+// Follow tells a clock of the tool calls among a bridge's native events, and
+// gives the events back.
+func Follow[E ~map[string]any](c *Clock, events []E, now time.Time) []E {
+	if c == nil {
+		return events
+	}
+	for _, event := range events {
+		id, _ := event["callId"].(string)
+		switch event["type"] {
+		case "tool_call_start":
+			c.Start(id, now)
+		case "tool_call_result", "tool_call_error":
+			c.End(id, now)
+		case "run_finished":
+			c.Reset(now)
+		}
+	}
+	return events
 }

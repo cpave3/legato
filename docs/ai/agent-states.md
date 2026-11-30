@@ -186,7 +186,7 @@ When an agent last called a tool, for the progress clock ([Work items](work-item
 | Chimera with the mod | each model request it reports (`agent.usage`): its mod names no tool call | not known |
 | Any other | not known: its activity's changes | not known |
 
-A bridge follows calls through the native events it publishes (`internal/leaf/toolclock`), and reports to the host at most every 30 seconds, always what the last call came to (`BridgeHost.ToolCalls`, broker op `agent.hook` with event `ToolCalls`). Gap: a Claude Code session in its terminal alone (`native_bridge: false`) has no start of a call, and neither has Chimera: their working agents are given 45 minutes in place of 20, so that a long command is no stall.
+A bridge follows calls through the native events it applies (`toolclock.Follow`, `internal/leaf/toolclock`), and reports to the host at most every 30 seconds, always what the last call came to (`BridgeHost.ToolCalls`, broker op `agent.hook` with event `ToolCalls`). Gap: a Claude Code session in its terminal alone (`native_bridge: false`) has no start of a call, and neither has Chimera: their working agents are given 45 minutes in place of 20, so that a long command is no stall.
 
 ## What started an agent
 

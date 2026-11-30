@@ -107,10 +107,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		if !ok {
 			latest = c
 		}
-		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, Required: slices.Contains(required, c.Name)}
-		if latest.State == CheckPending && !latest.StartedAt.IsZero() {
-			check.StartedAt = &latest.StartedAt
-		}
+		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, StartedAt: latest.runningSince(), Required: slices.Contains(required, c.Name)}
 		switch {
 		case cancelled(latest):
 			check.State = CheckCancelled
@@ -120,6 +117,14 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		s.Checks = append(s.Checks, check)
 	}
 	return s
+}
+
+// runningSince is when a check run that is pending started, nil for another.
+func (c WatchCheck) runningSince() *time.Time {
+	if c.State != CheckPending || c.StartedAt.IsZero() {
+		return nil
+	}
+	return &c.StartedAt
 }
 
 // missingChecks are the checks the base's rulesets require that the head

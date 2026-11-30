@@ -100,20 +100,11 @@ func (c *ReviewRunCaller) noteAuthor(ctx context.Context, taskID string, run *re
 			return
 		}
 	}
-	now := c.engine.opts.Now()
-	stop, ok, err := c.engine.db.ReviewLoopAuthorStop(ctx, taskID)
+	kept, ok, err := c.engine.db.ReviewLoopAuthorStop(ctx, taskID)
 	if err != nil {
 		return
 	}
-	tell := false
-	switch {
-	case !stopped:
-		stop = store.AuthorStop{}
-	case !ok || stop.Mark != mark:
-		stop = store.AuthorStop{Since: now, Mark: mark}
-	case !stop.Told && now.Sub(stop.Since) >= c.engine.config().QuietTime:
-		stop.Told, tell = true, true
-	}
+	stop, tell := c.nextStop(kept, ok, stopped, mark)
 	if err := c.engine.db.SetReviewLoopAuthorStop(ctx, taskID, stop); err != nil {
 		log.Printf("review passes: %s: keeping that its author stopped: %v", taskID, err)
 		return
@@ -121,6 +112,21 @@ func (c *ReviewRunCaller) noteAuthor(ctx context.Context, taskID string, run *re
 	if tell {
 		c.Changed(taskID)
 	}
+}
+
+// nextStop is what is kept of an author that is stopped, or not, at an
+// activity mark, and whether the loop says so now.
+func (c *ReviewRunCaller) nextStop(kept store.AuthorStop, known, stopped bool, mark int64) (stop store.AuthorStop, tell bool) {
+	now := c.engine.opts.Now()
+	switch {
+	case !stopped:
+		return store.AuthorStop{}, false
+	case !known || kept.Mark != mark:
+		return store.AuthorStop{Since: now, Mark: mark}, false
+	}
+	tell = !kept.Told && now.Sub(kept.Since) >= c.engine.config().QuietTime
+	kept.Told = kept.Told || tell
+	return kept, tell
 }
 
 // authorReason is why a loop's wait for its author needs the operator.

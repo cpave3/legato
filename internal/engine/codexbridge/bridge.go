@@ -157,7 +157,7 @@ func New(opts Options) *Bridge {
 		now:           now,
 		onIdentity:    opts.OnIdentity,
 		onTurnEnded:   opts.OnTurnEnded,
-		tools:         newToolClock(opts.OnTools),
+		tools:         toolclock.New(toolclock.Every, opts.OnTools),
 		onUserMessage: opts.OnUserMessage,
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {
@@ -507,7 +507,7 @@ func (b *Bridge) onThread(threadID string, apply func(*session) []nativeEvent) {
 	if threadID == "" || threadID != b.session.threadID {
 		return
 	}
-	b.publish(apply(b.session))
+	b.publish(toolclock.Follow(b.tools, apply(b.session), b.now()))
 }
 
 // join subscribes the bridge to a thread's events and loads its history. A

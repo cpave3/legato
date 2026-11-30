@@ -358,19 +358,8 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		return fmt.Errorf("execution %q does not own running task session %s", report.ExecutionID, report.TaskID)
 	}
 	hook := cleanHook(report.Hook)
-	if hook.OperatorTurn && (hook.Event == ClaudeUserPromptSubmit || hook.Event == HookOperatorTurn) && hook.AgentID == "" {
-		if _, err := service.CloseOperatorItemsForOperatorTurn(ctx, s, report.TaskID, session.ExecutionID); err != nil {
-			return fmt.Errorf("closing operator items: %w", err)
-		}
-	}
-	if hook.Event == HookOperatorTurn {
-		return nil
-	}
-	if err := noteTools(ctx, s, session, hook, now); err != nil {
-		log.Printf("progress of %s: %v", report.TaskID, err)
-	}
-	if hook.Event == HookToolCalls {
-		return nil
+	if told, err := tellBesideActivity(ctx, s, session, report.TaskID, hook, now); err != nil || told {
+		return err
 	}
 	noteClaudeTranscript(ctx, s, report.TaskID, session.ExecutionID, hook, now)
 	if report.ExecutionID != "" {
@@ -533,6 +522,21 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		pushNotifier, osNotifier = nil, nil
 	}
 	return settleActivity(ctx, s, session, report.TaskID, report.ExecutionID, activity, report.WorkingDir, now, pushNotifier, osNotifier)
+}
+
+// tellBesideActivity is what a hook says beside the agent's activity: that
+// the operator spoke, which closes its operator items, and that it called a
+// tool. told is one that says nothing else.
+func tellBesideActivity(ctx context.Context, s *store.Store, session *store.AgentSession, taskID string, hook ClaudeHook, now time.Time) (told bool, err error) {
+	if hook.OperatorTurn && (hook.Event == ClaudeUserPromptSubmit || hook.Event == HookOperatorTurn) && hook.AgentID == "" {
+		if _, err := service.CloseOperatorItemsForOperatorTurn(ctx, s, taskID, session.ExecutionID); err != nil {
+			return false, fmt.Errorf("closing operator items: %w", err)
+		}
+	}
+	if err := noteTools(ctx, s, session, hook, now); err != nil {
+		log.Printf("progress of %s: %v", taskID, err)
+	}
+	return hook.Event == HookOperatorTurn || hook.Event == HookToolCalls, nil
 }
 
 // noteTools keeps that the session called a tool: a PostToolUse hook's, the

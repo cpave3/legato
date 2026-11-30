@@ -196,6 +196,16 @@ const (
 	WorkAgentGone        = "gone"
 )
 
+// WorkToolFact is what an agent's tool calls say of its progress: the last
+// known, since when one runs, and what its held stop waits on. NoStarts says
+// nothing tells since when a call runs.
+type WorkToolFact struct {
+	LastToolAt time.Time `json:"last_tool_at,omitzero"`
+	ToolSince  time.Time `json:"tool_since,omitzero"`
+	Gate       string    `json:"gate,omitempty"`
+	NoStarts   bool      `json:"no_starts,omitempty"`
+}
+
 // WorkAuthorFact is the agent author of a loop; nil for a person. Waits says
 // it waits for the Reeve or the operator.
 type WorkAuthorFact struct {
@@ -204,12 +214,8 @@ type WorkAuthorFact struct {
 	State       string    `json:"state"`
 	Activity    string    `json:"activity,omitempty"`
 	ActivityAt  time.Time `json:"activity_at,omitzero"`
-	LastToolAt  time.Time `json:"last_tool_at,omitzero"`
-	ToolSince   time.Time `json:"tool_since,omitzero"`
-	Gate        string    `json:"gate,omitempty"`
-	// NoStarts says nothing tells since when a tool call of it runs.
-	NoStarts bool `json:"no_starts,omitempty"`
-	Waits    bool `json:"waits,omitempty"`
+	WorkToolFact
+	Waits bool `json:"waits,omitempty"`
 }
 
 // WorkLayerFact is a pull request of a loop, as the loop's record has it.
@@ -301,15 +307,9 @@ type WorkAgentFact struct {
 	Stage       string    `json:"stage,omitempty"`
 	StageReason string    `json:"stage_reason,omitempty"`
 	StageSince  time.Time `json:"stage_since,omitzero"`
-	// ActivityAt is when its activity last changed, LastToolAt its last tool
-	// call known, ToolSince since when one runs, and Gate what its held stop
-	// waits on.
+	// ActivityAt is when its activity last changed.
 	ActivityAt time.Time `json:"activity_at,omitzero"`
-	LastToolAt time.Time `json:"last_tool_at,omitzero"`
-	ToolSince  time.Time `json:"tool_since,omitzero"`
-	Gate       string    `json:"gate,omitempty"`
-	// NoStarts says nothing tells since when a tool call of it runs.
-	NoStarts  bool      `json:"no_starts,omitempty"`
+	WorkToolFact
 	StartKind string    `json:"start_kind,omitempty"`
 	RunID     string    `json:"run_id,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`

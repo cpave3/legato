@@ -157,7 +157,7 @@ func New(opts Options) *Bridge {
 		onDisconnect:   opts.OnDisconnect,
 		onIdentity:     opts.OnIdentity,
 		onTurnEnded:    opts.OnTurnEnded,
-		tools:          newToolClock(opts.OnTools),
+		tools:          toolclock.New(toolclock.Every, opts.OnTools),
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {
 				return opts.TurnEndedDelay
@@ -261,7 +261,7 @@ func (b *Bridge) handleModEvents(w http.ResponseWriter, r *http.Request) {
 			ended = true
 			continue
 		}
-		b.publish(b.session.apply(event, b.now()))
+		b.publish(toolclock.Follow(b.tools, b.session.apply(event, b.now()), b.now()))
 		if event.Type == "turn_complete" && event.AgentID == "" {
 			if reason := runFinishReason(event.Reason); reason != "stop" {
 				turnsEnded = append(turnsEnded, reason)

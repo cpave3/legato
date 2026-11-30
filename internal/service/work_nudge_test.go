@@ -18,20 +18,19 @@ type actorLog struct {
 }
 
 func (l *actorLog) actors() WorkActors {
-	did := func(what string) error {
-		l.did = append(l.did, what)
-		return l.fail
+	did := func(what string, args func(WorkActOn) string) func(context.Context, WorkActOn, string) error {
+		return func(_ context.Context, on WorkActOn, text string) error {
+			l.did, l.text = append(l.did, what+" "+args(on)), text
+			return l.fail
+		}
 	}
+	step := func(on WorkActOn) string { return on.RunID + " " + on.Step }
+	task := func(on WorkActOn) string { return on.TaskID }
+	loop := func(on WorkActOn) string { return on.LoopID }
 	return WorkActors{
-		Message: func(_ context.Context, task, slot, text string) error {
-			l.text = text
-			return did("message " + task + " " + slot)
-		},
-		MessageAuthor: func(_ context.Context, loop, text string) error { l.text = text; return did("author " + loop) },
-		Prompt:        func(_ context.Context, run, step string) error { return did("prompt " + run + " " + step) },
-		Resume:        func(_ context.Context, task string) error { return did("resume " + task) },
-		StartPass:     func(_ context.Context, loop string) error { return did("start " + loop) },
-		Retry:         func(_ context.Context, run, step string) error { return did("retry " + run + " " + step) },
+		WorkActMessage: did("message", func(on WorkActOn) string { return on.TaskID + " " + on.Slot }),
+		WorkActAuthor:  did("author", loop), WorkActPrompt: did("prompt", step), WorkActResume: did("resume", task),
+		WorkActStartPass: did("start", loop), WorkActRetry: did("retry", step),
 	}
 }
 
@@ -156,7 +155,7 @@ func TestEachActHasItsActor(t *testing.T) {
 		want string
 	}{
 		{WorkActMessage, on, "message card "},
-		{WorkActMessage, WorkActOn{TaskID: "card", LoopID: "rl-1"}, "author rl-1"},
+		{WorkActAuthor, WorkActOn{TaskID: "card", LoopID: "rl-1"}, "author rl-1"},
 		{WorkActMessage, WorkActOn{TaskID: "own", Slot: "reviewer", LoopID: "rl-1"}, "message own reviewer"},
 		{WorkActPrompt, on, "prompt wr-1 work"}, {WorkActResume, on, "resume card"},
 		{WorkActStartPass, WorkActOn{LoopID: "rl-1"}, "start rl-1"}, {WorkActRetry, on, "retry wr-1 work"},

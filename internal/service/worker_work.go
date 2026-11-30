@@ -30,17 +30,24 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 		kept.Decision = &WorkDecision{ID: cutBytes(d.ID, keptWorkText), Kind: cutBytes(d.Kind, keptWorkText),
 			Verb: cutBytes(d.Verb, keptWorkText), Target: cutBytes(d.Target, keptWorkText)}
 	}
-	if st := sent.Stall; st != nil {
-		// What stalled and since when: healed or nudged on the worker alone.
-		kept.Stall = &WorkStall{Key: cutBytes(st.Key, keptWorkText), Rule: cutBytes(st.Rule, keptWorkText), Since: st.Since}
-		if h := st.Healing; h != nil {
-			kept.Stall.Healing = &WorkHealing{Act: cutBytes(h.Act, keptWorkText), Try: max(h.Try, 0), Of: max(h.Of, 0), NextAt: h.NextAt}
-		}
-	}
+	kept.Stall = keptStall(sent.Stall)
 	for _, name := range sent.Behind {
 		if _, known := WorkSourceBudgets[name]; known && !slices.Contains(kept.Behind, name) {
 			kept.Behind = append(kept.Behind, name)
 		}
+	}
+	return kept
+}
+
+// keptStall is what a main keeps of a stall: what stalled and since when, and
+// its next try. It is healed or nudged on the worker alone.
+func keptStall(sent *WorkStall) *WorkStall {
+	if sent == nil {
+		return nil
+	}
+	kept := &WorkStall{Key: cutBytes(sent.Key, keptWorkText), Rule: cutBytes(sent.Rule, keptWorkText), Since: sent.Since}
+	if h := sent.Healing; h != nil {
+		kept.Healing = &WorkHealing{Act: cutBytes(h.Act, keptWorkText), Try: max(h.Try, 0), Of: max(h.Of, 0), NextAt: h.NextAt}
 	}
 	return kept
 }

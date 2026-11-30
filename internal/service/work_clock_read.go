@@ -65,37 +65,56 @@ func sessionSince(s store.AgentSession) time.Time {
 // stepAgent is the agent a step waits for, with the attempt it is at.
 func (r *workFactsReader) stepAgent(view *store.WorkflowRunView, step *WorkStepFact) {
 	for _, a := range slices.Backward(view.Attempts) {
-		if a.Path != step.Path || a.Status != step.Status {
-			continue
+		if a.Path == step.Path && a.Status == step.Status {
+			step.Attempt, step.Agent = a.ID, r.attemptAgent(a)
+			return
 		}
-		step.Attempt = a.ID
-		session, ok := r.sessions.main[a.TaskID]
-		if a.AgentSessionID != nil {
-			if own, known := r.sessions.byID[*a.AgentSessionID]; known {
-				session, ok = own, true
-			} else if attemptInNamedSlot(context.Background(), r.db, a) {
-				ok = false
-			}
-		}
-		step.Agent = &WorkStepAgentFact{TaskID: a.TaskID, State: WorkAgentGone, Since: storeTime(a.StartedAt)}
-		if ok {
-			since := sessionSince(session)
-			if began := storeTime(a.StartedAt); began.After(since) {
-				since = began
-			}
-			step.Agent = &WorkStepAgentFact{TaskID: session.TaskID, Slot: session.Slot, ExecutionID: session.ExecutionID, State: workAgentState(session), Activity: session.Activity, Since: since,
-				Unreported: session.ActivityAt == "", LastToolAt: storeTime(session.LastToolAt)}
-		} else if a.AgentSessionID != nil {
-			if ended, err := r.db.GetAgentSessionByID(context.Background(), *a.AgentSessionID); err == nil && ended.EndedAt != nil {
-				step.Agent.Since = storeTime(*ended.EndedAt)
-			}
-		}
-		// Only a main slot's agent can be resumed.
-		if step.Agent.State == WorkAgentInterrupted && session.Slot != store.SlotMain {
-			step.Agent.State = WorkAgentGone
-		}
-		return
 	}
+}
+
+// attemptAgent is the agent of an attempt, gone when no session of it runs or
+// can be resumed.
+func (r *workFactsReader) attemptAgent(a store.WorkflowStepAttempt) *WorkStepAgentFact {
+	session, ok := r.attemptSession(a)
+	if !ok {
+		return &WorkStepAgentFact{TaskID: a.TaskID, State: WorkAgentGone, Since: r.goneSince(a)}
+	}
+	since := sessionSince(session)
+	if began := storeTime(a.StartedAt); began.After(since) {
+		since = began
+	}
+	fact := &WorkStepAgentFact{TaskID: session.TaskID, Slot: session.Slot, ExecutionID: session.ExecutionID, State: workAgentState(session), Activity: session.Activity, Since: since,
+		Unreported: session.ActivityAt == "", LastToolAt: storeTime(session.LastToolAt)}
+	if fact.State == WorkAgentInterrupted && session.Slot != store.SlotMain {
+		fact.State = WorkAgentGone // only a main slot's agent can be resumed
+	}
+	return fact
+}
+
+// attemptSession is the session an attempt's agent runs in, or was
+// interrupted in: its own, else its task's main one.
+func (r *workFactsReader) attemptSession(a store.WorkflowStepAttempt) (store.AgentSession, bool) {
+	if a.AgentSessionID != nil {
+		if own, known := r.sessions.byID[*a.AgentSessionID]; known {
+			return own, true
+		}
+		if attemptInNamedSlot(context.Background(), r.db, a) {
+			return store.AgentSession{}, false
+		}
+	}
+	session, ok := r.sessions.main[a.TaskID]
+	return session, ok
+}
+
+// goneSince is when an attempt's agent ended, its start when that is not
+// known.
+func (r *workFactsReader) goneSince(a store.WorkflowStepAttempt) time.Time {
+	if a.AgentSessionID != nil {
+		if ended, err := r.db.GetAgentSessionByID(context.Background(), *a.AgentSessionID); err == nil && ended.EndedAt != nil {
+			return storeTime(*ended.EndedAt)
+		}
+	}
+	return storeTime(a.StartedAt)
 }
 
 // endsOnEnd says a step waits only for its agent to end.
@@ -132,27 +151,42 @@ func (r *workFactsReader) readLoopAuthors(ctx context.Context, _ []string) error
 
 func (r *workFactsReader) addAuthor(loop *WorkLoopFact, rec *store.ReviewLoop, items []store.WorkLoopItem) {
 	for _, item := range items {
-		if item.Kind == ItemCheck && item.Delivered && item.Answer != AnswerReplied {
-			loop.told(WorkToldFact{PR: item.PR, Head: item.SourceID, Since: storeTime(firstNonEmpty(item.ToldAt, item.CreatedAt))})
-		}
-		current := item.Pass == rec.Pass || (routedItem(item.Kind) && item.Answer == "")
-		switch {
-		case item.Kind == ItemNit || !current:
-		case item.Answer == "":
-			loop.OpenAnswers++
-		default:
-			loop.Answered++
-		}
+		loop.addItem(rec.Pass, item)
 	}
-	if rec.AuthorTask == "" {
-		return
+	if rec.AuthorTask != "" {
+		loop.Author = r.author(rec.AuthorTask)
 	}
-	loop.Author = &WorkAuthorFact{TaskID: rec.AuthorTask, State: WorkAgentGone}
-	if s, ok := r.sessions.main[rec.AuthorTask]; ok {
-		loop.Author = &WorkAuthorFact{TaskID: rec.AuthorTask, ExecutionID: s.ExecutionID, State: workAgentState(s), Activity: s.Activity, ActivityAt: sessionSince(s),
-			LastToolAt: storeTime(s.LastToolAt), ToolSince: storeTime(s.ToolSince), Gate: s.HookGate,
-			NoStarts: noStarts(s), Waits: s.Status == "running" && (s.ReeveWaitSince != "" || s.OpenItems > s.OpenDoneItems)}
+}
+
+// addItem counts an item of a loop at a pass: whether its author answered it,
+// and what it was told of.
+func (loop *WorkLoopFact) addItem(pass int, item store.WorkLoopItem) {
+	if item.Kind == ItemCheck && item.Delivered && item.Answer != AnswerReplied {
+		loop.told(WorkToldFact{PR: item.PR, Head: item.SourceID, Since: storeTime(firstNonEmpty(item.ToldAt, item.CreatedAt))})
 	}
+	current := item.Pass == pass || (routedItem(item.Kind) && item.Answer == "")
+	switch {
+	case item.Kind == ItemNit || !current:
+	case item.Answer == "":
+		loop.OpenAnswers++
+	default:
+		loop.Answered++
+	}
+}
+
+// author is the agent of a loop's author task.
+func (r *workFactsReader) author(task string) *WorkAuthorFact {
+	s, ok := r.sessions.main[task]
+	if !ok {
+		return &WorkAuthorFact{TaskID: task, State: WorkAgentGone}
+	}
+	return &WorkAuthorFact{TaskID: task, ExecutionID: s.ExecutionID, State: workAgentState(s), Activity: s.Activity, WorkToolFact: toolFact(s), ActivityAt: sessionSince(s),
+		Waits: s.Status == "running" && (s.ReeveWaitSince != "" || s.OpenItems > s.OpenDoneItems)}
+}
+
+// toolFact is what a session's tool calls say of its progress.
+func toolFact(s store.AgentSession) WorkToolFact {
+	return WorkToolFact{LastToolAt: storeTime(s.LastToolAt), ToolSince: storeTime(s.ToolSince), Gate: s.HookGate, NoStarts: noStarts(s)}
 }
 
 // told keeps the newest of the checks of a pull request at a head.
@@ -218,22 +252,35 @@ func (e *WorkEngine) setClock(ctx context.Context, facts map[string]*WorkFacts, 
 		return err
 	}
 	for id, f := range facts {
-		f.Limits, f.Behind = limits, behindSources(f.Sources(now, e.opts.Budgets))
-		if row, ok := before[id]; ok {
-			if stall := workOfRow(row).Stall; stall != nil {
-				f.StalledBy = stall.Key
-			}
-		}
-		for i := range f.Loops {
-			if loop := &f.Loops[i]; loop.Open && loop.Phase == ReviewPhaseWaitingForReviewer && !free.IsZero() {
-				loop.SlotFreeSince = free
-				if loop.WaitingSince.After(free) {
-					loop.SlotFreeSince = loop.WaitingSince
-				}
-			}
+		f.Limits, f.Behind, f.StalledBy = limits, behindSources(f.Sources(now, e.opts.Budgets)), stalledBy(before[id])
+		if !free.IsZero() {
+			f.setFreeSlot(free)
 		}
 	}
 	return nil
+}
+
+// stalledBy is the stall a row was kept with, "" for none.
+func stalledBy(row store.WorkItemRow) string {
+	if stall := workOfRow(row).Stall; stall != nil {
+		return stall.Key
+	}
+	return ""
+}
+
+// setFreeSlot says a reviewer slot is free since free, to the passes that wait
+// for one: since they do, when that is later.
+func (f *WorkFacts) setFreeSlot(free time.Time) {
+	for i := range f.Loops {
+		loop := &f.Loops[i]
+		if !loop.Open || loop.Phase != ReviewPhaseWaitingForReviewer {
+			continue
+		}
+		loop.SlotFreeSince = free
+		if loop.WaitingSince.After(free) {
+			loop.SlotFreeSince = loop.WaitingSince
+		}
+	}
 }
 
 // reviewerSlotFreeSince is since when a reviewer slot is free at the latest:

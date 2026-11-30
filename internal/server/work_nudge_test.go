@@ -33,7 +33,7 @@ func TestNudgeAWorkItem(t *testing.T) {
 	now := time.Now().Add(time.Hour)
 	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Now: func() time.Time { return now }})
 	told := 0
-	engine.SetActors(service.WorkActors{Message: func(context.Context, string, string, string) error { told++; return nil }})
+	engine.SetActors(service.WorkActors{service.WorkActMessage: func(context.Context, service.WorkActOn, string) error { told++; return nil }})
 	srv.SetWorkItems(engine)
 	links := service.NewWorkLinks(db, nil)
 	links.After = engine.Linked
