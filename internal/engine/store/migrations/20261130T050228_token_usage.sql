@@ -7,7 +7,8 @@
 -- agent, a review loop waiting for its author). Attribution is written
 -- here once; an event only names its span. The root_* columns are the
 -- outermost run a nested run was called from, and the step that called it,
--- so a nested run can be read either way.
+-- so a nested run can be read either way; chain (JSON) is every run between
+-- them, so a run in the middle can be read with the runs it called.
 CREATE TABLE IF NOT EXISTS usage_spans (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     execution_id     TEXT NOT NULL,
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS usage_spans (
     root_workflow    TEXT NOT NULL DEFAULT '',
     root_digest      TEXT NOT NULL DEFAULT '',
     root_step_path   TEXT NOT NULL DEFAULT '',
+    chain            TEXT NOT NULL DEFAULT '',
     loop_id          TEXT NOT NULL DEFAULT '',
     pass             INTEGER NOT NULL DEFAULT 0
 );

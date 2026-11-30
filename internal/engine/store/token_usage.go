@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,6 +57,9 @@ type UsageSpan struct {
 	RootWorkflow string `db:"root_workflow"`
 	RootDigest   string `db:"root_digest"`
 	RootStepPath string `db:"root_step_path"`
+	// Chain is every run from the outermost to the span's own, each with
+	// the step of it the work was under (JSON; Calls reads it).
+	Chain string `db:"chain"`
 
 	LoopID string `db:"loop_id"`
 	Pass   int    `db:"pass"`
@@ -100,7 +105,7 @@ type UsageSum struct {
 }
 
 const usageSpanColumns = `id, execution_id, started_ms, task_id, task_key, task_title, agent_task_id, slot, role, tool, repo, account, profile,
-	run_id, attempt_id, workflow, digest, step_path, root_run_id, root_workflow, root_digest, root_step_path, loop_id, pass`
+	run_id, attempt_id, workflow, digest, step_path, root_run_id, root_workflow, root_digest, root_step_path, chain, loop_id, pass`
 
 // AddUsageSpan begins a span of an execution. What it leaves empty is filled
 // from the execution, its task, its account, its job clone and its workflow
@@ -148,9 +153,9 @@ func addUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, erro
 
 func insertUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, error) {
 	result, err := tx.NamedExecContext(ctx, `INSERT INTO usage_spans (execution_id, started_ms, task_id, task_key, task_title, agent_task_id, slot, role, tool, repo,
-		account, profile, run_id, attempt_id, workflow, digest, step_path, root_run_id, root_workflow, root_digest, root_step_path, loop_id, pass)
+		account, profile, run_id, attempt_id, workflow, digest, step_path, root_run_id, root_workflow, root_digest, root_step_path, chain, loop_id, pass)
 		VALUES (:execution_id, :started_ms, :task_id, :task_key, :task_title, :agent_task_id, :slot, :role, :tool, :repo,
-		:account, :profile, :run_id, :attempt_id, :workflow, :digest, :step_path, :root_run_id, :root_workflow, :root_digest, :root_step_path, :loop_id, :pass)`, span)
+		:account, :profile, :run_id, :attempt_id, :workflow, :digest, :step_path, :root_run_id, :root_workflow, :root_digest, :root_step_path, :chain, :loop_id, :pass)`, span)
 	if err != nil {
 		return 0, fmt.Errorf("recording a usage span: %w", err)
 	}
@@ -297,16 +302,47 @@ func fillUsageWorkflow(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error 
 		return noRows(err)
 	}
 	span.Workflow, span.Digest = run.Workflow, run.Digest
-	root, path := rootUsageRun(ctx, tx, run, span.StepPath)
-	span.RootRunID, span.RootStepPath, span.RootWorkflow, span.RootDigest = root.ID, path, root.Workflow, root.Digest
-	return nil
+	calls := usageCalls(ctx, tx, run, span.StepPath)
+	root := calls[0]
+	span.RootRunID, span.RootStepPath, span.RootWorkflow, span.RootDigest = root.RunID, root.StepPath, root.Workflow, root.Digest
+	chain, err := json.Marshal(calls)
+	span.Chain = string(chain)
+	return err
 }
 
-// rootUsageRun is the outermost run a run was called from, and the step of
-// it that called. Calls are a few deep (workflow.run is bounded); the count
-// only guards against a loop in the data.
-func rootUsageRun(ctx context.Context, tx *sqlx.Tx, run usageRunRow, path string) (usageRunRow, string) {
+// UsageCall is one run of a span's chain: the step of it the work was under,
+// which called the next run or, in the last, is the span's own step.
+type UsageCall struct {
+	RunID    string `json:"run"`
+	Workflow string `json:"workflow"`
+	Digest   string `json:"digest"`
+	StepPath string `json:"step"`
+}
+
+// Calls are the runs a span is under, the outermost first; none outside
+// workflows.
+func (s UsageSpan) Calls() []UsageCall {
+	var calls []UsageCall
+	if s.Chain != "" && json.Unmarshal([]byte(s.Chain), &calls) == nil && len(calls) > 0 {
+		return calls
+	}
+	if s.RootRunID != "" && s.RootRunID != s.RunID {
+		calls = append(calls, UsageCall{RunID: s.RootRunID, Workflow: s.RootWorkflow, Digest: s.RootDigest, StepPath: s.RootStepPath})
+	}
+	if s.RunID != "" {
+		calls = append(calls, UsageCall{RunID: s.RunID, Workflow: s.Workflow, Digest: s.Digest, StepPath: s.StepPath})
+	}
+	return calls
+}
+
+// usageCalls is the chain of runs that called a run, the outermost first and
+// the run itself, with the step path of it, last. Calls are a few deep
+// (workflow.run is bounded); the count only guards against a loop in the
+// data.
+func usageCalls(ctx context.Context, tx *sqlx.Tx, run usageRunRow, path string) []UsageCall {
+	var calls []UsageCall
 	for range 20 {
+		calls = append(calls, UsageCall{RunID: run.ID, Workflow: run.Workflow, Digest: run.Digest, StepPath: path})
 		if run.Parent == "" {
 			break
 		}
@@ -316,7 +352,8 @@ func rootUsageRun(ctx context.Context, tx *sqlx.Tx, run usageRunRow, path string
 		}
 		run, path = parent, run.Path
 	}
-	return run, path
+	slices.Reverse(calls)
+	return calls
 }
 
 // UsageRole is an agent's role from where it runs: the Reeve, a swarm's
@@ -640,25 +677,34 @@ func (s *Store) UsageVersions(ctx context.Context) ([]UsageVersion, error) {
 
 // UsageMergedPR is a merged pull request of a task.
 type UsageMergedPR struct {
-	TaskID    string `db:"task_id"`
-	Repo      string `db:"repo"`
-	Number    int    `db:"number"`
-	UpdatedAt string `db:"updated_at"`
+	TaskID string `db:"task_id"`
+	Repo   string `db:"repo"`
+	Number int    `db:"number"`
 }
 
-// UsageMergedPRs lists tasks' merged pull requests last changed on GitHub at
-// or after since: each task's branches', and the one a task without branches
-// is linked to.
-func (s *Store) UsageMergedPRs(ctx context.Context, since time.Time) ([]UsageMergedPR, error) {
+// UsageMergedPRs lists tasks' pull requests that merged in [from, to): each
+// task's branches', and the one a task without branches is linked to. One
+// whose merge time is not known (it merged before that was kept) is none.
+func (s *Store) UsageMergedPRs(ctx context.Context, from, to time.Time) ([]UsageMergedPR, error) {
 	var prs []UsageMergedPR
-	err := s.db.SelectContext(ctx, &prs, `SELECT DISTINCT task_id, repo, number, updated_at FROM (
-			SELECT task_id, repo, COALESCE(json_extract(pr, '$.pr_number'), 0) AS number,
-				COALESCE(json_extract(pr, '$.updated_at'), '') AS updated_at, json_extract(pr, '$.state') AS state FROM task_branches WHERE pr IS NOT NULL
-			UNION ALL SELECT id, COALESCE(json_extract(pr_meta, '$.repo'), ''), COALESCE(json_extract(pr_meta, '$.pr_number'), 0),
-				COALESCE(json_extract(pr_meta, '$.updated_at'), ''), json_extract(pr_meta, '$.state') FROM tasks
+	err := s.db.SelectContext(ctx, &prs, `SELECT DISTINCT task_id, repo, COALESCE(json_extract(meta, '$.pr_number'), 0) AS number FROM (
+			SELECT task_id, repo, pr AS meta FROM task_branches WHERE pr IS NOT NULL
+			UNION ALL SELECT id, COALESCE(json_extract(pr_meta, '$.repo'), ''), pr_meta FROM tasks
 				WHERE pr_meta IS NOT NULL AND id NOT IN (SELECT task_id FROM task_branches WHERE pr IS NOT NULL))
-		WHERE state = 'MERGED' AND number > 0 AND datetime(updated_at) >= datetime(?)`, since.UTC().Format(time.RFC3339))
+		WHERE json_extract(meta, '$.state') = 'MERGED' AND number > 0
+			AND datetime(json_extract(meta, '$.merged_at')) >= datetime(?) AND datetime(json_extract(meta, '$.merged_at')) < datetime(?)`,
+		from.UTC().Format(time.RFC3339), to.UTC().Format(time.RFC3339))
 	return prs, err
+}
+
+// UsagePrunedBefore is the day before which only daily sums are kept; zero
+// when every request is.
+func (s *Store) UsagePrunedBefore(ctx context.Context) (time.Time, error) {
+	var ms int64
+	if err := s.db.GetContext(ctx, &ms, `SELECT COALESCE(MAX(before_ms), 0) FROM usage_pruned`); err != nil || ms == 0 {
+		return time.Time{}, err
+	}
+	return time.UnixMilli(ms), nil
 }
 
 // UsageRates are a model's prices in US dollars per million tokens, which is
@@ -779,7 +825,7 @@ func (s *Store) PlaceUsageSpan(ctx context.Context, executionID, attemptID strin
 		return err
 	}
 	if _, err := tx.NamedExecContext(ctx, `UPDATE usage_spans SET run_id = :run_id, attempt_id = :attempt_id, workflow = :workflow, digest = :digest, step_path = :step_path,
-		root_run_id = :root_run_id, root_workflow = :root_workflow, root_digest = :root_digest, root_step_path = :root_step_path WHERE id = :id`, span); err != nil {
+		root_run_id = :root_run_id, root_workflow = :root_workflow, root_digest = :root_digest, root_step_path = :root_step_path, chain = :chain WHERE id = :id`, span); err != nil {
 		return err
 	}
 	return tx.Commit()

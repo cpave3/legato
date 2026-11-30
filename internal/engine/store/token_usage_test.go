@@ -206,17 +206,22 @@ func TestMergedPullRequestsComeFromBranchesElseTheTasksLink(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
 	for _, q := range []string{
-		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('a', 'A', 'Done', '{"repo":"o/r","pr_number":1,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', datetime('now'), datetime('now'))`,
-		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('b', 'B', 'Done', '{"repo":"o/r","pr_number":2,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', datetime('now'), datetime('now'))`,
-		`INSERT INTO task_branches (task_id, repo, branch, position, source, pr, added_at) VALUES ('b', 'o/r', 'x', 0, 'stack', '{"pr_number":2,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', 'now'),
+		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('a', 'A', 'Done', '{"repo":"o/r","pr_number":1,"state":"MERGED","merged_at":"2026-11-30T09:00:00Z","updated_at":"2026-12-25T09:00:00Z"}', datetime('now'), datetime('now'))`,
+		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('b', 'B', 'Done', '{"repo":"o/r","pr_number":2,"state":"MERGED","merged_at":"2026-11-30T09:00:00Z","updated_at":"2026-12-25T09:00:00Z"}', datetime('now'), datetime('now'))`,
+		`INSERT INTO task_branches (task_id, repo, branch, position, source, pr, added_at) VALUES ('b', 'o/r', 'x', 0, 'stack', '{"pr_number":2,"state":"MERGED","merged_at":"2026-11-30T09:00:00Z"}', 'now'),
 			('b', 'o/r', 'y', 1, 'stack', '{"pr_number":3,"state":"OPEN","updated_at":"2026-11-30T09:00:00Z"}', 'now'),
-			('b', 'o/r', 'z', 2, 'stack', '{"pr_number":4,"state":"MERGED","updated_at":"2026-10-01T09:00:00Z"}', 'now')`,
+			('b', 'o/r', 'z', 2, 'stack', '{"pr_number":4,"state":"MERGED","merged_at":"2026-10-01T09:00:00Z","updated_at":"2026-11-30T09:00:00Z"}', 'now')`,
 	} {
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	prs, err := s.UsageMergedPRs(ctx, usageBase.AddDate(0, 0, -1))
+	// #4 merged long before, though its metadata changed since; #5's merge
+	// time is not known.
+	if _, err := s.db.Exec(`INSERT INTO task_branches (task_id, repo, branch, position, source, pr, added_at) VALUES ('b', 'o/r', 'w', 3, 'stack', '{"pr_number":5,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', 'now')`); err != nil {
+		t.Fatal(err)
+	}
+	prs, err := s.UsageMergedPRs(ctx, usageBase.AddDate(0, 0, -1), usageBase)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,10 @@ import (
 	"github.com/cpave3/legato/internal/storetest"
 )
 
-var reportDay = time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local)
+var (
+	reportDay      = time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local)
+	reportMidnight = time.Date(2026, 11, 30, 0, 0, 0, 0, time.Local)
+)
 
 type usageReports struct {
 	t  *testing.T
@@ -45,7 +48,7 @@ func (f *usageReports) use(span store.UsageSpan, weight int64, at time.Time, mod
 
 func (f *usageReports) report(group string, change ...func(*UsageQuery)) *UsageReport {
 	f.t.Helper()
-	q := UsageQuery{From: reportDay.AddDate(0, 0, -7), To: reportDay.AddDate(0, 0, 1), GroupBy: group}
+	q := UsageQuery{From: reportMidnight.AddDate(0, 0, -7), To: reportMidnight.AddDate(0, 0, 1), GroupBy: group}
 	for _, c := range change {
 		c(&q)
 	}
@@ -242,7 +245,7 @@ func TestUsageReportHeadline(t *testing.T) {
 		if _, err := f.db.TrackTaskBranches(ctx, "t2", []store.BranchRef{{Repo: "o/r", Branch: branch}}, "agent"); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.db.SetTaskBranchPR(ctx, "t2", "o/r", branch, &store.PRMeta{PRNumber: number, Repo: "o/r", State: state, UpdatedAt: reportDay.UTC().Format(time.RFC3339)}); err != nil {
+		if err := f.db.SetTaskBranchPR(ctx, "t2", "o/r", branch, &store.PRMeta{PRNumber: number, Repo: "o/r", State: state, MergedAt: reportDay.UTC().Format(time.RFC3339)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -292,5 +295,91 @@ func TestUsageReportReadsFewSpansAsItReadsMany(t *testing.T) {
 	few, err := f.db.QueryUsageOfSpans(ctx, ids, reportDay.AddDate(0, 0, -7), reportDay.AddDate(0, 0, 1))
 	if err != nil || len(few) != len(whole) {
 		t.Fatalf("%d rows by span, %d by time, %v", len(few), len(whole), err)
+	}
+}
+
+// nestedUsage is a run that called a run that called another, as the store
+// keeps them, each with usage of its own: $1, $10 and $7.
+func nestedUsage(t *testing.T) *usageReports {
+	t.Helper()
+	ctx := context.Background()
+	f := &usageReports{t: t, db: storetest.New(t)}
+	for _, run := range []store.WorkflowRun{
+		{ID: "wr-a", WorkflowName: "outer", DefinitionDigest: "sha256:a"},
+		{ID: "wr-b", WorkflowName: "deliver", DefinitionDigest: "sha256:b", ParentRunID: "wr-a", ParentStepPath: "items/0/deliver"},
+		{ID: "wr-c", WorkflowName: "review-loop", DefinitionDigest: "sha256:c", ParentRunID: "wr-b", ParentStepPath: "review"},
+	} {
+		run.WorkflowTitle, run.DefinitionSource, run.DefinitionJSON, run.InputsJSON, run.Status = run.WorkflowName, "test", "{}", "{}", "running"
+		if err := f.db.CreateWorkflowRun(ctx, run, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.use(store.UsageSpan{RunID: "wr-a", StepPath: "plan", Role: "author", Tool: "claude-code"}, 1, reportDay, "m")
+	f.use(store.UsageSpan{RunID: "wr-b", StepPath: "build", Role: "author", Tool: "claude-code"}, 10, reportDay, "m")
+	f.use(store.UsageSpan{RunID: "wr-c", StepPath: "review/0/pass", Role: "reviewer", Tool: "chimera"}, 7, reportDay, "m")
+	return f
+}
+
+// A run's usage is its own and that of every run below it, seen from that
+// run, whichever depth it is at.
+func TestUsageReportOfARunInTheMiddleIncludesTheRunsItCalled(t *testing.T) {
+	t.Parallel()
+	f := nestedUsage(t)
+	for run, want := range map[string]string{
+		"wr-a": "outer/items/*/deliver=17 outer/plan=1",
+		"wr-b": "deliver/build=10 deliver/review=7",
+		"wr-c": "review-loop/review/*/pass=7",
+	} {
+		if got := costs(f.report(UsageByStep, filter(UsageByRun, run)).Rows); got != want {
+			t.Errorf("steps of %s: %s, want %s", run, got, want)
+		}
+	}
+	if got := costs(f.report(UsageByRun, filter(UsageByRun, "wr-b")).Rows); got != "wr-b=17" {
+		t.Errorf("run wr-b: %s", got)
+	}
+	if got := costs(f.report(UsageByStep, filter(UsageByRun, "wr-b"), nested(UsageNestedOwn)).Rows); got != "deliver/build=10 review-loop/review/*/pass=7" {
+		t.Errorf("wr-b's runs on their own: %s", got)
+	}
+	if got := costs(f.report(UsageByExecution, filter(UsageByRun, "wr-b"), filter(UsageByStep, "deliver/review")).Rows); got != "ex-5=7" {
+		t.Errorf("the executions of wr-b's review: %s", got)
+	}
+	if got := costs(f.report(UsageByWorkflow).Rows); got != "outer=18" {
+		t.Errorf("workflows: %s", got)
+	}
+}
+
+// Daily sums cannot answer for part of a day: such a range is refused, never
+// answered wrongly. Whole days, and part of a day still kept in full, are
+// answered.
+func TestUsageReportRefusesPartOfADayItKeepsOnlyASumOf(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newUsageReports(t)
+	day := reportMidnight
+	noon := day.Add(12*time.Hour + 30*time.Minute)
+	between := func(from, to time.Time) func(*UsageQuery) {
+		return func(q *UsageQuery) { q.From, q.To = from, to }
+	}
+	if got := f.report(UsageByRole, between(day, noon)).Totals.CostUSD; got != 14 {
+		t.Fatalf("before the prune: $%g", got)
+	}
+	if err := f.db.PruneUsage(ctx, day.AddDate(0, 0, 1), day.AddDate(0, 0, -365)); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*UsageQuery){"to noon": between(day, noon), "from noon": between(noon, day.AddDate(0, 0, 1))} {
+		for _, also := range []func(*UsageQuery){func(*UsageQuery) {}, filter(UsageByTask, "t2")} {
+			q := UsageQuery{GroupBy: UsageByRole}
+			change(&q)
+			also(&q)
+			if _, err := NewTokenUsageReports(f.db).Report(ctx, q); !errors.Is(err, ErrUsageQuery) || !strings.Contains(err.Error(), "whole days") {
+				t.Errorf("%s: err = %v", name, err)
+			}
+		}
+	}
+	if got := f.report(UsageByRole, between(day, day.AddDate(0, 0, 1))).Totals.CostUSD; got != 14 {
+		t.Errorf("the whole day: $%g", got)
+	}
+	if got := f.report(UsageByRole, between(time.Time{}, day.Add(36*time.Hour))).Totals.CostUSD; got != 18 {
+		t.Errorf("everything, to part of a day still kept in full: $%g", got)
 	}
 }

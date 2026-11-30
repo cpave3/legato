@@ -27,7 +27,7 @@ The figures at the top are for the range you choose:
 | --- | --- |
 | Estimated cost, Tokens | Everything in the range. |
 | Cache hits | How much of the input was read from the prompt cache. |
-| Per merged PR | What the tasks with merged pull requests cost, for each of those pull requests. |
+| Per merged PR | What the tasks with pull requests that merged in the range cost, for each of those pull requests. Pull requests that merged before Legato was updated to count usage are left out. |
 | Per workflow run | The middle run, and the run that nine in ten cost no more than (p90). |
 | Build, Review, Other | What authors used outside review loops; what [review loops](/legato/using/review-passes/) used, including the author's fixes and the steward's work; and the rest, such as the [Reeve](/legato/using/reeve/). |
 
@@ -49,4 +49,4 @@ legato usage report --group-by role --task LEG-731 --from 2026-11-01 --json
 
 ## How long it is kept
 
-Each request is kept for 90 days, then only each day's sums, for a year. Change both in Settings › Usage.
+Each request is kept for 90 days, then only each day's sums, for a year. There, a range must be whole days. Change both in Settings › Usage.

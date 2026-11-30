@@ -174,9 +174,9 @@ type UsageRow struct {
 
 // UsageHeadline is the report in short.
 type UsageHeadline struct {
-	// MergedPRs are the merged pull requests of the tasks in the report,
-	// merged in its range or after; CostPerMergedPR what those tasks cost
-	// for each, nil with none.
+	// MergedPRs are the pull requests of the tasks in the report that merged
+	// in its range; CostPerMergedPR what those tasks cost for each, nil with
+	// none.
 	MergedPRs       int         `json:"merged_prs"`
 	CostPerMergedPR *float64    `json:"cost_per_merged_pr"`
 	Runs            UsageSpread `json:"run_spread"`
@@ -222,6 +222,9 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
+	if err := r.checkRange(ctx, q); err != nil {
+		return nil, err
+	}
 	spans, err := r.db.UsageSpans(ctx)
 	if err != nil {
 		return nil, err
@@ -235,7 +238,7 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err != nil {
 		return nil, err
 	}
-	merged, err := r.db.UsageMergedPRs(ctx, q.From)
+	merged, err := r.db.UsageMergedPRs(ctx, q.From, q.To)
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +251,23 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	// A run in the headline is an outermost one, however the rows are read.
 	report.Headline = usageView{UsageQuery{Nested: UsageNestedRollup}}.headline(items, merged)
 	return report, nil
+}
+
+// checkRange refuses a range that begins or ends within a day of which only
+// the sum is kept: the sum cannot say what part of it is in the range.
+func (r *TokenUsageReports) checkRange(ctx context.Context, q UsageQuery) error {
+	kept, err := r.db.UsagePrunedBefore(ctx)
+	if err != nil {
+		return err
+	}
+	for _, at := range []time.Time{q.From, q.To} {
+		local := at.Local()
+		midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)
+		if !at.IsZero() && at.Before(kept) && !at.Equal(midnight) {
+			return fmt.Errorf("%w: usage from before %s is kept by day: ask for whole days there", ErrUsageQuery, kept.Local().Format(time.DateOnly))
+		}
+	}
+	return nil
 }
 
 // items are the usage a query keeps.
@@ -295,42 +315,40 @@ func (v usageView) spans(spans map[int64]store.UsageSpan) []int64 {
 	return ids
 }
 
-// own says a span's own workflow and step are read, not the outermost
-// run's: as asked, or because the report is of the nested run itself.
-func (v usageView) own(span store.UsageSpan) bool {
-	return v.q.Nested == UsageNestedOwn || slices.Contains(v.q.Filter[UsageByRun], span.RunID) && span.RunID != ""
+// call is the run a span is read under: its own, the one the query is of
+// (with all it called), or the outermost. Empty outside workflows.
+func (v usageView) call(span store.UsageSpan) store.UsageCall {
+	calls := span.Calls()
+	if len(calls) == 0 {
+		return store.UsageCall{}
+	}
+	if v.q.Nested == UsageNestedOwn {
+		return calls[len(calls)-1]
+	}
+	for _, call := range calls {
+		if slices.Contains(v.q.Filter[UsageByRun], call.RunID) {
+			return call
+		}
+	}
+	return calls[0]
 }
 
 func (v usageView) workflow(span store.UsageSpan) (name, digest string) {
-	if v.own(span) {
-		return span.Workflow, span.Digest
-	}
-	return span.RootWorkflow, span.RootDigest
+	call := v.call(span)
+	return call.Workflow, call.Digest
 }
 
 // step is the key of a span's step: its workflow and folded path, "" for
 // usage outside workflows.
 func (v usageView) step(span store.UsageSpan) string {
-	workflow, _ := v.workflow(span)
-	path := span.RootStepPath
-	if v.own(span) {
-		path = span.StepPath
-	}
-	if workflow == "" {
+	call := v.call(span)
+	if call.Workflow == "" {
 		return ""
 	}
-	if path == "" {
-		path = "(no step)"
-	}
-	return workflow + "/" + FoldUsageStep(path)
+	return call.Workflow + "/" + FoldUsageStep(cmp.Or(call.StepPath, "(no step)"))
 }
 
-func (v usageView) run(span store.UsageSpan) string {
-	if v.own(span) {
-		return span.RunID
-	}
-	return span.RootRunID
-}
+func (v usageView) run(span store.UsageSpan) string { return v.call(span).RunID }
 
 func usageAccount(span store.UsageSpan) string {
 	if span.Account == "" && span.Tool == "claude-code" {
@@ -381,7 +399,9 @@ func (v usageView) filterNames(item usageItem, group string) []string {
 	case UsageByTask:
 		have = append(have, item.span.TaskKey)
 	case UsageByRun:
-		have = append(have, item.span.RunID, item.span.RootRunID)
+		for _, call := range item.span.Calls() {
+			have = append(have, call.RunID)
+		}
 	case UsageByStep:
 		if workflow, _ := v.workflow(item.span); workflow != "" {
 			have = append(have, strings.TrimPrefix(have[0], workflow+"/"))
