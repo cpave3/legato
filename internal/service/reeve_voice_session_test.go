@@ -225,6 +225,18 @@ func (d *voiceDevice) sentNo(t *testing.T, typ string) {
 func (d *voiceDevice) speak(ms int) { d.frames(ms, 4000) }
 func (d *voiceDevice) quiet(ms int) { d.frames(ms, 0) }
 
+// pace waits for the session to have room for audio: a device sends in real
+// time, and one that gets ahead of the session loses audio.
+func (d *voiceDevice) pace() {
+	for len(d.session.in) > cap(d.session.in)/2 {
+		select {
+		case <-d.session.Done():
+			return
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
 func (d *voiceDevice) frames(ms int, amplitude float64) {
 	for i := 0; i < ms/20; i++ {
 		frame := make([]byte, 640)
@@ -232,6 +244,7 @@ func (d *voiceDevice) frames(ms int, amplitude float64) {
 			v := int16(amplitude * math.Sin(2*math.Pi*220*float64(i*320+n)/16000))
 			binary.LittleEndian.PutUint16(frame[2*n:], uint16(v))
 		}
+		d.pace()
 		d.session.Audio(frame)
 	}
 }

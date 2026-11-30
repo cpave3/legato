@@ -29,6 +29,14 @@ type SessionEnvProvider interface {
 	SessionEnv(ctx context.Context, taskID, executionID string) (map[string]string, error)
 }
 
+// sessionPreparer is the part of a SessionEnvProvider that makes a session's
+// place ready before its execution is recorded, and undoes it when that
+// fails.
+type sessionPreparer interface {
+	PrepareSession(executionID string)
+	DropSession(executionID string)
+}
+
 // CredentialChannelsOptions configures the channels.
 type CredentialChannelsOptions struct {
 	// ProxyURL is the base address of the proxy a host Legato serves, ""
@@ -115,6 +123,27 @@ func (c *CredentialChannels) LegacySSHSocketPath(executionID string) string {
 	return filepath.Join(c.opts.SSHSocketDir, executionID+".sock")
 }
 
+// PrepareSession makes the folder of an execution's agent socket, before the
+// execution is recorded: a channel host that finds a running execution with
+// no folder takes its agent for one given an older Legato's flat path, which
+// the folder, made by whichever process spawns, says it is not (LEG-720).
+func (c *CredentialChannels) PrepareSession(executionID string) {
+	if !c.HasSSH() || c.opts.SSHSocketDir == "" {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(c.SSHSocketPath(executionID)), 0o700); err != nil {
+		log.Printf("credentials: the SSH agent socket's folder: %v", err)
+	}
+}
+
+// DropSession removes what PrepareSession made for an execution that was not
+// recorded, which no channel host would.
+func (c *CredentialChannels) DropSession(executionID string) {
+	if c.HasSSH() && c.opts.SSHSocketDir != "" {
+		_ = os.Remove(filepath.Dir(c.SSHSocketPath(executionID)))
+	}
+}
+
 var envName = regexp.MustCompile(`[^A-Z0-9]+`)
 
 // credentialEnvName is a credential's name as it starts a variable name.
@@ -189,12 +218,7 @@ func (c *CredentialChannels) SessionEnv(ctx context.Context, taskID, executionID
 	}
 	if c.HasSSH() && c.opts.SSHSocketDir != "" {
 		env["SSH_AUTH_SOCK"] = c.SSHSocketPath(executionID)
-		// The socket's folder, made now by whichever process spawns, says
-		// to every channel host that this agent has the folder's path, not
-		// an older Legato's flat one (LEG-720).
-		if err := os.MkdirAll(filepath.Dir(env["SSH_AUTH_SOCK"]), 0o700); err != nil {
-			log.Printf("credentials: the SSH agent socket's folder: %v", err)
-		}
+		c.PrepareSession(executionID) // a spawn has, before it recorded the execution
 		if c.opts.OnSession != nil {
 			c.opts.OnSession(taskID, executionID)
 		}

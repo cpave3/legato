@@ -1357,7 +1357,15 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		AgentKind: agentKind, Role: opt.Role, WorkingDir: workDir, StartedAt: time.Now().UTC(),
 		SubagentTelemetry: reportsSubagents(adapter), Label: strings.TrimSpace(opt.Label),
 	}
+	// A channel host reads an execution as soon as it is recorded.
+	preparer, _ := a.credentialEnv().(sessionPreparer)
+	if preparer != nil {
+		preparer.PrepareSession(executionID)
+	}
 	if err := a.store.CreateExecution(ctx, execution); err != nil {
+		if preparer != nil {
+			preparer.DropSession(executionID)
+		}
 		return fmt.Errorf("creating execution: %w", err)
 	}
 	if accountIdentity != nil {
