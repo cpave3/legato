@@ -96,6 +96,17 @@ func (c *HandoffReviewCaller) applies(h *store.Handoff) bool {
 	return loopSettings(loop, c.config().Defaults).Enabled
 }
 
+// ReviewEvent is a handoff's review settings as its workflow reads them
+// (event.review): whether review passes run for it, and the reviewer.
+func (c *HandoffReviewCaller) ReviewEvent(ctx context.Context, h *store.Handoff) map[string]any {
+	out := map[string]any{"enabled": c.applies(h)}
+	if loop, err := c.db.GetHandoffReview(ctx, h.TaskID); err == nil {
+		settings := loopSettings(loop, c.config().Defaults)
+		out["agent"], out["model"], out["tier"], out["skill"], out["max_passes"] = settings.Agent, settings.Model, settings.Tier, settings.Skill, settings.MaxPasses
+	}
+	return out
+}
+
 // handoffLoop is a handoff's loop as the engine moves it on: rec is the
 // card's loop record, which a review-loop run owns under the handoff
 // binding, so it writes to GitHub for that run (and its handoff,

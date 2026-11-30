@@ -34,6 +34,9 @@ type HandoffBriefInput struct {
 	// commits are read against; for a new branch, the base branch it starts
 	// from when the main gave one.
 	Base string
+	// InWorkflow says a workflow of the worker's runs the task: the agent
+	// completes its step when it finishes, and the workflow moves the card.
+	InWorkflow bool
 	// PullRequests is the repository's pull request mode on this worker
 	// (config.PullRequestsDraft, Ready or Agent), "" for none: drafts.
 	PullRequests string
@@ -148,7 +151,11 @@ func HandoffBrief(in HandoffBriefInput) string {
 	} else {
 		line("- A final note: how it ended (done, partly done, or stopped and why), the PRs, what to check first.")
 	}
-	line("- Move the task to Done (`legato task update --status Done`) even if you stopped, then end your turn and stay: the operator may talk to you here before taking the task back.")
+	if in.InWorkflow {
+		line("- Complete this workflow step, as the contract below says, even if you stopped; this worker's workflow takes the task on from there. Don't move the task yourself. Then end your turn and stay: the operator may talk to you here before taking the task back.")
+	} else {
+		line("- Move the task to Done (`legato task update --status Done`) even if you stopped, then end your turn and stay: the operator may talk to you here before taking the task back.")
+	}
 	return b.String()
 }
 

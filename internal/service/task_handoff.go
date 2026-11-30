@@ -44,6 +44,9 @@ type TaskHandoffRequest struct {
 	Account   string
 	// Review overrides the worker's review passes; nil keeps its defaults.
 	Review *ReviewPassOverride
+	// Workflow names the worker's handoff workflow the task runs there;
+	// empty for the worker's default, or its built-in process.
+	Workflow string
 }
 
 // AwayTask is a task of this main away on a worker: where it went, how,
@@ -327,10 +330,15 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		{HandoffFeatureReviewOverride, req.Review != nil},
 		{HandoffFeatureBase, base != ""},
 		{HandoffFeatureAccount, req.Account != ""},
+		{HandoffFeatureWorkflow, req.Workflow != ""},
 	} {
 		if need.used && !slices.Contains(meta.HandoffFeatures, need.feature) {
 			return AwayTask{}, &handoffWorkerError{ErrWorkerTooOld, fmt.Sprintf("%s is too old for %s: update it (it runs Legato %s)", name, need.feature, orUnknown(meta.Version))}
 		}
+	}
+	req.Workflow = strings.TrimSpace(req.Workflow)
+	if err := checkHandoffWorkflow(name, client.Worker.Advert, req); err != nil {
+		return AwayTask{}, err
 	}
 
 	notes, err := s.db.ListTaskNotes(ctx, task.ID)
@@ -378,6 +386,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	call.Ticket = handoffTicket(task)
 	call.Review = req.Review
 	call.Base = base
+	call.Workflow = req.Workflow
 	var accepted HandoffAccepted
 	if err := client.Call(ctx, http.MethodPost, HandoffCallPath, call, &accepted); err != nil {
 		if errors.Is(err, ErrWorkerUnreachable) {
@@ -410,6 +419,32 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		return AwayTask{}, err
 	}
 	return *away, nil
+}
+
+// checkHandoffWorkflow refuses a workflow the worker does not advertise,
+// or one that does not take the handoff's purpose, before anything is
+// sent; the worker checks again. No workflow is always allowed: the worker
+// runs its default, or its built-in process.
+func checkHandoffWorkflow(name string, advert *HandoffAdvert, req TaskHandoffRequest) error {
+	if req.Workflow == "" || advert == nil {
+		return nil
+	}
+	var names []string
+	for _, w := range advert.Workflows {
+		if w.Name != req.Workflow {
+			names = append(names, w.Name)
+			continue
+		}
+		if len(w.Purposes) > 0 && !slices.Contains(w.Purposes, req.Purpose) {
+			return &handoffWorkerError{ErrWorkerRefused, fmt.Sprintf("%s's workflow %s takes only %s handoffs, not %s", name, w.Name, strings.Join(w.Purposes, " and "), req.Purpose)}
+		}
+		return nil
+	}
+	has := "it has none"
+	if len(names) > 0 {
+		has = "it has " + strings.Join(names, ", ")
+	}
+	return &handoffWorkerError{ErrWorkerRefused, fmt.Sprintf("%s has no handoff workflow %q (%s)", name, req.Workflow, has)}
 }
 
 // handoffTicket is what travels of a provider-backed task's ticket, whatever

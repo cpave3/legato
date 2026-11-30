@@ -109,8 +109,9 @@ type HandoffWorkerService struct {
 	db   *store.Store
 	opts HandoffWorkerOptions
 
-	advertMu sync.Mutex
-	advert   HandoffAdvertSources
+	advertMu  sync.Mutex
+	advert    HandoffAdvertSources
+	workflows HandoffWorkflowRuns
 }
 
 func NewHandoffWorkerService(db *store.Store, opts HandoffWorkerOptions) *HandoffWorkerService {
@@ -259,6 +260,10 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 		}
 		review = &settings
 	}
+	workflow, err := s.handoffWorkflow(ctx, call)
+	if err != nil {
+		return HandoffAccepted{}, false, err
+	}
 	if s.opts.Repositories == nil {
 		return HandoffAccepted{}, false, handoffErr("cannot_clone", "this worker cannot clone %s: it has no repository cache", call.Repo)
 	}
@@ -293,7 +298,7 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 	}
 	record := store.Handoff{MainInstanceID: main.InstanceID, HandoffID: call.HandoffID, MainName: main.Name, MainTaskID: call.MainTaskID,
 		TaskID: task.ID, Purpose: call.Purpose, Kind: call.Kind, Repo: call.Repo, Branch: call.Branch, Base: call.Base, AgentKind: agentKind, AgentTier: defaults.Tier,
-		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now}
+		State: store.HandoffPending, RequestHash: hash, CreatedAt: now, UpdatedAt: now, Workflow: workflow}
 	if account != nil {
 		raw, err := json.Marshal(account)
 		if err != nil {
@@ -461,65 +466,19 @@ func (s *HandoffWorkerService) start(ctx context.Context, mainInstanceID, handof
 		}
 		return moved
 	}
+	if h.Workflow != "" {
+		s.startWithWorkflow(ctx, h, move)
+		return
+	}
 	// Another Legato on this database may have started it already.
 	if session, err := s.opts.Agents.GetAgentSession(ctx, h.TaskID); err == nil && session != nil {
 		move(store.HandoffInProgress, "")
 		return
 	}
-	task, err := s.db.GetTask(ctx, h.TaskID)
-	if err != nil {
-		move(store.HandoffFailed, fmt.Sprintf("the task's card is gone: %v", err))
+	opts, failure := s.launchOptions(ctx, h, false)
+	if failure != "" {
+		move(store.HandoffFailed, failure)
 		return
-	}
-	notes, err := s.db.ListTaskNotes(ctx, h.TaskID)
-	if err != nil {
-		move(store.HandoffFailed, err.Error())
-		return
-	}
-	in := handoffBriefInput(h, task, notes)
-	if h.Kind == HandoffPushedBranch {
-		base, failure := s.pushedBranch(ctx, h)
-		if failure != "" {
-			move(store.HandoffFailed, failure)
-			return
-		}
-		in.Base = base
-	} else if h.Base != "" {
-		// The main's base branch: fetched now, as below, and checked on
-		// GitHub, so the new branch is never made at a base that is not
-		// there.
-		if failure := s.baseBranch(ctx, h); failure != "" {
-			move(store.HandoffFailed, failure)
-			return
-		}
-		in.Base = h.Base
-	} else if s.opts.Repositories != nil {
-		// A handoff can start long after the person last pushed: fetch now,
-		// whatever the cache's max age, so the new branch starts from
-		// GitHub's default branch as it is. The clone then finds the cache
-		// fresh and does not fetch again.
-		if _, err := s.opts.Repositories.Refresh(ctx, h.Repo); err != nil {
-			move(store.HandoffFailed, startFailure(err))
-			return
-		}
-	}
-	if s.opts.PullRequests != nil && h.Purpose == HandoffMakeChange {
-		in.PullRequests = s.opts.PullRequests.PullRequestMode(ctx, h.Repo)
-	}
-	brief := HandoffBrief(in)
-	opts := AgentSpawnOptions{AgentKind: h.AgentKind, Tier: h.AgentTier, Repo: h.Repo, Branch: h.Branch, Assignment: brief, Unattended: true,
-		Branches: handoffSessionBranches(h), PushedBranch: h.Kind == HandoffPushedBranch, Holder: h.MainTaskID, HandoffPurpose: h.Purpose}
-	if h.AccountIdentity != "" {
-		var snapshot store.AgentAccountIdentity
-		if err := json.Unmarshal([]byte(h.AccountIdentity), &snapshot); err != nil {
-			move(store.HandoffFailed, "reading accepted account: "+err.Error())
-			return
-		}
-		opts.AccountIdentity = &snapshot
-		opts.Account = snapshot.Account
-	}
-	if h.Kind == HandoffNewBranch {
-		opts.Ref = h.Base
 	}
 	if err := s.opts.Agents.SpawnAgent(ctx, h.TaskID, 0, 0, opts); err != nil {
 		move(store.HandoffFailed, startFailure(err))
@@ -534,6 +493,94 @@ func (s *HandoffWorkerService) start(ctx context.Context, mainInstanceID, handof
 		return
 	}
 	s.grant(ctx, h)
+}
+
+// startWithWorkflow starts a pending handoff's workflow run in place of its
+// agent. A run another Legato on this database started counts as started.
+func (s *HandoffWorkerService) startWithWorkflow(ctx context.Context, h *store.Handoff, move func(to, failure string) bool) {
+	if h.WorkflowRunID == "" {
+		if failure := s.startWorkflow(ctx, h); failure != "" {
+			s.cancelWorkflow(ctx, h)
+			move(store.HandoffFailed, failure)
+			return
+		}
+	}
+	if !move(store.HandoffInProgress, "") {
+		if now, err := s.db.GetHandoff(ctx, h.MainInstanceID, h.HandoffID); err == nil && (now.ClosedAt != nil || now.State == store.HandoffReturning) {
+			s.stopAgent(ctx, now)
+		}
+	}
+}
+
+// launchOptions are how a handoff's agent starts: the brief from the card
+// as it is now, on its branch (fetched and checked), sandboxed, unattended,
+// with the main's holder and the accepted account. In a workflow the brief
+// ends by completing the step, not by moving the card. The failure says why
+// it cannot start, as the main shows it.
+func (s *HandoffWorkerService) launchOptions(ctx context.Context, h *store.Handoff, inWorkflow bool) (AgentSpawnOptions, string) {
+	task, err := s.db.GetTask(ctx, h.TaskID)
+	if err != nil {
+		return AgentSpawnOptions{}, fmt.Sprintf("the task's card is gone: %v", err)
+	}
+	notes, err := s.db.ListTaskNotes(ctx, h.TaskID)
+	if err != nil {
+		return AgentSpawnOptions{}, err.Error()
+	}
+	in := handoffBriefInput(h, task, notes)
+	in.InWorkflow = inWorkflow
+	if h.Kind == HandoffPushedBranch {
+		base, failure := s.pushedBranch(ctx, h)
+		if failure != "" {
+			return AgentSpawnOptions{}, failure
+		}
+		in.Base = base
+	} else if h.Base != "" {
+		// The main's base branch: fetched now, as below, and checked on
+		// GitHub, so the new branch is never made at a base that is not
+		// there.
+		if failure := s.baseBranch(ctx, h); failure != "" {
+			return AgentSpawnOptions{}, failure
+		}
+		in.Base = h.Base
+	} else if s.opts.Repositories != nil {
+		// A handoff can start long after the person last pushed: fetch now,
+		// whatever the cache's max age, so the new branch starts from
+		// GitHub's default branch as it is. The clone then finds the cache
+		// fresh and does not fetch again.
+		if _, err := s.opts.Repositories.Refresh(ctx, h.Repo); err != nil {
+			return AgentSpawnOptions{}, startFailure(err)
+		}
+	}
+	if s.opts.PullRequests != nil && h.Purpose == HandoffMakeChange {
+		in.PullRequests = s.opts.PullRequests.PullRequestMode(ctx, h.Repo)
+	}
+	opts := AgentSpawnOptions{AgentKind: h.AgentKind, Tier: h.AgentTier, Repo: h.Repo, Branch: h.Branch, Assignment: HandoffBrief(in), Unattended: true,
+		Branches: handoffSessionBranches(h), PushedBranch: h.Kind == HandoffPushedBranch, Holder: h.MainTaskID, HandoffPurpose: h.Purpose}
+	snapshot, err := handoffAccountSnapshot(h)
+	if err != nil {
+		return AgentSpawnOptions{}, "reading accepted account: " + err.Error()
+	}
+	if snapshot != nil {
+		opts.AccountIdentity = snapshot
+		opts.Account = snapshot.Account
+	}
+	if h.Kind == HandoffNewBranch {
+		opts.Ref = h.Base
+	}
+	return opts, ""
+}
+
+// handoffAccountSnapshot is the account a handoff was accepted with; nil
+// for none.
+func handoffAccountSnapshot(h *store.Handoff) (*store.AgentAccountIdentity, error) {
+	if h.AccountIdentity == "" {
+		return nil, nil
+	}
+	var snapshot store.AgentAccountIdentity
+	if err := json.Unmarshal([]byte(h.AccountIdentity), &snapshot); err != nil {
+		return nil, err
+	}
+	return &snapshot, nil
 }
 
 // SetReviews holds a reviewed handoff in progress until its review is

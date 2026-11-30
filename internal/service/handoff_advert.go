@@ -42,7 +42,7 @@ const (
 func HandoffFeatures() []string {
 	return []string{
 		HandoffFeatureAccount, HandoffFeatureBase, HandoffFeatureCapabilities, HandoffFeatureDrop, HandoffFeatureEvents, HandoffFeaturePushedBranch,
-		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureTicket,
+		HandoffFeatureReturn, HandoffFeatureReviewOverride, HandoffFeatureTicket, HandoffFeatureWorkflow,
 	}
 }
 
@@ -114,6 +114,9 @@ type HandoffAdvert struct {
 	// override may name; nil while they are off. /api/meta gives them
 	// without the skill names.
 	ReviewPasses *ReviewPassesAdvert `json:"review_passes,omitempty"`
+	// Workflows are its handoff workflows (LEG-722), which a handoff may
+	// name; empty when it has none, absent from an older worker.
+	Workflows []HandoffAdvertWorkflow `json:"workflows"`
 }
 
 // Why a worker refuses every handoff, with what to do. A worker says them
@@ -232,6 +235,7 @@ func (s *HandoffWorkerService) Advert(ctx context.Context) HandoffAdvert {
 	if src.ReviewPasses != nil {
 		advert.ReviewPasses = src.ReviewPasses()
 	}
+	advert.Workflows = s.advertWorkflows(ctx)
 	if !advert.Sandbox {
 		advert.Refuses = append(advert.Refuses, refusesNoSandbox)
 	}

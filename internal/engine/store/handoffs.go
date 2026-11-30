@@ -40,6 +40,10 @@ type Handoff struct {
 	CreatedAt       string  `db:"created_at"`
 	UpdatedAt       string  `db:"updated_at"`
 	ClosedAt        *string `db:"closed_at"`
+	// Workflow is the handoff workflow the task runs ("" for the built-in
+	// process) and WorkflowRunID its run once started.
+	Workflow      string `db:"workflow"`
+	WorkflowRunID string `db:"workflow_run_id"`
 }
 
 // CreateHandoffCard makes a handed-off card in one transaction: the task,
@@ -66,9 +70,9 @@ func (s *Store) CreateHandoffCard(ctx context.Context, task Task, notes []TaskNo
 		}
 	}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO handoffs (main_instance_id, handoff_id, main_name, main_task_id, task_id, purpose, kind,
-			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at)
+			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow)
 		VALUES (:main_instance_id, :handoff_id, :main_name, :main_task_id, :task_id, :purpose, :kind,
-			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at)`, h); err != nil {
+			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow)`, h); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrConflict
 		}
@@ -123,6 +127,12 @@ func (s *Store) SetHandoffState(ctx context.Context, mainInstanceID, handoffID, 
 	}
 	n, err := result.RowsAffected()
 	return n == 1, err
+}
+
+// SetHandoffWorkflowRun records the run of an open handoff's workflow.
+func (s *Store) SetHandoffWorkflowRun(ctx context.Context, mainInstanceID, handoffID, runID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE handoffs SET workflow_run_id = ? WHERE main_instance_id = ? AND handoff_id = ?`, runID, mainInstanceID, handoffID)
+	return err
 }
 
 // ClaimHandoffStart claims a pending handoff's agent start for this Legato:

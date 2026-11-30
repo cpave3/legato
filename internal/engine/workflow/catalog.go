@@ -397,6 +397,10 @@ const SlotNamePattern = `^[a-z][a-z0-9-]{0,31}$`
 
 var ReservedSlots = []string{"reviewer"}
 
+// HandoffAgentStepType starts a handed-off task's agent in a handoff
+// workflow (LEG-722).
+const HandoffAgentStepType = "handoff.agent"
+
 var catalog = []ExecutorSpec{
 	{
 		Type: "agent.run", Group: "Agents", Title: "Run an agent",
@@ -457,6 +461,17 @@ var catalog = []ExecutorSpec{
 			{Name: "created", Type: "boolean", Description: "Whether the step started the agent"},
 			{Name: "working_dir", Type: "string", Description: "The working_dir the step was given"},
 		},
+	},
+	{
+		Type: HandoffAgentStepType, Group: "Agents", Title: "Start the handed-off task's agent",
+		Description: "In a handoff workflow, start the agent the built-in process starts for a handed-off task: the handoff's brief, a clone on its branch, sandboxed with its permission prompts off, its branches allowed to push. It waits for the agent to complete the step; the agent stays afterwards, for the operator. A prompt is added after the brief, never in place of it.",
+		With: []Field{
+			{Name: "task", Kind: KindTaskOrID, Label: "Handed-off task", Description: "The handed-off task's card: ${{ workflow.inputs.<task input> }} filled from event.task", RequiredAtRun: true, Essential: true, Order: 1},
+			{Name: "prompt", Kind: KindText, Label: "Also tell it", Description: "Instructions of this worker's own, added after the brief", Order: 2},
+		},
+		Summary:         []string{"prompt", "task"},
+		DeclaredOutputs: true,
+		Outputs:         agentFilledOutputs,
 	},
 	{
 		Type: "agent.stop", Group: "Agents", Title: "Stop the task's agent",
