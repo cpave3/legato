@@ -222,11 +222,17 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err := q.Check(); err != nil {
 		return nil, err
 	}
-	sums, err := r.db.QueryUsage(ctx, q.From, q.To)
+	spans, err := r.db.UsageSpans(ctx)
 	if err != nil {
 		return nil, err
 	}
-	spans, err := r.db.UsageSpans(ctx)
+	view := usageView{q}
+	var sums []store.UsageSum
+	if ids := view.spans(spans); len(ids) <= usageFewSpans {
+		sums, err = r.db.QueryUsageOfSpans(ctx, ids, q.From, q.To)
+	} else {
+		sums, err = r.db.QueryUsage(ctx, q.From, q.To)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +244,6 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err != nil {
 		return nil, err
 	}
-	view := usageView{q}
 	var items []usageItem
 	for _, sum := range sums {
 		if item := (usageItem{sum, spans[sum.SpanID]}); view.keeps(item) {
@@ -256,8 +261,30 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	return report, nil
 }
 
+// usageFewSpans is how many spans are read by their own index: more are
+// read by time.
+const usageFewSpans = 400
+
 // usageView reads spans as a query asks.
 type usageView struct{ q UsageQuery }
+
+// spans are the spans whose usage a query may keep: those that pass every
+// filter a span can tell.
+func (v usageView) spans(spans map[int64]store.UsageSpan) []int64 {
+	told := usageView{UsageQuery{Nested: v.q.Nested, Filter: map[string][]string{}}}
+	for group, values := range v.q.Filter {
+		if group != UsageByModel && group != UsageByTool && group != UsageByDay {
+			told.q.Filter[group] = values
+		}
+	}
+	var ids []int64
+	for id, span := range spans {
+		if told.keeps(usageItem{span: span}) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
 
 // own says a span's own workflow and step are read, not the outermost
 // run's: as asked, or because the report is of the nested run itself.
