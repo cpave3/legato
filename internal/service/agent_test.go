@@ -36,6 +36,7 @@ type mockTmux struct {
 	paneCommands     map[string]string            // session -> command
 	paneCommandsErr  error
 	spawnErr         error
+	setOptionErr     error
 	sentLines        map[string][]string // session -> ordered list of SendKeysLine payloads
 	shellCommands    map[string][]string // only the launch lines RunInPane ran
 	paneLaunches     map[string][][]string
@@ -187,6 +188,9 @@ func (m *mockTmux) PaneCommands() (map[string]string, error) {
 func (m *mockTmux) SetOption(sessionName, key, value string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.setOptionErr != nil {
+		return m.setOptionErr
+	}
 	if !m.sessions[sessionName] {
 		return fmt.Errorf("session %s not found", sessionName)
 	}

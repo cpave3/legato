@@ -2027,3 +2027,481 @@ describe("questions on the glasses", () => {
     expect(bridge.text("question")).toBe("Where should Legato keep its copies of a plan's image files?")
   })
 })
+
+// Gestures the app refuses, answers that come late and Legatos that go away:
+// what each page does with a press that is not for it.
+describe("gestures and answers out of turn", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 10, 13, 9, 5))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const reeve: Agent = { ...agent("rv1", "", "Reeve"), reeve: true }
+  const runRow = "▶ running  RUN-1 Build"
+  type Legato = ReturnType<typeof fakeLegato>
+
+  async function started(legato: Legato = fakeLegato(someAgents)) {
+    const bridge = fakeBridge()
+    await startGlance(bridge as unknown as GlassesBridge, legato.client)
+    const press = async (...events: EvenHubEvent[]) => {
+      for (const e of events) {
+        bridge.send(e)
+        await settle()
+      }
+    }
+    return { bridge, legato, press }
+  }
+  // With the agent RUN-1 open, its feed read.
+  async function agentOpen(legato?: Legato) {
+    const on = await started(legato)
+    await on.press(select(2, runRow))
+    expect(on.bridge.feed()).toEqual(["Agent: Working on it."])
+    return on
+  }
+  async function reeveOpen() {
+    const on = await started(fakeLegato({ ok: true, agents: [reeve] }))
+    await on.press(select(0, "◆ Reeve  ready"))
+    return on
+  }
+  // With a message dictated and waiting for the tap that sends it.
+  async function reviewing() {
+    const on = await agentOpen()
+    await on.press(hold, audio(1), release)
+    expect(on.bridge.text("body")).toBe("“Run the tests again.”")
+    return on
+  }
+
+  it("takes the first of two taps sent together, the second being for a page no longer there", async () => {
+    const { bridge, legato } = await started()
+    bridge.send(select(2, runRow))
+    bridge.send(select(1, "● needs you  ASK-1 Approve"))
+    await settle()
+    expect(legato.calls.conversation).toEqual(["RUN-1"])
+    expect(bridge.text("title")).toContain("RUN-1")
+  })
+
+  it("does not take a tap made on an agent's feed for one that ends the recording a hold started meanwhile", async () => {
+    const { bridge, press } = await agentOpen()
+    bridge.send(hold)
+    bridge.send(click)
+    await settle()
+    expect(bridge.text("badge")).toBe("● Listening")
+    await press(audio(1), click)
+    expect(bridge.text("body")).toBe("“Run the tests again.”")
+  })
+
+  it("does not take a tap made on the Reeve's chat for one that ends the recording a hold started meanwhile", async () => {
+    const { bridge } = await reeveOpen()
+    bridge.send(hold)
+    bridge.send(click)
+    await settle()
+    expect(bridge.text("badge")).toBe("● Listening")
+  })
+
+  it("ends a recording on a release sent together with the hold", async () => {
+    const { bridge, legato } = await agentOpen()
+    bridge.send(hold)
+    bridge.send(release)
+    await settle()
+    expect(bridge.mic).toEqual([true, false])
+    expect(bridge.text("body")).toBe("Heard nothing.")
+    expect(legato.calls.transcribe).toEqual([])
+  })
+
+  it("keeps only the sound of the recording that is going", async () => {
+    const { legato, press } = await agentOpen()
+    await press(audio(7), release, hold, audio(1), release, doubleClick, audio(8), hold, audio(2), release)
+    expect(legato.calls.transcribe).toEqual([[1], [2]])
+  })
+
+  it("says transcription failed when the call itself fails", async () => {
+    const legato = fakeLegato(someAgents)
+    legato.client.transcribe = async () => {
+      throw new Error("offline")
+    }
+    const { bridge, press } = await agentOpen(legato)
+    await press(hold, audio(1), release)
+    expect(bridge.text("body")).toBe("Transcription failed.")
+    // Nothing was said that a tap could send.
+    await press(click)
+    expect(bridge.text("body")).toBe("Transcription failed.")
+    expect(legato.calls.send).toEqual([])
+  })
+
+  it("takes no hold while a message is listened to, or waits to be sent", async () => {
+    const { bridge, press } = await agentOpen()
+    await press(hold, hold)
+    expect(bridge.mic).toEqual([true])
+    await press(audio(1), release, hold)
+    expect(bridge.mic).toEqual([true, false])
+    expect(bridge.text("body")).toBe("“Run the tests again.”")
+  })
+
+  it("leaves the page a double tap went back to alone once Sent would have closed", async () => {
+    const { bridge, legato, press } = await reviewing()
+    await press(click)
+    expect(bridge.text("body")).toBe("Sent to RUN-1.")
+    await press(doubleClick)
+    expect(bridge.feed()).toEqual(["Agent: Working on it."])
+    const reads = legato.calls.conversation.length
+    await press(hold)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(bridge.text("badge")).toBe("● Listening")
+    expect(legato.calls.conversation.length).toBe(reads)
+  })
+
+  it("goes back to the feed, not the entry a message was dictated from, once it was sent", async () => {
+    const { bridge, press } = await agentOpen()
+    await press(pick(0, "Agent: Working on it."))
+    expect(bridge.text("body")).toContain("Working on it.")
+    await press(hold, audio(1), release, click)
+    expect(bridge.text("body")).toBe("Sent to RUN-1.")
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(bridge.feed()).toEqual(["Agent: Working on it."])
+  })
+
+  it("drops a message to the Reeve on a double tap, closing the microphone, then leaves its chat for the list", async () => {
+    const { bridge, legato, press } = await reeveOpen()
+    const reads = legato.calls.conversation.length
+    await press(hold, doubleClick)
+    expect(bridge.mic).toEqual([true, false])
+    expect(bridge.text("badge")).toContain("ready")
+    expect(legato.calls.conversation.length).toBe(reads + 1)
+    await press(doubleClick)
+    expect(bridge.items()?.[0]).toBe("◆ Reeve  ready")
+    expect(bridge.exits).toEqual([])
+  })
+
+  it("reads another Reeve's conversation at once when a read names one in the old one's place", async () => {
+    const legato = fakeLegato({ ok: true, agents: [reeve] }, { ok: true, agents: [{ ...reeve, task_id: "rv2" }] })
+    const { bridge, press } = await started(legato)
+    await press(select(0, "◆ Reeve  ready"))
+    expect(bridge.text("reply")).not.toBe("Working on it.")
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(legato.calls.conversation).toEqual(["rv1", "rv1", "rv2"])
+    expect(bridge.text("reply")).toBe("Working on it.")
+  })
+
+  it("opens nothing on a tap while the Reeve is asleep", async () => {
+    const { bridge, legato, press } = await started()
+    await press(select(0, "◆ Reeve  asleep"), click)
+    expect(bridge.text("reply")).toBe("The Reeve is asleep. Hold to talk and it wakes.")
+    expect(legato.calls.conversation).toEqual([])
+  })
+
+  it("does nothing on a tap of an entry already open, or of a line with nothing more to show", async () => {
+    const { bridge, press } = await agentOpen()
+    await press(pick(0, "Agent: Working on it."))
+    const shown = bridge.text("body")
+    await press(pick(0, "Agent: Working on it."))
+    expect(bridge.text("body")).toBe(shown)
+    await press(doubleClick, pick(5, "Nothing of that name"), click)
+    expect(bridge.feed()).toEqual(["Agent: Working on it."])
+  })
+
+  it("opens a line that asks in full when Legato has no request for it", async () => {
+    const legato = fakeLegato(someAgents)
+    legato.conversation.permission = { tool: "Bash", command: "git push" }
+    const { bridge, press } = await started(legato)
+    await press(select(2, runRow), pick(0, "● Asks: Bash git push"))
+    expect(bridge.text("body")).toContain("git push")
+    expect(bridge.text("badge")).not.toBe("● approve?")
+  })
+
+  it("takes only a hold in background mode, and no swipe anywhere but on a question", async () => {
+    const { bridge, press } = await started()
+    await press(swipe("down", "agents"), hold)
+    expect(bridge.text("counts")).toBeDefined()
+    await press(click, doubleClick, swipe("up", "counts"))
+    expect(bridge.text("counts")).toBeDefined()
+    expect(bridge.exits).toEqual([])
+    await press(hold)
+    expect(bridge.items()?.[0]).toBe("◆ Reeve  asleep")
+  })
+
+  it("does nothing on a tap that names no row of the list", async () => {
+    const { bridge, legato, press } = await started()
+    await press(click, select(9, "No such agent"), select(9, ""))
+    expect(bridge.items()?.length).toBe(4)
+    expect(legato.calls.conversation).toEqual([])
+  })
+
+  it("keeps following the battery while another page is up, for background mode to show", async () => {
+    const { bridge, press } = await started()
+    await settle()
+    const upgrades = bridge.upgrades
+    bridge.statusListener?.({ sn: "G2-1", batteryLevel: 41 })
+    await settle()
+    expect(bridge.upgrades).toBe(upgrades)
+    await press(hold)
+    expect(bridge.text("counts")).toContain("41%")
+  })
+
+  it("fails to start when the glasses refuse the first page and a redraw of it", async () => {
+    const bridge = fakeBridge()
+    bridge.createResult = StartUpPageCreateResult.invalid
+    bridge.refuseRebuild = true
+    await expect(startGlance(bridge as unknown as GlassesBridge, fakeLegato(someAgents).client)).rejects.toThrow("the glasses refused the page")
+  })
+
+  describe("a Legato removed from the app", () => {
+    const gone = { ok: false as const, gone: true as const, problem: "That Legato was removed." }
+
+    it("goes back to the picker when the open agent's conversation says so", async () => {
+      const { bridge, legato } = await agentOpen()
+      legato.client.conversation = async () => gone
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(bridge.legatos()).toBeDefined()
+      expect(bridge.text("status")).toContain("removed")
+    })
+
+    it("goes back to the picker when the Reeve's conversation says so", async () => {
+      const { bridge, legato } = await reeveOpen()
+      legato.client.conversation = async () => gone
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(bridge.legatos()).toBeDefined()
+    })
+
+    it("closes the microphone when it goes while the operator speaks", async () => {
+      const { bridge, legato, press } = await agentOpen()
+      await press(hold, audio(1))
+      legato.client.agents = async () => gone
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(bridge.mic).toEqual([true, false])
+      expect(bridge.legatos()).toBeDefined()
+      expect(legato.calls.transcribe).toEqual([])
+    })
+  })
+
+  describe("in the picker", () => {
+    const two: Instance[] = [{ id: "desk", name: "Desk" }, { id: "laptop", name: "Laptop" }]
+    const pickFrom = (index: number, name: string): EvenHubEvent =>
+      ({ listEvent: { containerID: 5, containerName: "legatos", currentSelectItemIndex: index, currentSelectItemName: name } }) as EvenHubEvent
+
+    it("takes no hold, and no tap that names no Legato", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.list({ ok: true, instances: two })
+      const { bridge, press } = await started(legato)
+      await press(hold, click, pickFrom(9, "Attic"), swipe("down", "legatos"))
+      expect(bridge.legatos()).toEqual(["Desk", "Laptop"])
+      expect(bridge.exits).toEqual([])
+      expect(legato.calls.at).toEqual([])
+    })
+
+    it("opens a Legato on its active tab, whatever tab the last one was left on", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.list({ ok: true, instances: two })
+      const { bridge, press } = await started(legato)
+      await press(pickFrom(0, "Desk"), select(3, "Idle agents (1) →"), doubleClick, doubleClick)
+      expect(bridge.legatos()).toEqual(["Desk", "Laptop"])
+      await press(pickFrom(1, "Laptop"))
+      expect(bridge.items()?.[1]).toBe("● needs you  ASK-1 Approve")
+    })
+  })
+
+  describe("on approvals", () => {
+    async function approvalsOpen(...waiting: Approval[]) {
+      const legato = fakeLegato(someAgents)
+      legato.waiting(waiting)
+      const on = await started(legato)
+      await on.press(select(1, `● To approve (${waiting.length}) →`))
+      return on
+    }
+
+    it("goes back to the agents on a double tap, and takes no hold or tap that names none", async () => {
+      const { bridge, press } = await approvalsOpen(push)
+      await press(hold, click, pick(4, "No such line"))
+      expect(bridge.feed()).toEqual(["● ASK-1 Bash: git push"])
+      await press(doubleClick)
+      expect(bridge.items()?.[1]).toBe("● To approve (1) →")
+    })
+
+    it("finds an option by its index when the SDK gives no name, and takes none that is not there", async () => {
+      const { bridge, press } = await approvalsOpen(push)
+      await press(pick(0, ""), choose(7, "Never"), choose(7, ""), hold)
+      expect(options(bridge)).toEqual(["Allow once", "Deny"])
+      await press(choose(1, ""))
+      expect(bridge.text("badge")).toBe("Deny?")
+    })
+
+    it("tries a failed decision again on a tap", async () => {
+      const { bridge, legato, press } = await approvalsOpen(push)
+      const answers = [{ ok: false as const, problem: "Can't reach Legato" }, { ok: true as const }]
+      legato.client.decide = async () => answers.shift()!
+      await press(pick(0, "● ASK-1 Bash: git push"), choose(0, "Allow once"), click)
+      expect(bridge.text("body")).toContain("Can't reach Legato")
+      await press(click)
+      expect(bridge.text("badge")).toBe("Allowed")
+    })
+
+    it("takes no gesture while a decision stands done, then goes back to the agent it was opened from", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.waiting([push])
+      legato.conversation.permission = { tool: "Bash", command: "git push" }
+      const { bridge, press } = await started(legato)
+      await press(select(2, "● needs you  ASK-1 Approve"), pick(0, "● Asks: Bash git push"), choose(0, "Allow once"), click)
+      expect(bridge.text("badge")).toBe("Allowed")
+      legato.conversation.permission = null
+      await press(doubleClick, click, hold)
+      expect(bridge.text("badge")).toBe("Allowed")
+      expect(legato.calls.decide).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(bridge.feed()).toEqual(["Agent: Working on it."])
+    })
+  })
+
+  describe("on questions", () => {
+    const body = (bridge: ReturnType<typeof fakeBridge>) => bridge.text("body")
+    async function questionsOpen(...waiting: Approval[]) {
+      const legato = fakeLegato(someAgents)
+      legato.waiting(waiting)
+      const on = await started(legato)
+      await on.press(select(1, on.bridge.items()?.find((i) => i.startsWith("● Questions")) ?? ""))
+      return on
+    }
+
+    it("takes no hold on a question, and no press on the one that came when its answer is being sent", async () => {
+      const { bridge, legato, press } = await questionsOpen(images)
+      await press(hold)
+      expect(bridge.mic).toEqual([])
+      let done: () => void = () => {}
+      const answered = new Promise<void>((r) => (done = r))
+      legato.client.answer = async () => {
+        await answered
+        return { ok: true }
+      }
+      await press(click, click, click)
+      expect(bridge.text("badge")).not.toBe("Sent")
+      bridge.send(doubleClick)
+      done()
+      await settle()
+      expect(bridge.text("badge")).toBe("Sent")
+    })
+
+    it("shows the next question on a tap once the open one has gone, and goes back on a double tap", async () => {
+      const { bridge, legato, press } = await questionsOpen(images, twoParts)
+      legato.waiting([twoParts])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      await press(hold)
+      expect(bridge.text("question")).toBeUndefined()
+      await press(click)
+      expect(bridge.text("facts")).toContain("Polling · part 1 of 2")
+      legato.waiting([])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      // Nothing follows, so a tap leaves it.
+      await press(click)
+      expect(bridge.text("question")).toBeUndefined()
+      await press(doubleClick)
+      expect(bridge.items()?.[0]).toBe("◆ Reeve  asleep")
+    })
+
+    it("shows the first question that comes once a read ahead of the tap had left none", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.waiting([images])
+      const { bridge, press } = await started(legato)
+      legato.waiting([])
+      bridge.send(system(OsEventTypeList.FOREGROUND_ENTER_EVENT))
+      await press(select(1, "● Questions (1) →"))
+      expect(bridge.text("question")).toBeUndefined()
+      const shown = body(bridge)
+      await press(click, hold, swipe("down", "body"))
+      expect(body(bridge)).toBe(shown)
+
+      legato.waiting([twoParts])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(bridge.text("facts")).toContain("Polling · part 1 of 2")
+    })
+
+    it("keeps an answer begun when the request is read again, and drops it once the request has left", async () => {
+      const { bridge, legato, press } = await questionsOpen(twoParts)
+      await press(click, click)
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      await press(swipe("up", "question"))
+      expect(bridge.text("facts")).toContain("your answer: Every 5 seconds")
+      legato.waiting([])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      legato.waiting([twoParts])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      await press(click)
+      expect(bridge.text("facts")).not.toContain("your answer")
+    })
+
+    it("unticks a choice on a second tap", async () => {
+      const { bridge, press } = await questionsOpen(twoParts)
+      await press(click, click, click, click)
+      expect(bridge.text("option")).toContain("■")
+      await press(click)
+      expect(bridge.text("option")).toContain("□")
+    })
+
+    it("stops listening on a tap, or a double tap that drops the words, and opens the card the answer is on", async () => {
+      const { bridge, legato, press } = await questionsOpen(images)
+      await press(click, swipe("up"), hold, doubleClick)
+      expect(bridge.mic).toEqual([true, false])
+      expect(legato.calls.transcribe).toEqual([])
+      expect(bridge.text("option")).toContain("Your own answer")
+
+      await press(hold, audio(1), click)
+      expect(body(bridge)).toBe("“Run the tests again.”")
+      await press(click)
+      expect(bridge.text("badge")).toBe("Send?")
+      await press(doubleClick)
+      expect(bridge.text("option")).toContain("4/4")
+    })
+
+    it("takes no tap while the words said are transcribed", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.waiting([images])
+      legato.client.transcribe = () => new Promise(() => {})
+      const { bridge, press } = await started(legato)
+      await press(select(1, "● Questions (1) →"), click, swipe("up"), hold, audio(1), release)
+      const shown = body(bridge)
+      await press(click, hold, swipe("down", "body"))
+      expect(body(bridge)).toBe(shown)
+    })
+
+    it("opens on a tap a question that could not be read, once a later read has caught it", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.conversation.question = { text: "Which?", options: ["A"] }
+      const { bridge, press } = await started(legato)
+      await press(select(1, "● needs you  ASK-1 Approve"))
+      const approvals = legato.client.approvals
+      legato.client.approvals = async () => ({ ok: false, problem: "Can't reach Legato" })
+      await press(pick(0, "● Asks: Which?"))
+      expect(body(bridge)).toContain("Can't reach Legato")
+
+      legato.client.approvals = approvals
+      legato.waiting([{ ...images, task_id: "ASK-1" }])
+      await vi.advanceTimersByTimeAsync(POLL_MS)
+      expect(body(bridge)).toContain("Can't reach Legato")
+      await press(click)
+      expect(bridge.text("facts")).toBe("Image files · 3 options or your own")
+    })
+
+    it("opens the request's first question still unanswered from the feed", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.waiting([{ ...twoParts, task_id: "ASK-1" }])
+      legato.conversation.question = { text: "How often?", options: ["A"] }
+      const { bridge, press } = await started(legato)
+      await press(select(2, "● needs you  ASK-1 Approve"), pick(0, "● Asks: How often?"), click, click)
+      expect(bridge.text("facts")).toContain("part 2 of 2")
+      await press(doubleClick, pick(0, "● Asks: How often?"))
+      expect(bridge.text("facts")).toContain("part 2 of 2")
+    })
+
+    it("goes back to the feed from a question that could not be read, dropping the entry", async () => {
+      const legato = fakeLegato(someAgents)
+      legato.conversation.question = { text: "Which?", options: ["A"] }
+      const { bridge, press } = await started(legato)
+      await press(select(1, "● needs you  ASK-1 Approve"))
+      legato.client.approvals = async () => ({ ok: false, problem: "Can't reach Legato" })
+      await press(pick(0, "● Asks: Which?"))
+      expect(body(bridge)).toContain("Can't reach Legato")
+      await press(swipe("down", "body"), hold)
+      expect(body(bridge)).toContain("Can't reach Legato")
+      await press(doubleClick)
+      expect(bridge.feed()?.[0]).toBe("● Asks: Which?")
+    })
+  })
+})

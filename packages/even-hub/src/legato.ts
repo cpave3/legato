@@ -77,6 +77,23 @@ export type TranscriptResult = { ok: true; text: string } | Problem
 export type SendResult = { ok: true } | Problem
 export type ApprovalsResult = { ok: true; approvals: Approval[] } | Problem
 
+// What the app asks of the Legato app: the Legatos saved there, then each
+// call to the one chosen.
+export type LegatoClient = {
+  instances(): Promise<InstancesResult>
+  agents(instance: string): Promise<AgentsResult>
+  conversation(instance: string, taskId: string, limit?: number): Promise<ConversationResult>
+  transcribe(instance: string, pcm: Uint8Array): Promise<TranscriptResult>
+  send(instance: string, taskId: string, text: string): Promise<SendResult>
+  // A message to the instance's Reeve, dictated on the glasses.
+  reeve(instance: string, text: string): Promise<SendResult>
+  // The approvals waiting, and a decision on one (never one that must be signed).
+  approvals(instance: string): Promise<ApprovalsResult>
+  decide(instance: string, id: string, decision: "allow" | "deny", option?: string): Promise<SendResult>
+  // The answers to an agent's question request, by question ID.
+  answer(instance: string, id: string, answers: Record<string, string[]>): Promise<SendResult>
+}
+
 // How many conversation entries the agent page asks for, and the Reeve's
 // chat, which looks back past a turn's tool calls to the message that
 // started it (the Legato app allows up to 50).
