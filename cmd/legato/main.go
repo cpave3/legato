@@ -1119,6 +1119,7 @@ func runServeCmd(args []string) int {
 	if graph := agentGraphFor(db, agentSvc, workflowSvc); graph != nil {
 		srv.SetAgentGraphService(graph)
 	}
+	srv.SetAgentLoadService(service.NewAgentLoadService(service.AgentLoadOptions{Store: db}))
 	defer approvalsRT.compactWaits(workflowSvc)()
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
@@ -1607,6 +1608,7 @@ func runTUI() int {
 			if graph := agentGraphFor(db, agentSvc, tuiWorkflowSvc); graph != nil {
 				webSrv.SetAgentGraphService(graph)
 			}
+			webSrv.SetAgentLoadService(service.NewAgentLoadService(service.AgentLoadOptions{Store: db}))
 			repos.SetCacheListener(webSrv.BroadcastRepositoryCache)
 			webSrv.SetSyncService(syncSvc)
 			webSrv.SetPRTrackingService(prSvc)

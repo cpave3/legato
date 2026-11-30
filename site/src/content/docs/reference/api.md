@@ -124,6 +124,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/agents/{task_id}/conversation` | read | Read an agent's latest conversation |  |
 | `GET` | `/api/agents/{task_id}/related` | read | List the agents on the other side of an agent's review loops |  |
 | `GET` | `/api/agents/graph` | read | Read the agents' graph: each running agent's repository, worktree, badges and place in its active workflow runs, those runs, and the links between agents (recent peer messages, review runs, the Reeve's watches) |  |
+| `GET` | `/api/agents/load` | read | Read the load: how many agents work or have background work (reviewers also apart), the machine's memory, load average and CPUs, and the agents started in the last hour and day by what started them |  |
 | `GET` | `/api/agents/{task_id}/image` | read | Read an image an agent read |  |
 | `POST` | `/api/agents/{task_id}/image` | change | Store a pasted image for an agent |  |
 | `GET` | `/api/agents/{task_id}/ui-items` | read | List what an agent showed |  |
@@ -176,10 +177,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/reports/brief-outcomes` | read | Count review brief items by kind and outcome |  |
 | `GET` | `/api/attention` | read | List what needs attention |  |
 | `GET` | `/api/report` | read | Read the time report |  |
+| `GET` | `/api/report/usage` | read | Read token usage by agent, task, workflow, step, role, model, repo, account or day |  |
 | `POST` | `/api/attention/{id}/actions/{action_id}` | change | Take an attention item's action | `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}` |
 | `POST` | `/api/attention/{id}/dismiss` | change | Dismiss an attention item | `{"expected_revision": "<source_revision>"}` |
-| `GET` | `/api/report/usage` | read | Read token usage by agent, task, workflow, step, role, model, repo, account or day |  |
-
 
 ## The Reeve
 
