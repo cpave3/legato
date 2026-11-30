@@ -227,7 +227,7 @@ One thing `legato doctor` verifies about the machine Legato runs on, with its re
 _Avoid_: prerequisite, health check, probe
 
 **Token usage**:
-What the model requests of Legato's agents used: tokens, and an estimated cost at list prices, with what each request was for (task, role, workflow step, review loop).
+What the model requests of Legato's agents used: tokens, the subscription that served each request and its share of that subscription's windows, with what each request was for (task, role, workflow step, review loop).
 _Avoid_: usage alone, subscription usage (how much of a plan's limits is used)
 
 **Subscription usage**:

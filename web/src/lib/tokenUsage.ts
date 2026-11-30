@@ -118,7 +118,7 @@ export function shareTexts({ subscriptions = [] }: Pick<UsageTotals, "subscripti
 
 // usageWords is a usage in one line: its tokens, and its shares.
 export function usageWords(totals: Pick<UsageTotals, "tokens" | "subscriptions">): string {
-  return [`${formatTokens(totals.tokens)} tokens`, ...shareTexts(totals)].join(" · ")
+  return [`${formatTokens(totals.tokens)} tokens`, ...shareTexts(totals)].join(", ")
 }
 
 export function ratioText(ratio: number | null): string {

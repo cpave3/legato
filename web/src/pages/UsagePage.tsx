@@ -273,10 +273,9 @@ function UsageTable({ report, group, priced, onOpen }: { report: UsageReport; gr
 // Detail is a row's figures where the table has no room for their columns,
 // and its shares of the subscriptions' windows.
 function Detail({ totals, className }: { totals: UsageTotals; className?: string }) {
-  const shares = shareTexts(totals)
   return <div className={cn("text-xs text-lw-text-2", className)}>
     <p className="md:hidden">{formatTokens(totals.input_tokens)} input · {formatTokens(totals.output_tokens)} output · {formatTokens(totals.cache_read_tokens)} cache read · {formatTokens(totals.cache_write_tokens)} cache write · {ratioText(totals.cache_hit_ratio)} hits</p>
-    {shares.length > 0 && <p>{shares.join(" · ")}</p>}
+    {shareTexts(totals).map(text => <p key={text}>{text}</p>)}
   </div>
 }
 

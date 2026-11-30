@@ -6,9 +6,9 @@ What every model request of Legato's agents used, and what it was for (LEG-734, 
 
 Migration `20261130T050228_token_usage.sql`, `internal/engine/store/token_usage.go`:
 
-- `usage_events`: one model request (`tool`, `model`, input, output, cache-read and cache-write tokens, `cost_microusd`, `subagent`, `compaction`, `estimated`), unique on `(tool, request_id)`. Recording one again keeps the larger: a transcript names a request while it is being written. `cost_microusd` is NULL while no price is known; `estimated` says the tokens are Legato's estimate. An event holds no attribution, only its span.
+- `usage_events`: one model request (`tool`, `model`, input, output, cache-read and cache-write tokens, `subscription`, `cost_microusd`, `subagent`, `compaction`, `estimated`), unique on `(tool, request_id)`. Recording one again keeps the larger: a transcript names a request while it is being written. `cost_microusd` is NULL while no price is known; `estimated` says the tokens are Legato's estimate. An event holds no attribution, only its span.
 - `usage_spans`: what an execution's requests are for, from `started_ms` until its next span (see Attribution).
-- `usage_rollups`: events past their retention, summed by local day, span, tool, model and flags. `usage_pruned` is the floor: an older request read again is not counted again.
+- `usage_rollups`: events past their retention, summed by local day, span, tool, model, subscription and flags. `usage_pruned` is the floor: an older request read again is not counted again.
 - `usage_transcripts` (how far each session file was read) and `usage_transcript_runs` (the executions it was live in).
 
 `RecordTranscriptUsage` writes events and the offset in one transaction. `PruneUsage` runs daily (`usage.retention.event_days`, 90; `usage.retention.rollup_days`, 365), rounded down to a local day, so a day is events or rollups, never both; it also drops spans nothing counts on and transcripts of long-ended executions.
@@ -33,11 +33,25 @@ Reported directly by Legato's Chimera mod, not read from Manticore (which keys C
 
 What Chimera would have to add (a CHIM follow-up, not filed): cache-write tokens (counted as input now), the compaction request's usage, and a request ID.
 
-### Cost
+### Subscription
+
+`usage_events.subscription` (LEG-751) is the ID of the usage reader whose meters a request moves (`claude`, `claude:<account>`, `codex`, `opencode`), `manticore:<upstream>` for one no meter is read of, or empty while it is not known. `usageSubscription` (`internal/engine/store/usage_subscription.go`) gives it at record time from the tool, the span's account and Chimera's provider prefix (`codex/`, `opencode/`, `opencode-go/`).
+
+A `manticore/<alias>` model says nothing of it, so `TokenUsageCapture.attribute` (`token_usage_upstream.go`) asks Manticore, at most once a minute and only while some are unknown: `manticore.Client.Requests` reads `GET /api/dashboard/events` (no key; model, tokens, time, `upstreamName`; failed requests left out), and each request takes the upstream of the one of its model within 10 minutes that is nearest in tokens, then in time. It is asked about a request for 15 minutes (24 hours back when a process starts); one Manticore does not know stays unknown. Manticore reports no account: its upstreams named `codex` and `opencode`/`opencode-go` are taken to use the accounts whose meters Legato reads.
+
+### API-equivalent cost
 
 `config.UsageConfig.Price` (`config/usage_prices.go`): `usage.prices` then the Claude API's list prices. A model is matched by its own ID only (provider, date and context suffixes dropped), never by a prefix: an unknown model has no price, not another's. Claude Code's cost is worked out at capture (hour-long cache writes, fast mode at twice, Haiku 5.5's long prompts). The capture also prices events that have none once a price is known; an event that has a price keeps it.
 
-It is an estimate at list prices. A subscription is not billed by token.
+It is an estimate at list prices, kept but never in a report by default: a subscription is not billed by token. `api_equivalent=true` (`--api-equivalent`, the Usage page's checkbox) adds `api_equivalent_usd`, only on totals whose every request has a price, so it is never a sum that leaves some out.
+
+## Subscription share
+
+Method (LEG-751): the provider's own usage delta, divided by token weight. No provider says what one request used, and `subscription_usage` keeps only the newest reading, so:
+
+- `RecordUsageMeters` (each successful reading) keeps what a meter last read in `usage_meters` and each rise in `usage_meter_moves`: its points, from when the meter last changed (not last was read: a whole-percent meter hides what accrued below a point) to this reading. A window that ended since (its reset passed and the reset time moved on) counts from its end; a fall (a rolling window, an early reset) only starts again; the first reading is only where it starts.
+- `UsageShares` divides each move among its subscription's events in that time by weight: input 1, cache write 1.25, cache read 0.1, output 5 (what they cost beside one another at list prices), the same for every model. `weekly_opus` and `weekly_sonnet` count only models of that name. It is worked out at each report, so a transcript read late is still counted, and a filtered report keeps the whole move's divisor. A report of few spans reads only the moves around their requests (`UsageTimesOfSpans`).
+- Shares are points of a window and add up past 100 over several. They are an upper bound while the subscription is used outside Legato too, lag until the meter next rises, and exist for events only: moves are pruned with them, and rollups have none.
 
 ## Attribution
 
@@ -61,11 +75,11 @@ An execution from before this (or whose spawn could not record one) gets a span 
 
 ## Reports
 
-`service.TokenUsageReports.Report` over `UsageQuery` (`token_usage_report.go`); `UsageQueryFrom` reads the parameters the API and the CLI share. Groups: `agent`, `task`, `workflow`, `step`, `role`, `model`, `repo`, `account`, `day`, and `run`, `loop`, `execution`, `tool`, `profile`. Every group is also a filter (values with commas; `none` for usage without one).
+`service.TokenUsageReports.Report` over `UsageQuery` (`token_usage_report.go`); `UsageQueryFrom` reads the parameters the API and the CLI share. Groups: `agent`, `task`, `workflow`, `step`, `role`, `model`, `repo`, `subscription`, `account`, `day`, and `run`, `loop`, `execution`, `tool`, `profile`. Every group is also a filter (values with commas; `none` for usage without one).
 
 - **Steps across versions.** A step is its workflow's name and its path with loop indices folded (`review/*/pass`), whatever the definition. With more than one `definition_digest` a workflow or step row lists them, labelled by the local day each was first used (`v2026-11-30`, with a letter when the workflow had several that day). The digest, not the file, is the version, so an edit that is put back is the same version.
 - **Nested runs.** `nested=rollup` (default) counts a called run as the calling step; `own` shows its steps. A `run` filter reads the report from that run, at any depth: its own steps, with what it called under the step that called it.
-- **Headline.** Cost per merged PR is the cost of the tasks in the report with pull requests that merged in its range (`PRMeta.MergedAt`, GitHub's merge time), over those pull requests. One that merged before Legato kept that time is not counted: a merged PR is never read again. Run figures are outermost runs, nearest-rank median and p90, of their usage in the range. Review is everything in a review loop (reviewers, briefers, the author's rounds, the steward) and any reviewer; build is an author outside one.
+- **Headline.** Tokens per merged PR are those of the tasks in the report with pull requests that merged in its range (`PRMeta.MergedAt`, GitHub's merge time), over those pull requests. One that merged before Legato kept that time is not counted: a merged PR is never read again. Run figures are outermost runs, nearest-rank median and p90, of their usage in the range. Review is everything in a review loop (reviewers, briefers, the author's rounds, the steward) and any reviewer; build is an author outside one.
 - A query that comes to at most 400 spans (a run, a loop, an agent) reads their events by span, any other by time. Without `from`, the last 7 days, or all that is kept when named runs, loops, executions, agents or tasks are asked for. A day in `to` is included. Where only daily sums are left, a range must begin and end at midnight: part of such a day is refused (`400`), since the sum cannot say what is in it.
 
 Surfaces: `GET /api/report/usage` (class read, so the Reeve may call it); `legato usage report` (Reeve class read, forwarded from the sandbox); the web Usage page at `/reports/usage` (`UsagePage`, its whole view in the address); `UsageLine` on the workflow run page; Agent info (`AgentUsage`); Shipping (`useLoopUsage`, one request for every row).

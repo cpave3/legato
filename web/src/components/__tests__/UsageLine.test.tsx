@@ -17,7 +17,7 @@ describe("UsageLine", () => {
   it("says what a run used and leads to its steps", async () => {
     mockedApiFetch.mockResolvedValue(answer(9))
     render(<MemoryRouter><UsageLine filter="run" value="wr-1" group="step" /></MemoryRouter>)
-    const link = await screen.findByRole("link", { name: "1.2M tokens · 18% of Claude · Work 5-hour · 3.1% of Claude · Work weekly" })
+    const link = await screen.findByRole("link", { name: "1.2M tokens, 18% of Claude · Work 5-hour, 3.1% of Claude · Work weekly" })
     expect(link.getAttribute("href")).toBe("/reports/usage?run=wr-1&group=step&range=all")
     expect(mockedApiFetch.mock.calls[0][1]).toBe("/api/report/usage?group_by=step&run=wr-1")
   })

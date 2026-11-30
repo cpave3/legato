@@ -76,7 +76,7 @@ describe("the Shipping page", () => {
     expect(row).toHaveTextContent("Author: LEG-7 · working")
     expect(row).toHaveTextContent("Reviewer: codex:high")
     expect(row).toHaveTextContent("ticket-to-merged-pr")
-    expect(within(row).getByRole("link", { name: "2.5M tokens · <0.1% of Codex weekly" })).toHaveAttribute("href", "/reports/usage?loop=rl-1&group=execution&range=all")
+    expect(within(row).getByRole("link", { name: "2.5M tokens, <0.1% of Codex weekly" })).toHaveAttribute("href", "/reports/usage?loop=rl-1&group=execution&range=all")
     expect(within(row).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/workflows/runs/wr-child")
 
     // A stack lists every layer, bottom first.

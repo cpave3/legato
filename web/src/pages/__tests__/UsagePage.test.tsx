@@ -85,7 +85,8 @@ describe("UsagePage", () => {
     expect(shares[1]).toBe("synthetic (Manticore)900.0k tokens")
     expect(within(table).getByText("v2026-11-30a")).toBeTruthy()
     expect(within(table).getByText("1.2M")).toBeTruthy()
-    expect(within(table).getByText("18% of Claude · Work 5-hour · 2.5% of Claude · Work weekly")).toBeTruthy()
+    expect(within(table).getByText("18% of Claude · Work 5-hour")).toBeTruthy()
+    expect(within(table).getByText("2.5% of Claude · Work weekly")).toBeTruthy()
     for (const name of ["Tokens", "Input", "Output", "Cache read", "Cache write", "Cache hits"]) expect(within(table).getByRole("columnheader", { name })).toBeTruthy()
   })
 
