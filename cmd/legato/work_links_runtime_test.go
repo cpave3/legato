@@ -165,3 +165,34 @@ func TestToldTogether(t *testing.T) {
 		t.Errorf("after a resync: %+v", got)
 	}
 }
+
+// A condition declared in one process of a Legato reaches the others on its
+// database, and no other Legato's.
+func TestDeclaredConditionsAreToldToThisLegatosProcesses(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	mine, other := storetest.New(t), storetest.New(t)
+	message := func(db *store.Store) ipc.Message {
+		var sent ipc.Message
+		workConditionsTeller(ctx, db, func(_ context.Context, m ipc.Message) { sent = m })([]string{"card"})
+		return sent
+	}
+	bus := events.New()
+	ch := bus.Subscribe(events.EventWorkConditionsChanged)
+	hear := workItemsHearer(mine, bus)
+	theirs, own, said := message(other), message(mine), message(mine)
+	theirs.PID++
+	said.PID++
+	if !hear(theirs) || !hear(own) || !hear(ipc.Message{Type: ipcWorkConditionsChanged, Content: "card", PID: -1}) || len(ch) != 0 {
+		t.Errorf("heard %d messages that were not for it, or left them", len(ch))
+	}
+	if !hear(said) {
+		t.Error("its own Legato's was left to another handler")
+	}
+	if p, _ := drainEvent(t, ch).Payload.(events.CardsPayload); len(p.TaskIDs) != 1 || p.TaskIDs[0] != "card" {
+		t.Errorf("payload %+v", p)
+	}
+	if workConditionsTeller(ctx, mine, nil) != nil {
+		t.Error("tells with nothing to send with")
+	}
+}

@@ -30,7 +30,7 @@ var workLinkEvents = []events.EventType{
 	events.EventCardMoved, events.EventCardUpdated, events.EventCardsRefreshed,
 	events.EventAgentStarted, events.EventAgentCompleted, events.EventAgentDied, events.EventAgentActivityChanged, events.EventAgentStageChanged,
 	events.EventPRStatusUpdated, events.EventWorkflowChanged, events.EventPlanChanged, events.EventReviewChanged,
-	events.EventApprovalChanged, events.EventOperatorItemsChanged, events.EventHandoffChanged, events.EventDelegationChanged,
+	events.EventApprovalChanged, events.EventOperatorItemsChanged, events.EventHandoffChanged, events.EventDelegationChanged, events.EventWorkConditionsChanged,
 }
 
 // workEventNames are those events as the log of states names a cause.
@@ -41,6 +41,7 @@ var workEventNames = map[events.EventType]string{
 	events.EventPRStatusUpdated: "pull request", events.EventWorkflowChanged: "workflow", events.EventPlanChanged: "plan",
 	events.EventReviewChanged: "review", events.EventApprovalChanged: "approval", events.EventOperatorItemsChanged: "operator items",
 	events.EventHandoffChanged: "handoff", events.EventDelegationChanged: "delegation",
+	events.EventWorkConditionsChanged: "conditions",
 }
 
 // workScopeOf is what an event says to link again; all says the event names

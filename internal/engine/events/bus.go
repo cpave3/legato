@@ -109,6 +109,9 @@ const (
 	// them and found nothing to write (no TaskIDs). Payload:
 	// WorkItemsChangedPayload.
 	EventWorkItemsChanged
+	// EventWorkConditionsChanged: what was declared that cards wait for
+	// changed. Payload: CardsPayload.
+	EventWorkConditionsChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and

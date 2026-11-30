@@ -38,7 +38,13 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
+	tell := workConditionsTeller(ctx, db, send)
 	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake, Budgets: workBudgets(cfg),
+		Declared: func(taskIDs []string) {
+			if tell != nil {
+				go tell(taskIDs)
+			}
+		},
 		Commit: version.Commit(), Contains: service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains,
 		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
 	links.After = engine.Linked

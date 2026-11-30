@@ -275,10 +275,14 @@ func (r *workConditionReader) fromWaits(context.Context) error {
 func (r *workConditionReader) fromDeclared(ctx context.Context) error {
 	rows, err := r.db.ListWorkConditions(ctx, append([]string{}, r.ids...))
 	for _, row := range rows {
-		c := r.facts[row.TaskID].waitFor(row.Predicate, row.Target, row.Source, row.Reason)
-		c.ID, c.DeclaredBy = row.ID, row.DeclaredBy
+		r.addDeclared(row)
 	}
 	return err
+}
+
+func (r *workConditionReader) addDeclared(row store.WorkConditionRow) {
+	c := r.facts[row.TaskID].waitFor(row.Predicate, row.Target, row.Source, row.Reason)
+	c.ID, c.DeclaredBy = row.ID, row.DeclaredBy
 }
 
 // readPRTargets reads the pull requests merged is asked of.

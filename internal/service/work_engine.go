@@ -93,6 +93,9 @@ type WorkEngineOptions struct {
 	Bus *events.Bus
 	// Tell tells the other processes the same; nil for nobody.
 	Tell func(events.WorkItemsChangedPayload)
+	// Declared tells the other processes of the cards whose declared
+	// conditions changed here (EventWorkConditionsChanged); nil for nobody.
+	Declared func(taskIDs []string)
 	// Compare sees every item of each recompute, after it is written, to
 	// hold it against what other surfaces say; nil for nothing.
 	Compare func(ctx context.Context, computed []WorkComputed)
@@ -265,9 +268,13 @@ func (e *WorkEngine) compute(causes []string) *workCompute {
 // addCard takes in a task that is a card: not a Reeve session, a run's own
 // task or a swarm part, which are no work items.
 func (c *workCompute) addCard(task *store.WorkTask) {
-	if task != nil && task.Kind != store.TaskKindReeve && task.Parent == "" && task.OwnRun == "" {
+	if isWorkItem(task) {
 		c.cards = append(c.cards, task.ID)
 	}
+}
+
+func isWorkItem(task *store.WorkTask) bool {
+	return task != nil && task.Kind != store.TaskKindReeve && task.Parent == "" && task.OwnRun == ""
 }
 
 func (c *workCompute) addRows(rows []store.WorkItemRow) {
