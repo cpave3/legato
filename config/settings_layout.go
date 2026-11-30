@@ -95,6 +95,7 @@ var settingLayout = map[string]settingPlace{
 	"agents.history.keep":         {SectionAgents, "Session history", ""},
 	"agents.compact.auto_percent": {SectionAgents, "Compaction", ""},
 	"usage.":                      {SectionUsage, "Subscription usage", ""},
+	"usage.retention.":            {SectionUsage, "Token usage", ""},
 	"usage.fallback_profile":      {SectionUsage, "Profiles and rules", ""},
 	"skills.dir":                  {SectionAgents, "Skills", ""},
 	"managed_hooks.dir":           {SectionAgents, "Managed hooks", ""},

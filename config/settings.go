@@ -115,6 +115,9 @@ var registry = []Setting{
 	{Key: "usage.opencode.api_key", Title: "OpenCode Go API key", Help: "The name of a secret holding your OpenCode Go API key, such as legato://opencode-go; store it with `legato secret add`. Replacing the key's value in the secret store applies when Legato restarts, not before.", Kind: KindString, Secret: true, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "usage.poll_interval", Title: "Read usage every", Help: "How often Legato reads each subscription's usage. At least 2m.", DefaultLabel: "5m", Kind: KindDuration, Class: ClassChange, Mode: ModeRestart, Check: checkUsagePollInterval},
 
+	{Key: "usage.retention.event_days", Title: "Days to keep each model request", Help: "How many days Legato keeps each model request its agents made. After that, only each day's sums are kept.", DefaultLabel: "90", Kind: KindInt, Class: ClassChange, Mode: ModeRestart, Check: notNegative},
+	{Key: "usage.retention.rollup_days", Title: "Days to keep daily sums", Help: "How many days Legato keeps the daily sums of token usage. Never fewer than it keeps each request.", DefaultLabel: "365", Kind: KindInt, Class: ClassChange, Mode: ModeRestart, Check: notNegative},
+
 	// Notifications.
 	{Key: "notifications.usage", Title: "Usage profile switches", Help: "Notifies you when the active usage profile changes.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "notifications.ntfy.url", Title: "ntfy server", Help: "The ntfy server that relays notifications to your phone.", Kind: KindString, Class: ClassChange, Mode: ModeRestart},
@@ -413,6 +416,7 @@ var fileOnly = []string{
 	"web.enabled", "web.port", "web.tls", "web.public_url",
 	"approval_devices.android_app_digests",
 	"agents.repository_resources",
+	"usage.prices",
 }
 
 // EntryLists lists the keys of every list of named entries: those the
