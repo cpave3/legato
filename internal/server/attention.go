@@ -107,14 +107,22 @@ func (s *Server) attentionDismissHandler() http.HandlerFunc {
 		if !s.requireAttentionService(w) {
 			return
 		}
+		// The revision the caller saw, under the name an action's body has
+		// or the one the list gives it.
 		var request struct {
 			ExpectedRevision string `json:"expected_revision"`
+			SourceRevision   string `json:"source_revision"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			s.writeError(w, http.StatusBadRequest, "invalid dismiss request")
+		err := json.NewDecoder(r.Body).Decode(&request)
+		revision := request.ExpectedRevision
+		if revision == "" {
+			revision = request.SourceRevision
+		}
+		if err != nil || revision == "" {
+			s.writeError(w, http.StatusBadRequest, `dismiss needs the revision you saw: {"expected_revision": "<the item's source_revision from GET /api/attention>"}`)
 			return
 		}
-		if err := s.attention.Dismiss(r.Context(), r.PathValue("id"), request.ExpectedRevision); err != nil {
+		if err := s.attention.Dismiss(r.Context(), r.PathValue("id"), revision); err != nil {
 			s.writeAttentionError(w, err)
 			return
 		}
