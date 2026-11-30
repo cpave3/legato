@@ -93,10 +93,7 @@ func (a *agentService) prepareFreshClone(ctx context.Context, clone store.JobClo
 	if binary == "" {
 		binary = "legato"
 	}
-	prepared.command = shellWord(binary) + " clone setup --in-pane"
-	if prepared.strict {
-		prepared.command += " --strict"
-	}
+	prepared.command = shellWord(binary) + " clone setup"
 	if ref != "" {
 		prepared.command += " --base " + shellWord(ref)
 	}

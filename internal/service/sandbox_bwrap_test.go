@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/clonesetup"
 	"github.com/cpave3/legato/internal/engine/sandbox"
 )
 
@@ -346,15 +348,38 @@ func TestACloneIsSetUpInsideTheSandbox(t *testing.T) {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	_ = os.WriteFile(filepath.Join(clone, ".legato.toml"), []byte("[setup]\nrun = [\"echo \\\"deps for $YG_BRANCH\\\" > installed.txt\"]\n"), 0o644)
+	// The repository's setup is the operator's own, as a git-ignored
+	// .yggdrasil.toml is: the clone has none.
+	primary := t.TempDir()
+	for name, content := range map[string]string{
+		".yggdrasil.toml": "[provision]\ncopy = [\".env.local\"]\nlink = [\"local.settings.json\"]\n[hooks]\n" +
+			"post_create = [\"echo \\\"deps for $YG_BRANCH\\\" $(cat .env.local local.settings.json) $(ls $YG_PRIMARY | wc -l) > installed.txt\"]\n",
+		".env.local": "copied", "local.settings.json": "linked", "private.txt": "not given",
+	} {
+		if err := os.WriteFile(filepath.Join(primary, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(clone, ".gitignore"), []byte(".env.local\nlocal.settings.json\n"), 0o644)
+	setup, err := clonesetup.LoadPrimary(primary)
+	if err == nil {
+		_, err = clonesetup.Provision(context.Background(), setup, primary, clone)
+	}
+	if err == nil {
+		err = clonesetup.GiveCommands(clone, setup)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	in.WorkDir, in.JobDir, in.BinaryPath = clone, clone, bin
+	in.Extra = append(in.Extra, SandboxPath{Path: filepath.Join(primary, "local.settings.json"), Access: "read"})
 
-	out, err := runInSandbox(t, in, bin+" clone setup")
+	out, err := runInSandbox(t, in, bin+" clone setup --primary "+primary)
 
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if got, _ := os.ReadFile(filepath.Join(clone, "installed.txt")); strings.TrimSpace(string(got)) != "deps for main" {
+	if got, _ := os.ReadFile(filepath.Join(clone, "installed.txt")); strings.TrimSpace(string(got)) != "deps for main copiedlinked 1" { // of the main checkout, only the linked file
 		t.Errorf("installed.txt = %q; out:\n%s", got, out)
 	}
 	if log, _ := os.ReadFile(filepath.Join(clone, ".git", "legato-setup.log")); !strings.Contains(string(log), "this clone is set up") {

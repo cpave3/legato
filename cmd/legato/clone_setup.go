@@ -67,25 +67,19 @@ func runCloneSetupCmd(args []string) int {
 			Dir: dir, Base: parsed.Values["base"], Primary: parsed.Values["primary"], Out: out,
 		})
 	}
-	// How it ended, for Agent info, when an agent or the operator runs it
-	// again. In a fresh clone's pane the shell writes it, and what waits for
-	// the setup waits for that: the shell then starts the agent.
-	if !parsed.Present["in-pane"] {
-		status := "0\n"
-		if err != nil {
-			status = fmt.Sprintf("%d\n", exitInternal)
-		}
-		_ = os.WriteFile(filepath.Join(dir, ".git", cloneSetupStatusFile), []byte(status), 0o644)
+	// How it ended, for Agent info: an agent may run it again. In a fresh
+	// clone's pane the shell writes it too, right after.
+	status := "0\n"
+	if err != nil {
+		status = fmt.Sprintf("%d\n", exitInternal)
 	}
+	_ = os.WriteFile(filepath.Join(dir, ".git", cloneSetupStatusFile), []byte(status), 0o644)
 	if err == nil {
 		fmt.Fprintln(out, "legato: this clone is set up")
 		return exitOK
 	}
 	fmt.Fprintf(out, "legato: setting up this clone failed: %v\n", err)
 	text := fmt.Sprintf("[legato clone setup] Setting up the clone at %s failed: %v.", dir, err)
-	if parsed.Present["strict"] {
-		text += " The agent was not started, because the repository's provisioning is strict."
-	}
 	if logPath != "" {
 		text += " Its output is in " + logPath + "."
 	}
