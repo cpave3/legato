@@ -30,6 +30,7 @@ var railGroups = map[string]string{
 	AttentionSignalWorkflowReviewStuck:         "workflows",
 	AttentionSignalWorkflowReviewAuthor:        "workflows",
 	AttentionSignalWorkflowReviewSteward:       "workflows",
+	AttentionSignalWorkflowReviewIdle:          "workflows",
 	AttentionSignalWorkflowReviewBrief:         "workflows",
 	AttentionSignalWorkflowMergeWaiting:        "workflows",
 	AttentionSignalWorkflowGate:                "workflows",
@@ -63,7 +64,8 @@ func RailGroupOf(signal string) string {
 // can show one item for one wait. The zero value asks nothing.
 type RailAsks struct {
 	// blocked is the executions with a pending approval or an open
-	// operator item: their Waiting item says nothing more.
+	// operator item that asks something: their Waiting item says nothing
+	// more.
 	blocked map[string]bool
 	// tasks is the tasks whose agents have one of those.
 	tasks map[string]bool
@@ -97,7 +99,9 @@ func (s *AttentionService) RailAsks(ctx context.Context) (RailAsks, error) {
 		}
 	}
 	for _, item := range items {
-		if item.ExecutionID == "" {
+		// Only an item the rail shows stands for its agent's wait: a note
+		// that is FYI does not.
+		if item.ExecutionID == "" || AttentionTierOf(operatorItemSignals[item.Kind]) == AttentionTierFYI {
 			continue
 		}
 		asks.blocked[item.ExecutionID] = true

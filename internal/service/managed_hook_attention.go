@@ -69,10 +69,7 @@ func (a *ManagedHookAttentionAdapter) Producer() string { return ManagedHookAtte
 
 func (a *ManagedHookAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
 	since := a.now().Add(-managedHookWarningWindow)
-	stillOff, err := a.launchWarningsStand(ctx)
-	if err != nil {
-		return nil, err
-	}
+	stillOff := a.launchWarningsStand(ctx)
 	var items []AttentionInput
 	for _, kind := range managedHookWarningKinds {
 		got, err := kind.Collect(ctx, a.db, since)
@@ -110,30 +107,33 @@ func splitLaunchKey(key string) (executionID, hook string) {
 }
 
 // launchWarningsStand says which warnings still stand: every one but a
-// launch warning (LEG-733) whose agent has ended, or whose hook is no
-// longer off for agents started next only for something missing.
-func (a *ManagedHookAttentionAdapter) launchWarningsStand(ctx context.Context) (func(AttentionInput) (bool, error), error) {
-	var missing map[string]bool
-	if a.hooks != nil {
-		set, err := a.hooks.ManagedHooks(ctx, CapabilityRequest{ToolTakesHooks: true})
+// launch warning (LEG-733) whose agent has ended, or whose hook would not
+// be off for an agent of the same tool started now only for something
+// missing. The hooks are asked once per tool.
+func (a *ManagedHookAttentionAdapter) launchWarningsStand(ctx context.Context) func(AttentionInput) (bool, error) {
+	byTool := map[string]map[string]bool{}
+	missingFor := func(tool string) (map[string]bool, error) {
+		if missing, ok := byTool[tool]; ok {
+			return missing, nil
+		}
+		set, err := a.hooks.ManagedHooks(ctx, CapabilityRequest{AgentKind: tool, ToolTakesHooks: true})
 		if err != nil {
 			return nil, fmt.Errorf("managed hook warnings: %w", err)
 		}
-		missing = map[string]bool{}
+		missing := map[string]bool{}
 		for _, d := range set.Hooks {
 			missing[d.Hook.Name] = len(d.Off) > 0 && !slices.ContainsFunc(d.Off, func(off ManagedHookOff) bool {
 				return !strings.HasPrefix(string(off), "off:missing-")
 			})
 		}
+		byTool[tool] = missing
+		return missing, nil
 	}
 	return func(item AttentionInput) (bool, error) {
 		if item.SourceRevision != launchRevision {
 			return true, nil
 		}
 		executionID, hook := splitLaunchKey(item.SourceKey)
-		if missing != nil && !missing[hook] {
-			return false, nil
-		}
 		execution, err := a.db.GetExecution(ctx, executionID)
 		if errors.Is(err, store.ErrNotFound) {
 			return false, nil
@@ -141,8 +141,12 @@ func (a *ManagedHookAttentionAdapter) launchWarningsStand(ctx context.Context) (
 		if err != nil {
 			return false, err
 		}
-		return execution.Status == store.ExecutionRunning, nil
-	}, nil
+		if execution.Status != store.ExecutionRunning || a.hooks == nil {
+			return execution.Status == store.ExecutionRunning, nil
+		}
+		missing, err := missingFor(execution.AgentKind)
+		return missing[hook], err
+	}
 }
 
 // managedHookItem is an item on the agent's task, with the parts every kind

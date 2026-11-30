@@ -80,9 +80,12 @@ const (
 	AttentionSignalWorkflowReviewAuthor = "workflow_review_author"
 	// AttentionSignalWorkflowReviewSteward is a run's stewarded review
 	// loop that needs the operator without being stuck: held (Stop
-	// watching), a person dismissed legato-reviews' approval with no push,
-	// or the notice that it ended idle (LEG-593).
+	// watching), or a person dismissed legato-reviews' approval with no
+	// push (LEG-593).
 	AttentionSignalWorkflowReviewSteward = "workflow_review_steward"
+	// AttentionSignalWorkflowReviewIdle is the notice that a run's steward
+	// ended idle: nothing waits on the operator.
+	AttentionSignalWorkflowReviewIdle = "workflow_review_idle"
 	// AttentionSignalWorkflowReviewBrief is a run's review loop held by
 	// its human gate until the operator works through its review brief
 	// (review brief 2/3).
@@ -117,6 +120,7 @@ var defaultAttentionSignals = []string{
 	AttentionSignalWorkflowReviewStuck,
 	AttentionSignalWorkflowReviewAuthor,
 	AttentionSignalWorkflowReviewSteward,
+	AttentionSignalWorkflowReviewIdle,
 	AttentionSignalWorkflowReviewBrief,
 	AttentionSignalWorkflowMergeWaiting,
 	AttentionSignalWorkflowGate,
@@ -171,6 +175,7 @@ var knownAttentionSignals = map[string]bool{
 	AttentionSignalWorkflowReviewStuck:         true,
 	AttentionSignalWorkflowReviewAuthor:        true,
 	AttentionSignalWorkflowReviewSteward:       true,
+	AttentionSignalWorkflowReviewIdle:          true,
 	AttentionSignalWorkflowReviewBrief:         true,
 	AttentionSignalWorkflowMergeWaiting:        true,
 	AttentionSignalWorkflowGate:                true,

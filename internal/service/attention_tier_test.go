@@ -22,7 +22,7 @@ func TestTheRailsTiers(t *testing.T) {
 			AttentionSignalApproval, AttentionSignalPlanDecision, AttentionSignalReviewReady,
 			AttentionSignalOperatorAction, AttentionSignalOperatorQuestion, AttentionSignalAgentWaiting, AttentionSignalWorkflowAgentAsks,
 			AttentionSignalWorkflowManualGate, AttentionSignalWorkflowGate, AttentionSignalWorkflowPaused,
-			AttentionSignalWorkflowReviewBrief, AttentionSignalWorkflowReviewStuck, AttentionSignalWorkflowReviewAuthor, AttentionSignalWorkflowMergeWaiting,
+			AttentionSignalWorkflowReviewBrief, AttentionSignalWorkflowReviewStuck, AttentionSignalWorkflowReviewAuthor, AttentionSignalWorkflowReviewSteward, AttentionSignalWorkflowMergeWaiting,
 			AttentionSignalWorkflowTriggerInput, AttentionSignalWorkflowTriggerConfirmation, AttentionSignalWorkflowTriggerLoopStop,
 			AttentionSignalPRNeedsYou, AttentionSignalArgusNeedsYou, AttentionSignalReevePeer,
 			AttentionSignalHandoffDone, AttentionSignalHandoffFailed, AttentionSignalHandoffLost, AttentionSignalHandoffReviewStuck, AttentionSignalWorkerNotAccepting,

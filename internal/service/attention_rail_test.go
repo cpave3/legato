@@ -139,3 +139,29 @@ func TestTheRailShowsOneItemForOneWait(t *testing.T) {
 		t.Fatalf("with no asks the rail shows %d of %d, less the error, which is FYI", got, len(items))
 	}
 }
+
+// Finished work and other notes are FYI, so they never stand for an agent's
+// wait, a workflow agent's included.
+func TestAnFYINoteDoesNotHideItsAgentsWait(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newServiceTestStore(t)
+	for execution, kind := range map[string]string{"e-done": OperatorItemDone, "e-other": OperatorItemOther} {
+		if _, err := db.PostOperatorItem(ctx, store.OperatorItem{ID: "oi-" + execution, TaskID: "T-" + execution, ExecutionID: execution, Kind: kind, Title: kind}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asks, err := NewAttentionService(db, nil).RailAsks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []AttentionItem
+	for _, execution := range []string{"e-done", "e-other"} {
+		items = append(items,
+			AttentionItem{ID: "wait-" + execution, Producer: "agents", SignalKind: AttentionSignalAgentWaiting, SourceKey: execution, Actions: openPrimary},
+			AttentionItem{ID: "ask-" + execution, Producer: "workflows", SignalKind: AttentionSignalWorkflowAgentAsks, TaskID: "T-" + execution, Actions: openPrimary})
+	}
+	if got := RailView(items, config.RailConfig{}, asks); len(got) != len(items) {
+		t.Fatalf("the rail shows %+v, want every wait", got)
+	}
+}

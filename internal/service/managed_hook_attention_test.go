@@ -251,3 +251,26 @@ func TestAMissingResourceItemGoesOnceItIsThereOrTheAgentEnds(t *testing.T) {
 		t.Fatalf("with the agent ended: %d items", got)
 	}
 }
+
+// The check asks as the warning's own agent tool: a hook for Claude Code
+// alone still stands off for a Claude agent while its resource is missing.
+func TestAMissingResourceItemIsCheckedWithItsAgentsTool(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	f.hook(t, "codeeval", "agent_tools: [claude-code]", "resources: [nowhere]")
+	if err := f.store.CreateExecution(ctx, store.Execution{ID: "ex-1", Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, TaskID: "task-1", ExecutionTaskID: "task-1", AgentKind: "claude-code", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: "ex-1", TaskID: "task-1"}, []store.ExecutionManagedHook{
+		{Name: "codeeval", Events: []string{"stop"}, Off: []string{"off:missing-resource"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	adapter := NewManagedHookAttentionAdapter(f.store)
+	adapter.SetHooks(f.hooks)
+	items, err := adapter.Snapshot(ctx)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items = %+v, %v; want the warning, its resource still missing", items, err)
+	}
+}

@@ -31,6 +31,7 @@ var attentionTiers = map[string]string{
 	AttentionSignalWorkflowReviewBrief:         AttentionTierNeedsYou,
 	AttentionSignalWorkflowReviewStuck:         AttentionTierNeedsYou,
 	AttentionSignalWorkflowReviewAuthor:        AttentionTierNeedsYou,
+	AttentionSignalWorkflowReviewSteward:       AttentionTierNeedsYou,
 	AttentionSignalWorkflowMergeWaiting:        AttentionTierNeedsYou,
 	AttentionSignalWorkflowTriggerInput:        AttentionTierNeedsYou,
 	AttentionSignalWorkflowTriggerConfirmation: AttentionTierNeedsYou,

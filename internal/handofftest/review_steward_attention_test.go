@@ -105,6 +105,10 @@ func TestAHeldStewardSaysItsApprovalStandsAndOffersWatchAgain(t *testing.T) {
 		!strings.Contains(item.Reason, "held") {
 		t.Fatalf("item = %+v", item)
 	}
+	// Held is the operator's to lift: the rail shows it, with Watch again.
+	if primary, ok := service.PrimaryAction(item.Actions); !ok || primary.ID != "watch_again" || service.AttentionTierOf(item.SignalKind) != service.AttentionTierNeedsYou {
+		t.Fatalf("a held steward's tier %q, primary %+v", service.AttentionTierOf(item.SignalKind), primary)
+	}
 	if got := actionIDs(item); got != "open,watch_again,end" {
 		t.Fatalf("actions = %s", got)
 	}
@@ -233,7 +237,7 @@ func TestAStewardThatEndsIdleLeavesANotice(t *testing.T) {
 	}
 
 	item := r.oneItem(t)
-	if item.SignalKind != service.AttentionSignalWorkflowReviewSteward || item.Navigation.Target != view.Run.ID ||
+	if item.SignalKind != service.AttentionSignalWorkflowReviewIdle || item.Navigation.Target != view.Run.ID ||
 		!strings.Contains(item.Reason, "seven days") || !strings.Contains(item.Title, "#12") {
 		t.Fatalf("item = %+v", item)
 	}
