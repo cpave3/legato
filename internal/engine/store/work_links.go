@@ -372,7 +372,7 @@ var workPRPlaces = []workPRPlace{
 		// Few tasks have one: the rest are passed over without reading JSON.
 		of: `t.pr_meta IS NOT NULL AND CASE WHEN json_valid(t.pr_meta)
 			THEN lower(json_extract(t.pr_meta, '$.repo')) = ? AND json_extract(t.pr_meta, '$.pr_number') IN (?) ELSE 0 END`},
-	{rows: `SELECT c.repo, c.number, c.branch, '', c.state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.title'), '') ELSE '' END FROM pr_status c`,
+	{rows: `SELECT c.repo, c.number, c.branch, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.author'), '') ELSE '' END, c.state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.title'), '') ELSE '' END FROM pr_status c`,
 		names: `1`,
 		of:    `c.repo = ? AND c.number IN (?)`},
 }

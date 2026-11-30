@@ -533,6 +533,33 @@ func TestOrphansAreUntiedUntilTheyAreLinked(t *testing.T) {
 	f.wantLink("agent", "ex-1", "card", WorkViaTask)
 }
 
+// A pull request's author is what GitHub last said, kept with where it
+// stands: the card that told of it may go.
+func TestAnAppPullRequestIsUntiedWhenItsOnlyCardIsDeleted(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	ctx := context.Background()
+	f.task("card")
+	f.task("other")
+	f.track("card", "feat", 7)
+	f.track("other", "mine", 8)
+	recordPRStatuses(ctx, f.db, nil, "acme/widget", f.now, []PRWatch{
+		{Number: 7, State: "open", HeadSHA: "aaa", HeadBranch: "feat", Author: "legato-author[bot]"},
+		{Number: 8, State: "open", HeadSHA: "bbb", HeadBranch: "mine", Author: "octocat"}})
+	f.sweep()
+	f.wantUntied()
+	f.ok(f.db.DeleteTask(ctx, "card"))
+	f.ok(f.db.DeleteTask(ctx, "other"))
+	f.sweep()
+	f.wantUntied("pr acme/widget#7")
+
+	// A read that names no author keeps the one known.
+	recordPRStatuses(ctx, f.db, nil, "acme/widget", f.now.Add(time.Minute), []PRWatch{{Number: 7, State: "open", HeadSHA: "ccc", HeadBranch: "feat"}})
+	f.wantUntied("pr acme/widget#7")
+	recordPRStatuses(ctx, f.db, nil, "acme/widget", f.now.Add(2*time.Minute), []PRWatch{{Number: 7, State: "merged", HeadSHA: "ccc", HeadBranch: "feat"}})
+	f.wantUntied()
+}
+
 // What ended since it was linked is not untied work, though its link stands
 // until the next sweep; nor is a pull request GitHub last said is merged.
 func TestThreadsThatEndedAreNotUntied(t *testing.T) {

@@ -31,6 +31,9 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 			old.Head == status.Head && old.Mergeable == githubConflicting {
 			status.Mergeable, status.MergeState, status.Rechecking = old.Mergeable, old.MergeState, true
 		}
+		if status.Author == "" {
+			status.Author = before[read.Number].Author
+		}
 		raw, err := json.Marshal(status)
 		if err != nil {
 			continue
