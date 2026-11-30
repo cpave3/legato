@@ -1,17 +1,17 @@
 {
   "task_id": "CE-7",
-  "read_at": "2026-11-30T16:21:08Z",
+  "read_at": "2026-11-30T05:21:08Z",
   "ticket": {
     "provider": "burnlite",
     "key": "CE-7",
-    "read_at": "2026-11-30T16:15:00Z"
+    "read_at": "2026-11-30T05:15:00Z"
   },
   "card": {
     "key": "CE-7",
     "title": "A Requires judgement section",
     "column": "Review",
-    "entered_at": "2026-11-30T05:00:00Z",
-    "read_at": "2026-11-30T16:21:08Z"
+    "entered_at": "2026-11-30T04:05:00Z",
+    "read_at": "2026-11-30T05:21:08Z"
   },
   "prs": [
     {
@@ -30,8 +30,8 @@
           }
         ]
       },
-      "read_at": "2026-11-30T16:20:28Z",
-      "changed_at": "2026-11-30T16:19:00Z",
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
       "draft": true
     }
   ],
@@ -51,31 +51,61 @@
           "author_task": "CE-7"
         }
       ],
-      "read_at": "2026-11-30T16:21:08Z",
+      "read_at": "2026-11-30T05:21:08Z",
       "approved": true,
       "pass": 2,
-      "confirmed_at": "2026-11-30T16:01:00Z"
+      "confirmed_at": "2026-11-30T05:01:00Z",
+      "run_id": "wr-ce7",
+      "host_task": "own-wr-ce7",
+      "author_task": "CE-7",
+      "max_passes": 5,
+      "created_at": "2026-11-30T04:05:05Z",
+      "passes": [
+        {
+          "pass": 1,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-30T04:05:30Z",
+          "ended_at": "2026-11-30T04:21:00Z"
+        },
+        {
+          "pass": 2,
+          "state": "posted",
+          "verdict": "clean",
+          "started_at": "2026-11-30T04:45:00Z",
+          "ended_at": "2026-11-30T05:00:00Z"
+        }
+      ]
     }
   ],
   "runs": [
     {
       "id": "wr-ce7",
-      "workflow": "ticket-to-merged-pr",
+      "workflow": "review-loop",
       "title": "Review loop",
       "status": "running",
       "live": true,
+      "current_step": "review/1/ready",
+      "created_at": "2026-11-30T04:05:00Z",
+      "progress_at": "2026-11-30T05:01:30Z",
       "steps": [
         {
-          "path": "ready",
-          "title": "Mark ready",
+          "path": "review",
+          "title": "Review in passes",
+          "type": "",
+          "status": "running",
+          "started_at": "2026-11-30T04:05:20Z"
+        },
+        {
+          "path": "review/1/ready",
+          "title": "Mark the stack ready",
           "type": "github.pr.ready",
           "status": "paused",
           "error": "GitHub did not answer",
-          "started_at": "2026-11-30T16:01:30Z"
+          "started_at": "2026-11-30T05:01:30Z"
         }
       ],
-      "created_at": "2026-11-30T06:00:00Z",
-      "read_at": "2026-11-30T16:21:08Z"
+      "read_at": "2026-11-30T05:21:08Z"
     }
   ]
 }

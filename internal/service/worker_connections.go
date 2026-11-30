@@ -9,6 +9,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -616,32 +617,25 @@ func (c *WorkerConnections) ping(ctx context.Context, id string, conn *websocket
 
 // awayCards are the cards away on a worker, nil when that is not known.
 func awayCards(ctx context.Context, db *store.Store, id string) []string {
-	all, err := db.ListAwayTasks(ctx)
-	if err != nil {
-		return nil
-	}
+	away, _ := awayTasksOn(ctx, db, id)
 	var cards []string
-	for _, a := range all {
-		if a.WorkerInstanceID == id {
-			cards = append(cards, a.TaskID)
-		}
+	for _, a := range away {
+		cards = append(cards, a.TaskID)
 	}
 	return cards
 }
 
 // awayOn lists the tasks away on a worker.
 func (c *WorkerConnections) awayOn(ctx context.Context, id string) ([]store.AwayTask, error) {
-	all, err := c.db.ListAwayTasks(ctx)
+	return awayTasksOn(ctx, c.db, id)
+}
+
+func awayTasksOn(ctx context.Context, db *store.Store, id string) ([]store.AwayTask, error) {
+	all, err := db.ListAwayTasks(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []store.AwayTask
-	for _, a := range all {
-		if a.WorkerInstanceID == id {
-			out = append(out, a)
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(all, func(a store.AwayTask) bool { return a.WorkerInstanceID != id }), nil
 }
 
 // applyPull applies a pull's rows, and marks lost each task that was away

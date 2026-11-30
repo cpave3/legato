@@ -1,17 +1,17 @@
 {
   "task_id": "PROP-629",
-  "read_at": "2026-11-30T16:21:08Z",
+  "read_at": "2026-11-30T05:21:08Z",
   "ticket": {
     "provider": "burnlite",
     "key": "PROP-629",
-    "read_at": "2026-11-30T16:15:00Z"
+    "read_at": "2026-11-30T05:15:00Z"
   },
   "card": {
     "key": "PROP-629",
     "title": "Advanced editor inspector matches the Sophie prototype",
     "column": "Review",
     "entered_at": "2026-11-29T22:50:00Z",
-    "read_at": "2026-11-30T16:21:08Z"
+    "read_at": "2026-11-30T05:21:08Z"
   },
   "prs": [
     {
@@ -30,8 +30,8 @@
           }
         ]
       },
-      "read_at": "2026-11-30T16:20:28Z",
-      "changed_at": "2026-11-30T16:19:00Z",
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
       "base_branch": "legato/prop-608-6"
     },
     {
@@ -50,8 +50,8 @@
           }
         ]
       },
-      "read_at": "2026-11-30T16:20:28Z",
-      "changed_at": "2026-11-30T16:19:00Z"
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z"
     }
   ],
   "loops": [
@@ -117,42 +117,51 @@
           "author_task": "PROP-629"
         }
       ],
-      "read_at": "2026-11-30T16:21:08Z",
+      "read_at": "2026-11-30T05:21:08Z",
       "reason": "passes 4 and 5 each found new blockers in the fixes",
       "passes": [
         {
           "pass": 1,
           "state": "posted",
-          "verdict": "findings",
+          "verdict": "changes",
+          "started_at": "2026-11-29T22:51:30Z",
           "ended_at": "2026-11-29T23:04:00Z"
         },
         {
           "pass": 2,
           "state": "posted",
-          "verdict": "findings",
+          "verdict": "changes",
+          "started_at": "2026-11-29T23:09:00Z",
           "ended_at": "2026-11-29T23:15:00Z"
         },
         {
           "pass": 3,
           "state": "posted",
           "verdict": "clean",
+          "started_at": "2026-11-29T23:17:00Z",
           "ended_at": "2026-11-29T23:21:00Z"
         },
         {
           "pass": 4,
           "state": "posted",
-          "verdict": "findings",
+          "verdict": "changes",
+          "started_at": "2026-11-30T00:08:00Z",
           "ended_at": "2026-11-30T00:18:00Z"
         },
         {
           "pass": 5,
           "state": "posted",
-          "verdict": "findings",
+          "verdict": "changes",
+          "started_at": "2026-11-30T00:25:00Z",
           "ended_at": "2026-11-30T00:34:00Z"
         }
       ],
       "run_id": "wr-629-loop",
-      "pass": 5
+      "pass": 5,
+      "host_task": "own-wr-629-loop",
+      "author_task": "PROP-629",
+      "max_passes": 5,
+      "created_at": "2026-11-29T22:51:05Z"
     }
   ],
   "runs": [
@@ -162,17 +171,19 @@
       "title": "Ticket to merged pull request",
       "status": "running",
       "live": true,
+      "current_step": "review",
+      "created_at": "2026-11-29T22:20:00Z",
+      "progress_at": "2026-11-29T22:51:00Z",
       "steps": [
         {
           "path": "review",
-          "title": "Review",
+          "title": "Review, mark ready and look after it to the merge",
           "type": "workflow.run",
           "status": "waiting",
-          "started_at": "2026-11-29T23:00:00Z"
+          "started_at": "2026-11-29T22:51:00Z"
         }
       ],
-      "created_at": "2026-11-30T06:00:00Z",
-      "read_at": "2026-11-30T16:21:08Z"
+      "read_at": "2026-11-30T05:21:08Z"
     },
     {
       "id": "wr-629-loop",
@@ -180,18 +191,28 @@
       "title": "Review loop",
       "status": "running",
       "live": true,
+      "current_step": "steward/2/watch",
+      "parent_run_id": "wr-629",
+      "created_at": "2026-11-29T22:51:00Z",
+      "progress_at": "2026-11-30T00:34:30Z",
       "steps": [
         {
           "path": "steward",
-          "title": "Steward",
+          "title": "Look after the pull requests",
+          "type": "",
+          "status": "running",
+          "started_at": "2026-11-29T23:22:00Z"
+        },
+        {
+          "path": "steward/2/watch",
+          "title": "Watch",
           "type": "github.pr.review.wait",
           "status": "waiting",
-          "started_at": "2026-11-30T00:08:00Z"
+          "mode": "watch",
+          "started_at": "2026-11-30T00:34:30Z"
         }
       ],
-      "created_at": "2026-11-30T06:00:00Z",
-      "read_at": "2026-11-30T16:21:08Z",
-      "parent_run_id": "wr-629"
+      "read_at": "2026-11-30T05:21:08Z"
     }
   ],
   "agents": [
@@ -203,7 +224,8 @@
       "status": "running",
       "activity": "idle",
       "glance": "your_turn",
-      "read_at": "2026-11-30T16:21:08Z"
+      "read_at": "2026-11-30T05:21:08Z",
+      "started_at": "2026-11-29T22:21:00Z"
     }
   ]
 }

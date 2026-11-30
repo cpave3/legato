@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -13,7 +14,8 @@ import (
 	"time"
 )
 
-var workNow = time.Date(2026, 11, 30, 16, 21, 8, 0, time.UTC)
+// workNow is when the items of 30 November were drawn: 16:21 there (+11:00).
+var workNow = time.Date(2026, 11, 30, 5, 21, 8, 0, time.UTC)
 
 const workHead = "sha-1"
 
@@ -385,9 +387,55 @@ func TestTheItemsOf30November(t *testing.T) {
 			if got := Derive(facts, workNow); got.State != tc.state || got.Rule != tc.rule {
 				t.Errorf("%s by %s (%s), want %s by %s", got.State, got.Rule, got.Reason, tc.state, tc.rule)
 			}
+			wantPlausible(t, &facts)
 			if behind := behindSources(facts.Sources(workNow, WorkBudgets{})); len(behind) != 0 {
 				t.Errorf("behind %v, want every source in budget", behind)
 			}
 		})
+	}
+}
+
+// wantPlausible says facts are of things in the order they happen: none after
+// now, a run before its steps and the passes of its loop, and an open loop of
+// a run or a handoff.
+func wantPlausible(t *testing.T, f *WorkFacts) {
+	t.Helper()
+	created := map[string]time.Time{}
+	inOrder := func(what string, times ...time.Time) {
+		t.Helper()
+		times = append(times, workNow)
+		for i := range times[1:] {
+			if times[i].IsZero() || times[i].After(times[i+1]) {
+				t.Errorf("%s: %s, then %s", what, times[i], times[i+1])
+			}
+		}
+	}
+	for _, run := range f.Runs {
+		created[run.ID] = run.CreatedAt
+		if definition := map[string]string{"review-loop": "Review loop", "ticket-to-merged-pr": "Ticket to merged pull request"}[run.Workflow]; definition != run.Title {
+			t.Errorf("run %s of %s is titled %q", run.ID, run.Workflow, run.Title)
+		}
+		for _, step := range run.Steps {
+			inOrder("run "+run.ID+" step "+step.Path, run.CreatedAt, step.StartedAt, run.ProgressAt)
+		}
+		if run.ParentRunID != "" {
+			inOrder("run "+run.ID, created[run.ParentRunID], run.CreatedAt)
+		}
+	}
+	for _, loop := range f.Loops {
+		if loop.Open && loop.HandoffID == "" && created[loop.RunID].IsZero() {
+			t.Errorf("loop %s is of no run", loop.ID)
+		}
+		last := loop.CreatedAt
+		for _, pass := range loop.Passes {
+			inOrder(fmt.Sprintf("loop %s pass %d", loop.ID, pass.Pass), created[loop.RunID], last, pass.StartedAt, pass.EndedAt)
+			last = pass.EndedAt
+		}
+		if len(loop.Passes) != loop.Pass || (loop.Approved && loop.ConfirmedAt.Before(last)) {
+			t.Errorf("loop %s is at pass %d of %d, confirmed at %s", loop.ID, loop.Pass, len(loop.Passes), loop.ConfirmedAt)
+		}
+	}
+	for _, agent := range f.Agents {
+		inOrder("agent "+agent.ExecutionID, agent.StartedAt)
 	}
 }
