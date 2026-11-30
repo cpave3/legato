@@ -248,3 +248,23 @@ func TestOneHostSendsASkillAtATime(t *testing.T) {
 		t.Fatal("a sent skill may be sent again")
 	}
 }
+
+// Codex takes no skills: the step fails at once, naming the tool.
+func TestASkillStepOnACodexAgentFails(t *testing.T) {
+	t.Parallel()
+	session := &skilledChimera{status: "idle"}
+	svc := newSkilledAgent(t, "codex", session)
+	s := svc.(*agentService).store
+	dir := t.TempDir()
+	writeLegatoSkill(t, dir, "handoff", "Hands off.")
+	def, err := workflowengine.Parse("tidy.yaml", []byte(skillWorkflow))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = newSkillWorkflows(svc, s, NewSkillService(dir, s)).Start(context.Background(), def, map[string]string{"task": "TASK-7"})
+
+	if err == nil || !strings.Contains(err.Error(), "codex") || len(session.messages) != 0 {
+		t.Fatalf("err = %v, messages = %q", err, session.messages)
+	}
+}
