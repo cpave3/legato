@@ -133,6 +133,31 @@ func newGitHubFake(t *testing.T) *githubFake {
 	return g
 }
 
+// waitWriteTokensRevoked waits for every token that writes code to have been
+// made and revoked: the proxy revokes a push's token after it has answered
+// the push.
+func (g *githubFake) waitWriteTokensRevoked(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		g.mu.Lock()
+		live, revoked := "", len(g.revoked)
+		for token, perms := range g.tokens {
+			if perms["contents"] == "write" || perms["workflows"] == "write" {
+				live = token
+			}
+		}
+		g.mu.Unlock()
+		if live == "" && revoked > 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("write token %q still live, %d revoked", live, revoked)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func ghGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
@@ -404,14 +429,7 @@ func TestAPushToALegatoBranchIsAskedOnceASession(t *testing.T) {
 		t.Fatalf("branches = %q", got)
 	}
 	// Every write token was revoked; the agent never held one.
-	for token, perms := range f.github.tokens {
-		if perms["contents"] == "write" {
-			t.Fatalf("write token %s is still live", token)
-		}
-	}
-	if len(f.github.revoked) == 0 {
-		t.Fatal("no token was revoked")
-	}
+	f.github.waitWriteTokensRevoked(t)
 	if strings.Contains(out, "ghs_") {
 		t.Fatal("git's output holds a token")
 	}

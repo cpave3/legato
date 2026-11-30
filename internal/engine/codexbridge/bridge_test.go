@@ -318,6 +318,22 @@ func (h *harness) finish(turnID, status string) {
 	h.t.Helper()
 	h.codex.notify("thread/status/changed", map[string]any{"threadId": threadID, "status": map[string]any{"type": "idle"}})
 	h.codex.notify("turn/completed", map[string]any{"threadId": threadID, "turn": map[string]any{"id": turnID, "status": status, "items": []any{}}})
+	// The bridge reads the notifications on its own goroutine: until it has,
+	// a message would steer the turn and a compaction be refused.
+	deadline := time.After(5 * time.Second)
+	for h.bridge.inTurn() {
+		select {
+		case <-deadline:
+			h.t.Fatalf("the bridge never ended %s", turnID)
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+func (b *Bridge) inTurn() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.session.busy || b.session.turnID != ""
 }
 
 func userMessage(id, text string) map[string]any {
