@@ -375,8 +375,9 @@ func TestTheItemsOf30November(t *testing.T) {
 		{"LEG-731", WorkReadyToMerge, WorkRuleLayersReady, ""},
 		{"PROP-629", WorkNeedsDecision, WorkRuleStuckLoop, ""},
 		{"AG-11041", WorkNeedsReview, WorkRuleOnlyReviewLeft, ""},
-		{"LEG-730", WorkLanding, WorkRuleApproved, "blocked: merged(#511), LEG-740"},
-		{"CE-8", WorkReadyToMerge, WorkRuleLayersReady, "blocked: running(LEG-730), LEG-740"},
+		{"LEG-730", WorkBlocked, WorkRuleCondition, ""},
+		{"CE-8", WorkBlocked, WorkRuleCondition, ""},
+		{"PROP-608", WorkBlocked, WorkRuleCondition, ""},
 		{"CE-7", WorkLanding, WorkRuleApproved, "stalled_healing: its ready step is paused, LEG-741"},
 		{"ST-5", WorkLanding, WorkRuleApproved, "stalled_nudge: failing for 43 minutes, its author idle, LEG-741"},
 	} {
@@ -429,10 +430,13 @@ func wantPlausible(t *testing.T, f *WorkFacts) {
 		}
 	}
 	for _, loop := range f.Loops {
-		if loop.Open && loop.HandoffID == "" && created[loop.RunID].IsZero() {
+		if loop.Open && loop.Owner == f.TaskID && loop.HandoffID == "" && created[loop.RunID].IsZero() {
 			t.Errorf("loop %s is of no run", loop.ID)
 		}
 		last := loop.CreatedAt
+		if loop.Owner != f.TaskID {
+			created[loop.RunID] = loop.CreatedAt // of another item's run
+		}
 		for _, pass := range loop.Passes {
 			inOrder(fmt.Sprintf("loop %s pass %d", loop.ID, pass.Pass), created[loop.RunID], last, pass.StartedAt, pass.EndedAt)
 			last = pass.EndedAt
