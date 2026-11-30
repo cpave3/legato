@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -131,7 +130,7 @@ func (s *ReviewPassService) Open(ctx context.Context, open store.ReviewLoopOpen)
 			if open.PRs[i].AuthorTask != "" {
 				continue
 			}
-			open.PRs[i].AuthorTask = s.trackedTask(ctx, open.Loop.Repo, open.PRs[i].Number)
+			open.PRs[i].AuthorTask = trackedPRTask(ctx, s.db, open.Loop.Repo, open.PRs[i].Number)
 			if open.PRs[i].AuthorTask == "" {
 				open.PRs[i].AuthorTask = open.Loop.AuthorTask
 			}
@@ -145,28 +144,6 @@ func (s *ReviewPassService) Open(ctx context.Context, open store.ReviewLoopOpen)
 		s.changed(loop.HostTask)
 	}
 	return loop, created, nil
-}
-
-// trackedTask is the board task that tracks repo's pull request on one of
-// its branches, "" when none does.
-func (s *ReviewPassService) trackedTask(ctx context.Context, repo string, number int) string {
-	tracked, err := s.db.ListTrackedTaskBranches(ctx)
-	if err != nil {
-		return ""
-	}
-	ids := make([]string, 0, len(tracked))
-	for id := range tracked {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
-		for _, b := range tracked[id] {
-			if b.PR != nil && b.PR.PRNumber == number && strings.EqualFold(b.Repo, repo) {
-				return id
-			}
-		}
-	}
-	return ""
 }
 
 // reviewLoopCloser is a caller with side effects of its own when one of its

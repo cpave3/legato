@@ -166,7 +166,7 @@ func (p *prTrackingService) LinkPR(ctx context.Context, taskID string, owner, re
 		log.Printf("PR tracking: reading %s#%d: %v", full, prNumber, err)
 	}
 	p.writeSummary(ctx, taskID, "", "")
-	p.publishIfChanged(true)
+	p.publishIfChanged(ctx, true, taskID)
 	return nil
 }
 
@@ -236,7 +236,7 @@ func (p *prTrackingService) RefreshPR(ctx context.Context, taskID string) error 
 		return fmt.Errorf("task %s has no linked PR with repository context", taskID)
 	}
 	changed, err := p.syncTask(ctx, task, cc, syncMode{refresh: true}, newPRListings(p.gh))
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return err
 }
 
@@ -260,7 +260,7 @@ func (p *prTrackingService) RediscoverPR(ctx context.Context, taskID string) err
 		}
 	}
 	changed, err := p.syncTask(ctx, task, cc, syncMode{rediscover: true, discover: true}, newPRListings(p.gh))
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return err
 }
 
@@ -289,10 +289,6 @@ func ForgetContextBranch(ctx context.Context, taskStore *store.Store, taskID str
 		}
 	}
 	return nil
-}
-
-func prStatusUpdated() events.Event {
-	return events.Event{Type: events.EventPRStatusUpdated, At: time.Now()}
 }
 
 // PollAll fetches PR status for all tracked tasks regardless of resolved state.
@@ -326,7 +322,7 @@ func (p *prTrackingService) DiscoverRepository(ctx context.Context, repo string)
 		return err
 	}
 	listings := newPRListings(p.gh)
-	changed := false
+	var changed []string
 	var errs []error
 	for i := range tasks {
 		t := &tasks[i]
@@ -345,12 +341,14 @@ func (p *prTrackingService) DiscoverRepository(ctx context.Context, repo string)
 			continue
 		}
 		taskChanged, err := p.syncTask(ctx, t, cc, syncMode{discover: true}, listings)
-		changed = changed || taskChanged
+		if taskChanged {
+			changed = append(changed, t.ID)
+		}
 		if err != nil {
 			errs = append(errs, err)
 		}
 	}
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, len(changed) > 0, changed...)
 	return errors.Join(errs...)
 }
 
@@ -387,7 +385,7 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 	}
 	var shaTargets []shaTarget
 	var pollErrors []error
-	changed := false
+	var changed []string
 	listings := newPRListings(p.gh)
 	mode := syncMode{discover: true, refresh: !skipResolved}
 	branchToTasks := make(map[string][]string) // branch → task IDs
@@ -417,7 +415,9 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 		}
 		if (codeContext != nil && codeContext.Repo != "") || len(tracked[t.ID]) > 0 {
 			taskChanged, syncErr := p.syncTask(ctx, t, codeContext, mode, listings)
-			changed = changed || taskChanged
+			if taskChanged {
+				changed = append(changed, t.ID)
+			}
 			if syncErr != nil {
 				pollErrors = append(pollErrors, syncErr)
 			}
@@ -447,7 +447,7 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 	for _, st := range shaTargets {
 		status := p.discoverPR(st.meta)
 		if p.applyStatus(ctx, st.taskID, st.meta.Branch, status) {
-			changed = true
+			changed = append(changed, st.taskID)
 		}
 	}
 
@@ -467,13 +467,13 @@ func (p *prTrackingService) pollInternal(ctx context.Context, skipResolved bool)
 		for branch, status := range statuses {
 			for _, taskID := range branchToTasks[branch] {
 				if p.applyStatus(ctx, taskID, branch, status) {
-					changed = true
+					changed = append(changed, taskID)
 				}
 			}
 		}
 	}
 
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, len(changed) > 0, changed...)
 	return errors.Join(pollErrors...)
 }
 

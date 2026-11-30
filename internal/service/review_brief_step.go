@@ -346,7 +346,7 @@ func (c *ReviewRunCaller) spawnBriefer(ctx context.Context, rec *store.ReviewLoo
 		return c.failBrief(ctx, brief, "Legato could not write the briefer's assignment: "+err.Error())
 	}
 	_ = agents.KillAgentInSlot(ctx, rec.HostTask, SlotBriefer) // never two
-	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity,
+	opts := AgentSpawnOptions{Start: StartBrief, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity,
 		Slot: SlotBriefer, WorkingDir: rec.CloneDir, Assignment: prompt, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive}
 	usage := reviewUsage(ctx, c.engine.db, rec, rec.Pass, store.UsageRoleBriefer, ReviewBriefStepType)

@@ -22,6 +22,9 @@ const (
 	EventTransitionFailed
 	EventAuthFailed
 	EventRateLimited
+	// EventPRStatusUpdated: where pull requests stand was read and differs,
+	// or a task's link to one changed. Payload: PRStatusUpdatedPayload; none
+	// when the publisher cannot say which.
 	EventPRStatusUpdated
 	EventAgentDied
 	EventAgentChimeraDiscovered
@@ -100,6 +103,20 @@ const (
 	// not before (LEG-720). No payload.
 	EventCredentialChannelsChanged
 )
+
+// PRRef is a pull request; Repo is owner/name, lower case.
+type PRRef struct {
+	Repo   string
+	Number int
+}
+
+// PRStatusUpdatedPayload names the pull requests read, or pushed to, and the
+// tasks whose links to pull requests changed (with the pull requests they
+// have now).
+type PRStatusUpdatedPayload struct {
+	PRs     []PRRef
+	TaskIDs []string
+}
 
 // ManagedHookRunsRecordedPayload names the task and execution whose managed
 // hook runs were recorded.

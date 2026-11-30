@@ -101,6 +101,8 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.mcp != nil {
 		go rt.mcp.sweep(ctx, broker.Owner, db)
 	}
+	// Which work item each run, loop, pull request and agent belongs to.
+	stops = append(stops, startWorkLinks(ctx, cfg, db, bus, broker.Owner))
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
 			if err := agents.ReconcileSessions(ctx); err != nil {

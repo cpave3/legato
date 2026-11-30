@@ -759,7 +759,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	if err != nil {
 		return s.unable(ctx, l, loop, record, "Legato could not write the reviewer's brief: "+err.Error())
 	}
-	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
+	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: dir, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass)}
 	if !s.resumeReviewer(ctx, l.TaskID, pass, settings, opts) {
@@ -785,7 +785,7 @@ func (s *ReviewPassService) resumeReviewer(ctx context.Context, taskID string, p
 	if err != nil || saved == nil || saved.ID == "" {
 		return false
 	}
-	opts.SessionPolicy, opts.ResumeSessionID = "resume", saved.ID
+	opts.Start, opts.SessionPolicy, opts.ResumeSessionID = StartReview, "resume", saved.ID
 	// A resumed launch sends no kickoff for an assignment (and Chimera's
 	// resume drops --prompt), but every tool is sent its prompt: the
 	// brief is the conversation's next message.
@@ -851,7 +851,7 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	if err != nil {
 		return s.unable(ctx, l, loop, pass, "Legato could not write the reviewer's brief: "+err.Error())
 	}
-	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
+	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: pass.Checkout, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass.Pass)}
 	if err := s.opts.Agents.SpawnAgent(ctx, l.TaskID, 0, 0, opts); err != nil {

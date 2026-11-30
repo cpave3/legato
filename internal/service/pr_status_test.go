@@ -221,3 +221,17 @@ func TestPRStatusIsOfTheCurrentHead(t *testing.T) {
 		t.Fatalf("%+v", failing.Verdict())
 	}
 }
+
+// GraphQL names a bot without the suffix REST, and Legato's settings, give it.
+func TestAReadNamesItsAuthorAsRESTDoes(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		`{"__typename":"Bot","login":"legato-author"}`: "legato-author[bot]",
+		`{"__typename":"User","login":"octocat"}`:      "octocat",
+		`null`: "",
+	} {
+		if got := watchOf(pullFixture(t, map[string]string{"author": raw})).Author; got != want {
+			t.Errorf("%s: author = %q, want %q", raw, got, want)
+		}
+	}
+}

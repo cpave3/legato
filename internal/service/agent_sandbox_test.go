@@ -263,6 +263,9 @@ func TestReloadingAnAgentWithoutTheSandboxTakesItOut(t *testing.T) {
 	if sandboxed || session.Sandboxed {
 		t.Fatalf("the agent is still sandboxed (said %v, recorded %v)", sandboxed, session.Sandboxed)
 	}
+	if session.StartKind != string(StartSandboxSwitch) {
+		t.Errorf("started by %q, want %q", session.StartKind, StartSandboxSwitch)
+	}
 	lines := mt.shellCommandsFor("legato-task-1")
 	if len(lines) != 2 {
 		t.Fatalf("want exactly two shell launches: %q", lines)

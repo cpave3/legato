@@ -179,7 +179,8 @@ func (s *Store) TouchIntegrationToken(ctx context.Context, id string) error {
 func (s *Store) ListTasksForRepository(ctx context.Context, repo string) ([]Task, error) {
 	var tasks []Task
 	err := s.db.SelectContext(ctx, &tasks, `SELECT * FROM tasks WHERE archived_at IS NULL AND (
-		lower(json_extract(code_context, '$.repo')) = lower(?) OR lower(json_extract(pr_meta, '$.repo')) = lower(?)) ORDER BY id`, repo, repo)
+		CASE WHEN json_valid(code_context) THEN lower(json_extract(code_context, '$.repo')) = lower(?) ELSE 0 END
+		OR CASE WHEN json_valid(pr_meta) THEN lower(json_extract(pr_meta, '$.repo')) = lower(?) ELSE 0 END) ORDER BY id`, repo, repo)
 	return tasks, err
 }
 

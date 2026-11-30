@@ -204,3 +204,67 @@ func TestAFinishedWorkflowLoopDropsOut(t *testing.T) {
 		t.Fatalf("the reviewer's rows after the run's loop finished = %+v; want none", rows)
 	}
 }
+
+// A review-loop run waits on its loop with the github.pr.review.* steps, not
+// the deprecated inline one (LEG-737).
+func TestAReviewLoopRunsReviewerAndAuthorAreRelatedOnEachStepThatWaitsOnTheLoop(t *testing.T) {
+	for _, step := range []string{ReviewPassStepType, ReviewWaitStepType, ReviewConfirmStepType} {
+		t.Run(step, func(t *testing.T) {
+			f := newRelatedFixture(t)
+			createTask(t, f.store, "LEG-423")
+			f.spawn(t, "LEG-423", "")
+			runID := f.runLoop(t, "o7ooq1l4", reviewRun{Repo: "cpave3/legato", PR: 210, LinkedTask: "LEG-423", AuthorTask: "LEG-423"}, 3)
+			if _, err := f.store.DB().Exec(`UPDATE workflow_step_attempts SET executor_type = ?`, step); err != nil {
+				t.Fatal(err)
+			}
+			f.spawn(t, "o7ooq1l4", SlotReviewer)
+
+			if row := onlyRow(t, f.relatedTo(t, "LEG-423")); row.AgentID != "o7ooq1l4_reviewer" || row.Pass != 3 || row.Loop.RunID != runID {
+				t.Errorf("the author's row = %+v; want the run's reviewer at pass 3", row)
+			}
+			if row := onlyRow(t, f.relatedTo(t, "o7ooq1l4_reviewer")); row.AgentID != "LEG-423" || row.Role != RelatedRoleAuthor {
+				t.Errorf("the reviewer's row = %+v; want LEG-423's agent as the author", row)
+			}
+
+			graph := NewAgentGraphService(AgentGraphOptions{Store: f.store, Agents: f.svc})
+			got, err := graph.Graph(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			links := linksOf(got, AgentLinkReviewLoop)
+			if len(links) != 1 || links[0].From != "o7ooq1l4_reviewer" || links[0].To != "LEG-423" || links[0].Label != "pass 3" {
+				t.Errorf("review loop links = %+v; want the reviewer to LEG-423 at pass 3", links)
+			}
+			for agent, role := range map[string]string{"o7ooq1l4_reviewer": AgentRoleReviewer, "LEG-423": AgentRoleAuthor} {
+				if places := got.Agents[agent].Workflows; len(places) != 1 || places[0].RunID != runID || places[0].StepID != "review" || places[0].Role != role {
+					t.Errorf("%s's workflows = %+v; want %s on the run's review step", agent, places, role)
+				}
+			}
+			if got.Runs[runID].Pass != 3 {
+				t.Errorf("the run = %+v; want pass 3", got.Runs[runID])
+			}
+		})
+	}
+}
+
+// A run's reviewer is related to the card its run is for, though the loop
+// names no task itself.
+func TestARunsReviewerIsRelatedToTheCardItsRunIsFor(t *testing.T) {
+	f := newRelatedFixture(t)
+	createTask(t, f.store, "LEG-423")
+	f.spawn(t, "LEG-423", "")
+	runID := f.runLoop(t, "o7ooq1l4", reviewRun{Repo: "cpave3/legato", PR: 210}, 1)
+	if _, err := f.store.DB().Exec(`UPDATE workflow_runs SET related_task_id = 'LEG-423'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.DB().Exec(`UPDATE tasks SET description = ? WHERE id = 'o7ooq1l4'`, "Workflow run "+runID); err != nil {
+		t.Fatal(err)
+	}
+	f.spawn(t, "o7ooq1l4", SlotReviewer)
+	if row := onlyRow(t, f.relatedTo(t, "o7ooq1l4_reviewer")); row.Role != RelatedRoleLinkedTask || row.TaskID != "LEG-423" {
+		t.Fatalf("the reviewer's row = %+v; want the run's card", row)
+	}
+	if row := onlyRow(t, f.relatedTo(t, "LEG-423")); row.AgentID != "o7ooq1l4_reviewer" {
+		t.Fatalf("the card's row = %+v; want the reviewer", row)
+	}
+}

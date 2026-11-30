@@ -119,6 +119,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	refused := map[string]bool{}
 	var errs []ShippingRefreshError
 	var hosts []string
+	var read []events.PRRef
 	for _, loop := range active {
 		if refused[loop.Repo] {
 			continue
@@ -137,6 +138,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 			continue
 		}
 		recordPRStatuses(ctx, db, nil, loop.Repo, at, layers)
+		read = append(read, prRefs(loop.Repo, numbers...)...)
 		if loop.Open {
 			// The check items the heads read now settle close at once.
 			if err := c.engine.settleWatchedChecks(ctx, loop.LoopID, layers); err != nil {
@@ -157,7 +159,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 			hosts = append(hosts, rec.HostTask)
 		}
 	}
-	c.catchUp(ctx, hosts)
+	c.catchUp(ctx, hosts, read)
 	return errs, nil
 }
 
@@ -165,15 +167,13 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 // waits (a caller waiting for the merge ends at once), the steward's
 // watches (EventPRStatusUpdated brings them forward), and the review
 // engine, which a run's change ticks.
-func (c *ReviewRunCaller) catchUp(ctx context.Context, hosts []string) {
+func (c *ReviewRunCaller) catchUp(ctx context.Context, hosts []string, read []events.PRRef) {
 	if waits, ok := c.workflows.(shippingPRWaits); ok {
 		if err := waits.CheckPRWaits(ctx); err != nil {
 			log.Printf("shipping: checking the pull request waits: %v", err)
 		}
 	}
-	if bus := c.engine.opts.Bus; bus != nil {
-		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: c.engine.opts.Now()})
-	}
+	publishPRStatuses(c.engine.opts.Bus, c.engine.opts.Now(), read)
 	for _, host := range hosts {
 		c.Changed(host)
 	}

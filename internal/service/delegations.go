@@ -449,7 +449,7 @@ func (s *DelegationService) send(ctx context.Context, plan routePlan, taskID, te
 		if err != nil || saved == nil {
 			return delegationErr("not_resumable", "task %s's %s conversation is no longer saved", taskID, plan.resumeKind)
 		}
-		opts := AgentSpawnOptions{AgentKind: plan.resumeKind, SessionPolicy: "resume", ResumeSessionID: saved.ID, ResumeWorkingDir: saved.CWD,
+		opts := AgentSpawnOptions{Start: StartDelegation, AgentKind: plan.resumeKind, SessionPolicy: "resume", ResumeSessionID: saved.ID, ResumeWorkingDir: saved.CWD,
 			ResumeStorageDir: saved.StorageDir, WorkingDir: firstNonEmpty(saved.CWD, dir), Prompt: text, ReadOnlyCheckout: readOnly}
 		if err := s.agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
 			return delegationErr("spawn_failed", "resuming task %s's agent: %v", taskID, err)
@@ -459,7 +459,7 @@ func (s *DelegationService) send(ctx context.Context, plan routePlan, taskID, te
 		if dir == "" {
 			return delegationErr("no_checkout", "task %s has no working directory to start an agent in", taskID)
 		}
-		opts := AgentSpawnOptions{AgentKind: s.opts.Agent, WorkingDir: dir, Prompt: text, ReadOnlyCheckout: readOnly}
+		opts := AgentSpawnOptions{Start: StartDelegation, AgentKind: s.opts.Agent, WorkingDir: dir, Prompt: text, ReadOnlyCheckout: readOnly}
 		if err := s.agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
 			return delegationErr("spawn_failed", "starting an agent for task %s: %v", taskID, err)
 		}

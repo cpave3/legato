@@ -87,6 +87,10 @@ _Avoid_: agent history, past agents
 Something an agent posts with `for_operator` for the operator to see or act on: an action only the operator can do, a question, finished work, or anything else that needs them. It is an Attention item. Every kind counts as needing the operator except finished work (a done note), which puts the agent in Finished.
 _Avoid_: ask, request, notification
 
+**Start kind**:
+What started an agent: the operator's board, the TUI, a macro, a workflow, a handoff, a review, the Reeve and the like, or the way an earlier one was brought back (a reload, an interruption). Recorded on the agent's execution. It limits nothing.
+_Avoid_: source, origin, trigger
+
 **Stage**:
 Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none.
 _Avoid_: progress, phase, status
@@ -102,6 +106,16 @@ _Avoid_: sidebar, inbox, tray
 **Managed hook**:
 A hook the operator keeps in Legato's managed-hooks folder, which Legato gives to the agents it starts, translated for each agent tool, on unless something turns it off (a setting, a spawn, a workflow or its step, a handoff). It is never a repository's own hook, nor one in the operator's agent-tool settings.
 _Avoid_: operator hook, global hook, Legato hook
+
+### Work
+
+**Work item**:
+A card and every thread tied to it. Swarm parts are part of their parent card's.
+_Avoid_: job, unit of work
+
+**Thread**:
+One piece of a work item under way: a workflow run, review loop, pull request, agent, brief, Attention item, approval, operator item, handoff, clone or plan. Each belongs to one work item, or is not tied to any work.
+_Avoid_: stream, child
 
 ### Delivery and review
 

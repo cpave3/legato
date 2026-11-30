@@ -14,6 +14,9 @@ import (
 // GraphQL read of the loop's pull requests (spec LEG-559 C7).
 type PRWatch struct {
 	Number int
+	// Author is who opened it, by the login REST gives (a bot's ends with
+	// "[bot]"), "" when GitHub named none.
+	Author string
 	// State is open, closed or merged.
 	State      string
 	Draft      bool
@@ -169,11 +172,23 @@ func (s *reviewWatchSession) Watch(ctx context.Context, numbers []int) ([]PRWatc
 	return out, nil
 }
 
+// pullAuthor is a pull request's author by the login REST gives.
+func pullAuthor(author *github.PullAuthor) string {
+	if author == nil {
+		return ""
+	}
+	if author.Typename == "Bot" {
+		return strings.Join(botLogins([]string{author.Login}), "")
+	}
+	return author.Login
+}
+
 // watchOf is a pull request read as Legato keeps it.
 func watchOf(pull github.Pull) PRWatch {
 	w := PRWatch{Number: pull.Number, State: strings.ToLower(pull.State), Draft: pull.IsDraft, HeadSHA: pull.HeadRefOid,
 		HeadBranch: pull.HeadRefName, BaseBranch: pull.BaseRefName, Mergeable: pull.Mergeable, MergeState: pull.MergeStateStatus,
 		Title: pull.Title, URL: pull.URL}
+	w.Author = pullAuthor(pull.Author)
 	if pull.ReviewDecision != nil {
 		w.ReviewDecision = *pull.ReviewDecision
 	}

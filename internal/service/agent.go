@@ -98,6 +98,9 @@ type AgentSession struct {
 	// DockerHostNetwork is true when its containers may use the host's
 	// network through its filtered Docker socket.
 	DockerHostNetwork bool
+	// StartKind is what started it, "" for an agent from before that was
+	// recorded.
+	StartKind StartKind
 	// Slot is the task's agent slot it runs in: "main", or a named slot
 	// such as "reviewer". A named slot's row has the agent ID
 	// <task>_<slot> as TaskID, so every action on the row reaches it.
@@ -206,6 +209,9 @@ type DurationData struct {
 // to inject role tags, scope-based conflict checks, a role system prompt, and
 // the per-worker initial brief that the launch command delivers.
 type AgentSpawnOptions struct {
+	// Start is what starts the agent. Every caller names one
+	// (TestEveryAgentStartNamesItsKind); a start without is StartUnknown.
+	Start StartKind
 	// Label names this agent in lists in place of its task's title (an
 	// agent.run step's with.name); kept on its execution.
 	Label        string
@@ -1462,6 +1468,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 			ExecutionID:       s.ExecutionID,
 			AttributionTaskID: attributionTaskID,
 			ExecutionKind:     s.ExecutionKind,
+			StartKind:         StartKind(s.StartKind),
 			WorkflowRunID:     s.WorkflowRunID,
 			WorkflowAttemptID: s.WorkflowAttemptID,
 			Engram:            s.Engram,

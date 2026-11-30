@@ -91,7 +91,7 @@ func (s *MacroService) Start(ctx context.Context, req MacroStart) (MacroStartRes
 		result.Queued = true
 		return result, nil
 	}
-	opts := AgentSpawnOptions{AgentKind: macro.Agent, Tier: macro.Tier, Account: macro.Account, Prompt: message, WorkingDir: s.macroWorkingDir(ctx, req)}
+	opts := AgentSpawnOptions{Start: StartMacro, AgentKind: macro.Agent, Tier: macro.Tier, Account: macro.Account, Prompt: message, WorkingDir: s.macroWorkingDir(ctx, req)}
 	if req.Account != "" {
 		opts.Account = req.Account
 	}

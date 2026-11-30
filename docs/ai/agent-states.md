@@ -175,6 +175,45 @@ A cancelled worker, or one whose agent died, keeps the stage it reached. While a
 
 `/api/agents` (full and `?view=compact`) gives each agent `stage`, `stage_reason`, `stage_source`, `stage_since` (absent when no stage is recorded) and `glance`; `?stage=` (comma separated) keeps the agents at those stages. `GET /api/agents/{task_id}/stage-history` lists a place's changes, newest first.
 
+## What started an agent
+
+Every start of an agent goes through `agentService.SpawnAgent`, whoever asks,
+and is recorded there with its **start kind** (`service.StartKind`,
+`AgentSpawnOptions.Start`, `internal/service/agent_start.go`; LEG-738) on its
+execution (`executions.start_kind`). The kinds:
+
+| Kind | Started by |
+| --- | --- |
+| `board` | a card's agent: `POST /api/tasks/{id}/agent`, new or resumed |
+| `ephemeral` | an agent with no card: `POST /api/agents/spawn` |
+| `tui` | the TUI's spawn overlay, with or without a card |
+| `macro` | a macro started on a card |
+| `delegation` | an integration's delegation, resumed or new |
+| `workflow` | a workflow's agent step (`agent.run`, `agent.dispatch`, `on: <task>`) |
+| `handoff` | a main's handoff, accepted or by its workflow's `handoff.agent` |
+| `review` | a review pass's reviewer, fresh, resumed for a later pass or run again |
+| `brief` | a review brief's briefer |
+| `swarm` | a swarm's conductor or worker |
+| `reeve` | the Reeve, launched, woken or resumed |
+| `restart` | Reload of a running agent, a handed-off one's and the host network switch included |
+| `sandbox_switch` | a running agent moved in or out of the sandbox |
+| `interrupted` | an interrupted agent's Resume or Start new, a handed-off one's included |
+| `author_resume` | a review loop's author, resumed to be told its feedback |
+| `restore` | an earlier conversation, restored from Session history |
+| `fresh` | a new conversation from an earlier run's handover |
+| `unknown` | a caller that named no kind |
+
+The kind says which way the agent was started, not who asked: an agent the
+Reeve starts through the API is `board` or `ephemeral`. An agent brought back is
+a new execution with the kind of what brought it back. Nothing here refuses or
+delays a start: one with no kind starts as `unknown`, with a line in the log.
+`TestEveryAgentStartNamesItsKind` parses the production callers and fails for
+one that names no kind and is not exempt by name with a reason.
+
+`GET /api/agents` gives `start_kind`, and `GET /api/agents/load` counts starts
+by kind (see [Web UI](web-ui.md), **Load**). A start is counted from when its
+execution is recorded, also when its launch then fails.
+
 ## What the card says needs you
 
 The web board card says why it needs the operator, beside the agent's state. `CardResponse.needs_you` (`service.CardNeedsYou`, absent when nothing is open) is built once per `/api/board` request by `service.NeedsYouByTask` (`card_needs_you.go`) from Attention's open items (`AttentionService.List`: operator items by kind, `items`; `plan_decision` items, `plans` with the first plan's ID) and the pending approvals (`ApprovalService.List`: `approvals`, the count and the first one's ID and short label: an `agent_question`'s question, an `agent_permission`'s title as `permission to run a command`, any other's title). The web UI's `needsYouStrip` (`web/src/lib/boardCard.ts`) picks one strip: an approval (`◆ Needs you · <label>` with **Answer**, which opens it in the rail, `showApproval`), else the operator items (`◆ Needs you · 1 question, 1 action` with **Open**, to `/agents?task=<id>` with the rail unfolded; on a phone it opens the Needs you sheet where the card is, since going to the agent would close it). Each request raises `railState.opens` (`showApproval`, `openNeedsYou`), which `Layout` turns into the sheet opening on a phone, so the same **Answer** works again after the sheet was closed, else a plan (`◆ Plan to approve` with **Review plan**). It is drawn above the review strip (`◆ N changes to review` · **Review**), which is above the agent strip; while the agent itself is waiting or idle the needs-you strip stands in for its strip. The board refetches on `attention_changed`, so an item posted or cleared while the agent idles changes the card.

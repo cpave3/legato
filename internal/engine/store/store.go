@@ -724,15 +724,9 @@ func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (stri
 			migrationSQL, _, _ = strings.Cut(migrationSQL, "-- The run caller's record")
 		}
 	}
-	if strings.HasSuffix(name, "_workflow_child_runs.sql") || strings.HasSuffix(name, "_workflow_runs_by_name.sql") {
-		// A legacy database built in part may have no workflow runs.
-		var tables int
-		if err := queryer.Get(&tables, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'workflow_runs'`); err != nil {
-			return "", err
-		}
-		if tables == 0 {
-			return "", nil
-		}
+	migrationSQL, err := withoutMissingWorkflowTables(queryer, name, migrationSQL)
+	if err != nil {
+		return "", err
 	}
 	if name == "135_workflow_steps.sql" {
 		// A legacy database built in part may have no workflow tables to
@@ -809,6 +803,32 @@ WHERE provider IS NOT NULL;`, "", 1)
 		return statement
 	})
 	return filtered, checkErr
+}
+
+// withoutMissingWorkflowTables is a migration without what changes the
+// workflow tables, for a legacy database built in part that has none.
+func withoutMissingWorkflowTables(queryer migrationQueryer, name, migrationSQL string) (string, error) {
+	tables := []string{"workflow_runs"}
+	// What of the migration is kept without them.
+	kept := ""
+	switch {
+	case strings.HasSuffix(name, "_workflow_child_runs.sql"), strings.HasSuffix(name, "_workflow_runs_by_name.sql"):
+	case strings.HasSuffix(name, "_work_links.sql"):
+		tables = append(tables, "workflow_step_attempts", "executions")
+		kept, _, _ = strings.Cut(migrationSQL, "-- Which runs name a task")
+	default:
+		return migrationSQL, nil
+	}
+	for _, table := range tables {
+		var found int
+		if err := queryer.Get(&found, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table); err != nil {
+			return "", err
+		}
+		if found == 0 {
+			return kept, nil
+		}
+	}
+	return migrationSQL, nil
 }
 
 func existingColumnMatches(queryer migrationQueryer, migration, table, column, definition string) (bool, error) {

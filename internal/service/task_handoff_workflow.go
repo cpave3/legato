@@ -273,6 +273,7 @@ func (e *HandoffAgentExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	if failure != "" {
 		return WorkflowExecutionResult{}, errors.New(failure)
 	}
+	opts.Start = StartHandoff
 	brief := opts.Assignment
 	if extra, _ := workflowString(step.With, "prompt", false); strings.TrimSpace(extra) != "" {
 		brief += "\n## From this worker's workflow\n\n" + strings.TrimSpace(extra) + "\n"
