@@ -27,9 +27,8 @@ import (
 const WorkflowChangeStepHeld = "step_held"
 
 // awaitsStop says whether an agent that gave a signal at since may still be
-// sent back to work by its managed stop hooks: it runs, has stop hooks
-// known to run (a recorded run, its canary at least; none with
-// disableAllHooks), and its turn has not ended since.
+// sent back to work by its managed stop hooks: it runs, has stop hooks, and
+// its turn has not ended since.
 func (s *WorkflowService) awaitsStop(ctx context.Context, session *store.AgentSession, since time.Time) (bool, error) {
 	if session == nil || session.Status != "running" || session.ExecutionID == "" {
 		return false, nil
@@ -38,12 +37,20 @@ func (s *WorkflowService) awaitsStop(ctx context.Context, session *store.AgentSe
 	if err != nil || len(hooks) == 0 {
 		return false, err
 	}
-	runs, err := s.store.ManagedHookRuns(ctx, session.ExecutionID, 1)
-	if err != nil || len(runs) == 0 {
-		return false, err
-	}
 	ended, err := time.Parse(time.RFC3339Nano, session.TurnEndedAt)
 	return err != nil || ended.Before(since), nil
+}
+
+// beginsHold is awaitsStop for a new hold, whose agent's hooks must also be
+// known to run: a recorded run, its canary at least (none with
+// disableAllHooks). A hold that stands does not ask it again, since a
+// resumed agent's canary comes only once it has started.
+func (s *WorkflowService) beginsHold(ctx context.Context, session *store.AgentSession, since time.Time) (bool, error) {
+	if waits, err := s.awaitsStop(ctx, session, since); err != nil || !waits {
+		return false, err
+	}
+	runs, err := s.store.ManagedHookRuns(ctx, session.ExecutionID, 1)
+	return len(runs) > 0, err
 }
 
 // holdable says whether a step's signals are held: an agent doing work, not
@@ -63,7 +70,7 @@ func (s *WorkflowService) holdCompletion(ctx context.Context, attempt store.Work
 		return false, ignoreNotFound(err)
 	}
 	now := time.Now()
-	if waits, err := s.awaitsStop(ctx, session, now); err != nil || !waits {
+	if waits, err := s.beginsHold(ctx, session, now); err != nil || !waits {
 		return false, err
 	}
 	valuesJSON, _ := json.Marshal(values)
@@ -81,7 +88,7 @@ func (s *WorkflowService) holdFinished(ctx context.Context, step store.WorkflowS
 	if !holdable(step.ExecutorType) {
 		return false, nil
 	}
-	if waits, err := s.awaitsStop(ctx, session, at); err != nil || !waits {
+	if waits, err := s.beginsHold(ctx, session, at); err != nil || !waits {
 		return false, err
 	}
 	if err := s.store.HoldWorkflowStep(ctx, store.WorkflowStepHold{AttemptID: attempt.ID, RunID: step.RunID, Path: step.Path, Signal: workflowengine.SignalFinished,

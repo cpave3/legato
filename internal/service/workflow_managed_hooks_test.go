@@ -195,6 +195,10 @@ func TestAHeldStepsAgentThatIsResumedIsGatedBeforeTheStepGoesOn(t *testing.T) {
 	if err := r.interrupted().ResumeInterruptedAgent(ctx, "LEG-7", false); err != nil {
 		t.Fatal(err)
 	}
+	// Its canary is not in yet: the hold it had stands.
+	if step := implementStep(t, f, workflows, view.Run.ID); step.Status != "waiting_agent" {
+		t.Fatalf("step = %s while the resumed agent starts, want it still held", step.Status)
+	}
 	workHooked(t, f)
 	if step := implementStep(t, f, workflows, view.Run.ID); step.Status != "waiting_agent" {
 		t.Fatalf("step = %s, want it held again by the resumed agent's turn", step.Status)

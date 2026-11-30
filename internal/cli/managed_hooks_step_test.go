@@ -211,6 +211,41 @@ func TestAHeldStepCompletedAgainTakesTheNewOutputs(t *testing.T) {
 	}
 }
 
+// A completion refused while the step is held leaves the one accepted before
+// as it was, whatever is wrong with it.
+func TestARefusedCompletionLeavesTheHeldOutputs(t *testing.T) {
+	t.Parallel()
+	for name, args := range map[string]struct{ values, artifacts map[string]string }{
+		"a malformed value":   {map[string]string{"pr_number": "not-an-integer"}, map[string]string{"report": "report.md"}},
+		"an undeclared value": {map[string]string{"pr_number": "42", "other": "x"}, map[string]string{"report": "report.md"}},
+		"another path":        {map[string]string{"pr_number": "42"}, map[string]string{"report": "other.md"}},
+		"an undeclared file":  {map[string]string{"pr_number": "42"}, map[string]string{"report": "report.md", "extra": "report.md"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newHeldRun(t, heldWorkflow, "codeeval")
+			r.write("first")
+			r.complete("41")
+			if err := os.WriteFile(filepath.Join(r.workDir, "other.md"), []byte("other"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.pane.Complete(context.Background(), r.runID, "build", r.show().Attempts[0].ID, args.values, args.artifacts); err == nil {
+				t.Fatal("the completion was accepted")
+			}
+			// The kept copy is all there is of the report.
+			if err := os.Remove(filepath.Join(r.workDir, "report.md")); err != nil {
+				t.Fatal(err)
+			}
+			r.hook(stopPayload(1))
+			r.runner(stopPayload(1), cli.ManagedHookPass)
+			view := r.wantSteps("passed", "succeeded", "waiting_manual")
+			if pr, report := r.outputs(view); pr != 41 || report != "first" {
+				t.Fatalf("outputs = %v, %q; want those accepted first", pr, report)
+			}
+		})
+	}
+}
+
 func TestAHeldStepGoesOnWhenTheGateFailsOpen(t *testing.T) {
 	t.Parallel()
 	for name, end := range map[string]func(r *heldRun){

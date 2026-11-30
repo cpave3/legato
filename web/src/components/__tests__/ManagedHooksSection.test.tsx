@@ -32,7 +32,7 @@ describe("ManagedHooksSection", () => {
     render(<ManagedHooksSection taskId="T-1" />)
     const codeeval = await screen.findByRole("listitem", { name: "codeeval" })
     expect(codeeval.textContent).toContain("On")
-    expect(screen.getByRole("listitem", { name: "lint" }).textContent).toContain("a workflow started the agent")
+    expect(screen.getByRole("listitem", { name: "lint" }).textContent).toContain("off for this workflow")
     expect(screen.getByRole("listitem", { name: "guard" }).textContent).toContain("the agent's tool cannot run it · unticked when the agent started")
     const runs = screen.getByRole("list", { name: "Recent runs" })
     expect(runs.textContent).toContain("codeeval passed")

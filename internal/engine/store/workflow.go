@@ -1045,10 +1045,33 @@ func (s *Store) InsertWorkflowArtifact(ctx context.Context, artifact WorkflowArt
 	if artifact.Path == "" {
 		artifact.Path = artifact.StepID
 	}
-	_, err := s.db.NamedExecContext(ctx, `INSERT INTO workflow_artifacts
-		(id, run_id, path, step_id, attempt_id, task_id, output_key, managed_path, original_path, media_type, size_bytes, digest)
-		VALUES (:id, :run_id, :path, :step_id, :attempt_id, :task_id, :output_key, :managed_path, :original_path, :media_type, :size_bytes, :digest)`, artifact)
+	_, err := s.db.NamedExecContext(ctx, insertWorkflowArtifact, artifact)
 	return err
+}
+
+const insertWorkflowArtifact = `INSERT INTO workflow_artifacts
+	(id, run_id, path, step_id, attempt_id, task_id, output_key, managed_path, original_path, media_type, size_bytes, digest)
+	VALUES (:id, :run_id, :path, :step_id, :attempt_id, :task_id, :output_key, :managed_path, :original_path, :media_type, :size_bytes, :digest)`
+
+// ReplaceWorkflowArtifacts records artifacts in place of all an attempt
+// has, in one transaction, and returns those it replaced.
+func (s *Store) ReplaceWorkflowArtifacts(ctx context.Context, attemptID string, artifacts []*WorkflowArtifact) ([]*WorkflowArtifact, error) {
+	var replaced []*WorkflowArtifact
+	err := withTx(ctx, s.db, func(tx *sqlx.Tx) error {
+		if err := tx.SelectContext(ctx, &replaced, "SELECT "+workflowArtifactColumns+" FROM workflow_artifacts WHERE attempt_id = ?", attemptID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM workflow_artifacts WHERE attempt_id = ?", attemptID); err != nil {
+			return err
+		}
+		for _, artifact := range artifacts {
+			if _, err := tx.NamedExecContext(ctx, insertWorkflowArtifact, artifact); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return replaced, err
 }
 
 // ListWorkflowRunsForTask lists the runs a task takes part in, newest first:
