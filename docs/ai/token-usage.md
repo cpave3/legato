@@ -53,6 +53,8 @@ One execution does several kinds of work, so a span begins:
 | A loop waits for its author, or tells it something | `noteAuthorUsage` | the wait step, the loop and pass; role `author`, or `steward` once the steward watches |
 | A loop closes | `noteAuthorDone` | what the author was on before |
 
+The profile is recorded for an agent whose tool or account it chose; a review pass's agent has none.
+
 Roles: `author`, `reviewer`, `briefer`, `steward`, `reeve`, `hook`, a named slot's name (`triage`, `critic`), or a swarm role. A review loop's task is its author's, else its linked task, never the run's host task.
 
 An execution from before this (or whose spawn could not record one) gets a span from what the store knows when its first event is recorded.
@@ -64,6 +66,6 @@ An execution from before this (or whose spawn could not record one) gets a span 
 - **Steps across versions.** A step is its workflow's name and its path with loop indices folded (`review/*/pass`), whatever the definition. With more than one `definition_digest` a workflow or step row lists them, labelled by the local day each was first used (`v2026-11-30`, with a letter when the workflow had several that day). The digest, not the file, is the version, so an edit that is put back is the same version.
 - **Nested runs.** `nested=rollup` (default) counts a called run as the calling step; `own` shows its steps. A `run` filter that names a called run shows its own steps.
 - **Headline.** Cost per merged PR is the cost of the tasks in the report that have pull requests merged in its range (or since), over those pull requests. Run figures are outermost runs, nearest-rank median and p90, of their usage in the range. Review is everything in a review loop (reviewers, briefers, the author's rounds, the steward) and any reviewer; build is an author outside one.
-- Without `from`, the last 7 days, or all that is kept when named runs, loops, executions, agents or tasks are asked for. A day in `to` is included.
+- A query that comes to at most 400 spans (a run, a loop, an agent) reads their events by span, any other by time. Without `from`, the last 7 days, or all that is kept when named runs, loops, executions, agents or tasks are asked for. A day in `to` is included.
 
 Surfaces: `GET /api/report/usage` (class read, so the Reeve may call it); `legato usage report` (Reeve class read, forwarded from the sandbox); the web Usage page at `/reports/usage` (`UsagePage`, its whole view in the address); `UsageLine` on the workflow run page; Agent info (`AgentUsage`); Shipping (`useLoopUsage`, one request for every row).

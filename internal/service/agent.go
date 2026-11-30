@@ -935,9 +935,11 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		return err
 	}
 	if !profiled {
-		if err := a.keepProfileAccount(ctx, taskID, &opt); err != nil {
+		taken, err := a.keepProfileAccount(ctx, taskID, &opt)
+		if err != nil {
 			return err
 		}
+		profile = taken
 	}
 	adapter := a.resolveAdapter(opt.AgentKind)
 	kind := opt.AgentKind
@@ -2148,23 +2150,25 @@ func (a *agentService) DefaultAdapter() string {
 // the work the profile never chooses for here (swarm roles; the Reeve,
 // which resolves its own profile in ReeveService) is left as the caller
 // made it.
-func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
+func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) (profile string, err error) {
 	if opt.AgentKind == "" || opt.Account != "" || opt.AccountIdentity != nil || opt.SessionPolicy == "resume" || opt.Role != "" || opt.ParentTaskID != "" || IsReeveTask(ctx, a.store, taskID) {
-		return nil
+		return "", nil
 	}
 	kind := opt.AgentKind
 	if adapter := a.resolveAdapter(kind); adapter != nil {
 		kind = adapter.Name()
 	}
 	if kind != "claude-code" {
-		return nil
+		return "", nil
 	}
 	defaults, err := a.NewWorkDefaultsFor(ctx, taskID, *opt)
 	if err != nil {
-		return err
+		return "", err
 	}
-	opt.Account = defaults.AccountFor(kind)
-	return nil
+	if opt.Account = defaults.AccountFor(kind); opt.Account == "" {
+		return "", nil
+	}
+	return defaults.Profile, nil
 }
 
 func (a *agentService) NewWorkDefaultsFor(ctx context.Context, taskID string, opt AgentSpawnOptions) (NewWorkDefaults, error) {

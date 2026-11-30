@@ -423,31 +423,8 @@ func (s *Store) QueryUsage(ctx context.Context, from, to time.Time) ([]UsageSum,
 
 // UsageSpans reads every usage span by its ID.
 func (s *Store) UsageSpans(ctx context.Context) (map[int64]UsageSpan, error) {
-	return s.usageSpans(ctx, "")
-}
-
-// UsageSpansOf reads the spans with one of ids in a column: run_id,
-// root_run_id, loop_id, task_id or execution_id.
-func (s *Store) UsageSpansOf(ctx context.Context, column string, ids []string) (map[int64]UsageSpan, error) {
-	switch column {
-	case "run_id", "root_run_id", "loop_id", "task_id", "execution_id":
-	default:
-		return nil, fmt.Errorf("usage spans have no column %q to find by", column)
-	}
-	if len(ids) == 0 {
-		return map[int64]UsageSpan{}, nil
-	}
-	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	return s.usageSpans(ctx, ` WHERE `+column+` IN (`+marks+`)`, args...)
-}
-
-func (s *Store) usageSpans(ctx context.Context, where string, args ...any) (map[int64]UsageSpan, error) {
 	var rows []UsageSpan
-	if err := s.db.SelectContext(ctx, &rows, `SELECT `+usageSpanColumns+` FROM usage_spans`+where, args...); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, `SELECT `+usageSpanColumns+` FROM usage_spans`); err != nil {
 		return nil, err
 	}
 	spans := make(map[int64]UsageSpan, len(rows))
@@ -458,14 +435,16 @@ func (s *Store) usageSpans(ctx context.Context, where string, args ...any) (map[
 	return spans, nil
 }
 
-// UsageOfSpans sums the usage of these spans over all time.
-func (s *Store) UsageOfSpans(ctx context.Context, ids []int64) ([]UsageSum, error) {
+// QueryUsageOfSpans is QueryUsage of these spans only: what a run, a loop or
+// an agent used, found by its spans however much else is kept.
+func (s *Store) QueryUsageOfSpans(ctx context.Context, ids []int64, from, to time.Time) ([]UsageSum, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	query, args, err := sqlx.In(usageEventSums+`WHERE span_id IN (?) GROUP BY 1, 2, 3, 4, 5, 6, 7
+	query, args, err := sqlx.In(usageEventSums+`WHERE span_id IN (?) AND at_ms >= ? AND at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7
 		UNION ALL SELECT day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens,
-			cache_read_tokens, cache_write_tokens, cost_microusd FROM usage_rollups WHERE span_id IN (?)`, ids, ids)
+			cache_read_tokens, cache_write_tokens, cost_microusd FROM usage_rollups WHERE span_id IN (?) AND day >= ? AND day < ?`,
+		ids, from.UnixMilli(), to.UnixMilli(), ids, from.Local().Format(time.DateOnly), to.Local().Format(time.DateOnly))
 	if err != nil {
 		return nil, err
 	}

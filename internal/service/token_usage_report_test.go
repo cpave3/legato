@@ -264,3 +264,33 @@ func TestUsageReportHeadline(t *testing.T) {
 		t.Errorf("cache hits = %v", report.Totals.CacheHitRatio)
 	}
 }
+
+// A run's usage is read by its own spans when they are few, as by time when
+// they are many: both give the same, model filters and rollups included.
+func TestUsageReportReadsFewSpansAsItReadsMany(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newUsageReports(t)
+	all := f.report(UsageByModel, filter(UsageByTask, "t2"), filter(UsageByModel, "claude-opus-5-5"))
+	if all.Totals.CostUSD != 3 {
+		t.Fatalf("filtered = %+v", all.Totals)
+	}
+	if err := f.db.PruneUsage(ctx, reportDay.AddDate(0, 0, 2), reportDay.AddDate(0, 0, -30)); err != nil {
+		t.Fatal(err)
+	}
+	if rolled := f.report(UsageByModel, filter(UsageByTask, "t2"), filter(UsageByModel, "claude-opus-5-5")); rolled.Totals.CostUSD != 3 {
+		t.Fatalf("after the rollup = %+v", rolled.Totals)
+	}
+	whole, err := f.db.QueryUsage(ctx, reportDay.AddDate(0, 0, -7), reportDay.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, sum := range whole {
+		ids = append(ids, sum.SpanID)
+	}
+	few, err := f.db.QueryUsageOfSpans(ctx, ids, reportDay.AddDate(0, 0, -7), reportDay.AddDate(0, 0, 1))
+	if err != nil || len(few) != len(whole) {
+		t.Fatalf("%d rows by span, %d by time, %v", len(few), len(whole), err)
+	}
+}
