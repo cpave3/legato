@@ -49,13 +49,6 @@ func (a *agentService) RunSkill(ctx context.Context, agentID, skill, args string
 		return err
 	}
 	command := adapter.SkillCommand(skill, args)
-	native := !session.NativeOff && session.ChimeraEndpoint != nil && session.ChimeraSessionID != nil
-	if !native {
-		if a.bindsLater(session) || (session.Activity != "" && session.Activity != store.ActivityError) {
-			return ErrAgentWorking
-		}
-		return a.SendMessage(ctx, agentID, command)
-	}
 	if err := a.readyForSkill(ctx, session, skill, command); err != nil {
 		return err
 	}
@@ -66,15 +59,25 @@ func (a *agentService) RunSkill(ctx context.Context, agentID, skill, args string
 	return err
 }
 
-// bindsLater says whether a session's tool has yet to connect to Legato.
-func (a *agentService) bindsLater(session *store.AgentSession) bool {
-	binder, ok := a.resolveAdapter(session.AgentKind).(NativeBindingAdapter)
-	return ok && !session.NativeOff && binder.BindsNativeEndpoint()
+// readyForSkill says why a session cannot run a command now: it is at work
+// or starting (ErrAgentWorking), or it has no such command.
+func (a *agentService) readyForSkill(ctx context.Context, session *store.AgentSession, skill, command string) error {
+	if !session.NativeOff && session.ChimeraEndpoint != nil && session.ChimeraSessionID != nil {
+		return a.nativeReadyForSkill(ctx, session, skill, command)
+	}
+	binder, binds := a.resolveAdapter(session.AgentKind).(NativeBindingAdapter)
+	if binds && !session.NativeOff && binder.BindsNativeEndpoint() {
+		return ErrAgentWorking
+	}
+	if session.Activity != "" && session.Activity != store.ActivityError {
+		return ErrAgentWorking
+	}
+	return nil
 }
 
-// readyForSkill says why a native session cannot run a command now: it is
-// not idle (ErrAgentWorking), or it has no such command.
-func (a *agentService) readyForSkill(ctx context.Context, session *store.AgentSession, skill, command string) error {
+// nativeReadyForSkill is readyForSkill for a session Legato is connected to,
+// which says what it does and which commands it has.
+func (a *agentService) nativeReadyForSkill(ctx context.Context, session *store.AgentSession, skill, command string) error {
 	client := chimera.NewClient(*session.ChimeraEndpoint)
 	if a.chimeraAdapter != nil {
 		client = a.chimeraAdapter.clientFactory(*session.ChimeraEndpoint)

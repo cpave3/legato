@@ -274,10 +274,7 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 		// workflow tell apart on the board and the run page.
 		runTitle += " · " + relatedKey
 	}
-	if err := s.checkExecutors(definition.Steps, inputs); err != nil {
-		return createdRun{}, err
-	}
-	if err := s.checkSkills(ctx, definition.Steps, inputs); err != nil {
+	if err := s.checkSteps(ctx, definition.Steps, inputs); err != nil {
 		return createdRun{}, err
 	}
 	color := "#6366f1"
@@ -326,6 +323,14 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 	}
 	s.changed(ctx, runID, "", WorkflowChangeRunStarted)
 	return createdRun{RunID: runID, TaskID: taskID, Inputs: inputs, Created: true}, nil
+}
+
+// checkSteps refuses a run whose steps this Legato cannot run.
+func (s *WorkflowService) checkSteps(ctx context.Context, steps []workflowengine.Step, inputs map[string]any) error {
+	if err := s.checkExecutors(steps, inputs); err != nil {
+		return err
+	}
+	return s.checkSkills(ctx, steps, inputs)
 }
 
 // checkExecutors refuses a run whose steps (a loop's body and next:

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,9 +65,26 @@ func (e *AgentMessageExecutor) startSkill(ctx context.Context, step ResolvedWork
 	return WorkflowExecutionResult{Status: "waiting_agent", AgentSession: target.Session, TaskID: target.TaskID}, nil
 }
 
-// sendSkill sends a skill to the agent of a session, and says whether it
-// has: not while the agent works, or another host sends it.
-func (s *WorkflowService) sendSkill(ctx context.Context, send store.WorkflowSkillSend, live store.AgentSession) (bool, error) {
+// awaitSkill sends the skill a step keeps once its agent is idle. One whose
+// agent ended first fails the step.
+func (s *WorkflowService) awaitSkill(ctx context.Context, step store.WorkflowStep, attempt store.WorkflowStepAttempt, send store.WorkflowSkillSend, live *store.AgentSession, ended bool) error {
+	if live == nil {
+		if !ended {
+			return nil
+		}
+		return s.failWaited(ctx, step, attempt, fmt.Errorf("the agent ended before it ran the skill %s", send.Skill))
+	}
+	sent, err := s.sendSkill(ctx, step, attempt, send, AgentSlotKey(live.TaskID, live.Slot))
+	if err != nil || !sent || !slices.Contains(waitSignals(step), workflowengine.SignalNone) {
+		return err
+	}
+	return s.resolveAgentWait(ctx, step, attempt, workflowengine.SignalNone)
+}
+
+// sendSkill sends a skill to an agent, and says whether it has: not while
+// the agent works, or another host sends it. One the agent refuses fails
+// the step; an error is Legato's own, and the skill is tried again.
+func (s *WorkflowService) sendSkill(ctx context.Context, step store.WorkflowStep, attempt store.WorkflowStepAttempt, send store.WorkflowSkillSend, agentID string) (bool, error) {
 	executor, ok := s.executors["agent.message"].(*AgentMessageExecutor)
 	if !ok || executor.skillAgents == nil {
 		return false, nil
@@ -75,26 +93,22 @@ func (s *WorkflowService) sendSkill(ctx context.Context, send store.WorkflowSkil
 	if err != nil || !claimed {
 		return false, err
 	}
-	agentID := AgentSlotKey(live.TaskID, live.Slot)
-	err = executor.skillAgents.RunSkill(ctx, agentID, send.Skill, send.Args)
-	if errors.Is(err, ErrAgentWorking) {
+	err = executor.deliverSkill(ctx, send, agentID)
+	switch {
+	case errors.Is(err, ErrAgentWorking):
 		return false, s.store.ReleaseWorkflowSkillSend(ctx, send.AttemptID)
-	}
-	if err == nil && send.Contract != "" {
-		err = executor.skillAgents.QueueMessage(ctx, agentID, WorkflowMessageTag+send.Contract)
-	}
-	if err != nil {
-		return false, s.failSkill(ctx, send, fmt.Errorf("run the skill %s: %w", send.Skill, err))
+	case err != nil:
+		return false, s.failWaited(ctx, step, attempt, fmt.Errorf("run the skill %s: %w", send.Skill, err))
 	}
 	return true, s.store.MarkWorkflowSkillSent(ctx, send.AttemptID, time.Now())
 }
 
-func (s *WorkflowService) failSkill(ctx context.Context, send store.WorkflowSkillSend, failure error) error {
-	err := s.failRecorded(ctx, send.RunID, send.Path, send.AttemptID, failure)
-	if errors.Is(err, store.ErrWorkflowStateConflict) {
-		return nil
+// deliverSkill sends a skill's command, then its step's contract.
+func (e *AgentMessageExecutor) deliverSkill(ctx context.Context, send store.WorkflowSkillSend, agentID string) error {
+	if err := e.skillAgents.RunSkill(ctx, agentID, send.Skill, send.Args); err != nil || send.Contract == "" {
+		return err
 	}
-	return err
+	return e.skillAgents.QueueMessage(ctx, agentID, WorkflowMessageTag+send.Contract)
 }
 
 // SendWaitingSkills looks at each skill that waits for its agent's turn to
@@ -116,20 +130,22 @@ func (s *WorkflowService) SendWaitingSkills(ctx context.Context) error {
 // startSkillSends looks at the waiting skills every SkillSendEvery, until
 // ctx ends.
 func (s *WorkflowService) startSkillSends(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(SkillSendEvery)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if err := s.SendWaitingSkills(ctx); err != nil && ctx.Err() == nil {
-					log.Printf("workflows: skills: %v", err)
-				}
-			}
+	ticker := time.NewTicker(SkillSendEvery)
+	context.AfterFunc(ctx, ticker.Stop)
+	go s.sendSkillsAt(ctx, ticker.C)
+}
+
+func (s *WorkflowService) sendSkillsAt(ctx context.Context, ticks <-chan time.Time) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticks:
 		}
-	}()
+		if err := s.SendWaitingSkills(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("workflows: skills: %v", err)
+		}
+	}
 }
 
 // checkSkills refuses a run whose steps (a loop's body included) name a

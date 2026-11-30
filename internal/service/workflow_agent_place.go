@@ -230,6 +230,11 @@ func (e *AgentMessageExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	if skill = strings.TrimSpace(skill); skill != "" {
 		return e.startSkill(ctx, step, target, skill)
 	}
+	return e.startMessage(ctx, step, target)
+}
+
+// startMessage sends a step's prompt or macro.
+func (e *AgentMessageExecutor) startMessage(ctx context.Context, step ResolvedWorkflowStep, target *WorkflowStepAgent) (WorkflowExecutionResult, error) {
 	macro, fromMacro, err := stepMacro(ctx, e.macros, step.With)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
