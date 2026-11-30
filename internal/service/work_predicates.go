@@ -88,7 +88,8 @@ func workRunning(target *WorkTargetFact) string {
 }
 
 // workReviewed is met once a pull request's merge waits for no required
-// review.
+// review. One that was not read since a push, or whose merge GitHub works
+// out, says nothing.
 func workReviewed(target *WorkTargetFact) string {
 	if target.State == PRUnread || target.State == PRUnknown {
 		return WorkUnknown
@@ -160,22 +161,42 @@ func (f *WorkFacts) waits() []*WorkConditionFact {
 }
 
 // landable are the item's open pull requests that can land without any of
-// what it waits for: a condition holds the whole item, or a pull request and
-// those of the item stacked on it.
+// what it waits for: a condition holds the whole item, or one pull request.
+// Being stacked on one that waits holds a pull request too, but only its
+// landing: one whose own work is not finished is as it would be without that.
 func (f *WorkFacts) landable() []*WorkPRFact {
 	open, waits := f.openPRs(), f.waits()
 	held := map[*WorkPRFact]bool{}
 	for range open {
 		for _, pr := range open {
-			held[pr] = held[pr] || slices.ContainsFunc(waits, func(c *WorkConditionFact) bool { return c.On == "" || c.On == pr.id() }) ||
-				slices.ContainsFunc(open, func(base *WorkPRFact) bool { return held[base] && pr.on(base) })
+			stacked := slices.ContainsFunc(waits, func(c *WorkConditionFact) bool { return c.Source == WorkFromStack && c.On == pr.id() }) ||
+				slices.ContainsFunc(open, func(base *WorkPRFact) bool { return held[base] && pr.stackedOn(base) })
+			held[pr] = held[pr] || (stacked && f.finished(pr)) ||
+				slices.ContainsFunc(waits, func(c *WorkConditionFact) bool { return c.Source != WorkFromStack && (c.On == "" || c.On == pr.id()) })
 		}
 	}
 	return slices.DeleteFunc(open, func(pr *WorkPRFact) bool { return held[pr] })
 }
 
-// on says a pull request is stacked on another.
-func (pr *WorkPRFact) on(base *WorkPRFact) bool {
+// finished says a pull request's own work is: its review loop approved it, or
+// nothing but a review that someone is giving is left of its merge.
+func (f *WorkFacts) finished(pr *WorkPRFact) bool {
+	if f.loopOf(pr) != nil && f.loopAllows(pr) {
+		return true
+	}
+	if pr.failing() != "" {
+		return false
+	}
+	return pr.Verdict.State == PRReady || (pr.onlyReviewLeft() && (len(pr.ApprovedBy) > 0 || f.reviewOwed(pr)))
+}
+
+// reviewOwed says someone else owes a pull request its review.
+func (f *WorkFacts) reviewOwed(pr *WorkPRFact) bool {
+	return slices.ContainsFunc(f.waits(), func(c *WorkConditionFact) bool { return c.Source == WorkFromReview && c.On == pr.id() })
+}
+
+// stackedOn says a pull request is stacked on another.
+func (pr *WorkPRFact) stackedOn(base *WorkPRFact) bool {
 	return pr.BaseBranch != "" && pr.BaseBranch == base.HeadBranch && strings.EqualFold(pr.Repo, base.Repo)
 }
 

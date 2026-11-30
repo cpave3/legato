@@ -520,13 +520,17 @@ func TestATicketsKeyIsItsProviders(t *testing.T) {
 	if _, err := f.engine.DeclaredConditions(ctx, operator, "P-1"); !errors.Is(err, ErrConditionInvalid) {
 		t.Errorf("of a key of two cards: %v", err)
 	}
-	// A blocker that was worked out and one that was declared are one.
+	// A blocker that was worked out and one that was declared are one group.
+	f.idle("local")
 	f.sweepAll()
-	groups := newWorkWaiting(f.list().Items).groups()
-	for _, g := range groups {
-		if g.Of != nil && g.Of.TaskID == "b-dep" && g.Unblocks.Count != 1 {
-			t.Errorf("group %+v", g)
+	var of []string
+	for _, g := range newWorkWaiting(f.list().Items).groups() {
+		if g.Of.TaskID == "b-dep" {
+			of = append(of, fmt.Sprintf("%s for %d", g.Label, g.Unblocks.Count))
 		}
+	}
+	if !slices.Equal(of, []string{"P-2 to close for 2"}) {
+		t.Errorf("groups %v", of)
 	}
 }
 

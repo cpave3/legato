@@ -79,6 +79,12 @@ type WorkPRFact struct {
 	Stale             bool      `json:"stale,omitempty"`
 	RequiredApprovals int       `json:"required_approvals,omitempty"`
 	ApprovedAtHead    bool      `json:"approved_at_head,omitempty"`
+	// Failing are the checks of its head that fail, FailingOnBase those that
+	// fail on its base too; MergeState is GitHub's word for whether it merges
+	// all the same.
+	Failing       []string `json:"failing,omitempty"`
+	FailingOnBase []string `json:"failing_on_base,omitempty"`
+	MergeState    string   `json:"merge_state,omitempty"`
 	// Author opened it, and ApprovedBy are whose approval stands at the
 	// head.
 	Author     string   `json:"author,omitempty"`

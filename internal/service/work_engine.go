@@ -26,8 +26,9 @@ const (
 	// workEngineLate is how old the last sweep may be before the agents'
 	// and runs' facts are behind: their budget, from the sweep that is due.
 	workEngineLate = 2 * time.Minute
-	// workStateLogKept is how long a change of state is kept, and
-	// workStateLogPrune how often older ones are dropped.
+	// workStateLogKept is how long a change of state, and a condition that
+	// was cleared, is kept, and workStateLogPrune how often older ones are
+	// dropped.
 	workStateLogKept  = 90 * 24 * time.Hour
 	workStateLogPrune = time.Hour
 	// workerChangeEvery is the least time between two changes logged of a
@@ -188,7 +189,8 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 		return nil
 	}
 	e.pruned = c.now
-	return e.db.PruneWorkStateLog(ctx, c.now.Add(-workStateLogKept))
+	before := c.now.Add(-workStateLogKept)
+	return errors.Join(e.db.PruneWorkStateLog(ctx, before), e.db.PruneWorkConditions(ctx, before))
 }
 
 // Recompute works out some cards' work items, and those that wait for
@@ -233,9 +235,9 @@ func (e *WorkEngine) withWaiting(ctx context.Context, cards, prs []string) ([]st
 	if err != nil {
 		return nil, err
 	}
-	waiting, on := whoWaits(rows, prs)
+	waiting, forPRs := whoWaits(rows, prs)
 	all := map[string]bool{}
-	for next := slices.Concat(cards, beside, on); len(next) > 0; next = next[1:] {
+	for next := slices.Concat(cards, beside, forPRs); len(next) > 0; next = next[1:] {
 		if id := next[0]; !all[id] {
 			all[id] = true
 			next = append(next, waiting[id]...)
@@ -246,19 +248,19 @@ func (e *WorkEngine) withWaiting(ctx context.Context, cards, prs []string) ([]st
 
 // whoWaits are the items that wait for something of each item, and those that
 // wait for one of the pull requests.
-func whoWaits(rows []store.WorkItemRow, prs []string) (of map[string][]string, on []string) {
-	of = map[string][]string{}
+func whoWaits(rows []store.WorkItemRow, prs []string) (forItem map[string][]string, forPRs []string) {
+	forItem = map[string][]string{}
 	for _, row := range rows {
 		for _, c := range workOfRow(row).Conditions {
 			if c.Of != nil {
-				of[c.Of.TaskID] = append(of[c.Of.TaskID], row.TaskID)
+				forItem[c.Of.TaskID] = append(forItem[c.Of.TaskID], row.TaskID)
 			}
 			if c.Predicate == WorkPredicateMerged && slices.Contains(prs, c.Target) {
-				on = append(on, row.TaskID)
+				forPRs = append(forPRs, row.TaskID)
 			}
 		}
 	}
-	return of, on
+	return forItem, forPRs
 }
 
 // workCompute is one recompute: the cards it is of, and the rows those, and
@@ -567,7 +569,7 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 	}
 	item.Worker = workers[taskID]
 	waiting, err := e.waiting(ctx)
-	item.Unblocks = waiting.of(taskID)
+	item.Unblocks = waiting.unblocked(taskID)
 	return item, err
 }
 

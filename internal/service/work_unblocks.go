@@ -49,6 +49,15 @@ type WorkBlockedItem struct {
 // workTarget is what a condition names.
 type workTarget struct{ predicate, target string }
 
+// targetOf is what a condition names: the card that has to close, whether its
+// ticket or the card itself was named.
+func targetOf(c WorkCondition) workTarget {
+	if c.Predicate == WorkPredicateClosed && c.Of != nil {
+		return workTarget{c.Predicate, c.Of.TaskID}
+	}
+	return workTarget{c.Predicate, c.Target}
+}
+
 // workWaiting is which items wait for what.
 type workWaiting struct {
 	items map[string]*WorkItem
@@ -76,9 +85,9 @@ func newWorkWaiting(items []WorkItem) *workWaiting {
 
 func (w *workWaiting) add(item *WorkItem) {
 	for _, c := range unmetOf(item.Conditions) {
-		on := workTarget{c.Predicate, c.Target}
-		w.labels[on] = c
-		w.onTarget[on] = addWaiting(w.onTarget[on], item)
+		target := targetOf(c)
+		w.labels[target] = c
+		w.onTarget[target] = addWaiting(w.onTarget[target], item)
 		if c.Of != nil {
 			w.ofItem[c.Of.TaskID] = addWaiting(w.ofItem[c.Of.TaskID], item)
 		}
@@ -92,13 +101,13 @@ func addWaiting(waiting []*WorkItem, item *WorkItem) []*WorkItem {
 	return append(waiting, item)
 }
 
-// of is what waits for something of an item.
-func (w *workWaiting) of(taskID string) WorkUnblocks {
+// unblocked is what waits for something of an item.
+func (w *workWaiting) unblocked(taskID string) WorkUnblocks {
 	return w.through(w.ofItem[taskID], taskID)
 }
 
-// on is what waits for one target, but for the item that is of.
-func (w *workWaiting) on(target workTarget) WorkUnblocks {
+// unblockedBy is what waits for one target, but for the item that is of.
+func (w *workWaiting) unblockedBy(target workTarget) WorkUnblocks {
 	but := ""
 	if of := w.labels[target].Of; of != nil {
 		but = of.TaskID
@@ -131,16 +140,16 @@ func (w *workWaiting) through(direct []*WorkItem, but string) WorkUnblocks {
 // first.
 func (w *workWaiting) groups() []WorkBlockGroup {
 	out := []WorkBlockGroup{}
-	for on, items := range w.onTarget {
+	for target, items := range w.onTarget {
 		if !slices.ContainsFunc(items, func(item *WorkItem) bool { return item.Lane == WorkLaneBlocked }) {
 			continue
 		}
-		c := w.labels[on]
-		group := WorkBlockGroup{Predicate: on.predicate, Target: on.target, Label: cmp.Or(c.Label, c.Target), Unblocks: w.on(on)}
+		c := w.labels[target]
+		group := WorkBlockGroup{Predicate: c.Predicate, Target: c.Target, Label: cmp.Or(c.Label, c.Target), Unblocks: w.unblockedBy(target)}
 		if c.Of != nil {
 			group.Of = &WorkBlockedItem{WorkConditionOf: *c.Of}
-			if of := w.items[c.Of.TaskID]; of != nil {
-				group.Of.Title, group.Of.State, group.Of.Lane = of.Title, of.State, of.Lane
+			if item := w.items[c.Of.TaskID]; item != nil {
+				group.Of.Title, group.Of.State, group.Of.Lane = item.Title, item.State, item.Lane
 			}
 		}
 		out = append(out, group)
@@ -155,6 +164,6 @@ func (w *workWaiting) groups() []WorkBlockGroup {
 func addUnblocks(items []WorkItem) {
 	w := newWorkWaiting(items)
 	for id, item := range w.items {
-		item.Unblocks = w.of(id)
+		item.Unblocks = w.unblocked(id)
 	}
 }

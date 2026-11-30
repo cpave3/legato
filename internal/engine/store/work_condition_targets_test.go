@@ -64,6 +64,11 @@ func TestTheMergesOfACardNamedLikeAnotherAreNotRead(t *testing.T) {
 			t.Errorf("%s: reads %v, want %v", tc.target, got, tc.want)
 		}
 	}
+	mustExec(t, db, `UPDATE tasks SET archived_at = datetime('now') WHERE id = 'card'`)
+	waitsOn(t, db, "card", "running", "abc@i")
+	if rows, err := db.PRStatusesWithoutMerge(ctx, now, 10); err != nil || len(rows) != 0 {
+		t.Errorf("for an archived card: %+v, %v", rows, err)
+	}
 }
 
 // What only a condition waits for is read apart: one that is tracked by a

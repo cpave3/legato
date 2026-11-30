@@ -66,7 +66,7 @@ func (g workGraph) addTarget(target workNode, of *WorkConditionOf) {
 func (g workGraph) addStack(open []*WorkPRFact) {
 	for _, pr := range open {
 		for _, base := range open {
-			if pr.on(base) {
+			if pr.stackedOn(base) {
 				g.need(workNode{WorkPredicateMerged, pr.id()}, workNode{WorkPredicateMerged, base.id()}, "")
 			}
 		}

@@ -46,7 +46,7 @@ func TestWhatTheItemsOf30NovemberUnblock(t *testing.T) {
 	for key, want := range map[string]string{
 		"LEG-731": "LEG-730 ~CE-8", "LEG-730": "CE-8", "PROP-629": "PROP-608", "PROP-608": "PROP-629", "CE-8": "", "AG-11041": "",
 	} {
-		got := waiting.of(key)
+		got := waiting.unblocked(key)
 		if unblocksText(got) != want || got.Count != len(strings.Fields(want)) {
 			t.Errorf("%s unblocks %d: %q, want %q", key, got.Count, unblocksText(got), want)
 		}
@@ -91,11 +91,11 @@ func TestWhatCountsAsUnblocked(t *testing.T) {
 		item("x", WorkNeedsDecision, "y"), item("y", WorkNeedsDecision, "x"),
 	})
 	for key, want := range map[string]string{"a": "b c ~d ~f", "e": "f", "x": "y", "y": "x", "d": ""} {
-		if got := unblocksText(waiting.of(key)); got != want {
+		if got := unblocksText(waiting.unblocked(key)); got != want {
 			t.Errorf("%s unblocks %q, want %q", key, got, want)
 		}
 	}
-	if u := waiting.of("d"); u.Items == nil {
+	if u := waiting.unblocked("d"); u.Items == nil {
 		t.Error("none is no list")
 	}
 }

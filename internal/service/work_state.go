@@ -358,11 +358,13 @@ func workBlocked(f *WorkFacts, _ time.Time) *WorkState {
 }
 
 // workReadyToMerge is an item whose every open pull request that can land is
-// ready, at the head its review loop approves when it has one.
+// ready, at the head its review loop approves when it has one, with no check
+// that fails, be it on its base too: which of those to merge past is the
+// operator's to say (LEG-742).
 func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
 	open := f.landable()
 	for _, pr := range open {
-		if pr.Verdict.State != PRReady || !f.loopAllows(pr) {
+		if pr.Verdict.State != PRReady || pr.failing() != "" || !f.loopAllows(pr) {
 			return nil
 		}
 	}
@@ -392,7 +394,67 @@ func workNeedsReview(f *WorkFacts, _ time.Time) *WorkState {
 	if len(waits) == 0 {
 		return nil
 	}
+	if failing := failingOf(open); len(failing) > 0 {
+		return inWorkState(WorkNeedsReview, WorkRuleOnlyReviewLeft, "%s for a required review · %s", prsDo(waits, "waits", "wait"), strings.Join(failing, " · "))
+	}
 	return inWorkState(WorkNeedsReview, WorkRuleOnlyReviewLeft, "%s only for a required review", prsDo(waits, "waits", "wait"))
+}
+
+// failingOf says of each pull request with a check that fails which do.
+func failingOf(prs []*WorkPRFact) []string {
+	var out []string
+	for _, pr := range prs {
+		if failing := pr.failing(); failing != "" {
+			out = append(out, pr.name()+": "+failing)
+		}
+	}
+	return out
+}
+
+// failing are the checks of a pull request that fail, in words; "" for none.
+func (pr *WorkPRFact) failing() string {
+	var out []string
+	if len(pr.Failing) > 0 {
+		out = append(out, listed(pr.Failing)+" failing")
+	}
+	if len(pr.FailingOnBase) > 0 {
+		out = append(out, listed(pr.FailingOnBase)+" failing (also failing on "+nameOr(pr.BaseBranch, "its base")+")")
+	}
+	return strings.Join(out, ", ")
+}
+
+// listed are names, the first few of many.
+func listed(names []string) string {
+	if len(names) > 3 {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:3], ", "), len(names)-3)
+	}
+	return strings.Join(names, ", ")
+}
+
+// failingMergeable are the failing checks of a pull request that GitHub would
+// merge all the same.
+func (pr *WorkPRFact) failingMergeable() string {
+	mergeable := pr.Verdict.State == PRReady
+	if pr.Verdict.State == PRFailing {
+		mergeable = slices.Contains([]string{"CLEAN", "UNSTABLE", "HAS_HOOKS"}, pr.MergeState) &&
+			!slices.ContainsFunc(pr.Verdict.Reasons, func(reason PRReason) bool { return reason.Kind != PRFailing })
+	}
+	if !mergeable {
+		return ""
+	}
+	return pr.failing()
+}
+
+// mergeableBut says of each open pull request that GitHub would merge all the
+// same what fails of it.
+func (f *WorkFacts) mergeableBut() []string {
+	var out []string
+	for _, pr := range f.openPRs() {
+		if failing := pr.failingMergeable(); failing != "" {
+			out = append(out, pr.name()+" is mergeable, but "+failing)
+		}
+	}
+	return out
 }
 
 // workInReview is an item with an open review loop that has not approved
@@ -438,10 +500,11 @@ func workLanding(f *WorkFacts, _ time.Time) *WorkState {
 		reason = append(reason, step.name()+" is paused")
 	}
 	for _, pr := range f.openPRs() {
-		if pr.Verdict.State != PRReady && pr.Verdict.Label != "" {
+		if pr.Verdict.State != PRReady && pr.Verdict.Label != "" && pr.failingMergeable() == "" {
 			reason = append(reason, pr.name()+": "+pr.Verdict.Label)
 		}
 	}
+	reason = append(reason, f.mergeableBut()...)
 	return inWorkState(WorkLanding, WorkRuleApproved, "%s", strings.Join(reason, " · "))
 }
 
@@ -480,8 +543,28 @@ func (f *WorkFacts) markingReady() bool {
 	})
 }
 
-// workBuilding is anything else in flight.
+// workBuilding is anything else in flight. A pull request that GitHub would
+// merge though a check of it fails says so.
 func workBuilding(f *WorkFacts, _ time.Time) *WorkState {
+	failing := f.mergeableBut()
+	if state := f.working(); state != nil {
+		state.Reason = strings.Join(append([]string{state.Reason}, failing...), " · ")
+		return state
+	}
+	if len(failing) > 0 {
+		return inWorkState(WorkBuilding, WorkRuleOpenThread, "%s", strings.Join(failing, " · "))
+	}
+	for _, pr := range f.openPRs() {
+		return inWorkState(WorkBuilding, WorkRuleOpenThread, "%s is open: %s", pr.name(), nameOr(pr.Verdict.Label, "not read yet"))
+	}
+	if f.Handoff != nil {
+		return inWorkState(WorkBuilding, WorkRuleOpenThread, "Handed off by %s: %s", nameOr(f.Handoff.Main, "a main"), words(f.Handoff.State))
+	}
+	return inWorkState(WorkBuilding, WorkRuleOpenThread, "A run or a review loop of it is open")
+}
+
+// working is an item with an agent, or a step of a live run.
+func (f *WorkFacts) working() *WorkState {
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.running() {
 			return inWorkState(WorkBuilding, WorkRuleAgentRunning, "%s is %s", agent.name(), words(nameOr(agent.Activity, "idle")))
@@ -492,13 +575,7 @@ func workBuilding(f *WorkFacts, _ time.Time) *WorkState {
 			return inWorkState(WorkBuilding, WorkRuleStepRunning, "%s is %s", step.name(), words(status))
 		}
 	}
-	for _, pr := range f.openPRs() {
-		return inWorkState(WorkBuilding, WorkRuleOpenThread, "%s is open: %s", pr.name(), nameOr(pr.Verdict.Label, "not read yet"))
-	}
-	if f.Handoff != nil {
-		return inWorkState(WorkBuilding, WorkRuleOpenThread, "Handed off by %s: %s", nameOr(f.Handoff.Main, "a main"), words(f.Handoff.State))
-	}
-	return inWorkState(WorkBuilding, WorkRuleOpenThread, "A run or a review loop of it is open")
+	return nil
 }
 
 // workProgress is when something of the item last moved. LEG-741 adds a

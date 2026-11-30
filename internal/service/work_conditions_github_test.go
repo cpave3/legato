@@ -120,7 +120,7 @@ func TestAReviewSomeoneElseOwesBlocks(t *testing.T) {
 				f.wantWaits("card")
 				return
 			}
-			f.wantWaits("card", "reviewed_by acme/widget reviewers unmet review")
+			f.wantWaits("card", "reviewed_by acme/widget#7 unmet review")
 			if c := item.Conditions[0]; c.Reason != tc.reason || c.Label != "a required review of #7" || c.On != "acme/widget#7" {
 				t.Errorf("waits for %+v", c)
 			}
@@ -133,6 +133,67 @@ func TestAReviewSomeoneElseOwesBlocks(t *testing.T) {
 			f.wantState("card", WorkReadyToMerge)
 			f.wantWaits("card")
 		})
+	}
+}
+
+// A pull request that is pushed to, or whose merge GitHub works out again,
+// still waits for the review it did until it is read.
+func TestAReviewIsOwedUntilThePullRequestIsReadAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.ok(f.db.SetInstanceValue(ctx, operatorLoginKey, "cameron"))
+	f.task("card", "fresh")
+	needs := func(s *PRStatus) {
+		s.ApprovedBy, s.ReviewDecision, s.MergeState = []string{"cameron"}, "REVIEW_REQUIRED", "BLOCKED"
+	}
+	f.opened("card", 7, "feat-7", "main", needs)
+	f.sweepAll()
+	f.wantState("card", WorkBlocked)
+	_, err := f.db.MarkPRStatusStale(ctx, "acme/widget", "feat-7", f.now)
+	f.ok(err)
+	// Nothing was owed of one that was never read before its push.
+	f.opened("fresh", 8, "feat-8", "main", needs)
+	_, err = f.db.MarkPRStatusStale(ctx, "acme/widget", "feat-8", f.now)
+	f.ok(err)
+	for range 2 {
+		f.sweepAll()
+		if c := f.wantState("card", WorkBlocked).Conditions; len(c) != 1 || !c[0].LastKnown {
+			t.Errorf("waits for %+v, want it as last known", c)
+		}
+		f.wantWaits("fresh")
+	}
+	f.now = f.now.Add(time.Minute)
+	f.opened("card", 7, "feat-7", "main", needs, func(s *PRStatus) {
+		s.Head, s.ReviewDecision, s.Mergeable, s.MergeState = "sha-9", "", "UNKNOWN", "UNKNOWN"
+	})
+	f.exec(`UPDATE pr_status SET stale_at = ''`)
+	f.sweepAll()
+	f.wantState("card", WorkBlocked)
+	f.now = f.now.Add(time.Minute)
+	f.opened("card", 7, "feat-7", "main", needs, func(s *PRStatus) { s.Head, s.ReviewDecision, s.MergeState = "sha-9", "APPROVED", "CLEAN" })
+	f.sweepAll()
+	f.wantState("card", WorkReadyToMerge)
+	f.wantWaits("card")
+}
+
+// Each review that is owed is of its own pull request: two of a repository are
+// two groups of the Blocked lane.
+func TestEachOwedReviewIsItsOwnGroup(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.ok(f.db.SetInstanceValue(ctx, operatorLoginKey, "cameron"))
+	f.task("a", "b")
+	for i, card := range []string{"a", "b"} {
+		f.opened(card, 7+i, "feat-"+card, "main", func(s *PRStatus) {
+			s.ApprovedBy, s.ReviewDecision, s.MergeState = []string{"cameron"}, "REVIEW_REQUIRED", "BLOCKED"
+		})
+	}
+	f.sweepAll()
+	groups := newWorkWaiting(f.list().Items).groups()
+	if len(groups) != 2 || groups[0].Label != "a required review of #7" || groups[0].Unblocks.Count != 1 || groups[1].Label != "a required review of #8" {
+		t.Errorf("groups %+v", groups)
 	}
 }
 
@@ -185,6 +246,21 @@ func TestRunningWaitsForTheInstancesCommit(t *testing.T) {
 	if c := f.item("card").Conditions[0]; !c.LastKnown {
 		t.Errorf("waits for %+v", c)
 	}
+
+	// A worker that has not been heard of neither clears nor adds a block.
+	late := f.now
+	f.now = f.now.Add(WorkSourceBudgets[WorkSourceWorker] + time.Second)
+	contained["m2@def456"] = true
+	f.task("newer")
+	f.opened("newer", 5, "feat-5", "main")
+	f.declared("newer", WorkPredicateRunning, "dep@w-1")
+	f.sweepAll()
+	if c := f.wantState("elsewhere", WorkBlocked).Conditions[0]; !c.LastKnown {
+		t.Errorf("on a silent worker: waits for %+v", c)
+	}
+	f.wantState("newer", WorkReadyToMerge)
+	f.wantWaits("newer", "running dep@w-1 unknown agent")
+	f.now = late
 
 	contained["m2@abc123"], contained["m2@def456"] = true, false
 	f.linked("dep")

@@ -64,6 +64,17 @@ func waitsFor(predicate, target string, state string) WorkConditionFact {
 	return WorkConditionFact{Predicate: predicate, Target: target, Label: target, Source: WorkFromOperator, Reason: "why", Known: WorkTargetFact{State: state}}
 }
 
+func approvedBy(login string, pr WorkPRFact) WorkPRFact {
+	pr.ApprovedBy = []string{login}
+	return pr
+}
+
+// failingToo is a pull request with a check that fails on its base too.
+func failingToo(pr WorkPRFact) WorkPRFact {
+	pr.BaseBranch, pr.FailingOnBase = "main", []string{"e2e"}
+	return pr
+}
+
 // An item that waits for something is blocked unless a thread of it can move
 // without that, whoever says it waits; what lands after another never offers
 // its merge.
@@ -84,6 +95,10 @@ func TestWhenAnItemIsBlocked(t *testing.T) {
 	second.Number, second.HeadBranch, second.BaseBranch = 8, "feat-8", "feat-7"
 	first := workPR(PRReady)
 	first.HeadBranch = "feat-7"
+	failingTop := workPR(PRFailing)
+	failingTop.Number, failingTop.BaseBranch = 8, "feat-7"
+	theirs := waitsFor(WorkPredicateReviewedBy, "acme/widget#7", PRNeedsReview)
+	theirs.On = "acme/widget#7"
 	with := func(f WorkFacts, conditions ...WorkConditionFact) WorkFacts {
 		f.Conditions = conditions
 		return f
@@ -123,6 +138,19 @@ func TestWhenAnItemIsBlocked(t *testing.T) {
 		{"done", with(WorkFacts{PRs: []WorkPRFact{workPR(PRMerged)}}, unmet), WorkDone, WorkRulePRsEnded},
 
 		{"the only pull request stacked on another's", with(ready, on("7")), WorkBlocked, WorkRuleCondition},
+		{"stacked, a draft", with(WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}}, on("7")), WorkBuilding, WorkRuleOpenThread},
+		{"stacked, failing", with(WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}}, on("7")), WorkBuilding, WorkRuleOpenThread},
+		{"stacked, checks running", with(WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}}, on("7")), WorkBuilding, WorkRuleOpenThread},
+		{"stacked, a review needed", with(WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, on("7")), WorkNeedsReview, WorkRuleOnlyReviewLeft},
+		{"stacked, a review given, another needed", with(WorkFacts{PRs: []WorkPRFact{approvedBy("zoe", workPR(PRNeedsReview))}}, on("7")), WorkBlocked, WorkRuleCondition},
+		{"stacked, the review someone else's", with(WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, on("7"), theirs), WorkBlocked, WorkRuleCondition},
+		{"stacked, a review needed, approved by its loop", with(WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}, Loops: []WorkLoopFact{approved}}, on("7")), WorkBlocked, WorkRuleCondition},
+		{"stacked, approved by its loop", with(WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{approved}}, on("7")), WorkBlocked, WorkRuleCondition},
+		{"stacked, ready but for a check its base fails too", with(WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}}, on("7")), WorkBuilding, WorkRuleOpenThread},
+		{"stacked, its author idle, a draft", with(WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, PRs: []WorkPRFact{workPR(PRDraft)}}, on("7")), WorkBuilding, WorkRuleAgentRunning},
+		{"stacked, its author idle, ready", with(WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, PRs: []WorkPRFact{workPR(PRReady)}}, on("7")), WorkBlocked, WorkRuleCondition},
+		{"the bottom of its stack on another's, the top failing", with(WorkFacts{PRs: []WorkPRFact{first, failingTop}}, on("7")), WorkBuilding, WorkRuleOpenThread},
+		{"a draft that waits as a whole", with(WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}}, unmet), WorkBlocked, WorkRuleCondition},
 		{"the bottom of its stack on another's", with(stacked, on("7")), WorkBlocked, WorkRuleCondition},
 		{"the top of its stack on another's", with(stacked, on("8")), WorkReadyToMerge, WorkRuleLayersReady},
 

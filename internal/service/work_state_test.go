@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -131,6 +132,12 @@ func TestDeriveTable(t *testing.T) {
 		{"ready past the approved head", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"))}}, WorkInReview, WorkRuleHeadMoved},
 		{"ready past the head a closed loop approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
 		{"pushed to since it was ready", WorkFacts{PRs: []WorkPRFact{stale}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkInReview, WorkRuleHeadMoved},
+		{"ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
+		{"one of two ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
+		{"ready but for a check, approved, its steward watching", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
+		{"ready but for a check, in review", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
+		{"ready but for a check, its agent idle", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Agents: []WorkAgentFact{workAgent("idle")}}, WorkBuilding, WorkRuleAgentRunning},
+		{"a review and a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRNeedsReview))}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
 		{"one of two ready", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), second}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"only a review", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
@@ -183,6 +190,64 @@ func TestDeriveTable(t *testing.T) {
 				t.Errorf("conditions %v, decision %v; want none yet", got.Conditions, got.Decision)
 			}
 		})
+	}
+}
+
+// A check that fails holds the merge, required or not, and whether or not the
+// base fails it too; so does one that runs. The verdict every surface shares
+// says as it did.
+func TestACheckThatFailsOrRunsHoldsTheMerge(t *testing.T) {
+	t.Parallel()
+	check := func(name, state string) PRCheck { return PRCheck{Name: name, State: state} }
+	for _, tc := range []struct {
+		name           string
+		checks         []PRCheck
+		change         func(*PRStatus)
+		verdict, state string
+		reason         string
+	}{
+		{"all pass", []PRCheck{check("go", CheckPassing)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
+		{"one was cancelled", []PRCheck{check("docs", CheckCancelled)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
+		{"one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase), check("go", CheckPassing)}, nil, PRReady, WorkBuilding, "#7 is mergeable, but e2e failing (also failing on main)"},
+		{"two do, on a base that is not known", []PRCheck{check("e2e", CheckFailingOnBase), check("lint", CheckFailingOnBase)}, func(s *PRStatus) { s.BaseBranch = "" }, PRReady, WorkBuilding, "#7 is mergeable, but e2e, lint failing (also failing on its base)"},
+		{"one that is not required fails", []PRCheck{check("e2e", CheckFailing)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing"},
+		{"one fails, another on the base too", []PRCheck{check("e2e", CheckFailing), check("lint", CheckFailingOnBase)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing, lint failing (also failing on main)"},
+		{"one that is required fails", []PRCheck{{Name: "go", State: CheckFailing, Required: true}}, func(s *PRStatus) { s.MergeState = "BLOCKED" }, PRFailing, WorkBuilding, "#7 is open: CI failing: go"},
+		{"one that is not required runs", []PRCheck{check("e2e", CheckPending)}, nil, PRRunning, WorkBuilding, "#7 is open: Checks running (e2e)"},
+		{"a review is left, and one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase)}, func(s *PRStatus) { s.ReviewDecision, s.MergeState = "REVIEW_REQUIRED", "BLOCKED" }, PRNeedsReview, WorkNeedsReview, "#7 waits for a required review · #7: e2e failing (also failing on main)"},
+		{"the review is left, and one runs", []PRCheck{check("e2e", CheckPending)}, func(s *PRStatus) { s.ReviewDecision, s.MergeState = "REVIEW_REQUIRED", "BLOCKED" }, PRRunning, WorkBuilding, "#7 is open: Checks running (e2e)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEngineFixture(t)
+			f.task("card")
+			change := func(s *PRStatus) {
+				s.Checks = tc.checks
+				if tc.change != nil {
+					tc.change(s)
+				}
+			}
+			f.opened("card", 7, "feat-7", "main", change)
+			f.sweepAll()
+			if item := f.wantState("card", tc.state); item.Reason != tc.reason {
+				t.Errorf("because %q, want %q", item.Reason, tc.reason)
+			}
+			status := prStatuses(context.Background(), f.db, "acme/widget", []int{7})[7]
+			if got := status.Verdict().State; got != tc.verdict {
+				t.Errorf("its verdict is %s, want %s", got, tc.verdict)
+			}
+		})
+	}
+	// What else goes on is said first.
+	at := failingToo(workPR(PRReady))
+	for want, f := range map[string]WorkFacts{
+		"The agent is idle · #7 is mergeable, but e2e failing (also failing on main)": {PRs: []WorkPRFact{at}, Agents: []WorkAgentFact{workAgent("idle")}},
+		"Approved · #7 is mergeable, but e2e failing (also failing on main)":          {PRs: []WorkPRFact{at}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}},
+	} {
+		f.TaskID = "card"
+		if got := Derive(f, workNow); got.Reason != want {
+			t.Errorf("because %q, want %q", got.Reason, want)
+		}
 	}
 }
 

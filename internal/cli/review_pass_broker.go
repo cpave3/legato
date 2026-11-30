@@ -20,9 +20,9 @@ type ReviewPassAnswerResult struct {
 	BlockedBy *service.DeclaredCondition `json:"blocked_by,omitempty"`
 }
 
-// ReviewBlocker answers that a failing check waits for another pull request
-// (service.WorkEngine).
-type ReviewBlocker interface {
+// BlockedCheckAnswerer answers that a failing check waits for another pull
+// request (service.WorkEngine).
+type BlockedCheckAnswerer interface {
 	AnswerBlockedCheck(ctx context.Context, who service.ReviewAnswerer, id, note, on string) (loopTask string, declared *service.DeclaredCondition, err error)
 }
 
@@ -32,7 +32,7 @@ type ReviewBlocker interface {
 // names (B4). Only the author task's main slot is let through. hasSkill says
 // whether the author's agent has a skill (the stack guidance names one); nil
 // for none.
-func ReviewPassBrokerOps(db *store.Store, hasSkill func(string) bool, blocker ReviewBlocker) map[string]BrokerOp {
+func ReviewPassBrokerOps(db *store.Store, hasSkill func(string) bool, answers BlockedCheckAnswerer) map[string]BrokerOp {
 	answerer := func(caller BrokerCaller) service.ReviewAnswerer {
 		return service.ReviewAnswerer{TaskID: caller.TaskID, ExecutionID: caller.ExecutionID}
 	}
@@ -68,7 +68,7 @@ func ReviewPassBrokerOps(db *store.Store, hasSkill func(string) bool, blocker Re
 			if err := json.Unmarshal(raw, &args); err != nil || args.Item == "" {
 				return nil, refuse("bad_request", "an item and its answer are required")
 			}
-			result, err := AnswerBlockedCheck(ctx, blocker, answerer(caller), args.Item, args.Note, args.BlockedBy)
+			result, err := AnswerBlockedCheck(ctx, answers, answerer(caller), args.Item, args.Note, args.BlockedBy)
 			if err != nil {
 				return nil, reviewPassRefusal(err)
 			}
@@ -78,8 +78,8 @@ func ReviewPassBrokerOps(db *store.Store, hasSkill func(string) bool, blocker Re
 }
 
 // AnswerBlockedCheck is `legato review-pass answer --replied --blocked-by`.
-func AnswerBlockedCheck(ctx context.Context, blocker ReviewBlocker, who service.ReviewAnswerer, id, note, on string) (ReviewPassAnswerResult, error) {
-	loopTask, declared, err := blocker.AnswerBlockedCheck(ctx, who, id, note, on)
+func AnswerBlockedCheck(ctx context.Context, answers BlockedCheckAnswerer, who service.ReviewAnswerer, id, note, on string) (ReviewPassAnswerResult, error) {
+	loopTask, declared, err := answers.AnswerBlockedCheck(ctx, who, id, note, on)
 	return ReviewPassAnswerResult{TaskID: loopTask, Item: id, Answer: service.AnswerReplied, BlockedBy: declared}, err
 }
 

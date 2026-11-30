@@ -232,15 +232,33 @@ func (r *workConditionReader) fromReviews(ctx context.Context) error {
 		return err
 	}
 	for _, id := range r.ids {
-		f := r.facts[id]
+		f, owed := r.facts[id], r.reviewsOwed(id)
 		for _, pr := range f.openPRs() {
-			if reason := pr.operatorDone(operator); reason != "" && pr.onlyReviewLeft() && f.loopAllows(pr) {
-				c := f.waitFor(WorkPredicateReviewedBy, strings.ToLower(pr.Repo)+" reviewers", WorkFromReview, reason)
+			reason := pr.operatorDone(operator)
+			left := pr.onlyReviewLeft() && f.loopAllows(pr)
+			if reason != "" && (left || (pr.unread() && owed[pr.id()])) {
+				c := f.waitFor(WorkPredicateReviewedBy, pr.id(), WorkFromReview, reason)
 				c.On, c.Known = pr.id(), WorkTargetFact{State: pr.Verdict.State, Behind: r.opts.Budgets.source(WorkSourceGitHub, "", pr.ReadAt, r.now).Behind}
 			}
 		}
 	}
 	return nil
+}
+
+// reviewsOwed are the pull requests of a card whose review someone else owed
+// when it was last worked out.
+func (r *workConditionReader) reviewsOwed(taskID string) map[string]bool {
+	owed := map[string]bool{}
+	for _, c := range workOfRow(r.before[taskID]).Conditions {
+		owed[c.On] = owed[c.On] || (c.Predicate == WorkPredicateReviewedBy && c.Answer == WorkUnmet)
+	}
+	return owed
+}
+
+// unread says what a pull request's merge waits for is not known now: it was
+// pushed to, or GitHub works it out.
+func (pr *WorkPRFact) unread() bool {
+	return pr.Verdict.State == PRUnread || pr.Verdict.State == PRUnknown
 }
 
 // operatorDone says why the operator cannot give the review a pull request
@@ -437,10 +455,7 @@ func (r *workConditionReader) know(ctx context.Context) error {
 				err = r.knowRunning(ctx, c)
 			}
 		case WorkPredicateReviewedBy:
-			c.Label = "a required review of " + c.Target
-			if i := strings.LastIndex(c.On, "#"); i >= 0 {
-				c.Label = "a required review of " + c.On[i:]
-			}
+			c.Label = "a required review of " + shortPR(c.Target)
 		case WorkPredicateWaits:
 			c.Label = workWaitLabels[c.Target]
 		}
@@ -505,13 +520,17 @@ func ticketWord(card *store.WorkTargetCard) string {
 	return WorkTargetOpen
 }
 
+// shortPR is a pull request's number (#12), as a person reads it.
+func shortPR(id string) string {
+	if i := strings.LastIndex(id, "#"); i >= 0 {
+		return id[i:]
+	}
+	return id
+}
+
 // knowMerged is a pull request as the one cache has it.
 func (r *workConditionReader) knowMerged(c *WorkConditionFact) {
-	c.Label = c.Target
-	if i := strings.LastIndex(c.Target, "#"); i >= 0 {
-		c.Label = c.Target[i:]
-	}
-	c.Label += " to merge"
+	c.Label = shortPR(c.Target) + " to merge"
 	if owner := r.owners[c.Target]; owner != "" {
 		c.tie(r.cards.id(owner), owner)
 	}
@@ -537,16 +556,16 @@ func splitRunning(target string) (task, instance string) {
 // runs a commit that has them all.
 func (r *workConditionReader) knowRunning(ctx context.Context, c *WorkConditionFact) error {
 	task, id := splitRunning(c.Target)
-	on, err := workInstance(ctx, r.db, r.opts, id)
+	instance, err := workInstance(ctx, r.db, r.opts, id)
 	if err != nil {
 		return err
 	}
-	c.Label = c.tie(r.cards.id(task), task) + " to run " + on.where
+	c.Label = c.tie(r.cards.id(task), task) + " to run " + instance.where
 	c.Known = r.mergedAll(r.merges[task])
 	if c.Known.State != PRMerged {
 		return nil
 	}
-	c.Known.Behind = !on.here && r.opts.Budgets.source(WorkSourceWorker, id, on.readAt, r.now).Behind
+	c.Known.Behind = !instance.here && r.opts.Budgets.source(WorkSourceWorker, id, instance.readAt, r.now).Behind
 	contains := true
 	for _, pr := range r.merges[task] {
 		row := r.prs[pr]
@@ -554,7 +573,7 @@ func (r *workConditionReader) knowRunning(ctx context.Context, c *WorkConditionF
 		if row.State != PRMerged {
 			continue
 		}
-		has, known := r.contains(ctx, row.Repo, on.commit, status.MergeCommit)
+		has, known := r.contains(ctx, row.Repo, instance.commit, status.MergeCommit)
 		if !ok || !known {
 			return nil
 		}

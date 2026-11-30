@@ -204,6 +204,77 @@ func TestAStackBlocksLandingAlone(t *testing.T) {
 	f.wantWaits("upper")
 }
 
+// A base that was read too long ago neither frees what is stacked on it nor
+// holds what was not held before.
+func TestABasePastItsBudgetNeitherClearsNorAddsABlock(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("base", "upper", "late")
+	f.opened("base", 1, "feat-1", "main")
+	f.opened("upper", 2, "feat-2", "feat-1")
+	f.opened("late", 3, "feat-3", "main")
+	f.sweepAll()
+	f.wantState("upper", WorkBlocked)
+	f.now = f.now.Add(WorkSourceBudgets[WorkSourceGitHub] + time.Second)
+	f.opened("late", 3, "feat-3", "feat-1") // came to stand on it since
+	for range 2 {
+		f.sweepAll()
+		if c := f.wantState("upper", WorkBlocked).Conditions[0]; !c.LastKnown {
+			t.Errorf("waits for %+v, want it as last known", c)
+		}
+		f.wantState("late", WorkReadyToMerge)
+		f.wantWaits("late")
+	}
+	f.status(1, "open", "sha-1", f.now, func(s *PRStatus) { s.HeadBranch, s.BaseBranch = "feat-1", "main" })
+	f.sweepAll()
+	f.wantState("late", WorkBlocked)
+	f.status(1, "merged", "sha-1", f.now)
+	f.sweepAll()
+	f.wantState("upper", WorkReadyToMerge)
+}
+
+// The card that owns a shared loop, away on a worker that has not been heard
+// of, neither clears what waits for its decision nor holds what did not.
+func TestAnAwayOwnerThatIsSilentNeitherClearsNorAddsABlock(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("owner", "other", "late")
+	f.opened("other", 1, "feat-1", "main")
+	f.run("wr-1", "owner", "")
+	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "owner"}, store.ReviewLoopPR{Number: 1}, store.ReviewLoopPR{Number: 2})
+	f.exec(`UPDATE review_loops SET phase = 'stuck' WHERE id = ?`, loop)
+	f.exec(`INSERT INTO workers (instance_id, address, name, main_name, ca_certificate, token_secret, sandbox, handoff_version, paired_at) VALUES ('w', 'x', 'box', 'm', '', 's', 1, 2, '2026-11-30T00:00:00Z')`)
+	says := func(state string) {
+		t.Helper()
+		raw, err := json.Marshal(HandoffSummary{Work: &WorkerWork{WorkState: WorkState{State: state, Rule: "r"}}})
+		f.ok(err)
+		f.exec(`UPDATE workers SET last_pull_at = ?`, f.now.Format(time.RFC3339))
+		f.exec(`INSERT INTO away_tasks (handoff_id, task_id, worker_instance_id, state, purpose, kind, repo, branch, left_column, last_summary, created_at, updated_at)
+			VALUES ('h', 'owner', 'w', 'away', 'make_change', 'new_branch', 'o/r', 'b', 'Doing', ?, '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')
+			ON CONFLICT (handoff_id) DO UPDATE SET last_summary = excluded.last_summary`, string(raw))
+	}
+	says(WorkNeedsDecision)
+	f.sweepAll()
+	f.wantState("other", WorkBlocked)
+	f.wantWaits("other", "decided owner unmet shared_loop")
+
+	f.now = f.now.Add(WorkSourceBudgets[WorkSourceWorker] + time.Second)
+	f.opened("late", 2, "feat-2", "main")
+	for range 2 {
+		f.sweepAll()
+		if c := f.wantState("other", WorkBlocked).Conditions[0]; !c.LastKnown {
+			t.Errorf("waits for %+v, want it as last known", c)
+		}
+		f.wantWaits("late")
+	}
+	says(WorkNeedsDecision)
+	f.sweepAll()
+	f.wantWaits("late", "decided owner unmet shared_loop")
+	says(WorkBuilding)
+	f.sweepAll()
+	f.wantWaits("other")
+}
+
 func (f *engineFixture) item(card string) WorkItem {
 	f.t.Helper()
 	item, err := f.engine.Get(context.Background(), card)

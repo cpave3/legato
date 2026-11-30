@@ -172,6 +172,7 @@ func prFact(places []store.WorkPR, row store.PRStatusRow) WorkPRFact {
 	}
 	return WorkPRFact{Repo: status.Repo, Number: status.Number, Title: status.Title, URL: status.URL, State: status.State, Draft: status.Draft,
 		Head: status.Head, HeadBranch: status.HeadBranch, BaseBranch: status.BaseBranch, Verdict: status.Verdict(), Stale: status.Stale,
+		Failing: status.named(CheckFailing, false), FailingOnBase: status.named(CheckFailingOnBase, false), MergeState: status.MergeState,
 		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
 }
 
