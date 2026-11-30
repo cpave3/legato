@@ -41,10 +41,20 @@ type WorkItem struct {
 	// Behind are the sources of its facts past their budgets
 	// (WorkSource...): what rests on them is last known.
 	Behind []string `json:"behind"`
+	// Worker is the worker a card away on one is on, nil for another.
+	Worker *WorkItemWorker `json:"worker,omitempty"`
 	// Revision is of the write that last changed it; AsOf when its facts
 	// were last read, whether or not they changed it.
 	Revision int64     `json:"revision"`
 	AsOf     time.Time `json:"as_of"`
+}
+
+// WorkItemWorker is the worker whose state an item has. AsOf is when the
+// worker worked that out, zero for one that sends none.
+type WorkItemWorker struct {
+	InstanceID string    `json:"instance_id"`
+	Name       string    `json:"name"`
+	AsOf       time.Time `json:"as_of,omitzero"`
 }
 
 // WorkItems is every work item, by task ID. Revision is of the last write;
@@ -397,11 +407,15 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 	if err != nil {
 		return WorkItems{}, err
 	}
+	workers, err := e.workersOf(ctx)
+	if err != nil {
+		return WorkItems{}, err
+	}
 	out := WorkItems{AsOf: e.AsOf(), Revision: revision, Items: make([]WorkItem, 0, len(rows))}
 	heard := !out.AsOf.IsZero()
 	for _, row := range rows {
 		item := workOfRow(row)
-		item.AsOf = e.asOfItem(row)
+		item.AsOf, item.Worker = e.asOfItem(row), workers[row.TaskID]
 		out.Items = append(out.Items, item)
 		if !heard && item.AsOf.After(out.AsOf) {
 			out.AsOf = item.AsOf
@@ -416,9 +430,46 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 	if err != nil {
 		return nil, err
 	}
+	workers, err := e.workersOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	item := workOfRow(*row)
-	item.AsOf = e.asOfItem(*row)
+	item.AsOf, item.Worker = e.asOfItem(*row), workers[taskID]
 	return &item, nil
+}
+
+// workersOf are the workers of the cards away on one, by card. They are
+// joined as an item is served: a worker says every minute that a state still
+// holds, which is no change of the item.
+func (e *WorkEngine) workersOf(ctx context.Context) (map[string]*WorkItemWorker, error) {
+	away, err := e.db.ListAwayTasks(ctx)
+	workers := map[string]*WorkItemWorker{}
+	for _, a := range away {
+		worker := &WorkItemWorker{InstanceID: a.WorkerInstanceID, Name: firstNonEmpty(a.WorkerName, a.WorkerInstanceID)}
+		if work := awayTaskFromRow(a).Work; work != nil {
+			worker.AsOf = work.AsOf
+		}
+		workers[a.TaskID] = worker
+	}
+	return workers, err
+}
+
+// Carried is a card's state as a worker's summary rows carry it to the main,
+// nil while none was worked out. A missed sweep leaves its agents and runs
+// behind.
+func (e *WorkEngine) Carried(ctx context.Context, taskID string) *WorkerWork {
+	row, err := e.db.GetWorkItem(ctx, taskID)
+	if err != nil {
+		return nil
+	}
+	item := workOfRow(*row)
+	work := &WorkerWork{WorkState: item.WorkState, AsOf: e.asOfItem(*row)}
+	if e.opts.Now().Sub(work.AsOf) > workEngineLate {
+		work.Behind = append(work.Behind, WorkSourceAgents, WorkSourceRuns)
+	}
+	work.Behind = append(work.Behind, item.Behind...)
+	return work
 }
 
 // Facts reads a card's facts now, in any process; store.ErrNotFound for one

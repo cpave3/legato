@@ -74,9 +74,34 @@ type HandoffStreamMessage struct {
 	HandoffID string `json:"handoff_id,omitempty"`
 }
 
-// handoffActivityDebounce is the least time between two rows of one
-// handoff that differ only in their agent's activity.
-const handoffActivityDebounce = time.Second
+const (
+	// handoffActivityDebounce is the least time between two rows of one
+	// handoff that differ only in their agent's activity or the state of
+	// their card's work.
+	handoffActivityDebounce = time.Second
+	// handoffWorkEvery is the least time between two that differ only in
+	// when that state was worked out: what says it still holds.
+	handoffWorkEvery = time.Minute
+)
+
+// HandoffWork says what state a card is in on this worker (the state
+// engine), nil while it has worked out none.
+type HandoffWork interface {
+	Carried(ctx context.Context, taskID string) *WorkerWork
+}
+
+// SetWork has the worker's summary rows carry its cards' states.
+func (s *HandoffWorkerService) SetWork(work HandoffWork) {
+	s.advertMu.Lock()
+	defer s.advertMu.Unlock()
+	s.carried = work
+}
+
+func (s *HandoffWorkerService) work() HandoffWork {
+	s.advertMu.Lock()
+	defer s.advertMu.Unlock()
+	return s.carried
+}
 
 // Pull lists a summary row for each handoff of a main not yet closed.
 func (s *HandoffWorkerService) Pull(ctx context.Context, mainInstanceID string) (HandoffPull, error) {
@@ -143,6 +168,9 @@ func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) Han
 	}
 	row.AgentKind = h.AgentKind
 	row.Account, row.AccountLabel = s.handoffAccountShown(h)
+	if work := s.work(); work != nil {
+		row.Work = work.Carried(ctx, h.TaskID)
+	}
 	return row
 }
 
@@ -248,9 +276,10 @@ func (s *HandoffWorkerService) pushedBranches(ctx context.Context, h store.Hando
 
 // Stream sends a main's Events: first a pull, then a row each time one of
 // its handoffs changes, until ctx ends or send fails. Rows that differ from
-// the last one sent only in the agent's activity go at most once a second
-// per handoff; other changes go at once. A handoff that is no longer open
-// is sent as gone.
+// the last one sent only in the agent's activity or the state of its card's
+// work go at most once a second per handoff, and one that says only that the
+// state still holds once a minute; other changes go at once. A handoff that
+// is no longer open is sent as gone.
 func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string, send func(HandoffStreamMessage) error) error {
 	id, err := InstanceID(ctx, s.db)
 	if err != nil {
@@ -300,15 +329,12 @@ func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string
 		seen := map[string]bool{}
 		for _, r := range rows {
 			seen[r.HandoffID] = true
-			prev, ok := sent[r.HandoffID]
-			if ok && reflect.DeepEqual(prev, r) {
-				continue
-			}
-			if ok && onlyActivityDiffers(prev, r) {
-				if since := now.Sub(sentAt[r.HandoffID]); since < handoffActivityDebounce {
-					if left := handoffActivityDebounce - since; wait == 0 || left < wait {
-						wait = left
-					}
+			if prev, ok := sent[r.HandoffID]; ok {
+				due, left := handoffRowDue(prev, r, now.Sub(sentAt[r.HandoffID]))
+				if left > 0 && (wait == 0 || left < wait) {
+					wait = left
+				}
+				if !due {
 					continue
 				}
 			}
@@ -335,9 +361,33 @@ func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string
 	}
 }
 
-func onlyActivityDiffers(a, b HandoffSummary) bool {
-	a.Activity = b.Activity
+// handoffRowDue says whether a row goes, since the last one sent, and else
+// how long it waits: 0 for until it differs from that one.
+func handoffRowDue(last, row HandoffSummary, since time.Duration) (due bool, wait time.Duration) {
+	if sameHandoffRow(last, row) {
+		return !reflect.DeepEqual(last, row) && since >= handoffWorkEvery, 0
+	}
+	last.Activity, last.Work = row.Activity, row.Work
+	if since < handoffActivityDebounce && reflect.DeepEqual(last, row) {
+		return false, handoffActivityDebounce - since
+	}
+	return true, 0
+}
+
+// sameHandoffRow says two rows differ in nothing, or only in when their
+// card's state was worked out.
+func sameHandoffRow(a, b HandoffSummary) bool {
+	a.Work, b.Work = undatedWork(a.Work), undatedWork(b.Work)
 	return reflect.DeepEqual(a, b)
+}
+
+func undatedWork(work *WorkerWork) *WorkerWork {
+	if work == nil {
+		return nil
+	}
+	undated := *work
+	undated.AsOf = time.Time{}
+	return &undated
 }
 
 // handoffTriggers is a channel that receives when something a summary row
@@ -349,8 +399,9 @@ func (s *HandoffWorkerService) handoffTriggers() (<-chan struct{}, func()) {
 	}
 	types := []events.EventType{events.EventHandoffChanged, events.EventAgentActivityChanged, events.EventAgentStarted,
 		events.EventAgentDied, events.EventAgentCompleted, events.EventCardMoved, events.EventCardUpdated, events.EventCardsRefreshed,
-		// A stage change is sent at once: only an activity change waits.
-		events.EventAgentStageChanged}
+		// A stage change is sent at once: only an activity change, or the
+		// state of the work, waits.
+		events.EventAgentStageChanged, events.EventWorkItemsChanged}
 	subs := make([]<-chan events.Event, 0, len(types))
 	done := make(chan struct{})
 	for _, t := range types {

@@ -481,7 +481,7 @@ func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 		if f := r.facts[a.TaskID]; f != nil {
 			view := awayTaskFromRow(a)
 			f.Away = &WorkAwayFact{HandoffID: a.HandoffID, Worker: firstNonEmpty(a.WorkerName, a.WorkerInstanceID), WorkerID: a.WorkerInstanceID,
-				State: a.State, View: view.View, ReadAt: heard[a.WorkerInstanceID]}
+				State: a.State, View: view.View, Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
 	return err

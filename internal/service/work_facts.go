@@ -240,18 +240,28 @@ type WorkAskFact struct {
 	ReadAt      time.Time `json:"read_at"`
 }
 
+// WorkerWork is the state a worker derived for a handed-off card, as its
+// summary rows carry it (HandoffSummary.Work): AsOf when it worked that out,
+// Behind what it rests on that is past its budget there.
+type WorkerWork struct {
+	WorkState
+	Behind []string  `json:"behind,omitempty"`
+	AsOf   time.Time `json:"as_of"`
+}
+
 // WorkAwayFact is the card's open handoff to a worker, on its main: the
 // handoff's state (sending, away), the worker's last summary as the board
 // words it (View, AwayTask.View), and the state the worker derived, nil
-// from a worker that sends none. ReadAt is when the worker was last heard.
+// from a worker that sends none, or has lost the card. ReadAt is when the
+// worker was last heard.
 type WorkAwayFact struct {
-	HandoffID string     `json:"handoff_id"`
-	Worker    string     `json:"worker,omitempty"`
-	WorkerID  string     `json:"worker_id"`
-	State     string     `json:"state"`
-	View      string     `json:"view,omitempty"`
-	Work      *WorkState `json:"work,omitempty"`
-	ReadAt    time.Time  `json:"read_at,omitzero"`
+	HandoffID string      `json:"handoff_id"`
+	Worker    string      `json:"worker,omitempty"`
+	WorkerID  string      `json:"worker_id"`
+	State     string      `json:"state"`
+	View      string      `json:"view,omitempty"`
+	Work      *WorkerWork `json:"work,omitempty"`
+	ReadAt    time.Time   `json:"read_at,omitzero"`
 }
 
 // WorkHandFact is a card handed to this worker, whose handoff is open.
@@ -329,7 +339,8 @@ func workSource(name, of string, readAt, now time.Time) WorkSource {
 }
 
 // Sources are the sources the facts rest on at now. GitHub's read is the
-// oldest of the open pull requests'.
+// oldest of the open pull requests'. A worker is behind as well while the
+// state it derived rests on a source behind there.
 func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 	out := []WorkSource{workSource(WorkSourceAgents, "", f.ReadAt, now), workSource(WorkSourceRuns, "", f.ReadAt, now)}
 	var oldest *time.Time
@@ -345,7 +356,9 @@ func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 		out = append(out, workSource(WorkSourceTickets, f.Ticket.Provider, f.Ticket.ReadAt, now))
 	}
 	if f.Away != nil {
-		out = append(out, workSource(WorkSourceWorker, f.Away.WorkerID, f.Away.ReadAt, now))
+		worker := workSource(WorkSourceWorker, f.Away.WorkerID, f.Away.ReadAt, now)
+		worker.Behind = worker.Behind || (f.Away.Work != nil && len(f.Away.Work.Behind) > 0)
+		out = append(out, worker)
 	}
 	return out
 }

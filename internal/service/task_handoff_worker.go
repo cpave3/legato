@@ -109,7 +109,9 @@ type HandoffWorkerService struct {
 	db   *store.Store
 	opts HandoffWorkerOptions
 
-	advertMu  sync.Mutex
+	advertMu sync.Mutex
+	// carried gives the cards' states (SetWork), under advertMu.
+	carried   HandoffWork
 	advert    HandoffAdvertSources
 	workflows HandoffWorkflowRuns
 }

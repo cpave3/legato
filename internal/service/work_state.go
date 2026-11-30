@@ -149,7 +149,7 @@ func workAway(f *WorkFacts, _ time.Time) *WorkState {
 	if f.Away.Work == nil {
 		return inWorkState(WorkBuilding, WorkRuleAway, "Away on %s: %s", nameOr(f.Away.Worker, "a worker"), words(nameOr(f.Away.View, f.Away.State)))
 	}
-	state := *f.Away.Work
+	state := f.Away.Work.WorkState
 	state.Rule = WorkRuleOfWorker + state.Rule
 	return &state
 }

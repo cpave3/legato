@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -239,5 +240,18 @@ func TestFactsOfACardAway(t *testing.T) {
 	got := f.read("card")
 	if got.Away == nil || got.Away.Worker != "box" || got.Away.View != AwayViewWorking || !got.Away.ReadAt.Equal(heard) || got.Away.Work != nil {
 		t.Errorf("away %+v", got.Away)
+	}
+	// With the state the worker derived, until it has lost the card.
+	f.exec(`UPDATE away_tasks SET last_summary = '{"state":"in_progress","work":{"state":"landing","lane":"moving","rule":"approved","conditions":[],"behind":["github"],"as_of":"2026-11-30T05:59:00Z"}}'`)
+	got = f.read("card")
+	if work := got.Away.Work; work == nil || work.State != WorkLanding || !work.AsOf.Equal(f.now.Add(-time.Minute)) {
+		t.Errorf("the worker's state %+v", got.Away.Work)
+	}
+	if behind := behindSources(got.Sources(f.now)); !slices.Equal(behind, []string{WorkSourceWorker}) {
+		t.Errorf("behind %v, want the worker, whose own source is", behind)
+	}
+	f.exec(`UPDATE away_tasks SET lost_at = '2026-11-30T05:59:30Z'`)
+	if got = f.read("card"); got.Away.Work != nil || got.Away.View != AwayViewLost {
+		t.Errorf("lost: %+v", got.Away)
 	}
 }

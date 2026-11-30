@@ -147,7 +147,7 @@ func TestDeriveTable(t *testing.T) {
 		{"handed to this worker", WorkFacts{Handoff: &WorkHandFact{State: "pending"}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"away, its worker silent about its state", WorkFacts{Away: &WorkAwayFact{Worker: "box", View: "in_review"}}, WorkBuilding, WorkRuleAway},
-		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{Work: &WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
+		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{Work: &WorkerWork{WorkState: WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

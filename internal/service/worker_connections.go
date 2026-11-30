@@ -643,7 +643,8 @@ func (c *WorkerConnections) applyPull(ctx context.Context, worker Worker, before
 }
 
 // applyRow keeps a row as its away task's last summary, when the task is
-// this main's and away on that worker, and tells the board.
+// this main's and away on that worker, and tells the board of what it
+// changes.
 func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row HandoffSummary) {
 	a, err := c.db.GetAwayTask(ctx, row.HandoffID)
 	if err != nil || a.ClosedAt != nil || a.WorkerInstanceID != worker.InstanceID {
@@ -662,7 +663,16 @@ func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row Han
 		log.Printf("worker %s: keeping handoff %s's row: %v", worker.Name, row.HandoffID, err)
 		return
 	}
-	c.publish(events.EventCardUpdated, a.TaskID)
+	if !sameAwayRow(a.LastSummary, row) || a.LostAt != nil {
+		c.publish(events.EventCardUpdated, a.TaskID)
+	}
+}
+
+// sameAwayRow says a row tells nothing the one kept did not, but that the
+// card's state still holds.
+func sameAwayRow(kept *string, row HandoffSummary) bool {
+	var last HandoffSummary
+	return kept != nil && json.Unmarshal([]byte(*kept), &last) == nil && sameHandoffRow(last, row)
 }
 
 // lost marks an away task lost on its worker. It stays away: only the
