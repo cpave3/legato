@@ -12,8 +12,11 @@ import (
 // Their databases hold both, so they stay; no new number may join them. 163
 // shipped twice in v0.32.1 (163_managed_hook_states, 163_native_security_
 // incidents): the ledger keeps each migration's name by position, so
-// renaming either would refuse every database that release migrated.
-var shippedDuplicateNumbers = map[string]bool{"120": true, "121": true, "163": true}
+// renaming either would refuse every database that release migrated. 178
+// merged twice on 2026-11-30 (178_pr_status from LEG-725 #504,
+// 178_agent_sessions_turn_ended from LEG-727 #506); a build of main with both
+// migrated the operator's instance before CI caught it, so they stay too.
+var shippedDuplicateNumbers = map[string]bool{"120": true, "121": true, "163": true, "178": true}
 
 // A migration's ledger row is its position among the sorted names, so two
 // branches that each add migration N reorder the ledger of a database that ran
