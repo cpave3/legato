@@ -507,3 +507,5 @@ Gaps in what is recorded:
 - **What job text an agent writes** is kept to known kinds (`other` for any
   other), one line of at most 200 characters without control characters, and
   32 jobs (`cleanHook`), since it reaches the Reeve, the API and the terminal.
+
+The hooks of a session also name its transcript, which its token usage is read from: see [Token usage](token-usage.md).

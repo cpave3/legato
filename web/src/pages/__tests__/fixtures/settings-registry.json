@@ -30,7 +30,8 @@
     "web.tls",
     "web.public_url",
     "approval_devices.android_app_digests",
-    "agents.repository_resources"
+    "agents.repository_resources",
+    "usage.prices"
   ],
   "lists": [
     {
@@ -388,6 +389,30 @@
       "description": "How often Legato reads each subscription's usage. At least 2m.",
       "default_label": "5m",
       "kind": "duration",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "usage.retention.event_days",
+      "title": "Days to keep each model request",
+      "section": "usage",
+      "group": "Token usage",
+      "help": "How many days Legato keeps each model request its agents made. After that, only each day's sums are kept.",
+      "description": "How many days Legato keeps each model request its agents made. After that, only each day's sums are kept.",
+      "default_label": "90",
+      "kind": "int",
+      "class": "change",
+      "mode": "restart"
+    },
+    {
+      "key": "usage.retention.rollup_days",
+      "title": "Days to keep daily sums",
+      "section": "usage",
+      "group": "Token usage",
+      "help": "How many days Legato keeps the daily sums of token usage. Never fewer than it keeps each request.",
+      "description": "How many days Legato keeps the daily sums of token usage. Never fewer than it keeps each request.",
+      "default_label": "365",
+      "kind": "int",
       "class": "change",
       "mode": "restart"
     },

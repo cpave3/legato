@@ -713,6 +713,7 @@ func (p *prTrackingService) applyStatus(ctx context.Context, taskID, branch stri
 		newMeta.State = status.State
 		newMeta.IsDraft = status.IsDraft
 		newMeta.CommentCount = status.CommentCount
+		newMeta.MergedAt = status.MergedAt
 	}
 
 	if !prMetaChanged(oldMeta, newMeta) {

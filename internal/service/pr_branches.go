@@ -179,7 +179,7 @@ func withState(known *store.PRMeta, status *github.PRStatus) *store.PRMeta {
 	pr := *known
 	pr.PRURL, pr.State, pr.IsDraft = status.URL, status.State, status.IsDraft
 	pr.Base, pr.Head, pr.CommentCount, pr.CreatedAt = status.BaseBranch, status.HeadSHA, status.CommentCount, status.CreatedAt
-	pr.SyncOutcome, pr.SyncError = "linked", ""
+	pr.MergedAt, pr.SyncOutcome, pr.SyncError = status.MergedAt, "linked", ""
 	return &pr
 }
 
@@ -929,7 +929,7 @@ func prFromStatus(status *github.PRStatus, method string, pinned bool) *store.PR
 		PRNumber: status.Number, PRURL: status.URL, State: status.State,
 		IsDraft: status.IsDraft, CommentCount: status.CommentCount, Base: status.BaseBranch,
 		Pinned: pinned, MatchMethod: method, SyncOutcome: "linked", Head: status.HeadSHA,
-		CreatedAt: status.CreatedAt, Author: status.Author,
+		CreatedAt: status.CreatedAt, Author: status.Author, MergedAt: status.MergedAt,
 	}
 }
 
@@ -954,7 +954,7 @@ func samePR(a, b *store.PRMeta) bool {
 	// So do Base and Author, so a refresh fills them for a PR tracked
 	// before they were kept.
 	return !prMetaChanged(a, b) && a.Pinned == b.Pinned && a.MatchMethod == b.MatchMethod &&
-		a.SyncOutcome == b.SyncOutcome && a.SyncError == b.SyncError && a.Head == b.Head && a.Base == b.Base && a.Author == b.Author
+		a.SyncOutcome == b.SyncOutcome && a.SyncError == b.SyncError && a.Head == b.Head && a.Base == b.Base && a.Author == b.Author && a.MergedAt == b.MergedAt
 }
 
 func holdsPR(rows []store.TaskBranch, number int) bool {

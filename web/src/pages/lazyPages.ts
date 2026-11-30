@@ -20,6 +20,7 @@ export const AttentionPage = lazy(() => import("./AttentionPage").then(m => ({ d
 export const LearningsPage = lazy(() => import("./LearningsPage").then(m => ({ default: m.LearningsPage })))
 export const LearningDetailPage = lazy(() => import("./LearningDetailPage").then(m => ({ default: m.LearningDetailPage })))
 export const ReportsPage = lazy(() => import("./ReportsPage").then(m => ({ default: m.ReportsPage })))
+export const UsagePage = lazy(() => import("./UsagePage").then(m => ({ default: m.UsagePage })))
 export const RemotePage = lazy(() => import("./RemotePage").then(m => ({ default: m.RemotePage })))
 export const SessionHistoryPage = lazy(() => import("./SessionHistoryPage").then(m => ({ default: m.SessionHistoryPage })))
 export const MacrosPage = lazy(() => import("./MacrosPage").then(m => ({ default: m.MacrosPage })))

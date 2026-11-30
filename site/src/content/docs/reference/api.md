@@ -178,6 +178,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/report` | read | Read the time report |  |
 | `POST` | `/api/attention/{id}/actions/{action_id}` | change | Take an attention item's action | `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}` |
 | `POST` | `/api/attention/{id}/dismiss` | change | Dismiss an attention item | `{"expected_revision": "<source_revision>"}` |
+| `GET` | `/api/report/usage` | read | Read token usage by agent, task, workflow, step, role, model, repo, account or day |  |
+
 
 ## The Reeve
 

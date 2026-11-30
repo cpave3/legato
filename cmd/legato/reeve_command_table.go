@@ -200,6 +200,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"version":        {"read", "Show Legato's version"},
 	"doctor":         {"read", "Check what Legato needs from this machine"},
 	"usage":          {"read", "Show the subscriptions' usage limits"},
+	"usage report":   {"read", "Report agents' token usage"},
 	"usage pin":      {"change", "Pin defaults to a usage profile"},
 	"usage unpin":    {"change", "Remove the usage profile pin"},
 	"tools list":     {"read", "List the tools Legato keeps current"},

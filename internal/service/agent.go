@@ -316,6 +316,9 @@ type AgentSpawnOptions struct {
 	// workflow step, its workflow, a handoff's main. Each is recorded with
 	// its source, and a relaunch carries them.
 	ChosenHooksOff []ManagedHookOffChoice
+	// Usage is what the agent's token usage is for, when its task and
+	// workflow do not say (a review pass); nil for any other.
+	Usage *store.UsageSpan `json:"-"`
 	// Slot is the task's agent slot the agent runs in: "" or "main" for the
 	// main slot, a name such as "reviewer" for a named one, which only
 	// Legato's own services start. Each slot keeps its own tmux session,
@@ -644,6 +647,8 @@ type NewWorkDefaults struct {
 	Agent   string
 	Tier    string
 	Account string
+	// Profile is the usage profile they come from, "" for none.
+	Profile string
 }
 
 // AccountFor is the account new work with the agent tool kind takes when
@@ -912,7 +917,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 	if opt.Account != "" && opt.AgentKind == "" && opt.SessionPolicy != "resume" {
 		opt.AgentKind = "claude-code"
 	}
-	profiled := false
+	profiled, profile := false, ""
 	if opt.AgentKind == "" && opt.SessionPolicy != "resume" && opt.Role == "" && opt.ParentTaskID == "" && !IsReeveTask(ctx, a.store, taskID) {
 		profiled = true
 		defaults, err := a.NewWorkDefaultsFor(ctx, taskID, opt)
@@ -921,6 +926,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		}
 		opt.AgentKind = defaults.Agent
 		opt.Account = defaults.Account
+		profile = defaults.Profile
 		if opt.Tier == "" {
 			opt.Tier = defaults.Tier
 		}
@@ -929,9 +935,11 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		return err
 	}
 	if !profiled {
-		if err := a.keepProfileAccount(ctx, taskID, &opt); err != nil {
+		taken, err := a.keepProfileAccount(ctx, taskID, &opt)
+		if err != nil {
 			return err
 		}
+		profile = taken
 	}
 	adapter := a.resolveAdapter(opt.AgentKind)
 	kind := opt.AgentKind
@@ -1374,6 +1382,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 			return fmt.Errorf("recording Claude account identity: %w", err)
 		}
 	}
+	a.spawnUsage(ctx, taskID, slot, profile, opt, execution)
 	if opt.ReadOnlyCheckout {
 		if err := a.store.SetExecutionReadOnly(ctx, executionID); err != nil {
 			return fmt.Errorf("marking the execution read-only: %w", err)
@@ -2141,23 +2150,31 @@ func (a *agentService) DefaultAdapter() string {
 // the work the profile never chooses for here (swarm roles; the Reeve,
 // which resolves its own profile in ReeveService) is left as the caller
 // made it.
-func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
+func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, opt *AgentSpawnOptions) (profile string, err error) {
 	if opt.AgentKind == "" || opt.Account != "" || opt.AccountIdentity != nil || opt.SessionPolicy == "resume" || opt.Role != "" || opt.ParentTaskID != "" || IsReeveTask(ctx, a.store, taskID) {
-		return nil
+		return "", nil
 	}
 	kind := opt.AgentKind
 	if adapter := a.resolveAdapter(kind); adapter != nil {
 		kind = adapter.Name()
 	}
 	if kind != "claude-code" {
-		return nil
+		return "", nil
 	}
 	defaults, err := a.NewWorkDefaultsFor(ctx, taskID, *opt)
 	if err != nil {
-		return err
+		return "", err
 	}
 	opt.Account = defaults.AccountFor(kind)
-	return nil
+	return defaults.profileOf(opt.Account), nil
+}
+
+// profileOf is the profile an account was taken from, "" when none was.
+func (d NewWorkDefaults) profileOf(account string) string {
+	if account == "" {
+		return ""
+	}
+	return d.Profile
 }
 
 func (a *agentService) NewWorkDefaultsFor(ctx context.Context, taskID string, opt AgentSpawnOptions) (NewWorkDefaults, error) {

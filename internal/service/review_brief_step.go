@@ -349,6 +349,8 @@ func (c *ReviewRunCaller) spawnBriefer(ctx context.Context, rec *store.ReviewLoo
 	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity,
 		Slot: SlotBriefer, WorkingDir: rec.CloneDir, Assignment: prompt, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive}
+	usage := reviewUsage(ctx, c.engine.db, rec, rec.Pass, store.UsageRoleBriefer, ReviewBriefStepType)
+	opts.Usage = &usage
 	if err := agents.SpawnAgent(ctx, rec.HostTask, 0, 0, opts); err != nil {
 		return c.failBrief(ctx, brief, "the briefer could not start: "+err.Error())
 	}
