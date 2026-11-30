@@ -1,0 +1,81 @@
+{
+  "task_id": "CE-7",
+  "read_at": "2026-11-30T16:21:08Z",
+  "ticket": {
+    "provider": "burnlite",
+    "key": "CE-7",
+    "read_at": "2026-11-30T16:15:00Z"
+  },
+  "card": {
+    "key": "CE-7",
+    "title": "A Requires judgement section",
+    "column": "Review",
+    "entered_at": "2026-11-30T05:00:00Z",
+    "read_at": "2026-11-30T16:21:08Z"
+  },
+  "prs": [
+    {
+      "repo": "cpave3/codeeval",
+      "number": 4,
+      "title": "A Requires judgement section",
+      "state": "open",
+      "head": "c4c4c4",
+      "verdict": {
+        "state": "draft",
+        "label": "Draft",
+        "reasons": [
+          {
+            "kind": "draft",
+            "text": "Draft"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T16:20:28Z",
+      "changed_at": "2026-11-30T16:19:00Z",
+      "draft": true
+    }
+  ],
+  "loops": [
+    {
+      "id": "rl-ce7",
+      "owner": "CE-7",
+      "repo": "cpave3/codeeval",
+      "open": true,
+      "phase": "clean",
+      "layers": [
+        {
+          "number": 4,
+          "state": "open",
+          "clean_head": "c4c4c4",
+          "pinned_head": "c4c4c4",
+          "author_task": "CE-7"
+        }
+      ],
+      "read_at": "2026-11-30T16:21:08Z",
+      "approved": true,
+      "pass": 2,
+      "confirmed_at": "2026-11-30T16:01:00Z"
+    }
+  ],
+  "runs": [
+    {
+      "id": "wr-ce7",
+      "workflow": "ticket-to-merged-pr",
+      "title": "Review loop",
+      "status": "running",
+      "live": true,
+      "steps": [
+        {
+          "path": "ready",
+          "title": "Mark ready",
+          "type": "github.pr.ready",
+          "status": "paused",
+          "error": "GitHub did not answer",
+          "started_at": "2026-11-30T16:01:30Z"
+        }
+      ],
+      "created_at": "2026-11-30T06:00:00Z",
+      "read_at": "2026-11-30T16:21:08Z"
+    }
+  ]
+}

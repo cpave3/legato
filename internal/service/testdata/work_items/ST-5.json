@@ -1,0 +1,72 @@
+{
+  "task_id": "ST-5",
+  "read_at": "2026-11-30T16:21:08Z",
+  "ticket": {
+    "provider": "burnlite",
+    "key": "ST-5",
+    "read_at": "2026-11-30T16:15:00Z"
+  },
+  "card": {
+    "key": "ST-5",
+    "title": "Push each stack's metadata with its branches",
+    "column": "Review",
+    "entered_at": "2026-11-30T05:00:00Z",
+    "read_at": "2026-11-30T16:21:08Z"
+  },
+  "prs": [
+    {
+      "repo": "cpave3/staccato",
+      "number": 21,
+      "title": "Push each stack's metadata with its branches",
+      "state": "open",
+      "head": "51515",
+      "verdict": {
+        "state": "failing",
+        "label": "CI failing: test",
+        "reasons": [
+          {
+            "kind": "failing",
+            "text": "CI failing: test"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T16:20:28Z",
+      "changed_at": "2026-11-30T15:38:00Z"
+    }
+  ],
+  "loops": [
+    {
+      "id": "rl-st5",
+      "owner": "ST-5",
+      "repo": "cpave3/staccato",
+      "open": true,
+      "phase": "clean",
+      "layers": [
+        {
+          "number": 21,
+          "state": "open",
+          "clean_head": "51515",
+          "pinned_head": "51515",
+          "author_task": "ST-5"
+        }
+      ],
+      "read_at": "2026-11-30T16:21:08Z",
+      "approved": true,
+      "pass": 2,
+      "stewarding": true,
+      "confirmed_at": "2026-11-30T15:30:00Z"
+    }
+  ],
+  "agents": [
+    {
+      "execution_id": "ex-st-5",
+      "task_id": "ST-5",
+      "slot": "main",
+      "kind": "claude-code",
+      "status": "running",
+      "activity": "idle",
+      "glance": "your_turn",
+      "read_at": "2026-11-30T16:21:08Z"
+    }
+  ]
+}

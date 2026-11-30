@@ -1,0 +1,324 @@
+package service
+
+import (
+	"encoding/json"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+)
+
+var workNow = time.Date(2026, 11, 30, 16, 21, 8, 0, time.UTC)
+
+const workHead = "sha-1"
+
+// The parts of an item the table's cases are made of. Each is the plainest
+// of its kind; a case changes what it is about.
+func workPR(verdict string) WorkPRFact {
+	pr := WorkPRFact{Repo: "acme/widget", Number: 7, State: "open", Head: workHead, ReadAt: workNow, ChangedAt: workNow.Add(-time.Hour),
+		Verdict: PRVerdict{State: verdict, Label: verdict}}
+	switch verdict {
+	case PRMerged, PRClosed:
+		pr.State = verdict
+	case PRReady, PRUnread:
+	default:
+		pr.Verdict.Reasons = []PRReason{{Kind: verdict, Text: verdict}}
+	}
+	return pr
+}
+
+func workLoop(phase string, change ...func(*WorkLoopFact)) WorkLoopFact {
+	loop := WorkLoopFact{ID: "rl-1", Owner: "card", Repo: "Acme/Widget", Open: true, Phase: phase, Pass: 2, Layers: []WorkLayerFact{{Number: 7}}}
+	for _, c := range change {
+		c(&loop)
+	}
+	return loop
+}
+
+func approvedAt(head string) func(*WorkLoopFact) {
+	return func(loop *WorkLoopFact) { loop.Approved, loop.Layers[0].CleanHead = true, head }
+}
+
+func closedAs(outcome string) func(*WorkLoopFact) {
+	return func(loop *WorkLoopFact) { loop.Open, loop.Outcome = false, outcome }
+}
+
+func workRun(steps ...WorkStepFact) WorkRunFact {
+	return WorkRunFact{ID: "wr-1", Title: "Ticket to merged pull request", Status: "running", Live: true, Steps: steps}
+}
+
+func workAgent(activity string) WorkAgentFact {
+	return WorkAgentFact{ExecutionID: "ex-1", TaskID: "card", Slot: "main", Status: "running", Activity: activity}
+}
+
+func workStep(kind, status string) WorkStepFact {
+	return WorkStepFact{Path: "step", Title: "The step", Type: kind, Status: status}
+}
+
+// Every row of the table: what makes it match, and what is next to it and
+// does not.
+func TestDeriveTable(t *testing.T) {
+	t.Parallel()
+	brief := WorkBriefFact{ID: "rb-1", State: BriefReady, Pending: 2, HoldsGate: true}
+	withApprovals := func(kind string, n int) WorkPRFact {
+		pr := workPR(kind)
+		pr.RequiredApprovals = n
+		return pr
+	}
+	stale := workPR(PRUnread)
+	stale.Stale = true
+	twoReasons := workPR(PRNeedsReview)
+	twoReasons.Verdict.Reasons = append(twoReasons.Verdict.Reasons, PRReason{Kind: PRBehind})
+	second := workPR(PRRunning)
+	second.Number = 8
+	ended := func(at time.Time) WorkPRFact {
+		pr := workPR(PRMerged)
+		pr.ChangedAt = at
+		return pr
+	}
+	inDone := WorkCardFact{Column: "Done", Done: true, EnteredAt: workNow.Add(-time.Hour)}
+	for _, tc := range []struct {
+		name        string
+		facts       WorkFacts
+		state, rule string
+	}{
+		{"a card in Done with nothing", WorkFacts{Card: inDone}, WorkDone, WorkRuleDoneColumn},
+		{"every pull request merged", WorkFacts{PRs: []WorkPRFact{ended(workNow)}}, WorkDone, WorkRulePRsEnded},
+		{"closed, not merged", WorkFacts{PRs: []WorkPRFact{workPR(PRClosed)}}, WorkDone, WorkRulePRsEnded},
+		{"merged with an agent running", WorkFacts{PRs: []WorkPRFact{ended(workNow)}, Agents: []WorkAgentFact{workAgent("idle")}}, WorkBuilding, WorkRuleAgentRunning},
+		{"in Done with a pull request open", WorkFacts{Card: inDone, PRs: []WorkPRFact{workPR(PRRunning)}}, WorkBuilding, WorkRuleOpenThread},
+
+		{"nothing at all", WorkFacts{}, WorkParked, WorkRuleNothingLive},
+		{"an ended run", WorkFacts{Runs: []WorkRunFact{{ID: "wr-1", Status: "failed"}}}, WorkParked, WorkRuleNothingLive},
+		{"an interrupted agent", WorkFacts{Agents: []WorkAgentFact{{Status: "interrupted"}}}, WorkParked, WorkRuleNothingLive},
+		{"a plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkParked, WorkRuleNothingLive},
+
+		{"an operator item's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskOperatorItem, Source: "question"}}}, WorkNeedsDecision, WorkRuleQuestion},
+		{"a done note", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskOperatorItem, Source: "done"}}}, WorkBuilding, WorkRuleAgentRunning},
+		{"an agent's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceAgentQuestion}}}, WorkNeedsDecision, WorkRuleQuestion},
+		{"a permission", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceCredential}}}, WorkNeedsDecision, WorkRuleApproval},
+		{"a terminal that asks", WorkFacts{Agents: []WorkAgentFact{workAgent("waiting")}}, WorkNeedsDecision, WorkRuleAgentAsks},
+		{"a plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkNeedsDecision, WorkRulePlan},
+		{"an approved plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{Status: "approved"}}}, WorkBuilding, WorkRuleAgentRunning},
+		{"a gate", WorkFacts{Runs: []WorkRunFact{workRun(workStep("gate", "waiting"))}}, WorkNeedsDecision, WorkRuleGate},
+		{"a manual step", WorkFacts{Runs: []WorkRunFact{workRun(workStep("task.note", "waiting_manual"))}}, WorkNeedsDecision, WorkRuleManualStep},
+		{"a manual step that waits for its agent", WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "step", Status: "waiting_manual", WaitsForAgent: true})}}, WorkBuilding, WorkRuleStepRunning},
+		{"a brief that holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{brief}}, WorkNeedsDecision, WorkRuleBrief},
+		{"a brief that holds nothing", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2}}}, WorkLanding, WorkRuleApproved},
+		{"a stuck loop", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck)}}, WorkNeedsDecision, WorkRuleStuckLoop},
+		{"another card's stuck loop", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkInReview, WorkRuleLoopOpen},
+
+		{"ready with no loop", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}}, WorkReadyToMerge, WorkRuleLayersReady},
+		{"ready and approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkReadyToMerge, WorkRuleLayersReady},
+		{"ready, its loop closed approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkReadyToMerge, WorkRuleLayersReady},
+		{"ready, its loop cancelled", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseEnded, closedAs(ReviewOutcomeCancelled))}}, WorkReadyToMerge, WorkRuleLayersReady},
+		{"ready on GitHub, in review", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
+		{"ready past the approved head", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"))}}, WorkInReview, WorkRuleHeadMoved},
+		{"ready past the head a closed loop approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
+		{"pushed to since it was ready", WorkFacts{PRs: []WorkPRFact{stale}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkInReview, WorkRuleHeadMoved},
+		{"one of two ready", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), second}}, WorkBuilding, WorkRuleOpenThread},
+
+		{"only a review", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
+		{"one ready, one for review", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
+		{"blocked for a required review", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 1)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
+		{"blocked for something else", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 0)}}, WorkBuilding, WorkRuleOpenThread},
+		{"a review and behind", WorkFacts{PRs: []WorkPRFact{twoReasons}}, WorkBuilding, WorkRuleOpenThread},
+		{"a review, in review by its loop", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
+
+		{"a pass under way", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
+		{"a pass that waits for a reviewer", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseWaitingForReviewer)}}, WorkInReview, WorkRuleLoopOpen},
+		{"findings with the author", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Loops: []WorkLoopFact{workLoop(ReviewPhaseWaitingForAuthor)}}, WorkInReview, WorkRuleLoopOpen},
+		{"clean, not confirmed", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean)}}, WorkInReview, WorkRuleLoopOpen},
+		{"a handoff still being written", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Handoff: &WorkHandFact{State: "in_progress"}, Loops: []WorkLoopFact{workLoop(ReviewPhaseAuthor, func(l *WorkLoopFact) { l.HandoffID, l.Pass = "h", 0 })}}, WorkBuilding, WorkRuleAgentRunning},
+
+		{"approved with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkLanding, WorkRuleApproved},
+		{"approved, still a draft", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkLanding, WorkRuleApproved},
+
+		{"an agent at work", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}}, WorkBuilding, WorkRuleAgentRunning},
+		{"a step under way", WorkFacts{Runs: []WorkRunFact{workRun(workStep("repo.ensure", "running"))}}, WorkBuilding, WorkRuleStepRunning},
+		{"a paused step", WorkFacts{Runs: []WorkRunFact{workRun(workStep("repo.ensure", "paused"))}}, WorkBuilding, WorkRuleStepRunning},
+		{"failing with nobody on it", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}}, WorkBuilding, WorkRuleOpenThread},
+		{"never read", WorkFacts{PRs: []WorkPRFact{workPR(PRUnread)}}, WorkBuilding, WorkRuleOpenThread},
+		{"handed to this worker", WorkFacts{Handoff: &WorkHandFact{State: "pending"}}, WorkBuilding, WorkRuleOpenThread},
+
+		{"away, its worker silent about its state", WorkFacts{Away: &WorkAwayFact{Worker: "box", View: "in_review"}}, WorkBuilding, WorkRuleAway},
+		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{Work: &WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tc.facts.TaskID = "card"
+			got := Derive(tc.facts, workNow)
+			if got.State != tc.state || got.Rule != tc.rule {
+				t.Fatalf("%s by %s (%s), want %s by %s", got.State, got.Rule, got.Reason, tc.state, tc.rule)
+			}
+			if got.Reason == "" && tc.facts.Away == nil {
+				t.Error("no reason")
+			}
+			if len(got.Conditions) != 0 || got.Decision != nil {
+				t.Errorf("conditions %v, decision %v; want none yet", got.Conditions, got.Decision)
+			}
+		})
+	}
+}
+
+func TestEachStateHasItsLane(t *testing.T) {
+	t.Parallel()
+	for state, lane := range map[string]string{
+		WorkNeedsDecision: WorkLaneNeedsYou, WorkReadyToMerge: WorkLaneNeedsYou, WorkNeedsReview: WorkLaneNeedsYou,
+		WorkInReview: WorkLaneMoving, WorkLanding: WorkLaneMoving, WorkBuilding: WorkLaneMoving, WorkDone: WorkLaneDone,
+		WorkParked: "", WorkBlocked: WorkLaneBlocked, WorkStalledNudge: WorkLaneStalled, WorkStalledHealing: WorkLaneStalled,
+	} {
+		if got := inWorkState(state, "", "").Lane; got != lane {
+			t.Errorf("%s is in %q, want %q", state, got, lane)
+		}
+	}
+}
+
+// Done leaves its lane at the midnight of the place the engine runs in.
+func TestDoneLeavesItsLaneAtLocalMidnight(t *testing.T) {
+	t.Parallel()
+	brisbane := time.FixedZone("AEST", 10*60*60)
+	merged := workPR(PRMerged)
+	merged.ChangedAt = time.Date(2026, 11, 30, 13, 59, 0, 0, time.UTC) // 23:59 there
+	facts := WorkFacts{TaskID: "card", PRs: []WorkPRFact{merged}}
+	for _, tc := range []struct {
+		now  time.Time
+		lane string
+	}{
+		{time.Date(2026, 11, 30, 23, 59, 59, 0, brisbane), WorkLaneDone},
+		{time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane), ""},
+		{time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane).UTC(), WorkLaneDone}, // still the 30th in UTC
+	} {
+		if got := Derive(facts, tc.now); got.State != WorkDone || got.Lane != tc.lane {
+			t.Errorf("at %s: %s in %q, want done in %q", tc.now, got.State, got.Lane, tc.lane)
+		}
+	}
+}
+
+func TestDeriveGivesThePassAndTheLastProgress(t *testing.T) {
+	t.Parallel()
+	passed := workNow.Add(-7 * time.Minute)
+	loop := workLoop(ReviewPhaseWaitingForReviewer)
+	loop.Passes = []WorkPassFact{{Pass: 2, StartedAt: passed.Add(-time.Hour), EndedAt: passed}}
+	got := Derive(WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: workNow.Add(-48 * time.Hour)}, Loops: []WorkLoopFact{loop}}, workNow)
+	if got.Pass != 3 || !got.LastProgressAt.Equal(passed) {
+		t.Fatalf("pass %d, last progress %s; want pass 3 (the one to come) and %s", got.Pass, got.LastProgressAt, passed)
+	}
+}
+
+// A source past its budget marks the item, and changes no state by itself.
+func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
+	t.Parallel()
+	facts := func(age time.Duration) WorkFacts {
+		pr, newer := workPR(PRReady), workPR(PRReady)
+		pr.ReadAt = workNow.Add(-age)
+		return WorkFacts{TaskID: "card", ReadAt: workNow, PRs: []WorkPRFact{newer, pr}, Ticket: &WorkTicketFact{ReadAt: workNow.Add(-age)}}
+	}
+	for _, tc := range []struct {
+		age    time.Duration
+		behind []string
+	}{
+		{10 * time.Minute, []string{}},
+		{10*time.Minute + time.Second, []string{WorkSourceGitHub}},
+		{15*time.Minute + time.Second, []string{WorkSourceGitHub, WorkSourceTickets}},
+	} {
+		f := facts(tc.age)
+		if got := behindSources(f.Sources(workNow)); !slices.Equal(got, tc.behind) {
+			t.Errorf("%s old: behind %v, want %v", tc.age, got, tc.behind)
+		}
+		if got := Derive(f, workNow); got.State != WorkReadyToMerge {
+			t.Errorf("%s old: %s, want ready_to_merge still", tc.age, got.State)
+		}
+	}
+	never := WorkFacts{ReadAt: workNow, PRs: []WorkPRFact{{State: "open"}}, Away: &WorkAwayFact{WorkerID: "w", ReadAt: workNow.Add(-61 * time.Second)}}
+	if got := behindSources(never.Sources(workNow)); !slices.Equal(got, []string{WorkSourceGitHub, WorkSourceWorker}) {
+		t.Errorf("a pull request never read and a worker silent for 61 s: behind %v", got)
+	}
+}
+
+// Derive reads no store and no clock: the file imports only the plain
+// packages below, names no function of time that reads the clock, and calls
+// no function of this package that is declared elsewhere.
+func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
+	t.Parallel()
+	file, err := parser.ParseFile(token.NewFileSet(), "work_state.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, imported := range file.Imports {
+		if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
+			t.Errorf("work_state.go imports %s", path)
+		}
+	}
+	callable := []string{"append", "len", "make", "max", "min", "T"}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+			callable = append(callable, fn.Name.Name)
+		}
+	}
+	local := map[string]bool{"row": true, "name": true}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "time" && slices.Contains([]string{"Now", "Since", "Until", "After", "Tick", "Local"}, n.Sel.Name) {
+				t.Errorf("work_state.go names time.%s", n.Sel.Name)
+			}
+		case *ast.CallExpr:
+			if fn, ok := n.Fun.(*ast.Ident); ok && !local[fn.Name] && !slices.Contains(callable, fn.Name) {
+				t.Errorf("work_state.go calls %s, which is not declared in it", fn.Name)
+			}
+		}
+		return true
+	})
+}
+
+// The activity and status words Derive matches are the store's.
+func TestDeriveKnowsTheWordsOfItsFacts(t *testing.T) {
+	t.Parallel()
+	agent := workAgent("waiting")
+	if got := Glance(GlanceInput{Status: agent.Status, Activity: agent.Activity}); got != GlanceNeedsYou {
+		t.Errorf("an agent that waits has the glance %s", got)
+	}
+	if WorkflowStepPaused != "paused" || WorkflowStepWaiting != "waiting" || (&gateExecutor{}).Type() != "gate" {
+		t.Error("a step's status or type has another name")
+	}
+}
+
+// The items of 2026-11-30, as the design drew them, kept as their facts.
+// The state is what this slice can say of each; then is what a later ticket
+// changes it to, with the facts that ticket adds.
+func TestTheItemsOf30November(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ key, state, rule, then string }{
+		{"LEG-731", WorkReadyToMerge, WorkRuleLayersReady, ""},
+		{"PROP-629", WorkNeedsDecision, WorkRuleStuckLoop, ""},
+		{"AG-11041", WorkNeedsReview, WorkRuleOnlyReviewLeft, ""},
+		{"LEG-730", WorkLanding, WorkRuleApproved, "blocked: merged(#511), LEG-740"},
+		{"CE-8", WorkReadyToMerge, WorkRuleLayersReady, "blocked: running(LEG-730), LEG-740"},
+		{"CE-7", WorkLanding, WorkRuleApproved, "stalled_healing: its ready step is paused, LEG-741"},
+		{"ST-5", WorkLanding, WorkRuleApproved, "stalled_nudge: failing for 43 minutes, its author idle, LEG-741"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Parallel()
+			raw, err := os.ReadFile(filepath.Join("testdata", "work_items", tc.key+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var facts WorkFacts
+			if err := json.Unmarshal(raw, &facts); err != nil {
+				t.Fatal(err)
+			}
+			if got := Derive(facts, workNow); got.State != tc.state || got.Rule != tc.rule {
+				t.Errorf("%s by %s (%s), want %s by %s", got.State, got.Rule, got.Reason, tc.state, tc.rule)
+			}
+			if behind := behindSources(facts.Sources(workNow)); len(behind) != 0 {
+				t.Errorf("behind %v, want every source in budget", behind)
+			}
+		})
+	}
+}

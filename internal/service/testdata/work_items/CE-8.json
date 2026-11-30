@@ -1,0 +1,54 @@
+{
+  "task_id": "CE-8",
+  "read_at": "2026-11-30T16:21:08Z",
+  "ticket": {
+    "provider": "burnlite",
+    "key": "CE-8",
+    "read_at": "2026-11-30T16:15:00Z"
+  },
+  "card": {
+    "key": "CE-8",
+    "title": "The Legato hook declares its binary",
+    "column": "Review",
+    "entered_at": "2026-11-30T05:00:00Z",
+    "read_at": "2026-11-30T16:21:08Z"
+  },
+  "prs": [
+    {
+      "repo": "cpave3/codeeval",
+      "number": 5,
+      "title": "The Legato hook declares its binary",
+      "state": "open",
+      "head": "c5c5c5",
+      "verdict": {
+        "state": "ready",
+        "label": "Ready to merge"
+      },
+      "read_at": "2026-11-30T16:20:28Z",
+      "changed_at": "2026-11-30T16:19:00Z"
+    }
+  ],
+  "loops": [
+    {
+      "id": "rl-ce8",
+      "owner": "CE-8",
+      "repo": "cpave3/codeeval",
+      "open": true,
+      "phase": "clean",
+      "layers": [
+        {
+          "number": 5,
+          "state": "open",
+          "clean_head": "c5c5c5",
+          "pinned_head": "c5c5c5",
+          "author_task": "CE-8"
+        }
+      ],
+      "read_at": "2026-11-30T16:21:08Z",
+      "approved": true,
+      "pass": 1,
+      "stewarding": true,
+      "confirmed_at": "2026-11-30T15:20:00Z"
+    }
+  ]
+}
