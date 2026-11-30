@@ -357,3 +357,41 @@ func TestAStoppedAgentWithNoHooksIsNotMistakenForAnEarlierOne(t *testing.T) {
 		t.Fatalf("after stopping, got %+v, want the newest execution %s with none recorded", stopped, running.ExecutionID)
 	}
 }
+
+func TestAnAgentsManagedHooksListItsRecentRunsNewestFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newHookPolicyFixture(t)
+	f.hook(t, "gate")
+	f.spawn(t, "task-r", AgentSpawnOptions{})
+	before, err := f.svc.(ManagedHooksReader).AgentManagedHooks(ctx, "task-r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Runs == nil || len(before.Runs) != 0 {
+		t.Fatalf("runs before any = %#v, want an empty list", before.Runs)
+	}
+	if err := f.store.RecordManagedHookRuns(ctx, []store.ManagedHookRun{
+		{ExecutionID: before.ExecutionID, TaskID: "task-r", Event: "canary", Outcome: "canary"},
+		{ExecutionID: before.ExecutionID, TaskID: "task-r", Hook: "gate", Event: "stop", Outcome: "block", DurationMS: 1200, Turn: 1, StopID: "s1", Feedback: "too complex"},
+		{ExecutionID: "ex-elsewhere", TaskID: "task-x", Hook: "gate", Event: "stop", Outcome: "pass"},
+		{ExecutionID: before.ExecutionID, TaskID: "task-r", Hook: "gate", Event: "stop", Outcome: "pass", Turn: 2},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.svc.(ManagedHooksReader).AgentManagedHooks(ctx, "task-r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var outcomes []string
+	for _, run := range got.Runs {
+		outcomes = append(outcomes, run.Event+":"+run.Outcome)
+	}
+	if strings.Join(outcomes, " ") != "stop:pass stop:block canary:canary" {
+		t.Fatalf("runs = %v", outcomes)
+	}
+	block := got.Runs[1]
+	if block.Hook != "gate" || block.DurationMS != 1200 || block.Turn != 1 || block.StopID != "s1" || block.Feedback != "too complex" || block.At.IsZero() {
+		t.Fatalf("block = %+v", block)
+	}
+}

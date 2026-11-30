@@ -160,6 +160,14 @@ A block at `stop` keeps the agent working: it is told every blocking hook's reas
 
 A hook that fails, runs out of time or cannot start lets the agent carry on, and so does any failure of Legato's own runner.
 
+## What Legato records
+
+Legato records every run of a managed hook: the hook, the event, its outcome (`pass`, `block`, `failed`, `timeout`, `capped`), how long it took, the turn, and the start of its reason or error. Each agent session keeps its newest 200 runs. When an agent starts, a run with no hook named, the canary, says its hooks are live.
+
+If the agent cannot reach Legato when a hook has run (Legato is restarting, say), the decision is not held up: the run is kept in the session's `/tmp` folder and sent with the next one.
+
+`GET /api/agents/{task_id}/managed-hooks` lists the agent's newest 50 runs as `runs`, newest first, beside the hooks it has and why the others are off.
+
 ## Phase 1 limits
 
 - Only Claude Code agents get managed hooks.
@@ -168,6 +176,6 @@ A hook that fails, runs out of time or cannot start lets the agent carry on, and
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning.
 - Legato does not yet warn you when an agent's hooks never ran.
-- Hook runs are not recorded or shown yet: a run's outcome reaches no list.
+- Hook runs are recorded, and the agent's managed-hooks API lists them, but the web UI does not show them yet.
 - While a `stop` hook runs, the agent shows as idle, and a block then shows it working again.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

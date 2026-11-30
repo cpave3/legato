@@ -4,6 +4,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/service"
@@ -68,7 +69,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		case "task_update":
 			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
 		}
-	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
+	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
@@ -180,6 +181,10 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 		if wn != nil {
 			wn.NotifyAgentsChanged()
 		}
+	case cli.IPCManagedHookRuns:
+		// The broker recorded runs of an agent's managed hooks, in
+		// whichever process serves it.
+		bus.Publish(events.Event{Type: events.EventManagedHookRunsRecorded, At: time.Now(), Payload: events.ManagedHookRunsRecordedPayload{TaskID: msg.TaskID, ExecutionID: msg.Content}})
 	case "operator_items_changed":
 		// An agent posted or cleared an item for the operator through its
 		// `legato mcp serve`, or through the broker.

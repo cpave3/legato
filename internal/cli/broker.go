@@ -48,6 +48,7 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		"agent.hook":            brokerAgentHook(db, deps),
 		"agent.session_created": brokerSessionCreated(db),
 		"agent.stage":           brokerAgentStage(db),
+		ManagedHooksOp:          brokerManagedHooks(db),
 	}
 	for name, op := range claudeHostOps(db, deps) {
 		ops[name] = op

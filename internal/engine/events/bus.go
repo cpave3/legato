@@ -91,7 +91,18 @@ const (
 	// EventToolsChanged: another process (legato tools) updated or rolled
 	// back a tool Legato keeps current (IPC tools_changed). No payload.
 	EventToolsChanged
+	// EventManagedHookRunsRecorded: runs of an execution's managed hooks
+	// were recorded (the broker op agent.managed_hooks, or the host's own).
+	// Payload: ManagedHookRunsRecordedPayload.
+	EventManagedHookRunsRecorded
 )
+
+// ManagedHookRunsRecordedPayload names the task and execution whose managed
+// hook runs were recorded.
+type ManagedHookRunsRecordedPayload struct {
+	TaskID      string
+	ExecutionID string
+}
 
 // WorkMilestonePayload is a stage milestone for one agent place: a task's
 // slot ("" for main), or a workflow agent's execution (ExecutionID). Back
