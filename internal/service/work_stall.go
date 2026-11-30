@@ -125,6 +125,8 @@ type WorkActOn struct {
 	RunID  string `json:"run_id,omitempty"`
 	Step   string `json:"step,omitempty"`
 	LoopID string `json:"loop_id,omitempty"`
+	// ID is of an approval, an operator item or a plan.
+	ID string `json:"id,omitempty"`
 }
 
 // WorkAction is an action a decision offers.
@@ -199,10 +201,10 @@ func inStall(state *WorkState, stall *WorkStall) *WorkState {
 	return state
 }
 
-// decideStall is an item with a stall that is the operator's: two nudges did
-// not move it, or nothing but them can. Not one that waits for something, or
-// is ready.
-func decideStall(f *WorkFacts, now time.Time) *WorkState {
+// decideStall is the state of an item with a stall that is the operator's to
+// decide, and that stall, nil for none: two nudges did not move it, or
+// nothing but the operator can. Not one that waits for something, or is ready.
+func decideStall(f *WorkFacts, now time.Time) (*WorkState, *workStalling) {
 	for _, s := range f.stalls(now) {
 		stall, decides := f.stall(&s, now)
 		if !decides {
@@ -210,18 +212,16 @@ func decideStall(f *WorkFacts, now time.Time) *WorkState {
 		}
 		for _, row := range []func(*WorkFacts, time.Time) *WorkState{workBlocked, workReadyToMerge, workNeedsReview} {
 			if row(f, now) != nil {
-				return nil
+				return nil, nil
 			}
 		}
 		reason := s.why
 		if s.nudge != "" {
 			reason += fmt.Sprintf(" · %d nudges moved nothing", len(f.acts(&s, workActNudge)))
 		}
-		state := inStall(inWorkState(WorkNeedsDecision, WorkRuleStalled, "%s", reason), stall)
-		state.Decision = &WorkDecision{ID: stall.Key, Kind: WorkRuleStalled, Verb: "Decide", Target: s.thread, Actions: s.actions}
-		return state
+		return inStall(inWorkState(WorkNeedsDecision, WorkRuleStalled, "%s", reason), stall), &s
 	}
-	return nil
+	return nil, nil
 }
 
 // actsSince are what was done about a stall since its thread, which last

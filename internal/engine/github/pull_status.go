@@ -48,6 +48,10 @@ type Pull struct {
 	MergedAt         *string `json:"mergedAt"`
 	// MergeCommit is what merged it, nil until it has.
 	MergeCommit *PullCommit `json:"mergeCommit"`
+	// AutoMerge is nil while auto-merge is off, and MergeQueueEntry while it
+	// is in no merge queue, or where the credential may not read them.
+	AutoMerge       *struct{} `json:"autoMergeRequest"`
+	MergeQueueEntry *struct{} `json:"mergeQueueEntry"`
 	// Author is nil for an account that is gone.
 	Author *PullAuthor `json:"author"`
 	// Reviews are the newest dismissed reviews.
@@ -168,24 +172,37 @@ const ruleFields = `rules(first: 50) { nodes { type parameters {
 ... on PullRequestParameters { requiredApprovingReviewCount }
 ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } }`
 
-// pullsQuery reads n pull requests of a repository; rules says whether it
-// asks for the base's rules.
-func pullsQuery(n int, rules bool) string {
+// mergesFields say whether GitHub merges a pull request by itself.
+const mergesFields = `autoMergeRequest { enabledAt } mergeQueueEntry { position }`
+
+// What a query asks for that a credential may lack, the most first.
+const (
+	asksAll = iota
+	asksRules
+	asksLeast
+)
+
+// pullsQuery reads n pull requests of a repository; asks says how much it
+// asks for: the base's rules, and whether GitHub merges it by itself.
+func pullsQuery(n, asks int) string {
 	var params, fields []string
 	for i := range n {
 		number := "n" + strconv.Itoa(i)
-		ruleset := ""
-		if rules {
+		ruleset, merges := "", ""
+		if asks <= asksRules {
 			ruleset = ruleFields
+		}
+		if asks == asksAll {
+			merges = mergesFields
 		}
 		params = append(params, "$"+number+": Int!")
 		fields = append(fields, fmt.Sprintf(`p%d: pullRequest(number: $%s) { number title url state isDraft headRefOid headRefName baseRefName
-mergeable mergeStateStatus reviewDecision updatedAt mergedAt mergeCommit { oid } author { __typename login }
+mergeable mergeStateStatus reviewDecision updatedAt mergedAt mergeCommit { oid } author { __typename login } %s
 reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
 latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository author { __typename login } commit { oid } } }
 baseRef { %s target { ... on Commit { history(first: %d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { %s } } } } } } } }
 commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage endCursor }
-nodes { %s } } } } } } }`, i, number, ruleset, baseHistoryDepth, baseCheckFields, fmt.Sprintf(checkFields, number)))
+nodes { %s } } } } } } }`, i, number, merges, ruleset, baseHistoryDepth, baseCheckFields, fmt.Sprintf(checkFields, number)))
 	}
 	return "query($owner: String!, $name: String!, " + strings.Join(params, ", ") + ") { repository(owner: $owner, name: $name) { " +
 		strings.Join(fields, "\n") + " } }"
@@ -200,7 +217,9 @@ nodes { ` + fmt.Sprintf(checkFields, "n0") + ` } } } } } } } } }`
 var readQueries = func() map[string]bool {
 	out := map[string]bool{pullChecksQuery: true}
 	for n := 1; n <= maxPullsPerRead; n++ {
-		out[pullsQuery(n, true)], out[pullsQuery(n, false)] = true, true
+		for _, asks := range []int{asksAll, asksRules, asksLeast} {
+			out[pullsQuery(n, asks)] = true
+		}
 	}
 	return out
 }()
@@ -226,8 +245,8 @@ type GraphQL func(query string, vars map[string]any, out any) error
 
 // ReadPulls reads pull requests of owner/name, in the order given, every
 // page of their heads' checks. rateLimited tells a run's rate limit from a
-// refusal, which is tried once more without the base's rules: a credential
-// may lack them alone.
+// refusal, which is tried again without what GitHub merges by itself, then
+// without the base's rules: a credential may lack those alone.
 func ReadPulls(run GraphQL, rateLimited func(error) bool, owner, name string, numbers []int) ([]Pull, error) {
 	out := make([]Pull, 0, len(numbers))
 	for start := 0; start < len(numbers); start += maxPullsPerRead {
@@ -239,10 +258,12 @@ func ReadPulls(run GraphQL, rateLimited func(error) bool, owner, name string, nu
 		var found struct {
 			Repository map[string]*Pull `json:"repository"`
 		}
-		err := run(pullsQuery(len(batch), true), vars, &found)
-		if err != nil && refused(err) && !rateLimited(err) {
+		var err error
+		for _, asks := range []int{asksAll, asksRules, asksLeast} {
 			found.Repository = nil
-			err = run(pullsQuery(len(batch), false), vars, &found)
+			if err = run(pullsQuery(len(batch), asks), vars, &found); err == nil || !refused(err) || rateLimited(err) {
+				break
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -261,10 +282,12 @@ func ReadPulls(run GraphQL, rateLimited func(error) bool, owner, name string, nu
 	return out, nil
 }
 
-// refused says GitHub answered a read with a permission error.
+// refused says GitHub answered a read with a permission error, or does not
+// have a field it asks for (an older GitHub Enterprise Server).
 func refused(err error) bool {
 	text := strings.ToLower(err.Error())
-	return strings.Contains(text, "not accessible") || strings.Contains(text, "forbidden") || strings.Contains(text, "permission")
+	return strings.Contains(text, "not accessible") || strings.Contains(text, "forbidden") || strings.Contains(text, "permission") ||
+		strings.Contains(text, "doesn't exist on type")
 }
 
 // readMoreChecks reads the rest of a pull request's head checks. A head

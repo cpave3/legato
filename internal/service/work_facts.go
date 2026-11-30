@@ -43,6 +43,19 @@ type WorkFacts struct {
 	StalledBy string             `json:"stalled_by,omitempty"`
 	Behind    []string           `json:"behind,omitempty"`
 	Limits    WorkLimits         `json:"limits,omitzero"`
+	// Operator is the operator's login on GitHub, "" while it is not known;
+	// Open the decisions the item had when it was last worked out; Frees how
+	// many items wait for it; Park that the operator parked it, nil for not.
+	Operator string         `json:"operator,omitempty"`
+	Open     []WorkOpenFact `json:"open,omitempty"`
+	Frees    int            `json:"frees,omitempty"`
+	Park     *WorkParkFact  `json:"park,omitempty"`
+}
+
+// WorkParkFact is that the operator parked the item: why, and when.
+type WorkParkFact struct {
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
 }
 
 // WorkLimits are the thresholds that are configured: what every threshold is
@@ -118,6 +131,13 @@ type WorkPRFact struct {
 	// head.
 	Author     string   `json:"author,omitempty"`
 	ApprovedBy []string `json:"approved_by,omitempty"`
+	// ByApp says one of Legato's GitHub Apps opened it. AutoMerge and
+	// InMergeQueue say GitHub merges it by itself.
+	ByApp        bool `json:"by_app,omitempty"`
+	AutoMerge    bool `json:"auto_merge,omitempty"`
+	InMergeQueue bool `json:"in_merge_queue,omitempty"`
+	// Frees is how many items wait for its merge.
+	Frees int `json:"frees,omitempty"`
 	// ReadAt is when GitHub was read, zero before it was; ChangedAt when a
 	// read last differed.
 	ReadAt    time.Time `json:"read_at,omitzero"`

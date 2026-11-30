@@ -361,7 +361,7 @@ func TestAnInterruptedStepAgent(t *testing.T) {
 		t.Errorf("interrupted: %s %+v", got.State, got.Stall)
 	}
 	facts.Runs[0].Steps[0].Agent.State = WorkAgentGone
-	if got := Derive(facts, workNow); got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Decision == nil || len(got.Decision.Actions) == 0 {
+	if got := Derive(facts, workNow); got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Decision == nil || len(got.Decision.Choices) == 0 {
 		t.Errorf("gone: %s by %s %+v", got.State, got.Rule, got.Decision)
 	}
 }
@@ -387,7 +387,7 @@ func TestTwoNudgesMakeADecision(t *testing.T) {
 		t.Errorf("while the second may work: %s %+v", got.State, got.Stall)
 	}
 	got := Derive(facts, workNow.Add(time.Hour))
-	if got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Lane != WorkLaneNeedsYou || got.Decision == nil || got.Decision.Verb != "Decide" || len(got.Decision.Actions) == 0 {
+	if got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Lane != WorkLaneNeedsYou || got.Decision == nil || got.Decision.Verb != "Decide" || len(got.Decision.Choices) == 0 {
 		t.Errorf("after two: %s by %s, %+v", got.State, got.Rule, got.Decision)
 	}
 	facts.PRs[0].Head, facts.Loops[0].Layers[0].CleanHead, facts.Loops[0].Told[0].Head = "sha-2", "sha-2", "sha-2"

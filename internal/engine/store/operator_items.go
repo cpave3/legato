@@ -28,6 +28,8 @@ const (
 	OperatorItemDone = "done"
 	// OperatorItemAnswered: the operator answered a question from Attention.
 	OperatorItemAnswered = "answered"
+	// OperatorItemParked: the operator parked the item's work.
+	OperatorItemParked = "parked"
 )
 
 // OperatorItem is something an agent posted for the operator to see or act

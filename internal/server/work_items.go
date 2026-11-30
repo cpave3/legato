@@ -19,6 +19,8 @@ type WorkItems interface {
 	DeclareCondition(ctx context.Context, by service.WorkCaller, taskID, on, reason string) (*service.DeclaredCondition, error)
 	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
 	Nudge(ctx context.Context, by service.WorkCaller, taskID string) (*service.WorkNudged, error)
+	Park(ctx context.Context, by service.WorkCaller, taskID, reason, confirm string) (*service.WorkPark, error)
+	Measures(ctx context.Context, days int) (*service.WorkMeasures, error)
 	ClearConditionOn(ctx context.Context, by service.WorkCaller, taskID, on string) error
 }
 

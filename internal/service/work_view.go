@@ -24,7 +24,9 @@ type WorkView struct {
 	// Lanes counts the items of each lane, 0 for none: they add up to
 	// Items.
 	Lanes map[string]int `json:"lanes"`
-	Items []WorkItem     `json:"items"`
+	// NeedsYou are the rows of Needs you, ranked.
+	NeedsYou WorkNeedsYouRows `json:"needs_you"`
+	Items    []WorkItem       `json:"items"`
 	// Blocked are the Blocked lane's items by what clears them, what frees
 	// most first.
 	Blocked []WorkBlockGroup `json:"blocked"`
@@ -69,6 +71,8 @@ func (e *WorkEngine) View(ctx context.Context) (WorkView, error) {
 	if view.Sources, err = e.Sources(ctx); err != nil {
 		return WorkView{}, err
 	}
+	view.NeedsYou = needsYou(view.Items)
+	view.NeedsYou.Certain = len(behindSources(view.Sources)) == 0 && len(view.NeedsYou.MayNeedYou) == 0
 	return view, e.addSurroundings(ctx, &view)
 }
 

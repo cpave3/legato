@@ -207,10 +207,12 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/plans/{plan_id}/reopen", ClassChange, "Reopen a plan"},
 
 	// Work items
-	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources"},
+	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason, rule and decision, the rows of Needs you as they are ranked and those last known, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources"},
 	{"GET", "/api/work-items/disagreements", ClassRead, "List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true"},
+	{"GET", "/api/work-items/measures", ClassRead, "Measure how well Needs you did over the last ?days=7: the decisions that entered, and left by the operator's act, by parking, without, or unknown; the operator's acts that never were a decision; and the median from decidable to decided"},
 	{"GET", "/api/work-items/{task_id}", ClassRead, "Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state"},
 	{"POST", "/api/work-items/{task_id}/nudge", ClassChange, "Nudge a stalled work item: tell its agent, prompt its step, resume its agent, start its review pass or run its paused step again, whichever fits"},
+	{"POST", "/api/work-items/{task_id}/park", ClassRisky, "Park a work item: {reason} lists the runs, review loops, agents and requests that stops and the word that confirms it; {reason, confirm} stops them, and the card stays where it is"},
 	{"POST", "/api/work-items/{task_id}/conditions", ClassChange, "Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance"},
 	{"DELETE", "/api/work-items/{task_id}/conditions", ClassChange, "Clear what a work item was declared to wait for, by what it waits for (?on=)"},
 	{"DELETE", "/api/work-items/{task_id}/conditions/{id}", ClassChange, "Clear a declared condition of a work item by its number"},

@@ -19,6 +19,9 @@ const (
 	WorkPredicateRunning    = "running"
 	WorkPredicateReviewedBy = "reviewed_by"
 	WorkPredicateWaits      = "waits"
+	// WorkPredicateMergedBy is never declared either: the merge of a pull
+	// request of the item that is ready, and another person's to merge.
+	WorkPredicateMergedBy = "merged_by"
 )
 
 // What a predicate answers. Unknown neither clears a condition nor blocks
@@ -37,6 +40,7 @@ const (
 	WorkFromLoop   = "shared_loop"
 	WorkFromReview = "review"
 	WorkFromWait   = "wait"
+	WorkFromMerge  = "merge"
 
 	WorkFromAgent    = "agent"
 	WorkFromSteward  = "steward"
@@ -54,6 +58,7 @@ const (
 var workPredicates = map[string]func(*WorkTargetFact) string{
 	WorkPredicateClosed: workClosed, WorkPredicateMerged: workMerged, WorkPredicateDecided: workDecided,
 	WorkPredicateRunning: workRunning, WorkPredicateReviewedBy: workReviewed, WorkPredicateWaits: workClosed,
+	WorkPredicateMergedBy: workMergedBy,
 }
 
 // workClosed is met once the target is closed.
@@ -95,6 +100,15 @@ func workReviewed(target *WorkTargetFact) string {
 		return WorkUnknown
 	}
 	return target.met(target.State != PRNeedsReview)
+}
+
+// workMergedBy is met once a pull request is ready no more: it merged, or it
+// is its author's agent's again.
+func workMergedBy(target *WorkTargetFact) string {
+	if target.State == PRUnread || target.State == PRUnknown {
+		return WorkUnknown
+	}
+	return target.met(target.State != PRReady)
 }
 
 // met is an answer of a target that is known, and read within its source's

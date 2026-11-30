@@ -119,6 +119,9 @@ type WorkEngineOptions struct {
 	StallMultiplier func(context.Context) float64
 	PassTimeout     time.Duration
 	ReviewSlots     int
+	// AppLogins are the configured logins of Legato's GitHub Apps
+	// (github.app_logins), besides those learned.
+	AppLogins []string
 	// Repositories are the configured ones, and OwnRepo is Legato's own
 	// (owner/name), whose pull requests alone running can be told of.
 	Repositories []string
@@ -387,6 +390,10 @@ func (c *workCompute) derive(ctx context.Context, f *WorkFacts) {
 		c.write.Changed = append(c.write.Changed, row)
 	}
 	c.logDerived(ctx, f, before.State, row)
+	c.logDecisions(ctx, f, before, state)
+	if f.begunSincePark() {
+		c.write.Unparked = append(c.write.Unparked, f.TaskID)
+	}
 	c.computed = append(c.computed, done)
 }
 
@@ -404,6 +411,9 @@ func (c *workCompute) dropGone() {
 				from = last.state
 			}
 			c.log(id, from, "", "")
+			for _, d := range loggedDecisions(workOfRow(row).WorkState) {
+				c.logDecision(id, "", d, store.WorkDecisionDecided) // its card was archived or deleted
+			}
 			c.workerLogged[id] = workerChange{}
 		}
 	}
@@ -546,6 +556,9 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 		out.Items = append(out.Items, item)
 	}
 	addUnblocks(out.Items)
+	for i := range out.Items {
+		out.Items[i].decided()
+	}
 	return out, nil
 }
 
@@ -584,6 +597,7 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 	item.Worker = workers[taskID]
 	waiting, err := e.waiting(ctx)
 	item.Unblocks = waiting.unblocked(taskID)
+	item.decided()
 	return item, err
 }
 
