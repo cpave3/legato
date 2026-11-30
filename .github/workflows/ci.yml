@@ -119,9 +119,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # setup-go caches modules and builds under a key made from these files,
+      # saves it when the job passes and never updates a key that exists. So
+      # only this job and release.yml's, which vet, test and build everything,
+      # cache, under one key: each restores what the other saved. Every other
+      # job sets cache: false, or a light one, finishing first, would save a
+      # thin cache for all of them (LEG-723). go.mod is in the key to leave
+      # behind the thin cache saved under go.sum alone.
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
+
+      - name: Modules
+        run: go mod download
 
       # The plan validator's tests install mermaid with npm and run it in node.
       - uses: actions/setup-node@v4
@@ -138,7 +151,7 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -short -timeout 20m ./...
+        run: go test -short -count=1 -timeout 20m ./...
 
       # -short skips these: a build without C, and one for each platform
       # `task release:dist` lists, so code that compiles only on Linux fails
@@ -248,6 +261,7 @@ jobs:
         if: steps.changed.outputs.docs == 'true'
         with:
           go-version-file: go.mod
+          cache: false # only the full Go jobs cache: see ci.yml's go job
 
       # The keyboard page and the configuration page must match the code.
       - name: Pages match the code

@@ -36,6 +36,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false # only the full Go jobs cache: see ci.yml's go job
 
       # The keyboard page and the configuration page must match the code.
       - name: Pages match the code
