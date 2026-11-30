@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
 CREATE INDEX IF NOT EXISTS idx_usage_events_time ON usage_events(at_ms);
 CREATE INDEX IF NOT EXISTS idx_usage_events_span ON usage_events(span_id, at_ms);
 CREATE INDEX IF NOT EXISTS idx_usage_events_execution ON usage_events(execution_id, at_ms);
+CREATE INDEX IF NOT EXISTS idx_usage_events_unpriced ON usage_events(model) WHERE cost_microusd IS NULL;
 
 -- Events past their retention, summed by local day, span and model.
 CREATE TABLE IF NOT EXISTS usage_rollups (
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS usage_transcript_runs (
     path         TEXT NOT NULL,
     execution_id TEXT NOT NULL,
     seen_ms      INTEGER NOT NULL,
+    hook         TEXT NOT NULL DEFAULT '', -- the managed hook whose own session it is
     PRIMARY KEY (path, execution_id)
 );
 CREATE INDEX IF NOT EXISTS idx_usage_transcript_runs_execution ON usage_transcript_runs(execution_id);
