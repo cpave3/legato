@@ -654,3 +654,64 @@ func TestThePushReminderWaitsForTheAuthor(t *testing.T) {
 		t.Fatalf("told %v, loop %+v", bridge.told, loop)
 	}
 }
+
+// code-analyzer#4 (rl-fa65fd09514b): stuck at pass 1 by an older Legato, its
+// author has since pushed and answered everything, though nobody told it.
+func answeredWhileStuck(t *testing.T) (reviewRun, *store.WorkflowRunView) {
+	t.Helper()
+	ctx := context.Background()
+	r, view := nativeAuthored(t)
+	r.oneFinding(t, view)
+	loop := r.loopPhase(t, view.Run.TaskID)
+	loop.Phase, loop.Reason = service.ReviewPhaseStuck, "the author could not be told of its feedback: Agent board-1 has not bound its native endpoint; message was not typed into the starting terminal"
+	loop.AwaySince, loop.AwayWhy = "", ""
+	if err := r.worker.Store.SaveHandoffReview(ctx, loop); err != nil {
+		t.Fatal(err)
+	}
+	findings, err := r.worker.Store.ListHandoffReviewFindings(ctx, view.Run.TaskID)
+	if err != nil || len(findings) != 1 {
+		t.Fatalf("findings %+v, %v", findings, err)
+	}
+	if err := service.AnswerReviewItem(ctx, r.worker.Store, "board-1", findings[0].ID, service.AnswerFixed, "guarded", r.worker.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	r.worker.ReviewGitHub.Push(12, "39bd56f")
+	return r, view
+}
+
+func TestAStuckLoopWhoseAuthorAnsweredEverythingGoesOnToItsNextPassUntold(t *testing.T) {
+	t.Parallel()
+	r, view := answeredWhileStuck(t)
+	// Its author need not even run: there is nothing left to tell it.
+	_ = r.worker.Tmux.Kill("legato-board-1")
+	r.reconcileTick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Pass != 2 || loop.Phase != service.ReviewPhaseReviewing || loop.Reason != "" {
+		t.Fatalf("no pass 2: %+v", loop)
+	}
+	if fixes := r.fixes(t, view); !strings.Contains(fixes, "answered everything") {
+		t.Fatalf("fixes:\n%s", fixes)
+	}
+}
+
+// POST /api/workflow-runs/{run}/steps/{step}/another-pass, for the step that
+// waits and for the loop it is in.
+func TestAnotherPassWorksOnAStuckReviewLoopRun(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"review", "review/0/author"} {
+		t.Run(step, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			r, view := answeredWhileStuck(t)
+			if err := r.runs.Caller.AnotherPass(ctx, view.Run.ID, "open"); err == nil {
+				t.Fatal("another pass on a step that is over")
+			}
+			if err := r.runs.Caller.AnotherPass(ctx, view.Run.ID, step); err != nil {
+				t.Fatalf("%v: %s", err, stepStates(r.show(t, view.Run.ID)))
+			}
+			r.tick()
+			if loop := r.loopPhase(t, view.Run.TaskID); loop.Pass != 2 || loop.Phase != service.ReviewPhaseReviewing {
+				t.Fatalf("no pass 2: %+v", loop)
+			}
+		})
+	}
+}

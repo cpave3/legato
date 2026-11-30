@@ -1399,8 +1399,10 @@ func (c *ReviewRunCaller) Pushed(ctx context.Context, l ReviewLoop, pinned []sto
 }
 
 // AnotherPass starts the next pass of a run's review step now: Run another
-// pass, on the step's loop by its ID (the engine's AnotherPassOn). Refused
-// unless the loop waits for its author or is stuck.
+// pass, on the step's loop by its ID (the engine's AnotherPassOn). The step
+// is the old inline one, or the review loop step that waits on the run's
+// loop, or the loop step it is in. Refused unless the loop waits for its
+// author or is stuck.
 func (c *ReviewRunCaller) AnotherPass(ctx context.Context, runID, stepID string) error {
 	if c.workflows == nil {
 		return ErrReviewNotWaiting
@@ -1416,6 +1418,19 @@ func (c *ReviewRunCaller) AnotherPass(ctx context.Context, runID, stepID string)
 				return ErrReviewNotWaiting
 			}
 			return c.engine.AnotherPassOn(ctx, id)
+		}
+	}
+	waiting := waitingLoopStep(ctx, c.engine.db, runID)
+	if waiting == "" || (waiting != stepID && !strings.HasPrefix(waiting, stepID+"/")) {
+		return ErrReviewNotWaiting
+	}
+	open, err := c.engine.db.ListOpenReviewLoops(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range open {
+		if open[i].OwnerKind == store.ReviewLoopOwnerRun && open[i].RunID == runID {
+			return c.engine.AnotherPassOn(ctx, open[i].ID)
 		}
 	}
 	return ErrReviewNotWaiting

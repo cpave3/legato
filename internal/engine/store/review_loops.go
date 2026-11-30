@@ -172,7 +172,7 @@ type ReviewLoop struct {
 	// AwaySince is when telling the author something first failed, AwayWhy
 	// why it last did, while the loop waits for the author to come back;
 	// StuckFrom the phase a loop stuck on that went stuck in (migration
-	// 181). A change of phase clears them (clearAuthorAway).
+	// review_loop_reconcile). A change of phase clears them (clearAuthorAway).
 	AwaySince      string `db:"away_since"`
 	AwayWhy        string `db:"away_why"`
 	StuckFrom      string `db:"stuck_from"`

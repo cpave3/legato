@@ -259,6 +259,25 @@ func (s *ReviewPassService) owesAuthor(ctx context.Context, loop *store.HandoffR
 	return false
 }
 
+// answers counts the items of a loop's pass its author must answer, nits
+// aside: those answered, and those still open.
+func (s *ReviewPassService) answers(ctx context.Context, loop *store.HandoffReview) (answered, open int, err error) {
+	items, err := currentItems(ctx, s.db, loop)
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, item := range items {
+		switch {
+		case item.Kind == ItemNit:
+		case item.Answer == "":
+			open++
+		default:
+			answered++
+		}
+	}
+	return answered, open, nil
+}
+
 // settledAway clears a loop's wait for its author to come back once it has
 // nothing left to tell it.
 func (s *ReviewPassService) settledAway(ctx context.Context, loop *store.HandoffReview) error {
@@ -298,16 +317,9 @@ func (s *ReviewPassService) reconcileFixing(ctx context.Context, l ReviewLoop, l
 	if loop.DeliveredPass < loop.Pass {
 		return nil
 	}
-	items, err := currentItems(ctx, s.db, loop)
-	if err != nil {
+	_, open, err := s.answers(ctx, loop)
+	if err != nil || open == 0 || !s.resumableAuthor(ctx, l) {
 		return err
-	}
-	open := false
-	for _, item := range items {
-		open = open || (item.Kind != ItemNit && item.Answer == "")
-	}
-	if !open || !s.resumableAuthor(ctx, l) {
-		return nil
 	}
 	reach, _ := s.opts.Agents.(reviewAuthorReach)
 	return s.bringBack(ctx, l, loop, reach)
@@ -356,6 +368,18 @@ func (s *ReviewPassService) reconcileStuck(ctx context.Context, l ReviewLoop, st
 	}
 	loop := *stuck
 	loop.Phase, loop.Reason, loop.StuckFrom, loop.AwaySince, loop.AwayWhy = from, "", "", "", ""
+	answered, open, err := s.answers(ctx, &loop)
+	if err != nil {
+		return err
+	}
+	if from == ReviewPhaseWaitingForAuthor && answered > 0 && open == 0 {
+		loop.DeliveredPass = loop.Pass
+		if err := s.saveChanged(ctx, &loop); err != nil {
+			return err
+		}
+		s.fixed(ctx, &loop, fmt.Sprintf("The author %s answered everything, though it was never told: the loop is no longer stuck", l.AuthorTaskID))
+		return nil
+	}
 	if _, err := s.opts.Agents.GetAgentSession(ctx, l.AuthorTaskID); err != nil && !s.resumableAuthor(ctx, l) {
 		return nil
 	}
