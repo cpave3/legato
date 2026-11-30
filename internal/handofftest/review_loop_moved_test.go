@@ -3,6 +3,7 @@ package handofftest
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -310,5 +311,25 @@ func TestAPassThatRanWhileTheStewardsReadyWasPausedIsBriefedBeforeReady(t *testi
 	}
 	if step := stepByPath(t, view, "steward/1/brief"); step.Status != service.WorkflowStepWaiting {
 		t.Fatalf("brief %q: %s", step.Status, stepStates(view))
+	}
+}
+
+// Without on_moved a push before ready fails the step: a workflow with no
+// pass to come must not go on past a head no one reviewed.
+func TestWithoutOnMovedAPushBeforeReadyFailsTheStep(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view := r.startFile(t, strings.Replace(readyAfterBriefFile, "human_gate: ready", "human_gate: none", 1), nil)
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	for i := 0; i < 4 && r.briefer(t, view.Run.TaskID) == nil; i++ {
+		r.tick()
+	}
+	r.push("ccc333")
+	r.oneItemBrief(t, view)
+	r.settle()
+	if ready := stepOf(t, r.show(t, view.Run.ID), "ready"); ready.ErrorCode != service.ReviewRefusalNotApprovedAtHeads || len(r.worker.ReviewGitHub.Readied()) != 0 {
+		t.Fatalf("ready %q (%s): %s", ready.Status, ready.ErrorCode, ready.Error)
 	}
 }
