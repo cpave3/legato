@@ -350,8 +350,7 @@ func (r reviewRun) otherShipping(t *testing.T) service.ShippingView {
 
 // oldReviewLoop is the built-in review-loop as a run started before its
 // ready step sent a moved head back to review (LEG-729): ready only fails.
-func oldReviewLoop(t *testing.T, brief string) string {
-	t.Helper()
+func oldReviewLoop(brief string) string {
 	return `schema_version: 2
 name: old-review-loop
 title: Old review loop
@@ -368,6 +367,8 @@ steps:
     steps:
       - {id: pass, title: Pass, type: github.pr.review.pass, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
       - {id: confirm, title: Confirm, if: {field: steps.pass.outputs.verdict, equals: clean}, type: github.pr.review.confirm, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+      - {id: brief, title: Brief, if: {all: [{field: steps.open.outputs.brief, equals: true}, {field: steps.confirm.outputs.state, equals: approved}]}, type: github.pr.review.brief, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+      - {id: gate, title: Gate, if: {all: [{field: steps.open.outputs.human_gate, equals: ready}, {field: steps.brief.outputs.nothing_needed, equals: false}]}, type: github.pr.review.wait, with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}}
   - {id: ready, title: Ready, on_failure: pause, type: github.pr.ready, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
   - {id: close, title: Close, type: github.pr.review.close, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
 `
@@ -375,11 +376,11 @@ steps:
 
 // pausedAtReady is such a run whose ready step a push after the approval
 // paused.
-func pausedAtReady(t *testing.T, brief string) (reviewRun, *store.WorkflowRunView) {
+func pausedAtReady(t *testing.T) (reviewRun, *store.WorkflowRunView) {
 	t.Helper()
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.Draft(12, true)
-	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(t, brief), nil)
+	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,7 +409,7 @@ func (r reviewRun) reconcileTick() {
 
 func TestAnOldRunsReadyPauseOnAMovedHeadGoesBackForAPassAndReadiesOnceApproved(t *testing.T) {
 	t.Parallel()
-	r, view := pausedAtReady(t, "")
+	r, view := pausedAtReady(t)
 	r.reconcileTick()
 	r.tick()
 	if loop := r.loopPhase(t, view.Run.TaskID); loop.Phase != service.ReviewPhaseReviewing || loop.Pass != 2 {
@@ -433,20 +434,44 @@ func TestAnOldRunsReadyPauseOnAMovedHeadGoesBackForAPassAndReadiesOnceApproved(t
 	}
 }
 
-// A brief the operator worked through is about the earlier head: the new
-// head is reviewed, and marking it ready stays theirs.
-func TestAGatedOldRunIsReviewedAgainAndItsReadyStaysTheOperators(t *testing.T) {
+// A brief the operator worked through is about the earlier head: it is stale
+// (a flag would interrupt the new pass), the new head is reviewed, and
+// marking it ready stays theirs.
+func TestAGatedOldRunIsReviewedAgainItsBriefStaleAndItsReadyTheOperators(t *testing.T) {
 	t.Parallel()
-	r, view := pausedAtReady(t, ", brief: true, human_gate: ready")
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(", brief: true, human_gate: ready"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	for i := 0; i < 4 && r.briefer(t, view.Run.TaskID) == nil; i++ {
+		r.tick()
+	}
+	brief := r.oneItemBrief(t, view)
+	r.acknowledge(t, brief, "One")
+	r.worker.ReviewGitHub.Push(12, "ccc333")
+	for range 4 {
+		r.tick()
+	}
+	if s := stepOf(t, r.show(t, view.Run.ID), "ready"); s.Status != service.WorkflowStepPaused || s.ErrorCode != service.ReviewRefusalNotApprovedAtHeads {
+		t.Fatalf("ready %q (%s): %s", s.Status, s.ErrorCode, stepStates(r.show(t, view.Run.ID)))
+	}
+
 	r.reconcileTick()
 	r.tick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Pass != 2 || loop.Phase != service.ReviewPhaseReviewing {
+		t.Fatalf("no pass 2: %+v", loop)
+	}
+	r.refusesStale(t, view, brief)
 	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
 	r.tick()
 	for range 3 {
 		r.reconcileTick()
 	}
-	view = r.show(t, view.Run.ID)
-	if s := stepOf(t, view, "ready"); s.Status != service.WorkflowStepPaused || len(r.worker.ReviewGitHub.Readied()) != 0 {
+	if s := stepOf(t, r.show(t, view.Run.ID), "ready"); s.Status != service.WorkflowStepPaused || len(r.worker.ReviewGitHub.Readied()) != 0 {
 		t.Fatalf("ready %q, readied %v", s.Status, r.worker.ReviewGitHub.Readied())
 	}
 	if fixes := r.fixes(t, view); strings.Count(fixes, "stays yours") != 1 {
@@ -461,7 +486,7 @@ func TestAReadyPausedOnAWithheldApprovalStaysPaused(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.Draft(12, true)
 	r.worker.ReviewGitHub.SetAuthor(12, "stranger", "NONE")
-	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(t, ""), nil)
+	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -570,7 +570,12 @@ func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop)
 		if stewarding(rec) {
 			return false, nil // its watch goes back to review itself
 		}
-		return false, c.engine.reviewMoved(ctx, rec, fmt.Sprintf("%s, while the run was paused at ready: sent back for pass %d", moved, loop.Pass+1))
+		// As an on_moved ready step does, its brief stale too.
+		if _, err := c.readyMoved(ctx, rec); err != nil {
+			return false, err
+		}
+		c.engine.fixed(ctx, loop, fmt.Sprintf("%s, while the run was paused at ready: sent back for pass %d", moved, loop.Pass+1))
+		return false, nil
 	}
 	if approved, err := c.approvedAtHeads(ctx, rec); err != nil || !approved {
 		return false, err
@@ -610,25 +615,6 @@ func (c *ReviewRunCaller) movedLayer(ctx context.Context, rec *store.ReviewLoop)
 		}
 	}
 	return "", nil
-}
-
-// reviewMoved sends an approved loop whose head moved back to review: the
-// tick starts the pass. The operator or its author may have moved it on
-// meanwhile.
-func (s *ReviewPassService) reviewMoved(ctx context.Context, rec *store.ReviewLoop, why string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sent := false
-	if _, err := s.db.UpdateHostedReviewLoop(ctx, rec.HostTask, func(t *store.ReviewLoopTx) error {
-		if sent = t.Loop.ID == rec.ID && t.Loop.Phase == ReviewPhaseClean; sent {
-			t.Loop.Phase, t.Loop.Reason = ReviewPhaseReady, ""
-		}
-		return nil
-	}); err != nil || !sent {
-		return err
-	}
-	s.fixed(ctx, &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}, why)
-	return nil
 }
 
 // Details is where the ready step's loop stands, with what the reconciler
