@@ -3,12 +3,15 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/github"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -38,7 +41,7 @@ func TestAConditionIsDeclared(t *testing.T) {
 	changed := bus.Subscribe(events.EventWorkConditionsChanged)
 	for on, want := range map[string]DeclaredCondition{
 		"merged:Acme/Widget#12": {Predicate: WorkPredicateMerged, Target: "acme/widget#12", Label: "#12 to merge"},
-		"closed:leg-2":          {Predicate: WorkPredicateClosed, Target: "LEG-2", Label: "LEG-2 to close"},
+		"closed:leg-2":          {Predicate: WorkPredicateClosed, Target: "t2", Label: "LEG-2 to close"},
 		"running:LEG-2@here":    {Predicate: WorkPredicateRunning, Target: "t2@" + here, Label: "LEG-2 to run here"},
 		"running:LEG-2":         {Predicate: WorkPredicateRunning, Target: "t2@" + here, Label: "LEG-2 to run here"},
 		"running:t2@Box":        {Predicate: WorkPredicateRunning, Target: "t2@w-1", Label: "LEG-2 to run on box"},
@@ -105,6 +108,8 @@ func TestWhatCannotBeDeclared(t *testing.T) {
 		{"t1", "merged:widget#12", ErrConditionInvalid, "owner/name#12"},
 		{"t1", "merged:acme/widget#0", ErrConditionInvalid, "owner/name#12"},
 		{"t1", "merged:acme/../x#1", ErrConditionInvalid, "owner/name#12"},
+		{"t1", "merged:acme/widget#2147483648", ErrConditionInvalid, "owner/name#12"},
+		{"t1", "merged:acme/" + strings.Repeat("x", 136) + "#1", ErrConditionInvalid, "owner/name#12"},
 		{"t1", "merged:acme/widget#1", ErrConditionMet, "#1"},
 		{"t1", "merged:acme/widget#2", ErrConditionInvalid, "closed without merging"},
 		{"t1", "closed:NOPE-1", ErrConditionInvalid, "NOPE-1"},
@@ -133,8 +138,13 @@ func TestWhatCannotBeDeclared(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.declare(operator, "t1", "closed:t2"); !errors.Is(err, ErrConditionInvalid) {
+	if _, err := f.declare(operator, "t1", "closed:t2"); !errors.Is(err, ErrConditionInvalid) || !strings.Contains(err.Error(), "20 stand") {
 		t.Errorf("one too many: %v", err)
+	}
+	standing, err := f.engine.DeclaredConditions(ctx, operator, "t1")
+	f.ok(err)
+	if again, err := f.declare(operator, "t1", "merged:"+standing[0].Target); err != nil || *again != standing[0] {
+		t.Errorf("one that stands already: %+v, %v", again, err)
 	}
 }
 
@@ -145,7 +155,8 @@ func TestWhoMayDeclareAndClear(t *testing.T) {
 	f := newEngineFixture(t)
 	f.task("own", "other", "dep")
 	f.session(store.Execution{ID: "ex-1", TaskID: "own", ExecutionTaskID: "own"}, "working")
-	f.sweepAll()
+	// One that has just started is told by whose it is, before any link is
+	// written.
 	agent, err := f.engine.AgentCaller(ctx, "ex-1")
 	f.ok(err)
 	if agent != (WorkCaller{Kind: WorkFromAgent, Name: "ex-1", TaskID: "own"}) {
@@ -285,5 +296,288 @@ func TestALoopIsNotDeclared(t *testing.T) {
 		if item := f.item(card); item.Rule == WorkRuleCycle {
 			t.Errorf("%s: %s", card, item.Reason)
 		}
+	}
+}
+
+// A condition that stands is the highest's that declared it: the operator's,
+// the Reeve's, the steward's, an agent's. One no higher changes nothing of it.
+func TestAStandingConditionIsTheHighestsThatDeclaredIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("own", "dep")
+	rising := []WorkCaller{{Kind: WorkFromAgent, Name: "ex-1", TaskID: "own"}, {Kind: WorkFromSteward, Name: "rl-1"}, {Kind: WorkFromReeve, Name: "reeve"}, operator}
+	for i, first := range rising {
+		for j, then := range rising {
+			c, err := f.engine.DeclareCondition(ctx, first, "own", "closed:dep", "first")
+			f.ok(err)
+			again, err := f.engine.DeclareCondition(ctx, then, "own", "closed:dep", "then")
+			f.ok(err)
+			want := *c
+			if j > i {
+				want.Source, want.DeclaredBy, want.Reason = then.Kind, then.Name, "then"
+			}
+			if *again != want {
+				t.Errorf("%s then %s: %+v, want %+v", first.Kind, then.Kind, *again, want)
+			}
+			f.ok(f.engine.ClearCondition(ctx, operator, "own", c.ID))
+		}
+	}
+	// So no agent clears what the operator says too.
+	agent := rising[0]
+	c, err := f.declare(agent, "own", "closed:dep")
+	f.ok(err)
+	_, err = f.declare(operator, "own", "closed:dep")
+	f.ok(err)
+	if err := f.engine.ClearCondition(ctx, agent, "own", c.ID); !errors.Is(err, ErrConditionNotAllowed) {
+		t.Errorf("the agent clears the operator's: %v", err)
+	}
+}
+
+// What an agent says waits for a pull request, its own word or the steward's,
+// names one of a repository Legato works in: elsewhere it is told nothing.
+// The operator and the Reeve name any.
+func TestAnAgentNamesPullRequestsOfKnownRepositoriesAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("own", "other")
+	f.track("other", "feat-1", 1)
+	f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "other", Repo: "Acme/Looped"}, store.ReviewLoopPR{Number: 1})
+	f.ok(f.db.SetCodeContext(ctx, "own", &store.CodeContext{Repo: "Acme/Mine"}))
+	f.exec(`INSERT INTO repository_presets (name, repo) VALUES ('p', 'Acme/Preset')`)
+	f.engine.opts.Repositories = []string{"Acme/Configured"}
+	var read []string
+	f.engine.opts.ReadPR = func(_ context.Context, repo string, number int) error {
+		read = append(read, WorkPRID(repo, number))
+		return nil
+	}
+	agent, steward, reeve := WorkCaller{Kind: WorkFromAgent, Name: "ex-1", TaskID: "own"}, WorkCaller{Kind: WorkFromSteward, Name: "rl-1"}, WorkCaller{Kind: WorkFromReeve, Name: "reeve"}
+	for _, repo := range []string{"acme/widget", "ACME/looped", "acme/mine", "acme/preset", "acme/configured"} {
+		for n, by := range []WorkCaller{agent, steward} {
+			if _, err := f.declare(by, "own", "merged:"+repo+"#"+string(rune('2'+n))); err != nil {
+				t.Errorf("%s names %s: %v", by.Kind, repo, err)
+			}
+		}
+	}
+	read = nil
+	for n, number := range []string{"#1", "#2"} {
+		f.exec(`INSERT INTO pr_status (repo, number, branch, head, state, status, unsettled, read_at, changed_at) VALUES ('else/where', 2, '', '', 'merged', '{}', 0, ?, '') ON CONFLICT DO NOTHING`, store.PRStatusTime(f.now))
+		for _, by := range []WorkCaller{agent, steward} {
+			_, err := f.declare(by, "own", "merged:else/where"+number)
+			if !errors.Is(err, ErrConditionNotAllowed) || strings.Contains(err.Error(), "#") || len(read) != 0 {
+				t.Errorf("%d: %s is told %v, after reading %v", n, by.Kind, err, read)
+			}
+		}
+	}
+	for n, by := range []WorkCaller{reeve, operator} {
+		if _, err := f.declare(by, "own", "merged:else/where#"+string(rune('3'+n))); err != nil {
+			t.Errorf("%s: %v", by.Kind, err)
+		}
+	}
+}
+
+// A pull request is read once as it is declared: one that is not there is no
+// condition, one that merged is met, and one that cannot be read now, or takes
+// too long, stands unknown. One read of late is not read again.
+func TestAPullRequestIsReadAsItIsDeclared(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("card")
+	f.status(7, "open", "sha", f.now)
+	var (
+		mu   sync.Mutex
+		read []int
+	)
+	reads := func() []int {
+		mu.Lock()
+		defer mu.Unlock()
+		got := read
+		read = nil
+		return got
+	}
+	blocked := make(chan struct{})
+	defer close(blocked)
+	f.engine.opts.ReadPRWait = 20 * time.Millisecond
+	f.engine.opts.ReadPR = func(_ context.Context, repo string, number int) error {
+		mu.Lock()
+		read = append(read, number)
+		mu.Unlock()
+		switch number {
+		case 1:
+			return &github.APIError{Kind: github.ErrorNotFound}
+		case 2:
+			f.status(2, "merged", "sha", f.now)
+		case 3:
+			return &github.APIError{Kind: github.ErrorServer}
+		case 4:
+			f.status(4, "open", "sha", f.now)
+		case 5:
+			<-blocked
+		}
+		return nil
+	}
+	for number, want := range []error{1: ErrConditionInvalid, 2: ErrConditionMet, 3: nil, 4: nil, 5: nil, 7: nil} {
+		if number == 0 || number == 6 {
+			continue
+		}
+		_, err := f.declare(operator, "card", fmt.Sprintf("merged:acme/widget#%d", number))
+		if !errors.Is(err, want) {
+			t.Errorf("#%d: %v, want %v", number, err, want)
+		}
+		if got := reads(); (number != 7) != slices.Equal(got, []int{number}) {
+			t.Errorf("#%d: read %v", number, got)
+		}
+	}
+	// Again, it stands: nothing is read.
+	if _, err := f.declare(operator, "card", "merged:acme/widget#3"); err != nil || len(reads()) != 0 {
+		t.Errorf("again: %v, or it was read", err)
+	}
+	rows, err := f.db.ListWorkConditions(ctx, nil)
+	if err != nil || len(rows) != 4 {
+		t.Errorf("stand %+v, %v", rows, err)
+	}
+}
+
+// No control character of a reason or a target is kept, or sent back.
+func TestControlCharactersAreNotKept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("card", "dep")
+	c, err := f.engine.DeclareCondition(ctx, operator, "card", "closed:\x1b]0;x\x07\x1b[31mdep\u202e", "why")
+	if !errors.Is(err, ErrConditionInvalid) || strings.ContainsAny(err.Error(), "\x1b\x07\u202e") {
+		t.Errorf("%+v, %v", c, err)
+	}
+	c, err = f.engine.DeclareCondition(ctx, operator, "card", "\x1bclosed:\x00dep\u0085", "  it\x1b[2J needs\r\n\tthe\u009b schema\u202e\xff ")
+	f.ok(err)
+	if c.Target != "dep" || c.Reason != "it[2J needs the schema" {
+		t.Errorf("kept %q because %q", c.Target, c.Reason)
+	}
+	if _, err := f.engine.DeclareCondition(ctx, operator, "card", "closed:dep", "\x1b\x00"); !errors.Is(err, ErrConditionInvalid) {
+		t.Errorf("a reason of control characters: %v", err)
+	}
+}
+
+// What runs can be told of Legato's own pull requests alone: a card with
+// another's is not waited for.
+func TestRunningIsDeclaredOfLegatosOwnAlone(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("card", "own", "elsewhere", "none")
+	f.opened("own", 1, "feat-1", "main")
+	f.exec(`INSERT INTO work_links (kind, thread_id, task_id, via, updated_at) VALUES ('pr', 'acme/other#2', 'elsewhere', 'branch', '')`)
+	f.sweepAll()
+	f.exec(`INSERT INTO work_links (kind, thread_id, task_id, via, updated_at) VALUES ('pr', 'acme/other#2', 'elsewhere', 'branch', '') ON CONFLICT DO UPDATE SET task_id = 'elsewhere'`)
+	for card, refused := range map[string]bool{"own": false, "none": false, "elsewhere": true} {
+		_, err := f.declare(operator, "card", "running:"+card)
+		if errors.Is(err, ErrConditionInvalid) != refused || (refused && !strings.Contains(err.Error(), "acme/other#2")) {
+			t.Errorf("%s: %v", card, err)
+		}
+	}
+}
+
+// Two providers may have tickets of one key: a ticket's blocker is its own
+// provider's, and what is typed is the declaring card's provider's, a card's
+// ID, or the one card that has the key.
+func TestATicketsKeyIsItsProviders(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("b-card", "j-card", "local", "b-dep", "j-dep", "b-only")
+	tickets := func(card, provider, key, blockers string) {
+		f.ticket(card, provider, remoteMeta{StatusCategory: "new", BlockedBy: blockers})
+		f.exec(`UPDATE tasks SET remote_id = ? WHERE id = ?`, key, card)
+	}
+	tickets("b-card", BurnliteIntegration, "P-1", "P-2")
+	tickets("j-card", "jira", "P-1", "P-2")
+	tickets("b-dep", BurnliteIntegration, "P-2", "")
+	tickets("j-dep", "jira", "P-2", "")
+	tickets("b-only", BurnliteIntegration, "P-3", "")
+	f.idle("b-card", "j-card")
+	f.sweepAll()
+	for card, of := range map[string]string{"b-card": "b-dep", "j-card": "j-dep"} {
+		if c := f.item(card).Conditions; len(c) != 1 || c[0].Of == nil || c[0].Of.TaskID != of {
+			t.Errorf("%s waits for %+v, want %s", card, c, of)
+		}
+	}
+	f.exec(`UPDATE tasks SET remote_meta = ? WHERE id = 'j-dep'`, *encodeRemoteMeta(remoteMeta{StatusCategory: "done"}))
+	f.sweepAll()
+	f.wantState("b-card", WorkBlocked)
+	f.wantState("j-card", WorkBuilding)
+
+	for _, tc := range []struct{ card, on, target string }{
+		{"b-card", "closed:p-2", "b-dep"}, {"b-card", "closed:j-card", "j-card"}, {"local", "closed:b-dep", "b-dep"}, {"local", "closed:P-3", "b-only"},
+	} {
+		if c, err := f.declare(operator, tc.card, tc.on); err != nil || c.Target != tc.target {
+			t.Errorf("%s on %s: %+v, %v, want %s", tc.card, tc.on, c, err, tc.target)
+		}
+	}
+	if _, err := f.declare(operator, "local", "closed:P-2"); !errors.Is(err, ErrConditionInvalid) || !strings.Contains(err.Error(), "two cards") {
+		t.Errorf("a key of two cards: %v", err)
+	}
+	if _, err := f.engine.DeclaredConditions(ctx, operator, "P-1"); !errors.Is(err, ErrConditionInvalid) {
+		t.Errorf("of a key of two cards: %v", err)
+	}
+	// A blocker that was worked out and one that was declared are one.
+	f.sweepAll()
+	groups := newWorkWaiting(f.list().Items).groups()
+	for _, g := range groups {
+		if g.Of != nil && g.Of.TaskID == "b-dep" && g.Unblocks.Count != 1 {
+			t.Errorf("group %+v", g)
+		}
+	}
+}
+
+// The loop a declaration would close is found over the same edges as one that
+// is worked out: each card's own stack, whether or not it is recomputed now.
+func TestALoopThroughAnothersOwnStackIsNotDeclared(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("a", "b", "free")
+	f.opened("b", 3, "feat-3", "main")
+	f.opened("a", 1, "feat-1", "feat-3")
+	f.opened("a", 2, "feat-2", "feat-1")
+	f.sweepAll()
+	if _, err := f.declare(operator, "b", "merged:acme/widget#2"); !errors.Is(err, ErrConditionCycle) {
+		t.Errorf("b on the top of a's stack, which stands on b's: %v, want a loop", err)
+	}
+	// One that is made anyway is found by b's event alone.
+	f.declared("b", WorkPredicateMerged, "acme/widget#2")
+	f.linked("b")
+	if item := f.wantState("b", WorkNeedsDecision); item.Rule != WorkRuleCycle {
+		t.Errorf("b by %s", item.Rule)
+	}
+}
+
+// What is not known, and what an archived or away card waits for, closes no
+// loop.
+func TestWhatClosesNoLoop(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("unsure", "gone", "away", "card")
+	f.opened("card", 1, "feat-1", "main")
+	f.opened("unsure", 2, "feat-2", "main")
+	f.opened("gone", 3, "feat-3", "main")
+	f.opened("away", 4, "feat-4", "main")
+	for _, card := range []string{"gone", "away"} {
+		f.declared(card, WorkPredicateMerged, "acme/widget#1")
+	}
+	f.sweepAll()
+	f.exec(`UPDATE tasks SET archived_at = datetime('now') WHERE id = 'gone'`)
+	f.exec(`INSERT INTO away_tasks (handoff_id, task_id, worker_instance_id, state, purpose, kind, repo, branch, left_column, created_at, updated_at)
+		VALUES ('h', 'away', 'w', 'away', 'make_change', 'new_branch', 'o/r', 'b', 'Doing', '2026-11-30T00:00:00Z', '2026-11-30T00:00:00Z')`)
+	for _, on := range []string{"merged:acme/widget#3", "merged:acme/widget#4"} {
+		if _, err := f.declare(operator, "card", on); err != nil {
+			t.Errorf("card on %s: %v", on, err)
+		}
+	}
+	// #1's state is past its budget when unsure comes to wait for it.
+	f.now = f.now.Add(WorkSourceBudgets[WorkSourceGitHub] + time.Second)
+	f.declared("unsure", WorkPredicateMerged, "acme/widget#1")
+	f.status(2, "open", "sha-2", f.now)
+	if _, err := f.declare(operator, "card", "merged:acme/widget#2"); err != nil {
+		t.Errorf("card on one whose own wait is not known: %v", err)
 	}
 }

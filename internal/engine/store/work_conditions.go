@@ -25,6 +25,11 @@ type WorkConditionRow struct {
 	ClearedBy  string `db:"cleared_by"`
 }
 
+// SameAs says two conditions are of the same task, predicate and target.
+func (r WorkConditionRow) SameAs(other WorkConditionRow) bool {
+	return r.TaskID == other.TaskID && r.Predicate == other.Predicate && r.Target == other.Target
+}
+
 // WorkConditionMet is who cleared a condition that came true.
 const WorkConditionMet = "met"
 

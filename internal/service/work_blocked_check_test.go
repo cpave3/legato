@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,7 +12,7 @@ import (
 
 // blockedCheckFixture is a run's loop on the pull requests of two cards, #4
 // of a and #5 of b, authored by a's agent, each with a failing check; #12 and
-// #13 are other cards' and #13 waits for #5.
+// #13 are other cards' and #13 waits for #4.
 func blockedCheckFixture(t *testing.T) (f *engineFixture, author ReviewAnswerer, loop string) {
 	t.Helper()
 	ctx := context.Background()
@@ -33,37 +34,67 @@ func blockedCheckFixture(t *testing.T) (f *engineFixture, author ReviewAnswerer,
 	f.session(store.Execution{ID: "ex-a", TaskID: "a", ExecutionTaskID: "a"}, "working")
 	f.session(store.Execution{ID: "ex-c", TaskID: "c", ExecutionTaskID: "c"}, "working")
 	f.sweepAll()
-	_, err := f.declare(operator, "d", "merged:acme/widget#5")
+	_, err := f.declare(operator, "d", "merged:acme/widget#4")
 	f.ok(err)
 	return f, ReviewAnswerer{TaskID: "a", ExecutionID: "ex-a"}, loop
 }
 
 // An author that answers that a check fails because of another pull request
-// has the steward declare it, for the card of the pull request it fails on.
+// has the steward declare it, for its own card: the one of the pull request
+// the check fails on.
 func TestACheckBlockedByAnotherPullRequestIsDeclaredByTheSteward(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f, author, loop := blockedCheckFixture(t)
-	long := "It needs #12's schema.\n\n" + strings.Repeat("é", 400)
-	task, declared, err := f.engine.AnswerBlockedCheck(ctx, author, "k-5-go", long, "merged:Acme/Widget#12")
+	long := "It needs #12's\x1b[31m schema.\n\n" + strings.Repeat("é", 400)
+	task, declared, err := f.engine.AnswerBlockedCheck(ctx, author, "k-4-go", long, "merged:Acme/Widget#12")
 	f.ok(err)
-	if task != "own-wr-1" || declared.TaskID != "b" || declared.Source != WorkFromSteward || declared.DeclaredBy != loop || declared.Target != "acme/widget#12" ||
-		!strings.HasPrefix(declared.Reason, "It needs #12's schema. é") || !strings.HasSuffix(declared.Reason, "…") || len(declared.Reason) > maxConditionReason {
+	if task != "own-wr-1" || declared.TaskID != "a" || declared.Source != WorkFromSteward || declared.DeclaredBy != loop || declared.Target != "acme/widget#12" ||
+		!strings.HasPrefix(declared.Reason, "It needs #12's[31m schema. é") || !strings.HasSuffix(declared.Reason, "…") || len(declared.Reason) > maxConditionReason {
 		t.Errorf("on %s: %+v", task, declared)
 	}
-	item, err := f.db.GetHandoffReviewItem(ctx, "own-wr-1", "k-5-go")
+	item, err := f.db.GetHandoffReviewItem(ctx, "own-wr-1", "k-4-go")
 	if err != nil || item.Answer != AnswerReplied || item.AnswerNote != long {
 		t.Errorf("answered %+v, %v", item, err)
 	}
 	if rows, err := f.db.ListWorkConditions(ctx, []string{"a", "b", "c"}); err != nil || len(rows) != 1 {
 		t.Errorf("stand %+v, %v", rows, err)
 	}
-	// The author's agent may clear what the steward declared of its own card
-	// alone.
+	// The author's agent may clear what the steward declared of its card.
 	agent, err := f.engine.AgentCaller(ctx, "ex-a")
 	f.ok(err)
-	if err := f.engine.ClearCondition(ctx, agent, "b", declared.ID); !errors.Is(err, ErrConditionNotAllowed) {
-		t.Errorf("the author clears another card's: %v", err)
+	f.ok(f.engine.ClearCondition(ctx, agent, "a", declared.ID))
+}
+
+// The answer and what is declared with it are one: an answer that cannot be
+// kept leaves what stood, as it stood.
+func TestAnAnswerThatCannotBeKeptDeclaresNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f, author, loop := blockedCheckFixture(t)
+	f.exec(`CREATE TRIGGER no_answer BEFORE UPDATE ON review_loop_items BEGIN SELECT RAISE(ABORT, 'no answers'); END`)
+	var told [][]string
+	f.engine.opts.Declared = func(tasks []string) { told = append(told, tasks) }
+	answer := func(want ...store.WorkConditionRow) {
+		t.Helper()
+		if _, _, err := f.engine.AnswerBlockedCheck(ctx, author, "k-4-go", "its schema", "merged:acme/widget#12"); err == nil || !strings.Contains(err.Error(), "no answers") {
+			t.Fatalf("answered: %v", err)
+		}
+		rows, err := f.db.ListWorkConditions(ctx, []string{"a"})
+		if err != nil || !slices.Equal(rows, append([]store.WorkConditionRow{}, want...)) || len(told) != 0 {
+			t.Errorf("stand %+v, %v, want %+v; told %v", rows, err, want, told)
+		}
+	}
+	answer()
+	f.declared("a", WorkPredicateMerged, "acme/widget#12")
+	rows, err := f.db.ListWorkConditions(ctx, []string{"a"})
+	f.ok(err)
+	answer(rows...)
+	f.exec(`DROP TRIGGER no_answer`)
+	_, declared, err := f.engine.AnswerBlockedCheck(ctx, author, "k-4-go", "its schema", "merged:acme/widget#12")
+	f.ok(err)
+	if declared.ID != rows[0].ID || declared.Source != WorkFromSteward || declared.DeclaredBy != loop || len(told) != 1 {
+		t.Errorf("declared %+v, told %v", declared, told)
 	}
 }
 
@@ -79,13 +110,15 @@ func TestACheckThatIsNotBlockedIsNotAnswered(t *testing.T) {
 		want           error
 		says           string
 	}{
-		{author, "k-5-go", "x", "closed:c", ErrConditionInvalid, "merged:"},
-		{author, "k-5-go", "x", "merged:nope", ErrConditionInvalid, "nope"},
-		{author, "k-5-go", "x", "merged:acme/widget#13", ErrConditionCycle, "d waits for #5"},
-		{author, "k-5-go", "x", "merged:acme/widget#5", ErrConditionCycle, "#5"},
-		{author, "k-5-go", " ", "merged:acme/widget#12", nil, "text"},
+		{author, "k-4-go", "x", "closed:c", ErrConditionInvalid, "merged:"},
+		{author, "k-4-go", "x", "merged:nope", ErrConditionInvalid, "nope"},
+		{author, "k-4-go", "x", "merged:else/where#1", ErrConditionNotAllowed, "else/where"},
+		{author, "k-4-go", "x", "merged:acme/widget#13", ErrConditionCycle, "d waits for #4"},
+		{author, "k-4-go", "x", "merged:acme/widget#4", ErrConditionCycle, "#4"},
+		{author, "k-4-go", " ", "merged:acme/widget#12", nil, "text"},
+		{author, "k-5-go", "x", "merged:acme/widget#12", ErrConditionNotAllowed, "#5 is another card's"},
 		{author, "c-1", "x", "merged:acme/widget#12", ErrConditionInvalid, "failing check"},
-		{author, "k-9-go", "x", "merged:acme/widget#12", ErrConditionNotAllowed, "#9"},
+		{author, "k-9-go", "x", "merged:acme/widget#12", ErrConditionNotAllowed, "#9 is not of the review loop"},
 		{author, "k-1-go", "x", "merged:acme/widget#12", nil, "k-1-go"},
 		{ReviewAnswerer{TaskID: "c", ExecutionID: "ex-c"}, "k-5-go", "x", "merged:acme/widget#12", nil, "no review pass"},
 	} {
@@ -104,10 +137,11 @@ func TestACheckThatIsNotBlockedIsNotAnswered(t *testing.T) {
 	if rows, err := f.db.ListWorkConditions(ctx, []string{"a", "b", "c"}); err != nil || len(rows) != 0 {
 		t.Errorf("stand %+v, %v", rows, err)
 	}
-	// The operator's answer for the loop is the operator's declaration.
-	_, declared, err := f.engine.AnswerBlockedCheck(ctx, ReviewAnswerer{TaskID: "own-wr-1", Operator: true}, "k-4-go", "its schema", "merged:acme/widget#12")
+	// The operator's answer for the loop is the operator's declaration, of
+	// any card's pull request.
+	_, declared, err := f.engine.AnswerBlockedCheck(ctx, ReviewAnswerer{TaskID: "own-wr-1", Operator: true}, "k-5-go", "its schema", "merged:acme/widget#12")
 	f.ok(err)
-	if declared.TaskID != "a" || declared.Source != WorkFromOperator || declared.DeclaredBy != WorkFromOperator {
+	if declared.TaskID != "b" || declared.Source != WorkFromOperator || declared.DeclaredBy != WorkFromOperator {
 		t.Errorf("the operator: %+v", declared)
 	}
 }

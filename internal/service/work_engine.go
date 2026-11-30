@@ -107,6 +107,14 @@ type WorkEngineOptions struct {
 	Budgets WorkBudgets
 	// ReeveWakes is reeve.watch.wake (AgentServiceOptions.ReeveWakes).
 	ReeveWakes bool
+	// ReadPR reads where a pull request stands, and keeps it: asked once of
+	// one that is declared, ReadPRWait at most. Nil reads nothing.
+	ReadPR     func(ctx context.Context, repo string, number int) error
+	ReadPRWait time.Duration
+	// Repositories are the configured ones, and OwnRepo is Legato's own
+	// (owner/name), whose pull requests alone running can be told of.
+	Repositories []string
+	OwnRepo      string
 	// Commit is the commit this Legato runs (version.Commit), and Contains
 	// says whether a commit of a repository contains another, where that is
 	// known: what running is answered from. Nil knows nothing.

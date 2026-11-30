@@ -4,10 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -63,20 +62,22 @@ type DeclaredCondition struct {
 }
 
 // AgentCaller is the agent of a running execution, on the work item it is
-// linked to. One that only looks at the item is none: a reviewer, a briefer,
-// one sent to find something out.
+// of, as the owner rules say now: its link may not be written yet. One that
+// only looks at the item is none: a reviewer, a briefer, one sent to find
+// something out.
 func (e *WorkEngine) AgentCaller(ctx context.Context, executionID string) (WorkCaller, error) {
 	if err := e.refuseLooker(ctx, executionID); err != nil {
 		return WorkCaller{}, err
 	}
-	link, err := e.db.GetWorkLink(ctx, store.WorkLinkAgent, executionID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && link.TaskID == "") {
+	owners := newWorkOwners(e.db)
+	owner := owners.agentByID(ctx, executionID)
+	if owners.err != nil {
+		return WorkCaller{}, owners.err
+	}
+	if owner.Task == "" {
 		return WorkCaller{}, fmt.Errorf("%w: this agent works on no card", ErrConditionNotAllowed)
 	}
-	if err != nil {
-		return WorkCaller{}, err
-	}
-	return WorkCaller{Kind: WorkFromAgent, Name: executionID, TaskID: link.TaskID}, nil
+	return WorkCaller{Kind: WorkFromAgent, Name: executionID, TaskID: owner.Task}, nil
 }
 
 // refuseLooker refuses an execution that is not a running agent's own, or
@@ -112,41 +113,59 @@ func (e *WorkEngine) runningSlot(ctx context.Context, executionID string) (strin
 	return session.Slot, nil
 }
 
+// declarerRanks are who takes over whose declaration.
+var declarerRanks = map[string]int{WorkFromAgent: 1, WorkFromSteward: 2, WorkFromReeve: 3, WorkFromOperator: 4}
+
+func (by WorkCaller) outranks(source string) bool {
+	return declarerRanks[by.Kind] > declarerRanks[source]
+}
+
 // DeclareCondition says that a work item (a card's ID, or its ticket's key)
 // waits for something: merged:owner/name#12, closed:KEY, or
 // running:KEY@instance (a paired worker's name or ID; here for this Legato,
-// which no instance means too). One that stands already is given as it is.
+// which no instance means too). One that stands already is given as it is,
+// unless the caller outranks who declared it: then it is the caller's.
 // An agent may declare on its own card alone.
 func (e *WorkEngine) DeclareCondition(ctx context.Context, by WorkCaller, taskID, on, reason string) (*DeclaredCondition, error) {
-	reason, err := conditionReason(reason)
+	kept, _, err := e.declareCondition(ctx, by, taskID, on, reason)
 	if err != nil {
 		return nil, err
 	}
-	card, err := e.declarableCard(ctx, by, taskID)
-	if err != nil {
-		return nil, err
-	}
-	row := store.WorkConditionRow{TaskID: card, Source: by.Kind, DeclaredBy: by.Name, Reason: reason, CreatedAt: e.opts.Now().UTC().Format(time.RFC3339)}
-	if row.Predicate, row.Target, err = e.conditionOn(ctx, on); err != nil {
-		return nil, err
-	}
-	if err := e.checkDeclared(ctx, row); err != nil {
-		return nil, err
-	}
-	if row, _, err = e.db.DeclareWorkCondition(ctx, row, maxDeclaredConditions, nil); err != nil {
-		return nil, err
-	}
-	e.conditionsChanged(card)
-	declared, err := e.declared(ctx, []store.WorkConditionRow{row})
+	e.conditionsChanged(kept.TaskID)
+	declared, err := e.declared(ctx, []store.WorkConditionRow{kept})
 	if err != nil {
 		return nil, err
 	}
 	return &declared[0], nil
 }
 
+// declareCondition keeps a condition, and tells nobody; before is what stood
+// in its place.
+func (e *WorkEngine) declareCondition(ctx context.Context, by WorkCaller, taskID, on, reason string) (kept store.WorkConditionRow, before *store.WorkConditionRow, err error) {
+	if reason, err = conditionReason(reason); err != nil {
+		return kept, nil, err
+	}
+	card, err := e.declarableCard(ctx, by, taskID)
+	if err != nil {
+		return kept, nil, err
+	}
+	row := store.WorkConditionRow{TaskID: card.ID, Source: by.Kind, DeclaredBy: by.Name, Reason: reason, CreatedAt: e.opts.Now().UTC().Format(time.RFC3339)}
+	if row.Predicate, row.Target, err = e.conditionOn(ctx, card, on); err != nil {
+		return kept, nil, err
+	}
+	if err := e.checkNew(ctx, by, row); err != nil {
+		return kept, nil, err
+	}
+	kept, before, err = e.db.DeclareWorkCondition(ctx, row, maxDeclaredConditions, func(standing store.WorkConditionRow) bool { return by.outranks(standing.Source) })
+	if errors.Is(err, store.ErrWorkConditionsFull) {
+		err = errConditionsFull
+	}
+	return kept, before, err
+}
+
 // conditionReason is a reason as it is kept.
 func conditionReason(reason string) (string, error) {
-	reason = strings.Join(strings.Fields(reason), " ")
+	reason = strings.Join(strings.Fields(plainText(reason)), " ")
 	switch {
 	case reason == "":
 		return "", fmt.Errorf("%w without a reason", ErrConditionInvalid)
@@ -156,22 +175,37 @@ func conditionReason(reason string) (string, error) {
 	return reason, nil
 }
 
-// declarableCard is the card a caller may declare a condition of.
-func (e *WorkEngine) declarableCard(ctx context.Context, by WorkCaller, name string) (string, error) {
-	card, err := e.callersCard(ctx, by, name)
-	if err != nil {
-		return "", err
-	}
-	return card, RefuseAway(ctx, e.db, card)
+// plainText is text without what a terminal or a page takes for anything but
+// text: control characters, those that turn its direction, and bytes that are
+// no text.
+func plainText(text string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Bidi_Control, r):
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(text, ""))
 }
 
-// callersCard is the ID of the card a caller names and may act on.
-func (e *WorkEngine) callersCard(ctx context.Context, by WorkCaller, name string) (string, error) {
+// declarableCard is the card a caller may declare a condition of.
+func (e *WorkEngine) declarableCard(ctx context.Context, by WorkCaller, name string) (*store.WorkTargetCard, error) {
+	card, err := e.callersCard(ctx, by, name)
+	if err != nil {
+		return nil, err
+	}
+	return card, RefuseAway(ctx, e.db, card.ID)
+}
+
+// callersCard is the card a caller names and may act on.
+func (e *WorkEngine) callersCard(ctx context.Context, by WorkCaller, name string) (*store.WorkTargetCard, error) {
 	card, err := e.conditionCard(ctx, name)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return card.ID, by.mayDeclare(card.ID)
+	return card, by.mayDeclare(card.ID)
 }
 
 // ClearCondition clears a declared condition of a work item. The operator and
@@ -187,7 +221,7 @@ func (e *WorkEngine) ClearCondition(ctx context.Context, by WorkCaller, taskID s
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	if err != nil || row.TaskID != card || row.ClearedAt != "" {
+	if err != nil || row.TaskID != card.ID || row.ClearedAt != "" {
 		return fmt.Errorf("no declared condition %d stands on it: %w", id, store.ErrNotFound)
 	}
 	if err := by.mayClear(row); err != nil {
@@ -196,7 +230,7 @@ func (e *WorkEngine) ClearCondition(ctx context.Context, by WorkCaller, taskID s
 	if err := e.db.ClearWorkCondition(ctx, id, nameOr(by.Name, by.Kind), e.opts.Now()); err != nil {
 		return err
 	}
-	e.conditionsChanged(card)
+	e.conditionsChanged(card.ID)
 	return nil
 }
 
@@ -207,17 +241,17 @@ func (e *WorkEngine) ClearConditionOn(ctx context.Context, by WorkCaller, taskID
 	if err != nil {
 		return err
 	}
-	predicate, target, err := e.conditionOn(ctx, on)
+	predicate, target, err := e.conditionOn(ctx, card, on)
 	if err != nil {
 		return err
 	}
-	rows, err := e.db.ListWorkConditions(ctx, []string{card})
+	rows, err := e.db.ListWorkConditions(ctx, []string{card.ID})
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		if row.Predicate == predicate && row.Target == target {
-			return e.ClearCondition(ctx, by, card, row.ID)
+			return e.ClearCondition(ctx, by, card.ID, row.ID)
 		}
 	}
 	return fmt.Errorf("nothing declared %s:%s of it: %w", predicate, target, store.ErrNotFound)
@@ -230,7 +264,7 @@ func (e *WorkEngine) DeclaredConditions(ctx context.Context, by WorkCaller, task
 	if err != nil {
 		return nil, err
 	}
-	rows, err := e.db.ListWorkConditions(ctx, []string{card})
+	rows, err := e.db.ListWorkConditions(ctx, []string{card.ID})
 	if err != nil {
 		return nil, err
 	}
@@ -274,77 +308,77 @@ func (by WorkCaller) mayClear(row *store.WorkConditionRow) error {
 
 // conditionCard is the work item a card's ID, or its ticket's key, names.
 func (e *WorkEngine) conditionCard(ctx context.Context, name string) (*store.WorkTargetCard, error) {
-	none := fmt.Errorf("no work item %q: %w", name, store.ErrNotFound)
-	card, err := e.namedCard(ctx, name)
-	if err != nil || card == nil || card.Archived {
-		return nil, cmpErr(err, none)
-	}
-	task, err := e.db.GetWorkTask(ctx, card.ID)
-	if err != nil || !isWorkItem(task) {
-		return nil, cmpErr(err, none)
-	}
-	return card, nil
-}
-
-func cmpErr(err, other error) error {
+	card, err := e.namedCard(ctx, "", name)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return other
+	if card != nil && !card.Archived {
+		task, err := e.db.GetWorkTask(ctx, card.ID)
+		if err != nil || isWorkItem(task) {
+			return card, err
+		}
+	}
+	return nil, fmt.Errorf("no work item %q: %w", plainText(name), store.ErrNotFound)
 }
 
-// namedCard is the card an ID or a ticket's key names, nil for none.
-func (e *WorkEngine) namedCard(ctx context.Context, name string) (*store.WorkTargetCard, error) {
-	key := strings.ToUpper(strings.TrimSpace(name))
-	cards, err := workTargetCards(ctx, e.db, []string{key})
-	return cards[key], err
+// namedCard is the card an ID or a ticket's key names beside a card of a
+// provider, nil for none.
+func (e *WorkEngine) namedCard(ctx context.Context, provider, name string) (*store.WorkTargetCard, error) {
+	cards, err := readWorkCards(ctx, e.db, []string{name})
+	if err != nil {
+		return nil, err
+	}
+	return cards.named(provider, name)
 }
 
-// conditionOn is the condition that was typed.
-func (e *WorkEngine) conditionOn(ctx context.Context, on string) (predicate, target string, err error) {
+// conditionOn is the condition that was typed of a card.
+func (e *WorkEngine) conditionOn(ctx context.Context, card *store.WorkTargetCard, on string) (predicate, target string, err error) {
+	on = plainText(on)
 	predicate, target, _ = strings.Cut(strings.TrimSpace(on), ":")
 	target = strings.TrimSpace(target)
 	switch predicate {
 	case WorkPredicateMerged:
 		target, err = mergedTarget(target)
 	case WorkPredicateClosed:
-		target, err = e.closedTarget(ctx, target)
+		target, err = e.closedTarget(ctx, card, target)
 	case WorkPredicateRunning:
-		target, err = e.runningTarget(ctx, target)
+		target, err = e.runningTarget(ctx, card, target)
 	default:
 		err = fmt.Errorf("%w: %q is none of merged:owner/name#12, closed:KEY and running:KEY@instance", ErrConditionInvalid, on)
 	}
 	return predicate, target, err
 }
 
+// maxRepoName is the longest owner/name GitHub has.
+const maxRepoName = 39 + 1 + 100
+
 func mergedTarget(named string) (string, error) {
 	repo, number, ok := parseWorkPRID(named)
-	if !ok || validRepo(repo) != nil {
+	if !ok || len(repo) > maxRepoName || validRepo(repo) != nil {
 		return "", fmt.Errorf("%w: %q names no pull request, as owner/name#12 does", ErrConditionInvalid, named)
 	}
 	return WorkPRID(repo, number), nil
 }
 
-func (e *WorkEngine) closedTarget(ctx context.Context, named string) (string, error) {
-	card, err := e.targetCard(ctx, named)
+// closedTarget is the ID of the card that has to close: its ticket's key may
+// be another's too.
+func (e *WorkEngine) closedTarget(ctx context.Context, card *store.WorkTargetCard, named string) (string, error) {
+	target, err := e.targetCard(ctx, card, named)
 	if err != nil {
 		return "", err
 	}
-	if card.RemoteID != "" {
-		return strings.ToUpper(strings.TrimSpace(card.RemoteID)), nil
-	}
-	return card.ID, nil
+	return target.ID, nil
 }
 
 // runningTarget is a card and the instance that runs it.
-func (e *WorkEngine) runningTarget(ctx context.Context, named string) (string, error) {
+func (e *WorkEngine) runningTarget(ctx context.Context, card *store.WorkTargetCard, named string) (string, error) {
 	name, instance := splitRunning(named)
-	card, err := e.targetCard(ctx, name)
+	target, err := e.targetCard(ctx, card, name)
 	if err != nil {
 		return "", err
 	}
 	id, err := e.namedInstance(ctx, instance)
-	return card.ID + "@" + id, err
+	return target.ID + "@" + id, err
 }
 
 // namedInstance is the ID of this Legato, or of a paired worker by its name.
@@ -359,102 +393,18 @@ func (e *WorkEngine) namedInstance(ctx context.Context, named string) (string, e
 			return w.InstanceID, nil
 		}
 	}
-	return "", cmpErr(err, fmt.Errorf("%w: %q is neither this Legato (here) nor a paired worker", ErrConditionInvalid, named))
+	if err == nil {
+		err = fmt.Errorf("%w: %q is neither this Legato (here) nor a paired worker", ErrConditionInvalid, named)
+	}
+	return "", err
 }
 
-// targetCard is the card a condition names, which must be one: nothing is
-// ever known of a ticket Legato does not have.
-func (e *WorkEngine) targetCard(ctx context.Context, named string) (*store.WorkTargetCard, error) {
-	card, err := e.namedCard(ctx, named)
-	if err == nil && card == nil {
+// targetCard is the card a condition of another names, which must be one:
+// nothing is ever known of a ticket Legato does not have.
+func (e *WorkEngine) targetCard(ctx context.Context, card *store.WorkTargetCard, named string) (*store.WorkTargetCard, error) {
+	target, err := e.namedCard(ctx, card.Provider, named)
+	if err == nil && target == nil {
 		err = fmt.Errorf("%w: no card has the ticket or ID %q: import it first", ErrConditionInvalid, named)
 	}
-	return card, err
-}
-
-// checkDeclared refuses a condition that is met, that nothing can meet, that
-// closes a loop, or that is one too many.
-func (e *WorkEngine) checkDeclared(ctx context.Context, row store.WorkConditionRow) error {
-	standing, err := e.db.ListWorkConditions(ctx, nil)
-	if err != nil {
-		return err
-	}
-	same := func(other store.WorkConditionRow) bool { return other.TaskID == row.TaskID }
-	if n := len(slices.DeleteFunc(slices.Clone(standing), func(other store.WorkConditionRow) bool { return !same(other) })); n >= maxDeclaredConditions {
-		return fmt.Errorf("%w: %d stand on it already", ErrConditionInvalid, n)
-	}
-	facts, err := e.describe(ctx, append(standing, row))
-	if err != nil {
-		return err
-	}
-	conditions := facts[row.TaskID].Conditions
-	asked := &conditions[len(conditions)-1]
-	switch {
-	case asked.answer() == WorkMet:
-		return fmt.Errorf("%w: it would wait for %s", ErrConditionMet, asked.Label)
-	case asked.Predicate == WorkPredicateMerged && asked.Known.State == PRClosed:
-		return fmt.Errorf("%w: %s was closed without merging", ErrConditionInvalid, asked.Target)
-	}
-	return e.refuseLoop(ctx, row.TaskID, facts)
-}
-
-// refuseLoop refuses what was declared of every item when, with what each
-// waits for besides, it holds an item in a loop.
-func (e *WorkEngine) refuseLoop(ctx context.Context, taskID string, declared map[string]*WorkFacts) error {
-	rows, err := e.db.ListWaitingWorkItems(ctx)
-	if err != nil {
-		return err
-	}
-	graph := workGraph{}
-	for _, id := range slices.Sorted(maps.Keys(declared)) {
-		graph.add(id, declared[id].Card.Key, declared[id].conditions())
-	}
-	for _, row := range rows {
-		item := workOfRow(row)
-		graph.add(item.TaskID, item.Key, slices.DeleteFunc(item.Conditions, func(c WorkCondition) bool { return c.ID != 0 }))
-	}
-	if loop := graph.cycle(taskID); loop != "" {
-		return fmt.Errorf("%w: %s", ErrConditionCycle, loop)
-	}
-	return nil
-}
-
-// describe reads what is known of declared conditions, as facts of their
-// items that hold nothing else.
-func (e *WorkEngine) describe(ctx context.Context, rows []store.WorkConditionRow) (map[string]*WorkFacts, error) {
-	r := &workConditionReader{db: e.db, opts: e.opts, now: e.opts.Now(), facts: map[string]*WorkFacts{}, states: map[string]WorkTargetFact{}, tickets: map[string]time.Time{}}
-	for _, row := range rows {
-		if r.facts[row.TaskID] == nil {
-			r.facts[row.TaskID] = &WorkFacts{TaskID: row.TaskID}
-			r.ids = append(r.ids, row.TaskID)
-		}
-		r.addDeclared(row)
-	}
-	for _, step := range []func(context.Context) error{r.readPRTargets, r.readCardTargets, r.readMerges, r.readTicketTimes, r.know} {
-		if err := step(ctx); err != nil {
-			return nil, err
-		}
-	}
-	items, err := e.db.ListWorkCards(ctx, r.ids)
-	for _, item := range items {
-		r.facts[item.ID].Card.Key = firstNonEmpty(strings.TrimSpace(item.RemoteID), item.ID)
-	}
-	return r.facts, err
-}
-
-func (e *WorkEngine) declared(ctx context.Context, rows []store.WorkConditionRow) ([]DeclaredCondition, error) {
-	facts, err := e.describe(ctx, rows)
-	if err != nil {
-		return nil, err
-	}
-	out := []DeclaredCondition{}
-	for _, row := range rows {
-		for _, c := range facts[row.TaskID].Conditions {
-			if c.ID == row.ID {
-				out = append(out, DeclaredCondition{ID: row.ID, TaskID: row.TaskID, Predicate: row.Predicate, Target: row.Target, Label: c.Label,
-					Source: row.Source, DeclaredBy: row.DeclaredBy, Reason: row.Reason, CreatedAt: row.CreatedAt})
-			}
-		}
-	}
-	return out, nil
+	return target, err
 }

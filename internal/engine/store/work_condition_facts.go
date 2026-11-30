@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"strings"
 )
 
 // What conditions (LEG-740) are worked out from, in bulk.
@@ -89,6 +90,29 @@ func PRBranchKey(repo, branch string) string { return repo + " " + branch }
 // given branches (PRBranchKey).
 func (s *Store) ListOpenPRsOfBranches(ctx context.Context, keys []string) ([]PRStatusRow, error) {
 	return selectWork[PRStatusRow](ctx, s, `SELECT * FROM pr_status WHERE state = 'open' AND repo || ' ' || branch IN (?) ORDER BY repo, number`, keys)
+}
+
+// LinkedPR is the kept read of a pull request, and the card it is of.
+type LinkedPR struct {
+	PRStatusRow
+	TaskID string `db:"task_id"`
+}
+
+// ListLinkedOpenPRs are the kept reads of the open pull requests of cards
+// that are not archived.
+func (s *Store) ListLinkedOpenPRs(ctx context.Context) ([]LinkedPR, error) {
+	return selectAllWork[LinkedPR](ctx, s, `SELECT s.*, l.task_id FROM pr_status s JOIN work_links l ON l.kind = '`+WorkLinkPR+`' AND l.thread_id = s.repo || '#' || s.number
+		JOIN tasks t ON t.id = l.task_id AND t.archived_at IS NULL WHERE s.state = 'open' ORDER BY s.repo, s.number`)
+}
+
+// KnowsRepository says whether Legato works in a repository: a task's code
+// context, a tracked branch, a review loop or a saved repository names it.
+func (s *Store) KnowsRepository(ctx context.Context, repo string) (bool, error) {
+	var knows bool
+	err := s.db.GetContext(ctx, &knows, `SELECT EXISTS (SELECT 1 FROM task_branches WHERE lower(repo) = ?1) OR EXISTS (SELECT 1 FROM review_loops WHERE lower(repo) = ?1)
+		OR EXISTS (SELECT 1 FROM repository_presets WHERE lower(repo) = ?1)
+		OR EXISTS (SELECT 1 FROM tasks WHERE CASE WHEN json_valid(code_context) THEN lower(json_extract(code_context, '$.repo')) = ?1 ELSE 0 END)`, strings.ToLower(repo))
+	return knows, err
 }
 
 // WorkCardsBeside are the cards that may wait for something of the given

@@ -60,8 +60,8 @@ func parseWorkPRID(id string) (repo string, number int, ok bool) {
 	if i < 0 {
 		return "", 0, false
 	}
-	number, err := strconv.Atoi(id[i+1:])
-	return id[:i], number, err == nil && number > 0
+	n, err := strconv.ParseInt(id[i+1:], 10, 32) // GitHub's numbers are no larger
+	return id[:i], int(n), err == nil && n > 0
 }
 
 // threadKey names a thread: its kind (store.WorkLink*) and its ID.
@@ -460,6 +460,15 @@ func (o *workOwners) agent(ctx context.Context, a *store.WorkAgent) workOwner {
 		}
 	}
 	return workOwner{}
+}
+
+// prByID is the owner of a pull request (WorkPRID).
+func (o *workOwners) prByID(ctx context.Context, id string) workOwner {
+	places, err := o.db.ListWorkPRsByID(ctx, []string{id})
+	if o.failed(err) || len(places) == 0 {
+		return workOwner{}
+	}
+	return o.pr(ctx, places)
 }
 
 func (o *workOwners) agentByID(ctx context.Context, executionID string) workOwner {

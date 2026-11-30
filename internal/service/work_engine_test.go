@@ -26,8 +26,9 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	t.Helper()
 	f := &engineFixture{linkFixture: newLinkFixture(t)}
 	f.engine = NewWorkEngine(f.db, WorkEngineOptions{
-		Now:  func() time.Time { return f.now },
-		Tell: func(p events.WorkItemsChangedPayload) { f.told = append(f.told, p) },
+		Now:     func() time.Time { return f.now },
+		OwnRepo: "Acme/Widget",
+		Tell:    func(p events.WorkItemsChangedPayload) { f.told = append(f.told, p) },
 		Compare: func(_ context.Context, computed []WorkComputed) {
 			var cards []string
 			for _, c := range computed {
