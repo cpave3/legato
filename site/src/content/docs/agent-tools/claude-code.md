@@ -162,6 +162,8 @@ Each Claude Code agent gets the [managed hooks](/legato/agent-tools/managed-hook
 
 A hook that fails, takes too long or cannot start never stops the agent: Claude Code carries on as if it passed.
 
+While an agent's managed `stop` hooks run, its card stays `running` and says what it waits on, such as `checking codeeval` (`hook_gate` in `GET /api/agents`). When a hook blocks the stop, the agent carries on working and you get no "finished" notification. You get exactly one, when a stop goes through: the hooks passed, failed, ran out of time, or [gave up](/legato/agent-tools/managed-hooks/#how-a-hook-answers) after blocking three times in a turn. The time the agent spends fixing what a hook reported counts as working in [reports](/legato/using/reports/).
+
 If the repository's own `.claude/settings.json`, or your `~/.claude/settings.json`, already runs the same check, such as CodeEval's Stop hook, the agent runs it twice. Untick the hook when you start the agent, or send `hooks_off: [codeeval]`.
 
 ## Token usage in Manticore

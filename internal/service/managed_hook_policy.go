@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/managedhooks"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -212,7 +213,8 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 		for _, reason := range d.Off {
 			off = append(off, string(reason))
 		}
-		hooks = append(hooks, store.ExecutionManagedHook{Name: d.Hook.Name, Events: d.Hook.Events, Off: off})
+		hooks = append(hooks, store.ExecutionManagedHook{Name: d.Hook.Name, Events: d.Hook.Events, Off: off,
+			StopTimeout: d.Hook.Manifest.Events[managedhooks.Stop].Timeout})
 		for _, source := range d.ChosenOff {
 			chosen = append(chosen, store.ExecutionManagedHookOff{Name: d.Hook.Name, Source: source})
 		}

@@ -316,6 +316,7 @@ where the repository's current scripts differ, it says so.
 | Resumed after an interrupt or reload | a new session: `SessionStart(resume)`, then the resume note's `UserPromptSubmit` | idle, then `working` | the same; jobs start empty |
 | Legato restarted | none | kept (database) | kept, jobs too |
 | Sandboxed against unsandboxed | the same hooks; the report goes through the broker in both when it is reachable | the same | the same |
+| `Stop` with managed stop hooks running (LEG-700) | `Stop`, then the runner's `agent.managed_hooks` report with the same `stop_id` (either first) | idle at once, then `working` again on a block | `working` with `hook_gate` "checking <name>" until the runner answers; a block keeps it `working` with no notification, any other answer settles it with one "finished" (see [Managed hooks](managed-hooks.md) § The stop hold) |
 | Old installed scripts beside the plugin | both report | n/a | the plugin's session ignores every `agent state` report (`agent_sessions.hook_source = 'plugin'`) |
 
 ## Nested subagents
@@ -476,6 +477,8 @@ Gaps in what is recorded:
 - **A Chimera subagent's waits** count as working.
 
 ## Gaps left
+
+- **The stop hold and the bridge.** Whether Claude Code fires the bridge mod's `turn.complete` before a Stop block continues the turn is still to be checked on a scratch instance (LEG-704). A `TurnEnded` while a stop is held is ignored; one after a block, when no gate is set, would settle the agent idle until its next hook.
 
 - **Claude Code without the native bridge:** an interrupt or a "No" in the
   terminal leaves the agent `working` or `waiting` until its next prompt. No hook

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestManagedHookRunsAreReadNewestFirstPerExecution(t *testing.T) {
@@ -116,4 +117,39 @@ func TestAReplayedReportStaysRecordedOnceAfterRetention(t *testing.T) {
 	if oldest := runs[len(runs)-1].Turn; oldest != 3 {
 		t.Fatalf("oldest kept turn %d, want 3", oldest)
 	}
+}
+
+func TestAPendingStopPairsOnceWhicheverSideComesFirst(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	deadline := time.Now().Add(time.Minute)
+	for _, first := range []string{PendingStopState, PendingStopRunner} {
+		second := PendingStopRunner
+		if first == PendingStopRunner {
+			second = PendingStopState
+		}
+		stop := "stop-" + first
+		got, err := s.PairPendingStop(ctx, PendingStop{ExecutionID: "ex", StopID: stop, Side: first, Outcome: outcomeOf(first), Deadline: deadline})
+		if err != nil || !got.First || got.Other != nil {
+			t.Fatalf("%s first: %+v, %v", first, got, err)
+		}
+		if again, _ := s.PairPendingStop(ctx, PendingStop{ExecutionID: "ex", StopID: stop, Side: first, Deadline: deadline}); again.First || again.Other != nil {
+			t.Fatalf("%s repeated: %+v, want nothing", first, again)
+		}
+		got, err = s.PairPendingStop(ctx, PendingStop{ExecutionID: "ex", StopID: stop, Side: second, Outcome: outcomeOf(second), Deadline: deadline})
+		if err != nil || got.First || got.Other == nil || got.Other.Side != first || got.Other.Outcome != outcomeOf(first) {
+			t.Fatalf("%s second: %+v, %v", second, got, err)
+		}
+		if again, _ := s.PairPendingStop(ctx, PendingStop{ExecutionID: "ex", StopID: stop, Side: second, Deadline: deadline}); again.First || again.Other != nil {
+			t.Fatalf("%s after pairing: %+v, want nothing", second, again)
+		}
+	}
+}
+
+func outcomeOf(side string) string {
+	if side == PendingStopRunner {
+		return "block"
+	}
+	return ""
 }

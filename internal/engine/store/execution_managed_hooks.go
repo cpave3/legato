@@ -22,6 +22,8 @@ type ExecutionManagedHook struct {
 	Name   string
 	Events []string
 	Off    []string
+	// StopTimeout is its stop event's timeout in seconds, 0 without one.
+	StopTimeout int
 }
 
 // ExecutionManagedHookOff is a managed hook someone chose to turn off for
@@ -47,8 +49,8 @@ func (s *Store) RecordExecutionManagedHooks(ctx context.Context, owner ManagedHo
 		return err
 	}
 	for _, hook := range hooks {
-		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO execution_managed_hooks (execution_id, name, events, off) VALUES (?, ?, ?, ?)`,
-			executionID, hook.Name, strings.Join(hook.Events, ","), strings.Join(hook.Off, " ")); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO execution_managed_hooks (execution_id, name, events, off, stop_timeout) VALUES (?, ?, ?, ?, ?)`,
+			executionID, hook.Name, strings.Join(hook.Events, ","), strings.Join(hook.Off, " "), hook.StopTimeout); err != nil {
 			return err
 		}
 	}
@@ -65,16 +67,17 @@ func (s *Store) RecordExecutionManagedHooks(ctx context.Context, owner ManagedHo
 // name; none for an execution from before managed hooks were recorded.
 func (s *Store) ExecutionManagedHooks(ctx context.Context, executionID string) ([]ExecutionManagedHook, []ExecutionManagedHookOff, error) {
 	var rows []struct {
-		Name   string `db:"name"`
-		Events string `db:"events"`
-		Off    string `db:"off"`
+		Name        string `db:"name"`
+		Events      string `db:"events"`
+		Off         string `db:"off"`
+		StopTimeout int    `db:"stop_timeout"`
 	}
-	if err := s.db.SelectContext(ctx, &rows, `SELECT name, events, off FROM execution_managed_hooks WHERE execution_id = ? ORDER BY name`, executionID); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, `SELECT name, events, off, stop_timeout FROM execution_managed_hooks WHERE execution_id = ? ORDER BY name`, executionID); err != nil {
 		return nil, nil, err
 	}
 	hooks := make([]ExecutionManagedHook, 0, len(rows))
 	for _, row := range rows {
-		hooks = append(hooks, ExecutionManagedHook{Name: row.Name, Events: splitNonEmpty(row.Events, ","), Off: strings.Fields(row.Off)})
+		hooks = append(hooks, ExecutionManagedHook{Name: row.Name, Events: splitNonEmpty(row.Events, ","), Off: strings.Fields(row.Off), StopTimeout: row.StopTimeout})
 	}
 	var offs []ExecutionManagedHookOff
 	if err := s.db.SelectContext(ctx, &offs, `SELECT name, source FROM execution_managed_hooks_off WHERE execution_id = ? ORDER BY name, source`, executionID); err != nil {

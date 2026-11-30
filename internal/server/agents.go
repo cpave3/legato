@@ -120,6 +120,10 @@ type AgentResponse struct {
 	// exit_code, started_at, ended_at. Chimera's; a Claude Code agent's
 	// bridge serves its own, with their output, in its snapshot.
 	BackgroundShells []store.BackgroundShell `json:"background_shells,omitempty"`
+	// HookGate is what a held Stop waits on while its managed stop hooks
+	// run ("checking codeeval"); absent when none is held. The agent's
+	// activity stays working.
+	HookGate string `json:"hook_gate,omitempty"`
 	// WorkingDir is the directory the agent was started in (its
 	// execution's working directory); absent when none is recorded.
 	WorkingDir string `json:"working_dir,omitempty"`
@@ -180,7 +184,7 @@ func agentResponse(agent service.AgentSession) AgentResponse {
 		Activity: agent.Activity, OpenItems: agent.OpenItems, Role: agent.Role, ParentTaskID: agent.ParentTaskID,
 		SubtaskID: agent.SubtaskID, StartedAt: agent.StartedAt, EndedAt: agent.EndedAt,
 		Sandboxed: agent.Sandboxed, DockerHostNetwork: agent.DockerHostNetwork, CardTaskID: agent.CardTaskID, Slot: agent.Slot,
-		BackgroundJobs: agent.BackgroundJobs, BackgroundShells: agent.BackgroundShells,
+		BackgroundJobs: agent.BackgroundJobs, BackgroundShells: agent.BackgroundShells, HookGate: agent.HookGate,
 		WorkingDir: agent.WorkingDir, Clone: agentClone(agent), AgentStageFields: agentStageFields(agent),
 	}
 }

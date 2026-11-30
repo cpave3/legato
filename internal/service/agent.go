@@ -119,6 +119,10 @@ type AgentSession struct {
 	// BackgroundShells are the background shells its mod reported, running
 	// and ended (Chimera); a Claude Code agent's are served by its bridge.
 	BackgroundShells []store.BackgroundShell
+	// HookGate is what a running agent's held Stop waits on, for display
+	// ("checking codeeval"; docs/ai/managed-hooks.md § The stop hold); ""
+	// when none is held. Never an activity: the agent shows working.
+	HookGate string
 	// WorkingDir is the directory the agent was started in: the
 	// execution's working directory (a job clone, a worktree or a folder).
 	WorkingDir string
@@ -2387,6 +2391,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 		if s.Status == "running" {
 			result[i].BackgroundJobs = s.BackgroundJobs
 			result[i].BackgroundShells = s.BackgroundShells
+			result[i].HookGate = s.HookGate
 		}
 		if result[i].Reeve {
 			if name := a.reeveName.Of(ctx); name != "" {
