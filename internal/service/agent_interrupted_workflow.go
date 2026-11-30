@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -156,11 +157,17 @@ func (a *agentService) resumeInterruptedStep(ctx context.Context, taskID string,
 // attempt, with opt's first message, and points the attempt at it: after
 // Legato stopped (resumeInterruptedStep) or a reload.
 func (a *agentService) continueWorkflowStep(ctx context.Context, taskID string, opt AgentSpawnOptions, open *interruptedAttempt) error {
-	attempt := open.attempt
 	if err := a.SpawnAgent(ctx, taskID, 0, 0, opt); err != nil {
 		return err
 	}
-	session, err := a.store.GetAgentSessionInSlot(ctx, taskID, opt.Slot)
+	return a.bindWorkflowStep(ctx, taskID, opt.Slot, open)
+}
+
+// bindWorkflowStep points a suspended step's attempt at the agent now
+// running in a slot of its task.
+func (a *agentService) bindWorkflowStep(ctx context.Context, taskID, slot string, open *interruptedAttempt) error {
+	attempt := open.attempt
+	session, err := a.store.GetAgentSessionInSlot(ctx, taskID, slot)
 	if err != nil {
 		return fmt.Errorf("finding the resumed agent of step %s: %w", attempt.Path, err)
 	}
@@ -181,11 +188,82 @@ func (a *agentService) waitsOnAgentStep(ctx context.Context, sessionID int) bool
 		return false
 	}
 	for _, attempt := range attempts {
-		if attempt.ExecutorType == "agent.run" {
+		if workflowAgentStep(attempt.ExecutorType) {
 			return true
 		}
 	}
 	return false
+}
+
+// workflowStepResume carries a workflow step through a handed-off agent's
+// restart or resume, which the handoff makes (LEG-722): the options that
+// make the new agent the step's again, its first message's addition, and
+// the binding of the step's attempt to it once it runs.
+type workflowStepResume struct {
+	note    string
+	options func(*AgentSpawnOptions)
+	bind    func(ctx context.Context, taskID string) error
+}
+
+// stepResume is how a handed-off agent's open step goes on in its new
+// agent: reopened first when an earlier Legato failed it.
+func (a *agentService) stepResume(s store.AgentSession, open *interruptedAttempt, note string) *workflowStepResume {
+	return &workflowStepResume{
+		note:    note,
+		options: func(opt *AgentSpawnOptions) { a.workflowResumeOptions(s, opt, open) },
+		bind: func(ctx context.Context, taskID string) error {
+			attempt := open.attempt
+			if open.reopen {
+				if err := a.store.ReopenWorkflowStepSuspended(ctx, attempt.RunID, attempt.Path, attempt.ID, WorkflowSuspendedReason); err != nil {
+					return fmt.Errorf("reopening step %s of %s: %w", attempt.Path, attempt.RunID, err)
+				}
+			}
+			return a.bindWorkflowStep(ctx, taskID, s.Slot, open)
+		},
+	}
+}
+
+// noteAfter is a first message with the step's addition; nil adds none.
+func (r *workflowStepResume) noteAfter(note string) string {
+	if r == nil {
+		return note
+	}
+	return strings.TrimSpace(note + " " + r.note)
+}
+
+// apply makes a new agent's options the step's; nil changes nothing.
+func (r *workflowStepResume) apply(opt *AgentSpawnOptions) {
+	if r != nil {
+		r.options(opt)
+	}
+}
+
+// bindTo points the step at the task's new agent; nil binds nothing.
+func (r *workflowStepResume) bindTo(ctx context.Context, taskID string) error {
+	if r == nil {
+		return nil
+	}
+	return r.bind(ctx, taskID)
+}
+
+type handedOffStepKey struct{}
+
+// withHandedOffStep gives a handoff's resume route the step its
+// interrupted agent was on.
+func withHandedOffStep(ctx context.Context, step *workflowStepResume) context.Context {
+	return context.WithValue(ctx, handedOffStepKey{}, step)
+}
+
+func handedOffStepFrom(ctx context.Context) *workflowStepResume {
+	step, _ := ctx.Value(handedOffStepKey{}).(*workflowStepResume)
+	return step
+}
+
+// workflowAgentStep says whether a step type starts an agent the workflow
+// owns, whose step is suspended when Legato stops and kept through a
+// reload: agent.run, and handoff.agent (LEG-722).
+func workflowAgentStep(executorType string) bool {
+	return executorType == "agent.run" || executorType == HandoffAgentStepType
 }
 
 // workflowNotResumable is the error of a step whose interrupted agent

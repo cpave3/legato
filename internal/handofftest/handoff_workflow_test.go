@@ -256,3 +256,123 @@ func TestAHandoffWorkflowThatFailsToStartFailsTheHandoff(t *testing.T) {
 		t.Fatalf("state = %+v", got)
 	}
 }
+
+// templateHandoff hands a task to a worker whose default is the handoff
+// template, and records the agent's saved conversation, as its bridge
+// would, so it can be resumed.
+func templateHandoff(t *testing.T) (*Worker, *Main, service.AwayTask, *store.Handoff) {
+	t.Helper()
+	ctx := context.Background()
+	worker := StartWorker(t, WorkerOptions{Name: "vm-1", GitHubRepositories: []string{"acme/widget"}, HandoffWorkflows: map[string]string{"handoff": handoffTemplate(t, true)}})
+	main := NewMain(t, MainOptions{Name: "workstation", Clock: worker.Clock})
+	paired := Pair(t, main, worker)
+	taskID, _ := localTask(t, main, "Fix it", "", "")
+	away, err := handOff(t, main, paired.InstanceID, taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker.Settle()
+	first, err := worker.Store.GetAgentSessionByTaskID(ctx, away.WorkerTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := worker.Tmux.Spawned()[0].WorkDir
+	if _, err := worker.Store.RecordTaskNativeSession(ctx, away.WorkerTaskID, first.ID, first.ExecutionID, "claude-code", "author-conversation", clone, bridgeStorage(t, "claude-code")); err != nil {
+		t.Fatal(err)
+	}
+	return worker, main, away, workerHandoff(t, worker, main, away.HandoffID)
+}
+
+// stillOnItsStep checks the handoff.agent attempt waits on the card's
+// running agent, whose session and launch name the run and the attempt,
+// and that completing it finishes the handoff.
+func stillOnItsStep(t *testing.T, worker *Worker, away service.AwayTask, h *store.Handoff) {
+	t.Helper()
+	ctx := context.Background()
+	session, err := worker.Store.GetAgentSessionByTaskID(ctx, away.WorkerTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, attempt := handoffRun(t, worker, h)
+	if attempt.Status != "waiting_agent" || attempt.AgentSessionID == nil || *attempt.AgentSessionID != session.ID || session.WorkflowRunID != view.Run.ID {
+		t.Fatalf("attempt %+v, session %+v; want the attempt waiting on the new session of run %s", attempt, session, view.Run.ID)
+	}
+	spawns := worker.Tmux.Spawned()
+	if env := strings.Join(spawns[len(spawns)-1].Env, "\n"); !strings.Contains(env, "LEGATO_WORKFLOW_ATTEMPT_ID="+attempt.ID) {
+		t.Fatalf("env %s; want the attempt's completion identity", env)
+	}
+	if _, err := worker.HandoffRuns.Complete(ctx, view.Run.ID, "agent", attempt.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReloadingAHandoffWorkflowsAgentKeepsItsStep(t *testing.T) {
+	t.Parallel()
+	worker, _, away, h := templateHandoff(t)
+	if err := worker.Agents.(service.AgentRestarter).RestartAgent(context.Background(), away.WorkerTaskID, nil); err != nil {
+		t.Fatal(err)
+	}
+	stillOnItsStep(t, worker, away, h)
+	eventually(t, "the card in Done", func() bool {
+		task, err := worker.Store.GetTask(context.Background(), away.WorkerTaskID)
+		return err == nil && task.Status == "Done"
+	})
+}
+
+func TestAnInterruptedHandoffWorkflowAgentResumesOnItsStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker, _, away, h := templateHandoff(t)
+	// The machine goes down with the agent; Legato starts again.
+	for _, s := range worker.Tmux.Spawned() {
+		_ = worker.Tmux.Kill(s.Name)
+	}
+	interrupted := worker.Agents.(service.InterruptedAgents)
+	if _, err := interrupted.SweepInterruptedAgents(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, attempt := handoffRun(t, worker, h); attempt.Status != store.WorkflowSuspended {
+		t.Fatalf("attempt %+v; want it suspended, not failed", attempt)
+	}
+	if err := interrupted.ResumeInterruptedAgent(ctx, away.WorkerTaskID, false); err != nil {
+		t.Fatal(err)
+	}
+	stillOnItsStep(t, worker, away, h)
+}
+
+// The agent step fills the outputs the catalog offers for it.
+func TestTheHandoffAgentStepFillsItsOutputs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker, _, away, h := templateHandoff(t)
+	view, attempt := handoffRun(t, worker, h)
+	if _, err := worker.HandoffRuns.Complete(ctx, view.Run.ID, "agent", attempt.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	done, err := worker.Store.GetWorkflowRun(ctx, view.Run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range done.Steps {
+		if step.Path == "agent" && !strings.Contains(step.OutputsJSON, `"task":"`+away.WorkerTaskID+`"`) {
+			t.Fatalf("outputs %s; want task %s", step.OutputsJSON, away.WorkerTaskID)
+		}
+	}
+}
+
+// Unpairing a main leaves its tasks' authors at work on their ordinary
+// cards, as it does for the built-in process; the run ends.
+func TestUnpairingAMainKeepsAHandoffWorkflowsAuthorRunning(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker, _, away, h := templateHandoff(t)
+	if _, err := worker.Handoffs.UnpairMain(ctx, h.MainInstanceID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := worker.Store.GetAgentSessionByTaskID(ctx, away.WorkerTaskID); err != nil {
+		t.Fatalf("the author stopped: %v", err)
+	}
+	if view, err := worker.Store.GetWorkflowRun(ctx, h.WorkflowRunID); err != nil || view.Run.Status != "cancelled" {
+		t.Fatalf("run = %+v, %v; want it cancelled", view, err)
+	}
+}

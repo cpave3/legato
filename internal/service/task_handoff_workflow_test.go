@@ -223,3 +223,30 @@ func TestAWorkerAdvertisesItsHandoffWorkflows(t *testing.T) {
 		t.Fatalf("a worker with none advertises %#v", got)
 	}
 }
+
+// A start that began before (a worker that stopped after its run started,
+// before it recorded the run) finds that run again by the handoff's key.
+func TestStartingAHandoffRunAgainFindsTheFirst(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "w.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	createTask(t, db, "card-1")
+	definition := handoffWorkflowDefinition(t, "build", "")
+	executor := &fakeWorkflowExecutor{typeName: "task.note", result: WorkflowExecutionResult{Status: "succeeded"}}
+	coordinator := NewWorkflowTriggerCoordinator(db, NewWorkflowService(db, []WorkflowExecutor{executor}), func() workflowengine.DiscoveryResult {
+		return workflowengine.DiscoveryResult{Definitions: []*workflowengine.Definition{definition}}
+	})
+	start := HandoffRunStart{Definition: definition, Key: "srv-main/h-1", TaskID: "card-1", Event: map[string]any{"task": "card-1"}}
+	first, err := coordinator.StartHandoffRun(ctx, start)
+	if err != nil || first == "" {
+		t.Fatalf("first start = %q, %v", first, err)
+	}
+	again, err := coordinator.StartHandoffRun(ctx, start)
+	if err != nil || again != first || len(executor.starts) != 1 {
+		t.Fatalf("again = %q, %v (first %q, %d starts)", again, err, first, len(executor.starts))
+	}
+}

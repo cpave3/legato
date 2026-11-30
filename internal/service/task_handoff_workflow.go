@@ -171,6 +171,19 @@ func (s *HandoffWorkerService) startWorkflow(ctx context.Context, h *store.Hando
 	return ""
 }
 
+type keepHandoffAgentKey struct{}
+
+// keepHandoffAgent marks a cancel that leaves the handoff's agent running:
+// a main unpaired, whose tasks become ordinary cards here.
+func keepHandoffAgent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keepHandoffAgentKey{}, true)
+}
+
+func handoffAgentKept(ctx context.Context) bool {
+	kept, _ := ctx.Value(keepHandoffAgentKey{}).(bool)
+	return kept
+}
+
 // cancelWorkflow cancels the run of a handoff that ended, if it has one.
 func (s *HandoffWorkerService) cancelWorkflow(ctx context.Context, h *store.Handoff) {
 	if h.Workflow == "" {
@@ -296,9 +309,10 @@ func (e *HandoffAgentExecutor) workflowHandoff(ctx context.Context, worker *Hand
 	return h, nil
 }
 
-// Cancel stops the card's agent: a cancelled run, a Return or Recall.
+// Cancel stops the card's agent: a cancelled run, a Return or Recall. A
+// main unpaired leaves it at work on its ordinary card (keepHandoffAgent).
 func (e *HandoffAgentExecutor) Cancel(ctx context.Context, attempt store.WorkflowStepAttempt) error {
-	if attempt.TaskID == "" {
+	if attempt.TaskID == "" || handoffAgentKept(ctx) {
 		return nil
 	}
 	if err := e.agents.KillAgent(ctx, attempt.TaskID); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -350,18 +364,15 @@ func (c *WorkflowTriggerCoordinator) StartHandoffRun(ctx context.Context, start 
 	return request.RunID, err
 }
 
-// handoffRequest is the request a handoff's start made before.
+// handoffRequest is the request a handoff's start made before, found by
+// its event key.
 func (c *WorkflowTriggerCoordinator) handoffRequest(ctx context.Context, start HandoffRunStart) (*store.WorkflowTriggerRequest, error) {
-	requests, err := c.store.ListWorkflowTriggerRequestsForTask(ctx, start.TaskID)
-	if err != nil {
-		return nil, err
+	request, err := c.store.GetTriggerEvent(ctx, start.Definition.Name, workflowengine.TriggerHandoff, start.Key)
+	if errors.Is(err, store.ErrNotFound) {
+		// Fire made no request and found none: the trigger is off.
+		return nil, fmt.Errorf("its handoff trigger is switched off")
 	}
-	for _, r := range requests {
-		if r.TriggerKind == workflowengine.TriggerHandoff && r.EventKey == start.Key {
-			return &r, nil
-		}
-	}
-	return nil, fmt.Errorf("its handoff trigger is switched off")
+	return request, err
 }
 
 // handoffRequestStarted says why a handoff's request started no run: a

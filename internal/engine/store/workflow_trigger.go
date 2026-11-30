@@ -152,6 +152,19 @@ func (s *Store) CountStartedTriggerRuns(ctx context.Context, workflowName, trigg
 	return n, err
 }
 
+// GetTriggerEvent is the request made for one event of a workflow's
+// trigger, by its key; ErrNotFound when none was.
+func (s *Store) GetTriggerEvent(ctx context.Context, workflowName, triggerKind, eventKey string) (*WorkflowTriggerRequest, error) {
+	var request WorkflowTriggerRequest
+	if err := s.db.GetContext(ctx, &request, `SELECT `+triggerRequestColumns+` FROM workflow_trigger_requests WHERE workflow_name = ? AND trigger_kind = ? AND event_key = ?`, workflowName, triggerKind, eventKey); err != nil {
+		if err == sql.ErrNoRows {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &request, nil
+}
+
 // LatestTriggerEvent is the newest request made for an event of a
 // workflow's trigger; ErrNotFound when none was.
 func (s *Store) LatestTriggerEvent(ctx context.Context, workflowName, triggerKind string) (*WorkflowTriggerRequest, error) {

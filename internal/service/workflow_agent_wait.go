@@ -240,7 +240,7 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 // plainAgentWait says whether a step waits on an agent no workflow owns:
 // an agent on a task, or the agent a message or a stop went to.
 func plainAgentWait(step store.WorkflowStep) bool {
-	if step.ExecutorType != "agent.run" {
+	if !workflowAgentStep(step.ExecutorType) {
 		return true
 	}
 	var with map[string]any

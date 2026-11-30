@@ -292,6 +292,13 @@ func (w *Worker) start() {
 	if setter, ok := w.Agents.(interface{ SetHandedOffAgents(service.HandedOffAgents) }); ok {
 		setter.SetHandedOffAgents(w.Handoffs)
 	}
+	// As wireTaskHandoffs does: a handed-off card's interrupted agent
+	// resumes through its handoff.
+	if routes, ok := w.Agents.(interface {
+		AddInterruptedResumeRoute(service.InterruptedResumeRoute)
+	}); ok {
+		routes.AddInterruptedResumeRoute(w.Handoffs.ResumeInterrupted)
+	}
 	srv.SetTaskHandoffs(w.Handoffs)
 	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
 	srv.SetHandoffReauthEvery(50 * time.Millisecond)
