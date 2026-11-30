@@ -21,6 +21,8 @@ import (
 type nativeBridge struct {
 	mu   sync.Mutex
 	told []string
+	// down makes it refuse what it is sent.
+	down bool
 	url  string
 }
 
@@ -32,6 +34,11 @@ func newNativeBridge(t *testing.T) *nativeBridge {
 		if req.Method == http.MethodPost {
 			body, _ := io.ReadAll(req.Body)
 			b.mu.Lock()
+			if b.down {
+				b.mu.Unlock()
+				http.Error(w, "down", http.StatusInternalServerError)
+				return
+			}
 			b.told = append(b.told, string(body))
 			b.mu.Unlock()
 			w.WriteHeader(http.StatusAccepted)
@@ -339,4 +346,308 @@ func (r reviewRun) otherShipping(t *testing.T) service.ShippingView {
 		t.Fatal(err)
 	}
 	return view
+}
+
+// oldReviewLoop is the built-in review-loop as a run started before its
+// ready step sent a moved head back to review (LEG-729): ready only fails.
+func oldReviewLoop(t *testing.T, brief string) string {
+	t.Helper()
+	return `schema_version: 2
+name: old-review-loop
+title: Old review loop
+steps:
+  - id: open
+    title: Open
+    type: github.pr.review.open
+    with: {repo: acme/widget, pr_number: 12, scope: pr, ready: true` + brief + `}
+  - id: review
+    title: Review
+    loop: {repeat: true, max: 20, until: {field: loop.last.state, in: [approved, closed, stuck]}, on_failure: fail}
+    outputs:
+      state: {type: string, value: "${{ steps.confirm.outputs.state ?? steps.pass.outputs.state }}"}
+    steps:
+      - {id: pass, title: Pass, type: github.pr.review.pass, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+      - {id: confirm, title: Confirm, if: {field: steps.pass.outputs.verdict, equals: clean}, type: github.pr.review.confirm, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+  - {id: ready, title: Ready, on_failure: pause, type: github.pr.ready, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+  - {id: close, title: Close, type: github.pr.review.close, with: {loop: "${{ steps.open.outputs.loop_id }}"}}
+`
+}
+
+// pausedAtReady is such a run whose ready step a push after the approval
+// paused.
+func pausedAtReady(t *testing.T, brief string) (reviewRun, *store.WorkflowRunView) {
+	t.Helper()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(t, brief), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	// The push lands after the heads are confirmed and before ready reads
+	// them.
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	if rec := r.record(t, view); rec.ConfirmedAt == "" {
+		t.Fatalf("not confirmed: %+v", rec)
+	}
+	r.worker.ReviewGitHub.Push(12, "ccc333")
+	for range 4 {
+		r.tick()
+	}
+	view = r.show(t, view.Run.ID)
+	if s := stepOf(t, view, "ready"); s.Status != service.WorkflowStepPaused || s.ErrorCode != service.ReviewRefusalNotApprovedAtHeads {
+		t.Fatalf("ready %q (%s): %s", s.Status, s.ErrorCode, stepStates(view))
+	}
+	return r, view
+}
+
+func (r reviewRun) reconcileTick() {
+	r.worker.Clock.Advance(61 * time.Second)
+	r.tick()
+}
+
+func TestAnOldRunsReadyPauseOnAMovedHeadGoesBackForAPassAndReadiesOnceApproved(t *testing.T) {
+	t.Parallel()
+	r, view := pausedAtReady(t, "")
+	r.reconcileTick()
+	r.tick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Phase != service.ReviewPhaseReviewing || loop.Pass != 2 {
+		t.Fatalf("no pass 2 at the new head: %+v", loop)
+	}
+	if got := len(r.worker.ReviewGitHub.Readied()); got != 0 {
+		t.Fatal("marked ready unreviewed")
+	}
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
+	r.tick()
+	r.reconcileTick()
+	r.tick()
+	view = r.show(t, view.Run.ID)
+	if view.Run.Status != "succeeded" || len(r.worker.ReviewGitHub.Readied()) != 1 {
+		t.Fatalf("run %q, readied %v: %s", view.Run.Status, r.worker.ReviewGitHub.Readied(), stepStates(view))
+	}
+	if fixes := r.fixes(t, view); !strings.Contains(fixes, "#12 moved to ccc333 after the approval at bbb222") || !strings.Contains(fixes, "ran the paused ready step again") {
+		t.Fatalf("fixes:\n%s", fixes)
+	}
+}
+
+// A brief the operator worked through is about the earlier head: the new
+// head is reviewed, and marking it ready stays theirs.
+func TestAGatedOldRunIsReviewedAgainAndItsReadyStaysTheOperators(t *testing.T) {
+	t.Parallel()
+	r, view := pausedAtReady(t, ", brief: true, human_gate: ready")
+	r.reconcileTick()
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
+	r.tick()
+	for range 3 {
+		r.reconcileTick()
+	}
+	view = r.show(t, view.Run.ID)
+	if s := stepOf(t, view, "ready"); s.Status != service.WorkflowStepPaused || len(r.worker.ReviewGitHub.Readied()) != 0 {
+		t.Fatalf("ready %q, readied %v", s.Status, r.worker.ReviewGitHub.Readied())
+	}
+	if fixes := r.fixes(t, view); strings.Count(fixes, "stays yours") != 1 {
+		t.Fatalf("fixes:\n%s", fixes)
+	}
+}
+
+// not_approved_at_heads is also a withheld approval's code: no head moved,
+// so nothing is sent back and nothing retried.
+func TestAReadyPausedOnAWithheldApprovalStaysPaused(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	r.worker.ReviewGitHub.SetAuthor(12, "stranger", "NONE")
+	view, err := r.runs.StartFile(context.Background(), oldReviewLoop(t, ""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	for range 4 {
+		r.reconcileTick()
+	}
+	view = r.show(t, view.Run.ID)
+	if s := stepOf(t, view, "ready"); s.Status != service.WorkflowStepPaused || s.LatestAttempt != 1 {
+		t.Fatalf("ready %q, attempt %d: %s", s.Status, s.LatestAttempt, stepStates(view))
+	}
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Pass != 1 || loop.Phase != service.ReviewPhaseClean || r.fixes(t, view) != "" {
+		t.Fatalf("loop %+v, fixes %s", loop, r.fixes(t, view))
+	}
+}
+
+// A steward's item waits for the author as a finding does; a watch stuck on
+// it goes back to watching the same approval.
+func TestAStewardsItemWaitsForTheAuthorAndAStuckWatchGoesBackToWatching(t *testing.T) {
+	t.Parallel()
+	worker := StartWorker(t, WorkerOptions{Name: "erebus", GitHubRepositories: []string{"acme/*"}, ReviewPasses: &ReviewPassOptions{}, NativeAgents: true})
+	worker.ReviewGitHub.OpenPR(12, "feature/greeting", "bbb222")
+	worker.Checkout.File("greet.go", 30)
+	r := reviewRun{worker: worker, runs: StartReviewRuns(t, worker)}
+	withBoardAuthor(t, r)
+	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true"})
+	r.worker.ReviewGitHub.SetMergeable(12, "CONFLICTING", "DIRTY")
+	r.watchTick()
+	r.worker.Clock.Advance(3 * time.Minute) // the quiet time
+	r.watchTick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Phase != service.ReviewPhaseClean || loop.AwaySince == "" {
+		t.Fatalf("while away: %+v", loop)
+	}
+	for range 10 {
+		r.watchTick()
+	}
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.Phase != service.ReviewPhaseStuck {
+		t.Fatalf("after the wait: %+v", loop)
+	}
+	bridge := newNativeBridge(t)
+	r.bind(t, bridge)
+	r.watchTick()
+	loop := r.loopPhase(t, view.Run.TaskID)
+	if bridge.heard("1 mergeability problem") != 1 || loop.Phase != service.ReviewPhaseClean || loop.ConfirmedAt == "" || loop.CleanPass != loop.Pass {
+		t.Fatalf("told %v, loop %+v", bridge.told, loop)
+	}
+	if row := oneShippingLoop(t, r.shipping(t)); row.Phase != service.ShippingWatching {
+		t.Fatalf("shipping %q", row.Phase)
+	}
+}
+
+// What the author was to be told can go away while it is: an item answered,
+// a conflict resolved. The loop then waits for nobody.
+func TestAWaitForTheAuthorEndsOnceNothingIsLeftToTellIt(t *testing.T) {
+	t.Parallel()
+	worker := StartWorker(t, WorkerOptions{Name: "erebus", GitHubRepositories: []string{"acme/*"}, ReviewPasses: &ReviewPassOptions{}, NativeAgents: true})
+	worker.ReviewGitHub.OpenPR(12, "feature/greeting", "bbb222")
+	worker.Checkout.File("greet.go", 30)
+	r := reviewRun{worker: worker, runs: StartReviewRuns(t, worker)}
+	withBoardAuthor(t, r)
+	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true"})
+	r.worker.ReviewGitHub.SetMergeable(12, "CONFLICTING", "DIRTY")
+	r.watchTick()
+	r.worker.Clock.Advance(3 * time.Minute)
+	r.watchTick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.AwaySince == "" {
+		t.Fatalf("while away: %+v", loop)
+	}
+	r.worker.ReviewGitHub.SetMergeable(12, "MERGEABLE", "CLEAN")
+	r.watchTick()
+	r.tick()
+	if loop := r.loopPhase(t, view.Run.TaskID); loop.AwaySince != "" || loop.Phase != service.ReviewPhaseClean {
+		t.Fatalf("after: %+v", loop)
+	}
+}
+
+// A handed-off card's author the worker's restart took is resumed as its
+// handoff resumes it, to hear its feedback.
+func TestAnInterruptedHandedOffAuthorIsResumedThenToldItsFeedback(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newReviewedOn(t, WorkerOptions{ReviewPasses: &ReviewPassOptions{}, NativeAgents: true}, nil)
+	first, err := r.worker.Store.GetAgentSessionByTaskID(ctx, r.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := r.worker.Tmux.Spawned()[0].WorkDir
+	if _, err := r.worker.Store.RecordTaskNativeSession(ctx, r.card, first.ID, first.ExecutionID, "claude-code", "author-conversation", clone, bridgeStorage(t, "claude-code")); err != nil {
+		t.Fatal(err)
+	}
+	r.finish(t)
+	_ = r.worker.Tmux.Kill("legato-" + r.card)
+	if n, err := r.worker.Agents.(service.InterruptedAgents).SweepInterruptedAgents(ctx); err != nil || n != 1 {
+		t.Fatalf("interrupted %d, %v", n, err)
+	}
+	finding := blockingFinding
+	finding.PR, finding.Place = 7, &service.ReviewPlace{Path: "login.go", Line: 4}
+	if _, err := r.submit(t, service.ReviewSubmission{Summary: "One problem.", Findings: []service.SubmittedFinding{finding}}); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	session, err := r.worker.Store.GetAgentSessionByTaskID(ctx, r.card)
+	if err != nil || session.ExecutionID == first.ExecutionID || !session.Sandboxed {
+		t.Fatalf("not resumed: %+v, %v", session, err)
+	}
+	bridge := newNativeBridge(t)
+	if bound, err := r.worker.Store.BindNativeEndpointUnlessOff(ctx, session.ID, "author-conversation", bridge.url); err != nil || !bound {
+		t.Fatalf("bind: %v, %v", bound, err)
+	}
+	r.tick()
+	if bridge.heard(passOneTold) != 1 || r.loop(t).DeliveredPass != 1 {
+		t.Fatalf("told %v, loop %+v", bridge.told, r.loop(t))
+	}
+}
+
+// A bound author whose bridge refuses what it is sent leaves a stuck loop
+// stuck: it goes on once the author was told, not before.
+func TestAStuckLoopWhoseAuthorRefusesTheMessageStaysStuck(t *testing.T) {
+	t.Parallel()
+	r, view := nativeAuthored(t)
+	bridge := newNativeBridge(t)
+	bridge.down = true
+	r.bind(t, bridge)
+	r.oneFinding(t, view)
+	r.worker.Clock.Advance(11 * time.Minute)
+	r.tick()
+	stuck := r.loopPhase(t, view.Run.TaskID)
+	if stuck.Phase != service.ReviewPhaseStuck {
+		t.Fatalf("after the wait: %+v", stuck)
+	}
+	r.reconcileTick()
+	if got := r.loopPhase(t, view.Run.TaskID); got.Phase != service.ReviewPhaseStuck || got.AwaySince != "" || got.DeliveredPass != 0 {
+		t.Fatalf("refused again: %+v", got)
+	}
+	bridge.mu.Lock()
+	bridge.down = false
+	bridge.mu.Unlock()
+	r.reconcileTick()
+	if got := r.loopPhase(t, view.Run.TaskID); got.Phase != service.ReviewPhaseWaitingForAuthor || bridge.heard(passOneTold) != 1 {
+		t.Fatalf("told %v, loop %+v", bridge.told, got)
+	}
+}
+
+// A loop stuck while its author fixes flagged work after an approval goes
+// back to its author, never to the approval.
+func TestAStuckLoopGoesOnInThePhaseItWasIn(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	withBoardAuthor(t, r)
+	view := r.stewarded(t, map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true", "steward": "true"})
+	loop := r.loopPhase(t, view.Run.TaskID)
+	loop.Phase, loop.Reason = service.ReviewPhaseStuck, "the author could not be told of its feedback within 10m: it was away"
+	loop.StuckFrom = service.ReviewPhaseWaitingForAuthor
+	if err := r.worker.Store.SaveHandoffReview(context.Background(), loop); err != nil {
+		t.Fatal(err)
+	}
+	// Its author is at work: it is told once its turn ends, so the loop
+	// stays in the phase it goes back to.
+	r.authorActivity(t, store.ActivityWorking)
+	r.reconcileTick()
+	if got := r.loopPhase(t, view.Run.TaskID); got.Phase != service.ReviewPhaseWaitingForAuthor || got.StuckFrom != "" {
+		t.Fatalf("loop %+v", got)
+	}
+}
+
+// The line that tells an author to push before review waits for it too.
+func TestThePushReminderWaitsForTheAuthor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newReviewedOn(t, WorkerOptions{ReviewPasses: &ReviewPassOptions{}, NativeAgents: true}, nil)
+	r.worker.Checkout.Dirty(true)
+	r.finish(t)
+	if loop := r.loop(t); loop.Phase != service.ReviewPhaseReady || loop.AwaySince == "" || loop.Mismatches != 0 {
+		t.Fatalf("while away: %+v", loop)
+	}
+	if block := r.worker.Reviews.ReviewBlock(ctx, r.card); block.WaitingOn != service.ReviewWaitingOnAuthorReturn {
+		t.Fatalf("card: %+v", block)
+	}
+	session, err := r.worker.Store.GetAgentSessionByTaskID(ctx, r.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bridge := newNativeBridge(t)
+	if bound, err := r.worker.Store.BindNativeEndpointUnlessOff(ctx, session.ID, "author-conversation", bridge.url); err != nil || !bound {
+		t.Fatalf("bind: %v, %v", bound, err)
+	}
+	r.tick()
+	if loop := r.loop(t); bridge.heard("Push or discard before review") != 1 || loop.Mismatches != 1 || loop.AwaySince != "" {
+		t.Fatalf("told %v, loop %+v", bridge.told, loop)
+	}
 }
