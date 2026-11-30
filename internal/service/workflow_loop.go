@@ -247,7 +247,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 	}
 	s.changed(ctx, runID, path, WorkflowChangeStepStarted)
 	started := ResolvedWorkflowStep{RunID: runID, AttemptID: attemptID, TaskID: taskID, RelatedTaskID: at.view.Run.RelatedTaskID, StepID: path, Title: step.Title, Type: step.Type, With: resolved.With, Outputs: resolved.Outputs,
-		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step)}
+		SchemaVersion: definition.SchemaVersion, WaitFor: workflowengine.EffectiveWaitFor(step), WorkflowHooksOff: definition.HooksOff()}
 	var result WorkflowExecutionResult
 	execErr := resolveErr
 	if execErr == nil {

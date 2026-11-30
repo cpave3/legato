@@ -308,6 +308,10 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	hooksOff, err := step.hookOffs()
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	if scratch, _ := step.With["scratch"].(bool); scratch {
 		if strings.TrimSpace(workingDir) != "" || strings.TrimSpace(repo) != "" {
 			return WorkflowExecutionResult{}, fmt.Errorf("with scratch takes no working_dir or repo")
@@ -341,6 +345,7 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 			"LEGATO_TASK_ID": spawnTask, "LEGATO_WORKFLOW_RUN_ID": step.RunID, "LEGATO_WORKFLOW_STEP_ID": step.StepID, "LEGATO_WORKFLOW_ATTEMPT_ID": step.AttemptID,
 		},
 	}
+	opts.ChosenHooksOff = hooksOff
 	stepCloneOptions(step, spawnTask, &opts)
 	session, err := e.agents.SpawnWorkflowAgent(ctx, spawnTask, name, opts)
 	if err != nil {

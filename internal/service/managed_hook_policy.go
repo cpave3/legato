@@ -22,37 +22,62 @@ import (
 // everywhere: records, API, panel and notes.
 type ManagedHookOff string
 
-// The off reasons. Phase 1 records global, invalid, unsupported-tool,
-// spawn, read-only, reviewer, reeve, find-out, workflow and
-// missing-resource; the others come with Phase 3 (repository, step,
-// handoff, yields-to).
+// The off reasons. Repository and yields-to are not recorded yet
+// (Phase 3).
 const (
 	OffGlobal          ManagedHookOff = "off:global"
 	OffInvalid         ManagedHookOff = "off:invalid"
 	OffUnsupportedTool ManagedHookOff = "off:unsupported-tool"
 	OffRepository      ManagedHookOff = "off:repository"
-	OffStep            ManagedHookOff = "off:step"
+	OffWorkflowStep    ManagedHookOff = "off:workflow-step"
+	OffWorkflow        ManagedHookOff = "off:workflow"
 	OffSpawn           ManagedHookOff = "off:spawn"
 	OffHandoff         ManagedHookOff = "off:handoff"
 	OffReadOnly        ManagedHookOff = "off:read-only"
 	OffReviewer        ManagedHookOff = "off:reviewer"
 	OffReeve           ManagedHookOff = "off:reeve"
 	OffFindOut         ManagedHookOff = "off:find-out"
-	// OffWorkflow is Phase 1 only: an execution with a workflow attempt
-	// gets no managed hooks until Phase 3's step-complete skip, when the
-	// reason goes.
-	OffWorkflow        ManagedHookOff = "off:workflow"
 	OffYieldsTo        ManagedHookOff = "off:yields-to"
 	OffMissingResource ManagedHookOff = "off:missing-resource"
 )
 
 // The sources of a chosen off: what execution_managed_hooks_off records,
-// and what a relaunch carries. Phase 1 writes spawn only.
+// and what a relaunch carries. A source's off reason is "off:" and its name.
 const (
-	ChosenOffSpawn   = "spawn"
-	ChosenOffStep    = "step"
-	ChosenOffHandoff = "handoff"
+	// ChosenOffStep is a workflow step's with.hooks_off, ChosenOffWorkflow
+	// its workflow's managed_hooks.off.
+	ChosenOffStep     = "workflow-step"
+	ChosenOffWorkflow = "workflow"
+	ChosenOffSpawn    = "spawn"
+	ChosenOffHandoff  = "handoff"
 )
+
+// AllManagedHooks, among the names of a ManagedHookOffChoice, is every
+// hook: hooks_off: all. No hook may have the name.
+const AllManagedHooks = managedhooks.AllHooks
+
+// ManagedHookOffChoice is the hooks one source chose to turn off.
+type ManagedHookOffChoice struct {
+	Source string
+	Names  []string
+}
+
+func (c ManagedHookOffChoice) covers(hook string) bool {
+	return slices.Contains(c.Names, hook) || slices.Contains(c.Names, AllManagedHooks)
+}
+
+// hookOffChoices are what a spawn turns off, in layer order.
+func hookOffChoices(spawn []string, chosen []ManagedHookOffChoice) []ManagedHookOffChoice {
+	var ordered []ManagedHookOffChoice
+	for _, source := range []string{ChosenOffStep, ChosenOffWorkflow, ChosenOffSpawn, ChosenOffHandoff} {
+		for _, choice := range append([]ManagedHookOffChoice{{Source: ChosenOffSpawn, Names: spawn}}, chosen...) {
+			if choice.Source == source && len(choice.Names) > 0 {
+				ordered = append(ordered, choice)
+			}
+		}
+	}
+	return ordered
+}
 
 // HookSource decides an agent's managed hooks from the same request the
 // capability source gets. It is separate from the CapabilitySource
@@ -66,9 +91,13 @@ type ManagedHookSet struct {
 	// Hooks is every hook in the managed-hooks folder, sorted by name,
 	// each on or off with its reasons.
 	Hooks []ManagedHookDecision
-	// UnknownOffs are the names in the request's HooksOff that are no
-	// managed hook: ignored, with a note.
+	// UnknownOffs are the names the spawn or the handoff turned off that
+	// are no managed hook: ignored, with a note. A workflow file's unknown
+	// names are its own warnings.
 	UnknownOffs []string
+	// Choices are the offs asked for, recorded so that a relaunch carries
+	// them even for a hook added since.
+	Choices []ManagedHookOffChoice
 }
 
 // On is what the agent is given: the hooks with no off reason.
@@ -99,8 +128,7 @@ type ManagedHookDecision struct {
 	Hook ManagedHook
 	// Off is every reason the hook is off, in layer order; empty when on.
 	Off []ManagedHookOff
-	// ChosenOff are the sources that chose it off (spawn; later step,
-	// handoff).
+	// ChosenOff are the sources that chose it off (ChosenOffStep, …).
 	ChosenOff []string
 	// ToolSkipped says the hook is off only because the tool cannot run
 	// managed hooks.
@@ -127,11 +155,12 @@ func (d ManagedHookDecision) On() bool { return len(d.Off) == 0 }
 //  1. global: managed_hook_states (off:global);
 //  2. manifest: validity (off:invalid) and agent_tools (off:unsupported-tool);
 //  3. repository: Phase 3 (off:repository);
-//  4. step: Phase 3 (off:step);
+//  4. step: the workflow step's hooks_off (off:workflow-step, chosen), then
+//     its workflow's managed_hooks.off (off:workflow, chosen);
 //  5. spawn: the request's HooksOff (off:spawn, chosen);
-//  6. handoff: Phase 3 (off:handoff);
-//  7. auto-off: read-only, reviewer, Reeve, find-out, workflow (Phase 1),
-//     and a tool that cannot run hooks (off:unsupported-tool);
+//  6. handoff: the main's choices (off:handoff, chosen);
+//  7. auto-off: read-only, reviewer, Reeve, find-out, and a tool that
+//     cannot run hooks (off:unsupported-tool);
 //  8. launch checks: yields_to (Phase 3) and a missing resource
 //     (off:missing-resource).
 func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityRequest) (ManagedHookSet, error) {
@@ -140,14 +169,20 @@ func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityReq
 		return ManagedHookSet{}, err
 	}
 	var set ManagedHookSet
-	for _, name := range req.HooksOff {
-		known := slices.ContainsFunc(list, func(l ManagedHookListing) bool { return l.Name == name })
-		if !known && !slices.Contains(set.UnknownOffs, name) {
-			set.UnknownOffs = append(set.UnknownOffs, name)
+	set.Choices = hookOffChoices(req.HooksOff, req.ChosenHooksOff)
+	for _, choice := range set.Choices {
+		if choice.Source != ChosenOffSpawn && choice.Source != ChosenOffHandoff {
+			continue
+		}
+		for _, name := range choice.Names {
+			known := name == AllManagedHooks || slices.ContainsFunc(list, func(l ManagedHookListing) bool { return l.Name == name })
+			if !known && !slices.Contains(set.UnknownOffs, name) {
+				set.UnknownOffs = append(set.UnknownOffs, name)
+			}
 		}
 	}
 	for _, listing := range list {
-		set.Hooks = append(set.Hooks, decideManagedHook(ctx, req, listing, s.findResource))
+		set.Hooks = append(set.Hooks, decideManagedHook(ctx, req, set.Choices, listing, s.findResource))
 	}
 	return set, nil
 }
@@ -177,7 +212,7 @@ func (s *ManagedHookService) findResource(ctx context.Context, name string) ([]s
 type resourceFinder func(ctx context.Context, name string) ([]string, bool)
 
 // decideManagedHook runs every layer on one hook.
-func decideManagedHook(ctx context.Context, req CapabilityRequest, listing ManagedHookListing, find resourceFinder) ManagedHookDecision {
+func decideManagedHook(ctx context.Context, req CapabilityRequest, choices []ManagedHookOffChoice, listing ManagedHookListing, find resourceFinder) ManagedHookDecision {
 	d := ManagedHookDecision{Hook: ManagedHook{Name: listing.Name, Path: listing.Path, Events: listing.Events, Manifest: listing.Hook}}
 	var offs offList
 	// 1. Global.
@@ -185,13 +220,16 @@ func decideManagedHook(ctx context.Context, req CapabilityRequest, listing Manag
 	// 2. Manifest.
 	offs.addIf(listing.Err != "", OffInvalid)
 	offs.addIf(len(listing.AgentTools) > 0 && !slices.Contains(listing.AgentTools, req.AgentKind), OffUnsupportedTool)
-	// 3. Repository and 4. step: Phase 3.
-	// 5. Spawn.
-	if slices.Contains(req.HooksOff, listing.Name) {
-		offs.add(OffSpawn)
-		d.ChosenOff = append(d.ChosenOff, ChosenOffSpawn)
+	// 3. Repository: Phase 3.
+	// 4. Step and workflow, 5. spawn, 6. handoff: what someone chose.
+	for _, choice := range choices {
+		if choice.covers(listing.Name) {
+			offs.add(ManagedHookOff("off:" + choice.Source))
+			if !slices.Contains(d.ChosenOff, choice.Source) {
+				d.ChosenOff = append(d.ChosenOff, choice.Source)
+			}
+		}
 	}
-	// 6. Handoff: Phase 3.
 	// 7. Auto-off, from read-only facts about the agent. read_only opts a
 	// hook into read-only and reviewer agents, never the Reeve or a
 	// find-out.
@@ -199,7 +237,6 @@ func decideManagedHook(ctx context.Context, req CapabilityRequest, listing Manag
 	offs.addIf((req.Slot == SlotReviewer || req.Slot == SlotBriefer) && !listing.ReadOnly, OffReviewer)
 	offs.addIf(req.Reeve, OffReeve)
 	offs.addIf(req.HandoffPurpose == HandoffFindOut, OffFindOut)
-	offs.addIf(req.WorkflowAttemptID != "" || req.WorkflowRunID != "", OffWorkflow)
 	// 8. Launch checks: yields_to is Phase 3; a resource the hook names
 	// must be found, with a path that exists.
 	for _, named := range listing.Hook.Resources {
@@ -251,6 +288,13 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 	}
 	hooks := make([]store.ExecutionManagedHook, 0, len(set.Hooks))
 	var chosen []store.ExecutionManagedHookOff
+	for _, choice := range set.Choices {
+		for _, name := range choice.Names {
+			if name == AllManagedHooks || !slices.Contains(set.UnknownOffs, name) {
+				chosen = append(chosen, store.ExecutionManagedHookOff{Name: name, Source: choice.Source})
+			}
+		}
+	}
 	for _, d := range set.Hooks {
 		off := make([]string, 0, len(d.Off))
 		for _, reason := range d.Off {
@@ -258,9 +302,6 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 		}
 		hooks = append(hooks, store.ExecutionManagedHook{Name: d.Hook.Name, Events: d.Hook.Events, Off: off,
 			StopTimeout: d.Hook.Manifest.Events[managedhooks.Stop].Timeout})
-		for _, source := range d.ChosenOff {
-			chosen = append(chosen, store.ExecutionManagedHookOff{Name: d.Hook.Name, Source: source})
-		}
 	}
 	if err := a.store.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: req.ExecutionID, TaskID: req.TaskID, Slot: req.Slot}, hooks, chosen); err != nil {
 		log.Printf("managed hooks: recording for %s (%s): %v", req.TaskID, req.ExecutionID, err)
@@ -342,8 +383,8 @@ type AgentManagedHook struct {
 	On     bool     `json:"on"`
 	// Off is every reason it is off (off:global, ...); empty when on.
 	Off []string `json:"off"`
-	// ChosenOff are the sources that chose it off: spawn (later step,
-	// handoff).
+	// ChosenOff are the sources that chose it off: workflow-step, workflow,
+	// spawn, handoff.
 	ChosenOff []string `json:"chosen_off"`
 }
 
@@ -372,7 +413,7 @@ func (a *agentService) AgentManagedHooks(ctx context.Context, taskID string) (Ag
 	for _, hook := range hooks {
 		row := AgentManagedHook{Name: hook.Name, Events: nonNil(hook.Events), On: len(hook.Off) == 0, Off: nonNil(hook.Off), ChosenOff: []string{}}
 		for _, off := range offs {
-			if off.Name == hook.Name {
+			if off.Name == hook.Name || off.Name == AllManagedHooks {
 				row.ChosenOff = append(row.ChosenOff, off.Source)
 			}
 		}
@@ -409,28 +450,38 @@ func nonNil(list []string) []string {
 	return list
 }
 
-// keptHookOffs are the managed hooks the operator turned off when an
-// execution was spawned (source spawn), which a relaunch of its agent
-// (restart, sandbox switch, interrupted resume, Restore, Start fresh)
-// turns off again: only the choice is carried; every other layer is
-// worked out again at the new spawn. None for no execution, or when the
-// records cannot be read (logged).
-func (a *agentService) keptHookOffs(ctx context.Context, executionID string) []string {
+// keepHookOffs carries the managed hooks someone chose to turn off for an
+// execution (the operator at its spawn, a workflow step or its workflow, a
+// handoff) to a relaunch of its agent (restart, sandbox switch, interrupted
+// resume, Restore, Start fresh, a handed-off agent's resume), which turns
+// them off again for the same reason: only the choices are carried; every
+// other layer is worked out again at the new spawn. Nothing for no
+// execution, or when the records cannot be read (logged).
+func keepHookOffs(ctx context.Context, db *store.Store, executionID string, opt *AgentSpawnOptions) {
 	if executionID == "" {
-		return nil
+		return
 	}
-	_, offs, err := a.store.ExecutionManagedHooks(ctx, executionID)
+	_, offs, err := db.ExecutionManagedHooks(ctx, executionID)
 	if err != nil {
 		log.Printf("managed hooks: reading the offs chosen for %s: %v", executionID, err)
-		return nil
+		return
 	}
-	var names []string
-	for _, off := range offs {
-		if off.Source == ChosenOffSpawn && !slices.Contains(names, off.Name) {
-			names = append(names, off.Name)
+	opt.HooksOff, opt.ChosenHooksOff = nil, nil
+	for _, source := range []string{ChosenOffStep, ChosenOffWorkflow, ChosenOffSpawn, ChosenOffHandoff} {
+		var names []string
+		for _, off := range offs {
+			if off.Source == source {
+				names = append(names, off.Name)
+			}
+		}
+		switch {
+		case len(names) == 0:
+		case source == ChosenOffSpawn:
+			opt.HooksOff = names
+		default:
+			opt.ChosenHooksOff = append(opt.ChosenHooksOff, ManagedHookOffChoice{Source: source, Names: names})
 		}
 	}
-	return names
 }
 
 // AdapterLookup is what names the agent tools and finds each one's

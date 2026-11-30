@@ -92,7 +92,7 @@ func TestScanReadsAHooksManifest(t *testing.T) {
 
 func TestEachEventHasItsDefaultTimeLimit(t *testing.T) {
 	dir := t.TempDir()
-	writeHook(t, dir, "all", `name: all
+	writeHook(t, dir, "every", `name: every
 description: Every event.
 events:
   session_start: {command: ./a}
@@ -152,6 +152,7 @@ func TestEveryManifestMistakeIsListedWithItsErrorBesideValidHooks(t *testing.T) 
 		"unknown-field": {"name: unknown-field\n" + head + "events:\n  stop: {command: ./a, timout: 5}\n", "timout"},
 		"not-yaml":      {"name: [\n", "HOOK.yaml"},
 		"no-manifest":   {"", "no HOOK.yaml"},
+		"all":           {"name: all\n" + head + "events:\n  stop: {command: ./a}\n", "stands for every hook"},
 		"Upper":         {"name: Upper\n" + head + "events:\n  stop: {command: ./a}\n", "lowercase"},
 	}
 	for name, tc := range cases {

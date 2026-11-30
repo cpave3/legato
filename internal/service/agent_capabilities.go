@@ -68,6 +68,9 @@ type CapabilityRequest struct {
 	HandoffPurpose string
 	// HooksOff are the managed hooks the spawn turns off (hooks_off).
 	HooksOff []string
+	// ChosenHooksOff are those others turned off: a workflow step, its
+	// workflow, a handoff's main.
+	ChosenHooksOff []ManagedHookOffChoice
 	// ToolTakesHooks says the agent's tool can run managed hooks: its
 	// adapter is a HooksAdapter.
 	ToolTakesHooks bool

@@ -100,6 +100,10 @@ func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, 
 		opts.Account = identity.Account
 	}
 	opts.Resources = r.Resources
+	// The hooks turned off for the agent it resumes stay off.
+	if executionID, err := s.db.LatestManagedHooksExecution(ctx, taskID, store.SlotMain); err == nil {
+		keepHookOffs(ctx, s.db, executionID, &opts)
+	}
 	r.step.apply(&opts)
 	if err := s.opts.Agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
 		return fmt.Errorf("%w: %v", ErrAuthorNotResumable, err)

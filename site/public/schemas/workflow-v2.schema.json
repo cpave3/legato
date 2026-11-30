@@ -1131,6 +1131,31 @@
       ],
       "type": "object"
     },
+    "managed_hooks": {
+      "additionalProperties": false,
+      "properties": {
+        "off": {
+          "anyOf": [
+            {
+              "const": "all"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          ],
+          "description": "Managed hooks the workflow's agents are not given: a list of their names, or all"
+        }
+      },
+      "required": [
+        "off"
+      ],
+      "type": "object"
+    },
     "output": {
       "additionalProperties": false,
       "properties": {
@@ -2729,6 +2754,37 @@
             "order": 4
           }
         },
+        "hooks_off": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "const": "all"
+                },
+                {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              ]
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "Managed hooks the step's agent is not given: a list of their names, or all. It has every other one",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "managed_hooks",
+            "label": "Managed hooks off",
+            "order": 9
+          }
+        },
         "macro": {
           "description": "A macro to send in place of a prompt, by name; resolved when the step runs, so an edited macro applies to the next run",
           "minLength": 1,
@@ -3223,6 +3279,37 @@
             "kind": "string",
             "label": "Engram",
             "order": 10
+          }
+        },
+        "hooks_off": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "const": "all"
+                },
+                {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              ]
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "Managed hooks the step's agent is not given: a list of their names, or all. It has every other one",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "managed_hooks",
+            "label": "Managed hooks off",
+            "order": 22
           }
         },
         "keep": {
@@ -5319,6 +5406,37 @@
       "additionalProperties": false,
       "description": "In a handoff workflow, start the agent the built-in process starts for a handed-off task: the handoff's brief, a clone on its branch, sandboxed with its permission prompts off, its branches allowed to push. It waits for the agent to complete the step; the agent stays afterwards, for the operator. A prompt is added after the brief, never in place of it.",
       "properties": {
+        "hooks_off": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "const": "all"
+                },
+                {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              ]
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "Managed hooks the step's agent is not given: a list of their names, or all. It has every other one",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "managed_hooks",
+            "label": "Managed hooks off",
+            "order": 3
+          }
+        },
         "prompt": {
           "description": "Instructions of this worker's own, added after the brief",
           "type": "string",
@@ -6956,6 +7074,14 @@
       },
       "description": "The inputs a run takes, by name",
       "type": "object"
+    },
+    "managed_hooks": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/managed_hooks"
+        }
+      ],
+      "description": "Switches of the managed hooks the workflow's agents are given"
     },
     "name": {
       "description": "The workflow's name: unique, and how runs, switches and the CLI know it",

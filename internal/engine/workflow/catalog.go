@@ -32,6 +32,8 @@ const (
 	KindChatBot    FieldKind = "chat_bot"   // a chat bot set up in Settings › Integrations, such as slack
 	// KindChatButtons is a list of buttons, each {label, value, style}.
 	KindChatButtons FieldKind = "chat_buttons"
+	// KindManagedHooks is all, or a list of managed hooks' names.
+	KindManagedHooks FieldKind = "managed_hooks"
 )
 
 // Field is one with field of a step type.
@@ -277,6 +279,8 @@ func (f Field) accepts(value any, inputs map[string]Input) bool {
 			return true
 		}
 		return expression
+	case KindManagedHooks:
+		return expression || hooksOffValid(value)
 	case KindMacro:
 		return isText && strings.TrimSpace(text) != ""
 	case KindColumn:
@@ -426,6 +430,7 @@ var catalog = []ExecutorSpec{
 			literalFalse("reuse", "Message a running agent", "With on: <task>: when the task's agent is running, message it instead of failing the step").at(18, false),
 			literalFalse("stop", "Stop the agent after", "With on: <task>: stop the task's agent once its outputs are in").at(19, false),
 			{Name: "clone", Kind: KindJSON, Label: "Work in the clone of", Description: "{from: <step>}: the job clone an earlier agent step worked in, or a clone ID such as ${{ steps.x.outputs.clone_id }} (null for a fresh one). In a version 2 file, a step with repo and no clone gets a fresh clone, never one its task has", Order: 20},
+			hooksOffField.at(22, false),
 		},
 		Constraints: []Constraint{promptMacro, {Kind: Excludes, Fields: []string{"scratch", "working_dir"}, Checked: true}, {Kind: Excludes, Fields: []string{"scratch", "repo"}, Checked: true},
 			{Kind: Excludes, Fields: []string{"task", "working_dir"}, Checked: true}, {Kind: Excludes, Fields: []string{"task", "scratch"}, Checked: true}, {Kind: Excludes, Fields: []string{"task", "name"}, Checked: true},
@@ -452,7 +457,7 @@ var catalog = []ExecutorSpec{
 		With: []Field{
 			wholeTask.at(1, true), promptField.at(2, true), macroField.at(3, true), agentField.at(4, false), tierField.at(5, false),
 			{Name: "working_dir", Kind: KindPath, Label: "A new agent starts in", Description: "Where a new agent starts; a running agent is messaged wherever it is", Order: 6},
-			prRepoField.at(7, false), prNumberFld.at(8, false),
+			prRepoField.at(7, false), prNumberFld.at(8, false), hooksOffField.at(9, false),
 		},
 		Constraints: []Constraint{promptMacro},
 		Summary:     []string{"macro", "prompt"},
@@ -468,6 +473,7 @@ var catalog = []ExecutorSpec{
 		With: []Field{
 			{Name: "task", Kind: KindTaskOrID, Label: "Handed-off task", Description: "The handed-off task's card: ${{ workflow.inputs.<task input> }} filled from event.task", RequiredAtRun: true, Essential: true, Order: 1},
 			{Name: "prompt", Kind: KindText, Label: "Also tell it", Description: "Instructions of this worker's own, added after the brief", Order: 2},
+			hooksOffField.at(3, false),
 		},
 		Summary:         []string{"prompt", "task"},
 		DeclaredOutputs: true,

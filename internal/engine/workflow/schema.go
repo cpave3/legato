@@ -234,6 +234,8 @@ func fieldSchema(field Field) schemaObject {
 		}
 	case KindMacro:
 		value = schemaObject{"type": "string", "minLength": 1}
+	case KindManagedHooks:
+		value = hooksOffSchema()
 	case KindChatButtons:
 		text := func(max int) schemaObject {
 			return schemaObject{"type": "string", "minLength": 1, "anyOf": []any{
@@ -290,6 +292,14 @@ func fieldSchema(field Field) schemaObject {
 	return value
 }
 
+// hooksOffSchema is all, or a list of managed hooks' names.
+func hooksOffSchema() schemaObject {
+	return schemaObject{"anyOf": []any{
+		schemaObject{"const": AllManagedHooks},
+		schemaObject{"type": "array", "uniqueItems": true, "items": schemaObject{"type": "string", "minLength": 1}},
+	}}
+}
+
 // schemaReflector makes object schemas from the definition's structs of a
 // schema version, named in definitions by schemaNames.
 type schemaReflector struct {
@@ -314,6 +324,7 @@ var schemaNames = map[reflect.Type]string{
 	reflect.TypeOf(Loop{}):                     "loop",
 	reflect.TypeOf(LoopQuery{}):                "loop_query",
 	reflect.TypeOf(WorkflowOutput{}):           "workflow_output",
+	reflect.TypeOf(ManagedHooks{}):             "managed_hooks",
 }
 
 // fieldSchemas says what reflection cannot: each field's description, and
@@ -329,9 +340,12 @@ var fieldSchemas = map[string]schemaObject{
 	"Definition.after_start":    {"description": "What the web UI opens once a run starts: the run (workflow), its agent (agent, with one required task input), or nothing (stay)", "enum": []string{"workflow", "agent", "stay"}},
 	"Definition.inputs":         {"description": "The inputs a run takes, by name"},
 	"Definition.on":             {"description": "What starts runs by itself, besides starting one by hand: one trigger of each kind"},
-	"Definition.chat_help":      {"description": "List this workflow in ${{ event.commands }} of the chat triggers on the bots its own chat triggers run on"},
-	"Definition.steps":          {"description": "The steps, run in order", "required": true, "minItems": 1},
-	"Definition.outputs":        {"description": "The run's own outputs, by name: computed when it succeeds, and returned by a workflow.run step that calls it"},
+	"Definition.managed_hooks":  {"description": "Switches of the managed hooks the workflow's agents are given"},
+	"ManagedHooks.off":          {"description": "Managed hooks the workflow's agents are not given: a list of their names, or all", "required": true, "anyOf": hooksOffSchema()["anyOf"]},
+
+	"Definition.chat_help": {"description": "List this workflow in ${{ event.commands }} of the chat triggers on the bots its own chat triggers run on"},
+	"Definition.steps":     {"description": "The steps, run in order", "required": true, "minItems": 1},
+	"Definition.outputs":   {"description": "The run's own outputs, by name: computed when it succeeds, and returned by a workflow.run step that calls it"},
 
 	"WorkflowOutput.type":        {"description": "What the output holds", "required": true, "enum": WorkflowOutputTypes},
 	"WorkflowOutput.value":       {"description": "The output's value: an expression over the inputs and the steps' outputs", "required": true},

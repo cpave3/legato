@@ -45,6 +45,26 @@ type ResolvedWorkflowStep struct {
 	// Clone is the job clone an agent.run step's with.clone names, which the
 	// service finds before the step starts; nil for a fresh clone.
 	Clone *store.JobClone
+	// WorkflowHooksOff are the managed hooks the workflow turns off for its
+	// agents (managed_hooks.off).
+	WorkflowHooksOff []string
+}
+
+// hookOffs are the managed hooks the step and its workflow turn off for the
+// agent the step starts.
+func (s ResolvedWorkflowStep) hookOffs() ([]ManagedHookOffChoice, error) {
+	names, err := workflowengine.HooksOffNames(s.With["hooks_off"])
+	if err != nil {
+		return nil, fmt.Errorf("with %w", err)
+	}
+	var offs []ManagedHookOffChoice
+	if len(names) > 0 {
+		offs = append(offs, ManagedHookOffChoice{Source: ChosenOffStep, Names: names})
+	}
+	if len(s.WorkflowHooksOff) > 0 {
+		offs = append(offs, ManagedHookOffChoice{Source: ChosenOffWorkflow, Names: s.WorkflowHooksOff})
+	}
+	return offs, nil
 }
 
 type WorkflowExecutionResult struct {
