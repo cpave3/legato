@@ -50,6 +50,7 @@ func newHandoffWorker(deps integrationDeps) *service.HandoffWorkerService {
 		opts.Grants = deps.approvals.credentials
 	}
 	handoffs := service.NewHandoffWorkerService(deps.db, opts)
+	deps.approvals.carryWork(handoffs)
 	var credentials *service.CredentialBroker
 	if deps.approvals != nil {
 		credentials = deps.approvals.credentials

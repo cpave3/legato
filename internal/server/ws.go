@@ -75,8 +75,12 @@ const (
 	// MsgScopeChanged says an origin's Scope pins changed; the extension
 	// fetches them again.
 	MsgScopeChanged = "scope_changed"
-	MsgPong         = "pong"
-	MsgError        = "error"
+	// MsgWorkItemsChanged says which work items (task_ids) the state engine
+	// wrote or dropped, and the revision of that write; resync with none that
+	// any may have changed.
+	MsgWorkItemsChanged = "work_items_changed"
+	MsgPong             = "pong"
+	MsgError            = "error"
 )
 
 // WSMessage is the JSON envelope for all WebSocket messages.
@@ -139,6 +143,9 @@ type WSMessage struct {
 	StageReason string `json:"stage_reason,omitempty"`
 	StageSource string `json:"stage_source,omitempty"`
 	ExecutionID string `json:"execution_id,omitempty"`
+	// TaskIDs are the work items that changed (work_items_changed).
+	TaskIDs []string `json:"task_ids,omitempty"`
+	Resync  bool     `json:"resync,omitempty"`
 }
 
 // wsClient represents a connected WebSocket client.

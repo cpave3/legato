@@ -18,6 +18,10 @@ type WorkLinks struct {
 	appLogins []string
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// After hears of each relink of Watch and each sweep of Watch and
+	// SweepNow, once its links are written: the state engine, which works
+	// out again what they concern. Nil for nobody.
+	After func(context.Context, WorkLinked)
 
 	mu sync.Mutex
 }
@@ -29,9 +33,18 @@ func NewWorkLinks(db *store.Store, appLogins []string) *WorkLinks {
 }
 
 // WorkScope is what a relink is of: the threads of tasks, of runs and the
-// runs around them, and pull requests (WorkPRID).
+// runs around them, pull requests (WorkPRID), and the tasks of review tours.
 type WorkScope struct {
-	Tasks, Runs, PRs []string
+	Tasks, Runs, PRs, Tours []string
+}
+
+// WorkLinked is what the events a relink was for concern: the cards of the
+// threads they named, and those a thread left or came to, sorted; All for
+// every card. Causes are the events by name (workEventNames), or the sweep.
+type WorkLinked struct {
+	All    bool
+	Cards  []string
+	Causes []string
 }
 
 // Sweep links every thread, and says how many links it wrote: none when
@@ -104,8 +117,18 @@ func workPRPlaces(prs []store.WorkPR) map[string][]store.WorkPR {
 // few, to see which do, and of the rest only what is of the scope. What a
 // change reaches by a longer way is the next sweep's.
 func (w *WorkLinks) Relink(ctx context.Context, scope WorkScope) (int, error) {
+	_, written, err := w.relink(ctx, scope)
+	return written, err
+}
+
+func (w *WorkLinks) relink(ctx context.Context, scope WorkScope) (WorkLinked, int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	for _, id := range scope.Tours {
+		if tour, err := w.db.GetReviewTour(ctx, id); err == nil {
+			scope.Tasks = append(scope.Tasks, tour.TaskID)
+		}
+	}
 	r := &workRelink{db: w.db, o: newWorkOwners(w.db), in: threadSet{}, links: map[threadKey]workOwner{}}
 	r.in.add(threadTask, scope.Tasks...)
 	r.in.add(store.WorkLinkRun, scope.Runs...)
@@ -113,17 +136,18 @@ func (w *WorkLinks) Relink(ctx context.Context, scope WorkScope) (int, error) {
 	// Each step links threads that the steps after it may be named by.
 	for _, step := range []func(context.Context) error{r.addLinked, r.linkRuns, r.linkLoops, r.linkPRs, r.linkAgents, r.linkRefs} {
 		if err := step(ctx); err != nil {
-			return 0, err
+			return WorkLinked{}, 0, err
 		}
 		if r.o.err != nil {
-			return 0, r.o.err
+			return WorkLinked{}, 0, r.o.err
 		}
 	}
 	existing, err := r.existing(ctx)
 	if err != nil {
-		return 0, err
+		return WorkLinked{}, 0, err
 	}
-	return w.apply(ctx, existing, r.links)
+	written, err := w.apply(ctx, existing, r.links)
+	return WorkLinked{Cards: r.concerns(ctx, scope, existing)}, written, err
 }
 
 // threadSet is a set of threads and tasks.
@@ -158,6 +182,8 @@ type workRelink struct {
 	o     *workOwners
 	in    threadSet
 	links map[threadKey]workOwner
+	// places are where its pull requests are named.
+	places []store.WorkPR
 }
 
 func (r *workRelink) link(kind, id string, owner workOwner) {
@@ -217,9 +243,67 @@ func (r *workRelink) linkPRs(ctx context.Context) error {
 		return err
 	}
 	r.in.add(store.WorkLinkPR, naming...)
-	places, err := r.db.ListWorkPRsByID(ctx, r.in.ids(store.WorkLinkPR))
-	r.o.linkPRs(ctx, places, r.links)
-	return err
+	if r.places, err = r.db.ListWorkPRsByID(ctx, r.in.ids(store.WorkLinkPR)); err != nil {
+		return err
+	}
+	r.o.linkPRs(ctx, r.places, r.links)
+	return nil
+}
+
+// concerns are the cards a relink's scope concerns: those of the tasks, runs
+// and pull requests it names, those of the loops of its runs and of their
+// layers, and those a thread left or came to.
+func (r *workRelink) concerns(ctx context.Context, scope WorkScope, existing []store.WorkLink) []string {
+	var cards []string
+	for _, id := range scope.Tasks {
+		if card := r.o.task(ctx, id); card != "" {
+			cards = append(cards, card)
+		} else {
+			cards = append(cards, id) // gone: so is its item
+		}
+	}
+	for _, id := range scope.PRs {
+		cards = append(cards, r.links[threadKey{store.WorkLinkPR, id}].Task)
+	}
+	for _, id := range scope.Runs {
+		cards = append(cards, r.links[threadKey{store.WorkLinkRun, id}].Task)
+		for _, loop := range r.o.loops {
+			if loop != nil && loop.RunID == id {
+				cards = append(cards, r.loopCards(loop.ID)...)
+			}
+		}
+	}
+	cards = append(cards, r.movedCards(existing)...)
+	slices.Sort(cards)
+	return slices.DeleteFunc(slices.Compact(cards), func(card string) bool { return card == "" })
+}
+
+// movedCards are the cards a thread left or came to.
+func (r *workRelink) movedCards(existing []store.WorkLink) []string {
+	var cards []string
+	changed, gone := workLinkChanges(existing, r.links)
+	moved := threadSet{}
+	for _, link := range slices.Concat(changed, gone) {
+		moved.add(link.Kind, link.ThreadID)
+		cards = append(cards, link.TaskID)
+	}
+	for _, link := range existing {
+		if moved.has(link.Kind, link.ThreadID) {
+			cards = append(cards, link.TaskID)
+		}
+	}
+	return cards
+}
+
+// loopCards are the card of a loop and those of its layers.
+func (r *workRelink) loopCards(id string) []string {
+	cards := []string{r.links[threadKey{store.WorkLinkLoop, id}].Task}
+	for _, place := range r.places {
+		if place.LoopID == id {
+			cards = append(cards, r.links[threadKey{store.WorkLinkPR, WorkPRID(place.Repo, place.Number)}].Task)
+		}
+	}
+	return cards
 }
 
 func (r *workRelink) linkAgents(ctx context.Context) error {
@@ -359,22 +443,30 @@ func (w *WorkLinks) Untied(ctx context.Context) ([]UntiedThread, error) {
 
 // untiedPR says a pull request is open and Legato's author App opened it.
 func untiedPR(places []store.WorkPR, logins []string) bool {
-	state, ours := "", false
+	ours := false
 	for _, place := range places {
-		if place.State != "" && (state == "" || place.Cached) {
-			state = place.State
-		}
 		ours = ours || anyLogin(logins, place.Author)
 	}
-	return ours && state == "open"
+	return ours && workPRState(places) == "open"
+}
+
+// workPRState is a pull request's state, the cache's word first.
+func workPRState(places []store.WorkPR) string {
+	return workPRWord(places, func(place store.WorkPR) string { return place.State })
 }
 
 func workPRTitle(places []store.WorkPR) string {
-	title := ""
+	return workPRWord(places, func(place store.WorkPR) string { return place.Title })
+}
+
+// workPRWord is what the first of the places that says something says, or
+// the cache when it does.
+func workPRWord(places []store.WorkPR, said func(store.WorkPR) string) string {
+	word := ""
 	for _, place := range places {
-		if place.Title != "" && (title == "" || place.Cached) {
-			title = place.Title
+		if found := said(place); found != "" && (word == "" || place.Cached) {
+			word = found
 		}
 	}
-	return title
+	return word
 }

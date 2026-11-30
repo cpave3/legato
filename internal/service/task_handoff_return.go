@@ -131,7 +131,7 @@ func (s *HandoffWorkerService) FinishReturn(ctx context.Context, mainInstanceID,
 			return HandoffArchived{}, err
 		}
 		s.publish(events.EventHandoffChanged, h.TaskID)
-		s.publish(events.EventCardsRefreshed, nil)
+		s.refreshed(h.TaskID)
 	}
 	return HandoffArchived{HandoffID: h.HandoffID, WorkerInstanceID: id}, nil
 }

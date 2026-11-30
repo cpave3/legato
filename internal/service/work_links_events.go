@@ -33,10 +33,22 @@ var workLinkEvents = []events.EventType{
 	events.EventApprovalChanged, events.EventOperatorItemsChanged, events.EventHandoffChanged, events.EventDelegationChanged,
 }
 
+// workEventNames are those events as the log of states names a cause.
+var workEventNames = map[events.EventType]string{
+	events.EventCardMoved: "card moved", events.EventCardUpdated: "card updated", events.EventCardsRefreshed: "cards refreshed",
+	events.EventAgentStarted: "agent started", events.EventAgentCompleted: "agent completed", events.EventAgentDied: "agent ended",
+	events.EventAgentActivityChanged: "agent activity", events.EventAgentStageChanged: "agent stage",
+	events.EventPRStatusUpdated: "pull request", events.EventWorkflowChanged: "workflow", events.EventPlanChanged: "plan",
+	events.EventReviewChanged: "review", events.EventApprovalChanged: "approval", events.EventOperatorItemsChanged: "operator items",
+	events.EventHandoffChanged: "handoff", events.EventDelegationChanged: "delegation",
+}
+
 // workScopeOf is what an event says to link again; all says the event names
 // nothing, so everything is.
 func workScopeOf(ev events.Event) (scope WorkScope, all bool) {
 	switch p := ev.Payload.(type) {
+	case events.ReviewChangedPayload:
+		return reviewEventScope(p)
 	case events.PRStatusUpdatedPayload:
 		scope.addTasks(p.TaskIDs...)
 		for _, pr := range p.PRs {
@@ -58,6 +70,16 @@ func workScopeOf(ev events.Event) (scope WorkScope, all bool) {
 	return WorkScope{}, true
 }
 
+// reviewEventScope is the task of a review, or its tour's; a brief's item alone
+// names neither.
+func reviewEventScope(p events.ReviewChangedPayload) (scope WorkScope, all bool) {
+	scope.addTasks(p.TaskID)
+	if p.TourID != "" {
+		scope.Tours = []string{p.TourID}
+	}
+	return scope, p.TaskID == "" && p.TourID == ""
+}
+
 // cardEventTasks is the card or agent an event without a payload type of its
 // own names.
 func cardEventTasks(payload any) ([]string, bool) {
@@ -66,6 +88,8 @@ func cardEventTasks(payload any) ([]string, bool) {
 		return []string{p}, true
 	case map[string]string:
 		return []string{p["id"]}, true
+	case events.CardsPayload:
+		return p.TaskIDs, p.TaskIDs != nil
 	}
 	return nil, false
 }
@@ -83,13 +107,11 @@ func agentEventTasks(payload any) ([]string, bool) {
 	return nil, false
 }
 
-// itemEventTasks is the task of the plan, review, approval or operator items
-// an event is about.
+// itemEventTasks is the task of the plan, approval or operator items an
+// event is about.
 func itemEventTasks(payload any) ([]string, bool) {
 	switch p := payload.(type) {
 	case events.PlanChangedPayload:
-		return []string{p.TaskID}, true
-	case events.ReviewChangedPayload:
 		return []string{p.TaskID}, true
 	case events.ApprovalChangedPayload:
 		return []string{p.TaskID}, true
@@ -119,6 +141,7 @@ func (s *WorkScope) add(other WorkScope) {
 	merge(&s.Tasks, other.Tasks)
 	merge(&s.Runs, other.Runs)
 	merge(&s.PRs, other.PRs)
+	merge(&s.Tours, other.Tours)
 }
 
 // Watch links again what bus's events name, gathered for a moment, until ctx
@@ -164,6 +187,9 @@ type workWatch struct {
 	owner func() bool
 
 	scope WorkScope
+	// causes are what the events gathered were, swept those that asked for
+	// a sweep.
+	causes, sweepCauses []string
 	// tries counts the relinks of scope that failed.
 	tries               int
 	swept               time.Time
@@ -193,13 +219,22 @@ func (w *workWatch) run(ctx context.Context, evs <-chan events.Event) {
 func (w *workWatch) take(ev events.Event) {
 	named, all := workScopeOf(ev)
 	if all {
+		w.sweepCauses = addCause(w.sweepCauses, workEventNames[ev.Type])
 		w.planSweep()
 		return
 	}
 	w.scope.add(named)
+	w.causes = addCause(w.causes, workEventNames[ev.Type])
 	if w.relinkDue == nil {
 		w.relinkDue = time.After(workLinkCoalesce)
 	}
+}
+
+func addCause(causes []string, cause string) []string {
+	if slices.Contains(causes, cause) {
+		return causes
+	}
+	return append(causes, cause)
 }
 
 func (w *workWatch) planSweep() {
@@ -214,33 +249,58 @@ func (w *workWatch) relink(ctx context.Context) error {
 	w.relinkDue = nil
 	var err error
 	if w.owner() {
-		_, err = w.links.Relink(ctx, w.scope)
+		var linked WorkLinked
+		if linked, _, err = w.links.relink(ctx, w.scope); err == nil {
+			linked.Causes = w.causes
+			w.links.linked(ctx, linked)
+		}
 	}
 	if err == nil {
-		w.scope, w.tries = WorkScope{}, 0
+		w.scope, w.causes, w.tries = WorkScope{}, nil, 0
 		return nil
 	}
 	if w.tries++; w.tries < workLinkTries {
 		w.relinkDue = time.After(workLinkRetry)
 		return err
 	}
-	w.scope, w.tries = WorkScope{}, 0
+	for _, cause := range w.causes {
+		w.sweepCauses = addCause(w.sweepCauses, cause)
+	}
+	w.scope, w.causes, w.tries = WorkScope{}, nil, 0
 	w.planSweep()
 	return err
 }
 
 func (w *workWatch) sweep(ctx context.Context) error {
-	w.sweepDue, w.swept = nil, time.Now()
+	causes := w.sweepCauses
+	w.sweepDue, w.swept, w.sweepCauses = nil, time.Now(), nil
 	if !w.owner() {
 		return nil
 	}
-	_, err := w.links.Sweep(ctx)
-	return err
+	return w.links.sweepFor(ctx, causes)
 }
+
+// workCauseSweep is the cause of what a sweep found that no event said.
+const workCauseSweep = "sweep"
 
 // SweepNow links every thread, logging what went wrong.
 func (w *WorkLinks) SweepNow(ctx context.Context) {
-	if _, err := w.Sweep(ctx); err != nil && ctx.Err() == nil {
+	if err := w.sweepFor(ctx, []string{workCauseSweep}); err != nil && ctx.Err() == nil {
 		log.Printf("links: %v", err)
+	}
+}
+
+func (w *WorkLinks) sweepFor(ctx context.Context, causes []string) error {
+	_, err := w.Sweep(ctx)
+	if err == nil {
+		w.linked(ctx, WorkLinked{All: true, Causes: causes})
+	}
+	return err
+}
+
+// linked tells what comes after the links that they are right.
+func (w *WorkLinks) linked(ctx context.Context, l WorkLinked) {
+	if w.After != nil {
+		w.After(ctx, l)
 	}
 }

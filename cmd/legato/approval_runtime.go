@@ -42,6 +42,10 @@ type approvalRuntime struct {
 	reviews *service.ReviewPassService
 	// scope is Legato Scope's pool of pins and origin subscriptions.
 	scope *service.ScopeService
+	// work is the state engine, which serves every work item's state.
+	work *service.WorkEngine
+	// disagreements logs where other surfaces disagree with it.
+	disagreements *service.WorkDisagreements
 	// mcp is the operator's MCP connections and the broker that calls
 	// them for agents; nil without a credential broker.
 	mcp *mcpBrokerRuntime
@@ -101,8 +105,11 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.mcp != nil {
 		go rt.mcp.sweep(ctx, broker.Owner, db)
 	}
-	// Which work item each run, loop, pull request and agent belongs to.
-	stops = append(stops, startWorkLinks(ctx, cfg, db, bus, broker.Owner))
+	// Which work item each run, loop, pull request and agent belongs to, and
+	// what state each work item is in.
+	work := startWork(ctx, cfg, db, bus, broker.Owner, broadcastWorkItems)
+	rt.work, rt.disagreements = work.engine, work.disagreements
+	stops = append(stops, work.stop)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
 			if err := agents.ReconcileSessions(ctx); err != nil {
@@ -246,6 +253,10 @@ func (rt *approvalRuntime) attach(srv *server.Server) {
 	if rt.scope != nil {
 		srv.SetScopeService(rt.scope)
 		srv.StartScopeEvents()
+	}
+	if rt.work != nil {
+		srv.SetWorkItems(rt.work)
+		srv.StartWorkItemEvents()
 	}
 }
 

@@ -73,6 +73,28 @@ func reeveWaitState(since time.Time, toldAt *time.Time, reachable bool, now time
 	return ReeveWaitOpen
 }
 
+// reeveReachableIn says whether a Reeve can answer: one runs, or wakes says
+// a message starts it.
+func reeveReachableIn(ctx context.Context, db *store.Store, wakes bool) bool {
+	current, _ := db.CurrentReeveSession(ctx)
+	return current != nil || wakes
+}
+
+// sessionReeveWait is since when a session's agent waits on the Reeve, and
+// the state of that wait; nil and "" for none. reachable is asked only of a
+// wait.
+func sessionReeveWait(s store.AgentSession, reachable func() bool, now time.Time) (*time.Time, string) {
+	since, err := time.Parse(time.RFC3339, s.ReeveWaitSince)
+	if err != nil {
+		return nil, ""
+	}
+	var toldAt *time.Time
+	if told, err := time.Parse(time.RFC3339, s.ReeveWaitToldAt); err == nil {
+		toldAt = &told
+	}
+	return &since, reeveWaitState(since, toldAt, reachable(), now)
+}
+
 // reeveWaitDue is when a wait the Reeve can answer goes unanswered.
 func reeveWaitDue(since time.Time, toldAt *time.Time) time.Time {
 	if toldAt != nil {

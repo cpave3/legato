@@ -1009,15 +1009,8 @@ func (s *Server) taskActivityHandler() http.HandlerFunc {
 // Attention's open items, the pending approvals, the agents and the
 // interrupted agents; each source left out when its service is missing.
 func (s *Server) needsYouByTask(ctx context.Context, agents []service.AgentSession) map[string]*service.CardNeedsYou {
-	src := service.NeedsYouSources{Agents: agents}
-	if s.attention != nil {
-		src.Attention, _ = s.attention.List(ctx, service.AttentionFilter{})
-	}
-	if s.approvals != nil {
-		src.Approvals, _ = s.approvals.List(ctx, store.ApprovalFilter{Status: store.ApprovalPending})
-	}
-	if interrupted, ok := s.agents.(service.InterruptedAgents); ok {
-		src.Interrupted, _ = interrupted.ListInterruptedAgents(ctx)
-	}
+	readers := service.NeedsYouReaders{Attention: s.attention, Approvals: s.approvals}
+	readers.Interrupted, _ = s.agents.(service.InterruptedAgents)
+	src, _ := readers.Read(ctx, agents)
 	return service.NeedsYouByTask(src)
 }

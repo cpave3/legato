@@ -63,12 +63,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		// A worker's handoffs follow their cards and agents: its Events
 		// connections send a main each change (docs/ai/integrations.md
 		// § Live away state).
-		switch msg.Type {
-		case "agent_state":
-			bus.Publish(events.Event{Type: events.EventAgentActivityChanged, At: time.Now(), Payload: events.AgentActivityChangedPayload{TaskID: msg.TaskID, Activity: msg.Status}})
-		case "task_update":
-			bus.Publish(cardUpdated(msg.TaskID))
-		}
+		publishForServe(msg, bus)
 	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
@@ -81,6 +76,18 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		if msg.Kind == "completed_step" {
 			srv.NotifyAgentsChanged()
 		}
+	}
+}
+
+// publishForServe puts on serve's bus what a message says of a card.
+func publishForServe(msg ipc.Message, bus *events.Bus) {
+	switch msg.Type {
+	case "agent_state":
+		bus.Publish(events.Event{Type: events.EventAgentActivityChanged, At: time.Now(), Payload: events.AgentActivityChangedPayload{TaskID: msg.TaskID, Activity: msg.Status}})
+	case "task_update":
+		bus.Publish(cardUpdated(msg.TaskID))
+	case "pr_linked":
+		bus.Publish(prLinked(msg.TaskID))
 	}
 }
 
@@ -233,7 +240,7 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 			})
 		}
 		if msg.Kind == "completed_step" {
-			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
+			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now(), Payload: events.WorkflowChangedPayload{RunID: msg.WorkflowRunID, StepID: msg.WorkflowStepID, Kind: msg.Kind}})
 			if wn != nil {
 				wn.NotifyAgentsChanged()
 			}

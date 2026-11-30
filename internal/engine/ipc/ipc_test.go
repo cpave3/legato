@@ -267,3 +267,39 @@ func TestListeningNamesTheProcessesWhoseSocketAccepts(t *testing.T) {
 		t.Fatalf("after Close, Listening() = %v, want none", got)
 	}
 }
+
+// A socket that does not read a message keeps it from none after it.
+func TestBroadcastEachGoesOnPastAStalledSocket(t *testing.T) {
+	t.Setenv("XDG_RUNTIME_DIR", shortSocketDir(t))
+	if err := os.MkdirAll(ipc.SocketDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	listen := func(name string) net.Listener {
+		l, err := net.Listen("unix", filepath.Join(ipc.SocketDir(), name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = l.Close() })
+		return l
+	}
+	listen("a.sock") // never accepts, and the message fills its buffer
+	reads := listen("b.sock")
+	done := make(chan struct{})
+	go func() {
+		ipc.BroadcastEach(context.Background(), 100*time.Millisecond, ipc.Message{Content: strings.Repeat("x", 4<<20)})
+		close(done)
+	}()
+	conn, err := reads.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if n, err := conn.Read(make([]byte, 64)); err != nil || n == 0 {
+		t.Errorf("the second socket read %d, %v", n, err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the broadcast waits for a socket that does not read")
+	}
+}

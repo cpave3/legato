@@ -216,6 +216,19 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 	return view, nil
 }
 
+// ShippingOf are the given loops as Shipping lists them, oldest first.
+func (c *ReviewRunCaller) ShippingOf(ctx context.Context, loopIDs []string) ([]ShippingLoop, error) {
+	recs, err := c.engine.db.ListReviewLoopsByID(ctx, loopIDs)
+	if err != nil {
+		return nil, err
+	}
+	loops := make([]ShippingLoop, 0, len(recs))
+	for i := range recs {
+		loops = append(loops, c.shippingLoop(ctx, &recs[i]))
+	}
+	return loops, nil
+}
+
 // shippingLoop is one loop record as the Shipping page shows it.
 func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoop) ShippingLoop {
 	db := c.engine.db

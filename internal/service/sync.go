@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,21 @@ func (s *syncService) Sync(ctx context.Context) (*SyncResult, error) {
 	return s.sync(ctx, false)
 }
 
+// recordTicketRead keeps when a provider's tickets were last pulled, which
+// says how old a work item's ticket facts are in any process; a zero time
+// forgets it, for a provider that is off.
+func (s *syncService) recordTicketRead(ctx context.Context, provider string, at time.Time) {
+	var err error
+	if at.IsZero() {
+		err = s.store.DeleteInstanceValue(ctx, ticketReadKey(provider))
+	} else {
+		err = s.store.SetInstanceValue(ctx, ticketReadKey(provider), at.UTC().Format(time.RFC3339))
+	}
+	if err != nil {
+		log.Printf("sync: recording when %s was read: %v", provider, err)
+	}
+}
+
 // sync pulls every enabled source, or with due only those whose interval
 // has passed since they were last pulled. One that fails leaves the others.
 func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
@@ -135,16 +151,18 @@ func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
 
 	result := &SyncResult{Sources: map[string]SourceSyncResult{}}
 	var errs []error
+	changed := []string{}
 	for _, source := range s.sources {
 		name := source.Name()
 		if !source.Enabled(ctx) {
 			result.Sources[name] = SourceSyncResult{Disabled: true}
+			s.recordTicketRead(ctx, name, time.Time{})
 			continue
 		}
 		if due && time.Since(s.lastPull[name]) < source.Interval() {
 			continue
 		}
-		synced, err := s.pullSource(ctx, source)
+		pulled, err := s.pullSource(ctx, source)
 		if err != nil {
 			result.Sources[name] = SourceSyncResult{Err: err}
 			errs = append(errs, err)
@@ -152,8 +170,10 @@ func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
 			continue
 		}
 		s.lastPull[name] = time.Now()
-		result.Sources[name] = SourceSyncResult{TasksSynced: synced}
-		result.TasksSynced += synced
+		s.recordTicketRead(ctx, name, s.lastPull[name])
+		result.Sources[name] = SourceSyncResult{TasksSynced: pulled.synced}
+		result.TasksSynced += pulled.synced
+		changed = append(changed, pulled.changed...)
 	}
 	if len(errs) > 0 && result.TasksSynced == 0 && len(errs) == s.enabledCount(ctx) {
 		return result, errors.Join(errs...)
@@ -165,12 +185,22 @@ func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
 	s.last = time.Now()
 
 	s.broadcast(SyncEvent{Type: EventCardsRefreshed, Message: "cards refreshed"})
-	s.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+	s.bus.Publish(syncedCards(changed, len(errs) > 0))
 
 	s.broadcast(SyncEvent{Type: EventSyncCompleted, Message: "sync completed"})
 	s.bus.Publish(events.Event{Type: events.EventSyncCompleted, At: time.Now()})
 
 	return result, errors.Join(errs...)
+}
+
+// syncedCards is a sync's EventCardsRefreshed: of the cards it changed, none
+// when it changed none, and any when a source failed part of the way.
+func syncedCards(changed []string, failed bool) events.Event {
+	ev := events.Event{Type: events.EventCardsRefreshed, At: time.Now()}
+	if !failed {
+		ev.Payload = events.CardsPayload{TaskIDs: changed}
+	}
+	return ev
 }
 
 func (s *syncService) enabledCount(ctx context.Context) int {
@@ -197,12 +227,19 @@ func (s *syncService) publishSyncError(err error) {
 	})
 }
 
-// pullSource refreshes the tasks that are the source's, and says how many
-// changed.
-func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int, error) {
+// pulledTickets is what a pull of a source did: how many tasks got a newer
+// ticket, and which changed, a ticket that went or came back among them.
+type pulledTickets struct {
+	synced  int
+	changed []string
+}
+
+// pullSource refreshes the tasks that are the source's.
+func (s *syncService) pullSource(ctx context.Context, source TicketSource) (pulledTickets, error) {
+	var pulled pulledTickets
 	allTasks, err := s.store.ListAllTasks(ctx)
 	if err != nil {
-		return 0, err
+		return pulled, err
 	}
 	name := source.Name()
 	trackedTasks := make([]store.Task, 0, len(allTasks))
@@ -212,28 +249,27 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 		}
 	}
 	if len(trackedTasks) == 0 {
-		return 0, nil
+		return pulled, nil
 	}
 
 	batch, err := source.Pull(ctx, trackedTasks)
 	if err != nil {
-		return 0, err
+		return pulled, err
 	}
 
 	// Load column mappings for local-only columns
 	mappings, err := s.store.ListColumnMappings(ctx)
 	if err != nil {
-		return 0, err
+		return pulled, err
 	}
 
-	synced := 0
 	for _, rt := range batch.Tickets {
 		existing, err := s.store.GetTask(ctx, rt.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			// Not tracked locally — skip. New tasks are only added via manual import.
 			continue
 		} else if err != nil {
-			return 0, err
+			return pulled, err
 		}
 
 		// Skip archived tasks, and a task with this key from another source.
@@ -242,7 +278,7 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 		}
 
 		if err := s.reconcileAttachments(ctx, source, rt); err != nil {
-			return 0, err
+			return pulled, err
 		}
 
 		// Existing task — check if remote updated
@@ -254,6 +290,7 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 				existingMeta.StaleAt = ""
 				existing.RemoteMeta = encodeRemoteMeta(existingMeta)
 				_ = s.store.UpdateTaskRemoteMeta(ctx, existing.ID, existing.RemoteMeta)
+				pulled.changed = append(pulled.changed, existing.ID)
 			}
 			continue
 		}
@@ -270,7 +307,7 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 		// Check if status/column changed
 		newColumn, err := source.Column(ctx, rt)
 		if err != nil {
-			return 0, err
+			return pulled, err
 		}
 		if source.MovesCards() && newColumn != "" && newColumn != existing.Status {
 			// Columns with no remote statuses are local-only. Jira updates may
@@ -292,9 +329,10 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 
 		existing.RemoteMeta = encodeRemoteMeta(existingMeta)
 		if err := s.store.UpdateTaskFromProvider(ctx, *existing); err != nil {
-			return 0, err
+			return pulled, err
 		}
-		synced++
+		pulled.synced++
+		pulled.changed = append(pulled.changed, existing.ID)
 	}
 
 	// Mark tasks the provider no longer has as stale.
@@ -311,10 +349,11 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (int,
 			meta.StaleAt = time.Now().UTC().Format(time.RFC3339)
 			task.RemoteMeta = encodeRemoteMeta(meta)
 			s.store.UpdateTaskRemoteMeta(ctx, task.ID, task.RemoteMeta)
+			pulled.changed = append(pulled.changed, task.ID)
 		}
 	}
 
-	return synced, nil
+	return pulled, nil
 }
 
 func (s *syncService) reconcileAttachments(ctx context.Context, source TicketSource, ticket RemoteTicket) error {
@@ -763,10 +802,7 @@ func (s *syncService) ImportTicket(ctx context.Context, providerName, ticketID s
 		return TicketImport{}, err
 	}
 
-	s.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	s.bus.Publish(cardsChanged(events.EventCardsRefreshed, []string{rt.ID}))
 
 	return TicketImport{Card: s.importedCard(ctx, provider, rt.ID, rt.Summary, rt.Priority, column, opts.WorkspaceID), Created: true}, nil
 }
@@ -791,7 +827,7 @@ func (s *syncService) existingImport(ctx context.Context, source TicketSource, t
 			return TicketImport{}, true, err
 		}
 		restored = true
-		s.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+		s.bus.Publish(cardsChanged(events.EventCardsRefreshed, []string{existing.ID}))
 	}
 	card := s.importedCard(ctx, source.Name(), existing.ID, existing.Title, existing.Priority, existing.Status, existing.WorkspaceID)
 	return TicketImport{Card: card, Restored: restored}, true, nil

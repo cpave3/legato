@@ -9,6 +9,7 @@ import (
 	"log"
 	"math/rand/v2"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +62,8 @@ const (
 func awayReach(away *AwayTask, a store.AwayTask) {
 	if a.LostAt != nil {
 		away.LostAt, away.Lost = *a.LostAt, a.LostReason
+		// What it last derived is no longer anyone's to change.
+		away.Work = nil
 		if away.Lost == "" {
 			away.Lost = "the worker no longer has this task"
 		}
@@ -122,7 +125,7 @@ func (s *WorkerService) MarkUnreachable(ctx context.Context, instanceID string) 
 		return
 	}
 	if marked && s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+		s.opts.Bus.Publish(cardsChanged(events.EventCardsRefreshed, awayCards(ctx, s.db, instanceID)))
 	}
 }
 
@@ -612,19 +615,27 @@ func (c *WorkerConnections) ping(ctx context.Context, id string, conn *websocket
 	}
 }
 
+// awayCards are the cards away on a worker, nil when that is not known.
+func awayCards(ctx context.Context, db *store.Store, id string) []string {
+	away, _ := awayTasksOn(ctx, db, id)
+	var cards []string
+	for _, a := range away {
+		cards = append(cards, a.TaskID)
+	}
+	return cards
+}
+
 // awayOn lists the tasks away on a worker.
 func (c *WorkerConnections) awayOn(ctx context.Context, id string) ([]store.AwayTask, error) {
-	all, err := c.db.ListAwayTasks(ctx)
+	return awayTasksOn(ctx, c.db, id)
+}
+
+func awayTasksOn(ctx context.Context, db *store.Store, id string) ([]store.AwayTask, error) {
+	all, err := db.ListAwayTasks(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []store.AwayTask
-	for _, a := range all {
-		if a.WorkerInstanceID == id {
-			out = append(out, a)
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(all, func(a store.AwayTask) bool { return a.WorkerInstanceID != id }), nil
 }
 
 // applyPull applies a pull's rows, and marks lost each task that was away
@@ -643,12 +654,14 @@ func (c *WorkerConnections) applyPull(ctx context.Context, worker Worker, before
 }
 
 // applyRow keeps a row as its away task's last summary, when the task is
-// this main's and away on that worker, and tells the board.
+// this main's and away on that worker, and tells the board of what it
+// changes. Of the state in it, it keeps what keptWork does.
 func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row HandoffSummary) {
 	a, err := c.db.GetAwayTask(ctx, row.HandoffID)
 	if err != nil || a.ClosedAt != nil || a.WorkerInstanceID != worker.InstanceID {
 		return
 	}
+	row.Work = keptWork(row.Work)
 	// The branches it pushed: tracked here, their PRs found off this loop.
 	c.prs.track(ctx, *a, row.Branches)
 	data, err := json.Marshal(row)
@@ -662,7 +675,22 @@ func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row Han
 		log.Printf("worker %s: keeping handoff %s's row: %v", worker.Name, row.HandoffID, err)
 		return
 	}
-	c.publish(events.EventCardUpdated)
+	c.publishRow(a, row)
+}
+
+// publishRow tells the board of a row, unless it says only that the state of
+// a card that was not lost still holds.
+func (c *WorkerConnections) publishRow(before *store.AwayTask, row HandoffSummary) {
+	if before.LostAt != nil || !sameAwayRow(before.LastSummary, row) {
+		c.publish(events.EventCardUpdated, before.TaskID)
+	}
+}
+
+// sameAwayRow says a row tells nothing the one kept did not, but that the
+// card's state still holds.
+func sameAwayRow(kept *string, row HandoffSummary) bool {
+	var last HandoffSummary
+	return kept != nil && json.Unmarshal([]byte(*kept), &last) == nil && sameHandoffRow(last, row)
 }
 
 // lost marks an away task lost on its worker. It stays away: only the
@@ -678,7 +706,7 @@ func (c *WorkerConnections) lost(ctx context.Context, worker Worker, handoffID, 
 		return
 	}
 	if marked {
-		c.publish(events.EventCardUpdated)
+		c.publish(events.EventCardUpdated, a.TaskID)
 	}
 }
 
@@ -704,14 +732,14 @@ func (c *WorkerConnections) heard(ctx context.Context, id string) {
 		return
 	}
 	if before.UnreachableSince != nil || before.RefusedAt != nil {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 
 // refused records that the worker no longer accepts this main's token.
 func (c *WorkerConnections) refused(ctx context.Context, id string) {
 	if marked, err := c.db.SetWorkerRefused(ctx, id, c.opts.Now().UTC().Format(time.RFC3339)); err == nil && marked {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 
@@ -751,7 +779,7 @@ func (c *WorkerConnections) markUnreachable(ctx context.Context, id string, wc *
 		return
 	}
 	if marked {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 
@@ -864,9 +892,10 @@ func classifyWorkerError(err error) error {
 	return err
 }
 
-func (c *WorkerConnections) publish(t events.EventType) {
+// publish tells the board of some cards, or of any when it names none.
+func (c *WorkerConnections) publish(t events.EventType, taskIDs ...string) {
 	if c.opts.Bus != nil {
-		c.opts.Bus.Publish(events.Event{Type: t, At: time.Now()})
+		c.opts.Bus.Publish(cardsChanged(t, taskIDs))
 	}
 }
 

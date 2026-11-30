@@ -89,6 +89,9 @@ type AwayTask struct {
 	// sends none.
 	Stage       string `json:"stage,omitempty"`
 	StageReason string `json:"stage_reason,omitempty"`
+	// Work is the state the worker derived, as last heard; nil for none, or
+	// once the task is lost there. The work item API serves it.
+	Work *WorkerWork `json:"-"`
 	// Account and AccountLabel are the Claude account the worker's agent
 	// launches with, as last heard ("default" for the default login), so a
 	// wrong account is seen; AgentKind is then the worker's tool, not the
@@ -144,6 +147,9 @@ type HandoffSummary struct {
 	AgentKind    string `json:"agent_kind,omitempty"`
 	Account      string `json:"account,omitempty"`
 	AccountLabel string `json:"account_label,omitempty"`
+	// Work is the state the worker's state engine derived for the card
+	// (LEG-739), nil when it has none. Optional both ways, like Stage.
+	Work *WorkerWork `json:"work,omitempty"`
 }
 
 func awayTaskFromRow(a store.AwayTask) AwayTask {
@@ -156,6 +162,7 @@ func awayTaskFromRow(a store.AwayTask) AwayTask {
 		away.Activity, away.WorkerColumn, away.WorkerTitle, away.Branches = summary.Activity, summary.Column, summary.Title, summary.Branches
 		away.Review = summary.Review
 		away.Stage, away.StageReason = summary.Stage, summary.StageReason
+		away.Work = summary.Work
 		if summary.AgentKind != "" {
 			away.AgentKind = summary.AgentKind
 		}
@@ -415,9 +422,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	if err := s.db.SetAwayTaskSummaryIfNone(ctx, row.HandoffID, string(summary), at); err != nil {
 		return AwayTask{}, err
 	}
-	if s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
-	}
+	s.publish(events.EventCardsRefreshed, task.ID)
 	away, err := s.Away(ctx, task.ID)
 	if err != nil {
 		return AwayTask{}, err

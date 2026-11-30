@@ -216,6 +216,24 @@ func BroadcastContext(ctx context.Context, msg Message) {
 	}
 }
 
+// BroadcastEach is a best-effort broadcast that waits for each socket no
+// longer than wait, so that one which does not read keeps it from no other.
+func BroadcastEach(ctx context.Context, wait time.Duration, msg Message) {
+	dir := SocketDir()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".sock" || ctx.Err() != nil {
+			continue
+		}
+		each, cancel := context.WithTimeout(ctx, wait)
+		_ = sendContext(each, filepath.Join(dir, e.Name()), msg)
+		cancel()
+	}
+}
+
 // BroadcastRequest sends a message that requires a reply. It opens a temporary
 // listening socket, sets msg.ReplySocket to that path, broadcasts to all running
 // instances, and waits up to `timeout` for a reply matching `replyType`. Returns

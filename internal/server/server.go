@@ -116,6 +116,7 @@ type Server struct {
 	reviewAuthors            ReviewAuthors
 	agentGraph               AgentGraphService
 	agentLoad                AgentLoadService
+	workItems                WorkItems
 	preparing                preparingAgents
 	tints                    TintService
 	themes                   ThemePreferenceService
@@ -419,6 +420,9 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/related", s.relatedAgentsHandler())
 	mux.HandleFunc("/api/agents/graph", s.agentGraphHandler())
 	mux.HandleFunc("/api/agents/load", s.agentLoadHandler())
+	mux.HandleFunc("/api/work-items", s.workItemsHandler())
+	mux.HandleFunc("/api/work-items/disagreements", s.workDisagreementsHandler())
+	mux.HandleFunc("/api/work-items/{task_id}", s.workItemHandler())
 	mux.HandleFunc("/api/agents/{task_id}/image", s.agentImageHandler())
 	mux.HandleFunc("/api/agents/{task_id}/ui-items", s.agentUIItemsHandler())
 	mux.HandleFunc("/api/ui-items/{id}", s.agentUIItemHandler())

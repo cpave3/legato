@@ -10,6 +10,9 @@ type EventType int
 const (
 	EventCardMoved EventType = iota
 	EventCardUpdated
+	// EventCardsRefreshed: cards changed, or where their work is. Payload:
+	// CardsPayload; none, or one with no list, when any may have, and one
+	// with an empty list when none did.
 	EventCardsRefreshed
 	EventSyncStarted
 	EventSyncCompleted
@@ -102,7 +105,32 @@ const (
 	// execution's SSH agent socket it cannot serve, or served one it could
 	// not before (LEG-720). No payload.
 	EventCredentialChannelsChanged
+	// EventWorkItemsChanged: the state engine wrote work items, or swept
+	// them and found nothing to write (no TaskIDs). Payload:
+	// WorkItemsChangedPayload.
+	EventWorkItemsChanged
 )
+
+// CardsPayload names the cards an event is about (EventCardsRefreshed, and
+// EventCardUpdated where Legato itself changed what is shown of them).
+type CardsPayload struct {
+	TaskIDs []string
+}
+
+// WorkItemsChangedPayload names the work items the state engine wrote or
+// dropped, and the revision of that write. AsOf is when their facts were
+// read; Sweep says every item's were, but those of Unread. Resync says any
+// item may have changed: there were too many to name. Instance is the Legato
+// (its instance ID) whose items they are, set where they leave the process.
+type WorkItemsChangedPayload struct {
+	Instance string    `json:"instance,omitempty"`
+	TaskIDs  []string  `json:"task_ids,omitempty"`
+	Revision int64     `json:"revision"`
+	AsOf     time.Time `json:"as_of"`
+	Sweep    bool      `json:"sweep,omitempty"`
+	Resync   bool      `json:"resync,omitempty"`
+	Unread   []string  `json:"unread,omitempty"`
+}
 
 // PRRef is a pull request; Repo is owner/name, lower case.
 type PRRef struct {

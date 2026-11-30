@@ -1108,6 +1108,7 @@ func runServeCmd(args []string) int {
 	sessionHistory := newSessionHistory(cfg, db)
 	srv.SetReviewAuthors(reviewAuthors(cfg, db))
 	grantWorkflowBranches(workflowSvc, approvalsRT)
+	approvalsRT.compareRuns(workflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
 	approvalsRT.captureConversationText(db, bus, agentSvc)
@@ -1175,8 +1176,9 @@ func runServeCmd(args []string) int {
 	socketPath := ipc.SocketPath()
 	// A newer Legato about to migrate the database asks serve to exit.
 	upgradeExit := onUpgradeExit(dataDir, os.Getpid(), store.SupportedSchema(), serveExitForUpgrade(func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }, &restartRequested))
+	hearWorkItems := workItemsHearer(db, bus)
 	ipcSrv, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) {
+		if upgradeExit(msg) || hearWorkItems(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1337,8 +1339,9 @@ func runTUI() int {
 		legatoUpdated.Store(true)
 		legatoUpdatedCh <- struct{}{}
 	})
+	hearWorkItems := workItemsHearer(db, bus)
 	ipcServer, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) {
+		if upgradeExit(msg) || hearWorkItems(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1518,6 +1521,7 @@ func runTUI() int {
 	sessionHistory := newSessionHistory(cfg, db)
 	tuiReviewAuthors := reviewAuthors(cfg, db)
 	grantWorkflowBranches(tuiWorkflowSvc, approvalsRT)
+	approvalsRT.compareRuns(tuiWorkflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
 	approvalsRT.captureConversationText(db, bus, agentSvc)

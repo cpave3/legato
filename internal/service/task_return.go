@@ -275,7 +275,7 @@ func (s *TaskHandoffService) finishReturn(ctx context.Context, handoffID string,
 			log.Printf("handoff %s: tracking the branches it came back with: %v", handoffID, err)
 		}
 	}
-	s.publish(events.EventCardsRefreshed)
+	s.publish(events.EventCardsRefreshed, a.TaskID)
 	if again, err := s.db.GetAwayTask(ctx, handoffID); err == nil && again.ArchiveOwed {
 		s.archive(ctx, client, again, mark)
 	}
@@ -312,7 +312,7 @@ func (s *TaskHandoffService) returnFailed(ctx context.Context, a *store.AwayTask
 		case refusal.Code == "not_found":
 			reason := fmt.Sprintf("%s no longer has this task", name)
 			if marked, err := s.db.SetAwayTaskLost(ctx, a.HandoffID, reason, s.now()); err == nil && marked {
-				s.publish(events.EventCardUpdated)
+				s.publish(events.EventCardUpdated, a.TaskID)
 			}
 			return fmt.Errorf("%w: %s; take it back", ErrReturnRefused, reason)
 		case refusal.Status == http.StatusNotFound:
@@ -344,7 +344,7 @@ func (s *TaskHandoffService) archive(ctx context.Context, client *WorkerClient, 
 		return err
 	}
 	// The connection to the worker may no longer be needed.
-	s.publish(events.EventCardsRefreshed)
+	s.publish(events.EventCardsRefreshed, a.TaskID)
 	return nil
 }
 
@@ -541,8 +541,8 @@ func returnedCodeContext(task *store.Task, repo string, branches []string, now s
 	return cc
 }
 
-func (s *TaskHandoffService) publish(t events.EventType) {
+func (s *TaskHandoffService) publish(t events.EventType, taskIDs ...string) {
 	if s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: t, At: time.Now()})
+		s.opts.Bus.Publish(cardsChanged(t, taskIDs))
 	}
 }

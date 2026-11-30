@@ -519,10 +519,7 @@ func (b *boardService) CreateTask(ctx context.Context, title, description, colum
 		return nil, err
 	}
 
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(task.ID)
 
 	return &Card{
 		ID:        id,
@@ -531,6 +528,11 @@ func (b *boardService) CreateTask(ctx context.Context, title, description, colum
 		Status:    column,
 		SortOrder: task.SortOrder,
 	}, nil
+}
+
+// refreshed says cards changed beyond a move or their place.
+func (b *boardService) refreshed(ids ...string) {
+	b.bus.Publish(cardsChanged(events.EventCardsRefreshed, ids))
 }
 
 func (b *boardService) DeleteTask(ctx context.Context, id string) error {
@@ -550,10 +552,7 @@ func (b *boardService) DeleteTask(ctx context.Context, id string) error {
 		return err
 	}
 
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(id)
 	return nil
 }
 
@@ -571,10 +570,7 @@ func (b *boardService) UpdateTaskDescription(ctx context.Context, id, descriptio
 	if err := b.store.UpdateTask(ctx, *t); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(id)
 	return nil
 }
 
@@ -597,10 +593,7 @@ func (b *boardService) UpdateTaskTitle(ctx context.Context, id, title string) er
 	if err := b.store.UpdateTask(ctx, *t); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(id)
 	return nil
 }
 
@@ -615,7 +608,7 @@ func (b *boardService) SetTaskMetadata(ctx context.Context, taskID, path string,
 	if err := b.store.SetTaskMetadata(ctx, taskID, parts, value); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+	b.refreshed(taskID)
 	return nil
 }
 
@@ -629,10 +622,7 @@ func (b *boardService) UpdateTaskWorkspace(ctx context.Context, id string, works
 	if err := b.store.UpdateTaskWorkspace(ctx, id, workspaceID); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(id)
 	return nil
 }
 
@@ -683,8 +673,10 @@ func (b *boardService) ArchiveDoneCards(ctx context.Context) (int, error) {
 		}
 	}
 	tasks = kept
+	archived := make([]string, 0, len(tasks))
 	for _, task := range tasks {
 		b.stopAgents(ctx, task.ID)
+		archived = append(archived, task.ID)
 	}
 	count, err := b.store.ArchiveTasksByStatus(ctx, doneCol)
 	if err != nil {
@@ -695,10 +687,7 @@ func (b *boardService) ArchiveDoneCards(ctx context.Context) (int, error) {
 			return int(count), err
 		}
 	}
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(archived...)
 	return int(count), nil
 }
 
@@ -727,10 +716,7 @@ func (b *boardService) ArchiveTask(ctx context.Context, id string) error {
 	if err := b.attachments.Remove(id); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	b.refreshed(id)
 	return nil
 }
 
@@ -773,7 +759,7 @@ func (b *boardService) RestoreTask(ctx context.Context, id string) error {
 	if err := b.store.RestoreTask(ctx, id, columns[0].ColumnName); err != nil {
 		return err
 	}
-	b.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+	b.refreshed(id)
 	return nil
 }
 

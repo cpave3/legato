@@ -514,27 +514,42 @@ func (s *WorkflowService) describeListedRuns(ctx context.Context, runs []store.W
 		}
 	}
 	for i := range runs {
-		if runs[i].Status != "running" && runs[i].Status != "waiting" {
-			continue
-		}
-		view, viewErr := s.store.GetWorkflowRun(ctx, runs[i].ID)
-		if viewErr != nil {
-			continue
-		}
-		s.enrichWorkflowAttention(ctx, view)
-		if view.Run.NeedsAttention {
-			runs[i].NeedsAttention = true
-			runs[i].AttentionReason = view.Run.AttentionReason
-			continue
-		}
-		for _, attempt := range view.Attempts {
-			if attempt.NeedsAttention {
-				runs[i].NeedsAttention = true
-				runs[i].AttentionReason = attempt.AttentionReason
-				break
-			}
+		s.markRunAttention(ctx, &runs[i])
+	}
+}
+
+// markRunAttention says whether a run in progress needs the operator, and
+// why.
+func (s *WorkflowService) markRunAttention(ctx context.Context, run *store.WorkflowRun) {
+	if run.Status != "running" && run.Status != "waiting" {
+		return
+	}
+	view, err := s.store.GetWorkflowRun(ctx, run.ID)
+	if err != nil {
+		return
+	}
+	s.enrichWorkflowAttention(ctx, view)
+	run.NeedsAttention, run.AttentionReason = view.Run.NeedsAttention, view.Run.AttentionReason
+	for _, attempt := range view.Attempts {
+		if attempt.NeedsAttention && !run.NeedsAttention {
+			run.NeedsAttention, run.AttentionReason = true, attempt.AttentionReason
 		}
 	}
+}
+
+// RunsNeedingAttention says which of some runs need the operator, as the
+// runs list does (NeedsAttention).
+func (s *WorkflowService) RunsNeedingAttention(ctx context.Context, ids []string) (map[string]bool, error) {
+	runs, err := s.store.ListWorkflowRunsByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	asking := map[string]bool{}
+	for i := range runs {
+		s.markRunAttention(ctx, &runs[i])
+		asking[runs[i].ID] = runs[i].NeedsAttention
+	}
+	return asking, nil
 }
 
 func (s *WorkflowService) TriggerStep(ctx context.Context, runID, stepID string, force bool) (*store.WorkflowRunView, error) {

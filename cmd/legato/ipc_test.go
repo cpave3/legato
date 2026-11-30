@@ -143,8 +143,12 @@ func TestIPCMessage_CompletedWorkflowStepRefreshesAgents(t *testing.T) {
 	cardUpdated := bus.Subscribe(events.EventCardUpdated)
 	notifier := &fakeNotifier{}
 	handleIPCMessage(ipc.Message{Type: "workflow_changed", WorkflowRunID: "wr-1", WorkflowStepID: "triage", Kind: "completed_step"}, bus, notifier)
-	if event := drainEvent(t, cardUpdated); event.Type != events.EventCardUpdated {
+	event := drainEvent(t, cardUpdated)
+	if event.Type != events.EventCardUpdated {
 		t.Fatalf("event type = %v, want EventCardUpdated", event.Type)
+	}
+	if payload, ok := event.Payload.(events.WorkflowChangedPayload); !ok || payload.RunID != "wr-1" {
+		t.Errorf("payload = %#v, want the run: the state engine works out its card alone", event.Payload)
 	}
 	if !notifier.workflowChanged || !notifier.called {
 		t.Fatalf("workflow changed=%v agents changed=%v", notifier.workflowChanged, notifier.called)
@@ -477,5 +481,17 @@ func TestIPCMessage_ManagedHookRunsReachTheBusInBothRuntimes(t *testing.T) {
 		if !ok || payload.TaskID != "task1" || payload.ExecutionID != "ex-1" {
 			t.Fatalf("%s: payload = %+v", name, payload)
 		}
+	}
+}
+
+// A card linked to a pull request by another process reaches serve's bus:
+// its links and state are worked out again, not left to the sweep.
+func TestServeHearsOfAPullRequestLinkedElsewhere(t *testing.T) {
+	t.Parallel()
+	bus := events.New()
+	ch := bus.Subscribe(events.EventPRStatusUpdated)
+	handleServeIPCMessage(ipc.Message{Type: "pr_linked", TaskID: "task1"}, bus, &recordingServeNotifier{})
+	if p, ok := drainEvent(t, ch).Payload.(events.PRStatusUpdatedPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != "task1" {
+		t.Errorf("payload %+v", p)
 	}
 }

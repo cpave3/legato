@@ -42,7 +42,7 @@ func (s *HandoffWorkerService) Drop(ctx context.Context, mainInstanceID, handoff
 		}
 		if closed {
 			s.publish(events.EventHandoffChanged, h.TaskID)
-			s.publish(events.EventCardsRefreshed, nil)
+			s.refreshed(h.TaskID)
 		}
 	}
 	return HandoffDropped{HandoffID: h.HandoffID, WorkerInstanceID: id}, nil
@@ -69,13 +69,15 @@ func (s *HandoffWorkerService) UnpairMain(ctx context.Context, mainInstanceID st
 	if revokeErr != nil && len(closed) == 0 {
 		return 0, fmt.Errorf("%w: %s", ErrMainNotPaired, mainInstanceID)
 	}
+	var cards []string
 	for _, h := range closed {
+		cards = append(cards, h.TaskID)
 		// The author keeps running on its ordinary card; the review ends.
 		s.stopReview(ctx, &h)
 		s.publish(events.EventHandoffChanged, h.TaskID)
 	}
 	if len(closed) > 0 {
-		s.publish(events.EventCardsRefreshed, nil)
+		s.refreshed(cards...)
 	}
 	return len(closed), nil
 }

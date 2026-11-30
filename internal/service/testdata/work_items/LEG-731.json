@@ -1,0 +1,139 @@
+{
+  "task_id": "LEG-731",
+  "read_at": "2026-11-30T05:21:08Z",
+  "ticket": {
+    "provider": "burnlite",
+    "key": "LEG-731",
+    "read_at": "2026-11-30T05:15:00Z"
+  },
+  "card": {
+    "key": "LEG-731",
+    "title": "Make the timing-dependent Go tests deterministic",
+    "column": "Review",
+    "entered_at": "2026-11-30T03:40:00Z",
+    "read_at": "2026-11-30T05:21:08Z"
+  },
+  "prs": [
+    {
+      "repo": "cpave3/legato",
+      "number": 511,
+      "title": "Make the timing-dependent Go tests deterministic",
+      "state": "open",
+      "head": "5110aaa",
+      "verdict": {
+        "state": "ready",
+        "label": "Ready to merge"
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z"
+    }
+  ],
+  "loops": [
+    {
+      "id": "rl-731",
+      "owner": "LEG-731",
+      "repo": "cpave3/legato",
+      "open": true,
+      "phase": "clean",
+      "layers": [
+        {
+          "number": 511,
+          "state": "open",
+          "clean_head": "5110aaa",
+          "pinned_head": "5110aaa",
+          "author_task": "LEG-731"
+        }
+      ],
+      "read_at": "2026-11-30T05:21:08Z",
+      "approved": true,
+      "pass": 2,
+      "stewarding": true,
+      "confirmed_at": "2026-11-30T05:10:00Z",
+      "run_id": "wr-731-loop",
+      "host_task": "own-wr-731-loop",
+      "author_task": "LEG-731",
+      "max_passes": 5,
+      "created_at": "2026-11-30T03:40:05Z",
+      "passes": [
+        {
+          "pass": 1,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-30T03:40:30Z",
+          "ended_at": "2026-11-30T03:55:00Z"
+        },
+        {
+          "pass": 2,
+          "state": "posted",
+          "verdict": "clean",
+          "started_at": "2026-11-30T04:48:00Z",
+          "ended_at": "2026-11-30T05:08:00Z"
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "id": "wr-731",
+      "workflow": "ticket-to-merged-pr",
+      "title": "Ticket to merged pull request",
+      "status": "running",
+      "live": true,
+      "current_step": "review",
+      "created_at": "2026-11-30T02:30:00Z",
+      "progress_at": "2026-11-30T03:40:00Z",
+      "steps": [
+        {
+          "path": "review",
+          "title": "Review, mark ready and look after it to the merge",
+          "type": "workflow.run",
+          "status": "waiting",
+          "started_at": "2026-11-30T03:40:00Z"
+        }
+      ],
+      "read_at": "2026-11-30T05:21:08Z"
+    },
+    {
+      "id": "wr-731-loop",
+      "workflow": "review-loop",
+      "title": "Review loop",
+      "status": "running",
+      "live": true,
+      "current_step": "steward/0/watch",
+      "parent_run_id": "wr-731",
+      "created_at": "2026-11-30T03:40:00Z",
+      "progress_at": "2026-11-30T05:10:30Z",
+      "steps": [
+        {
+          "path": "steward",
+          "title": "Look after the pull requests",
+          "type": "",
+          "status": "running",
+          "started_at": "2026-11-30T05:10:30Z"
+        },
+        {
+          "path": "steward/0/watch",
+          "title": "Watch",
+          "type": "github.pr.review.wait",
+          "status": "waiting",
+          "mode": "watch",
+          "started_at": "2026-11-30T05:10:30Z"
+        }
+      ],
+      "read_at": "2026-11-30T05:21:08Z"
+    }
+  ],
+  "agents": [
+    {
+      "execution_id": "ex-leg-731",
+      "task_id": "LEG-731",
+      "slot": "main",
+      "kind": "claude-code",
+      "status": "running",
+      "activity": "idle",
+      "glance": "your_turn",
+      "read_at": "2026-11-30T05:21:08Z",
+      "started_at": "2026-11-30T02:31:00Z"
+    }
+  ]
+}
