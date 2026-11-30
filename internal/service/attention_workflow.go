@@ -115,10 +115,7 @@ func (a *WorkflowAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 			TaskID: s.taskID, Title: title, Reason: s.reason, Detail: s.card,
 			Category: "workflow", Urgency: urgency,
 			Navigation: AttentionNavigation{Kind: "workflow_run", Target: s.runID},
-			Actions: append([]AttentionAction{
-				{ID: "open", Label: "Open run", Kind: "navigate", Intent: "primary"},
-				s.action,
-			}, s.more...),
+			Actions:    s.actions(),
 		})
 	}
 	return append(items, a.notices(ctx)...), nil
@@ -189,7 +186,8 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 			// A step waiting on its service that needs the operator: a
 			// review loop stuck, waiting for an author that will not move
 			// it alone, or its steward held or its approval dismissed.
-			states = append(states, waitingState(run, attempt))
+			details, _ := view.Details[attempt.Path].(ReviewBriefGateDetails)
+			states = append(states, waitingState(run, attempt, details))
 			continue
 		}
 		if !attempt.NeedsAttention || attempt.Status != "waiting_agent" {
@@ -210,7 +208,8 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 // operator, with the actions it offers, the first the primary. A step that
 // names no signal offers another_pass first, and is stuck when it offers
 // end.
-func waitingState(run store.WorkflowRun, attempt store.WorkflowStepAttempt) workflowAttentionState {
+// A human gate's item is its brief: its title, and Open brief.
+func waitingState(run store.WorkflowRun, attempt store.WorkflowStepAttempt, brief ReviewBriefGateDetails) workflowAttentionState {
 	ids, kind := attempt.AttentionActions, "author"
 	if attempt.AttentionSignal == "" {
 		ids = append([]string{ReviewLoopActionAnotherPass}, ids...)
@@ -232,7 +231,33 @@ func waitingState(run store.WorkflowRun, attempt store.WorkflowStepAttempt) work
 		}
 		state.more = append(state.more, action)
 	}
+	if brief.URL != "" {
+		state.title = brief.Title
+		state.revision += ":" + brief.BriefID
+		state.prepend(AttentionAction{ID: "open_brief", Label: "Open brief", Kind: "navigate", Href: brief.URL})
+	}
 	return state
+}
+
+// prepend makes action the state's first, unless it has none.
+func (s *workflowAttentionState) prepend(action AttentionAction) {
+	if s.action.ID != "" {
+		s.more = append([]AttentionAction{s.action}, s.more...)
+	}
+	s.action = action
+}
+
+// actions are the item's: Open run, then the state's own, the first of which
+// is the primary (Open run is, for an item with nothing else).
+func (s workflowAttentionState) actions() []AttentionAction {
+	open := AttentionAction{ID: "open", Label: "Open run", Kind: "navigate"}
+	if s.action.ID == "" {
+		open.Intent = "primary"
+		return []AttentionAction{open}
+	}
+	first := s.action
+	first.Intent = "primary"
+	return append([]AttentionAction{open, first}, s.more...)
 }
 
 // waitingAction is how an item offers a waiting step's action. End asks

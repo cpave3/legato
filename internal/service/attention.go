@@ -379,6 +379,9 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 	if err != nil {
 		return fmt.Errorf("reconciling attention producer %q: %w", producerName, err)
 	}
+	// One refused item is reported and keeps what was last known of it; it
+	// never stops the others from being added, or the stale from clearing.
+	var refused []error
 	keys := make([]string, 0, len(inputs))
 	for _, input := range inputs {
 		if input.Producer != "" && input.Producer != producerName {
@@ -386,18 +389,18 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 		}
 		input.Producer = producerName
 		if _, err := s.Upsert(ctx, input); err != nil {
-			return fmt.Errorf("reconciling attention producer %q: %w", producerName, err)
+			refused = append(refused, fmt.Errorf("reconciling attention producer %q: item %q: %w", producerName, input.SourceKey, err))
 		}
 		keys = append(keys, input.SourceKey)
 	}
 	resolved, err := s.store.ResolveAttentionItemsMissing(ctx, producerName, keys)
 	if err != nil {
-		return fmt.Errorf("resolving stale attention for %q: %w", producerName, err)
+		refused = append(refused, fmt.Errorf("resolving stale attention for %q: %w", producerName, err))
 	}
 	if resolved > 0 {
 		s.publish(&store.AttentionItem{Producer: producerName}, "resolved")
 	}
-	return nil
+	return errors.Join(refused...)
 }
 
 func (s *AttentionService) ReconcileAll(ctx context.Context) error {
