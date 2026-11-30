@@ -6,8 +6,10 @@ import (
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/engine/version"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -37,6 +39,7 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
 	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake, Budgets: workBudgets(cfg),
+		Commit: version.Commit(), Contains: service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains,
 		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
 	links.After = engine.Linked
 	if bus != nil {
