@@ -11,7 +11,7 @@ const { apiFetch, refresh, reload, shipping, state } = vi.hoisted(() => ({ apiFe
 
 vi.mock("../../lib/api", () => ({ apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../hooks/useTokenUsage", () => ({ useLoopUsage: (ids: string[]) => ids.includes("rl-1") ? { "rl-1": { key: "rl-1", label: "LEG-7", requests: 4, tokens: 2_500_000, cost_usd: 6.2, unpriced_requests: 0 } } : {} }))
+vi.mock("../../hooks/useTokenUsage", () => ({ useLoopUsage: (ids: string[]) => ids.includes("rl-1") ? { "rl-1": { key: "rl-1", label: "LEG-7", requests: 4, tokens: 2_500_000, subscriptions: [{ id: "codex", name: "Codex", requests: 4, tokens: 2_500_000, windows: [{ meter: "weekly", label: "weekly", percent: 0.04 }] }] } } : {} }))
 vi.mock("../../hooks/useShipping", () => ({ useShipping: () => ({ data: shipping, loading: false, error: null, refresh, reload, githubReadAt: 0, ...state }) }))
 
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
@@ -76,7 +76,7 @@ describe("the Shipping page", () => {
     expect(row).toHaveTextContent("Author: LEG-7 · working")
     expect(row).toHaveTextContent("Reviewer: codex:high")
     expect(row).toHaveTextContent("ticket-to-merged-pr")
-    expect(within(row).getByRole("link", { name: "2.5M tokens · $6.20" })).toHaveAttribute("href", "/reports/usage?loop=rl-1&group=execution&range=all")
+    expect(within(row).getByRole("link", { name: "2.5M tokens · <0.1% of Codex weekly" })).toHaveAttribute("href", "/reports/usage?loop=rl-1&group=execution&range=all")
     expect(within(row).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/workflows/runs/wr-child")
 
     // A stack lists every layer, bottom first.

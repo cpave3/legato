@@ -6,7 +6,7 @@ import { Button } from "../components/ui/Button"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useServer } from "../hooks/useServer"
 import {
-  costText, fetchUsageReport, formatTokens, formatUsd, ratioText, usageDrill, usageGroupLabels, usageGroups,
+  fetchUsageReport, formatPercent, formatTokens, formatUsd, ratioText, shareTexts, usageDrill, usageGroupLabels, usageGroups,
   type UsageGroup, type UsageReport, type UsageRow, type UsageTotals,
 } from "../lib/tokenUsage"
 import { cn } from "../lib/utils"
@@ -32,6 +32,7 @@ function apiQuery(params: URLSearchParams): Record<string, string> {
   const range = params.get("range") || "7"
   const query: Record<string, string> = { group_by: params.get("group") || "workflow", from: range === "all" ? "2000-01-01" : localDay(Number(range) - 1) }
   if (params.get("nested") === "own") query.nested = "own"
+  if (params.get("api") === "1") query.api_equivalent = "true"
   for (const group of filterGroups) {
     const value = params.get(group)
     if (value) query[group] = value
@@ -93,7 +94,7 @@ export function UsagePage() {
       {report && <Headline report={report} top={filters.length === 0} />}
       <Filters params={params} filters={filters} change={change} />
       <Groups params={params} group={group} change={change} />
-      {report?.group_by === group && <Results report={report} group={group} change={change} loading={loading} />}
+      {report?.group_by === group && <Results report={report} group={group} priced={params.get("api") === "1"} change={change} loading={loading} />}
     </div>
   </main>
 }
@@ -127,23 +128,30 @@ function Groups({ params, group, change }: { params: URLSearchParams; group: Usa
     <div role="group" aria-label="Group by" className="mt-5 flex min-w-0 flex-wrap gap-2">
       {usageGroups.map(name => <Pill key={name} pressed={group === name} onClick={() => change({ group: name })}>{usageGroupLabels[name]}</Pill>)}
     </div>
-    {nestedGroups.includes(group) && <label className="mt-3 flex min-h-9 items-center gap-2 text-[13px] text-lw-text-2">
-      <input type="checkbox" checked={params.get("nested") === "own"} onChange={event => change({ nested: event.target.checked ? "own" : null })} />
-      Show called workflows on their own
-    </label>}
+    <div className="mt-3 flex flex-wrap gap-x-5">
+      {nestedGroups.includes(group) && <Toggle label="Show called workflows on their own" checked={params.get("nested") === "own"} onChange={on => change({ nested: on ? "own" : null })} />}
+      <Toggle label="Show API-equivalent cost" checked={params.get("api") === "1"} onChange={on => change({ api: on ? "1" : null })} />
+    </div>
   </>
+}
+
+function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return <label className="flex min-h-9 items-center gap-2 text-[13px] text-lw-text-2">
+    <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} />
+    {label}
+  </label>
 }
 
 // Results is the table, its rows opening their breakdown: the row as a
 // filter, its drill as the group. A row's name goes with it, for the
 // filter's chip: an ID says nothing.
-function Results({ report, group, change, loading }: { report: UsageReport; group: UsageGroup; change: Change; loading: boolean }) {
+function Results({ report, group, priced, change, loading }: { report: UsageReport; group: UsageGroup; priced: boolean; change: Change; loading: boolean }) {
   if (report.rows.length === 0) return loading ? null : <p className="mt-6 text-sm text-lw-text-2">No usage in this range.</p>
   const next = usageDrill[group]
   const open = next && ((row: UsageRow) => change({
     [group]: row.key || "none", group: next, [`${group}_name`]: row.label !== row.key ? row.label : null,
   }))
-  return <UsageTable report={report} group={group} onOpen={open} />
+  return <UsageTable report={report} group={group} priced={priced} onOpen={open} />
 }
 
 function Pill({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -165,48 +173,63 @@ function Headline({ report, top }: { report: UsageReport; top: boolean }) {
   const { totals, headline } = report
   if (totals.requests === 0) return null
   const spread = headline.run_spread
-  const notes = [
-    totals.unpriced_requests > 0 && `${totals.unpriced_requests.toLocaleString()} requests of models with no price are not in the cost: add their prices to usage.prices.`,
-    totals.estimated_requests > 0 && `${totals.estimated_requests.toLocaleString()} compactions are estimated from the context's size.`,
-  ].filter(Boolean)
   return <section aria-label="Totals" className="mt-4">
-    <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-      <Tile label="Estimated cost" value={costText(totals)} detail={`${totals.requests.toLocaleString()} requests`} />
-      <Tile label="Tokens" value={formatTokens(totals.tokens)} detail={`${formatTokens(totals.output_tokens)} output`} />
+    <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <Tile label="Tokens" value={formatTokens(totals.tokens)} detail={`${totals.requests.toLocaleString()} requests`} />
+      <Tile label="Input" value={formatTokens(totals.input_tokens)} />
+      <Tile label="Output" value={formatTokens(totals.output_tokens)} />
       <Tile label="Cache hits" value={ratioText(totals.cache_hit_ratio)} detail="of input" />
-      <Tile label="Per merged PR" value={headline.cost_per_merged_pr === null ? "—" : formatUsd(headline.cost_per_merged_pr)} detail={`${headline.merged_prs} merged`} />
-      <Tile label="Per workflow run" value={spread.runs === 0 ? "—" : formatUsd(spread.median_usd)} detail={spread.runs === 0 ? "No runs" : `median of ${spread.runs} · p90 ${formatUsd(spread.p90_usd)}`} />
+      <Tile label="Cache read" value={formatTokens(totals.cache_read_tokens)} />
+      <Tile label="Cache write" value={formatTokens(totals.cache_write_tokens)} />
+      <Tile label="Per merged PR" value={headline.tokens_per_merged_pr === null ? "—" : formatTokens(headline.tokens_per_merged_pr)} detail={`${headline.merged_prs} merged`} />
+      <Tile label="Per workflow run" value={spread.runs === 0 ? "—" : formatTokens(spread.median_tokens)} detail={spread.runs === 0 ? "No runs" : `median of ${spread.runs} · p90 ${formatTokens(spread.p90_tokens)}`} />
     </dl>
+    <Subscriptions totals={totals} />
     <Split headline={headline} />
     {top && <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <Top title="Top runs" rows={headline.top_runs} link={row => row.run_id ? `/workflows/runs/${encodeURIComponent(row.run_id)}` : ""} />
       <Top title="Top tasks" rows={headline.top_tasks} link={row => row.task_id ? `/board?highlight_task=${encodeURIComponent(row.task_id)}` : ""} />
     </div>}
-    {notes.map(note => <p key={String(note)} className="mt-2 text-xs text-lw-text-2">{note}</p>)}
+    {totals.estimated_requests > 0 && <p className="mt-2 text-xs text-lw-text-2">{totals.estimated_requests.toLocaleString()} compactions are estimated from the context's size.</p>}
   </section>
 }
 
-// Split is what went on building, reviewing and the rest, by cost, or by
-// tokens where nothing has a price.
+// Subscriptions are those that served the requests, each with what was used
+// of its windows: one bar per window, over several windows more than full.
+function Subscriptions({ totals }: { totals: UsageTotals }) {
+  const subscriptions = totals.subscriptions ?? []
+  if (subscriptions.length === 0) return null
+  return <ul aria-label="Subscriptions" className="mt-3 divide-y divide-lw-line rounded-lg border border-lw-line bg-lw-surface px-3">
+    {subscriptions.map(subscription => <li key={subscription.id} className="grid gap-x-5 gap-y-1.5 py-2.5 sm:grid-cols-[14rem_minmax(0,1fr)]">
+      <div className="min-w-0 text-[13px]"><span className="block break-words">{subscription.name}</span><span className="block text-xs text-lw-text-2">{formatTokens(subscription.tokens)} tokens</span></div>
+      {subscription.windows.length > 0 && <div className="grid min-w-0 gap-x-5 gap-y-1.5 sm:grid-cols-2">
+        {subscription.windows.map(window => <div key={window.meter} className="min-w-0">
+          <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-lw-idle-soft"><div className="h-full rounded-full bg-lw-accent" style={{ width: `${Math.min(Math.max(window.percent, 1), 100)}%` }} /></div>
+          <p className="mt-1 text-xs text-lw-text-2">{formatPercent(window.percent)} of a {window.label} window</p>
+        </div>)}
+      </div>}
+    </li>)}
+  </ul>
+}
+
+// Split is what went on building, reviewing and the rest, by tokens.
 function Split({ headline }: { headline: UsageReport["headline"] }) {
-  const byCost = headline.build.cost_usd + headline.review.cost_usd + headline.other.cost_usd > 0
-  const size = (totals: UsageTotals) => byCost ? totals.cost_usd : totals.tokens
   const parts = [
     { label: "Build", totals: headline.build, color: "bg-lw-accent" },
     { label: "Review", totals: headline.review, color: "bg-lw-done" },
     { label: "Other", totals: headline.other, color: "bg-lw-faint" },
   ]
-  const total = parts.reduce((sum, part) => sum + size(part.totals), 0)
+  const total = parts.reduce((sum, part) => sum + part.totals.tokens, 0)
   if (total === 0) return null
   return <div className="mt-3 rounded-lg border border-lw-line bg-lw-surface p-3">
     <div aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
-      {parts.map(part => size(part.totals) > 0 && <span key={part.label} className={part.color} style={{ width: `${size(part.totals) / total * 100}%` }} />)}
+      {parts.map(part => part.totals.tokens > 0 && <span key={part.label} className={part.color} style={{ width: `${part.totals.tokens / total * 100}%` }} />)}
     </div>
     <ul aria-label="Build and review" className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-lw-text-2">
       {parts.map(part => <li key={part.label} className="flex items-center gap-1.5">
         <i aria-hidden="true" className={cn("size-2 rounded-sm", part.color)} />{part.label}
-        <span className="font-lw-mono text-lw-text">{part.totals.requests === 0 ? formatUsd(0) : costText(part.totals)}</span>
-        <span>{Math.round(size(part.totals) / total * 100)}%</span>
+        <span className="font-lw-mono text-lw-text">{formatTokens(part.totals.tokens)}</span>
+        <span>{Math.round(part.totals.tokens / total * 100)}%</span>
       </li>)}
     </ul>
   </div>
@@ -219,7 +242,7 @@ function Top({ title, rows, link }: { title: string; rows: UsageRow[]; link: (ro
     <ol className="mt-1.5 space-y-1 text-[13px]">
       {rows.map(row => <li key={row.key} className="flex items-baseline justify-between gap-3">
         <Link to={link(row)} className="min-w-0 truncate text-lw-link underline-offset-2 hover:underline" title={row.detail}>{row.label}{row.detail && <span className="text-lw-text-2"> {row.detail}</span>}</Link>
-        <span className="shrink-0 font-lw-mono text-xs">{costText(row)}</span>
+        <span className="shrink-0 font-lw-mono text-xs">{formatTokens(row.tokens)}</span>
       </li>)}
     </ol>
   </section>
@@ -228,34 +251,50 @@ function Top({ title, rows, link }: { title: string; rows: UsageRow[]; link: (ro
 const th = "px-2 py-2 text-right text-xs font-medium text-lw-text-2 first:pl-3 first:text-left last:pr-3"
 const td = "px-2 py-2 text-right align-top font-lw-mono text-xs tabular-nums last:pr-3"
 
-function UsageTable({ report, group, onOpen }: { report: UsageReport; group: UsageGroup; onOpen?: (row: UsageRow) => void }) {
-  const byCost = report.totals.cost_usd > 0
-  const most = Math.max(1e-9, ...report.rows.map(row => byCost ? row.cost_usd : row.tokens))
+function UsageTable({ report, group, priced, onOpen }: { report: UsageReport; group: UsageGroup; priced: boolean; onOpen?: (row: UsageRow) => void }) {
+  const most = Math.max(1, ...report.rows.map(row => row.tokens))
+  const wide = "hidden md:table-column"
   return <div className="mt-3 overflow-hidden rounded-lg border border-lw-line bg-lw-surface">
     <table aria-label={`Usage by ${usageGroupLabels[group].toLowerCase()}`} className="w-full table-fixed">
-      <colgroup><col /><col className="hidden w-24 sm:table-column" /><col className="hidden w-20 sm:table-column" /><col className="w-[4.5rem] sm:w-24" /><col className="w-20 sm:w-24" /></colgroup>
+      <colgroup>
+        <col /><col className="w-[4.5rem] md:w-20" /><col className={cn(wide, "w-20")} /><col className={cn(wide, "w-20")} />
+        <col className={cn(wide, "w-24")} /><col className={cn(wide, "w-24")} /><col className={cn(wide, "w-20")} />{priced && <col className="w-28" />}
+      </colgroup>
       <thead><tr>
-        <th className={th}>{usageGroupLabels[group]}</th><th className={cn(th, "hidden sm:table-cell")}>Requests</th><th className={cn(th, "hidden sm:table-cell")}>Cache hits</th><th className={th}>Tokens</th><th className={th}>Cost</th>
+        <th className={th}>{usageGroupLabels[group]}</th><th className={th}>Tokens</th>
+        {["Input", "Output", "Cache read", "Cache write", "Cache hits"].map(name => <th key={name} className={cn(th, "hidden md:table-cell")}>{name}</th>)}
+        {priced && <th className={th}>API-equivalent</th>}
       </tr></thead>
-      <tbody>{report.rows.map(row => <UsageRows key={row.key} row={row} share={(byCost ? row.cost_usd : row.tokens) / most} group={group} onOpen={onOpen} />)}</tbody>
+      <tbody>{report.rows.map(row => <UsageRows key={row.key} row={row} share={row.tokens / most} group={group} priced={priced} onOpen={onOpen} />)}</tbody>
     </table>
   </div>
 }
 
-function UsageRows({ row, share, group, onOpen }: { row: UsageRow; share: number; group: UsageGroup; onOpen?: (row: UsageRow) => void }) {
+// Detail is a row's figures where the table has no room for their columns,
+// and its shares of the subscriptions' windows.
+function Detail({ totals, className }: { totals: UsageTotals; className?: string }) {
+  const shares = shareTexts(totals)
+  return <div className={cn("text-xs text-lw-text-2", className)}>
+    <p className="md:hidden">{formatTokens(totals.input_tokens)} input · {formatTokens(totals.output_tokens)} output · {formatTokens(totals.cache_read_tokens)} cache read · {formatTokens(totals.cache_write_tokens)} cache write · {ratioText(totals.cache_hit_ratio)} hits</p>
+    {shares.length > 0 && <p>{shares.join(" · ")}</p>}
+  </div>
+}
+
+function UsageRows({ row, share, group, priced, onOpen }: { row: UsageRow; share: number; group: UsageGroup; priced: boolean; onOpen?: (row: UsageRow) => void }) {
   return <>
     <tr className="border-t border-lw-line">
       <td className="min-w-0 py-2 pl-3 pr-2 align-top text-[13px]">
         <RowName row={row} onOpen={onOpen} />
         <div aria-hidden="true" className="mt-1.5 h-1 rounded-full bg-lw-idle-soft"><div className="h-1 rounded-full bg-lw-accent" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} /></div>
+        <Detail totals={row} className="mt-1.5" />
         {group === "run" && row.run_id && <p className="mt-1 text-xs"><Link to={`/workflows/runs/${encodeURIComponent(row.run_id)}`} className="text-lw-link underline-offset-2 hover:underline">Open run</Link></p>}
         <RowSpread spread={row.run_spread} />
       </td>
-      <RowFigures totals={row} />
+      <RowFigures totals={row} priced={priced} />
     </tr>
     {row.versions?.map(version => <tr key={version.digest} className="text-lw-text-2">
-      <td className="py-1 pl-6 pr-2 text-xs" title={version.digest}>{version.label}</td>
-      <RowFigures totals={version} className="py-1" />
+      <td className="py-1 pl-6 pr-2 text-xs" title={version.digest}>{version.label}<Detail totals={version} /></td>
+      <RowFigures totals={version} priced={priced} className="py-1" />
     </tr>)}
   </>
 }
@@ -273,14 +312,14 @@ function RowName({ row, onOpen }: { row: UsageRow; onOpen?: (row: UsageRow) => v
 
 function RowSpread({ spread }: { spread: UsageRow["run_spread"] }) {
   if (!spread || spread.runs < 2) return null
-  return <p className="mt-1 text-xs text-lw-faint">{spread.runs} runs · median {formatUsd(spread.median_usd)} · p90 {formatUsd(spread.p90_usd)}</p>
+  return <p className="mt-1 text-xs text-lw-faint">{spread.runs} runs · median {formatTokens(spread.median_tokens)} · p90 {formatTokens(spread.p90_tokens)}</p>
 }
 
-function RowFigures({ totals, className }: { totals: UsageTotals; className?: string }) {
+function RowFigures({ totals, priced, className }: { totals: UsageTotals; priced: boolean; className?: string }) {
+  const wide = [formatTokens(totals.input_tokens), formatTokens(totals.output_tokens), formatTokens(totals.cache_read_tokens), formatTokens(totals.cache_write_tokens), ratioText(totals.cache_hit_ratio)]
   return <>
-    <td className={cn(td, "hidden sm:table-cell", className)}>{totals.requests.toLocaleString()}</td>
-    <td className={cn(td, "hidden sm:table-cell", className)}>{ratioText(totals.cache_hit_ratio)}</td>
     <td className={cn(td, className)}>{formatTokens(totals.tokens)}</td>
-    <td className={cn(td, className)}>{costText(totals)}</td>
+    {wide.map((figure, at) => <td key={at} className={cn(td, "hidden md:table-cell", className)}>{figure}</td>)}
+    {priced && <td className={cn(td, className)}>{totals.api_equivalent_usd === undefined ? "—" : formatUsd(totals.api_equivalent_usd)}</td>}
   </>
 }

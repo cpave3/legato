@@ -3,12 +3,12 @@ import { apiFetch } from "./api"
 // Token usage (LEG-734): GET /api/report/usage, what agents' model requests
 // used, cut by what Legato knows they were for. See docs/ai/token-usage.md.
 
-export const usageGroups = ["workflow", "run", "step", "task", "agent", "role", "model", "repo", "account", "day", "execution"] as const
+export const usageGroups = ["workflow", "run", "step", "task", "agent", "role", "model", "repo", "subscription", "account", "day", "execution"] as const
 export type UsageGroup = typeof usageGroups[number] | "loop"
 
 export const usageGroupLabels: Record<UsageGroup, string> = {
   workflow: "Workflow", run: "Run", step: "Step", task: "Task", agent: "Agent", role: "Role", model: "Model", repo: "Repository",
-  account: "Account", day: "Day", execution: "Execution", loop: "Review loop",
+  subscription: "Subscription", account: "Account", day: "Day", execution: "Execution", loop: "Review loop",
 }
 
 export interface UsageTotals {
@@ -18,15 +18,29 @@ export interface UsageTotals {
   output_tokens: number
   cache_read_tokens: number
   cache_write_tokens: number
-  cost_usd: number
-  unpriced_requests: number
   estimated_requests: number
   subagent_tokens: number
   compaction_tokens: number
   cache_hit_ratio: number | null
+  // Absent in the report of an older Legato.
+  subscriptions?: UsageSubscription[]
+  // Only when the report was asked for it, and only where every request has
+  // a price.
+  api_equivalent_usd?: number
 }
 
-export interface UsageSpread { runs: number; median_tokens: number; p90_tokens: number; median_usd: number; p90_usd: number }
+// A subscription that served requests, and what they used of its windows, in
+// points: over several windows they add up past 100. No windows without a
+// meter, or before the meter rose for them.
+export interface UsageSubscription {
+  id: string
+  name: string
+  requests: number
+  tokens: number
+  windows: { meter: string; label: string; percent: number }[]
+}
+
+export interface UsageSpread { runs: number; median_tokens: number; p90_tokens: number }
 
 export interface UsageVersion extends UsageTotals { digest: string; label: string }
 
@@ -54,7 +68,7 @@ export interface UsageReport {
   totals: UsageTotals
   headline: {
     merged_prs: number
-    cost_per_merged_pr: number | null
+    tokens_per_merged_pr: number | null
     run_spread: UsageSpread
     top_runs: UsageRow[]
     top_tasks: UsageRow[]
@@ -88,15 +102,23 @@ export function formatUsd(n: number): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n)
 }
 
-// costText is a cost as far as it is known: a + marks requests of models
-// with no price, left out of it.
-export function costText(totals: Pick<UsageTotals, "cost_usd" | "requests" | "unpriced_requests">): string {
-  if (totals.requests > 0 && totals.unpriced_requests === totals.requests) return "No price"
-  return formatUsd(totals.cost_usd) + (totals.unpriced_requests > 0 ? "+" : "")
+export function formatPercent(n: number): string {
+  if (n < 0.1) return "<0.1%"
+  return `${n < 10 ? n.toFixed(1) : Math.round(n).toLocaleString()}%`
 }
 
-export function usageWords(totals: Pick<UsageTotals, "tokens" | "cost_usd" | "requests" | "unpriced_requests">): string {
-  return `${formatTokens(totals.tokens)} tokens · ${costText(totals)}`
+// shareText is a share of one window: "3.1% of Claude · Work weekly".
+export function shareText(subscription: UsageSubscription, window: UsageSubscription["windows"][number]): string {
+  return `${formatPercent(window.percent)} of ${subscription.name} ${window.label}`
+}
+
+export function shareTexts({ subscriptions = [] }: Pick<UsageTotals, "subscriptions">): string[] {
+  return subscriptions.flatMap(subscription => subscription.windows.map(window => shareText(subscription, window)))
+}
+
+// usageWords is a usage in one line: its tokens, and its shares.
+export function usageWords(totals: Pick<UsageTotals, "tokens" | "subscriptions">): string {
+  return [`${formatTokens(totals.tokens)} tokens`, ...shareTexts(totals)].join(" · ")
 }
 
 export function ratioText(ratio: number | null): string {
@@ -106,7 +128,7 @@ export function ratioText(ratio: number | null): string {
 // Where a row leads: the group that breaks it down.
 export const usageDrill: Partial<Record<UsageGroup, UsageGroup>> = {
   workflow: "run", run: "step", step: "execution", task: "step", agent: "execution", role: "task", model: "workflow",
-  repo: "workflow", account: "workflow", day: "workflow", loop: "execution",
+  repo: "workflow", subscription: "workflow", account: "workflow", day: "workflow", loop: "execution",
 }
 
 export function usageLink(filters: Partial<Record<UsageGroup, string>>, group: UsageGroup): string {
