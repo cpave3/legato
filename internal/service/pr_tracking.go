@@ -77,6 +77,11 @@ type prTrackingService struct {
 	// without running git in it (gitrepo.Head); nil follows nothing.
 	checkoutHead func(dir string) (branch, commit string, err error)
 
+	// operatorAsked is when GitHub was last asked whose token this is, and
+	// operatorKnown says it answered.
+	operatorAsked time.Time
+	operatorKnown bool
+
 	mu               sync.Mutex // protects lastResolvedPoll
 	lastResolvedPoll time.Time  // tracks when resolved PRs were last polled
 	pollMu           sync.Mutex // serializes scheduled and forced polling
@@ -790,6 +795,7 @@ const (
 // is not settled (checks run, a push), or is older than the poll of those
 // found: one query a repository.
 func (p *prTrackingService) refreshDueStatuses(ctx context.Context, now time.Time) {
+	p.learnOperator(ctx, now)
 	rows, err := p.store.PRStatusesDue(ctx, now, p.resolvedInterval, prStatusesPerRead)
 	if err != nil {
 		log.Printf("PR tracking: the pull requests to read again: %v", err)
@@ -797,6 +803,9 @@ func (p *prTrackingService) refreshDueStatuses(ctx context.Context, now time.Tim
 	}
 	if missing, err := p.store.PRStatusesMissing(ctx, prStatusesPerRead); err == nil {
 		rows = append(rows, missing...)
+	}
+	if merged, err := p.store.PRStatusesWithoutMerge(ctx, now, prStatusesPerRead); err == nil {
+		rows = append(rows, merged...)
 	}
 	byRepo := map[string][]int{}
 	for _, row := range rows {
@@ -807,6 +816,29 @@ func (p *prTrackingService) refreshDueStatuses(ctx context.Context, now time.Tim
 			log.Printf("PR tracking: reading %s: %v", repo, err)
 		}
 	}
+}
+
+// operatorLoginRetry is how long until GitHub is asked again whose token this
+// is, after it did not say.
+const operatorLoginRetry = time.Hour
+
+// learnOperator keeps the operator's GitHub login, whose token Legato reads
+// GitHub with: what a review someone else owes is told from (LEG-740).
+func (p *prTrackingService) learnOperator(ctx context.Context, now time.Time) {
+	gh, ok := p.gh.(interface{ Login() (string, error) })
+	if !ok || p.operatorKnown || now.Sub(p.operatorAsked) < operatorLoginRetry {
+		return
+	}
+	p.operatorAsked = now
+	login, err := gh.Login()
+	if err != nil || login == "" {
+		return
+	}
+	if err := p.store.SetInstanceValue(ctx, operatorLoginKey, login); err != nil {
+		log.Printf("PR tracking: keeping the operator's GitHub login: %v", err)
+		return
+	}
+	p.operatorKnown = true
 }
 
 // PRStatusReader reads where a pull request stands now, and keeps it.

@@ -123,8 +123,8 @@ const prUntied = `(CASE WHEN json_valid(s.status) THEN COALESCE(json_extract(s.s
 	AND EXISTS (SELECT 1 FROM work_links w WHERE w.kind = 'pr' AND w.thread_id = s.repo || '#' || s.number AND w.task_id IS NULL))`
 
 // PRStatusesDue are the open pull requests whose read is due again at now:
-// those a task tracks, an open review loop has or a loop approved and
-// waiting for its merge has, and, after them, a bot's that is tied to no
+// those a task tracks, an open review loop has, a loop approved and waiting
+// for its merge has or a condition waits for (LEG-740), and, after them, a bot's that is tied to no
 // work (its card may have gone). Due is an unsettled one a minute after the
 // last read for an hour after it changed and five minutes after that, any
 // other after maxAge. Oldest first, at most limit.
@@ -136,6 +136,7 @@ func (s *Store) PRStatusesDue(ctx context.Context, now time.Time, maxAge time.Du
 				AND lower(b.repo) = s.repo AND json_extract(b.pr, '$.pr_number') = s.number)
 			OR EXISTS (SELECT 1 FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
 				WHERE lower(l.repo) = s.repo AND p.number = s.number AND (l.state = 'open' OR (l.outcome = 'approved' AND l.closed_at > ?)))
+			OR EXISTS (SELECT 1 FROM work_conditions c WHERE c.cleared_at = '' AND c.predicate = 'merged' AND c.target = s.repo || '#' || s.number)
 			OR `+prUntied+`)
 		ORDER BY `+prUntied+`, s.read_at LIMIT ?`,
 		PRStatusTime(now.Add(-maxAge)), PRStatusTime(now.Add(-5*time.Minute)), PRStatusTime(now.Add(-50*time.Second)), PRStatusTime(now.Add(-time.Hour)),
@@ -144,15 +145,32 @@ func (s *Store) PRStatusesDue(ctx context.Context, now time.Time, maxAge time.Du
 }
 
 // PRStatusesMissing are the open pull requests a task tracks or an open
-// review loop has that were never read, at most limit.
+// review loop has, and those a condition waits for, that were never read, at
+// most limit.
 func (s *Store) PRStatusesMissing(ctx context.Context, limit int) ([]PRStatusRow, error) {
 	var rows []PRStatusRow
 	err := s.db.SelectContext(ctx, &rows, `SELECT f.repo, f.number FROM (
 			SELECT lower(b.repo) AS repo, json_extract(b.pr, '$.pr_number') AS number FROM task_branches b JOIN tasks t ON t.id = b.task_id
 				WHERE t.archived_at IS NULL AND json_extract(b.pr, '$.pr_number') > 0 AND upper(json_extract(b.pr, '$.state')) = 'OPEN'
 			UNION SELECT lower(l.repo), p.number FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
-				WHERE l.state = 'open' AND p.state IN ('', 'open')) f
+				WHERE l.state = 'open' AND p.state IN ('', 'open')
+			UNION SELECT substr(c.target, 1, instr(c.target, '#') - 1), CAST(substr(c.target, instr(c.target, '#') + 1) AS INTEGER) FROM work_conditions c
+				WHERE c.cleared_at = '' AND c.predicate = 'merged' AND instr(c.target, '#') > 1) f
 		WHERE NOT EXISTS (SELECT 1 FROM pr_status s WHERE s.repo = f.repo AND s.number = f.number) ORDER BY f.repo, f.number LIMIT ?`, limit)
+	return rows, err
+}
+
+// PRStatusesWithoutMerge are the merged pull requests of the cards a running
+// condition waits for (LEG-740) whose merge commit was not read: a lighter
+// read saw them merge. Each is due every five minutes, for a week; at most
+// limit.
+func (s *Store) PRStatusesWithoutMerge(ctx context.Context, now time.Time, limit int) ([]PRStatusRow, error) {
+	var rows []PRStatusRow
+	err := s.db.SelectContext(ctx, &rows, `SELECT s.* FROM pr_status s WHERE s.state = 'merged' AND s.read_at < ? AND s.changed_at > ?
+		AND COALESCE(CASE WHEN json_valid(s.status) THEN json_extract(s.status, '$.merge_commit') END, '') = ''
+		AND EXISTS (SELECT 1 FROM work_links l JOIN work_conditions c ON c.cleared_at = '' AND c.predicate = 'running' AND c.target LIKE l.task_id || '@%'
+			WHERE l.kind = '`+WorkLinkPR+`' AND l.thread_id = s.repo || '#' || s.number)
+		ORDER BY s.read_at LIMIT ?`, PRStatusTime(now.Add(-5*time.Minute)), PRStatusTime(now.Add(-7*24*time.Hour)), limit)
 	return rows, err
 }
 

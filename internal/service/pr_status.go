@@ -92,7 +92,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 	s := PRStatus{Repo: repo, Number: w.Number, Title: w.Title, URL: w.URL, Author: w.Author, State: w.State, Draft: w.Draft, Head: w.HeadSHA,
 		HeadBranch: w.HeadBranch, BaseBranch: w.BaseBranch, Mergeable: w.Mergeable, MergeState: w.MergeState,
 		ReviewDecision: w.ReviewDecision, RequiredApprovals: w.RequiredApprovals, ChecksUnread: w.ChecksTruncated, ReadAt: at,
-		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA)}
+		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA), ApprovedBy: w.ApprovedBy, MergeCommit: w.MergeCommit}
 	required := append(explicitChecks(w.Checks, nil), w.RequiredChecks...)
 	onBase := func(name string) bool { return failingOnBase(w.BaseHistory, name) }
 	var names []string

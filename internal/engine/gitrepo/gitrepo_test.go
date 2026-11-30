@@ -603,3 +603,29 @@ func TestHasBranchSaysWhetherTheCacheHasABranch(t *testing.T) {
 		t.Error("HasBranch of a folder that is no repository said nothing went wrong")
 	}
 }
+
+// Whether a commit of a repository contains another, and that it cannot be
+// told of one it has not got.
+func TestContainsSaysWhetherACommitHasAnother(t *testing.T) {
+	requireGit(t)
+	work := t.TempDir()
+	run(t, work, "init", "-q", "-b", "main")
+	commit := func() string {
+		run(t, work, "commit", "-q", "--allow-empty", "-m", "one more")
+		return run(t, work, "rev-parse", "HEAD")
+	}
+	first, second := commit(), commit()
+	missing := strings.Repeat("0123456789", 4)
+	for _, tc := range []struct {
+		commit, other  string
+		contains, know bool
+	}{
+		{second, first, true, true}, {second, second, true, true}, {second[:12], first, true, true}, {first, second, false, true},
+		{second, missing, false, false}, {missing, second, false, false}, {"", second, false, false}, {"--all", second, false, false}, {second, "main", false, false},
+	} {
+		contains, known := Runner{}.Contains(context.Background(), filepath.Join(work, ".git"), tc.commit, tc.other)
+		if contains != tc.contains || known != tc.know {
+			t.Errorf("Contains(%q, %q) = %v, %v; want %v, %v", tc.commit, tc.other, contains, known, tc.contains, tc.know)
+		}
+	}
+}

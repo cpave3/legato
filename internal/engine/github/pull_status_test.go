@@ -190,3 +190,21 @@ func TestCommitOnBranch(t *testing.T) {
 		}
 	}
 }
+
+// Whose token it is.
+func TestLogin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/user" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"login":"cameron"}`))
+	}))
+	defer srv.Close()
+	client, err := New(Options{Token: "t", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login, err := client.Login(); err != nil || login != "cameron" {
+		t.Errorf("%q, %v", login, err)
+	}
+}
