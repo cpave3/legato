@@ -1,0 +1,607 @@
+package service
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The token usage report (LEG-734): what agents' model requests used, cut by
+// what Legato knows they were for. See docs/ai/token-usage.md.
+
+// Ways to group the report.
+const (
+	UsageByAgent     = "agent"
+	UsageByTask      = "task"
+	UsageByWorkflow  = "workflow"
+	UsageByStep      = "step"
+	UsageByRole      = "role"
+	UsageByModel     = "model"
+	UsageByRepo      = "repo"
+	UsageByAccount   = "account"
+	UsageByProfile   = "profile"
+	UsageByTool      = "tool"
+	UsageByDay       = "day"
+	UsageByRun       = "run"
+	UsageByLoop      = "loop"
+	UsageByExecution = "execution"
+)
+
+// UsageGroups lists the groups, in the order the report offers them.
+func UsageGroups() []string {
+	return []string{UsageByAgent, UsageByTask, UsageByWorkflow, UsageByStep, UsageByRole, UsageByModel, UsageByRepo, UsageByAccount, UsageByDay,
+		UsageByRun, UsageByLoop, UsageByExecution, UsageByTool, UsageByProfile}
+}
+
+// How a nested run's steps (workflow.run) are read: as the step of the
+// outermost run that called it, or as their own.
+const (
+	UsageNestedRollup = "rollup"
+	UsageNestedOwn    = "own"
+)
+
+// ErrUsageQuery is a report that cannot be asked for.
+var ErrUsageQuery = errors.New("invalid usage report")
+
+// UsageQuery asks for a report of [From, To). Filter keeps only the usage
+// with one of the values in each group it names.
+type UsageQuery struct {
+	From, To time.Time
+	GroupBy  string
+	Nested   string
+	Filter   map[string][]string
+}
+
+// Check refuses a group or a filter the report does not have.
+func (q UsageQuery) Check() error {
+	groups := UsageGroups()
+	if !slices.Contains(groups, q.GroupBy) {
+		return fmt.Errorf("%w: group_by %q is not one of %s", ErrUsageQuery, q.GroupBy, strings.Join(groups, ", "))
+	}
+	if q.Nested != UsageNestedRollup && q.Nested != UsageNestedOwn {
+		return fmt.Errorf("%w: nested %q is not rollup or own", ErrUsageQuery, q.Nested)
+	}
+	for name := range q.Filter {
+		if !slices.Contains(groups, name) {
+			return fmt.Errorf("%w: no filter %q", ErrUsageQuery, name)
+		}
+	}
+	if !q.From.Before(q.To) {
+		return fmt.Errorf("%w: from must be before to", ErrUsageQuery)
+	}
+	return nil
+}
+
+// UsageTotals is the usage of some requests. CostUSD leaves out Unpriced
+// requests, whose model has no price; Estimated ones count tokens Legato
+// estimated (compactions).
+type UsageTotals struct {
+	Requests         int     `json:"requests"`
+	Tokens           int64   `json:"tokens"`
+	InputTokens      int64   `json:"input_tokens"`
+	OutputTokens     int64   `json:"output_tokens"`
+	CacheReadTokens  int64   `json:"cache_read_tokens"`
+	CacheWriteTokens int64   `json:"cache_write_tokens"`
+	CostUSD          float64 `json:"cost_usd"`
+	Unpriced         int     `json:"unpriced_requests"`
+	Estimated        int     `json:"estimated_requests"`
+	SubagentTokens   int64   `json:"subagent_tokens"`
+	CompactionTokens int64   `json:"compaction_tokens"`
+	// CacheHitRatio is the part of the input read from the prompt cache,
+	// 0 to 1; nil without input.
+	CacheHitRatio *float64 `json:"cache_hit_ratio"`
+
+	microUSD int64
+}
+
+func (t *UsageTotals) add(s store.UsageSum) {
+	tokens := s.InputTokens + s.OutputTokens + s.CacheReadTokens + s.CacheWriteTokens
+	t.Requests += s.Requests
+	t.Tokens += tokens
+	t.InputTokens += s.InputTokens
+	t.OutputTokens += s.OutputTokens
+	t.CacheReadTokens += s.CacheReadTokens
+	t.CacheWriteTokens += s.CacheWriteTokens
+	t.Unpriced += s.Unpriced
+	t.microUSD += s.CostMicroUSD
+	if s.Estimated {
+		t.Estimated += s.Requests
+	}
+	if s.Subagent {
+		t.SubagentTokens += tokens
+	}
+	if s.Compaction {
+		t.CompactionTokens += tokens
+	}
+}
+
+func (t *UsageTotals) finish() {
+	t.CostUSD = usd(t.microUSD)
+	if input := t.InputTokens + t.CacheReadTokens + t.CacheWriteTokens; input > 0 {
+		ratio := float64(t.CacheReadTokens) / float64(input)
+		t.CacheHitRatio = &ratio
+	}
+}
+
+func usd(micro int64) float64 { return float64(micro) / 1e6 }
+
+// UsageVersionRow is a step's or a workflow's usage under one definition.
+type UsageVersionRow struct {
+	Digest string `json:"digest"`
+	// Label is the local day the definition was first used, with a letter
+	// when the workflow had several that day: v2026-11-30a.
+	Label string `json:"label"`
+	UsageTotals
+}
+
+// UsageSpread is a value's middle and its 90th percentile over runs.
+type UsageSpread struct {
+	Runs         int     `json:"runs"`
+	MedianTokens int64   `json:"median_tokens"`
+	P90Tokens    int64   `json:"p90_tokens"`
+	MedianUSD    float64 `json:"median_usd"`
+	P90USD       float64 `json:"p90_usd"`
+}
+
+// UsageRow is one group's usage.
+type UsageRow struct {
+	Key string `json:"key"`
+	// Label names it to the operator; Detail says more.
+	Label  string `json:"label"`
+	Detail string `json:"detail,omitempty"`
+	UsageTotals
+	// Runs is how the outermost runs in it spread, for a workflow or step.
+	Runs *UsageSpread `json:"run_spread,omitempty"`
+	// Versions are its definitions, newest first, when there were several.
+	Versions []UsageVersionRow `json:"versions,omitempty"`
+	// What it leads to, when every request in it has the same.
+	TaskID   string `json:"task_id,omitempty"`
+	RunID    string `json:"run_id,omitempty"`
+	LoopID   string `json:"loop_id,omitempty"`
+	Pass     int    `json:"pass,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+	Step     string `json:"step,omitempty"`
+	Role     string `json:"role,omitempty"`
+	Tool     string `json:"tool,omitempty"`
+}
+
+// UsageHeadline is the report in short.
+type UsageHeadline struct {
+	// MergedPRs are the merged pull requests of the tasks in the report,
+	// merged in its range or after; CostPerMergedPR what those tasks cost
+	// for each, nil with none.
+	MergedPRs       int         `json:"merged_prs"`
+	CostPerMergedPR *float64    `json:"cost_per_merged_pr"`
+	Runs            UsageSpread `json:"run_spread"`
+	TopRuns         []UsageRow  `json:"top_runs"`
+	TopTasks        []UsageRow  `json:"top_tasks"`
+	// Review is what review loops used (reviewers, briefers, and their
+	// authors' rounds and steward work), Build what authors used outside
+	// them, Other the rest (the Reeve, critics, hooks).
+	Review UsageTotals `json:"review"`
+	Build  UsageTotals `json:"build"`
+	Other  UsageTotals `json:"other"`
+}
+
+// UsageReport is the usage of a range.
+type UsageReport struct {
+	From     time.Time     `json:"from"`
+	To       time.Time     `json:"to"`
+	GroupBy  string        `json:"group_by"`
+	Nested   string        `json:"nested"`
+	Totals   UsageTotals   `json:"totals"`
+	Headline UsageHeadline `json:"headline"`
+	Rows     []UsageRow    `json:"rows"`
+}
+
+// TokenUsageReports makes token usage reports.
+type TokenUsageReports struct{ db *store.Store }
+
+func NewTokenUsageReports(db *store.Store) *TokenUsageReports { return &TokenUsageReports{db: db} }
+
+// usageRunsTop is how many runs and tasks the headline names.
+const usageRunsTop = 5
+
+type usageItem struct {
+	sum  store.UsageSum
+	span store.UsageSpan
+}
+
+// Report makes the report a query asks for.
+func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageReport, error) {
+	if q.Nested == "" {
+		q.Nested = UsageNestedRollup
+	}
+	if err := q.Check(); err != nil {
+		return nil, err
+	}
+	sums, err := r.db.QueryUsage(ctx, q.From, q.To)
+	if err != nil {
+		return nil, err
+	}
+	spans, err := r.db.UsageSpans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	versions, err := r.db.UsageVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	merged, err := r.db.UsageMergedPRs(ctx, q.From)
+	if err != nil {
+		return nil, err
+	}
+	view := usageView{q}
+	var items []usageItem
+	for _, sum := range sums {
+		if item := (usageItem{sum, spans[sum.SpanID]}); view.keeps(item) {
+			items = append(items, item)
+		}
+	}
+	report := &UsageReport{From: q.From, To: q.To, GroupBy: q.GroupBy, Nested: q.Nested}
+	for _, item := range items {
+		report.Totals.add(item.sum)
+	}
+	report.Totals.finish()
+	report.Rows = view.rows(items, q.GroupBy, usageLabels(versions))
+	report.Headline = view.headline(items, merged)
+	return report, nil
+}
+
+// usageView reads spans as a query asks.
+type usageView struct{ q UsageQuery }
+
+// own says a span's own workflow and step are read, not the outermost
+// run's: as asked, or because the report is of the nested run itself.
+func (v usageView) own(span store.UsageSpan) bool {
+	return v.q.Nested == UsageNestedOwn || slices.Contains(v.q.Filter[UsageByRun], span.RunID) && span.RunID != ""
+}
+
+func (v usageView) workflow(span store.UsageSpan) (name, digest string) {
+	if v.own(span) {
+		return span.Workflow, span.Digest
+	}
+	return span.RootWorkflow, span.RootDigest
+}
+
+// step is the key of a span's step: its workflow and folded path, "" for
+// usage outside workflows.
+func (v usageView) step(span store.UsageSpan) string {
+	workflow, _ := v.workflow(span)
+	path := span.RootStepPath
+	if v.own(span) {
+		path = span.StepPath
+	}
+	if workflow == "" {
+		return ""
+	}
+	if path == "" {
+		path = "(no step)"
+	}
+	return workflow + "/" + FoldUsageStep(path)
+}
+
+func (v usageView) run(span store.UsageSpan) string {
+	if v.own(span) {
+		return span.RunID
+	}
+	return span.RootRunID
+}
+
+func usageAccount(span store.UsageSpan) string {
+	if span.Account == "" && span.Tool == "claude-code" {
+		return "default"
+	}
+	return span.Account
+}
+
+// key is an item's value in a group.
+func (v usageView) key(item usageItem, group string) string {
+	span := item.span
+	switch group {
+	case UsageByAgent:
+		return AgentSlotKey(span.AgentTaskID, span.Slot)
+	case UsageByTask:
+		return span.TaskID
+	case UsageByWorkflow:
+		name, _ := v.workflow(span)
+		return name
+	case UsageByStep:
+		return v.step(span)
+	case UsageByRole:
+		return span.Role
+	case UsageByModel:
+		return item.sum.Model
+	case UsageByRepo:
+		return span.Repo
+	case UsageByAccount:
+		return usageAccount(span)
+	case UsageByProfile:
+		return span.Profile
+	case UsageByTool:
+		return item.sum.Tool
+	case UsageByDay:
+		return item.sum.Day
+	case UsageByRun:
+		return v.run(span)
+	case UsageByLoop:
+		return span.LoopID
+	case UsageByExecution:
+		return span.ExecutionID
+	}
+	return ""
+}
+
+// keeps says whether an item passes the filters. A task is named by its ID
+// or its provider's key, a step with its workflow or (when that is filtered
+// too) without, and a run matches its own usage and that of runs nested in
+// it. "none" is usage with no value.
+func (v usageView) keeps(item usageItem) bool {
+	for group, values := range v.q.Filter {
+		if len(values) == 0 {
+			continue
+		}
+		have := []string{v.key(item, group)}
+		switch group {
+		case UsageByTask:
+			have = append(have, item.span.TaskKey)
+		case UsageByRun:
+			have = append(have, item.span.RunID, item.span.RootRunID)
+		case UsageByStep:
+			if workflow, _ := v.workflow(item.span); workflow != "" {
+				have = append(have, strings.TrimPrefix(have[0], workflow+"/"))
+			}
+		}
+		if have[0] == "" {
+			have[0] = "none"
+		}
+		if !slices.ContainsFunc(values, func(want string) bool { return want != "" && slices.Contains(have, want) }) {
+			return false
+		}
+	}
+	return true
+}
+
+type usageGroup struct {
+	row      UsageRow
+	items    []usageItem
+	versions map[string]*UsageTotals
+}
+
+// rows are the groups' usage, the costliest first (days in order).
+func (v usageView) rows(items []usageItem, group string, labels map[string]string) []UsageRow {
+	groups := map[string]*usageGroup{}
+	for _, item := range items {
+		key := v.key(item, group)
+		g := groups[key]
+		if g == nil {
+			g = &usageGroup{row: UsageRow{Key: key}, versions: map[string]*UsageTotals{}}
+			groups[key] = g
+		}
+		g.row.add(item.sum)
+		g.items = append(g.items, item)
+		if _, digest := v.workflow(item.span); digest != "" {
+			if g.versions[digest] == nil {
+				g.versions[digest] = &UsageTotals{}
+			}
+			g.versions[digest].add(item.sum)
+		}
+	}
+	rows := make([]UsageRow, 0, len(groups))
+	for _, g := range groups {
+		g.row.finish()
+		v.describe(&g.row, g.items, group)
+		if group == UsageByWorkflow || group == UsageByStep {
+			if g.row.Key != "" {
+				spread := v.spread(g.items)
+				g.row.Runs = &spread
+			}
+			if len(g.versions) > 1 {
+				for digest, totals := range g.versions {
+					totals.finish()
+					g.row.Versions = append(g.row.Versions, UsageVersionRow{Digest: digest, Label: labels[g.row.Workflow+"\x00"+digest], UsageTotals: *totals})
+				}
+				slices.SortFunc(g.row.Versions, func(a, b UsageVersionRow) int {
+					return cmp.Or(cmp.Compare(b.Label, a.Label), cmp.Compare(a.Digest, b.Digest))
+				})
+			}
+		}
+		rows = append(rows, g.row)
+	}
+	slices.SortFunc(rows, func(a, b UsageRow) int {
+		if group == UsageByDay {
+			return cmp.Compare(a.Key, b.Key)
+		}
+		return cmp.Or(cmp.Compare(b.microUSD, a.microUSD), cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(a.Key, b.Key))
+	})
+	return rows
+}
+
+// describe names a row and what all of its usage has in common.
+func (v usageView) describe(row *UsageRow, items []usageItem, group string) {
+	same := func(value func(usageItem) string) string {
+		first := value(items[0])
+		for _, item := range items[1:] {
+			if value(item) != first {
+				return ""
+			}
+		}
+		return first
+	}
+	span := items[len(items)-1].span
+	row.TaskID = same(func(i usageItem) string { return i.span.TaskID })
+	row.RunID = same(func(i usageItem) string { return v.run(i.span) })
+	row.LoopID = same(func(i usageItem) string { return i.span.LoopID })
+	row.Workflow = same(func(i usageItem) string { name, _ := v.workflow(i.span); return name })
+	row.Role = same(func(i usageItem) string { return i.span.Role })
+	row.Tool = same(func(i usageItem) string { return i.sum.Tool })
+	if step := same(func(i usageItem) string { return v.step(i.span) }); step != "" {
+		row.Step = strings.TrimPrefix(step, row.Workflow+"/")
+	}
+	if pass := same(func(i usageItem) string { return fmt.Sprint(i.span.Pass) }); pass != "" && span.Pass > 0 {
+		row.Pass = span.Pass
+	}
+	row.Label = row.Key
+	if row.Label == "" {
+		row.Label = usageNoneLabel(group)
+	}
+	task := cmp.Or(span.TaskKey, span.TaskID)
+	switch group {
+	case UsageByTask:
+		if row.Key != "" {
+			row.Label, row.Detail = task, span.TaskTitle
+		}
+	case UsageByAgent, UsageByExecution:
+		if task != "" {
+			row.Label = task
+			if span.Role != "" && row.Role != "" {
+				row.Label += " · " + span.Role
+			}
+			row.Detail = span.TaskTitle
+		}
+	case UsageByRun, UsageByLoop:
+		if row.Key != "" && task != "" {
+			row.Label, row.Detail = task, span.TaskTitle
+		}
+	case UsageByStep:
+		if row.Key != "" {
+			row.Label, row.Detail = row.Step, row.Workflow
+		}
+	}
+}
+
+func usageNoneLabel(group string) string {
+	switch group {
+	case UsageByWorkflow, UsageByStep, UsageByRun:
+		return "Outside workflows"
+	case UsageByLoop:
+		return "Outside review loops"
+	case UsageByTask, UsageByAgent:
+		return "No task"
+	case UsageByRepo:
+		return "No repository"
+	case UsageByAccount:
+		return "No account"
+	case UsageByProfile:
+		return "No profile"
+	}
+	return "Unknown"
+}
+
+// spread is how the usage of the runs in items spreads.
+func (v usageView) spread(items []usageItem) UsageSpread {
+	runs := map[string]*UsageTotals{}
+	for _, item := range items {
+		id := v.run(item.span)
+		if id == "" {
+			continue
+		}
+		if runs[id] == nil {
+			runs[id] = &UsageTotals{}
+		}
+		runs[id].add(item.sum)
+	}
+	var tokens, cost []int64
+	for _, t := range runs {
+		tokens = append(tokens, t.Tokens)
+		cost = append(cost, t.microUSD)
+	}
+	return UsageSpread{Runs: len(runs), MedianTokens: percentile(tokens, 50), P90Tokens: percentile(tokens, 90),
+		MedianUSD: usd(percentile(cost, 50)), P90USD: usd(percentile(cost, 90))}
+}
+
+// percentile is the nearest-rank percentile: a value that is there.
+func percentile(values []int64, p float64) int64 {
+	if len(values) == 0 {
+		return 0
+	}
+	slices.Sort(values)
+	return values[max(int(math.Ceil(p/100*float64(len(values))))-1, 0)]
+}
+
+func (v usageView) headline(items []usageItem, merged []store.UsageMergedPR) UsageHeadline {
+	h := UsageHeadline{Runs: v.spread(items)}
+	byTask := map[string]int64{}
+	for _, item := range items {
+		byTask[item.span.TaskID] += item.sum.CostMicroUSD
+		switch role := item.span.Role; {
+		case item.span.LoopID != "" || role == store.UsageRoleReviewer || role == store.UsageRoleBriefer:
+			h.Review.add(item.sum)
+		case role == store.UsageRoleAuthor:
+			h.Build.add(item.sum)
+		default:
+			h.Other.add(item.sum)
+		}
+	}
+	h.Review.finish()
+	h.Build.finish()
+	h.Other.finish()
+	prs, tasks := map[string]bool{}, map[string]bool{}
+	for _, pr := range merged {
+		if _, used := byTask[pr.TaskID]; used {
+			prs[fmt.Sprintf("%s#%d", pr.Repo, pr.Number)] = true
+			tasks[pr.TaskID] = true
+		}
+	}
+	if h.MergedPRs = len(prs); h.MergedPRs > 0 {
+		var cost int64
+		for task := range tasks {
+			cost += byTask[task]
+		}
+		each := usd(cost) / float64(h.MergedPRs)
+		h.CostPerMergedPR = &each
+	}
+	h.TopRuns = topUsage(v.rows(items, UsageByRun, nil))
+	h.TopTasks = topUsage(v.rows(items, UsageByTask, nil))
+	return h
+}
+
+// topUsage are the costliest rows that have a value.
+func topUsage(rows []UsageRow) []UsageRow {
+	top := []UsageRow{}
+	for _, row := range rows {
+		if row.Key != "" && len(top) < usageRunsTop {
+			top = append(top, row)
+		}
+	}
+	return top
+}
+
+// usageLabels names each workflow definition by the local day it was first
+// used, with a letter when the workflow had several that day.
+func usageLabels(versions []store.UsageVersion) map[string]string {
+	days := map[string]int{}
+	day := func(v store.UsageVersion) string { return time.UnixMilli(v.FirstMS).Local().Format(time.DateOnly) }
+	for _, v := range versions {
+		days[v.Workflow+"\x00"+day(v)]++
+	}
+	seen := map[string]int{}
+	labels := map[string]string{}
+	for _, v := range versions { // oldest first
+		d := day(v)
+		key := v.Workflow + "\x00" + d
+		label := "v" + d
+		if days[key] > 1 {
+			label += usageLetter(seen[key])
+		}
+		seen[key]++
+		labels[v.Workflow+"\x00"+v.Digest] = label
+	}
+	return labels
+}
+
+// usageLetter is a, b … z, then aa, ab …
+func usageLetter(n int) string {
+	letter := string(rune('a' + n%26))
+	if n >= 26 {
+		return usageLetter(n/26-1) + letter
+	}
+	return letter
+}
