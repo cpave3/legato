@@ -92,9 +92,13 @@ func (s *Store) WorkRevision(ctx context.Context) (int64, error) {
 }
 
 // ApplyWorkItems makes a write in one transaction, and gives its revision,
-// which the rows that changed get. Nothing to write writes nothing.
+// which the rows that changed get. Nothing to write writes nothing, and a log
+// alone, of a change its rows already have, takes no revision.
 func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64, error) {
 	if len(write.Changed) == 0 && len(write.Gone) == 0 {
+		if err := s.logWorkStates(ctx, write.Log); err != nil {
+			return 0, err
+		}
 		return s.WorkRevision(ctx)
 	}
 	var revision int64
@@ -118,10 +122,20 @@ func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64
 			VALUES (:task_id, :state, :lane, :reason, :rule, :result_json, :revision, :last_progress_at, :as_of, :sources_json)`, write.Changed); err != nil {
 			return err
 		}
-		return insertWork(ctx, tx, `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
-			VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`, write.Log)
+		return insertWork(ctx, tx, insertWorkStateLog, write.Log)
 	})
 	return revision, err
+}
+
+const insertWorkStateLog = `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
+	VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`
+
+// logWorkStates logs changes of state; none writes nothing.
+func (s *Store) logWorkStates(ctx context.Context, log []WorkStateChange) error {
+	if len(log) == 0 {
+		return nil
+	}
+	return withTx(ctx, s.db, func(tx *sqlx.Tx) error { return insertWork(ctx, tx, insertWorkStateLog, log) })
 }
 
 func insertWork[T any](ctx context.Context, tx *sqlx.Tx, query string, rows []T) error {
@@ -260,7 +274,8 @@ func (s *Store) ListWorkPassRows(ctx context.Context, loopIDs []string) ([]WorkP
 }
 
 // WorkBriefRow is a review brief as its facts have it. Newest says it is
-// its loop's newest.
+// its loop's newest written one, ready or stale, as the review queue has it
+// (ListQueuedReviewBriefs): one being written, or failed, is not yet.
 type WorkBriefRow struct {
 	ID        string `db:"id"`
 	LoopID    string `db:"loop_id"`
@@ -274,7 +289,7 @@ type WorkBriefRow struct {
 // ListWorkBriefRows are the given briefs, oldest revision first.
 func (s *Store) ListWorkBriefRows(ctx context.Context, ids []string) ([]WorkBriefRow, error) {
 	return selectWork[WorkBriefRow](ctx, s, `SELECT b.id, b.loop_id, b.revision, b.state, b.ended_at, b.queue_done_at <> '' AS queue_done,
-			b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id) AS newest
+			b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state IN ('`+ReviewBriefReady+`', '`+ReviewBriefStale+`')) AS newest
 		FROM review_briefs b WHERE b.id IN (?) ORDER BY b.loop_id, b.revision`, ids)
 }
 

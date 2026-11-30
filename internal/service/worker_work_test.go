@@ -84,6 +84,30 @@ func TestAWorkersRowIsKeptWithinBounds(t *testing.T) {
 	}
 }
 
+// What a worker settled on is logged by the sweep after its minute, when
+// its heartbeats keep everything else as it was.
+func TestAWorkersSettledStateIsLoggedByAQuietSweep(t *testing.T) {
+	t.Parallel()
+	f, says := newAwayFixture(t)
+	heartbeat := func() { f.exec(`UPDATE workers SET last_pull_at = ?`, f.now.Format(time.RFC3339)) }
+	says(WorkBuilding)
+	f.now = f.now.Add(10 * time.Second)
+	says(WorkNeedsDecision)
+	f.now = f.now.Add(time.Minute)
+	heartbeat()
+	before, err := f.db.WorkRevision(context.Background())
+	f.ok(err)
+	f.ok(f.engine.Sweep(context.Background(), workCauseSweep))
+	log, err := f.engine.History(context.Background(), "card", 10)
+	f.ok(err)
+	if len(log) != 2 || log[0].ToState != WorkNeedsDecision {
+		t.Errorf("log %+v, want building, then needs_decision", log)
+	}
+	if after, _ := f.db.WorkRevision(context.Background()); after != before {
+		t.Errorf("revision %d after a log of an item that did not change, want %d", after, before)
+	}
+}
+
 // A worker that changes its mind with every message changes the item each
 // time, and the log of states once a minute: in order, and at the state it
 // settled on.

@@ -519,17 +519,11 @@ func (f *WorkFacts) openPRs() []*WorkPRFact {
 }
 
 // onlyReviewLeft says a pull request's merge waits for a required review
-// and nothing else.
+// and nothing else, as its verdict has it: branch protection may ask for
+// approvals and block for another reason.
 func (pr *WorkPRFact) onlyReviewLeft() bool {
-	for _, reason := range pr.Verdict.Reasons {
-		switch {
-		case reason.Kind == PRNeedsReview:
-		case reason.Kind == PRBlocked && pr.RequiredApprovals > 0:
-		default:
-			return false
-		}
-	}
-	return pr.Verdict.State == PRNeedsReview || pr.Verdict.State == PRBlocked
+	return pr.Verdict.State == PRNeedsReview &&
+		!slices.ContainsFunc(pr.Verdict.Reasons, func(reason PRReason) bool { return reason.Kind != PRNeedsReview })
 }
 
 // layer is a loop's record of a pull request, nil when it has none.

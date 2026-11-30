@@ -135,8 +135,8 @@ func TestDeriveTable(t *testing.T) {
 
 		{"only a review", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
 		{"one ready, one for review", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
-		{"blocked for a required review", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 1)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
-		{"blocked for something else", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 0)}}, WorkBuilding, WorkRuleOpenThread},
+		{"blocked by protection", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 0)}}, WorkBuilding, WorkRuleOpenThread},
+		{"blocked by protection that asks for approvals too", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 1)}}, WorkBuilding, WorkRuleOpenThread},
 		{"a review and behind", WorkFacts{PRs: []WorkPRFact{twoReasons}}, WorkBuilding, WorkRuleOpenThread},
 		{"a review, in review by its loop", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
 
@@ -437,5 +437,26 @@ func wantPlausible(t *testing.T, f *WorkFacts) {
 	}
 	for _, agent := range f.Agents {
 		inOrder("agent "+agent.ExecutionID, agent.StartedAt)
+	}
+}
+
+// An approved pull request that branch protection still blocks does not wait
+// for a review; one the required review blocks does.
+func TestAProtectionBlockIsNoReviewBeforeItsVerdictSaysSo(t *testing.T) {
+	t.Parallel()
+	read := func(decision string) WorkFacts {
+		status := PRStatus{Repo: "acme/widget", Number: 7, State: "open", Head: workHead, Mergeable: "MERGEABLE", MergeState: "BLOCKED",
+			RequiredApprovals: 1, ReviewDecision: decision, ReadAt: workNow}
+		pr := workPR(PRReady)
+		pr.RequiredApprovals, pr.Verdict = status.RequiredApprovals, status.Verdict()
+		return WorkFacts{PRs: []WorkPRFact{pr}}
+	}
+	if got := Derive(read("APPROVED"), workNow); got.State == WorkNeedsReview {
+		t.Errorf("approved and blocked: %+v", got)
+	}
+	for _, decision := range []string{"REVIEW_REQUIRED", ""} {
+		if got := Derive(read(decision), workNow); got.State != WorkNeedsReview {
+			t.Errorf("decision %q: %+v", decision, got)
+		}
 	}
 }

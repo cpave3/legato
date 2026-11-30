@@ -240,6 +240,29 @@ func TestFactsOfABriefTakenOutOfTheQueue(t *testing.T) {
 	}
 }
 
+// A replacement that is being written, or failed, leaves the brief before it
+// outstanding, as the review queue has it; a stale one does not.
+func TestFactsOfABriefWhoseReplacementIsNotWritten(t *testing.T) {
+	t.Parallel()
+	for state, outstanding := range map[string]bool{"generating": true, "failed": true, "stale": false} {
+		f := newLinkFixture(t)
+		f.task("card")
+		f.run("wr-1", "card", "")
+		loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
+		f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES ('rb-1', ?, 'card', 1, 'ready')`, loop)
+		f.exec(`INSERT INTO review_brief_items (brief_id, id, seq, key, kind, severity) VALUES ('rb-1', 'i-1', 1, 'k', 'decision', 'high')`)
+		f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES ('rb-2', ?, 'card', 2, ?)`, loop, state)
+		queued, err := f.db.ListQueuedReviewBriefs(context.Background())
+		f.ok(err)
+		if (len(queued) == 1) != outstanding {
+			t.Fatalf("%s: the queue has %d briefs", state, len(queued))
+		}
+		if b := f.read("card").Briefs[0]; b.ID != "rb-1" || (b.Pending == 1) != outstanding {
+			t.Errorf("%s: brief %+v, want outstanding %v", state, b, outstanding)
+		}
+	}
+}
+
 // What Legato records a thread waits for is copied with its reason.
 func TestFactsCarryTheWaitsLegatoRecords(t *testing.T) {
 	t.Parallel()

@@ -29,6 +29,12 @@ func TestWorkItemsAreWrittenWithOneRevisionAndLogged(t *testing.T) {
 	if second != first+1 {
 		t.Fatalf("revisions %d then %d, want one more", first, second)
 	}
+	if same := apply(WorkItemsWrite{Log: []WorkStateChange{{TaskID: "c", ToState: "parked", At: at.Format(time.RFC3339)}}}); same != second {
+		t.Fatalf("a log alone gave revision %d, want %d still", same, second)
+	}
+	if log, err := s.ListWorkStateLog(ctx, "c", 10); err != nil || len(log) != 1 {
+		t.Fatalf("a log alone kept %+v, %v", log, err)
+	}
 	if same := apply(WorkItemsWrite{}); same != second {
 		t.Fatalf("a write of nothing gave revision %d, want %d still", same, second)
 	}
