@@ -6,6 +6,7 @@ import (
 )
 
 func TestStallMultiplier(t *testing.T) {
+	t.Parallel()
 	setting, ok := LookupSetting("work.stall_multiplier")
 	if !ok || setting.Mode != ModeLive || setting.Class != ClassChange {
 		t.Fatalf("setting %+v, want a live change", setting)

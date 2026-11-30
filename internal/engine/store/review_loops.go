@@ -367,7 +367,9 @@ type ReviewLoopItem struct {
 	Posted       bool   `db:"posted" json:"posted,omitempty"`
 	Closed       bool   `db:"closed" json:"-"`
 	Delivered    bool   `db:"delivered" json:"-"`
-	CreatedAt    string `db:"created_at" json:"-"`
+	// ToldAt is when the author was told of it, "" before; no upsert writes it.
+	ToldAt    string `db:"told_at" json:"-"`
+	CreatedAt string `db:"created_at" json:"-"`
 }
 
 // ReviewLoopOpen is a loop to open with its pull requests, bottom first.
@@ -1007,7 +1009,7 @@ func (s *Store) MarkReviewLoopItemPosted(ctx context.Context, loopID, id string)
 func (s *Store) MarkReviewLoopItemsDelivered(ctx context.Context, loopID string, ids []string) error {
 	return withTxDB(ctx, s, func(exec func(string, ...any) error) error {
 		for _, id := range ids {
-			if err := exec(`UPDATE review_loop_items SET delivered = 1 WHERE loop_id = ? AND id = ?`, loopID, id); err != nil {
+			if err := exec(`UPDATE review_loop_items SET told_at = CASE WHEN delivered = 0 THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') ELSE told_at END, delivered = 1 WHERE loop_id = ? AND id = ?`, loopID, id); err != nil {
 				return err
 			}
 		}

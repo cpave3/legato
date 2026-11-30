@@ -78,7 +78,9 @@ type WorkStallAct struct {
 	Act      string `db:"act"`
 	DoneBy   string `db:"done_by"`
 	Detail   string `db:"detail"`
-	At       string `db:"at"`
+	// MovedAt is when the stall's thread had last moved.
+	MovedAt string `db:"moved_at"`
+	At      string `db:"at"`
 }
 
 // AddWorkStallAct keeps an act, with what the log of states says of it.
@@ -87,10 +89,10 @@ type WorkStallAct struct {
 func (s *Store) AddWorkStallAct(ctx context.Context, act WorkStallAct, since time.Time, log WorkStateChange) (int64, error) {
 	var id int64
 	err := withTx(ctx, s.db, func(tx *sqlx.Tx) error {
-		result, err := tx.ExecContext(ctx, `INSERT INTO work_stall_acts (task_id, stall_key, kind, act, done_by, detail, at)
-			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+		result, err := tx.ExecContext(ctx, `INSERT INTO work_stall_acts (task_id, stall_key, kind, act, done_by, detail, at, moved_at)
+			SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?9
 			WHERE NOT EXISTS (SELECT 1 FROM work_stall_acts WHERE task_id = ?1 AND stall_key = ?2 AND kind = ?3 AND at > ?8)`,
-			act.TaskID, act.StallKey, act.Kind, act.Act, act.DoneBy, act.Detail, act.At, since.UTC().Format(time.RFC3339))
+			act.TaskID, act.StallKey, act.Kind, act.Act, act.DoneBy, act.Detail, act.At, since.UTC().Format(time.RFC3339), act.MovedAt)
 		if err != nil {
 			return err
 		}
@@ -132,12 +134,13 @@ type WorkLoopItem struct {
 	Answer    string `db:"answer"`
 	Delivered bool   `db:"delivered"`
 	SourceID  string `db:"source_id"`
+	ToldAt    string `db:"told_at"`
 	CreatedAt string `db:"created_at"`
 }
 
 // ListWorkLoopItems are the items of the given loops that are not closed.
 func (s *Store) ListWorkLoopItems(ctx context.Context, loopIDs []string) ([]WorkLoopItem, error) {
-	return selectWork[WorkLoopItem](ctx, s, `SELECT loop_id, kind, pass, pr, answer, delivered, source_id, created_at FROM review_loop_items
+	return selectWork[WorkLoopItem](ctx, s, `SELECT loop_id, kind, pass, pr, answer, delivered, source_id, told_at, created_at FROM review_loop_items
 		WHERE loop_id IN (?) AND closed = 0 ORDER BY loop_id, created_at, id`, loopIDs)
 }
 

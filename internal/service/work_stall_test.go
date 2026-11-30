@@ -54,7 +54,7 @@ func runningCheck(usual time.Duration) func(time.Time) WorkFacts {
 	return func(at time.Time) WorkFacts {
 		pr := workPR(PRRunning)
 		pr.Running = []WorkCheckFact{{Name: "go", StartedAt: at, Usual: usual}}
-		return WorkFacts{TaskID: "card", PRs: []WorkPRFact{pr}}
+		return WorkFacts{TaskID: "card", PRs: []WorkPRFact{pr}, Agents: []WorkAgentFact{workAgent("")}}
 	}
 }
 
@@ -198,6 +198,37 @@ func TestNotAStall(t *testing.T) {
 			f.Runs[0].Steps[0].Type, f.Loops = ReviewReadyStepType, []WorkLoopFact{workLoop(ReviewPhaseReviewing)}
 			return f
 		},
+		"a step whose agent waits for something, while another works": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Agents = append(f.Agents, WorkAgentFact{ExecutionID: "ex-2", Slot: "triage", Status: "running", Activity: store.ActivityBackground})
+			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
+			return f
+		},
+		"an author that declared a block, with answers open": func() WorkFacts {
+			f := toldLoop(old)
+			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
+			return f
+		},
+		"a check told of before the push that is approved now": func() WorkFacts {
+			f := failingChecks(old)
+			f.Loops[0].ConfirmedAt = workNow.Add(-29 * time.Minute)
+			return f
+		},
+		"an agent of a tool that tells no call's start, for 30 minutes": func() WorkFacts {
+			f := quietAgent(workNow.Add(-30 * time.Minute))
+			f.Agents[0].NoStarts = true
+			return f
+		},
+		"a step's agent that has not started": func() WorkFacts {
+			f := stoppedStep(workNow.Add(-19 * time.Minute))
+			f.Runs[0].Steps[0].Agent.Unreported = true
+			return f
+		},
+		"a step whose agent was resumed, not yet recorded": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Runs[0].Steps[0].Status = "suspended"
+			return f
+		},
 		"what is blocked": func() WorkFacts {
 			f := stoppedStep(old)
 			f.Runs[0].Steps[0].Status, f.Runs[0].Steps[0].Agent = "paused", nil
@@ -269,6 +300,31 @@ func TestHealingHasThreeTries(t *testing.T) {
 	}
 }
 
+// An agent that went on for a while after it was prompted made progress: its
+// tries start again. One that only answered did not.
+func TestProgressStartsTheTriesAgain(t *testing.T) {
+	t.Parallel()
+	facts := stoppedStep(workNow.Add(-3 * time.Minute))
+	agent := facts.Runs[0].Steps[0].Agent
+	agent.LastToolAt = workNow.Add(-3 * time.Hour)
+	actsOf(&facts, store.WorkStallTry, workNow.Add(-3*time.Hour), workNow.Add(-2*time.Hour), workNow.Add(-2*time.Hour+time.Minute))
+	if got := Derive(facts, workNow); got.State != WorkStalledNudge {
+		t.Fatalf("three tries, no progress: %s %+v", got.State, got.Stall)
+	}
+	agent.LastToolAt = workNow.Add(-2*time.Hour + 11*time.Minute)
+	if got := Derive(facts, workNow); got.State != WorkStalledNudge {
+		t.Fatalf("it answered: %s %+v", got.State, got.Stall)
+	}
+	agent.LastToolAt = workNow.Add(-3 * time.Minute)
+	if got := Derive(facts, workNow); got.State != WorkStalledHealing || got.Stall.Healing.Try != 1 {
+		t.Fatalf("it worked on for hours: %s %+v", got.State, got.Stall)
+	}
+	facts.StallActs = append(facts.StallActs, WorkStallActFact{Key: facts.StallActs[0].Key, Kind: store.WorkStallTry, At: workNow, MovedAt: agent.LastToolAt})
+	if got := Derive(facts, workNow); got.State != WorkStalledHealing || got.Stall.Healing.Try != 2 {
+		t.Fatalf("after its first try since: %s %+v", got.State, got.Stall)
+	}
+}
+
 // The author the reconciler tries to reach is healing for ten minutes from
 // when it first could not be told, whenever Legato started.
 func TestAnAuthorThatCannotBeToldIsHealing(t *testing.T) {
@@ -331,6 +387,16 @@ func TestTwoNudgesMakeADecision(t *testing.T) {
 	facts.PRs[0].Head, facts.Loops[0].Layers[0].CleanHead, facts.Loops[0].Told[0].Head = "sha-2", "sha-2", "sha-2"
 	if got := Derive(facts, workNow.Add(time.Hour)); got.State != WorkStalledNudge || got.Stall.Nudge.Nudges != 0 {
 		t.Errorf("after a push: %s %+v, want the count to start again", got.State, got.Stall)
+	}
+}
+
+// A slow check of an item with no agent to tell is the operator's.
+func TestASlowCheckWithNoAgent(t *testing.T) {
+	t.Parallel()
+	facts := runningCheck(0)(workNow.Add(-time.Hour))
+	facts.Agents = nil
+	if got := Derive(facts, workNow); got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled {
+		t.Errorf("%s by %s", got.State, got.Rule)
 	}
 }
 

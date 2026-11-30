@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -30,7 +30,7 @@ func reviewSlots(cfg *config.Config) int {
 }
 
 // errNoReviewEngine is a pass asked of a Legato that runs no review loops now.
-var errNoReviewEngine = errors.New("this Legato doesn't run the review engine now: the one that serves the broker does")
+var errNoReviewEngine = fmt.Errorf("%w: the Legato that serves the broker runs the review engine", service.ErrNudgeElsewhere)
 
 // actOnStalls gives the state engine what nudges and heals a stalled item:
 // the agents, the workflows, and the review loops once they are wired.

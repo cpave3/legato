@@ -541,11 +541,7 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 func noteTools(ctx context.Context, s *store.Store, session *store.AgentSession, hook ClaudeHook, now time.Time) error {
 	switch hook.Event {
 	case ClaudePostToolUse:
-		var since time.Time
-		if session.ToolSince != "" {
-			since, _ = time.Parse(time.RFC3339, session.ToolSince)
-		}
-		return s.RecordAgentTool(ctx, session.ID, now, since)
+		return s.TouchAgentTool(ctx, session.ID, now)
 	case HookToolCalls:
 		at, since := hook.ToolAt, hook.ToolSince
 		if at.IsZero() || at.After(now) {

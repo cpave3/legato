@@ -74,7 +74,7 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 	// Chimera's mod reports no tool call, and one model request follows
 	// another only over one: the progress clock takes a request for it.
 	if session, err := s.GetRunningAgentSession(ctx, execution.ExecutionTaskID, executionID); err == nil && session.ExecutionID == executionID && len(events) > 0 {
-		if err := s.RecordAgentTool(ctx, session.ID, now, time.Time{}); err != nil {
+		if err := s.TouchAgentTool(ctx, session.ID, now); err != nil {
 			return err
 		}
 	}

@@ -48,6 +48,12 @@ func workAgentState(s store.AgentSession) string {
 	return WorkAgentInterrupted
 }
 
+// noStarts says nothing tells since when a session's tool call runs: no
+// bridge is bound, or the tool is one whose own endpoint does not say.
+func noStarts(s store.AgentSession) bool {
+	return s.ChimeraEndpoint == nil || (s.AgentKind != "claude-code" && s.AgentKind != "codex")
+}
+
 // sessionSince is since when a session does what it does.
 func sessionSince(s store.AgentSession) time.Time {
 	if s.Status != "running" && s.EndedAt != nil {
@@ -77,7 +83,12 @@ func (r *workFactsReader) stepAgent(view *store.WorkflowRunView, step *WorkStepF
 			if began := storeTime(a.StartedAt); began.After(since) {
 				since = began
 			}
-			step.Agent = &WorkStepAgentFact{TaskID: session.TaskID, Slot: session.Slot, ExecutionID: session.ExecutionID, State: workAgentState(session), Activity: session.Activity, Since: since}
+			step.Agent = &WorkStepAgentFact{TaskID: session.TaskID, Slot: session.Slot, ExecutionID: session.ExecutionID, State: workAgentState(session), Activity: session.Activity, Since: since,
+				Unreported: session.ActivityAt == "", LastToolAt: storeTime(session.LastToolAt)}
+		} else if a.AgentSessionID != nil {
+			if ended, err := r.db.GetAgentSessionByID(context.Background(), *a.AgentSessionID); err == nil && ended.EndedAt != nil {
+				step.Agent.Since = storeTime(*ended.EndedAt)
+			}
 		}
 		// Only a main slot's agent can be resumed.
 		if step.Agent.State == WorkAgentInterrupted && session.Slot != store.SlotMain {
@@ -122,7 +133,7 @@ func (r *workFactsReader) readLoopAuthors(ctx context.Context, _ []string) error
 func (r *workFactsReader) addAuthor(loop *WorkLoopFact, rec *store.ReviewLoop, items []store.WorkLoopItem) {
 	for _, item := range items {
 		if item.Kind == ItemCheck && item.Delivered && item.Answer != AnswerReplied {
-			loop.told(WorkToldFact{PR: item.PR, Head: item.SourceID, Since: storeTime(item.CreatedAt)})
+			loop.told(WorkToldFact{PR: item.PR, Head: item.SourceID, Since: storeTime(firstNonEmpty(item.ToldAt, item.CreatedAt))})
 		}
 		current := item.Pass == rec.Pass || (routedItem(item.Kind) && item.Answer == "")
 		switch {
@@ -140,7 +151,7 @@ func (r *workFactsReader) addAuthor(loop *WorkLoopFact, rec *store.ReviewLoop, i
 	if s, ok := r.sessions.main[rec.AuthorTask]; ok {
 		loop.Author = &WorkAuthorFact{TaskID: rec.AuthorTask, ExecutionID: s.ExecutionID, State: workAgentState(s), Activity: s.Activity, ActivityAt: sessionSince(s),
 			LastToolAt: storeTime(s.LastToolAt), ToolSince: storeTime(s.ToolSince), Gate: s.HookGate,
-			Waits: s.Status == "running" && (s.ReeveWaitSince != "" || s.OpenItems > s.OpenDoneItems)}
+			NoStarts: noStarts(s), Waits: s.Status == "running" && (s.ReeveWaitSince != "" || s.OpenItems > s.OpenDoneItems)}
 	}
 }
 
@@ -148,7 +159,9 @@ func (r *workFactsReader) addAuthor(loop *WorkLoopFact, rec *store.ReviewLoop, i
 func (loop *WorkLoopFact) told(t WorkToldFact) {
 	for i := range loop.Told {
 		if loop.Told[i].PR == t.PR && loop.Told[i].Head == t.Head {
-			loop.Told[i].Since = t.Since // in order
+			if t.Since.After(loop.Told[i].Since) {
+				loop.Told[i].Since = t.Since
+			}
 			return
 		}
 	}
@@ -160,7 +173,7 @@ func (r *workFactsReader) readStallActs(ctx context.Context, ids []string) error
 	acts, err := r.db.ListWorkStallActs(ctx, ids)
 	for _, a := range acts {
 		if f := r.facts[a.TaskID]; f != nil {
-			f.StallActs = append(f.StallActs, WorkStallActFact{Key: a.StallKey, Kind: a.Kind, Act: a.Act, By: a.DoneBy, At: storeTime(a.At)})
+			f.StallActs = append(f.StallActs, WorkStallActFact{Key: a.StallKey, Kind: a.Kind, Act: a.Act, By: a.DoneBy, At: storeTime(a.At), MovedAt: storeTime(a.MovedAt)})
 		}
 	}
 	return err

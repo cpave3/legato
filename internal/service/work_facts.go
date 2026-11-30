@@ -61,6 +61,8 @@ type WorkStallActFact struct {
 	Act  string    `json:"act,omitempty"`
 	By   string    `json:"by,omitempty"`
 	At   time.Time `json:"at"`
+	// MovedAt is when the stall's thread had last moved then.
+	MovedAt time.Time `json:"moved_at,omitzero"`
 }
 
 // WorkCardFact is the card itself.
@@ -205,7 +207,9 @@ type WorkAuthorFact struct {
 	LastToolAt  time.Time `json:"last_tool_at,omitzero"`
 	ToolSince   time.Time `json:"tool_since,omitzero"`
 	Gate        string    `json:"gate,omitempty"`
-	Waits       bool      `json:"waits,omitempty"`
+	// NoStarts says nothing tells since when a tool call of it runs.
+	NoStarts bool `json:"no_starts,omitempty"`
+	Waits    bool `json:"waits,omitempty"`
 }
 
 // WorkLayerFact is a pull request of a loop, as the loop's record has it.
@@ -279,6 +283,10 @@ type WorkStepAgentFact struct {
 	State       string    `json:"state"`
 	Activity    string    `json:"activity,omitempty"`
 	Since       time.Time `json:"since,omitzero"`
+	// Unreported says it has reported no activity yet; LastToolAt is its last
+	// tool call known.
+	Unreported bool      `json:"unreported,omitempty"`
+	LastToolAt time.Time `json:"last_tool_at,omitzero"`
 }
 
 // WorkAgentFact is an agent of the item, running or interrupted.
@@ -300,10 +308,12 @@ type WorkAgentFact struct {
 	LastToolAt time.Time `json:"last_tool_at,omitzero"`
 	ToolSince  time.Time `json:"tool_since,omitzero"`
 	Gate       string    `json:"gate,omitempty"`
-	StartKind  string    `json:"start_kind,omitempty"`
-	RunID      string    `json:"run_id,omitempty"`
-	StartedAt  time.Time `json:"started_at,omitzero"`
-	ReadAt     time.Time `json:"read_at"`
+	// NoStarts says nothing tells since when a tool call of it runs.
+	NoStarts  bool      `json:"no_starts,omitempty"`
+	StartKind string    `json:"start_kind,omitempty"`
+	RunID     string    `json:"run_id,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	ReadAt    time.Time `json:"read_at"`
 }
 
 // WorkPlanFact is a plan of the item's card, a swarm's pending one among

@@ -36,7 +36,7 @@ func nudgeStatus(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, service.ErrNothingToNudge), errors.Is(err, service.ErrNudgeSoon), errors.Is(err, service.ErrTaskAway):
 		return http.StatusConflict
-	case errors.Is(err, service.ErrNudgeFailed):
+	case errors.Is(err, service.ErrNudgeFailed), errors.Is(err, service.ErrNudgeElsewhere):
 		return http.StatusBadGateway
 	case errors.Is(err, store.ErrNotFound):
 		return http.StatusNotFound

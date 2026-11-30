@@ -7,10 +7,12 @@ ALTER TABLE review_loops ADD COLUMN waiting_since TEXT NOT NULL DEFAULT '';
 ALTER TABLE review_loops ADD COLUMN author_stopped_at TEXT NOT NULL DEFAULT '';
 ALTER TABLE review_loops ADD COLUMN author_stopped_mark INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE review_loops ADD COLUMN author_stopped_told INTEGER NOT NULL DEFAULT 0;
+-- When the author was told of an item's version ('' before it was).
+ALTER TABLE review_loop_items ADD COLUMN told_at TEXT NOT NULL DEFAULT '';
 -- What was done about a stall of a work item: Legato's own tries to heal it
 -- (kind try) and nudges (kind nudge, by operator, reeve). stall_key names the
 -- stall (its rule, thread and what would be progress), so progress starts the
--- count again. Kept 90 days.
+-- count again; moved_at is when its thread had last moved. Kept 90 days.
 CREATE TABLE IF NOT EXISTS work_stall_acts (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id   TEXT NOT NULL,
@@ -19,6 +21,7 @@ CREATE TABLE IF NOT EXISTS work_stall_acts (
     act       TEXT NOT NULL,
     done_by   TEXT NOT NULL DEFAULT '',
     detail    TEXT NOT NULL DEFAULT '',
+    moved_at  TEXT NOT NULL DEFAULT '',
     at        TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_work_stall_acts_task ON work_stall_acts (task_id, stall_key, id);

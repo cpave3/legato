@@ -25,12 +25,12 @@ var (
 	ErrNudgeSoon      = errors.New("nudged already")
 	// ErrNudgeNotAllowed is a caller that may not nudge.
 	ErrNudgeNotAllowed = errors.New("may not nudge")
-	// ErrNudgeFailed is a nudge that could not be made; it does not count.
-	ErrNudgeFailed = errors.New("the nudge could not be made")
+	// ErrNudgeFailed is a nudge that did not work. It counts: two that did
+	// not are the operator's to decide.
+	ErrNudgeFailed = errors.New("the nudge failed")
+	// ErrNudgeElsewhere is one this process can't make; it does not count.
+	ErrNudgeElsewhere = errors.New("this Legato process can't do that")
 )
-
-// errNoActor is an act this process has no service for.
-var errNoActor = errors.New("this Legato can't do that here")
 
 // WorkActors do what is done about a stall; each may be nil.
 type WorkActors struct {
@@ -60,7 +60,7 @@ func (a WorkActors) do(ctx context.Context, act string, on WorkActOn, text strin
 	case act == WorkActRetry && a.Retry != nil:
 		return a.Retry(ctx, on.RunID, on.Step)
 	}
-	return errNoActor
+	return ErrNudgeElsewhere
 }
 
 // SetActors gives the engine what acts on a stall. The engine that computes
@@ -109,14 +109,18 @@ func (e *WorkEngine) Nudge(ctx context.Context, by WorkCaller, taskID string) (*
 	}
 	actors := e.actorsNow()
 	if actors == nil {
-		return nil, fmt.Errorf("%w: %w", ErrNudgeFailed, errNoActor)
+		return nil, ErrNudgeElsewhere
 	}
 	nudge := state.Stall.Nudge
 	act := stallAct{f: f, state: &state, kind: store.WorkStallNudge, act: nudge.Act, label: nudge.Label, by: by.Kind, on: nudge.On}
 	if err := e.actOn(ctx, actors, act); err != nil {
-		if errors.Is(err, store.ErrConflict) {
+		switch {
+		case errors.Is(err, errNudgedMeanwhile):
 			return nil, ErrNudgeSoon
+		case errors.Is(err, ErrNudgeElsewhere):
+			return nil, err
 		}
+		e.conditionsChanged(card.ID)
 		return nil, fmt.Errorf("%w: %w", ErrNudgeFailed, err)
 	}
 	e.conditionsChanged(card.ID)
@@ -151,8 +155,11 @@ type stallAct struct {
 	on                   WorkActOn
 }
 
-// actOn keeps an act and does it. One that fails is dropped again, unless it
-// is a try of Legato's own, which was made.
+// errNudgedMeanwhile is an act another process, or press, kept first.
+var errNudgedMeanwhile = errors.New("done meanwhile")
+
+// actOn keeps an act and does it. One that fails counts; one this process
+// can't do is dropped again.
 func (e *WorkEngine) actOn(ctx context.Context, actors *WorkActors, a stallAct) error {
 	stall, at := a.state.Stall, e.opts.Now().UTC().Format(time.RFC3339)
 	verb := "Nudged"
@@ -161,18 +168,27 @@ func (e *WorkEngine) actOn(ctx context.Context, actors *WorkActors, a stallAct) 
 	}
 	line := store.WorkStateChange{TaskID: a.f.TaskID, FromState: a.state.State, ToState: a.state.State, Reason: verb + ": " + a.label + " (" + a.state.Reason + ")", Cause: a.kind + " by " + a.by, At: at}
 	var last time.Time
-	for _, done := range a.f.acts(stall.Key, a.kind) {
-		last = done
+	for _, done := range a.f.StallActs {
+		if done.Key == stall.Key && done.Kind == a.kind {
+			last = done.At
+		}
 	}
-	id, err := e.db.AddWorkStallAct(ctx, store.WorkStallAct{TaskID: a.f.TaskID, StallKey: stall.Key, Kind: a.kind, Act: a.act, DoneBy: a.by, Detail: a.label, At: at}, last, line)
+	moved := ""
+	if !stall.MovedAt.IsZero() {
+		moved = stall.MovedAt.UTC().Format(time.RFC3339)
+	}
+	id, err := e.db.AddWorkStallAct(ctx, store.WorkStallAct{TaskID: a.f.TaskID, StallKey: stall.Key, Kind: a.kind, Act: a.act, DoneBy: a.by, Detail: a.label, MovedAt: moved, At: at}, last, line)
+	if errors.Is(err, store.ErrConflict) {
+		return errNudgedMeanwhile
+	}
 	if err != nil {
 		return err
 	}
 	text := fmt.Sprintf("%s This work shows as stalled: %s. Go on with it now, or say what it waits for: declare it (declare_block), or ask the operator or the Reeve.", WorkNudgeTag, a.state.Reason)
 	if err := actors.do(ctx, a.act, a.on, text); err != nil {
-		if a.kind == store.WorkStallNudge {
+		if errors.Is(err, ErrNudgeElsewhere) {
 			if undo := e.db.UndoWorkStallAct(context.WithoutCancel(ctx), id, line); undo != nil {
-				log.Printf("work items: %s: undoing a nudge: %v", a.f.TaskID, undo)
+				log.Printf("work items: %s: undoing an act: %v", a.f.TaskID, undo)
 			}
 		}
 		return err
@@ -201,7 +217,7 @@ func (e *WorkEngine) Heal(ctx context.Context) {
 		}
 		did, err := e.healItem(ctx, actors, row.TaskID, resumed)
 		resumed = resumed || did == WorkActResume
-		if err != nil && !errors.Is(err, store.ErrConflict) {
+		if err != nil && !errors.Is(err, errNudgedMeanwhile) {
 			log.Printf("work items: %s: healing: %v", row.TaskID, err)
 		}
 	}
@@ -219,7 +235,7 @@ func (e *WorkEngine) healItem(ctx context.Context, actors *WorkActors, taskID st
 		return "", nil
 	}
 	heal := state.Stall.Healing
-	if heal.Act == WorkActReconcile || now.Before(heal.NextAt) || (heal.Act == WorkActResume && resumed) || len(f.acts(state.Stall.Key, store.WorkStallTry)) >= workHealTries {
+	if heal.Act == WorkActReconcile || now.Before(heal.NextAt) || (heal.Act == WorkActResume && resumed) || heal.Made >= workHealTries {
 		return "", nil
 	}
 	return heal.Act, e.actOn(ctx, actors, stallAct{f: f, state: &state, kind: store.WorkStallTry, act: heal.Act,

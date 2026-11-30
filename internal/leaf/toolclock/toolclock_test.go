@@ -32,6 +32,7 @@ func (f *fixture) run() {
 // Calls are reported at most once in 30 seconds, and what the last of them
 // came to always is.
 func TestCallsAreReportedAtMostOncePerInterval(t *testing.T) {
+	t.Parallel()
 	f := newFixture()
 	f.clock.Start("a", t0)
 	f.clock.End("a", t0.Add(time.Second))
@@ -50,6 +51,7 @@ func TestCallsAreReportedAtMostOncePerInterval(t *testing.T) {
 
 // The newest call that runs says since when; with none left there is none.
 func TestTheNewestRunningCallIsSinceWhen(t *testing.T) {
+	t.Parallel()
 	f := newFixture()
 	f.clock.Start("long", t0)
 	f.clock.Start("short", t0.Add(time.Minute))

@@ -64,7 +64,7 @@ func (f *nudgeFixture) healedSweep() {
 // quiet is a working agent whose last tool call was ago.
 func (f *nudgeFixture) quiet(ago time.Duration) {
 	f.session(store.Execution{ID: "ex-1", TaskID: "card", ExecutionTaskID: "card"}, store.ActivityWorking)
-	f.exec(`UPDATE agent_sessions SET started_at = '2026-11-30 01:00:00', activity_at = '2026-11-30T01:00:00Z', last_tool_at = ?`, f.now.Add(-ago).Format(time.RFC3339))
+	f.exec(`UPDATE agent_sessions SET started_at = '2026-11-30 01:00:00', activity_at = '2026-11-30T01:00:00Z', chimera_endpoint = 'http://bridge', last_tool_at = ?`, f.now.Add(-ago).Format(time.RFC3339))
 }
 
 func (f *nudgeFixture) nudge(by string) error {
@@ -119,23 +119,31 @@ func TestNudgesThenADecision(t *testing.T) {
 	f.wantState("card", WorkBuilding)
 }
 
-// A nudge that fails does not count, and leaves nothing in the log.
-func TestANudgeThatFailsDoesNotCount(t *testing.T) {
+// A nudge that fails counts, and two make the decision; one that this process
+// can't make does not, and leaves nothing in the log.
+func TestTwoFailedNudgesMakeTheDecision(t *testing.T) {
 	t.Parallel()
 	f := newNudgeFixture(t)
 	f.quiet(time.Hour)
 	f.sweepAll()
-	f.log.fail = errors.New("it is gone")
-	if err := f.nudge(WorkFromOperator); !errors.Is(err, ErrNudgeFailed) {
+	f.log.fail = ErrNudgeElsewhere
+	if err := f.nudge(WorkFromOperator); !errors.Is(err, ErrNudgeElsewhere) {
 		t.Fatalf("%v", err)
 	}
-	f.log.fail = nil
-	f.ok(f.nudge(WorkFromOperator))
 	history, err := f.engine.History(context.Background(), "card", 10)
 	f.ok(err)
-	if len(history) != 2 { // came to be stalled, and one nudge
+	if len(history) != 1 { // it came to be stalled
 		t.Errorf("history %+v", history)
 	}
+	f.log.fail = errors.New("it is gone")
+	for range 2 {
+		if err := f.nudge(WorkFromOperator); !errors.Is(err, ErrNudgeFailed) {
+			t.Fatalf("%v", err)
+		}
+		f.now = f.now.Add(20 * time.Minute)
+	}
+	f.ok(f.engine.Sweep(context.Background()))
+	f.wantState("card", WorkNeedsDecision)
 }
 
 // Every act goes to what does it.
@@ -305,5 +313,21 @@ func TestAReviewerSlotIsFreeSinceThePassThatEnded(t *testing.T) {
 	f.ok(f.engine.Sweep(context.Background()))
 	if item := f.wantState("card", WorkStalledNudge); item.Rule != WorkRulePassUnstarted {
 		t.Errorf("by %s", item.Rule)
+	}
+}
+
+// A Chimera agent's model requests are its progress: its mod reports no tool
+// call.
+func TestAChimeraModelRequestIsProgress(t *testing.T) {
+	t.Parallel()
+	f := newNudgeFixture(t)
+	ctx := context.Background()
+	f.session(store.Execution{ID: "ex-1", TaskID: "card", ExecutionTaskID: "card", AgentKind: "chimera"}, store.ActivityWorking)
+	f.exec(`UPDATE executions SET agent_kind = 'chimera' WHERE id = 'ex-1'`)
+	f.ok(RecordChimeraUsage(ctx, f.db, "ex-1", []ChimeraUsage{{Model: "m", RequestID: "r-1", At: f.now, InputTokens: 1}}, f.now))
+	session, err := f.db.GetAgentSessionByTaskID(ctx, "card")
+	f.ok(err)
+	if session.LastToolAt != f.now.Format(time.RFC3339) {
+		t.Errorf("last tool %q", session.LastToolAt)
 	}
 }

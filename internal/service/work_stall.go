@@ -57,6 +57,13 @@ const (
 	WorkRuleStalled = "stalled"
 )
 
+// The kinds of act kept of a stall: store.WorkStallTry and WorkStallNudge,
+// which this file, pure, cannot name.
+const (
+	workActTry   = "try"
+	workActNudge = "nudge"
+)
+
 // What is done about a stall.
 const (
 	// WorkActMessage tells an agent, tagged [legato nudge].
@@ -77,16 +84,20 @@ const (
 // Legato tries itself, Nudge what the operator or the Reeve may; at most one
 // of them.
 type WorkStall struct {
-	Key     string       `json:"key"`
-	Rule    string       `json:"rule"`
-	Since   time.Time    `json:"since"`
+	Key   string    `json:"key"`
+	Rule  string    `json:"rule"`
+	Since time.Time `json:"since"`
+	// MovedAt is when its thread last moved, kept with what is done about it.
+	MovedAt time.Time    `json:"moved_at,omitzero"`
 	Healing *WorkHealing `json:"healing,omitempty"`
 	Nudge   *WorkNudge   `json:"nudge,omitempty"`
 }
 
-// WorkHealing is the next try of what heals a stall: try Try of Of.
+// WorkHealing is the next try of what heals a stall: try Try of Of, once Made
+// were.
 type WorkHealing struct {
 	Act    string    `json:"act"`
+	Made   int       `json:"made"`
 	Try    int       `json:"try"`
 	Of     int       `json:"of"`
 	NextAt time.Time `json:"next_at"`
@@ -102,8 +113,6 @@ type WorkNudge struct {
 	Offered bool      `json:"offered"`
 	AgainAt time.Time `json:"again_at,omitzero"`
 	On      WorkActOn `json:"on"`
-	// Why is what a message says of the stall.
-	Why string `json:"why"`
 }
 
 // WorkActOn is what an act is on: an agent (its task and slot), a step of a
@@ -128,6 +137,10 @@ type workStalling struct {
 	rule, thread, mark string
 	since              time.Time
 	after              time.Duration
+	// moved is when the thread last moved, where that is no part of mark: one
+	// that went on for longer than healing takes after what was done about it
+	// made progress.
+	moved time.Time
 	// github says it rests on what GitHub was read to say.
 	github bool
 	why    string
@@ -200,7 +213,7 @@ func decideStall(f *WorkFacts, now time.Time) *WorkState {
 		}
 		reason := s.why
 		if s.nudge != "" {
-			reason += fmt.Sprintf(" · %d nudges moved nothing", len(f.acts(s.key(), "nudge")))
+			reason += fmt.Sprintf(" · %d nudges moved nothing", len(f.acts(&s, workActNudge)))
 		}
 		state := inStall(inWorkState(WorkNeedsDecision, WorkRuleStalled, "%s", reason), stall)
 		state.Decision = &WorkDecision{ID: stall.Key, Kind: WorkRuleStalled, Verb: "Decide", Target: s.thread, Actions: s.actions}
@@ -209,11 +222,25 @@ func decideStall(f *WorkFacts, now time.Time) *WorkState {
 	return nil
 }
 
-// acts are when something of a kind was done about a stall.
-func (f *WorkFacts) acts(key, kind string) []time.Time {
-	var out []time.Time
+// acts are when something of a kind was done about a stall, since its thread
+// last made progress.
+func (f *WorkFacts) acts(s *workStalling, kind string) []time.Time {
+	var all []WorkStallActFact
 	for _, act := range f.StallActs {
-		if act.Key == key && act.Kind == kind {
+		if act.Key != s.key() {
+			continue
+		}
+		if len(all) > 0 && act.MovedAt.Sub(all[len(all)-1].At) > workHealFor {
+			all = nil
+		}
+		all = append(all, act)
+	}
+	if len(all) > 0 && s.moved.Sub(all[len(all)-1].At) > workHealFor {
+		return nil
+	}
+	var out []time.Time
+	for _, act := range all {
+		if act.Kind == kind {
 			out = append(out, act.At)
 		}
 	}
@@ -223,15 +250,15 @@ func (f *WorkFacts) acts(key, kind string) []time.Time {
 // stall is where a stall stands: healing, a nudge's, or the operator's to
 // decide.
 func (f *WorkFacts) stall(s *workStalling, now time.Time) (stall *WorkStall, decides bool) {
-	stall = &WorkStall{Key: s.key(), Rule: s.rule, Since: s.since}
+	stall = &WorkStall{Key: s.key(), Rule: s.rule, Since: s.since, MovedAt: s.moved}
 	if stall.Healing = f.healing(s, now); stall.Healing != nil {
 		return stall, false
 	}
 	if s.nudge == "" {
 		return stall, true
 	}
-	nudges := f.acts(stall.Key, "nudge")
-	stall.Nudge = &WorkNudge{Act: s.nudge, Label: s.label, Nudges: len(nudges), Offered: true, On: s.on, Why: s.why}
+	nudges := f.acts(s, workActNudge)
+	stall.Nudge = &WorkNudge{Act: s.nudge, Label: s.label, Nudges: len(nudges), Offered: true, On: s.on}
 	if len(nudges) == 0 {
 		return stall, false
 	}
@@ -260,12 +287,12 @@ func (f *WorkFacts) healing(s *workStalling, now time.Time) *WorkHealing {
 	if s.heal == "" {
 		return nil
 	}
-	if tries := f.acts(s.key(), "try"); len(tries) > 0 {
+	if tries := f.acts(s, workActTry); len(tries) > 0 {
 		heal.NextAt = tries[len(tries)-1].Add(total / workHealTries)
 		if len(tries) >= workHealTries && !now.Before(heal.NextAt) {
 			return nil
 		}
-		heal.Try = min(len(tries)+1, workHealTries)
+		heal.Made, heal.Try = len(tries), min(len(tries)+1, workHealTries)
 	}
 	return heal
 }
@@ -289,10 +316,13 @@ func (f *WorkFacts) stalls(now time.Time) []workStalling {
 }
 
 // workQuiet is since when a working agent makes no progress, and how long it
-// may: a tool call that runs counts from its start, for longer. It is stalled
-// once both are over.
-func workQuiet(l WorkLimits, activityAt, lastTool, toolSince time.Time) (since time.Time, after time.Duration) {
+// may: a tool call that runs counts from its start, for longer, and where none
+// is known to, one may. It is stalled once both are over.
+func workQuiet(l WorkLimits, activityAt, lastTool, toolSince time.Time, noStarts bool) (since time.Time, after time.Duration) {
 	since, after = activityAt, l.scaled(workStallQuietAgent)
+	if noStarts {
+		after = l.scaled(workStallLongCall)
+	}
 	if lastTool.After(since) {
 		since = lastTool
 	}
@@ -313,12 +343,12 @@ func (f *WorkFacts) waitsOnPeople(executionID string) bool {
 
 // reviews says an agent reviews: its pass has a threshold of its own.
 func (agent *WorkAgentFact) reviews() bool {
-	return agent.Slot == "reviewer" || agent.Slot == "briefer"
+	return agent.Slot == SlotReviewer || agent.Slot == SlotBriefer
 }
 
 // atWork says an agent that works makes progress.
 func (agent *WorkAgentFact) atWork(l WorkLimits, now time.Time) bool {
-	since, after := workQuiet(l, agent.ActivityAt, agent.LastToolAt, agent.ToolSince)
+	since, after := workQuiet(l, agent.ActivityAt, agent.LastToolAt, agent.ToolSince, agent.NoStarts)
 	return agent.running() && agent.Activity == "working" && (agent.Gate != "" || now.Before(since.Add(after)))
 }
 
@@ -334,7 +364,7 @@ func (f *WorkFacts) stalledAgents(now time.Time) []workStalling {
 		if agent.StartedAt.After(began) {
 			began = agent.StartedAt
 		}
-		since, after := workQuiet(f.Limits, began, agent.LastToolAt, agent.ToolSince)
+		since, after := workQuiet(f.Limits, began, agent.LastToolAt, agent.ToolSince, agent.NoStarts)
 		why := fmt.Sprintf("%s has called no tool for %s", agent.name(), workFor(now.Sub(since)))
 		if since.Equal(agent.ToolSince) {
 			why = fmt.Sprintf("%s has waited %s for one tool call", agent.name(), workFor(now.Sub(since)))
@@ -367,7 +397,7 @@ func (f *WorkFacts) stalledSteps(time.Time) []workStalling {
 			case !run.Live || step.Moot:
 			case step.Status == "paused":
 				s = f.pausedStep(step)
-			case (step.Status == "waiting_agent" || step.Status == "suspended") && step.Agent != nil:
+			case (step.Status == "waiting_agent" || step.Status == "suspended") && step.Agent != nil && !f.allHeld():
 				s = f.stoppedStep(run, step)
 			}
 			if s != nil {
@@ -387,7 +417,7 @@ func (f *WorkFacts) pausedStep(step *WorkStepFact) *workStalling {
 	if step.EndedAt.After(since) {
 		since = step.EndedAt
 	}
-	s := &workStalling{rule: WorkRuleStepPaused, since: since, why: step.name() + " is paused: " + nameOr(step.Error, "it failed"),
+	s := &workStalling{rule: WorkRuleStepPaused, since: since, moved: since, why: step.name() + " is paused: " + nameOr(step.Error, "it failed"),
 		nudge: WorkActRetry, label: "Retry " + step.name(), actions: workPauseActions}
 	if step.Type != ReviewReadyStepType {
 		return s
@@ -403,7 +433,7 @@ func (f *WorkFacts) pausedStep(step *WorkStepFact) *workStalling {
 			s.nudge = ""
 		case step.ErrorCode == ReviewRefusalNotApprovedAtHeads:
 			s.heal = WorkActReconcile
-		default:
+		case step.ErrorCode == ReviewRefusalReadyFailed || step.ErrorCode == "":
 			s.heal = WorkActRetry
 		}
 	}
@@ -420,13 +450,18 @@ func (f *WorkFacts) stoppedStep(run *WorkRunFact, step *WorkStepFact) *workStall
 	if step.Type == "agent.interview" || step.EndsOnEnd || held || f.waitsOnPeople(agent.ExecutionID) {
 		return nil
 	}
-	s := &workStalling{rule: WorkRuleAgentStopped, mark: step.Attempt, since: agent.Since, after: f.Limits.scaled(workStallIdleStep),
+	s := &workStalling{rule: WorkRuleAgentStopped, mark: step.Attempt, since: agent.Since, moved: agent.LastToolAt, after: f.Limits.scaled(workStallIdleStep),
 		on: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}, actions: workStepActions}
 	switch {
 	case agent.State == WorkAgentInterrupted:
 		s.why, s.heal, s.nudge, s.label = step.name()+"'s agent was interrupted", WorkActResume, WorkActResume, "Resume the agent"
 	case agent.State != WorkAgentRunning:
 		s.why = step.name() + "'s agent ended before the step was done"
+	case step.Status != "waiting_agent":
+		return nil // resumed, and not yet recorded
+	case agent.Unreported:
+		// It may not have started, or be of a tool that reports nothing.
+		s.why, s.after, s.nudge, s.label = step.name()+"'s agent has reported nothing yet", f.Limits.scaled(workStallQuietAgent), WorkActPrompt, "Prompt to continue"
 	case agent.Activity == "" || agent.Activity == "idle" || agent.Activity == "error":
 		s.why, s.heal, s.nudge, s.label = fmt.Sprintf("%s's agent is %s, and the step is open", step.name(), nameOr(agent.Activity, "idle")), WorkActPrompt, WorkActPrompt, "Prompt to continue"
 	default:
@@ -457,7 +492,7 @@ func (f *WorkFacts) stalledLoops(now time.Time) []workStalling {
 // atWork says a loop's author works on it: it makes progress, or what it
 // started in the background wakes it.
 func (a *WorkAuthorFact) atWork(l WorkLimits, now time.Time) bool {
-	since, after := workQuiet(l, a.ActivityAt, a.LastToolAt, a.ToolSince)
+	since, after := workQuiet(l, a.ActivityAt, a.LastToolAt, a.ToolSince, a.NoStarts)
 	return a.State == WorkAgentRunning && (a.Activity == "background" || a.Activity == "waiting" || (a.Activity == "working" && (a.Gate != "" || now.Before(since.Add(after)))))
 }
 
@@ -473,7 +508,7 @@ func (s *workStalling) nudgeAuthor(a *WorkAuthorFact) {
 // pass and is not at work on it.
 func (f *WorkFacts) quietAuthor(loop *WorkLoopFact, now time.Time) *workStalling {
 	author := loop.Author
-	if author == nil || loop.Phase == ReviewPhaseStuck || author.Waits {
+	if author == nil || loop.Phase == ReviewPhaseStuck || author.Waits || f.allHeld() {
 		return nil
 	}
 	if !loop.AwaySince.IsZero() {
@@ -508,15 +543,19 @@ func (f *WorkFacts) failingChecks(loop *WorkLoopFact, now time.Time) *workStalli
 		return nil
 	}
 	for _, pr := range f.openPRs() {
-		if pr.Stale || len(pr.Failing) == 0 || loop.layer(pr) == nil {
+		if pr.Stale || len(pr.Failing) == 0 || loop.layer(pr) == nil || f.waitsFor(pr, false) {
 			continue
 		}
 		for _, told := range loop.Told {
 			if told.PR != pr.Number || told.Head != pr.Head {
 				continue
 			}
-			s := &workStalling{rule: WorkRuleChecksFailing, mark: pr.name() + "@" + pr.Head, since: told.Since, after: f.Limits.scaled(workStallChecksFailed), github: true,
-				why: fmt.Sprintf("%s: %s failing %s with no push, and the author isn't at work", pr.name(), listed(pr.Failing), workFor(now.Sub(told.Since)))}
+			since := told.Since
+			if loop.ConfirmedAt.After(since) {
+				since = loop.ConfirmedAt // told before the push this head is
+			}
+			s := &workStalling{rule: WorkRuleChecksFailing, mark: pr.name() + "@" + pr.Head, since: since, after: f.Limits.scaled(workStallChecksFailed), github: true,
+				why: fmt.Sprintf("%s: %s failing %s with no push, and the author isn't at work", pr.name(), listed(pr.Failing), workFor(now.Sub(since)))}
 			s.nudgeAuthor(loop.Author)
 			return s
 		}
@@ -535,7 +574,7 @@ func (loop *WorkLoopFact) slowPass(l WorkLimits, now time.Time) *workStalling {
 	}
 	return &workStalling{rule: WorkRulePassSlow, mark: fmt.Sprint(pass.Pass) + "." + pass.StartedAt.UTC().Format(workFormatMark), since: pass.StartedAt, after: l.scaled(l.passTimeout()),
 		why:   fmt.Sprintf("Review pass %d has taken %s", pass.Pass, workFor(now.Sub(pass.StartedAt))),
-		nudge: WorkActMessage, label: "Nudge the reviewer", on: WorkActOn{TaskID: loop.HostTask, Slot: "reviewer"}}
+		nudge: WorkActMessage, label: "Nudge the reviewer", on: WorkActOn{TaskID: loop.HostTask, Slot: SlotReviewer}}
 }
 
 // unstartedPass is a pass that nothing holds back and that did not start.
@@ -577,14 +616,14 @@ func (f *WorkFacts) stalledChecks(now time.Time) []workStalling {
 }
 
 // toNudge is the agent of the item that a nudge tells, its main one that
-// runs.
+// runs; no act for none.
 func (f *WorkFacts) toNudge() (taskID, act string) {
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.running() && !agent.reviews() {
 			return agent.TaskID, WorkActMessage
 		}
 	}
-	return "", WorkActMessage
+	return "", ""
 }
 
 // workFor is how long something has gone on, in words: 43m, 2h10m.

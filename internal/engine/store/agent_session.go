@@ -470,3 +470,11 @@ func (s *Store) RecordAgentTool(ctx context.Context, sessionID int, at, since ti
 		at.UTC().Format(time.RFC3339), running, sessionID, at.Add(-agentToolEvery).UTC().Format(time.RFC3339))
 	return err
 }
+
+// TouchAgentTool is RecordAgentTool of a caller that does not know which calls
+// run.
+func (s *Store) TouchAgentTool(ctx context.Context, sessionID int, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET last_tool_at = ?1 WHERE id = ?2 AND status = 'running' AND last_tool_at < ?3`,
+		at.UTC().Format(time.RFC3339), sessionID, at.Add(-agentToolEvery).UTC().Format(time.RFC3339))
+	return err
+}
