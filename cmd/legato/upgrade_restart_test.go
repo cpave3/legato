@@ -37,6 +37,12 @@ func databaseAtFirstMigration(t *testing.T, path string) {
 	}
 }
 
+// openAsOldLegato opens the database as a running Legato has it: waiting for
+// the locks of others, as the upgrade reads it while it waits.
+func openAsOldLegato(path string) (*sql.DB, error) {
+	return sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+}
+
 // newestMigration is the binary's newest migration, by file name.
 func newestMigration(t *testing.T) string {
 	t.Helper()
@@ -111,7 +117,7 @@ func TestAnUpgradeAsksTheOthersToExitThenWaitsThenBacksUpThenMigrates(t *testing
 		}
 		go func() {
 			time.Sleep(150 * time.Millisecond)
-			db, err := sql.Open("sqlite", path)
+			db, err := openAsOldLegato(path)
 			if err == nil {
 				_, err = db.Exec(`INSERT INTO column_mappings(column_name, jira_statuses) VALUES ('written on the way out', '[]')`)
 				db.Close()
@@ -325,7 +331,7 @@ func TestAnUpgradeTellsAnOlderLegatoToRestartAndWaitsForIt(t *testing.T) {
 		restarts++
 		go func() {
 			time.Sleep(150 * time.Millisecond)
-			db, err := sql.Open("sqlite", path)
+			db, err := openAsOldLegato(path)
 			if err == nil {
 				_, err = db.Exec(`INSERT INTO column_mappings(column_name, jira_statuses) VALUES ('written by the older build', '[]')`)
 				db.Close()

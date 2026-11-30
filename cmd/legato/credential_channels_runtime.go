@@ -62,6 +62,14 @@ type channelHost struct {
 	dir      string
 	channels *service.CredentialChannels
 
+	// serveMu orders what serves sockets: a Reconcile from reading what runs
+	// to recording what it found, a session starting, and Stop. Without it
+	// a list read before a session started would end that session, and an
+	// older finding could replace a newer one. Taken before mu.
+	serveMu sync.Mutex
+	// listRunning is the executions that run (the store's).
+	listRunning func(context.Context) ([]store.Execution, error)
+
 	mu       sync.Mutex
 	lock     *os.File
 	owner    bool
@@ -93,7 +101,7 @@ const sessionCheckEvery = 15 * time.Second
 // directory (ipc.SocketDir()). A broker with no proxied or ssh credential
 // starts nothing.
 func startChannelHost(ctx context.Context, cfg *config.Config, db *store.Store, broker *service.CredentialBroker, bus *events.Bus, dir string, reconcileSessions ...func(context.Context) error) *channelHost {
-	h := &channelHost{cfg: cfg, db: db, dir: dir, bus: bus, sockets: map[string]*executionSockets{}}
+	h := &channelHost{cfg: cfg, db: db, dir: dir, bus: bus, sockets: map[string]*executionSockets{}, listRunning: db.ListRunningExecutions}
 	if len(reconcileSessions) > 0 {
 		h.reconcileSessions = reconcileSessions[0]
 	}
@@ -257,9 +265,14 @@ func readProxyURL(dir string) string {
 // sessionStarting opens a session's socket before the agent can use it,
 // when this process serves the channels.
 func (h *channelHost) sessionStarting(taskID, executionID string) {
+	h.serveMu.Lock()
+	defer h.serveMu.Unlock()
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.openLocked(credential.Execution{TaskID: taskID, ExecutionID: executionID}, time.Time{})
+	opened, ok := h.openLocked(credential.Execution{TaskID: taskID, ExecutionID: executionID}, time.Time{})
+	h.mu.Unlock()
+	if ok {
+		h.recordSockets(context.Background(), []socketOpened{opened})
+	}
 }
 
 // executionSockets are the SSH agent sockets served for one execution: its
@@ -392,7 +405,12 @@ func (h *channelHost) Reconcile(ctx context.Context) {
 	if check != nil && due {
 		_ = check(ctx)
 	}
-	running, err := h.db.ListRunningExecutions(ctx)
+	h.serveMu.Lock()
+	defer h.serveMu.Unlock()
+	if !h.Owner() {
+		return // stopped meanwhile: the next host records what it finds
+	}
+	running, err := h.listRunning(ctx)
 	if err != nil {
 		return
 	}
@@ -435,15 +453,17 @@ func (h *channelHost) sweepFlatMarksLocked(live map[string]bool) {
 
 // Stop ends serving and lets another process take over.
 func (h *channelHost) Stop() {
+	if h.cancel != nil {
+		h.cancel() // a Reconcile under way ends early
+	}
+	h.serveMu.Lock()
+	defer h.serveMu.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.stopped {
 		return
 	}
 	h.stopped = true
-	if h.cancel != nil {
-		h.cancel()
-	}
 	if !h.owner {
 		return
 	}
