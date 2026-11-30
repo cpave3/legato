@@ -33,6 +33,8 @@ export interface HandOffDraft {
   // changes to them.
   advert: ReviewPassesAdvert | null
   review: ReviewOverride
+  // The worker's handoff workflow chosen; "" for its default.
+  workflow?: string
 }
 
 // handOffReady says whether the form can be sent: a worker, an
@@ -51,7 +53,33 @@ export function handOffRequest(draft: HandOffDraft): HandOffRequest {
   const request: HandOffRequest = { worker: draft.worker, purpose: draft.purpose, kind: draft.kind, repo: draft.repo.trim(), agent_kind: draft.tool }
   if (draft.advert && draft.purpose === "make-change" && Object.keys(draft.review).length > 0) request.review = draft.review
   if (draft.kind === "pushed-branch") request.branch = draft.branch.trim()
+  if (draft.workflow) request.workflow = draft.workflow
   return request
+}
+
+export interface HandoffProcess {
+  // The workflow's name; "" for the worker's default, or its built-in
+  // process when it has none for the purpose.
+  value: string
+  label: string
+  description: string
+}
+
+// handoffProcesses are the processes a handoff to a worker can run: first
+// what a handoff that names none gets (the worker's default workflow when
+// it takes the purpose, else the built-in process), then the worker's other
+// handoff workflows that take the purpose. None for a worker that
+// advertises no workflows or is too old to be asked for one.
+export function handoffProcesses(advert: Pick<WorkerAdvert, "features" | "workflows"> | undefined, purpose: string): HandoffProcess[] {
+  const workflows = advert?.workflows ?? []
+  if (!advert?.features.includes("workflow") || workflows.length === 0) return []
+  const takes = (w: { purposes: string[] }) => w.purposes.length === 0 || w.purposes.includes(purpose)
+  const fallback = workflows.find((w) => w.default && takes(w))
+  const first: HandoffProcess = fallback
+    ? { value: "", label: `${fallback.title} (the worker's default)`, description: fallback.description ?? "" }
+    : { value: "", label: "Built-in process", description: "The worker's own: its agent works on the brief and moves the card to Done." }
+  const rest = workflows.filter((w) => w !== fallback && takes(w)).map((w) => ({ value: w.name, label: w.title, description: w.description ?? "" }))
+  return [first, ...rest]
 }
 
 // repositoryOptionLabel names a repository by its name and GitHub name, or

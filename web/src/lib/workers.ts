@@ -66,6 +66,20 @@ export interface WorkerAdvert {
   repositories: string[] | null
   // Why it would refuse every handoff now; absent when it can take them.
   refuses?: string[]
+  // Its handoff workflows (LEG-722); absent from an older worker.
+  workflows?: WorkerAdvertWorkflow[]
+}
+
+// WorkerAdvertWorkflow is a workflow a worker runs a handed-off task
+// through, in place of its built-in process.
+export interface WorkerAdvertWorkflow {
+  name: string
+  title: string
+  description?: string
+  // The purposes it takes; empty for every handoff.
+  purposes: string[]
+  inputs: string[]
+  default: boolean
 }
 
 export interface WorkerAdvertAgent {

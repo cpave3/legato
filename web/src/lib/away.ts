@@ -314,6 +314,8 @@ export interface HandOffRequest {
   account?: string
   // Changes to the worker's review passes for this handoff.
   review?: ReviewOverride
+  // The worker's handoff workflow to run; absent for its default.
+  workflow?: string
 }
 
 // A worker's review passes, as its /api/meta says them: its defaults, and

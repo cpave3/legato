@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { KIND_TITLES, newTrigger, triggerKinds, triggerSentence } from "../triggerForms"
+import { KIND_TITLES, newTrigger, triggerFitsVersion, triggerKinds, triggerSentence } from "../triggerForms"
 import { noOptions } from "../stepForms"
 
 const plain = (parts: { text: string; strong?: boolean }[]) => parts.map(p => p.strong ? `**${p.text}**` : p.text).join("")
@@ -48,6 +48,11 @@ describe("a trigger as a sentence", () => {
     expect(plain(triggerSentence("chat.button", { bot: "discord", value: { regex: "^fix:(?P<task>.+)$" } }))).toBe("A button click on **discord** · value matching **^fix:(?P<task>.+)$**")
   })
 
+  it("says which handoffs a handoff trigger takes, and when it is the default", () => {
+    expect(plain(triggerSentence("handoff", {}))).toBe("A main hands off a task")
+    expect(plain(triggerSentence("handoff", { purposes: ["make-change"], default: true }))).toBe("A main hands off a **make-change** task · the default")
+  })
+
   it("names a kind it doesn't know", () => {
     expect(plain(triggerSentence("something.new", {}))).toBe("**something.new**")
   })
@@ -59,6 +64,17 @@ describe("a new trigger", () => {
     expect(newTrigger("chat.mention", { ...noOptions, bots: ["slack"] })).toEqual({ bot: "slack", enabled: false })
     expect(newTrigger("chat.mention", noOptions)).toEqual({ bot: "", enabled: false })
     expect(newTrigger("chat.button", { ...noOptions, bots: ["slack"] })).toEqual({ bot: "slack", enabled: false })
+  })
+
+  it("adds a handoff trigger with no switch, which its file cannot have", () => {
+    expect(newTrigger("handoff", noOptions)).toEqual({ inputs: {} })
+    expect(KIND_TITLES.handoff).toBe("When this worker accepts a handoff")
+  })
+
+  it("offers a handoff trigger only to a schema_version 2 file", () => {
+    expect(triggerFitsVersion("handoff", { schema_version: 2 })).toBe(true)
+    expect(triggerFitsVersion("handoff", { schema_version: 1 })).toBe(false)
+    expect(triggerFitsVersion("schedule", { schema_version: 1 })).toBe(true)
   })
 
   it("has a title for every kind in the schema", () => {

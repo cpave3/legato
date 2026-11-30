@@ -91,7 +91,7 @@ export function edgeLabel(edge: WorkflowMapEdge): string {
   return [edge.calls > 1 ? `${edge.calls} calls` : "", edge.in_loop ? "in a loop" : "", edge.dynamic ? "one choice" : ""].filter(Boolean).join(" · ")
 }
 
-export type MarkerKind = "schedule" | "column" | "pr" | "chat" | "manual"
+export type MarkerKind = "schedule" | "column" | "pr" | "chat" | "handoff" | "manual"
 export type TriggerMarker = { kind: MarkerKind; label: string; enabled: boolean }
 
 const markerOf: Record<string, { kind: MarkerKind; label: string }> = {
@@ -101,6 +101,7 @@ const markerOf: Record<string, { kind: MarkerKind; label: string }> = {
   "chat.message": { kind: "chat", label: "From chat" },
   "chat.mention": { kind: "chat", label: "From chat" },
   "chat.button": { kind: "chat", label: "From chat" },
+  handoff: { kind: "handoff", label: "When a main hands off a task" },
 }
 
 // triggerMarkers are a node's small markers: each kind of trigger once, on

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { BaseEdge, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type EdgeTypes, type Node, type NodeProps, type NodeTypes } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { FlowHandles } from "../agent-graph/FlowHandles"
-import { CircleAlert, Clock, Columns3, GitPullRequest, MessageSquare, Play, type LucideIcon } from "lucide-react"
+import { CircleAlert, Clock, Columns3, GitPullRequest, Handshake, MessageSquare, Play, type LucideIcon } from "lucide-react"
 import { edgeLabel, nodeStatus, related, triggerMarkers, type MarkerKind, type TriggerMarker, type WorkflowMap, type WorkflowMapNode } from "../../lib/workflowMap"
 import { cn } from "../../lib/utils"
 import { TagChip } from "../workflows/WorkflowTagsDialog"
@@ -34,7 +34,7 @@ export type WorkflowMapCanvasProps = {
 type NodeData = { placed?: PlacedNode; box?: StandaloneBox; called: boolean; dimmed: boolean }
 type FlowNode = Node<NodeData>
 
-const markerIcons: Record<MarkerKind, LucideIcon> = { schedule: Clock, column: Columns3, pr: GitPullRequest, chat: MessageSquare, manual: Play }
+const markerIcons: Record<MarkerKind, LucideIcon> = { schedule: Clock, column: Columns3, pr: GitPullRequest, chat: MessageSquare, handoff: Handshake, manual: Play }
 const statusWords = { on: "triggers on", paused: "triggers paused", mixed: "some triggers paused", none: "" } as const
 
 

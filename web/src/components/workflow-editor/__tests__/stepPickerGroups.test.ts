@@ -9,7 +9,7 @@ describe("the step picker's list", () => {
     expect(groups.find(g => g.group === "Chat")?.entries.map(e => e.type)).toEqual(["chat.message.send", "chat.reaction.add", "chat.reaction.remove", "chat.thread.read"])
     const listed = groups.flatMap(g => g.entries.map(e => e.type)).sort()
     expect(listed).toEqual(executors.map(e => e.type).sort())
-    expect(groups[0].entries.map(e => e.type)).toEqual(["agent.run", "agent.message", "agent.dispatch", "agent.stop", "agent.compact"])
+    expect(groups[0].entries.map(e => e.type)).toEqual(["agent.run", "agent.message", "agent.dispatch", "handoff.agent", "agent.stop", "agent.compact"])
     expect(groups.find(g => g.group === "Board")?.entries.map(e => e.type)).toEqual(expect.arrayContaining(["ticket.import", "tickets.list", "tasks.list"]))
   })
 
