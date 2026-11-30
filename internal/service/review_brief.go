@@ -106,20 +106,21 @@ const (
 	ReviewRefusalBriefFailed = "brief_failed"
 )
 
-// The source types a brief item names.
+// The source types a brief item names. diff is what the briefer found in
+// the change itself. A check was one before LEG-726; old items may have it.
 const (
 	BriefSourceFinding  = "finding"
 	BriefSourceTriage   = "triage"
 	BriefSourcePlan     = "plan"
 	BriefSourcePathRule = "path_rule"
-	BriefSourceCheck    = "check"
 	BriefSourceTest     = "test"
+	BriefSourceDiff     = "diff"
 )
 
-var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceCheck, BriefSourceTest}
+var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceTest, BriefSourceDiff}
 
 // BriefSource is what a brief item came from: a finding's ID, a triage open
-// question, a plan line, a path rule, a check or a test file.
+// question, a plan line, a path rule, a test file, or the changed file.
 type BriefSource struct {
 	Type string `json:"type"`
 	Ref  string `json:"ref,omitempty"`

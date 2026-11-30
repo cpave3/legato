@@ -189,34 +189,11 @@ func TestBriefSignalsHoldADeletedAndAWeakenedTest(t *testing.T) {
 	}
 }
 
-func TestBriefSignalsHoldSkippedAndNeverRunChecks(t *testing.T) {
-	in := briefInputs{RequiredChecks: []string{"go", "web", "docs"}, Layers: []briefLayer{{PR: 12, Checks: []CheckResult{
-		{Name: "go", State: CheckPassing, Conclusion: "success"},
-		{Name: "web", State: CheckPending},
-		{Name: "lint", State: CheckPassing, Conclusion: "SKIPPED"},
-		{Name: "e2e", State: CheckPassing, Conclusion: "cancelled"},
-	}}}}
-	got := collectBriefSignals(in).Checks
-	reasons := map[string]string{}
-	for _, c := range got {
-		reasons[c.Name] = c.Reason
-	}
-	want := map[string]string{"web": "required, never finished", "lint": "skipped: skipped", "e2e": "skipped: cancelled", "docs": "required, never ran"}
-	if len(reasons) != len(want) {
-		t.Fatalf("checks %v, want %v", reasons, want)
-	}
-	for name, reason := range want {
-		if reasons[name] != reason {
-			t.Fatalf("checks %v, want %v", reasons, want)
-		}
-	}
-}
-
 func TestAFailingReadIsRecordedAsAnErrorNotAFailure(t *testing.T) {
-	in := briefInputs{Errors: []string{"the task: gone"}, Layers: []briefLayer{{PR: 12, ChecksErr: "GitHub said 502", StatsErr: "git said no"}}}
+	in := briefInputs{Errors: []string{"the task: gone"}, Layers: []briefLayer{{PR: 12, StatsErr: "git said no"}}}
 	got := collectBriefSignals(in)
 	joined := strings.Join(got.Errors, "|")
-	if len(got.Errors) != 3 || !strings.Contains(joined, "#12's checks: GitHub said 502") || !strings.Contains(joined, "#12's diff: git said no") || got.Checks == nil {
+	if len(got.Errors) != 2 || !strings.Contains(joined, "the task: gone") || !strings.Contains(joined, "#12's diff: git said no") {
 		t.Fatalf("errors %v", got.Errors)
 	}
 }
