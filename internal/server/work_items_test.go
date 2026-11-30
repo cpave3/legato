@@ -94,6 +94,31 @@ func TestOneWorkItemIsServedWithItsFacts(t *testing.T) {
 	}
 }
 
+func TestDisagreementsAreListed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := storetest.New(t)
+	at := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
+	for i, surface := range []string{"card", "attention"} {
+		if err := db.ApplyWorkDisagreements(ctx, []int64{int64(i)}, []store.WorkDisagreement{{TaskID: "c-1", Surface: surface, ItemSays: "needs_decision", SurfaceSays: "nothing", Rule: "plan", Revision: 7, At: "2026-11-30T05:00:00Z"}}, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := New(nil, nil, nil, ":0")
+	srv.SetWorkItems(service.NewWorkEngine(db, service.WorkEngineOptions{}))
+	const open = `{"id":2,"task_id":"c-1","surface":"attention","item_says":"needs_decision","surface_says":"nothing","rule":"plan","revision":7,"at":"2026-11-30T05:00:00Z"}`
+	const resolved = `{"id":1,"task_id":"c-1","surface":"card","item_says":"needs_decision","surface_says":"nothing","rule":"plan","revision":7,"at":"2026-11-30T05:00:00Z","resolved_at":"2026-11-30T06:00:00Z"}`
+	for path, want := range map[string]string{
+		"/api/work-items/disagreements":           `{"disagreements":[` + open + `,` + resolved + `]}`,
+		"/api/work-items/disagreements?open=true": `{"disagreements":[` + open + `]}`,
+	} {
+		var body json.RawMessage
+		if status := serveJSON(t, srv, http.MethodGet, path, "", &body); status != http.StatusOK || string(body) != want {
+			t.Errorf("%s: %d %s\nwant %s", path, status, body, want)
+		}
+	}
+}
+
 type failingWorkItems struct{ *service.WorkEngine }
 
 func (failingWorkItems) View(context.Context) (service.WorkView, error) {
@@ -103,7 +128,7 @@ func (failingWorkItems) View(context.Context) (service.WorkView, error) {
 func TestWorkItemsAreRead(t *testing.T) {
 	t.Parallel()
 	srv := New(nil, nil, nil, ":0")
-	for _, path := range []string{"/api/work-items", "/api/work-items/card"} {
+	for _, path := range []string{"/api/work-items", "/api/work-items/card", "/api/work-items/disagreements"} {
 		if status := serveJSON(t, srv, http.MethodGet, path, "", nil); status != http.StatusServiceUnavailable {
 			t.Errorf("%s without the engine: status %d, want 503", path, status)
 		}

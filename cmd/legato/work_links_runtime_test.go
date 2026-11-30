@@ -23,20 +23,22 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	theirs := events.New()
-	reader, stopReader := startWork(ctx, &config.Config{}, db, theirs, func() bool { return false }, nil)
-	defer stopReader()
+	reading := startWork(ctx, &config.Config{}, db, theirs, func() bool { return false }, nil)
+	defer reading.stop()
+	reader := reading.engine
 	if items, err := reader.List(ctx); err != nil || len(items.Items) != 0 {
 		t.Fatalf("the reader computed %+v, %v", items, err)
 	}
 	sent := make(chan ipc.Message, 8)
-	owner, stop := startWork(ctx, &config.Config{}, db, events.New(), func() bool { return true }, func(m ipc.Message) { sent <- m })
+	owning := startWork(ctx, &config.Config{}, db, events.New(), func() bool { return true }, func(m ipc.Message) { sent <- m })
 	var msg ipc.Message
 	select {
 	case msg = <-sent:
 	case <-time.After(10 * time.Second):
 		t.Fatal("no sweep at start")
 	}
-	stop()
+	owner := owning.engine
+	owning.stop()
 	// Its own message comes back to it, and to the process that only reads.
 	own := events.New()
 	heard := own.Subscribe(events.EventWorkItemsChanged)

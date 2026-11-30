@@ -14,6 +14,7 @@ import (
 type WorkItems interface {
 	View(ctx context.Context) (service.WorkView, error)
 	Show(ctx context.Context, taskID string) (*service.WorkItemView, error)
+	Disagreements(ctx context.Context, open bool) ([]store.WorkDisagreement, error)
 }
 
 // SetWorkItems serves /api/work-items and the routes under it.
@@ -30,6 +31,16 @@ func (s *Server) workItemsHandler() http.HandlerFunc {
 // facts and its changes of state.
 func (s *Server) workItemHandler() http.HandlerFunc {
 	return s.workItemsRead(func(r *http.Request) (any, error) { return s.workItems.Show(r.Context(), r.PathValue("task_id")) })
+}
+
+// workDisagreementsHandler serves GET /api/work-items/disagreements: where a
+// surface says otherwise than an item's state, newest first; those that
+// stand with ?open=true.
+func (s *Server) workDisagreementsHandler() http.HandlerFunc {
+	return s.workItemsRead(func(r *http.Request) (any, error) {
+		rows, err := s.workItems.Disagreements(r.Context(), r.URL.Query().Get("open") == "true")
+		return map[string]any{"disagreements": rows}, err
+	})
 }
 
 func (s *Server) workItemsRead(read func(*http.Request) (any, error)) http.HandlerFunc {

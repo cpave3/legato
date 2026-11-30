@@ -493,6 +493,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/shipping` | read | List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, pull requests, CI, steward, author and actions |  |
 | `POST` | `/api/shipping/refresh` | read | Read GitHub again now for every pull request the Shipping page lists as active, then list the loops as GET /api/shipping does, with when GitHub was read and what refused the read; at most one read every 10 seconds |  |
 | `GET` | `/api/work-items` | read | Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources |  |
+| `GET` | `/api/work-items/disagreements` | read | List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true |  |
 | `GET` | `/api/work-items/{task_id}` | read | Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state |  |
 | `GET` | `/ws` | never | Open the live connection that can type into agents |  |
 | `GET` | `/` | read | Load the web UI |  |

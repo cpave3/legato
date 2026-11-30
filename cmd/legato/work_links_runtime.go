@@ -21,15 +21,29 @@ const brokerOwnerPoll = time.Second
 // engine's writes and sweeps; Content is the event's payload as JSON.
 const ipcWorkItemsChanged = "work_items_changed"
 
+// workRuntime is the state engine of one process, and the log of where other
+// surfaces disagree with it.
+type workRuntime struct {
+	engine        *service.WorkEngine
+	disagreements *service.WorkDisagreements
+	stop          func()
+}
+
 // startWork keeps the links of every thread to its work item, and the state
 // of every work item, while this process serves the broker: all of them at
 // start and every WorkLinkSweepEvery, and what an event names as it happens.
-// The engine it returns serves what is kept in any process.
-func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(ipc.Message)) (engine *service.WorkEngine, stop func()) {
+// The engine serves what is kept in any process.
+func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(ipc.Message)) *workRuntime {
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
-	engine = service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(send), ReeveWakes: cfg.Reeve.Watch.Wake,
-		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load})
+	disagreements := service.NewWorkDisagreements(db, nil)
+	// Shipping's list only reads, so any process has it; the runs come with
+	// the workflow service (compareRuns).
+	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
+	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
+	go disagreements.Run(ctx)
+	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(send), ReeveWakes: cfg.Reeve.Watch.Wake,
+		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
 	links.After = engine.Linked
 	if bus != nil {
 		engine.Watch(ctx, bus)
@@ -44,7 +58,14 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return engine, cancel
+	return &workRuntime{engine: engine, disagreements: disagreements, stop: cancel}
+}
+
+// compareRuns holds the work items against what their runs say as well.
+func (rt *approvalRuntime) compareRuns(workflows *service.WorkflowService) {
+	if rt.disagreements != nil && workflows != nil {
+		rt.disagreements.UseRuns(workflows)
+	}
 }
 
 // workItemsTeller tells the other processes what the engine wrote. The

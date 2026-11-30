@@ -44,6 +44,8 @@ type approvalRuntime struct {
 	scope *service.ScopeService
 	// work is the state engine, which serves every work item's state.
 	work *service.WorkEngine
+	// disagreements logs where other surfaces disagree with it.
+	disagreements *service.WorkDisagreements
 	// mcp is the operator's MCP connections and the broker that calls
 	// them for agents; nil without a credential broker.
 	mcp *mcpBrokerRuntime
@@ -105,9 +107,9 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	}
 	// Which work item each run, loop, pull request and agent belongs to, and
 	// what state each work item is in.
-	var stopWork func()
-	rt.work, stopWork = startWork(ctx, cfg, db, bus, broker.Owner, ipc.Broadcast)
-	stops = append(stops, stopWork)
+	work := startWork(ctx, cfg, db, bus, broker.Owner, ipc.Broadcast)
+	rt.work, rt.disagreements = work.engine, work.disagreements
+	stops = append(stops, work.stop)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
 			if err := agents.ReconcileSessions(ctx); err != nil {
