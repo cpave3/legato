@@ -65,6 +65,8 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 		b.mu.Lock()
 		if b.session.busy {
 			kind = "queue"
+		} else {
+			b.session.submittedAt = b.now()
 		}
 		b.mu.Unlock()
 	}
@@ -80,11 +82,16 @@ func (b *Bridge) handleMessage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// submitStartLimit is how long a submitted message may take to start its
+// turn before a compaction no longer waits for it: some commands start none.
+const submitStartLimit = 15 * time.Second
+
 // handleCompact asks the session to compact its conversation, with the
 // person's focus instructions when given: the mod calls the engine's own
 // compaction, the one /compact makes. Claude Code compacts only between
 // turns, so a busy session answers 409, as a Chimera session does; so does
-// one already compacting.
+// one already compacting, and one whose submitted message has yet to start
+// its turn, which the mod would compact ahead of.
 func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Instructions string `json:"instructions"`
@@ -94,7 +101,8 @@ func (b *Bridge) handleCompact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.mu.Lock()
-	busy := b.session.busy || b.session.compacting
+	starting := !b.session.submittedAt.IsZero() && b.now().Sub(b.session.submittedAt) < submitStartLimit
+	busy := b.session.busy || b.session.compacting || starting
 	b.mu.Unlock()
 	if busy {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "run already in progress"})

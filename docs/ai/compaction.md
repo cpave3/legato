@@ -10,7 +10,7 @@ Every native endpoint serves `POST /v1/sessions/{id}/compact` with an optional `
 
 | Tool | Endpoint | How it compacts | Focus | While busy |
 | --- | --- | --- | --- | --- |
-| Claude Code | `claudebridge.handleCompact` | the mod command `{"type":"compact","instructions"}`, run by `compact` in `claudemod/legato/hooks/register.ts` as `$.session.compact({instructions})`: the event `session.compact` with trigger `plugin`, the call `/compact` makes | yes | 409 from the bridge (`session.busy` or `session.compacting`); the engine also rejects during a turn |
+| Claude Code | `claudebridge.handleCompact` | the mod command `{"type":"compact","instructions"}`, run by `compact` in `claudemod/legato/hooks/register.ts` as `$.session.compact({instructions})`: the event `session.compact` with trigger `plugin`, the call `/compact` makes | yes | 409 from the bridge (`session.busy`, `session.compacting`, or a message submitted less than `submitStartLimit`, 15 s, ago whose turn has not started: the mod does not await a command it runs, so a compaction would overtake it); the engine also rejects during a turn |
 | Codex | `codexbridge.handleCompact` | `thread/compact/start {threadId}` on the terminal's thread | no: 400 from the bridge | 409 from the bridge; Codex itself would interrupt the turn (`turn/completed` `interrupted`, then a compact turn) |
 | Chimera | Chimera's `packages/server/src/app.ts` | `registry.compact` → `agent.compactSession()` | no (ignored by Chimera; Legato refuses first) | 409 `run already in progress` |
 

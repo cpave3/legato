@@ -244,6 +244,9 @@ type session struct {
 	// compacting is true from the mod's compaction_started to its
 	// compaction_finished or compaction_failed.
 	compacting bool
+	// submittedAt is when Legato last submitted a message whose turn has not
+	// started; zero once it has, or the session would not take it.
+	submittedAt time.Time
 
 	items    []item
 	tools    map[string]*toolCall
@@ -305,6 +308,7 @@ func (s *session) apply(event modEvent, now time.Time) []nativeEvent {
 		described := s.described
 		s.applyHello(event, now)
 		s.compacting = false
+		s.submittedAt = time.Time{}
 		if described {
 			return []nativeEvent{{"type": "run_finished", "reason": "reset"}}
 		}
@@ -322,6 +326,7 @@ func (s *session) apply(event modEvent, now time.Time) []nativeEvent {
 		// empty conversation. The panel re-reads the snapshot on run_finished.
 		s.clearConversation()
 		s.compacting = false
+		s.submittedAt = time.Time{}
 		s.claudeSessionID = event.SessionID
 		if event.CWD != "" {
 			s.cwd = event.CWD
@@ -365,9 +370,11 @@ func (s *session) apply(event modEvent, now time.Time) []nativeEvent {
 	case "message_failed":
 		// A message from Legato the session would not take. Live only: the
 		// page that sent it lists it as not sent; the conversation never had it.
+		s.submittedAt = time.Time{}
 		return []nativeEvent{{"type": "message_failed", "content": event.Text, "error": event.Error}}
 	case "turn_start":
 		s.busy = true
+		s.submittedAt = time.Time{}
 		return []nativeEvent{{"type": "session_started"}}
 	case "compaction_started":
 		s.compacting = true

@@ -1119,12 +1119,12 @@ When an agent step ends, Legato fills these outputs beside the ones the step dec
 `agent.message` with `skill:` runs one of your [managed skills](/legato/agent-tools/skills/) on a running agent the way you would from its message box: Legato sends the slash command and nothing else. Claude Code gets `/legato-skills:<name> <args>` and Chimera `/<name> <args>`, so a skill that only you may start (`disable-model-invocation: true`) runs too. `args:` is what follows the command.
 
 - **When it is sent.** A slash command runs only as a message of its own, between turns. Legato looks every few seconds and sends it once the agent is idle, so a step right after one the agent completed from inside its turn waits for that turn to end. It survives a restart of Legato. If Legato stops in the moment between sending the command and recording it, the command is sent again.
-- **What ends the step.** The step waits for `complete`, with or without declared outputs, so the step after it never overtakes the skill. `wait_for` changes it. `wait_for: [none]` ends the step once the command is delivered, before the skill has run: do not put a compaction after that.
+- **What ends the step.** The step waits for `complete`, with or without declared outputs, so the step after it never overtakes the skill. `wait_for` changes it. `wait_for: [none]` ends the step once the command is delivered, before the skill has run.
 - **Outputs.** The skill does not need to know of the workflow. After the command, Legato sends the step's contract as a second message that opens with `[legato workflow]`, and the agent completes the step with the declared outputs, such as the path of the file the skill wrote.
 - **Which skills.** The workflow page and its editor show an error, naming the skill, when it is not in your skills folder, not usable or off, and a run that names it is refused. A skill named by an earlier step's output is checked when its step runs. An agent has the skills that were on when it started: the step fails for one it lacks, and reloading the agent gives it to it. `legato workflow validate` does not check skills, since it does not read Settings.
 - **Codex** takes no skills, so the step fails on a Codex agent.
 
-To compact the agent after a skill, follow the step with `agent.compact`, which waits for the skill's turn to end. This loop hands off and compacts between the slices of a stack, as a milestone-to-stack workflow does:
+Compaction is a step of its own, `agent.compact`, and a skill step knows nothing of it. Put one after the other and the agent is compacted once it stops after the skill, whatever the skill's step waits for. This loop hands off and compacts between the slices of a stack, as a milestone-to-stack workflow does:
 
 ```yaml
 - id: build

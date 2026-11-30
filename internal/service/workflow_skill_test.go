@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/chimera"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
@@ -269,5 +270,69 @@ func TestASkillStepOnACodexAgentFails(t *testing.T) {
 	}
 	if step := view.Steps[0]; step.Status != "failed" || !strings.Contains(step.Error, "codex") || len(session.messages) != 0 {
 		t.Fatalf("step = %s: %s, messages = %q", step.Status, step.Error, session.messages)
+	}
+}
+
+// A skill step and an agent.compact step are two steps that know nothing of
+// each other: back to back, whatever the first waits for, the agent is
+// compacted once it has stopped after the skill.
+func TestACompactionStepAfterASkillStepRunsOnceTheAgentStops(t *testing.T) {
+	t.Parallel()
+	for name, waits := range map[string]string{
+		"the skill's step completed in its turn": "   outputs:\n     path: {type: string}\n",
+		"the skill's step waiting for nothing":   "   wait_for: [none]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSkillFixture(t)
+			ctx := context.Background()
+			message := NewAgentMessageExecutor(NewWorkflowAgentRunner(f.agent.svc, f.agent.store), f.agent.store)
+			message.SetSkills(f.agent.svc.(WorkflowSkillAgents), f.skills)
+			f.workflows = NewWorkflowService(f.agent.store, []WorkflowExecutor{message, NewAgentCompactExecutor(f.agent.svc.(AgentCompactor))})
+			view := f.mustStart(strings.Replace(skillWorkflow, "   outputs:\n     path: {type: string}\n", waits, 1) + ` - id: compact
+   title: Compact
+   type: agent.compact
+   with: {task: "${{ workflow.inputs.task }}"}
+`)
+			f.step(view.Run.ID)
+			f.wantCommand("/legato-skills:handoff")
+			completes := strings.Contains(waits, "outputs")
+			if completes {
+				f.wantCommand("[legato workflow] ")
+				f.agent.mod(`{"type":"turn_start","turnId":"turn-1"}`)
+				if _, err := f.workflows.Complete(ctx, view.Run.ID, "handoff", view.Attempts[0].ID, map[string]string{"path": "/tmp/handoff.md"}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func() {
+				t.Helper()
+				if err := f.workflows.CheckCompactions(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The skill's turn may not have started yet, and then runs.
+			check()
+			f.agent.noCommand()
+			if !completes {
+				f.agent.mod(`{"type":"turn_start","turnId":"turn-1"}`)
+			}
+			check()
+			f.agent.noCommand()
+
+			f.agent.mod(`{"type":"turn_complete","turnId":"turn-1"}`)
+			check()
+			if command := f.agent.nextCommand(); command["type"] != "compact" {
+				t.Fatalf("command = %v, want the compaction", command)
+			}
+			f.workflows.ObserveCompaction(ctx, WatchedAgent{TaskID: "TASK-42", Slot: store.SlotMain},
+				chimera.EventEnvelope{Type: "compaction_finished", Data: []byte(`{"tokensBefore":114578,"tokensAfter":96307}`)})
+			done, err := f.agent.store.GetWorkflowRun(ctx, view.Run.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done.Run.Status != "succeeded" {
+				t.Fatalf("run = %s", done.Run.Status)
+			}
+		})
 	}
 }
