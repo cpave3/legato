@@ -16,6 +16,7 @@
     "credential_sources",
     "agents.tmux_options",
     "agents.sandbox.mounts",
+    "agents.provision",
     "pull_requests.rules",
     "swarm.prompts",
     "reeve.rules"
@@ -108,6 +109,13 @@
       "class": "risky",
       "mode": "restart",
       "name_field": "path"
+    },
+    {
+      "key": "agents.provision",
+      "title": "Local files in clones",
+      "class": "risky",
+      "mode": "live",
+      "name_field": "repo"
     },
     {
       "key": "pull_requests.rules",

@@ -110,6 +110,7 @@ export const listPlaces: Record<string, Place> = {
   "repositories": { section: "repositories", group: "Repositories and folders" },
   "workflows.repositories": { section: "repositories", group: "Repositories and folders" },
   "agents.guidance": { section: "repositories", group: "Repositories and folders" },
+  "agents.provision": { section: "repositories", group: "Fresh clones" },
   "pull_requests.rules": { section: "repositories", group: "Pull requests" },
   "resources": { section: "agents", group: "Resources" },
   "adapters": { section: "agents", group: "Claude Code, Codex and Chimera" },

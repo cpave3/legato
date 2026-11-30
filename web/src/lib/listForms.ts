@@ -124,6 +124,13 @@ export const listForms: Record<string, ListForm> = {
     fields: [{ key: "access", label: "Access", kind: "choice", choices: [["read", "Read only"], ["write", "Read and write"]], optional: true, help: "Read only unless chosen." }],
     empty: "No extra folders.", add: "Add a folder",
   },
+  "agents.provision": {
+    name: { label: "Repository", placeholder: "owner/name", help: "A GitHub repository with a main checkout on this machine (its folder above). No patterns: each repository is turned on by name." },
+    fields: [
+      { key: "mode", label: "If something fails", kind: "choice", choices: [["on", "Start the agent anyway"], ["strict", "Do not start the agent"]], help: "Agents in this repository's clones can read the copied files, your local credentials among them. Only files git ignores are copied." },
+    ],
+    empty: "Off: no clone gets your local files.", add: "Turn on for a repository",
+  },
   "pull_requests.rules": {
     name: { label: "Repository", placeholder: "owner/name or owner/*", help: "A GitHub repository, or a pattern with *: owner/*, */name, or * for all. An exact name beats a pattern, then the pattern with more of the name; case is ignored." },
     fields: [

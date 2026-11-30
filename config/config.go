@@ -442,10 +442,13 @@ type AgentsConfig struct {
 	// RepositoryResources gives named resources to every agent working in
 	// a repository; see RepositoryResources.
 	RepositoryResources []RepositoryResources `yaml:"repository_resources"`
-	MCP                 AgentMCPConfig        `yaml:"mcp"`
-	Sandbox             AgentSandboxConfig    `yaml:"sandbox"`
-	History             AgentHistoryConfig    `yaml:"history"`
-	Compact             AgentCompactConfig    `yaml:"compact"`
+	// Provision turns on giving a repository's job clones the operator's
+	// local files; see RepositoryProvision. None by default.
+	Provision []RepositoryProvision `yaml:"provision"`
+	MCP       AgentMCPConfig        `yaml:"mcp"`
+	Sandbox   AgentSandboxConfig    `yaml:"sandbox"`
+	History   AgentHistoryConfig    `yaml:"history"`
+	Compact   AgentCompactConfig    `yaml:"compact"`
 }
 
 // AgentCompactConfig configures compaction that Legato starts on its own.
@@ -702,6 +705,9 @@ func validate(cfg *Config) error {
 		return err
 	}
 	if err := normalizeAgentGuidance(cfg); err != nil {
+		return err
+	}
+	if err := normalizeAgentProvision(cfg); err != nil {
 		return err
 	}
 	if err := normalizeResources(cfg); err != nil {
