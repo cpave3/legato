@@ -715,3 +715,53 @@ func TestAnotherPassWorksOnAStuckReviewLoopRun(t *testing.T) {
 		})
 	}
 }
+
+// A resumed author whose process ends before it binds is dead, not
+// interrupted (no startup sweep sees it), and is not started again on every
+// tick either.
+func TestAResumedAuthorThatDiesBeforeItBindsIsNotRestartedInACircle(t *testing.T) {
+	t.Parallel()
+	for _, gone := range []string{"interrupted", "dead"} {
+		t.Run("first "+gone, func(t *testing.T) {
+			t.Parallel()
+			r, view := nativeAuthored(t)
+			r.saveAuthorConversation(t)
+			if gone == "interrupted" {
+				r.interruptAuthor(t)
+			} else {
+				_ = r.worker.Tmux.Kill("legato-board-1")
+			}
+			resumes := func() int {
+				n := 0
+				for _, s := range r.worker.Tmux.Spawned() {
+					if s.Name == "legato-board-1" && strings.Contains(strings.Join(s.Env, "\n"), "LEGATO_RESUME_SESSION_ID=author-conversation") {
+						n++
+					}
+				}
+				return n
+			}
+			r.oneFinding(t, view)
+			if got := resumes(); got != 1 {
+				t.Fatalf("resumed %d times, want once", got)
+			}
+			_ = r.worker.Tmux.Kill("legato-board-1")
+			for range 5 {
+				r.worker.Clock.Advance(15 * time.Second)
+				r.tick()
+			}
+			if got := resumes(); got != 1 {
+				t.Fatalf("resumed %d times within two minutes", got)
+			}
+			if loop := r.loopPhase(t, view.Run.TaskID); loop.Phase != service.ReviewPhaseWaitingForAuthor || !strings.Contains(loop.AwayWhy, "was resumed at") {
+				t.Fatalf("loop %+v", loop)
+			}
+			// Once the cooldown is over it is tried again, before the wait
+			// makes the loop stuck.
+			r.worker.Clock.Advance(10 * time.Minute)
+			r.tick()
+			if got := resumes(); got != 2 {
+				t.Fatalf("resumed %d times after the cooldown, want twice", got)
+			}
+		})
+	}
+}

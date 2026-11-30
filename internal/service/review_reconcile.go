@@ -109,32 +109,41 @@ func (s *ReviewPassService) reachAuthor(ctx context.Context, l ReviewLoop, loop 
 	return nil
 }
 
-// bringBack starts a loop's author that is not running again.
+// bringBack starts a loop's author that is not running again, interrupted or
+// ended, not in a circle: one that was resumed and went again is left for
+// reviewAuthorWait.
 func (s *ReviewPassService) bringBack(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, reach reviewAuthorReach) error {
 	agent, err := interruptedAuthor(ctx, reach, l.AuthorTaskID)
 	if err != nil {
 		return authorAway("looking for its interrupted agent: %w", err)
 	}
-	if agent == nil {
-		return l.resumeAuthor(ctx)
-	}
-	if !agent.Resumable {
+	if agent != nil && !agent.Resumable {
 		return fmt.Errorf("the author %s %s: it was interrupted, and %s", l.AuthorTaskID, authorUnresumable, agent.Reason)
 	}
-	return s.resumeInterrupted(ctx, l, loop, reach)
+	if last, ok := s.resumedAt[l.AuthorTaskID]; ok && s.opts.Now().Sub(last) < reviewAuthorWait {
+		return authorAway("agent %s was resumed at %s and went again", l.AuthorTaskID, last.UTC().Format("15:04 UTC"))
+	}
+	if agent != nil {
+		return s.resumeInterrupted(ctx, l, loop, reach)
+	}
+	if err := l.resumeAuthor(ctx); err != nil {
+		return err // nothing started
+	}
+	s.resumed(l)
+	return nil
 }
 
-// resumeInterrupted resumes a loop's interrupted author as Resume does, not
-// in a circle: at most once in reviewAuthorWait.
-func (s *ReviewPassService) resumeInterrupted(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, reach reviewAuthorReach) error {
-	if last, ok := s.resumedAt[l.AuthorTaskID]; ok && s.opts.Now().Sub(last) < reviewAuthorWait {
-		// It went again at once: not resumed in a circle.
-		return authorAway("agent %s was resumed at %s and interrupted again", l.AuthorTaskID, last.UTC().Format("15:04 UTC"))
-	}
+// resumed records that a loop's author was resumed now.
+func (s *ReviewPassService) resumed(l ReviewLoop) {
 	if s.resumedAt == nil {
 		s.resumedAt = map[string]time.Time{}
 	}
 	s.resumedAt[l.AuthorTaskID] = s.opts.Now()
+}
+
+// resumeInterrupted resumes a loop's interrupted author as Resume does.
+func (s *ReviewPassService) resumeInterrupted(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, reach reviewAuthorReach) error {
+	s.resumed(l)
 	if err := reach.ResumeInterruptedAgent(ctx, l.AuthorTaskID, false); err != nil {
 		if errors.Is(err, ErrAgentNotResumable) || errors.Is(err, ErrAuthorNotResumable) {
 			return fmt.Errorf("the author %s %s: %s", l.AuthorTaskID, authorUnresumable, reasonOf(err))
