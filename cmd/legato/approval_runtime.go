@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"maps"
 	"net"
 	"sync"
 	"time"
@@ -345,18 +346,12 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 	})
 	// review-pass feedback and answer act for the caller's own session,
 	// which only its broker token names (B4).
-	for name, op := range cli.ReviewPassBrokerOps(db, agentHasSkill(cfg, db), work) {
-		deps.Ops[name] = op
-	}
+	maps.Copy(deps.Ops, cli.ReviewPassBrokerOps(db, agentHasSkill(cfg, db), work))
 	// legato work acts for the caller's own agent, on its own card.
-	for name, op := range cli.WorkBrokerOps(work) {
-		deps.Ops[name] = op
-	}
+	maps.Copy(deps.Ops, cli.WorkBrokerOps(work))
 	// Values come from this broker, whose stores (1Password) stay signed in.
 	if credentials != nil {
-		for name, op := range cli.CredentialBrokerOps(credentials) {
-			deps.Ops[name] = op
-		}
+		maps.Copy(deps.Ops, cli.CredentialBrokerOps(credentials))
 	}
 	return deps
 }

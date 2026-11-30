@@ -8,6 +8,14 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
+// blockTools are those of what the agent's card waits for.
+func (m *mcpTools) blockTools() []mcpserver.Tool {
+	if m.opts.Work == nil {
+		return nil
+	}
+	return []mcpserver.Tool{m.declareBlock(), m.clearBlock()}
+}
+
 // declareBlock and clearBlock are an agent saying what its own card waits
 // for: they take no task, so there is no other to name. See
 // docs/ai/work-items.md § Conditions.

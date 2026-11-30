@@ -231,10 +231,7 @@ func (m *mcpTools) all() []mcpserver.Tool {
 	} else if !m.isReeve() {
 		// Every other agent can ask this instance's Reeve (LEG-143); the
 		// Reeve's own message_reeve reaches other instances' Reeves.
-		tools = append(tools, m.messageOwnReeve())
-		if m.opts.Work != nil {
-			tools = append(tools, m.declareBlock(), m.clearBlock())
-		}
+		tools = append(append(tools, m.messageOwnReeve()), m.blockTools()...)
 	}
 	return tools
 }
