@@ -201,6 +201,14 @@ func (s *ResourceService) Resolve(ctx context.Context, names []string) ([]Resour
 	return resolved, nil
 }
 
+func resourceNames(resources []Resource) []string {
+	names := make([]string, 0, len(resources))
+	for _, resource := range resources {
+		names = append(names, resource.Name)
+	}
+	return names
+}
+
 // usableResources leaves out the paths that do not exist now (a disk that is
 // not mounted, a folder that was moved), and the resources left with none.
 // Chimera refuses to start with a path it cannot find.
