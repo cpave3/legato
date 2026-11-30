@@ -94,6 +94,7 @@ type workOwners struct {
 	refs     map[threadKey]*store.WorkRef
 	repos    map[string][]store.Task
 	runOwner map[string]*workOwner // nil while it is worked out
+	choices  map[threadKey]string  // nil until it is read
 	// all says every task, run and loop has been read, allRefs every ref.
 	all, allRefs bool
 }
@@ -293,7 +294,7 @@ func (o *workOwners) runNames(ctx context.Context, run *store.WorkRun) workOwner
 			return owner
 		}
 	}
-	return workOwner{}
+	return o.chosen(ctx, store.WorkLinkRun, run.ID)
 }
 
 // loop is a review loop's owner: its author's task, else its linked task,
@@ -307,9 +308,17 @@ func (o *workOwners) loop(ctx context.Context, author, linked, host string) work
 	return workOwner{}
 }
 
+// loopOrChosen is a loop's owner, else the card chosen for it.
+func (o *workOwners) loopOrChosen(ctx context.Context, id, author, linked, host string) workOwner {
+	if owner := o.loop(ctx, author, linked, host); owner.Task != "" {
+		return owner
+	}
+	return o.chosen(ctx, store.WorkLinkLoop, id)
+}
+
 // reviewLoop is the owner of a loop record.
 func (o *workOwners) reviewLoop(ctx context.Context, l *store.ReviewLoop) workOwner {
-	return o.loop(ctx, l.AuthorTask, l.LinkedTask, l.HostTask)
+	return o.loopOrChosen(ctx, l.ID, l.AuthorTask, l.LinkedTask, l.HostTask)
 }
 
 func (o *workOwners) loopByID(ctx context.Context, id string) workOwner {
@@ -329,7 +338,7 @@ func (o *workOwners) loopByID(ctx context.Context, id string) workOwner {
 	if l == nil {
 		return workOwner{}
 	}
-	return o.loop(ctx, l.AuthorTask, l.LinkedTask, l.HostTask)
+	return o.loopOrChosen(ctx, l.ID, l.AuthorTask, l.LinkedTask, l.HostTask)
 }
 
 // pr is a pull request's owner, from every place that names it: its layer's
@@ -459,7 +468,7 @@ func (o *workOwners) agent(ctx context.Context, a *store.WorkAgent) workOwner {
 			return owner
 		}
 	}
-	return workOwner{}
+	return o.chosen(ctx, store.WorkLinkAgent, a.ExecutionID)
 }
 
 // prByID is the owner of a pull request (WorkPRID).

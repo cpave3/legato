@@ -17,6 +17,9 @@ func TestTheViewListsTheLanesAndCountsTheParked(t *testing.T) {
 	f.engine.opts.Untied = f.links.Untied
 	f.engine.opts.Load = func(context.Context) (AgentLoad, error) { return AgentLoad{CPUs: 8}, nil }
 	f.task("building", "parked", "asks", "done", "old")
+	f.exec(`UPDATE tasks SET status = 'doing' WHERE id = 'parked'`)
+	f.task("backlog")
+	f.exec(`UPDATE tasks SET status = 'Backlog' WHERE id = 'backlog'`)
 	f.run("wr-1", "building", "")
 	f.run("wr-2", "", "") // tied to no card
 	f.run("wr-3", "asks", "")
@@ -38,8 +41,8 @@ func TestTheViewListsTheLanesAndCountsTheParked(t *testing.T) {
 			t.Errorf("%s: %d counted, %d listed, want %d", lane, view.Lanes[lane], listed[lane], n)
 		}
 	}
-	if len(view.Items) != 3 || len(view.Lanes) != len(want) || view.Parked != 1 {
-		t.Errorf("items %+v, lanes %v, parked %d", view.Items, view.Lanes, view.Parked)
+	if len(view.Items) != 3 || len(view.Lanes) != len(want) || view.Parked != 2 || view.ParkedStarted != 1 {
+		t.Errorf("items %+v, lanes %v, parked %d, %d of them started", view.Items, view.Lanes, view.Parked, view.ParkedStarted)
 	}
 	if len(view.Untied) != 1 || view.Untied[0].ThreadID != "wr-2" {
 		t.Errorf("untied %+v", view.Untied)

@@ -330,6 +330,21 @@ func (f *WorkFacts) stalls(now time.Time) []workStalling {
 	return found
 }
 
+// slowAt is when the first of the item's clocks to run out is half way, zero
+// with none that runs.
+func (f *WorkFacts) slowAt(now time.Time) time.Time {
+	var first time.Time
+	for _, of := range []func(time.Time) []workStalling{f.stalledAgents, f.stalledSteps, f.stalledLoops, f.stalledChecks} {
+		for _, s := range of(now) {
+			half := s.since.Add(s.after / 2)
+			if !s.since.IsZero() && (first.IsZero() || half.Before(first)) {
+				first = half
+			}
+		}
+	}
+	return first
+}
+
 // quiet is since when an agent that works since activityAt makes no progress,
 // and how long it may: a tool call that runs counts from its start, for
 // longer, and where none is known to, one may. It is stalled once both are

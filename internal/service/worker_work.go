@@ -26,7 +26,7 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 	}
 	kept := &WorkerWork{AsOf: sent.AsOf, WorkState: WorkState{
 		State: sent.State, Lane: workLanes[sent.State], Reason: cutBytes(sent.Reason, keptWorkText), Rule: cutBytes(sent.Rule, keptWorkText),
-		Pass: max(sent.Pass, 0), LastProgressAt: sent.LastProgressAt, Conditions: []WorkCondition{},
+		Pass: max(sent.Pass, 0), LastProgressAt: sent.LastProgressAt, SlowAt: sent.SlowAt, Conditions: []WorkCondition{},
 	}}
 	for _, c := range sent.Conditions[:min(len(sent.Conditions), keptWorkConditions)] {
 		kept.Conditions = append(kept.Conditions, keptCondition(c))

@@ -98,6 +98,9 @@ type WorkState struct {
 	// LastProgressAt is when something of the item last moved (a push, a
 	// step, a pass, a stage), zero when nothing has.
 	LastProgressAt time.Time `json:"last_progress_at,omitzero"`
+	// SlowAt is when half the threshold of the first of its clocks to run
+	// out is over (work_stall.go), of a moving item with one that runs.
+	SlowAt time.Time `json:"slow_at,omitzero"`
 	// Conditions are what it waits for, none for one that is done.
 	Conditions []WorkCondition `json:"conditions"`
 	// Stall is what stalled, of a stalled item and one a stall's decision is
@@ -156,6 +159,9 @@ func Derive(facts WorkFacts, now time.Time) WorkState {
 	}
 	if state.LastProgressAt.IsZero() {
 		state.LastProgressAt = workProgress(&facts)
+	}
+	if facts.Away == nil && state.Lane == WorkLaneMoving {
+		state.SlowAt = facts.slowAt(now)
 	}
 	if facts.Away == nil && state.State != WorkDone {
 		state.Conditions = facts.conditions()

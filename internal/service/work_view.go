@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -14,6 +15,18 @@ import (
 
 // workHistoryShown is how many changes of state one item is shown with.
 const workHistoryShown = 200
+
+// workStartedColumns are the columns, by name as the board's Done is, of work
+// that began.
+var workStartedColumns = []string{"Doing", "Review"}
+
+// startedColumn is 1 for a column of work that began, 0 for another.
+func startedColumn(column string) int {
+	if slices.ContainsFunc(workStartedColumns, func(name string) bool { return strings.EqualFold(name, column) }) {
+		return 1
+	}
+	return 0
+}
 
 // WorkView is every work item of a lane. AsOf is when the facts of every
 // item were last read, Revision of the last write.
@@ -33,8 +46,10 @@ type WorkView struct {
 	// Untied are the live threads of no work item.
 	Untied []UntiedThread `json:"untied"`
 	// Parked counts the items that are neither done nor have anything live.
-	Parked int        `json:"parked"`
-	Load   *AgentLoad `json:"load,omitempty"`
+	Parked int `json:"parked"`
+	// ParkedStarted are those of them whose card is in Doing or Review.
+	ParkedStarted int        `json:"parked_started"`
+	Load          *AgentLoad `json:"load,omitempty"`
 }
 
 // WorkItemView is one work item: its state as it is kept, at its as_of, its
@@ -66,14 +81,33 @@ func (e *WorkEngine) View(ctx context.Context) (WorkView, error) {
 			view.Items = append(view.Items, item)
 		case item.State == WorkParked:
 			view.Parked++
+			view.ParkedStarted += startedColumn(item.Column)
 		}
 	}
 	if view.Sources, err = e.Sources(ctx); err != nil {
 		return WorkView{}, err
 	}
-	view.NeedsYou = needsYou(view.Items)
-	view.NeedsYou.Certain = len(behindSources(view.Sources)) == 0 && len(view.NeedsYou.MayNeedYou) == 0
+	view.NeedsYou = needsYouOf(view.Items, view.Sources)
 	return view, e.addSurroundings(ctx, &view)
+}
+
+// NeedsYou are the rows of Needs you alone, as View has them.
+func (e *WorkEngine) NeedsYou(ctx context.Context) (WorkNeedsYouRows, error) {
+	items, err := e.List(ctx)
+	if err != nil {
+		return WorkNeedsYouRows{}, err
+	}
+	sources, err := e.Sources(ctx)
+	if err != nil {
+		return WorkNeedsYouRows{}, err
+	}
+	return needsYouOf(items.Items, sources), nil
+}
+
+func needsYouOf(items []WorkItem, sources []WorkSource) WorkNeedsYouRows {
+	rows := needsYou(items)
+	rows.Certain = len(behindSources(sources)) == 0 && len(rows.MayNeedYou) == 0
+	return rows
 }
 
 // addSurroundings adds what is not of a work item: the threads tied to

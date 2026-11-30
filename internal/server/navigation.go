@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"log"
 	"net/http"
 )
 
@@ -54,6 +55,28 @@ type navigationSummary struct {
 	// Rail counts the items the needs-you rail shows (GET
 	// /api/attention?view=rail).
 	Rail int `json:"rail"`
+	// Mission counts the rows of Needs you, those sure to and all with those
+	// last known; absent without the state engine.
+	Mission *missionCount `json:"mission,omitempty"`
+}
+
+type missionCount struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
+}
+
+// missionCount is how many work items need the operator; nil without the
+// state engine, or while it cannot be read: the rest of the counts stand.
+func (s *Server) missionCount(ctx context.Context) *missionCount {
+	if s.workItems == nil {
+		return nil
+	}
+	rows, err := s.workItems.NeedsYou(ctx)
+	if err != nil {
+		log.Printf("navigation summary: work items: %v", err)
+		return nil
+	}
+	return &missionCount{Min: rows.Min, Max: rows.Max}
 }
 
 func (s *Server) navigationSummaryHandler() http.HandlerFunc {
@@ -125,6 +148,7 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		summary.Mission = s.missionCount(r.Context())
 		s.writeJSON(w, http.StatusOK, summary)
 	}
 }

@@ -465,3 +465,30 @@ func TestAPausedReadyStep(t *testing.T) {
 		t.Errorf("gated: %s by %s", got.State, got.Rule)
 	}
 }
+
+// A moving item says when half the threshold of the first of its clocks to
+// run out is over.
+func TestAMovingItemSaysWhenItIsSlow(t *testing.T) {
+	t.Parallel()
+	began := workNow.Add(-5 * time.Minute)
+	for name, tc := range map[string]struct {
+		facts WorkFacts
+		want  time.Duration
+	}{
+		"a quiet agent":     {quietAgent(began), workStallQuietAgent / 2},
+		"a review pass":     {slowPass(began), workStallPass / 2},
+		"a check that runs": {runningCheck(0)(began), workStallChecks / 2},
+	} {
+		if got := Derive(tc.facts, workNow); got.Lane != WorkLaneMoving || !got.SlowAt.Equal(began.Add(tc.want)) {
+			t.Errorf("%s: %s, slow at %s, want %s", name, got.State, got.SlowAt, began.Add(tc.want))
+		}
+	}
+	scaled := quietAgent(began)
+	scaled.Limits.Multiplier = 2
+	if got := Derive(scaled, workNow); !got.SlowAt.Equal(began.Add(workStallQuietAgent)) {
+		t.Errorf("scaled: slow at %s", got.SlowAt)
+	}
+	if got := Derive(quietAgent(workNow.Add(-time.Hour)), workNow); got.Lane != WorkLaneStalled || !got.SlowAt.IsZero() {
+		t.Errorf("stalled: %s, slow at %s", got.State, got.SlowAt)
+	}
+}

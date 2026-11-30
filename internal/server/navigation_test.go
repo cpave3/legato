@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/cpave3/legato/internal/service"
 )
 
 func TestNavigationSummaryRequiresGETAndConfiguredServices(t *testing.T) {
@@ -42,5 +45,33 @@ func TestNavigationSummaryCountsLearningsWaitingForADecision(t *testing.T) {
 	count, err := s.learningCandidates(context.Background())
 	if err != nil || count != 8 {
 		t.Fatalf("learning candidates = %d, %v; want 8", count, err)
+	}
+}
+
+type missionWorkItems struct {
+	WorkItems
+	rows service.WorkNeedsYouRows
+	err  error
+}
+
+func (m missionWorkItems) NeedsYou(context.Context) (service.WorkNeedsYouRows, error) {
+	return m.rows, m.err
+}
+
+// The navigation counts what needs the operator by the state engine, and
+// stands without it.
+func TestNavigationSummaryCountsTheRowsOfNeedsYou(t *testing.T) {
+	t.Parallel()
+	s := New(nil, nil, nil, ":0")
+	if got := s.missionCount(context.Background()); got != nil {
+		t.Errorf("without an engine: %+v", got)
+	}
+	s.SetWorkItems(missionWorkItems{rows: service.WorkNeedsYouRows{Min: 1, Max: 4}})
+	if got := s.missionCount(context.Background()); got == nil || got.Min != 1 || got.Max != 4 {
+		t.Errorf("counted %+v", got)
+	}
+	s.SetWorkItems(missionWorkItems{err: errors.New("locked")})
+	if got := s.missionCount(context.Background()); got != nil {
+		t.Errorf("unread: %+v", got)
 	}
 }

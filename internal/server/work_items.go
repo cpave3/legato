@@ -18,6 +18,8 @@ type WorkItems interface {
 	Disagreements(ctx context.Context, open bool) ([]store.WorkDisagreement, error)
 	DeclareCondition(ctx context.Context, by service.WorkCaller, taskID, on, reason string) (*service.DeclaredCondition, error)
 	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
+	ChooseCard(ctx context.Context, by service.WorkCaller, taskID, kind, threadID string) error
+	NeedsYou(ctx context.Context) (service.WorkNeedsYouRows, error)
 	Nudge(ctx context.Context, by service.WorkCaller, taskID string) (*service.WorkNudged, error)
 	Park(ctx context.Context, by service.WorkCaller, taskID, reason, confirm string) (*service.WorkPark, error)
 	Measures(ctx context.Context, days int) (*service.WorkMeasures, error)

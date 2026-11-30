@@ -384,7 +384,7 @@ func itemsOf30November(t *testing.T, change func(*WorkFacts)) []WorkItem {
 		if change != nil {
 			change(&facts)
 		}
-		item := WorkItem{TaskID: key, Key: key, WorkState: Derive(facts, workNow), Behind: behindSources(facts.Sources(workNow, WorkBudgets{}))}
+		item := WorkItem{TaskID: key, Key: key, Title: facts.Card.Title, WorkState: Derive(facts, workNow), Behind: behindSources(facts.Sources(workNow, WorkBudgets{}))}
 		items = append(items, item)
 	}
 	addUnblocks(items)
@@ -463,6 +463,33 @@ func TestTheDecisionsOfACardAwayOnAWorker(t *testing.T) {
 		got := Derive(tc.facts, workNow)
 		if ids := decisionIDs(tc.facts); got.State != tc.state || strings.Join(ids, " ") != strings.Join(tc.want, " ") {
 			t.Errorf("%s: %s with %v, want %s with %v", name, got.State, ids, tc.state, tc.want)
+		}
+	}
+}
+
+// What likely needs the operator next: what lands first, then what is
+// furthest through review, then what has waited longest.
+func TestTheNextLikelyDecision(t *testing.T) {
+	t.Parallel()
+	item := func(key, state, rule string, pass int, ago time.Duration) WorkItem {
+		return WorkItem{TaskID: "t-" + key, Key: key, WorkState: WorkState{State: state, Lane: workLanes[state], Rule: rule, Pass: pass, LastProgressAt: workNow.Add(-ago)}}
+	}
+	landing, merges := item("A-1", WorkLanding, WorkRuleApproved, 0, time.Minute), item("A-2", WorkLanding, WorkRuleMergesItself, 0, time.Hour)
+	first, second := item("A-3", WorkInReview, WorkRuleLoopOpen, 1, time.Hour), item("A-4", WorkInReview, WorkRuleLoopOpen, 2, time.Minute)
+	building := item("A-5", WorkBuilding, WorkRuleAgentRunning, 0, time.Hour)
+	for name, tc := range map[string]struct {
+		items []WorkItem
+		want  *WorkNext
+	}{
+		"nothing":   {nil, nil},
+		"building":  {[]WorkItem{building, merges}, nil},
+		"in review": {[]WorkItem{building, first, second}, &WorkNext{TaskID: "t-A-4", Key: "A-4", Text: "merge A-4, after review pass 2"}},
+		"landing":   {[]WorkItem{first, second, merges, landing}, &WorkNext{TaskID: "t-A-1", Key: "A-1", Text: "merge A-1, once it is ready"}},
+		"no pass":   {[]WorkItem{item("A-6", WorkInReview, WorkRuleLoopOpen, 0, 0)}, &WorkNext{TaskID: "t-A-6", Key: "A-6", Text: "merge A-6, after its review"}},
+	} {
+		got := needsYou(tc.items).Next
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
 	}
 }
