@@ -21,13 +21,21 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
 	told := func(what string) {
 		t.Helper()
-		n := 0
-		eventually(t, "word of "+what, func() bool { n += len(refreshed); return len(refreshed) > 0 })
-		for len(refreshed) > 0 {
-			if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
-				t.Errorf("%s was told as %+v, want of the card", what, p)
+		named := false
+		eventually(t, "word of "+what, func() bool {
+			for len(refreshed) > 0 {
+				p, ok := (<-refreshed).Payload.(events.CardsPayload)
+				// Of no card: the worker heard, once nothing is away on it.
+				if ok && p.TaskIDs != nil && len(p.TaskIDs) == 0 {
+					continue
+				}
+				if !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
+					t.Errorf("%s was told as %+v, want of the card", what, p)
+				}
+				named = true
 			}
-		}
+			return named
+		})
 	}
 	unreachable(t, main, worker, paired.InstanceID, taskID)
 	told("the worker unreachable")
@@ -42,6 +50,29 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 		return err == nil && !owes
 	})
 	told("the drop")
+}
+
+// A worker with no card away on it that is heard again is told of as no card,
+// not as any card.
+func TestAWorkerHeardAgainWithNoCardsAwayIsToldOfAsNone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
+	main := liveMain(t, worker)
+	paired := Pair(t, main, worker)
+	main.Workers.MarkUnreachable(ctx, paired.InstanceID)
+	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
+	// No connection runs, so this pulls the worker itself and all it
+	// publishes is published when it returns.
+	if err := main.Connections.SyncWorkers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(refreshed) != 1 {
+		t.Fatalf("told %d times, want once", len(refreshed))
+	}
+	if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || p.TaskIDs == nil || len(p.TaskIDs) != 0 {
+		t.Errorf("told as %+v, want of no card", p)
+	}
 }
 
 // So is the second step of a return that went unanswered.
