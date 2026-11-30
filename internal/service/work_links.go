@@ -54,6 +54,16 @@ func WorkPRID(repo string, number int) string {
 	return strings.ToLower(strings.TrimSpace(repo)) + "#" + strconv.Itoa(number)
 }
 
+// parseWorkPRID is the pull request such an ID names.
+func parseWorkPRID(id string) (repo string, number int, ok bool) {
+	i := strings.LastIndex(id, "#")
+	if i < 0 {
+		return "", 0, false
+	}
+	number, err := strconv.Atoi(id[i+1:])
+	return id[:i], number, err == nil && number > 0
+}
+
 // threadKey names a thread: its kind (store.WorkLink*) and its ID.
 type threadKey struct {
 	Kind, ID string

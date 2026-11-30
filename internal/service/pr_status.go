@@ -69,10 +69,14 @@ type PRStatus struct {
 	ReviewDecision string `json:"review_decision,omitempty"`
 	// RequiredApprovals is how many the base's rulesets ask for. Approved
 	// says a reviewer's approval stands, ApprovedAtHead at this head.
-	RequiredApprovals int       `json:"required_approvals,omitempty"`
-	Approved          bool      `json:"approved,omitempty"`
-	ApprovedAtHead    bool      `json:"approved_at_head,omitempty"`
-	Checks            []PRCheck `json:"checks,omitempty"`
+	RequiredApprovals int  `json:"required_approvals,omitempty"`
+	Approved          bool `json:"approved,omitempty"`
+	ApprovedAtHead    bool `json:"approved_at_head,omitempty"`
+	// ApprovedBy are whose approval stands at this head, and MergeCommit
+	// what merged it, "" until it has.
+	ApprovedBy  []string  `json:"approved_by,omitempty"`
+	MergeCommit string    `json:"merge_commit,omitempty"`
+	Checks      []PRCheck `json:"checks,omitempty"`
 	// Rechecking says GitHub works out again whether a pull request that
 	// conflicted at this head still does: the conflict stands meanwhile.
 	Rechecking bool `json:"rechecking,omitempty"`

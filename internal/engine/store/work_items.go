@@ -200,12 +200,14 @@ type WorkCard struct {
 	Ephemeral bool   `db:"ephemeral"`
 	CreatedAt string `db:"created_at"`
 	EnteredAt string `db:"entered_at"`
+	// RemoteMeta is what the last sync of its ticket said.
+	RemoteMeta *string `db:"remote_meta"`
 }
 
 // ListWorkCards are the given tasks that are not archived.
 func (s *Store) ListWorkCards(ctx context.Context, ids []string) ([]WorkCard, error) {
 	return selectWork[WorkCard](ctx, s, `SELECT t.id, t.title, t.status, COALESCE(t.provider, '') AS provider, COALESCE(t.remote_id, '') AS remote_id,
-			t.ephemeral, t.created_at,
+			t.ephemeral, t.created_at, t.remote_meta,
 			COALESCE((SELECT MAX(m.created_at) FROM task_transitions m WHERE m.task_id = t.id AND m.to_column = t.status), '') AS entered_at
 		FROM tasks t WHERE t.archived_at IS NULL AND t.id IN (?)`, ids)
 }

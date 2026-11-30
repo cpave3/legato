@@ -40,10 +40,12 @@ type WorkScope struct {
 
 // WorkLinked is what the events a relink was for concern: the cards of the
 // threads they named, and those a thread left or came to, sorted; All for
-// every card. Causes are the events by name (workEventNames), or the sweep.
+// every card. PRs are the pull requests they named (WorkPRID), tied to a card
+// or not. Causes are the events by name (workEventNames), or the sweep.
 type WorkLinked struct {
 	All    bool
 	Cards  []string
+	PRs    []string
 	Causes []string
 }
 
@@ -147,7 +149,7 @@ func (w *WorkLinks) relink(ctx context.Context, scope WorkScope) (WorkLinked, in
 		return WorkLinked{}, 0, err
 	}
 	written, err := w.apply(ctx, existing, r.links)
-	return WorkLinked{Cards: r.concerns(ctx, scope, existing)}, written, err
+	return WorkLinked{Cards: r.concerns(ctx, scope, existing), PRs: scope.PRs}, written, err
 }
 
 // threadSet is a set of threads and tasks.

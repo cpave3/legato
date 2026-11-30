@@ -33,7 +33,7 @@ func (f *linkFixture) status(number int, state, head string, readAt time.Time, c
 	}
 	raw, err := json.Marshal(s)
 	f.ok(err)
-	_, err = f.db.RecordPRStatus(context.Background(), store.PRStatusRow{Repo: s.Repo, Number: number, State: state, Head: head, Status: string(raw), ReadAt: store.PRStatusTime(readAt)})
+	_, err = f.db.RecordPRStatus(context.Background(), store.PRStatusRow{Repo: s.Repo, Number: number, State: state, Head: head, Branch: s.HeadBranch, Status: string(raw), ReadAt: store.PRStatusTime(readAt)})
 	f.ok(err)
 }
 

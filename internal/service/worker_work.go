@@ -24,8 +24,7 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 		Pass: max(sent.Pass, 0), LastProgressAt: sent.LastProgressAt, Conditions: []WorkCondition{},
 	}}
 	for _, c := range sent.Conditions[:min(len(sent.Conditions), keptWorkConditions)] {
-		kept.Conditions = append(kept.Conditions, WorkCondition{Predicate: cutBytes(c.Predicate, keptWorkText), Target: cutBytes(c.Target, keptWorkText),
-			Source: cutBytes(c.Source, keptWorkText), Reason: cutBytes(c.Reason, keptWorkText)})
+		kept.Conditions = append(kept.Conditions, keptCondition(c))
 	}
 	if d := sent.Decision; d != nil {
 		kept.Decision = &WorkDecision{ID: cutBytes(d.ID, keptWorkText), Kind: cutBytes(d.Kind, keptWorkText),
@@ -35,6 +34,18 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 		if _, known := WorkSourceBudgets[name]; known && !slices.Contains(kept.Behind, name) {
 			kept.Behind = append(kept.Behind, name)
 		}
+	}
+	return kept
+}
+
+// keptCondition is what a main keeps of a condition: not its ID, nor the card
+// its target is of, which are the worker's own.
+func keptCondition(c WorkCondition) WorkCondition {
+	cut := func(text string) string { return cutBytes(text, keptWorkText) }
+	kept := WorkCondition{Predicate: cut(c.Predicate), Target: cut(c.Target), Label: cut(c.Label), Source: cut(c.Source),
+		DeclaredBy: cut(c.DeclaredBy), Reason: cut(c.Reason), On: cut(c.On), Answer: WorkUnknown}
+	if c.Answer == WorkUnmet {
+		kept.Answer, kept.LastKnown = WorkUnmet, c.LastKnown
 	}
 	return kept
 }

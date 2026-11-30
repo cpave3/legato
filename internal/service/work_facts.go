@@ -54,9 +54,11 @@ type WorkCardFact struct {
 // WorkTicketFact is the ticket the card came from, as last synced; ReadAt
 // is zero when no sync has been recorded.
 type WorkTicketFact struct {
-	Provider string    `json:"provider"`
-	Key      string    `json:"key"`
-	ReadAt   time.Time `json:"read_at,omitzero"`
+	Provider string `json:"provider"`
+	Key      string `json:"key"`
+	// BlockedBy are the keys of the open tickets it waits for.
+	BlockedBy []string  `json:"blocked_by,omitempty"`
+	ReadAt    time.Time `json:"read_at,omitzero"`
 }
 
 // WorkPRFact is a pull request of the item, as the one cache has it.
@@ -77,6 +79,10 @@ type WorkPRFact struct {
 	Stale             bool      `json:"stale,omitempty"`
 	RequiredApprovals int       `json:"required_approvals,omitempty"`
 	ApprovedAtHead    bool      `json:"approved_at_head,omitempty"`
+	// Author opened it, and ApprovedBy are whose approval stands at the
+	// head.
+	Author     string   `json:"author,omitempty"`
+	ApprovedBy []string `json:"approved_by,omitempty"`
 	// ReadAt is when GitHub was read, zero before it was; ChangedAt when a
 	// read last differed.
 	ReadAt    time.Time `json:"read_at,omitzero"`

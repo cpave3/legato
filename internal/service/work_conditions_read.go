@@ -1,0 +1,673 @@
+package service
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// Conditions are read after the facts (LEG-740): what each item waits for, by
+// its ticket's open blockers, the pull requests its own are stacked on, the
+// card whose review loop holds them, a review someone else owes, the waits
+// Legato records, and what was declared; then what is known of each target.
+// The predicates (work_predicates.go) answer from that.
+
+// workConditionReader reads the conditions of some cards at once.
+type workConditionReader struct {
+	db   *store.Store
+	opts WorkEngineOptions
+	now  time.Time
+
+	facts  map[string]*WorkFacts
+	before map[string]store.WorkItemRow
+	// ids are the cards that have conditions of their own: those not away.
+	ids []string
+
+	// states are the items decided is asked of, and cards, prs and owners
+	// what else is known of targets: cards by upper-case ID and ticket key,
+	// pull requests and the cards they are linked to by WorkPRID.
+	states map[string]WorkTargetFact
+	cards  map[string]*store.WorkTargetCard
+	prs    map[string]store.PRStatusRow
+	owners map[string]string
+	// merges are the pull requests of the cards running is asked of.
+	merges map[string][]string
+	// tickets are when each provider's tickets were read.
+	tickets map[string]time.Time
+}
+
+// readWorkConditions gives each card's facts its conditions, with the answer
+// each had in the card's row, and gives the declared ones that are met.
+func readWorkConditions(ctx context.Context, db *store.Store, opts WorkEngineOptions, now time.Time, facts map[string]*WorkFacts, before map[string]store.WorkItemRow) (met []int64, err error) {
+	r := &workConditionReader{db: db, opts: opts, now: now, facts: facts, before: before, states: map[string]WorkTargetFact{}, tickets: map[string]time.Time{}}
+	for _, id := range slices.Sorted(maps.Keys(facts)) {
+		if facts[id].Away == nil {
+			r.ids = append(r.ids, id)
+		}
+	}
+	for _, step := range []func(context.Context) error{
+		r.fromTickets, r.fromStacks, r.fromLoops, r.fromReviews, r.fromWaits, r.fromDeclared,
+		r.readPRTargets, r.readCardTargets, r.readMerges, r.readStates, r.readTicketTimes, r.know,
+	} {
+		if err := step(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range r.ids {
+		met = append(met, r.settle(facts[id])...)
+	}
+	return met, r.findCycles(ctx)
+}
+
+// each is every condition gathered, with its card.
+func (r *workConditionReader) each(predicate string, do func(f *WorkFacts, c *WorkConditionFact)) {
+	for _, id := range r.ids {
+		f := r.facts[id]
+		for i := range f.Conditions {
+			if c := &f.Conditions[i]; predicate == "" || c.Predicate == predicate {
+				do(f, c)
+			}
+		}
+	}
+}
+
+func (f *WorkFacts) waitFor(predicate, target, source, reason string) *WorkConditionFact {
+	f.Conditions = append(f.Conditions, WorkConditionFact{Predicate: predicate, Target: target, Source: source, Reason: reason})
+	return &f.Conditions[len(f.Conditions)-1]
+}
+
+// fromTickets adds the open blockers of the cards' tickets.
+func (r *workConditionReader) fromTickets(context.Context) error {
+	for _, id := range r.ids {
+		if f := r.facts[id]; f.Ticket != nil {
+			for _, key := range f.Ticket.BlockedBy {
+				f.waitFor(WorkPredicateClosed, strings.ToUpper(key), WorkFromTicket, "")
+			}
+		}
+	}
+	return nil
+}
+
+// fromStacks adds the open pull requests that the cards' own are stacked on,
+// where those are another card's, or no card's.
+func (r *workConditionReader) fromStacks(ctx context.Context) error {
+	if err := r.fillBases(ctx); err != nil {
+		return err
+	}
+	var keys []string
+	for _, id := range r.ids {
+		for _, pr := range r.facts[id].openPRs() {
+			keys = append(keys, store.PRBranchKey(strings.ToLower(pr.Repo), pr.BaseBranch))
+		}
+	}
+	rows, err := r.db.ListOpenPRsOfBranches(ctx, keys)
+	if err != nil {
+		return err
+	}
+	bases := map[string]PRStatus{}
+	for _, row := range rows {
+		// A fork's main into main is the base of nothing here.
+		if status, ok := keptStatus(row); ok && status.BaseBranch != row.Branch {
+			status.Repo, status.Number = row.Repo, row.Number
+			bases[store.PRBranchKey(row.Repo, row.Branch)] = status
+		}
+	}
+	for _, id := range r.ids {
+		f := r.facts[id]
+		for _, pr := range f.openPRs() {
+			base, stacked := bases[store.PRBranchKey(strings.ToLower(pr.Repo), pr.BaseBranch)]
+			if target := WorkPRID(base.Repo, base.Number); stacked && !f.has(target) {
+				f.waitFor(WorkPredicateMerged, target, WorkFromStack, pr.name()+" is stacked on it").On = pr.id()
+			}
+		}
+	}
+	return nil
+}
+
+// has says a pull request is the item's.
+func (f *WorkFacts) has(pr string) bool {
+	return slices.ContainsFunc(f.PRs, func(own WorkPRFact) bool { return own.id() == pr })
+}
+
+// fillBases gives the open pull requests whose base GitHub has not said the
+// one recorded with their branch, else the one in the recorded stack of
+// their card's clone.
+func (r *workConditionReader) fillBases(ctx context.Context) error {
+	without := map[string][]*WorkPRFact{}
+	for _, id := range r.ids {
+		for _, pr := range r.facts[id].openPRs() {
+			if pr.BaseBranch == "" {
+				without[id] = append(without[id], pr)
+			}
+		}
+	}
+	ids := slices.Sorted(maps.Keys(without))
+	branches, err := r.db.ListWorkBranches(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, b := range branches {
+		for _, pr := range without[b.TaskID] {
+			if pr.Number == b.Number && strings.EqualFold(pr.Repo, b.Repo) {
+				pr.HeadBranch, pr.BaseBranch = cmp.Or(pr.HeadBranch, b.Branch), b.Base
+			}
+		}
+	}
+	stacks, err := r.db.ListWorkCloneStacks(ctx, ids)
+	for _, stack := range stacks {
+		fillFromStack(stack, without[stack.TaskID])
+	}
+	return err
+}
+
+// fillFromStack gives the pull requests without a base their parent in a
+// recorded stack; one that cannot be read gives none.
+func fillFromStack(stack store.WorkCloneStack, prs []*WorkPRFact) {
+	var branches []TaskStackBranch
+	if json.Unmarshal([]byte(stack.Branches), &branches) != nil {
+		return
+	}
+	for _, b := range branches {
+		for _, pr := range prs {
+			if pr.BaseBranch == "" && pr.HeadBranch == b.Name && strings.EqualFold(pr.Repo, stack.Repo) {
+				pr.BaseBranch = b.Parent
+			}
+		}
+	}
+}
+
+// fromLoops adds the cards whose open review loops hold the cards' pull
+// requests: a decision one waits for is waited for by all.
+func (r *workConditionReader) fromLoops(context.Context) error {
+	for _, id := range r.ids {
+		f := r.facts[id]
+		for i := range f.Loops {
+			loop := &f.Loops[i]
+			if !loop.Open || loop.Owner == "" || loop.Owner == id {
+				continue
+			}
+			held := slices.DeleteFunc(f.openPRs(), func(pr *WorkPRFact) bool { return loop.layer(pr) == nil })
+			if len(held) > 0 {
+				f.waitFor(WorkPredicateDecided, loop.Owner, WorkFromLoop, sharedWords(held))
+			}
+		}
+	}
+	return nil
+}
+
+func sharedWords(prs []*WorkPRFact) string {
+	if len(prs) > 3 {
+		return fmt.Sprintf("%s, %s and %d more share its review loop", prs[0].name(), prs[1].name(), len(prs)-2)
+	}
+	return prsDo(prs, "shares its review loop", "share its review loop")
+}
+
+// operatorLoginKey is the instance value that keeps the operator's GitHub
+// login.
+const operatorLoginKey = "github.operator_login"
+
+// fromReviews adds the required reviews that are all a merge waits for where
+// the operator has given theirs at this head, or opened the pull request and
+// so cannot. Who the operator is on GitHub may not be known: then none.
+func (r *workConditionReader) fromReviews(ctx context.Context) error {
+	operator, err := r.db.GetInstanceValue(ctx, operatorLoginKey)
+	if err != nil || operator == "" {
+		return err
+	}
+	for _, id := range r.ids {
+		f := r.facts[id]
+		for _, pr := range f.openPRs() {
+			if reason := pr.operatorDone(operator); reason != "" && pr.onlyReviewLeft() && f.loopAllows(pr) {
+				c := f.waitFor(WorkPredicateReviewedBy, strings.ToLower(pr.Repo)+" reviewers", WorkFromReview, reason)
+				c.On, c.Known = pr.id(), WorkTargetFact{State: pr.Verdict.State, Behind: r.opts.Budgets.source(WorkSourceGitHub, "", pr.ReadAt, r.now).Behind}
+			}
+		}
+	}
+	return nil
+}
+
+// operatorDone says why the operator cannot give the review a pull request
+// waits for, "" when they can.
+func (pr *WorkPRFact) operatorDone(operator string) string {
+	switch {
+	case strings.EqualFold(pr.Author, operator):
+		return "you opened " + pr.name()
+	case slices.ContainsFunc(pr.ApprovedBy, func(login string) bool { return strings.EqualFold(login, operator) }):
+		return "you approved " + pr.name()
+	}
+	return ""
+}
+
+// workWaitLabels are the waits an item cannot end by itself: a reviewer's
+// slot and an author away are its review's, an answer of the Reeve and a
+// service a step waits on come without anything of the item.
+var workWaitLabels = map[string]string{
+	WorkWaitSwarmSlot: "a free swarm agent", WorkWaitSwarmStep: "its swarm's earlier step",
+	WorkWaitHandoffStart: "its agent to start", WorkWaitHookGate: "its agent's managed hooks",
+}
+
+// fromWaits adds those waits, the threads of one kind as one.
+func (r *workConditionReader) fromWaits(context.Context) error {
+	for _, id := range r.ids {
+		f := r.facts[id]
+		details := map[string][]string{}
+		for _, wait := range f.Waits {
+			if workWaitLabels[wait.Reason] != "" {
+				details[wait.Reason] = append(details[wait.Reason], wait.Detail)
+			}
+		}
+		for _, reason := range slices.Sorted(maps.Keys(details)) {
+			named := slices.DeleteFunc(details[reason], func(detail string) bool { return detail == "" })
+			f.waitFor(WorkPredicateWaits, reason, WorkFromWait, strings.Join(named, ", ")).Known.State = WorkTargetOpen
+		}
+	}
+	return nil
+}
+
+// fromDeclared adds what was declared and stands.
+func (r *workConditionReader) fromDeclared(ctx context.Context) error {
+	rows, err := r.db.ListWorkConditions(ctx, append([]string{}, r.ids...))
+	for _, row := range rows {
+		c := r.facts[row.TaskID].waitFor(row.Predicate, row.Target, row.Source, row.Reason)
+		c.ID, c.DeclaredBy = row.ID, row.DeclaredBy
+	}
+	return err
+}
+
+// readPRTargets reads the pull requests merged is asked of.
+func (r *workConditionReader) readPRTargets(ctx context.Context) error {
+	var ids []string
+	r.each(WorkPredicateMerged, func(_ *WorkFacts, c *WorkConditionFact) { ids = append(ids, c.Target) })
+	links, err := r.db.ListWorkLinksOf(ctx, store.WorkLinkPR, ids)
+	if err != nil {
+		return err
+	}
+	r.owners = map[string]string{}
+	for _, link := range links {
+		r.owners[link.ThreadID] = link.TaskID
+	}
+	r.prs, err = prStatusRows(ctx, r.db, ids)
+	return err
+}
+
+// prStatusRows are the kept reads of pull requests (WorkPRID), by ID.
+func prStatusRows(ctx context.Context, db *store.Store, ids []string) (map[string]store.PRStatusRow, error) {
+	numbers := map[string][]int{}
+	for _, id := range ids {
+		if repo, number, ok := parseWorkPRID(id); ok {
+			numbers[repo] = append(numbers[repo], number)
+		}
+	}
+	out := map[string]store.PRStatusRow{}
+	for repo, of := range numbers {
+		rows, err := db.PRStatuses(ctx, repo, of)
+		if err != nil {
+			return nil, err
+		}
+		for number, row := range rows {
+			out[WorkPRID(repo, number)] = row
+		}
+	}
+	return out, nil
+}
+
+// readCardTargets reads the cards closed, running and decided are asked of,
+// and those the pull requests are of.
+func (r *workConditionReader) readCardTargets(ctx context.Context) error {
+	keys := []string{}
+	for _, task := range r.owners {
+		keys = append(keys, strings.ToUpper(task))
+	}
+	r.each("", func(_ *WorkFacts, c *WorkConditionFact) {
+		switch c.Predicate {
+		case WorkPredicateClosed, WorkPredicateDecided:
+			keys = append(keys, strings.ToUpper(c.Target))
+		case WorkPredicateRunning:
+			task, _ := splitRunning(c.Target)
+			keys = append(keys, strings.ToUpper(task))
+		}
+	})
+	slices.Sort(keys)
+	var err error
+	r.cards, err = workTargetCards(ctx, r.db, slices.Compact(keys))
+	return err
+}
+
+// workTargetCards are cards by their upper-case ID and ticket key, one that
+// is archived only where no other has it.
+func workTargetCards(ctx context.Context, db *store.Store, keys []string) (map[string]*store.WorkTargetCard, error) {
+	cards, err := db.ListWorkTargetCards(ctx, keys)
+	out := map[string]*store.WorkTargetCard{}
+	for i := range cards {
+		for _, key := range []string{cards[i].RemoteID, cards[i].ID} {
+			if key = strings.ToUpper(strings.TrimSpace(key)); key != "" && out[key] == nil {
+				out[key] = &cards[i]
+			}
+		}
+	}
+	return out, err
+}
+
+// readMerges reads the pull requests of the cards running is asked of.
+func (r *workConditionReader) readMerges(ctx context.Context) error {
+	var tasks []string
+	r.each(WorkPredicateRunning, func(_ *WorkFacts, c *WorkConditionFact) {
+		task, _ := splitRunning(c.Target)
+		tasks = append(tasks, task)
+	})
+	links, err := r.db.ListWorkLinksOfTasks(ctx, tasks)
+	if err != nil {
+		return err
+	}
+	r.merges = map[string][]string{}
+	var ids []string
+	for _, link := range links {
+		if link.Kind == store.WorkLinkPR {
+			r.merges[link.TaskID] = append(r.merges[link.TaskID], link.ThreadID)
+			ids = append(ids, link.ThreadID)
+		}
+	}
+	rows, err := prStatusRows(ctx, r.db, ids)
+	maps.Copy(r.prs, rows)
+	return err
+}
+
+// readStates reads the state decided is asked of: a card's that is read here
+// by its facts alone, another's by its row.
+func (r *workConditionReader) readStates(ctx context.Context) error {
+	var others []string
+	r.each(WorkPredicateDecided, func(_ *WorkFacts, c *WorkConditionFact) {
+		if f := r.facts[c.Target]; f == nil {
+			others = append(others, c.Target)
+		} else if _, known := r.states[c.Target]; !known {
+			r.states[c.Target] = r.ownState(f)
+		}
+	})
+	rows, err := r.db.ListWorkItems(ctx, append([]string{}, others...))
+	for _, row := range rows {
+		item := workOfRow(row)
+		state := WorkTargetFact{State: item.State, Behind: slices.Contains(item.Behind, WorkSourceWorker)}
+		if item.Rule == WorkRuleCycle {
+			state.State = WorkBlocked // by its conditions: nothing of its own
+		}
+		r.states[row.TaskID] = state
+	}
+	return err
+}
+
+// ownState is a card's state before it waits for anything.
+func (r *workConditionReader) ownState(f *WorkFacts) WorkTargetFact {
+	own := *f
+	own.Conditions = nil
+	return WorkTargetFact{State: Derive(own, r.now).State, Behind: f.Away != nil && f.Away.source(r.now, r.opts.Budgets).Behind}
+}
+
+// readTicketTimes reads when the tickets of the cards closed is asked of
+// were.
+func (r *workConditionReader) readTicketTimes(ctx context.Context) error {
+	for _, card := range r.cards {
+		if _, known := r.tickets[card.Provider]; known || card.Provider == "" {
+			continue
+		}
+		at, err := r.db.GetInstanceValue(ctx, ticketReadKey(card.Provider))
+		if err != nil {
+			return err
+		}
+		r.tickets[card.Provider] = storeTime(at)
+	}
+	return nil
+}
+
+// know fills in what is known of each target.
+func (r *workConditionReader) know(ctx context.Context) error {
+	var err error
+	r.each("", func(f *WorkFacts, c *WorkConditionFact) {
+		switch c.Predicate {
+		case WorkPredicateClosed:
+			r.knowClosed(f, c)
+		case WorkPredicateMerged:
+			r.knowMerged(c)
+		case WorkPredicateDecided:
+			c.Known = r.states[c.Target]
+			c.Label = "a decision on " + r.of(c, c.Target)
+		case WorkPredicateRunning:
+			if err == nil {
+				err = r.knowRunning(ctx, c)
+			}
+		case WorkPredicateReviewedBy:
+			c.Label = "a required review of " + c.Target
+			if i := strings.LastIndex(c.On, "#"); i >= 0 {
+				c.Label = "a required review of " + c.On[i:]
+			}
+		case WorkPredicateWaits:
+			c.Label = workWaitLabels[c.Target]
+		}
+	})
+	return err
+}
+
+// of ties a condition to the card an ID or key names, and gives the name to
+// show: the card's key, else what it was named by.
+func (r *workConditionReader) of(c *WorkConditionFact, name string) string {
+	card := r.cards[strings.ToUpper(name)]
+	if card == nil {
+		return name
+	}
+	c.OfTask, c.OfKey = card.ID, cmp.Or(strings.TrimSpace(card.RemoteID), card.ID)
+	return c.OfKey
+}
+
+// knowClosed is what a ticket's card says of it. A blocker that has no card,
+// or whose card does not say, is open as the blocked ticket has it.
+func (r *workConditionReader) knowClosed(f *WorkFacts, c *WorkConditionFact) {
+	c.Label = r.of(c, c.Target) + " to close"
+	if card := r.cards[strings.ToUpper(c.Target)]; card != nil {
+		c.Known = WorkTargetFact{State: ticketWord(card), Behind: card.Provider != "" && r.ticketsBehind(card.Provider, r.tickets[card.Provider])}
+	}
+	if c.Known.State == "" && c.Source == WorkFromTicket {
+		c.Known = WorkTargetFact{State: WorkTargetOpen, Behind: r.ticketsBehind(f.Ticket.Provider, f.Ticket.ReadAt)}
+	}
+}
+
+func (r *workConditionReader) ticketsBehind(provider string, at time.Time) bool {
+	return r.opts.Budgets.source(WorkSourceTickets, provider, at, r.now).Behind
+}
+
+// ticketWord is open or closed, by the ticket of a card, or the column of a
+// card of Legato's own; "" when the ticket does not say.
+func ticketWord(card *store.WorkTargetCard) string {
+	meta := parseRemoteMeta(card.RemoteMeta)
+	closed := strings.EqualFold(card.Column, "Done")
+	switch {
+	case meta.StaleAt != "":
+		return ""
+	case card.Provider == BurnliteIntegration:
+		closed = meta.RemoteStatus == burnliteClosed || meta.RemoteStatus == burnliteNotPlanned
+	case card.Provider != "" && meta.StatusCategory == "":
+		return ""
+	case card.Provider != "":
+		closed = meta.StatusCategory == "done"
+	}
+	if closed {
+		return WorkTargetClosed
+	}
+	return WorkTargetOpen
+}
+
+// knowMerged is a pull request as the one cache has it.
+func (r *workConditionReader) knowMerged(c *WorkConditionFact) {
+	c.Label = c.Target
+	if i := strings.LastIndex(c.Target, "#"); i >= 0 {
+		c.Label = c.Target[i:]
+	}
+	c.Label += " to merge"
+	if owner := r.owners[c.Target]; owner != "" {
+		r.of(c, owner)
+	}
+	if row, ok := r.prs[c.Target]; ok {
+		c.Known = r.prTarget(row)
+	}
+}
+
+func (r *workConditionReader) prTarget(row store.PRStatusRow) WorkTargetFact {
+	return WorkTargetFact{State: row.State, Behind: r.opts.Budgets.source(WorkSourceGitHub, "", storeTime(row.ReadAt), r.now).Behind}
+}
+
+// splitRunning is the card and the instance of a running target
+// (<task>@<instance>).
+func splitRunning(target string) (task, instance string) {
+	if i := strings.LastIndex(target, "@"); i >= 0 {
+		return target[:i], target[i+1:]
+	}
+	return target, ""
+}
+
+// knowRunning is whether a card's pull requests merged, and the instance
+// runs a commit that has them all.
+func (r *workConditionReader) knowRunning(ctx context.Context, c *WorkConditionFact) error {
+	task, id := splitRunning(c.Target)
+	on, err := workInstance(ctx, r.db, r.opts, id)
+	if err != nil {
+		return err
+	}
+	c.Label = r.of(c, task) + " to run " + on.where
+	c.Known = r.mergedAll(r.merges[task])
+	if c.Known.State != PRMerged {
+		return nil
+	}
+	c.Known.Behind = !on.here && r.opts.Budgets.source(WorkSourceWorker, id, on.readAt, r.now).Behind
+	contains := true
+	for _, pr := range r.merges[task] {
+		row := r.prs[pr]
+		status, ok := keptStatus(row)
+		if row.State != PRMerged {
+			continue
+		}
+		has, known := r.contains(ctx, row.Repo, on.commit, status.MergeCommit)
+		if !ok || !known {
+			return nil
+		}
+		contains = contains && has
+	}
+	c.Known.Contains = &contains
+	return nil
+}
+
+func (r *workConditionReader) contains(ctx context.Context, repo, commit, merge string) (has, known bool) {
+	if r.opts.Contains == nil || commit == "" || merge == "" {
+		return false, false
+	}
+	return r.opts.Contains(ctx, repo, commit, merge)
+}
+
+// mergedAll is merged of pull requests of which one merged and none is open,
+// "" when nothing is known of one.
+func (r *workConditionReader) mergedAll(ids []string) WorkTargetFact {
+	all := WorkTargetFact{}
+	for _, id := range ids {
+		row, ok := r.prs[id]
+		switch {
+		case !ok:
+			return WorkTargetFact{}
+		case row.State == PRMerged && all.State == "":
+			all.State = PRMerged
+		case row.State == WorkTargetOpen:
+			all = WorkTargetFact{State: WorkTargetOpen, Behind: all.Behind || r.prTarget(row).Behind}
+		}
+	}
+	return all
+}
+
+// workInstanceFact is a Legato running is asked of: where says it in words,
+// readAt when a worker was last heard.
+type workInstanceFact struct {
+	here   bool
+	where  string
+	commit string
+	readAt time.Time
+}
+
+// workInstance is this Legato, or a paired worker; one that is neither has
+// no commit.
+func workInstance(ctx context.Context, db *store.Store, opts WorkEngineOptions, id string) (workInstanceFact, error) {
+	here, err := InstanceID(ctx, db)
+	if err != nil {
+		return workInstanceFact{}, err
+	}
+	if id == here {
+		return workInstanceFact{here: true, where: "here", commit: strings.TrimSuffix(opts.Commit, "-dirty")}, nil
+	}
+	fact := workInstanceFact{where: "on " + id}
+	workers, err := db.ListWorkers(ctx)
+	for _, w := range workers {
+		if w.InstanceID != id {
+			continue
+		}
+		fact.where, fact.readAt = "on "+cmp.Or(w.Name, id), storeTime(strValue(w.LastPullAt))
+		var advert HandoffAdvert
+		if json.Unmarshal([]byte(strValue(w.Advert)), &advert) == nil {
+			fact.commit = strings.TrimSuffix(advert.Commit, "-dirty")
+		}
+	}
+	return fact, err
+}
+
+// settle gives a card's conditions the answers they had, and leaves out those
+// worked out that are met, or that are not known and were not unmet: a
+// ticket's blocker alone is worth listing without an answer. It gives the
+// declared ones that are met.
+func (r *workConditionReader) settle(f *WorkFacts) (met []int64) {
+	last := map[string]string{}
+	if row, ok := r.before[f.TaskID]; ok {
+		for _, c := range workOfRow(row).Conditions {
+			last[conditionKey(c.Predicate, c.Target, c.On)] = c.Answer
+		}
+	}
+	for i := range f.Conditions {
+		c := &f.Conditions[i]
+		c.Last = last[conditionKey(c.Predicate, c.Target, c.On)]
+		if c.ID != 0 && c.answer() == WorkMet {
+			met = append(met, c.ID)
+		}
+	}
+	f.Conditions = slices.DeleteFunc(f.Conditions, func(c WorkConditionFact) bool {
+		answer := c.answer()
+		return c.ID == 0 && (answer == WorkMet || (answer == WorkUnknown && c.Last != WorkUnmet && c.Source != WorkFromTicket))
+	})
+	return met
+}
+
+func conditionKey(predicate, target, on string) string {
+	return strings.Join([]string{predicate, target, on}, "\n")
+}
+
+// findCycles says the loop of conditions each card is in, if one.
+func (r *workConditionReader) findCycles(ctx context.Context) error {
+	rows, err := r.db.ListWaitingWorkItems(ctx)
+	if err != nil {
+		return err
+	}
+	graph := workGraph{}
+	for _, row := range rows {
+		if r.facts[row.TaskID] == nil {
+			item := workOfRow(row)
+			graph.add(item.TaskID, item.Key, unmetOf(item.Conditions))
+		}
+	}
+	for _, id := range r.ids {
+		f := r.facts[id]
+		graph.add(id, f.Card.Key, unmetOf(f.conditions()))
+		graph.addStack(f.openPRs())
+	}
+	for _, id := range r.ids {
+		r.facts[id].Cycle = graph.cycle(id)
+	}
+	return nil
+}

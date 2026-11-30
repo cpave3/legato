@@ -102,6 +102,11 @@ type WorkEngineOptions struct {
 	Budgets WorkBudgets
 	// ReeveWakes is reeve.watch.wake (AgentServiceOptions.ReeveWakes).
 	ReeveWakes bool
+	// Commit is the commit this Legato runs (version.Commit), and Contains
+	// says whether a commit of a repository contains another, where that is
+	// known: what running is answered from. Nil knows nothing.
+	Commit   string
+	Contains func(ctx context.Context, repo, commit, other string) (contains, known bool)
 }
 
 // WorkEngine keeps work_items, and serves it.
@@ -136,7 +141,7 @@ func (e *WorkEngine) Linked(ctx context.Context, l WorkLinked) {
 	if l.All {
 		err = e.Sweep(ctx, l.Causes...)
 	} else {
-		err = e.Recompute(ctx, l.Cards, l.Causes...)
+		err = e.recompute(ctx, l.Cards, l.PRs, l.Causes)
 	}
 	if err != nil && ctx.Err() == nil {
 		log.Printf("work items: %v", err)
@@ -170,14 +175,20 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 	return e.db.PruneWorkStateLog(ctx, c.now.Add(-workStateLogKept))
 }
 
-// Recompute works out some cards' work items; one that is no work item, or
-// gone, loses its row.
+// Recompute works out some cards' work items, and those that wait for
+// something of theirs; one that is no work item, or gone, loses its row.
 func (e *WorkEngine) Recompute(ctx context.Context, cards []string, causes ...string) error {
-	if len(cards) == 0 {
-		return nil
-	}
+	return e.recompute(ctx, cards, nil, causes)
+}
+
+// recompute is of cards and of what waits for pull requests.
+func (e *WorkEngine) recompute(ctx context.Context, cards, prs []string, causes []string) error {
 	e.computing.Lock()
 	defer e.computing.Unlock()
+	cards, err := e.withWaiting(ctx, cards, prs)
+	if err != nil || len(cards) == 0 {
+		return err
+	}
 	c := e.compute(causes)
 	for _, id := range cards {
 		task, err := e.db.GetWorkTask(ctx, id)
@@ -192,6 +203,39 @@ func (e *WorkEngine) Recompute(ctx context.Context, cards []string, causes ...st
 	}
 	c.addRows(rows)
 	return c.run(ctx, false)
+}
+
+// withWaiting are some cards with those that wait for something of theirs,
+// or of the pull requests, and those that wait for these in turn, sorted; and
+// with the cards beside them, which may come to wait.
+func (e *WorkEngine) withWaiting(ctx context.Context, cards, prs []string) ([]string, error) {
+	beside, err := e.db.WorkCardsBeside(ctx, cards)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := e.db.ListWaitingWorkItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	waiting := map[string][]string{}
+	for _, row := range rows {
+		for _, c := range workOfRow(row).Conditions {
+			if c.Of != nil {
+				waiting[c.Of.TaskID] = append(waiting[c.Of.TaskID], row.TaskID)
+			}
+			if c.Predicate == WorkPredicateMerged && slices.Contains(prs, c.Target) {
+				beside = append(beside, row.TaskID)
+			}
+		}
+	}
+	all := map[string]bool{}
+	for next := slices.Concat(cards, beside); len(next) > 0; next = next[1:] {
+		if id := next[0]; !all[id] {
+			all[id] = true
+			next = append(next, waiting[id]...)
+		}
+	}
+	return slices.Sorted(maps.Keys(all)), nil
 }
 
 // workCompute is one recompute: the cards it is of, and the rows those, and
@@ -238,6 +282,10 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	}
 	c.unread = unread
 	c.logUnread()
+	if c.write.Met, err = readWorkConditions(ctx, c.engine.db, c.engine.opts, c.now, facts, c.before); err != nil {
+		return err
+	}
+	c.write.MetAt = c.now
 	for _, id := range c.cards {
 		if facts[id] != nil {
 			c.derive(ctx, facts[id])
@@ -523,7 +571,16 @@ func (e *WorkEngine) Facts(ctx context.Context, taskID string) (*WorkFacts, erro
 	if facts[taskID] == nil {
 		return nil, store.ErrNotFound
 	}
-	return facts[taskID], nil
+	rows, err := e.db.ListWorkItems(ctx, []string{taskID})
+	if err != nil {
+		return nil, err
+	}
+	before := map[string]store.WorkItemRow{}
+	for _, row := range rows {
+		before[row.TaskID] = row
+	}
+	_, err = readWorkConditions(ctx, e.db, e.opts, e.opts.Now(), facts, before)
+	return facts[taskID], err
 }
 
 // History is a work item's changes of state, newest first.
