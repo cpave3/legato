@@ -10,6 +10,8 @@ type EventType int
 const (
 	EventCardMoved EventType = iota
 	EventCardUpdated
+	// EventCardsRefreshed: cards changed, or where their work is. Payload:
+	// CardsRefreshedPayload; none when any may have.
 	EventCardsRefreshed
 	EventSyncStarted
 	EventSyncCompleted
@@ -102,7 +104,26 @@ const (
 	// execution's SSH agent socket it cannot serve, or served one it could
 	// not before (LEG-720). No payload.
 	EventCredentialChannelsChanged
+	// EventWorkItemsChanged: the state engine wrote work items, or swept
+	// them and found nothing to write (no TaskIDs). Payload:
+	// WorkItemsChangedPayload.
+	EventWorkItemsChanged
 )
+
+// CardsRefreshedPayload names the cards that changed.
+type CardsRefreshedPayload struct {
+	TaskIDs []string
+}
+
+// WorkItemsChangedPayload names the work items the state engine wrote or
+// dropped, and the revision of that write. AsOf is when their facts were
+// read; Sweep says every item's were.
+type WorkItemsChangedPayload struct {
+	TaskIDs  []string  `json:"task_ids,omitempty"`
+	Revision int64     `json:"revision"`
+	AsOf     time.Time `json:"as_of"`
+	Sweep    bool      `json:"sweep,omitempty"`
+}
 
 // PRRef is a pull request; Repo is owner/name, lower case.
 type PRRef struct {

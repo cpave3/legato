@@ -324,7 +324,7 @@ func (s *HandoffWorkerService) Accept(ctx context.Context, main HandoffMain, cal
 			log.Printf("handoff %s: starting its review: %v", call.HandoffID, err)
 		}
 	}
-	s.publish(events.EventCardsRefreshed, nil)
+	s.publish(events.EventCardsRefreshed, events.CardsRefreshedPayload{TaskIDs: []string{task.ID}})
 	s.publish(events.EventHandoffChanged, task.ID)
 	mainID, handoffID := main.InstanceID, call.HandoffID
 	s.opts.Run(func() { s.start(context.Background(), mainID, handoffID) })

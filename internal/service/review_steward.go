@@ -168,6 +168,7 @@ func (s *ReviewPassService) beginWatch(ctx context.Context, rec *store.ReviewLoo
 		return err
 	}
 	s.forgetWatch(rec.ID)
+	s.changed(rec.HostTask)
 	return nil
 }
 
@@ -690,5 +691,7 @@ func (s *ReviewPassService) woke(ctx context.Context, taskID, wake string) {
 		return nil
 	}); err != nil {
 		log.Printf("review passes: %s: %v", taskID, err)
+		return
 	}
+	s.changed(taskID)
 }

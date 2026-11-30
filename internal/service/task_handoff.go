@@ -416,7 +416,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 		return AwayTask{}, err
 	}
 	if s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now(), Payload: events.CardsRefreshedPayload{TaskIDs: []string{task.ID}}})
 	}
 	away, err := s.Away(ctx, task.ID)
 	if err != nil {

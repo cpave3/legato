@@ -233,7 +233,7 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 			})
 		}
 		if msg.Kind == "completed_step" {
-			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
+			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now(), Payload: events.WorkflowChangedPayload{RunID: msg.WorkflowRunID, StepID: msg.WorkflowStepID, Kind: msg.Kind}})
 			if wn != nil {
 				wn.NotifyAgentsChanged()
 			}

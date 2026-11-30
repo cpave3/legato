@@ -106,7 +106,7 @@ func (s *TaskHandoffService) takeBack(ctx context.Context, row *store.AwayTask, 
 	if !took {
 		return ReturnedTask{}, fmt.Errorf("%w: task %s is not away", ErrReturnRefused, row.TaskID)
 	}
-	s.publish(events.EventCardsRefreshed)
+	s.publish(events.EventCardsRefreshed, row.TaskID)
 	if tell && row.WorkerUnreachableSince == nil && row.WorkerRefusedAt == nil {
 		if client, err := s.opts.Workers.owedClient(ctx, row.WorkerInstanceID); err == nil {
 			// Unanswered, it stays owed: the next connect sends it.

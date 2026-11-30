@@ -143,8 +143,12 @@ func TestIPCMessage_CompletedWorkflowStepRefreshesAgents(t *testing.T) {
 	cardUpdated := bus.Subscribe(events.EventCardUpdated)
 	notifier := &fakeNotifier{}
 	handleIPCMessage(ipc.Message{Type: "workflow_changed", WorkflowRunID: "wr-1", WorkflowStepID: "triage", Kind: "completed_step"}, bus, notifier)
-	if event := drainEvent(t, cardUpdated); event.Type != events.EventCardUpdated {
+	event := drainEvent(t, cardUpdated)
+	if event.Type != events.EventCardUpdated {
 		t.Fatalf("event type = %v, want EventCardUpdated", event.Type)
+	}
+	if payload, ok := event.Payload.(events.WorkflowChangedPayload); !ok || payload.RunID != "wr-1" {
+		t.Errorf("payload = %#v, want the run: the state engine works out its card alone", event.Payload)
 	}
 	if !notifier.workflowChanged || !notifier.called {
 		t.Fatalf("workflow changed=%v agents changed=%v", notifier.workflowChanged, notifier.called)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -124,6 +125,21 @@ func (s *syncService) Sync(ctx context.Context) (*SyncResult, error) {
 	return s.sync(ctx, false)
 }
 
+// recordTicketRead keeps when a provider's tickets were last pulled, which
+// says how old a work item's ticket facts are in any process; a zero time
+// forgets it, for a provider that is off.
+func (s *syncService) recordTicketRead(ctx context.Context, provider string, at time.Time) {
+	var err error
+	if at.IsZero() {
+		err = s.store.DeleteInstanceValue(ctx, ticketReadKey(provider))
+	} else {
+		err = s.store.SetInstanceValue(ctx, ticketReadKey(provider), at.UTC().Format(time.RFC3339))
+	}
+	if err != nil {
+		log.Printf("sync: recording when %s was read: %v", provider, err)
+	}
+}
+
 // sync pulls every enabled source, or with due only those whose interval
 // has passed since they were last pulled. One that fails leaves the others.
 func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
@@ -139,6 +155,7 @@ func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
 		name := source.Name()
 		if !source.Enabled(ctx) {
 			result.Sources[name] = SourceSyncResult{Disabled: true}
+			s.recordTicketRead(ctx, name, time.Time{})
 			continue
 		}
 		if due && time.Since(s.lastPull[name]) < source.Interval() {
@@ -152,6 +169,7 @@ func (s *syncService) sync(ctx context.Context, due bool) (*SyncResult, error) {
 			continue
 		}
 		s.lastPull[name] = time.Now()
+		s.recordTicketRead(ctx, name, s.lastPull[name])
 		result.Sources[name] = SourceSyncResult{TasksSynced: synced}
 		result.TasksSynced += synced
 	}
@@ -763,10 +781,7 @@ func (s *syncService) ImportTicket(ctx context.Context, providerName, ticketID s
 		return TicketImport{}, err
 	}
 
-	s.bus.Publish(events.Event{
-		Type: events.EventCardsRefreshed,
-		At:   time.Now(),
-	})
+	s.bus.Publish(cardsChanged(events.EventCardsRefreshed, []string{rt.ID}))
 
 	return TicketImport{Card: s.importedCard(ctx, provider, rt.ID, rt.Summary, rt.Priority, column, opts.WorkspaceID), Created: true}, nil
 }
@@ -791,7 +806,7 @@ func (s *syncService) existingImport(ctx context.Context, source TicketSource, t
 			return TicketImport{}, true, err
 		}
 		restored = true
-		s.bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+		s.bus.Publish(cardsChanged(events.EventCardsRefreshed, []string{existing.ID}))
 	}
 	card := s.importedCard(ctx, source.Name(), existing.ID, existing.Title, existing.Priority, existing.Status, existing.WorkspaceID)
 	return TicketImport{Card: card, Restored: restored}, true, nil

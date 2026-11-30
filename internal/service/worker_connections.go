@@ -662,7 +662,7 @@ func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row Han
 		log.Printf("worker %s: keeping handoff %s's row: %v", worker.Name, row.HandoffID, err)
 		return
 	}
-	c.publish(events.EventCardUpdated)
+	c.publish(events.EventCardUpdated, a.TaskID)
 }
 
 // lost marks an away task lost on its worker. It stays away: only the
@@ -678,7 +678,7 @@ func (c *WorkerConnections) lost(ctx context.Context, worker Worker, handoffID, 
 		return
 	}
 	if marked {
-		c.publish(events.EventCardUpdated)
+		c.publish(events.EventCardUpdated, a.TaskID)
 	}
 }
 
@@ -864,10 +864,20 @@ func classifyWorkerError(err error) error {
 	return err
 }
 
-func (c *WorkerConnections) publish(t events.EventType) {
+// publish tells the board of some cards, or of any when it names none.
+func (c *WorkerConnections) publish(t events.EventType, taskIDs ...string) {
 	if c.opts.Bus != nil {
-		c.opts.Bus.Publish(events.Event{Type: t, At: time.Now()})
+		c.opts.Bus.Publish(cardsChanged(t, taskIDs))
 	}
+}
+
+// cardsChanged is an event about some cards, or any when there are none.
+func cardsChanged(t events.EventType, taskIDs []string) events.Event {
+	ev := events.Event{Type: t, At: time.Now()}
+	if len(taskIDs) > 0 {
+		ev.Payload = events.CardsRefreshedPayload{TaskIDs: taskIDs}
+	}
+	return ev
 }
 
 // HandoffStreamRefused is the close status a worker ends the Events
