@@ -195,3 +195,26 @@ func TestACheckGoneFromTheNewHeadClosesItsItem(t *testing.T) {
 		t.Fatalf("closed on a head with no checks yet: %+v", closed)
 	}
 }
+
+// A check item belongs to the head it failed on (LEG-719): once the check
+// passes, the item closes whatever answered it, a reply included; a check
+// still failing on the new head leaves a replied item open.
+func TestAPassingCheckClosesItsItemWhateverAnsweredIt(t *testing.T) {
+	t.Parallel()
+	s := &ReviewPassService{opts: ReviewPassOptions{}}
+	s.opts.Now = func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) }
+	l := ReviewLoop{TaskID: "T-1", Repo: "cpave3/legato"}
+	loop := &store.HandoffReview{TaskID: "T-1", Pass: 1}
+	for _, answer := range []string{"", AnswerFixed, AnswerReplied} {
+		open := store.HandoffReviewItem{ID: "k-470-go", Kind: ItemCheck, PR: 470, SourceID: "headA", Answer: answer, Version: 1}
+		item, write, fresh := s.applyCheck(l, loop, 470, "headB", CheckResult{Name: "go", State: CheckPassing}, open, true)
+		if !write || fresh || !item.Closed {
+			t.Fatalf("answer %q: item %+v, write %v, fresh %v", answer, item, write, fresh)
+		}
+	}
+	replied := store.HandoffReviewItem{ID: "k-470-go", Kind: ItemCheck, PR: 470, SourceID: "headA", Answer: AnswerReplied, Version: 1}
+	item, _, fresh := s.applyCheck(l, loop, 470, "headB", CheckResult{Name: "go", State: CheckFailing, Conclusion: "failure"}, replied, true)
+	if item.Closed || fresh || item.Answer != AnswerReplied {
+		t.Fatalf("still failing: item %+v, fresh %v", item, fresh)
+	}
+}
