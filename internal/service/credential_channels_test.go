@@ -335,6 +335,38 @@ func (f fixedEnv) SessionEnv(context.Context, string, string) (map[string]string
 	return f, nil
 }
 
+// orderedEnv notes, when its folder is made ready, whether the execution was
+// recorded already.
+type orderedEnv struct {
+	fixedEnv
+	db       *store.Store
+	recorded []bool
+}
+
+func (o *orderedEnv) PrepareSession(executionID string) {
+	_, err := o.db.GetExecution(context.Background(), executionID)
+	o.recorded = append(o.recorded, err == nil)
+}
+
+func (o *orderedEnv) DropSession(string) {}
+
+// A channel host may read an execution the moment it is recorded, so a spawn
+// makes the session's socket folder first.
+func TestASpawnPreparesTheSessionBeforeItsExecutionIsRecorded(t *testing.T) {
+	t.Parallel()
+	_, db, _ := newApprovalFixture(t)
+	createTask(t, db, "task-1")
+	agents := NewAgentService(db, newMockTmux(), t.TempDir())
+	env := &orderedEnv{db: db}
+	agents.(interface{ SetSessionEnv(SessionEnvProvider) }).SetSessionEnv(env)
+	if err := agents.SpawnAgent(context.Background(), "task-1", 80, 24); err != nil {
+		t.Fatal(err)
+	}
+	if len(env.recorded) != 1 || env.recorded[0] {
+		t.Fatalf("prepared with the execution recorded: %v; want once, before", env.recorded)
+	}
+}
+
 func TestASpawnedSessionGetsTheChannelsEnvironment(t *testing.T) {
 	t.Parallel()
 	_, db, _ := newApprovalFixture(t)
