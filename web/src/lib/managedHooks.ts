@@ -1,6 +1,17 @@
 import { apiFetch, ok } from "./api"
 import { setFolderItemEnabled } from "./folderItems"
 
+// Something a hook needs from the host, as its HOOK.yaml says, and whether
+// it is there now: a file or folder, a command on the PATH, or a Legato
+// resource (deprecated).
+export interface ManagedHookRequirement {
+  kind: "path" | "command" | "resource"
+  name: string
+  // A required path as HOOK.yaml writes it.
+  path?: string
+  met: boolean
+}
+
 // A hook in Legato's managed-hooks folder: a folder with a HOOK.yaml. Those
 // on and without an error are given to the agents Legato starts from then on.
 export interface ManagedHook {
@@ -17,6 +28,8 @@ export interface ManagedHook {
   // Why the folder is not a usable hook; absent when it is.
   error?: string
   enabled: boolean
+  // What it needs from the host; absent from an older server.
+  requirements?: ManagedHookRequirement[]
 }
 
 export interface ManagedHookList {

@@ -80,7 +80,10 @@ type Hook struct {
 	AgentTools []string
 	// ReadOnly gives the hook to read-only agents too.
 	ReadOnly bool
+	// Requires is what the hook's scripts need from the host.
+	Requires Requires
 	// Resources are the named resources the hook's scripts need.
+	// Deprecated in favour of Requires.Paths, and still read.
 	Resources []Resource
 	// YieldsTo says when an agent's own hook already does this one's work.
 	YieldsTo YieldsTo
@@ -172,12 +175,14 @@ func Scan(dir string) ([]Hook, error) {
 	}
 	list := make([]Hook, 0, len(names))
 	for _, name := range names {
-		list = append(list, read(name, filepath.Join(dir, name)))
+		list = append(list, read(dir, name))
 	}
 	return list, nil
 }
 
-func read(name, path string) Hook {
+// read reads the hook of a name in dir, the managed-hooks folder.
+func read(dir, name string) Hook {
+	path := filepath.Join(dir, name)
 	hook := Hook{Name: name, Path: path}
 	if len(name) > maxNameLength || !namePattern.MatchString(name) {
 		hook.Err = fmt.Sprintf("the folder's name must be lowercase letters, digits and hyphens, at most %d characters", maxNameLength)
@@ -196,7 +201,7 @@ func read(name, path string) Hook {
 		hook.Err = fmt.Sprintf("reading %s: %v", FileName, err)
 		return hook
 	}
-	parsed, err := parse(name, content)
+	parsed, err := parse(dir, name, content)
 	if err != nil {
 		hook.Err = fmt.Sprintf("%s: %v", FileName, err)
 		hook.Description = parsed.Description
@@ -211,6 +216,7 @@ type manifest struct {
 	Description string                `yaml:"description"`
 	AgentTools  []string              `yaml:"agent_tools"`
 	ReadOnly    bool                  `yaml:"read_only"`
+	Requires    rawRequires           `yaml:"requires"`
 	Resources   []yaml.Node           `yaml:"resources"`
 	YieldsTo    rawYieldsTo           `yaml:"yields_to"`
 	Events      map[string]rawHandler `yaml:"events"`
@@ -228,8 +234,8 @@ type rawHandler struct {
 }
 
 // parse checks a manifest in full. On an error the Hook holds what could be
-// read, for the operator.
-func parse(folder string, content []byte) (Hook, error) {
+// read, for the operator. dir is the managed-hooks folder.
+func parse(dir, folder string, content []byte) (Hook, error) {
 	var m manifest
 	decoder := yaml.NewDecoder(bytes.NewReader(content))
 	decoder.KnownFields(true)
@@ -245,6 +251,9 @@ func parse(folder string, content []byte) (Hook, error) {
 		return hook, err
 	}
 	hook.AgentTools = tools
+	if hook.Requires, err = requires(dir, m.Requires); err != nil {
+		return hook, err
+	}
 	if hook.Resources, err = resources(m.Resources); err != nil {
 		return hook, err
 	}

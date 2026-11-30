@@ -67,6 +67,7 @@ describe("off reasons in words", () => {
     expect(offReasonsInWords(["off:workflow"])).toBe("off for this workflow")
     expect(offReasonsInWords(["off:workflow-step", "off:handoff"])).toBe("off for this workflow step · the main turned it off")
     expect(offReasonsInWords(["off:unsupported-tool"])).toBe("the agent's tool cannot run it")
+    expect(offReasonsInWords(["off:missing-dependency"])).toBe("something it requires is missing")
     expect(offReasonsInWords(["off:something-new"])).toBe("off:something-new")
   })
 })

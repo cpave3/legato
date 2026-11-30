@@ -283,6 +283,7 @@ func (s *WorkflowService) runStep(ctx context.Context, at *runAt, triggered, for
 		s.changed(ctx, runID, path, WorkflowChangeStepFailed)
 		return true, execErr
 	}
+	noteStepUsage(ctx, s.store, step.Type, result.AgentSession, attemptID)
 	if result.Status == "waiting_agent" || result.Status == WorkflowStepWaiting {
 		var err error
 		if result.Status == "waiting_agent" {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -83,6 +84,27 @@ func TestManagedHooksAreListedAndTurnedOffAndOn(t *testing.T) {
 	serveJSON(t, srv, http.MethodGet, path, "", &listed)
 	if listed.Hooks[1].Description != "Changed." {
 		t.Fatalf("after a change on disk: %+v", listed.Hooks[1])
+	}
+}
+
+func TestManagedHooksAreListedWithWhatTheyRequire(t *testing.T) {
+	t.Parallel()
+	srv, dir := managedHooksServer(t)
+	dropManagedHook(t, dir, "codeeval", codeevalManifest+"requires:\n  paths: [{name: tool, path: /no/such/legato-tool}]\n  commands: [sh]\n")
+	var raw struct {
+		Hooks []struct {
+			Requirements []map[string]any `json:"requirements"`
+		} `json:"hooks"`
+	}
+	if status := serveJSON(t, srv, http.MethodGet, "/api/settings/managed-hooks", "", &raw); status != http.StatusOK || len(raw.Hooks) != 1 {
+		t.Fatalf("list: %d %+v", status, raw)
+	}
+	want := []map[string]any{
+		{"kind": "path", "name": "tool", "path": "/no/such/legato-tool", "met": false},
+		{"kind": "command", "name": "sh", "met": true},
+	}
+	if !reflect.DeepEqual(raw.Hooks[0].Requirements, want) {
+		t.Fatalf("requirements = %v, want %v", raw.Hooks[0].Requirements, want)
 	}
 }
 

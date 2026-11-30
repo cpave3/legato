@@ -3,6 +3,8 @@ import { Link } from "react-router-dom"
 import { RefreshCw } from "lucide-react"
 import { useShipping } from "../hooks/useShipping"
 import { useServer } from "../hooks/useServer"
+import { useLoopUsage } from "../hooks/useTokenUsage"
+import { usageLink, usageWords, type UsageRow } from "../lib/tokenUsage"
 import { useNow } from "../hooks/useNow"
 import { workflowStepAction, type ReviewLoopAction } from "../lib/workflow"
 import { authorState, ciTrouble, ciWords, draftProblemWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop, type ShippingStatus } from "../lib/shipping"
@@ -54,6 +56,7 @@ export function ShippingPage() {
   const loops = sortShipping(shipping.data?.loops ?? [])
   const shown = loops.filter(loop => inFilter(loop, filter))
   const anyOpen = loops.some(loop => inFilter(loop, "active"))
+  const usage = useLoopUsage(shown.map(loop => loop.loop_id))
   const updated = updatedWords(shipping.updatedAt, now)
   return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
     <div className="mx-auto w-full min-w-0 max-w-5xl">
@@ -85,7 +88,7 @@ export function ShippingPage() {
       </div>}
       {!shipping.loading && !shipping.error && !anyOpen && (filter === "active" || filter === "ready") && <p className="mt-6 text-sm text-lw-text-2">No review loops are open.</p>}
       {shown.length > 0 && <ul aria-label="Review loops" className="mt-4 flex flex-col gap-3">
-        {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} now={now} reload={shipping.reload} />)}
+        {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} usage={usage[loop.loop_id]} now={now} reload={shipping.reload} />)}
       </ul>}
       {loops.length > 0 && shown.length === 0 && (filter === "needs" || filter === "ended" || (filter === "ready" && anyOpen)) && <p className="mt-6 text-sm text-lw-text-2">{emptyWords[filter]}</p>}
     </div>
@@ -103,7 +106,12 @@ function taskLink(loop: ShippingLoop): string {
   return `/board?highlight_task=${encodeURIComponent(loop.task?.id ?? "")}`
 }
 
-function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; reload: () => Promise<void> }) {
+function LoopUsage({ usage }: { usage?: UsageRow }) {
+  if (!usage) return null
+  return <p><Link to={usageLink({ loop: usage.key }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>
+}
+
+function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void> }) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
@@ -162,6 +170,7 @@ function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; r
     <div className="mt-2 min-w-0 text-xs text-lw-text-2 md:mt-0">
       {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
       {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
+      <LoopUsage usage={usage} />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
         {active && actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>

@@ -1,3 +1,4 @@
+import { UsageLine } from "../components/UsageLine"
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
 import { ChevronDown, ChevronRight, Download, FileText } from "lucide-react"
@@ -790,7 +791,7 @@ export function WorkflowRunPage() {
     const notices = (refreshFailed || changed || ended) && <>{refreshFailed}{changed}{ended && <div className="rounded-lg border border-lw-line bg-lw-surface px-3 py-2">{ended}</div>}</>
     return <main className="flex min-h-0 flex-1 flex-col overflow-hidden font-lw text-lw-text">
       <CanvasHeader back={{ to: "/workflows?tab=runs", label: "Runs" }} title={run.workflow_title}
-        subtitle={<>{subtitle} · <span className="font-lw-mono text-[11px] text-lw-faint">{run.id} · <span title={run.definition_source}>{sourceLabel(run.definition_source ?? "")}</span></span></>}>
+        subtitle={<>{subtitle} <UsageLine filter="run" value={run.id} group="step" prefix="· " /> · <span className="font-lw-mono text-[11px] text-lw-faint">{run.id} · <span title={run.definition_source}>{sourceLabel(run.definition_source ?? "")}</span></span></>}>
         {/* The run's state keeps its words: on a narrow window it wraps under
             the title rather than being cut. */}
         <div className="flex min-w-0 max-w-full shrink-0 items-center gap-3 text-[13px] text-lw-text-2">
@@ -821,7 +822,7 @@ export function WorkflowRunPage() {
         </div>
         {cancel}
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-3 text-[13px] text-lw-text-2"><StatePill tone={state.tone} label={state.label} />{where && <span>{where}</span>}</div>
+      <div className="mt-4 flex flex-wrap items-center gap-3 text-[13px] text-lw-text-2"><StatePill tone={state.tone} label={state.label} />{where && <span>{where}</span>}<UsageLine filter="run" value={run.id} group="step" /></div>
       {topSteps.length > 0 && <StepBar segments={stepSegments(run, stepLikes)} label={where || state.label} className="mt-2" />}
       {ended && <div className="mt-3">{ended}</div>}
       {refreshFailed && <div className="mt-4">{refreshFailed}</div>}

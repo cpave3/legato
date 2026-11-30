@@ -22,7 +22,7 @@ func usageNewWorkDefaults(db *store.Store) func(context.Context, string) (servic
 	return func(ctx context.Context, repo string) (service.NewWorkDefaults, error) {
 		sel, err := usageSelection(ctx, db, repo)
 		p := sel.Profile
-		return service.NewWorkDefaults{Agent: p.Agent, Tier: p.Tier, Account: p.Account}, err
+		return service.NewWorkDefaults{Agent: p.Agent, Tier: p.Tier, Account: p.Account, Profile: p.Name}, err
 	}
 }
 

@@ -6,7 +6,8 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
 }
 
-type Stored = { name: string; description: string; events: string[]; agent_tools: string[]; read_only: boolean; path: string; error?: string; enabled: boolean }
+type Stored = { name: string; description: string; events: string[]; agent_tools: string[]; read_only: boolean; path: string; error?: string; enabled: boolean
+  requirements?: Array<{ kind: string; name: string; path?: string; met: boolean }> }
 const dir = "/home/me/.legato/managed-hooks"
 let stored: Stored[]
 let requests: Array<{ method: string; url: string; body?: Record<string, unknown> }>
@@ -64,6 +65,33 @@ describe("ManagedHooksSettings", () => {
     expect(within(broken).getByText("error")).toBeTruthy()
     expect(within(broken).getByText(/match is for pre_tool and post_tool only/)).toBeTruthy()
     expect(within(broken).queryByRole("button", { name: /Give agents/ })).toBeNull()
+  })
+
+  it("shows what each hook requires and whether it is there", async () => {
+    stored[1].requirements = [
+      { kind: "path", name: "codeeval", path: "~/.local/share/codeeval/current", met: true },
+      { kind: "command", name: "git", met: false },
+    ]
+    render(<ManagedHooksSettings baseUrl="" />)
+    const gate = await screen.findByRole("listitem", { name: "codeeval" })
+    const requires = within(gate).getByRole("list", { name: "What codeeval requires" })
+    const [tool, git] = within(requires).getAllByRole("listitem")
+    expect(tool.textContent).toContain("~/.local/share/codeeval/current")
+    expect(tool.textContent).toContain("found")
+    expect(git.textContent).toContain("git")
+    expect(git.textContent).toContain("missing")
+    expect(within(gate).getByText(/Agents start without it/)).toBeTruthy()
+    expect(within(gate).queryByText(/deprecated/)).toBeNull()
+    // A hook that requires nothing, or a server that does not say, shows no list.
+    expect(within(screen.getByRole("listitem", { name: "observer" })).queryByRole("list")).toBeNull()
+  })
+
+  it("marks resources in HOOK.yaml as deprecated", async () => {
+    stored[1].requirements = [{ kind: "resource", name: "codeeval", met: true }]
+    render(<ManagedHooksSettings baseUrl="" />)
+    const gate = await screen.findByRole("listitem", { name: "codeeval" })
+    expect(within(gate).getByText(/deprecated/).textContent).toContain("requires.paths")
+    expect(within(gate).queryByText(/Agents start without it/)).toBeNull()
   })
 
   it("turns a hook off and on for every agent", async () => {

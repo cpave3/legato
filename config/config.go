@@ -684,8 +684,8 @@ func validate(cfg *Config) error {
 	if err := checkAgentHistoryKeep(cfg.Agents.History.Keep); err != nil {
 		return err
 	}
-	if err := checkUsagePollInterval(cfg.Usage.PollInterval); err != nil {
-		return fmt.Errorf("usage.poll_interval: %w", err)
+	if err := checkUsage(cfg.Usage); err != nil {
+		return err
 	}
 	if err := ValidateUsageProfiles(cfg); err != nil {
 		return err
@@ -1256,6 +1256,10 @@ type UsageConfig struct {
 	// PollInterval is how often each is read: a Go duration of at least
 	// MinUsagePollInterval, DefaultUsagePollInterval when empty.
 	PollInterval string `yaml:"poll_interval" json:"poll_interval"`
+	// Prices are what models' tokens cost, for the estimated cost of token
+	// usage; they add to and replace the defaults (Price).
+	Prices    []UsagePrice         `yaml:"prices" json:"prices"`
+	Retention UsageRetentionConfig `yaml:"retention" json:"retention"`
 }
 
 // UsageProviderConfig is whether one provider's usage is read.

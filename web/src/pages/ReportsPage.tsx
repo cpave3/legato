@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Clipboard, RefreshCw } from "lucide-react"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
+import { ReportTabs } from "../components/ReportTabs"
 import { BriefOutcomeCounts } from "../components/BriefOutcomeCounts"
 import { useServer } from "../hooks/useServer"
 import {
@@ -226,7 +227,8 @@ export function ReportsPage() {
   return <div className="flex-1 overflow-y-auto p-4 sm:p-6" aria-busy={loading}>
     <div className="mx-auto max-w-7xl space-y-6">
       <header className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="text-xl font-semibold">Reports</h1><Button variant="outline" onClick={copyMarkdown}><Clipboard aria-hidden="true" size={16} />Copy Markdown</Button></div>
+        <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="text-xl font-semibold">Time &amp; usage</h1><Button variant="outline" onClick={copyMarkdown}><Clipboard aria-hidden="true" size={16} />Copy Markdown</Button></div>
+        <ReportTabs />
         {copyStatus === "success" && <p role="status" className="flex items-center gap-1 text-sm text-emerald-400"><Check size={14} />Markdown copied</p>}
         {copyStatus === "error" && <InlineNotice variant="error">Could not copy Markdown</InlineNotice>}
         {error && <InlineNotice variant="error"><span>{error}</span><Button variant="outline" onClick={() => setReload(value => value + 1)} className="ml-3">Retry</Button></InlineNotice>}

@@ -329,7 +329,8 @@ func commandTree() *commandDef {
 		group("link", "Connect an agent tool's mod to Legato", []string{"legato agent link chimera"},
 			leaf("chimera", "Connect a Chimera session to Legato", runAgentLinkChimeraContract,
 				[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
-				[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
+				[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID"),
+					boolFlag("usage", "Record the model requests the mod writes instead of linking the session")},
 				"legato agent link chimera")),
 	)
 	agent.Children[1].Capabilities.Integration = true
@@ -458,6 +459,11 @@ func commandTree() *commandDef {
 		commandGroup("usage", "Show subscription usage and control profile defaults", runUsageCmd, nil,
 			[]commandFlag{boolFlag("refresh", "Read the usage now instead of showing the last reading"), jsonFlag},
 			[]string{"legato usage", "legato usage --refresh --json"},
+			leaf("report", "Report agents' token usage and its estimated cost", runUsageReportCmd, nil,
+				append([]commandFlag{valueFlag("from", "day|RFC3339", "First day or time; 7 days back by default"), valueFlag("to", "day|RFC3339", "Last day, included, or the time it ends"),
+					valueFlag("group-by", "group", "agent, task, workflow, step, role, model, repo, account, day, run, loop, execution, tool or profile"),
+					valueFlag("nested", "rollup|own", "Count a nested run's steps as the step that called it (rollup), or as its own")}, append(usageFilterFlags(), jsonFlag)...),
+				"legato usage report", "legato usage report --group-by step --workflow ticket-to-merged-pr", "legato usage report --group-by role --task LEG-731 --json"),
 			leaf("pin", "Pin defaults to a usage profile", func(a []string) int { return runUsagePinCmd("pin", a) }, []argumentDef{arg("profile", "Usage profile name")}, []commandFlag{valueFlag("until", "RFC3339", "Pin until a time with a time zone"), valueFlag("until-reset", "meter", "Pin until a known future meter reset"), jsonFlag}, "legato usage pin conserve --until-reset claude.weekly"),
 			leaf("unpin", "Remove the usage profile pin", func(a []string) int { return runUsagePinCmd("unpin", a) }, nil, []commandFlag{jsonFlag}, "legato usage unpin")),
 		group("tools", "List, update and roll back the tools Legato keeps current (st, chimera, claude)", []string{"legato tools list", "legato tools rollback claude"},

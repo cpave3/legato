@@ -73,10 +73,10 @@ func TestAHooksResourceIsMountedReadOnlyAndNamedOnlyInItsHookEnv(t *testing.T) {
 	notes := t.TempDir()
 	f.withResources(Resource{Name: "codeeval", Paths: []ResourcePath{{Path: binary, Access: "write"}}})
 	f.hook(t, "gate", "resources: [codeeval, {name: codeeval, as: TOOL}]")
-	f.spawn(t, "task-r", AgentSpawnOptions{Resources: []Resource{{Name: "notes", Paths: []ResourcePath{{Path: notes, Access: "read"}}}}})
+	f.spawn(t, "task-hook-resource", AgentSpawnOptions{Resources: []Resource{{Name: "notes", Paths: []ResourcePath{{Path: notes, Access: "read"}}}}})
 
-	wantOffs(t, "task-r", f.offs(t, ctx, "task-r"), map[string][]string{"gate": nil})
-	bundle, executionID, env := f.bundle(t, "legato-task-r")
+	wantOffs(t, "task-hook-resource", f.offs(t, ctx, "task-hook-resource"), map[string][]string{"gate": nil})
+	bundle, executionID, env := f.bundle(t, "legato-task-hook-resource")
 	got := readHookEnv(t, filepath.Join(bundle, "env", "gate.env"))
 	if got["LEGATO_HOOK_RESOURCE_CODEEVAL"] != binary || got["LEGATO_HOOK_RESOURCE_TOOL"] != binary {
 		t.Fatalf("hook.env = %v, want LEGATO_HOOK_RESOURCE_CODEEVAL and _TOOL naming %s", got, binary)

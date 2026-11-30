@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -170,14 +171,15 @@ type ManagedHookOffSince struct {
 }
 
 // RecentManagedHookOffs are the hooks spawns since a time recorded off for
-// reason (off:missing-resource) and nothing else, oldest first.
-func (s *Store) RecentManagedHookOffs(ctx context.Context, since time.Time, reason string) ([]ManagedHookOffSince, error) {
+// exactly the reasons given, in that order, and nothing else
+// (off:missing-resource), oldest first.
+func (s *Store) RecentManagedHookOffs(ctx context.Context, since time.Time, reasons ...string) ([]ManagedHookOffSince, error) {
 	var rows []ManagedHookOffSince
 	err := s.db.SelectContext(ctx, &rows, `SELECT h.execution_id, o.task_id, COALESCE(e.task_title, '') AS task_title, h.name
 		FROM execution_managed_hooks h
 		JOIN execution_managed_hook_owners o ON o.execution_id = h.execution_id
 		LEFT JOIN executions e ON e.id = h.execution_id
 		WHERE h.recorded_at >= ? AND h.off = ?
-		ORDER BY h.recorded_at, h.execution_id, h.name`, since.UTC().Format(managedHookRunTime), reason)
+		ORDER BY h.recorded_at, h.execution_id, h.name`, since.UTC().Format(managedHookRunTime), strings.Join(reasons, " "))
 	return rows, err
 }
