@@ -15,8 +15,9 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 - the policy (LEG-695): every spawn decides and records which hooks its agent has and why each other is off, takes `hooks_off`, and notes a tool that cannot run them (§ The policy);
 - the Claude Code bundle (LEG-696): a `legato-hooks` plugin per execution whose entries call the runner, with each hook's copy and `hook.env`, the seed, the context and the index (§ The bundle).
 - spawn offs (LEG-702): a checkbox per hook in the web spawn dialog, and the offs chosen at spawn kept through restart and interrupted resume (§ Spawning and relaunches).
+- the runner (LEG-698): `legato agent managed-hooks run`, which runs an event's hooks in parallel, combines what they say, caps Stop blocks and reports each run to the broker op `agent.managed_hooks` (§ The runner).
 
-The runner itself (`legato agent managed-hooks run`) is LEG-698: until it lands, every entry finds no such command and passes (§ Entries fail open), so a Claude Code agent with hooks on behaves as one without. Next come resources and the sandbox (LEG-697), the runner (LEG-698), the runs op (LEG-699), the stop hold (LEG-700), warnings (LEG-701), spawn offs (LEG-702) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+Until the runs op (LEG-699) builds the host side of `agent.managed_hooks`, the host refuses the op and the runner's reports are dropped: the hooks run and gate, but nothing records their runs. Next come resources and the sandbox (LEG-697), the runs op (LEG-699), the stop hold (LEG-700), warnings (LEG-701) and web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -28,6 +29,8 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **No repository offs and no `yields_to`.** A repository whose own `.claude/settings.json`, or the operator's `~/.claude/settings.json`, already runs CodeEval's Stop hook runs it twice: once there, once as the managed hook. code-evaluator is one. The workaround is to untick `codeeval` at spawn, or send `hooks_off: [codeeval]`.
 - **`disableAllHooks` silently turns the gate off,** with no warning.
 - **No never-ran warning.**
+- **Runs are not recorded yet** (LEG-699): the runner's reports reach no table, and there is no outbox, so the agent's Hooks list (`runs`) stays empty.
+- **No stop hold** (LEG-700): while a Stop hook runs, the agent shows idle, as with any Claude Code Stop hook; a block then sets it working again.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
 ## The managed-hooks folder
@@ -125,12 +128,63 @@ Each entry is:
 [ -n "$LEGATO_BIN" ] || { cat >/dev/null; exit 0; }; out=$("$LEGATO_BIN" agent managed-hooks run --tool claude-code --event <event> --bundle '<bundle>' 2>/dev/null) || exit 0; printf '%s' "$out"; exit 0
 ```
 
-It always exits 0, and passes the runner's stdout on only when the runner exited 0. Claude Code takes exit 2 as a block, and exit 2 is what today's `legato` answers for an unknown command (`unknown_command`, `exitUsage`: "unknown command \"agent managed-hooks\"" on stderr) and what a Go panic exits with; a missing `LEGATO_BIN`, a missing binary (127) or any other failure is a pass too (`TestAnEntryPassesUnlessTheRunnerAnswers` runs the entry against each). So **the runner (LEG-698) must**:
+It always exits 0, and passes the runner's stdout on only when the runner exited 0. Claude Code takes exit 2 as a block, and exit 2 is what today's `legato` answers for an unknown command (`unknown_command`, `exitUsage`: "unknown command \"agent managed-hooks\"" on stderr) and what a Go panic exits with; a missing `LEGATO_BIN`, a missing binary (127) or any other failure is a pass too (`TestAnEntryPassesUnlessTheRunnerAnswers` runs the entry against each). So the runner:
 
-- take `--tool`, `--event` and `--bundle <folder>`, and read the tool's payload on stdin;
-- block, or add context, only with Claude Code's JSON on stdout and exit 0 (`{"decision": "block", "reason": "…"}` for Stop; `hookSpecificOutput.additionalContext` for SessionStart), never with exit 2, which the entry turns into a pass;
-- print nothing on stdout for a pass, and keep its diagnostics to stderr (dropped) and its reports;
-- end within the entry's time limit (the event's longest hook timeout + 15 s).
+- takes `--tool`, `--event` and `--bundle <folder>`, and reads the tool's payload on stdin;
+- blocks, or adds context, only with Claude Code's JSON on stdout and exit 0 (`{"decision": "block", "reason": "…"}` for Stop; `hookSpecificOutput.additionalContext` for SessionStart), never with exit 2, which the entry turns into a pass;
+- prints nothing on stdout for a pass, and keeps its diagnostics to stderr (dropped) and its reports;
+- ends within the entry's time limit (the event's longest hook timeout + 15 s).
+
+## The runner
+
+`legato agent managed-hooks run --tool claude-code --event <event> --bundle <folder>` (`cmd/legato/agent_managed_hooks.go`; the work in `cli.RunManagedHooks`, `internal/cli/managed_hooks_run.go`). It runs inside the sandbox, reads no configuration and no database, and **always exits 0**: every failure of its own (an unknown tool or event, a bundle missing, unreadable, of another version or naming no usable execution, a payload that is not a JSON object, a state folder it cannot make) prints nothing on stdout, a line on stderr, and passes. It reads `context.json` and `index.json` of the bundle (`service.ManagedHookContext`, `service.ManagedHookIndex`: the writer's own types).
+
+**Events.**
+
+| `--event` | What it does | Reports |
+| --- | --- | --- |
+| `canary` | nothing but report, so the host knows the hooks are live; even with no `session_start` hook | one run, `hook: ""`, outcome `canary` |
+| `turn_reset` | `turn` + 1, `stop_blocks_this_turn` to 0 | nothing |
+| `session_start` | runs the hooks with `session_start`; context and any block reasons go back as `hookSpecificOutput.additionalContext` (SessionStart cannot block) | a run per hook |
+| `stop` | the caps, then the hooks with `stop`; a block goes back as `{"decision":"block","reason":…}` | a run per hook |
+
+**What a hook gets.** Its command runs as `/bin/sh -c <command>` from its copy (`dir`), in a process group of its own, with the runner's environment plus its `hook.env` lines, its state folder made first. On stdin, Claude Code's payload as Claude Code sent it (every field kept; `stop_hook_active` added as `false` on a Stop that lacks it), plus `legato` (`cli.LegatoHookCtx`):
+
+```json
+"legato": {"version": 1, "tool": "claude-code", "event": "stop",
+  "task_id": "…", "execution_id": "…", "slot": "main", "role": "",
+  "repo": "github.com/owner/name", "work_dir": "…",
+  "workflow": {"run_id": "", "attempt_id": "", "step_id": ""},
+  "seed": "…/seed.json", "state_dir": "/tmp/legato-hooks/<execution>/<name>",
+  "stop_id": "", "turn": 3, "stop_blocks_this_turn": 1}
+```
+
+`stop_id` stays empty until the stop hold (LEG-700). `turn` counts the prompt entries of the execution (0 before the first); `stop_blocks_this_turn` the Stop blocks of this turn before this Stop.
+
+**The hook contract.**
+
+- Exit 0 passes. Stdout that is a JSON object is read as Claude Code's: `decision: "block"` blocks with `reason` (empty: "(the hook gave no reason)"); `hookSpecificOutput.additionalContext`, else a top-level `additionalContext`, is context. Other stdout is ignored.
+- Exit 2 blocks, with stderr (trimmed) as the reason.
+- Any other exit, a signal, a command that will not start (a missing script exits 127 from `sh`), a timeout, or a broken `hook.env` or state folder: `failed` or `timeout`, and a pass.
+- At most 64 KiB of each of stdout and stderr is kept. Once a hook exits, a child it left in the background has 500 ms to let go of its output (`WaitDelay`); it is not killed.
+
+**Time.** Each hook gets its index `timeout`. When it runs out, the outcome `timeout` is decided first, then the hook's process group gets SIGKILL. The runner's whole run is bounded by its slowest hook, inside the entry's limit (that timeout + 15 s).
+
+**Combining.** Hooks run in parallel and are combined in name order. Any block wins. Each blocking reason (or context) is prefixed `[legato hook <name>] `, joined with a blank line, and cut so the whole is at most 10,000 characters (`ManagedHookFeedbackLimit`): a short one keeps all its text and leaves its share to the longer ones, a cut one ends with `…`.
+
+**Caps.** At most 3 Stop blocks per turn and 20 per execution (`ManagedHookStopBlocksPerTurn`, `…PerSession`; under Claude Code's own 8). A Stop past either runs no hooks, prints nothing, so the stop goes through, and reports `capped` for each `stop` hook. The counts live in `/tmp/legato-hooks/<execution>/.runner/state.json` (`.runner` cannot be a hook's name), changed under a `flock` on `.runner/lock`; the lock is not held while hooks run. `turn_reset` resets the turn's count; the execution's count never resets, and a relaunch is a new execution.
+
+**Reporting.** After each run (not after `turn_reset`), the runner calls the broker op `agent.managed_hooks` (`cli.ManagedHooksOp`) once, when the session has `LEGATO_BROKER_SOCKET` and `LEGATO_BROKER_TOKEN`, with `broker.WithoutWaiting` and a 1 s deadline; a failure is a line on stderr and changes nothing. The wire contract (`cli.ManagedHooksReport`):
+
+```json
+{"task_id": "…", "execution_id": "…", "tool": "claude-code", "event": "stop", "turn": 3, "stop_id": "",
+ "runs": [{"hook": "codeeval", "event": "stop", "outcome": "block", "duration_ms": 1840, "turn": 3, "stop_id": "",
+           "feedback": "net debt rose by 14 points …"}]}
+```
+
+`outcome` is one of `pass`, `block`, `failed`, `timeout`, `capped`, `canary` (the host adds `skipped:step-complete` and `unreported`). `feedback` is at most 500 characters (`ManagedHookFeedbackExcerpt`): the start of a block's reason, or `exit <n>: ` and the end of a failure's stderr, or `timed out after <d>`; empty for a pass. The host is to check `task_id` and `execution_id` against the calling session's token, as `agent.hook` does (LEG-699).
+
+**Tests.** The runner seam, `cmd/legato/managed_hooks_run_test.go`: the test binary started as `legato` (`LEGATO_TEST_RUN_CLI=1`, `TestMain`), against a fixture bundle and a fake broker socket, fed Claude Code's recorded payloads.
 
 ## Off reasons
 

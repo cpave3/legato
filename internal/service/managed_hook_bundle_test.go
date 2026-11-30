@@ -147,18 +147,18 @@ func TestAClaudeCodeAgentWithAHookLoadsItsExecutionsHooksPlugin(t *testing.T) {
 		t.Fatalf("seed = %+v, want %+v", seed, want)
 	}
 
-	var hookCtx hookContext
+	var hookCtx ManagedHookContext
 	readJSONFile(t, filepath.Join(bundle, "context.json"), &hookCtx)
-	if want := (hookContext{Version: 1, Tool: "claude-code", TaskID: "task-a", ExecutionID: executionID, Slot: store.SlotMain,
+	if want := (ManagedHookContext{Version: 1, Tool: "claude-code", TaskID: "task-a", ExecutionID: executionID, Slot: store.SlotMain,
 		Repo: "github.com/acme/widget", WorkDir: work, Seed: seedPath}); hookCtx != want {
 		t.Fatalf("context = %+v, want %+v", hookCtx, want)
 	}
 
-	var index hookIndex
+	var index ManagedHookIndex
 	readJSONFile(t, filepath.Join(bundle, "index.json"), &index)
-	if want := (hookIndex{Version: 1, Hooks: []hookIndexEntry{{
+	if want := (ManagedHookIndex{Version: 1, Hooks: []ManagedHookIndexEntry{{
 		Name: "gate", Dir: copyDir, Env: envPath, StateDir: stateDir,
-		Events: map[string]hookIndexHandler{"stop": {Command: "./stop.sh", Timeout: 300}},
+		Events: map[string]ManagedHookHandler{"stop": {Command: "./stop.sh", Timeout: 300}},
 	}}}); !reflect.DeepEqual(index, want) {
 		t.Fatalf("index = %+v, want %+v", index, want)
 	}
@@ -177,7 +177,7 @@ func TestAPreToolHookIsNotRegisteredAndIsNotedAsNotDeliveredYet(t *testing.T) {
 	}) {
 		t.Fatalf("hooks.json registers %v, want no tool events", got)
 	}
-	var index hookIndex
+	var index ManagedHookIndex
 	readJSONFile(t, filepath.Join(bundle, "index.json"), &index)
 	events := map[string][]string{}
 	for _, hook := range index.Hooks {
@@ -287,10 +287,10 @@ func TestTheContextNamesTheWorkflowStepAndTheSlot(t *testing.T) {
 	if err := writeHooksContract(bundle, nil, req, time.Date(2026, 11, 29, 1, 2, 3, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
-	var got hookContext
+	var got ManagedHookContext
 	readJSONFile(t, filepath.Join(bundle, "context.json"), &got)
-	want := hookContext{Version: 1, Tool: "claude-code", TaskID: "t", ExecutionID: "ex-1", Slot: "triage", Role: "worker", Repo: "github.com/a/b",
-		WorkDir: "/w", Workflow: hookWorkflow{RunID: "run", AttemptID: "attempt", StepID: "step"}, Seed: filepath.Join(bundle, "seed.json")}
+	want := ManagedHookContext{Version: 1, Tool: "claude-code", TaskID: "t", ExecutionID: "ex-1", Slot: "triage", Role: "worker", Repo: "github.com/a/b",
+		WorkDir: "/w", Workflow: ManagedHookWorkflow{RunID: "run", AttemptID: "attempt", StepID: "step"}, Seed: filepath.Join(bundle, "seed.json")}
 	if got != want {
 		t.Fatalf("context = %+v, want %+v", got, want)
 	}

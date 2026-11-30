@@ -127,7 +127,38 @@ The seed file holds the commit checked out when the agent started (`head`), its 
 
 A hook such as CodeEval's compares the working tree with `head`, so it judges only what the agent changed. An agent that is restarted or resumed is a new start: its seed names the commit at that moment.
 
-A hook that fails, runs out of time or cannot start lets the agent carry on.
+## How a hook answers
+
+When an event comes, Legato runs every hook the agent has for it at the same time, each from its copy, with the variables above.
+
+On standard input a hook gets what Claude Code gave the hook, such as `session_id`, `cwd`, `last_assistant_message` and, at `stop`, `stop_hook_active` (true when the agent is already carrying on after a block). Legato adds a `legato` object:
+
+```json
+"legato": {"version": 1, "tool": "claude-code", "event": "stop",
+  "task_id": "a1b2c3d4", "execution_id": "ex-…", "slot": "main", "role": "",
+  "repo": "github.com/acme/widget", "work_dir": "/home/me/widget",
+  "workflow": {"run_id": "", "attempt_id": "", "step_id": ""},
+  "seed": "…/seed.json", "state_dir": "/tmp/legato-hooks/<execution>/<name>",
+  "stop_id": "", "turn": 3, "stop_blocks_this_turn": 1}
+```
+
+`turn` counts the operator's prompts in this session, and `stop_blocks_this_turn` how many times the agent's stop was blocked in this turn before now.
+
+A hook answers with its exit code:
+
+| The hook | What happens |
+| --- | --- |
+| Exits 0 | It passes. If it prints Claude Code's JSON, Legato reads it: `{"decision": "block", "reason": "…"}` blocks, and `additionalContext` (alone or in `hookSpecificOutput`) adds context at `session_start`. |
+| Exits 2 | It blocks, and what it wrote to standard error is the reason. |
+| Exits with any other code, runs out of time, or cannot start | It failed. The agent carries on as if it passed, and Legato records the failure. |
+
+A block at `stop` keeps the agent working: it is told every blocking hook's reason, each starting `[legato hook <name>]`, in name order, cut to fit 10,000 characters in all. At `session_start` a block cannot stop anything, so its reason reaches the agent as context, the same way.
+
+**Time limits.** Each hook gets its event's `timeout` from `HOOK.yaml` (the table above). A hook that runs out of time is recorded `timeout`, then it and every process it started in its process group are killed.
+
+**Caps.** A stop is blocked at most 3 times in one turn and 20 times in one session. After that the agent's next stop in that turn (or session) runs no hooks and goes through, recorded `capped`. Your next prompt starts the turn's count again; the session's count never starts again. A reload or a restart is a new session.
+
+A hook that fails, runs out of time or cannot start lets the agent carry on, and so does any failure of Legato's own runner.
 
 ## Phase 1 limits
 
@@ -137,4 +168,6 @@ A hook that fails, runs out of time or cannot start lets the agent carry on.
 - There are no per-repository offs and `yields_to` is not acted on yet. A repository whose own `.claude/settings.json` already runs CodeEval's Stop hook, or a `~/.claude/settings.json` that does, runs it twice: once there and once as the managed hook. The code-evaluator repository is one. Untick `codeeval` when you start the agent, or send `hooks_off: [codeeval]`.
 - A `disableAllHooks` setting in Claude Code turns the gate off without a warning.
 - Legato does not yet warn you when an agent's hooks never ran.
+- Hook runs are not recorded or shown yet: a run's outcome reaches no list.
+- While a `stop` hook runs, the agent shows as idle, and a block then shows it working again.
 - Only the web spawn dialog has the boxes; the TUI's spawn dialog does not.

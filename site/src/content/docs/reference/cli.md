@@ -382,6 +382,7 @@ Legato, its hooks and the agent tools it launches run these. You do not need to 
 - `legato agent codex-bridge`: serves a Codex session to Legato's native panel. `legato agent codex` starts it.
 - `legato agent stopped`: turns Claude Code's stop hook into an agent activity.
 - `legato agent permission-resolved`: turns Chimera's permission answers into an agent activity.
+- `legato agent managed-hooks run`: runs your [managed hooks](/legato/agent-tools/managed-hooks/) in a Claude Code session and gives Claude Code their answer. The session's `legato-hooks` plugin runs it.
 - `legato agent allow-read`: lets Claude Code read an image you pasted for the session.
 - `legato agent bridge-hook claude-code`: puts Claude Code's permission requests and questions to Legato's native panel, and reports a failed request there.
 - `legato agent session-created <task-id> <session-id>`: records a session an integration created.
