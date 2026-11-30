@@ -54,8 +54,8 @@ func TestAPushLeavesAPRStatusStaleUntilItIsReadAgain(t *testing.T) {
 		return rows[7]
 	}
 	record("aaa", at)
-	if n, err := s.MarkPRStatusStale(ctx, "acme/Widget", "feature", at.Add(time.Minute)); err != nil || n != 1 {
-		t.Fatalf("marked %d, %v", n, err)
+	if marked, err := s.MarkPRStatusStale(ctx, "acme/Widget", "feature", at.Add(time.Minute)); err != nil || len(marked) != 1 || marked[0] != 7 {
+		t.Fatalf("marked %v, %v", marked, err)
 	}
 	if row := record("aaa", at.Add(59*time.Second)); row.StaleAt == "" {
 		t.Fatal("a read begun before the push settled it")

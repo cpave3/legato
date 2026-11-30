@@ -44,7 +44,7 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 		changed = changed || differs
 	}
 	if changed {
-		publishPRStatuses(bus, at)
+		publishPRStatuses(bus, at, prRefs(repo, numbers...))
 	}
 }
 
@@ -80,17 +80,17 @@ func prStatuses(ctx context.Context, db *store.Store, repo string, numbers []int
 // read again.
 func InvalidatePRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, push GitPush) {
 	now := time.Now()
-	marked := 0
+	var marked []events.PRRef
 	for _, branch := range push.Branches() {
-		n, err := db.MarkPRStatusStale(ctx, push.Repo, branch, now)
+		numbers, err := db.MarkPRStatusStale(ctx, push.Repo, branch, now)
 		if err != nil {
 			log.Printf("pull requests: %s %s was pushed to: %v", push.Repo, branch, err)
 			continue
 		}
-		marked += n
+		marked = append(marked, prRefs(push.Repo, numbers...)...)
 	}
-	if marked > 0 {
-		publishPRStatuses(bus, now)
+	if len(marked) > 0 {
+		publishPRStatuses(bus, now, marked)
 	}
 }
 
@@ -112,11 +112,12 @@ func observePRState(ctx context.Context, db *store.Store, bus *events.Bus, repo 
 		state = status.State
 	}
 	if pr.Head != "" && pr.Head != status.Head && state == "open" {
-		if _, err := db.MarkPRStatusStale(ctx, repo, row.Branch, at); err != nil {
+		numbers, err := db.MarkPRStatusStale(ctx, repo, row.Branch, at)
+		if err != nil {
 			log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
 			return
 		}
-		publishPRStatuses(bus, at)
+		publishPRStatuses(bus, at, prRefs(repo, numbers...))
 		return
 	}
 	if state == status.State && pr.IsDraft == status.Draft {
@@ -135,16 +136,24 @@ func observePRState(ctx context.Context, db *store.Store, bus *events.Bus, repo 
 		log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
 	}
 	if differs {
-		publishPRStatuses(bus, at)
+		publishPRStatuses(bus, at, prRefs(repo, pr.PRNumber))
 	}
 }
 
-// publishPRStatuses tells every page that where a pull request stands
-// changed.
-func publishPRStatuses(bus *events.Bus, at time.Time) {
+// publishPRStatuses tells every page that where pull requests stand changed.
+func publishPRStatuses(bus *events.Bus, at time.Time, prs []events.PRRef) {
 	if bus != nil {
-		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: at})
+		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: at, Payload: events.PRStatusUpdatedPayload{PRs: prs}})
 	}
+}
+
+// prRefs are a repository's pull requests as events name them.
+func prRefs(repo string, numbers ...int) []events.PRRef {
+	var out []events.PRRef
+	for _, number := range numbers {
+		out = append(out, events.PRRef{Repo: strings.ToLower(repo), Number: number})
+	}
+	return out
 }
 
 // PRStatusView is a pull request's status as every API reports it.

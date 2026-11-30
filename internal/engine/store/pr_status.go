@@ -89,15 +89,12 @@ func stillStale(before, read PRStatusRow) bool {
 }
 
 // MarkPRStatusStale marks the open pull requests of a branch as pushed to
-// at at, and says how many there are.
-func (s *Store) MarkPRStatusStale(ctx context.Context, repo, branch string, at time.Time) (int, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE pr_status SET stale_at = ?, changed_at = ?, unsettled = 1 WHERE repo = ? AND branch = ? AND state = 'open'`,
+// at at, and returns their numbers.
+func (s *Store) MarkPRStatusStale(ctx context.Context, repo, branch string, at time.Time) ([]int, error) {
+	var numbers []int
+	err := s.db.SelectContext(ctx, &numbers, `UPDATE pr_status SET stale_at = ?, changed_at = ?, unsettled = 1 WHERE repo = ? AND branch = ? AND state = 'open' RETURNING number`,
 		PRStatusTime(at), PRStatusTime(at), strings.ToLower(repo), branch)
-	if err != nil {
-		return 0, err
-	}
-	n, err := result.RowsAffected()
-	return int(n), err
+	return numbers, err
 }
 
 // PRStatuses are the kept reads of a repository's pull requests, by number.

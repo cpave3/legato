@@ -67,7 +67,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		case "agent_state":
 			bus.Publish(events.Event{Type: events.EventAgentActivityChanged, At: time.Now(), Payload: events.AgentActivityChangedPayload{TaskID: msg.TaskID, Activity: msg.Status}})
 		case "task_update":
-			bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
+			bus.Publish(cardUpdated(msg.TaskID))
 		}
 	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
@@ -82,6 +82,16 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 			srv.NotifyAgentsChanged()
 		}
 	}
+}
+
+// cardUpdated is EventCardUpdated for a card another process changed, "" for
+// one it did not name.
+func cardUpdated(taskID string) events.Event {
+	ev := events.Event{Type: events.EventCardUpdated, At: time.Now()}
+	if taskID != "" {
+		ev.Payload = map[string]string{"id": taskID}
+	}
+	return ev
 }
 
 func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
@@ -103,13 +113,13 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 		// only that one listens.
 		bus.Publish(events.Event{Type: events.EventSubscriptionUsageRefreshRequested, At: time.Now()})
 	case "task_update", "task_note", "worktree_changed":
-		bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
+		bus.Publish(cardUpdated(msg.TaskID))
 		if wn != nil {
 			wn.NotifyAgentsChanged()
 		}
 	case "agent_state":
 		now := time.Now()
-		bus.Publish(events.Event{Type: events.EventCardUpdated, At: now})
+		bus.Publish(cardUpdated(msg.TaskID))
 		bus.Publish(events.Event{Type: events.EventAgentActivityChanged, At: now, Payload: events.AgentActivityChangedPayload{TaskID: msg.TaskID, Activity: msg.Status}})
 		if wn != nil {
 			wn.NotifyAgentsChanged()
@@ -134,12 +144,16 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 	case service.ReeveWaitChanged:
 		// An agent started or stopped waiting on the Reeve, or a wait went
 		// unanswered: its glance moved.
-		bus.Publish(events.Event{Type: events.EventCardUpdated, At: time.Now()})
+		bus.Publish(cardUpdated(msg.TaskID))
 		if wn != nil {
 			wn.NotifyAgentsChanged()
 		}
 	case "pr_linked":
-		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: time.Now()})
+		linked := events.Event{Type: events.EventPRStatusUpdated, At: time.Now()}
+		if msg.TaskID != "" {
+			linked.Payload = events.PRStatusUpdatedPayload{TaskIDs: []string{msg.TaskID}}
+		}
+		bus.Publish(linked)
 		if wn != nil {
 			wn.NotifyAgentsChanged()
 		}

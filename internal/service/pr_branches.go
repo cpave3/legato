@@ -90,7 +90,7 @@ func (p *prTrackingService) DiscoverPRs(ctx context.Context, taskID string) erro
 		return err
 	}
 	changed, err := p.syncTask(ctx, task, cc, syncMode{discover: true}, newPRListings(p.gh))
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return err
 }
 
@@ -116,7 +116,7 @@ func (p *prTrackingService) RefreshBranchStates(ctx context.Context, taskID, rep
 		cc != nil && cc.Repo == repo && slices.Contains(branches, firstNonEmpty(legacy.Branch, cc.Branch)) {
 		adopted, err := p.adoptLegacyPR(ctx, taskID, cc, legacy, true)
 		if err != nil {
-			p.publishIfChanged(p.applyDiscoveryOutcome(ctx, taskID, "error", err.Error()))
+			p.publishIfChanged(ctx, p.applyDiscoveryOutcome(ctx, taskID, "error", err.Error()), taskID)
 			return fmt.Errorf("refresh %s PR #%d: %w", taskID, legacy.PRNumber, err)
 		}
 		changed = adopted
@@ -151,7 +151,7 @@ func (p *prTrackingService) RefreshBranchStates(ctx context.Context, taskID, rep
 	if p.writeSummary(ctx, taskID, "", "") {
 		changed = true
 	}
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return errors.Join(errs...)
 }
 
@@ -780,10 +780,32 @@ func (p *prTrackingService) writeSummary(ctx context.Context, taskID, outcome, s
 	return p.store.UpdatePRMeta(ctx, taskID, raw) == nil
 }
 
-func (p *prTrackingService) publishIfChanged(changed bool) {
-	if changed && p.bus != nil {
-		p.bus.Publish(prStatusUpdated())
+// publishIfChanged announces the pull requests of the tasks that changed.
+func (p *prTrackingService) publishIfChanged(ctx context.Context, changed bool, taskIDs ...string) {
+	if !changed || p.bus == nil {
+		return
 	}
+	payload := events.PRStatusUpdatedPayload{TaskIDs: taskIDs}
+	add := func(pr *store.PRMeta, repo string) {
+		if pr == nil || pr.PRNumber <= 0 || repo == "" {
+			return
+		}
+		if ref := prRefs(repo, pr.PRNumber)[0]; !slices.Contains(payload.PRs, ref) {
+			payload.PRs = append(payload.PRs, ref)
+		}
+	}
+	for _, id := range taskIDs {
+		rows, _ := p.store.ListTaskBranches(ctx, id)
+		for _, row := range rows {
+			add(row.PR, row.Repo)
+		}
+		if task, err := p.store.GetTask(ctx, id); err == nil {
+			if meta, _ := store.ParsePRMeta(task.PRMeta); meta != nil {
+				add(meta, meta.Repo)
+			}
+		}
+	}
+	p.bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: time.Now(), Payload: payload})
 }
 
 // matchUniquePRs is matchTaskPRs, taking a PR by commit only when the commit
