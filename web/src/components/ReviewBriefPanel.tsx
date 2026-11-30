@@ -56,6 +56,8 @@ type ItemProps = {
 function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
   const [note, setNote] = useState("")
   const resolved = item.change === "resolved"
+  // A stale brief's items are past acting on too.
+  const closed = resolved || brief.state === "stale"
   const heading = `${item.kind_label}: ${item.title}`
   return (
     <article aria-label={heading} className={cn("space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3", resolved && "opacity-70")}>
@@ -85,7 +87,7 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
       {questions.length > 0 && <ul aria-label="Questions" className="space-y-1 text-xs text-zinc-400">
         {questions.map((q) => <li key={q.key}>{q.author === "user" ? "You asked" : "The author"}: {q.body}</li>)}
       </ul>}
-      {!resolved && (
+      {!closed && (
         <div className="space-y-2">
           <textarea aria-label={`Note on ${item.title}`} rows={2} value={note} onChange={(event) => setNote(event.target.value)}
             placeholder="A note; for Ask, your question; for Flag, what to change"
@@ -175,6 +177,7 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
       </header>
       {error && <InlineNotice variant="error" className="text-xs">{error}</InlineNotice>}
       {notice && <InlineNotice variant="success" className="text-xs">{notice}</InlineNotice>}
+      {brief.state === "stale" && <InlineNotice variant="warning" className="text-xs">Pushed to since this brief was written. The review runs again, and a new brief follows.</InlineNotice>}
       {brief.state === "collecting" || brief.state === "briefing" ? (
         <p className="flex items-center gap-2 text-sm text-zinc-400"><Loader2 size={14} className="animate-spin" /> The briefer is writing the brief.</p>
       ) : brief.state === "failed" ? (
