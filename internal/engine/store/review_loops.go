@@ -47,7 +47,8 @@ var (
 	// (review_loop_active).
 	ErrReviewLoopActive = errors.New("another review loop holds this pull request")
 	// ErrAuthorLoopActive is an author task whose agent already authors an
-	// open loop (author_loop_active).
+	// open loop that reviews (author_loop_active): one with its passes off
+	// does not count.
 	ErrAuthorLoopActive = errors.New("this task's agent already authors an open review loop")
 	// ErrRunLoopActive is a workflow run that already has an open loop.
 	ErrRunLoopActive = errors.New("this workflow run already has an open review loop")
@@ -123,7 +124,7 @@ type ReviewLoop struct {
 	Outcome     string `db:"outcome"`
 	Reason      string `db:"reason"`
 	// The settings. PassesOff is a handoff whose main turned its review
-	// passes off.
+	// passes off: its loop only remembers so, and does not hold its author.
 	PassesOff    bool `db:"passes_off"`
 	MaxPasses    int  `db:"max_passes"`
 	MaxReentries int  `db:"max_reentries"`
@@ -470,9 +471,9 @@ func openReviewLoopTx(ctx context.Context, tx *sqlx.Tx, open ReviewLoopOpen) (*R
 			return nil, false, err
 		}
 	}
-	if l.AgentAuthor && l.AuthorTask != "" {
+	if l.AgentAuthor && l.AuthorTask != "" && !l.PassesOff {
 		var other string
-		err := tx.GetContext(ctx, &other, `SELECT id FROM review_loops WHERE author_task = ? AND agent_author = 1 AND state = 'open'`, l.AuthorTask)
+		err := tx.GetContext(ctx, &other, `SELECT id FROM review_loops WHERE author_task = ? AND agent_author = 1 AND state = 'open' AND passes_off = 0`, l.AuthorTask)
 		switch {
 		case err == nil && open.YieldAuthor:
 			l.AgentAuthor = false

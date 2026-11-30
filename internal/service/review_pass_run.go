@@ -2069,8 +2069,9 @@ func (c *ReviewRunCaller) messageAuthor(ctx context.Context, taskID, text string
 
 // reviewLoopTask is the task that hosts the loop record an agent of taskID
 // answers: its own (a handoff's card), else the newest run loop it authors.
+// A handoff's loop with its passes off has nothing to answer.
 func reviewLoopTask(ctx context.Context, db *store.Store, taskID string) string {
-	if loop, err := db.GetHandoffReview(ctx, taskID); err == nil && loop != nil {
+	if loop, err := db.CurrentReviewLoop(ctx, taskID); err == nil && loop != nil && !loop.PassesOff {
 		return taskID
 	}
 	loops, err := db.ListRunReviewLoopsAuthoredBy(ctx, taskID)
