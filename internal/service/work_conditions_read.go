@@ -223,10 +223,6 @@ func sharedWords(prs []*WorkPRFact) string {
 	return prsDo(prs, "shares its review loop", "share its review loop")
 }
 
-// operatorLoginKey is the instance value that keeps the operator's GitHub
-// login.
-const operatorLoginKey = "github.operator_login"
-
 // fromReviews adds the required reviews that are all a merge waits for where
 // the operator has given theirs at this head, or opened the pull request and
 // so cannot. Who the operator is on GitHub may not be known: then none.

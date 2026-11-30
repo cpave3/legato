@@ -29,25 +29,31 @@ func TestAReadKeepsWhoApprovedTheHeadAndTheMerge(t *testing.T) {
 // loginGitHub is a GitHub that says whose token it is, or fails to.
 type loginGitHub struct {
 	mockGitHub
-	login string
-	err   error
-	asked int
+	login, mark string
+	err         error
+	asked       int
 }
+
+func (g *loginGitHub) TokenMark() string { return g.mark }
 
 func (g *loginGitHub) Login() (string, error) {
 	g.asked++
 	return g.login, g.err
 }
 
-// The operator's login is learned once, with the reads that are due; a token
-// that names nobody is not asked at each.
-func TestTheOperatorsLoginIsLearnedOnce(t *testing.T) {
+// The operator's login is learned with the reads that are due, and again each
+// day, which a GitHub that does not answer leaves as it was; a token that
+// names nobody is not asked at each. Another token's login is forgotten at
+// once, whether or not it says whose it is.
+func TestTheOperatorsLoginIsLearned(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newLinkFixture(t)
-	gh := &loginGitHub{err: errors.New("forbidden")}
-	svc := NewPRTrackingService(f.db, events.New(), gh, time.Minute, time.Minute).(*prTrackingService)
-	now := f.now
+	gh := &loginGitHub{mark: "a", err: errors.New("forbidden")}
+	start := func() *prTrackingService {
+		return NewPRTrackingService(f.db, events.New(), gh, time.Minute, time.Minute).(*prTrackingService)
+	}
+	svc, now := start(), f.now
 	want := func(login string, asked int) {
 		t.Helper()
 		svc.refreshDueStatuses(ctx, now)
@@ -61,10 +67,24 @@ func TestTheOperatorsLoginIsLearnedOnce(t *testing.T) {
 	now = now.Add(time.Minute)
 	want("", 1)
 	gh.login, gh.err = "cameron", nil
-	now = now.Add(operatorLoginRetry)
+	now = now.Add(time.Hour)
 	want("cameron", 2)
-	now = now.Add(operatorLoginRetry)
+	now = now.Add(23 * time.Hour)
 	want("cameron", 2)
+	gh.err = errors.New("down")
+	now = now.Add(time.Hour)
+	want("cameron", 3)
+	gh.login, gh.err = "cameron-renamed", nil
+	now = now.Add(time.Hour)
+	want("cameron-renamed", 4)
+
+	svc, gh.err = start(), errors.New("down")
+	want("cameron-renamed", 5) // another process, the same token
+	svc, gh.mark = start(), "b"
+	want("", 6)
+	gh.login, gh.err = "zoe", nil
+	now = now.Add(time.Hour)
+	want("zoe", 7)
 }
 
 // A merge that waits for a required review someone else owes is blocked: the
@@ -200,5 +220,74 @@ func TestWhatAConditionWaitsForIsRead(t *testing.T) {
 	got := prStatuses(ctx, f.db, "acme/widget", []int{2, 3, 4})
 	if got[2].State != "open" || got[3].State != "merged" || got[4].MergeCommit != "m4" {
 		t.Errorf("read %+v", got)
+	}
+}
+
+// missingGitHub has no pull request of some numbers, and says which it was
+// asked for, each read together.
+type missingGitHub struct {
+	mockGitHub
+	missing []int
+	reads   [][]int
+}
+
+func (g *missingGitHub) ReadPulls(owner, repo string, numbers []int) ([]github.Pull, error) {
+	g.reads = append(g.reads, numbers)
+	for _, n := range numbers {
+		if slices.Contains(g.missing, n) {
+			return nil, &github.APIError{Kind: github.ErrorNotFound}
+		}
+	}
+	return g.mockGitHub.ReadPulls(owner, repo, numbers)
+}
+
+// A pull request that was declared and is not there costs its repository's
+// others nothing: what only a condition waits for is read apart from them,
+// one at a time, and one that fails ever more rarely.
+func TestADeclaredPullRequestThatIsNotThereBreaksNoOthers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("card")
+	for number := 1; number <= 3; number++ {
+		f.track("card", "feat-"+string(rune('0'+number)), number)
+	}
+	for _, target := range []string{"acme/widget#8", "acme/widget#9", "acme/widget#10"} {
+		f.declared("card", WorkPredicateMerged, target)
+	}
+	gh := &missingGitHub{missing: []int{8, 9}}
+	svc := NewPRTrackingService(f.db, nil, gh, time.Hour, time.Hour).(*prTrackingService)
+	now := time.Now() // what is read is kept at the time it is
+	read := func(after time.Duration) [][]int {
+		now, gh.reads = now.Add(after), nil
+		svc.refreshDueStatuses(ctx, now)
+		return gh.reads
+	}
+	same := func(got, want [][]int) bool { return slices.EqualFunc(got, want, slices.Equal[[]int]) }
+	if got, want := read(0), [][]int{{1, 2, 3}, {10}, {8}, {9}}; !same(got, want) {
+		t.Errorf("read %v, want %v", got, want)
+	}
+	if got := prStatuses(ctx, f.db, "acme/widget", []int{1, 2, 3, 10}); len(got) != 4 {
+		t.Errorf("kept %d", len(got))
+	}
+	failed := [][]int{{8}, {9}}
+	for _, tc := range []struct {
+		after time.Duration
+		want  [][]int
+	}{
+		{59 * time.Second, nil}, {time.Second, failed}, {4 * time.Minute, nil}, {time.Minute, failed}, {14 * time.Minute, nil}, {time.Minute, failed}, {59 * time.Minute, nil}, {time.Minute, failed}, {59 * time.Minute, nil}, {time.Minute, failed},
+	} {
+		missing := slices.DeleteFunc(read(tc.after), func(numbers []int) bool {
+			return slices.Equal(numbers, []int{1, 2, 3}) || slices.Equal(numbers, []int{10})
+		})
+		if !same(missing, tc.want) {
+			t.Errorf("after %s read %v, want %v", tc.after, missing, tc.want)
+		}
+	}
+	// One that comes to be there is read like any other from then on.
+	gh.missing, gh.pulls = []int{9}, map[int]github.Pull{8: {Number: 8, State: "MERGED"}}
+	read(time.Hour)
+	if got := prStatuses(ctx, f.db, "acme/widget", []int{8}); got[8].State != PRMerged {
+		t.Errorf("kept %+v", got)
 	}
 }

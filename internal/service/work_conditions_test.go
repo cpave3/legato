@@ -68,7 +68,7 @@ func (f *engineFixture) wantWaits(card string, want ...string) {
 // declared puts a condition on a card.
 func (f *engineFixture) declared(card, predicate, target string) int64 {
 	f.t.Helper()
-	row, err := f.db.PutWorkCondition(context.Background(), store.WorkConditionRow{TaskID: card, Predicate: predicate, Target: target, Source: WorkFromAgent, DeclaredBy: card, Reason: "why", CreatedAt: f.now.Format(time.RFC3339)})
+	row, _, err := f.db.DeclareWorkCondition(context.Background(), store.WorkConditionRow{TaskID: card, Predicate: predicate, Target: target, Source: WorkFromAgent, DeclaredBy: card, Reason: "why", CreatedAt: f.now.Format(time.RFC3339)}, maxDeclaredConditions, nil)
 	f.ok(err)
 	return row.ID
 }

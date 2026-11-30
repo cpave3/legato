@@ -3,22 +3,18 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
 
 func TestAWorkConditionStandsUntilItIsCleared(t *testing.T) {
 	t.Parallel()
-	ctx, db := context.Background(), newTestStore(t)
-	for _, id := range []string{"a", "b"} {
-		if err := db.CreateTask(ctx, Task{ID: id, Title: id, Status: "Doing", CreatedAt: "2026-11-30T00:00:00Z", UpdatedAt: "2026-11-30T00:00:00Z"}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	ctx, db := context.Background(), conditionStore(t, "a", "b")
 	at := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
 	put := func(task, target, reason string) WorkConditionRow {
 		t.Helper()
-		row, err := db.PutWorkCondition(ctx, WorkConditionRow{TaskID: task, Predicate: "merged", Target: target, Source: "agent", DeclaredBy: task, Reason: reason, CreatedAt: at.Format(time.RFC3339)})
+		row, _, err := db.DeclareWorkCondition(ctx, WorkConditionRow{TaskID: task, Predicate: "merged", Target: target, Source: "agent", DeclaredBy: task, Reason: reason, CreatedAt: at.Format(time.RFC3339)}, 20, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -73,5 +69,109 @@ func TestAWorkConditionStandsUntilItIsCleared(t *testing.T) {
 	}
 	if got := standing(nil); len(got) != 0 {
 		t.Errorf("of a deleted card: %+v", got)
+	}
+}
+
+// No more stand on a card than may, however many are declared at once; one
+// that stands already is none more.
+func TestNoMoreConditionsStandThanMay(t *testing.T) {
+	t.Parallel()
+	ctx, db := context.Background(), conditionStore(t, "a", "b")
+	declare := func(task, target string) error {
+		_, _, err := db.DeclareWorkCondition(ctx, WorkConditionRow{TaskID: task, Predicate: "merged", Target: target, Source: "agent", Reason: "why", CreatedAt: "now"}, 3, nil)
+		return err
+	}
+	if err := declare("b", "o/r#1"); err != nil {
+		t.Fatal(err)
+	}
+	errs := make(chan error, 8)
+	for n := range 8 {
+		go func() { errs <- declare("a", fmt.Sprintf("o/r#%d", n)) }()
+	}
+	full := 0
+	for range 8 {
+		switch err := <-errs; {
+		case errors.Is(err, ErrWorkConditionsFull):
+			full++
+		case err != nil:
+			t.Error(err)
+		}
+	}
+	rows, err := db.ListWorkConditions(ctx, []string{"a"})
+	if err != nil || len(rows) != 3 || full != 5 {
+		t.Fatalf("%d stand, %d refused, %v", len(rows), full, err)
+	}
+	if err := declare("a", rows[0].Target); err != nil {
+		t.Errorf("one that stands: %v", err)
+	}
+}
+
+// A standing condition is taken over by whom it gives way to, and undone to
+// what it was.
+func TestAStandingConditionIsTakenOver(t *testing.T) {
+	t.Parallel()
+	ctx, db := context.Background(), conditionStore(t, "a")
+	row := func(source string) WorkConditionRow {
+		return WorkConditionRow{TaskID: "a", Predicate: "merged", Target: "o/r#1", Source: source, DeclaredBy: source + "-1", Reason: source + " says", CreatedAt: "by " + source}
+	}
+	over := func(standing WorkConditionRow) bool { return standing.Source == "agent" }
+	declare := func(source string) (WorkConditionRow, *WorkConditionRow) {
+		t.Helper()
+		kept, before, err := db.DeclareWorkCondition(ctx, row(source), 20, over)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return kept, before
+	}
+	standing := func() []WorkConditionRow {
+		t.Helper()
+		rows, err := db.ListWorkConditions(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	first, before := declare("agent")
+	if before != nil {
+		t.Fatalf("stood before: %+v", before)
+	}
+	taken, before := declare("operator")
+	want := first
+	want.Source, want.DeclaredBy, want.Reason = "operator", "operator-1", "operator says"
+	if taken != want || before == nil || *before != first {
+		t.Errorf("taken over as %+v from %+v, want %+v from %+v", taken, before, want, first)
+	}
+	if again, before := declare("reeve"); again != want || before == nil || *before != want {
+		t.Errorf("kept as %+v from %+v, want %+v", again, before, want)
+	}
+	if err := db.UndoWorkCondition(ctx, taken, &first); err != nil {
+		t.Fatal(err)
+	}
+	if got := standing(); len(got) != 1 || got[0] != first {
+		t.Errorf("undone to %+v, want %+v", got, first)
+	}
+	if err := db.UndoWorkCondition(ctx, first, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := standing(); len(got) != 0 {
+		t.Errorf("undone to %+v, want none", got)
+	}
+}
+
+// Cleared conditions go with the log; those that stand stay.
+func TestClearedConditionsArePruned(t *testing.T) {
+	t.Parallel()
+	ctx, db := context.Background(), conditionStore(t, "a")
+	at := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
+	for n, cleared := range []string{"", at.Format(time.RFC3339), at.Add(-time.Second).Format(time.RFC3339)} {
+		waitsOn(t, db, "a", "merged", fmt.Sprintf("o/r#%d", n))
+		mustExec(t, db, `UPDATE work_conditions SET cleared_at = ? WHERE target = ?`, cleared, fmt.Sprintf("o/r#%d", n))
+	}
+	if err := db.PruneWorkConditions(ctx, at); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	if err := db.DB().Select(&left, `SELECT target FROM work_conditions ORDER BY id`); err != nil || len(left) != 2 || left[0] != "o/r#0" || left[1] != "o/r#1" {
+		t.Errorf("left %v, %v", left, err)
 	}
 }

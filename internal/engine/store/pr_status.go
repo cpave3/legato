@@ -122,42 +122,66 @@ func (s *Store) PRStatuses(ctx context.Context, repo string, numbers []int) (map
 const prUntied = `(CASE WHEN json_valid(s.status) THEN COALESCE(json_extract(s.status, '$.author'), '') LIKE '%[bot]' ELSE 0 END
 	AND EXISTS (SELECT 1 FROM work_links w WHERE w.kind = 'pr' AND w.thread_id = s.repo || '#' || s.number AND w.task_id IS NULL))`
 
+// prDue says the read of an open pull request is due again, and prFollowed
+// that a task tracks it, or an open review loop, or one approved and waiting
+// for its merge, has it. Their variables are prDueArgs and prFollowedSince.
+const (
+	prDue      = `s.state = 'open' AND (s.read_at < ? OR (s.unsettled = 1 AND (s.read_at < ? OR (s.read_at < ? AND s.changed_at > ?))))`
+	prFollowed = `(EXISTS (SELECT 1 FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE t.archived_at IS NULL
+			AND lower(b.repo) = s.repo AND json_extract(b.pr, '$.pr_number') = s.number)
+		OR EXISTS (SELECT 1 FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
+			WHERE lower(l.repo) = s.repo AND p.number = s.number AND (l.state = 'open' OR (l.outcome = 'approved' AND l.closed_at > ?))))`
+)
+
+func prDueArgs(now time.Time, maxAge time.Duration) []any {
+	return []any{PRStatusTime(now.Add(-maxAge)), PRStatusTime(now.Add(-5 * time.Minute)), PRStatusTime(now.Add(-50 * time.Second)), PRStatusTime(now.Add(-time.Hour))}
+}
+
+func prFollowedSince(now time.Time) string {
+	return now.Add(-7 * 24 * time.Hour).UTC().Format(time.RFC3339)
+}
+
 // PRStatusesDue are the open pull requests whose read is due again at now:
-// those a task tracks, an open review loop has, a loop approved and waiting
-// for its merge has or a condition waits for (LEG-740), and, after them, a bot's that is tied to no
+// those a task tracks, an open review loop has or a loop approved and waiting
+// for its merge has, and, after them, a bot's that is tied to no
 // work (its card may have gone). Due is an unsettled one a minute after the
 // last read for an hour after it changed and five minutes after that, any
 // other after maxAge. Oldest first, at most limit.
 func (s *Store) PRStatusesDue(ctx context.Context, now time.Time, maxAge time.Duration, limit int) ([]PRStatusRow, error) {
 	var rows []PRStatusRow
-	err := s.db.SelectContext(ctx, &rows, `SELECT s.* FROM pr_status s WHERE s.state = 'open'
-		AND (s.read_at < ? OR (s.unsettled = 1 AND (s.read_at < ? OR (s.read_at < ? AND s.changed_at > ?))))
-		AND (EXISTS (SELECT 1 FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE t.archived_at IS NULL
-				AND lower(b.repo) = s.repo AND json_extract(b.pr, '$.pr_number') = s.number)
-			OR EXISTS (SELECT 1 FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
-				WHERE lower(l.repo) = s.repo AND p.number = s.number AND (l.state = 'open' OR (l.outcome = 'approved' AND l.closed_at > ?)))
-			OR EXISTS (SELECT 1 FROM work_conditions c WHERE c.cleared_at = '' AND c.predicate = 'merged' AND c.target = s.repo || '#' || s.number)
-			OR `+prUntied+`)
-		ORDER BY `+prUntied+`, s.read_at LIMIT ?`,
-		PRStatusTime(now.Add(-maxAge)), PRStatusTime(now.Add(-5*time.Minute)), PRStatusTime(now.Add(-50*time.Second)), PRStatusTime(now.Add(-time.Hour)),
-		now.Add(-7*24*time.Hour).UTC().Format(time.RFC3339), limit)
+	err := s.db.SelectContext(ctx, &rows, `SELECT s.* FROM pr_status s WHERE `+prDue+` AND (`+prFollowed+` OR `+prUntied+`)
+		ORDER BY `+prUntied+`, s.read_at LIMIT ?`, append(prDueArgs(now, maxAge), prFollowedSince(now), limit)...)
 	return rows, err
 }
 
+// prOpenElsewhere are the open pull requests a task tracks or an open review
+// loop has.
+const prOpenElsewhere = `SELECT lower(b.repo) AS repo, json_extract(b.pr, '$.pr_number') AS number FROM task_branches b JOIN tasks t ON t.id = b.task_id
+		WHERE t.archived_at IS NULL AND json_extract(b.pr, '$.pr_number') > 0 AND upper(json_extract(b.pr, '$.state')) = 'OPEN'
+	UNION SELECT lower(l.repo), p.number FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
+		WHERE l.state = 'open' AND p.state IN ('', 'open')`
+
 // PRStatusesMissing are the open pull requests a task tracks or an open
-// review loop has, and those a condition waits for, that were never read, at
-// most limit.
+// review loop has that were never read, at most limit.
 func (s *Store) PRStatusesMissing(ctx context.Context, limit int) ([]PRStatusRow, error) {
 	var rows []PRStatusRow
-	err := s.db.SelectContext(ctx, &rows, `SELECT f.repo, f.number FROM (
-			SELECT lower(b.repo) AS repo, json_extract(b.pr, '$.pr_number') AS number FROM task_branches b JOIN tasks t ON t.id = b.task_id
-				WHERE t.archived_at IS NULL AND json_extract(b.pr, '$.pr_number') > 0 AND upper(json_extract(b.pr, '$.state')) = 'OPEN'
-			UNION SELECT lower(l.repo), p.number FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
-				WHERE l.state = 'open' AND p.state IN ('', 'open')
-			UNION SELECT substr(c.target, 1, instr(c.target, '#') - 1), CAST(substr(c.target, instr(c.target, '#') + 1) AS INTEGER) FROM work_conditions c
-				WHERE c.cleared_at = '' AND c.predicate = 'merged' AND instr(c.target, '#') > 1) f
+	err := s.db.SelectContext(ctx, &rows, `SELECT f.repo, f.number FROM (`+prOpenElsewhere+`) f
 		WHERE NOT EXISTS (SELECT 1 FROM pr_status s WHERE s.repo = f.repo AND s.number = f.number) ORDER BY f.repo, f.number LIMIT ?`, limit)
 	return rows, err
+}
+
+// DeclaredPRTargets are the pull requests (owner/name#number) that standing
+// conditions alone wait for (LEG-740) and that are due: never read, or open
+// and due as PRStatusesDue has it; the one read longest ago first. Nothing
+// says they exist.
+func (s *Store) DeclaredPRTargets(ctx context.Context, now time.Time, maxAge time.Duration) ([]string, error) {
+	var targets []string
+	err := s.db.SelectContext(ctx, &targets, `SELECT w.target FROM (SELECT DISTINCT target FROM (`+standingWorkConditions+` AND c.predicate = 'merged')) w
+		LEFT JOIN pr_status s ON s.repo || '#' || s.number = w.target
+		WHERE (s.repo IS NULL AND NOT EXISTS (SELECT 1 FROM (`+prOpenElsewhere+`) f WHERE f.repo || '#' || f.number = w.target))
+			OR (`+prDue+` AND NOT `+prFollowed+`)
+		ORDER BY COALESCE(s.read_at, ''), w.target`, append(prDueArgs(now, maxAge), prFollowedSince(now))...)
+	return targets, err
 }
 
 // PRStatusesWithoutMerge are the merged pull requests of the cards a running
@@ -168,7 +192,7 @@ func (s *Store) PRStatusesWithoutMerge(ctx context.Context, now time.Time, limit
 	var rows []PRStatusRow
 	err := s.db.SelectContext(ctx, &rows, `SELECT s.* FROM pr_status s WHERE s.state = 'merged' AND s.read_at < ? AND s.changed_at > ?
 		AND COALESCE(CASE WHEN json_valid(s.status) THEN json_extract(s.status, '$.merge_commit') END, '') = ''
-		AND EXISTS (SELECT 1 FROM work_links l JOIN work_conditions c ON c.cleared_at = '' AND c.predicate = 'running' AND c.target LIKE l.task_id || '@%'
+		AND EXISTS (SELECT 1 FROM work_links l JOIN (`+standingWorkConditions+` AND c.predicate = 'running') c ON substr(c.target, 1, length(l.task_id) + 1) = l.task_id || '@'
 			WHERE l.kind = '`+WorkLinkPR+`' AND l.thread_id = s.repo || '#' || s.number)
 		ORDER BY s.read_at LIMIT ?`, PRStatusTime(now.Add(-5*time.Minute)), PRStatusTime(now.Add(-7*24*time.Hour)), limit)
 	return rows, err

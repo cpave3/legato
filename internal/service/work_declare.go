@@ -133,7 +133,7 @@ func (e *WorkEngine) DeclareCondition(ctx context.Context, by WorkCaller, taskID
 	if err := e.checkDeclared(ctx, row); err != nil {
 		return nil, err
 	}
-	if row, err = e.db.PutWorkCondition(ctx, row); err != nil {
+	if row, _, err = e.db.DeclareWorkCondition(ctx, row, maxDeclaredConditions, nil); err != nil {
 		return nil, err
 	}
 	e.conditionsChanged(card)

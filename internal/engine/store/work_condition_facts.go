@@ -7,9 +7,11 @@ import (
 
 // What conditions (LEG-740) are worked out from, in bulk.
 
-// ListWaitingWorkItems are the items that wait for something.
+// ListWaitingWorkItems are the items that wait for something, but for those
+// of archived cards.
 func (s *Store) ListWaitingWorkItems(ctx context.Context) ([]WorkItemRow, error) {
-	return selectAllWork[WorkItemRow](ctx, s, workItemSelect+` WHERE result_json LIKE '%"conditions":[{%' ORDER BY task_id`)
+	return selectAllWork[WorkItemRow](ctx, s, workItemSelect+` WHERE result_json LIKE '%"conditions":[{%'
+		AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = task_id AND t.archived_at IS NULL) ORDER BY task_id`)
 }
 
 // WorkTargetCard is a card as a condition's target: found by its ID or its
