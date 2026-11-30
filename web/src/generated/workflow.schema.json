@@ -7103,6 +7103,68 @@
           }
         ]
       },
+      "trigger.handoff": {
+        "location": "trigger.handoff",
+        "description": "The inputs of a handoff trigger: what the main sent, as data",
+        "roots": [
+          {
+            "pattern": "event.task",
+            "description": "The ID of the card this worker made for the handed-off task"
+          },
+          {
+            "pattern": "event.handoff_id",
+            "description": "The handoff's ID, as the main gave it"
+          },
+          {
+            "pattern": "event.repo",
+            "description": "The GitHub repository (owner/name) the work is in"
+          },
+          {
+            "pattern": "event.branch",
+            "description": "The branch the work is on: legato/\u003cmain task id\u003e for a new branch, else the pushed branch"
+          },
+          {
+            "pattern": "event.base",
+            "description": "The branch a new branch starts from, when the main gave one"
+          },
+          {
+            "pattern": "event.kind",
+            "description": "Where the work starts: new-branch or pushed-branch"
+          },
+          {
+            "pattern": "event.purpose",
+            "description": "What the handoff is for: make-change or find-out"
+          },
+          {
+            "pattern": "event.agent_kind",
+            "description": "The agent tool the handoff runs (this worker's default when the main named none)"
+          },
+          {
+            "pattern": "event.account",
+            "description": "The Claude account the agent runs as, when one was chosen"
+          },
+          {
+            "pattern": "event.review",
+            "description": "The handoff's review passes: enabled, and the main's override (agent, model, tier, skill, max_passes) when it gave one"
+          },
+          {
+            "pattern": "event.review.\u003cpath\u003e",
+            "description": "A field of review"
+          },
+          {
+            "pattern": "event.main",
+            "description": "The main that handed the task off"
+          },
+          {
+            "pattern": "event.main.name",
+            "description": "The main's name"
+          },
+          {
+            "pattern": "event.main.instance_id",
+            "description": "The main's instance id"
+          }
+        ]
+      },
       "trigger.pr.changes_requested": {
         "location": "trigger.pr.changes_requested",
         "description": "The inputs of a changes-requested trigger",

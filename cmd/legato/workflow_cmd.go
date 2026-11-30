@@ -205,6 +205,9 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 	if definition != nil && definition.HasChatFallback() {
 		diagnostics = append(diagnostics, validateChatFallbacks(data, definition)...)
 	}
+	if definition != nil && definition.On.Handoff != nil && definition.On.Handoff.Default {
+		diagnostics = append(diagnostics, workflowengine.HandoffDefaultDiagnostics(data, definition, discoveredWorkflows())...)
+	}
 	if definition != nil {
 		for _, d := range diagnostics {
 			fmt.Fprintf(os.Stderr, "%s:%d:%d: %s: %s\n", name, d.Line, d.Column, d.Severity, d.Message)
@@ -239,15 +242,21 @@ func warnOfDescription(definition *workflowengine.Definition) {
 	}
 }
 
-// validateChatFallbacks warns of the file's fallback chat triggers that a
-// discovered workflow's unfiltered trigger leaves nothing to answer. With
-// no database, a trigger is on as its file says.
-func validateChatFallbacks(data []byte, definition *workflowengine.Definition) []workflowengine.Diagnostic {
+// discoveredWorkflows are the workflows this instance finds, for checks
+// that compare a file with the others.
+func discoveredWorkflows() []*workflowengine.Definition {
 	var repositories []workflowengine.RepositoryPreset
 	if cfg, err := config.Load(); err == nil {
 		repositories = workflowRepositoryPresets(cfg)
 	}
-	others := workflowengine.DiscoverFolders(workflowFolders(repositories)).Definitions
+	return workflowengine.DiscoverFolders(workflowFolders(repositories)).Definitions
+}
+
+// validateChatFallbacks warns of the file's fallback chat triggers that a
+// discovered workflow's unfiltered trigger leaves nothing to answer. With
+// no database, a trigger is on as its file says.
+func validateChatFallbacks(data []byte, definition *workflowengine.Definition) []workflowengine.Diagnostic {
+	others := discoveredWorkflows()
 	return workflowengine.ChatFallbackDiagnostics(data, definition, others, func(d *workflowengine.Definition, kind string) bool {
 		for _, trigger := range d.On.List() {
 			if trigger.Kind == kind {

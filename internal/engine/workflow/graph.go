@@ -633,6 +633,8 @@ func triggerSummary(on Triggers, kind string) (string, any) {
 		return on.Chat(kind).describe(kind), on.ChatMention
 	case TriggerChatButton:
 		return on.ChatButton.describe(), on.ChatButton
+	case TriggerHandoff:
+		return on.Handoff.describe(), on.Handoff
 	}
 	return kind, nil
 }

@@ -128,6 +128,31 @@ func TestWorkflowValidateWarnsOfAFallbackThatCanNeverFire(t *testing.T) {
 	}
 }
 
+// A second handoff workflow that says default: true is valid, with a
+// warning that names the other (LEG-722).
+func TestWorkflowValidateWarnsOfASecondDefaultHandoffWorkflow(t *testing.T) {
+	const handoff = "schema_version: 2\nname: NAME\ntitle: T\ndescription: Builds handed-off tasks on this worker. Use it when a main hands work off.\ninputs: {task: {type: task, required: true}}\non:\n  handoff:\n    default: true\n    inputs: {task: \"${{ event.task }}\"}\nsteps:\n  - {id: a, title: A, type: task.note, with: {task: \"${{ workflow.inputs.task }}\", body: hi}}\n"
+	path := writeWorkflowFile(t, strings.ReplaceAll(handoff, "NAME", "mine"))
+	configDir := t.TempDir()
+	t.Setenv("LEGATO_CONFIG", filepath.Join(configDir, "config.yaml"))
+	if err := os.MkdirAll(filepath.Join(configDir, "workflows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "workflows", "theirs.yaml"), []byte(strings.ReplaceAll(handoff, "NAME", "theirs")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var code int
+	stderr := captureStderr(t, func() {
+		captureStdout(t, func() int {
+			code = runCLI([]string{"workflow", "validate", path})
+			return code
+		})
+	})
+	if code != 0 || !strings.Contains(stderr, ":8:14: warning: theirs is also the default handoff workflow") {
+		t.Fatalf("exit %d, stderr = %q", code, stderr)
+	}
+}
+
 // A workflow with no description is valid, with a warning at its title
 // (LEG-717).
 func TestWorkflowValidateWarnsOfAMissingDescription(t *testing.T) {

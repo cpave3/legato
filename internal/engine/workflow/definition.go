@@ -303,6 +303,11 @@ func (d *Definition) problems() []*PathError {
 			add("on."+TriggerChatButton, err)
 		}
 	}
+	if d.On.Handoff != nil {
+		if err := d.On.Handoff.Validate(d.SchemaVersion, d.Inputs); err != nil {
+			add("on."+TriggerHandoff, err)
+		}
+	}
 	if d.On.Schedule != nil {
 		if err := d.On.Schedule.Validate(d.Inputs); err != nil {
 			add("on.schedule", err)

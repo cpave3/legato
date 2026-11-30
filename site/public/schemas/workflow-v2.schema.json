@@ -2365,6 +2365,33 @@
       ],
       "type": "object"
     },
+    "trigger.handoff": {
+      "additionalProperties": false,
+      "properties": {
+        "default": {
+          "description": "The workflow a handoff that names none runs; at most one workflow may be the default",
+          "type": "boolean"
+        },
+        "inputs": {
+          "description": "The run's inputs, by name: literals, or ${{ event.* }} of the handoff",
+          "type": "object",
+          "x-legato": {
+            "context": "trigger.handoff"
+          }
+        },
+        "purposes": {
+          "description": "Only handoffs of these purposes; every handoff when empty",
+          "items": {
+            "enum": [
+              "make-change",
+              "find-out"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "trigger.pr.changes_requested": {
       "additionalProperties": false,
       "properties": {
@@ -2539,6 +2566,14 @@
             }
           ],
           "description": "Start a run when a chat bot set up in Settings › Integrations receives a message"
+        },
+        "handoff": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/trigger.handoff"
+            }
+          ],
+          "description": "Run as the process a handed-off task goes through when this Legato, as a worker, accepts a handoff from a paired main"
         },
         "pr.changes_requested": {
           "allOf": [
@@ -8215,6 +8250,68 @@
           {
             "pattern": "event.commands",
             "description": "The workflows with chat_help: true that run on this bot, one per line"
+          }
+        ]
+      },
+      "trigger.handoff": {
+        "location": "trigger.handoff",
+        "description": "The inputs of a handoff trigger: what the main sent, as data",
+        "roots": [
+          {
+            "pattern": "event.task",
+            "description": "The ID of the card this worker made for the handed-off task"
+          },
+          {
+            "pattern": "event.handoff_id",
+            "description": "The handoff's ID, as the main gave it"
+          },
+          {
+            "pattern": "event.repo",
+            "description": "The GitHub repository (owner/name) the work is in"
+          },
+          {
+            "pattern": "event.branch",
+            "description": "The branch the work is on: legato/\u003cmain task id\u003e for a new branch, else the pushed branch"
+          },
+          {
+            "pattern": "event.base",
+            "description": "The branch a new branch starts from, when the main gave one"
+          },
+          {
+            "pattern": "event.kind",
+            "description": "Where the work starts: new-branch or pushed-branch"
+          },
+          {
+            "pattern": "event.purpose",
+            "description": "What the handoff is for: make-change or find-out"
+          },
+          {
+            "pattern": "event.agent_kind",
+            "description": "The agent tool the handoff runs (this worker's default when the main named none)"
+          },
+          {
+            "pattern": "event.account",
+            "description": "The Claude account the agent runs as, when one was chosen"
+          },
+          {
+            "pattern": "event.review",
+            "description": "The handoff's review passes: enabled, and the main's override (agent, model, tier, skill, max_passes) when it gave one"
+          },
+          {
+            "pattern": "event.review.\u003cpath\u003e",
+            "description": "A field of review"
+          },
+          {
+            "pattern": "event.main",
+            "description": "The main that handed the task off"
+          },
+          {
+            "pattern": "event.main.name",
+            "description": "The main's name"
+          },
+          {
+            "pattern": "event.main.instance_id",
+            "description": "The main's instance id"
           }
         ]
       },
