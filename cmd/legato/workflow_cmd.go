@@ -202,12 +202,7 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 	}
 	definition, diagnostics := workflowengine.Check(name, data)
 	diagnostics = append(diagnostics, workflowengine.DescriptionDiagnostics(data, definition)...)
-	if definition != nil && definition.HasChatFallback() {
-		diagnostics = append(diagnostics, validateChatFallbacks(data, definition)...)
-	}
-	if definition != nil && definition.On.Handoff != nil && definition.On.Handoff.Default {
-		diagnostics = append(diagnostics, workflowengine.HandoffDefaultDiagnostics(data, definition, discoveredWorkflows())...)
-	}
+	diagnostics = append(diagnostics, crossFileDiagnostics(data, definition)...)
 	if definition != nil {
 		for _, d := range diagnostics {
 			fmt.Fprintf(os.Stderr, "%s:%d:%d: %s: %s\n", name, d.Line, d.Column, d.Severity, d.Message)
@@ -240,6 +235,23 @@ func warnOfDescription(definition *workflowengine.Definition) {
 	for _, d := range workflowengine.DescriptionDiagnostics(data, definition) {
 		fmt.Fprintf(os.Stderr, "%s:%d:%d: %s: %s\n", definition.Source, d.Line, d.Column, d.Severity, d.Message)
 	}
+}
+
+// crossFileDiagnostics are the warnings that compare a valid file with the
+// other workflows this instance finds: a chat fallback that can never fire,
+// a second default handoff workflow.
+func crossFileDiagnostics(data []byte, definition *workflowengine.Definition) []workflowengine.Diagnostic {
+	if definition == nil {
+		return nil
+	}
+	var out []workflowengine.Diagnostic
+	if definition.HasChatFallback() {
+		out = append(out, validateChatFallbacks(data, definition)...)
+	}
+	if h := definition.On.Handoff; h != nil && h.Default {
+		out = append(out, workflowengine.HandoffDefaultDiagnostics(data, definition, discoveredWorkflows())...)
+	}
+	return out
 }
 
 // discoveredWorkflows are the workflows this instance finds, for checks

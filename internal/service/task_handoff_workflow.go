@@ -248,17 +248,9 @@ func (e *HandoffAgentExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	if worker == nil {
 		return WorkflowExecutionResult{}, fmt.Errorf("this Legato process takes no handoffs: handoff.agent runs in the Legato that accepted the handoff")
 	}
-	h, err := worker.db.OpenHandoffForTask(ctx, taskID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && h.Workflow == "") {
-		return WorkflowExecutionResult{}, fmt.Errorf("task %s is no handoff run by a workflow: handoff.agent starts only a handed-off task's agent", taskID)
-	}
+	h, err := e.workflowHandoff(ctx, worker, taskID)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
-	}
-	if checker, ok := e.agents.(interface {
-		SlotHasAgent(ctx context.Context, taskID, slot string) bool
-	}); ok && checker.SlotHasAgent(ctx, taskID, store.SlotMain) {
-		return WorkflowExecutionResult{}, fmt.Errorf("task %s already has an agent running", taskID)
 	}
 	opts, failure := worker.launchOptions(ctx, h, true)
 	if failure != "" {
@@ -284,6 +276,24 @@ func (e *HandoffAgentExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	worker.grant(ctx, h)
 	worker.publish(events.EventHandoffChanged, taskID)
 	return WorkflowExecutionResult{Status: "waiting_agent", AgentSession: session, TaskID: taskID}, nil
+}
+
+// workflowHandoff is the open handoff of a card a workflow runs, whose
+// agent has not started.
+func (e *HandoffAgentExecutor) workflowHandoff(ctx context.Context, worker *HandoffWorkerService, taskID string) (*store.Handoff, error) {
+	h, err := worker.db.OpenHandoffForTask(ctx, taskID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && h.Workflow == "") {
+		return nil, fmt.Errorf("task %s is no handoff run by a workflow: handoff.agent starts only a handed-off task's agent", taskID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if checker, ok := e.agents.(interface {
+		SlotHasAgent(ctx context.Context, taskID, slot string) bool
+	}); ok && checker.SlotHasAgent(ctx, taskID, store.SlotMain) {
+		return nil, fmt.Errorf("task %s already has an agent running", taskID)
+	}
+	return h, nil
 }
 
 // Cancel stops the card's agent: a cancelled run, a Return or Recall.
@@ -323,43 +333,49 @@ func (c *WorkflowTriggerCoordinator) HandoffWorkflows(ctx context.Context) workf
 func (c *WorkflowTriggerCoordinator) StartHandoffRun(ctx context.Context, start HandoffRunStart) (string, error) {
 	request, err := c.Fire(ctx, TriggerEvent{Definition: start.Definition, Kind: workflowengine.TriggerHandoff, Key: start.Key,
 		Item: start.TaskID, TaskID: start.TaskID, Context: map[string]any{"event": start.Event}, At: c.clock()})
+	if err == nil && request == nil {
+		// Seen already: a start that began on this database before.
+		request, err = c.handoffRequest(ctx, start)
+	}
 	if err != nil {
 		return "", err
 	}
-	if request == nil {
-		// Seen already: a start that began on this database before.
-		requests, err := c.store.ListWorkflowTriggerRequestsForTask(ctx, start.TaskID)
-		if err != nil {
-			return "", err
-		}
-		for _, r := range requests {
-			if r.TriggerKind == workflowengine.TriggerHandoff && r.EventKey == start.Key {
-				request = &r
-			}
-		}
-		if request == nil {
-			return "", fmt.Errorf("its handoff trigger is switched off")
-		}
-	}
-	switch request.Status {
-	case "started":
-	case "waiting_input":
-		return "", fmt.Errorf("it needs inputs the handoff does not give: %s", request.MissingInputsJSON)
-	default:
-		why := request.Error
-		if why == "" {
-			why = "its request is " + request.Status
-		}
-		return request.RunID, errors.New(why)
-	}
-	view, err := c.store.GetWorkflowRun(ctx, request.RunID)
-	if err != nil {
+	if err := handoffRequestStarted(request); err != nil {
 		return request.RunID, err
 	}
-	if view.Run.Status == "failed" {
-		return request.RunID, errors.New(view.Run.Error)
+	view, err := c.store.GetWorkflowRun(ctx, request.RunID)
+	if err == nil && view.Run.Status == "failed" {
+		err = errors.New(view.Run.Error)
 	}
-	return request.RunID, nil
+	return request.RunID, err
+}
+
+// handoffRequest is the request a handoff's start made before.
+func (c *WorkflowTriggerCoordinator) handoffRequest(ctx context.Context, start HandoffRunStart) (*store.WorkflowTriggerRequest, error) {
+	requests, err := c.store.ListWorkflowTriggerRequestsForTask(ctx, start.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range requests {
+		if r.TriggerKind == workflowengine.TriggerHandoff && r.EventKey == start.Key {
+			return &r, nil
+		}
+	}
+	return nil, fmt.Errorf("its handoff trigger is switched off")
+}
+
+// handoffRequestStarted says why a handoff's request started no run: a
+// handoff cannot wait for inputs or the operator.
+func handoffRequestStarted(request *store.WorkflowTriggerRequest) error {
+	switch {
+	case request.Status == "started":
+		return nil
+	case request.Status == "waiting_input":
+		return fmt.Errorf("it needs inputs the handoff does not give: %s", request.MissingInputsJSON)
+	case request.Error != "":
+		return errors.New(request.Error)
+	}
+	return fmt.Errorf("its request is %s", request.Status)
 }
 
 // CancelHandoffRun cancels a handoff's run, unless it has ended already.

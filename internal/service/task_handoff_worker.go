@@ -528,46 +528,59 @@ func (s *HandoffWorkerService) launchOptions(ctx context.Context, h *store.Hando
 	}
 	in := handoffBriefInput(h, task, notes)
 	in.InWorkflow = inWorkflow
-	if h.Kind == HandoffPushedBranch {
-		base, failure := s.pushedBranch(ctx, h)
-		if failure != "" {
-			return AgentSpawnOptions{}, failure
-		}
-		in.Base = base
-	} else if h.Base != "" {
-		// The main's base branch: fetched now, as below, and checked on
-		// GitHub, so the new branch is never made at a base that is not
-		// there.
-		if failure := s.baseBranch(ctx, h); failure != "" {
-			return AgentSpawnOptions{}, failure
-		}
-		in.Base = h.Base
-	} else if s.opts.Repositories != nil {
-		// A handoff can start long after the person last pushed: fetch now,
-		// whatever the cache's max age, so the new branch starts from
-		// GitHub's default branch as it is. The clone then finds the cache
-		// fresh and does not fetch again.
-		if _, err := s.opts.Repositories.Refresh(ctx, h.Repo); err != nil {
-			return AgentSpawnOptions{}, startFailure(err)
-		}
+	base, failure := s.startingBase(ctx, h)
+	if failure != "" {
+		return AgentSpawnOptions{}, failure
 	}
+	in.Base = base
 	if s.opts.PullRequests != nil && h.Purpose == HandoffMakeChange {
 		in.PullRequests = s.opts.PullRequests.PullRequestMode(ctx, h.Repo)
 	}
 	opts := AgentSpawnOptions{AgentKind: h.AgentKind, Tier: h.AgentTier, Repo: h.Repo, Branch: h.Branch, Assignment: HandoffBrief(in), Unattended: true,
 		Branches: handoffSessionBranches(h), PushedBranch: h.Kind == HandoffPushedBranch, Holder: h.MainTaskID, HandoffPurpose: h.Purpose}
-	snapshot, err := handoffAccountSnapshot(h)
-	if err != nil {
-		return AgentSpawnOptions{}, "reading accepted account: " + err.Error()
-	}
-	if snapshot != nil {
-		opts.AccountIdentity = snapshot
-		opts.Account = snapshot.Account
+	if failure := withAcceptedAccount(h, &opts); failure != "" {
+		return AgentSpawnOptions{}, failure
 	}
 	if h.Kind == HandoffNewBranch {
 		opts.Ref = h.Base
 	}
 	return opts, ""
+}
+
+// startingBase fetches what a handoff starts from and returns the base the
+// brief names: a pushed branch's default branch, or the main's base branch,
+// both checked on GitHub; "" for GitHub's default branch, fetched now.
+func (s *HandoffWorkerService) startingBase(ctx context.Context, h *store.Handoff) (base, failure string) {
+	switch {
+	case h.Kind == HandoffPushedBranch:
+		return s.pushedBranch(ctx, h)
+	case h.Base != "":
+		// The main's base branch: fetched now and checked on GitHub, so the
+		// new branch is never made at a base that is not there.
+		return h.Base, s.baseBranch(ctx, h)
+	case s.opts.Repositories != nil:
+		// A handoff can start long after the person last pushed: fetch now,
+		// whatever the cache's max age, so the new branch starts from
+		// GitHub's default branch as it is. The clone then finds the cache
+		// fresh and does not fetch again.
+		if _, err := s.opts.Repositories.Refresh(ctx, h.Repo); err != nil {
+			return "", startFailure(err)
+		}
+	}
+	return "", ""
+}
+
+// withAcceptedAccount puts the account a handoff was accepted with on its
+// agent's options; the failure says why it cannot be read.
+func withAcceptedAccount(h *store.Handoff, opts *AgentSpawnOptions) string {
+	snapshot, err := handoffAccountSnapshot(h)
+	if err != nil {
+		return "reading accepted account: " + err.Error()
+	}
+	if snapshot != nil {
+		opts.AccountIdentity, opts.Account = snapshot, snapshot.Account
+	}
+	return ""
 }
 
 // handoffAccountSnapshot is the account a handoff was accepted with; nil
