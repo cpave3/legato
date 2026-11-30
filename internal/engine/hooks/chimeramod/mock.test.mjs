@@ -4,10 +4,10 @@ import { register } from './legato/index.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-async function host({ task = 'task-1', subagent = false, write, spawn, output } = {}) {
+async function host({ task = 'task-1', subagent = false, write, usageWrite, spawn, output } = {}) {
   const hooks = new Map();
-  const records = [], spawns = [], logs = [];
-  let closed = false;
+  const records = [], spawns = [], logs = [], usage = [], usageSpawns = [];
+  let closed = false, usageClosed = 0;
   const child = {
     async write(text) { if (write) await write(text); records.push(JSON.parse(text)); },
     close() { closed = true; },
@@ -15,17 +15,34 @@ async function host({ task = 'task-1', subagent = false, write, spawn, output } 
     output: output ?? (async function* () {})(),
     exitPromise: Promise.resolve({ code: 0, signal: null }),
   };
+  const usageChild = () => {
+    let exit;
+    const exitPromise = new Promise(resolve => { exit = resolve; });
+    return {
+      async write(text) { if (usageWrite) await usageWrite(text); usage.push(JSON.parse(text)); },
+      close() { usageClosed++; exit({ code: 0, signal: null }); },
+      output: (async function* () {})(),
+      exitPromise,
+    };
+  };
   const $ = {
     env: { get: name => ({ LEGATO_TASK_ID: task, LEGATO_BIN: '/bin/legato' })[name] },
-    session: { isSubagent: subagent, cwd: '/work' },
+    session: { isSubagent: subagent, cwd: '/work', model: { providerId: 'manticore', modelId: 'gpt' } },
     server: { url: () => 'http://127.0.0.1:7777/secret-token' },
     chimera: { version: '1.2.3' }, api: { version: 1 },
     ui: { log: (text, options) => { logs.push({ text, ...options }); } },
-    process: { spawn: options => { spawns.push(options); if (spawn) spawn(); return child; } },
+    process: { spawn: options => {
+      if (options.argv.includes('--usage')) { usageSpawns.push(options); return usageChild(); }
+      spawns.push(options); if (spawn) spawn(); return child;
+    } },
   };
   await register((type, hook) => hooks.set(type, hook));
   return {
-    records, spawns, logs, context: $, get closed() { return closed; },
+    records, spawns, logs, usage, usageSpawns, context: $, get closed() { return closed; }, get usageClosed() { return usageClosed; },
+    async step(used, fields = {}, next = async () => 'stepped') {
+      const event = { type: 'turn.step', sessionId: 'session-1', model: 'manticore/gpt', ...fields };
+      return hooks.get('turn.step')($, event, async () => { event.usage = used; return next(); });
+    },
     async emit(type, fields = {}, context = $) {
       const hook = hooks.get(type);
       assert.ok(hook, `registered ${type}`);
@@ -238,4 +255,60 @@ test('CHIM-69 fixture keeps child session lifecycles out of the parent link', as
   assert.equal(h.closed, false);
   assert.deepEqual(h.records.map(({ type, sessionId, agentId, background, reason }) => ({ type, sessionId, agentId, background, reason })),
     fixture.stages.map(({ mod: { type, sessionId, agentId, background, reason } }) => ({ type, sessionId, agentId, background, reason })));
+});
+
+const used = (inputTokens, outputTokens, cachedInputTokens = 0) => ({ inputTokens, outputTokens, cachedInputTokens, totalTokens: inputTokens + outputTokens });
+
+test('each model request is reported once, with its own ID, and flushed at the end', async () => {
+  const h = await host();
+  await h.emit('session.start', { reason: 'new', name: 'test' });
+  assert.equal(await h.step(used(100, 10, 60)), 'stepped');
+  await h.step(used(0, 0));
+  await h.step(used(200, 20));
+  await h.emit('compaction.end', { success: true, summary: 's', tokensBefore: 900, tokensAfter: 90, messagesReplaced: 4 });
+  await h.emit('compaction.end', { success: false, error: 'no' });
+  await h.emit('session.end', { reason: 'exit' });
+  assert.deepEqual(h.usageSpawns, [{ argv: ['/bin/legato', 'agent', 'link', 'chimera', '--usage'] }]);
+  assert.equal(h.usageClosed, 1);
+  assert.deepEqual(h.usage.map(({ requestId, at, ...rest }) => rest), [
+    { model: 'manticore/gpt', inputTokens: 100, outputTokens: 10, cachedInputTokens: 60 },
+    { model: 'manticore/gpt', inputTokens: 200, outputTokens: 20, cachedInputTokens: 0 },
+    { model: 'manticore/gpt', inputTokens: 900, outputTokens: 90, cachedInputTokens: 0, compaction: true },
+  ]);
+  assert.equal(new Set(h.usage.map(r => r.requestId)).size, 3);
+  // The session's own link is not told of them.
+  assert.deepEqual(h.records.map(r => r.type), ['session.start', 'session.end']);
+});
+
+test("a subagent's requests are reported as a subagent's, and it starts no session link", async () => {
+  const h = await host({ subagent: true });
+  await h.step(used(5, 5));
+  await h.emit('session.end', { reason: 'exit' });
+  assert.equal(h.usage.length, 1);
+  assert.equal(h.usage[0].subagent, true);
+  assert.deepEqual(h.spawns, []);
+});
+
+test('a usage link that cannot be written to fails no step, and a retried write keeps its ID', async () => {
+  let fail = 2;
+  const sent = [];
+  const h = await host({ usageWrite: async text => { sent.push(JSON.parse(text).requestId); if (fail-- > 0) throw new Error('gone'); } });
+  assert.equal(await h.step(used(1, 1)), 'stepped');
+  await tick();
+  assert.equal(h.usage.length, 1);
+  assert.equal(new Set(sent).size, 1);
+});
+
+test('a step that fails still reports what it used, and its error is the step\'s', async () => {
+  const h = await host();
+  await assert.rejects(h.step(used(3, 0), {}, async () => { throw new Error('provider'); }), /provider/);
+  await tick();
+  assert.equal(h.usage[0].inputTokens, 3);
+});
+
+test('outside Legato no usage is reported', async () => {
+  const h = await host({ task: '' });
+  await h.step(used(1, 1));
+  await tick();
+  assert.deepEqual(h.usageSpawns, []);
 });

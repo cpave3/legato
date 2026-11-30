@@ -329,7 +329,8 @@ func commandTree() *commandDef {
 		group("link", "Connect an agent tool's mod to Legato", []string{"legato agent link chimera"},
 			leaf("chimera", "Connect a Chimera session to Legato", runAgentLinkChimeraContract,
 				[]argumentDef{optionalArg("task-id", "Defaults to LEGATO_TASK_ID")},
-				[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
+				[]commandFlag{valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID"),
+					boolFlag("usage", "Record the model requests the mod writes instead of linking the session")},
 				"legato agent link chimera")),
 	)
 	agent.Children[1].Capabilities.Integration = true

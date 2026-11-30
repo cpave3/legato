@@ -9,6 +9,8 @@ const stateFields = [
   'requestId', 'toolName', 'decision', 'messageId', 'jobId', 'exitCode', 'agentId', 'background',
 ];
 const hookTimeout = 10_000;
+// At exit Chimera gives every end hook two seconds together.
+const usageFlushTimeout = 1500;
 
 function beforeDeadline(promise, deadline) {
   let timer;
@@ -20,7 +22,98 @@ function beforeDeadline(promise, deadline) {
   ]).finally(() => clearTimeout(timer));
 }
 
+// usageReporter sends what each model request used to a link of its own, so
+// it never holds up a hook, and losing it never fails the session's link.
+// Each record has an ID, so one written twice is counted once.
+function usageReporter() {
+  const run = globalThis.crypto.randomUUID();
+  const queue = [];
+  let count = 0;
+  let child;
+  let pump;
+
+  async function drain($) {
+    for (let failures = 0; queue.length;) {
+      try {
+        if (!child) {
+          const started = $.process.spawn({ argv: [$.env.get('LEGATO_BIN'), 'agent', 'link', 'chimera', '--usage'] });
+          const ended = () => { if (child === started) child = undefined; };
+          started.exitPromise.then(ended, ended);
+          (async () => { for await (const _ of started.output); })().catch(() => {});
+          child = started;
+        }
+        await child.write(JSON.stringify(queue[0]) + '\n');
+        queue.shift();
+        failures = 0;
+      } catch {
+        child = undefined;
+        // The records wait for the next request's.
+        if (++failures === 3) return;
+      }
+    }
+  }
+
+  function start($) {
+    pump ??= drain($).catch(() => {}).finally(() => { pump = undefined; });
+    return pump;
+  }
+
+  return {
+    add($, fields) {
+      if (!(fields.inputTokens > 0) && !(fields.outputTokens > 0)) return;
+      const record = { requestId: `${run}:${++count}`, at: new Date().toISOString(), ...fields };
+      if ($.session.isSubagent) record.subagent = true;
+      const hook = $.env.get('LEGATO_HOOK_NAME');
+      if (hook) record.hook = hook;
+      if (queue.length >= 1000) queue.shift();
+      queue.push(record);
+      start($);
+    },
+    async close($) {
+      const flush = async () => {
+        if (queue.length) await start($);
+        if (!child) return;
+        const last = child;
+        last.close();
+        await last.exitPromise;
+      };
+      await beforeDeadline(flush(), Date.now() + usageFlushTimeout).catch(() => {});
+    },
+  };
+}
+
 export async function register(on) {
+  const usage = usageReporter();
+  on('turn.step', async ($, event, next) => {
+    try {
+      return await next();
+    } finally {
+      const used = event.usage;
+      if (used && $.env.get('LEGATO_TASK_ID')) {
+        try {
+          usage.add($, {
+            model: event.model, inputTokens: used.inputTokens, outputTokens: used.outputTokens,
+            cachedInputTokens: used.cachedInputTokens,
+          });
+        } catch {}
+      }
+    }
+  });
+  // Chimera does not say what the request that compacts a conversation
+  // used: Legato estimates it from the context before and after.
+  on('compaction.end', async ($, event, next) => {
+    if (event.success && $.env.get('LEGATO_TASK_ID')) {
+      try {
+        const model = $.session.model;
+        usage.add($, {
+          model: `${model.providerId}/${model.modelId}`, inputTokens: event.tokensBefore,
+          outputTokens: event.tokensAfter, cachedInputTokens: 0, compaction: true,
+        });
+      } catch {}
+    }
+    return next();
+  });
+
   const queue = [];
   let seq = 0;
   let child;
@@ -77,7 +170,13 @@ export async function register(on) {
 
   for (const type of [...stateEvents, ...observerEvents]) {
     on(type, async ($, event, next) => {
-      if (!$.env.get('LEGATO_TASK_ID') || $.session.isSubagent) return next();
+      if (!$.env.get('LEGATO_TASK_ID')) return next();
+      // Beside the session's own last records, never before them.
+      const flushed = type === 'session.end' && event.reason !== 'switch' ? usage.close($) : undefined;
+      if ($.session.isSubagent) {
+        await flushed;
+        return next();
+      }
       activeContext = $;
       if (failure) throw failure;
       const deadline = Date.now() + hookTimeout;
@@ -120,6 +219,7 @@ export async function register(on) {
         await beforeDeadline(output, deadline);
         if (failure) throw failure;
         if (result.code !== 0) throw new Error(`Legato link exited: ${result.code ?? result.signal}`);
+        await flushed;
       }
       return next();
     });

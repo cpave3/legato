@@ -327,6 +327,8 @@ func runAgentHookContract(args []string) int {
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "invalid_input", Message: err.Error(), Exit: exitUsage}, jsonMode)
 	}
+	// Set only in what a managed hook runs.
+	hook.ManagedHook = os.Getenv("LEGATO_HOOK_NAME")
 	executionID, workingDir := parsed.Values["execution-id"], parsed.Values["working-dir"]
 	data := map[string]any{"task_id": taskID, "event": hook.Event}
 	if code, done := viaBroker(command, jsonMode, "agent.hook", map[string]any{
