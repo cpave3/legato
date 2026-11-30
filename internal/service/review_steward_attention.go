@@ -250,7 +250,7 @@ func (c *ReviewRunCaller) stewardNotices(ctx context.Context) []WorkflowNotice {
 			numbers = append(numbers, layer.Number)
 			names = append(names, fmt.Sprintf("#%d", layer.Number))
 		}
-		out = append(out, WorkflowNotice{RunID: rec.RunID, StepID: rec.StepPath, Signal: AttentionSignalWorkflowReviewSteward,
+		out = append(out, WorkflowNotice{RunID: rec.RunID, StepID: rec.StepPath, Signal: AttentionSignalWorkflowReviewIdle,
 			Revision: "idle:" + rec.ClosedAt, Title: "Review loop on " + reviewStackName(rec.Repo, numbers),
 			Reason: fmt.Sprintf("The steward ended idle: seven days with no push, comment, review or check change on %s. Nothing watches it now.", joinAnd(names))})
 	}

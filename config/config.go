@@ -330,29 +330,28 @@ type WebConfig struct {
 	Rail RailConfig `yaml:"rail"`
 }
 
-// RailConfig switches each group of Attention items in the needs-you rail.
-// Unset, every group is shown but Review and Merge. The Attention page
-// always lists everything.
+// RailConfig switches each group of Attention items in the needs-you rail,
+// which shows only items that need the operator or alert them. Unset, every
+// group is shown. The Attention page always lists everything.
 type RailConfig struct {
-	// What agents post for the operator (for_operator), by kind.
+	// What agents post for the operator (for_operator), by kind: what they
+	// ask to do, and questions. Finished work and the rest is FYI.
 	Actions   *bool `yaml:"actions"`
 	Questions *bool `yaml:"questions"`
-	Done      *bool `yaml:"done"`
-	Other     *bool `yaml:"other"`
 	// Approvals: requests that hold an agent mid-turn, and paired
 	// instances' change sets.
 	Approvals *bool `yaml:"approvals"`
-	// Agents waiting or in error.
+	// Agents waiting for the operator.
 	Agents *bool `yaml:"agents"`
-	// Workflows: gates, failures, stuck review loops, triggers.
+	// Workflows: gates, paused steps, briefs, stuck review loops, triggers.
 	Workflows *bool `yaml:"workflows"`
 	Plans     *bool `yaml:"plans"`
-	// Review: review tours ready, handoffs done. Off unless set.
+	// Review: review tours ready, handoffs done.
 	Review *bool `yaml:"review"`
-	// Merge: pull requests that cannot merge, Argus's cases. Off unless set.
+	// Merge: pull requests that wait on the operator, Argus's cases.
 	Merge *bool `yaml:"merge"`
-	// Legato: updates, restarts, settings, devices, handoff, integrations,
-	// engrams, interrupted agents, and any kind with no group of its own.
+	// Legato: security incidents, devices reset, a restart rolled back,
+	// handoffs and workers, and any kind with no group of its own.
 	Legato *bool `yaml:"legato"`
 	// Snooze is how long the phone's needs-you sheet stays closed after the
 	// operator closes it, before it opens by itself again (a Go duration;
@@ -374,12 +373,7 @@ func (r RailConfig) SnoozeDuration() time.Duration {
 }
 
 // RailGroups are the rail's groups, in the order Settings lists them.
-var RailGroups = []string{"actions", "questions", "done", "other", "approvals", "agents", "workflows", "plans", "review", "merge", "legato"}
-
-// RailGroupDefault is what an unset group's switch is.
-func RailGroupDefault(group string) bool {
-	return group != "review" && group != "merge"
-}
+var RailGroups = []string{"actions", "questions", "approvals", "agents", "workflows", "plans", "review", "merge", "legato"}
 
 // Shows says whether the rail shows a group.
 func (r RailConfig) Shows(group string) bool {
@@ -389,10 +383,6 @@ func (r RailConfig) Shows(group string) bool {
 		set = r.Actions
 	case "questions":
 		set = r.Questions
-	case "done":
-		set = r.Done
-	case "other":
-		set = r.Other
 	case "approvals":
 		set = r.Approvals
 	case "agents":
@@ -410,10 +400,7 @@ func (r RailConfig) Shows(group string) bool {
 	default:
 		return false
 	}
-	if set == nil {
-		return RailGroupDefault(group)
-	}
-	return *set
+	return set == nil || *set
 }
 
 type GitHubConfig struct {

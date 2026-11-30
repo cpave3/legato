@@ -358,3 +358,48 @@ func TestAttentionAPIAnswersARefusalElsewhereWithWhereItIs(t *testing.T) {
 		t.Fatalf("status %d, body %s", action.Code, action.Body.String())
 	}
 }
+
+// Dismissing takes the item's revision as GET gives it (source_revision) or
+// as an action does (expected_revision). With none, or one the item has
+// moved on from, it dismisses nothing and says what to send.
+func TestAttentionAPIDismissTakesTheRevisionTheListGives(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-dismiss-body.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	attention := service.NewAttentionService(db, nil)
+	srv := New(nil, nil, nil, "")
+	srv.SetAttentionService(attention)
+	item, err := attention.Upsert(context.Background(), service.AttentionInput{
+		Producer: "workflows", SignalKind: service.AttentionSignalWorkflowFailed, SourceKey: "wr-1:ready", SourceRevision: "paused:ready:1",
+		Title: "Review loop", Reason: "Step failed", Category: "workflow", Urgency: "high", Navigation: service.AttentionNavigation{Kind: "workflow_run", Target: "wr-1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dismiss := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/attention/"+item.ID+"/dismiss", strings.NewReader(body)))
+		return w
+	}
+	for _, body := range []string{"", "{}", `{"revision":"paused:ready:1"}`} {
+		if w := dismiss(body); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "expected_revision") || !strings.Contains(w.Body.String(), "source_revision") {
+			t.Fatalf("body %q: %d %s, want 400 naming the field", body, w.Code, w.Body.String())
+		}
+	}
+	if w := dismiss(`{"source_revision":"paused:ready:0"}`); w.Code != http.StatusConflict {
+		t.Fatalf("an old revision: %d %s", w.Code, w.Body.String())
+	}
+	listed := listAttention(t, srv, "")
+	if len(listed) != 1 {
+		t.Fatalf("a refused dismiss changed the list: %+v", listed)
+	}
+	if w := dismiss(fmt.Sprintf(`{"source_revision":%q}`, listed[0].SourceRevision)); w.Code != http.StatusNoContent {
+		t.Fatalf("the listed revision: %d %s", w.Code, w.Body.String())
+	}
+	if listed := listAttention(t, srv, ""); len(listed) != 0 {
+		t.Fatalf("still listed: %+v", listed)
+	}
+}

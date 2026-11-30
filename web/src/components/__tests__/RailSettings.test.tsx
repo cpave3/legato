@@ -12,11 +12,11 @@ vi.mock("../../lib/configSettings", async (importOriginal) => ({
 import { RailSettings } from "../settings/RailSettings"
 import { readAutoOpen, resetAutoOpenMemory } from "../../lib/railAutoOpen"
 
-const groups = ["actions", "questions", "done", "other", "approvals", "agents", "workflows", "plans", "review", "merge", "legato"]
+const groups = ["actions", "questions", "approvals", "agents", "workflows", "plans", "review", "merge", "legato"]
 function settings(overrides: Record<string, Partial<ConfigSetting>> = {}): ConfigSetting[] {
   return groups.map((group) => ({
     key: `web.rail.${group}`, title: `Rail: ${group}`, kind: "bool", class: "change", mode: "live",
-    value: group !== "review" && group !== "merge", source: "default", pinned: false,
+    value: true, source: "default", pinned: false,
     ...overrides[group],
   }))
 }
@@ -39,12 +39,15 @@ describe("RailSettings", () => {
 
     const agents = screen.getByRole("group", { name: "From agents" })
     const legato = screen.getByRole("group", { name: "From Legato" })
-    for (const name of ["Actions", "Questions", "Finished work", "Anything else"]) {
+    for (const name of ["Actions", "Questions"]) {
       expect(within(agents).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true")
     }
     expect(within(legato).getByRole("button", { name: "Approvals" }).getAttribute("aria-pressed")).toBe("true")
-    expect(within(legato).getByRole("button", { name: "Ready for review" }).getAttribute("aria-pressed")).toBe("false")
-    expect(within(legato).getByRole("button", { name: "Merge blockers" }).getAttribute("aria-pressed")).toBe("false")
+    expect(within(legato).getByRole("button", { name: "Ready for review" }).getAttribute("aria-pressed")).toBe("true")
+    expect(within(legato).getByRole("button", { name: "Merge blockers" }).getAttribute("aria-pressed")).toBe("true")
+    // Finished work and the like are FYI: the rail never shows them.
+    expect(screen.queryByRole("button", { name: "Finished work" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Anything else" })).toBeNull()
     expect(screen.getByText(/The Attention page always lists everything/)).toBeTruthy()
   })
 
@@ -52,7 +55,7 @@ describe("RailSettings", () => {
     wrap(<RailSettings baseUrl="http://legato" settings={settings()} />)
 
     fireEvent.click(screen.getByRole("button", { name: "Merge blockers" }))
-    await waitFor(() => expect(mockSet).toHaveBeenCalledWith("http://legato", "web.rail.merge", true))
+    await waitFor(() => expect(mockSet).toHaveBeenCalledWith("http://legato", "web.rail.merge", false))
     fireEvent.click(screen.getByRole("button", { name: "Questions" }))
     await waitFor(() => expect(mockSet).toHaveBeenCalledWith("http://legato", "web.rail.questions", false))
   })

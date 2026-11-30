@@ -55,7 +55,7 @@ func (a *AgentAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput,
 			Category:       "agent",
 			Urgency:        urgency,
 			Navigation:     AttentionNavigation{Kind: "task", Target: agent.AttributionTaskID},
-			Actions:        []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate"}},
+			Actions:        []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
 		})
 	}
 	return items, nil

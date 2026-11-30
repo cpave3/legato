@@ -446,8 +446,9 @@ func shownAccount(ctx context.Context, db *store.Store, agentSessionID int) stri
 func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *store.WorkflowRunView) {
 	s.waitingAttention(ctx, view)
 	s.addMergeWaits(ctx, view)
+	s.markMoot(ctx, view)
 	for _, step := range view.Steps {
-		if step.Status == WorkflowStepPaused {
+		if step.Status == WorkflowStepPaused && !step.Moot {
 			view.Run.NeedsAttention = true
 			view.Run.AttentionReason = pausedReason(step)
 			break

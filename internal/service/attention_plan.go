@@ -36,6 +36,8 @@ func (a *PlanAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, 
 			actions = append(actions, AttentionAction{
 				ID: "approve", Label: "Approve", Kind: "execute", Intent: "primary", RequiresConfirm: true,
 			})
+		} else {
+			actions[0].Intent = "primary"
 		}
 		items = append(items, AttentionInput{
 			SignalKind: AttentionSignalPlanDecision,

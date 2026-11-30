@@ -151,3 +151,21 @@ func (s *Store) PRStatusesMissing(ctx context.Context, limit int) ([]PRStatusRow
 		WHERE NOT EXISTS (SELECT 1 FROM pr_status s WHERE s.repo = f.repo AND s.number = f.number) ORDER BY f.repo, f.number LIMIT ?`, limit)
 	return rows, err
 }
+
+// PullRequestEnded says whether a pull request is known to have merged or
+// closed: by its kept status, else by the branch or the review loop that
+// tracks it. One nothing is known of has not.
+func (s *Store) PullRequestEnded(ctx context.Context, repo string, number int) (bool, error) {
+	repo = strings.ToLower(repo)
+	var ended bool
+	err := s.db.GetContext(ctx, &ended, `SELECT
+		EXISTS (SELECT 1 FROM pr_status WHERE repo = ?1 AND number = ?2 AND state IN ('merged', 'closed'))
+		OR EXISTS (SELECT 1 FROM task_branches WHERE lower(repo) = ?1 AND json_extract(pr, '$.pr_number') = ?2
+			AND upper(json_extract(pr, '$.state')) = 'MERGED')
+		OR EXISTS (SELECT 1 FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
+			WHERE lower(l.repo) = ?1 AND p.number = ?2 AND p.state = 'merged')
+		OR (NOT EXISTS (SELECT 1 FROM pr_status WHERE repo = ?1 AND number = ?2)
+			AND EXISTS (SELECT 1 FROM task_branches WHERE lower(repo) = ?1 AND json_extract(pr, '$.pr_number') = ?2
+				AND upper(json_extract(pr, '$.state')) = 'CLOSED'))`, repo, number)
+	return ended, err
+}

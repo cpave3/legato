@@ -43,14 +43,21 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 			s.writeAttentionError(w, err)
 			return
 		}
-		// The needs-you rail's view: the groups its settings switch on, and
-		// how many they leave out, for its footer.
+		// The needs-you rail's view: what needs the operator and alerts, of
+		// the groups its settings switch on, and how many groups and FYI
+		// items it leaves out, for its footer.
 		if r.URL.Query().Get("view") == "rail" {
 			rail := s.railConfig(r.Context())
 			hidden := []string{}
 			for _, group := range config.RailGroups {
 				if !rail.Shows(group) {
 					hidden = append(hidden, group)
+				}
+			}
+			fyi := 0
+			for _, item := range items {
+				if item.Tier == service.AttentionTierFYI {
+					fyi++
 				}
 			}
 			items, err = s.railView(r.Context(), items, rail)
@@ -63,9 +70,11 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 				Total       int                     `json:"total"`
 				Hidden      int                     `json:"hidden_groups"`
 				HiddenNames []string                `json:"hidden_names"`
+				// Attention's items the rail leaves to the Attention page.
+				FYI int `json:"fyi"`
 				// How long the phone's sheet stays closed once closed.
 				Snooze int `json:"snooze_seconds"`
-			}{Items: items, Total: len(items), Hidden: len(hidden), HiddenNames: hidden, Snooze: int(rail.SnoozeDuration().Seconds())})
+			}{Items: items, Total: len(items), Hidden: len(hidden), FYI: fyi, HiddenNames: hidden, Snooze: int(rail.SnoozeDuration().Seconds())})
 			return
 		}
 		s.writeJSON(w, http.StatusOK, struct {
@@ -107,14 +116,22 @@ func (s *Server) attentionDismissHandler() http.HandlerFunc {
 		if !s.requireAttentionService(w) {
 			return
 		}
+		// The revision the caller saw, under the name an action's body has
+		// or the one the list gives it.
 		var request struct {
 			ExpectedRevision string `json:"expected_revision"`
+			SourceRevision   string `json:"source_revision"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			s.writeError(w, http.StatusBadRequest, "invalid dismiss request")
+		err := json.NewDecoder(r.Body).Decode(&request)
+		revision := request.ExpectedRevision
+		if revision == "" {
+			revision = request.SourceRevision
+		}
+		if err != nil || revision == "" {
+			s.writeError(w, http.StatusBadRequest, `dismiss needs the revision you saw: {"expected_revision": "<the item's source_revision from GET /api/attention>"}`)
 			return
 		}
-		if err := s.attention.Dismiss(r.Context(), r.PathValue("id"), request.ExpectedRevision); err != nil {
+		if err := s.attention.Dismiss(r.Context(), r.PathValue("id"), revision); err != nil {
 			s.writeAttentionError(w, err)
 			return
 		}

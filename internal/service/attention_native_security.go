@@ -35,7 +35,7 @@ func (a *NativeSecurityAttentionAdapter) Snapshot(ctx context.Context) ([]Attent
 			Reason:     "Legato refused a native control call without valid host authorization. Review the session before continuing.",
 			Detail:     fmt.Sprintf("Category: %s. Refusals: %d. First: %s. Last: %s.", r.Category, r.Count, r.FirstSeenAt, r.LastSeenAt),
 			Navigation: AttentionNavigation{Kind: "task", Target: r.TaskID},
-			Actions:    []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate"}},
+			Actions:    []AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
 		})
 	}
 	return items, nil

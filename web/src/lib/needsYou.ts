@@ -27,23 +27,45 @@ export const needsYouKinds: Record<NeedsYouKind, { word: string; tone: NeedsYouT
   legato: { word: "Legato", tone: "plain" },
 }
 
+// How each signal kind is drawn; any other is Legato's.
+const signalKinds: Partial<Record<string, NeedsYouKind>> = {
+  approval: "approval",
+  operator_action: "action",
+  operator_question: "question",
+  operator_done: "done",
+  operator_other: "other",
+  agent_waiting: "waiting",
+  workflow_agent_asks: "waiting",
+  workflow_waiting_agent: "waiting",
+  workflow_review_author: "waiting",
+  workflow_review_steward: "waiting",
+  workflow_review_idle: "waiting",
+  agent_error: "error",
+  workflow_failed: "failed",
+  workflow_paused: "failed",
+  workflow_trigger_failed: "failed",
+  handoff_failed: "failed",
+  restart_rolled_back: "failed",
+  workflow_manual_gate: "gate",
+  workflow_gate: "gate",
+  workflow_trigger_input: "gate",
+  workflow_trigger_confirmation: "gate",
+  workflow_trigger_loop_stop: "gate",
+  workflow_review_stuck: "gate",
+  plan_decision: "plan",
+  review_ready: "review",
+  handoff_done: "review",
+  workflow_review_brief: "review",
+  pr_merge_blocked: "merge",
+  pr_needs_you: "merge",
+  workflow_merge_waiting: "merge",
+  argus_case: "merge",
+  argus_needs_you: "merge",
+}
+
 // needsYouKind is how an Attention item is drawn, from its signal kind.
 export function needsYouKind(item: Pick<AttentionItem, "signal_kind">): NeedsYouKind {
-  switch (item.signal_kind) {
-    case "approval": return "approval"
-    case "operator_action": return "action"
-    case "operator_question": return "question"
-    case "operator_done": return "done"
-    case "operator_other": return "other"
-    case "agent_waiting": case "workflow_waiting_agent": case "workflow_review_author": case "workflow_review_steward": return "waiting"
-    case "agent_error": return "error"
-    case "workflow_failed": case "workflow_trigger_failed": case "handoff_failed": case "restart_rolled_back": return "failed"
-    case "workflow_manual_gate": case "workflow_gate": case "workflow_trigger_input": case "workflow_trigger_confirmation": case "workflow_trigger_loop_stop": case "workflow_review_stuck": return "gate"
-    case "plan_decision": return "plan"
-    case "review_ready": case "handoff_done": case "workflow_review_brief": return "review"
-    case "pr_merge_blocked": case "workflow_merge_waiting": case "argus_case": case "argus_needs_you": return "merge"
-    default: return "legato"
-  }
+  return signalKinds[item.signal_kind] ?? "legato"
 }
 
 // The how of an item: what the operator runs (a copy action) or opens (a
@@ -63,11 +85,14 @@ export function itemAgent(item: Pick<AttentionItem, "navigation" | "task_id">): 
   return item.task_id
 }
 
-// The rail's view of Attention: the items of the groups its settings show,
-// newest first, each with its rail_group, and how many groups are hidden.
+// The rail's view of Attention: what needs the operator and alerts, of the
+// groups its settings show, newest first, each with its rail_group; how many
+// groups are hidden, and how many FYI items are on the Attention page only.
 export interface RailView {
   items: AttentionItem[]
   hidden: number
+  // Absent from an older server.
+  fyi?: number
   // The groups switched off, as web.rail.<group> names them.
   hiddenNames: string[]
   // How long the phone's sheet stays closed once closed (web.rail.snooze);
@@ -78,13 +103,23 @@ export interface RailView {
 export async function fetchRailAttention(baseUrl: string): Promise<RailView> {
   const resp = await apiFetch(baseUrl, "/api/attention?view=rail")
   if (!resp.ok) throw new Error(await resp.text())
-  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; hidden_names?: string[]; snooze_seconds?: number }
-  return { items: newestFirst(body.items ?? []), hidden: body.hidden_groups ?? 0, hiddenNames: body.hidden_names ?? [], snoozeSeconds: body.snooze_seconds }
+  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; fyi?: number; hidden_names?: string[]; snooze_seconds?: number }
+  return { items: newestFirst(body.items ?? []), hidden: body.hidden_groups ?? 0, fyi: body.fyi ?? 0, hiddenNames: body.hidden_names ?? [], snoozeSeconds: body.snooze_seconds }
 }
 
 // newestFirst orders items by when they last changed, the newest first.
 export function newestFirst(items: AttentionItem[]): AttentionItem[] {
   return [...items].sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
+}
+
+// railLeavesOut says what the rail leaves to the Attention page: the items
+// that are for information only, and the kinds its settings hide. Empty when
+// it leaves nothing out.
+export function railLeavesOut(hidden: number, fyi: number): string {
+  return [
+    fyi > 0 ? `${fyi} for information` : "",
+    hidden > 0 ? `${hidden} ${hidden === 1 ? "kind" : "kinds"} hidden here` : "",
+  ].filter(Boolean).join(" · ")
 }
 
 const FOLDED_KEY = "legato:rail-folded"

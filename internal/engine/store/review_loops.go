@@ -562,6 +562,28 @@ func (s *Store) ReviewLoopForStep(ctx context.Context, runID, stepPath string) (
 	return &l, err
 }
 
+// NewestReviewLoopOfRun returns the newest loop a run opened, nil when it
+// opened none.
+func (s *Store) NewestReviewLoopOfRun(ctx context.Context, runID string) (*ReviewLoop, error) {
+	var l ReviewLoop
+	err := s.db.GetContext(ctx, &l, `SELECT * FROM review_loops WHERE run_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`, runID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &l, err
+}
+
+// ReviewLoopCovers says whether a loop of another run or handoff than
+// notRun has reviewed repo's pull request at or since a time (as SQLite's
+// datetime reads it): one open now, or closed since.
+func (s *Store) ReviewLoopCovers(ctx context.Context, repo string, pr int, notRun, since string) (bool, error) {
+	var covers bool
+	err := s.db.GetContext(ctx, &covers, `SELECT EXISTS (SELECT 1 FROM review_loops l JOIN review_loop_prs p ON p.loop_id = l.id
+		WHERE lower(l.repo) = lower(?) AND p.number = ? AND l.run_id != ?
+			AND (l.state = 'open' OR datetime(l.closed_at) >= datetime(?)))`, repo, pr, notRun, since)
+	return covers, err
+}
+
 // ActiveReviewLoop returns the loop that holds repo's pull request (the
 // repository's case ignored), nil when none does.
 func (s *Store) ActiveReviewLoop(ctx context.Context, repo string, pr int) (*ReviewLoop, error) {

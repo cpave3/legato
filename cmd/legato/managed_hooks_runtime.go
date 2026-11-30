@@ -32,6 +32,16 @@ func managedHookService(cfg *config.Config, db *store.Store) *service.ManagedHoo
 	return hooks
 }
 
+// managedHookAttention is the managed_hooks Attention producer, which asks
+// the hooks again whether a launch warning still stands.
+func managedHookAttention(cfg *config.Config, db *store.Store) *service.ManagedHookAttentionAdapter {
+	adapter := service.NewManagedHookAttentionAdapter(db)
+	if cfg != nil {
+		adapter.SetHooks(managedHookService(cfg, db))
+	}
+	return adapter
+}
+
 // The managed-hooks backstop (LEG-701): one process of a data folder, the
 // one holding managed-hooks.lock, settles each held stop whose runner never
 // answered by its deadline (cli.SweepPendingStops). A process that cannot

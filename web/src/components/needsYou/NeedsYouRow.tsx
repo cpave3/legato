@@ -19,7 +19,9 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind"> }) 
   )
 }
 
-export const button = "inline-flex min-h-7 items-center gap-1.5 rounded-md border border-lw-line-strong/40 bg-lw-raised px-2.5 text-xs font-medium text-lw-text hover:bg-lw-selected disabled:opacity-50"
+const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50"
+export const button = `${buttonShape} border-lw-line-strong/40 bg-lw-raised text-lw-text hover:bg-lw-selected`
+const primaryButton = `${buttonShape} border-lw-accent bg-lw-accent text-[var(--theme-canvas,#fff)] hover:brightness-110`
 export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50"
 
 function hrefOf(action: AttentionAction, item: AttentionItem): { path: string } | { external: string } | null {
@@ -57,7 +59,9 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
   // An action that runs with a macro the operator picks (Resume agent).
   const picks = actions.filter((action) => action.kind === "execute" && action.picks === "macro")
   const reply = actions.find((action) => action.kind === "execute" && action.requires_text)
+  // A primary that opens something (Open brief, Review PR) comes first.
   const navigates = actions.filter((action) => action.kind === "navigate" && action !== link)
+    .sort((a, b) => Number(b.intent === "primary") - Number(a.intent === "primary"))
   const send = () => {
     if (!reply || !text.trim()) return
     onAction(item, reply.id, text.trim())
@@ -93,7 +97,7 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
       <div className="flex flex-wrap items-center gap-1.5">
         {executes.map((action) => (
           <button key={action.id} type="button" disabled={pending}
-            className={action.intent === "primary" ? `${button} border-lw-accent bg-lw-accent text-white hover:bg-lw-accent` : button}
+            className={action.intent === "primary" ? primaryButton : button}
             onClick={() => {
               if (action.confirmation && !window.confirm(action.confirmation)) return
               onAction(item, action.id)
@@ -110,8 +114,8 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
           const target = hrefOf(action, item)
           if (!target) return null
           return "external" in target
-            ? <a key={action.id} href={target.external} target="_blank" rel="noopener noreferrer" className={button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
-            : <Link key={action.id} to={target.path} className={button}>{action.label}</Link>
+            ? <a key={action.id} href={target.external} target="_blank" rel="noopener noreferrer" className={action.intent === "primary" ? primaryButton : button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
+            : <Link key={action.id} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
         })}
         <span className="flex-1" />
         <button type="button" className={quiet} disabled={pending} onClick={() => onDismiss(item)}>Dismiss</button>

@@ -32,7 +32,7 @@ function navigationPath(item: AttentionItem): string | null {
 
 // The signals that block a pull request's merge: Legato's own, and a CI
 // case Argus follows.
-const mergeSignals = new Set(["pr_merge_blocked", "argus_case"])
+const mergeSignals = new Set(["pr_merge_blocked", "pr_needs_you", "argus_case"])
 
 // An integration's name as the label of a link to its own page.
 function producerLabel(producer: string): string {

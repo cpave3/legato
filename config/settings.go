@@ -141,16 +141,14 @@ var registry = []Setting{
 	{Key: "keybindings.vim_mode", Title: "Vim keys", Help: "Not used yet: the board always takes vim keys.", Kind: KindBool, Class: ClassChange, Mode: ModeRestart},
 	{Key: "web.rail.actions", Title: "Actions", Help: "Things agents ask you to do that only you can: a command, a test in a browser, a merge.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.questions", Title: "Questions", Help: "Questions agents asked you in plain words.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.done", Title: "Finished work", Help: "Work agents finished for you to look at.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.other", Title: "Anything else", Help: "Anything else agents post for you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.approvals", Title: "Approvals", Help: "Requests that hold an agent mid-turn, and paired instances' change sets.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.agents", Title: "Agents", Help: "Agents waiting for you or stopped on an error.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.workflows", Title: "Workflows", Help: "Workflow gates, failures, stuck review loops and triggers.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "web.rail.agents", Title: "Agents", Help: "Agents waiting for you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "web.rail.workflows", Title: "Workflows", Help: "Workflow gates, paused steps, review briefs, stuck review loops and triggers.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.plans", Title: "Plans", Help: "Plans waiting for your decision.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.review", Title: "Ready for review", Help: "Review tours ready and handoffs done. Off unless set.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
-	{Key: "web.rail.merge", Title: "Merge blockers", Help: "Pull requests that cannot merge, and Argus's cases. Off unless set.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "web.rail.review", Title: "Ready for review", Help: "Review tours ready and handoffs done.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "web.rail.merge", Title: "Merge blockers", Help: "Pull requests only you can move on, and Argus's cases that need you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.snooze", Title: "After you close it on a phone", Help: "How long the needs-you sheet stays closed before it opens by itself again. A new approval, question, plan or gate opens it sooner.", DefaultLabel: "30m", Kind: KindDuration, Class: ClassChange, Mode: ModeLive, Check: positiveDuration},
-	{Key: "web.rail.legato", Title: "Legato", Help: "Updates, restarts, settings, devices, handoff, integrations, engrams and interrupted agents.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "web.rail.legato", Title: "Legato", Help: "Security incidents, a restart rolled back, and handoffs and workers that need you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.discovery", Title: "Announce on the network", Help: "Announces the web server over mDNS so the phone app finds it. Off, you type its address.", Kind: KindBool, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "agents.mcp.resource_domains", Title: "Hosts agents' pages may load from", Help: "Plain host names that pages agents show may load scripts, styles, fonts and images from. Empty, none.", Kind: KindStrings, Class: ClassRisky, Mode: ModeRestart},
 	{Key: "groups.defaults", Title: "Agent groups", Help: "Group names always offered when you set an agent's group, beside those agents already have.", Kind: KindStrings, Class: ClassChange, Mode: ModeRestart},
@@ -654,8 +652,8 @@ func SettingValue(cfg *Config, key string) (any, error) {
 
 // pointerDefault is the value an unset pointer setting means.
 func pointerDefault(key string, field reflect.Value) any {
-	if group, ok := strings.CutPrefix(key, "web.rail."); ok {
-		return RailGroupDefault(group)
+	if strings.HasPrefix(key, "web.rail.") {
+		return true
 	}
 	switch key {
 	case "notifications.approvals", "notifications.handoff", "notifications.usage", "agents.sandbox.default_mounts", "reeve.host_operations", "reeve.voice.partials", "reeve.watch.started",

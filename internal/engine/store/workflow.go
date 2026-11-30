@@ -127,6 +127,9 @@ type WorkflowStep struct {
 	// step carries beside its text (StepFailure), read from its outputs.
 	ErrorCode string `db:"-" json:"error_code,omitempty"`
 	ErrorLink string `db:"-" json:"error_link,omitempty"`
+	// Moot says that a stopped step's pull request no longer needs it, so
+	// it does not need the operator (LEG-733); the service fills it.
+	Moot bool `db:"-" json:"moot,omitempty"`
 }
 
 type WorkflowStepAttempt struct {

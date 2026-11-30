@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Check, X } from "lucide-react"
 import { useModalLayer } from "../ui/useModalLayer"
 import { setFocusMode, useFocusMode } from "../../lib/focusMode"
-import { itemAgent } from "../../lib/needsYou"
+import { itemAgent, railLeavesOut } from "../../lib/needsYou"
 import { FocusButton, PeerApprovalCard } from "../approvals/ApprovalTray"
 import { RailApproval } from "./RailApproval"
 import { NeedsYouRow } from "./NeedsYouRow"
@@ -12,10 +12,11 @@ import { useAgentInView, useRailApprovals, useRailItems } from "../../hooks/useN
 // NeedsYouSheet is the needs-you rail on a phone: the same list, approvals
 // first, in a sheet over the page that the tab bar's Needs you tab opens.
 export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
-  const { items, hidden, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()
+  const { items, hidden, fyi, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()
   const approvals = useRailApprovals(approvalsShown)
   const inView = useAgentInView()
   const focusMode = useFocusMode()
+  const left = railLeavesOut(hidden, fyi)
   const count = approvals.approvals.length + approvals.peers.length + items.length
   const containerRef = useRef<HTMLDivElement>(null)
   useModalLayer({ open: true, onClose, containerRef })
@@ -60,7 +61,7 @@ export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
           )}
         </div>
         <div className="flex gap-1.5 border-t border-lw-line px-4 py-3 text-xs text-lw-text-2">
-          {hidden > 0 && <><span>{hidden} {hidden === 1 ? "kind" : "kinds"} hidden here</span><span>·</span></>}
+          {left && <><span>{left}</span><span>·</span></>}
           <Link to="/attention" onClick={onClose} className="text-lw-link hover:underline">All in Attention</Link>
         </div>
       </div>

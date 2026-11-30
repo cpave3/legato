@@ -297,6 +297,7 @@ func (a caseAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, e
 			Title: row.Title, Reason: row.Reason, Detail: row.Detail,
 			Category: caseAttentionProducer, Urgency: row.Urgency,
 			Navigation: AttentionNavigation{Kind: "external", Target: row.Link},
+			Actions:    []AttentionAction{{ID: "open", Label: "Open case", Kind: "navigate", Intent: "primary"}},
 		}
 		var target CaseTarget
 		_ = json.Unmarshal([]byte(row.Target), &target)

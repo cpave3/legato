@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -52,27 +53,101 @@ var managedHookWarningKinds = []ManagedHookWarningKind{
 
 // ManagedHookAttentionAdapter is the managed_hooks producer.
 type ManagedHookAttentionAdapter struct {
-	db  *store.Store
-	now func() time.Time
+	db    *store.Store
+	hooks HookSource
+	now   func() time.Time
 }
 
 func NewManagedHookAttentionAdapter(db *store.Store) *ManagedHookAttentionAdapter {
 	return &ManagedHookAttentionAdapter{db: db, now: time.Now}
 }
 
+// SetHooks gives the adapter the managed hooks as agents started now would
+// get them, so a launch warning goes once what was missing is there.
+func (a *ManagedHookAttentionAdapter) SetHooks(hooks HookSource) { a.hooks = hooks }
+
 func (a *ManagedHookAttentionAdapter) Producer() string { return ManagedHookAttentionProducer }
 
 func (a *ManagedHookAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
 	since := a.now().Add(-managedHookWarningWindow)
+	stillOff := a.launchWarningsStand(ctx)
 	var items []AttentionInput
 	for _, kind := range managedHookWarningKinds {
 		got, err := kind.Collect(ctx, a.db, since)
 		if err != nil {
 			return nil, fmt.Errorf("managed hook warnings (%s): %w", kind.Name, err)
 		}
-		items = append(items, got...)
+		for _, item := range got {
+			stands, err := stillOff(item)
+			if err != nil {
+				return nil, err
+			}
+			if stands {
+				items = append(items, item)
+			}
+		}
 	}
 	return items, nil
+}
+
+// launchRevision is the revision of a warning about an agent's launch.
+const launchRevision = "launch"
+
+// launchKey is the source key of a warning about a hook at an agent's
+// launch; splitLaunchKey reads it.
+func launchKey(executionID, kind, hook string) string {
+	return "managed-hook:" + executionID + ":" + kind + ":" + hook
+}
+
+func splitLaunchKey(key string) (executionID, kind, hook string) {
+	parts := strings.SplitN(key, ":", 4)
+	if len(parts) != 4 {
+		return "", "", ""
+	}
+	return parts[1], parts[2], parts[3]
+}
+
+// launchWarningsStand says which warnings still stand: every one but a
+// launch warning (LEG-733) whose agent has ended, or whose hook would not
+// be off for the same reason, and only for something missing, for an agent
+// of the same tool started now. The hooks are asked once per tool.
+func (a *ManagedHookAttentionAdapter) launchWarningsStand(ctx context.Context) func(AttentionInput) (bool, error) {
+	byTool := map[string]map[string][]ManagedHookOff{}
+	missingFor := func(tool string) (map[string][]ManagedHookOff, error) {
+		if missing, ok := byTool[tool]; ok {
+			return missing, nil
+		}
+		set, err := a.hooks.ManagedHooks(ctx, CapabilityRequest{AgentKind: tool, ToolTakesHooks: true})
+		if err != nil {
+			return nil, fmt.Errorf("managed hook warnings: %w", err)
+		}
+		missing := map[string][]ManagedHookOff{}
+		for _, d := range set.Hooks {
+			if !slices.ContainsFunc(d.Off, func(off ManagedHookOff) bool { return !strings.HasPrefix(string(off), "off:missing-") }) {
+				missing[d.Hook.Name] = d.Off
+			}
+		}
+		byTool[tool] = missing
+		return missing, nil
+	}
+	return func(item AttentionInput) (bool, error) {
+		if item.SourceRevision != launchRevision {
+			return true, nil
+		}
+		executionID, kind, hook := splitLaunchKey(item.SourceKey)
+		execution, err := a.db.GetExecution(ctx, executionID)
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if execution.Status != store.ExecutionRunning || a.hooks == nil {
+			return execution.Status == store.ExecutionRunning, nil
+		}
+		missing, err := missingFor(execution.AgentKind)
+		return slices.Contains(missing[hook], ManagedHookOff("off:"+kind)), err
+	}
 }
 
 // managedHookItem is an item on the agent's task, with the parts every kind
@@ -213,7 +288,7 @@ func missingResourceWarnings(ctx context.Context, db *store.Store, since time.Ti
 	}
 	items := make([]AttentionInput, 0, len(offs))
 	for _, off := range offs {
-		items = append(items, managedHookItem("managed-hook:"+off.ExecutionID+":missing-resource:"+off.Name, "launch", off.TaskID,
+		items = append(items, managedHookItem(launchKey(off.ExecutionID, "missing-resource", off.Name), launchRevision, off.TaskID,
 			off.Name+" is off for "+taskLabel(off.TaskID, off.TaskTitle),
 			"The agent started without it: a resource its HOOK.yaml names is not defined, or its path does not exist. The task's notes name it. Define it in Settings › Resources for the agents started next.",
 			""))
@@ -234,7 +309,7 @@ func missingDependencyWarnings(ctx context.Context, db *store.Store, since time.
 	}
 	items := make([]AttentionInput, 0, len(offs)+len(both))
 	for _, off := range append(offs, both...) {
-		items = append(items, managedHookItem("managed-hook:"+off.ExecutionID+":missing-dependency:"+off.Name, "launch", off.TaskID,
+		items = append(items, managedHookItem(launchKey(off.ExecutionID, "missing-dependency", off.Name), launchRevision, off.TaskID,
 			off.Name+" is off for "+taskLabel(off.TaskID, off.TaskTitle),
 			"The agent started without it: a path or command its HOOK.yaml requires is missing. The task's notes name it, and Settings › Managed hooks shows what each hook needs. Put it in place for the agents started next.",
 			""))

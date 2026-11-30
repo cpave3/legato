@@ -45,6 +45,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Restart an agent, keeping its conversation | `POST /api/agents/<id>/restart` |  |
 | List what needs attention | `GET /api/attention` |  |
 | List what the needs-you rail shows, by its settings | `GET /api/attention?view=rail` |  |
+| Dismiss an attention item, as you saw it (`source_revision` from the list) | `POST /api/attention/<id>/dismiss` | `{"expected_revision": "<source_revision>"}` |
 | Change a setting | `PUT /api/config/settings/<key>` | `{"value": …}` |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
 | Read what a worker's review passes can do | `GET /api/settings/workers/<instance_id>/review-passes` |  |
@@ -175,9 +176,10 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/reports/brief-outcomes` | read | Count review brief items by kind and outcome |  |
 | `GET` | `/api/attention` | read | List what needs attention |  |
 | `GET` | `/api/report` | read | Read the time report |  |
+| `POST` | `/api/attention/{id}/actions/{action_id}` | change | Take an attention item's action | `{"expected_revision": "<source_revision>", "text": "…", "confirmed": false}` |
+| `POST` | `/api/attention/{id}/dismiss` | change | Dismiss an attention item | `{"expected_revision": "<source_revision>"}` |
 | `GET` | `/api/report/usage` | read | Read token usage by agent, task, workflow, step, role, model, repo, account or day |  |
-| `POST` | `/api/attention/{id}/actions/{action_id}` | change | Take an attention item's action |  |
-| `POST` | `/api/attention/{id}/dismiss` | change | Dismiss an attention item |  |
+
 
 ## The Reeve
 
