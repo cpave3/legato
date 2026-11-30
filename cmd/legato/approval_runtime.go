@@ -342,6 +342,7 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 		opts.Scope, opts.Work = scope, work
 		return opts
 	})
+	deps.Ops[cli.CloneProvisionOp] = cli.BrokerCloneProvision(newCloneProvisioner(cfg, db, newRepositoryPresetService(cfg, db, nil)))
 	// Agents in the sandbox run their own `legato` commands here.
 	deps.Ops["cli.run"] = cliRunOp(legatoBinary(), *sandboxScratch(cfg), func(ctx context.Context, taskID string) bool {
 		return service.IsReeveTask(ctx, db, taskID)

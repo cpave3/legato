@@ -64,7 +64,7 @@ func TestCloneSetupRunsTheRepositorysCommandsAndKeepsALog(t *testing.T) {
 }
 
 func TestAFailedCloneSetupIsNotedOnTheTask(t *testing.T) {
-	setupClone(t, "[setup]\nrun = [\"echo resolving\", \"exit 7\"]\n")
+	dir := setupClone(t, "[setup]\nrun = [\"echo resolving\", \"exit 7\"]\n")
 	notes := notedFailures(t)
 	t.Setenv("LEGATO_TASK_ID", "task-1")
 
@@ -72,6 +72,9 @@ func TestAFailedCloneSetupIsNotedOnTheTask(t *testing.T) {
 
 	if code == exitOK {
 		t.Fatal("a failed setup succeeded")
+	}
+	if status, _ := os.ReadFile(filepath.Join(dir, ".git", "legato-setup.status")); string(status) != "1\n" {
+		t.Errorf("status %q, want the failure", status)
 	}
 	if len(*notes) != 1 || !strings.HasPrefix((*notes)[0], "task-1: [legato clone setup] ") || !strings.Contains((*notes)[0], "legato-setup.log") || !strings.Contains((*notes)[0], "exit 7") {
 		t.Errorf("notes = %v", *notes)

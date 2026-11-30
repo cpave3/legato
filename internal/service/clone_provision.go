@@ -33,6 +33,10 @@ var ErrProvisionOff = errors.New("giving this repository's clones local files is
 // whose agents do not start then.
 var ErrProvisionStrict = errors.New("the clone was not fully provisioned, and the repository's provisioning is strict")
 
+// ErrProvisionReadOnly: an agent that may only look asked for its clone to
+// be provisioned.
+var ErrProvisionReadOnly = errors.New("an agent that may only look cannot have the clone provisioned")
+
 // CloneProvision is what provisioning gave a clone: names of files in the
 // repository, never what they hold.
 type CloneProvision struct {
@@ -77,6 +81,8 @@ type CloneProvisionStore interface {
 	RecordJobCloneProvision(ctx context.Context, id int64, record string) error
 	ListRunningExecutions(ctx context.Context) ([]store.Execution, error)
 	ExecutionReadOnly(ctx context.Context, executionID string) (bool, error)
+	GetExecution(ctx context.Context, id string) (*store.Execution, error)
+	ListLiveTaskJobClones(ctx context.Context, taskID string) ([]store.JobClone, error)
 }
 
 // CloneProvisionerOptions are what provisioning needs.
@@ -215,6 +221,7 @@ const (
 type CloneProvisionView struct {
 	CloneID int64  `json:"clone_id"`
 	Repo    string `json:"repo"`
+	Path    string `json:"path"`
 	// Mode is the repository's mode now: "" (off), on or strict.
 	Mode string `json:"mode"`
 	// Provision is nil for a clone never provisioned.
@@ -236,7 +243,7 @@ func (p *CloneProvisioner) View(ctx context.Context, id int64) (CloneProvisionVi
 }
 
 func (p *CloneProvisioner) view(ctx context.Context, clone store.JobClone) CloneProvisionView {
-	v := CloneProvisionView{CloneID: clone.ID, Repo: clone.Repo, Mode: p.Mode(ctx, clone.Repo)}
+	v := CloneProvisionView{CloneID: clone.ID, Repo: clone.Repo, Path: clone.Path, Mode: p.Mode(ctx, clone.Repo)}
 	if given, ok := readCloneProvision(clone); ok {
 		v.Provision = &given
 		if given.Commands > 0 {
@@ -294,6 +301,35 @@ func (p *CloneProvisioner) Again(ctx context.Context, id int64, tell bool) (Clon
 		view.Told = p.tellAgents(ctx, *clone, given)
 	}
 	return view, nil
+}
+
+// CloneOfAgent is the clone an agent works in, when it is one its own task
+// works in: store.ErrNotFound otherwise, ErrProvisionReadOnly for an agent
+// that may only look (a reviewer in the author's clone).
+func (p *CloneProvisioner) CloneOfAgent(ctx context.Context, executionID, taskID string) (store.JobClone, error) {
+	execution, err := p.opts.Store.GetExecution(ctx, executionID)
+	if err != nil {
+		return store.JobClone{}, err
+	}
+	if readOnly, err := p.opts.Store.ExecutionReadOnly(ctx, executionID); err != nil || readOnly {
+		return store.JobClone{}, errors.Join(err, ErrProvisionReadOnly)
+	}
+	clones, err := p.opts.Store.ListLiveTaskJobClones(ctx, taskID)
+	if err != nil {
+		return store.JobClone{}, err
+	}
+	fs := HostFS{}
+	for _, clone := range clones {
+		if execution.WorkingDir != "" && within(fs.Real(execution.WorkingDir), fs.Real(clone.Path)) {
+			return clone, nil
+		}
+	}
+	return store.JobClone{}, store.ErrNotFound
+}
+
+// ClonesOfTask are the live clones a task works in.
+func (p *CloneProvisioner) ClonesOfTask(ctx context.Context, taskID string) ([]store.JobClone, error) {
+	return p.opts.Store.ListLiveTaskJobClones(ctx, taskID)
 }
 
 // tellAgents tells the clone's own agents that it was provisioned again.

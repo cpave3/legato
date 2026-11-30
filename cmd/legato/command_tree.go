@@ -174,10 +174,19 @@ func commandTree() *commandDef {
 	clone := group("clone", "Make a clone Legato made for an agent ready to work in", []string{"legato clone setup"},
 		leaf("setup", "Run the setup of the clone in the working directory", runCloneSetupCmd, nil,
 			[]commandFlag{valueFlag("base", "ref", "The ref the clone was made from; the default branch when left out"),
-				valueFlag("primary", "path", "The repository's main checkout, for YG_PRIMARY")},
+				valueFlag("primary", "path", "The repository's main checkout, for YG_PRIMARY"),
+				boolFlag("strict", "Say in the note on a failure that the agent was not started"),
+				boolFlag("in-pane", "Leave recording how it ended to the pane's shell, which Legato gave the command")},
 			"legato clone setup", "legato clone setup --base main"),
+		leaf("provision", "Give a clone the operator's local files again", runCloneProvisionCmd, nil,
+			[]commandFlag{valueFlag("clone", "id", "Outside an agent session: the job clone"),
+				valueFlag("task", "task-id", "Outside an agent session: every clone the task works in"), jsonFlag},
+			"legato clone provision", "legato clone provision --task PROP-645"),
 	)
-	clone.Children[0].Description = "Runs the setup commands of the clone in the working directory: its .legato.toml ([setup] run), else the post_create hooks of its .yggdrasil.toml, " +
+	clone.Children[1].Description = "Copies and links the files the repository's main checkout names ([setup] of its .legato.toml, [provision] of its .yggdrasil.toml) into a clone, " +
+		"when agents.provision turns that on for the repository. Files the clone has are kept, and only files its git ignores are given; it prints their names, never what they hold. " +
+		"In an agent session it is the session's own clone, and the setup's commands run next. Outside one, name a clone or a task: the agents working there are told to run the commands."
+	clone.Children[0].Description = "Runs the setup commands of the clone in the working directory: its .legato.toml ([setup] run), else the post_create hooks of its .yggdrasil.toml, else those of the main checkout it was provisioned from, " +
 		"with Yggdrasil's YG_* variables and LEGATO_CLONE=1. Legato runs it in the pane of a clone it has just made, in the agent's sandbox, before the agent tool starts. " +
 		"Output goes to the terminal and to .git/legato-setup.log; a failure is noted on the task (LEGATO_TASK_ID)."
 	resource := group("resource", "Keep the files and folders agents can be given", []string{"legato resource list", `legato resource add "Obsidian vault" ~/Documents/Vault --write`},

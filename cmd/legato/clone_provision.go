@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/cli"
+	"github.com/cpave3/legato/internal/engine/broker"
+	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// cloneProvisionTimeout bounds a session's request: copying many files takes
+// longer than a hook's report.
+const cloneProvisionTimeout = 2 * time.Minute
+
+// newCloneNotifier is how the operator's command tells a clone's agents;
+// tests replace it.
+var newCloneNotifier = func(cfg *config.Config, db *store.Store) func(ctx context.Context, taskID, message string) error {
+	agents, _, err := commandAgentService(cfg, db, "", nil, events.New(), nil, nil, nil)
+	if err != nil {
+		return nil
+	}
+	queuer, ok := agents.(service.AgentMessageQueuer)
+	if !ok {
+		return nil
+	}
+	return queuer.QueueMessage
+}
+
+// runCloneProvisionCmd gives a clone the operator's local files again. In an
+// agent session it is the session's own clone, found by the host, and the
+// setup's commands then run here, in the agent's sandbox. Outside one it is
+// the operator, who names a clone or a task; the clone's agents are told to
+// run the commands.
+func runCloneProvisionCmd(args []string) int {
+	const command = "clone.provision"
+	parsed, parseErr := parseCommandArgs(args, commandFlagSpecs("clone", "provision"))
+	jsonMode := parsed.Present["json"]
+	if parseErr != nil {
+		return renderCommandError(command, parseErr, jsonMode)
+	}
+	if len(parsed.Positionals) != 0 {
+		return renderCommandError(command, usageError("unexpected_argument", "clone provision accepts no positional arguments"), jsonMode)
+	}
+	clone, task := strings.TrimSpace(parsed.Values["clone"]), strings.TrimSpace(parsed.Values["task"])
+	if socket, token, ok := brokerSession(); ok {
+		if clone != "" || task != "" {
+			return renderCommandError(command, &commandError{Code: "clone_in_session", Exit: exitForbidden,
+				Message: "--clone and --task are refused inside an agent session: it provisions its own clone"}, jsonMode)
+		}
+		return provisionOwnClone(command, socket, token, jsonMode)
+	}
+	if sandboxed() {
+		return renderCommandError(command, &commandError{Code: "broker_unreachable", Exit: exitEnvironment,
+			Message: "this command needs Legato's broker, which this sandboxed session has not been given"}, jsonMode)
+	}
+	if (clone == "") == (task == "") {
+		return renderCommandError(command, usageError("missing_argument", "outside an agent session, clone provision needs --clone <id> or --task <task-id>"), jsonMode)
+	}
+	return provisionNamedClones(command, clone, task, jsonMode)
+}
+
+func provisionOwnClone(command, socket, token string, jsonMode bool) int {
+	ctx, cancel := context.WithTimeout(context.Background(), cloneProvisionTimeout)
+	defer cancel()
+	var view service.CloneProvisionView
+	if err := broker.Call(ctx, socket, token, cli.CloneProvisionOp, nil, &view); err != nil {
+		var refusal *broker.Error
+		if errors.As(err, &refusal) {
+			exit := exitForbidden
+			if refusal.Code == "not_found" {
+				exit = exitNotFound
+			}
+			return renderCommandError(command, &commandError{Code: refusal.Code, Message: refusal.Message, Exit: exit}, jsonMode)
+		}
+		return renderCommandError(command, &commandError{Code: "broker_unreachable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+	}
+	if code := writeCommandSuccess(command, view, cloneProvisionText(view), jsonMode); code != exitOK {
+		return code
+	}
+	if view.Provision == nil || view.Provision.Commands == 0 || jsonMode {
+		return exitOK
+	}
+	if err := os.Chdir(view.Path); err != nil {
+		fmt.Fprintf(os.Stderr, "legato: %v\n", err)
+		return exitEnvironment
+	}
+	return runCloneSetupCmd([]string{"--primary", view.Provision.Primary})
+}
+
+func provisionNamedClones(command, clone, task string, jsonMode bool) int {
+	cfg, db, code := openCommandStoreWithConfig(command, jsonMode)
+	if db == nil {
+		return code
+	}
+	defer db.Close()
+	ctx := context.Background()
+	provisioner := newCloneProvisioner(cfg, db, newRepositoryPresetService(cfg, db, nil))
+	provisioner.SetNotify(newCloneNotifier(cfg, db))
+	var ids []int64
+	if clone != "" {
+		id, err := strconv.ParseInt(clone, 10, 64)
+		if err != nil {
+			return renderCommandError(command, usageError("invalid_input", "--clone takes a job clone's number (GET /api/job-clones lists them)"), jsonMode)
+		}
+		ids = append(ids, id)
+	} else {
+		clones, err := provisioner.ClonesOfTask(ctx, task)
+		if err != nil {
+			return renderCommandError(command, commandDomainError(err), jsonMode)
+		}
+		for _, c := range clones {
+			ids = append(ids, c.ID)
+		}
+		if len(ids) == 0 {
+			return renderCommandError(command, &commandError{Code: "not_found", Message: "task " + task + " works in no clone Legato made", Exit: exitNotFound}, jsonMode)
+		}
+	}
+	views := []service.CloneProvisionView{}
+	var text []string
+	for _, id := range ids {
+		view, err := provisioner.Again(ctx, id, true)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return renderCommandError(command, &commandError{Code: "not_found", Message: fmt.Sprintf("no job clone %d", id), Exit: exitNotFound}, jsonMode)
+		case errors.Is(err, service.ErrProvisionOff):
+			return renderCommandError(command, &commandError{Code: "provision_off", Message: err.Error(), Exit: exitForbidden}, jsonMode)
+		case err != nil:
+			return renderCommandError(command, commandDomainError(err), jsonMode)
+		}
+		views = append(views, view)
+		text = append(text, cloneProvisionText(view))
+	}
+	return writeCommandSuccess(command, map[string]any{"clones": views}, strings.Join(text, "\n"), jsonMode)
+}
+
+// cloneProvisionText says what a clone was given: names only.
+func cloneProvisionText(v service.CloneProvisionView) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s (clone %d) at %s\n", v.Repo, v.CloneID, v.Path)
+	p := v.Provision
+	if p == nil {
+		return b.String() + "  never provisioned"
+	}
+	line := func(label string, names []string) {
+		if len(names) > 0 {
+			fmt.Fprintf(&b, "  %s: %s\n", label, strings.Join(names, ", "))
+		}
+	}
+	line("copied", p.Copied)
+	line("linked", p.Linked)
+	line("kept", p.Kept)
+	for _, s := range p.Skipped {
+		fmt.Fprintf(&b, "  not given: %s: %s\n", s.Name, s.Why)
+	}
+	if p.Problem != "" {
+		fmt.Fprintf(&b, "  problem: %s\n", p.Problem)
+	}
+	switch {
+	case p.Commands == 0:
+		b.WriteString("  no commands to run")
+	case len(v.Told) > 0:
+		fmt.Fprintf(&b, "  %s: told to run the setup's commands", strings.Join(v.Told, ", "))
+	default:
+		b.WriteString("  run `legato clone setup` in the clone to run its commands")
+	}
+	return b.String()
+}

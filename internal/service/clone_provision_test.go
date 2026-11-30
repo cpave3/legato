@@ -336,3 +336,26 @@ func TestAClonesCommandsState(t *testing.T) {
 		}
 	}
 }
+
+// An agent may ask for its own clone only, and one that may only look for
+// none.
+func TestTheCloneAnAgentWorksIn(t *testing.T) {
+	f := newProvisionFixture(t, yggPrimary(t), config.ProvisionOn)
+	if err := f.spawn(); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	clone := f.clone(t)
+	if got, err := f.p.CloneOfAgent(ctx, clone.ExecutionID, "task-1"); err != nil || got.ID != clone.ID {
+		t.Fatalf("clone %+v (%v)", got, err)
+	}
+	if _, err := f.p.CloneOfAgent(ctx, clone.ExecutionID, "task-2"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("a task that does not work in it: %v", err)
+	}
+	if err := f.db.SetExecutionReadOnly(ctx, clone.ExecutionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.p.CloneOfAgent(ctx, clone.ExecutionID, "task-1"); !errors.Is(err, ErrProvisionReadOnly) {
+		t.Errorf("a read-only agent: %v", err)
+	}
+}

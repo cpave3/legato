@@ -27,7 +27,8 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"columns sync":   {"change", "Sync the board's columns from the configuration"},
 
 	// Clones.
-	"clone setup": {"never", "Run a clone's setup"},
+	"clone setup":     {"never", "Run a clone's setup"},
+	"clone provision": {"risky", "Give a clone the operator's local files again"},
 
 	// Resources.
 	"resource list":   {"read", "List the resources"},
