@@ -454,12 +454,11 @@ func closedSummary(phase, outcome string) string {
 
 // runLive says a run's status is not an end.
 func runLive(status string) bool {
-	switch status {
-	case "succeeded", "failed", "cancelled", WorkflowRunStopped:
-		return false
-	}
-	return status != ""
+	return status != "" && !slices.Contains(endedRunStatuses, status)
 }
+
+// endedRunStatuses are the statuses of a run that has ended.
+var endedRunStatuses = []string{"succeeded", "failed", "cancelled", WorkflowRunStopped}
 
 // runChain is a run and its parents, the run first; empty when the run is
 // not found.

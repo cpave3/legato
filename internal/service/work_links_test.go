@@ -533,6 +533,27 @@ func TestOrphansAreUntiedUntilTheyAreLinked(t *testing.T) {
 	f.wantLink("agent", "ex-1", "card", WorkViaTask)
 }
 
+// What ended since it was linked is not untied work, though its link stands
+// until the next sweep; nor is a pull request GitHub last said is merged.
+func TestThreadsThatEndedAreNotUntied(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.run("wr-1", "", "")
+	f.run("wr-2", "", "")
+	f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1"},
+		store.ReviewLoopPR{Number: 7, Author: "legato-author[bot]", State: "open"},
+		store.ReviewLoopPR{Number: 8, Author: "legato-author[bot]", State: "open"})
+	f.agent(store.Execution{ID: "ex-1", ExecutionTaskID: "own-wr-1", Kind: store.ExecutionWorkflowAgent})
+	f.agent(store.Execution{ID: "ex-2", ExecutionTaskID: "own-wr-2", Kind: store.ExecutionWorkflowAgent})
+	f.sweep()
+	f.exec(`UPDATE workflow_runs SET status = 'stopped' WHERE id = 'wr-1'`)
+	f.exec(`UPDATE workflow_runs SET status = 'paused' WHERE id = 'wr-2'`)
+	f.exec(`UPDATE review_loops SET state = 'closed'`)
+	f.exec(`INSERT INTO pr_status (repo, number, state, status, read_at, changed_at) VALUES ('acme/widget', 7, 'merged', '{}', 'x', 'x')`)
+	f.ok(f.db.TerminalizeExecution(context.Background(), "ex-1", store.ExecutionSucceeded))
+	f.wantUntied("run wr-2", "pr acme/widget#8", "agent ex-2")
+}
+
 func TestASweepWritesNothingWhenNothingChanged(t *testing.T) {
 	t.Parallel()
 	f := newLinkFixture(t)
@@ -558,6 +579,105 @@ func TestASweepWritesNothingWhenNothingChanged(t *testing.T) {
 	if !slices.Equal(before, after) {
 		t.Fatalf("links = %+v, want %+v", after, before)
 	}
+}
+
+// Every kind of thread that names the run, one way or another, moves with it.
+func TestARelinkOfARunMovesWhatNamesIt(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("card", "other")
+	f.run("wr-1", "card", "")
+	f.loopID("rl-1", store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1"})
+	f.exec(`INSERT INTO review_loop_prs (loop_id, number, position, state) VALUES ('rl-1', 7, 0, 'open')`)
+	f.agent(store.Execution{ID: "ex-own", TaskID: "own-wr-1", ExecutionTaskID: "own-wr-1"})
+	f.agent(store.Execution{ID: "ex-run", Kind: store.ExecutionWorkflowAgent, ExecutionTaskID: f.ephemeral("step"), WorkflowRunID: "wr-1"})
+	f.approval(store.Approval{ID: "ap-1", Source: ApprovalSourceCredential, SourceKey: "ex-run/github/9"})
+	f.attention("approvals", "ap-1", "")
+	f.exec(`INSERT INTO attention_items (id, producer, source_key, source_revision, title, reason, category, urgency, navigation_json, actions_json, status)
+		VALUES ('att-2', 'workflows', 'wr-1:work', '1', 'Look', 'why', 'c', 'normal', '{}', '[]', 'open')`)
+	f.exec(`INSERT INTO operator_items (id, task_id, attribution_task_id, execution_id, kind, title) VALUES ('oi-1', 'x', 'x', 'ex-own', 'action', 'Look')`)
+	f.exec(`INSERT INTO review_briefs (id, loop_id, revision, state) VALUES ('rb-1', 'rl-1', 1, 'ready')`)
+	f.exec(`INSERT INTO review_briefs (id, loop_id, run_id, revision, state) VALUES ('rb-2', 'rl-x', 'wr-1', 1, 'ready')`)
+	f.ok(f.db.InsertPlanRevision(context.Background(), store.Plan{ID: "pl-1", TaskID: "own-wr-1", Title: "Plan", Status: "proposed", LatestRevision: 1},
+		store.PlanRevision{ID: "pr-1", PlanID: "pl-1", Revision: 1, Markdown: "# Plan"}, nil))
+	f.exec(`INSERT INTO job_clones (id, execution_id, task_id, repo, path, created_at) VALUES (9, 'ex-run', 'x', 'acme/widget', '/x', 'x')`)
+	f.sweep()
+	threads := [][2]string{{"run", "wr-1"}, {"loop", "rl-1"}, {"pr", "acme/widget#7"}, {"agent", "ex-own"}, {"agent", "ex-run"}, {"approval", "ap-1"},
+		{"attention", "att-1"}, {"attention", "att-2"}, {"operator_item", "oi-1"}, {"brief", "rb-1"}, {"brief", "rb-2"}, {"plan", "pl-1"}, {"clone", "9"}}
+	want := func(task string) {
+		t.Helper()
+		for _, th := range threads {
+			if got := f.owner(th[0], th[1]); got != task {
+				t.Errorf("%s %s belongs to %q, want %q", th[0], th[1], got, task)
+			}
+		}
+	}
+	want("card")
+
+	f.exec(`UPDATE workflow_runs SET related_task_id = 'other' WHERE id = 'wr-1'`)
+	f.relink(WorkScope{Runs: []string{"wr-1"}})
+	want("other")
+}
+
+// A relink links only what its scope names, or what is linked to it: the
+// rest is the sweep's.
+func TestARelinkLinksTheThreadsOfItsScopeOnly(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("card", "other")
+	item := func(id, task string) {
+		f.exec(`INSERT INTO operator_items (id, task_id, attribution_task_id, kind, title) VALUES (?, ?, ?, 'action', 'Look')`, id, task, task)
+	}
+	brief := func(id, task string) {
+		f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES (?, 'rl-' || ?, ?, 1, 'ready')`, id, id, task)
+	}
+	item("oi-card", "card")
+	item("oi-other", "other")
+	f.sweep()
+
+	f.exec(`UPDATE operator_items SET status = 'closed'`)
+	for _, task := range []string{"card", "other"} {
+		item("oi-new-"+task, task)
+		brief("rb-"+task, task)
+		f.agent(store.Execution{ID: "ex-" + task, TaskID: task, ExecutionTaskID: task})
+	}
+	f.relink(WorkScope{Tasks: []string{"card"}})
+	linked := func() []string {
+		links, err := f.db.ListWorkLinks(context.Background())
+		f.ok(err)
+		var ids []string
+		for _, l := range links {
+			ids = append(ids, l.ThreadID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	if got, want := linked(), []string{"ex-card", "oi-new-card", "oi-other", "rb-card"}; !slices.Equal(got, want) {
+		t.Errorf("threads linked after the relink = %v, want %v", got, want)
+	}
+	f.sweep()
+	if got, want := linked(), []string{"ex-card", "ex-other", "oi-new-card", "oi-new-other", "rb-card", "rb-other"}; !slices.Equal(got, want) {
+		t.Errorf("threads linked after the sweep = %v, want %v", got, want)
+	}
+}
+
+func TestARelinkFindsAPullRequestEveryPlaceThatNamesItInAnyCase(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("card", "other")
+	f.exec(`UPDATE tasks SET pr_meta = '{"repo":"Acme/Widget","pr_number":7,"branch":"feat"}' WHERE id = 'card'`)
+	f.track("other", "feat-8", 8)
+	f.relink(WorkScope{PRs: []string{"acme/widget#7", "acme/widget#8", "acme/gadget#7", "nonsense"}})
+	f.wantLink("pr", "acme/widget#7", "card", WorkViaLookup)
+	f.wantLink("pr", "acme/widget#8", "other", WorkViaBranch)
+	if links, err := f.db.ListWorkLinks(context.Background()); err != nil || len(links) != 2 {
+		t.Fatalf("links = %+v, %v; want the two pull requests something names", links, err)
+	}
+
+	// A card whose cached pull request cannot be read names none.
+	f.exec(`UPDATE tasks SET pr_meta = 'not json' WHERE id = 'card'`)
+	f.relink(WorkScope{PRs: []string{"acme/widget#8"}})
+	f.wantLink("pr", "acme/widget#8", "other", WorkViaBranch)
 }
 
 func TestARelinkMovesATasksThreadsAndDropsThoseGone(t *testing.T) {

@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -33,18 +36,45 @@ func (s *Store) ListWorkLinks(ctx context.Context) ([]WorkLink, error) {
 	return links, err
 }
 
-// ListWorkLinksForTask is every thread that belongs to a task.
-func (s *Store) ListWorkLinksForTask(ctx context.Context, taskID string) ([]WorkLink, error) {
+// ListWorkLinksForTasks is every thread that belongs to one of the tasks.
+func (s *Store) ListWorkLinksForTasks(ctx context.Context, taskIDs ...string) ([]WorkLink, error) {
 	var links []WorkLink
-	err := s.db.SelectContext(ctx, &links, workLinkSelect+` WHERE task_id = ? ORDER BY kind, thread_id`, taskID)
+	err := s.selectIn(ctx, &links, workLinkSelect+` WHERE task_id IN (?) ORDER BY kind, thread_id`, taskIDs)
 	return links, err
 }
 
-// ListUntiedWorkLinks is every thread of the given kinds tied to no work.
-func (s *Store) ListUntiedWorkLinks(ctx context.Context, kinds ...string) ([]WorkLink, error) {
+// ListWorkLinksOf are the links of the given threads of a kind.
+func (s *Store) ListWorkLinksOf(ctx context.Context, kind string, threadIDs []string) ([]WorkLink, error) {
 	var links []WorkLink
-	err := s.selectIn(ctx, &links, workLinkSelect+` WHERE task_id IS NULL AND kind IN (?) ORDER BY kind, thread_id`, kinds)
+	err := s.selectIn(ctx, &links, workLinkSelect+` WHERE thread_id IN (?) AND kind = ?`, threadIDs, kind)
 	return links, err
+}
+
+// UntiedWork is a live thread tied to no work.
+type UntiedWork struct {
+	Kind     string `db:"kind"`
+	ThreadID string `db:"thread_id"`
+	Title    string `db:"title"`
+	Since    string `db:"since"`
+}
+
+// ListUntiedWork is every run, open review loop and running agent tied to no
+// work, oldest first in each kind: runs whose status is none of ended, agents
+// that are not the Reeve's nor an ephemeral task's. Pull requests are
+// ListUntiedWorkPRs'.
+func (s *Store) ListUntiedWork(ctx context.Context, ended []string) ([]UntiedWork, error) {
+	var threads []UntiedWork
+	err := s.selectIn(ctx, &threads, `SELECT w.kind, w.thread_id, r.workflow_title AS title, r.created_at AS since
+			FROM work_links w JOIN workflow_runs r ON r.id = w.thread_id
+			WHERE w.kind = '`+WorkLinkRun+`' AND w.task_id IS NULL AND r.status NOT IN (?) AND r.status <> ''
+		UNION ALL SELECT w.kind, w.thread_id, l.repo, l.created_at
+			FROM work_links w JOIN review_loops l ON l.id = w.thread_id
+			WHERE w.kind = '`+WorkLinkLoop+`' AND w.task_id IS NULL AND l.state = '`+ReviewLoopOpenState+`'
+		UNION ALL SELECT w.kind, w.thread_id, a.title, a.started_at
+			FROM work_links w JOIN (`+workAgentSelect+` WHERE COALESCE(t.ephemeral, 0) = 0 AND COALESCE(t.kind, '') <> '`+TaskKindReeve+`') a ON a.execution_id = w.thread_id
+			WHERE w.kind = '`+WorkLinkAgent+`' AND w.task_id IS NULL AND a.status = 'running'
+		ORDER BY kind, since, thread_id`, ended)
+	return threads, err
 }
 
 // GetWorkLink is one thread's link; ErrNotFound for a thread not linked yet.
@@ -143,10 +173,10 @@ func (s *Store) GetWorkTask(ctx context.Context, id string) (*WorkTask, error) {
 	return nil, nil
 }
 
-// WorkPartIDs are the swarm parts of a task.
-func (s *Store) WorkPartIDs(ctx context.Context, taskID string) ([]string, error) {
+// WorkPartIDs are the swarm parts of the tasks.
+func (s *Store) WorkPartIDs(ctx context.Context, taskIDs []string) ([]string, error) {
 	var ids []string
-	err := s.db.SelectContext(ctx, &ids, `SELECT id FROM swarm_subtasks WHERE parent_task_id = ?`, taskID)
+	err := s.selectIn(ctx, &ids, `SELECT id FROM swarm_subtasks WHERE parent_task_id IN (?)`, taskIDs)
 	return ids, err
 }
 
@@ -171,17 +201,19 @@ func (s *Store) ListWorkRuns(ctx context.Context) ([]WorkRun, error) {
 	return runs, err
 }
 
-// ListWorkRunTrees is every run above and below the given ones, themselves
-// included, oldest first.
-func (s *Store) ListWorkRunTrees(ctx context.Context, ids []string) ([]WorkRun, error) {
+// ListWorkRunLines is the given runs with every run above and below them,
+// not those beside them, oldest first.
+func (s *Store) ListWorkRunLines(ctx context.Context, ids []string) ([]WorkRun, error) {
 	var runs []WorkRun
-	err := s.selectIn(ctx, &runs, `WITH RECURSIVE up(id) AS (
+	err := s.selectIn(ctx, &runs, `WITH RECURSIVE seed(id) AS (
 			SELECT id FROM workflow_runs WHERE id IN (?)
+		), up(id) AS (
+			SELECT id FROM seed
 			UNION SELECT p.parent_run_id FROM workflow_runs p JOIN up ON p.id = up.id WHERE COALESCE(p.parent_run_id, '') <> ''
-		), tree(id) AS (
-			SELECT id FROM up UNION SELECT c.id FROM workflow_runs c JOIN tree ON c.parent_run_id = tree.id
+		), down(id) AS (
+			SELECT id FROM seed UNION SELECT c.id FROM workflow_runs c JOIN down ON c.parent_run_id = down.id
 		)
-		`+workRunSelect+` WHERE r.id IN (SELECT id FROM tree) ORDER BY r.created_at, r.rowid`, ids)
+		`+workRunSelect+` WHERE r.id IN (SELECT id FROM up UNION SELECT id FROM down) ORDER BY r.created_at, r.rowid`, ids)
 	return runs, err
 }
 
@@ -193,8 +225,8 @@ func (s *Store) WorkRunIDsNaming(ctx context.Context, taskIDs []string) ([]strin
 		`SELECT id FROM workflow_runs WHERE related_task_id IN (?)`,
 		`SELECT id FROM workflow_runs WHERE task_id IN (?)`,
 		`SELECT DISTINCT run_id FROM workflow_step_attempts WHERE task_id IN (?)`,
-		`SELECT DISTINCT a.run_id FROM workflow_step_attempts a JOIN agent_sessions s ON s.id = a.agent_session_id WHERE s.task_id IN (?)`,
-		`SELECT DISTINCT a.run_id FROM workflow_step_attempts a JOIN executions e ON e.agent_session_id = a.agent_session_id WHERE e.execution_task_id IN (?)`,
+		`SELECT DISTINCT run_id FROM workflow_step_attempts WHERE agent_session_id IN (SELECT id FROM agent_sessions WHERE task_id IN (?))`,
+		`SELECT DISTINCT run_id FROM workflow_step_attempts WHERE agent_session_id IN (SELECT agent_session_id FROM executions WHERE execution_task_id IN (?))`,
 	} {
 		var found []string
 		if err := s.selectIn(ctx, &found, query, taskIDs); err != nil {
@@ -312,21 +344,52 @@ type WorkPR struct {
 	Title  string `db:"title"`
 }
 
-const workPRSelect = `SELECT * FROM (
-		SELECT lower(l.repo) AS repo, p.number, p.branch, p.author, lower(p.state) AS state, p.loop_id, l.state = 'open' AS loop_open,
+// workPRPlace is one kind of place: its rows, which of them name a pull
+// request, and the (repo, number) they name. A column that may hold no JSON
+// is read inside its CASE only.
+type workPRPlace struct {
+	rows, names string
+	// of keeps those of one repository (the first ?) and some numbers (the
+	// second).
+	of string
+}
+
+var workPRPlaces = []workPRPlace{
+	{rows: `SELECT lower(l.repo) AS repo, p.number, p.branch, p.author, lower(p.state) AS state, p.loop_id, l.state = 'open' AS loop_open,
 			p.author_task, '' AS task_id, 0 AS archived, 0 AS tracked, 0 AS cached, p.title
-			FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
-		UNION ALL
-		SELECT lower(b.repo), json_extract(b.pr, '$.pr_number'), b.branch, COALESCE(json_extract(b.pr, '$.author'), ''),
+			FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id`,
+		names: `1`,
+		of:    `lower(l.repo) = ? AND p.number IN (?)`},
+	{rows: `SELECT lower(b.repo), json_extract(b.pr, '$.pr_number'), b.branch, COALESCE(json_extract(b.pr, '$.author'), ''),
 			lower(COALESCE(json_extract(b.pr, '$.state'), '')), '', 0, '', b.task_id, t.archived_at IS NOT NULL, 1, 0, ''
-			FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE CASE WHEN json_valid(b.pr) THEN COALESCE(json_extract(b.pr, '$.pr_number'), 0) ELSE 0 END > 0
-		UNION ALL
-		SELECT lower(json_extract(t.pr_meta, '$.repo')), json_extract(t.pr_meta, '$.pr_number'), COALESCE(json_extract(t.pr_meta, '$.branch'), ''),
+			FROM task_branches b JOIN tasks t ON t.id = b.task_id`,
+		names: `CASE WHEN json_valid(b.pr) THEN COALESCE(json_extract(b.pr, '$.pr_number'), 0) ELSE 0 END > 0`,
+		of:    `lower(b.repo) = ? AND CASE WHEN json_valid(b.pr) THEN json_extract(b.pr, '$.pr_number') IN (?) ELSE 0 END`},
+	{rows: `SELECT lower(json_extract(t.pr_meta, '$.repo')), json_extract(t.pr_meta, '$.pr_number'), COALESCE(json_extract(t.pr_meta, '$.branch'), ''),
 			COALESCE(json_extract(t.pr_meta, '$.author'), ''), lower(COALESCE(json_extract(t.pr_meta, '$.state'), '')), '', 0, '', t.id, t.archived_at IS NOT NULL, 0, 0, ''
-			FROM tasks t WHERE CASE WHEN json_valid(t.pr_meta) THEN json_extract(t.pr_meta, '$.pr_number') > 0 AND COALESCE(json_extract(t.pr_meta, '$.repo'), '') <> '' ELSE 0 END
-		UNION ALL
-		SELECT repo, number, branch, '', state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(status) THEN COALESCE(json_extract(status, '$.title'), '') ELSE '' END FROM pr_status
-	) w`
+			FROM tasks t`,
+		names: `CASE WHEN json_valid(t.pr_meta) THEN json_extract(t.pr_meta, '$.pr_number') > 0 AND COALESCE(json_extract(t.pr_meta, '$.repo'), '') <> '' ELSE 0 END`,
+		// Few tasks have one: the rest are passed over without reading JSON.
+		of: `t.pr_meta IS NOT NULL AND CASE WHEN json_valid(t.pr_meta)
+			THEN lower(json_extract(t.pr_meta, '$.repo')) = ? AND json_extract(t.pr_meta, '$.pr_number') IN (?) ELSE 0 END`},
+	{rows: `SELECT c.repo, c.number, c.branch, '', c.state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.title'), '') ELSE '' END FROM pr_status c`,
+		names: `1`,
+		of:    `c.repo = ? AND c.number IN (?)`},
+}
+
+// workPRRows is the places kept says of each, together.
+func workPRRows(kept func(workPRPlace) string) string {
+	arms := make([]string, 0, len(workPRPlaces))
+	for _, place := range workPRPlaces {
+		arms = append(arms, place.rows+` WHERE `+kept(place))
+	}
+	return strings.Join(arms, ` UNION ALL `)
+}
+
+var (
+	workPRSelect   = `SELECT w.* FROM (` + workPRRows(func(p workPRPlace) string { return p.names }) + `) w`
+	workPRSelectOf = `SELECT w.* FROM (` + workPRRows(func(p workPRPlace) string { return p.of + ` AND ` + p.names }) + `) w`
+)
 
 // The order names a tie's winner: loops, then tasks, by ID.
 const workPROrder = ` ORDER BY w.repo, w.number, w.loop_id DESC, w.task_id`
@@ -341,8 +404,41 @@ func (s *Store) ListWorkPRs(ctx context.Context) ([]WorkPR, error) {
 // ListWorkPRsByID is every place the given pull requests (owner/name#number,
 // lower case) are named.
 func (s *Store) ListWorkPRsByID(ctx context.Context, ids []string) ([]WorkPR, error) {
+	numbers := map[string][]int{}
+	for _, id := range ids {
+		repo, number, _ := strings.Cut(id, "#")
+		if n, err := strconv.Atoi(number); err == nil && n > 0 {
+			numbers[repo] = append(numbers[repo], n)
+		}
+	}
 	var prs []WorkPR
-	err := s.selectIn(ctx, &prs, workPRSelect+` WHERE w.repo || '#' || w.number IN (?)`+workPROrder, ids)
+	for _, repo := range slices.Sorted(maps.Keys(numbers)) {
+		var args []any
+		for range workPRPlaces {
+			args = append(args, repo, numbers[repo])
+		}
+		query, args, err := sqlx.In(workPRSelectOf+workPROrder, args...)
+		if err != nil {
+			return nil, err
+		}
+		var found []WorkPR
+		if err := s.db.SelectContext(ctx, &found, query, args...); err != nil {
+			return nil, err
+		}
+		prs = append(prs, found...)
+	}
+	return prs, nil
+}
+
+// ListUntiedWorkPRs is every place the pull requests tied to no work that
+// some place says are open are named.
+func (s *Store) ListUntiedWorkPRs(ctx context.Context) ([]WorkPR, error) {
+	var prs []WorkPR
+	err := s.db.SelectContext(ctx, &prs, `WITH place AS MATERIALIZED (`+workPRSelect+`), untied(repo, number) AS (
+			SELECT DISTINCT p.repo, p.number FROM place p JOIN work_links l ON l.kind = '`+WorkLinkPR+`' AND l.thread_id = p.repo || '#' || p.number
+			WHERE p.state = 'open' AND l.task_id IS NULL
+		)
+		SELECT w.* FROM place w JOIN untied u ON u.repo = w.repo AND u.number = w.number`+workPROrder)
 	return prs, err
 }
 
@@ -388,7 +484,8 @@ const workAgentSelect = `SELECT e.id AS execution_id, COALESCE(e.task_id, '') AS
 // ListWorkAgents is every agent that runs, or can be resumed.
 func (s *Store) ListWorkAgents(ctx context.Context) ([]WorkAgent, error) {
 	var agents []WorkAgent
-	err := s.db.SelectContext(ctx, &agents, workAgentSelect+` WHERE e.status = 'running' OR a.status = 'interrupted' ORDER BY e.started_at, e.id`)
+	err := s.db.SelectContext(ctx, &agents, workAgentSelect+` WHERE e.status = 'running'
+		OR e.agent_session_id IN (SELECT id FROM agent_sessions WHERE status = 'interrupted') ORDER BY e.started_at, e.id`)
 	return agents, err
 }
 
@@ -433,18 +530,68 @@ const (
 	WorkLinkPlan         = "plan"
 )
 
-// ListWorkRefs is every such thread.
-func (s *Store) ListWorkRefs(ctx context.Context) ([]WorkRef, error) {
-	var refs []WorkRef
-	err := s.db.SelectContext(ctx, &refs, `
-		SELECT 'attention' AS kind, id, producer AS source, source_key, task_id, '' AS other_task_id, '' AS execution_id, '' AS loop_id, '' AS run_id
+// The refs that are live, which are few, and those kept for good.
+const (
+	workLiveRefSelect = `SELECT 'attention' AS kind, id, producer AS source, source_key, task_id, '' AS other_task_id, '' AS execution_id, '' AS loop_id, '' AS run_id
 			FROM attention_items WHERE status = 'open'
 		UNION ALL SELECT 'approval', id, source, source_key, task_id, '', execution_id, '', '' FROM approval_requests WHERE status = 'pending'
 		UNION ALL SELECT 'operator_item', id, '', '', attribution_task_id, task_id, execution_id, '', '' FROM operator_items WHERE status = 'open'
-		UNION ALL SELECT 'brief', id, '', '', task_id, host_task, execution_id, loop_id, run_id FROM review_briefs
+		UNION ALL SELECT 'clone', CAST(id AS TEXT), '', '', task_id, '', execution_id, '', '' FROM job_clones WHERE removed_at IS NULL`
+	workKeptRefSelect = `SELECT 'brief' AS kind, id, '' AS source, '' AS source_key, task_id, host_task AS other_task_id, execution_id, loop_id, run_id FROM review_briefs
 		UNION ALL SELECT 'plan', id, '', '', task_id, '', '', '', '' FROM plans
 		UNION ALL SELECT 'handoff', main_instance_id || '/' || handoff_id, '', '', task_id, '', '', '', '' FROM handoffs
-		UNION ALL SELECT 'handoff', handoff_id, '', '', task_id, '', '', '', '' FROM away_tasks
-		UNION ALL SELECT 'clone', CAST(id AS TEXT), '', '', task_id, '', execution_id, '', '' FROM job_clones WHERE removed_at IS NULL`)
+		UNION ALL SELECT 'handoff', handoff_id, '', '', task_id, '', '', '', '' FROM away_tasks`
+)
+
+// ListWorkRefs is every such thread.
+func (s *Store) ListWorkRefs(ctx context.Context) ([]WorkRef, error) {
+	var refs []WorkRef
+	err := s.db.SelectContext(ctx, &refs, workLiveRefSelect+` UNION ALL `+workKeptRefSelect)
 	return refs, err
+}
+
+// GetWorkRef is one such thread; nil when there is none.
+func (s *Store) GetWorkRef(ctx context.Context, kind, id string) (*WorkRef, error) {
+	var ref WorkRef
+	err := s.db.GetContext(ctx, &ref, `SELECT w.* FROM (`+workLiveRefSelect+` UNION ALL `+workKeptRefSelect+`) w WHERE w.kind = ? AND w.id = ?`, kind, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &ref, err
+}
+
+// ListWorkLiveRefs is every open Attention item, pending approval, open
+// operator item and live clone.
+func (s *Store) ListWorkLiveRefs(ctx context.Context) ([]WorkRef, error) {
+	var refs []WorkRef
+	err := s.db.SelectContext(ctx, &refs, workLiveRefSelect)
+	return refs, err
+}
+
+// WorkRefNames is what a ref may name, or be (IDs).
+type WorkRefNames struct {
+	Tasks, Loops, Runs, IDs []string
+}
+
+// ListWorkKeptRefsNaming is the briefs, plans and handoffs that name one of
+// the tasks, loops or runs, or are one of the IDs.
+func (s *Store) ListWorkKeptRefsNaming(ctx context.Context, names WorkRefNames) ([]WorkRef, error) {
+	var refs []WorkRef
+	seen := map[WorkRef]bool{}
+	for _, q := range []struct {
+		column string
+		list   []string
+	}{{"task_id", names.Tasks}, {"other_task_id", names.Tasks}, {"loop_id", names.Loops}, {"run_id", names.Runs}, {"id", names.IDs}} {
+		var found []WorkRef
+		if err := s.selectIn(ctx, &found, `SELECT w.* FROM (`+workKeptRefSelect+`) w WHERE w.`+q.column+` IN (?)`, q.list); err != nil {
+			return nil, err
+		}
+		for _, ref := range found {
+			if !seen[ref] {
+				seen[ref] = true
+				refs = append(refs, ref)
+			}
+		}
+	}
+	return refs, nil
 }
