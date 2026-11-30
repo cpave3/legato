@@ -144,7 +144,7 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 				action: AttentionAction{ID: "trigger", Label: "Trigger", Kind: "execute", RequiresConfirm: true},
 			})
 		}
-		if step.Status == WorkflowStepPaused {
+		if step.Status == WorkflowStepPaused && !step.Moot {
 			states = append(states, workflowAttentionState{
 				runID: run.ID, stepID: step.Path, kind: "paused",
 				revision: fmt.Sprintf("paused:%s:%d", step.Path, step.LatestAttempt),
@@ -161,7 +161,7 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 		// failure holding a failed run needs the operator, and only it can
 		// be retried. A loop's pass's failed step is its loop's failure,
 		// which Retry is on (LEG-490).
-		if step.Status == "failed" && run.Status == "failed" && step.ParentPath == "" && step.Path == run.CurrentStepID {
+		if step.Status == "failed" && !step.Moot && run.Status == "failed" && step.ParentPath == "" && step.Path == run.CurrentStepID {
 			states = append(states, workflowAttentionState{
 				runID: run.ID, stepID: step.Path, kind: "failed",
 				revision: fmt.Sprintf("failed:%s:%s", step.Path, step.Status),

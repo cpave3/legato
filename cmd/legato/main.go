@@ -1739,6 +1739,7 @@ func runTUI() int {
 	// web UI's.
 	mainSide.registerAttention(attentionSvc, cfg, approvalsRT.serverURL())
 	attentionSvc.StartEventReconciliation(context.Background())
+	attentionSvc.StartSweep(context.Background(), service.AttentionSweepInterval)
 	if err := attentionSvc.ReconcileAll(context.Background()); err != nil {
 		log.Printf("attention: startup reconciliation: %v", err)
 	} else if counts, err := attentionSvc.CountsBySignal(context.Background()); err != nil {

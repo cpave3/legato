@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -278,6 +281,9 @@ type AttentionService struct {
 	producerMu       sync.RWMutex
 	producers        map[string]AttentionProducer
 	eventToProducers map[events.EventType][]string
+	// failures is each producer's last logged reconcile failure.
+	failuresMu sync.Mutex
+	failures   map[string]string
 }
 
 func NewAttentionService(s *store.Store, bus *events.Bus) *AttentionService {
@@ -286,34 +292,89 @@ func NewAttentionService(s *store.Store, bus *events.Bus) *AttentionService {
 		handlers:         map[string]AttentionActionHandler{},
 		producers:        map[string]AttentionProducer{},
 		eventToProducers: map[events.EventType][]string{},
+		failures:         map[string]string{},
 	}
 }
 
-// StartEventReconciliation subscribes to source events and triggers
-// re-reconciliation of the corresponding producer. Call once after all
-// producers are registered.
+// StartEventReconciliation reconciles each producer on its source events.
+// Call once after all producers are registered. Events that come while a
+// producer reconciles are one more reconcile after it, so the last of a
+// burst is never lost and a long burst never queues up.
 func (s *AttentionService) StartEventReconciliation(ctx context.Context) func() {
 	if s.bus == nil {
 		return func() {}
 	}
-	var channels []<-chan events.Event
-	for eventType, producerNames := range s.eventToProducers {
-		ch := s.bus.Subscribe(eventType)
-		producerNames := append([]string(nil), producerNames...)
-		channels = append(channels, ch)
+	byProducer := map[string][]events.EventType{}
+	for eventType, producers := range s.eventToProducers {
+		for _, producer := range producers {
+			byProducer[producer] = append(byProducer[producer], eventType)
+		}
+	}
+	var stops []func()
+	for producer, eventTypes := range byProducer {
+		changes, stop := s.bus.SubscribeInvalidations(eventTypes...)
+		stops = append(stops, stop)
 		go func() {
-			for range ch {
-				for _, producerName := range producerNames {
-					_ = s.Reconcile(ctx, producerName)
-				}
+			for range changes {
+				s.reconcileLogged(ctx, producer)
 			}
 		}()
 	}
 	return func() {
-		for _, ch := range channels {
-			s.bus.Unsubscribe(ch)
+		for _, stop := range stops {
+			stop()
 		}
 	}
+}
+
+// AttentionSweepInterval is how often every producer is asked again what
+// is still true, for changes no event told of.
+const AttentionSweepInterval = time.Minute
+
+// StartSweep reconciles every producer each interval until ctx is done.
+func (s *AttentionService) StartSweep(ctx context.Context, interval time.Duration) {
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				for _, name := range s.producerNames() {
+					s.reconcileLogged(ctx, name)
+				}
+			}
+		}
+	}()
+}
+
+// reconcileLogged reconciles a producer and logs why it failed, once until
+// the failure changes.
+func (s *AttentionService) reconcileLogged(ctx context.Context, producer string) {
+	err := s.Reconcile(ctx, producer)
+	failure := ""
+	if err != nil {
+		failure = err.Error()
+	}
+	s.failuresMu.Lock()
+	changed := s.failures[producer] != failure
+	s.failures[producer] = failure
+	s.failuresMu.Unlock()
+	if changed && failure != "" && ctx.Err() == nil {
+		log.Printf("attention: %s", failure)
+	}
+}
+
+func (s *AttentionService) producerNames() []string {
+	s.producerMu.RLock()
+	defer s.producerMu.RUnlock()
+	names := make([]string, 0, len(s.producers))
+	for name := range s.producers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }
 
 func (s *AttentionService) RegisterProducer(producer AttentionProducer) error {
@@ -404,14 +465,8 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 }
 
 func (s *AttentionService) ReconcileAll(ctx context.Context) error {
-	s.producerMu.RLock()
-	names := make([]string, 0, len(s.producers))
-	for name := range s.producers {
-		names = append(names, name)
-	}
-	s.producerMu.RUnlock()
 	var errs []error
-	for _, name := range names {
+	for _, name := range s.producerNames() {
 		if err := s.Reconcile(ctx, name); err != nil {
 			errs = append(errs, err)
 		}

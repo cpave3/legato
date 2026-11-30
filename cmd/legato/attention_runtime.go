@@ -71,6 +71,7 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	}
 
 	attention.StartEventReconciliation(ctx)
+	attention.StartSweep(ctx, service.AttentionSweepInterval)
 
 	srv.SetAttentionService(attention)
 	srv.StartAttentionEvents()

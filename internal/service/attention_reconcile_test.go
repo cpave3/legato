@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -98,4 +101,83 @@ func TestAPendingBriefIsAnItemThatOpensTheBrief(t *testing.T) {
 	if first := item.Actions[1]; first.ID != "open_brief" || first.Intent != "primary" || first.Href != "/review/brief/rl-1" {
 		t.Fatalf("actions = %+v", item.Actions)
 	}
+}
+
+// slowProducer answers each snapshot with what is true now, as slowly as
+// the test lets it.
+type slowProducer struct {
+	mu      sync.Mutex
+	items   []AttentionInput
+	calls   int
+	release chan struct{}
+}
+
+func (p *slowProducer) Producer() string { return "slow" }
+func (p *slowProducer) set(items ...AttentionInput) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.items = items
+}
+func (p *slowProducer) asked() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
+}
+func (p *slowProducer) Snapshot(context.Context) ([]AttentionInput, error) {
+	p.mu.Lock()
+	items := p.items
+	p.calls++
+	p.mu.Unlock()
+	<-p.release
+	return items, nil
+}
+
+// A burst of events while a producer reconciles is one more reconcile after
+// it, not a queue of them, and that one sees what the burst left.
+func TestABurstOfEventsIsOneMoreReconcile(t *testing.T) {
+	t.Parallel()
+	bus := events.New()
+	attention := NewAttentionService(newServiceTestStore(t), bus)
+	producer := &slowProducer{release: make(chan struct{})}
+	producer.set(fixedInput("stale"))
+	if err := attention.RegisterProducerWithEvents(producer, events.EventAgentActivityChanged, events.EventAgentDied); err != nil {
+		t.Fatal(err)
+	}
+	defer attention.StartEventReconciliation(context.Background())()
+	bus.Publish(events.Event{Type: events.EventAgentActivityChanged})
+	eventually(t, "the first event's reconcile", func() bool { return producer.asked() == 1 })
+	producer.set()
+	for range 50 {
+		bus.Publish(events.Event{Type: events.EventAgentActivityChanged})
+		bus.Publish(events.Event{Type: events.EventAgentDied})
+	}
+	close(producer.release)
+	eventually(t, "the burst's one reconcile", func() bool { return producer.asked() == 2 && openKeys(t, attention) == "" })
+	time.Sleep(50 * time.Millisecond)
+	if asked := producer.asked(); asked != 2 {
+		t.Fatalf("a burst of 100 events asked the producer %d times, want 2", asked)
+	}
+}
+
+// Without any event, the sweep clears what is no longer true.
+func TestTheSweepClearsWhatNoEventSaid(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	attention := NewAttentionService(newServiceTestStore(t), nil)
+	producer := &slowProducer{release: make(chan struct{})}
+	close(producer.release)
+	producer.set(fixedInput("stale"))
+	if err := attention.RegisterProducer(producer); err != nil {
+		t.Fatal(err)
+	}
+	if err := attention.ReconcileAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := openKeys(t, attention); got != "stale " {
+		t.Fatalf("open = %q", got)
+	}
+	producer.set()
+	attention.StartSweep(ctx, 5*time.Millisecond)
+	eventually(t, "the sweep to clear the item", func() bool { return openKeys(t, attention) == "" })
 }
