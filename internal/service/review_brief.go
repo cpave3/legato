@@ -35,6 +35,9 @@ const (
 	BriefBriefing   = store.ReviewBriefBriefing
 	BriefReady      = store.ReviewBriefReady
 	BriefFailed     = store.ReviewBriefFailed
+	// BriefStale: a push moved the pull requests on before the operator
+	// worked through it; a brief of the new heads follows the review.
+	BriefStale = store.ReviewBriefStale
 )
 
 // The kinds of brief item.
@@ -263,6 +266,10 @@ func LatestReviewBriefForTask(ctx context.Context, db *store.Store, taskID strin
 // question with no text, or a flag the loop cannot take.
 var ErrBriefOutcome = errors.New("brief item outcome refused")
 
+// ErrBriefStale refuses an outcome on, or completing, a stale brief: the
+// pull requests moved on from the heads it was written for.
+var ErrBriefStale = errors.New("the pull requests were pushed to since this brief was written: they are being reviewed again, and a new brief follows")
+
 // BriefOutcomes records what the operator did with a brief's items.
 type BriefOutcomes struct {
 	db  *store.Store
@@ -315,6 +322,9 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 	brief, err := b.db.GetReviewBrief(ctx, briefID)
 	if err != nil {
 		return nil, err
+	}
+	if brief.State == BriefStale {
+		return nil, ErrBriefStale
 	}
 	items, err := b.db.ListReviewBriefItems(ctx, briefID)
 	if err != nil {

@@ -12,12 +12,15 @@ import (
 )
 
 // The states of a review brief: the collector reading its signals, the
-// briefer writing its items, the brief written, or the briefer failed.
+// briefer writing its items, the brief written, the briefer failed, or the
+// brief written for heads that moved on before the operator worked through
+// it (LEG-729).
 const (
 	ReviewBriefCollecting = "collecting"
 	ReviewBriefBriefing   = "briefing"
 	ReviewBriefReady      = "ready"
 	ReviewBriefFailed     = "failed"
+	ReviewBriefStale      = "stale"
 )
 
 // ReviewBrief is one brief of a review loop: what needs the operator after
@@ -378,21 +381,24 @@ const (
 
 // ListQueuedReviewBriefs returns each loop's newest ready brief while the
 // operator has not completed or removed its review queue entry, newest
-// first. An older revision never stands in for a newer one marked done. A
+// first. An older revision never stands in for a newer one marked done, or
+// stale. A
 // brief its loop's human gate waits on stays, marked done or not, so its
 // items can be acted on.
 func (s *Store) ListQueuedReviewBriefs(ctx context.Context) ([]ReviewBrief, error) {
 	var out []ReviewBrief
 	err := s.db.SelectContext(ctx, &out, `SELECT b.* FROM review_briefs b
 		WHERE b.state = ? AND (b.queue_done_at = '' OR (`+heldBrief+`))
-		AND b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state = ?)
-		ORDER BY b.ended_at DESC, b.updated_at DESC, b.rowid DESC`, ReviewBriefReady, ReviewBriefReady)
+		AND b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state IN (?, ?))
+		ORDER BY b.ended_at DESC, b.updated_at DESC, b.rowid DESC`, ReviewBriefReady, ReviewBriefReady, ReviewBriefStale)
 	return out, err
 }
 
-// LatestReadyReviewBrief returns a loop's newest ready brief.
-func (s *Store) LatestReadyReviewBrief(ctx context.Context, loopID string) (*ReviewBrief, error) {
-	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE loop_id = ? AND state = ? ORDER BY revision DESC LIMIT 1`, loopID, ReviewBriefReady)
+// LatestWrittenReviewBrief returns a loop's newest written brief: ready, or
+// stale.
+func (s *Store) LatestWrittenReviewBrief(ctx context.Context, loopID string) (*ReviewBrief, error) {
+	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE loop_id = ? AND state IN (?, ?) ORDER BY revision DESC LIMIT 1`,
+		loopID, ReviewBriefReady, ReviewBriefStale)
 }
 
 // CompleteReviewBrief takes a loop's entry out of the review queue at its

@@ -42,7 +42,7 @@ func (s *Server) writeBriefError(w http.ResponseWriter, err error) {
 		s.writeError(w, http.StatusNotFound, "review brief or item not found")
 	case errors.Is(err, service.ErrBriefOutcome):
 		s.writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, service.ErrBriefPostUnavailable):
+	case errors.Is(err, service.ErrBriefPostUnavailable), errors.Is(err, service.ErrBriefStale):
 		s.writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.writeError(w, http.StatusInternalServerError, err.Error())

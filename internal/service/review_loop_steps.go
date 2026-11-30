@@ -1088,9 +1088,9 @@ func (c *ReviewRunCaller) observe(ctx context.Context, kind string, step Resolve
 	case ReviewWaitStepType:
 		switch waitMode(step) {
 		case ReviewWaitModeWatch:
-			return c.observeWatch(ctx, rec)
+			return c.observeWatch(ctx, step, rec)
 		case ReviewWaitModeBrief:
-			return c.observeBrief(ctx, rec)
+			return c.observeBrief(ctx, step, rec)
 		}
 		return c.observeWait(ctx, rec)
 	case ReviewConfirmStepType:
@@ -1200,7 +1200,7 @@ func (c *ReviewRunCaller) observeWait(ctx context.Context, rec *store.ReviewLoop
 // ended as the loop closed so. It begins the steward's watch on a loop the
 // review approved, and waits while the loop is approved and watched (held
 // too), waits for its author, or is stuck.
-func (c *ReviewRunCaller) observeWatch(ctx context.Context, rec *store.ReviewLoop) (map[string]any, error) {
+func (c *ReviewRunCaller) observeWatch(ctx context.Context, step ResolvedWorkflowStep, rec *store.ReviewLoop) (map[string]any, error) {
 	out := func(woke string) map[string]any { return map[string]any{"woke": woke, "loop_id": rec.ID} }
 	if rec.State != store.ReviewLoopOpenState {
 		switch rec.Outcome {
@@ -1233,6 +1233,12 @@ func (c *ReviewRunCaller) observeWatch(ctx context.Context, rec *store.ReviewLoo
 		return out(woke), nil
 	case ReviewPhaseSkipped, ReviewPhaseEnded:
 		return out(StewardWokeClosed), nil
+	case ReviewPhaseClean:
+		if confirmed(loop) && c.passUnread(ctx, step.RunID, rec) {
+			// A re-entry's pass ran while a step of the run was paused: the
+			// run reads it now, with its confirm, brief and ready.
+			return out(StewardWokePushed), nil
+		}
 	}
 	return nil, nil
 }
@@ -1317,7 +1323,8 @@ type ReviewReadyGitHub interface {
 }
 
 // settleReady runs the waiting ready steps: each completes with the layers
-// it marked ready, or fails with not_approved_at_heads or ready_failed. A
+// it marked ready, or (on_moved review) as moved when the loop goes back to
+// review, or fails with not_approved_at_heads or ready_failed. A
 // GitHub read that fails is tried again on the next tick.
 func (c *ReviewRunCaller) settleReady(ctx context.Context) {
 	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewReadyStepType)
@@ -1333,7 +1340,7 @@ func (c *ReviewRunCaller) settleReady(ctx context.Context) {
 		rec, err := ownedStepLoop(ctx, c.engine.db, step, true)
 		var outputs map[string]any
 		if err == nil {
-			outputs, err = c.markStackReady(ctx, rec)
+			outputs, err = c.readyOrMoved(ctx, step, rec)
 		}
 		var refused *WorkflowStepError
 		if err != nil && !errors.As(err, &refused) {
@@ -1393,7 +1400,7 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 		}
 		c.clearDraftProblem(ctx, rec, l.number)
 	}
-	return map[string]any{"ready": true, "flipped": flipped, "loop_id": rec.ID}, nil
+	return map[string]any{"ready": true, "flipped": flipped, "state": ReviewConfirmApproved, "loop_id": rec.ID}, nil
 }
 
 // clearDraftProblem records a layer as ready: GitHub's word now, so any
@@ -1475,7 +1482,7 @@ func (s *ReviewPassService) approvedOpenLayers(ctx context.Context, rec *store.R
 		}
 		switch {
 		case pr.HeadSHA != l.CleanHead:
-			return nil, notApprovedAtHeads("#%d's head on GitHub is %s, not %s, which the review approved", l.Number, short(pr.HeadSHA), short(l.CleanHead))
+			return nil, movedOn("#%d's head on GitHub is %s, not %s, which the review approved", l.Number, short(pr.HeadSHA), short(l.CleanHead))
 		case events[l.Number] != ReviewApprove && events[l.Number] != ReviewKept:
 			return nil, notApprovedAtHeads("#%d has no approval from legato-reviews at %s (its review is a COMMENT: the approval was withheld or held)", l.Number, short(pr.HeadSHA))
 		case s.approvalHeld(ctx, rec.ID, l.Number):
