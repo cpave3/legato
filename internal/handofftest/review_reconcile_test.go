@@ -417,6 +417,9 @@ func TestAnOldRunsReadyPauseOnAMovedHeadGoesBackForAPassAndReadiesOnceApproved(t
 	if got := len(r.worker.ReviewGitHub.Readied()); got != 0 {
 		t.Fatal("marked ready unreviewed")
 	}
+	if d, ok := r.show(t, view.Run.ID).Details["ready"].(service.ReviewRunDetails); !ok || len(d.Fixes) != 1 || !strings.Contains(d.Fixes[0].Text, "sent back for pass 2") {
+		t.Fatalf("the paused step's details: %+v", r.show(t, view.Run.ID).Details["ready"])
+	}
 	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Still right."})
 	r.tick()
 	r.reconcileTick()

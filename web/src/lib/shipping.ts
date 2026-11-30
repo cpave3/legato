@@ -1,5 +1,5 @@
 import { apiFetch } from "./api"
-import type { ReviewLoopAction, ReviewRunLayer, ReviewStewardView } from "./workflow"
+import type { ReviewAuthorAway, ReviewLoopAction, ReviewLoopFix, ReviewRunLayer, ReviewStewardView } from "./workflow"
 import { layerStatus, pullBlockers, pullText } from "./pullStatus"
 import { ago } from "./workflowView"
 
@@ -7,7 +7,7 @@ import { ago } from "./workflowView"
 // Legato looks after, whichever caller opened it. internal/service
 // review_shipping.go says what each field holds.
 
-export type ShippingPhase = "authoring" | "reviewing" | "changes_requested" | "approved" | "watching" | "held" | "stuck" | "waiting_for_merge" | "ended"
+export type ShippingPhase = "authoring" | "reviewing" | "changes_requested" | "author_away" | "approved" | "watching" | "held" | "stuck" | "waiting_for_merge" | "ended"
 
 export type ShippingLayer = ReviewRunLayer & { failing_checks?: string[] }
 
@@ -35,6 +35,8 @@ export type ShippingLoop = {
   findings?: { total: number; blocking: number; nits: number; open: number }
   steward?: ReviewStewardView
   approval_stands?: string
+  author_away?: ReviewAuthorAway
+  fixes?: ReviewLoopFix[]
   author?: { task: string; title?: string; state: string }
   reviewer?: string
   reviewer_model?: string
@@ -115,7 +117,7 @@ export function shippingStatus(loop: ShippingLoop): ShippingStatus {
   if (!isActive(loop)) return "ended"
   if (loop.needs_you || loop.author?.state === "waiting") return "needs"
   const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
-  if (loop.phase === "changes_requested" || loop.phase === "authoring") return "agent"
+  if (loop.phase === "changes_requested" || loop.phase === "author_away" || loop.phase === "authoring") return "agent"
   // A pass under way is the reviewer's, whatever the author does meanwhile.
   if (loop.phase === "reviewing") return "review"
   if (authorBusy) return "agent"
@@ -134,7 +136,9 @@ export function statusLabel(loop: ShippingLoop): string {
       if (loop.head_moved) return "Needs you · new commits since approval"
       if (approvedPhases.has(loop.phase) && blockedBy(loop)) return `Needs you · ${blockedBy(loop)}`
       return "Needs you"
-    case "agent": return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
+    case "agent":
+      if (loop.phase === "author_away") return phaseWords(loop)
+      return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
     case "review": return loop.max_passes > 0 ? `In review · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `In review · pass ${Math.max(loop.pass, 1)}`
     case "approved": return `Approved · ${loop.head_moved ? "new commits since approval" : notReady(loop) || "not ready yet"}`
     case "ended": return outcomeWord(loop.outcome)
@@ -203,6 +207,7 @@ export function phaseWords(loop: ShippingLoop): string {
     case "authoring": return "Author working"
     case "reviewing": return loop.max_passes > 0 ? `Reviewing · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `Reviewing · pass ${Math.max(loop.pass, 1)}`
     case "changes_requested": return loop.findings?.open ? `Changes requested · ${loop.findings.open} blocking` : "Changes requested"
+    case "author_away": return "Waiting for the author to come back"
     case "approved": return "Approved"
     case "watching": return "Steward watching"
     case "held": return "Steward held"
@@ -239,6 +244,19 @@ export function stewardWords(loop: ShippingLoop, now: number): string {
   if (!steward.last_wake_at) return `Last woke: ${wake}`
   const when = ago(steward.last_wake_at, now)
   return `Last woke: ${wake} · ${when === "now" ? "just now" : `${when} ago`}`
+}
+
+// authorAwayWords says how long a loop has waited for an author it could not
+// tell, and why.
+export function authorAwayWords(away: ReviewAuthorAway, now: number): string {
+  const since = ago(away.since, now)
+  return `Away ${since === "now" ? "since just now" : since}${away.why ? `: ${away.why}` : ""}`
+}
+
+// fixWords is what the reconciler did about a loop, and when.
+export function fixWords(fix: ReviewLoopFix, now: number): string {
+  const when = ago(fix.at, now)
+  return `${fix.text} · ${when === "now" ? "just now" : `${when} ago`}`
 }
 
 const authorWords: Record<string, string> = {

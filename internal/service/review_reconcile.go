@@ -516,3 +516,13 @@ func (s *ReviewPassService) reviewMoved(ctx context.Context, rec *store.ReviewLo
 	s.fixed(ctx, &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}, why)
 	return nil
 }
+
+// Details is where the ready step's loop stands, with what the reconciler
+// did about it, for the run page of a paused one.
+func (e reviewReadyExecutor) Details(ctx context.Context, attempt store.WorkflowStepAttempt) any {
+	caller := e.steps.current()
+	if caller == nil || attempt.Status == "succeeded" {
+		return nil
+	}
+	return caller.loopDetails(ctx, attempt.TaskID)
+}

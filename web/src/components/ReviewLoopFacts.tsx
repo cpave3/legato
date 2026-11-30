@@ -1,5 +1,6 @@
 import type { ReviewRunDetails, ReviewRunLayer, ReviewStewardView } from "../lib/workflow"
 import { ago } from "../lib/workflowView"
+import { authorAwayWords, fixWords } from "../lib/shipping"
 import { layerStatus } from "../lib/pullStatus"
 import { PullState } from "./PullState"
 
@@ -83,6 +84,8 @@ export function ReviewLoopFacts({ details, now }: { details: ReviewRunDetails; n
       {findings && <> · {plural(findings.total, "finding", "findings")}, {findings.blocking} blocking, {findings.open} open</>}
       {details.reviewer && <> · Reviewer: {details.reviewer}{details.reviewer_model && ` (${details.reviewer_model})`}</>}
     </p>
+    {details.author_away && <p className="text-lw-text">{authorAwayWords(details.author_away, now)}</p>}
+    {(details.fixes ?? []).length > 0 && <ul aria-label="What Legato put right" className="space-y-0.5">{details.fixes!.map(fix => <li key={fix.at + fix.text}>{fixWords(fix, now)}</li>)}</ul>}
     {details.steward && <Steward steward={details.steward} now={now} />}
     {details.approval_stands && <p role="note" className="text-lw-text">{details.approval_stands}</p>}
     {layers.length > 0 && <ul aria-label="Pull requests" className="space-y-0.5">{layers.map(layer => <Layer key={layer.number} layer={layer} />)}</ul>}

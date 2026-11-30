@@ -5,7 +5,7 @@ import { useShipping } from "../hooks/useShipping"
 import { useServer } from "../hooks/useServer"
 import { useNow } from "../hooks/useNow"
 import { workflowStepAction, type ReviewLoopAction } from "../lib/workflow"
-import { authorState, ciTrouble, ciWords, draftProblemWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop, type ShippingStatus } from "../lib/shipping"
+import { authorAwayWords, authorState, ciTrouble, ciWords, draftProblemWords, fixWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop, type ShippingStatus } from "../lib/shipping"
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
 import { ago } from "../lib/workflowView"
 import { Button } from "../components/ui/Button"
@@ -150,6 +150,8 @@ function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; r
     </div>
     <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
       {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
+      {active && loop.author_away && <p className="text-xs text-lw-text-2">{authorAwayWords(loop.author_away, now)}</p>}
+      {active && loop.fixes?.[0] && <p className="text-xs text-lw-text-2">{fixWords(loop.fixes[0], now)}</p>}
       {active && ci && <p className={cn("text-xs", ciTrouble(loop) ? "text-lw-needs" : "text-lw-text-2")}>{ci}</p>}
       {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
       {active && draftProblem && <p className="text-xs text-lw-needs">{draftProblem}</p>}

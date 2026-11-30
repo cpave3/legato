@@ -49,6 +49,16 @@ afterEach(() => {
 })
 
 describe("the Shipping page", () => {
+  it("says a loop waits for its author to come back, and what Legato put right", () => {
+    open([loop({ phase: "author_away", ready: false, steward: undefined, author: { task: "LEG-7", state: "stopped" }, author_away: { since: minutesAgo(5), why: "agent LEG-7 has not bound its native endpoint" },
+      fixes: [{ at: minutesAgo(4), text: "Resumed the author LEG-7, which had been interrupted" }] })])
+    const row = rowOf("Fix login")
+    expect(row).toHaveTextContent("Waiting for the author to come back")
+    expect(row).not.toHaveTextContent("Needs you")
+    expect(row).toHaveTextContent("Away 5m: agent LEG-7 has not bound its native endpoint")
+    expect(row).toHaveTextContent("Resumed the author LEG-7, which had been interrupted · 4m ago")
+  })
+
   it("shows each loop's task, pull requests, phase, CI, steward, author and reviewer", () => {
     open([watching, reviewing])
     const row = rowOf("Fix login")
