@@ -30,6 +30,13 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 		kept.Decision = &WorkDecision{ID: cutBytes(d.ID, keptWorkText), Kind: cutBytes(d.Kind, keptWorkText),
 			Verb: cutBytes(d.Verb, keptWorkText), Target: cutBytes(d.Target, keptWorkText)}
 	}
+	if st := sent.Stall; st != nil {
+		// What stalled and since when: healed or nudged on the worker alone.
+		kept.Stall = &WorkStall{Key: cutBytes(st.Key, keptWorkText), Rule: cutBytes(st.Rule, keptWorkText), Since: st.Since}
+		if h := st.Healing; h != nil {
+			kept.Stall.Healing = &WorkHealing{Act: cutBytes(h.Act, keptWorkText), Try: max(h.Try, 0), Of: max(h.Of, 0), NextAt: h.NextAt}
+		}
+	}
 	for _, name := range sent.Behind {
 		if _, known := WorkSourceBudgets[name]; known && !slices.Contains(kept.Behind, name) {
 			kept.Behind = append(kept.Behind, name)

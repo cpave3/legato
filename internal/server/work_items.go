@@ -18,6 +18,7 @@ type WorkItems interface {
 	Disagreements(ctx context.Context, open bool) ([]store.WorkDisagreement, error)
 	DeclareCondition(ctx context.Context, by service.WorkCaller, taskID, on, reason string) (*service.DeclaredCondition, error)
 	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
+	Nudge(ctx context.Context, by service.WorkCaller, taskID string) (*service.WorkNudged, error)
 	ClearConditionOn(ctx context.Context, by service.WorkCaller, taskID, on string) error
 }
 

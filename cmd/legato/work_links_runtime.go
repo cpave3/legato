@@ -46,7 +46,13 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	opts.Tell, opts.Declared, opts.ReeveWakes = workItemsTeller(ctx, db, send), tellConditions(ctx, db, send), cfg.Reeve.Watch.Wake
 	opts.Untied, opts.Load, opts.Compare = links.Untied, service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, disagreements.Compare
 	engine := service.NewWorkEngine(db, opts)
-	links.After = engine.Linked
+	links.After = func(ctx context.Context, l service.WorkLinked) {
+		engine.Linked(ctx, l)
+		if l.All {
+			// Beside the sweep: a resume takes its time.
+			go engine.Heal(ctx)
+		}
+	}
 	if bus != nil {
 		engine.Watch(ctx, bus)
 	}
@@ -74,7 +80,8 @@ func newWorkConditions(cfg *config.Config, db *store.Store, bus *events.Bus, dec
 
 // workOptions are what every state engine of a configuration is made with.
 func workOptions(cfg *config.Config, db *store.Store, bus *events.Bus) service.WorkEngineOptions {
-	opts := service.WorkEngineOptions{Bus: bus, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus)}
+	opts := service.WorkEngineOptions{Bus: bus, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus),
+		StallMultiplier: stallMultiplier(db), PassTimeout: cfg.ReviewPasses.PassTimeoutDuration(), ReviewSlots: reviewSlots(cfg)}
 	for _, r := range cfg.Repositories {
 		if r.Repo != "" {
 			opts.Repositories = append(opts.Repositories, r.Repo)

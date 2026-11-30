@@ -29,7 +29,7 @@ export const otherGroup = "Other settings"
 
 export const settingsSections: SettingsSection[] = [
   { id: "appearance", title: "Appearance", nav: "You", groups: ["This browser", "This Legato", "TUI"], terms: "theme terminal colours motion glitch animation tint tui icons activity" },
-  { id: "attention", title: "Attention", nav: "You", groups: ["Needs-you rail", "Notify me", "What notifies"], terms: "notifications rail needs you ntfy push desktop phone approvals handoff" },
+  { id: "attention", title: "Attention", nav: "You", groups: ["Needs-you rail", "Stalled work", "Notify me", "What notifies"], terms: "stalled notifications rail needs you ntfy push desktop phone approvals handoff" },
   { id: "input", title: "Input and terminal", nav: "You", groups: ["This browser", "Dictation", "TUI and tmux"], terms: "keyboard switch key prompt detection voice dictation whisper microphone editor vim tmux" },
   { id: "agents", title: "Agents", nav: "Agents", groups: ["Defaults", "Claude Code, Codex and Chimera", "What agents get", "Skills", "Managed hooks", "Resources", "Engrams", "Session history"], terms: "agent tools adapters models tiers groups mcp tools skills managed hooks resources engrams session history conversations" },
   { id: "usage", title: "Usage", nav: "Agents", groups: ["Subscription usage", "Accounts", "Profiles and rules"], terms: "usage subscription accounts profiles rules fallback pin Claude Codex limits" },

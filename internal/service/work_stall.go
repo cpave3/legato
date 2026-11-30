@@ -1,0 +1,593 @@
+package service
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// The progress clock (LEG-741): which thread of a work item made no progress
+// past its threshold. Pure, as Derive is (work_state.go): a clock is a time
+// among the facts, so a restart resets none. Each stall has a key of its
+// rule, its thread and what would be progress; what was done about it is kept
+// by that key, so progress starts the count of tries and nudges again.
+
+// The thresholds, each multiplied by work.stall_multiplier; the review pass's
+// is its timeout (WorkLimits).
+const (
+	workStallQuietAgent   = 20 * time.Minute
+	workStallLongCall     = 45 * time.Minute
+	workStallIdleStep     = 2 * time.Minute
+	workStallAuthor       = 10 * time.Minute
+	workStallPass         = 45 * time.Minute
+	workStallFreeSlot     = 5 * time.Minute
+	workStallChecks       = 20 * time.Minute
+	workStallChecksFailed = 30 * time.Minute
+	// workStallAgain is the least time before a nudge is offered again, for
+	// what stalls at once.
+	workStallAgain = 5 * time.Minute
+	// workHealFor is how long healing takes, in workHealTries of Legato's own
+	// tries, spaced evenly, or in the reconciler's, one in
+	// workReconcileEvery.
+	workHealFor        = 10 * time.Minute
+	workReconcileEvery = time.Minute
+)
+
+// Counts, which nothing multiplies: Legato's own tries, and the nudges
+// without progress that make a stall the operator's decision.
+const (
+	workHealTries = 3
+	workNudges    = 2
+)
+
+// The rules of a stall.
+const (
+	WorkRuleAgentQuiet    = "agent_quiet"
+	WorkRuleAgentStopped  = "agent_stopped"
+	WorkRuleAuthorQuiet   = "author_quiet"
+	WorkRuleAuthorAway    = "author_away"
+	WorkRulePassSlow      = "pass_slow"
+	WorkRulePassUnstarted = "pass_unstarted"
+	WorkRuleChecksSlow    = "checks_slow"
+	WorkRuleChecksFailing = "checks_failing"
+	WorkRuleStepPaused    = "step_paused"
+	// WorkRuleStalled is the decision a stall makes that two nudges did not
+	// move, or that none can.
+	WorkRuleStalled = "stalled"
+)
+
+// What is done about a stall.
+const (
+	// WorkActMessage tells an agent, tagged [legato nudge].
+	WorkActMessage = "message_agent"
+	// WorkActPrompt is a step's Prompt to continue.
+	WorkActPrompt = "prompt_step"
+	// WorkActResume resumes an interrupted agent.
+	WorkActResume = "resume_agent"
+	// WorkActStartPass starts a review pass that is due.
+	WorkActStartPass = "start_pass"
+	// WorkActRetry runs a paused step again.
+	WorkActRetry = "retry_step"
+	// WorkActReconcile is the review loop reconciler's own try (LEG-732).
+	WorkActReconcile = "reconcile"
+)
+
+// WorkStall is what stalled, since when its clock runs. Healing is what
+// Legato tries itself, Nudge what the operator or the Reeve may; at most one
+// of them.
+type WorkStall struct {
+	Key     string       `json:"key"`
+	Rule    string       `json:"rule"`
+	Since   time.Time    `json:"since"`
+	Healing *WorkHealing `json:"healing,omitempty"`
+	Nudge   *WorkNudge   `json:"nudge,omitempty"`
+}
+
+// WorkHealing is the next try of what heals a stall: try Try of Of.
+type WorkHealing struct {
+	Act    string    `json:"act"`
+	Try    int       `json:"try"`
+	Of     int       `json:"of"`
+	NextAt time.Time `json:"next_at"`
+	On     WorkActOn `json:"on"`
+}
+
+// WorkNudge is the one thing a nudge does. Nudges were made without
+// progress; it is offered again at AgainAt.
+type WorkNudge struct {
+	Act     string    `json:"act"`
+	Label   string    `json:"label"`
+	Nudges  int       `json:"nudges"`
+	Offered bool      `json:"offered"`
+	AgainAt time.Time `json:"again_at,omitzero"`
+	On      WorkActOn `json:"on"`
+	// Why is what a message says of the stall.
+	Why string `json:"why"`
+}
+
+// WorkActOn is what an act is on: an agent (its task and slot), a step of a
+// run, a review loop.
+type WorkActOn struct {
+	TaskID string `json:"task_id,omitempty"`
+	Slot   string `json:"slot,omitempty"`
+	RunID  string `json:"run_id,omitempty"`
+	Step   string `json:"step,omitempty"`
+	LoopID string `json:"loop_id,omitempty"`
+}
+
+// WorkAction is an action a decision offers.
+type WorkAction struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// workStalling is a thread that makes no progress: since when, and after how
+// long that is a stall. mark changes with what would be progress.
+type workStalling struct {
+	rule, thread, mark string
+	since              time.Time
+	after              time.Duration
+	// github says it rests on what GitHub was read to say.
+	github bool
+	why    string
+	// heal is what Legato tries, "" for nothing; nudge what a nudge does, ""
+	// for nothing; on is what they are on.
+	heal, nudge, label string
+	on                 WorkActOn
+	actions            []WorkAction
+}
+
+func (s *workStalling) key() string { return s.rule + "|" + s.thread + "|" + s.mark }
+
+// workFormatMark is a time in a mark.
+const workFormatMark = "20060102T150405"
+
+// scaled is a threshold as configured.
+func (l WorkLimits) scaled(d time.Duration) time.Duration {
+	if l.Multiplier <= 0 {
+		return d
+	}
+	return time.Duration(float64(d) * l.Multiplier)
+}
+
+func (l WorkLimits) passTimeout() time.Duration {
+	if l.PassTimeout > 0 {
+		return l.PassTimeout
+	}
+	return workStallPass
+}
+
+// workStalledNudge is an item with a stall that nothing heals; workStalledHealing
+// one whose every stall heals.
+func workStalledNudge(f *WorkFacts, now time.Time) *WorkState {
+	return f.stalledAs(now, WorkStalledNudge)
+}
+
+func workStalledHealing(f *WorkFacts, now time.Time) *WorkState {
+	return f.stalledAs(now, WorkStalledHealing)
+}
+
+func (f *WorkFacts) stalledAs(now time.Time, state string) *WorkState {
+	for _, s := range f.stalls(now) {
+		stall, decides := f.stall(&s, now)
+		if decides || (stall.Healing != nil) != (state == WorkStalledHealing) {
+			continue
+		}
+		return inStall(inWorkState(state, s.rule, "%s", s.why), stall)
+	}
+	return nil
+}
+
+func inStall(state *WorkState, stall *WorkStall) *WorkState {
+	state.Stall = stall
+	return state
+}
+
+// decideStall is an item with a stall that is the operator's: two nudges did
+// not move it, or nothing but them can. Not one that waits for something, or
+// is ready.
+func decideStall(f *WorkFacts, now time.Time) *WorkState {
+	for _, s := range f.stalls(now) {
+		stall, decides := f.stall(&s, now)
+		if !decides {
+			continue
+		}
+		for _, row := range []func(*WorkFacts, time.Time) *WorkState{workBlocked, workReadyToMerge, workNeedsReview} {
+			if row(f, now) != nil {
+				return nil
+			}
+		}
+		reason := s.why
+		if s.nudge != "" {
+			reason += fmt.Sprintf(" · %d nudges moved nothing", len(f.acts(s.key(), "nudge")))
+		}
+		state := inStall(inWorkState(WorkNeedsDecision, WorkRuleStalled, "%s", reason), stall)
+		state.Decision = &WorkDecision{ID: stall.Key, Kind: WorkRuleStalled, Verb: "Decide", Target: s.thread, Actions: s.actions}
+		return state
+	}
+	return nil
+}
+
+// acts are when something of a kind was done about a stall.
+func (f *WorkFacts) acts(key, kind string) []time.Time {
+	var out []time.Time
+	for _, act := range f.StallActs {
+		if act.Key == key && act.Kind == kind {
+			out = append(out, act.At)
+		}
+	}
+	return out
+}
+
+// stall is where a stall stands: healing, a nudge's, or the operator's to
+// decide.
+func (f *WorkFacts) stall(s *workStalling, now time.Time) (stall *WorkStall, decides bool) {
+	stall = &WorkStall{Key: s.key(), Rule: s.rule, Since: s.since}
+	if stall.Healing = f.healing(s, now); stall.Healing != nil {
+		return stall, false
+	}
+	if s.nudge == "" {
+		return stall, true
+	}
+	nudges := f.acts(stall.Key, "nudge")
+	stall.Nudge = &WorkNudge{Act: s.nudge, Label: s.label, Nudges: len(nudges), Offered: true, On: s.on, Why: s.why}
+	if len(nudges) == 0 {
+		return stall, false
+	}
+	again := nudges[len(nudges)-1].Add(max(s.after, f.Limits.scaled(workStallAgain)))
+	if stall.Nudge.Offered = !now.Before(again); !stall.Nudge.Offered {
+		stall.Nudge.AgainAt = again
+		return stall, false
+	}
+	return stall, len(nudges) >= workNudges
+}
+
+// healing is the next try of what heals a stall, nil once none is left.
+func (f *WorkFacts) healing(s *workStalling, now time.Time) *WorkHealing {
+	began, total := s.since.Add(s.after), f.Limits.scaled(workHealFor)
+	heal := &WorkHealing{Act: s.heal, Try: 1, Of: workHealTries, NextAt: began, On: s.on}
+	if s.heal == WorkActReconcile {
+		// Its tries are its ticks: LEG-732 makes them, whatever is counted.
+		if heal.Of = int(total / workReconcileEvery); !now.Before(began.Add(total)) || heal.Of < 1 {
+			return nil
+		}
+		done := int(now.Sub(began) / workReconcileEvery)
+		heal.Try = min(done+1, heal.Of)
+		heal.NextAt = began.Add(time.Duration(done+1) * workReconcileEvery)
+		return heal
+	}
+	if s.heal == "" {
+		return nil
+	}
+	if tries := f.acts(s.key(), "try"); len(tries) > 0 {
+		heal.NextAt = tries[len(tries)-1].Add(total / workHealTries)
+		if len(tries) >= workHealTries && !now.Before(heal.NextAt) {
+			return nil
+		}
+		heal.Try = min(len(tries)+1, workHealTries)
+	}
+	return heal
+}
+
+// stalls are the threads of the item past their thresholds at now. One that
+// rests on a source past its budget is none, unless it was before.
+func (f *WorkFacts) stalls(now time.Time) []workStalling {
+	if f.Away != nil {
+		return nil
+	}
+	var found []workStalling
+	for _, of := range []func(time.Time) []workStalling{f.stalledAgents, f.stalledSteps, f.stalledLoops, f.stalledChecks} {
+		for _, s := range of(now) {
+			behind := s.github && slices.Contains(f.Behind, WorkSourceGitHub) && f.StalledBy != s.key()
+			if !behind && !s.since.IsZero() && !now.Before(s.since.Add(s.after)) {
+				found = append(found, s)
+			}
+		}
+	}
+	return found
+}
+
+// workQuiet is since when a working agent makes no progress, and how long it
+// may: a tool call that runs counts from its start, for longer. It is stalled
+// once both are over.
+func workQuiet(l WorkLimits, activityAt, lastTool, toolSince time.Time) (since time.Time, after time.Duration) {
+	since, after = activityAt, l.scaled(workStallQuietAgent)
+	if lastTool.After(since) {
+		since = lastTool
+	}
+	if long := l.scaled(workStallLongCall); !toolSince.IsZero() && toolSince.Add(long).After(since.Add(after)) {
+		since, after = toolSince, long
+	}
+	return since, after
+}
+
+// waitsOnPeople says an execution waits for the Reeve or the operator.
+func (f *WorkFacts) waitsOnPeople(executionID string) bool {
+	if executionID == "" {
+		return false
+	}
+	return slices.ContainsFunc(f.Waits, func(w WorkWaitFact) bool { return w.Reason == WorkWaitReeve && w.Thread == executionID }) ||
+		slices.ContainsFunc(f.Asks, func(a WorkAskFact) bool { return a.ExecutionID == executionID && a.Source != "done" })
+}
+
+// reviews says an agent reviews: its pass has a threshold of its own.
+func (agent *WorkAgentFact) reviews() bool {
+	return agent.Slot == "reviewer" || agent.Slot == "briefer"
+}
+
+// atWork says an agent that works makes progress.
+func (agent *WorkAgentFact) atWork(l WorkLimits, now time.Time) bool {
+	since, after := workQuiet(l, agent.ActivityAt, agent.LastToolAt, agent.ToolSince)
+	return agent.running() && agent.Activity == "working" && (agent.Gate != "" || now.Before(since.Add(after)))
+}
+
+// stalledAgents are the working agents that call no tool.
+func (f *WorkFacts) stalledAgents(now time.Time) []workStalling {
+	var out []workStalling
+	for i := range f.Agents {
+		agent := &f.Agents[i]
+		if !agent.running() || agent.Activity != "working" || agent.reviews() || agent.Gate != "" || f.waitsOnPeople(agent.ExecutionID) {
+			continue
+		}
+		began := agent.ActivityAt
+		if agent.StartedAt.After(began) {
+			began = agent.StartedAt
+		}
+		since, after := workQuiet(f.Limits, began, agent.LastToolAt, agent.ToolSince)
+		why := fmt.Sprintf("%s has called no tool for %s", agent.name(), workFor(now.Sub(since)))
+		if since.Equal(agent.ToolSince) {
+			why = fmt.Sprintf("%s has waited %s for one tool call", agent.name(), workFor(now.Sub(since)))
+		}
+		out = append(out, workStalling{rule: WorkRuleAgentQuiet, thread: agent.ExecutionID, mark: since.UTC().Format(workFormatMark), since: since, after: after,
+			why: why, nudge: WorkActMessage, label: "Nudge the agent", on: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}, actions: workAgentActions})
+	}
+	return out
+}
+
+// What a decision offers of each thread.
+var (
+	workAgentActions = []WorkAction{{ID: "open_agent", Label: "Open agent"}, {ID: "stop_agent", Label: "Stop agent"}}
+	workStepActions  = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "prompt", Label: "Prompt to continue"}, {ID: "fail", Label: "Fail step"}}
+	workPauseActions = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "retry", Label: "Retry"}, {ID: "skip", Label: "Skip"}, {ID: "stop", Label: "Stop"}}
+	workLoopActions  = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "message", Label: "Message the author"}, {ID: "end", Label: "End the review"}}
+	workPRActions    = []WorkAction{{ID: "open_pr", Label: "Open pull request"}}
+)
+
+// stalledSteps are the steps of live runs that wait for an agent that
+// stopped, or are paused.
+func (f *WorkFacts) stalledSteps(time.Time) []workStalling {
+	var out []workStalling
+	for i := range f.Runs {
+		run := &f.Runs[i]
+		for j := range run.Steps {
+			step := &run.Steps[j]
+			var s *workStalling
+			switch {
+			case !run.Live || step.Moot:
+			case step.Status == "paused":
+				s = f.pausedStep(step)
+			case (step.Status == "waiting_agent" || step.Status == "suspended") && step.Agent != nil:
+				s = f.stoppedStep(run, step)
+			}
+			if s != nil {
+				s.thread, s.on.RunID, s.on.Step = run.ID+":"+step.Path, run.ID, step.Path
+				out = append(out, *s)
+			}
+		}
+	}
+	return out
+}
+
+// pausedStep is a step paused on a failure: a stall at once. A ready step
+// goes on by itself while its loop reviews, and is the operator's where its
+// gate is.
+func (f *WorkFacts) pausedStep(step *WorkStepFact) *workStalling {
+	since := step.StartedAt
+	if step.EndedAt.After(since) {
+		since = step.EndedAt
+	}
+	s := &workStalling{rule: WorkRuleStepPaused, since: since, why: step.name() + " is paused: " + nameOr(step.Error, "it failed"),
+		nudge: WorkActRetry, label: "Retry " + step.name(), actions: workPauseActions}
+	if step.Type != ReviewReadyStepType {
+		return s
+	}
+	s.github = true
+	for i := range f.Loops {
+		loop := &f.Loops[i]
+		switch {
+		case !loop.Open || loop.Owner != f.TaskID:
+		case !loop.Approved:
+			return nil
+		case loop.Held || loop.HumanGate == HumanGateReady:
+			s.nudge = ""
+		case step.ErrorCode == ReviewRefusalNotApprovedAtHeads:
+			s.heal = WorkActReconcile
+		default:
+			s.heal = WorkActRetry
+		}
+	}
+	return s
+}
+
+// stoppedStep is a step whose agent stopped before it was done: idle, in
+// error, interrupted or gone.
+func (f *WorkFacts) stoppedStep(run *WorkRunFact, step *WorkStepFact) *workStalling {
+	agent := step.Agent
+	held := slices.ContainsFunc(f.Waits, func(w WorkWaitFact) bool {
+		return w.Reason == WorkWaitHookGate && w.Thread == run.ID+":"+step.Path
+	})
+	if step.Type == "agent.interview" || step.EndsOnEnd || held || f.waitsOnPeople(agent.ExecutionID) {
+		return nil
+	}
+	s := &workStalling{rule: WorkRuleAgentStopped, mark: step.Attempt, since: agent.Since, after: f.Limits.scaled(workStallIdleStep),
+		on: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}, actions: workStepActions}
+	switch {
+	case agent.State == WorkAgentInterrupted:
+		s.why, s.heal, s.nudge, s.label = step.name()+"'s agent was interrupted", WorkActResume, WorkActResume, "Resume the agent"
+	case agent.State != WorkAgentRunning:
+		s.why = step.name() + "'s agent ended before the step was done"
+	case agent.Activity == "" || agent.Activity == "idle" || agent.Activity == "error":
+		s.why, s.heal, s.nudge, s.label = fmt.Sprintf("%s's agent is %s, and the step is open", step.name(), nameOr(agent.Activity, "idle")), WorkActPrompt, WorkActPrompt, "Prompt to continue"
+	default:
+		return nil
+	}
+	return s
+}
+
+// stalledLoops are the item's own open loops: an author that is not at work
+// on what it was told, a pass that takes too long, or does not start.
+func (f *WorkFacts) stalledLoops(now time.Time) []workStalling {
+	var out []workStalling
+	for i := range f.Loops {
+		loop := &f.Loops[i]
+		if !loop.Open || loop.Owner != f.TaskID || loop.Held {
+			continue
+		}
+		for _, s := range []*workStalling{f.quietAuthor(loop, now), f.failingChecks(loop, now), loop.slowPass(f.Limits, now), loop.unstartedPass(f.Limits)} {
+			if s != nil {
+				s.thread, s.on.LoopID, s.actions = loop.ID, loop.ID, workLoopActions
+				out = append(out, *s)
+			}
+		}
+	}
+	return out
+}
+
+// atWork says a loop's author works on it: it makes progress, or what it
+// started in the background wakes it.
+func (a *WorkAuthorFact) atWork(l WorkLimits, now time.Time) bool {
+	since, after := workQuiet(l, a.ActivityAt, a.LastToolAt, a.ToolSince)
+	return a.State == WorkAgentRunning && (a.Activity == "background" || a.Activity == "waiting" || (a.Activity == "working" && (a.Gate != "" || now.Before(since.Add(after)))))
+}
+
+// nudgeAuthor is what a nudge does of a loop's author.
+func (s *workStalling) nudgeAuthor(a *WorkAuthorFact) {
+	s.nudge, s.label, s.on.TaskID = WorkActMessage, "Nudge the author", a.TaskID
+	if a.State == WorkAgentInterrupted {
+		s.nudge, s.label = WorkActResume, "Resume the author"
+	}
+}
+
+// quietAuthor is a loop's author that cannot be told, or was told of the
+// pass and is not at work on it.
+func (f *WorkFacts) quietAuthor(loop *WorkLoopFact, now time.Time) *workStalling {
+	author := loop.Author
+	if author == nil || loop.Phase == ReviewPhaseStuck || author.Waits {
+		return nil
+	}
+	if !loop.AwaySince.IsZero() {
+		s := &workStalling{rule: WorkRuleAuthorAway, mark: loop.AwaySince.UTC().Format(workFormatMark), since: loop.AwaySince, heal: WorkActReconcile,
+			why: "The author can't be told: " + nameOr(loop.AuthorAway, "it is away")}
+		s.nudgeAuthor(author)
+		return s
+	}
+	if loop.Phase != ReviewPhaseWaitingForAuthor || loop.DeliveredPass < loop.Pass || loop.OpenAnswers == 0 || author.atWork(f.Limits, now) {
+		return nil
+	}
+	since := author.ActivityAt
+	for _, pass := range loop.Passes {
+		if pass.EndedAt.After(since) {
+			since = pass.EndedAt
+		}
+	}
+	s := &workStalling{rule: WorkRuleAuthorQuiet, mark: fmt.Sprintf("%d.%d", loop.Pass, loop.Answered), since: since, after: f.Limits.scaled(workStallAuthor),
+		why: fmt.Sprintf("The author was told of pass %d %s ago and isn't at work: %s open", loop.Pass, workFor(now.Sub(since)), counted(loop.OpenAnswers, "answer"))}
+	if author.State == WorkAgentInterrupted {
+		// The reconciler resumes it.
+		s.heal = WorkActReconcile
+	}
+	s.nudgeAuthor(author)
+	return s
+}
+
+// failingChecks are checks of an approved layer that fail, that the author
+// was told of, with no push since. One at work on them is not stalled by it.
+func (f *WorkFacts) failingChecks(loop *WorkLoopFact, now time.Time) *workStalling {
+	if loop.Author == nil || !loop.Approved || !loop.Stewarding || loop.Author.Waits || loop.Author.atWork(f.Limits, now) {
+		return nil
+	}
+	for _, pr := range f.openPRs() {
+		if pr.Stale || len(pr.Failing) == 0 || loop.layer(pr) == nil {
+			continue
+		}
+		for _, told := range loop.Told {
+			if told.PR != pr.Number || told.Head != pr.Head {
+				continue
+			}
+			s := &workStalling{rule: WorkRuleChecksFailing, mark: pr.name() + "@" + pr.Head, since: told.Since, after: f.Limits.scaled(workStallChecksFailed), github: true,
+				why: fmt.Sprintf("%s: %s failing %s with no push, and the author isn't at work", pr.name(), listed(pr.Failing), workFor(now.Sub(told.Since)))}
+			s.nudgeAuthor(loop.Author)
+			return s
+		}
+	}
+	return nil
+}
+
+// slowPass is a review pass that goes on past its timeout.
+func (loop *WorkLoopFact) slowPass(l WorkLimits, now time.Time) *workStalling {
+	if loop.Phase != ReviewPhaseReviewing || len(loop.Passes) == 0 {
+		return nil
+	}
+	pass := loop.Passes[len(loop.Passes)-1]
+	if !pass.EndedAt.IsZero() {
+		return nil
+	}
+	return &workStalling{rule: WorkRulePassSlow, mark: fmt.Sprint(pass.Pass) + "." + pass.StartedAt.UTC().Format(workFormatMark), since: pass.StartedAt, after: l.scaled(l.passTimeout()),
+		why:   fmt.Sprintf("Review pass %d has taken %s", pass.Pass, workFor(now.Sub(pass.StartedAt))),
+		nudge: WorkActMessage, label: "Nudge the reviewer", on: WorkActOn{TaskID: loop.HostTask, Slot: "reviewer"}}
+}
+
+// unstartedPass is a pass that nothing holds back and that did not start.
+func (loop *WorkLoopFact) unstartedPass(l WorkLimits) *workStalling {
+	s := &workStalling{rule: WorkRulePassUnstarted, mark: fmt.Sprint(loop.passAt()), after: l.scaled(workStallFreeSlot),
+		why: fmt.Sprintf("Review pass %d hasn't started, though nothing holds it back", loop.passAt()), nudge: WorkActStartPass, label: "Start the pass"}
+	switch {
+	case loop.Phase == ReviewPhaseWaitingForReviewer:
+		s.since = loop.SlotFreeSince
+	case loop.Phase == ReviewPhaseReady && loop.WaitingOn == ReviewWaitingOnStart:
+		s.since = loop.WaitingSince
+	}
+	if s.since.IsZero() {
+		return nil
+	}
+	return s
+}
+
+// stalledChecks are check runs that take far longer than usual, while no
+// agent of the item is at work.
+func (f *WorkFacts) stalledChecks(now time.Time) []workStalling {
+	if slices.ContainsFunc(f.Agents, func(agent WorkAgentFact) bool { return agent.atWork(f.Limits, now) }) {
+		return nil
+	}
+	var out []workStalling
+	for _, pr := range f.openPRs() {
+		for _, check := range pr.Running {
+			if pr.Stale || check.StartedAt.IsZero() {
+				continue
+			}
+			s := workStalling{rule: WorkRuleChecksSlow, thread: pr.name(), mark: pr.Head + "." + check.Name + "." + check.StartedAt.UTC().Format(workFormatMark), since: check.StartedAt,
+				after: f.Limits.scaled(max(workStallChecks, 2*check.Usual)), github: true,
+				why: fmt.Sprintf("%s: %s has run for %s", pr.name(), check.Name, workFor(now.Sub(check.StartedAt))), label: "Nudge the agent", actions: workPRActions}
+			s.on.TaskID, s.nudge = f.toNudge()
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// toNudge is the agent of the item that a nudge tells, its main one that
+// runs.
+func (f *WorkFacts) toNudge() (taskID, act string) {
+	for i := range f.Agents {
+		if agent := &f.Agents[i]; agent.running() && !agent.reviews() {
+			return agent.TaskID, WorkActMessage
+		}
+	}
+	return "", WorkActMessage
+}
+
+// workFor is how long something has gone on, in words: 43m, 2h10m.
+func workFor(d time.Duration) string {
+	return strings.TrimSuffix(d.Truncate(time.Minute).String(), "0s")
+}

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/leaf/replaystream"
+	"github.com/cpave3/legato/internal/leaf/toolclock"
 )
 
 // Options configures a Bridge.
@@ -55,6 +56,9 @@ type Options struct {
 	// that turn's own prompt reaches Legato on another path, and the end of
 	// the one before must not undo it.
 	OnTurnEnded func(reason string)
+	// OnTools is told when the agent last called a tool, and since when a
+	// call runs, at most every 30 seconds. It must not block; nil for nobody.
+	OnTools func(toolclock.Report)
 	// TurnEndedDelay is that wait; zero means DefaultTurnEndedDelay.
 	TurnEndedDelay time.Duration
 	// ShellPoll is how often a background shell's output file is read;
@@ -90,6 +94,7 @@ type Bridge struct {
 	onIdentity     func(string, string) error
 	onTurnEnded    func(string)
 	turnEndedDelay time.Duration
+	tools          *toolclock.Clock
 	identityID     string
 	identityCWD    string
 	// appliedSeq is the number of the newest mod event applied, so a batch
@@ -152,6 +157,7 @@ func New(opts Options) *Bridge {
 		onDisconnect:   opts.OnDisconnect,
 		onIdentity:     opts.OnIdentity,
 		onTurnEnded:    opts.OnTurnEnded,
+		tools:          newToolClock(opts.OnTools),
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {
 				return opts.TurnEndedDelay

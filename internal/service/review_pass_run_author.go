@@ -2,8 +2,7 @@ package service
 
 import (
 	"context"
-	"sync"
-	"time"
+	"log"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -27,22 +26,6 @@ const (
 	// to come back (review_reconcile.go).
 	runAuthorAway = "away"
 )
-
-// runAuthorStops remembers, for each loop, when its agent author was first
-// seen stopped (the engine keeps it, for the author-mode wait, so the run
-// caller keeps no loop state of its own), its activity mark then (a turn since moves it, and the
-// quiet time starts again), and whether the loop said so once the quiet
-// time passed. In memory: after a restart the quiet time starts again.
-type runAuthorStops struct {
-	mu    sync.Mutex
-	stops map[string]runAuthorStop
-}
-
-type runAuthorStop struct {
-	since time.Time
-	mark  int64
-	told  bool
-}
 
 // authorState is what the author of a loop waiting for it is doing; "" when
 // the loop does not wait for its author.
@@ -90,19 +73,17 @@ func (c *ReviewRunCaller) authorNeedsYou(ctx context.Context, taskID string, run
 	case runAuthorPerson, runAuthorWaiting:
 		return true
 	case runAuthorStopped:
-		c.engine.authorStops.mu.Lock()
-		stop, ok := c.engine.authorStops.stops[taskID]
-		c.engine.authorStops.mu.Unlock()
-		if !ok || c.engine.opts.Now().Sub(stop.since) < c.engine.config().QuietTime {
+		stop, ok, err := c.engine.db.ReviewLoopAuthorStop(ctx, taskID)
+		if err != nil || !ok || c.engine.opts.Now().Sub(stop.Since) < c.engine.config().QuietTime {
 			return false
 		}
 		mark, err := c.engine.db.TaskActivityMark(ctx, run.AuthorTask)
-		return err == nil && mark == stop.mark
+		return err == nil && mark == stop.Mark
 	}
 	return false
 }
 
-// noteAuthor keeps when a loop's agent author was first seen stopped, and
+// noteAuthor keeps, on the loop, when a loop's agent author was first seen stopped, and
 // starts again when it worked since (a turn between ticks moves its
 // activity mark). Once the quiet time has passed it says the run changed,
 // so its page and the rail show that it needs the operator. Each tick
@@ -120,22 +101,23 @@ func (c *ReviewRunCaller) noteAuthor(ctx context.Context, taskID string, run *re
 		}
 	}
 	now := c.engine.opts.Now()
-	c.engine.authorStops.mu.Lock()
-	if c.engine.authorStops.stops == nil {
-		c.engine.authorStops.stops = map[string]runAuthorStop{}
+	stop, ok, err := c.engine.db.ReviewLoopAuthorStop(ctx, taskID)
+	if err != nil {
+		return
 	}
-	stop, ok := c.engine.authorStops.stops[taskID]
 	tell := false
 	switch {
 	case !stopped:
-		delete(c.engine.authorStops.stops, taskID)
-	case !ok || stop.mark != mark:
-		c.engine.authorStops.stops[taskID] = runAuthorStop{since: now, mark: mark}
-	case !stop.told && now.Sub(stop.since) >= c.engine.config().QuietTime:
-		stop.told, tell = true, true
-		c.engine.authorStops.stops[taskID] = stop
+		stop = store.AuthorStop{}
+	case !ok || stop.Mark != mark:
+		stop = store.AuthorStop{Since: now, Mark: mark}
+	case !stop.Told && now.Sub(stop.Since) >= c.engine.config().QuietTime:
+		stop.Told, tell = true, true
 	}
-	c.engine.authorStops.mu.Unlock()
+	if err := c.engine.db.SetReviewLoopAuthorStop(ctx, taskID, stop); err != nil {
+		log.Printf("review passes: %s: keeping that its author stopped: %v", taskID, err)
+		return
+	}
 	if tell {
 		c.Changed(taskID)
 	}

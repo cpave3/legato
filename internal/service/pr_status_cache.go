@@ -23,6 +23,9 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	numbers := make([]int, 0, len(reads))
 	for _, read := range reads {
 		numbers = append(numbers, read.Number)
+		if err := db.RecordCheckRuns(ctx, checkRuns(repo, read.Checks)); err != nil {
+			log.Printf("pull requests: the check runs of %s#%d: %v", repo, read.Number, err)
+		}
 	}
 	before := prStatuses(ctx, db, repo, numbers)
 	for _, read := range reads {
@@ -49,6 +52,19 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	if changed {
 		publishPRStatuses(bus, at, prRefs(repo, numbers...))
 	}
+}
+
+// checkRuns are the check runs that completed, with how long each took; not
+// one that was skipped or cancelled, which says nothing of that.
+func checkRuns(repo string, checks []WatchCheck) []store.CheckRun {
+	var out []store.CheckRun
+	for _, c := range checks {
+		if c.RunID == 0 || c.CompletedAt.IsZero() || c.StartedAt.IsZero() || c.CompletedAt.Before(c.StartedAt) || (c.Conclusion != "SUCCESS" && c.Conclusion != "FAILURE") {
+			continue
+		}
+		out = append(out, store.CheckRun{Repo: repo, Name: c.Name, RunID: c.RunID, Seconds: int64(c.CompletedAt.Sub(c.StartedAt).Seconds()), CompletedAt: c.CompletedAt.UTC().Format(time.RFC3339)})
+	}
+	return out
 }
 
 // keptStatus is a kept read.

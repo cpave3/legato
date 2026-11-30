@@ -47,6 +47,15 @@ const HookTurnEnded = "TurnEnded"
 // the agent's operator items close. It says nothing of the agent's activity.
 const HookOperatorTurn = "OperatorTurn"
 
+// HookToolCalls is not a Claude Code hook either: a bridge sends it when its
+// agent called a tool (the progress clock). It says nothing of the agent's
+// activity.
+const HookToolCalls = "ToolCalls"
+
+func toolCallsHook(at, since time.Time) ClaudeHook {
+	return ClaudeHook{Event: HookToolCalls, ToolAt: at.UTC(), ToolSince: since.UTC()}
+}
+
 // OperatorTurnHook is the report of a user turn whose text was text. Only
 // whether the operator wrote it travels, never the text.
 func OperatorTurnHook(text string) ClaudeHook {
@@ -94,6 +103,10 @@ type ClaudeHook struct {
 	// is, "" for the agent's.
 	Transcript  string `json:"transcript,omitempty"`
 	ManagedHook string `json:"managed_hook,omitempty"`
+	// ToolAt is when a tool was last called (ToolCalls), ToolSince since when
+	// a call runs, zero for none.
+	ToolAt    time.Time `json:"tool_at,omitzero"`
+	ToolSince time.Time `json:"tool_since,omitzero"`
 }
 
 type claudeHookPayload struct {
@@ -353,6 +366,12 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	if hook.Event == HookOperatorTurn {
 		return nil
 	}
+	if err := noteTools(ctx, s, session, hook, now); err != nil {
+		log.Printf("progress of %s: %v", report.TaskID, err)
+	}
+	if hook.Event == HookToolCalls {
+		return nil
+	}
 	noteClaudeTranscript(ctx, s, report.TaskID, session.ExecutionID, hook, now)
 	if report.ExecutionID != "" {
 		if err := recordClaudeSubagents(ctx, s, report.ExecutionID, hook, now); err != nil {
@@ -514,6 +533,30 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		pushNotifier, osNotifier = nil, nil
 	}
 	return settleActivity(ctx, s, session, report.TaskID, report.ExecutionID, activity, report.WorkingDir, now, pushNotifier, osNotifier)
+}
+
+// noteTools keeps that the session called a tool: a PostToolUse hook's, the
+// main loop's or a subagent's, or a bridge's report, which alone knows the
+// calls that run. A time to come is now.
+func noteTools(ctx context.Context, s *store.Store, session *store.AgentSession, hook ClaudeHook, now time.Time) error {
+	switch hook.Event {
+	case ClaudePostToolUse:
+		var since time.Time
+		if session.ToolSince != "" {
+			since, _ = time.Parse(time.RFC3339, session.ToolSince)
+		}
+		return s.RecordAgentTool(ctx, session.ID, now, since)
+	case HookToolCalls:
+		at, since := hook.ToolAt, hook.ToolSince
+		if at.IsZero() || at.After(now) {
+			at = now
+		}
+		if since.After(now) {
+			since = now
+		}
+		return s.RecordAgentTool(ctx, session.ID, at, since)
+	}
+	return nil
 }
 
 // recordClaudeSubagents times the session's subagents, for task time: each

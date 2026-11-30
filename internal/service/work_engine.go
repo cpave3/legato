@@ -112,6 +112,13 @@ type WorkEngineOptions struct {
 	// one that is declared, ReadPRWait at most. Nil reads nothing.
 	ReadPR     func(ctx context.Context, repo string, number int) error
 	ReadPRWait time.Duration
+	// StallMultiplier is work.stall_multiplier, read on each recompute;
+	// PassTimeout and ReviewSlots are review_passes.pass_timeout and
+	// max_concurrent. The zero value of each is the design's: 1, 45 minutes,
+	// and no slot known to be free.
+	StallMultiplier func(context.Context) float64
+	PassTimeout     time.Duration
+	ReviewSlots     int
 	// Repositories are the configured ones, and OwnRepo is Legato's own
 	// (owner/name), whose pull requests alone running can be told of.
 	Repositories []string
@@ -140,6 +147,12 @@ type WorkEngine struct {
 	unreadLogged map[string]string
 	// workerLogged is the last change logged of each card away on a worker.
 	workerLogged map[string]workerChange
+
+	// actors do what is done about stalls, nil for nobody; healing keeps one
+	// sweep's tries at a time.
+	actorsMu sync.Mutex
+	actors   *WorkActors
+	healing  sync.Mutex
 
 	times workTimes
 }
@@ -348,8 +361,10 @@ func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
 			return opts.Contained(repo, commit, other)
 		}
 	}
-	c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before)
-	return facts, err
+	if c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before); err != nil {
+		return nil, err
+	}
+	return facts, c.engine.setClock(ctx, facts, c.before, c.now)
 }
 
 // derive works out one item, and writes it when it differs from its row. An
@@ -633,8 +648,11 @@ func (e *WorkEngine) Facts(ctx context.Context, taskID string) (*WorkFacts, erro
 	for _, row := range rows {
 		before[row.TaskID] = row
 	}
-	_, err = readWorkConditions(ctx, e.db, e.opts, e.opts.Now(), facts, before)
-	return facts[taskID], err
+	now := e.opts.Now()
+	if _, err = readWorkConditions(ctx, e.db, e.opts, now, facts, before); err != nil {
+		return nil, err
+	}
+	return facts[taskID], e.setClock(ctx, facts, before, now)
 }
 
 // History is a work item's changes of state, newest first.

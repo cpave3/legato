@@ -19,6 +19,7 @@ const (
 // and hands them to the stream, which keeps them for replay and fans them
 // out. The caller holds b.mu.
 func (b *Bridge) publish(events []nativeEvent) {
+	followTools(b.tools, events, b.now())
 	for _, event := range events {
 		id := b.stream.NextID()
 		event["eventId"] = id

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/leaf/replaystream"
+	"github.com/cpave3/legato/internal/leaf/toolclock"
 )
 
 // Options configures a Bridge.
@@ -54,6 +55,9 @@ type Options struct {
 	// the RPC reader. The history the bridge loads when it joins a thread
 	// is not reported.
 	OnUserMessage func(text string)
+	// OnTools is told when the agent last called a tool, and since when a
+	// call runs, at most every 30 seconds. It must not block; nil for nobody.
+	OnTools func(toolclock.Report)
 	// TurnEndedDelay is that wait; zero means DefaultTurnEndedDelay.
 	TurnEndedDelay time.Duration
 	// RejoinEvery is how often joining a thread is retried while its first
@@ -79,6 +83,7 @@ type Bridge struct {
 	onTurnEnded     func(string)
 	onUserMessage   func(string)
 	turnEndedDelay  time.Duration
+	tools           *toolclock.Clock
 	identityID      string
 	identityCWD     string
 	identityErr     chan error
@@ -152,6 +157,7 @@ func New(opts Options) *Bridge {
 		now:           now,
 		onIdentity:    opts.OnIdentity,
 		onTurnEnded:   opts.OnTurnEnded,
+		tools:         newToolClock(opts.OnTools),
 		onUserMessage: opts.OnUserMessage,
 		turnEndedDelay: func() time.Duration {
 			if opts.TurnEndedDelay > 0 {

@@ -147,6 +147,7 @@ var registry = []Setting{
 	{Key: "web.rail.plans", Title: "Plans", Help: "Plans waiting for your decision.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.review", Title: "Ready for review", Help: "Review tours ready and handoffs done.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.rail.merge", Title: "Merge blockers", Help: "Pull requests only you can move on, and Argus's cases that need you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
+	{Key: "work.stall_multiplier", Title: "Call work stalled later", Help: "Multiplies every time after which work that makes no progress is stalled: 2 waits twice as long, 0.5 half as long.", DefaultLabel: "1", Kind: KindString, Class: ClassChange, Mode: ModeLive, Check: checkStallMultiplier},
 	{Key: "web.rail.snooze", Title: "After you close it on a phone", Help: "How long the needs-you sheet stays closed before it opens by itself again. A new approval, question, plan or gate opens it sooner.", DefaultLabel: "30m", Kind: KindDuration, Class: ClassChange, Mode: ModeLive, Check: positiveDuration},
 	{Key: "web.rail.legato", Title: "Legato", Help: "Security incidents, a restart rolled back, and handoffs and workers that need you.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "web.discovery", Title: "Announce on the network", Help: "Announces the web server over mDNS so the phone app finds it. Off, you type its address.", Kind: KindBool, Class: ClassRisky, Mode: ModeRestart},

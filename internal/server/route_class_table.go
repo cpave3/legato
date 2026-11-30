@@ -210,6 +210,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources"},
 	{"GET", "/api/work-items/disagreements", ClassRead, "List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true"},
 	{"GET", "/api/work-items/{task_id}", ClassRead, "Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state"},
+	{"POST", "/api/work-items/{task_id}/nudge", ClassChange, "Nudge a stalled work item: tell its agent, prompt its step, resume its agent, start its review pass or run its paused step again, whichever fits"},
 	{"POST", "/api/work-items/{task_id}/conditions", ClassChange, "Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance"},
 	{"DELETE", "/api/work-items/{task_id}/conditions", ClassChange, "Clear what a work item was declared to wait for, by what it waits for (?on=)"},
 	{"DELETE", "/api/work-items/{task_id}/conditions/{id}", ClassChange, "Clear a declared condition of a work item by its number"},

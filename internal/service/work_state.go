@@ -24,7 +24,7 @@ const (
 	WorkLanding       = "landing"
 	WorkBuilding      = "building"
 	WorkBlocked       = "blocked"
-	// Reserved: no rule returns these until the stall clock (LEG-741).
+	// The progress clock's (work_stall.go).
 	WorkStalledNudge   = "stalled_nudge"
 	WorkStalledHealing = "stalled_healing"
 )
@@ -92,6 +92,9 @@ type WorkState struct {
 	LastProgressAt time.Time `json:"last_progress_at,omitzero"`
 	// Conditions are what it waits for, none for one that is done.
 	Conditions []WorkCondition `json:"conditions"`
+	// Stall is what stalled, of a stalled item and one a stall's decision is
+	// of.
+	Stall *WorkStall `json:"stall,omitempty"`
 	// Decision is the one thing the operator decides (LEG-742).
 	Decision *WorkDecision `json:"decision,omitempty"`
 }
@@ -131,12 +134,14 @@ type WorkDecision struct {
 	Kind   string `json:"kind"`
 	Verb   string `json:"verb"`
 	Target string `json:"target"`
+	// Actions are the thread's own, of a stall that two nudges did not move.
+	Actions []WorkAction `json:"actions,omitempty"`
 }
 
-// workTable is the table, first match wins. stalled_nudge and
-// stalled_healing have no row yet; theirs go before in_review (LEG-741).
+// workTable is the table, first match wins.
 var workTable = []func(*WorkFacts, time.Time) *WorkState{
-	workAway, workDone, workParked, workNeedsDecision, workBlocked, workReadyToMerge, workNeedsReview, workInReview, workLanding, workBuilding,
+	workAway, workDone, workParked, workNeedsDecision, workBlocked, workReadyToMerge, workNeedsReview,
+	workStalledNudge, workStalledHealing, workInReview, workLanding, workBuilding,
 }
 
 // Derive is the state of a work item at now, whose location says when its
@@ -245,13 +250,13 @@ func workParked(f *WorkFacts, _ time.Time) *WorkState {
 
 // workNeedsDecision is an item with something only the operator can decide,
 // raw: every open one counts (LEG-742 admits fewer).
-func workNeedsDecision(f *WorkFacts, _ time.Time) *WorkState {
+func workNeedsDecision(f *WorkFacts, now time.Time) *WorkState {
 	for _, row := range []func(*WorkFacts) *WorkState{decideAsk, decideAgent, decidePlan, decideStep, decideBrief, decideLoop, decideCycle} {
 		if state := row(f); state != nil {
 			return state
 		}
 	}
-	return nil
+	return decideStall(f, now)
 }
 
 func decideAsk(f *WorkFacts) *WorkState {
@@ -578,8 +583,7 @@ func (f *WorkFacts) working() *WorkState {
 	return nil
 }
 
-// workProgress is when something of the item last moved. LEG-741 adds a
-// working agent's tool calls.
+// workProgress is when something of the item last moved.
 func workProgress(f *WorkFacts) time.Time {
 	times := []time.Time{f.Card.EnteredAt}
 	for _, pr := range f.PRs {
@@ -595,7 +599,7 @@ func workProgress(f *WorkFacts) time.Time {
 		times = append(times, run.CreatedAt, run.ProgressAt, run.CompletedAt)
 	}
 	for _, agent := range f.Agents {
-		times = append(times, agent.StartedAt, agent.StageSince)
+		times = append(times, agent.StartedAt, agent.StageSince, agent.LastToolAt, agent.ToolSince)
 	}
 	return slices.MaxFunc(times, time.Time.Compare)
 }

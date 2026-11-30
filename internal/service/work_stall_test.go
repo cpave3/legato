@@ -1,0 +1,359 @@
+package service
+
+import (
+	"testing"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The parts of a stall's facts. at is when its clock began.
+func quietAgent(at time.Time) WorkFacts {
+	agent := workAgent(store.ActivityWorking)
+	agent.StartedAt, agent.ActivityAt, agent.LastToolAt = at.Add(-time.Hour), at.Add(-time.Hour), at
+	return WorkFacts{TaskID: "card", Agents: []WorkAgentFact{agent}}
+}
+
+func stoppedStep(at time.Time) WorkFacts {
+	step := workStep("agent.run", "waiting_agent")
+	step.Attempt, step.StartedAt = "wa-1", at.Add(-time.Hour)
+	step.Agent = &WorkStepAgentFact{TaskID: "card", Slot: "main", ExecutionID: "ex-1", State: WorkAgentRunning, Since: at}
+	return WorkFacts{TaskID: "card", Runs: []WorkRunFact{workRun(step)}, Agents: []WorkAgentFact{workAgent("")}}
+}
+
+func idleAuthor(at time.Time) *WorkAuthorFact {
+	return &WorkAuthorFact{TaskID: "card", State: WorkAgentRunning, ActivityAt: at}
+}
+
+func toldLoop(at time.Time) WorkFacts {
+	loop := workLoop(ReviewPhaseWaitingForAuthor)
+	loop.DeliveredPass, loop.OpenAnswers, loop.Author = 2, 3, idleAuthor(at)
+	return WorkFacts{TaskID: "card", Loops: []WorkLoopFact{loop}}
+}
+
+func slowPass(at time.Time) WorkFacts {
+	loop := workLoop(ReviewPhaseReviewing)
+	loop.HostTask = "own"
+	loop.Passes = []WorkPassFact{{Pass: 1, State: "posted", StartedAt: at.Add(-time.Hour), EndedAt: at.Add(-time.Minute)}, {Pass: 2, State: "reviewing", StartedAt: at}}
+	return WorkFacts{TaskID: "card", Loops: []WorkLoopFact{loop}}
+}
+
+func freeSlot(at time.Time) WorkFacts {
+	loop := workLoop(ReviewPhaseWaitingForReviewer)
+	loop.SlotFreeSince = at
+	return WorkFacts{TaskID: "card", Loops: []WorkLoopFact{loop}}
+}
+
+func dueStart(at time.Time) WorkFacts {
+	loop := workLoop(ReviewPhaseReady)
+	loop.WaitingOn, loop.WaitingSince = ReviewWaitingOnStart, at
+	return WorkFacts{TaskID: "card", Loops: []WorkLoopFact{loop}}
+}
+
+func runningCheck(usual time.Duration) func(time.Time) WorkFacts {
+	return func(at time.Time) WorkFacts {
+		pr := workPR(PRRunning)
+		pr.Running = []WorkCheckFact{{Name: "go", StartedAt: at, Usual: usual}}
+		return WorkFacts{TaskID: "card", PRs: []WorkPRFact{pr}}
+	}
+}
+
+func failingChecks(at time.Time) WorkFacts {
+	pr := workPR(PRFailing)
+	pr.Failing = []string{"test"}
+	loop := workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)
+	loop.Author, loop.Told = idleAuthor(at), []WorkToldFact{{PR: 7, Head: workHead, Since: at}}
+	return WorkFacts{TaskID: "card", PRs: []WorkPRFact{pr}, Loops: []WorkLoopFact{loop}}
+}
+
+func pausedStep(at time.Time) WorkFacts {
+	step := workStep("git.push", "paused")
+	step.EndedAt = at
+	return WorkFacts{TaskID: "card", Runs: []WorkRunFact{workRun(step)}}
+}
+
+// Every threshold: a second before it, at it, and scaled by the multiplier.
+func TestStallThresholds(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		facts func(at time.Time) WorkFacts
+		after time.Duration
+		rule  string
+		state string
+	}{
+		{"a working agent calls no tool", quietAgent, 20 * time.Minute, WorkRuleAgentQuiet, WorkStalledNudge},
+		{"a step's agent is idle", stoppedStep, 2 * time.Minute, WorkRuleAgentStopped, WorkStalledHealing},
+		{"the author was told and is not at work", toldLoop, 10 * time.Minute, WorkRuleAuthorQuiet, WorkStalledNudge},
+		{"a review pass goes on", slowPass, 45 * time.Minute, WorkRulePassSlow, WorkStalledNudge},
+		{"a reviewer slot is free", freeSlot, 5 * time.Minute, WorkRulePassUnstarted, WorkStalledNudge},
+		{"nothing holds the pass back", dueStart, 5 * time.Minute, WorkRulePassUnstarted, WorkStalledNudge},
+		{"a check of no known length runs", runningCheck(0), 20 * time.Minute, WorkRuleChecksSlow, WorkStalledNudge},
+		{"a quick check runs", runningCheck(3 * time.Minute), 20 * time.Minute, WorkRuleChecksSlow, WorkStalledNudge},
+		{"a long check runs", runningCheck(25 * time.Minute), 50 * time.Minute, WorkRuleChecksSlow, WorkStalledNudge},
+		{"checks fail", failingChecks, 30 * time.Minute, WorkRuleChecksFailing, WorkStalledNudge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			for _, multiplier := range []float64{0, 0.5, 2} {
+				after := tc.after
+				if multiplier > 0 {
+					after = time.Duration(float64(after) * multiplier)
+				}
+				facts := tc.facts(workNow.Add(-after))
+				facts.Limits.Multiplier = multiplier
+				if got := Derive(facts, workNow.Add(-time.Second)); got.Lane == WorkLaneStalled {
+					t.Errorf("x%v, a second before %s: %s by %s", multiplier, after, got.State, got.Rule)
+				}
+				for _, late := range []time.Duration{0, time.Second} {
+					got := Derive(facts, workNow.Add(late))
+					if got.State != tc.state || got.Rule != tc.rule || got.Stall == nil || !got.Stall.Since.Equal(workNow.Add(-after)) {
+						t.Errorf("x%v, %s after %s: %s by %s (%+v), want %s by %s", multiplier, late, after, got.State, got.Rule, got.Stall, tc.state, tc.rule)
+					}
+				}
+			}
+		})
+	}
+	if got := Derive(pausedStep(workNow), workNow); got.State != WorkStalledNudge || got.Rule != WorkRuleStepPaused {
+		t.Errorf("a step paused now: %s by %s, want it stalled at once", got.State, got.Rule)
+	}
+	long := slowPass(workNow.Add(-50 * time.Minute))
+	if long.Limits.PassTimeout = time.Hour; Derive(long, workNow).Lane == WorkLaneStalled {
+		t.Error("a pass of 50 minutes is stalled where the pass timeout is an hour")
+	}
+}
+
+// What looks like a stall and is none.
+func TestNotAStall(t *testing.T) {
+	t.Parallel()
+	old := workNow.Add(-3 * time.Hour)
+	for name, facts := range map[string]func() WorkFacts{
+		"a tool call a minute ago": func() WorkFacts { return quietAgent(workNow.Add(-time.Minute)) },
+		"a test command that runs for 30 minutes": func() WorkFacts {
+			f := quietAgent(old)
+			f.Agents[0].ToolSince = workNow.Add(-30 * time.Minute)
+			return f
+		},
+		"a turn that just began": func() WorkFacts {
+			f := quietAgent(old)
+			f.Agents[0].ActivityAt = workNow.Add(-time.Minute)
+			return f
+		},
+		"stop hooks that check": func() WorkFacts { f := quietAgent(old); f.Agents[0].Gate = "checking codeeval"; return f },
+		"a step's agent in the background": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Runs[0].Steps[0].Agent.Activity = store.ActivityBackground
+			return f
+		},
+		"a step's agent that waits for the Reeve": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Waits = []WorkWaitFact{{Reason: WorkWaitReeve, Thread: "ex-1"}}
+			return f
+		},
+		"a step's agent that asked the operator": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Asks = []WorkAskFact{{Kind: WorkAskOperatorItem, Source: "action", ExecutionID: "ex-1"}}
+			return f
+		},
+		"a step held for its hooks": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Waits = []WorkWaitFact{{Reason: WorkWaitHookGate, Thread: "wr-1:step"}}
+			return f
+		},
+		"an interview": func() WorkFacts { f := stoppedStep(old); f.Runs[0].Steps[0].Type = "agent.interview"; return f },
+		"a step that waits for its agent to end": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Runs[0].Steps[0].EndsOnEnd = true
+			return f
+		},
+		"an author at work on the findings": func() WorkFacts {
+			f := toldLoop(old)
+			f.Loops[0].Author.Activity, f.Loops[0].Author.LastToolAt = store.ActivityWorking, workNow.Add(-time.Minute)
+			return f
+		},
+		"an author that waits for the Reeve":     func() WorkFacts { f := toldLoop(old); f.Loops[0].Author.Waits = true; return f },
+		"a pass with no finding left to answer":  func() WorkFacts { f := toldLoop(old); f.Loops[0].OpenAnswers = 0; return f },
+		"a person as the author":                 func() WorkFacts { f := toldLoop(old); f.Loops[0].Author = nil; return f },
+		"every reviewer slot taken":              func() WorkFacts { f := freeSlot(old); f.Loops[0].SlotFreeSince = time.Time{}; return f },
+		"a loop that waits for its busy author":  func() WorkFacts { f := dueStart(old); f.Loops[0].WaitingOn = ReviewWaitingOnAuthorWorking; return f },
+		"a loop that waits for GitHub":           func() WorkFacts { f := dueStart(old); f.Loops[0].WaitingOn = ReviewWaitingOnGitHub; return f },
+		"another card's loop":                    func() WorkFacts { f := toldLoop(old); f.Loops[0].Owner = "other"; return f },
+		"a status that waits, as no run started": func() WorkFacts { f := runningCheck(0)(old); f.PRs[0].Running = nil; return f },
+		"an agent at work while a check is slow": func() WorkFacts {
+			f := runningCheck(0)(old)
+			f.Agents = quietAgent(workNow.Add(-time.Minute)).Agents
+			return f
+		},
+		"an author at work on the failing check": func() WorkFacts {
+			f := failingChecks(old)
+			f.Loops[0].Author.Activity, f.Loops[0].Author.LastToolAt = store.ActivityWorking, workNow.Add(-19*time.Minute)
+			return f
+		},
+		"a failing check the author was not told of": func() WorkFacts { f := failingChecks(old); f.Loops[0].Told = nil; return f },
+		"a push since":               func() WorkFacts { f := failingChecks(old); f.PRs[0].Stale = true; return f },
+		"a held steward":             func() WorkFacts { f := failingChecks(old); f.Loops[0].Held = true; return f },
+		"a paused step that is moot": func() WorkFacts { f := pausedStep(old); f.Runs[0].Steps[0].Moot = true; return f },
+		"a ready step whose loop reviews on": func() WorkFacts {
+			f := pausedStep(old)
+			f.Runs[0].Steps[0].Type, f.Loops = ReviewReadyStepType, []WorkLoopFact{workLoop(ReviewPhaseReviewing)}
+			return f
+		},
+		"what is blocked": func() WorkFacts {
+			f := stoppedStep(old)
+			f.Runs[0].Steps[0].Status, f.Runs[0].Steps[0].Agent = "paused", nil
+			f.Agents = nil
+			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
+			return f
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := Derive(facts(), workNow); got.Lane == WorkLaneStalled || got.Rule == WorkRuleStalled {
+				t.Errorf("%s by %s (%s)", got.State, got.Rule, got.Reason)
+			}
+		})
+	}
+	running := quietAgent(workNow.Add(-3 * time.Hour))
+	running.Agents[0].ToolSince = workNow.Add(-45 * time.Minute)
+	if got := Derive(running, workNow); got.Rule != WorkRuleAgentQuiet {
+		t.Errorf("a call that runs for 45 minutes: %s by %s, want stalled", got.State, got.Rule)
+	}
+}
+
+// GitHub unreadable stalls nothing, and keeps what was stalled.
+func TestASourceBehindStallsNothing(t *testing.T) {
+	t.Parallel()
+	for name, facts := range map[string]WorkFacts{
+		"failing": failingChecks(workNow.Add(-time.Hour)), "running": runningCheck(0)(workNow.Add(-time.Hour)),
+	} {
+		fresh := Derive(facts, workNow)
+		if fresh.Stall == nil {
+			t.Fatalf("%s: not stalled while GitHub is read", name)
+		}
+		facts.Behind = []string{WorkSourceGitHub}
+		if got := Derive(facts, workNow); got.Lane == WorkLaneStalled {
+			t.Errorf("%s, GitHub unreadable: %s by %s", name, got.State, got.Rule)
+		}
+		facts.StalledBy = fresh.Stall.Key
+		if got := Derive(facts, workNow); got.Lane != WorkLaneStalled {
+			t.Errorf("%s, stalled before GitHub was unreadable: %s by %s, want it kept", name, got.State, got.Rule)
+		}
+	}
+}
+
+func actsOf(facts *WorkFacts, kind string, at ...time.Time) {
+	for _, a := range at {
+		facts.StallActs = append(facts.StallActs, WorkStallActFact{Key: Derive(*facts, workNow).Stall.Key, Kind: kind, At: a})
+	}
+}
+
+// Healing has three tries, ten minutes in all; then it is a nudge's.
+func TestHealingHasThreeTries(t *testing.T) {
+	t.Parallel()
+	facts := stoppedStep(workNow.Add(-20 * time.Minute))
+	got := Derive(facts, workNow)
+	if h := got.Stall.Healing; got.State != WorkStalledHealing || h == nil || h.Act != WorkActPrompt || h.Try != 1 || h.Of != 3 || !h.NextAt.Equal(workNow.Add(-18*time.Minute)) {
+		t.Fatalf("%+v, want its first try of three due", got.Stall)
+	}
+	actsOf(&facts, store.WorkStallTry, workNow.Add(-18*time.Minute))
+	if h := Derive(facts, workNow.Add(-17*time.Minute)).Stall.Healing; h == nil || h.Try != 2 || !h.NextAt.Equal(workNow.Add(-18*time.Minute+200*time.Second)) {
+		t.Errorf("after one try: %+v", h)
+	}
+	actsOf(&facts, store.WorkStallTry, workNow.Add(-14*time.Minute), workNow.Add(-10*time.Minute))
+	if got := Derive(facts, workNow.Add(-10*time.Minute+199*time.Second)); got.State != WorkStalledHealing {
+		t.Errorf("while its third try works: %s", got.State)
+	}
+	got = Derive(facts, workNow.Add(-10*time.Minute+200*time.Second))
+	if got.State != WorkStalledNudge || got.Stall.Nudge == nil || got.Stall.Nudge.Act != WorkActPrompt || got.Stall.Healing != nil {
+		t.Errorf("after three tries: %s %+v", got.State, got.Stall)
+	}
+}
+
+// The author the reconciler tries to reach is healing for ten minutes from
+// when it first could not be told, whenever Legato started.
+func TestAnAuthorThatCannotBeToldIsHealing(t *testing.T) {
+	t.Parallel()
+	facts := func(ago time.Duration) WorkFacts {
+		f := toldLoop(workNow)
+		f.Loops[0].DeliveredPass, f.Loops[0].AwaySince, f.Loops[0].AuthorAway = 1, workNow.Add(-ago), "it has not bound"
+		return f
+	}
+	got := Derive(facts(150*time.Second), workNow)
+	if h := got.Stall.Healing; got.State != WorkStalledHealing || got.Rule != WorkRuleAuthorAway || h.Act != WorkActReconcile || h.Try != 3 || h.Of != 10 || !h.NextAt.Equal(workNow.Add(30*time.Second)) {
+		t.Errorf("%s by %s: %+v", got.State, got.Rule, h)
+	}
+	if got := Derive(facts(10*time.Minute), workNow); got.State != WorkStalledNudge || got.Stall.Nudge.Act != WorkActMessage {
+		t.Errorf("after ten minutes: %s %+v", got.State, got.Stall)
+	}
+}
+
+// An interrupted agent that a step waits on is resumed; one that cannot be
+// is the operator's.
+func TestAnInterruptedStepAgent(t *testing.T) {
+	t.Parallel()
+	facts := stoppedStep(workNow.Add(-3 * time.Minute))
+	facts.Agents = nil
+	facts.Runs[0].Steps[0].Status = "suspended"
+	facts.Runs[0].Steps[0].Agent.State = WorkAgentInterrupted
+	if got := Derive(facts, workNow); got.State != WorkStalledHealing || got.Stall.Healing.Act != WorkActResume {
+		t.Errorf("interrupted: %s %+v", got.State, got.Stall)
+	}
+	facts.Runs[0].Steps[0].Agent.State = WorkAgentGone
+	if got := Derive(facts, workNow); got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Decision == nil || len(got.Decision.Actions) == 0 {
+		t.Errorf("gone: %s by %s %+v", got.State, got.Rule, got.Decision)
+	}
+}
+
+// Two nudges without progress are the decision; each is offered again once
+// its threshold has passed, and progress starts again.
+func TestTwoNudgesMakeADecision(t *testing.T) {
+	t.Parallel()
+	facts := failingChecks(workNow.Add(-2 * time.Hour))
+	offered := func(at time.Time) bool {
+		s := Derive(facts, at)
+		return s.State == WorkStalledNudge && s.Stall.Nudge.Offered
+	}
+	if !offered(workNow) {
+		t.Fatal("not offered")
+	}
+	actsOf(&facts, store.WorkStallNudge, workNow)
+	if offered(workNow.Add(30*time.Minute-time.Second)) || !offered(workNow.Add(30*time.Minute)) {
+		t.Error("the second nudge is not offered just when the threshold passed again")
+	}
+	actsOf(&facts, store.WorkStallNudge, workNow.Add(30*time.Minute))
+	if got := Derive(facts, workNow.Add(time.Hour-time.Second)); got.State != WorkStalledNudge || got.Stall.Nudge.Offered {
+		t.Errorf("while the second may work: %s %+v", got.State, got.Stall)
+	}
+	got := Derive(facts, workNow.Add(time.Hour))
+	if got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled || got.Lane != WorkLaneNeedsYou || got.Decision == nil || got.Decision.Verb != "Decide" || len(got.Decision.Actions) == 0 {
+		t.Errorf("after two: %s by %s, %+v", got.State, got.Rule, got.Decision)
+	}
+	facts.PRs[0].Head, facts.Loops[0].Layers[0].CleanHead, facts.Loops[0].Told[0].Head = "sha-2", "sha-2", "sha-2"
+	if got := Derive(facts, workNow.Add(time.Hour)); got.State != WorkStalledNudge || got.Stall.Nudge.Nudges != 0 {
+		t.Errorf("after a push: %s %+v, want the count to start again", got.State, got.Stall)
+	}
+}
+
+// A ready step the reconciler cannot run again for its gate is the
+// operator's, and any other is healing.
+func TestAPausedReadyStep(t *testing.T) {
+	t.Parallel()
+	facts := func(code, gate string) WorkFacts {
+		f := pausedStep(workNow.Add(-30 * time.Second))
+		f.Runs[0].Steps[0].Type, f.Runs[0].Steps[0].ErrorCode = ReviewReadyStepType, code
+		loop := workLoop(ReviewPhaseClean, approvedAt(workHead))
+		loop.HumanGate = gate
+		f.Loops = []WorkLoopFact{loop}
+		f.PRs = []WorkPRFact{workPR(PRDraft)}
+		return f
+	}
+	if got := Derive(facts(ReviewRefusalNotApprovedAtHeads, "none"), workNow); got.State != WorkStalledHealing || got.Stall.Healing.Act != WorkActReconcile {
+		t.Errorf("not approved at heads: %s %+v", got.State, got.Stall)
+	}
+	if got := Derive(facts(ReviewRefusalReadyFailed, "none"), workNow); got.State != WorkStalledHealing || got.Stall.Healing.Act != WorkActRetry || got.Stall.Healing.Of != 3 {
+		t.Errorf("GitHub failed: %s %+v", got.State, got.Stall)
+	}
+	if got := Derive(facts(ReviewRefusalNotApprovedAtHeads, HumanGateReady), workNow); got.State != WorkNeedsDecision || got.Rule != WorkRuleStalled {
+		t.Errorf("gated: %s by %s", got.State, got.Rule)
+	}
+}

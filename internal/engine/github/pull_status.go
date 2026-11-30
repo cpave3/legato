@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The one read of where pull requests stand (LEG-725): the query, its answer
@@ -139,6 +140,9 @@ type PullCheck struct {
 	State      string  `json:"state"`
 	TargetURL  string  `json:"targetUrl"`
 	IsRequired bool    `json:"isRequired"`
+	// StartedAt and CompletedAt are a check run's, zero before it did either.
+	StartedAt   time.Time `json:"startedAt"`
+	CompletedAt time.Time `json:"completedAt"`
 	// CheckSuite says which workflow, for which event, ran a check run. Its
 	// ID is one to a workflow run, kept by re-runs.
 	CheckSuite *struct {
@@ -153,7 +157,7 @@ type PullCheck struct {
 }
 
 const checkFields = `__typename
-... on CheckRun { name status conclusion detailsUrl databaseId checkSuite { databaseId workflowRun { event workflow { name } } } isRequired(pullRequestNumber: $%[1]s) }
+... on CheckRun { name status conclusion detailsUrl databaseId startedAt completedAt checkSuite { databaseId workflowRun { event workflow { name } } } isRequired(pullRequestNumber: $%[1]s) }
 ... on StatusContext { context state targetUrl isRequired(pullRequestNumber: $%[1]s) }`
 
 const baseCheckFields = `__typename

@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/broker"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/leaf/toolclock"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -32,6 +34,9 @@ type BridgeHost interface {
 	// OperatorTurn reports a user message the bridge saw reach its agent
 	// live, so the agent's operator items close when the operator wrote it.
 	OperatorTurn(ctx context.Context, text string) error
+	// ToolCalls reports when the agent last called a tool, and since when a
+	// call runs, zero for none (the progress clock).
+	ToolCalls(ctx context.Context, at, since time.Time) error
 }
 
 // BridgeSession is the running agent session a bridge serves.
@@ -122,6 +127,10 @@ func (h *storeBridgeHost) OperatorTurn(ctx context.Context, text string) error {
 	return err
 }
 
+func (h *storeBridgeHost) ToolCalls(_ context.Context, at, since time.Time) error {
+	return ApplyClaudeHook(h.s, ClaudeHookReport{TaskID: h.taskID, ExecutionID: h.session.ExecutionID, Hook: toolCallsHook(at, since)}, nil, nil)
+}
+
 // brokerBridgeHost is the host as reached through the broker.
 type brokerBridgeHost struct{ socket, token string }
 
@@ -168,6 +177,23 @@ func (h *brokerBridgeHost) OperatorTurn(ctx context.Context, text string) error 
 		return nil
 	}
 	return h.call(ctx, "agent.hook", map[string]any{"hook": OperatorTurnHook(text)}, nil)
+}
+
+func (h *brokerBridgeHost) ToolCalls(ctx context.Context, at, since time.Time) error {
+	return h.call(ctx, "agent.hook", map[string]any{"hook": toolCallsHook(at, since)}, nil)
+}
+
+// reportToolCalls reports a bridge's tool calls to its host, without waiting.
+func reportToolCalls(ctx context.Context, host BridgeHost, tool string) func(toolclock.Report) {
+	return func(r toolclock.Report) {
+		go func() {
+			reportCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer stop()
+			if err := host.ToolCalls(reportCtx, r.At, r.Since); err != nil {
+				log.Printf("%s bridge: a tool call was not reported: %v", tool, err)
+			}
+		}()
+	}
 }
 
 // bridgeOps serve BridgeHost over the broker, through the store, for the

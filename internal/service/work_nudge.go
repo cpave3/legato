@@ -1,0 +1,288 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// Nudge and healing (LEG-741): what is done about a stall. Both read the
+// item's facts first, keep the act with the stall it is about
+// (work_stall_acts) and in the log of states, and then do it, so that a
+// restart or a second press does nothing twice.
+
+// WorkNudgeTag opens what a nudge tells an agent.
+const WorkNudgeTag = "[legato nudge]"
+
+var (
+	// ErrNothingToNudge is an item with no stall a nudge fits now; ErrNudgeSoon
+	// one nudged already, whose threshold has not passed again.
+	ErrNothingToNudge = errors.New("nothing to nudge")
+	ErrNudgeSoon      = errors.New("nudged already")
+	// ErrNudgeNotAllowed is a caller that may not nudge.
+	ErrNudgeNotAllowed = errors.New("may not nudge")
+	// ErrNudgeFailed is a nudge that could not be made; it does not count.
+	ErrNudgeFailed = errors.New("the nudge could not be made")
+)
+
+// errNoActor is an act this process has no service for.
+var errNoActor = errors.New("this Legato can't do that here")
+
+// WorkActors do what is done about a stall; each may be nil.
+type WorkActors struct {
+	// Message tells the agent of a task's slot.
+	Message func(ctx context.Context, taskID, slot, text string) error
+	// MessageAuthor tells a review loop's author, resumed when it can be.
+	MessageAuthor func(ctx context.Context, loopID, text string) error
+	Prompt        func(ctx context.Context, runID, step string) error
+	Resume        func(ctx context.Context, taskID string) error
+	StartPass     func(ctx context.Context, loopID string) error
+	Retry         func(ctx context.Context, runID, step string) error
+}
+
+// do does an act; text is what a message says.
+func (a WorkActors) do(ctx context.Context, act string, on WorkActOn, text string) error {
+	switch {
+	case act == WorkActMessage && on.LoopID != "" && on.Slot == "" && a.MessageAuthor != nil:
+		return a.MessageAuthor(ctx, on.LoopID, text)
+	case act == WorkActMessage && on.TaskID != "" && a.Message != nil:
+		return a.Message(ctx, on.TaskID, on.Slot, text)
+	case act == WorkActPrompt && a.Prompt != nil:
+		return a.Prompt(ctx, on.RunID, on.Step)
+	case act == WorkActResume && a.Resume != nil:
+		return a.Resume(ctx, on.TaskID)
+	case act == WorkActStartPass && a.StartPass != nil:
+		return a.StartPass(ctx, on.LoopID)
+	case act == WorkActRetry && a.Retry != nil:
+		return a.Retry(ctx, on.RunID, on.Step)
+	}
+	return errNoActor
+}
+
+// SetActors gives the engine what acts on a stall. The engine that computes
+// heals with it, at each sweep; any nudges.
+func (e *WorkEngine) SetActors(actors WorkActors) {
+	e.actorsMu.Lock()
+	defer e.actorsMu.Unlock()
+	e.actors = &actors
+}
+
+func (e *WorkEngine) actorsNow() *WorkActors {
+	e.actorsMu.Lock()
+	defer e.actorsMu.Unlock()
+	return e.actors
+}
+
+// WorkNudged is a nudge that was made: what it did, and how many its stall
+// had.
+type WorkNudged struct {
+	TaskID string `json:"task_id"`
+	Act    string `json:"act"`
+	Label  string `json:"label"`
+	Nudges int    `json:"nudges"`
+}
+
+// Nudge does the one thing that fits a work item's stall, for the operator or
+// the Reeve, who has one for each stall. It counts until there is progress.
+func (e *WorkEngine) Nudge(ctx context.Context, by WorkCaller, taskID string) (*WorkNudged, error) {
+	if by.Kind != WorkFromOperator && by.Kind != WorkFromReeve {
+		return nil, fmt.Errorf("%w: the operator and the Reeve nudge", ErrNudgeNotAllowed)
+	}
+	card, err := e.conditionCard(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	if err := RefuseAway(ctx, e.db, card.ID); err != nil {
+		return nil, err
+	}
+	f, err := e.Facts(ctx, card.ID)
+	if err != nil {
+		return nil, err
+	}
+	state := Derive(*f, e.opts.Now())
+	if err := mayNudge(f, &state, by); err != nil {
+		return nil, err
+	}
+	actors := e.actorsNow()
+	if actors == nil {
+		return nil, fmt.Errorf("%w: %w", ErrNudgeFailed, errNoActor)
+	}
+	nudge := state.Stall.Nudge
+	act := stallAct{f: f, state: &state, kind: store.WorkStallNudge, act: nudge.Act, label: nudge.Label, by: by.Kind, on: nudge.On}
+	if err := e.actOn(ctx, actors, act); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return nil, ErrNudgeSoon
+		}
+		return nil, fmt.Errorf("%w: %w", ErrNudgeFailed, err)
+	}
+	e.conditionsChanged(card.ID)
+	return &WorkNudged{TaskID: card.ID, Act: nudge.Act, Label: nudge.Label, Nudges: nudge.Nudges + 1}, nil
+}
+
+// mayNudge says why an item cannot be nudged, nil when it can.
+func mayNudge(f *WorkFacts, state *WorkState, by WorkCaller) error {
+	switch {
+	case state.Stall == nil:
+		return fmt.Errorf("%w: it is not stalled (%s)", ErrNothingToNudge, words(state.State))
+	case state.Stall.Healing != nil:
+		return fmt.Errorf("%w: Legato heals it itself, try %d of %d", ErrNothingToNudge, state.Stall.Healing.Try, state.Stall.Healing.Of)
+	case state.State != WorkStalledNudge || state.Stall.Nudge == nil:
+		return fmt.Errorf("%w: it is yours to decide", ErrNothingToNudge)
+	case !state.Stall.Nudge.Offered:
+		return fmt.Errorf("%w: it may be again at %s", ErrNudgeSoon, state.Stall.Nudge.AgainAt.UTC().Format(time.RFC3339))
+	}
+	for _, act := range f.StallActs {
+		if by.Kind == WorkFromReeve && act.Kind == store.WorkStallNudge && act.Key == state.Stall.Key && act.By == WorkFromReeve {
+			return fmt.Errorf("%w: the Reeve nudged this stall once already", ErrNudgeNotAllowed)
+		}
+	}
+	return nil
+}
+
+// stallAct is something to do about an item's stall.
+type stallAct struct {
+	f                    *WorkFacts
+	state                *WorkState
+	kind, act, label, by string
+	on                   WorkActOn
+}
+
+// actOn keeps an act and does it. One that fails is dropped again, unless it
+// is a try of Legato's own, which was made.
+func (e *WorkEngine) actOn(ctx context.Context, actors *WorkActors, a stallAct) error {
+	stall, at := a.state.Stall, e.opts.Now().UTC().Format(time.RFC3339)
+	verb := "Nudged"
+	if a.kind == store.WorkStallTry {
+		verb = "Tried to heal it"
+	}
+	line := store.WorkStateChange{TaskID: a.f.TaskID, FromState: a.state.State, ToState: a.state.State, Reason: verb + ": " + a.label + " (" + a.state.Reason + ")", Cause: a.kind + " by " + a.by, At: at}
+	var last time.Time
+	for _, done := range a.f.acts(stall.Key, a.kind) {
+		last = done
+	}
+	id, err := e.db.AddWorkStallAct(ctx, store.WorkStallAct{TaskID: a.f.TaskID, StallKey: stall.Key, Kind: a.kind, Act: a.act, DoneBy: a.by, Detail: a.label, At: at}, last, line)
+	if err != nil {
+		return err
+	}
+	text := fmt.Sprintf("%s This work shows as stalled: %s. Go on with it now, or say what it waits for: declare it (declare_block), or ask the operator or the Reeve.", WorkNudgeTag, a.state.Reason)
+	if err := actors.do(ctx, a.act, a.on, text); err != nil {
+		if a.kind == store.WorkStallNudge {
+			if undo := e.db.UndoWorkStallAct(context.WithoutCancel(ctx), id, line); undo != nil {
+				log.Printf("work items: %s: undoing a nudge: %v", a.f.TaskID, undo)
+			}
+		}
+		return err
+	}
+	log.Printf("work items: %s: %s", a.f.TaskID, line.Reason)
+	return nil
+}
+
+// Heal makes the tries that are due of the items whose stalls heal, at most
+// one resume of an agent in a sweep. One sweep's at a time.
+func (e *WorkEngine) Heal(ctx context.Context) {
+	actors := e.actorsNow()
+	if actors == nil || !e.healing.TryLock() {
+		return
+	}
+	defer e.healing.Unlock()
+	rows, err := e.db.ListWorkItems(ctx, nil)
+	if err != nil {
+		log.Printf("work items: healing: %v", err)
+		return
+	}
+	resumed := false
+	for _, row := range rows {
+		if row.State != WorkStalledHealing || ctx.Err() != nil {
+			continue
+		}
+		did, err := e.healItem(ctx, actors, row.TaskID, resumed)
+		resumed = resumed || did == WorkActResume
+		if err != nil && !errors.Is(err, store.ErrConflict) {
+			log.Printf("work items: %s: healing: %v", row.TaskID, err)
+		}
+	}
+}
+
+// healItem makes the try that is due of one item, and says which it was.
+func (e *WorkEngine) healItem(ctx context.Context, actors *WorkActors, taskID string, resumed bool) (string, error) {
+	f, err := e.Facts(ctx, taskID)
+	if err != nil {
+		return "", err
+	}
+	now := e.opts.Now()
+	state := Derive(*f, now)
+	if state.State != WorkStalledHealing || state.Stall.Healing == nil {
+		return "", nil
+	}
+	heal := state.Stall.Healing
+	if heal.Act == WorkActReconcile || now.Before(heal.NextAt) || (heal.Act == WorkActResume && resumed) || len(f.acts(state.Stall.Key, store.WorkStallTry)) >= workHealTries {
+		return "", nil
+	}
+	return heal.Act, e.actOn(ctx, actors, stallAct{f: f, state: &state, kind: store.WorkStallTry, act: heal.Act,
+		label: fmt.Sprintf("%s, try %d of %d", words(heal.Act), heal.Try, heal.Of), by: "legato", on: heal.On})
+}
+
+// NudgeAuthor tells a loop's agent author text, resuming it first when it can
+// be, and starts no clock of the loop's own.
+func (s *ReviewPassService) NudgeAuthor(ctx context.Context, loopID, text string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, loop, err := s.openByID(ctx, loopID)
+	if err != nil {
+		return err
+	}
+	if l.AuthorTaskID == "" {
+		return ErrReviewAuthorNotAgent
+	}
+	if err := s.reachAuthor(ctx, l, loop); err != nil {
+		return err
+	}
+	return s.opts.Agents.QueueMessage(ctx, l.AuthorTaskID, text)
+}
+
+// StartDuePass starts the pass of a loop that nothing holds back, and says
+// why when it did not start.
+func (s *ReviewPassService) StartDuePass(ctx context.Context, loopID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, loop, err := s.openByID(ctx, loopID)
+	if err != nil {
+		return err
+	}
+	if loop.Phase != ReviewPhaseReady && loop.Phase != ReviewPhaseWaitingForReviewer {
+		return fmt.Errorf("the review's pass is not due: it is %s", words(loop.Phase))
+	}
+	if s.slotsFull(ctx) {
+		return errors.New("every reviewer slot is taken")
+	}
+	loop.Phase = ReviewPhaseReady
+	if err := s.ready(ctx, l, loop); err != nil {
+		return err
+	}
+	if after, err := s.db.GetHandoffReview(ctx, l.TaskID); err != nil || after == nil || after.Phase != ReviewPhaseReviewing {
+		return errors.Join(err, fmt.Errorf("the pass did not start: it waits on %s", nameOr(words(s.waitingOn(l.TaskID)), "the review")))
+	}
+	return nil
+}
+
+// openByID is an open loop by its ID, as the engine moves it. Call with s.mu
+// held.
+func (s *ReviewPassService) openByID(ctx context.Context, loopID string) (ReviewLoop, *store.HandoffReview, error) {
+	rec, err := s.openLoopByID(ctx, loopID)
+	if err != nil {
+		return ReviewLoop{}, nil, err
+	}
+	l, err := s.loop(ctx, rec.HostTask)
+	if err != nil {
+		return ReviewLoop{}, nil, err
+	}
+	loop, err := s.db.GetHandoffReview(ctx, l.TaskID)
+	if err == nil && loop == nil {
+		err = store.ErrNotFound
+	}
+	return l, loop, err
+}

@@ -25,6 +25,7 @@ type Config struct {
 	DB                     DBConfig                 `yaml:"db"`
 	DataDir                string                   `yaml:"data_dir"`
 	Agents                 AgentsConfig             `yaml:"agents"`
+	Work                   WorkConfig               `yaml:"work"`
 	GitHub                 GitHubConfig             `yaml:"github"`
 	Web                    WebConfig                `yaml:"web"`
 	Notifications          NotificationsConfig      `yaml:"notifications"`
