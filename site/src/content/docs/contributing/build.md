@@ -96,6 +96,8 @@ Go tests use real SQLite databases in temporary folders, not mocks. Each test bi
 
 `task test` takes a few minutes on an 8-core machine and passes `-timeout 30m`; `task test:race` is several times slower and passes `-timeout 90m`. Running `go test ./...` yourself, give it `-timeout 30m`: Go's default of 10 minutes is for each package and is enough today, but leaves little room on a loaded machine.
 
+A change to the database's schema is a new migration: `task migration NAME=review_loop_draft` makes the file. See [Architecture](/legato/contributing/architecture/).
+
 ## CodeEval hooks for Claude Code
 
 The repository runs [CodeEval](https://github.com/cpave3/code-analyzer) as Claude Code hooks, so a Claude Code session in a checkout gets them, including an agent that Legato starts in a job clone. CodeEval measures the structure of a change. It does not run code.

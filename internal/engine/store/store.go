@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/url"
 	"os"
@@ -26,20 +27,58 @@ const sqliteBusyTimeoutMS = 5000
 
 var addColumnStatement = regexp.MustCompile(`(?im)^\s*ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)\s+([^;]+);\s*`)
 
-var migrations = embeddedMigrationNames()
+// migrationFiles holds the migrations New runs, in migrations/; tests swap it
+// for another build's.
+var migrationFiles fs.FS = migrationsFS
 
-func embeddedMigrationNames() []string {
-	entries, err := migrationsFS.ReadDir("migrations")
+var migrations = migrationNames(migrationFiles)
+
+// timestampedName is how a migration is named since the cut-over (LEG-718):
+// the UTC time it was made, then what it does.
+var timestampedName = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}_[a-z0-9_]+\.sql$`)
+
+// timestampedMigration says whether name is a timestamped migration, which
+// the ledger knows by name. Any other is one of the numbered migrations from
+// before the cut-over, whose ledger row is its position.
+func timestampedMigration(name string) bool {
+	return timestampedName.MatchString(name)
+}
+
+// migrationNames lists the migrations in files in the order a new database
+// applies them: the numbered ones, then the timestamped ones, each by name.
+func migrationNames(files fs.FS) []string {
+	entries, err := fs.ReadDir(files, "migrations")
 	if err != nil {
 		panic(fmt.Sprintf("reading embedded migrations: %v", err))
 	}
-	names := make([]string, 0, len(entries))
+	var numbered, timestamped []string
 	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
-			names = append(names, entry.Name())
+		switch name := entry.Name(); {
+		case entry.IsDir() || !strings.HasSuffix(name, ".sql"):
+		case timestampedMigration(name):
+			timestamped = append(timestamped, name)
+		default:
+			numbered = append(numbered, name)
 		}
 	}
-	return names
+	return append(numbered, timestamped...)
+}
+
+// numberedCount is how many of the migrations are numbered.
+func numberedCount() int {
+	n := slices.IndexFunc(migrations, timestampedMigration)
+	if n < 0 {
+		return len(migrations)
+	}
+	return n
+}
+
+func readMigration(name string) (string, error) {
+	data, err := fs.ReadFile(migrationFiles, "migrations/"+name)
+	if err != nil {
+		return "", fmt.Errorf("reading migration %s: %w", name, err)
+	}
+	return string(data), nil
 }
 
 type Store struct {
@@ -139,9 +178,10 @@ func (s *Store) preflight() error {
 		return err
 	}
 	if ledgerExists == 0 {
-		return nil
+		return checkLedgerless(version)
 	}
-	ledgerVersion, err := validateMigrationLedger(connQueryer{conn: conn})
+	applied, err := validateMigrationLedger(connQueryer{conn: conn})
+	ledgerVersion := len(applied)
 	if err != nil {
 		// A known released order is repaired by migrate; any other
 		// mismatch is refused here.
@@ -153,6 +193,16 @@ func (s *Store) preflight() error {
 	}
 	if ledgerVersion != version {
 		return fmt.Errorf("database schema markers disagree: migration ledger is %d but SQLite user_version is %d", ledgerVersion, version)
+	}
+	return nil
+}
+
+// checkLedgerless refuses a database with no ledger whose user_version counts
+// timestamped migrations: they may be applied in any order, so a count does
+// not say which.
+func checkLedgerless(userVersion int) error {
+	if n := numberedCount(); userVersion > n {
+		return fmt.Errorf("the database has no migration ledger, and its schema version %d is past the numbered migrations (%d)", userVersion, n)
 	}
 	return nil
 }
@@ -230,91 +280,127 @@ func (s *Store) migrate() error {
 	}
 	defer tx.Rollback()
 
-	var legacyVersion int
-	if err := tx.Get(&legacyVersion, "PRAGMA user_version"); err != nil {
-		return err
-	}
-	if legacyVersion > len(migrations) {
-		return fmt.Errorf("database schema version %d is newer than this Legato binary supports (%d)", legacyVersion, len(migrations))
-	}
-	var ledgerExists int
-	if err := tx.Get(&ledgerExists, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`); err != nil {
-		return err
-	}
-	if ledgerExists != 0 {
-		if err := repairLedgerReordering(tx); err != nil {
-			return fmt.Errorf("repairing migration ledger: %w", err)
-		}
-		if err := tx.Get(&legacyVersion, "PRAGMA user_version"); err != nil {
-			return err
-		}
-		version, err := validateMigrationLedger(tx)
-		if err != nil {
-			return err
-		}
-		if legacyVersion != version {
-			return fmt.Errorf("database schema markers disagree: migration ledger is %d but SQLite user_version is %d", version, legacyVersion)
-		}
-	}
-	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
-		version INTEGER PRIMARY KEY,
-		name TEXT NOT NULL,
-		applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-	)`); err != nil {
-		return fmt.Errorf("creating migration ledger: %w", err)
-	}
-	for i := 0; i < legacyVersion; i++ {
-		if _, err := tx.Exec(`INSERT INTO schema_migrations(version, name) VALUES (?, ?) ON CONFLICT(version) DO NOTHING`, i+1, migrations[i]); err != nil {
-			return fmt.Errorf("bootstrapping migration ledger: %w", err)
-		}
-	}
-	version, err := validateMigrationLedger(tx)
+	applied, err := openLedger(tx)
 	if err != nil {
 		return err
 	}
-
-	for i := version; i < len(migrations); i++ {
-		data, err := migrationsFS.ReadFile("migrations/" + migrations[i])
-		if err != nil {
-			return fmt.Errorf("reading migration %s: %w", migrations[i], err)
+	version := len(applied)
+	for _, name := range migrations {
+		if slices.Contains(applied, name) {
+			continue
 		}
-		sqlText, err := prepareMigration(tx, migrations[i], string(data))
-		if err != nil {
-			return fmt.Errorf("preparing migration %s: %w", migrations[i], err)
+		version++
+		if err := applyMigration(tx, name); err != nil {
+			return err
 		}
-		if _, err := tx.Exec(sqlText); err != nil {
-			return fmt.Errorf("executing migration %s: %w", migrations[i], err)
+		if _, err := tx.Exec(`INSERT INTO schema_migrations(version, name) VALUES (?, ?)`, version, name); err != nil {
+			return fmt.Errorf("recording migration %s: %w", name, err)
 		}
-		// These migrations edit workflow_trigger_requests' text through
-		// writable_schema: the connection must read the schema afresh.
-		if want, edits := triggerSchemaEdits[migrations[i]]; edits {
-			var tableSQL string
-			err := tx.Get(&tableSQL, `SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'workflow_trigger_requests'`)
-			if err != nil && err != sql.ErrNoRows {
-				return fmt.Errorf("validating migration %s: %w", migrations[i], err)
-			}
-			if err == nil && strings.Contains(tableSQL, "CHECK (status IN") {
-				if !strings.Contains(tableSQL, want) {
-					return fmt.Errorf("migration %s did not update workflow trigger status constraint", migrations[i])
-				}
-				var schemaVersion int
-				if err := tx.Get(&schemaVersion, `PRAGMA schema_version`); err != nil {
-					return fmt.Errorf("reading schema version after migration %s: %w", migrations[i], err)
-				}
-				if _, err := tx.Exec(`PRAGMA schema_version = ` + fmt.Sprint(schemaVersion+1)); err != nil {
-					return fmt.Errorf("refreshing schema after migration %s: %w", migrations[i], err)
-				}
-			}
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_migrations(version, name) VALUES (?, ?)`, i+1, migrations[i]); err != nil {
-			return fmt.Errorf("recording migration %s: %w", migrations[i], err)
-		}
-		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", i+1)); err != nil {
+		if _, err := tx.Exec(fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
 			return err
 		}
 	}
 
 	return tx.Commit()
+}
+
+// openLedger returns the migrations the database's ledger records, oldest
+// first, in the caller's transaction. It repairs a known reordering, and
+// makes the ledger of a database from before there was one.
+func openLedger(tx migrationExecer) ([]string, error) {
+	var ledgerExists int
+	if err := tx.Get(&ledgerExists, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`); err != nil {
+		return nil, err
+	}
+	if ledgerExists == 0 {
+		return bootstrapLedger(tx)
+	}
+	if err := repairLedgerReordering(tx); err != nil {
+		return nil, fmt.Errorf("repairing migration ledger: %w", err)
+	}
+	applied, err := validateMigrationLedger(tx)
+	if err != nil {
+		return nil, err
+	}
+	var userVersion int
+	if err := tx.Get(&userVersion, "PRAGMA user_version"); err != nil {
+		return nil, err
+	}
+	if userVersion != len(applied) {
+		return nil, fmt.Errorf("database schema markers disagree: migration ledger is %d but SQLite user_version is %d", len(applied), userVersion)
+	}
+	return applied, nil
+}
+
+// bootstrapLedger makes the ledger of a database that has none: its
+// user_version counts the numbered migrations it ran.
+func bootstrapLedger(tx migrationExecer) ([]string, error) {
+	var userVersion int
+	if err := tx.Get(&userVersion, "PRAGMA user_version"); err != nil {
+		return nil, err
+	}
+	if err := checkLedgerless(userVersion); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(`CREATE TABLE schema_migrations (
+		version INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+	)`); err != nil {
+		return nil, fmt.Errorf("creating migration ledger: %w", err)
+	}
+	applied := migrations[:userVersion]
+	for i, name := range applied {
+		if _, err := tx.Exec(`INSERT INTO schema_migrations(version, name) VALUES (?, ?)`, i+1, name); err != nil {
+			return nil, fmt.Errorf("bootstrapping migration ledger: %w", err)
+		}
+	}
+	return applied, nil
+}
+
+// applyMigration runs one migration in the caller's transaction. It records
+// nothing in the ledger.
+func applyMigration(tx migrationExecer, name string) error {
+	data, err := readMigration(name)
+	if err != nil {
+		return err
+	}
+	sqlText, err := prepareMigration(tx, name, data)
+	if err != nil {
+		return fmt.Errorf("preparing migration %s: %w", name, err)
+	}
+	if _, err := tx.Exec(sqlText); err != nil {
+		return fmt.Errorf("executing migration %s: %w", name, err)
+	}
+	if want, edits := triggerSchemaEdits[name]; edits {
+		return refreshTriggerSchema(tx, name, want)
+	}
+	return nil
+}
+
+// refreshTriggerSchema makes the connection read the schema afresh after a
+// migration that edits workflow_trigger_requests' text through
+// writable_schema, and checks that the edit (want) is there.
+func refreshTriggerSchema(tx migrationExecer, name, want string) error {
+	var tableSQL string
+	err := tx.Get(&tableSQL, `SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'workflow_trigger_requests'`)
+	if err != nil && err != sql.ErrNoRows {
+		return fmt.Errorf("validating migration %s: %w", name, err)
+	}
+	if !strings.Contains(tableSQL, "CHECK (status IN") {
+		return nil
+	}
+	if !strings.Contains(tableSQL, want) {
+		return fmt.Errorf("migration %s did not update workflow trigger status constraint", name)
+	}
+	var schemaVersion int
+	if err := tx.Get(&schemaVersion, `PRAGMA schema_version`); err != nil {
+		return fmt.Errorf("reading schema version after migration %s: %w", name, err)
+	}
+	if _, err := tx.Exec(`PRAGMA schema_version = ` + fmt.Sprint(schemaVersion+1)); err != nil {
+		return fmt.Errorf("refreshing schema after migration %s: %w", name, err)
+	}
+	return nil
 }
 
 // oldReviewTableMigrations made or changed handoff_review*, which the loop
@@ -342,24 +428,41 @@ func (q connQueryer) Get(dest any, query string, args ...any) error {
 	return sqlx.GetContext(context.Background(), q.conn, dest, query, args...)
 }
 
-func validateMigrationLedger(queryer migrationQueryer) (int, error) {
+// validateMigrationLedger returns the names the ledger records, oldest first,
+// and refuses a ledger this binary's migrations cannot have written. A
+// numbered migration's row is its position. The timestamped ones follow in
+// the order they were applied, which is not always their name order (a branch
+// merged late), so they are matched by name (LEG-718).
+func validateMigrationLedger(queryer migrationQueryer) ([]string, error) {
 	var rows []struct {
 		Version int    `db:"version"`
 		Name    string `db:"name"`
 	}
 	if err := queryer.Select(&rows, `SELECT version, name FROM schema_migrations ORDER BY version`); err != nil {
-		return 0, err
+		return nil, err
 	}
+	numbered := numberedCount()
+	applied := make([]string, 0, len(rows))
 	for i, row := range rows {
 		version := i + 1
 		if version > len(migrations) {
-			return 0, fmt.Errorf("migration ledger version %d is newer than this Legato binary supports (%d)", row.Version, len(migrations))
+			return nil, fmt.Errorf("migration ledger version %d is newer than this Legato binary supports (%d)", row.Version, len(migrations))
 		}
-		if row.Version != version || row.Name != migrations[i] {
-			return 0, fmt.Errorf("migration ledger entry %d is invalid: got version %d name %q, want version %d name %q", i+1, row.Version, row.Name, version, migrations[i])
+		if row.Version != version {
+			return nil, fmt.Errorf("migration ledger entry %d is invalid: got version %d name %q, want version %d", version, row.Version, row.Name, version)
 		}
+		if i < numbered {
+			if row.Name != migrations[i] {
+				return nil, fmt.Errorf("migration ledger entry %d is invalid: got version %d name %q, want version %d name %q", version, row.Version, row.Name, version, migrations[i])
+			}
+		} else if !slices.Contains(migrations[numbered:], row.Name) {
+			return nil, fmt.Errorf("migration ledger entry %d is %q, which this Legato binary does not know: the database was migrated by a newer Legato, or by one built from another branch", version, row.Name)
+		} else if slices.Contains(applied, row.Name) {
+			return nil, fmt.Errorf("migration ledger entry %d is invalid: it records %q again", version, row.Name)
+		}
+		applied = append(applied, row.Name)
 	}
-	return len(rows), nil
+	return applied, nil
 }
 
 // agentSessionMigrations alter agent_sessions, which a legacy database built
