@@ -63,6 +63,7 @@ const offWords: Record<string, string> = {
   "off:unsupported-tool": "the agent's tool cannot run it",
   "off:yields-to": "the repository runs the same check",
   "off:missing-resource": "a resource it needs is missing",
+  "off:missing-dependency": "something it requires is missing",
   "off:invalid": "its HOOK.yaml has an error",
 }
 
