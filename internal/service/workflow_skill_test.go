@@ -262,9 +262,12 @@ func TestASkillStepOnACodexAgentFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = newSkillWorkflows(svc, s, NewSkillService(dir, s)).Start(context.Background(), def, map[string]string{"task": "TASK-7"})
+	view, err := newSkillWorkflows(svc, s, NewSkillService(dir, s)).Start(context.Background(), def, map[string]string{"task": "TASK-7"})
 
-	if err == nil || !strings.Contains(err.Error(), "codex") || len(session.messages) != 0 {
-		t.Fatalf("err = %v, messages = %q", err, session.messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step := view.Steps[0]; step.Status != "failed" || !strings.Contains(step.Error, "codex") || len(session.messages) != 0 {
+		t.Fatalf("step = %s: %s, messages = %q", step.Status, step.Error, session.messages)
 	}
 }
