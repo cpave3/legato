@@ -228,7 +228,7 @@ func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
 		{15*time.Minute + time.Second, []string{WorkSourceGitHub, WorkSourceTickets}},
 	} {
 		f := facts(tc.age)
-		if got := behindSources(f.Sources(workNow)); !slices.Equal(got, tc.behind) {
+		if got := behindSources(f.Sources(workNow, WorkBudgets{})); !slices.Equal(got, tc.behind) {
 			t.Errorf("%s old: behind %v, want %v", tc.age, got, tc.behind)
 		}
 		if got := Derive(f, workNow); got.State != WorkReadyToMerge {
@@ -236,7 +236,7 @@ func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
 		}
 	}
 	never := WorkFacts{ReadAt: workNow, PRs: []WorkPRFact{{State: "open"}}, Away: &WorkAwayFact{WorkerID: "w", ReadAt: workNow.Add(-61 * time.Second)}}
-	if got := behindSources(never.Sources(workNow)); !slices.Equal(got, []string{WorkSourceGitHub, WorkSourceWorker}) {
+	if got := behindSources(never.Sources(workNow, WorkBudgets{})); !slices.Equal(got, []string{WorkSourceGitHub, WorkSourceWorker}) {
 		t.Errorf("a pull request never read and a worker silent for 61 s: behind %v", got)
 	}
 }
@@ -316,7 +316,7 @@ func TestTheItemsOf30November(t *testing.T) {
 			if got := Derive(facts, workNow); got.State != tc.state || got.Rule != tc.rule {
 				t.Errorf("%s by %s (%s), want %s by %s", got.State, got.Rule, got.Reason, tc.state, tc.rule)
 			}
-			if behind := behindSources(facts.Sources(workNow)); len(behind) != 0 {
+			if behind := behindSources(facts.Sources(workNow, WorkBudgets{})); len(behind) != 0 {
 				t.Errorf("behind %v, want every source in budget", behind)
 			}
 		})

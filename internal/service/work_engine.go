@@ -95,6 +95,8 @@ type WorkEngineOptions struct {
 	// Load reads the agents' and the machine's load, for View; nil for none.
 	Untied func(context.Context) ([]UntiedThread, error)
 	Load   func(context.Context) (AgentLoad, error)
+	// Budgets are how old each source's read may be (NewWorkBudgets).
+	Budgets WorkBudgets
 	// ReeveWakes is reeve.watch.wake (AgentServiceOptions.ReeveWakes).
 	ReeveWakes bool
 }
@@ -261,7 +263,7 @@ func (c *workCompute) derive(f *WorkFacts) {
 		return
 	}
 	done := WorkComputed{Facts: f, Item: WorkItem{TaskID: f.TaskID, Key: f.Card.Key, Title: f.Card.Title, Column: f.Card.Column,
-		WorkState: state, Behind: behindSources(f.Sources(c.now)), AsOf: c.now.UTC()}}
+		WorkState: state, Behind: behindSources(f.Sources(c.now, c.engine.opts.Budgets)), AsOf: c.now.UTC()}}
 	row := rowOfWork(done.Item)
 	before, known := c.before[f.TaskID]
 	if known {
@@ -479,7 +481,7 @@ func (e *WorkEngine) Sources(ctx context.Context) ([]WorkSource, error) {
 		return nil, err
 	}
 	if oldest != "" {
-		out = append(out, workSource(WorkSourceGitHub, "", storeTime(oldest), now))
+		out = append(out, e.opts.Budgets.source(WorkSourceGitHub, "", storeTime(oldest), now))
 	}
 	for _, provider := range []string{"jira", BurnliteIntegration} {
 		at, err := e.db.GetInstanceValue(ctx, ticketReadKey(provider))
@@ -487,7 +489,7 @@ func (e *WorkEngine) Sources(ctx context.Context) ([]WorkSource, error) {
 			return nil, err
 		}
 		if at != "" {
-			out = append(out, workSource(WorkSourceTickets, provider, storeTime(at), now))
+			out = append(out, e.opts.Budgets.source(WorkSourceTickets, provider, storeTime(at), now))
 		}
 	}
 	workers, err := e.workerSources(ctx, now)
@@ -511,7 +513,7 @@ func (e *WorkEngine) workerSources(ctx context.Context, now time.Time) ([]WorkSo
 	var out []WorkSource
 	for _, w := range workers {
 		if slices.ContainsFunc(away, func(a store.AwayTask) bool { return a.WorkerInstanceID == w.InstanceID }) {
-			out = append(out, workSource(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now))
+			out = append(out, e.opts.Budgets.source(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now))
 		}
 	}
 	return out, nil

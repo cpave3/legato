@@ -101,7 +101,7 @@ func (e *WorkEngine) Show(ctx context.Context, taskID string) (*WorkItemView, er
 	}
 	if view.Facts != nil {
 		view.FactsReadAt = &view.Facts.ReadAt
-		view.Sources = append(view.Sources, view.Facts.outside(e.opts.Now())...)
+		view.Sources = append(view.Sources, view.Facts.outside(e.opts.Now(), e.opts.Budgets)...)
 	}
 	view.History, err = e.History(ctx, taskID, workHistoryShown)
 	return view, err

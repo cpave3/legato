@@ -248,7 +248,7 @@ func TestFactsOfACardAway(t *testing.T) {
 	if work := got.Away.Work; work == nil || work.State != WorkLanding || !work.AsOf.Equal(f.now.Add(-time.Minute)) {
 		t.Errorf("the worker's state %+v", got.Away.Work)
 	}
-	if behind := behindSources(got.Sources(f.now)); !slices.Equal(behind, []string{WorkSourceWorker}) {
+	if behind := behindSources(got.Sources(f.now, WorkBudgets{})); !slices.Equal(behind, []string{WorkSourceWorker}) {
 		t.Errorf("behind %v, want the worker, whose own source is", behind)
 	}
 	f.exec(`UPDATE away_tasks SET lost_at = '2026-11-30T05:59:30Z'`)

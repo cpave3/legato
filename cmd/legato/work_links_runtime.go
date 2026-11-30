@@ -36,7 +36,7 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
-	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake,
+	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake, Budgets: workBudgets(cfg),
 		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
 	links.After = engine.Linked
 	if bus != nil {
@@ -53,6 +53,15 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
 	return &workRuntime{engine: engine, disagreements: disagreements, stop: cancel}
+}
+
+// workBudgets are the budgets of the sources this configuration's schedules
+// read.
+func workBudgets(cfg *config.Config) service.WorkBudgets {
+	return service.NewWorkBudgets(time.Duration(cfg.GitHub.ResolvedPollIntervalSeconds)*time.Second, map[string]time.Duration{
+		"jira":                      time.Duration(cfg.Jira.SyncIntervalSeconds) * time.Second,
+		service.BurnliteIntegration: time.Duration(cfg.Burnlite.SyncIntervalSeconds) * time.Second,
+	})
 }
 
 // carryWork has the rows a worker sends its mains carry its cards' states.

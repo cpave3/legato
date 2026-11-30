@@ -288,6 +288,63 @@ func TestAnItemIsMarkedWhenASourceFallsBehind(t *testing.T) {
 	}
 }
 
+// A pull request and a ticket read again on their schedules are never behind
+// between two reads: no sweep writes, up to the last moment a read may be
+// due and kept.
+func TestASourceReadOnItsScheduleIsNeverBehind(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	prs, tickets := 10*time.Minute, 20*time.Minute // PR tracking's default, and a ticket sync past its budget's floor
+	f.engine.opts.Budgets = NewWorkBudgets(prs, map[string]time.Duration{"burnlite": tickets})
+	f.task("card")
+	f.exec(`UPDATE tasks SET provider = 'burnlite', remote_id = 'LEG-1' WHERE id = 'card'`)
+	f.track("card", "feat-7", 7)
+	read, synced := f.now, f.now
+	f.status(7, "open", "sha-7", read)
+	sync := func() {
+		f.ok(f.db.SetInstanceValue(context.Background(), ticketReadKey("burnlite"), synced.Format(time.RFC3339)))
+	}
+	sync()
+	f.sweepAll()
+	first := f.list().Revision
+	for range 3 * 60 {
+		// A sweep just before the reads that are due: each is found due on
+		// the tick after its interval, and kept some seconds on.
+		f.now = f.now.Add(time.Minute)
+		f.sweepAll()
+		if item := f.wantState("card", WorkReadyToMerge); len(item.Behind) != 0 {
+			t.Fatalf("behind %v with a pull request read %s ago and tickets %s", item.Behind, f.now.Sub(read), f.now.Sub(synced))
+		}
+		if f.now.Sub(read) > prs {
+			read = f.now.Add(30 * time.Second)
+			f.status(7, "open", "sha-7", read)
+		}
+		if f.now.Sub(synced) >= 2*tickets {
+			synced = f.now.Add(30 * time.Second)
+			sync()
+		}
+	}
+	if last := f.list().Revision; last != first {
+		t.Errorf("%d writes of an item nothing changed", last-first)
+	}
+	// No read at all: behind once the schedule was missed.
+	f.now = read.Add(prs + prStatusDueEvery + workReadTakes + time.Second)
+	f.sweepAll()
+	if item := f.wantState("card", WorkReadyToMerge); !slices.Contains(item.Behind, WorkSourceGitHub) {
+		t.Errorf("behind %v, want GitHub", item.Behind)
+	}
+}
+
+// No schedule takes a budget below the ticket's floor.
+func TestABudgetIsNeverBelowItsFloor(t *testing.T) {
+	t.Parallel()
+	for _, b := range []WorkBudgets{{}, NewWorkBudgets(time.Minute, map[string]time.Duration{"jira": time.Minute})} {
+		if github, jira, agents := b.of(WorkSourceGitHub, ""), b.of(WorkSourceTickets, "jira"), b.of(WorkSourceAgents, ""); github != 10*time.Minute || jira != 15*time.Minute || agents != time.Minute {
+			t.Errorf("%+v: GitHub %s, tickets %s, agents %s", b, github, jira, agents)
+		}
+	}
+}
+
 // The sources as a whole: what the engine computed and when each other
 // source was read.
 func TestTheEnginesSources(t *testing.T) {

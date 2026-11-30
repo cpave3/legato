@@ -318,7 +318,7 @@ const (
 )
 
 // WorkSourceBudgets is how old a source's read may be before its facts are
-// behind.
+// behind, at least (WorkBudgets).
 var WorkSourceBudgets = map[string]time.Duration{
 	WorkSourceGitHub: 10 * time.Minute, WorkSourceAgents: time.Minute, WorkSourceRuns: time.Minute,
 	WorkSourceTickets: 15 * time.Minute, WorkSourceWorker: time.Minute,
@@ -334,19 +334,54 @@ type WorkSource struct {
 	Behind bool      `json:"behind,omitempty"`
 }
 
-func workSource(name, of string, readAt, now time.Time) WorkSource {
-	return WorkSource{Name: name, Of: of, ReadAt: readAt, Behind: now.Sub(readAt) > WorkSourceBudgets[name]}
+// WorkBudgets are the budgets of the sources Legato reads again on a
+// schedule of its own, so that one that is read on time is never behind. The
+// zero value is WorkSourceBudgets.
+type WorkBudgets struct {
+	GitHub time.Duration
+	// Tickets are by provider.
+	Tickets map[string]time.Duration
+}
+
+// workReadTakes is how long a read that is due may take to be kept.
+const workReadTakes = time.Minute
+
+// NewWorkBudgets are the budgets of a Legato that reads a settled pull
+// request again after prs (github.resolved_poll_interval_seconds), and each
+// provider's tickets after tickets (its sync interval). Each is looked for on
+// a tick, so a read may be as old as both: PR tracking's is a minute, and the
+// ticket sync's no more than the provider's own interval.
+func NewWorkBudgets(prs time.Duration, tickets map[string]time.Duration) WorkBudgets {
+	b := WorkBudgets{GitHub: prs + prStatusDueEvery + workReadTakes, Tickets: map[string]time.Duration{}}
+	for provider, interval := range tickets {
+		b.Tickets[provider] = 2*interval + workReadTakes
+	}
+	return b
+}
+
+func (b WorkBudgets) of(name, of string) time.Duration {
+	switch name {
+	case WorkSourceGitHub:
+		return max(WorkSourceBudgets[name], b.GitHub)
+	case WorkSourceTickets:
+		return max(WorkSourceBudgets[name], b.Tickets[of])
+	}
+	return WorkSourceBudgets[name]
+}
+
+func (b WorkBudgets) source(name, of string, readAt, now time.Time) WorkSource {
+	return WorkSource{Name: name, Of: of, ReadAt: readAt, Behind: now.Sub(readAt) > b.of(name, of)}
 }
 
 // Sources are the sources the facts rest on at now. GitHub's read is the
 // oldest of the open pull requests'.
-func (f *WorkFacts) Sources(now time.Time) []WorkSource {
-	out := []WorkSource{workSource(WorkSourceAgents, "", f.ReadAt, now), workSource(WorkSourceRuns, "", f.ReadAt, now)}
-	return append(out, f.outside(now)...)
+func (f *WorkFacts) Sources(now time.Time, b WorkBudgets) []WorkSource {
+	out := []WorkSource{b.source(WorkSourceAgents, "", f.ReadAt, now), b.source(WorkSourceRuns, "", f.ReadAt, now)}
+	return append(out, f.outside(now, b)...)
 }
 
 // outside are those not read with the facts.
-func (f *WorkFacts) outside(now time.Time) []WorkSource {
+func (f *WorkFacts) outside(now time.Time, b WorkBudgets) []WorkSource {
 	var out []WorkSource
 	var oldest *time.Time
 	for i := range f.PRs {
@@ -355,21 +390,21 @@ func (f *WorkFacts) outside(now time.Time) []WorkSource {
 		}
 	}
 	if oldest != nil {
-		out = append(out, workSource(WorkSourceGitHub, "", *oldest, now))
+		out = append(out, b.source(WorkSourceGitHub, "", *oldest, now))
 	}
 	if f.Ticket != nil && !f.Ticket.ReadAt.IsZero() {
-		out = append(out, workSource(WorkSourceTickets, f.Ticket.Provider, f.Ticket.ReadAt, now))
+		out = append(out, b.source(WorkSourceTickets, f.Ticket.Provider, f.Ticket.ReadAt, now))
 	}
 	if f.Away != nil {
-		out = append(out, f.Away.source(now))
+		out = append(out, f.Away.source(now, b))
 	}
 	return out
 }
 
 // source is the worker the card is away on, behind as well while the state
 // it derived rests on a source behind there.
-func (a *WorkAwayFact) source(now time.Time) WorkSource {
-	worker := workSource(WorkSourceWorker, a.WorkerID, a.ReadAt, now)
+func (a *WorkAwayFact) source(now time.Time, b WorkBudgets) WorkSource {
+	worker := b.source(WorkSourceWorker, a.WorkerID, a.ReadAt, now)
 	worker.Behind = worker.Behind || (a.Work != nil && len(a.Work.Behind) > 0)
 	return worker
 }
