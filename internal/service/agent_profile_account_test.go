@@ -109,3 +109,31 @@ func TestNewWorkDefaultsAccountFor(t *testing.T) {
 		t.Fatalf("other tool = %q", got)
 	}
 }
+
+// Token usage says which profile chose an agent's tool or account, and none
+// for one the operator chose.
+func TestSpawnAttributesUsageToTheProfileThatChose(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opt                  AgentSpawnOptions
+		wantProfile, account string
+	}{
+		"no tool named":           {AgentSpawnOptions{}, "Work", "work"},
+		"its tool and no account": {AgentSpawnOptions{AgentKind: "claude-code"}, "Work", "work"},
+		"an explicit account":     {AgentSpawnOptions{AgentKind: "claude-code", Account: "default"}, "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newProfileAccountFixture(t)
+			f.profile.Profile = "Work"
+			f.account(t, "usage-profile", tc.opt)
+			spans, err := f.db.UsageSpans(context.Background())
+			if err != nil || len(spans) != 1 {
+				t.Fatalf("spans = %+v, %v", spans, err)
+			}
+			for _, span := range spans {
+				if span.Profile != tc.wantProfile || span.Account != tc.account || span.Tool != "claude-code" || span.Role != "author" {
+					t.Fatalf("span = %+v", span)
+				}
+			}
+		})
+	}
+}

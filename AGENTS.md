@@ -103,6 +103,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/skills.md` — Legato-managed skills: the skills folder, on/off state, Settings › Skills, per-execution injection (Claude Code plugin, Chimera mod), the sandbox, and the capability seams profiles and MCP tools reuse
 - `docs/ai/managed-hooks.md` — managed hooks: the managed-hooks folder, the `HOOK.yaml` manifest and its rules, the global on/off state, Settings › Managed hooks, the Phase 1 scope and its limits
 - `docs/ai/usage.md` — subscription usage: the Claude and Codex readers, the cache, the poller's lock, `/api/usage`, the Usage strip, `legato usage`
+- `docs/ai/token-usage.md` — token usage: capture from Claude Code transcripts and the Chimera mod, spans (attribution), prices, retention, the report, `/api/report/usage`, the Usage page, `legato usage report`
 - `docs/ai/engram.md` — engram sessions: the engram client, the setting and probe, bindings, the spawn as an engram
 - `docs/ai/sandbox.md` — bubblewrap sandbox: what agents see and what is hidden
 - `docs/ai/updates.md` — the version, the release workflow, and the self-updater
@@ -146,6 +147,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/compaction.md` | `using/agents`, `agent-tools/*`, `reference/configuration` |
 | `docs/ai/credentials.md`, `docs/ai/sandbox.md` | `security/*`, `running/agent-server` |
 | `docs/ai/engram.md` | `agent-tools/engrams` |
+| `docs/ai/token-usage.md` | `using/token-usage`, `using/reports`, `reference/configuration`, `reference/cli` |
 | `docs/ai/usage.md` | `using/usage`, `reference/configuration`, `reference/cli` |
 | `docs/ai/integrations.md` | `integrations/argus` |
 | `docs/ai/updates.md` | `running/updates`, `start/install` |

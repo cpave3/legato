@@ -73,6 +73,10 @@ type PRMeta struct {
 	// Author is who opened the PR on GitHub, as REST names them (an App is
 	// "<slug>[bot]"); "" for a PR fetched before it was kept.
 	Author string `json:"author,omitempty"`
+	// MergedAt is when the PR merged on GitHub (RFC3339), "" for one that
+	// has not, or that merged before it was kept. UpdatedAt is no such
+	// thing: it is when this metadata last changed.
+	MergedAt string `json:"merged_at,omitempty"`
 }
 
 // MarshalPRMeta serializes PRMeta to a JSON string pointer for storage.

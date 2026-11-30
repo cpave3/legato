@@ -20,14 +20,16 @@ import (
 
 // fakePR is a pull request the fake GitHub serves.
 type fakePR struct {
-	Number  int
-	Head    string
-	Base    string
-	SHA     string
-	State   string // open or closed
-	Merged  bool
-	Draft   bool
-	Created string
+	Number int
+	Head   string
+	Base   string
+	SHA    string
+	State  string // open or closed
+	Merged bool
+	// MergedAt is when it merged, RFC 3339; "" for not read.
+	MergedAt string
+	Draft    bool
+	Created  string
 	// Author is who opened it; "" for none read.
 	Author string
 	// Review is the one reviewer's latest review state, if any.
@@ -227,7 +229,7 @@ func apiJSON(repo string, pr fakePR) map[string]any {
 		base = "main"
 	}
 	return map[string]any{
-		"number": pr.Number, "title": pr.Head, "state": state, "draft": pr.Draft, "merged": pr.Merged,
+		"number": pr.Number, "title": pr.Head, "state": state, "draft": pr.Draft, "merged": pr.Merged, "merged_at": nullable(pr.MergedAt),
 		"html_url":   "https://github.com/" + repo + "/pull/" + strconv.Itoa(pr.Number),
 		"created_at": created,
 		"head":       map[string]any{"ref": pr.Head, "sha": sha, "repo": map[string]any{"full_name": repo}},
@@ -764,5 +766,45 @@ func TestRefreshingBranchStatesLeavesALegacyPROfAnotherBranchAlone(t *testing.T)
 	}
 	if got, want := prList(t, svc, "task-1"), []string{"new-feature:#8"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("tracked = %v, want %v", got, want)
+	}
+}
+
+func nullable(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// A PR keeps when GitHub says it merged, which a later change of its
+// metadata does not move.
+func TestABranchPRKeepsWhenItMerged(t *testing.T) {
+	t.Parallel()
+	gh := newFakeGitHub(t)
+	gh.set("acme/widget", fakePR{Number: 21, Head: "legato/task-1-a"})
+	s, svc, _ := newBranchTracking(t, gh)
+	ctx := context.Background()
+	createPRTask(t, s, "task-1")
+	setRepoContext(t, s, "task-1", "acme/widget", "")
+	if _, err := svc.AddTaskBranches(ctx, "task-1", "acme/widget", []string{"legato/task-1-a"}); err != nil {
+		t.Fatal(err)
+	}
+	merged := func() string {
+		t.Helper()
+		if err := svc.PollAll(ctx); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := s.ListTaskBranches(ctx, "task-1")
+		if err != nil || len(rows) != 1 || rows[0].PR == nil {
+			t.Fatalf("rows %+v, %v", rows, err)
+		}
+		return rows[0].PR.MergedAt
+	}
+	if got := merged(); got != "" {
+		t.Fatalf("merged at %q before it merged", got)
+	}
+	gh.set("acme/widget", fakePR{Number: 21, Head: "legato/task-1-a", State: "closed", Merged: true, MergedAt: "2026-11-01T10:00:00Z"})
+	if got := merged(); got != "2026-11-01T10:00:00Z" {
+		t.Fatalf("merged at %q", got)
 	}
 }

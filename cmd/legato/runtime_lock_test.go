@@ -14,9 +14,10 @@ func TestRuntimeRolesLockTheirOwnFiles(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "data")
 	claims := map[string]func(string) (func(), error){
-		"usage.lock":    claimUsagePoller,
-		"chatbots.lock": claimChatBots,
-		"mqtt.lock":     claimMQTTPublisher,
+		"usage.lock":       claimUsagePoller,
+		"token-usage.lock": claimTokenUsage,
+		"chatbots.lock":    claimChatBots,
+		"mqtt.lock":        claimMQTTPublisher,
 	}
 	var releases []func()
 	for name, claim := range claims {

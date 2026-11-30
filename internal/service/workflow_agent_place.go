@@ -124,6 +124,7 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 		ChosenHooksOff: hooksOff,
 		AgentKind:      kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Assignment: assignment,
 		ExtraEnv: map[string]string{},
+		Usage:    &store.UsageSpan{AttemptID: step.AttemptID},
 	}
 	// agent.dispatch's repo is only the pull request a macro reads, as it
 	// always was: its agent starts in working_dir, never in a clone.
@@ -189,7 +190,7 @@ func taskAgentResult(session *store.AgentSession, taskID, workingDir string, cre
 	if wait {
 		return WorkflowExecutionResult{Status: "waiting_agent", AgentSession: session, WorkingDir: workingDir, TaskID: taskID}
 	}
-	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
+	return WorkflowExecutionResult{Status: "succeeded", AgentSession: session, Outputs: map[string]any{
 		"agent_session_id": int64(session.ID), "created": created, "working_dir": workingDir,
 	}}
 }

@@ -213,6 +213,7 @@ func (s *ReviewPassService) closeLoop(ctx context.Context, loopID, phase, reason
 
 // closed runs a closed loop's side effects.
 func (s *ReviewPassService) closed(ctx context.Context, loop *store.ReviewLoop) {
+	noteAuthorDone(ctx, s.db, loop)
 	if s.opts.Agents != nil && loop.Outcome != ReviewOutcomeApproved {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock. An approved loop's reviewer finished its pass.

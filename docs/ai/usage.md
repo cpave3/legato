@@ -1,6 +1,6 @@
 # Subscription usage
 
-How much of the Claude, Codex and OpenCode Go subscriptions' usage limits the operator has used (LEG-659). It is not `service.Usage` / `UsageService`, which are Manticore's token counts (see [TUI](tui.md) § Token usage). Site page: `using/usage`. Usage profiles and rules (LEG-660) switch defaults for new work, without changing the provider readers or accounts.
+How much of the Claude, Codex and OpenCode Go subscriptions' usage limits the operator has used (LEG-659). It is not token usage, what agents' requests used (see [Token usage](token-usage.md)), nor `service.Usage` / `UsageService`, which are Manticore's token counts (see [TUI](tui.md) § Token usage). Site page: `using/usage`. Usage profiles and rules (LEG-660) switch defaults for new work, without changing the provider readers or accounts.
 
 ## Providers
 

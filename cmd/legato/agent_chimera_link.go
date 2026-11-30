@@ -41,6 +41,12 @@ func runAgentLinkChimeraContract(args []string) int {
 	defer cancel()
 	go cancelWhenOrphaned(ctx, cancel, os.Getppid(), os.Getppid, time.Second)
 	go func() { <-ctx.Done(); _ = os.Stdin.Close() }()
+	if parsed.Present["usage"] {
+		if err := cli.RunChimeraUsage(ctx, host, taskID, executionID, os.Stdin); err != nil {
+			return renderCommandError(command, commandDomainError(err), false)
+		}
+		return exitOK
+	}
 	if err := cli.RunChimeraLink(ctx, db, cli.ChimeraLinkOptions{TaskID: taskID, ExecutionID: executionID, Stdin: os.Stdin, Host: host}); err != nil {
 		return renderCommandError(command, commandDomainError(err), false)
 	}
