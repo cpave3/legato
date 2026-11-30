@@ -50,9 +50,16 @@ jobs:
         with:
           fetch-depth: 0 # every tag, to find the newest release
 
+      # One cache with ci.yml's go job: see there.
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.mod
+            go.sum
+
+      - name: Modules
+        run: go mod download
 
       - uses: pnpm/action-setup@v4
         with:
@@ -107,7 +114,7 @@ jobs:
       - name: Test
         run: |
           go vet ./...
-          go test -short -timeout 20m ./...
+          go test -short -count=1 -timeout 20m ./...
 
       - name: Build
         run: task release:dist VERSION='${{ steps.version.outputs.version }}'

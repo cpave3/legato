@@ -17,11 +17,17 @@ func TestLegatoBuildsWithoutC(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the binary")
 	}
-	cmd := exec.Command("go", "build", "-o", filepath.Join(t.TempDir(), "legato"), ".")
+	cmd := exec.Command("go", buildArgs(filepath.Join(t.TempDir(), "legato"))...)
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("legato does not build without C: %v\n%s", err, out)
 	}
+}
+
+// buildArgs builds legato to output, with the release's -trimpath: Go compiles
+// with it into cache entries of their own, so these builds warm the release's.
+func buildArgs(output string) []string {
+	return []string{"build", "-trimpath", "-o", output, "."}
 }
 
 // The release builds a binary for each platform `task release:dist` lists.
@@ -35,7 +41,7 @@ func TestLegatoBuildsForEveryReleasePlatform(t *testing.T) {
 	for _, platform := range releasePlatforms(t) {
 		goos, goarch, _ := strings.Cut(platform, "/")
 		t.Run(goos+"-"+goarch, func(t *testing.T) {
-			cmd := exec.Command("go", "build", "-o", filepath.Join(t.TempDir(), "legato"), ".")
+			cmd := exec.Command("go", buildArgs(filepath.Join(t.TempDir(), "legato"))...)
 			cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch)
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("legato does not build for %s: %v\n%s", platform, err, out)
