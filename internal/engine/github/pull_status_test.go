@@ -122,17 +122,34 @@ func TestReadOnlyTransportAllowsOnlyThePullStatusRead(t *testing.T) {
 		return err
 	}
 	body := func(query string) string {
-		raw, _ := json.Marshal(map[string]any{"query": query, "variables": map[string]any{"n0": 1}})
+		vars := map[string]any{}
+		for name, kind := range readVariables[query] {
+			vars[name] = any("x")
+			if kind == "Int!" {
+				vars[name] = 1
+			}
+		}
+		raw, _ := json.Marshal(map[string]any{"query": query, "variables": vars})
+		return string(raw)
+	}
+	quoted := func(query string) string {
+		raw, _ := json.Marshal(query)
 		return string(raw)
 	}
 	for name, refused := range map[string][2]string{
-		"mutation":       {"/graphql", body(`mutation { mergePullRequest(input: {}) { clientMutationId } }`)},
-		"another query":  {"/graphql", body(`query { viewer { login } }`)},
-		"a read and one": {"/graphql", body(pullsQuery(1, true) + ` mutation m { x }`)},
-		"another path":   {"/user/repos", body(pullsQuery(1, true))},
-		"extra field":    {"/graphql", fmt.Sprintf(`{"query":%q,"operationName":"x"}`, pullsQuery(1, true))},
-		"a second case":  {"/graphql", fmt.Sprintf(`{"query":"mutation { x }","Query":%q,"variables":{}}`, pullsQuery(1, true))},
-		"not JSON":       {"/graphql", "query"},
+		"mutation":                {"/graphql", body(`mutation { mergePullRequest(input: {}) { clientMutationId } }`)},
+		"another query":           {"/graphql", body(`query { viewer { login } }`)},
+		"a read and one":          {"/graphql", body(pullsQuery(1, true) + ` mutation m { x }`)},
+		"another path":            {"/user/repos", body(pullsQuery(1, true))},
+		"extra field":             {"/graphql", fmt.Sprintf(`{"query":%q,"operationName":"x"}`, pullsQuery(1, true))},
+		"a second case":           {"/graphql", fmt.Sprintf(`{"query":"mutation { x }","Query":%q,"variables":{}}`, pullsQuery(1, true))},
+		"not JSON":                {"/graphql", "query"},
+		"a variable not declared": {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":1,"extra":"x"}}`},
+		"a variable missing":      {"/graphql", `{"query":` + quoted(pullsQuery(2, true)) + `,"variables":{"owner":"a","name":"b","n0":1}}`},
+		"a number as text":        {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":"1"}}`},
+		"an object as a name":     {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":{"x":1},"name":"b","n0":1}}`},
+		"a number below one":      {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":0}}`},
+		"no variables":            {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":null}`},
 	} {
 		if err := send(refused[0], refused[1]); !errors.Is(err, ErrReadOnlyViolation) {
 			t.Errorf("%s: error %v", name, err)

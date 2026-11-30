@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -180,6 +181,21 @@ var readQueries = func() map[string]bool {
 	return out
 }()
 
+// readVariables are the variables each of readQueries declares, with their
+// types.
+var readVariables = func() map[string]map[string]string {
+	declared := regexp.MustCompile(`\$(\w+): (String!|Int!)`)
+	out := map[string]map[string]string{}
+	for query := range readQueries {
+		vars := map[string]string{}
+		for _, match := range declared.FindAllStringSubmatch(query, -1) {
+			vars[match[1]] = match[2]
+		}
+		out[query] = vars
+	}
+	return out
+}()
+
 // GraphQL runs one query and decodes its data into out; any error GitHub
 // lists is the call's error.
 type GraphQL func(query string, vars map[string]any, out any) error
@@ -324,9 +340,35 @@ func (c *Client) CommitOnBranch(owner, repo, branch, sha string) (bool, error) {
 	return compared.AheadBy == 0, nil
 }
 
+// checkedVariables are a status query's variables, written again, when they
+// are exactly those it declares: text for a String!, a pull request's number
+// for an Int!.
+func checkedVariables(query string, raw json.RawMessage) (json.RawMessage, bool) {
+	given := map[string]json.RawMessage{}
+	if json.Unmarshal(raw, &given) != nil || len(given) != len(readVariables[query]) {
+		return nil, false
+	}
+	checked := map[string]any{}
+	for name, kind := range readVariables[query] {
+		var text *string
+		var number *int
+		switch {
+		case kind == "String!" && json.Unmarshal(given[name], &text) == nil && text != nil:
+			checked[name] = *text
+		case kind == "Int!" && json.Unmarshal(given[name], &number) == nil && number != nil && *number > 0:
+			checked[name] = *number
+		default:
+			return nil, false
+		}
+	}
+	out, err := json.Marshal(checked)
+	return out, err == nil
+}
+
 // statusRead says whether a request is one of readQueries posted to the
-// GraphQL endpoint. What is sent is the query and variables it read, written
-// again, so a body two decoders would read differently cannot pass.
+// GraphQL endpoint, with the variables it declares. What is sent is the
+// query and variables it checked, written again, so a body two decoders
+// would read differently cannot pass.
 func statusRead(request *http.Request) bool {
 	if request.Method != http.MethodPost || !strings.HasSuffix(request.URL.Path, "/graphql") || request.Body == nil {
 		return false
@@ -338,10 +380,15 @@ func statusRead(request *http.Request) bool {
 	}
 	fields := map[string]json.RawMessage{}
 	var query string
-	if json.Unmarshal(raw, &fields) != nil || len(fields) != 2 || fields["variables"] == nil ||
+	if json.Unmarshal(raw, &fields) != nil || len(fields) != 2 ||
 		json.Unmarshal(fields["query"], &query) != nil || !readQueries[query] {
 		return false
 	}
+	variables, ok := checkedVariables(query, fields["variables"])
+	if !ok {
+		return false
+	}
+	fields["variables"] = variables
 	raw, err = json.Marshal(fields)
 	if err != nil {
 		return false
