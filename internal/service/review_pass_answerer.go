@@ -120,6 +120,16 @@ func ReviewLoopAuthor(ctx context.Context, db *store.Store, loopTask string) str
 // is the answerer's (AnswererReviewLoop), and a loop whose author is a
 // person takes no answers from the command, even the operator's.
 func AnswerOwnReviewItem(ctx context.Context, db *store.Store, who ReviewAnswerer, id, answer, note string, now time.Time) (string, error) {
+	loopTask, err := answerableLoop(ctx, db, who)
+	if err != nil {
+		return "", err
+	}
+	return loopTask, AnswerReviewItem(ctx, db, loopTask, id, answer, note, now)
+}
+
+// answerableLoop is the task that hosts the loop whose items the answerer may
+// answer.
+func answerableLoop(ctx context.Context, db *store.Store, who ReviewAnswerer) (string, error) {
 	loopTask, err := AnswererReviewLoop(ctx, db, who)
 	if err != nil {
 		return "", err
@@ -127,7 +137,7 @@ func AnswerOwnReviewItem(ctx context.Context, db *store.Store, who ReviewAnswere
 	if ReviewLoopAuthor(ctx, db, loopTask) == "" {
 		return "", fmt.Errorf("%w: the review loop on %s: %w", ErrReviewAnswerRefused, loopTask, ErrReviewAuthorNotAgent)
 	}
-	return loopTask, AnswerReviewItem(ctx, db, loopTask, id, answer, note, now)
+	return loopTask, nil
 }
 
 // OwnReviewFeedback is the current round of the answerer's loop.
