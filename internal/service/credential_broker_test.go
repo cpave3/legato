@@ -147,8 +147,8 @@ func TestTheMostSpecificRuleApplies(t *testing.T) {
 
 func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
 	// The decision must land while the request still waits, however
-	// loaded the machine: with the fixture's 100ms it sometimes did not.
-	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: time.Second}, eleven(config.CredentialRule{Operation: config.StringList{"push"}, Resource: "github://acme/app/refs/heads/legato/**", Approve: "session"}))
+	// loaded the machine.
+	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: 30 * time.Second}, eleven(config.CredentialRule{Operation: config.StringList{"push"}, Resource: "github://acme/app/refs/heads/legato/**", Approve: "session"}))
 	ctx := context.Background()
 
 	decided := make(chan struct{})
@@ -170,9 +170,8 @@ func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
 	if err != nil || result.Status != AccessGranted {
 		t.Fatalf("result = %+v, %v", result, err)
 	}
-	// Decide closes the approval before its resolver writes the grant, so
-	// Request can see it approved first: wait for the decision to finish.
-	<-decided
+	<-decided // the resolver reads the wait changed here
+	f.broker.wait = 100 * time.Millisecond
 
 	if d, _ := f.broker.Authorize(ctx, use("push", "github://acme/app/refs/heads/legato/fix")); !d.Allowed {
 		t.Fatalf("the granted branch: %+v", d)
@@ -186,17 +185,73 @@ func TestASessionRequestAsksAndTheGrantCoversItsScopeOnly(t *testing.T) {
 	}
 }
 
-func TestARequestRuleGrantsOneUse(t *testing.T) {
-	f := newBrokerFixture(t, eleven(rule("request", "read")))
+// heldResolver is the credential resolver, held before it records the
+// decision's grant until release is closed.
+type heldResolver struct {
+	credentialResolver
+	entered, release chan struct{}
+}
+
+func (r heldResolver) Resolve(ctx context.Context, approval Approval, decision ApprovalDecision) error {
+	close(r.entered)
+	<-r.release
+	return r.credentialResolver.Resolve(ctx, approval, decision)
+}
+
+// A decision closes the approval before it records the grant. A waiting
+// request is not told "granted" in between: its use would find no grant, and
+// ask the operator again.
+func TestAWaitingRequestIsGrantedOnlyOnceItsGrantIsRecorded(t *testing.T) {
+	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: 30 * time.Second}, eleven(rule("session", "read")))
 	ctx := context.Background()
+	held := heldResolver{credentialResolver{f.broker}, make(chan struct{}), make(chan struct{})}
+	f.approvals.RegisterResolver(ApprovalSourceCredential, held)
+	results := make(chan AccessResult, 1)
 	go func() {
+		result, err := f.broker.Request(ctx, request([]string{"read"}))
+		if err != nil {
+			t.Error(err)
+		}
+		results <- result
+	}()
+	approval := waitForPending(t, f.approvals)
+	decided := make(chan error, 1)
+	go func() {
+		_, err := f.approvals.Decide(ctx, approval.ID, ApprovalDecision{Decision: ApprovalAllow, Option: "session"})
+		decided <- err
+	}()
+	<-held.entered // the approval is closed, its grant not recorded
+
+	select {
+	case result := <-results:
+		t.Errorf("told %+v before the grant was recorded", result)
+		results <- result
+	case <-time.After(20 * f.approvals.opts.PollInterval):
+	}
+	close(held.release)
+	if err := <-decided; err != nil {
+		t.Fatal(err)
+	}
+	if result := <-results; result.Status != AccessGranted {
+		t.Fatalf("result = %+v", result)
+	}
+	if d, _ := f.broker.Authorize(ctx, use("read", "")); !d.Allowed {
+		t.Fatalf("the granted use: %+v", d)
+	}
+}
+
+func TestARequestRuleGrantsOneUse(t *testing.T) {
+	// The request waits for the decision, however loaded the machine.
+	f := newBrokerFixtureWith(t, CredentialBrokerOptions{WaitTimeout: 30 * time.Second}, eleven(rule("request", "read")))
+	ctx := context.Background()
+	decided := make(chan struct{})
+	go func() {
+		defer close(decided)
 		approval := waitForPending(t, f.approvals)
 		_, _ = f.approvals.Decide(ctx, approval.ID, ApprovalDecision{Decision: ApprovalAllow, Option: "once"})
 	}()
-	// The request waits for that decision: the fixture's 100 ms wait ran
-	// out first on a loaded CI runner. The uses below keep the short one.
-	f.broker.wait = 30 * time.Second
 	result, _ := f.broker.Request(ctx, request([]string{"read"}))
+	<-decided // the resolver reads the wait changed here
 	f.broker.wait = 100 * time.Millisecond
 	if result.Status != AccessGranted {
 		t.Fatalf("result = %+v", result)
@@ -340,7 +395,7 @@ func TestAnAzureCredentialIsHandedOutOnceASessionLikeASecret(t *testing.T) {
 
 func waitForPending(t *testing.T, approvals *ApprovalService) Approval {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		pending, _ := approvals.Pending(context.Background())
 		if len(pending) > 0 {

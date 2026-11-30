@@ -104,6 +104,14 @@ func (s *Store) LiveCredentialGrants(ctx context.Context, executionID, credentia
 	return grants, err
 }
 
+// CredentialGrantRecorded reports whether an approval's grant was recorded,
+// live or not.
+func (s *Store) CredentialGrantRecorded(ctx context.Context, approvalID string) (bool, error) {
+	var recorded bool
+	err := s.db.GetContext(ctx, &recorded, `SELECT EXISTS (SELECT 1 FROM credential_grants WHERE approval_id = ?)`, approvalID)
+	return recorded, err
+}
+
 // UseCredentialGrant counts one use of a grant with a number of uses. It
 // returns ErrConflict when none are left.
 func (s *Store) UseCredentialGrant(ctx context.Context, id string) error {
