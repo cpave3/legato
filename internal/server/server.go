@@ -119,6 +119,8 @@ type Server struct {
 	tints                    TintService
 	themes                   ThemePreferenceService
 	usage                    SubscriptionUsageSource
+	// tokenUsage makes token usage reports; nil without one.
+	tokenUsage TokenUsageSource
 	mcpConnections           MCPConnectionService
 	mcpTester                MCPTester
 	mcpOAuth                 MCPOAuth
@@ -337,6 +339,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/plans/{plan_id}/reopen", s.planReopenHandler())
 	mux.HandleFunc("/api/attention", s.attentionHandler())
 	mux.HandleFunc("/api/report", s.reportHandler())
+	mux.HandleFunc("/api/report/usage", s.tokenUsageHandler())
 	mux.HandleFunc("/api/attention/{id}/actions/{action_id}", s.attentionActionHandler())
 	mux.HandleFunc("/api/attention/{id}/dismiss", s.attentionDismissHandler())
 	mux.HandleFunc("/api/approvals", s.approvalsHandler())
