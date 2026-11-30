@@ -121,15 +121,21 @@ func addUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, erro
 		return 0, errors.New("a usage span needs an execution")
 	}
 	span.StartedMS = span.StartedAt.UnixMilli()
+	var last UsageSpan
+	lastErr := tx.GetContext(ctx, &last, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC LIMIT 1`, span.ExecutionID)
+	if lastErr != nil && !errors.Is(lastErr, sql.ErrNoRows) {
+		return 0, lastErr
+	}
+	// What is the execution's whatever it works on.
+	for to, from := range map[*string]string{&span.Repo: last.Repo, &span.Profile: last.Profile, &span.Slot: last.Slot} {
+		if *to == "" {
+			*to = from
+		}
+	}
 	if err := fillUsageSpan(ctx, tx, &span); err != nil {
 		return 0, err
 	}
-	var last UsageSpan
-	err := tx.GetContext(ctx, &last, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC LIMIT 1`, span.ExecutionID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
-	}
-	if err == nil {
+	if lastErr == nil {
 		same := span
 		same.ID, same.StartedAt, same.StartedMS = last.ID, last.StartedAt, last.StartedMS
 		if same == last {
@@ -227,6 +233,7 @@ func fillUsageSpan(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error {
 			return err
 		}
 	}
+	span.Repo = strings.TrimPrefix(span.Repo, "github.com/")
 	return fillUsageWorkflow(ctx, tx, span)
 }
 
@@ -683,4 +690,86 @@ func (s *Store) UsageEventTimes(ctx context.Context, executionID string) ([]time
 		times[i] = time.UnixMilli(at).UTC()
 	}
 	return times, nil
+}
+
+// ResumedUsageSpan is the last attribution of a slot's agent while the work
+// it was for goes on: its workflow run has not ended, or its review loop is
+// open. ErrNotFound otherwise.
+func (s *Store) ResumedUsageSpan(ctx context.Context, agentTaskID, slot string) (*UsageSpan, error) {
+	var span UsageSpan
+	err := s.db.GetContext(ctx, &span, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE agent_task_id = ? AND slot = ? AND role <> 'hook' ORDER BY id DESC LIMIT 1`, agentTaskID, slot)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	var open int
+	if err := s.db.GetContext(ctx, &open, `SELECT (SELECT COUNT(*) FROM workflow_runs WHERE id = ? AND status NOT IN ('succeeded', 'failed', 'cancelled'))
+		+ (SELECT COUNT(*) FROM review_loops WHERE id = ? AND state = 'open')`, span.RunID, span.LoopID); err != nil {
+		return nil, err
+	}
+	if open == 0 {
+		return nil, ErrNotFound
+	}
+	// What the new execution is, is its own.
+	span.ID, span.ExecutionID, span.StartedMS, span.Tool, span.Account, span.Profile = 0, "", 0, "", "", ""
+	return &span, nil
+}
+
+// EndUsageLoop puts an execution whose last attribution is a review loop's
+// back on what it was for before.
+func (s *Store) EndUsageLoop(ctx context.Context, executionID, loopID string, at time.Time) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var spans []UsageSpan
+	if err := tx.SelectContext(ctx, &spans, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC`, executionID); err != nil {
+		return err
+	}
+	if len(spans) == 0 || spans[0].LoopID != loopID {
+		return nil
+	}
+	before := UsageSpan{ExecutionID: executionID, Profile: spans[0].Profile, Repo: spans[0].Repo}
+	for _, span := range spans {
+		if span.LoopID == "" {
+			before = span
+			break
+		}
+	}
+	before.StartedAt = at
+	if _, err := addUsageSpan(ctx, tx, before); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// PlaceUsageSpan gives an execution's last attribution its workflow step,
+// when it was begun before the step was: a reviewer starts in the tick that
+// ends its loop's wait, and the run's pass step begins right after.
+func (s *Store) PlaceUsageSpan(ctx context.Context, executionID, attemptID string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var span UsageSpan
+	err = tx.GetContext(ctx, &span, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC LIMIT 1`, executionID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (span.AttemptID != "" || span.StepPath != "")) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	span.AttemptID = attemptID
+	if err := fillUsageWorkflow(ctx, tx, &span); err != nil {
+		return err
+	}
+	if _, err := tx.NamedExecContext(ctx, `UPDATE usage_spans SET run_id = :run_id, attempt_id = :attempt_id, workflow = :workflow, digest = :digest, step_path = :step_path,
+		root_run_id = :root_run_id, root_workflow = :root_workflow, root_digest = :root_digest, root_step_path = :root_step_path WHERE id = :id`, span); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

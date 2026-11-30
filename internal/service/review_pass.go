@@ -737,7 +737,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	}
 	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: dir, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
-		ExecutionKind: store.ExecutionInteractive}
+		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass)}
 	if !s.resumeReviewer(ctx, l.TaskID, pass, settings, opts) {
 		if err := s.opts.Agents.SpawnAgent(ctx, l.TaskID, 0, 0, opts); err != nil {
 			return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
@@ -829,7 +829,7 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	}
 	opts := AgentSpawnOptions{AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: pass.Checkout, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
-		ExecutionKind: store.ExecutionInteractive}
+		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass.Pass)}
 	if err := s.opts.Agents.SpawnAgent(ctx, l.TaskID, 0, 0, opts); err != nil {
 		return s.unable(ctx, l, loop, pass, "the reviewer could not start again: "+err.Error())
 	}
@@ -970,7 +970,13 @@ func (s *ReviewPassService) tellAuthor(ctx context.Context, l ReviewLoop, messag
 	if l.AuthorTaskID == "" {
 		return nil
 	}
-	return s.opts.Agents.QueueMessage(ctx, l.AuthorTaskID, message)
+	if err := s.opts.Agents.QueueMessage(ctx, l.AuthorTaskID, message); err != nil {
+		return err
+	}
+	if rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID); err == nil {
+		noteAuthorUsage(ctx, s.db, rec)
+	}
+	return nil
 }
 
 // approvalHeld says the sign-off seam holds legato-reviews' approval of a
