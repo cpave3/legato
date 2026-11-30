@@ -93,16 +93,9 @@ func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool,
 	if argusHasIt {
 		revision += ":argus"
 	}
-	signal, review := AttentionSignalPRNeedsYou, "Open PR"
-	if verdict.Has(PRNeedsReview) {
-		review = "Review PR"
-	}
+	signal := AttentionSignalPRNeedsYou
 	if slices.ContainsFunc(verdict.Blockers(), authorsWork) && handled() {
 		signal = AttentionSignalPRMergeBlocked
-	}
-	url := meta.PRURL
-	if url == "" {
-		url = fmt.Sprintf("https://github.com/%s/pull/%d", meta.Repo, meta.PRNumber)
 	}
 	return AttentionInput{
 		SignalKind:     signal,
@@ -116,9 +109,21 @@ func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool,
 		Category:       "pull_request",
 		Urgency:        "high",
 		Navigation:     AttentionNavigation{Kind: "task", Target: task.ID},
-		Actions: []AttentionAction{{ID: "open", Label: "Open task", Kind: "navigate"},
-			{ID: "open_pr", Label: review, Kind: "navigate", Href: url, Intent: "primary"}},
+		Actions:        []AttentionAction{{ID: "open", Label: "Open task", Kind: "navigate"}, openPullRequest(meta, verdict)},
 	}, true
+}
+
+// openPullRequest is the action that opens a blocked pull request: Review
+// PR while it needs one.
+func openPullRequest(meta PRMetaView, verdict PRVerdict) AttentionAction {
+	action := AttentionAction{ID: "open_pr", Label: "Open PR", Kind: "navigate", Href: meta.PRURL, Intent: "primary"}
+	if verdict.Has(PRNeedsReview) {
+		action.Label = "Review PR"
+	}
+	if action.Href == "" {
+		action.Href = fmt.Sprintf("https://github.com/%s/pull/%d", meta.Repo, meta.PRNumber)
+	}
+	return action
 }
 
 // authorsWork says whether a blocker is for the pull request's author to

@@ -41,21 +41,22 @@ func (s *WorkflowService) stepMoot(ctx context.Context, run store.WorkflowRun, s
 		return true
 	}
 	repo, numbers := s.pullRequestsOf(ctx, run, loop)
-	if len(numbers) == 0 {
-		return false
-	}
-	if s.allEnded(ctx, repo, numbers) {
+	if allOf(numbers, func(n int) (bool, error) { return s.store.PullRequestEnded(ctx, repo, n) }) {
 		return true
 	}
-	if step.ExecutorType != ReviewOpenStepType || loop != nil {
-		return false
-	}
+	openedNone := loop == nil && step.ExecutorType == ReviewOpenStepType
+	return openedNone && allOf(numbers, func(n int) (bool, error) { return s.store.ReviewLoopCovers(ctx, repo, n, run.ID, run.CreatedAt) })
+}
+
+// allOf says whether holds is so of every pull request, and there is one;
+// one that cannot be read is not.
+func allOf(numbers []int, holds func(number int) (bool, error)) bool {
 	for _, number := range numbers {
-		if covers, err := s.store.ReviewLoopCovers(ctx, repo, number, run.ID, run.CreatedAt); err != nil || !covers {
+		if ok, err := holds(number); err != nil || !ok {
 			return false
 		}
 	}
-	return true
+	return len(numbers) > 0
 }
 
 // reviewsPullRequest says whether a step type is part of reviewing a pull
@@ -82,13 +83,4 @@ func (s *WorkflowService) pullRequestsOf(ctx context.Context, run store.Workflow
 		return "", nil
 	}
 	return inputs.Repo, []int{inputs.Number}
-}
-
-func (s *WorkflowService) allEnded(ctx context.Context, repo string, numbers []int) bool {
-	for _, number := range numbers {
-		if ended, err := s.store.PullRequestEnded(ctx, repo, number); err != nil || !ended {
-			return false
-		}
-	}
-	return true
 }

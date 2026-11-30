@@ -135,77 +135,104 @@ func runCardDetail(run store.WorkflowRun) string {
 func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view *store.WorkflowRunView) []workflowAttentionState {
 	var states []workflowAttentionState
 	for _, step := range view.Steps {
-		if step.Status == "waiting_manual" {
-			states = append(states, workflowAttentionState{
-				runID: run.ID, stepID: step.Path, kind: "manual",
-				revision: fmt.Sprintf("manual:%s:%s", step.Path, step.Status),
-				runTitle: run.WorkflowTitle, taskID: run.TaskID,
-				reason: "Manual action required: " + step.Title,
-				action: AttentionAction{ID: "trigger", Label: "Trigger", Kind: "execute", RequiresConfirm: true},
-			})
-		}
-		if step.Status == WorkflowStepPaused && !step.Moot {
-			states = append(states, workflowAttentionState{
-				runID: run.ID, stepID: step.Path, kind: "paused",
-				revision: fmt.Sprintf("paused:%s:%d", step.Path, step.LatestAttempt),
-				runTitle: run.WorkflowTitle, taskID: run.TaskID,
-				reason: pausedReason(step),
-				action: AttentionAction{ID: PausedRetry, Label: "Retry", Kind: "execute"},
-				more: []AttentionAction{
-					{ID: PausedSkip, Label: "Skip", Kind: "execute", RequiresConfirm: true, Confirmation: "Skip the step? Its outputs are missing, and the run goes on."},
-					{ID: PausedStop, Label: "Stop", Kind: "execute", RequiresConfirm: true, Confirmation: "Stop the run?"},
-				},
-			})
-		}
-		// A failed step of a run that goes on was continued: only the
-		// failure holding a failed run needs the operator, and only it can
-		// be retried. A loop's pass's failed step is its loop's failure,
-		// which Retry is on (LEG-490).
-		if step.Status == "failed" && !step.Moot && run.Status == "failed" && step.ParentPath == "" && step.Path == run.CurrentStepID {
-			states = append(states, workflowAttentionState{
-				runID: run.ID, stepID: step.Path, kind: "failed",
-				revision: fmt.Sprintf("failed:%s:%s", step.Path, step.Status),
-				runTitle: run.WorkflowTitle, taskID: run.TaskID,
-				reason: "Step failed: " + step.Title,
-				action: AttentionAction{ID: "retry", Label: "Retry", Kind: "execute", RequiresConfirm: true},
-			})
+		if state, ok := stoppedStepState(run, step); ok {
+			states = append(states, state)
 		}
 	}
 	for _, attempt := range view.Attempts {
-		if wait, ok := view.Details[attempt.Path].(MergeWait); ok && attempt.ExecutorType == PRWaitStepType && attempt.Status == WorkflowStepWaiting {
-			if attempt.NeedsAttention {
-				states = append(states, mergeWaitState(run, attempt, wait))
-			}
-			continue
+		if state, ok := waitingAttemptState(run, view, attempt); ok {
+			states = append(states, state)
 		}
-		if attempt.NeedsAttention && attempt.Status == WorkflowStepWaiting && attempt.ExecutorType == workflowengine.GateStepType {
-			states = append(states, gateState(run, attempt))
-			continue
-		}
-		if attempt.NeedsAttention && attempt.Status == WorkflowStepWaiting {
-			// A step waiting on its service that needs the operator: a
-			// review loop stuck, waiting for an author that will not move
-			// it alone, or its steward held or its approval dismissed.
-			details, _ := view.Details[attempt.Path].(ReviewBriefGateDetails)
-			states = append(states, waitingState(run, attempt, details))
-			continue
-		}
-		if !attempt.NeedsAttention || attempt.Status != "waiting_agent" {
-			continue
-		}
-		if attempt.AgentActivity == store.ActivityWaiting {
-			states = append(states, agentAsksState(run, attempt))
-			continue
-		}
-		states = append(states, workflowAttentionState{
-			runID: run.ID, stepID: attempt.Path, kind: "waiting_agent",
-			revision: fmt.Sprintf("agent:%s:%s:%d", attempt.Path, attempt.Status, attempt.AttemptNumber),
-			runTitle: run.WorkflowTitle, taskID: run.TaskID,
-			reason: attempt.AttentionReason,
-			action: AttentionAction{ID: "prompt", Label: "Prompt to continue", Kind: "execute"},
-		})
 	}
 	return states
+}
+
+// stoppedStepState is the item of a step that stopped until the operator
+// acts: manual, paused after a failure, or the failure holding a failed run.
+func stoppedStepState(run store.WorkflowRun, step store.WorkflowStep) (workflowAttentionState, bool) {
+	state := workflowAttentionState{runID: run.ID, stepID: step.Path, runTitle: run.WorkflowTitle, taskID: run.TaskID}
+	if step.Moot {
+		return state, false
+	}
+	switch step.Status {
+	case "waiting_manual":
+		state.kind, state.revision = "manual", fmt.Sprintf("manual:%s:%s", step.Path, step.Status)
+		state.reason = "Manual action required: " + step.Title
+		state.action = AttentionAction{ID: "trigger", Label: "Trigger", Kind: "execute", RequiresConfirm: true}
+	case WorkflowStepPaused:
+		state.kind, state.revision = "paused", fmt.Sprintf("paused:%s:%d", step.Path, step.LatestAttempt)
+		state.reason = pausedReason(step)
+		state.action = AttentionAction{ID: PausedRetry, Label: "Retry", Kind: "execute"}
+		state.more = []AttentionAction{
+			{ID: PausedSkip, Label: "Skip", Kind: "execute", RequiresConfirm: true, Confirmation: "Skip the step? Its outputs are missing, and the run goes on."},
+			{ID: PausedStop, Label: "Stop", Kind: "execute", RequiresConfirm: true, Confirmation: "Stop the run?"},
+		}
+	case "failed":
+		state.kind, state.revision = "failed", fmt.Sprintf("failed:%s:%s", step.Path, step.Status)
+		state.reason = "Step failed: " + step.Title
+		state.action = AttentionAction{ID: "retry", Label: "Retry", Kind: "execute", RequiresConfirm: true}
+		return state, holdsFailedRun(run, step)
+	default:
+		return state, false
+	}
+	return state, true
+}
+
+// holdsFailedRun says whether a failed step is the failure holding a failed
+// run. A failed step of a run that goes on was continued: only this one
+// needs the operator, and only it can be retried. A loop's pass's failed
+// step is its loop's failure, which Retry is on (LEG-490).
+func holdsFailedRun(run store.WorkflowRun, step store.WorkflowStep) bool {
+	return run.Status == "failed" && step.ParentPath == "" && step.Path == run.CurrentStepID
+}
+
+// waitingAttemptState is the item of an attempt that waits and needs the
+// operator.
+func waitingAttemptState(run store.WorkflowRun, view *store.WorkflowRunView, attempt store.WorkflowStepAttempt) (workflowAttentionState, bool) {
+	if !attempt.NeedsAttention {
+		return workflowAttentionState{}, false
+	}
+	switch attempt.Status {
+	case WorkflowStepWaiting:
+		return serviceWaitState(run, view, attempt), true
+	case "waiting_agent":
+		return agentWaitState(run, attempt), true
+	}
+	return workflowAttentionState{}, false
+}
+
+// serviceWaitState is the item of a step waiting on its service: a merge,
+// a gate, or a review loop stuck, waiting for an author that will not move
+// it alone, held by its brief, or its steward held or its approval
+// dismissed.
+func serviceWaitState(run store.WorkflowRun, view *store.WorkflowRunView, attempt store.WorkflowStepAttempt) workflowAttentionState {
+	switch details := view.Details[attempt.Path].(type) {
+	case MergeWait:
+		if attempt.ExecutorType == PRWaitStepType {
+			return mergeWaitState(run, attempt, details)
+		}
+	case ReviewBriefGateDetails:
+		return waitingState(run, attempt, details)
+	}
+	if attempt.ExecutorType == workflowengine.GateStepType {
+		return gateState(run, attempt)
+	}
+	return waitingState(run, attempt, ReviewBriefGateDetails{})
+}
+
+// agentWaitState is the item of a step whose agent asks, or has stopped
+// before the step is done.
+func agentWaitState(run store.WorkflowRun, attempt store.WorkflowStepAttempt) workflowAttentionState {
+	if attempt.AgentActivity == store.ActivityWaiting {
+		return agentAsksState(run, attempt)
+	}
+	return workflowAttentionState{
+		runID: run.ID, stepID: attempt.Path, kind: "waiting_agent",
+		revision: fmt.Sprintf("agent:%s:%s:%d", attempt.Path, attempt.Status, attempt.AttemptNumber),
+		runTitle: run.WorkflowTitle, taskID: run.TaskID,
+		reason: attempt.AttentionReason,
+		action: AttentionAction{ID: "prompt", Label: "Prompt to continue", Kind: "execute"},
+	}
 }
 
 // agentAsksState is the item of a step's agent that waits for the operator's

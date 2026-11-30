@@ -27,23 +27,45 @@ export const needsYouKinds: Record<NeedsYouKind, { word: string; tone: NeedsYouT
   legato: { word: "Legato", tone: "plain" },
 }
 
+// How each signal kind is drawn; any other is Legato's.
+const signalKinds: Partial<Record<string, NeedsYouKind>> = {
+  approval: "approval",
+  operator_action: "action",
+  operator_question: "question",
+  operator_done: "done",
+  operator_other: "other",
+  agent_waiting: "waiting",
+  workflow_agent_asks: "waiting",
+  workflow_waiting_agent: "waiting",
+  workflow_review_author: "waiting",
+  workflow_review_steward: "waiting",
+  workflow_review_idle: "waiting",
+  agent_error: "error",
+  workflow_failed: "failed",
+  workflow_paused: "failed",
+  workflow_trigger_failed: "failed",
+  handoff_failed: "failed",
+  restart_rolled_back: "failed",
+  workflow_manual_gate: "gate",
+  workflow_gate: "gate",
+  workflow_trigger_input: "gate",
+  workflow_trigger_confirmation: "gate",
+  workflow_trigger_loop_stop: "gate",
+  workflow_review_stuck: "gate",
+  plan_decision: "plan",
+  review_ready: "review",
+  handoff_done: "review",
+  workflow_review_brief: "review",
+  pr_merge_blocked: "merge",
+  pr_needs_you: "merge",
+  workflow_merge_waiting: "merge",
+  argus_case: "merge",
+  argus_needs_you: "merge",
+}
+
 // needsYouKind is how an Attention item is drawn, from its signal kind.
 export function needsYouKind(item: Pick<AttentionItem, "signal_kind">): NeedsYouKind {
-  switch (item.signal_kind) {
-    case "approval": return "approval"
-    case "operator_action": return "action"
-    case "operator_question": return "question"
-    case "operator_done": return "done"
-    case "operator_other": return "other"
-    case "agent_waiting": case "workflow_agent_asks": case "workflow_waiting_agent": case "workflow_review_author": case "workflow_review_steward": case "workflow_review_idle": return "waiting"
-    case "agent_error": return "error"
-    case "workflow_failed": case "workflow_paused": case "workflow_trigger_failed": case "handoff_failed": case "restart_rolled_back": return "failed"
-    case "workflow_manual_gate": case "workflow_gate": case "workflow_trigger_input": case "workflow_trigger_confirmation": case "workflow_trigger_loop_stop": case "workflow_review_stuck": return "gate"
-    case "plan_decision": return "plan"
-    case "review_ready": case "handoff_done": case "workflow_review_brief": return "review"
-    case "pr_merge_blocked": case "pr_needs_you": case "workflow_merge_waiting": case "argus_case": case "argus_needs_you": return "merge"
-    default: return "legato"
-  }
+  return signalKinds[item.signal_kind] ?? "legato"
 }
 
 // The how of an item: what the operator runs (a copy action) or opens (a

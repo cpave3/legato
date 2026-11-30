@@ -366,12 +366,16 @@ func (s *AttentionService) StartSweep(ctx context.Context, interval time.Duratio
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				for _, name := range s.producerNames() {
-					s.reconcileLogged(ctx, name)
-				}
+				s.sweep(ctx)
 			}
 		}
 	}()
+}
+
+func (s *AttentionService) sweep(ctx context.Context) {
+	for _, name := range s.producerNames() {
+		s.reconcileLogged(ctx, name)
+	}
 }
 
 // reconcileLogged reconciles a producer and logs why it failed, once until
