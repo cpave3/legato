@@ -36,6 +36,13 @@ tasks:
       - task: web:build
       - task: build
 
+  migration:
+    desc: Make an empty database migration named by the UTC time, e.g. task migration NAME=review_loop_draft
+    requires:
+      vars: [NAME]
+    cmds:
+      - bash scripts/new-migration.sh "{{.NAME}}"
+
   test:
     desc: Run all tests
     cmds:

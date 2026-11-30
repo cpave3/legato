@@ -1,11 +1,11 @@
 # Runs the test suite on every pull request and on every push to main (a
-# merge): a check that no two paths differ only in case, a check that new
-# migrations sort last, the Go tests, as the release workflow runs them, a Go
-# build for each release platform, the web UI's build (as `task release:dist`
-# runs it) and unit tests, the lint, types and tests of the apps under
-# packages/, and, on a pull request, the docs site's build. docs.yml builds
-# and publishes the docs from main, and the desktop app is tested when a
-# release builds it.
+# merge): a check that no two paths differ only in case, a check of the
+# migrations' names and that no shipped one changed, the Go tests, as the
+# release workflow runs them, a Go build for each release platform, the web
+# UI's build (as `task release:dist` runs it) and unit tests, the lint, types
+# and tests of the apps under packages/, and, on a pull request, the docs
+# site's build. docs.yml builds and publishes the docs from main, and the
+# desktop app is tested when a release builds it.
 #
 # In a GitHub stack (LEG-629) only the top PR runs the heavy jobs (go, web,
 # packages, docs): each has the gate
@@ -89,9 +89,9 @@ jobs:
       - name: No paths that differ only in case
         run: bash scripts/case-clashes.sh
 
-  # The store records migrations by position in the sorted list, so a new one
-  # that sorts before one already released (or on main, for a pull request)
-  # makes every older database refuse to open (LEG-249).
+  # A database knows the migrations it ran by name (the numbered ones also by
+  # position), so a new one is named by a timestamp, and one a release or main
+  # has is never edited, renamed or removed (LEG-249, LEG-718).
   migrations:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -100,14 +100,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: New migrations sort last
+      - name: Migrations are named by timestamp and shipped ones unchanged
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           refs=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
           if [ -n "$BASE_REF" ]; then refs="$refs origin/$BASE_REF"; fi
           echo "comparing with: $refs"
-          bash scripts/migration-order.sh $refs
+          bash scripts/migrations-check.sh $refs
 
   go:
     if: >-
