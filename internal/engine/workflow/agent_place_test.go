@@ -126,8 +126,8 @@ func TestAnAgentFromAMessageStepIsThatStepsAgent(t *testing.T) {
 func TestAgentMessageTakesAPromptOrAMacro(t *testing.T) {
 	base := "  - {id: build, title: B, type: agent.run, with: {prompt: hi}}\n"
 	for with, want := range map[string]string{
-		`{agent: {from: build}}`:                      `with requires prompt or macro`,
-		`{agent: {from: build}, prompt: a, macro: b}`: `with takes prompt or macro, not both`,
+		`{agent: {from: build}}`:                      `with requires prompt or macro or skill`,
+		`{agent: {from: build}, prompt: a, macro: b}`: `with takes prompt or macro or skill, not both`,
 	} {
 		_, err := workflow.Parse("s.yaml", agentStepsFile(base+"  - {id: m, title: M, type: agent.message, with: "+with+"}\n"))
 		if err == nil || !strings.HasSuffix(err.Error(), want) {
