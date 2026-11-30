@@ -49,6 +49,7 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		"agent.session_created": brokerSessionCreated(db),
 		"agent.stage":           brokerAgentStage(db),
 		ManagedHooksOp:          brokerManagedHooks(db, deps),
+		AgentUsageOp:            brokerAgentUsage(db),
 	}
 	for name, op := range claudeHostOps(db, deps) {
 		ops[name] = op
@@ -154,6 +155,22 @@ func brokerAgentHook(db *store.Store, deps BrokerDeps) BrokerOp {
 			return nil, refuse("bad_request", "a hook with its event is required")
 		}
 		if err := ApplyClaudeHook(db, ClaudeHookReport{TaskID: caller.TaskID, ExecutionID: caller.ExecutionID, WorkingDir: args.WorkingDir, Hook: args.Hook}, deps.Push, deps.OS); err != nil {
+			return nil, refuse("rejected", err.Error())
+		}
+		return map[string]bool{"ok": true}, nil
+	}
+}
+
+// brokerAgentUsage records the model requests a session's own agent made.
+func brokerAgentUsage(db *store.Store) BrokerOp {
+	return func(ctx context.Context, caller BrokerCaller, raw json.RawMessage) (any, error) {
+		var args struct {
+			Requests []service.ChimeraUsage `json:"requests"`
+		}
+		if err := json.Unmarshal(raw, &args); err != nil {
+			return nil, refuse("bad_request", "the arguments do not read")
+		}
+		if err := service.RecordChimeraUsage(ctx, db, caller.ExecutionID, args.Requests, time.Now().UTC()); err != nil {
 			return nil, refuse("rejected", err.Error())
 		}
 		return map[string]bool{"ok": true}, nil

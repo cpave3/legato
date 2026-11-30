@@ -88,6 +88,12 @@ type ClaudeHook struct {
 	// [legato …] message or a task notification: it closes the agent's
 	// operator items (UserPromptSubmit, OperatorTurn).
 	OperatorTurn bool `json:"operator_turn,omitempty"`
+	// Transcript is the session's file, which the session's token usage is
+	// read from (SessionStart, UserPromptSubmit, Stop, PreCompact and
+	// SessionEnd), and ManagedHook the managed hook whose own session it
+	// is, "" for the agent's.
+	Transcript  string `json:"transcript,omitempty"`
+	ManagedHook string `json:"managed_hook,omitempty"`
 }
 
 type claudeHookPayload struct {
@@ -129,6 +135,10 @@ func ParseClaudeHook(raw []byte) (ClaudeHook, error) {
 		return ClaudeHook{}, fmt.Errorf("the hook payload names no hook_event_name")
 	}
 	hook := ClaudeHook{Event: p.Event, AgentID: p.AgentID, Trigger: p.Trigger, Reason: p.Reason, Error: p.Error}
+	switch p.Event {
+	case ClaudeSessionStart, ClaudeUserPromptSubmit, ClaudeStop, ClaudePreCompact, ClaudeSessionEnd:
+		hook.Transcript = p.TranscriptPath
+	}
 	switch p.Event {
 	case ClaudePostToolUse:
 		hook.Started = startedJob(p.ToolName, p.ToolInput, p.ToolResponse)
@@ -323,6 +333,12 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	}
 	if hook.Event == HookOperatorTurn {
 		return nil
+	}
+	if hook.Transcript != "" {
+		// Usage is never worth an agent's state.
+		if err := service.NoteUsageTranscript(ctx, s, hook.Transcript, session.ExecutionID, hook.ManagedHook, now); err != nil {
+			log.Printf("token usage for %s: %v", report.TaskID, err)
+		}
 	}
 	if report.ExecutionID != "" {
 		if err := recordClaudeSubagents(ctx, s, report.ExecutionID, hook, now); err != nil {
@@ -809,6 +825,7 @@ const (
 // characters and clipped, and at most maxJobs of them.
 func cleanHook(hook ClaudeHook) ClaudeHook {
 	hook.AgentID = cleanText(hook.AgentID, maxJobIDOrWhen)
+	hook.ManagedHook = cleanText(hook.ManagedHook, maxJobIDOrWhen)
 	if hook.Started != nil {
 		job := cleanJob(*hook.Started)
 		hook.Started = &job
