@@ -111,6 +111,10 @@ type WorkerOptions struct {
 	HandoffWorkflows map[string]string
 	// ManagedHooks, when set, is the worker's managed-hooks folder.
 	ManagedHooks string
+	// NativeAgents makes its claude-code agents bind a native endpoint, as
+	// Claude Code's bridge does: what Legato tells one waits for a test to
+	// bind it (Store.BindNativeEndpointUnlessOff).
+	NativeAgents bool
 }
 
 // giveCapabilities gives the worker's agents what WorkerOptions.Capabilities
@@ -216,6 +220,9 @@ func (w *Worker) start() {
 	w.Bus = events.New()
 	w.Board = service.NewBoardService(db, w.Bus)
 	tools := workerAgentTools()
+	if w.opts.NativeAgents {
+		tools["claude-code"] = fakeNativeTool{fakeHookingTool{FakeAgentTool{name: "claude-code"}}}
+	}
 	agentOpts := service.AgentServiceOptions{Adapter: tools["claude-code"], Adapters: tools, DisablePeerAwareness: true}
 	if !w.opts.NoSandbox {
 		agentOpts.Sandbox = &service.SandboxSettings{Backend: fakeSandbox{}, Base: service.SandboxPlanInput{

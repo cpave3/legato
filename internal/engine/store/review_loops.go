@@ -169,9 +169,16 @@ type ReviewLoop struct {
 	PolledAt        string `db:"polled_at"`
 	LastNewAt       string `db:"last_new_at"`
 	SkippedComments int    `db:"skipped_comments"`
-	ChecksPolledAt  string `db:"checks_polled_at"`
-	ChecksHeads     string `db:"checks_heads"`
-	ChecksPending   int    `db:"checks_pending"`
+	// AwaySince is when telling the author something first failed, AwayWhy
+	// why it last did, while the loop waits for the author to come back;
+	// StuckFrom the phase a loop stuck on that went stuck in (migration
+	// 181). A change of phase clears them (clearAuthorAway).
+	AwaySince      string `db:"away_since"`
+	AwayWhy        string `db:"away_why"`
+	StuckFrom      string `db:"stuck_from"`
+	ChecksPolledAt string `db:"checks_polled_at"`
+	ChecksHeads    string `db:"checks_heads"`
+	ChecksPending  int    `db:"checks_pending"`
 	// MarkerKey keys the markers of what the loop leaves on GitHub: the
 	// loop ID, so two loops on one task never share one, or the old task
 	// ID of a converted loop, whose earlier posts are found by it. Pin refs
@@ -695,6 +702,7 @@ func writeReviewLoop(ctx context.Context, tx *sqlx.Tx, read, next ReviewLoop) er
 	if next.Replies == "" {
 		next.Replies = "[]"
 	}
+	clearAuthorAway(read, &next)
 	result, err := tx.NamedExecContext(ctx, `UPDATE review_loops SET `+reviewLoopUpdates+`, rev = :rev WHERE id = :id AND rev = `+fmt.Sprint(read.Rev), next)
 	if err != nil {
 		return err
@@ -713,6 +721,20 @@ func writeReviewLoop(ctx context.Context, tx *sqlx.Tx, read, next ReviewLoop) er
 		}
 	}
 	return nil
+}
+
+// clearAuthorAway drops what a loop recorded of an author it could not tell
+// once its phase moved on: it waits for something else, whoever moved it.
+func clearAuthorAway(read ReviewLoop, next *ReviewLoop) {
+	if next.Phase == read.Phase {
+		return
+	}
+	if next.AwaySince == read.AwaySince {
+		next.AwaySince, next.AwayWhy = "", ""
+	}
+	if next.StuckFrom == read.StuckFrom {
+		next.StuckFrom = ""
+	}
 }
 
 // handoffLoopLetsGo says a handoff loop holds no claims: approved (clean,
@@ -1231,7 +1253,7 @@ const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, h
 	pass, window_start, reentries, passes_since_approval, pass_deaths, not_converging, mismatches, delivered_pass,
 	last_wake, last_wake_at, held, idle_deadline, confirmed_at, clean_pass, confirm_clean,
 	nudged_at, author_busy_since_nudge, seen_head, seen_at, replies,
-	polled_at, last_new_at, skipped_comments, checks_polled_at, checks_heads, checks_pending,
+	polled_at, last_new_at, skipped_comments, checks_polled_at, checks_heads, checks_pending, away_since, away_why, stuck_from,
 	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at`
 
 const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :repo,
@@ -1240,7 +1262,7 @@ const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_
 	:pass, :window_start, :reentries, :passes_since_approval, :pass_deaths, :not_converging, :mismatches, :delivered_pass,
 	:last_wake, :last_wake_at, :held, :idle_deadline, :confirmed_at, :clean_pass, :confirm_clean,
 	:nudged_at, :author_busy_since_nudge, :seen_head, :seen_at, :replies,
-	:polled_at, :last_new_at, :skipped_comments, :checks_polled_at, :checks_heads, :checks_pending,
+	:polled_at, :last_new_at, :skipped_comments, :checks_polled_at, :checks_heads, :checks_pending, :away_since, :away_why, :stuck_from,
 	:marker_key, :clone_id, :clone_dir, :queued_at, :created_at, :updated_at, :closed_at`
 
 // reviewLoopUpdates is what a transition writes: everything but the ID,
@@ -1258,7 +1280,7 @@ const reviewLoopUpdates = `owner_kind = :owner_kind, run_id = :run_id, step_path
 	confirm_clean = :confirm_clean, nudged_at = :nudged_at, author_busy_since_nudge = :author_busy_since_nudge,
 	seen_head = :seen_head, seen_at = :seen_at, replies = :replies, polled_at = :polled_at, last_new_at = :last_new_at,
 	skipped_comments = :skipped_comments, checks_polled_at = :checks_polled_at, checks_heads = :checks_heads,
-	checks_pending = :checks_pending, marker_key = :marker_key, clone_id = :clone_id, clone_dir = :clone_dir,
+	checks_pending = :checks_pending, away_since = :away_since, away_why = :away_why, stuck_from = :stuck_from, marker_key = :marker_key, clone_id = :clone_id, clone_dir = :clone_dir,
 	queued_at = :queued_at, updated_at = :updated_at`
 
 const reviewLoopPRColumns = `loop_id, number, position, branch, base, title, url, head_repo, state, draft, mergeable,

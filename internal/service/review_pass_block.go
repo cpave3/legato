@@ -65,6 +65,8 @@ func (b *ReviewLoopBlock) Summary() string {
 		waiting = "Waiting for the author · it waits for an answer"
 	case ReviewWaitingOnAuthorPush:
 		waiting = "Waiting for the author to push"
+	case ReviewWaitingOnAuthorReturn:
+		waiting = authorAwaySummary
 	case ReviewWaitingOnGitHub:
 		waiting = "Waiting for GitHub"
 	case ReviewWaitingOnStart:
@@ -159,6 +161,9 @@ func (s *ReviewPassService) ReviewBlock(ctx context.Context, taskID string) *Rev
 			// it.
 			block.Phase, block.WaitingOn = ReviewPhaseReviewing, ReviewWaitingOnGitHub
 		}
+	}
+	if loop.AwaySince != "" && !loop.Closed {
+		block.WaitingOn = ReviewWaitingOnAuthorReturn
 	}
 	if items, err := currentItems(ctx, s.db, loop); err == nil {
 		for _, item := range items {

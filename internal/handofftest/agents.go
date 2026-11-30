@@ -172,6 +172,12 @@ func (a fakeHookingTool) HooksBundle(root string, _ map[string]int, _ map[string
 // Code does.
 type fakeHookingTool struct{ FakeAgentTool }
 
+// fakeNativeTool is a tool whose sessions bind a native endpoint
+// (WorkerOptions.NativeAgents).
+type fakeNativeTool struct{ fakeHookingTool }
+
+func (fakeNativeTool) BindsNativeEndpoint() bool { return true }
+
 func (a FakeAgentTool) PromptsOffArgs() []string {
 	return []string{fmt.Sprintf("--%s-prompts-off", a.name)}
 }

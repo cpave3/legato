@@ -259,6 +259,12 @@ type ReviewPassService struct {
 	// watchRouted is when each stewarding loop's watch read was last
 	// routed (routeWatch): each read is routed once.
 	watchRouted map[string]time.Time
+
+	// The reconciler (review_reconcile.go): the engine's first tick, the
+	// last look, and when it last resumed each author. In memory, under mu.
+	started      time.Time
+	reconciledAt time.Time
+	resumedAt    map[string]time.Time
 }
 
 // What a ready loop waits on before its next pass starts (ReviewLoopBlock's
@@ -270,6 +276,9 @@ const (
 	ReviewWaitingOnAuthorWaiting = "author_waiting"
 	// ReviewWaitingOnAuthorPush: the author was told to push or discard.
 	ReviewWaitingOnAuthorPush = "author_push"
+	// ReviewWaitingOnAuthorReturn: the author could not be told, and is
+	// waited for (review_reconcile.go).
+	ReviewWaitingOnAuthorReturn = "author_return"
 	// ReviewWaitingOnGitHub: GitHub did not answer.
 	ReviewWaitingOnGitHub = "github"
 	// ReviewWaitingOnReviewerSlot: every reviewer slot is taken.
@@ -401,14 +410,19 @@ func (s *ReviewPassService) Tick(ctx context.Context) {
 	// The steward's reads (spec LEG-559 C7). Not under the lock: they ask
 	// GitHub; moveLoops routes what they found (routeWatch).
 	s.watchLoops(ctx)
-	s.moveLoops(ctx)
+	reconcile := s.reconcileDue()
+	s.moveLoops(ctx, reconcile)
 	// Then the steps waiting on loops (close, and the rest): outside the
 	// lock, since ending one runs the workflow on.
 	s.settleSteps(ctx)
+	if reconcile {
+		s.reconcileCallersReady(ctx)
+	}
 }
 
-// moveLoops moves every caller's loops on, under the engine's lock.
-func (s *ReviewPassService) moveLoops(ctx context.Context) {
+// moveLoops moves every caller's loops on, under the engine's lock, with
+// reconcile after the reconciler looked at each.
+func (s *ReviewPassService) moveLoops(ctx context.Context, reconcile bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	loops := s.loops(ctx)
@@ -417,6 +431,11 @@ func (s *ReviewPassService) moveLoops(ctx context.Context) {
 	}
 	_ = s.opts.Agents.ReconcileSessions(ctx)
 	for _, l := range loops {
+		if reconcile {
+			if err := s.reconcileLoop(ctx, l); err != nil {
+				log.Printf("review passes: %s: reconciling: %v", l.TaskID, err)
+			}
+		}
 		s.postAnswers(ctx, l)
 		if rec := s.stewardRecord(ctx, l.TaskID); rec != nil {
 			// The steward's watch read is its polls (LEG-590).
@@ -446,6 +465,9 @@ func (s *ReviewPassService) step(ctx context.Context, l ReviewLoop) error {
 	}
 	if loop == nil {
 		loop = &store.HandoffReview{TaskID: l.TaskID, Settings: "{}"}
+	}
+	if err := s.settledAway(ctx, loop); err != nil {
+		return err
 	}
 	if loop.Phase == ReviewPhaseClean && !confirmed(loop) {
 		// A clean pass whose heads GitHub has yet to confirm: nothing is
@@ -622,9 +644,13 @@ func (s *ReviewPassService) mismatch(ctx context.Context, l ReviewLoop, loop *st
 		return s.stuck(ctx, l, loop, "the checkout still does not match GitHub after the author was told: "+strings.Join(why, "; "))
 	}
 	message := ReviewTag + " Push or discard before review: " + strings.Join(why, "; ") + ". Then end your turn; the review starts when your branches on GitHub match your checkout."
-	if err := s.tellAuthor(ctx, l, message); err != nil {
-		return s.stuck(ctx, l, loop, "the author could not be told to push before review: "+err.Error())
+	if err := s.reachAndTell(ctx, l, loop, message); err != nil {
+		if loop.Phase != ReviewPhaseReady {
+			loop.Phase = ReviewPhaseReady
+		}
+		return s.notTold(ctx, l, loop, ofPush, err)
 	}
+	s.told(ctx, l, loop, ofPush)
 	loop.Phase, loop.Mismatches, loop.NudgedAt, loop.AuthorBusySinceNudge = ReviewPhaseReady, 1, s.now(), false
 	return s.saveChanged(ctx, loop)
 }

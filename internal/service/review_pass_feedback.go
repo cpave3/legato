@@ -390,10 +390,10 @@ func (s *ReviewPassService) feedback(ctx context.Context, l ReviewLoop, loop *st
 
 // deliver tells the author of a round: one tagged line naming the command
 // that reads it. A dead author is resumed first; one that cannot be is
-// stuck.
+// stuck, and one that cannot be told yet is waited for (notTold).
 func (s *ReviewPassService) deliver(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
-	if err := s.authorRunning(ctx, l); err != nil {
-		return s.stuck(ctx, l, loop, err.Error())
+	if err := s.reachAuthor(ctx, l, loop); err != nil {
+		return s.notTold(ctx, l, loop, ofFeedback, err)
 	}
 	if !s.authorIdle(ctx, l.AuthorTaskID) {
 		return nil
@@ -430,8 +430,9 @@ func (s *ReviewPassService) deliver(ctx context.Context, l ReviewLoop, loop *sto
 		message += " Do not mark your pull requests ready: this run marks them ready once the review approves them."
 	}
 	if err := s.tellAuthor(ctx, l, message); err != nil {
-		return s.stuck(ctx, l, loop, "the author could not be told of its feedback: "+err.Error())
+		return s.notTold(ctx, l, loop, ofFeedback, authorAway("%w", err))
 	}
+	s.told(ctx, l, loop, ofFeedback)
 	var ids []string
 	for _, item := range items {
 		ids = append(ids, item.ID)

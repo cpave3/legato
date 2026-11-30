@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -55,6 +56,14 @@ func (c *ReviewRunCaller) recordDetails(ctx context.Context, d *ReviewRunDetails
 			d.ApprovalStands = c.engine.approvalStandsText(ctx, rec)
 		}
 	}
+	if loop.AwaySince != "" && rec.State == store.ReviewLoopOpenState && !rec.Held {
+		d.AuthorAway = &ReviewAuthorAway{Since: loop.AwaySince, Why: loop.AwayWhy}
+		if !strings.HasPrefix(d.Summary, authorAwaySummary) {
+			// Reviewing or stewarding otherwise, as its phase has it.
+			d.Summary = authorAwaySummary
+		}
+	}
+	d.Fixes, _ = db.ListReviewLoopFixes(ctx, rec.ID, reviewFixesShown)
 	d.Actions = loopActions(rec, loop, run)
 	if run != nil && !run.handoff && run.AuthorTask != "" {
 		d.AuthorTask = run.AuthorTask

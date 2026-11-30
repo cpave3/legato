@@ -312,8 +312,8 @@ func (s *ReviewPassService) deliverComments(ctx context.Context, l ReviewLoop, l
 	if last, err := time.Parse(time.RFC3339, loop.LastNewAt); err == nil && s.opts.Now().Sub(last) < s.config().QuietTime {
 		return nil
 	}
-	if err := s.authorRunning(ctx, l); err != nil && !errors.Is(err, ErrCannotResumeAuthor) {
-		return s.stuck(ctx, l, loop, err.Error())
+	if err := s.reachAuthor(ctx, l, loop); err != nil && !errors.Is(err, ErrCannotResumeAuthor) {
+		return s.notTold(ctx, l, loop, ofFeedback, err)
 	}
 	if !s.authorIdle(ctx, l.AuthorTaskID) {
 		return nil
@@ -334,7 +334,8 @@ func (s *ReviewPassService) deliverComments(ctx context.Context, l ReviewLoop, l
 		message = fmt.Sprintf("%s %s on your pull requests. Run legato review-pass feedback --json to read them: each item names the operation a fix may need, and nothing is granted ahead.", StewardTag, joinAnd(parts))
 	}
 	if err := s.tellAuthor(ctx, l, message); err != nil {
-		return s.stuck(ctx, l, loop, "the author could not be told of its feedback: "+err.Error())
+		return s.notTold(ctx, l, loop, ofFeedback, authorAway("%w", err))
 	}
+	s.told(ctx, l, loop, ofFeedback)
 	return s.db.MarkHandoffReviewItemsDelivered(ctx, l.TaskID, ids)
 }
