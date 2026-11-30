@@ -175,6 +175,7 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 	signals, stopSignals := bus.SubscribeInvalidations(events.EventAgentStageChanged, events.EventAgentDied)
 	// Held steps (LEG-727): an agent's turn may have ended.
 	stopHeld := s.startHeldReleases(ctx, bus)
+	s.startSkillSends(ctx)
 	checkWaits := func() {
 		if err := s.CheckAgentWaits(ctx); err != nil {
 			log.Printf("workflows: agent waits: %v", err)

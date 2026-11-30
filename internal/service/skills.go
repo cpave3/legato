@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/cpave3/legato/internal/engine/skills"
 )
@@ -89,6 +90,27 @@ func (s *SkillService) Usable(ctx context.Context) ([]string, error) {
 		names = append(names, skill.Name)
 	}
 	return names, nil
+}
+
+// SkillProblem is why agents are not given a skill of a name, in words that
+// name it: no such folder, not usable, or off. "" when they are.
+func (s *SkillService) SkillProblem(ctx context.Context, name string) string {
+	list, err := s.List(ctx)
+	if err != nil {
+		return fmt.Sprintf("skill %q: %v", name, err)
+	}
+	for _, skill := range list {
+		switch {
+		case skill.Name != name:
+			continue
+		case !skill.OK():
+			return fmt.Sprintf("skill %q is not usable: %s", name, skill.Err)
+		case !skill.Enabled:
+			return fmt.Sprintf("skill %q is off (Settings › Agents › Skills)", name)
+		}
+		return ""
+	}
+	return fmt.Sprintf("no skill named %q on this Legato (Settings › Agents › Skills)", name)
 }
 
 // Capabilities gives every agent the skills that are on and usable. It is

@@ -196,13 +196,16 @@ func taskAgentResult(session *store.AgentSession, taskID, workingDir string, cre
 	}}
 }
 
-// AgentMessageExecutor sends a prompt or a macro to a running agent: the one
-// an earlier step used, or a task's own. It does not wait for the agent.
+// AgentMessageExecutor sends a prompt, a macro or a skill to a running agent:
+// the one an earlier step used, or a task's own.
 type AgentMessageExecutor struct {
 	agents     workflowAgentRunner
 	store      *store.Store
 	macros     workflowMacros
 	binaryPath string
+	// skillAgents and skills run with.skill (workflow_skill.go).
+	skillAgents WorkflowSkillAgents
+	skills      WorkflowSkillCatalog
 }
 
 func NewAgentMessageExecutor(agents workflowAgentRunner, s *store.Store) *AgentMessageExecutor {
@@ -219,6 +222,13 @@ func (e *AgentMessageExecutor) Start(ctx context.Context, step ResolvedWorkflowS
 	target, err := e.target(ctx, step)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
+	}
+	skill, err := workflowString(step.With, "skill", false)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	if skill = strings.TrimSpace(skill); skill != "" {
+		return e.startSkill(ctx, step, target, skill)
 	}
 	macro, fromMacro, err := stepMacro(ctx, e.macros, step.With)
 	if err != nil {

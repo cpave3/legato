@@ -179,7 +179,12 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	}
 	signals := waitSignals(step)
 	place := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
-	if slices.Contains(signals, workflowengine.SignalNone) {
+	// A skill its agent's turn still holds back: no signal counts yet.
+	unsent, err := s.store.UnsentWorkflowSkill(ctx, attempt.ID)
+	if err != nil {
+		return err
+	}
+	if unsent == nil && slices.Contains(signals, workflowengine.SignalNone) {
 		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalNone)
 	}
 	// A resume that continued the attempt (a workflow's own agent) names
@@ -201,6 +206,19 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 		}
 		step.WaitTaskID, step.WaitSlot, step.WaitExecutionID, step.WaitSessionID = bound.TaskID, bound.Slot, bound.PlaceExecutionID, &live.ID
 		attempt.AgentSessionID = &live.ID
+	}
+	if unsent != nil && live != nil {
+		sent, err := s.sendSkill(ctx, *unsent, *live)
+		if err != nil || !sent || !slices.Contains(signals, workflowengine.SignalNone) {
+			return err
+		}
+		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalNone)
+	}
+	if unsent != nil && ended {
+		return s.failSkill(ctx, *unsent, fmt.Errorf("the agent ended before it ran the skill %s", unsent.Skill))
+	}
+	if unsent != nil {
+		return nil
 	}
 	if event, err := s.finishedEvent(ctx, step, place, bound); err != nil {
 		return err

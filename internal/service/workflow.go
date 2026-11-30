@@ -277,6 +277,9 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 	if err := s.checkExecutors(definition.Steps, inputs); err != nil {
 		return createdRun{}, err
 	}
+	if err := s.checkSkills(ctx, definition.Steps, inputs); err != nil {
+		return createdRun{}, err
+	}
 	color := "#6366f1"
 	id, workspaceErr := s.store.EnsureWorkspace(ctx, store.Workspace{Name: store.WorkflowWorkspaceName, Color: &color, SortOrder: 1000})
 	if workspaceErr != nil {
