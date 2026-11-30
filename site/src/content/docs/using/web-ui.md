@@ -35,7 +35,7 @@ On a phone, a tab bar along the bottom holds **Needs you**, **Board**, **Agents*
 | **Flows** | Workflow runs and the workflows you can run. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui). |
 | **Macros** | Saved messages for agents: the built-ins and your own. See [Macros](/legato/using/agents/#macros). |
 | **Learning** | The Legato Learn ledger. See [Legato Learn](/legato/using/learn/). |
-| **Reports** | Where agent time went. See [Reports](/legato/using/reports/). |
+| **Reports** | Where agent time and tokens went. See [Reports](/legato/using/reports/) and [Time and usage](/legato/using/token-usage/). |
 | **Remote** | Clones Legato made for agents. |
 | **Audit** | The credential audit log. See [The credential broker](/legato/security/credential-broker/). |
 | **Settings** | Repositories, resources, security, integrations, handoff, connection, appearance and updates. |
@@ -173,7 +173,7 @@ Requests from agents that wait for you (permissions, questions, credentials) app
 
 ## Reports, learning and audit
 
-- **Reports** shows agent time by day, week or month. See [Reports](/legato/using/reports/).
+- **Reports** shows agent time by day, week or month, and token usage. See [Reports](/legato/using/reports/) and [Time and usage](/legato/using/token-usage/).
 - **Learning** lists and searches the learning ledger, and holds its decisions. See [Legato Learn](/legato/using/learn/).
 - **Audit** lists which agent asked for, was given, was refused or used which credential, and the grants you made that still stand, each with **Revoke**.
 

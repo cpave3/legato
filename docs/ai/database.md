@@ -351,3 +351,7 @@ Claude transcript recovery scans the execution's recorded config root, not every
 Migration 161 adds private `handoffs.account_identity` JSON for an accepted worker-side launch. `CreateHandoffCard` writes it atomically with the card; pending starts reuse it. It is excluded from JSON projections and is not stored in public task metadata or sent between instances.
 
 Migration `178_pr_status.sql` adds `pr_status` (key `repo` in lower case, `number`; `branch`, `head`, `state`, `status` the read as JSON, `unsettled`, `read_at` when the read began, `changed_at` when one last differed, `stale_at` a push seen since): where each pull request stands, as last read from GitHub (LEG-725). `ListTaskBranches` and `ListTrackedTaskBranches` join it as `TaskBranch.Status`. See [PR tracking](pr-tracking.md) § Where a pull request stands.
+
+## Token usage
+
+Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).
