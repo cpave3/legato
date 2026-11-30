@@ -58,7 +58,7 @@ func TestAConditionIsDeclared(t *testing.T) {
 			t.Errorf("%s: published %+v", on, p)
 		}
 	}
-	list, err := f.engine.DeclaredConditions(ctx, "t1")
+	list, err := f.engine.DeclaredConditions(ctx, operator, "t1")
 	if err != nil || len(list) != 4 { // running here was declared twice
 		t.Errorf("declared %+v, %v", list, err)
 	}
@@ -188,11 +188,56 @@ func TestWhoMayDeclareAndClear(t *testing.T) {
 	if err := f.engine.ClearCondition(ctx, agent, "other", c.ID); !errors.Is(err, ErrConditionNotAllowed) {
 		t.Errorf("an agent clears another's: %v", err)
 	}
+	if err := f.engine.ClearConditionOn(ctx, agent, "other", "merged:acme/widget#9"); !errors.Is(err, ErrConditionNotAllowed) {
+		t.Errorf("an agent asks what stands on another's: %v", err)
+	}
+	if _, err := f.engine.DeclaredConditions(ctx, agent, "other"); !errors.Is(err, ErrConditionNotAllowed) {
+		t.Errorf("an agent reads another's: %v", err)
+	}
 	if err := f.engine.ClearCondition(ctx, operator, "own", c.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("cleared through another card: %v", err)
 	}
 	if err := f.engine.ClearConditionOn(ctx, operator, "own", "closed:dep"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("cleared what does not stand: %v", err)
+	}
+}
+
+// An agent that only looks at a card (its reviewer, its briefer, one sent to
+// find something out), one whose session ended and one on no card say nothing
+// of it.
+func TestAnAgentThatOnlyLooksDeclaresNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("own")
+	agent := func(id, slot string) {
+		f.ok(f.db.InsertAgentSession(ctx, store.AgentSession{TaskID: "own", Slot: slot, TmuxSession: "legato-" + id, AgentKind: "claude-code", Status: "running"}))
+		s, err := f.db.GetAgentSessionInSlot(ctx, "own", slot)
+		f.ok(err)
+		f.agent(store.Execution{ID: id, TaskID: "own", ExecutionTaskID: "own", AgentSessionID: &s.ID})
+	}
+	agent("ex-main", "main")
+	agent("ex-triage", "triage")
+	agent("ex-reviewer", SlotReviewer)
+	agent("ex-briefer", SlotBriefer)
+	agent("ex-find-out", "finder")
+	f.ok(f.db.SetExecutionReadOnly(ctx, "ex-find-out"))
+	agent("ex-ended", "ended")
+	f.sweepAll()
+	f.ok(f.db.TerminalizeExecution(ctx, "ex-ended", store.ExecutionSucceeded))
+	for id, says := range map[string]string{
+		"ex-main": "", "ex-triage": "", "ex-reviewer": "reviewer slot", "ex-briefer": "briefer slot", "ex-find-out": "only look", "ex-ended": "no running agent",
+	} {
+		by, err := f.engine.AgentCaller(ctx, id)
+		if says == "" {
+			if err != nil || by.TaskID != "own" {
+				t.Errorf("%s: %+v, %v", id, by, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrConditionNotAllowed) || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want it refused saying %q", id, err, says)
+		}
 	}
 }
 

@@ -59,9 +59,13 @@ type DeclaredCondition struct {
 	CreatedAt  string `json:"created_at"`
 }
 
-// AgentCaller is the agent of an execution, on the work item it is linked
-// to.
+// AgentCaller is the agent of a running execution, on the work item it is
+// linked to. One that only looks at the item is none: a reviewer, a briefer,
+// one sent to find something out.
 func (e *WorkEngine) AgentCaller(ctx context.Context, executionID string) (WorkCaller, error) {
+	if err := e.refuseLooker(ctx, executionID); err != nil {
+		return WorkCaller{}, err
+	}
 	link, err := e.db.GetWorkLink(ctx, store.WorkLinkAgent, executionID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && link.TaskID == "") {
 		return WorkCaller{}, fmt.Errorf("%w: this agent works on no card", ErrConditionNotAllowed)
@@ -70,6 +74,39 @@ func (e *WorkEngine) AgentCaller(ctx context.Context, executionID string) (WorkC
 		return WorkCaller{}, err
 	}
 	return WorkCaller{Kind: WorkFromAgent, Name: executionID, TaskID: link.TaskID}, nil
+}
+
+// refuseLooker refuses an execution that is not a running agent's own, or
+// whose agent may look and not change.
+func (e *WorkEngine) refuseLooker(ctx context.Context, executionID string) error {
+	slot, err := e.runningSlot(ctx, executionID)
+	if err != nil {
+		return err
+	}
+	if slot == SlotReviewer || slot == SlotBriefer {
+		return fmt.Errorf("%w: the %s slot only looks at its card; its own agent says what it waits for", ErrConditionNotAllowed, slot)
+	}
+	readOnly, err := e.db.ExecutionReadOnly(ctx, executionID)
+	if err == nil && readOnly {
+		err = fmt.Errorf("%w: this agent may only look", ErrConditionNotAllowed)
+	}
+	return err
+}
+
+// runningSlot is the slot of a running execution's agent.
+func (e *WorkEngine) runningSlot(ctx context.Context, executionID string) (string, error) {
+	execution, err := e.db.GetExecution(ctx, executionID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (execution.Status != store.ExecutionRunning || execution.AgentSessionID == nil)) {
+		return "", fmt.Errorf("%w: no running agent has the execution %q", ErrConditionNotAllowed, executionID)
+	}
+	if err != nil {
+		return "", err
+	}
+	session, err := e.db.GetAgentSessionByID(ctx, *execution.AgentSessionID)
+	if err != nil {
+		return "", err
+	}
+	return session.Slot, nil
 }
 
 // DeclareCondition says that a work item (a card's ID, or its ticket's key)
@@ -118,14 +155,20 @@ func conditionReason(reason string) (string, error) {
 
 // declarableCard is the card a caller may declare a condition of.
 func (e *WorkEngine) declarableCard(ctx context.Context, by WorkCaller, name string) (string, error) {
+	card, err := e.callersCard(ctx, by, name)
+	if err != nil {
+		return "", err
+	}
+	return card, RefuseAway(ctx, e.db, card)
+}
+
+// callersCard is the ID of the card a caller names and may act on.
+func (e *WorkEngine) callersCard(ctx context.Context, by WorkCaller, name string) (string, error) {
 	card, err := e.conditionCard(ctx, name)
 	if err != nil {
 		return "", err
 	}
-	if err := by.mayDeclare(card.ID); err != nil {
-		return "", err
-	}
-	return card.ID, RefuseAway(ctx, e.db, card.ID)
+	return card.ID, by.mayDeclare(card.ID)
 }
 
 // ClearCondition clears a declared condition of a work item. The operator and
@@ -133,16 +176,16 @@ func (e *WorkEngine) declarableCard(ctx context.Context, by WorkCaller, name str
 // steward declared; the steward one the steward declared. One that does not
 // stand, or is another item's, is store.ErrNotFound.
 func (e *WorkEngine) ClearCondition(ctx context.Context, by WorkCaller, taskID string, id int64) error {
-	card, err := e.conditionCard(ctx, taskID)
+	card, err := e.callersCard(ctx, by, taskID)
 	if err != nil {
 		return err
 	}
 	row, err := e.db.GetWorkCondition(ctx, id)
-	if err != nil {
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return err
 	}
-	if row.TaskID != card.ID || row.ClearedAt != "" {
-		return store.ErrNotFound
+	if err != nil || row.TaskID != card || row.ClearedAt != "" {
+		return fmt.Errorf("no declared condition %d stands on it: %w", id, store.ErrNotFound)
 	}
 	if err := by.mayClear(row); err != nil {
 		return err
@@ -150,14 +193,14 @@ func (e *WorkEngine) ClearCondition(ctx context.Context, by WorkCaller, taskID s
 	if err := e.db.ClearWorkCondition(ctx, id, nameOr(by.Name, by.Kind), e.opts.Now()); err != nil {
 		return err
 	}
-	e.conditionsChanged(card.ID)
+	e.conditionsChanged(card)
 	return nil
 }
 
 // ClearConditionOn clears the condition of a work item that was declared as
 // on says.
 func (e *WorkEngine) ClearConditionOn(ctx context.Context, by WorkCaller, taskID, on string) error {
-	card, err := e.conditionCard(ctx, taskID)
+	card, err := e.callersCard(ctx, by, taskID)
 	if err != nil {
 		return err
 	}
@@ -165,26 +208,26 @@ func (e *WorkEngine) ClearConditionOn(ctx context.Context, by WorkCaller, taskID
 	if err != nil {
 		return err
 	}
-	rows, err := e.db.ListWorkConditions(ctx, []string{card.ID})
+	rows, err := e.db.ListWorkConditions(ctx, []string{card})
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		if row.Predicate == predicate && row.Target == target {
-			return e.ClearCondition(ctx, by, card.ID, row.ID)
+			return e.ClearCondition(ctx, by, card, row.ID)
 		}
 	}
-	return store.ErrNotFound
+	return fmt.Errorf("nothing declared %s:%s of it: %w", predicate, target, store.ErrNotFound)
 }
 
 // DeclaredConditions are what was declared of a work item and stands, oldest
-// first.
-func (e *WorkEngine) DeclaredConditions(ctx context.Context, taskID string) ([]DeclaredCondition, error) {
-	card, err := e.conditionCard(ctx, taskID)
+// first. An agent reads its own card's alone.
+func (e *WorkEngine) DeclaredConditions(ctx context.Context, by WorkCaller, taskID string) ([]DeclaredCondition, error) {
+	card, err := e.callersCard(ctx, by, taskID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := e.db.ListWorkConditions(ctx, []string{card.ID})
+	rows, err := e.db.ListWorkConditions(ctx, []string{card})
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +251,7 @@ func (by WorkCaller) mayDeclare(taskID string) error {
 	case by.Kind == WorkFromAgent && by.TaskID != "" && by.TaskID == taskID:
 		return nil
 	case by.Kind == WorkFromAgent:
-		return fmt.Errorf("%w: an agent says what its own card waits for, and no other", ErrConditionNotAllowed)
+		return fmt.Errorf("%w: an agent acts on its own card, and no other", ErrConditionNotAllowed)
 	}
 	return fmt.Errorf("%w: %q declares nothing", ErrConditionNotAllowed, by.Kind)
 }
@@ -228,13 +271,14 @@ func (by WorkCaller) mayClear(row *store.WorkConditionRow) error {
 
 // conditionCard is the work item a card's ID, or its ticket's key, names.
 func (e *WorkEngine) conditionCard(ctx context.Context, name string) (*store.WorkTargetCard, error) {
+	none := fmt.Errorf("no work item %q: %w", name, store.ErrNotFound)
 	card, err := e.namedCard(ctx, name)
 	if err != nil || card == nil || card.Archived {
-		return nil, cmpErr(err, store.ErrNotFound)
+		return nil, cmpErr(err, none)
 	}
 	task, err := e.db.GetWorkTask(ctx, card.ID)
 	if err != nil || !isWorkItem(task) {
-		return nil, cmpErr(err, store.ErrNotFound)
+		return nil, cmpErr(err, none)
 	}
 	return card, nil
 }
