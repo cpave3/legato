@@ -54,13 +54,8 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 	var events []store.UsageEvent
 	for _, r := range reports {
 		r.Model, r.RequestID = strings.TrimSpace(r.Model), strings.TrimSpace(r.RequestID)
-		if !usageText(r.Model) || !usageText(r.RequestID) {
-			return fmt.Errorf("%w: a model and a request ID are required", ErrUsageRefused)
-		}
-		for _, n := range []int64{r.InputTokens, r.OutputTokens, r.CachedInputTokens} {
-			if n < 0 || n > maxUsageTokens {
-				return fmt.Errorf("%w: %d tokens", ErrUsageRefused, n)
-			}
+		if err := r.check(); err != nil {
+			return err
 		}
 		at := r.At
 		if at.Before(execution.StartedAt) {
@@ -77,6 +72,18 @@ func RecordChimeraUsage(ctx context.Context, s *store.Store, executionID string,
 			Subagent: r.Subagent, Compaction: r.Compaction, Estimated: r.Compaction, Hook: r.Hook != ""})
 	}
 	return s.RecordUsageEvents(ctx, events)
+}
+
+func (r ChimeraUsage) check() error {
+	if !usageText(r.Model) || !usageText(r.RequestID) {
+		return fmt.Errorf("%w: a model and a request ID are required", ErrUsageRefused)
+	}
+	for _, n := range []int64{r.InputTokens, r.OutputTokens, r.CachedInputTokens} {
+		if n < 0 || n > maxUsageTokens {
+			return fmt.Errorf("%w: %d tokens", ErrUsageRefused, n)
+		}
+	}
+	return nil
 }
 
 func usageText(s string) bool {

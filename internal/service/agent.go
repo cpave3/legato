@@ -2165,10 +2165,16 @@ func (a *agentService) keepProfileAccount(ctx context.Context, taskID string, op
 	if err != nil {
 		return "", err
 	}
-	if opt.Account = defaults.AccountFor(kind); opt.Account == "" {
-		return "", nil
+	opt.Account = defaults.AccountFor(kind)
+	return defaults.profileOf(opt.Account), nil
+}
+
+// profileOf is the profile an account was taken from, "" when none was.
+func (d NewWorkDefaults) profileOf(account string) string {
+	if account == "" {
+		return ""
 	}
-	return defaults.Profile, nil
+	return d.Profile
 }
 
 func (a *agentService) NewWorkDefaultsFor(ctx context.Context, taskID string, opt AgentSpawnOptions) (NewWorkDefaults, error) {

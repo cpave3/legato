@@ -105,6 +105,11 @@ function taskLink(loop: ShippingLoop): string {
   return `/board?highlight_task=${encodeURIComponent(loop.task?.id ?? "")}`
 }
 
+function LoopUsage({ usage }: { usage?: UsageRow }) {
+  if (!usage) return null
+  return <p><Link to={usageLink({ loop: usage.key }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>
+}
+
 function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void> }) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
@@ -163,7 +168,7 @@ function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?:
     <div className="mt-2 min-w-0 text-xs text-lw-text-2 md:mt-0">
       {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
       {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
-      {usage && <p><Link to={usageLink({ loop: loop.loop_id }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>}
+      <LoopUsage usage={usage} />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
         {active && actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>

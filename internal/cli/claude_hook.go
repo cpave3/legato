@@ -135,10 +135,7 @@ func ParseClaudeHook(raw []byte) (ClaudeHook, error) {
 		return ClaudeHook{}, fmt.Errorf("the hook payload names no hook_event_name")
 	}
 	hook := ClaudeHook{Event: p.Event, AgentID: p.AgentID, Trigger: p.Trigger, Reason: p.Reason, Error: p.Error}
-	switch p.Event {
-	case ClaudeSessionStart, ClaudeUserPromptSubmit, ClaudeStop, ClaudePreCompact, ClaudeSessionEnd:
-		hook.Transcript = p.TranscriptPath
-	}
+	hook.Transcript = sessionTranscript(p)
 	switch p.Event {
 	case ClaudePostToolUse:
 		hook.Started = startedJob(p.ToolName, p.ToolInput, p.ToolResponse)
@@ -175,6 +172,28 @@ func ParseClaudeHook(raw []byte) (ClaudeHook, error) {
 		}
 	}
 	return hook, nil
+}
+
+// transcriptEvents are the hooks that name their session's file for its token
+// usage: a tool call's would only say it again.
+var transcriptEvents = []string{ClaudeSessionStart, ClaudeUserPromptSubmit, ClaudeStop, ClaudePreCompact, ClaudeSessionEnd}
+
+func sessionTranscript(p claudeHookPayload) string {
+	if slices.Contains(transcriptEvents, p.Event) {
+		return p.TranscriptPath
+	}
+	return ""
+}
+
+// noteClaudeTranscript notes the file a hook named, for its token usage,
+// which is never worth an agent's state.
+func noteClaudeTranscript(ctx context.Context, s *store.Store, taskID, executionID string, hook ClaudeHook, now time.Time) {
+	if hook.Transcript == "" {
+		return
+	}
+	if err := service.NoteUsageTranscript(ctx, s, hook.Transcript, executionID, hook.ManagedHook, now); err != nil {
+		log.Printf("token usage for %s: %v", taskID, err)
+	}
 }
 
 // maxSubagentMeta bounds the record of a subagent Legato reads.
@@ -334,12 +353,7 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 	if hook.Event == HookOperatorTurn {
 		return nil
 	}
-	if hook.Transcript != "" {
-		// Usage is never worth an agent's state.
-		if err := service.NoteUsageTranscript(ctx, s, hook.Transcript, session.ExecutionID, hook.ManagedHook, now); err != nil {
-			log.Printf("token usage for %s: %v", report.TaskID, err)
-		}
-	}
+	noteClaudeTranscript(ctx, s, report.TaskID, session.ExecutionID, hook, now)
 	if report.ExecutionID != "" {
 		if err := recordClaudeSubagents(ctx, s, report.ExecutionID, hook, now); err != nil {
 			return fmt.Errorf("recording subagent activity: %w", err)

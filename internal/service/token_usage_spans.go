@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,9 +54,9 @@ func (a *agentService) spawnUsage(ctx context.Context, taskID, slot, profile str
 }
 
 // noteStepUsage records that an agent went on to a step's work: one a step
-// messaged or started.
-func noteStepUsage(ctx context.Context, db *store.Store, session *store.AgentSession, attemptID string) {
-	if session == nil || session.ExecutionID == "" {
+// messaged or started, not one it stops.
+func noteStepUsage(ctx context.Context, db *store.Store, stepType string, session *store.AgentSession, attemptID string) {
+	if stepType == "agent.stop" || session == nil || session.ExecutionID == "" {
 		return
 	}
 	usageSpanFailed(session.ExecutionID, db.AddUsageSpan(ctx, store.UsageSpan{ExecutionID: session.ExecutionID, StartedAt: time.Now(), AttemptID: attemptID}))
@@ -87,8 +88,20 @@ func waitingReviewAttempt(ctx context.Context, db *store.Store, runID string, ty
 	if err != nil {
 		return nil
 	}
+	gates := operatorGates(view.Steps)
+	for i := len(view.Attempts) - 1; i >= 0; i-- {
+		attempt := view.Attempts[i]
+		if attempt.Status == WorkflowStepWaiting && slices.Contains(types, attempt.ExecutorType) && !gates[attempt.Path] {
+			return &attempt
+		}
+	}
+	return nil
+}
+
+// operatorGates are the paths of the steps that wait for the operator.
+func operatorGates(steps []store.WorkflowStep) map[string]bool {
 	gates := map[string]bool{}
-	for _, step := range view.Steps {
+	for _, step := range steps {
 		var with struct {
 			Mode string `json:"mode"`
 		}
@@ -96,15 +109,7 @@ func waitingReviewAttempt(ctx context.Context, db *store.Store, runID string, ty
 			gates[step.Path] = true
 		}
 	}
-	for i := len(view.Attempts) - 1; i >= 0; i-- {
-		attempt := view.Attempts[i]
-		for _, kind := range types {
-			if attempt.ExecutorType == kind && attempt.Status == WorkflowStepWaiting && !gates[attempt.Path] {
-				return &attempt
-			}
-		}
-	}
-	return nil
+	return gates
 }
 
 // passUsage is a review pass's reviewer's attribution.

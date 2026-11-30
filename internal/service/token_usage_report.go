@@ -227,12 +227,7 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 		return nil, err
 	}
 	view := usageView{q}
-	var sums []store.UsageSum
-	if ids := view.spans(spans); len(ids) <= usageFewSpans {
-		sums, err = r.db.QueryUsageOfSpans(ctx, ids, q.From, q.To)
-	} else {
-		sums, err = r.db.QueryUsage(ctx, q.From, q.To)
-	}
+	items, err := r.items(ctx, view, spans)
 	if err != nil {
 		return nil, err
 	}
@@ -244,12 +239,6 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err != nil {
 		return nil, err
 	}
-	var items []usageItem
-	for _, sum := range sums {
-		if item := (usageItem{sum, spans[sum.SpanID]}); view.keeps(item) {
-			items = append(items, item)
-		}
-	}
 	report := &UsageReport{From: q.From, To: q.To, GroupBy: q.GroupBy, Nested: q.Nested}
 	for _, item := range items {
 		report.Totals.add(item.sum)
@@ -259,6 +248,26 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	// A run in the headline is an outermost one, however the rows are read.
 	report.Headline = usageView{UsageQuery{Nested: UsageNestedRollup}}.headline(items, merged)
 	return report, nil
+}
+
+// items are the usage a query keeps.
+func (r *TokenUsageReports) items(ctx context.Context, view usageView, spans map[int64]store.UsageSpan) ([]usageItem, error) {
+	ids := view.spans(spans)
+	read := func() ([]store.UsageSum, error) { return r.db.QueryUsage(ctx, view.q.From, view.q.To) }
+	if len(ids) <= usageFewSpans {
+		read = func() ([]store.UsageSum, error) { return r.db.QueryUsageOfSpans(ctx, ids, view.q.From, view.q.To) }
+	}
+	sums, err := read()
+	if err != nil {
+		return nil, err
+	}
+	var items []usageItem
+	for _, sum := range sums {
+		if item := (usageItem{sum, spans[sum.SpanID]}); view.keeps(item) {
+			items = append(items, item)
+		}
+	}
+	return items, nil
 }
 
 // usageFewSpans is how many spans are read by their own index: more are
@@ -330,42 +339,26 @@ func usageAccount(span store.UsageSpan) string {
 	return span.Account
 }
 
-// key is an item's value in a group.
-func (v usageView) key(item usageItem, group string) string {
-	span := item.span
-	switch group {
-	case UsageByAgent:
-		return AgentSlotKey(span.AgentTaskID, span.Slot)
-	case UsageByTask:
-		return span.TaskID
-	case UsageByWorkflow:
-		name, _ := v.workflow(span)
-		return name
-	case UsageByStep:
-		return v.step(span)
-	case UsageByRole:
-		return span.Role
-	case UsageByModel:
-		return item.sum.Model
-	case UsageByRepo:
-		return span.Repo
-	case UsageByAccount:
-		return usageAccount(span)
-	case UsageByProfile:
-		return span.Profile
-	case UsageByTool:
-		return item.sum.Tool
-	case UsageByDay:
-		return item.sum.Day
-	case UsageByRun:
-		return v.run(span)
-	case UsageByLoop:
-		return span.LoopID
-	case UsageByExecution:
-		return span.ExecutionID
-	}
-	return ""
+// usageKeys are an item's value in each group.
+var usageKeys = map[string]func(usageView, usageItem) string{
+	UsageByAgent:     func(_ usageView, i usageItem) string { return AgentSlotKey(i.span.AgentTaskID, i.span.Slot) },
+	UsageByTask:      func(_ usageView, i usageItem) string { return i.span.TaskID },
+	UsageByWorkflow:  func(v usageView, i usageItem) string { name, _ := v.workflow(i.span); return name },
+	UsageByStep:      func(v usageView, i usageItem) string { return v.step(i.span) },
+	UsageByRole:      func(_ usageView, i usageItem) string { return i.span.Role },
+	UsageByModel:     func(_ usageView, i usageItem) string { return i.sum.Model },
+	UsageByRepo:      func(_ usageView, i usageItem) string { return i.span.Repo },
+	UsageByAccount:   func(_ usageView, i usageItem) string { return usageAccount(i.span) },
+	UsageByProfile:   func(_ usageView, i usageItem) string { return i.span.Profile },
+	UsageByTool:      func(_ usageView, i usageItem) string { return i.sum.Tool },
+	UsageByDay:       func(_ usageView, i usageItem) string { return i.sum.Day },
+	UsageByRun:       func(v usageView, i usageItem) string { return v.run(i.span) },
+	UsageByLoop:      func(_ usageView, i usageItem) string { return i.span.LoopID },
+	UsageByExecution: func(_ usageView, i usageItem) string { return i.span.ExecutionID },
 }
+
+// key is an item's value in a group.
+func (v usageView) key(item usageItem, group string) string { return usageKeys[group](v, item) }
 
 // keeps says whether an item passes the filters. A task is named by its ID
 // or its provider's key, a step with its workflow or (when that is filtered
@@ -373,28 +366,28 @@ func (v usageView) key(item usageItem, group string) string {
 // it. "none" is usage with no value.
 func (v usageView) keeps(item usageItem) bool {
 	for group, values := range v.q.Filter {
-		if len(values) == 0 {
-			continue
-		}
-		have := []string{v.key(item, group)}
-		switch group {
-		case UsageByTask:
-			have = append(have, item.span.TaskKey)
-		case UsageByRun:
-			have = append(have, item.span.RunID, item.span.RootRunID)
-		case UsageByStep:
-			if workflow, _ := v.workflow(item.span); workflow != "" {
-				have = append(have, strings.TrimPrefix(have[0], workflow+"/"))
-			}
-		}
-		if have[0] == "" {
-			have[0] = "none"
-		}
-		if !slices.ContainsFunc(values, func(want string) bool { return want != "" && slices.Contains(have, want) }) {
+		have := v.filterNames(item, group)
+		if len(values) > 0 && !slices.ContainsFunc(values, func(want string) bool { return want != "" && slices.Contains(have, want) }) {
 			return false
 		}
 	}
 	return true
+}
+
+// filterNames are the values a filter of a group may name an item by.
+func (v usageView) filterNames(item usageItem, group string) []string {
+	have := []string{cmp.Or(v.key(item, group), "none")}
+	switch group {
+	case UsageByTask:
+		have = append(have, item.span.TaskKey)
+	case UsageByRun:
+		have = append(have, item.span.RunID, item.span.RootRunID)
+	case UsageByStep:
+		if workflow, _ := v.workflow(item.span); workflow != "" {
+			have = append(have, strings.TrimPrefix(have[0], workflow+"/"))
+		}
+	}
+	return have
 }
 
 type usageGroup struct {
@@ -413,33 +406,15 @@ func (v usageView) rows(items []usageItem, group string, labels map[string]strin
 			g = &usageGroup{row: UsageRow{Key: key}, versions: map[string]*UsageTotals{}}
 			groups[key] = g
 		}
-		g.row.add(item.sum)
-		g.items = append(g.items, item)
-		if _, digest := v.workflow(item.span); digest != "" {
-			if g.versions[digest] == nil {
-				g.versions[digest] = &UsageTotals{}
-			}
-			g.versions[digest].add(item.sum)
-		}
+		g.add(v, item)
 	}
 	rows := make([]UsageRow, 0, len(groups))
 	for _, g := range groups {
 		g.row.finish()
-		v.describe(&g.row, g.items, group)
+		v.lead(&g.row, g.items)
+		v.name(&g.row, g.items[len(g.items)-1].span, group)
 		if group == UsageByWorkflow || group == UsageByStep {
-			if g.row.Key != "" {
-				spread := v.spread(g.items)
-				g.row.Runs = &spread
-			}
-			if len(g.versions) > 1 {
-				for digest, totals := range g.versions {
-					totals.finish()
-					g.row.Versions = append(g.row.Versions, UsageVersionRow{Digest: digest, Label: labels[g.row.Workflow+"\x00"+digest], UsageTotals: *totals})
-				}
-				slices.SortFunc(g.row.Versions, func(a, b UsageVersionRow) int {
-					return cmp.Or(cmp.Compare(b.Label, a.Label), cmp.Compare(a.Digest, b.Digest))
-				})
-			}
+			g.breakDown(v, labels)
 		}
 		rows = append(rows, g.row)
 	}
@@ -452,56 +427,78 @@ func (v usageView) rows(items []usageItem, group string, labels map[string]strin
 	return rows
 }
 
-// describe names a row and what all of its usage has in common.
-func (v usageView) describe(row *UsageRow, items []usageItem, group string) {
-	same := func(value func(usageItem) string) string {
-		first := value(items[0])
+func (g *usageGroup) add(v usageView, item usageItem) {
+	g.row.add(item.sum)
+	g.items = append(g.items, item)
+	_, digest := v.workflow(item.span)
+	if digest == "" {
+		return
+	}
+	if g.versions[digest] == nil {
+		g.versions[digest] = &UsageTotals{}
+	}
+	g.versions[digest].add(item.sum)
+}
+
+// breakDown gives a workflow's or a step's row its runs' spread, and its
+// definitions when there were several.
+func (g *usageGroup) breakDown(v usageView, labels map[string]string) {
+	if g.row.Key != "" {
+		spread := v.spread(g.items)
+		g.row.Runs = &spread
+	}
+	if len(g.versions) < 2 {
+		return
+	}
+	for digest, totals := range g.versions {
+		totals.finish()
+		g.row.Versions = append(g.row.Versions, UsageVersionRow{Digest: digest, Label: labels[g.row.Workflow+"\x00"+digest], UsageTotals: *totals})
+	}
+	slices.SortFunc(g.row.Versions, func(a, b UsageVersionRow) int {
+		return cmp.Or(cmp.Compare(b.Label, a.Label), cmp.Compare(a.Digest, b.Digest))
+	})
+}
+
+// lead says what a row leads to: what all of its usage has in common.
+func (v usageView) lead(row *UsageRow, items []usageItem) {
+	same := func(group string) string {
+		first := v.key(items[0], group)
 		for _, item := range items[1:] {
-			if value(item) != first {
+			if v.key(item, group) != first {
 				return ""
 			}
 		}
 		return first
 	}
-	span := items[len(items)-1].span
-	row.TaskID = same(func(i usageItem) string { return i.span.TaskID })
-	row.RunID = same(func(i usageItem) string { return v.run(i.span) })
-	row.LoopID = same(func(i usageItem) string { return i.span.LoopID })
-	row.Workflow = same(func(i usageItem) string { name, _ := v.workflow(i.span); return name })
-	row.Role = same(func(i usageItem) string { return i.span.Role })
-	row.Tool = same(func(i usageItem) string { return i.sum.Tool })
-	if step := same(func(i usageItem) string { return v.step(i.span) }); step != "" {
-		row.Step = strings.TrimPrefix(step, row.Workflow+"/")
+	row.TaskID, row.RunID, row.LoopID = same(UsageByTask), same(UsageByRun), same(UsageByLoop)
+	row.Workflow, row.Role, row.Tool = same(UsageByWorkflow), same(UsageByRole), same(UsageByTool)
+	row.Step = strings.TrimPrefix(same(UsageByStep), row.Workflow+"/")
+	row.Pass = items[0].span.Pass
+	for _, item := range items[1:] {
+		if item.span.Pass != row.Pass {
+			row.Pass = 0
+		}
 	}
-	if pass := same(func(i usageItem) string { return fmt.Sprint(i.span.Pass) }); pass != "" && span.Pass > 0 {
-		row.Pass = span.Pass
+}
+
+// name names a row to the operator.
+func (v usageView) name(row *UsageRow, span store.UsageSpan, group string) {
+	if row.Key == "" {
+		row.Label = usageNoneLabel(group)
+		return
 	}
 	row.Label = row.Key
-	if row.Label == "" {
-		row.Label = usageNoneLabel(group)
-	}
 	task := cmp.Or(span.TaskKey, span.TaskID)
 	switch group {
-	case UsageByTask:
-		if row.Key != "" {
-			row.Label, row.Detail = task, span.TaskTitle
-		}
+	case UsageByTask, UsageByRun, UsageByLoop:
+		row.Label, row.Detail = cmp.Or(task, row.Key), span.TaskTitle
 	case UsageByAgent, UsageByExecution:
-		if task != "" {
-			row.Label = task
-			if span.Role != "" && row.Role != "" {
-				row.Label += " · " + span.Role
-			}
-			row.Detail = span.TaskTitle
-		}
-	case UsageByRun, UsageByLoop:
-		if row.Key != "" && task != "" {
-			row.Label, row.Detail = task, span.TaskTitle
+		row.Label, row.Detail = cmp.Or(task, row.Key), span.TaskTitle
+		if row.Role != "" {
+			row.Label += " · " + row.Role
 		}
 	case UsageByStep:
-		if row.Key != "" {
-			row.Label, row.Detail = row.Step, row.Workflow
-		}
+		row.Label, row.Detail = row.Step, row.Workflow
 	}
 }
 

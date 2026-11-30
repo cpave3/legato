@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
 	"net/url"
 	"slices"
@@ -24,44 +25,49 @@ func UsageQueryFrom(values url.Values, now time.Time) (UsageQuery, error) {
 			return UsageQuery{}, fmt.Errorf("%w: no parameter %q", ErrUsageQuery, name)
 		}
 	}
-	q := UsageQuery{GroupBy: values.Get("group_by"), Nested: values.Get("nested"), Filter: map[string][]string{}}
-	if q.GroupBy == "" {
-		q.GroupBy = UsageByWorkflow
+	q := UsageQuery{GroupBy: cmp.Or(values.Get("group_by"), UsageByWorkflow), Nested: cmp.Or(values.Get("nested"), UsageNestedRollup), Filter: usageFilters(values)}
+	var err error
+	if q.From, q.To, err = usageRange(values, q.Filter, now); err != nil {
+		return UsageQuery{}, err
 	}
-	if q.Nested == "" {
-		q.Nested = UsageNestedRollup
-	}
-	whole := false
-	for _, group := range groups {
+	return q, q.Check()
+}
+
+// usageFilters are the values asked for in each group.
+func usageFilters(values url.Values) map[string][]string {
+	filters := map[string][]string{}
+	for _, group := range UsageGroups() {
 		for _, value := range strings.Split(values.Get(group), ",") {
 			if value = strings.TrimSpace(value); value != "" {
-				q.Filter[group] = append(q.Filter[group], value)
-				whole = whole || slices.Contains([]string{UsageByRun, UsageByLoop, UsageByExecution, UsageByAgent, UsageByTask}, group)
+				filters[group] = append(filters[group], value)
 			}
 		}
 	}
+	return filters
+}
+
+// usageRange is the range asked for, else the default.
+func usageRange(values url.Values, filters map[string][]string, now time.Time) (from, to time.Time, err error) {
 	local := now.Local()
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)
-	q.To = today.AddDate(0, 0, 1)
-	if !whole {
-		q.From = today.AddDate(0, 0, 1-usageDefaultDays)
-	}
-	var err error
-	if from := values.Get("from"); from != "" {
-		if q.From, _, err = usageTime(from); err != nil {
-			return UsageQuery{}, err
+	from, to = today.AddDate(0, 0, 1-usageDefaultDays), today.AddDate(0, 0, 1)
+	for _, group := range []string{UsageByRun, UsageByLoop, UsageByExecution, UsageByAgent, UsageByTask} {
+		if len(filters[group]) > 0 {
+			from = time.Time{}
 		}
 	}
-	if to := values.Get("to"); to != "" {
+	if text := values.Get("from"); text != "" {
+		if from, _, err = usageTime(text); err != nil {
+			return from, to, err
+		}
+	}
+	if text := values.Get("to"); text != "" {
 		day := false
-		if q.To, day, err = usageTime(to); err != nil {
-			return UsageQuery{}, err
-		}
-		if day {
-			q.To = q.To.AddDate(0, 0, 1)
+		if to, day, err = usageTime(text); day {
+			to = to.AddDate(0, 0, 1)
 		}
 	}
-	return q, q.Check()
+	return from, to, err
 }
 
 func usageTime(text string) (at time.Time, day bool, err error) {

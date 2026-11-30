@@ -39,32 +39,12 @@ function apiQuery(params: URLSearchParams): Record<string, string> {
   return query
 }
 
-export function UsagePage() {
-  const { baseUrl } = useServer()
+type Change = (values: Record<string, string | null>) => void
+
+// useView is the view the address holds, and how to change it.
+function useView() {
   const [params, setParams] = useSearchParams()
-  const [report, setReport] = useState<UsageReport | null>(null)
-  const [error, setError] = useState("")
-  const [loading, setLoading] = useState(true)
-  const [reload, setReload] = useState(0)
-  const query = JSON.stringify(apiQuery(params))
-  const group = (params.get("group") || "workflow") as UsageGroup
-  const range = params.get("range") || "7"
-
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError("")
-    fetchUsageReport(baseUrl, JSON.parse(query) as Record<string, string>, controller.signal).then(got => {
-      if (!controller.signal.aborted) setReport(got)
-    }).catch(cause => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false)
-    })
-    return () => controller.abort()
-  }, [baseUrl, query, reload])
-
-  function change(values: Record<string, string | null>) {
+  const change: Change = values => {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(values)) {
       if (value === null) next.delete(key)
@@ -72,55 +52,98 @@ export function UsagePage() {
     }
     setParams(next)
   }
-
-  // A row opens its breakdown: the row as a filter, its drill as the group.
-  function open(row: UsageRow) {
-    const next = usageDrill[group]
-    if (!next) return
-    change({ [group]: row.key || "none", group: next, ...names(row) })
+  return {
+    params, change, query: JSON.stringify(apiQuery(params)),
+    group: (params.get("group") || "workflow") as UsageGroup,
+    filters: filterGroups.filter(name => params.get(name)),
   }
+}
 
-  // What a filter's chip says, kept in the address: an ID says nothing.
-  function names(row: UsageRow): Record<string, string> {
-    return row.label && row.label !== row.key ? { [`${group}_name`]: row.label } : {}
-  }
+// useReport reads the view's report; the last one stays while another loads.
+function useReport(query: string) {
+  const { baseUrl } = useServer()
+  const [report, setReport] = useState<UsageReport | null>(null)
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    const live = (act: () => void) => { if (!controller.signal.aborted) act() }
+    setLoading(true)
+    setError("")
+    fetchUsageReport(baseUrl, JSON.parse(query) as Record<string, string>, controller.signal)
+      .then(got => live(() => setReport(got)))
+      .catch(cause => live(() => setError(cause instanceof Error ? cause.message : String(cause))))
+      .finally(() => live(() => setLoading(false)))
+    return () => controller.abort()
+  }, [baseUrl, query, attempt])
+  return { report, error, loading, retry: () => setAttempt(n => n + 1) }
+}
 
-  const filters = filterGroups.filter(name => params.get(name))
+export function UsagePage() {
+  const { params, change, query, group, filters } = useView()
+  const { report, error, loading, retry } = useReport(query)
   return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6" aria-busy={loading}>
     <div className="mx-auto w-full min-w-0 max-w-6xl">
       <h1 className="text-xl font-semibold">Time &amp; usage</h1>
       <div className="mt-2"><ReportTabs /></div>
-      <div role="group" aria-label="Range" className="mt-4 flex flex-wrap gap-2">
-        {ranges.map(item => <Pill key={item.value} pressed={range === item.value} onClick={() => change({ range: item.value })}>{item.label}</Pill>)}
-      </div>
-      {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-lw-error">{error}<Button variant="outline" size="sm" onClick={() => setReload(n => n + 1)}>Retry</Button></div>}
+      <Ranges range={params.get("range") || "7"} change={change} />
+      {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-lw-error">{error}<Button variant="outline" size="sm" onClick={retry}>Retry</Button></div>}
       {!report && loading && <LoadingState label="Loading usage…" size="inline" className="mt-6" />}
       {report && <Headline report={report} top={filters.length === 0} />}
-      {filters.length > 0 && <ul aria-label="Filters" className="mt-5 flex flex-wrap gap-2">
-        {filters.map(name => {
-          const value = params.get(`${name}_name`) || params.get(name) || ""
-          return <li key={name}>
-            <button type="button" aria-label={`Remove ${usageGroupLabels[name]} ${value}`} onClick={() => change({ [name]: null, [`${name}_name`]: null })}
-              className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-lw-accent bg-lw-selected px-3 text-[13px]">
-              <span className="text-lw-text-2">{usageGroupLabels[name]}</span><span className="min-w-0 break-all">{value}</span><X size={13} aria-hidden="true" className="shrink-0" />
-            </button>
-          </li>
-        })}
-      </ul>}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Group by" className="flex min-w-0 flex-wrap gap-2">
-          {usageGroups.map(name => <Pill key={name} pressed={group === name} onClick={() => change({ group: name })}>{usageGroupLabels[name]}</Pill>)}
-        </div>
-      </div>
-      {(group === "step" || group === "workflow" || group === "run") && <label className="mt-3 flex min-h-9 items-center gap-2 text-[13px] text-lw-text-2">
-        <input type="checkbox" checked={params.get("nested") === "own"} onChange={event => change({ nested: event.target.checked ? "own" : null })} />
-        Show called workflows on their own
-      </label>}
-      {report && report.group_by === group && (report.rows.length === 0
-        ? !loading && <p className="mt-6 text-sm text-lw-text-2">No usage in this range.</p>
-        : <UsageTable report={report} group={group} onOpen={usageDrill[group] ? open : undefined} />)}
+      <Filters params={params} filters={filters} change={change} />
+      <Groups params={params} group={group} change={change} />
+      {report?.group_by === group && <Results report={report} group={group} change={change} loading={loading} />}
     </div>
   </main>
+}
+
+function Ranges({ range, change }: { range: string; change: Change }) {
+  return <div role="group" aria-label="Range" className="mt-4 flex flex-wrap gap-2">
+    {ranges.map(item => <Pill key={item.value} pressed={range === item.value} onClick={() => change({ range: item.value })}>{item.label}</Pill>)}
+  </div>
+}
+
+function Filters({ params, filters, change }: { params: URLSearchParams; filters: UsageGroup[]; change: Change }) {
+  if (filters.length === 0) return null
+  return <ul aria-label="Filters" className="mt-5 flex flex-wrap gap-2">
+    {filters.map(name => {
+      const value = params.get(`${name}_name`) || params.get(name) || ""
+      return <li key={name}>
+        <button type="button" aria-label={`Remove ${usageGroupLabels[name]} ${value}`} onClick={() => change({ [name]: null, [`${name}_name`]: null })}
+          className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-lw-accent bg-lw-selected px-3 text-[13px]">
+          <span className="text-lw-text-2">{usageGroupLabels[name]}</span><span className="min-w-0 break-all">{value}</span><X size={13} aria-hidden="true" className="shrink-0" />
+        </button>
+      </li>
+    })}
+  </ul>
+}
+
+// The groups whose rows can be a called workflow's own.
+const nestedGroups: UsageGroup[] = ["step", "workflow", "run"]
+
+function Groups({ params, group, change }: { params: URLSearchParams; group: UsageGroup; change: Change }) {
+  return <>
+    <div role="group" aria-label="Group by" className="mt-5 flex min-w-0 flex-wrap gap-2">
+      {usageGroups.map(name => <Pill key={name} pressed={group === name} onClick={() => change({ group: name })}>{usageGroupLabels[name]}</Pill>)}
+    </div>
+    {nestedGroups.includes(group) && <label className="mt-3 flex min-h-9 items-center gap-2 text-[13px] text-lw-text-2">
+      <input type="checkbox" checked={params.get("nested") === "own"} onChange={event => change({ nested: event.target.checked ? "own" : null })} />
+      Show called workflows on their own
+    </label>}
+  </>
+}
+
+// Results is the table, its rows opening their breakdown: the row as a
+// filter, its drill as the group. A row's name goes with it, for the
+// filter's chip: an ID says nothing.
+function Results({ report, group, change, loading }: { report: UsageReport; group: UsageGroup; change: Change; loading: boolean }) {
+  if (report.rows.length === 0) return loading ? null : <p className="mt-6 text-sm text-lw-text-2">No usage in this range.</p>
+  const next = usageDrill[group]
+  const open = next && ((row: UsageRow) => change({
+    [group]: row.key || "none", group: next, [`${group}_name`]: row.label !== row.key ? row.label : null,
+  }))
+  return <UsageTable report={report} group={group} onOpen={open} />
 }
 
 function Pill({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -220,34 +243,44 @@ function UsageTable({ report, group, onOpen }: { report: UsageReport; group: Usa
 }
 
 function UsageRows({ row, share, group, onOpen }: { row: UsageRow; share: number; group: UsageGroup; onOpen?: (row: UsageRow) => void }) {
-  const run = group === "run" && row.run_id ? row.run_id : ""
+  return <>
+    <tr className="border-t border-lw-line">
+      <td className="min-w-0 py-2 pl-3 pr-2 align-top text-[13px]">
+        <RowName row={row} onOpen={onOpen} />
+        <div aria-hidden="true" className="mt-1.5 h-1 rounded-full bg-lw-idle-soft"><div className="h-1 rounded-full bg-lw-accent" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} /></div>
+        {group === "run" && row.run_id && <p className="mt-1 text-xs"><Link to={`/workflows/runs/${encodeURIComponent(row.run_id)}`} className="text-lw-link underline-offset-2 hover:underline">Open run</Link></p>}
+        <RowSpread spread={row.run_spread} />
+      </td>
+      <RowFigures totals={row} />
+    </tr>
+    {row.versions?.map(version => <tr key={version.digest} className="text-lw-text-2">
+      <td className="py-1 pl-6 pr-2 text-xs" title={version.digest}>{version.label}</td>
+      <RowFigures totals={version} className="py-1" />
+    </tr>)}
+  </>
+}
+
+function RowName({ row, onOpen }: { row: UsageRow; onOpen?: (row: UsageRow) => void }) {
   const name = <>
     <span className="min-w-0 break-words">{row.label}</span>
     {row.detail && <span className="mt-0.5 line-clamp-2 block text-xs text-lw-text-2">{row.detail}</span>}
   </>
+  if (!onOpen) return <div>{name}</div>
+  return <button type="button" onClick={() => onOpen(row)} className="flex w-full min-w-0 items-start gap-1 text-left hover:text-lw-link">
+    <span className="min-w-0 flex-1">{name}</span><ChevronRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-lw-faint" />
+  </button>
+}
+
+function RowSpread({ spread }: { spread: UsageRow["run_spread"] }) {
+  if (!spread || spread.runs < 2) return null
+  return <p className="mt-1 text-xs text-lw-faint">{spread.runs} runs · median {formatUsd(spread.median_usd)} · p90 {formatUsd(spread.p90_usd)}</p>
+}
+
+function RowFigures({ totals, className }: { totals: UsageTotals; className?: string }) {
   return <>
-    <tr className="border-t border-lw-line">
-      <td className="min-w-0 py-2 pl-3 pr-2 align-top text-[13px]">
-        {onOpen
-          ? <button type="button" onClick={() => onOpen(row)} className="flex w-full min-w-0 items-start gap-1 text-left hover:text-lw-link"><span className="min-w-0 flex-1">{name}</span><ChevronRight size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-lw-faint" /></button>
-          : <div>{name}</div>}
-        <div aria-hidden="true" className="mt-1.5 h-1 rounded-full bg-lw-idle-soft"><div className="h-1 rounded-full bg-lw-accent" style={{ width: `${Math.max(share * 100, share > 0 ? 1 : 0)}%` }} /></div>
-        {(run || (row.run_spread && row.run_spread.runs > 1)) && <p className="mt-1 text-xs text-lw-faint">
-          {run && <Link to={`/workflows/runs/${encodeURIComponent(run)}`} className="text-lw-link underline-offset-2 hover:underline">Open run</Link>}
-          {row.run_spread && row.run_spread.runs > 1 && `${row.run_spread.runs} runs · median ${formatUsd(row.run_spread.median_usd)} · p90 ${formatUsd(row.run_spread.p90_usd)}`}
-        </p>}
-      </td>
-      <td className={cn(td, "hidden sm:table-cell")}>{row.requests.toLocaleString()}</td>
-      <td className={cn(td, "hidden sm:table-cell")}>{ratioText(row.cache_hit_ratio)}</td>
-      <td className={td}>{formatTokens(row.tokens)}</td>
-      <td className={td}>{costText(row)}</td>
-    </tr>
-    {row.versions?.map(version => <tr key={version.digest} className="text-lw-text-2">
-      <td className="py-1 pl-6 pr-2 text-xs" title={version.digest}>{version.label}</td>
-      <td className={cn(td, "hidden py-1 sm:table-cell")}>{version.requests.toLocaleString()}</td>
-      <td className={cn(td, "hidden py-1 sm:table-cell")}>{ratioText(version.cache_hit_ratio)}</td>
-      <td className={cn(td, "py-1")}>{formatTokens(version.tokens)}</td>
-      <td className={cn(td, "py-1")}>{costText(version)}</td>
-    </tr>)}
+    <td className={cn(td, "hidden sm:table-cell", className)}>{totals.requests.toLocaleString()}</td>
+    <td className={cn(td, "hidden sm:table-cell", className)}>{ratioText(totals.cache_hit_ratio)}</td>
+    <td className={cn(td, className)}>{formatTokens(totals.tokens)}</td>
+    <td className={cn(td, className)}>{costText(totals)}</td>
   </>
 }

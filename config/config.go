@@ -684,13 +684,7 @@ func validate(cfg *Config) error {
 	if err := checkAgentHistoryKeep(cfg.Agents.History.Keep); err != nil {
 		return err
 	}
-	if err := checkUsagePollInterval(cfg.Usage.PollInterval); err != nil {
-		return fmt.Errorf("usage.poll_interval: %w", err)
-	}
-	if err := checkUsagePrices(cfg.Usage.Prices); err != nil {
-		return err
-	}
-	if err := checkRetention(cfg.Usage.Retention); err != nil {
+	if err := checkUsage(cfg.Usage); err != nil {
 		return err
 	}
 	if err := ValidateUsageProfiles(cfg); err != nil {

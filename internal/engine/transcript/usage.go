@@ -3,6 +3,7 @@ package transcript
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -95,54 +96,71 @@ type usageLine struct {
 // Each request is returned once, with the largest usage this read saw: the
 // caller keeps the larger when a later read returns it again.
 func ReadUsage(path string, from UsageMark, limit int64) ([]Request, UsageMark, error) {
-	f, err := regularfile.Open(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, from, ErrNotFound
-		}
+	f, from, err := openUsage(path, from)
+	if err != nil || f == nil {
 		return nil, from, err
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, from, err
-	}
-	if info.Size() < from.Offset {
-		from = UsageMark{}
-	}
-	if info.Size() == from.Offset {
-		return nil, from, nil
-	}
-	if _, err := f.Seek(from.Offset, io.SeekStart); err != nil {
-		return nil, from, err
-	}
 	mark := from
-	var requests []Request
-	index := map[string]int{}
+	var found requestSet
 	reader := bufio.NewReaderSize(f, 256<<10)
 	for limit <= 0 || mark.Offset-from.Offset < limit {
 		line, size, err := readUsageLine(reader)
+		if errors.Is(err, io.EOF) {
+			break // what is left is half a line
+		}
 		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break // what is left is half a line
-			}
 			return nil, from, err
 		}
 		mark.Offset += size
-		request, ok := mark.read(line)
-		if !ok {
-			continue
+		if request, ok := mark.read(line); ok {
+			found.add(request)
 		}
-		if i, seen := index[request.ID]; seen {
-			if request.Total() > requests[i].Total() {
-				requests[i] = request
-			}
-			continue
-		}
-		index[request.ID] = len(requests)
-		requests = append(requests, request)
 	}
-	return requests, mark, nil
+	return found.requests, mark, nil
+}
+
+// openUsage opens a transcript where a mark left it, or at its start when it
+// is shorter; nil when there is nothing more to read.
+func openUsage(path string, from UsageMark) (*os.File, UsageMark, error) {
+	f, err := regularfile.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, from, ErrNotFound
+	}
+	if err != nil {
+		return nil, from, err
+	}
+	info, err := f.Stat()
+	if err == nil && info.Size() < from.Offset {
+		from = UsageMark{}
+	}
+	if err == nil && info.Size() > from.Offset {
+		if _, err = f.Seek(from.Offset, io.SeekStart); err == nil {
+			return f, from, nil
+		}
+	}
+	f.Close()
+	return nil, from, err
+}
+
+// requestSet is requests by ID, each with the largest usage seen.
+type requestSet struct {
+	requests []Request
+	index    map[string]int
+}
+
+func (s *requestSet) add(request Request) {
+	if i, seen := s.index[request.ID]; seen {
+		if request.Total() > s.requests[i].Total() {
+			s.requests[i] = request
+		}
+		return
+	}
+	if s.index == nil {
+		s.index = map[string]int{}
+	}
+	s.index[request.ID] = len(s.requests)
+	s.requests = append(s.requests, request)
 }
 
 // readUsageLine reads one whole line and how long it was; io.EOF when the
@@ -166,7 +184,8 @@ func readUsageLine(r *bufio.Reader) ([]byte, int64, error) {
 	}
 }
 
-// read is a line's request, false when it has none.
+// read is a line's request, false when it has none. Most lines are told
+// apart before they are parsed.
 func (m *UsageMark) read(line []byte) (Request, bool) {
 	assistant := bytes.Contains(line, []byte(`"assistant"`)) && bytes.Contains(line, []byte(`"usage"`))
 	if !assistant && !bytes.Contains(line, []byte(`"compact_boundary"`)) {
@@ -179,19 +198,14 @@ func (m *UsageMark) read(line []byte) (Request, bool) {
 	if l.Type == "system" && l.Subtype == "compact_boundary" {
 		return m.compaction(l)
 	}
-	u := l.Message.Usage
-	// Claude Code writes an answer of its own (an API error) as a model
-	// named <synthetic>.
-	if l.Type != "assistant" || u == nil || l.Message.Model == "" || strings.HasPrefix(l.Message.Model, "<") {
-		return Request{}, false
-	}
-	id := l.Message.ID
-	for _, other := range []string{l.RequestID, l.UUID} {
-		if id == "" {
-			id = other
-		}
-	}
-	if id == "" {
+	return m.answer(l)
+}
+
+// answer is an assistant line's request. Claude Code writes an answer of its
+// own (an API error) as a model named <synthetic>, which is none.
+func (m *UsageMark) answer(l usageLine) (Request, bool) {
+	u, id := l.Message.Usage, cmp.Or(l.Message.ID, l.RequestID, l.UUID)
+	if l.Type != "assistant" || u == nil || id == "" || l.Message.Model == "" || strings.HasPrefix(l.Message.Model, "<") {
 		return Request{}, false
 	}
 	m.Model, m.LastAt, m.LongCache = l.Message.Model, l.Timestamp, u.Creation.Hour > 0 || (m.LongCache && u.CacheCreation == 0)

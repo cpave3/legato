@@ -45,24 +45,33 @@ func RunChimeraUsage(ctx context.Context, host BridgeHost, taskID, executionID s
 		if json.Unmarshal(lines.Bytes(), &report) != nil {
 			continue
 		}
-		deadline := time.Now().Add(chimeraUsageWait)
-		for {
-			err := h.recordUsage(ctx, []service.ChimeraUsage{report})
-			if err == nil {
-				break
-			}
-			if !errors.Is(err, broker.ErrUnreachable) || time.Now().After(deadline) {
-				log.Printf("Chimera usage: dropped a request: %v", err)
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(chimeraUsageRetry):
-			}
+		if err := sendChimeraUsage(ctx, h, report); err != nil {
+			return err
 		}
 	}
 	return lines.Err()
+}
+
+// sendChimeraUsage records one request, waiting a while for a host that does
+// not answer; one that is refused, or waited for too long, is dropped. Only
+// the link's own end is an error.
+func sendChimeraUsage(ctx context.Context, h chimeraUsageHost, report service.ChimeraUsage) error {
+	deadline := time.Now().Add(chimeraUsageWait)
+	for {
+		err := h.recordUsage(ctx, []service.ChimeraUsage{report})
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, broker.ErrUnreachable) || time.Now().After(deadline) {
+			log.Printf("Chimera usage: dropped a request: %v", err)
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(chimeraUsageRetry):
+		}
+	}
 }
 
 func (h *storeBridgeHost) recordUsage(ctx context.Context, reports []service.ChimeraUsage) error {

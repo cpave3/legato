@@ -167,26 +167,38 @@ func (c *TokenUsageCapture) readFile(ctx context.Context, t store.UsageTranscrip
 	}
 	mark.Offset = t.ReadTo
 	for ctx.Err() == nil {
-		requests, next, err := transcript.ReadUsage(t.Path, mark, tokenUsageBatch)
-		if err == nil && next == mark {
-			delete(c.failed, t.Path)
+		next, err := c.readBatch(ctx, t.Path, mark, runs)
+		if err != nil {
+			c.sayFailed(ctx, t.Path, err)
 			return
 		}
-		if err == nil {
-			var state []byte
-			if state, err = json.Marshal(next); err == nil {
-				err = c.opts.Store.RecordTranscriptUsage(ctx, c.events(requests, runs), t.Path, next.Offset, string(state))
-			}
-		}
-		if err != nil {
-			if !errors.Is(err, transcript.ErrNotFound) && ctx.Err() == nil && !c.failed[t.Path] {
-				log.Printf("token usage: reading a transcript: %v", err)
-				c.failed[t.Path] = true
-			}
+		if next == mark {
+			delete(c.failed, t.Path)
 			return
 		}
 		mark = next
 	}
+}
+
+// readBatch records a file's next requests, and says how far it read.
+func (c *TokenUsageCapture) readBatch(ctx context.Context, path string, mark transcript.UsageMark, runs []store.UsageTranscriptRun) (transcript.UsageMark, error) {
+	requests, next, err := transcript.ReadUsage(path, mark, tokenUsageBatch)
+	if err != nil || next == mark {
+		return mark, err
+	}
+	state, err := json.Marshal(next)
+	if err != nil {
+		return mark, err
+	}
+	return next, c.opts.Store.RecordTranscriptUsage(ctx, c.events(requests, runs), path, next.Offset, string(state))
+}
+
+func (c *TokenUsageCapture) sayFailed(ctx context.Context, path string, err error) {
+	if errors.Is(err, transcript.ErrNotFound) || ctx.Err() != nil || c.failed[path] {
+		return
+	}
+	log.Printf("token usage: reading a transcript: %v", err)
+	c.failed[path] = true
 }
 
 // events are the requests as the store keeps them, each with the execution

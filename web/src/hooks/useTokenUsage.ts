@@ -14,7 +14,9 @@ export function useTokenUsage(query: Record<string, string> | null): UsageReport
     const [url, params] = JSON.parse(key) as [string, Record<string, string>]
     fetchUsageReport(url, params, controller.signal).then(got => {
       if (!controller.signal.aborted) setReport({ key, report: got })
-    }).catch(() => {})
+    }).catch(cause => {
+      if (!controller.signal.aborted) console.warn("Could not read token usage:", cause)
+    })
     return () => controller.abort()
   }, [key])
   return report && report.key === key ? report.report : null

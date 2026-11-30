@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -156,85 +157,123 @@ func insertUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, e
 	return result.LastInsertId()
 }
 
+// usageExecutionRow is what an execution says of its usage.
+type usageExecutionRow struct {
+	TaskID      string `db:"task_id"`
+	AgentTaskID string `db:"agent_task_id"`
+	TaskTitle   string `db:"task_title"`
+	RunID       string `db:"run_id"`
+	AttemptID   string `db:"attempt_id"`
+	Tool        string `db:"tool"`
+	Role        string `db:"role"`
+	WorkingDir  string `db:"working_dir"`
+	Slot        string `db:"slot"`
+	Account     string `db:"account"`
+}
+
+func noRows(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
 // fillUsageSpan completes a span from what the store knows.
 func fillUsageSpan(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error {
-	var e struct {
-		TaskID      string `db:"task_id"`
-		AgentTaskID string `db:"agent_task_id"`
-		TaskTitle   string `db:"task_title"`
-		RunID       string `db:"run_id"`
-		AttemptID   string `db:"attempt_id"`
-		Tool        string `db:"tool"`
-		Role        string `db:"role"`
-		WorkingDir  string `db:"working_dir"`
-		Slot        string `db:"slot"`
-		Account     string `db:"account"`
-	}
-	err := tx.GetContext(ctx, &e, `SELECT COALESCE(e.task_id, '') AS task_id, COALESCE(e.execution_task_id, '') AS agent_task_id, e.task_title,
+	var e usageExecutionRow
+	if err := noRows(tx.GetContext(ctx, &e, `SELECT COALESCE(e.task_id, '') AS task_id, COALESCE(e.execution_task_id, '') AS agent_task_id, e.task_title,
 			COALESCE(e.workflow_run_id, '') AS run_id, COALESCE(e.workflow_attempt_id, '') AS attempt_id, e.agent_kind AS tool, e.role, e.working_dir,
 			COALESCE((SELECT a.slot FROM agent_sessions a WHERE a.id = e.agent_session_id), '') AS slot,
 			COALESCE((SELECT json_extract(x.identity_json, '$.account') FROM execution_accounts x WHERE x.execution_id = e.id), '') AS account
-		FROM executions e WHERE e.id = ?`, span.ExecutionID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		FROM executions e WHERE e.id = ?`, span.ExecutionID)); err != nil {
 		return err
 	}
-	fill := func(to *string, from string) {
-		if *to == "" {
-			*to = from
-		}
-	}
-	fill(&span.TaskID, e.TaskID)
-	fill(&span.AgentTaskID, e.AgentTaskID)
-	fill(&span.Tool, e.Tool)
-	fill(&span.Slot, e.Slot)
-	fill(&span.Slot, SlotMain)
-	fill(&span.Account, e.Account)
+	span.TaskID = cmp.Or(span.TaskID, e.TaskID)
+	span.AgentTaskID = cmp.Or(span.AgentTaskID, e.AgentTaskID)
+	span.Tool = cmp.Or(span.Tool, e.Tool)
+	span.Slot = cmp.Or(span.Slot, e.Slot, SlotMain)
+	span.Account = cmp.Or(span.Account, e.Account)
 	if span.RunID == "" && span.AttemptID == "" && span.LoopID == "" {
 		span.RunID, span.AttemptID = e.RunID, e.AttemptID
 	}
-	// A reviewer's pass, for an execution whose spawn recorded no span.
-	if span.LoopID == "" && span.RunID == "" && span.Slot == "reviewer" {
-		var pass struct {
-			LoopID   string `db:"loop_id"`
-			Pass     int    `db:"pass"`
-			RunID    string `db:"run_id"`
-			TaskID   string `db:"task_id"`
-			StepPath string `db:"step_path"`
-		}
-		err := tx.GetContext(ctx, &pass, `SELECT p.loop_id, p.pass, l.run_id, p.step_path,
-			COALESCE(NULLIF(l.linked_task, ''), NULLIF(l.author_task, ''), '') AS task_id
-			FROM review_loop_passes p JOIN review_loops l ON l.id = p.loop_id WHERE p.execution_id = ? ORDER BY p.pass DESC LIMIT 1`, span.ExecutionID)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := fillUsagePass(ctx, tx, span); err != nil {
+		return err
+	}
+	if err := fillUsageTask(ctx, tx, span, e); err != nil {
+		return err
+	}
+	if err := fillUsageRepo(ctx, tx, span, e.WorkingDir); err != nil {
+		return err
+	}
+	return fillUsageWorkflow(ctx, tx, span)
+}
+
+// fillUsageRepo names a span's repository, its job clone's when not known.
+func fillUsageRepo(ctx context.Context, tx *sqlx.Tx, span *UsageSpan, workingDir string) error {
+	if span.Repo == "" && workingDir != "" {
+		if err := tx.GetContext(ctx, &span.Repo, `SELECT COALESCE(MAX(repo), '') FROM job_clones WHERE path = ?`, workingDir); err != nil {
 			return err
 		}
-		if err == nil {
-			span.LoopID, span.Pass, span.RunID, span.StepPath = pass.LoopID, pass.Pass, pass.RunID, pass.StepPath
-			if pass.TaskID != "" {
-				span.TaskID = pass.TaskID
-			}
-		}
 	}
+	span.Repo = strings.TrimPrefix(span.Repo, "github.com/")
+	return nil
+}
+
+// fillUsagePass names a reviewer's pass, for an execution whose spawn
+// recorded no span.
+func fillUsagePass(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error {
+	if span.LoopID != "" || span.RunID != "" || span.Slot != "reviewer" {
+		return nil
+	}
+	var pass struct {
+		LoopID   string `db:"loop_id"`
+		Pass     int    `db:"pass"`
+		RunID    string `db:"run_id"`
+		TaskID   string `db:"task_id"`
+		StepPath string `db:"step_path"`
+	}
+	if err := noRows(tx.GetContext(ctx, &pass, `SELECT p.loop_id, p.pass, l.run_id, p.step_path,
+		COALESCE(NULLIF(l.linked_task, ''), NULLIF(l.author_task, ''), '') AS task_id
+		FROM review_loop_passes p JOIN review_loops l ON l.id = p.loop_id WHERE p.execution_id = ? ORDER BY p.pass DESC LIMIT 1`, span.ExecutionID)); err != nil {
+		return err
+	}
+	if pass.LoopID == "" {
+		return nil
+	}
+	span.LoopID, span.Pass, span.RunID, span.StepPath = pass.LoopID, pass.Pass, pass.RunID, pass.StepPath
+	span.TaskID = cmp.Or(pass.TaskID, span.TaskID)
+	return nil
+}
+
+// fillUsageTask names a span's task, and the role that goes with it.
+func fillUsageTask(ctx context.Context, tx *sqlx.Tx, span *UsageSpan, e usageExecutionRow) error {
 	var task struct {
 		Title string `db:"title"`
 		Key   string `db:"key"`
 		Kind  string `db:"kind"`
 	}
-	err = tx.GetContext(ctx, &task, `SELECT title, COALESCE(NULLIF(remote_id, ''), id) AS key, COALESCE(kind, '') AS kind FROM tasks WHERE id = ?`, span.TaskID)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := noRows(tx.GetContext(ctx, &task, `SELECT title, COALESCE(NULLIF(remote_id, ''), id) AS key, COALESCE(kind, '') AS kind FROM tasks WHERE id = ?`, span.TaskID)); err != nil {
 		return err
 	}
-	fill(&span.TaskTitle, task.Title)
-	fill(&span.TaskTitle, e.TaskTitle)
-	fill(&span.TaskKey, task.Key)
-	fill(&span.TaskKey, span.TaskID)
-	fill(&span.Role, UsageRole(span.Slot, task.Kind, e.Role))
-	if span.Repo == "" && e.WorkingDir != "" {
-		if err := tx.GetContext(ctx, &span.Repo, `SELECT COALESCE(MAX(repo), '') FROM job_clones WHERE path = ?`, e.WorkingDir); err != nil {
-			return err
-		}
-	}
-	span.Repo = strings.TrimPrefix(span.Repo, "github.com/")
-	return fillUsageWorkflow(ctx, tx, span)
+	span.TaskTitle = cmp.Or(span.TaskTitle, task.Title, e.TaskTitle)
+	span.TaskKey = cmp.Or(span.TaskKey, task.Key, span.TaskID)
+	span.Role = cmp.Or(span.Role, UsageRole(span.Slot, task.Kind, e.Role))
+	return nil
+}
+
+// usageRunRow is a workflow run as a span names it.
+type usageRunRow struct {
+	ID       string `db:"id"`
+	Workflow string `db:"workflow_name"`
+	Digest   string `db:"definition_digest"`
+	Parent   string `db:"parent_run_id"`
+	Path     string `db:"parent_step_path"`
+}
+
+func usageRun(ctx context.Context, tx *sqlx.Tx, id string) (usageRunRow, error) {
+	var run usageRunRow
+	err := tx.GetContext(ctx, &run, `SELECT id, workflow_name, definition_digest, COALESCE(parent_run_id, '') AS parent_run_id, parent_step_path FROM workflow_runs WHERE id = ?`, id)
+	return run, err
 }
 
 // fillUsageWorkflow names a span's workflow step and the run it is nested in.
@@ -244,55 +283,40 @@ func fillUsageWorkflow(ctx context.Context, tx *sqlx.Tx, span *UsageSpan) error 
 			RunID string `db:"run_id"`
 			Path  string `db:"path"`
 		}
-		err := tx.GetContext(ctx, &attempt, `SELECT run_id, path FROM workflow_step_attempts WHERE id = ?`, span.AttemptID)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := noRows(tx.GetContext(ctx, &attempt, `SELECT run_id, path FROM workflow_step_attempts WHERE id = ?`, span.AttemptID)); err != nil {
 			return err
 		}
-		if err == nil {
-			span.RunID = attempt.RunID
-			if span.StepPath == "" {
-				span.StepPath = attempt.Path
-			}
-		}
+		span.RunID = cmp.Or(attempt.RunID, span.RunID)
+		span.StepPath = cmp.Or(span.StepPath, attempt.Path)
 	}
 	if span.RunID == "" {
 		return nil
 	}
-	type runRow struct {
-		Workflow string `db:"workflow_name"`
-		Digest   string `db:"definition_digest"`
-		Parent   string `db:"parent_run_id"`
-		Path     string `db:"parent_step_path"`
-	}
-	read := func(id string) (runRow, error) {
-		var run runRow
-		err := tx.GetContext(ctx, &run, `SELECT workflow_name, definition_digest, COALESCE(parent_run_id, '') AS parent_run_id, parent_step_path FROM workflow_runs WHERE id = ?`, id)
-		return run, err
-	}
-	run, err := read(span.RunID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
+	run, err := usageRun(ctx, tx, span.RunID)
 	if err != nil {
-		return err
+		return noRows(err)
 	}
 	span.Workflow, span.Digest = run.Workflow, run.Digest
-	rootID, rootPath := span.RunID, span.StepPath
-	// A parent chain is a few calls deep (workflow.run is bounded); the
-	// count only guards against a loop in the data.
+	root, path := rootUsageRun(ctx, tx, run, span.StepPath)
+	span.RootRunID, span.RootStepPath, span.RootWorkflow, span.RootDigest = root.ID, path, root.Workflow, root.Digest
+	return nil
+}
+
+// rootUsageRun is the outermost run a run was called from, and the step of
+// it that called. Calls are a few deep (workflow.run is bounded); the count
+// only guards against a loop in the data.
+func rootUsageRun(ctx context.Context, tx *sqlx.Tx, run usageRunRow, path string) (usageRunRow, string) {
 	for range 20 {
 		if run.Parent == "" {
 			break
 		}
-		path := run.Path
-		parent, err := read(run.Parent)
+		parent, err := usageRun(ctx, tx, run.Parent)
 		if err != nil {
 			break
 		}
-		rootID, rootPath, run = run.Parent, path, parent
+		run, path = parent, run.Path
 	}
-	span.RootRunID, span.RootStepPath, span.RootWorkflow, span.RootDigest = rootID, rootPath, run.Workflow, run.Digest
-	return nil
+	return run, path
 }
 
 // UsageRole is an agent's role from where it runs: the Reeve, a swarm's
@@ -366,30 +390,8 @@ func (s *Store) recordUsage(ctx context.Context, events []UsageEvent, path strin
 		return err
 	}
 	for _, event := range events {
-		if event.ExecutionID == "" || event.RequestID == "" || event.Tool == "" {
-			return errors.New("a usage event needs an execution, a tool and a request ID")
-		}
-		at := event.At.UnixMilli()
-		if at < floor {
-			continue
-		}
-		span, err := usageSpanAt(ctx, tx, event.ExecutionID, at)
-		if err == nil && event.Hook {
-			span, err = hookUsageSpan(ctx, tx, span)
-		}
-		if err != nil {
+		if err := recordUsageEvent(ctx, tx, event, floor); err != nil {
 			return err
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, request_id, input_tokens, output_tokens,
-				cache_read_tokens, cache_write_tokens, cost_microusd, subagent, compaction, estimated)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (tool, request_id) DO UPDATE SET model = excluded.model, input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
-				cache_read_tokens = excluded.cache_read_tokens, cache_write_tokens = excluded.cache_write_tokens, cost_microusd = excluded.cost_microusd
-			WHERE excluded.input_tokens + excluded.output_tokens + excluded.cache_read_tokens + excluded.cache_write_tokens >
-				usage_events.input_tokens + usage_events.output_tokens + usage_events.cache_read_tokens + usage_events.cache_write_tokens`,
-			event.ExecutionID, span, at, event.Tool, event.Model, event.RequestID, event.InputTokens, event.OutputTokens,
-			event.CacheReadTokens, event.CacheWriteTokens, event.CostMicroUSD, event.Subagent, event.Compaction, event.Estimated); err != nil {
-			return fmt.Errorf("recording usage: %w", err)
 		}
 	}
 	if path != "" {
@@ -400,6 +402,36 @@ func (s *Store) recordUsage(ctx context.Context, events []UsageEvent, path strin
 		}
 	}
 	return tx.Commit()
+}
+
+// recordUsageEvent keeps one model request, unless it is from before floor.
+func recordUsageEvent(ctx context.Context, tx *sqlx.Tx, event UsageEvent, floor int64) error {
+	if event.ExecutionID == "" || event.RequestID == "" || event.Tool == "" {
+		return errors.New("a usage event needs an execution, a tool and a request ID")
+	}
+	at := event.At.UnixMilli()
+	if at < floor {
+		return nil
+	}
+	span, err := usageSpanAt(ctx, tx, event.ExecutionID, at)
+	if err == nil && event.Hook {
+		span, err = hookUsageSpan(ctx, tx, span)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, request_id, input_tokens, output_tokens,
+			cache_read_tokens, cache_write_tokens, cost_microusd, subagent, compaction, estimated)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (tool, request_id) DO UPDATE SET model = excluded.model, input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
+			cache_read_tokens = excluded.cache_read_tokens, cache_write_tokens = excluded.cache_write_tokens, cost_microusd = excluded.cost_microusd
+		WHERE excluded.input_tokens + excluded.output_tokens + excluded.cache_read_tokens + excluded.cache_write_tokens >
+			usage_events.input_tokens + usage_events.output_tokens + usage_events.cache_read_tokens + usage_events.cache_write_tokens`,
+		event.ExecutionID, span, at, event.Tool, event.Model, event.RequestID, event.InputTokens, event.OutputTokens,
+		event.CacheReadTokens, event.CacheWriteTokens, event.CostMicroUSD, event.Subagent, event.Compaction, event.Estimated); err != nil {
+		return fmt.Errorf("recording usage: %w", err)
+	}
+	return nil
 }
 
 const usageDay = `strftime('%Y-%m-%d', at_ms / 1000, 'unixepoch', 'localtime')`

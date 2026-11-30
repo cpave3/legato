@@ -171,6 +171,17 @@ func notNegative(v any) error {
 	return nil
 }
 
+// checkUsage checks what usage.* says by itself, apart from its profiles.
+func checkUsage(u UsageConfig) error {
+	if err := checkUsagePollInterval(u.PollInterval); err != nil {
+		return fmt.Errorf("usage.poll_interval: %w", err)
+	}
+	if err := checkUsagePrices(u.Prices); err != nil {
+		return err
+	}
+	return checkRetention(u.Retention)
+}
+
 func checkRetention(r UsageRetentionConfig) error {
 	if r.EventDays < 0 || r.RollupDays < 0 {
 		return errors.New("usage.retention: days must not be negative")

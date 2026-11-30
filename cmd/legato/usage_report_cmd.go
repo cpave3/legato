@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"strings"
 	"text/tabwriter"
@@ -66,26 +67,11 @@ func runUsageReportCmd(args []string) int {
 // formatUsageReport is the report as text: the totals, the headline, then a
 // line per group.
 func formatUsageReport(r *service.UsageReport) string {
-	var b strings.Builder
 	if r.Totals.Requests == 0 {
 		return "No token usage in this range.\n"
 	}
-	fmt.Fprintf(&b, "%s tokens in %d requests, about %s", shortTokens(r.Totals.Tokens), r.Totals.Requests, dollars(r.Totals.CostUSD))
-	if r.Totals.Unpriced > 0 {
-		fmt.Fprintf(&b, " (%d requests of models with no price left out)", r.Totals.Unpriced)
-	}
-	b.WriteString("\n")
-	if r.Totals.CacheHitRatio != nil {
-		fmt.Fprintf(&b, "Cache hits %.0f%%. ", *r.Totals.CacheHitRatio*100)
-	}
-	fmt.Fprintf(&b, "Review %s, build %s, other %s.\n", dollars(r.Headline.Review.CostUSD), dollars(r.Headline.Build.CostUSD), dollars(r.Headline.Other.CostUSD))
-	if h := r.Headline; h.CostPerMergedPR != nil {
-		fmt.Fprintf(&b, "%s per merged pull request (%d merged).\n", dollars(*h.CostPerMergedPR), h.MergedPRs)
-	}
-	if h := r.Headline.Runs; h.Runs > 0 {
-		fmt.Fprintf(&b, "%d workflow runs: median %s, p90 %s.\n", h.Runs, dollars(h.MedianUSD), dollars(h.P90USD))
-	}
-	b.WriteString("\n")
+	var b strings.Builder
+	writeUsageHeadline(&b, r)
 	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "%s\tTOKENS\tREQUESTS\tCACHE\tCOST\n", strings.ToUpper(r.GroupBy))
 	for _, row := range r.Rows {
@@ -93,17 +79,41 @@ func formatUsageReport(r *service.UsageReport) string {
 		if row.Detail != "" {
 			label += "  " + clipText(row.Detail, 50)
 		}
-		cache := "-"
-		if row.CacheHitRatio != nil {
-			cache = fmt.Sprintf("%.0f%%", *row.CacheHitRatio*100)
-		}
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", label, shortTokens(row.Tokens), row.Requests, cache, rowDollars(row.UsageTotals))
+		writeUsageRow(w, label, row.UsageTotals)
 		for _, v := range row.Versions {
-			fmt.Fprintf(w, "  %s\t%s\t%d\t\t%s\n", v.Label, shortTokens(v.Tokens), v.Requests, rowDollars(v.UsageTotals))
+			writeUsageRow(w, "  "+v.Label, v.UsageTotals)
 		}
 	}
 	_ = w.Flush()
 	return b.String()
+}
+
+func writeUsageRow(w io.Writer, label string, t service.UsageTotals) {
+	cache := "-"
+	if t.CacheHitRatio != nil {
+		cache = fmt.Sprintf("%.0f%%", *t.CacheHitRatio*100)
+	}
+	fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", label, shortTokens(t.Tokens), t.Requests, cache, rowDollars(t))
+}
+
+func writeUsageHeadline(b *strings.Builder, r *service.UsageReport) {
+	fmt.Fprintf(b, "%s tokens in %d requests, about %s", shortTokens(r.Totals.Tokens), r.Totals.Requests, dollars(r.Totals.CostUSD))
+	if r.Totals.Unpriced > 0 {
+		fmt.Fprintf(b, " (%d requests of models with no price left out)", r.Totals.Unpriced)
+	}
+	b.WriteString("\n")
+	if r.Totals.CacheHitRatio != nil {
+		fmt.Fprintf(b, "Cache hits %.0f%%. ", *r.Totals.CacheHitRatio*100)
+	}
+	h := r.Headline
+	fmt.Fprintf(b, "Review %s, build %s, other %s.\n", dollars(h.Review.CostUSD), dollars(h.Build.CostUSD), dollars(h.Other.CostUSD))
+	if h.CostPerMergedPR != nil {
+		fmt.Fprintf(b, "%s per merged pull request (%d merged).\n", dollars(*h.CostPerMergedPR), h.MergedPRs)
+	}
+	if h.Runs.Runs > 0 {
+		fmt.Fprintf(b, "%d workflow runs: median %s, p90 %s.\n", h.Runs.Runs, dollars(h.Runs.MedianUSD), dollars(h.Runs.P90USD))
+	}
+	b.WriteString("\n")
 }
 
 // rowDollars is a cost, with a + when some requests have no price.
