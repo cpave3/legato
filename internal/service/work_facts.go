@@ -315,16 +315,17 @@ var WorkSourceBudgets = map[string]time.Duration{
 }
 
 // WorkSource is when a source was read; Behind says that is past its
-// budget, or that it never was. Worker names a worker's instance.
+// budget, or that it never was. Of is the provider of tickets, or a
+// worker's instance.
 type WorkSource struct {
 	Name   string    `json:"name"`
-	Worker string    `json:"worker,omitempty"`
+	Of     string    `json:"of,omitempty"`
 	ReadAt time.Time `json:"read_at,omitzero"`
 	Behind bool      `json:"behind,omitempty"`
 }
 
-func workSource(name, worker string, readAt, now time.Time) WorkSource {
-	return WorkSource{Name: name, Worker: worker, ReadAt: readAt, Behind: now.Sub(readAt) > WorkSourceBudgets[name]}
+func workSource(name, of string, readAt, now time.Time) WorkSource {
+	return WorkSource{Name: name, Of: of, ReadAt: readAt, Behind: now.Sub(readAt) > WorkSourceBudgets[name]}
 }
 
 // Sources are the sources the facts rest on at now. GitHub's read is the
@@ -341,7 +342,7 @@ func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 		out = append(out, workSource(WorkSourceGitHub, "", *oldest, now))
 	}
 	if f.Ticket != nil && !f.Ticket.ReadAt.IsZero() {
-		out = append(out, workSource(WorkSourceTickets, "", f.Ticket.ReadAt, now))
+		out = append(out, workSource(WorkSourceTickets, f.Ticket.Provider, f.Ticket.ReadAt, now))
 	}
 	if f.Away != nil {
 		out = append(out, workSource(WorkSourceWorker, f.Away.WorkerID, f.Away.ReadAt, now))
