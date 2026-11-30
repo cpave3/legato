@@ -63,16 +63,13 @@ func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bo
 	return r.facts, r.unread, nil
 }
 
-// skip leaves out a card one of whose threads could not be read, unless
-// nothing can be.
-func (r *workFactsReader) skip(ctx context.Context, f *WorkFacts, err error) error {
-	if ctx.Err() != nil {
-		return ctx.Err()
+// skip leaves out a card one of whose threads could not be read, when err
+// says so. Once the reading itself is over, nothing can be.
+func (r *workFactsReader) skip(ctx context.Context, f *WorkFacts, thread string, err error) error {
+	if err != nil && r.unread[f.TaskID] == nil {
+		r.unread[f.TaskID] = fmt.Errorf("%s: %w", thread, err)
 	}
-	if r.unread[f.TaskID] == nil {
-		r.unread[f.TaskID] = err
-	}
-	return nil
+	return ctx.Err()
 }
 
 // of are the IDs of the cards' threads of a kind, sorted.
@@ -313,11 +310,9 @@ func (r *workFactsReader) readRuns(ctx context.Context, _ []string) error {
 			CurrentStep: run.CurrentStep, ParentRunID: run.ParentRunID, Error: run.Error, CreatedAt: storeTime(run.CreatedAt),
 			CompletedAt: storeTime(run.CompletedAt), ProgressAt: storeTime(run.ProgressAt), ReadAt: r.now}
 		if fact.Live {
-			if fact.Steps, err = r.liveSteps(ctx, run.ID); err != nil {
-				if err := r.skip(ctx, f, fmt.Errorf("run %s: %w", run.ID, err)); err != nil {
-					return err
-				}
-				continue
+			fact.Steps, err = r.liveSteps(ctx, run.ID)
+			if err := r.skip(ctx, f, "run "+run.ID, err); err != nil {
+				return err
 			}
 			r.addStepWaits(f, &fact, holds)
 		}
@@ -429,11 +424,8 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 		}
 		fact := WorkBriefFact{ID: b.ID, LoopID: b.LoopID, Revision: b.Revision, State: b.State, Dismissed: b.QueueDone, EndedAt: storeTime(b.EndedAt), ReadAt: r.now}
 		if b.Newest && b.State == BriefReady {
-			if err := r.readBriefItems(ctx, f, &fact); err != nil {
-				if err := r.skip(ctx, f, fmt.Errorf("brief %s: %w", b.ID, err)); err != nil {
-					return err
-				}
-				continue
+			if err := r.skip(ctx, f, "brief "+b.ID, r.readBriefItems(ctx, f, &fact)); err != nil {
+				return err
 			}
 			if !b.QueueDone || fact.HoldsGate {
 				f.Queue = append(f.Queue, WorkQueueFact{Kind: ReviewQueueBrief, ID: b.ID, Pending: fact.Pending, ReadyAt: fact.EndedAt, ReadAt: r.now})
@@ -486,11 +478,8 @@ func (r *workFactsReader) readTours(ctx context.Context, _ []string) error {
 	for _, tour := range tours {
 		f := r.facts[tour.TaskID]
 		pending, err := unreviewedTourCount(ctx, r.db, tour.ID)
-		if err != nil {
-			if err := r.skip(ctx, f, fmt.Errorf("tour %s: %w", tour.ID, err)); err != nil {
-				return err
-			}
-			continue
+		if err := r.skip(ctx, f, "tour "+tour.ID, err); err != nil {
+			return err
 		}
 		if pending > 0 {
 			f.Queue = append(f.Queue, WorkQueueFact{Kind: ReviewQueueTour, ID: tour.ID, Pending: pending, ReadyAt: storeTime(strValue(tour.ReadyAt)), ReadAt: r.now})
