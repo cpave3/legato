@@ -45,6 +45,7 @@ task run                   # run the app
 task vet                   # static analysis
 task lint                  # golangci-lint
 task check                 # build + test + vet + lint
+task migration NAME=x      # a new database migration, named by the UTC time
 task docs:dev              # serve the docs site (site/) with live reload
 task docs:build            # build the docs site; fails on a broken link
 task desktop:test          # the desktop app's Rust tests and TypeScript check

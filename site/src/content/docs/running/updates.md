@@ -61,7 +61,7 @@ Agents keep running across the restart in every case, since they live in tmux. A
 
 Some releases change Legato's database. The first Legato process to start on such a release asks every other Legato on the same data folder to exit before it changes anything: a TUI you started by hand says "Legato updated: restart" and quits, and `legato serve` stops and is started again by systemd on the new binary. A Legato from a release before this mechanism restarts in place on the new binary instead. It waits up to 30 seconds for them, keeps a copy of the database beside it, then changes the database. Start the TUI again when you are ready. A Legato on another data folder, such as a scratch instance, is left alone.
 
-The copy is named for the change, such as `legato.db.before-146_review_loops`, and is readable only by you.
+The copy is named for the change, such as `legato.db.before-20261129T134200_review_loop_draft`, and is readable only by you.
 
 ### Restarting Legato yourself
 
@@ -93,7 +93,7 @@ Use the path your `legato` is at. This brings back the binary only. A new releas
 
 ```bash
 rm -f ~/.local/share/legato/legato.db-wal ~/.local/share/legato/legato.db-shm
-mv ~/.local/share/legato/legato.db.before-146_review_loops ~/.local/share/legato/legato.db
+mv ~/.local/share/legato/legato.db.before-20261129T134200_review_loop_draft ~/.local/share/legato/legato.db
 ```
 
 Use your database's path and the copy's name. Anything done on the new release since is lost.
