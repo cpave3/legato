@@ -145,6 +145,29 @@ func TestTheHumanGateHoldsTheLoopUntilEveryNewItemIsAcknowledgedOrFlagged(t *tes
 		t.Fatalf("the gate's reason %q", need)
 	}
 
+	// The producer raises it with the brief to open, and Attention takes it
+	// (LEG-733: an item with no action was refused, and nothing cleared).
+	attention := service.NewAttentionService(r.worker.Store, nil)
+	if err := attention.RegisterProducer(service.NewWorkflowAttentionAdapter(r.runs.Workflows)); err != nil {
+		t.Fatal(err)
+	}
+	if err := attention.ReconcileAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	raised, err := attention.List(context.Background(), service.AttentionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opens := ""
+	for _, item := range raised {
+		if primary, ok := service.PrimaryAction(item.Actions); ok && item.SignalKind == service.AttentionSignalWorkflowReviewBrief {
+			opens = primary.ID + " " + primary.Href
+		}
+	}
+	if !strings.HasPrefix(opens, "open_brief /review/") {
+		t.Fatalf("the brief's item opens %q; items %+v", opens, raised)
+	}
+
 	// Asking holds it; acknowledging one of two holds it still.
 	items, _ := r.worker.Store.ListReviewBriefItems(context.Background(), result.BriefID)
 	if err := r.worker.Store.SetReviewBriefItemOutcome(context.Background(), result.BriefID, items[1].ID, service.BriefAsked, "why?", "operator", "2026-11-29T00:00:00Z"); err != nil {

@@ -19,8 +19,9 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind"> }) 
   )
 }
 
-export const button = "inline-flex min-h-7 items-center gap-1.5 rounded-md border border-lw-line-strong/40 bg-lw-raised px-2.5 text-xs font-medium text-lw-text hover:bg-lw-selected disabled:opacity-50"
-export const primaryButton = `${button} border-lw-accent bg-lw-accent text-white hover:bg-lw-accent`
+const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50"
+export const button = `${buttonShape} border-lw-line-strong/40 bg-lw-raised text-lw-text hover:bg-lw-selected`
+const primaryButton = `${buttonShape} border-lw-accent bg-lw-accent text-[var(--theme-canvas,#fff)] hover:brightness-110`
 export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50"
 
 function hrefOf(action: AttentionAction, item: AttentionItem): { path: string } | { external: string } | null {
