@@ -152,3 +152,73 @@ func releaseHeldStop(ctx context.Context, s *store.Store, taskID, executionID st
 	}
 	return settleActivity(ctx, s, session, taskID, executionID, activity, "", now, pushNotifier, osNotifier)
 }
+
+// ManagedHookUnreported is the outcome the host records for a held stop the
+// runner never answered by its deadline. Never taken from a runner.
+const ManagedHookUnreported = "unreported"
+
+// SweepPendingStops is the backstop (LEG-701): each stop the state hook
+// holds whose runner has not answered by its deadline is resolved as
+// unreported, a run is recorded for each of the execution's stop hooks, and
+// the agent settles with its one notification. It returns how many it
+// settled. Only one process of a data folder runs it (managed-hooks.lock),
+// and each stop is resolved in one statement, so none settles twice; a
+// runner's report that comes later pairs with nothing.
+func SweepPendingStops(ctx context.Context, s *store.Store, now time.Time, pushNotifier, osNotifier service.Notifier) (int, error) {
+	overdue, err := s.OverduePendingStops(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	settled := 0
+	var errs []error
+	for _, stop := range overdue {
+		ok, err := s.ResolvePendingStop(ctx, stop.ExecutionID, stop.StopID, ManagedHookUnreported)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		settled++
+		if err := backstopStop(ctx, s, stop, now, pushNotifier, osNotifier); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", stop.ExecutionID, err))
+		}
+	}
+	return settled, errors.Join(errs...)
+}
+
+func backstopStop(ctx context.Context, s *store.Store, stop store.PendingStop, now time.Time, pushNotifier, osNotifier service.Notifier) error {
+	names, _, err := s.ExecutionStopHooks(ctx, stop.ExecutionID)
+	if err != nil {
+		return err
+	}
+	execution, err := s.GetExecution(ctx, stop.ExecutionID)
+	if err != nil {
+		return err
+	}
+	taskID := execution.ExecutionTaskID
+	if taskID == "" {
+		taskID = execution.TaskID
+	}
+	turn, err := s.LatestManagedHookTurn(ctx, stop.ExecutionID)
+	if err != nil {
+		return err
+	}
+	runs := make([]store.ManagedHookRun, 0, len(names))
+	for _, name := range names {
+		runs = append(runs, store.ManagedHookRun{ExecutionID: stop.ExecutionID, TaskID: taskID, Hook: name, Event: "stop",
+			Outcome: ManagedHookUnreported, Turn: turn, StopID: stop.StopID,
+			Feedback: "no answer from the runner by the stop's deadline"})
+	}
+	if err := s.RecordManagedHookRuns(ctx, runs); err != nil {
+		return err
+	}
+	ipc.Broadcast(ipc.Message{Type: IPCManagedHookRuns, TaskID: taskID, Content: stop.ExecutionID})
+	err = releaseHeldStop(ctx, s, taskID, stop.ExecutionID, false, now, pushNotifier, osNotifier)
+	if errors.Is(err, store.ErrNotFound) {
+		// The agent ended meanwhile: nothing is left to settle.
+		return nil
+	}
+	return err
+}

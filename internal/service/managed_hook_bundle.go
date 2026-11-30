@@ -146,10 +146,12 @@ func deliveredHookTimeouts(given []ManagedHook) map[string]int {
 // writeHooksContract lays out what the runner reads in a tool's bundle:
 // each hook's copy and hook.env, then the seed and the context, then the
 // index. A hook whose copy fails is left out, logged; any other failure is
-// the bundle's.
-func writeHooksContract(bundle string, given []ManagedHook, req CapabilityRequest, now time.Time) error {
+// the bundle's. It returns the hooks the index lists, whose resources the
+// sandbox mounts.
+func writeHooksContract(bundle string, given []ManagedHook, req CapabilityRequest, now time.Time) ([]ManagedHook, error) {
 	seedPath := filepath.Join(bundle, "seed.json")
 	index := ManagedHookIndex{Version: ManagedHookContractVersion, Hooks: []ManagedHookIndexEntry{}}
+	var listed []ManagedHook
 	sorted := slices.SortedFunc(slices.Values(given), func(a, b ManagedHook) int { return strings.Compare(a.Name, b.Name) })
 	for _, hook := range sorted {
 		entry := ManagedHookIndexEntry{
@@ -162,13 +164,14 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 		if !copyFolderLogged("managed hook", skills.Skill{Name: hook.Name, Path: hook.Path}, entry.Dir, req) {
 			continue
 		}
-		if err := writeHookEnv(entry, seedPath); err != nil {
-			return err
+		if err := writeHookEnv(entry, seedPath, hook.Resources); err != nil {
+			return nil, err
 		}
 		index.Hooks = append(index.Hooks, entry)
+		listed = append(listed, hook)
 	}
 	if err := writeContractFile(seedPath, newHookSeed(req, now)); err != nil {
-		return err
+		return nil, err
 	}
 	slot := req.Slot
 	if slot == "" {
@@ -181,9 +184,29 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 		Seed:     seedPath,
 	}
 	if err := writeContractFile(filepath.Join(bundle, "context.json"), hookCtx); err != nil {
-		return err
+		return nil, err
 	}
-	return writeContractFile(filepath.Join(bundle, "index.json"), index)
+	if err := writeContractFile(filepath.Join(bundle, "index.json"), index); err != nil {
+		return nil, err
+	}
+	return listed, nil
+}
+
+// hookResourceMounts are the given hooks' resources as the sandbox mounts
+// them: read-only, whatever access the resource gives, so a hook's tools
+// reach it without the agent being told of them.
+func hookResourceMounts(given []ManagedHook) []Resource {
+	var mounts []Resource
+	for _, hook := range given {
+		for _, resource := range hook.Resources {
+			mount := Resource{Name: resource.Name}
+			for _, p := range resource.Paths {
+				mount.Paths = append(mount.Paths, ResourcePath{Path: p, Access: "read"})
+			}
+			mounts = append(mounts, mount)
+		}
+	}
+	return mounts
 }
 
 // newHookSeed reads the agent's checkout as git's files: no git runs in it.
@@ -205,14 +228,18 @@ func newHookSeed(req CapabilityRequest, now time.Time) hookSeed {
 }
 
 // writeHookEnv writes a hook's hook.env: one KEY=VALUE line each, unquoted,
-// the value everything after the first =. The resource variables
-// (LEGATO_HOOK_RESOURCE_<NAME>) are added by the resources ticket.
-func writeHookEnv(entry ManagedHookIndexEntry, seedPath string) error {
+// the value everything after the first =, then LEGATO_HOOK_RESOURCE_<As>
+// for each resource it names: the resource's path, or its paths joined
+// with ":" (as PATH is) when it has several.
+func writeHookEnv(entry ManagedHookIndexEntry, seedPath string, resources []HookResource) error {
 	vars := [][2]string{
 		{"LEGATO_HOOK_NAME", entry.Name},
 		{"LEGATO_HOOK_DIR", entry.Dir},
 		{"LEGATO_HOOK_STATE_DIR", entry.StateDir},
 		{"LEGATO_HOOK_SEED", seedPath},
+	}
+	for _, resource := range resources {
+		vars = append(vars, [2]string{"LEGATO_HOOK_RESOURCE_" + resource.As, strings.Join(resource.Paths, string(filepath.ListSeparator))})
 	}
 	var b strings.Builder
 	for _, v := range vars {

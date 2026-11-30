@@ -1081,6 +1081,7 @@ func runServeCmd(args []string) int {
 	}
 	defer srv.StartSubscriptionUsageEvents(bus)()
 	defer startSubscriptionUsage(cfg, usage, bus)()
+	defer startManagedHooksBackstop(cfg, db)()
 	srv.SetEngramService(engramsFor(db))
 	srv.SetJobCloneService(repos)
 	srv.SetTaskStackService(wireTaskStacks(db, bus, repos))
@@ -1314,6 +1315,7 @@ func runTUI() int {
 	// view, read here only while this process holds usage.lock.
 	subscriptionUsage := subscriptionUsageFor(cfg, db, bus)
 	defer startSubscriptionUsage(cfg, subscriptionUsage, bus)()
+	defer startManagedHooksBackstop(cfg, db)()
 
 	// Start IPC server for CLI→TUI communication.
 	// webSrv is set later if web.enabled — the closure captures the pointer.
@@ -1726,6 +1728,7 @@ func runTUI() int {
 	registerReviewPrompt(attentionSvc, reviewPrompt)
 	_ = attentionSvc.RegisterProducer(service.NewRestartAttentionAdapter(db))
 	_ = attentionSvc.RegisterProducerWithEvents(engramAttention(db), events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted)
+	_ = attentionSvc.RegisterProducerWithEvents(service.NewManagedHookAttentionAdapter(db), service.ManagedHookAttentionEvents...)
 	_ = registerOperatorItemsAttention(attentionSvc, db, agentSvc)
 	if webSrv == nil {
 		wireSettings(db, bus, nil)

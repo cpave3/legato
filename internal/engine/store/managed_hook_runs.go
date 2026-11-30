@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 )
 
 // ManagedHookRunsPerExecution is how many runs managed_hook_runs keeps for
@@ -112,4 +114,70 @@ func (s *Store) ManagedHookRuns(ctx context.Context, executionID string, limit i
 		runs = append(runs, run)
 	}
 	return runs, nil
+}
+
+// ManagedHookRunOf is a recorded run with its execution's task title, for
+// the warnings (LEG-701).
+type ManagedHookRunOf struct {
+	ManagedHookRun
+	TaskTitle string
+}
+
+// RecentManagedHookRuns are the runs recorded since a time whose outcome is
+// one of outcomes, oldest first, each with its execution's task title.
+func (s *Store) RecentManagedHookRuns(ctx context.Context, since time.Time, outcomes []string) ([]ManagedHookRunOf, error) {
+	if len(outcomes) == 0 {
+		return nil, nil
+	}
+	query, args, err := sqlx.In(`SELECT r.id, r.execution_id, r.task_id, r.hook, r.event, r.outcome, r.duration_ms, r.turn, r.stop_id, r.feedback, r.recorded_at,
+			COALESCE(e.task_title, '') AS task_title
+		FROM managed_hook_runs r LEFT JOIN executions e ON e.id = r.execution_id
+		WHERE r.recorded_at >= ? AND r.outcome IN (?) ORDER BY r.id`, since.UTC().Format(managedHookRunTime), outcomes)
+	if err != nil {
+		return nil, err
+	}
+	var rows []struct {
+		ManagedHookRun
+		RecordedAt string `db:"recorded_at"`
+		TaskTitle  string `db:"task_title"`
+	}
+	if err := s.db.SelectContext(ctx, &rows, s.db.Rebind(query), args...); err != nil {
+		return nil, err
+	}
+	out := make([]ManagedHookRunOf, 0, len(rows))
+	for _, row := range rows {
+		run := row.ManagedHookRun
+		run.RecordedAt, _ = time.Parse(managedHookRunTime, row.RecordedAt)
+		out = append(out, ManagedHookRunOf{ManagedHookRun: run, TaskTitle: row.TaskTitle})
+	}
+	return out, nil
+}
+
+// LatestManagedHookTurn is the newest turn an execution's runs name, 0 with
+// none.
+func (s *Store) LatestManagedHookTurn(ctx context.Context, executionID string) (int, error) {
+	var turn int
+	err := s.db.GetContext(ctx, &turn, `SELECT COALESCE(MAX(turn), 0) FROM managed_hook_runs WHERE execution_id = ?`, executionID)
+	return turn, err
+}
+
+// ManagedHookOffSince is a hook a spawn since a time turned off for a reason.
+type ManagedHookOffSince struct {
+	ExecutionID string `db:"execution_id"`
+	TaskID      string `db:"task_id"`
+	TaskTitle   string `db:"task_title"`
+	Name        string `db:"name"`
+}
+
+// RecentManagedHookOffs are the hooks spawns since a time recorded off for
+// reason (off:missing-resource) and nothing else, oldest first.
+func (s *Store) RecentManagedHookOffs(ctx context.Context, since time.Time, reason string) ([]ManagedHookOffSince, error) {
+	var rows []ManagedHookOffSince
+	err := s.db.SelectContext(ctx, &rows, `SELECT h.execution_id, o.task_id, COALESCE(e.task_title, '') AS task_title, h.name
+		FROM execution_managed_hooks h
+		JOIN execution_managed_hook_owners o ON o.execution_id = h.execution_id
+		LEFT JOIN executions e ON e.id = h.execution_id
+		WHERE h.recorded_at >= ? AND h.off = ?
+		ORDER BY h.recorded_at, h.execution_id, h.name`, since.UTC().Format(managedHookRunTime), reason)
+	return rows, err
 }

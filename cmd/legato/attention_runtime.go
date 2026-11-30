@@ -63,6 +63,7 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 	}
 	mustRegister(attention.RegisterProducer(service.NewRestartAttentionAdapter(db)))
 	mustRegister(attention.RegisterProducerWithEvents(engramAttention(db), events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted))
+	mustRegister(attention.RegisterProducerWithEvents(service.NewManagedHookAttentionAdapter(db), service.ManagedHookAttentionEvents...))
 	mustRegister(registerOperatorItemsAttention(attention, db, agentSvc))
 	if handoffs != nil {
 		handoffs.registerAttention(attention, approvals.config(), approvals.serverURL())
