@@ -75,9 +75,11 @@ type TokenUsageCapture struct {
 	passed bool
 	pruned time.Time
 	failed map[string]bool
-	// askedUpstreams is when Manticore was last asked.
-	askedUpstreams  time.Time
-	upstreamsFailed bool
+	// askedUpstreams is when Manticore was last asked, answeredUpstreams when
+	// it last answered.
+	askedUpstreams    time.Time
+	answeredUpstreams time.Time
+	upstreamsFailed   bool
 }
 
 func NewTokenUsageCapture(opts TokenUsageCaptureOptions) *TokenUsageCapture {

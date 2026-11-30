@@ -563,7 +563,8 @@ func (s *Store) PruneUsage(ctx context.Context, eventsBefore, daysBefore time.Ti
 		AND execution_id NOT IN (SELECT id FROM executions WHERE ended_at IS NULL)`, cutoff); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_meter_moves WHERE to_ms < ?`, cutoff); err != nil {
+	// A move that reaches into what was pruned can no longer be divided.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_meter_moves WHERE from_ms < ?`, cutoff); err != nil {
 		return err
 	}
 	ended := formatExecutionTime(time.UnixMilli(cutoff))

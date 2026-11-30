@@ -179,9 +179,10 @@ func TestUsageFromBeforeSubscriptionsIsAttributedByItsAccount(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO usage_spans (id, execution_id, started_ms, tool, account) VALUES (1, 'a', 0, 'claude-code', ''), (2, 'b', 0, 'claude-code', 'work'), (3, 'c', 0, 'chimera', '')`,
 		fmt.Sprintf(`INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, request_id, input_tokens) VALUES
-			('a', 1, %[1]d, 'claude-code', 'm', '1', 1), ('b', 2, %[1]d, 'claude-code', 'm', '2', 1), ('c', 3, %[1]d, 'chimera', 'manticore/gpt', '3', 1)`, at),
+			('a', 1, %[1]d, 'claude-code', 'm', '1', 1), ('b', 2, %[1]d, 'claude-code', 'm', '2', 1), ('c', 3, %[1]d, 'chimera', 'manticore/gpt', '3', 1),
+			('c', 3, %[1]d, 'chimera', 'codex/gpt', '4', 1), ('c', 3, %[1]d, 'chimera', 'opencode-go/glm', '5', 1), ('c', 3, %[1]d, 'chimera', 'opencode/glm', '6', 1), ('c', 3, %[1]d, 'codex', 'gpt-5', '7', 1)`, at),
 		`INSERT INTO usage_rollups (day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_microusd) VALUES
-			('2026-08-01', 2, 'claude-code', 'm', 0, 0, 0, 7, 0, 70, 1, 2, 3, 4), ('2026-08-01', 3, 'chimera', 'manticore/gpt', 0, 0, 0, 5, 5, 50, 0, 0, 0, 0)`,
+			('2026-08-01', 2, 'claude-code', 'm', 0, 0, 0, 7, 0, 70, 1, 2, 3, 4), ('2026-08-01', 3, 'chimera', 'manticore/gpt', 0, 0, 0, 5, 5, 50, 0, 0, 0, 0), ('2026-08-01', 3, 'chimera', 'codex/gpt', 0, 0, 0, 20, 20, 1, 0, 0, 0, 0)`,
 	} {
 		if _, err := old.db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -206,7 +207,55 @@ func TestUsageFromBeforeSubscriptionsIsAttributedByItsAccount(t *testing.T) {
 			t.Errorf("daily sum = %+v", row)
 		}
 	}
-	if got["claude"] != 1 || got["claude:work"] != 8 || got[""] != 6 {
+	if got["claude"] != 1 || got["claude:work"] != 8 || got["codex"] != 22 || got["opencode"] != 2 || got[""] != 6 {
 		t.Fatalf("requests by subscription = %v", got)
+	}
+}
+
+func TestAShareIsNeverOfAMoveWhoseRequestsWerePruned(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	usageExecution(t, s, Execution{ID: "ex", AgentKind: "claude-code"})
+	local := usageBase.Local()
+	midnight := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.Local)
+	meter := func(name string, at time.Time, percent float64) {
+		t.Helper()
+		if err := s.RecordUsageMeters(ctx, "claude", at, []UsageMeterReading{{Meter: name, Percent: percent}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	points := func() float64 {
+		t.Helper()
+		shares, err := s.UsageShares(ctx, midnight, midnight.Add(24*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := 0.0
+		for _, share := range shares {
+			sum += share.Points
+		}
+		return sum
+	}
+	meter("weekly", midnight.Add(-2*time.Hour), 10)
+	meter("five_hour", midnight.Add(-2*time.Hour), 1)
+	recordUsage(t, s, usageEvent("ex", "before", midnight.Add(-time.Hour), 100, 0), usageEvent("ex", "after", midnight.Add(time.Hour), 100, 0))
+	meter("weekly", midnight.Add(2*time.Hour), 20)
+	if got := points(); got != 5 {
+		t.Fatalf("before pruning: %g points", got)
+	}
+	if err := s.PruneUsage(ctx, midnight.Add(time.Hour), midnight.AddDate(-1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := points(); got != 0 {
+		t.Errorf("after pruning: %g points, of a move whose other request is gone", got)
+	}
+	// A rise since counts; one whose time reaches into what was pruned does
+	// not, though it was read after.
+	recordUsage(t, s, usageEvent("ex", "later", midnight.Add(3*time.Hour), 100, 0))
+	meter("weekly", midnight.Add(4*time.Hour), 23)
+	meter("five_hour", midnight.Add(4*time.Hour), 9)
+	if got := points(); got != 3 {
+		t.Errorf("a new rise: %g points, want 3", got)
 	}
 }

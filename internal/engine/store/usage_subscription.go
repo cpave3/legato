@@ -152,7 +152,8 @@ const usageWeight = `(e.input_tokens + 1.25 * e.cache_write_tokens + 0.1 * e.cac
 // UsageShares divides the meters' moves among the requests of their
 // subscriptions, by weight, and sums the parts of those
 // made in [from, to). A meter of one model family counts only its requests.
-// Requests past their retention, kept as daily sums, have none.
+// Requests past their retention, kept as daily sums, have none, nor does a
+// move that reaches back to them: it can no longer be divided.
 func (s *Store) UsageShares(ctx context.Context, from, to time.Time) ([]UsageShare, error) {
 	var shares []UsageShare
 	err := s.db.SelectContext(ctx, &shares, `WITH parts AS (
@@ -160,7 +161,7 @@ func (s *Store) UsageShares(ctx context.Context, from, to time.Time) ([]UsageSha
 				m.points * `+usageWeight+` / NULLIF(SUM(`+usageWeight+`) OVER (PARTITION BY m.id), 0) AS points
 			FROM usage_meter_moves m JOIN usage_events e ON e.at_ms > m.from_ms AND e.at_ms <= m.to_ms AND e.subscription = m.provider
 				AND (m.meter NOT IN ('weekly_opus', 'weekly_sonnet') OR e.model LIKE '%' || substr(m.meter, 8) || '%')
-			WHERE m.to_ms >= ? AND m.from_ms < ?)
+			WHERE m.to_ms >= ? AND m.from_ms < ? AND m.from_ms >= COALESCE((SELECT MAX(before_ms) FROM usage_pruned), 0))
 		SELECT day, span_id, tool, model, subscription, subagent, compaction, estimated, meter, SUM(points) AS points FROM parts
 		WHERE at_ms >= ? AND at_ms < ? AND points > 0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`,
 		from.UnixMilli(), to.UnixMilli(), from.UnixMilli(), to.UnixMilli())

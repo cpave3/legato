@@ -3,6 +3,8 @@
 -- meter is read of, or '' while it is not known. Requests through Manticore
 -- get theirs once Manticore says which upstream served them.
 ALTER TABLE usage_events ADD COLUMN subscription TEXT NOT NULL DEFAULT '';
+UPDATE usage_events SET subscription = CASE WHEN tool = 'codex' OR model LIKE 'codex/%' THEN 'codex'
+    WHEN model LIKE 'opencode/%' OR model LIKE 'opencode-go/%' THEN 'opencode' ELSE '' END WHERE tool <> 'claude-code';
 UPDATE usage_events SET subscription = COALESCE((SELECT CASE WHEN s.account IN ('', 'default') THEN 'claude' ELSE 'claude:' || s.account END
     FROM usage_spans s WHERE s.id = usage_events.span_id), 'claude') WHERE tool = 'claude-code';
 CREATE INDEX IF NOT EXISTS idx_usage_events_unattributed ON usage_events(at_ms) WHERE subscription = '';
@@ -27,7 +29,9 @@ CREATE TABLE usage_rollups_new (
     PRIMARY KEY (day, span_id, tool, model, subscription, subagent, compaction, estimated)
 ) WITHOUT ROWID;
 INSERT INTO usage_rollups_new SELECT r.day, r.span_id, r.tool, r.model,
-    CASE WHEN r.tool <> 'claude-code' THEN '' ELSE COALESCE((SELECT CASE WHEN s.account IN ('', 'default') THEN 'claude' ELSE 'claude:' || s.account END
+    CASE WHEN r.tool = 'codex' OR (r.tool <> 'claude-code' AND r.model LIKE 'codex/%') THEN 'codex'
+        WHEN r.tool <> 'claude-code' AND (r.model LIKE 'opencode/%' OR r.model LIKE 'opencode-go/%') THEN 'opencode'
+        WHEN r.tool <> 'claude-code' THEN '' ELSE COALESCE((SELECT CASE WHEN s.account IN ('', 'default') THEN 'claude' ELSE 'claude:' || s.account END
         FROM usage_spans s WHERE s.id = r.span_id), 'claude') END,
     r.subagent, r.compaction, r.estimated, r.requests, r.unpriced, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.cache_write_tokens, r.cost_microusd
     FROM usage_rollups r;

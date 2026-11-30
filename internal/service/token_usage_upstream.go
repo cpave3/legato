@@ -23,12 +23,12 @@ const (
 	// Manticore.
 	usageManticoreModel = "manticore/"
 	// upstreamGap is the least time between two reads of Manticore, and
-	// upstreamKept how far back a starting process asks.
+	// upstreamKept how far back it is asked about at most.
 	upstreamGap  = time.Minute
 	upstreamKept = 24 * time.Hour
 	// upstreamNear is how far apart Chimera's and Manticore's times of one
-	// request may be, and upstreamWait how long Manticore is asked again
-	// about one it does not know.
+	// request may be, and upstreamWait how long Manticore, while it answers,
+	// is asked again about one it does not know.
 	upstreamNear = 10 * time.Minute
 	upstreamWait = 15 * time.Minute
 )
@@ -41,9 +41,10 @@ func (c *TokenUsageCapture) attribute(ctx context.Context) error {
 	if c.opts.Upstreams == nil || now.Sub(c.askedUpstreams) < upstreamGap {
 		return nil
 	}
-	since := now.Add(-upstreamWait)
-	if c.askedUpstreams.IsZero() {
-		since = now.Add(-upstreamKept)
+	// What came since shortly before it last answered: an outage hides none.
+	since := now.Add(-upstreamKept)
+	if answered := c.answeredUpstreams.Add(-upstreamWait); answered.After(since) {
+		since = answered
 	}
 	pending, err := c.opts.Store.ListUnattributedUsage(ctx, usageManticoreModel, since)
 	if err != nil || len(pending) == 0 {
@@ -59,7 +60,7 @@ func (c *TokenUsageCapture) attribute(ctx context.Context) error {
 		c.upstreamsFailed = true
 		return nil
 	}
-	c.upstreamsFailed = false
+	c.upstreamsFailed, c.answeredUpstreams = false, now
 	byModel := map[string][]manticore.Request{}
 	for _, r := range served {
 		byModel[r.Model] = append(byModel[r.Model], r)

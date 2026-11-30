@@ -133,3 +133,33 @@ func TestManticoreIsAskedAgainForAWhileOnly(t *testing.T) {
 		t.Error("a request Manticore does not know of is asked for forever")
 	}
 }
+
+// An outage of Manticore's, at the start or later, loses no request: once it
+// answers it is asked about all that came since it last did.
+func TestManticoreIsAskedAboutWhatAnOutageHid(t *testing.T) {
+	t.Parallel()
+	f := newUpstreamFixture(t)
+	served := func(at time.Time, tokens int64) {
+		f.source.requests = append(f.source.requests, manticore.Request{At: at, Model: "gpt", Upstream: "codex", PromptTokens: tokens})
+	}
+	outage := func(wait time.Duration) {
+		t.Helper()
+		f.source.err = errors.New("unreachable")
+		f.tokens()
+		f.now = f.now.Add(wait)
+		f.source.err = nil
+	}
+	f.use("manticore/gpt", time.Hour, 5, 0, 0)
+	served(f.now.Add(-time.Hour), 5)
+	outage(2 * time.Minute)
+	if got := f.tokens(); got["Codex"] != 5 {
+		t.Fatalf("tokens = %v, after an outage at the start", got)
+	}
+	f.now = f.now.Add(2 * time.Minute)
+	f.use("manticore/gpt", 0, 9, 0, 0)
+	served(f.now, 9)
+	outage(time.Hour)
+	if got := f.tokens(); got["Codex"] != 14 {
+		t.Fatalf("tokens = %v, after an hour's outage", got)
+	}
+}
