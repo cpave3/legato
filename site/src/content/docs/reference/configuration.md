@@ -411,7 +411,23 @@ Read your Claude, Codex and OpenCode Go subscriptions' usage limits and select d
 | `usage.opencode.enabled` | bool | `false` | Reads your OpenCode Go subscription's 5-hour, weekly and monthly limits with the API key named by `usage.opencode.api_key`. On, it asks OpenCode from the machine Legato runs on; a changed value applies at restart. |
 | `usage.opencode.api_key` | secret name | none | The name of a secret holding your OpenCode Go API key, such as `legato://opencode-go`; store it with `legato secret add`. Replacing the key's value in the secret store applies when Legato restarts, not before. |
 | `usage.poll_interval` | duration | `5m` | How often each subscription's usage is read. At least `2m`. |
+| `usage.retention.event_days` | number | `90` | How many days each model request of your agents is kept (token usage). After that, only each day's sums are. |
+| `usage.retention.rollup_days` | number | `365` | How many days those daily sums are kept, never fewer than `usage.retention.event_days`. |
+| `usage.prices` | list | the Claude API's list prices | What models' tokens cost, for the estimated cost of token usage: see the price fields below. An entry adds a model, or replaces the default for it. `config.yaml` only. |
 | `usage.fallback_profile` | string | none | A usage profile to use when no rule matches. Empty keeps your usual defaults. Applies without a restart. |
+
+Prices are in US dollars per million tokens. Legato knows the list prices of the current Claude models; a model with no price counts its tokens and has no cost. See [Time and usage](/legato/using/token-usage/).
+
+| Price field | What it does |
+| --- | --- |
+| `usage.prices[].model` | The model's ID, such as `gpt-5`. A provider before it (`manticore/gpt-5`) and a date after it are ignored. |
+| `usage.prices[].input` | Input that was neither read from the prompt cache nor written to it. |
+| `usage.prices[].output` | Output. |
+| `usage.prices[].cache_read` | Input read from the prompt cache. Left out, 0.1 of `input`. |
+| `usage.prices[].cache_write` | Input written to the five-minute cache. Left out, 1.25 times `input`. |
+| `usage.prices[].cache_write_1h` | Input written to the hour-long cache. Left out, twice `input`. |
+| `usage.prices[].long_over` | For a model priced by prompt length: the prompt length in tokens past which a request costs more. |
+| `usage.prices[].long_factor` | How many times as much such a request costs. |
 
 `usage.profiles`, `usage.rules` and `usage.repositories` are named entry lists. File entries are pinned; entries saved in Settings apply without a restart. Names must be nonempty and unique within each list, ignoring case.
 
