@@ -78,6 +78,10 @@ It writes its bundle under `root` (the execution's tool folder), registering an 
 
 Chimera's facts are from its source at 5bb563c (`packages/mods/src/index.ts`, `packages/skills/src/discover.ts`, `packages/core/src/discovery.ts`).
 
+### Run by a workflow
+
+`SkillsAdapter.SkillCommand(name, args)` is the message that runs a skill as the operator would; an `agent.message` step with `skill` sends it (LEG-752). See [Workflows](workflows.md).
+
 ## The sandbox
 
 - The execution's folder (`SandboxPlanInput.CapabilitiesDir`, set by `sandboxPrefix` when it exists) is mounted read-only at its own path, and allowed inside the data folder (`allowedInside`). The data folder itself stays hidden, so no execution sees another's. Claude Code loads a plugin from a read-only folder (checked under bwrap).

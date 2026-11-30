@@ -16,6 +16,7 @@ func TestOperatorGuideWorkflowExamplesValidate(t *testing.T) {
 	}{
 		{"delivery", "## A smaller outcome-branching workflow\n", ""},
 		{"workflows", "### Loops\n", "schema_version: 2\nname: test-loop\ntitle: Test loop\ninputs:\n  task: {type: task, required: true}\nsteps:\n"},
+		{"workflows", "### Running a skill on an agent\n", "schema_version: 2\nname: test-skill\ntitle: Test skill\ninputs:\n  task: {type: task, required: true}\nsteps:\n"},
 	} {
 		t.Run(tc.page+"/"+strings.TrimSpace(tc.heading), func(t *testing.T) {
 			data, err := os.ReadFile("../../../site/src/content/docs/using/" + tc.page + ".md")
