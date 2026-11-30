@@ -8,6 +8,8 @@ import { attachedResources } from "../lib/resources"
 import { cn } from "../lib/utils"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
 import { ManagedHooksSection } from "./ManagedHooksSection"
+import { useTokenUsage } from "../hooks/useTokenUsage"
+import { usageLink, usageWords } from "../lib/tokenUsage"
 import { hookGateText } from "../lib/agentManagedHooks"
 
 type CopyState = "" | "done" | "failed"
@@ -141,6 +143,15 @@ function directoryNote(agent: AgentInfo): string {
   return "The directory the agent was started in."
 }
 
+// AgentUsage is what the agent's model requests used, over all its sessions
+// in this place; nothing before it used any. A plain link: the dialog is also
+// shown where there is no router.
+function AgentUsage({ agentId }: { agentId: string }) {
+  const report = useTokenUsage({ group_by: "execution", agent: agentId })
+  if (!report || report.totals.requests === 0) return null
+  return <PlainField label="Usage" value={<a href={usageLink({ agent: agentId }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(report.totals)}</a>} />
+}
+
 // AgentInfoDialog shows what Legato knows about an agent, above all the
 // directory it was started in, which can be copied. It changes nothing.
 export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose: () => void }) {
@@ -193,6 +204,7 @@ export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose:
             {agent.group && <PlainField label="Group" value={agent.group} />}
             <PlainField label="Status" value={activityLabel(agent)} />
             <PlainField label="Started" value={startedLabel(agent.started_at)} />
+            <AgentUsage agentId={agent.task_id} />
           </Section>
 
           <Section title="Access">
