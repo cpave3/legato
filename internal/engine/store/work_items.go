@@ -164,9 +164,10 @@ func (s *Store) ListWorkStateLog(ctx context.Context, taskID string, limit int) 
 	return changes, err
 }
 
-// PruneWorkStateLog drops the changes from before a time.
+// PruneWorkStateLog drops the changes logged, and the conditions cleared,
+// before a time.
 func (s *Store) PruneWorkStateLog(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?`, before.UTC().Format(time.RFC3339))
+	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?1; DELETE FROM work_conditions WHERE cleared_at <> '' AND cleared_at < ?1`, before.UTC().Format(time.RFC3339))
 	return err
 }
 

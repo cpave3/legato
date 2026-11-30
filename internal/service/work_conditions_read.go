@@ -232,17 +232,23 @@ func (r *workConditionReader) fromReviews(ctx context.Context) error {
 		return err
 	}
 	for _, id := range r.ids {
-		f, owed := r.facts[id], r.reviewsOwed(id)
-		for _, pr := range f.openPRs() {
-			reason := pr.operatorDone(operator)
-			left := pr.onlyReviewLeft() && f.loopAllows(pr)
-			if reason != "" && (left || (pr.unread() && owed[pr.id()])) {
-				c := f.waitFor(WorkPredicateReviewedBy, pr.id(), WorkFromReview, reason)
-				c.On, c.Known = pr.id(), WorkTargetFact{State: pr.Verdict.State, Behind: r.opts.Budgets.source(WorkSourceGitHub, "", pr.ReadAt, r.now).Behind}
+		owed := r.reviewsOwed(id)
+		for _, pr := range r.facts[id].openPRs() {
+			if reason := pr.operatorDone(operator); reason != "" {
+				r.addReview(r.facts[id], pr, reason, owed[pr.id()])
 			}
 		}
 	}
 	return nil
+}
+
+// addReview adds the review a pull request the operator is done with waits
+// for, or waited for (owed) when it was last read.
+func (r *workConditionReader) addReview(f *WorkFacts, pr *WorkPRFact, reason string, owed bool) {
+	if (pr.onlyReviewLeft() && f.loopAllows(pr)) || (pr.unread() && owed) {
+		c := f.waitFor(WorkPredicateReviewedBy, pr.id(), WorkFromReview, reason)
+		c.On, c.Known = pr.id(), WorkTargetFact{State: pr.Verdict.State, Behind: r.opts.Budgets.source(WorkSourceGitHub, "", pr.ReadAt, r.now).Behind}
+	}
 }
 
 // reviewsOwed are the pull requests of a card whose review someone else owed

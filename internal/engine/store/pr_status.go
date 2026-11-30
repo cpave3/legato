@@ -164,10 +164,8 @@ const prOpenElsewhere = `SELECT lower(b.repo) AS repo, json_extract(b.pr, '$.pr_
 // PRStatusesMissing are the open pull requests a task tracks or an open
 // review loop has that were never read, at most limit.
 func (s *Store) PRStatusesMissing(ctx context.Context, limit int) ([]PRStatusRow, error) {
-	var rows []PRStatusRow
-	err := s.db.SelectContext(ctx, &rows, `SELECT f.repo, f.number FROM (`+prOpenElsewhere+`) f
+	return selectAllWork[PRStatusRow](ctx, s, `SELECT f.repo, f.number FROM (`+prOpenElsewhere+`) f
 		WHERE NOT EXISTS (SELECT 1 FROM pr_status s WHERE s.repo = f.repo AND s.number = f.number) ORDER BY f.repo, f.number LIMIT ?`, limit)
-	return rows, err
 }
 
 // DeclaredPRTargets are the pull requests (owner/name#number) that standing
@@ -175,13 +173,11 @@ func (s *Store) PRStatusesMissing(ctx context.Context, limit int) ([]PRStatusRow
 // and due as PRStatusesDue has it; the one read longest ago first. Nothing
 // says they exist.
 func (s *Store) DeclaredPRTargets(ctx context.Context, now time.Time, maxAge time.Duration) ([]string, error) {
-	var targets []string
-	err := s.db.SelectContext(ctx, &targets, `SELECT w.target FROM (SELECT DISTINCT target FROM (`+standingWorkConditions+` AND c.predicate = 'merged')) w
+	return selectAllWork[string](ctx, s, `SELECT w.target FROM (SELECT DISTINCT target FROM (`+standingWorkConditions+` AND c.predicate = 'merged')) w
 		LEFT JOIN pr_status s ON s.repo || '#' || s.number = w.target
 		WHERE (s.repo IS NULL AND NOT EXISTS (SELECT 1 FROM (`+prOpenElsewhere+`) f WHERE f.repo || '#' || f.number = w.target))
 			OR (`+prDue+` AND NOT `+prFollowed+`)
 		ORDER BY COALESCE(s.read_at, ''), w.target`, append(prDueArgs(now, maxAge), prFollowedSince(now))...)
-	return targets, err
 }
 
 // PRStatusesWithoutMerge are the merged pull requests of the cards a running

@@ -165,17 +165,22 @@ func (f *WorkFacts) waits() []*WorkConditionFact {
 // Being stacked on one that waits holds a pull request too, but only its
 // landing: one whose own work is not finished is as it would be without that.
 func (f *WorkFacts) landable() []*WorkPRFact {
-	open, waits := f.openPRs(), f.waits()
-	held := map[*WorkPRFact]bool{}
+	open, held := f.openPRs(), map[*WorkPRFact]bool{}
 	for range open {
 		for _, pr := range open {
-			stacked := slices.ContainsFunc(waits, func(c *WorkConditionFact) bool { return c.Source == WorkFromStack && c.On == pr.id() }) ||
-				slices.ContainsFunc(open, func(base *WorkPRFact) bool { return held[base] && pr.stackedOn(base) })
-			held[pr] = held[pr] || (stacked && f.finished(pr)) ||
-				slices.ContainsFunc(waits, func(c *WorkConditionFact) bool { return c.Source != WorkFromStack && (c.On == "" || c.On == pr.id()) })
+			base := func(base *WorkPRFact) bool { return held[base] && pr.stackedOn(base) }
+			held[pr] = held[pr] || f.waitsFor(pr, false) || ((f.waitsFor(pr, true) || slices.ContainsFunc(open, base)) && f.finished(pr))
 		}
 	}
 	return slices.DeleteFunc(open, func(pr *WorkPRFact) bool { return held[pr] })
+}
+
+// waitsFor says an unmet condition holds a pull request: of a stack it stands
+// in, or any other.
+func (f *WorkFacts) waitsFor(pr *WorkPRFact, stack bool) bool {
+	return slices.ContainsFunc(f.waits(), func(c *WorkConditionFact) bool {
+		return (c.Source == WorkFromStack) == stack && (c.On == "" || c.On == pr.id())
+	})
 }
 
 // finished says a pull request's own work is: its review loop approved it, or

@@ -189,8 +189,7 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 		return nil
 	}
 	e.pruned = c.now
-	before := c.now.Add(-workStateLogKept)
-	return errors.Join(e.db.PruneWorkStateLog(ctx, before), e.db.PruneWorkConditions(ctx, before))
+	return e.db.PruneWorkStateLog(ctx, c.now.Add(-workStateLogKept))
 }
 
 // Recompute works out some cards' work items, and those that wait for

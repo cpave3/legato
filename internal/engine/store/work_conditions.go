@@ -94,12 +94,6 @@ func (s *Store) UndoWorkCondition(ctx context.Context, declared WorkConditionRow
 	return err
 }
 
-// PruneWorkConditions drops the conditions cleared before a time.
-func (s *Store) PruneWorkConditions(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM work_conditions WHERE cleared_at <> '' AND cleared_at < ?`, before.UTC().Format(time.RFC3339))
-	return err
-}
-
 // GetWorkCondition is one condition, standing or cleared; ErrNotFound for
 // none.
 func (s *Store) GetWorkCondition(ctx context.Context, id int64) (*WorkConditionRow, error) {

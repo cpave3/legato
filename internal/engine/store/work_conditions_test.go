@@ -167,7 +167,7 @@ func TestClearedConditionsArePruned(t *testing.T) {
 		waitsOn(t, db, "a", "merged", fmt.Sprintf("o/r#%d", n))
 		mustExec(t, db, `UPDATE work_conditions SET cleared_at = ? WHERE target = ?`, cleared, fmt.Sprintf("o/r#%d", n))
 	}
-	if err := db.PruneWorkConditions(ctx, at); err != nil {
+	if err := db.PruneWorkStateLog(ctx, at); err != nil {
 		t.Fatal(err)
 	}
 	var left []string
