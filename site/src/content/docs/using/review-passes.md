@@ -262,7 +262,7 @@ The newest brief of each loop is an entry of the [review queue](/legato/using/re
 
 Turn it on for every loop with `review_passes.brief` (Settings, or `config.yaml`), or for one loop with `review-loop`'s `brief` input; `brief: "false"` turns it off for a loop. `human_gate` says what the brief holds back:
 
-- `ready` (the default with a brief): the run waits after the brief until you **acknowledge** or **flag** each item, and only then marks the stack ready. Attention says "PR #12: 3 things need you", with a link to the brief's queue entry (or the tour that carries it). An item you only asked about still holds it. A brief where nothing needs you holds nothing.
+- `ready` (the default with a brief): the run waits after the brief until you **acknowledge** or **flag** each item, and only then marks the stack ready. Attention says "PR #12: 3 things need you", with a link to the brief's queue entry (or the tour that carries it). An item you only asked about still holds it. A brief where nothing needs you holds nothing. If someone pushes while it waits, Legato sees it within a minute (five, after a quiet hour): the brief becomes stale and takes no more answers, a pass reviews the new head, and a new brief follows with your acknowledgements of unchanged items.
 - `merge`: nothing waits; the brief's count and link are on the run's merge wait instead of a bare "Review and merge".
 - `none`: the brief is written, and that is all.
 

@@ -133,6 +133,8 @@ func briefLines(brief *service.ReviewBriefView) []string {
 		return []string{"BRIEF  the briefer is writing it"}
 	case service.BriefFailed:
 		return []string{"BRIEF  could not be written: " + brief.Reason}
+	case service.BriefStale:
+		return []string{"BRIEF  pushed to since it was written; a new one follows the review"}
 	}
 	if brief.Count == 0 {
 		return []string{"BRIEF  nothing needs you"}

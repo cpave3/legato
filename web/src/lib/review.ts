@@ -198,7 +198,7 @@ export interface ReviewBrief {
   task_id?: string
   revision: number
   previous_id?: string
-  state: "collecting" | "briefing" | "ready" | "failed"
+  state: "collecting" | "briefing" | "ready" | "failed" | "stale"
   nothing_needed: boolean
   reason?: string
   repo?: string

@@ -222,8 +222,21 @@ func TestEachLoopsNewestReadyBriefIsQueuedUntilMarkedDone(t *testing.T) {
 	if len(queued) != 2 || (queued[0].ID != third.ID && queued[1].ID != third.ID) {
 		t.Fatalf("a new revision is queued again: %+v", queued)
 	}
-	if got, err := s.LatestReadyReviewBrief(ctx, "rl-1"); err != nil || got.ID != third.ID {
-		t.Fatalf("latest ready %v, %+v", err, got)
+	if got, err := s.LatestWrittenReviewBrief(ctx, "rl-1"); err != nil || got.ID != third.ID {
+		t.Fatalf("latest written %v, %+v", err, got)
+	}
+	// Stale, it leaves the queue, and no older revision takes its place.
+	if _, err := s.UpdateReviewBrief(ctx, third.ID, func(b *ReviewBrief) error {
+		b.State = ReviewBriefStale
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if queued, err = s.ListQueuedReviewBriefs(ctx); err != nil || len(queued) != 1 || queued[0].ID != other.ID {
+		t.Fatalf("with the newest stale %+v, %v", queued, err)
+	}
+	if got, err := s.LatestWrittenReviewBrief(ctx, "rl-1"); err != nil || got.ID != third.ID {
+		t.Fatalf("latest written, stale %v, %+v", err, got)
 	}
 }
 

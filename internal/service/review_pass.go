@@ -482,6 +482,9 @@ func (s *ReviewPassService) step(ctx context.Context, l ReviewLoop) error {
 			return s.watching(ctx, l, loop, rec)
 		}
 	}
+	if moved, err := s.movedWhileGated(ctx, l, loop); moved || err != nil {
+		return err
+	}
 	inDone := l.caller.AuthorDone(ctx, l)
 	// AuthorDone may have ended the loop (a run's pull request closed):
 	// the phase read before it is stale.
