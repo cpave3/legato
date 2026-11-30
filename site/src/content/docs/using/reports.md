@@ -5,7 +5,7 @@ sidebar:
   order: 90
 ---
 
-Reports show where your agents' time went over a day, a week or a month: how long they worked, how long they waited for you, and on which tasks. Use them to see which tasks took the most agent time, or how much of it went to waiting on you.
+Reports show where your agents' time went over a day, a week or a month: how long they worked, how long they waited for you, and on which tasks. For tokens and cost, see [Time and usage](/legato/using/token-usage/). Use them to see which tasks took the most agent time, or how much of it went to waiting on you.
 
 ## What is measured
 
