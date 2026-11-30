@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -46,21 +44,21 @@ func (s *Store) PutWorkCondition(ctx context.Context, row WorkConditionRow) (Wor
 // GetWorkCondition is one condition, standing or cleared; ErrNotFound for
 // none.
 func (s *Store) GetWorkCondition(ctx context.Context, id int64) (*WorkConditionRow, error) {
-	var row WorkConditionRow
-	err := s.db.GetContext(ctx, &row, `SELECT * FROM work_conditions WHERE id = ?`, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
+	rows, err := selectAllWork[WorkConditionRow](ctx, s, `SELECT * FROM work_conditions WHERE id = ?`, id)
+	if err == nil && len(rows) == 0 {
+		err = ErrNotFound
 	}
-	return &row, err
+	if err != nil {
+		return nil, err
+	}
+	return &rows[0], nil
 }
 
 // ListWorkConditions are the standing conditions of the given tasks, of
 // every task for nil, oldest first.
 func (s *Store) ListWorkConditions(ctx context.Context, taskIDs []string) ([]WorkConditionRow, error) {
 	if taskIDs == nil {
-		var rows []WorkConditionRow
-		err := s.db.SelectContext(ctx, &rows, `SELECT * FROM work_conditions WHERE cleared_at = '' ORDER BY id`)
-		return rows, err
+		return selectAllWork[WorkConditionRow](ctx, s, `SELECT * FROM work_conditions WHERE cleared_at = '' ORDER BY id`)
 	}
 	return selectWork[WorkConditionRow](ctx, s, `SELECT * FROM work_conditions WHERE cleared_at = '' AND task_id IN (?) ORDER BY id`, taskIDs)
 }

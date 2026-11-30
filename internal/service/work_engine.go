@@ -222,25 +222,32 @@ func (e *WorkEngine) withWaiting(ctx context.Context, cards, prs []string) ([]st
 	if err != nil {
 		return nil, err
 	}
-	waiting := map[string][]string{}
-	for _, row := range rows {
-		for _, c := range workOfRow(row).Conditions {
-			if c.Of != nil {
-				waiting[c.Of.TaskID] = append(waiting[c.Of.TaskID], row.TaskID)
-			}
-			if c.Predicate == WorkPredicateMerged && slices.Contains(prs, c.Target) {
-				beside = append(beside, row.TaskID)
-			}
-		}
-	}
+	waiting, on := whoWaits(rows, prs)
 	all := map[string]bool{}
-	for next := slices.Concat(cards, beside); len(next) > 0; next = next[1:] {
+	for next := slices.Concat(cards, beside, on); len(next) > 0; next = next[1:] {
 		if id := next[0]; !all[id] {
 			all[id] = true
 			next = append(next, waiting[id]...)
 		}
 	}
 	return slices.Sorted(maps.Keys(all)), nil
+}
+
+// whoWaits are the items that wait for something of each item, and those that
+// wait for one of the pull requests.
+func whoWaits(rows []store.WorkItemRow, prs []string) (of map[string][]string, on []string) {
+	of = map[string][]string{}
+	for _, row := range rows {
+		for _, c := range workOfRow(row).Conditions {
+			if c.Of != nil {
+				of[c.Of.TaskID] = append(of[c.Of.TaskID], row.TaskID)
+			}
+			if c.Predicate == WorkPredicateMerged && slices.Contains(prs, c.Target) {
+				on = append(on, row.TaskID)
+			}
+		}
+	}
+	return of, on
 }
 
 // workCompute is one recompute: the cards it is of, and the rows those, and
@@ -285,16 +292,10 @@ func (c *workCompute) addRows(rows []store.WorkItemRow) {
 
 func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	slices.Sort(c.cards)
-	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
+	facts, err := c.read(ctx)
 	if err != nil {
 		return err
 	}
-	c.unread = unread
-	c.logUnread()
-	if c.write.Met, err = readWorkConditions(ctx, c.engine.db, c.engine.opts, c.now, facts, c.before); err != nil {
-		return err
-	}
-	c.write.MetAt = c.now
 	for _, id := range c.cards {
 		if facts[id] != nil {
 			c.derive(ctx, facts[id])
@@ -318,6 +319,19 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	}
 	c.tell(revision, sweep)
 	return nil
+}
+
+// read reads the cards' facts, with what each waits for.
+func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
+	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
+	if err != nil {
+		return nil, err
+	}
+	c.unread = unread
+	c.logUnread()
+	c.write.MetAt = c.now
+	c.write.Met, err = readWorkConditions(ctx, c.engine.db, c.engine.opts, c.now, facts, c.before)
+	return facts, err
 }
 
 // derive works out one item, and writes it when it differs from its row. An

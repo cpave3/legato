@@ -101,34 +101,45 @@ func (r *workConditionReader) fromStacks(ctx context.Context) error {
 	if err := r.fillBases(ctx); err != nil {
 		return err
 	}
-	var keys []string
-	for _, id := range r.ids {
-		for _, pr := range r.facts[id].openPRs() {
-			keys = append(keys, store.PRBranchKey(strings.ToLower(pr.Repo), pr.BaseBranch))
-		}
-	}
-	rows, err := r.db.ListOpenPRsOfBranches(ctx, keys)
+	bases, err := r.stackBases(ctx)
 	if err != nil {
 		return err
 	}
-	bases := map[string]PRStatus{}
-	for _, row := range rows {
-		// A fork's main into main is the base of nothing here.
-		if status, ok := keptStatus(row); ok && status.BaseBranch != row.Branch {
-			status.Repo, status.Number = row.Repo, row.Number
-			bases[store.PRBranchKey(row.Repo, row.Branch)] = status
+	r.eachOpen(func(f *WorkFacts, pr *WorkPRFact) {
+		if base, stacked := bases[pr.baseKey()]; stacked && !f.has(base) {
+			f.waitFor(WorkPredicateMerged, base, WorkFromStack, pr.name()+" is stacked on it").On = pr.id()
 		}
-	}
-	for _, id := range r.ids {
-		f := r.facts[id]
-		for _, pr := range f.openPRs() {
-			base, stacked := bases[store.PRBranchKey(strings.ToLower(pr.Repo), pr.BaseBranch)]
-			if target := WorkPRID(base.Repo, base.Number); stacked && !f.has(target) {
-				f.waitFor(WorkPredicateMerged, target, WorkFromStack, pr.name()+" is stacked on it").On = pr.id()
-			}
-		}
-	}
+	})
 	return nil
+}
+
+// eachOpen is every open pull request of the cards.
+func (r *workConditionReader) eachOpen(do func(f *WorkFacts, pr *WorkPRFact)) {
+	for _, id := range r.ids {
+		for _, pr := range r.facts[id].openPRs() {
+			do(r.facts[id], pr)
+		}
+	}
+}
+
+// baseKey is the branch a pull request merges into.
+func (pr *WorkPRFact) baseKey() string {
+	return store.PRBranchKey(strings.ToLower(pr.Repo), pr.BaseBranch)
+}
+
+// stackBases are the open pull requests (WorkPRID) of the branches the cards'
+// merge into. A fork's main into main is the base of nothing here.
+func (r *workConditionReader) stackBases(ctx context.Context) (map[string]string, error) {
+	var keys []string
+	r.eachOpen(func(_ *WorkFacts, pr *WorkPRFact) { keys = append(keys, pr.baseKey()) })
+	rows, err := r.db.ListOpenPRsOfBranches(ctx, keys)
+	bases := map[string]string{}
+	for _, row := range rows {
+		if status, ok := keptStatus(row); ok && status.BaseBranch != row.Branch {
+			bases[store.PRBranchKey(row.Repo, row.Branch)] = WorkPRID(row.Repo, row.Number)
+		}
+	}
+	return bases, err
 }
 
 // has says a pull request is the item's.
@@ -141,30 +152,33 @@ func (f *WorkFacts) has(pr string) bool {
 // their card's clone.
 func (r *workConditionReader) fillBases(ctx context.Context) error {
 	without := map[string][]*WorkPRFact{}
-	for _, id := range r.ids {
-		for _, pr := range r.facts[id].openPRs() {
-			if pr.BaseBranch == "" {
-				without[id] = append(without[id], pr)
-			}
+	r.eachOpen(func(f *WorkFacts, pr *WorkPRFact) {
+		if pr.BaseBranch == "" {
+			without[f.TaskID] = append(without[f.TaskID], pr)
 		}
-	}
+	})
 	ids := slices.Sorted(maps.Keys(without))
 	branches, err := r.db.ListWorkBranches(ctx, ids)
 	if err != nil {
 		return err
 	}
-	for _, b := range branches {
-		for _, pr := range without[b.TaskID] {
-			if pr.Number == b.Number && strings.EqualFold(pr.Repo, b.Repo) {
-				pr.HeadBranch, pr.BaseBranch = cmp.Or(pr.HeadBranch, b.Branch), b.Base
-			}
-		}
+	for _, branch := range branches {
+		fillFromBranch(branch, without[branch.TaskID])
 	}
 	stacks, err := r.db.ListWorkCloneStacks(ctx, ids)
 	for _, stack := range stacks {
 		fillFromStack(stack, without[stack.TaskID])
 	}
 	return err
+}
+
+// fillFromBranch gives the pull request of a tracked branch its base.
+func fillFromBranch(branch store.WorkBranchRow, prs []*WorkPRFact) {
+	for _, pr := range prs {
+		if pr.Number == branch.Number && strings.EqualFold(pr.Repo, branch.Repo) {
+			pr.HeadBranch, pr.BaseBranch = cmp.Or(pr.HeadBranch, branch.Branch), branch.Base
+		}
+	}
 }
 
 // fillFromStack gives the pull requests without a base their parent in a
@@ -628,12 +642,7 @@ func workInstance(ctx context.Context, db *store.Store, opts WorkEngineOptions, 
 // ticket's blocker alone is worth listing without an answer. It gives the
 // declared ones that are met.
 func (r *workConditionReader) settle(f *WorkFacts) (met []int64) {
-	last := map[string]string{}
-	if row, ok := r.before[f.TaskID]; ok {
-		for _, c := range workOfRow(row).Conditions {
-			last[conditionKey(c.Predicate, c.Target, c.On)] = c.Answer
-		}
-	}
+	last := r.lastAnswers(f.TaskID)
 	for i := range f.Conditions {
 		c := &f.Conditions[i]
 		c.Last = last[conditionKey(c.Predicate, c.Target, c.On)]
@@ -641,11 +650,24 @@ func (r *workConditionReader) settle(f *WorkFacts) (met []int64) {
 			met = append(met, c.ID)
 		}
 	}
-	f.Conditions = slices.DeleteFunc(f.Conditions, func(c WorkConditionFact) bool {
-		answer := c.answer()
-		return c.ID == 0 && (answer == WorkMet || (answer == WorkUnknown && c.Last != WorkUnmet && c.Source != WorkFromTicket))
-	})
+	f.Conditions = slices.DeleteFunc(f.Conditions, func(c WorkConditionFact) bool { return c.ID == 0 && !c.worthListing() })
 	return met
+}
+
+// worthListing says a condition worked out from facts says something.
+func (c *WorkConditionFact) worthListing() bool {
+	return c.unmet() || (c.answer() == WorkUnknown && c.Source == WorkFromTicket)
+}
+
+// lastAnswers are the answers a card's row has.
+func (r *workConditionReader) lastAnswers(taskID string) map[string]string {
+	last := map[string]string{}
+	if row, ok := r.before[taskID]; ok {
+		for _, c := range workOfRow(row).Conditions {
+			last[conditionKey(c.Predicate, c.Target, c.On)] = c.Answer
+		}
+	}
+	return last
 }
 
 func conditionKey(predicate, target, on string) string {

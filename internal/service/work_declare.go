@@ -78,24 +78,15 @@ func (e *WorkEngine) AgentCaller(ctx context.Context, executionID string) (WorkC
 // which no instance means too). One that stands already is given as it is.
 // An agent may declare on its own card alone.
 func (e *WorkEngine) DeclareCondition(ctx context.Context, by WorkCaller, taskID, on, reason string) (*DeclaredCondition, error) {
-	reason = strings.Join(strings.Fields(reason), " ")
-	switch {
-	case reason == "":
-		return nil, fmt.Errorf("%w without a reason", ErrConditionInvalid)
-	case len(reason) > maxConditionReason:
-		return nil, fmt.Errorf("%w: the reason is longer than %d bytes", ErrConditionInvalid, maxConditionReason)
-	}
-	card, err := e.conditionCard(ctx, taskID)
+	reason, err := conditionReason(reason)
 	if err != nil {
 		return nil, err
 	}
-	if err := by.mayDeclare(card.ID); err != nil {
+	card, err := e.declarableCard(ctx, by, taskID)
+	if err != nil {
 		return nil, err
 	}
-	if err := RefuseAway(ctx, e.db, card.ID); err != nil {
-		return nil, err
-	}
-	row := store.WorkConditionRow{TaskID: card.ID, Source: by.Kind, DeclaredBy: by.Name, Reason: reason, CreatedAt: e.opts.Now().UTC().Format(time.RFC3339)}
+	row := store.WorkConditionRow{TaskID: card, Source: by.Kind, DeclaredBy: by.Name, Reason: reason, CreatedAt: e.opts.Now().UTC().Format(time.RFC3339)}
 	if row.Predicate, row.Target, err = e.conditionOn(ctx, on); err != nil {
 		return nil, err
 	}
@@ -105,12 +96,36 @@ func (e *WorkEngine) DeclareCondition(ctx context.Context, by WorkCaller, taskID
 	if row, err = e.db.PutWorkCondition(ctx, row); err != nil {
 		return nil, err
 	}
-	e.conditionsChanged(card.ID)
+	e.conditionsChanged(card)
 	declared, err := e.declared(ctx, []store.WorkConditionRow{row})
 	if err != nil {
 		return nil, err
 	}
 	return &declared[0], nil
+}
+
+// conditionReason is a reason as it is kept.
+func conditionReason(reason string) (string, error) {
+	reason = strings.Join(strings.Fields(reason), " ")
+	switch {
+	case reason == "":
+		return "", fmt.Errorf("%w without a reason", ErrConditionInvalid)
+	case len(reason) > maxConditionReason:
+		return "", fmt.Errorf("%w: the reason is longer than %d bytes", ErrConditionInvalid, maxConditionReason)
+	}
+	return reason, nil
+}
+
+// declarableCard is the card a caller may declare a condition of.
+func (e *WorkEngine) declarableCard(ctx context.Context, by WorkCaller, name string) (string, error) {
+	card, err := e.conditionCard(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	if err := by.mayDeclare(card.ID); err != nil {
+		return "", err
+	}
+	return card.ID, RefuseAway(ctx, e.db, card.ID)
 }
 
 // ClearCondition clears a declared condition of a work item. The operator and
@@ -281,23 +296,23 @@ func (e *WorkEngine) runningTarget(ctx context.Context, named string) (string, e
 	if err != nil {
 		return "", err
 	}
+	id, err := e.namedInstance(ctx, instance)
+	return card.ID + "@" + id, err
+}
+
+// namedInstance is the ID of this Legato, or of a paired worker by its name.
+func (e *WorkEngine) namedInstance(ctx context.Context, named string) (string, error) {
 	here, err := InstanceID(ctx, e.db)
-	if err != nil {
-		return "", err
-	}
-	if instance == "" || instance == here || strings.EqualFold(instance, "here") {
-		return card.ID + "@" + here, nil
+	if err != nil || named == "" || named == here || strings.EqualFold(named, "here") {
+		return here, err
 	}
 	workers, err := e.db.ListWorkers(ctx)
-	if err != nil {
-		return "", err
-	}
 	for _, w := range workers {
-		if w.InstanceID == instance || strings.EqualFold(w.Name, instance) {
-			return card.ID + "@" + w.InstanceID, nil
+		if w.InstanceID == named || strings.EqualFold(w.Name, named) {
+			return w.InstanceID, nil
 		}
 	}
-	return "", fmt.Errorf("%w: %q is neither this Legato (here) nor a paired worker", ErrConditionInvalid, instance)
+	return "", cmpErr(err, fmt.Errorf("%w: %q is neither this Legato (here) nor a paired worker", ErrConditionInvalid, named))
 }
 
 // targetCard is the card a condition names, which must be one: nothing is

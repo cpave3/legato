@@ -55,9 +55,7 @@ const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, 
 // ListWorkItems are the items of the given tasks, every item for nil.
 func (s *Store) ListWorkItems(ctx context.Context, taskIDs []string) ([]WorkItemRow, error) {
 	if taskIDs == nil {
-		rows := []WorkItemRow{}
-		err := s.db.SelectContext(ctx, &rows, workItemSelect+` ORDER BY task_id`)
-		return rows, err
+		return selectAllWork[WorkItemRow](ctx, s, workItemSelect+` ORDER BY task_id`)
 	}
 	return selectWork[WorkItemRow](ctx, s, workItemSelect+` WHERE task_id IN (?) ORDER BY task_id`, taskIDs)
 }
@@ -187,6 +185,15 @@ func selectWork[T any](ctx context.Context, s *Store, query string, ids []string
 		out = append(out, found...)
 	}
 	return out, nil
+}
+
+// selectAllWork is one query's rows.
+func selectAllWork[T any](ctx context.Context, s *Store, query string, args ...any) ([]T, error) {
+	rows := []T{}
+	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
 // WorkCard is a card, not archived. EnteredAt is when it came into its

@@ -9,9 +9,7 @@ import (
 
 // ListWaitingWorkItems are the items that wait for something.
 func (s *Store) ListWaitingWorkItems(ctx context.Context) ([]WorkItemRow, error) {
-	rows := []WorkItemRow{}
-	err := s.db.SelectContext(ctx, &rows, workItemSelect+` WHERE result_json LIKE '%"conditions":[{%' ORDER BY task_id`)
-	return rows, err
+	return selectAllWork[WorkItemRow](ctx, s, workItemSelect+` WHERE result_json LIKE '%"conditions":[{%' ORDER BY task_id`)
 }
 
 // WorkTargetCard is a card as a condition's target: found by its ID or its
