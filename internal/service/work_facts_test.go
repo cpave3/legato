@@ -263,6 +263,23 @@ func TestFactsOfABriefWhoseReplacementIsNotWritten(t *testing.T) {
 	}
 }
 
+// A loop whose first brief is being written, or failed, has no written one:
+// it is read, with nothing outstanding.
+func TestFactsOfALoopWithNoWrittenBrief(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"generating", "failed"} {
+		f := newLinkFixture(t)
+		f.task("card")
+		f.run("wr-1", "card", "")
+		loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
+		f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES ('rb-1', ?, 'card', 1, ?)`, loop, state)
+		if b := f.read("card").Briefs; len(b) != 1 || b[0].Pending != 0 || b[0].State != state {
+			t.Errorf("%s: %+v", state, b)
+		}
+		f.ok(NewWorkEngine(f.db, WorkEngineOptions{}).Sweep(context.Background()))
+	}
+}
+
 // What Legato records a thread waits for is copied with its reason.
 func TestFactsCarryTheWaitsLegatoRecords(t *testing.T) {
 	t.Parallel()

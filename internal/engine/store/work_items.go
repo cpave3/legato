@@ -289,7 +289,7 @@ type WorkBriefRow struct {
 // ListWorkBriefRows are the given briefs, oldest revision first.
 func (s *Store) ListWorkBriefRows(ctx context.Context, ids []string) ([]WorkBriefRow, error) {
 	return selectWork[WorkBriefRow](ctx, s, `SELECT b.id, b.loop_id, b.revision, b.state, b.ended_at, b.queue_done_at <> '' AS queue_done,
-			b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state IN ('`+ReviewBriefReady+`', '`+ReviewBriefStale+`')) AS newest
+			b.revision = COALESCE((SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state IN ('`+ReviewBriefReady+`', '`+ReviewBriefStale+`')), 0) AS newest
 		FROM review_briefs b WHERE b.id IN (?) ORDER BY b.loop_id, b.revision`, ids)
 }
 
