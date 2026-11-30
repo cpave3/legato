@@ -354,6 +354,24 @@ Migration `178_pr_status.sql` adds `pr_status` (key `repo` in lower case, `numbe
 
 Migration `20261130T045254_review_loop_reconcile.sql` (LEG-732) adds `review_loops.away_since`, `away_why` (a loop waiting for an author it could not tell: since when, and why it last could not) and `stuck_from` (the phase a loop stuck on that was in), all `''` otherwise: `writeReviewLoop` clears them when the phase moves on (`clearAuthorAway`). `review_loop_fixes` (`loop_id`, `at`, `text`, cascading with its loop) is what the review loop reconciler did about a loop; `AddReviewLoopFix` leaves out a repeat of the newest, `ListReviewLoopFixes` reads newest first. See [Integrations](integrations.md) § Review passes.
 
+## Links
+
+Migration `20261130T064639_work_links.sql` (LEG-737) adds `work_links` (`kind`, `thread_id`, primary key both; `task_id`, NULL for a thread tied to no work, set NULL when its task is deleted; `via`, the rule that decided; `updated_at`): the one **work item**, a card (`tasks.id`), that each **thread** of work belongs to, and indexes on `workflow_runs.task_id` and `workflow_step_attempts.task_id`. `internal/engine/store/work_links.go` reads what the rules need (`ListWork…`) and writes the table (`ApplyWorkLinks`, one transaction, nothing when nothing changed); it chooses no owner. The rules are `internal/service/work_links.go`'s alone (`workOwners`), which is also the one file that reads an Attention item's or approval's `source_key` to say whose work it is.
+
+| Kind (`thread_id`) | Which threads have a row | Owner, first match wins (`via`) |
+| --- | --- | --- |
+| `run` (its ID) | all | `related_task_id` (`related_task`); `task_id` when that is a card, not the run's own task (`task`); the card its newest step worked on, never an ephemeral task (`attempt`); the nearest run above that names one (`parent_run`); the newest run below it that does (`child_run`), then the newest elsewhere in its tree (`parent_run`) |
+| `loop` (its ID) | all | `author_task`, `linked_task`, `host_task` |
+| `pr` (`owner/name#number`, lower case) | each that a loop's layer, `task_branches`, `tasks.pr_meta` or `pr_status` names | its layer's `author_task` in an open loop (`layer_author`); the lowest-ID unarchived card that tracks its branch (`branch`); owner lookup (`lookup`); its loop's owner, an open loop's first (`loop`) |
+| `agent` (execution ID) | running, or interrupted and kept | the execution's `task_id` (`attribution`); its `execution_task_id` (`task`), but a workflow agent's ephemeral one after its run's owner (`run`) |
+| `attention` (open), `approval` (pending), `operator_item` (open), `brief`, `plan`, `handoff` (`main/handoff` as a worker, the handoff ID of an `away_tasks` row as a main), `clone` (live) | as marked | their task (`task`); the loop, run or execution they name (`loop`, `run`, `execution`); a second task column (`task`); what `source_key` names (`source`) |
+
+A task folds into its card: a swarm part into its parent, a **run's own task** (the task `createRun` makes: its description is `Workflow run <id>`, or it is in the Workflows workspace) into its run's owner, an ephemeral task into itself. A Reeve session's task, and one that is gone, are no work. So a run that names no card has no owner, though it has a task of its own.
+
+One process writes the table: the one that serves the broker (`cmd/legato/work_links_runtime.go`). `WorkLinks.Sweep` links everything at start and every minute; `WorkLinks.Watch` relinks, 250 ms after the first of a burst, what each of `workLinkEvents` names (`WorkScope`: tasks, runs with their trees, pull requests; the threads that name their work themselves are few and linked every time). An event that names nothing asks for a sweep, at most one every 5 seconds. Another process's change is heard over IPC or found by the sweep. `WorkLinks.Untied` lists the live threads with no owner: open runs, open loops, running agents (not the Reeve's nor an ephemeral task's) and open pull requests that Legato's author App opened (an author a loop's layer, a tracked branch or a card's PR cache names).
+
+Related agents, the agent graph, Shipping's task and a card's workflow runs (`taskRuns`) ask `workOwners` about the rows as they are now, in any process, so none waits for a sweep.
+
 ## Token usage
 
 Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).
