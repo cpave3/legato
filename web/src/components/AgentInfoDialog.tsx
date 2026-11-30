@@ -7,6 +7,7 @@ import { accountLabel, agentKindLabel } from "../lib/agentKind"
 import { attachedResources } from "../lib/resources"
 import { cn } from "../lib/utils"
 import { Dialog, DialogBody, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
+import { CloneProvisionSection } from "./CloneProvisionSection"
 import { ManagedHooksSection } from "./ManagedHooksSection"
 import { useTokenUsage } from "../hooks/useTokenUsage"
 import { usageLink, usageWords } from "../lib/tokenUsage"
@@ -192,6 +193,8 @@ export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose:
             {agent.clone && <CopyField label="Repository" value={agent.clone.repo} />}
             {agent.clone?.branch && <CopyField label="Branch" value={agent.clone.branch} copyLabel="branch" />}
           </Section>
+
+          {agent.clone?.id ? <CloneProvisionSection cloneId={agent.clone.id} /> : null}
 
           <Section title="Agent">
             <CopyField label="Task" value={taskId} copyLabel="task ID" />
