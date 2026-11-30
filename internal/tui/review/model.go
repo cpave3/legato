@@ -69,8 +69,12 @@ type Model struct {
 	asking           bool
 	input            string
 	confirmingDelete bool
-	// confirmingComplete asks before a brief with open items is completed.
-	confirmingComplete bool
+	// confirmingComplete is the brief with open items the operator is asked
+	// about before it is completed, confirmingCount how many were open; ""
+	// asks nothing. Kept from when it asked: the brief may be replaced
+	// meanwhile, and its replacement is unseen.
+	confirmingComplete string
+	confirmingCount    int
 
 	info   string
 	err    error
@@ -182,7 +186,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if m.confirmingDelete {
 		return m.handleDeleteKey(msg)
 	}
-	if m.confirmingComplete {
+	if m.confirmingComplete != "" {
 		return m.handleCompleteKey(msg)
 	}
 	ctx := hotkey.Context{Page: hotkey.PageReview, Mode: m.HotkeyMode()}
@@ -195,7 +199,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // HotkeyMode reports the effective registry mode.
 func (m Model) HotkeyMode() hotkey.Mode {
-	if m.confirmingDelete || m.confirmingComplete {
+	if m.confirmingDelete || m.confirmingComplete != "" {
 		return hotkey.ModeDeleteConfirm
 	}
 	if m.asking {

@@ -47,8 +47,8 @@ func (m Model) handleBriefAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	case hotkey.ActionReviewBottom:
 		m.viewport.GotoBottom()
 	case hotkey.ActionReviewComplete:
-		if m.openBriefItems() > 0 {
-			m.confirmingComplete = true
+		if n := m.openBriefItems(); n > 0 {
+			m.confirmingComplete, m.confirmingCount = m.brief.Brief.ID, n
 			return m, nil
 		}
 		return m, m.completeBrief("")
@@ -80,10 +80,11 @@ func (m Model) openBriefItems() int {
 func (m Model) handleCompleteKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "y":
-		m.confirmingComplete = false
-		return m, m.completeBrief(m.brief.Brief.ID)
+		asked := m.confirmingComplete
+		m.confirmingComplete = ""
+		return m, m.completeBrief(asked)
 	case "n", "esc":
-		m.confirmingComplete = false
+		m.confirmingComplete = ""
 	}
 	return m, nil
 }
@@ -242,13 +243,13 @@ func (m Model) renderBriefFooter() string {
 		return lipgloss.NewStyle().Foreground(theme.SyncError).Bold(true).
 			Render("Remove this brief from the review queue? The brief and its loop stay. y confirm · n/esc cancel")
 	}
-	if m.confirmingComplete {
+	if m.confirmingComplete != "" {
 		word := "items"
-		if m.openBriefItems() == 1 {
+		if m.confirmingCount == 1 {
 			word = "item"
 		}
 		return lipgloss.NewStyle().Foreground(theme.SyncError).Bold(true).
-			Render(fmt.Sprintf("Acknowledge the %d open %s and complete? y confirm · n/esc cancel", m.openBriefItems(), word))
+			Render(fmt.Sprintf("Acknowledge the %d open %s and complete? y confirm · n/esc cancel", m.confirmingCount, word))
 	}
 	line := m.hotkeyFooter(hotkey.ModeBrief)
 	if m.info != "" {

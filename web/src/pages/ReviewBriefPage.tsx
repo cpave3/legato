@@ -50,7 +50,9 @@ export function ReviewBriefPage() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
-  const [confirmingComplete, setConfirmingComplete] = useState(false)
+  // The brief the operator is asked about and how many of its items were
+  // open then: a newer one may arrive meanwhile, and is unseen.
+  const [confirmingComplete, setConfirmingComplete] = useState<{ briefId: string; count: number } | null>(null)
 
   async function leaveQueue(run: () => Promise<unknown>) {
     setBusy(true)
@@ -61,7 +63,7 @@ export function ReviewBriefPage() {
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : String(cause))
       setConfirmingRemove(false)
-      setConfirmingComplete(false)
+      setConfirmingComplete(null)
       setBusy(false)
       void refresh()
     }
@@ -103,7 +105,7 @@ export function ReviewBriefPage() {
           <Button variant="outline" size="sm" disabled={busy || data.queue_done} onClick={() => setConfirmingRemove(true)}>
             <Trash2 size={13} /> Remove
           </Button>
-          <Button size="sm" disabled={busy || data.queue_done} onClick={() => count > 0 ? setConfirmingComplete(true) : void complete("")}>
+          <Button size="sm" disabled={busy || data.queue_done} onClick={() => count > 0 ? setConfirmingComplete({ briefId: data.brief.id, count }) : void complete("")}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Complete
           </Button>
         </div>
@@ -132,16 +134,16 @@ export function ReviewBriefPage() {
         </DialogPanel>
       </Dialog>
 
-      <Dialog open={confirmingComplete} onClose={() => setConfirmingComplete(false)} dismissible={!busy}>
+      {confirmingComplete && <Dialog open onClose={() => setConfirmingComplete(null)} dismissible={!busy}>
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Complete the brief</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
-          <DialogBody className="text-sm text-zinc-400">{`Acknowledge the ${count} open ${count === 1 ? "item" : "items"} and complete?`}</DialogBody>
+          <DialogBody className="text-sm text-zinc-400">{`Acknowledge the ${confirmingComplete.count} open ${confirmingComplete.count === 1 ? "item" : "items"} and complete?`}</DialogBody>
           <DialogFooter>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmingComplete(false)}>Cancel</Button>
-            <Button size="sm" disabled={busy} onClick={() => void complete(data.brief.id)}>Acknowledge and complete</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmingComplete(null)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={() => void complete(confirmingComplete.briefId)}>Acknowledge and complete</Button>
           </DialogFooter>
         </DialogPanel>
-      </Dialog>
+      </Dialog>}
 
       {view === "brief" && <div className="min-h-0 flex-1 overflow-y-auto">
         <ReviewBriefPanel baseUrl={baseUrl} brief={data.brief} onChanged={() => void refresh()} />

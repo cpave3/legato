@@ -30,7 +30,8 @@ func TestABriefItemAboutThePipelineIsNoItem(t *testing.T) {
 		"Do not merge until CI passes",
 		"Hold the merge until #500 lands",
 		"Confirm the merge order of the stack",
-		"Branch protection requires another approval",
+		"Branch protection still requires an approval before merging",
+		"Branch protection blocks this PR",
 		"A required review is still missing",
 		"Needs an approving review before merging",
 	} {
@@ -43,6 +44,20 @@ func TestABriefItemAboutThePipelineIsNoItem(t *testing.T) {
 func TestABriefItemAboutTheChangeIsKeptThoughItNamesThePipeline(t *testing.T) {
 	t.Parallel()
 	for _, title := range []string{
+		"Branch protection requires signed commits after this change",
+		"Branch protection requires another approval",
+		"The new branch protection prevents emergency hotfixes",
+		"Confirm the CI jobs finish before the new teardown deletes their workspace",
+		"Confirm the new release job succeeds on a tag",
+		"The new release job is flaky by design",
+		"The stack conflicts with ADR 3",
+		"The branch is behind a feature flag",
+		"Wait for checks gives up after an hour",
+		"Retry the upload job three times",
+		"Resolve conflicts by taking the remote row",
+		"Merge after CI changes the default for every repository",
+		"Every PR now needs an approving review from an owner",
+		"Required checks are pending until the stack's top builds",
 		"The claimed CI time saving was never measured",
 		"Lower stack layers no longer run the Go tests",
 		"CI no longer runs the race detector",
