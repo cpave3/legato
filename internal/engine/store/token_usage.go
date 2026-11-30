@@ -86,12 +86,15 @@ type UsageEvent struct {
 	Hook bool
 }
 
-// UsageSum is the usage of one local day, span and model.
+// UsageSum is the usage of one local day, span, model and subscription.
 type UsageSum struct {
-	Day              string `db:"day"`
-	SpanID           int64  `db:"span_id"`
-	Tool             string `db:"tool"`
-	Model            string `db:"model"`
+	Day    string `db:"day"`
+	SpanID int64  `db:"span_id"`
+	Tool   string `db:"tool"`
+	Model  string `db:"model"`
+	// Subscription served it: a usage reader's ID, manticore:<upstream>, or
+	// "" when it is not known.
+	Subscription     string `db:"subscription"`
 	Subagent         bool   `db:"subagent"`
 	Compaction       bool   `db:"compaction"`
 	Estimated        bool   `db:"estimated"`
@@ -457,14 +460,18 @@ func recordUsageEvent(ctx context.Context, tx *sqlx.Tx, event UsageEvent, floor 
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, request_id, input_tokens, output_tokens,
+	var account string
+	if err := tx.GetContext(ctx, &account, `SELECT account FROM usage_spans WHERE id = ?`, span); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, subscription, request_id, input_tokens, output_tokens,
 			cache_read_tokens, cache_write_tokens, cost_microusd, subagent, compaction, estimated)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (tool, request_id) DO UPDATE SET model = excluded.model, input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens,
 			cache_read_tokens = excluded.cache_read_tokens, cache_write_tokens = excluded.cache_write_tokens, cost_microusd = excluded.cost_microusd
 		WHERE excluded.input_tokens + excluded.output_tokens + excluded.cache_read_tokens + excluded.cache_write_tokens >
 			usage_events.input_tokens + usage_events.output_tokens + usage_events.cache_read_tokens + usage_events.cache_write_tokens`,
-		event.ExecutionID, span, at, event.Tool, event.Model, event.RequestID, event.InputTokens, event.OutputTokens,
+		event.ExecutionID, span, at, event.Tool, event.Model, usageSubscription(event.Tool, account, event.Model), event.RequestID, event.InputTokens, event.OutputTokens,
 		event.CacheReadTokens, event.CacheWriteTokens, event.CostMicroUSD, event.Subagent, event.Compaction, event.Estimated); err != nil {
 		return fmt.Errorf("recording usage: %w", err)
 	}
@@ -473,7 +480,7 @@ func recordUsageEvent(ctx context.Context, tx *sqlx.Tx, event UsageEvent, floor 
 
 const usageDay = `strftime('%Y-%m-%d', at_ms / 1000, 'unixepoch', 'localtime')`
 
-const usageEventSums = `SELECT ` + usageDay + ` AS day, span_id, tool, model, subagent, compaction, estimated,
+const usageEventSums = `SELECT ` + usageDay + ` AS day, span_id, tool, model, subscription, subagent, compaction, estimated,
 	COUNT(*) AS requests, SUM(cost_microusd IS NULL) AS unpriced, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
 	SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_write_tokens) AS cache_write_tokens, COALESCE(SUM(cost_microusd), 0) AS cost_microusd
 	FROM usage_events `
@@ -483,8 +490,8 @@ const usageEventSums = `SELECT ` + usageDay + ` AS day, span_id, tool, model, su
 // the range.
 func (s *Store) QueryUsage(ctx context.Context, from, to time.Time) ([]UsageSum, error) {
 	var sums []UsageSum
-	err := s.db.SelectContext(ctx, &sums, usageEventSums+`WHERE at_ms >= ? AND at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7
-		UNION ALL SELECT day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens,
+	err := s.db.SelectContext(ctx, &sums, usageEventSums+`WHERE at_ms >= ? AND at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+		UNION ALL SELECT day, span_id, tool, model, subscription, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens,
 			cache_read_tokens, cache_write_tokens, cost_microusd FROM usage_rollups WHERE day >= ? AND day < ?`,
 		from.UnixMilli(), to.UnixMilli(), from.Local().Format(time.DateOnly), to.Local().Format(time.DateOnly))
 	return sums, err
@@ -510,8 +517,8 @@ func (s *Store) QueryUsageOfSpans(ctx context.Context, ids []int64, from, to tim
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	query, args, err := sqlx.In(usageEventSums+`WHERE span_id IN (?) AND at_ms >= ? AND at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7
-		UNION ALL SELECT day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens,
+	query, args, err := sqlx.In(usageEventSums+`WHERE span_id IN (?) AND at_ms >= ? AND at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+		UNION ALL SELECT day, span_id, tool, model, subscription, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens,
 			cache_read_tokens, cache_write_tokens, cost_microusd FROM usage_rollups WHERE span_id IN (?) AND day >= ? AND day < ?`,
 		ids, from.UnixMilli(), to.UnixMilli(), ids, from.Local().Format(time.DateOnly), to.Local().Format(time.DateOnly))
 	if err != nil {
@@ -533,10 +540,10 @@ func (s *Store) PruneUsage(ctx context.Context, eventsBefore, daysBefore time.Ti
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_rollups (day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_rollups (day, span_id, tool, model, subscription, subagent, compaction, estimated, requests, unpriced,
 			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_microusd)
-		`+usageEventSums+`WHERE at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7
-		ON CONFLICT (day, span_id, tool, model, subagent, compaction, estimated) DO UPDATE SET requests = requests + excluded.requests,
+		`+usageEventSums+`WHERE at_ms < ? GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+		ON CONFLICT (day, span_id, tool, model, subscription, subagent, compaction, estimated) DO UPDATE SET requests = requests + excluded.requests,
 			unpriced = unpriced + excluded.unpriced, input_tokens = input_tokens + excluded.input_tokens, output_tokens = output_tokens + excluded.output_tokens,
 			cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens, cache_write_tokens = cache_write_tokens + excluded.cache_write_tokens,
 			cost_microusd = cost_microusd + excluded.cost_microusd`, cutoff); err != nil {
@@ -554,6 +561,9 @@ func (s *Store) PruneUsage(ctx context.Context, eventsBefore, daysBefore time.Ti
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_spans WHERE started_ms < ? AND id NOT IN (SELECT span_id FROM usage_events)
 		AND id NOT IN (SELECT span_id FROM usage_rollups)
 		AND execution_id NOT IN (SELECT id FROM executions WHERE ended_at IS NULL)`, cutoff); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_meter_moves WHERE to_ms < ?`, cutoff); err != nil {
 		return err
 	}
 	ended := formatExecutionTime(time.UnixMilli(cutoff))
