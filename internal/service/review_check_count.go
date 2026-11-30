@@ -131,7 +131,7 @@ func checkWeight(c WatchCheck) int {
 
 // latestOfGroup is the run of a check in one group that stands: one not
 // cancelled over a cancelled one (a newer push or a re-run superseded it),
-// then the newest (the larger run ID).
+// then the newest (newerCheck).
 func latestOfGroup(checks []WatchCheck, name, group string) WatchCheck {
 	var best WatchCheck
 	found := false
@@ -145,12 +145,23 @@ func latestOfGroup(checks []WatchCheck, name, group string) WatchCheck {
 			if cancelled(c) {
 				continue
 			}
-		case c.RunID <= best.RunID:
+		case !newerCheck(c, best):
 			continue
 		}
 		best, found = c, true
 	}
 	return best
+}
+
+// newerCheck says whether a check run is newer than another: of a newer
+// workflow run (the larger suite), else a newer attempt of the same one (the
+// larger run ID). A re-run of an older workflow run has the largest run ID,
+// and is not the newest (#504).
+func newerCheck(c, than WatchCheck) bool {
+	if c.SuiteID != than.SuiteID {
+		return c.SuiteID > than.SuiteID
+	}
+	return c.RunID > than.RunID
 }
 
 // cancelled says a check run was cancelled: GitHub's REST and GraphQL

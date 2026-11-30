@@ -41,6 +41,13 @@ func ghRun(name, conclusion string, id int, required bool) string {
 	return ghRunOf("ci", name, conclusion, id, required)
 }
 
+// ghRunIn is a check run of workflow ci on pull_request in a check suite:
+// one to a workflow run, which its re-runs keep.
+func ghRunIn(suite int, name, conclusion string, id int, required bool) string {
+	raw, _ := json.Marshal(suite)
+	return strings.Replace(ghRun(name, conclusion, id, required), `"checkSuite":{`, `"checkSuite":{"databaseId":`+string(raw)+`,`, 1)
+}
+
 func ghRunOf(workflow, name, conclusion string, id int, required bool) string {
 	status, concluded := "COMPLETED", `"`+conclusion+`"`
 	if conclusion == "" {
@@ -127,6 +134,24 @@ func TestPRVerdict(t *testing.T) {
 		"#502: cancelled and failed runs re-run green": {
 			pull: map[string]string{"checks": strings.Join([]string{ghRun("go", "CANCELLED", 10, false), ghRun("go", "FAILURE", 11, false), ghRun("go", "SUCCESS", 12, false),
 				ghRun("web", "CANCELLED", 13, false), ghRun("web", "SUCCESS", 14, false), ghRun("stack-status", "CANCELLED", 15, false), ghRun("stack-status", "SKIPPED", 16, false)}, ",")},
+			state: PRReady,
+		},
+		"#504: an older run re-run green does not hide a newer run's failure": {
+			pull: map[string]string{"checks": ghRunIn(9, "go", "FAILURE", 60, true) + "," + ghRunIn(8, "go", "SUCCESS", 99, true) + "," + ghRunIn(8, "web", "SUCCESS", 98, true),
+				"mergeStateStatus": `"BLOCKED"`, "reviewDecision": `"APPROVED"`},
+			state: PRFailing, reasons: []string{"CI failing: go"},
+		},
+		"#504, not required": {
+			pull:  map[string]string{"checks": ghRunIn(8, "go", "SUCCESS", 99, false) + "," + ghRunIn(9, "go", "FAILURE", 60, false), "mergeStateStatus": `"UNSTABLE"`},
+			state: PRFailing, reasons: []string{"CI failing: go"},
+		},
+		"a newer run under way over an older one's success": {
+			pull:  map[string]string{"checks": ghRunIn(9, "go", "", 60, false) + "," + ghRunIn(8, "go", "SUCCESS", 99, false), "mergeStateStatus": `"UNSTABLE"`},
+			state: PRRunning, reasons: []string{"Checks running (go)"},
+		},
+		"#502 in its suites: the newest run re-run green": {
+			pull: map[string]string{"checks": strings.Join([]string{ghRunIn(7, "go", "FAILURE", 11, false), ghRunIn(8, "go", "CANCELLED", 10, false), ghRunIn(8, "go", "SUCCESS", 12, false),
+				ghRunIn(8, "web", "CANCELLED", 13, false), ghRunIn(8, "web", "SUCCESS", 14, false)}, ",")},
 			state: PRReady,
 		},
 		"a re-run under way": {

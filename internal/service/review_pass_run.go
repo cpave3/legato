@@ -1845,11 +1845,11 @@ func countFindings(findings []store.ReviewLoopFinding) ReviewFindingCounts {
 // ReviewRunLayer is one pull request of a loop: its state (open, closed,
 // merged), and where it stands as every surface says it (PRStatus).
 type ReviewRunLayer struct {
-	Number    int    `json:"number"`
-	URL       string `json:"url,omitempty"`
-	Title     string `json:"title,omitempty"`
-	State     string `json:"state,omitempty"`
-	Draft     bool   `json:"draft"`
+	Number int    `json:"number"`
+	URL    string `json:"url,omitempty"`
+	Title  string `json:"title,omitempty"`
+	State  string `json:"state,omitempty"`
+	Draft  bool   `json:"draft"`
 	// Status is the one verdict (LEG-725), not read yet before GitHub was.
 	Status PRStatusView `json:"status"`
 	// ChecksOnBase are the checks failing on this pull request that its

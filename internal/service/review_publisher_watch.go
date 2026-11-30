@@ -69,6 +69,9 @@ type WatchCheck struct {
 	URL      string
 	// RunID is a check run's database ID (its annotations), 0 for a status.
 	RunID int64
+	// SuiteID is the check run's check suite: one to a workflow run, kept by
+	// its re-runs, and larger for a newer run. 0 for a status.
+	SuiteID int64
 	// description is a commit status's description, as REST reads it.
 	description string
 }
@@ -247,6 +250,9 @@ func toWatchCheck(c github.PullCheck) (WatchCheck, bool) {
 	switch c.Typename {
 	case "CheckRun":
 		check.Name, check.URL, check.RunID, check.State = c.Name, c.DetailsURL, c.DatabaseID, CheckPending
+		if c.CheckSuite != nil {
+			check.SuiteID = c.CheckSuite.DatabaseID
+		}
 		if c.CheckSuite != nil && c.CheckSuite.WorkflowRun != nil {
 			check.Group = c.CheckSuite.WorkflowRun.Workflow.Name + "/" + c.CheckSuite.WorkflowRun.Event
 		}
