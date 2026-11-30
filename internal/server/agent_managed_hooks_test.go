@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -78,5 +80,25 @@ func TestTheAgentsManagedHooksRouteSaysWhatItHasAndWhyTheRestAreOff(t *testing.T
 	}
 	if status := serveJSON(t, New(nil, &promptAgentService{}, nil, ""), http.MethodGet, "/api/agents/T-1/managed-hooks", "", nil); status != http.StatusNotImplemented {
 		t.Fatalf("no reader: status = %d, want 501", status)
+	}
+}
+
+// A recorded run reaches connected web clients as managed_hook_runs, so an
+// agent's Hooks section and chat rows follow the gate (LEG-703).
+func TestARecordedManagedHookRunIsPushedToWebClients(t *testing.T) {
+	t.Parallel()
+	bus := events.New()
+	srv := NewWithSwarm(nil, nil, nil, "", nil, bus, "")
+	messages := make(chan WSMessage, 4)
+	srv.hub.add(&wsClient{ctx: context.Background(), sendFn: func(message WSMessage) { messages <- message }})
+	srv.StartManagedHookEvents()
+	bus.Publish(events.Event{Type: events.EventManagedHookRunsRecorded, At: time.Now(), Payload: events.ManagedHookRunsRecordedPayload{TaskID: "T-1", ExecutionID: "ex-1"}})
+	select {
+	case message := <-messages:
+		if message.Type != MsgManagedHookRuns || message.TaskID != "T-1" {
+			t.Fatalf("message = %+v", message)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no managed_hook_runs message reached web clients")
 	}
 }

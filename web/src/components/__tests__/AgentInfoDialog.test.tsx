@@ -6,6 +6,10 @@ import type { AgentInfo } from "../../lib/agentWire"
 const { attachedResources } = vi.hoisted(() => ({ attachedResources: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../lib/resources", () => ({ attachedResources }))
+vi.mock("../../lib/agentManagedHooks", async (original) => ({
+  ...(await original<object>()),
+  fetchAgentManagedHooks: vi.fn().mockResolvedValue({ task_id: "TASK-1", execution_id: "ex-abc123", recorded: false, hooks: [], runs: [] }),
+}))
 
 function agent(overrides: Partial<AgentInfo> = {}): AgentInfo {
   return {

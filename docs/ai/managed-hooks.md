@@ -22,7 +22,9 @@ Phase 1 (this milestone) delivers managed hooks to Claude Code, with a global of
 
 - warnings and the backstop (LEG-701): `managed_hook_warning` in Attention, and a held stop the runner never answered settled at its deadline (§ Warnings and the backstop).
 
-Next comes web visibility (LEG-703). Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
+- web visibility (LEG-703): runs pushed to web clients (`managed_hook_runs`), a row in the agent's conversation for each run that did not pass, the gate on the card, the list row and the chat header, and a Managed hooks section in Agent info (see [Web UI](web-ui.md)).
+
+Chimera, `pre_tool`/`post_tool` delivery, repository offs, workflows and handoff are Phases 2 and 3 (LEG-690, LEG-691).
 
 ## Phase 1 limits
 
@@ -34,7 +36,6 @@ Kept current by each Phase 1 ticket; the site page's section of the same name sa
 - **No repository offs and no `yields_to`.** A repository whose own `.claude/settings.json`, or the operator's `~/.claude/settings.json`, already runs CodeEval's Stop hook runs it twice: once there, once as the managed hook. code-evaluator is one. The workaround is to untick `codeeval` at spawn, or send `hooks_off: [codeeval]`.
 - **`disableAllHooks` silently turns the gate off,** with no warning: the managed hooks do not run, nothing records a run, and the agent is not held at its Stop since nothing reports one to hold.
 - **No never-ran warning** (Phase 3): the canary reports, but nothing yet raises Attention when it does not.
-- **Runs are recorded but not shown** (LEG-703): the managed-hooks route lists them; the web UI does not yet.
 - **The TUI's spawn overlay has no checkboxes,** only the web spawn dialog; and a workflow resume or a handed-off agent's restart carries no offs (Phase 3), since workflow agents are `off:workflow` and handoffs choose none yet.
 
 ## The managed-hooks folder
@@ -218,7 +219,7 @@ While a Claude Code agent's managed stop hooks run, its Stop does not settle it 
 - **Report time**: nothing records idle while a stop is held or after a block, so the time from a blocked Stop to the next counts as working (story 36).
 - **`hook_gate`** is a display field, never an activity: `GET /api/agents` (`hook_gate`, full and compact) and so the web UI's agent state after each `agents_changed`. It is cleared when the stop is released, and by any hook that settles or starts a turn.
 - **The bridge's `TurnEnded`** does not settle an agent whose gate is set: the gate's answer does.
-- **To check on a scratch instance** (with LEG-704): whether Claude Code fires the bridge mod's `turn.complete` (the native chat's `run_finished`) before a Stop block continues the turn, and so whether a `TurnEnded` can come after a block, when no gate is set.
+- **Checked on a scratch instance** (LEG-704, Claude Code 2.1.322, a stand-in `gate` hook that blocks the first stop, since CodeEval's own hook, CE-2, is not shipped yet): the state hook reported each Stop first and the runner paired it about 3 s later; the agent read working → working "checking gate" → working (blocked) → working "checking gate" → idle, with one execution activity span; runs canary, block, pass. Claude Code does not fire the bridge mod's `turn.complete` before a Stop block continues the turn: the native chat's one `run_finished` came after the pass, so the chat's finish already matches the hold and no `TurnEnded` comes after a block. The block's reason reaches the model (the terminal shows "Stop hook error: [legato hook gate] …", Claude Code's label for a block's reason) but the bridge's conversation holds no user turn for it. The same held in the sandbox, where the managed-hooks folder is not visible and the bundle is read-only, the runner reporting through the broker.
 
 ## Resources and the sandbox
 

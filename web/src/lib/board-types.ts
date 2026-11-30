@@ -45,6 +45,8 @@ export interface BoardCard {
   has_worktree?: boolean
   agent_active: boolean
   agent_state: string
+  // What the main agent's held stop waits on ("checking codeeval").
+  agent_hook_gate?: string
   agent_kind?: string
   // The engram the card's agents run as; absent for none.
   agent_engram?: string

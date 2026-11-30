@@ -37,6 +37,9 @@ type RelatedAgentSummary struct {
 	// (AgentSession.WaitingOnReeve), with WaitingSince when it asked.
 	WaitingOn    string
 	WaitingSince *time.Time
+	// HookGate is what a working main agent's held stop waits on
+	// ("checking codeeval"), "" when none is held.
+	HookGate string
 }
 
 // waitingOn is what an agent's glance says it waits on, and since when.
@@ -86,6 +89,9 @@ func SummarizeRelatedAgents(agents []AgentSession) map[string]RelatedAgentSummar
 			summary.Stage, summary.StageReason = agent.Stage, agent.StageReason
 			summary.Glance = agent.Glance()
 			summary.WaitingOn, summary.WaitingSince = waitingOn(agent)
+			if agent.ShownActivity() == store.ActivityWorking {
+				summary.HookGate = agent.HookGate
+			}
 			summary.Count = 1
 			summaries[taskID] = summary
 			continue
@@ -109,6 +115,9 @@ func SummarizeRelatedAgents(agents []AgentSession) map[string]RelatedAgentSummar
 			summary.Stage, summary.StageReason = agent.Stage, agent.StageReason
 			summary.Glance = agent.Glance()
 			summary.WaitingOn, summary.WaitingSince = waitingOn(agent)
+		}
+		if summary.HookGate == "" && agent.ShownActivity() == store.ActivityWorking {
+			summary.HookGate = agent.HookGate
 		}
 		summary.Count++
 		summaries[taskID] = summary

@@ -54,6 +54,9 @@ const (
 	MsgAttentionChanged    = "attention_changed"
 	MsgLearningChanged     = "learning_changed"
 	MsgAgentUIChanged      = "agent_ui_changed"
+	// MsgManagedHookRuns: an agent's managed hook runs were recorded
+	// (task_id), for its Hooks section and chat rows.
+	MsgManagedHookRuns = "managed_hook_runs"
 	// MsgAgentStageChanged: an agent's stage changed (task_id is the
 	// agent's address; stage, stage_reason, stage_source).
 	MsgAgentStageChanged = "agent_stage_changed"

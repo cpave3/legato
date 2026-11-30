@@ -4,6 +4,11 @@
 // steward), `[legato]` for a swarm inbox pointer, and `[swarm event]`. It reaches the agent as a user
 // turn, so the conversation needs the tag to tell it from what a person typed.
 //
+// `[legato hook <name>]` opens a managed hook's report to the agent (a
+// blocked stop's reason), drawn as Legato's message labelled "hook <name>"
+// where it arrives as a user turn. Claude Code's bridge shows no user turn
+// for it (LEG-704): there the run's row says it.
+//
 // `[legato peer <task-id>]` opens words another agent wrote and Legato only
 // relayed (`legato agent message`, `legato agent broadcast`). They end with a
 // footer telling the recipient how to reply, which is for the agent to read.
