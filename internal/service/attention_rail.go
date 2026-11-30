@@ -24,7 +24,9 @@ var railGroups = map[string]string{
 	AttentionSignalManagedHookWarning: "agents",
 
 	AttentionSignalWorkflowManualGate:          "workflows",
+	AttentionSignalWorkflowAgentAsks:           "workflows",
 	AttentionSignalWorkflowWaitingAgent:        "workflows",
+	AttentionSignalWorkflowPaused:              "workflows",
 	AttentionSignalWorkflowFailed:              "workflows",
 	AttentionSignalWorkflowReviewStuck:         "workflows",
 	AttentionSignalWorkflowReviewAuthor:        "workflows",
@@ -44,6 +46,7 @@ var railGroups = map[string]string{
 	AttentionSignalHandoffDone: "review",
 
 	AttentionSignalPRMergeBlocked: "merge",
+	AttentionSignalPRNeedsYou:     "merge",
 	AttentionSignalArgusCase:      "merge",
 	AttentionSignalArgusNeedsYou:  "merge",
 }
@@ -63,6 +66,8 @@ type RailAsks struct {
 	// blocked is the executions with a pending approval or an open
 	// operator item: their Waiting item says nothing more.
 	blocked map[string]bool
+	// tasks is the tasks whose agents have one of those.
+	tasks map[string]bool
 	// questioned is the executions with a pending question approval: their
 	// operator questions repeat it.
 	questioned map[string]bool
@@ -81,12 +86,13 @@ func (s *AttentionService) RailAsks(ctx context.Context) (RailAsks, error) {
 	if err != nil {
 		return RailAsks{}, err
 	}
-	asks := RailAsks{blocked: map[string]bool{}, questioned: map[string]bool{}, operatorExecution: map[string]string{}}
+	asks := RailAsks{blocked: map[string]bool{}, tasks: map[string]bool{}, questioned: map[string]bool{}, operatorExecution: map[string]string{}}
 	for _, approval := range approvals {
 		if approval.ExecutionID == "" {
 			continue
 		}
 		asks.blocked[approval.ExecutionID] = true
+		asks.tasks[approval.TaskID] = true
 		if approval.Source == ApprovalSourceAgentQuestion {
 			asks.questioned[approval.ExecutionID] = true
 		}
@@ -96,6 +102,7 @@ func (s *AttentionService) RailAsks(ctx context.Context) (RailAsks, error) {
 			continue
 		}
 		asks.blocked[item.ExecutionID] = true
+		asks.tasks[item.TaskID] = true
 		asks.operatorExecution[item.ID] = item.ExecutionID
 	}
 	return asks, nil
@@ -109,6 +116,8 @@ func (a RailAsks) repeats(item AttentionItem) bool {
 	switch {
 	case item.Producer == "agents" && item.SignalKind == AttentionSignalAgentWaiting:
 		return a.blocked[item.SourceKey]
+	case item.SignalKind == AttentionSignalWorkflowAgentAsks:
+		return a.tasks[item.TaskID]
 	case item.Producer == OperatorItemsAttentionProducer && item.SignalKind == AttentionSignalOperatorQuestion:
 		execution, ok := a.operatorExecution[item.SourceKey]
 		return ok && a.questioned[execution]
@@ -116,18 +125,43 @@ func (a RailAsks) repeats(item AttentionItem) bool {
 	return false
 }
 
-// RailView is the items the rail shows under rail: those of the groups
-// switched on, each with its group, less those that repeat another item
-// of the same wait (asks). The items given are not changed.
+// RailView is the items the rail shows under rail: those that need the
+// operator or alert them (AttentionTierOf) and have a primary action, of the
+// groups switched on, each with its group, less those that repeat another
+// item of the same wait (asks) or of the same pull request. The items given
+// are not changed.
 func RailView(items []AttentionItem, rail config.RailConfig, asks RailAsks) []AttentionItem {
+	// A pull request a run waits for the operator to merge is that item's.
+	merging := map[string]bool{}
+	for _, item := range items {
+		if item.SignalKind == AttentionSignalWorkflowMergeWaiting {
+			merging[pullRequestHref(item)] = true
+		}
+	}
 	out := make([]AttentionItem, 0, len(items))
 	for _, item := range items {
 		group := RailGroupOf(item.SignalKind)
-		if !rail.Shows(group) || asks.repeats(item) {
+		if AttentionTierOf(item.SignalKind) == AttentionTierFYI || !rail.Shows(group) || asks.repeats(item) {
+			continue
+		}
+		if _, ok := PrimaryAction(item.Actions); !ok {
+			continue
+		}
+		if item.SignalKind == AttentionSignalPRNeedsYou && merging[pullRequestHref(item)] {
 			continue
 		}
 		item.RailGroup = group
 		out = append(out, item)
 	}
 	return out
+}
+
+// pullRequestHref is the pull request an item's open_pr action opens.
+func pullRequestHref(item AttentionItem) string {
+	for _, action := range item.Actions {
+		if action.ID == "open_pr" {
+			return action.Href
+		}
+	}
+	return ""
 }

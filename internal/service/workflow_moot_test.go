@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -35,6 +36,47 @@ func (f *mootFixture) run(id string, pr int, status, step, executor, stepStatus 
 		InputsJSON: fmt.Sprintf(`{"repo":"cpave3/legato","pr_number":%d}`, pr), Status: status, CurrentStepID: step}
 	steps := []store.WorkflowStep{{RunID: id, StepID: step, Title: step, ExecutorType: executor, DefinitionJSON: `{}`, Status: stepStatus}}
 	if err := f.db.CreateWorkflowRun(context.Background(), run, steps); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// attempt starts a run's step.
+func (f *mootFixture) attempt(runID, step, executor, task string) string {
+	f.t.Helper()
+	id := "wa-" + runID
+	if err := f.db.StartWorkflowStepAttempt(context.Background(), store.WorkflowStepAttempt{ID: id, RunID: runID, StepID: step, Path: step,
+		AttemptNumber: 1, ExecutorType: executor, TaskID: task, Status: "running"}, "{}"); err != nil {
+		f.t.Fatal(err)
+	}
+	return id
+}
+
+// waiting is a run's step waiting on its service.
+func (f *mootFixture) waiting(runID, step, executor string) {
+	f.t.Helper()
+	if err := f.db.WaitWorkflowStepOnService(context.Background(), runID, step, f.attempt(runID, step, executor, "")); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// waitingAgent is a run's agent step, its agent doing activity.
+func (f *mootFixture) waitingAgent(runID, task, activity string) {
+	f.t.Helper()
+	ctx := context.Background()
+	if err := f.db.CreateTask(ctx, store.Task{ID: task, Title: task, Status: "Doing"}); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.InsertAgentSession(ctx, store.AgentSession{TaskID: task, TmuxSession: "legato-" + task, AgentKind: "claude-code", Status: "running"}); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.UpdateAgentActivity(ctx, task, activity); err != nil {
+		f.t.Fatal(err)
+	}
+	session, err := f.db.GetAgentSessionByTaskID(ctx, task)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.MarkWorkflowStepWaiting(ctx, runID, "build", f.attempt(runID, "build", "agent.run", task), session, "", task); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -192,4 +234,66 @@ func TestAPausedStepClearsOnceItsRunEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.want(0, "cancelled")
+}
+
+// An agent that asks is the operator's to answer, until it works again; one
+// idle before its step is done is FYI.
+func TestAWorkflowAgentsAskIsItsOwnKind(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newMootFixture(t)
+	f.run("wr-1", 0, "running", "build", "agent.run", "pending")
+	f.waitingAgent("wr-1", "task-1", store.ActivityWaiting)
+	signal := func() string {
+		t.Helper()
+		if f.open() == 0 {
+			return ""
+		}
+		items, err := f.attention.List(ctx, AttentionFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		primary, _ := PrimaryAction(items[0].Actions)
+		return items[0].SignalKind + " " + primary.ID
+	}
+	for activity, want := range map[string]string{store.ActivityWaiting: "workflow_agent_asks open_agent", "": "workflow_waiting_agent prompt", store.ActivityError: "workflow_waiting_agent prompt", store.ActivityWorking: ""} {
+		if err := f.db.UpdateAgentActivity(ctx, "task-1", activity); err != nil {
+			t.Fatal(err)
+		}
+		if got := signal(); got != want {
+			t.Errorf("activity %q raises %q, want %q", activity, got, want)
+		}
+	}
+}
+
+// The rail shows an agent's approval or operator item, not its step's ask
+// beside it.
+func TestTheRailShowsAWorkflowAgentsWaitOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newMootFixture(t)
+	f.run("wr-1", 0, "running", "build", "agent.run", "pending")
+	f.waitingAgent("wr-1", "task-1", store.ActivityWaiting)
+	f.want(1, "asking")
+	items, err := f.attention.List(ctx, AttentionFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rail := func() int {
+		t.Helper()
+		asks, err := f.attention.RailAsks(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(RailView(items, config.RailConfig{}, asks))
+	}
+	if got := rail(); got != 1 {
+		t.Fatalf("the rail shows %d, want the ask", got)
+	}
+	if _, _, err := f.db.InsertApproval(ctx, store.Approval{ID: "ap-1", Source: ApprovalSourceAgentQuestion, SourceKey: "q", ExecutionID: "e-1", TaskID: "task-1", Title: "Which?", Status: store.ApprovalPending}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rail(); got != 0 {
+		t.Fatalf("the rail shows %d beside the approval", got)
+	}
 }

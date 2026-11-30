@@ -53,7 +53,7 @@ func (a *PRAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, er
 		}
 		// One item per PR of the task, in stack order.
 		for _, pr := range TaskPullRequests(task, branches[task.ID]) {
-			if item, ok := prMergeBlocker(task, pr, argusPRs); ok {
+			if item, ok := prMergeBlocker(task, pr, argusPRs, func() bool { return a.handled(ctx, task, pr) }); ok {
 				items = append(items, item)
 			}
 		}
@@ -75,8 +75,9 @@ func (a *PRAttentionAdapter) trackedBranches(ctx context.Context) (map[string][]
 
 // prMergeBlocker is the Merge blocker item of one of a task's PRs: an open,
 // ready PR with something that stands in its way until someone acts, as its
-// verdict says it.
-func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool) (AttentionInput, bool) {
+// verdict says it. It needs the operator when it waits for nothing of its
+// author, or for what nobody handles (handled).
+func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool, handled func() bool) (AttentionInput, bool) {
 	if meta.PRNumber == 0 || !strings.EqualFold(meta.State, "OPEN") || meta.IsDraft {
 		return AttentionInput{}, false
 	}
@@ -92,8 +93,19 @@ func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool)
 	if argusHasIt {
 		revision += ":argus"
 	}
+	signal, review := AttentionSignalPRNeedsYou, "Open PR"
+	if verdict.Has(PRNeedsReview) {
+		review = "Review PR"
+	}
+	if slices.ContainsFunc(verdict.Blockers(), authorsWork) && handled() {
+		signal = AttentionSignalPRMergeBlocked
+	}
+	url := meta.PRURL
+	if url == "" {
+		url = fmt.Sprintf("https://github.com/%s/pull/%d", meta.Repo, meta.PRNumber)
+	}
 	return AttentionInput{
-		SignalKind:     AttentionSignalPRMergeBlocked,
+		SignalKind:     signal,
 		SourceKey:      fmt.Sprintf("%s:%d", task.ID, meta.PRNumber),
 		SourceRevision: revision,
 		TaskID:         task.ID,
@@ -104,8 +116,51 @@ func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool)
 		Category:       "pull_request",
 		Urgency:        "high",
 		Navigation:     AttentionNavigation{Kind: "task", Target: task.ID},
-		Actions:        []AttentionAction{{ID: "open", Label: "Open task", Kind: "navigate"}},
+		Actions: []AttentionAction{{ID: "open", Label: "Open task", Kind: "navigate"},
+			{ID: "open_pr", Label: review, Kind: "navigate", Href: url, Intent: "primary"}},
 	}, true
+}
+
+// authorsWork says whether a blocker is for the pull request's author to
+// fix, not for a reviewer.
+func authorsWork(reason PRReason) bool {
+	switch reason.Kind {
+	case PRConflicts, PRFailing, PRChangesRequested, PRCancelled, PRBehind:
+		return true
+	}
+	return false
+}
+
+// prHandlerSource says who is on a pull request, when the source knows.
+type prHandlerSource interface {
+	ActiveReviewLoop(ctx context.Context, repo string, pr int) (*store.ReviewLoop, error)
+	GetAgentSessionByTaskID(ctx context.Context, taskID string) (*store.AgentSession, error)
+	OpenAwayTask(ctx context.Context, taskID string) (*store.AwayTask, error)
+}
+
+// handled says whether a task's pull request is being worked on: a review
+// loop has it (a stuck loop says so itself), its worker does, or its task's
+// agent works, or waits on the operator in an item of its own.
+func (a *PRAttentionAdapter) handled(ctx context.Context, task *store.Task, meta PRMetaView) bool {
+	source, ok := a.tasks.(prHandlerSource)
+	if !ok {
+		return false
+	}
+	if loop, err := source.ActiveReviewLoop(ctx, meta.Repo, meta.PRNumber); err == nil && loop != nil {
+		return true
+	}
+	if away, err := source.OpenAwayTask(ctx, task.ID); err == nil && away.State == store.AwayAway {
+		return true
+	}
+	session, err := source.GetAgentSessionByTaskID(ctx, task.ID)
+	if err != nil {
+		return false
+	}
+	switch session.Activity {
+	case store.ActivityWorking, store.ActivityBackground, store.ActivityWaiting:
+		return true
+	}
+	return false
 }
 
 // argusPRs is the set of PRs Argus has an open case on, when the source

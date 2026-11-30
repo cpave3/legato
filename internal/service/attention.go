@@ -48,13 +48,25 @@ type AttentionAction struct {
 const AttentionPicksMacro = "macro"
 
 const (
-	AttentionSignalPlanDecision                = "plan_decision"
-	AttentionSignalReviewReady                 = "review_ready"
-	AttentionSignalPRMergeBlocked              = "pr_merge_blocked"
-	AttentionSignalAgentWaiting                = "agent_waiting"
-	AttentionSignalAgentError                  = "agent_error"
-	AttentionSignalWorkflowManualGate          = "workflow_manual_gate"
-	AttentionSignalWorkflowWaitingAgent        = "workflow_waiting_agent"
+	AttentionSignalPlanDecision = "plan_decision"
+	AttentionSignalReviewReady  = "review_ready"
+	// AttentionSignalPRMergeBlocked is a pull request something blocks that
+	// an agent or a review loop is on; AttentionSignalPRNeedsYou one only
+	// the operator can move on (LEG-733).
+	AttentionSignalPRMergeBlocked     = "pr_merge_blocked"
+	AttentionSignalPRNeedsYou         = "pr_needs_you"
+	AttentionSignalAgentWaiting       = "agent_waiting"
+	AttentionSignalAgentError         = "agent_error"
+	AttentionSignalWorkflowManualGate = "workflow_manual_gate"
+	// AttentionSignalWorkflowAgentAsks is a step's agent waiting for the
+	// operator's answer; AttentionSignalWorkflowWaitingAgent one idle, in
+	// error or ended before its step was done.
+	AttentionSignalWorkflowAgentAsks    = "workflow_agent_asks"
+	AttentionSignalWorkflowWaitingAgent = "workflow_waiting_agent"
+	// AttentionSignalWorkflowPaused is a run held at a step that failed,
+	// until the operator chooses; AttentionSignalWorkflowFailed a run that
+	// failed.
+	AttentionSignalWorkflowPaused              = "workflow_paused"
 	AttentionSignalWorkflowFailed              = "workflow_failed"
 	AttentionSignalWorkflowTriggerInput        = "workflow_trigger_input"
 	AttentionSignalWorkflowTriggerConfirmation = "workflow_trigger_confirmation"
@@ -94,10 +106,13 @@ var defaultAttentionSignals = []string{
 	AttentionSignalPlanDecision,
 	AttentionSignalReviewReady,
 	AttentionSignalPRMergeBlocked,
+	AttentionSignalPRNeedsYou,
 	AttentionSignalAgentWaiting,
 	AttentionSignalAgentError,
 	AttentionSignalWorkflowManualGate,
+	AttentionSignalWorkflowAgentAsks,
 	AttentionSignalWorkflowWaitingAgent,
+	AttentionSignalWorkflowPaused,
 	AttentionSignalWorkflowFailed,
 	AttentionSignalWorkflowReviewStuck,
 	AttentionSignalWorkflowReviewAuthor,
@@ -145,10 +160,13 @@ var knownAttentionSignals = map[string]bool{
 	AttentionSignalPlanDecision:                true,
 	AttentionSignalReviewReady:                 true,
 	AttentionSignalPRMergeBlocked:              true,
+	AttentionSignalPRNeedsYou:                  true,
 	AttentionSignalAgentWaiting:                true,
 	AttentionSignalAgentError:                  true,
 	AttentionSignalWorkflowManualGate:          true,
+	AttentionSignalWorkflowAgentAsks:           true,
 	AttentionSignalWorkflowWaitingAgent:        true,
+	AttentionSignalWorkflowPaused:              true,
 	AttentionSignalWorkflowFailed:              true,
 	AttentionSignalWorkflowReviewStuck:         true,
 	AttentionSignalWorkflowReviewAuthor:        true,
@@ -230,6 +248,8 @@ type AttentionItem struct {
 	// RailGroup is the rail group the item is switched with; only the
 	// rail view (RailView) sets it.
 	RailGroup string `json:"rail_group,omitempty"`
+	// Tier is who the item is for: needs_you, alert or fyi (AttentionTierOf).
+	Tier string `json:"tier"`
 }
 
 type AttentionFilter struct {
@@ -639,6 +659,7 @@ func decodeAttentionItem(item store.AttentionItem) (*AttentionItem, error) {
 		TaskID: item.TaskID, WorkspaceID: item.WorkspaceID, Title: item.Title, Reason: item.Reason,
 		Detail: item.Detail, Category: item.Category, Urgency: item.Urgency, Status: item.Status,
 		DismissedRevision: item.DismissedRevision, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
+		Tier: AttentionTierOf(item.SignalKind),
 	}
 	if err := json.Unmarshal([]byte(item.NavigationJSON), &out.Navigation); err != nil {
 		return nil, fmt.Errorf("decoding attention navigation: %w", err)

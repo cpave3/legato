@@ -41,7 +41,7 @@ func (a *ReviewAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput
 			Category:       "review",
 			Urgency:        "normal",
 			Navigation:     AttentionNavigation{Kind: "review", Target: review.TourID},
-			Actions:        []AttentionAction{{ID: "open", Label: "Open review", Kind: "navigate"}},
+			Actions:        []AttentionAction{{ID: "open", Label: "Open review", Kind: "navigate", Intent: "primary"}},
 		})
 	}
 	return items, nil

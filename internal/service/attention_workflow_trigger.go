@@ -47,7 +47,7 @@ func (a *WorkflowTriggerAttentionAdapter) Snapshot(ctx context.Context) ([]Atten
 		if request.Status == "held" {
 			items = append(items, AttentionInput{Producer: a.Producer(), SignalKind: AttentionSignalWorkflowTriggerLoopStop, SourceKey: request.ID, SourceRevision: request.UpdatedAt + ":" + request.Status, TaskID: transition.TaskID, Title: request.WorkflowName,
 				Reason: "Stopped to prevent a loop", Detail: fmt.Sprintf("%s: %s. Run it anyway, or pause the trigger here.", request.TriggerKind, request.Error), Category: "workflow", Urgency: "high", Navigation: navigation,
-				Actions: []AttentionAction{{ID: "run_anyway", Label: "Run anyway", Kind: "execute"}, {ID: "pause_trigger", Label: "Pause trigger", Kind: "execute", RequiresConfirm: true}}})
+				Actions: []AttentionAction{{ID: "run_anyway", Label: "Run anyway", Kind: "execute", Intent: "primary"}, {ID: "pause_trigger", Label: "Pause trigger", Kind: "execute", RequiresConfirm: true}}})
 			continue
 		}
 		missing := []string{}
@@ -57,7 +57,7 @@ func (a *WorkflowTriggerAttentionAdapter) Snapshot(ctx context.Context) ([]Atten
 		if request.TransitionID == "" {
 			detail = fmt.Sprintf("%s fired %s; missing: %v.", request.TriggerKind, request.WorkflowName, missing)
 		}
-		actions := []AttentionAction{{ID: "provide_inputs", Label: "Provide inputs", Kind: "navigate"}, {ID: "skip", Label: "Skip this trigger", Kind: "execute", RequiresConfirm: true}}
+		actions := []AttentionAction{{ID: "provide_inputs", Label: "Provide inputs", Kind: "navigate", Intent: "primary"}, {ID: "skip", Label: "Skip this trigger", Kind: "execute", RequiresConfirm: true}}
 		signalKind := AttentionSignalWorkflowTriggerInput
 		urgency := "normal"
 		if request.Status == "waiting_confirmation" {
@@ -67,7 +67,7 @@ func (a *WorkflowTriggerAttentionAdapter) Snapshot(ctx context.Context) ([]Atten
 			if request.TransitionID == "" {
 				detail = fmt.Sprintf("%s fired. Run %s?", request.TriggerKind, request.WorkflowName)
 			}
-			actions = []AttentionAction{{ID: "confirm", Label: "Run workflow", Kind: "execute"}, {ID: "skip", Label: "Skip this trigger", Kind: "execute", RequiresConfirm: true}}
+			actions = []AttentionAction{{ID: "confirm", Label: "Run workflow", Kind: "execute", Intent: "primary"}, {ID: "skip", Label: "Skip this trigger", Kind: "execute", RequiresConfirm: true}}
 		} else if request.Status == "failed" {
 			signalKind = AttentionSignalWorkflowTriggerFailed
 			urgency = "high"

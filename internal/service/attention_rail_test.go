@@ -30,7 +30,7 @@ func TestEveryKnownSignalHasARailGroup(t *testing.T) {
 		AttentionSignalWorkflowReviewAuthor: "workflows", AttentionSignalWorkflowReviewSteward: "workflows",
 		AttentionSignalPlanDecision: "plans",
 		AttentionSignalReviewReady:  "review", AttentionSignalHandoffDone: "review",
-		AttentionSignalPRMergeBlocked: "merge", AttentionSignalArgusCase: "merge", AttentionSignalArgusNeedsYou: "merge",
+		AttentionSignalPRMergeBlocked: "merge", AttentionSignalPRNeedsYou: "merge", AttentionSignalArgusCase: "merge", AttentionSignalArgusNeedsYou: "merge",
 		AttentionSignalUpdateAvailable: "legato", AttentionSignalAgentsInterrupted: "legato", AttentionSignalHandoffFailed: "legato",
 		"something_new": "legato",
 	} {
@@ -40,13 +40,16 @@ func TestEveryKnownSignalHasARailGroup(t *testing.T) {
 	}
 }
 
+// openPrimary is an item's action that resolves it.
+var openPrimary = []AttentionAction{{ID: "open", Label: "Open", Kind: "navigate", Intent: "primary"}}
+
 func TestTheRailViewFollowsEachSetting(t *testing.T) {
 	t.Parallel()
 	items := []AttentionItem{
-		{ID: "a", SignalKind: AttentionSignalOperatorAction},
-		{ID: "r", SignalKind: AttentionSignalReviewReady},
-		{ID: "m", SignalKind: AttentionSignalPRMergeBlocked},
-		{ID: "u", SignalKind: AttentionSignalUpdateAvailable},
+		{ID: "a", SignalKind: AttentionSignalOperatorAction, Actions: openPrimary},
+		{ID: "r", SignalKind: AttentionSignalReviewReady, Actions: openPrimary},
+		{ID: "m", SignalKind: AttentionSignalPRNeedsYou, Actions: openPrimary},
+		{ID: "u", SignalKind: AttentionSignalRestartRolledBack, Actions: openPrimary},
 	}
 	ids := func(rail config.RailConfig) string {
 		out := ""
@@ -55,12 +58,12 @@ func TestTheRailViewFollowsEachSetting(t *testing.T) {
 		}
 		return out
 	}
-	if got := ids(config.RailConfig{}); got != "a:actions u:legato " {
+	if got := ids(config.RailConfig{}); got != "a:actions r:review m:merge u:legato " {
 		t.Fatalf("by default the rail shows %q", got)
 	}
 	on, off := true, false
-	if got := ids(config.RailConfig{Review: &on, Merge: &on, Actions: &off}); got != "r:review m:merge u:legato " {
-		t.Fatalf("with review and merge on and actions off, the rail shows %q", got)
+	if got := ids(config.RailConfig{Review: &on, Merge: &off, Actions: &off}); got != "r:review u:legato " {
+		t.Fatalf("with merge and actions off, the rail shows %q", got)
 	}
 	if items[0].RailGroup != "" {
 		t.Fatal("the rail view changed the items it was given")
@@ -122,15 +125,18 @@ func TestTheRailShowsOneItemForOneWait(t *testing.T) {
 		waiting("e-posted"),
 		waiting("e-plain"),
 	}
+	for i := range items {
+		items[i].Actions = openPrimary
+	}
 	got := ""
 	for _, item := range RailView(items, config.RailConfig{}, asks) {
 		got += item.ID + " "
 	}
-	if want := "approval-q op-a error-q w-e-plain "; got != want {
+	if want := "approval-q op-a w-e-plain "; got != want {
 		t.Fatalf("the rail shows %q, want %q", got, want)
 	}
 	// Without what the agents ask, the rail filters by group alone.
-	if got := len(RailView(items, config.RailConfig{}, RailAsks{})); got != len(items) {
-		t.Fatalf("with no asks the rail shows %d of %d", got, len(items))
+	if got := len(RailView(items, config.RailConfig{}, RailAsks{})); got != len(items)-1 {
+		t.Fatalf("with no asks the rail shows %d of %d, less the error, which is FYI", got, len(items))
 	}
 }

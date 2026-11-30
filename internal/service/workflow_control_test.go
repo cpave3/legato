@@ -323,7 +323,7 @@ steps:
 			}
 		case paused.Run.ID + ":open":
 			sawPause = true
-			if item.SignalKind != AttentionSignalWorkflowFailed || !strings.Contains(item.Reason, "/workflows/runs/wr-other") ||
+			if item.SignalKind != AttentionSignalWorkflowPaused || !strings.Contains(item.Reason, "/workflows/runs/wr-other") ||
 				actions(item) != "open=Open run,retry=Retry,skip=Skip,stop=Stop" {
 				t.Errorf("pause item = %+v (%s)", item, actions(item))
 			}

@@ -378,7 +378,7 @@ var RailGroups = []string{"actions", "questions", "done", "other", "approvals", 
 
 // RailGroupDefault is what an unset group's switch is.
 func RailGroupDefault(group string) bool {
-	return group != "review" && group != "merge"
+	return true
 }
 
 // Shows says whether the rail shows a group.

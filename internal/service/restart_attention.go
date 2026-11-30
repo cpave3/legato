@@ -49,7 +49,7 @@ func (a *RestartAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInpu
 			Title:      "A restart of Legato failed and was rolled back",
 			Reason:     reason + " failed, so Legato put its configuration back and started on it.",
 			Detail:     r.Failure,
-			Actions:    []AttentionAction{{ID: "open", Label: "Open settings", Kind: "navigate"}},
+			Actions:    []AttentionAction{{ID: "open", Label: "Open settings", Kind: "navigate", Intent: "primary"}},
 		})
 	}
 	return items, nil

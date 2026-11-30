@@ -99,7 +99,7 @@ func (a *WorkflowAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInp
 		case "gate":
 			signalKind = AttentionSignalWorkflowGate
 		case "paused":
-			signalKind = AttentionSignalWorkflowFailed
+			signalKind = AttentionSignalWorkflowPaused
 			urgency = "high"
 		}
 		if s.signal != "" {
@@ -193,6 +193,10 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 		if !attempt.NeedsAttention || attempt.Status != "waiting_agent" {
 			continue
 		}
+		if attempt.AgentActivity == store.ActivityWaiting {
+			states = append(states, agentAsksState(run, attempt))
+			continue
+		}
 		states = append(states, workflowAttentionState{
 			runID: run.ID, stepID: attempt.Path, kind: "waiting_agent",
 			revision: fmt.Sprintf("agent:%s:%s:%d", attempt.Path, attempt.Status, attempt.AttemptNumber),
@@ -202,6 +206,23 @@ func (a *WorkflowAttentionAdapter) collectRunStates(run store.WorkflowRun, view 
 		})
 	}
 	return states
+}
+
+// agentAsksState is the item of a step's agent that waits for the operator's
+// answer: Open agent, on the agent's own task.
+func agentAsksState(run store.WorkflowRun, attempt store.WorkflowStepAttempt) workflowAttentionState {
+	taskID := attempt.TaskID
+	if taskID == "" {
+		taskID = run.TaskID
+	}
+	return workflowAttentionState{
+		runID: run.ID, stepID: attempt.Path, kind: "asks", signal: AttentionSignalWorkflowAgentAsks,
+		revision: fmt.Sprintf("asks:%s:%d", attempt.Path, attempt.AttemptNumber),
+		runTitle: run.WorkflowTitle, taskID: taskID,
+		reason: attempt.AttentionReason,
+		action: AttentionAction{ID: "open_agent", Label: "Open agent", Kind: "navigate", Href: agentHref(taskID, run.ID)},
+		more:   []AttentionAction{{ID: "prompt", Label: "Prompt to continue", Kind: "execute"}},
+	}
 }
 
 // waitingState is the item of a step waiting on its service that needs the
