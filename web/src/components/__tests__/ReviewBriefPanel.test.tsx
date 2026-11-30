@@ -42,6 +42,13 @@ describe("ReviewBriefPanel", () => {
     expect(screen.getByRole("region", { name: "Review brief" }).textContent).toContain("#12 Checks running (E2E) · Blocked: needs a required review")
   })
 
+  it("says a stale brief was pushed past and takes nothing on its items", () => {
+    render(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "One")], { state: "stale" })} />)
+    expect(screen.getByText(/Pushed to since this brief was written/)).toBeTruthy()
+    expect(screen.getByRole("article", { name: "Decision made for you: One" })).toBeTruthy()
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+
   it("acknowledges, asks with the note as the question, and flags through the API", async () => {
     const one = item("bi-1", "One")
     setOutcome.mockImplementation(async (_b: string, _id: string, itemId: string, outcome: string) => brief([{ ...one, id: itemId, outcome } as ReviewBriefItem]))

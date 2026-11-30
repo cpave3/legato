@@ -260,8 +260,9 @@ func (s *ReviewPassService) StartWatchEvents(ctx context.Context, bus *events.Bu
 }
 
 // watchLoops reads, as the reviewer App, the pull requests and comments of
-// every open steward loop whose watch is due: one session (one token) per
-// loop per tick. The steward routes what it read (routeWatch).
+// every open steward loop, and every loop whose human gate waits on its
+// brief (LEG-729), whose watch is due: one session (one token) per loop per
+// tick. The steward routes what it read (routeWatch).
 func (s *ReviewPassService) watchLoops(ctx context.Context) {
 	github, ok := s.opts.GitHub.(ReviewWatchGitHub)
 	if !ok || github == nil {
@@ -276,7 +277,7 @@ func (s *ReviewPassService) watchLoops(ctx context.Context) {
 	}
 	keep := map[string]bool{}
 	for _, l := range loops {
-		if !l.Steward {
+		if !l.Steward && !s.gateWaits(ctx, &l) {
 			continue
 		}
 		keep[l.ID] = true

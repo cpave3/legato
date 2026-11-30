@@ -135,13 +135,7 @@ func TestAPushThatChangesAWorkflowIsAskedForOnceASessionAndPushedWithTheWorkflow
 	if perms := f.lastPush(t); perms["workflows"] != "write" || perms["contents"] != "write" {
 		t.Fatalf("the push carried a token with %v", perms)
 	}
-	f.github.mu.Lock()
-	defer f.github.mu.Unlock()
-	for token, perms := range f.github.tokens {
-		if perms["contents"] == "write" || perms["workflows"] == "write" {
-			t.Fatalf("write token %s is still live", token)
-		}
-	}
+	f.github.waitWriteTokensRevoked(t)
 }
 
 func TestAnOrdinaryPushNeverCarriesTheWorkflowsPermission(t *testing.T) {

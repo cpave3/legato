@@ -16,9 +16,10 @@ var reservedWorkflowNames = map[string]bool{ReviewLoopWorkflowName: true}
 const builtInSourcePrefix = "builtin:"
 
 // reviewLoopYAML is the built-in review-loop: open, a repeat loop of a pass
-// then, when clean, a confirm or, with changes, a wait for the author,
-// until approved, closed or stuck; then, with ready, mark the approved
-// stack ready (LEG-588); then, with steward, the steward (LEG-590): a
+// then, when clean, a confirm or, with changes, a wait for the author, and,
+// with ready, mark the approved stack ready (LEG-588; a push since the
+// approval runs another pass first, LEG-729), until approved, closed or
+// stuck; then, with steward, the steward (LEG-590): a
 // repeat loop that watches the approved pull requests and reviews them
 // again after each push or dispute, until they merge, close, go idle or the
 // operator ends it; then close. With brief (review brief 2/3), each
@@ -97,7 +98,7 @@ outputs:
   approval_withheld: {type: boolean, value: "${{ steps.close.outputs.approval_withheld }}", description: "true when a pull request whose author is outside the repository got a COMMENT instead of an APPROVE"}
   summary_path: {type: string, value: "${{ steps.close.outputs.summary_path }}", description: A Markdown summary of every pass}
   linked_task: {type: string, value: "${{ steps.close.outputs.linked_task }}", description: "The board task the pull requests belong to, or empty"}
-  ready: {type: boolean, value: "${{ steps.ready.outputs.ready ?? false }}", description: "true when the stack was marked ready"}
+  ready: {type: boolean, value: "${{ steps.review.outputs.last.ready ?? false }}", description: "true when the stack was marked ready"}
   brief_id: {type: string, value: "${{ steps.close.outputs.brief_id }}", description: "The loop's newest review brief, or empty"}
 steps:
   - id: open
@@ -123,7 +124,10 @@ steps:
     # fails and its on_failure decides; Retry resumes this loop.
     loop: {repeat: true, max: 100, until: {field: loop.last.state, in: [approved, closed, stuck]}, on_failure: fail}
     outputs:
-      state: {type: string, value: "${{ steps.gate.outputs.state ?? steps.confirm.outputs.state ?? steps.author.outputs.state ?? steps.pass.outputs.state }}"}
+      # moved, from the gate or ready, is none of until's: a push since the
+      # approval runs another pass (LEG-729).
+      state: {type: string, value: "${{ steps.ready.outputs.state ?? steps.gate.outputs.state ?? steps.confirm.outputs.state ?? steps.author.outputs.state ?? steps.pass.outputs.state }}"}
+      ready: {type: boolean, value: "${{ steps.ready.outputs.ready ?? false }}"}
     steps:
       - id: pass
         title: Review pass
@@ -149,14 +153,17 @@ steps:
         if: {all: [{field: steps.open.outputs.human_gate, equals: ready}, {field: steps.brief.outputs.nothing_needed, equals: false}]}
         type: github.pr.review.wait
         with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
-  - id: ready
-    title: Mark the stack ready
-    if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.review.outputs.last.state, equals: approved}]}
-    # A pull request that will not be marked ready waits for the
-    # operator: Retry, Skip or Stop.
-    on_failure: pause
-    type: github.pr.ready
-    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+      - id: ready
+        title: Mark the stack ready
+        # Not when the gate gave anything but approved: a flagged item or a
+        # push goes back for a pass first, and a closed loop has nothing
+        # to mark ready.
+        if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}, {any: [{field: steps.gate.outputs.state, empty: true}, {field: steps.gate.outputs.state, equals: approved}]}]}
+        # A pull request that will not be marked ready waits for the
+        # operator: Retry, Skip or Stop.
+        on_failure: pause
+        type: github.pr.ready
+        with: {loop: "${{ steps.open.outputs.loop_id }}", on_moved: review}
   - id: steward
     title: Look after the pull requests
     if: {all: [{field: workflow.inputs.steward, equals: true}, {field: steps.review.outputs.last.state, equals: approved}]}
@@ -193,11 +200,12 @@ steps:
       - id: ready
         title: Mark the stack ready
         # Not after a flagged brief item sent the loop back to its author
-        # (the gate gives ready): the next watch reviews the fix first.
-        if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}, {not: {field: steps.gate.outputs.state, equals: ready}}]}
+        # (the gate gives ready), or a push to review (moved): the next
+        # watch reviews it first.
+        if: {all: [{field: workflow.inputs.ready, equals: true}, {field: steps.confirm.outputs.state, equals: approved}, {any: [{field: steps.gate.outputs.state, empty: true}, {field: steps.gate.outputs.state, equals: approved}]}]}
         on_failure: pause
         type: github.pr.ready
-        with: {loop: "${{ steps.open.outputs.loop_id }}"}
+        with: {loop: "${{ steps.open.outputs.loop_id }}", on_moved: review}
   - id: close
     title: Close the review loop
     type: github.pr.review.close

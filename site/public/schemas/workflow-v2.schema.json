@@ -4430,7 +4430,7 @@
     },
     "with.github.pr.ready": {
       "additionalProperties": false,
-      "description": "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it.",
+      "description": "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it. A push since the approval fails it too, unless the step is set to send the loop back for a review pass.",
       "properties": {
         "loop": {
           "description": "The loop's ID: ${{ steps.\u003copen step\u003e.outputs.loop_id }}",
@@ -4442,6 +4442,30 @@
             "kind": "string",
             "label": "Review loop",
             "order": 1
+          }
+        },
+        "on_moved": {
+          "anyOf": [
+            {
+              "enum": [
+                "fail",
+                "review"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": "fail",
+          "description": "fail: the step fails (not_approved_at_heads); review: it completes with state moved and the loop goes back for a review pass, which the workflow's next pass step waits for",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "When a head moved since the approval",
+            "order": 2
           }
         }
       },
@@ -4458,6 +4482,11 @@
             "description": "true once every open pull request of the stack is ready",
             "name": "ready",
             "type": "boolean"
+          },
+          {
+            "description": "approved, or with on_moved review, moved: a head moved since the approval and the loop goes back to review",
+            "name": "state",
+            "type": "string"
           },
           {
             "description": "The pull requests marked ready, bottom first",
@@ -7745,12 +7774,16 @@
         "type": "github.pr.review.close"
       },
       {
-        "description": "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it.",
+        "description": "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it. A push since the approval fails it too, unless the step is set to send the loop back for a review pass.",
         "group": "Code",
         "outputs": [
           {
             "name": "ready",
             "type": "boolean"
+          },
+          {
+            "name": "state",
+            "type": "string"
           },
           {
             "name": "flipped",

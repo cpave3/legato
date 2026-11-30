@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -178,9 +179,10 @@ func TestARunningAgentKeepsItsSSHAgentThroughARestart(t *testing.T) {
 	db := channelsTestDB(t)
 	cfg, creds := sshChannelsConfig(t)
 	ctx := context.Background()
-	runningExecution(t, db, "ex-run", time.Now(), true)
 	before := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
 	// As a spawn gives it, in this process or another.
+	before.Channels().PrepareSession("ex-run")
+	runningExecution(t, db, "ex-run", time.Now(), true)
 	if _, err := before.Channels().SessionEnv(ctx, "t-ex-run", "ex-run"); err != nil {
 		t.Fatal(err)
 	}
@@ -206,6 +208,75 @@ func TestARunningAgentKeepsItsSSHAgentThroughARestart(t *testing.T) {
 	if problems, _ := db.ListSSHSocketProblems(ctx); len(problems) != 0 {
 		t.Fatalf("problems = %+v", problems)
 	}
+}
+
+// A host that takes over while another process is spawning an agent, whose
+// execution is recorded and which has not been given its environment yet,
+// does not take it for one of an older Legato.
+func TestAnAgentBeingSpawnedAsAHostTakesOverIsNotTakenForAnOldOne(t *testing.T) {
+	dir := shortDir(t)
+	db := channelsTestDB(t)
+	cfg, creds := sshChannelsConfig(t)
+	ctx := context.Background()
+	spawner := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	spawner.Stop() // another process, which serves nothing
+	spawner.Channels().PrepareSession("ex-mid")
+	runningExecution(t, db, "ex-mid", time.Now().Add(-time.Second), true)
+
+	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	defer host.Stop()
+	host.Reconcile(ctx)
+	env, err := spawner.Channels().SessionEnv(ctx, "t-ex-mid", "ex-mid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys := listKeysAt(t, env["SSH_AUTH_SOCK"]); len(keys) != 1 {
+		t.Fatalf("keys = %v", keys)
+	}
+	if problems, _ := db.ListSSHSocketProblems(ctx); len(problems) != 0 {
+		t.Fatalf("problems = %+v", problems)
+	}
+}
+
+// A session that starts while the host reads what runs keeps its socket: the
+// host does not take it for one that ended.
+func TestASessionStartedDuringAReconcileKeepsItsSocket(t *testing.T) {
+	dir := shortDir(t)
+	db := channelsTestDB(t)
+	cfg, creds := sshChannelsConfig(t)
+	ctx := context.Background()
+	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	defer host.Stop()
+	started := make(chan error, 1)
+	var once sync.Once
+	list := func(ctx context.Context) ([]store.Execution, error) {
+		running, err := db.ListRunningExecutions(ctx)
+		once.Do(func() {
+			go func() {
+				host.Channels().PrepareSession("ex-new")
+				runningExecution(t, db, "ex-new", time.Now(), true)
+				_, err := host.Channels().SessionEnv(ctx, "t-ex-new", "ex-new")
+				started <- err
+			}()
+			// Time for the spawn to open its socket before the old list is
+			// used; it waits for the Reconcile instead.
+			select {
+			case err := <-started:
+				started <- err
+			case <-time.After(300 * time.Millisecond):
+			}
+		})
+		return running, err
+	}
+	host.serveMu.Lock()
+	host.listRunning = list
+	host.serveMu.Unlock()
+
+	host.Reconcile(ctx)
+	if err := <-started; err != nil {
+		t.Fatal(err)
+	}
+	listKeysAt(t, host.Channels().SSHSocketPath("ex-new"))
 }
 
 // An agent started before sockets had folders names the flat path. Outside
@@ -270,11 +341,9 @@ func TestASocketTheHostCannotServeIsRecordedUntilItCan(t *testing.T) {
 	db := channelsTestDB(t)
 	cfg, creds := sshChannelsConfig(t)
 	ctx := context.Background()
-	runningExecution(t, db, "ex-taken", time.Now(), true)
-	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
-	defer host.Stop()
-	path := host.Channels().SSHSocketPath("ex-taken")
-	// Something else serves the path.
+	// Something else serves the path before the host starts, which looks at
+	// once, on its own goroutine.
+	path := filepath.Join(dir, sshSocketDirName, "ex-taken", service.SSHSocketName)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +351,9 @@ func TestASocketTheHostCannotServeIsRecordedUntilItCan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	runningExecution(t, db, "ex-taken", time.Now(), true)
+	host := startChannelHost(ctx, cfg, db, channelsTestBroker(t, db, creds...), nil, dir)
+	defer host.Stop()
 	host.Reconcile(ctx)
 	problems, _ := db.ListSSHSocketProblems(ctx)
 	if len(problems) != 1 || problems[0].ExecutionID != "ex-taken" || !strings.Contains(problems[0].Problem, path) {
