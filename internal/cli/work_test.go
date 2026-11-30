@@ -18,6 +18,15 @@ func workOf(t *testing.T, s *store.Store) *service.WorkEngine {
 	return service.NewWorkEngine(s, service.WorkEngineOptions{})
 }
 
+// knowsRepository has Legato work in a repository: an agent names pull
+// requests of no other.
+func knowsRepository(t *testing.T, s *store.Store, repo string) {
+	t.Helper()
+	if _, err := s.SaveRepositoryPreset(context.Background(), store.RepositoryPreset{Name: repo, Repo: repo}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // standing is what was declared of a card and stands, as predicate:target.
 func standing(t *testing.T, s *store.Store, card string) string {
 	t.Helper()
@@ -48,6 +57,7 @@ func TestASessionDeclaresOnItsOwnCardOverTheBroker(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	knowsRepository(t, s, "acme/widget")
 	h := cli.NewBrokerHandler(s, cli.BrokerDeps{Ops: cli.WorkBrokerOps(workOf(t, s))})
 	declare := map[string]any{"card": "task2", "on": "merged:acme/widget#12", "reason": "its schema first"}
 	for token, want := range map[string]string{"lgb_own": "forbidden", "lgb_reviewer": "forbidden", "lgb_nobody": "unauthorized"} {
@@ -146,6 +156,7 @@ func TestDeclareBlockIsOfTheAgentsOwnCard(t *testing.T) {
 	execution := seedMCPAgent(t, s, "task1")
 	looking := map[string]string{"reviewer slot": seedReviewer(t, s, "task1"), "briefer slot": seedBriefer(t, s, "task1")}
 	seedTask(t, s, "task2", "Doing")
+	knowsRepository(t, s, "acme/widget")
 	opts := cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: execution, Work: workOf(t, s)}
 	session := connectMCP(t, opts)
 

@@ -117,9 +117,12 @@ type WorkEngineOptions struct {
 	OwnRepo      string
 	// Commit is the commit this Legato runs (version.Commit), and Contains
 	// says whether a commit of a repository contains another, where that is
-	// known: what running is answered from. Nil knows nothing.
-	Commit   string
-	Contains func(ctx context.Context, repo, commit, other string) (contains, known bool)
+	// known: what running is answered from. Nil knows nothing. Contained says
+	// it at once, where it is remembered: what a recompute asks, which keeps
+	// others waiting; Contains for nil.
+	Commit    string
+	Contains  func(ctx context.Context, repo, commit, other string) (contains, known bool)
+	Contained func(repo, commit, other string) (contains, known bool)
 }
 
 // WorkEngine keeps work_items, and serves it.
@@ -338,7 +341,13 @@ func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
 	c.unread = unread
 	c.logUnread()
 	c.write.MetAt = c.now
-	c.write.Met, err = readWorkConditions(ctx, c.engine.db, c.engine.opts, c.now, facts, c.before)
+	opts := c.engine.opts
+	if opts.Contained != nil {
+		opts.Contains = func(_ context.Context, repo, commit, other string) (bool, bool) {
+			return opts.Contained(repo, commit, other)
+		}
+	}
+	c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before)
 	return facts, err
 }
 

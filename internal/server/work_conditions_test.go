@@ -29,7 +29,7 @@ func conditionsServer(t *testing.T) (*Server, *store.Store) {
 	if err := db.InsertAwayTask(ctx, store.AwayTask{HandoffID: "h", TaskID: "away", WorkerInstanceID: "w", State: store.AwayAway, Purpose: "make_change", Kind: "new_branch", Repo: "o/r", Branch: "b", LeftColumn: "Doing"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.PutWorkCondition(ctx, store.WorkConditionRow{TaskID: "t2", Predicate: "closed", Target: "t1", Source: "agent", DeclaredBy: "ex-1", Reason: "its API"}); err != nil {
+	if _, _, err := db.DeclareWorkCondition(ctx, store.WorkConditionRow{TaskID: "t2", Predicate: "closed", Target: "t1", Source: "agent", DeclaredBy: "ex-1", Reason: "its API"}, 20, nil); err != nil {
 		t.Fatal(err)
 	}
 	srv.SetWorkItems(service.NewWorkEngine(db, service.WorkEngineOptions{}))

@@ -195,6 +195,35 @@ func TestRunningWaitsForTheInstancesCommit(t *testing.T) {
 	f.wantState("elsewhere", WorkReadyToMerge)
 }
 
+// A recompute, which keeps others waiting, asks only what is remembered.
+func TestARecomputeRunsNoGit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("card", "dep")
+	f.status(3, "merged", "sha", f.now, func(s *PRStatus) { s.MergeCommit = "m1" })
+	f.track("dep", "feat-3", 3)
+	here, err := InstanceID(ctx, f.db)
+	f.ok(err)
+	remembered, ran := false, 0
+	f.engine.opts.Commit = "abc123"
+	f.engine.opts.Contains = func(context.Context, string, string, string) (bool, bool) { ran++; return true, true }
+	f.engine.opts.Contained = func(string, string, string) (bool, bool) { return remembered, remembered }
+	f.idle("card")
+	f.declared("card", WorkPredicateRunning, "dep@"+here)
+	f.sweepAll()
+	f.wantWaits("card", "running dep@"+here+" unknown agent")
+	if ran != 0 {
+		t.Errorf("ran git %d times", ran)
+	}
+	if facts, err := f.engine.Facts(ctx, "card"); err != nil || ran == 0 || facts.Conditions[0].answer() != WorkMet {
+		t.Errorf("what is read for a person: %+v, %v", facts, err)
+	}
+	remembered = true
+	f.sweepAll()
+	f.wantWaits("card")
+}
+
 // What a condition waits for is read though no card tracks it: a pull request
 // never read, an open one that is due, and the merge commit of one that was
 // seen merged without it.

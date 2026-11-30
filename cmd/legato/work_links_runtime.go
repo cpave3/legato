@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -21,6 +22,7 @@ const brokerOwnerPoll = time.Second
 // surfaces disagree with it.
 type workRuntime struct {
 	engine        *service.WorkEngine
+	contains      *service.CommitContainment
 	disagreements *service.WorkDisagreements
 	stop          func()
 }
@@ -38,10 +40,12 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
-	contains := service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains
-	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake, Budgets: workBudgets(cfg),
-		Declared: tellConditions(ctx, db, send), Commit: version.Commit(), Contains: contains,
-		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
+	contains := commitContainment(cfg)
+	opts := workOptions(cfg, db, bus)
+	opts.Contains, opts.Contained = contains.Contains, contains.Contained
+	opts.Tell, opts.Declared, opts.ReeveWakes = workItemsTeller(ctx, db, send), tellConditions(ctx, db, send), cfg.Reeve.Watch.Wake
+	opts.Untied, opts.Load, opts.Compare = links.Untied, service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, disagreements.Compare
+	engine := service.NewWorkEngine(db, opts)
 	links.After = engine.Linked
 	if bus != nil {
 		engine.Watch(ctx, bus)
@@ -56,15 +60,52 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return &workRuntime{engine: engine, disagreements: disagreements, stop: cancel}
+	return &workRuntime{engine: engine, contains: contains, disagreements: disagreements, stop: cancel}
 }
 
 // newWorkConditions is the state engine as what declares and clears
 // conditions uses it, which computes nothing: the process that computes hears
 // of each on bus, or, in another, by declared.
 func newWorkConditions(cfg *config.Config, db *store.Store, bus *events.Bus, declared func(taskIDs []string)) *service.WorkEngine {
-	return service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Declared: declared, Budgets: workBudgets(cfg),
-		Commit: version.Commit(), Contains: service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains})
+	opts := workOptions(cfg, db, bus)
+	opts.Declared, opts.Contains = declared, commitContainment(cfg).Contains
+	return service.NewWorkEngine(db, opts)
+}
+
+// workOptions are what every state engine of a configuration is made with.
+func workOptions(cfg *config.Config, db *store.Store, bus *events.Bus) service.WorkEngineOptions {
+	opts := service.WorkEngineOptions{Bus: bus, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus)}
+	for _, r := range cfg.Repositories {
+		if r.Repo != "" {
+			opts.Repositories = append(opts.Repositories, r.Repo)
+		}
+	}
+	return opts
+}
+
+func commitContainment(cfg *config.Config) *service.CommitContainment {
+	return service.NewCommitContainment(service.CommitContainmentOptions{DataDir: config.ResolveDataDir(cfg), Git: gitrepo.Runner{},
+		OwnRepo: releaseRepo, MaxAge: cfg.RepositoryCache.MaxAgeDuration()})
+}
+
+// workGitHub makes the client that what is declared is read with.
+var workGitHub = func(cfg *config.Config) (service.GitHubClient, error) {
+	client, _, err := buildGitHubClient(cfg, nil)
+	return client, err
+}
+
+// pullRequestReader reads where a pull request stands, and keeps it, with a
+// client that is made when it is first asked.
+func pullRequestReader(cfg *config.Config, db *store.Store, bus *events.Bus) func(ctx context.Context, repo string, number int) error {
+	github := sync.OnceValues(func() (service.GitHubClient, error) { return workGitHub(cfg) })
+	return func(ctx context.Context, repo string, number int) error {
+		client, err := github()
+		if err != nil {
+			return err
+		}
+		_, err = service.NewPRTrackingService(db, bus, client, 0, 0).(service.PRStatusReader).ReadPRStatus(ctx, repo, number)
+		return err
+	}
 }
 
 // tellConditions is workConditionsTeller for a process that goes on: it keeps

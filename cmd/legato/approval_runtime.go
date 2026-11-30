@@ -45,6 +45,8 @@ type approvalRuntime struct {
 	scope *service.ScopeService
 	// work is the state engine, which serves every work item's state.
 	work *service.WorkEngine
+	// contains says what this Legato's and its workers' commits contain.
+	contains *service.CommitContainment
 	// disagreements logs where other surfaces disagree with it.
 	disagreements *service.WorkDisagreements
 	// mcp is the operator's MCP connections and the broker that calls
@@ -110,7 +112,7 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	// Which work item each run, loop, pull request and agent belongs to, and
 	// what state each work item is in.
 	work := startWork(ctx, cfg, db, bus, broker.Owner, broadcastWorkItems)
-	rt.work, rt.disagreements = work.engine, work.disagreements
+	rt.work, rt.contains, rt.disagreements = work.engine, work.contains, work.disagreements
 	stops = append(stops, work.stop)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {

@@ -83,7 +83,9 @@ func reviewPassFromHost(op string, args, out any) (reviewPassHostAnswer, error) 
 	if !ok {
 		return reviewPassAskedNobody, nil
 	}
-	err := broker.Call(fallbackCtx(context.Background()), socket, token, op, args, out)
+	ctx, cancel := workCallCtx(op)
+	defer cancel()
+	err := broker.Call(ctx, socket, token, op, args, out)
 	var refused *broker.Error
 	switch {
 	case err == nil:

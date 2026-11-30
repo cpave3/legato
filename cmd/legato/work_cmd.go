@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cpave3/legato/internal/cli"
 	"github.com/cpave3/legato/internal/engine/broker"
@@ -18,6 +19,19 @@ import (
 // the agent of the execution, from its broker token (or, where no broker
 // answers and the store can be reached, its environment), on its own card
 // alone: no flag says who asks. Outside any session it is the operator.
+
+// declareCallWait is how long a call that declares may take: the host reads
+// what is declared from GitHub.
+const declareCallWait = time.Minute
+
+// workCallCtx is the context of a call of the host's broker.
+func workCallCtx(op string) (context.Context, context.CancelFunc) {
+	ctx := fallbackCtx(context.Background())
+	if op == "work.block" || op == "review_pass.answer_blocked" {
+		return context.WithTimeout(ctx, declareCallWait)
+	}
+	return ctx, func() {}
+}
 
 // workCall is one work command as it was typed.
 type workCall struct {
@@ -63,7 +77,9 @@ func (c workCall) missing(flags ...string) *commandError {
 // into out.
 func (c workCall) do(out any) *commandError {
 	if socket, token, ok := brokerSession(); ok {
-		err := broker.Call(fallbackCtx(context.Background()), socket, token, c.op, c.in, out)
+		ctx, cancel := workCallCtx(c.op)
+		defer cancel()
+		err := broker.Call(ctx, socket, token, c.op, c.in, out)
 		if err == nil {
 			return nil
 		}

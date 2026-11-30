@@ -82,6 +82,14 @@ func (rt *approvalRuntime) giveRepositories(repos *service.RepositoryService, pr
 			go repos.FetchPushed(context.Background(), push.Repo)
 		})
 	}
+	if rt.contains != nil {
+		// A commit that the copy of Legato's own repository has not got has
+		// it fetched, when that is older than its max_age.
+		rt.contains.SetRefresh(func(ctx context.Context, repo string) error {
+			_, err := repos.Ensure(ctx, repo)
+			return err
+		})
+	}
 	if rt.brokerOwner == nil {
 		return
 	}

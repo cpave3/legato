@@ -3,13 +3,16 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/broker"
+	"github.com/cpave3/legato/internal/engine/github"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
@@ -26,6 +29,12 @@ func workStore(t *testing.T) (*store.Store, func(token string) (socket string)) 
 	reviewedTask(t, db, "task-1", store.SlotMain, "lgb_own")
 	reviewedTask(t, db, "task-1", service.SlotReviewer, "lgb_reviewer")
 	reviewedTask(t, db, "task-2", store.SlotMain, "lgb_other")
+	if _, err := db.SaveRepositoryPreset(context.Background(), store.RepositoryPreset{Name: "widget", Repo: "acme/widget"}); err != nil {
+		t.Fatal(err)
+	}
+	asked := workGitHub
+	workGitHub = func(*config.Config) (service.GitHubClient, error) { return nil, errors.New("no GitHub in a test") }
+	t.Cleanup(func() { workGitHub = asked })
 	service.NewWorkLinks(db, nil).SweepNow(context.Background())
 	return db, func(token string) string {
 		t.Helper()
@@ -49,6 +58,42 @@ func declaredOn(t *testing.T, db *store.Store, card string) []string {
 		out = append(out, row.Source+" "+row.Predicate+":"+row.Target)
 	}
 	return out
+}
+
+// workPulls is a GitHub with one pull request, which takes a while to say so.
+type workPulls struct {
+	service.GitHubClient
+	takes time.Duration
+}
+
+func (g workPulls) ReadPulls(_, _ string, numbers []int) ([]github.Pull, error) {
+	time.Sleep(g.takes)
+	if numbers[0] != 12 {
+		return nil, &github.APIError{Kind: github.ErrorNotFound}
+	}
+	return []github.Pull{{Number: 12, State: "OPEN"}}, nil
+}
+
+// What is declared is read from GitHub as it is, however slowly GitHub
+// answers; and of the repositories that are configured.
+func TestWhatIsDeclaredIsReadFromGitHub(t *testing.T) {
+	db, asAgent := workStore(t)
+	slow := workPulls{takes: broker.Timeout + 500*time.Millisecond}
+	workGitHub = func(*config.Config) (service.GitHubClient, error) { return slow, nil }
+	asAgent("lgb_own")
+	if out, code := runCLICaptured(t, "work", "block", "--on", "merged:acme/widget#12", "--reason", "x", "--json"); code != exitOK {
+		t.Errorf("exit %d, %s", code, out)
+	}
+	if rows, err := db.PRStatuses(context.Background(), "acme/widget", []int{12}); err != nil || rows[12].State != "open" {
+		t.Errorf("kept %+v, %v", rows, err)
+	}
+	slow.takes = 0
+	if out, code := runCLICaptured(t, "work", "block", "--on", "merged:acme/widget#13", "--reason", "x", "--json"); code != exitUsage || !strings.Contains(out, "condition_invalid") {
+		t.Errorf("one that is not there: exit %d, %s", code, out)
+	}
+	if opts := workOptions(&config.Config{Repositories: []config.RepositoryConfig{{Repo: "acme/gadget"}, {Name: "a folder"}}}, db, nil); len(opts.Repositories) != 1 || opts.Repositories[0] != "acme/gadget" || opts.OwnRepo != releaseRepo {
+		t.Errorf("options %+v", opts)
+	}
 }
 
 // On the host the operator declares on any card, reads what stands and clears
@@ -86,7 +131,7 @@ func TestTheOperatorBlocksAndUnblocksACard(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Error("nobody was told")
 	}
-	if _, err := db.PutWorkCondition(context.Background(), store.WorkConditionRow{TaskID: "task-1", Predicate: "closed", Target: "task-2", Source: "agent", DeclaredBy: "ex-1", Reason: "its API"}); err != nil {
+	if _, _, err := db.DeclareWorkCondition(context.Background(), store.WorkConditionRow{TaskID: "task-1", Predicate: "closed", Target: "task-2", Source: "agent", DeclaredBy: "ex-1", Reason: "its API"}, 20, nil); err != nil {
 		t.Fatal(err)
 	}
 	out, code = runCLICaptured(t, "work", "conditions", "task-1")
