@@ -36,6 +36,13 @@ const (
 	ReviewWaitModeBrief = "brief"
 )
 
+// What github.pr.ready does when a head moved since the approval
+// (on_moved): fail, or send the loop back to review.
+const (
+	ReadyOnMovedFail   = "fail"
+	ReadyOnMovedReview = "review"
+)
+
 // MaxReviewLoopPRs is the most pull requests one review loop takes.
 const MaxReviewLoopPRs = 20
 
@@ -123,11 +130,15 @@ var reviewConfirmSpec = ExecutorSpec{
 
 var reviewReadySpec = ExecutorSpec{
 	Type: ReviewReadyStepType, Group: "Code", Title: "Mark the stack ready",
-	Description: "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it.",
-	With:        []Field{reviewLoopField},
-	Summary:     []string{"loop"},
+	Description: "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it. A push since the approval fails it too, or with on_moved review sends the loop back for a pass.",
+	With: []Field{
+		reviewLoopField,
+		{Name: "on_moved", Kind: KindString, Label: "When a head moved since the approval", Description: "fail: the step fails (not_approved_at_heads); review: it completes with state moved and the loop goes back for a review pass, which the workflow's next pass step waits for", Default: ReadyOnMovedFail, Enum: []string{ReadyOnMovedFail, ReadyOnMovedReview}, Checked: true, Invalid: "must be fail or review", Order: 2},
+	},
+	Summary: []string{"loop"},
 	Outputs: []OutputSpec{
 		{Name: "ready", Type: "boolean", Description: "true once every open pull request of the stack is ready"},
+		{Name: "state", Type: "string", Description: "approved, or with on_moved review, moved: a head moved since the approval and the loop goes back to review"},
 		{Name: "flipped", Type: "json", Description: "The pull requests marked ready, bottom first"},
 		{Name: "loop_id", Type: "string", Description: "The loop's ID"},
 	},
