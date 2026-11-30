@@ -139,7 +139,7 @@ func (c *ReviewRunCaller) previousBriefSection(ctx context.Context, b *strings.B
 		b.WriteString("It said nothing needed the operator.\n\n")
 	}
 	for _, item := range view.Items {
-		if item.Change == BriefChangeResolved {
+		if item.Change == BriefChangeResolved || briefItemIsPipelineState(SubmittedBriefItem{Title: item.Title, Source: item.Source}) {
 			continue
 		}
 		path := ""

@@ -182,6 +182,39 @@ func TestABriefWithNothingNeededSkipsTheGate(t *testing.T) {
 	}
 }
 
+// ciItem is the item of cpave3/legato#502 that told the operator to wait
+// for CI (LEG-726).
+func ciItem() service.SubmittedBriefItem {
+	item := briefItem(service.BriefKindUnverified, "Confirm Go and web CI finish successfully before merging", "go", 1)
+	item.WhyHuman = "The checks were still pending when the review approved."
+	item.Source = service.BriefSource{Type: "check", Ref: "go"}
+	return item
+}
+
+// A brief with only items about CI counts as nothing needed: the gate does
+// not wait, and the stack is marked ready.
+func TestABriefWithOnlyPipelineItemsSkipsTheGate(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view := r.toBrief(t, briefLoopInputs(map[string]string{"brief": "true", "ready": "true"}))
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{ciItem()}})
+	if err != nil || result.Count != 0 || !strings.Contains(result.Message, "dropped 1 item") {
+		t.Fatalf("submit: %+v, %v", result, err)
+	}
+	brief, err := r.worker.Store.GetReviewBrief(context.Background(), result.BriefID)
+	if err != nil || !brief.NothingNeeded {
+		t.Fatalf("brief %+v, %v", brief, err)
+	}
+	r.settle()
+	view = r.show(t, view.Run.ID)
+	if gate, ok := gateOf(view); view.Run.Status != "succeeded" || (ok && gate.Status != "skipped") {
+		t.Fatalf("run %q, gate %+v", view.Run.Status, gate)
+	}
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 1 {
+		t.Fatalf("readied %v", got)
+	}
+}
+
 func TestAGateOfNoneOrMergeNeverWaits(t *testing.T) {
 	for _, gateMode := range []string{"none", "merge"} {
 		t.Run(gateMode, func(t *testing.T) {

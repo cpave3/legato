@@ -209,6 +209,62 @@ func TestTheBrieferIsGivenNoCheckState(t *testing.T) {
 	}
 }
 
+// The guard after the briefer: items about CI are dropped, the rest kept,
+// and the cap counts what is left.
+func TestASubmittedBriefLosesItsPipelineItemsOnly(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	items := []service.SubmittedBriefItem{ciItem()}
+	for _, ref := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		items = append(items, briefItem(service.BriefKindDecision, "Choice "+ref, ref, 1))
+	}
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: items})
+	if err != nil || result.Count != 7 {
+		t.Fatalf("submit: %+v, %v", result, err)
+	}
+	stored, _ := r.worker.Store.ListReviewBriefItems(context.Background(), result.BriefID)
+	for _, item := range stored {
+		if strings.Contains(item.Title, "CI") {
+			t.Fatalf("a CI item was stored: %+v", item)
+		}
+	}
+	if len(stored) != 7 {
+		t.Fatalf("stored %d items", len(stored))
+	}
+}
+
+// A briefer is not told to write again an item of the previous brief about
+// CI, from before the guard.
+func TestThePreviousBriefsPipelineItemsAreNotRepeatedToTheBriefer(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	ctx := context.Background()
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
+		briefItem(service.BriefKindDecision, "Stays", "q1", 1), briefItem(service.BriefKindDecision, "Old", "q2", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := r.worker.Store.ListReviewBriefItems(ctx, first.BriefID)
+	for i := range items {
+		if items[i].Title == "Old" {
+			items[i].Title, items[i].Source = ciItem().Title, `{"type":"check","ref":"go"}`
+		}
+	}
+	if err := r.worker.Store.ReplaceReviewBriefItems(ctx, first.BriefID, items, false, "2026-11-29T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.tick()
+	spawned := r.worker.Tmux.Spawned()
+	prompt := briefOf(t, spawned[len(spawned)-1])
+	_, previous, found := strings.Cut(prompt, "## The previous brief")
+	previous, _, _ = strings.Cut(previous, "## The rules of a brief")
+	if !found || !strings.Contains(previous, "Stays") || strings.Contains(previous, "web CI") {
+		t.Fatalf("the previous brief's section: %s", previous)
+	}
+}
+
 func TestABriefOfNothingSaysNothingIsNeeded(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.approvedForBrief(t)

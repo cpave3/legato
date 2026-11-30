@@ -57,7 +57,8 @@ var ErrNotTheBriefer = errors.New("only the brief's briefer submits a brief")
 var restatesAChange = []string{"i changed", "i've changed", "i have changed", "i added", "i updated", "i removed", "this pr changes", "this pr adds",
 	"this pr updates", "this pr removes", "this change changes", "changed ", "changes ", "added ", "updated ", "removed "}
 
-// SubmitBrief takes a briefer's brief for its host task's brief. It checks
+// SubmitBrief takes a briefer's brief for its host task's brief. It drops
+// items about the pipeline (dropPipelineItems), logs them, checks
 // the submission (kinds, severities, why_human, check, the cap, anchors at
 // the approved heads), stores the items with their excerpts and how each
 // stands against the previous brief, and stops the briefer. A submission
@@ -85,6 +86,7 @@ func (s *ReviewPassService) SubmitBrief(ctx context.Context, taskID, executionID
 	}
 	heads := map[string]string{}
 	_ = json.Unmarshal([]byte(brief.Heads), &heads)
+	sub, dropped := dropPipelineItems(sub)
 	items, problems := s.checkBrief(ctx, rec, layers, heads, sub)
 	if len(problems) > 0 {
 		return BriefSubmitResult{}, &ReviewSubmissionError{Problems: problems, Tool: "submit_brief"}
@@ -102,12 +104,17 @@ func (s *ReviewPassService) SubmitBrief(ctx context.Context, taskID, executionID
 	if err := s.db.ReplaceReviewBriefItems(ctx, brief.ID, items, count == 0, s.now()); err != nil {
 		return BriefSubmitResult{}, err
 	}
+	logDroppedItems(brief.ID, dropped)
 	_ = s.opts.Agents.KillAgentInSlot(ctx, taskID, SlotBriefer)
 	s.changed(taskID)
-	message := fmt.Sprintf("Accepted: the brief holds %d %s for the operator. You are done; end your turn.", count, plural(count, "item", "items"))
+	message := fmt.Sprintf("Accepted: the brief holds %d %s for the operator.", count, plural(count, "item", "items"))
 	if count == 0 {
-		message = "Accepted: nothing needs the operator. You are done; end your turn."
+		message = "Accepted: nothing needs the operator."
 	}
+	if n := len(dropped); n > 0 {
+		message += fmt.Sprintf(" Legato dropped %d %s about CI or the pull request's state.", n, plural(n, "item", "items"))
+	}
+	message += " You are done; end your turn."
 	return BriefSubmitResult{BriefID: brief.ID, Count: count, Message: message}, nil
 }
 
