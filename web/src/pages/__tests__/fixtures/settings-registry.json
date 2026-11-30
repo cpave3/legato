@@ -609,28 +609,6 @@
       "mode": "live"
     },
     {
-      "key": "web.rail.done",
-      "title": "Finished work",
-      "section": "attention",
-      "group": "Needs-you rail",
-      "help": "Work agents finished for you to look at.",
-      "description": "Work agents finished for you to look at.",
-      "kind": "bool",
-      "class": "change",
-      "mode": "live"
-    },
-    {
-      "key": "web.rail.other",
-      "title": "Anything else",
-      "section": "attention",
-      "group": "Needs-you rail",
-      "help": "Anything else agents post for you.",
-      "description": "Anything else agents post for you.",
-      "kind": "bool",
-      "class": "change",
-      "mode": "live"
-    },
-    {
       "key": "web.rail.approvals",
       "title": "Approvals",
       "section": "attention",
@@ -646,8 +624,8 @@
       "title": "Agents",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Agents waiting for you or stopped on an error.",
-      "description": "Agents waiting for you or stopped on an error.",
+      "help": "Agents waiting for you.",
+      "description": "Agents waiting for you.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -657,8 +635,8 @@
       "title": "Workflows",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Workflow gates, failures, stuck review loops and triggers.",
-      "description": "Workflow gates, failures, stuck review loops and triggers.",
+      "help": "Workflow gates, paused steps, review briefs, stuck review loops and triggers.",
+      "description": "Workflow gates, paused steps, review briefs, stuck review loops and triggers.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -679,8 +657,8 @@
       "title": "Ready for review",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Review tours ready and handoffs done. Off unless set.",
-      "description": "Review tours ready and handoffs done. Off unless set.",
+      "help": "Review tours ready and handoffs done.",
+      "description": "Review tours ready and handoffs done.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -690,8 +668,8 @@
       "title": "Merge blockers",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Pull requests that cannot merge, and Argus's cases. Off unless set.",
-      "description": "Pull requests that cannot merge, and Argus's cases. Off unless set.",
+      "help": "Pull requests only you can move on, and Argus's cases that need you.",
+      "description": "Pull requests only you can move on, and Argus's cases that need you.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -713,8 +691,8 @@
       "title": "Legato",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Updates, restarts, settings, devices, handoff, integrations, engrams and interrupted agents.",
-      "description": "Updates, restarts, settings, devices, handoff, integrations, engrams and interrupted agents.",
+      "help": "Security incidents, a restart rolled back, and handoffs and workers that need you.",
+      "description": "Security incidents, a restart rolled back, and handoffs and workers that need you.",
       "kind": "bool",
       "class": "change",
       "mode": "live"

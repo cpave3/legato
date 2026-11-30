@@ -42,6 +42,7 @@ export function useRailItems() {
     // instead, with every control the tray had.
     items: (items.data?.items ?? []).filter((item) => item.producer !== "approvals"),
     hidden: items.data?.hidden ?? 0,
+    fyi: items.data?.fyi ?? 0,
     approvalsShown: !(items.data?.hiddenNames ?? []).includes("approvals"),
     loaded: items.isSuccess,
     error,

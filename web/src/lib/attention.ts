@@ -21,6 +21,8 @@ export type AttentionItem = {
   navigation: AttentionNavigation
   actions: AttentionAction[] | null
   status: string
+  // needs_you, alert or fyi; absent from an older server.
+  tier?: "needs_you" | "alert" | "fyi"
   created_at: string
   updated_at: string
 }

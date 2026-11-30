@@ -183,6 +183,29 @@ describe("NeedsYouRail", () => {
     expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention")
   })
 
+  it("says how many items are for information, on the Attention page only", async () => {
+    mockFetchRail.mockResolvedValue({ items: [], hidden: 0, fyi: 17, hiddenNames: [] })
+    renderRail()
+    expect(await screen.findByText("17 for information")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention")
+  })
+
+  it("puts an item's primary action first: the brief, the pull request", async () => {
+    mockFetchRail.mockResolvedValue({ hidden: 0, hiddenNames: [], items: [item({
+      id: "att-brief", producer: "workflows", signal_kind: "workflow_review_brief", title: "PR #12: 3 things need you",
+      navigation: { kind: "workflow_run", target: "wr-1" },
+      actions: [
+        { id: "open", label: "Open run", kind: "navigate" },
+        { id: "open_brief", label: "Open brief", kind: "navigate", href: "/review/brief/rl-1", intent: "primary" },
+      ],
+    })] })
+    renderRail()
+    const brief = await screen.findByRole("article", { name: "PR #12: 3 things need you" })
+    const links = within(brief).getAllByRole("link")
+    expect(links.map((link) => link.textContent)).toEqual(["Open brief", "Open run"])
+    expect(links[0].getAttribute("href")).toBe("/review/brief/rl-1")
+  })
+
   it("marks the items of the agent in view", async () => {
     mockSelected = "LEG-363"
     renderRail("/agents?task=LEG-363")

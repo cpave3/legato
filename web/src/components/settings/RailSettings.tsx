@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
-import { Bot, CheckCircle, Eye, BellRing, CircleHelp, GitMerge, GitPullRequest, Hand, ListChecks, MessageSquare, Settings2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react"
+import { Bot, Eye, BellRing, CircleHelp, GitMerge, GitPullRequest, Hand, ListChecks, Settings2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react"
 import { setConfigSetting, type ConfigSetting } from "../../lib/configSettings"
 import { queryKeys } from "../../lib/query"
 import { SettingsRow, SettingsRows, Toggle } from "./SettingsUI"
@@ -13,18 +13,16 @@ type RailSwitch = { group: string; title: string; description: string; icon: Luc
 const fromAgents: RailSwitch[] = [
   { group: "actions", title: "Actions", description: "Something only you can do: a command, a test in a browser, a merge.", icon: Hand },
   { group: "questions", title: "Questions", description: "A question an agent asked you in plain words.", icon: CircleHelp },
-  { group: "done", title: "Finished work", description: "Work an agent finished for you to look at.", icon: CheckCircle },
-  { group: "other", title: "Anything else", description: "Anything else an agent wants you to see.", icon: MessageSquare },
 ]
 
 const fromLegato: RailSwitch[] = [
   { group: "approvals", title: "Approvals", description: "Requests that hold an agent mid-turn, and paired instances' change sets.", icon: ShieldCheck },
-  { group: "agents", title: "Agents", description: "Agents waiting for you or stopped on an error.", icon: Bot },
-  { group: "workflows", title: "Workflows", description: "Gates, failures, stuck review loops and triggers.", icon: Workflow },
+  { group: "agents", title: "Agents", description: "Agents waiting for you.", icon: Bot },
+  { group: "workflows", title: "Workflows", description: "Gates, paused steps, review briefs, stuck review loops and triggers.", icon: Workflow },
   { group: "plans", title: "Plans", description: "Plans waiting for your decision.", icon: ListChecks },
   { group: "review", title: "Ready for review", description: "Review tours ready and handoffs done.", icon: GitPullRequest },
-  { group: "merge", title: "Merge blockers", description: "Pull requests that cannot merge, and Argus's cases.", icon: GitMerge },
-  { group: "legato", title: "Legato", description: "Updates, restarts, settings, devices, handoff, integrations, engrams and interrupted agents.", icon: Settings2 },
+  { group: "merge", title: "Merge blockers", description: "Pull requests only you can move on, and Argus's cases that need you.", icon: GitMerge },
+  { group: "legato", title: "Legato", description: "Security incidents, a restart rolled back, and handoffs and workers that need you.", icon: Settings2 },
 ]
 
 // RailSettings switches what the needs-you rail shows, one switch per kind
@@ -73,7 +71,7 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
   const snooze = settings.find((s) => s.key === "web.rail.snooze")
   return (
     <div id="needs-you-rail" className="flex flex-col gap-3">
-      <p className="text-[13px] text-lw-text-2">What the rail on the right of every page shows. Approvals come first, then the rest, newest first. The Attention page always lists everything.</p>
+      <p className="text-[13px] text-lw-text-2">What the rail on the right of every page shows. It shows only what needs you, and alerts: approvals first, then the rest, newest first. The Attention page always lists everything.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {switches("From agents", fromAgents)}
         {switches("From Legato", fromLegato)}
@@ -88,7 +86,7 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
             description="An approval, question, plan or gate from the agent whose page you have open opens the sheet too."
             control={<Toggle label="For the agent in view" on={autoOpen.agentInView} onChange={() => flipDevice("agentInView")} />} />
           <SettingsRow icon={BellRing} title="For items that don't hold work" browser
-            description="A waiting agent, finished work and the like open the sheet. Off, only approvals, questions, plans and gates do."
+            description="A waiting agent, a pull request to review and the like open the sheet. Off, only approvals, questions, plans and gates do."
             control={<Toggle label="For items that don't hold work" on={autoOpen.everything} onChange={() => flipDevice("everything")} />} />
         </SettingsRows>
       </section>

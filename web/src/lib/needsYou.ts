@@ -35,13 +35,13 @@ export function needsYouKind(item: Pick<AttentionItem, "signal_kind">): NeedsYou
     case "operator_question": return "question"
     case "operator_done": return "done"
     case "operator_other": return "other"
-    case "agent_waiting": case "workflow_waiting_agent": case "workflow_review_author": case "workflow_review_steward": return "waiting"
+    case "agent_waiting": case "workflow_agent_asks": case "workflow_waiting_agent": case "workflow_review_author": case "workflow_review_steward": return "waiting"
     case "agent_error": return "error"
-    case "workflow_failed": case "workflow_trigger_failed": case "handoff_failed": case "restart_rolled_back": return "failed"
+    case "workflow_failed": case "workflow_paused": case "workflow_trigger_failed": case "handoff_failed": case "restart_rolled_back": return "failed"
     case "workflow_manual_gate": case "workflow_gate": case "workflow_trigger_input": case "workflow_trigger_confirmation": case "workflow_trigger_loop_stop": case "workflow_review_stuck": return "gate"
     case "plan_decision": return "plan"
     case "review_ready": case "handoff_done": case "workflow_review_brief": return "review"
-    case "pr_merge_blocked": case "workflow_merge_waiting": case "argus_case": case "argus_needs_you": return "merge"
+    case "pr_merge_blocked": case "pr_needs_you": case "workflow_merge_waiting": case "argus_case": case "argus_needs_you": return "merge"
     default: return "legato"
   }
 }
@@ -63,11 +63,14 @@ export function itemAgent(item: Pick<AttentionItem, "navigation" | "task_id">): 
   return item.task_id
 }
 
-// The rail's view of Attention: the items of the groups its settings show,
-// newest first, each with its rail_group, and how many groups are hidden.
+// The rail's view of Attention: what needs the operator and alerts, of the
+// groups its settings show, newest first, each with its rail_group; how many
+// groups are hidden, and how many FYI items are on the Attention page only.
 export interface RailView {
   items: AttentionItem[]
   hidden: number
+  // Absent from an older server.
+  fyi?: number
   // The groups switched off, as web.rail.<group> names them.
   hiddenNames: string[]
   // How long the phone's sheet stays closed once closed (web.rail.snooze);
@@ -78,13 +81,23 @@ export interface RailView {
 export async function fetchRailAttention(baseUrl: string): Promise<RailView> {
   const resp = await apiFetch(baseUrl, "/api/attention?view=rail")
   if (!resp.ok) throw new Error(await resp.text())
-  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; hidden_names?: string[]; snooze_seconds?: number }
-  return { items: newestFirst(body.items ?? []), hidden: body.hidden_groups ?? 0, hiddenNames: body.hidden_names ?? [], snoozeSeconds: body.snooze_seconds }
+  const body = await resp.json() as { items?: AttentionItem[]; hidden_groups?: number; fyi?: number; hidden_names?: string[]; snooze_seconds?: number }
+  return { items: newestFirst(body.items ?? []), hidden: body.hidden_groups ?? 0, fyi: body.fyi ?? 0, hiddenNames: body.hidden_names ?? [], snoozeSeconds: body.snooze_seconds }
 }
 
 // newestFirst orders items by when they last changed, the newest first.
 export function newestFirst(items: AttentionItem[]): AttentionItem[] {
   return [...items].sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""))
+}
+
+// railLeavesOut says what the rail leaves to the Attention page: the items
+// that are for information only, and the kinds its settings hide. Empty when
+// it leaves nothing out.
+export function railLeavesOut(hidden: number, fyi: number): string {
+  return [
+    fyi > 0 ? `${fyi} for information` : "",
+    hidden > 0 ? `${hidden} ${hidden === 1 ? "kind" : "kinds"} hidden here` : "",
+  ].filter(Boolean).join(" · ")
 }
 
 const FOLDED_KEY = "legato:rail-folded"

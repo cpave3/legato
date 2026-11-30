@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { Check, ChevronLeft, ChevronRight, CircleHelp, ShieldCheck, SlidersHorizontal } from "lucide-react"
-import { itemAgent, needsYouKind, needsYouKinds } from "../../lib/needsYou"
+import { itemAgent, needsYouKind, needsYouKinds, railLeavesOut } from "../../lib/needsYou"
 import { RAIL_FOLDED, RAIL_OPEN, setRailFolded, setRailPresent, useRailState } from "../../lib/railState"
 import { useAgentInView, useRailApprovals, useRailItems } from "../../hooks/useNeedsYou"
 import { kindIcons, toneClass } from "../../lib/needsYouIcons"
@@ -12,12 +12,13 @@ import { NeedsYouRow } from "./NeedsYouRow"
 
 const iconButton = "inline-flex h-7 w-7 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"
 
-// RailFooter says how many kinds the rail's settings hide.
-export function RailFooter({ hidden }: { hidden: number }) {
-  if (hidden === 0) return null
+// RailFooter says what the rail leaves out, with the page that has it.
+export function RailFooter({ hidden, fyi }: { hidden: number; fyi: number }) {
+  const left = railLeavesOut(hidden, fyi)
+  if (!left) return null
   return (
-    <div className="flex gap-1.5 border-t border-lw-line px-4 py-2.5 text-[11.5px] text-lw-text-2">
-      <span>{hidden} {hidden === 1 ? "kind" : "kinds"} hidden here</span><span>·</span><Link to="/attention" className="text-lw-link hover:underline">All in Attention</Link>
+    <div className="flex flex-wrap gap-x-1.5 border-t border-lw-line px-4 py-2.5 text-[11.5px] text-lw-text-2">
+      <span>{left}</span><span>·</span><Link to="/attention" className="text-lw-link hover:underline">All in Attention</Link>
     </div>
   )
 }
@@ -28,7 +29,7 @@ export function RailFooter({ hidden }: { hidden: number }) {
 export function NeedsYouRail() {
   const { folded } = useRailState()
   const [tip, setTip] = useState<string | null>(null)
-  const { items, hidden, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()
+  const { items, hidden, fyi, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()
   const approvals = useRailApprovals(approvalsShown)
   const inView = useAgentInView()
   const fold = setRailFolded
@@ -94,7 +95,7 @@ export function NeedsYouRail() {
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-lw-live-soft text-lw-live"><Check size={22} aria-hidden="true" /></div>
           <p className="m-0 text-sm font-semibold text-lw-text">Nothing needs you</p>
-          <p className="m-0 text-[12.5px] leading-normal text-lw-text-2">Agents' asks, approvals and failed workflow steps appear here when they come.</p>
+          <p className="m-0 text-[12.5px] leading-normal text-lw-text-2">Approvals, questions, review briefs and stopped work only you can move on appear here when they come.</p>
         </div>
       ) : (
         <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3">
@@ -110,7 +111,7 @@ export function NeedsYouRail() {
           ))}
         </div>
       )}
-      <RailFooter hidden={hidden} />
+      <RailFooter hidden={hidden} fyi={fyi} />
     </aside>
   )
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// Every signal kind Attention knows belongs to one of the rail's groups,
+// Every signal kind the rail can show belongs to one of the rail's groups,
 // and a kind with no group of its own falls into Legato's.
 func TestEveryKnownSignalHasARailGroup(t *testing.T) {
 	t.Parallel()
@@ -17,13 +17,12 @@ func TestEveryKnownSignalHasARailGroup(t *testing.T) {
 		groups[group] = true
 	}
 	for signal := range knownAttentionSignals {
-		if !groups[RailGroupOf(signal)] {
+		if AttentionTierOf(signal) != AttentionTierFYI && !groups[RailGroupOf(signal)] {
 			t.Errorf("%s is in rail group %q, which is not one", signal, RailGroupOf(signal))
 		}
 	}
 	for signal, want := range map[string]string{
 		AttentionSignalOperatorAction: "actions", AttentionSignalOperatorQuestion: "questions",
-		AttentionSignalOperatorDone: "done", AttentionSignalOperatorOther: "other",
 		AttentionSignalApproval: "approvals", AttentionSignalReevePeer: "legato",
 		AttentionSignalAgentWaiting: "agents", AttentionSignalAgentError: "agents",
 		AttentionSignalWorkflowFailed: "workflows", AttentionSignalWorkflowTriggerLoopStop: "workflows", AttentionSignalWorkflowReviewStuck: "workflows",

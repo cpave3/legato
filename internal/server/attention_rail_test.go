@@ -36,11 +36,12 @@ func railServer(t *testing.T, rail config.RailConfig) *Server {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	attention := service.NewAttentionService(db, nil)
-	for index, signal := range []string{service.AttentionSignalOperatorAction, service.AttentionSignalReviewReady, service.AttentionSignalPRMergeBlocked, service.AttentionSignalUpdateAvailable} {
+	for index, signal := range []string{service.AttentionSignalOperatorAction, service.AttentionSignalReviewReady, service.AttentionSignalPRNeedsYou, service.AttentionSignalUpdateAvailable} {
 		if _, err := attention.Upsert(context.Background(), service.AttentionInput{
 			Producer: "rail", SignalKind: signal, SourceKey: fmt.Sprintf("s-%d", index), SourceRevision: "1",
 			Title: signal, Reason: "Rail test", Category: "test", Urgency: "normal",
 			Navigation: service.AttentionNavigation{Kind: "task", Target: "task-1"},
+			Actions:    []service.AttentionAction{{ID: "open", Label: "Open", Kind: "navigate", Intent: "primary"}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -67,8 +68,8 @@ func listAttention(t *testing.T, srv *Server, query string) []service.AttentionI
 
 func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
 	t.Parallel()
-	on := true
-	srv := railServer(t, config.RailConfig{Review: &on})
+	off := false
+	srv := railServer(t, config.RailConfig{Merge: &off})
 
 	all := listAttention(t, srv, "")
 	if len(all) != 4 || all[0].RailGroup != "" {
@@ -79,7 +80,7 @@ func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
 	for _, item := range rail {
 		groups[item.SignalKind] = item.RailGroup
 	}
-	want := map[string]string{service.AttentionSignalOperatorAction: "actions", service.AttentionSignalReviewReady: "review", service.AttentionSignalUpdateAvailable: "legato"}
+	want := map[string]string{service.AttentionSignalOperatorAction: "actions", service.AttentionSignalReviewReady: "review"}
 	if fmt.Sprint(groups) != fmt.Sprint(want) {
 		t.Fatalf("rail = %v, want %v", groups, want)
 	}
@@ -87,10 +88,11 @@ func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
 	srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/attention?view=rail", nil))
 	var body struct {
 		Hidden      int      `json:"hidden_groups"`
+		FYI         int      `json:"fyi"`
 		HiddenNames []string `json:"hidden_names"`
 	}
-	// Merge stays off: one group hidden.
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Hidden != 1 || len(body.HiddenNames) != 1 || body.HiddenNames[0] != "merge" {
+	// Merge is off: one group hidden. The update is FYI.
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Hidden != 1 || len(body.HiddenNames) != 1 || body.HiddenNames[0] != "merge" || body.FYI != 1 {
 		t.Fatalf("hidden_groups = %d, %v", body.Hidden, err)
 	}
 	if count, err := srv.railCount(context.Background()); err != nil || count != len(rail) {
@@ -139,6 +141,7 @@ func TestTheRailViewShowsOneItemForOneWait(t *testing.T) {
 			Producer: "agents", SignalKind: service.AttentionSignalAgentWaiting, SourceKey: execution, SourceRevision: "1",
 			Title: execution, Reason: "Agent is waiting for your input", Category: "agent", Urgency: "normal",
 			Navigation: service.AttentionNavigation{Kind: "task", Target: "T1"},
+			Actions:    []service.AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
 		}); err != nil {
 			t.Fatal(err)
 		}

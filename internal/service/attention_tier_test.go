@@ -52,7 +52,7 @@ func TestTheRailsTiers(t *testing.T) {
 func TestTheRailShowsOnlyWhatNeedsYou(t *testing.T) {
 	t.Parallel()
 	on := true
-	all := config.RailConfig{Actions: &on, Questions: &on, Done: &on, Other: &on, Approvals: &on, Agents: &on, Workflows: &on, Plans: &on, Review: &on, Merge: &on, Legato: &on}
+	all := config.RailConfig{Actions: &on, Questions: &on, Approvals: &on, Agents: &on, Workflows: &on, Plans: &on, Review: &on, Merge: &on, Legato: &on}
 	primary := []AttentionAction{{ID: "act", Label: "Act", Kind: "execute", Intent: "primary"}}
 	var items []AttentionItem
 	for _, signal := range defaultAttentionSignals {
