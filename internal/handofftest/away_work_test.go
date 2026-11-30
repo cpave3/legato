@@ -2,7 +2,9 @@ package handofftest
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -117,5 +119,70 @@ func TestAWorkerWithNoStateGivesItsSummary(t *testing.T) {
 	pull, err := worker.Handoffs.Pull(ctx, main.InstanceID())
 	if err != nil || len(pull.Handoffs) != 1 || pull.Handoffs[0].Work != nil {
 		t.Errorf("pull %+v, %v", pull, err)
+	}
+}
+
+// failingWork is an engine whose states cannot be read while it fails.
+type failingWork struct{ fails atomic.Bool }
+
+func (w *failingWork) Carried(context.Context, string) (*service.WorkerWork, error) {
+	if w.fails.Load() {
+		return nil, errors.New("the database is locked")
+	}
+	return &service.WorkerWork{WorkState: service.WorkState{State: service.WorkBuilding, Lane: service.WorkLaneMoving, Rule: service.WorkRuleAgentRunning, Conditions: []service.WorkCondition{}}}, nil
+}
+
+// A state the worker cannot read is no state it has not: its row is not
+// sent, as a row or as gone, and no pull is answered without it, so the main
+// keeps the state it has.
+func TestAWorkerThatCannotReadAStateSendsNoRow(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	work := &failingWork{}
+	worker := StartWorker(t, WorkerOptions{Name: "vm-1", Wire: func(w *Worker) { w.Handoffs.SetWork(work) }})
+	main := liveMain(t, worker)
+	paired := Pair(t, main, worker)
+	main.StartConnections()
+	_, away := awayOn(t, main, worker, paired.InstanceID, "Fix it")
+	kept := func() *service.WorkerWork { return mainAway(t, main, away.TaskID).Work }
+	eventually(t, "the state on the main", func() bool { return kept() != nil })
+
+	streaming, stop := context.WithCancel(ctx)
+	defer stop()
+	sent := make(chan service.HandoffStreamMessage, 16)
+	go func() {
+		_ = worker.Handoffs.Stream(streaming, main.InstanceID(), func(m service.HandoffStreamMessage) error { sent <- m; return nil })
+	}()
+	if first := <-sent; first.Type != service.HandoffStreamPull || len(first.Handoffs) != 1 {
+		t.Fatalf("first %+v", first)
+	}
+	work.fails.Store(true)
+	if err := worker.Agents.SetAgentActivity(ctx, away.WorkerTaskID, "waiting", ""); err != nil {
+		t.Fatal(err)
+	}
+	if pull, err := worker.Handoffs.Pull(ctx, main.InstanceID()); err == nil {
+		t.Errorf("a pull without it: %+v", pull)
+	}
+	if err := worker.Handoffs.Stream(streaming, main.InstanceID(), func(m service.HandoffStreamMessage) error { return errors.New("sent " + m.Type) }); err == nil || strings.HasPrefix(err.Error(), "sent") {
+		t.Errorf("a stream opened without it: %v", err)
+	}
+	select {
+	case m := <-sent:
+		t.Errorf("sent %+v", m)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if got := kept(); got == nil || got.State != service.WorkBuilding || mainAway(t, main, away.TaskID).Lost != "" {
+		t.Errorf("the main has %+v", got)
+	}
+
+	work.fails.Store(false)
+	worker.Bus.Publish(events.Event{Type: events.EventWorkItemsChanged})
+	select {
+	case m := <-sent:
+		if m.Type != service.HandoffStreamRow || m.Row.Activity != service.HandoffActivityWaiting || m.Row.Work == nil {
+			t.Errorf("sent %+v", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the row was not sent once it could be read")
 	}
 }

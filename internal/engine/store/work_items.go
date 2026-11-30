@@ -71,6 +71,13 @@ func (s *Store) GetWorkItem(ctx context.Context, taskID string) (*WorkItemRow, e
 	return &rows[0], nil
 }
 
+// NewestWorkItem is when the row written last was, "" for none.
+func (s *Store) NewestWorkItem(ctx context.Context) (string, error) {
+	var at sql.NullString
+	err := s.db.GetContext(ctx, &at, `SELECT MAX(as_of) FROM work_items`)
+	return at.String, err
+}
+
 // workRevisionKey counts the writes of work_items, so a revision is never
 // given twice.
 const workRevisionKey = "work.revision"

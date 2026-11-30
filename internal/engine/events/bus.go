@@ -117,12 +117,17 @@ type CardsRefreshedPayload struct {
 
 // WorkItemsChangedPayload names the work items the state engine wrote or
 // dropped, and the revision of that write. AsOf is when their facts were
-// read; Sweep says every item's were.
+// read; Sweep says every item's were, but those of Unread. Resync says any
+// item may have changed: there were too many to name. Instance is the Legato
+// (its instance ID) whose items they are, set where they leave the process.
 type WorkItemsChangedPayload struct {
+	Instance string    `json:"instance,omitempty"`
 	TaskIDs  []string  `json:"task_ids,omitempty"`
 	Revision int64     `json:"revision"`
 	AsOf     time.Time `json:"as_of"`
 	Sweep    bool      `json:"sweep,omitempty"`
+	Resync   bool      `json:"resync,omitempty"`
+	Unread   []string  `json:"unread,omitempty"`
 }
 
 // PRRef is a pull request; Repo is owner/name, lower case.

@@ -342,6 +342,12 @@ func workSource(name, of string, readAt, now time.Time) WorkSource {
 // oldest of the open pull requests'.
 func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 	out := []WorkSource{workSource(WorkSourceAgents, "", f.ReadAt, now), workSource(WorkSourceRuns, "", f.ReadAt, now)}
+	return append(out, f.outside(now)...)
+}
+
+// outside are those not read with the facts.
+func (f *WorkFacts) outside(now time.Time) []WorkSource {
+	var out []WorkSource
 	var oldest *time.Time
 	for i := range f.PRs {
 		if pr := &f.PRs[i]; pr.open() && (oldest == nil || pr.ReadAt.Before(*oldest)) {

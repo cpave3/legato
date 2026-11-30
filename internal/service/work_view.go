@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -31,13 +32,17 @@ type WorkView struct {
 	Load   *AgentLoad `json:"load,omitempty"`
 }
 
-// WorkItemView is one work item: its facts as they are now, the sources
-// those rest on, and its changes of state, newest first.
+// WorkItemView is one work item: its state as it is kept, at its as_of, its
+// changes of state, newest first, and its facts as they are now, read at
+// FactsReadAt: a fact that changed since as_of is not in the state yet.
+// Sources are the agents and runs as the state has them, and each other
+// source as it was last read.
 type WorkItemView struct {
 	WorkItem
-	Facts   *WorkFacts              `json:"facts,omitempty"`
-	Sources []WorkSource            `json:"sources"`
-	History []store.WorkStateChange `json:"history"`
+	Facts       *WorkFacts              `json:"facts,omitempty"`
+	FactsReadAt *time.Time              `json:"facts_read_at,omitempty"`
+	Sources     []WorkSource            `json:"sources"`
+	History     []store.WorkStateChange `json:"history"`
 }
 
 // View is what is kept of every work item in a lane, with what else the
@@ -89,13 +94,14 @@ func (e *WorkEngine) Show(ctx context.Context, taskID string) (*WorkItemView, er
 	if err != nil {
 		return nil, err
 	}
-	view := &WorkItemView{WorkItem: *item, Sources: []WorkSource{}}
+	view := &WorkItemView{WorkItem: *item, Sources: workSweptSources(item.AsOf, slices.Contains(item.Behind, WorkSourceAgents))}
 	view.Facts, err = e.Facts(ctx, taskID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
 	if view.Facts != nil {
-		view.Sources = view.Facts.Sources(e.opts.Now())
+		view.FactsReadAt = &view.Facts.ReadAt
+		view.Sources = append(view.Sources, view.Facts.outside(e.opts.Now())...)
 	}
 	view.History, err = e.History(ctx, taskID, workHistoryShown)
 	return view, err

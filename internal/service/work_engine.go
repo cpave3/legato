@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -58,7 +60,9 @@ type WorkItemWorker struct {
 }
 
 // WorkItems is every work item, by task ID. Revision is of the last write;
-// AsOf when every item's facts were last read.
+// AsOf when every item's facts were last read: the last sweep known of. In a
+// process that has heard of none it is when the newest row was written, as
+// first found, and every item is behind.
 type WorkItems struct {
 	AsOf     time.Time  `json:"as_of"`
 	Revision int64      `json:"revision"`
@@ -104,10 +108,11 @@ type WorkEngine struct {
 	computing sync.Mutex
 	pruned    time.Time
 
-	mu sync.Mutex
-	// asOf is when every item was last computed, items when one was since.
-	asOf  time.Time
-	items map[string]time.Time
+	// unreadLogged is why each item that could not be read was not, as it
+	// was logged.
+	unreadLogged map[string]string
+
+	times workTimes
 }
 
 // NewWorkEngine is the engine on db.
@@ -115,7 +120,7 @@ func NewWorkEngine(db *store.Store, opts WorkEngineOptions) *WorkEngine {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &WorkEngine{db: db, opts: opts, items: map[string]time.Time{}}
+	return &WorkEngine{db: db, opts: opts, unreadLogged: map[string]string{}, times: workTimes{items: map[string]time.Time{}}}
 }
 
 // Linked works out again what a relink concerns (WorkLinks.After).
@@ -190,6 +195,9 @@ type workCompute struct {
 	cause  string
 	cards  []string
 	before map[string]store.WorkItemRow
+	// unread are the cards whose facts could not be read, and why: each
+	// keeps its last row.
+	unread map[string]error
 
 	computed []WorkComputed
 	write    store.WorkItemsWrite
@@ -215,10 +223,12 @@ func (c *workCompute) addRows(rows []store.WorkItemRow) {
 
 func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	slices.Sort(c.cards)
-	facts, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
+	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
 	if err != nil {
 		return err
 	}
+	c.unread = unread
+	c.logUnread()
 	for _, id := range c.cards {
 		if facts[id] != nil {
 			c.derive(facts[id])
@@ -234,7 +244,8 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 			c.computed[i].Item.Revision = revision
 		}
 	}
-	c.engine.computedAt(c.now, sweep, c.cards)
+	read := slices.DeleteFunc(slices.Clone(c.cards), func(id string) bool { return c.unread[id] != nil })
+	c.engine.times.take(events.WorkItemsChangedPayload{TaskIDs: read, AsOf: c.now, Sweep: sweep, Unread: slices.Sorted(maps.Keys(c.unread))})
 	if c.engine.opts.Compare != nil && len(c.computed) > 0 {
 		c.engine.opts.Compare(ctx, c.computed)
 	}
@@ -274,7 +285,7 @@ func (c *workCompute) dropGone() {
 		kept[done.Item.TaskID] = true
 	}
 	for id, row := range c.before {
-		if !kept[id] {
+		if !kept[id] && c.unread[id] == nil {
 			c.write.Gone = append(c.write.Gone, id)
 			c.log(id, row.State, "", "")
 		}
@@ -288,7 +299,7 @@ func (c *workCompute) log(id, from, to, reason string) {
 
 // tell says what a write changed, and that a sweep ended.
 func (c *workCompute) tell(revision int64, sweep bool) {
-	p := events.WorkItemsChangedPayload{TaskIDs: slices.Clone(c.write.Gone), Revision: revision, AsOf: c.now.UTC(), Sweep: sweep}
+	p := events.WorkItemsChangedPayload{TaskIDs: slices.Clone(c.write.Gone), Revision: revision, AsOf: c.now.UTC(), Sweep: sweep, Unread: slices.Sorted(maps.Keys(c.unread))}
 	for _, row := range c.write.Changed {
 		p.TaskIDs = append(p.TaskIDs, row.TaskID)
 	}
@@ -296,6 +307,7 @@ func (c *workCompute) tell(revision int64, sweep bool) {
 		return
 	}
 	slices.Sort(p.TaskIDs)
+	p = LimitWorkItems(p)
 	if c.engine.opts.Bus != nil {
 		c.engine.opts.Bus.Publish(events.Event{Type: events.EventWorkItemsChanged, At: c.now, Payload: p})
 	}
@@ -337,66 +349,6 @@ func workOfRow(row store.WorkItemRow) WorkItem {
 	return item
 }
 
-// computedAt records when items were computed: every one, or some.
-func (e *WorkEngine) computedAt(now time.Time, sweep bool, cards []string) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if sweep {
-		if now.After(e.asOf) {
-			e.asOf, e.items = now.UTC(), map[string]time.Time{}
-		}
-		return
-	}
-	for _, id := range cards {
-		e.items[id] = now.UTC()
-	}
-}
-
-// Heard takes in what the process that computes said: a process that does
-// not compute serves its times by it.
-func (e *WorkEngine) Heard(p events.WorkItemsChangedPayload) {
-	e.computedAt(p.AsOf, p.Sweep, p.TaskIDs)
-}
-
-// Watch hears what bus says of the engine's writes, until ctx ends or stop
-// is called.
-func (e *WorkEngine) Watch(ctx context.Context, bus *events.Bus) (stop func()) {
-	ctx, cancel := context.WithCancel(ctx)
-	written := bus.Subscribe(events.EventWorkItemsChanged)
-	go func() {
-		defer bus.Unsubscribe(written)
-		e.hear(ctx, written)
-	}()
-	return cancel
-}
-
-func (e *WorkEngine) hear(ctx context.Context, written <-chan events.Event) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case ev := <-written:
-			p, _ := ev.Payload.(events.WorkItemsChangedPayload)
-			e.Heard(p)
-		}
-	}
-}
-
-// AsOf is when every item was last computed, zero before this process did
-// or heard.
-func (e *WorkEngine) AsOf() time.Time {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return e.asOf
-}
-
-// asOfItem is when an item was last computed, its row's own time at least.
-func (e *WorkEngine) asOfItem(row store.WorkItemRow) time.Time {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return slices.MaxFunc([]time.Time{e.asOf, e.items[row.TaskID], storeTime(row.AsOf)}, time.Time.Compare)
-}
-
 // List is every work item as it is kept.
 func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 	rows, err := e.db.ListWorkItems(ctx, nil)
@@ -411,22 +363,44 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 	if err != nil {
 		return WorkItems{}, err
 	}
-	out := WorkItems{AsOf: e.AsOf(), Revision: revision, Items: make([]WorkItem, 0, len(rows))}
-	heard := !out.AsOf.IsZero()
+	swept, err := e.lastSweep(ctx)
+	if err != nil {
+		return WorkItems{}, err
+	}
+	out := WorkItems{AsOf: swept.At, Revision: revision, Items: make([]WorkItem, 0, len(rows))}
 	for _, row := range rows {
-		item := workOfRow(row)
-		item.AsOf, item.Worker = e.asOfItem(row), workers[row.TaskID]
+		item := e.served(swept, row)
+		item.Worker = workers[row.TaskID]
 		out.Items = append(out.Items, item)
-		if !heard && item.AsOf.After(out.AsOf) {
-			out.AsOf = item.AsOf
-		}
 	}
 	return out, nil
 }
 
+// served is a kept row as it is served now.
+func (e *WorkEngine) served(swept workSwept, row store.WorkItemRow) WorkItem {
+	item := workOfRow(row)
+	item.AsOf = e.times.served(row)
+	item.Behind = e.behind(swept, item)
+	return item
+}
+
+// kept is one item as it is served now, without its worker.
+func (e *WorkEngine) kept(ctx context.Context, taskID string) (*WorkItem, error) {
+	row, err := e.db.GetWorkItem(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	swept, err := e.lastSweep(ctx)
+	if err != nil {
+		return nil, err
+	}
+	item := e.served(swept, *row)
+	return &item, nil
+}
+
 // Get is one work item as it is kept; store.ErrNotFound for none.
 func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) {
-	row, err := e.db.GetWorkItem(ctx, taskID)
+	item, err := e.kept(ctx, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -434,9 +408,8 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 	if err != nil {
 		return nil, err
 	}
-	item := workOfRow(*row)
-	item.AsOf, item.Worker = e.asOfItem(*row), workers[taskID]
-	return &item, nil
+	item.Worker = workers[taskID]
+	return item, nil
 }
 
 // workersOf are the workers of the cards away on one, by card. They are
@@ -456,27 +429,27 @@ func (e *WorkEngine) workersOf(ctx context.Context) (map[string]*WorkItemWorker,
 }
 
 // Carried is a card's state as a worker's summary rows carry it to the main,
-// nil while none was worked out. A missed sweep leaves its agents and runs
-// behind.
-func (e *WorkEngine) Carried(ctx context.Context, taskID string) *WorkerWork {
-	row, err := e.db.GetWorkItem(ctx, taskID)
+// nil while none was worked out. One that could not be read is an error: the
+// main keeps the state it has.
+func (e *WorkEngine) Carried(ctx context.Context, taskID string) (*WorkerWork, error) {
+	item, err := e.kept(ctx, taskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
-	item := workOfRow(*row)
-	work := &WorkerWork{WorkState: item.WorkState, AsOf: e.asOfItem(*row)}
-	if e.opts.Now().Sub(work.AsOf) > workEngineLate {
-		work.Behind = append(work.Behind, WorkSourceAgents, WorkSourceRuns)
-	}
-	work.Behind = append(work.Behind, item.Behind...)
-	return work
+	return &WorkerWork{WorkState: item.WorkState, Behind: item.Behind, AsOf: item.AsOf}, nil
 }
 
 // Facts reads a card's facts now, in any process; store.ErrNotFound for one
 // that is archived or gone.
 func (e *WorkEngine) Facts(ctx context.Context, taskID string) (*WorkFacts, error) {
-	facts, err := readWorkFacts(ctx, e.db, e.opts.Now(), e.opts.ReeveWakes, []string{taskID})
+	facts, unread, err := readWorkFacts(ctx, e.db, e.opts.Now(), e.opts.ReeveWakes, []string{taskID})
 	if err != nil {
+		return nil, err
+	}
+	if err := unread[taskID]; err != nil {
 		return nil, err
 	}
 	if facts[taskID] == nil {
@@ -495,16 +468,12 @@ func (e *WorkEngine) History(ctx context.Context, taskID string, limit int) ([]s
 // by its oldest read of an open pull request, each provider's tickets, and
 // each worker with a card away on it.
 func (e *WorkEngine) Sources(ctx context.Context) ([]WorkSource, error) {
-	now, asOf := e.opts.Now(), e.AsOf()
-	if asOf.IsZero() {
-		items, err := e.List(ctx)
-		if err != nil {
-			return nil, err
-		}
-		asOf = items.AsOf
+	now := e.opts.Now()
+	swept, err := e.lastSweep(ctx)
+	if err != nil {
+		return nil, err
 	}
-	late := now.Sub(asOf) > workEngineLate
-	out := []WorkSource{{Name: WorkSourceAgents, ReadAt: asOf, Behind: late}, {Name: WorkSourceRuns, ReadAt: asOf, Behind: late}}
+	out := workSweptSources(swept.At, swept.Late)
 	oldest, err := e.db.OldestPRRead(ctx)
 	if err != nil {
 		return nil, err
@@ -523,6 +492,11 @@ func (e *WorkEngine) Sources(ctx context.Context) ([]WorkSource, error) {
 	}
 	workers, err := e.workerSources(ctx, now)
 	return append(out, workers...), err
+}
+
+// workSweptSources are the sources that are read with the facts.
+func workSweptSources(at time.Time, behind bool) []WorkSource {
+	return []WorkSource{{Name: WorkSourceAgents, ReadAt: at, Behind: behind}, {Name: WorkSourceRuns, ReadAt: at, Behind: behind}}
 }
 
 func (e *WorkEngine) workerSources(ctx context.Context, now time.Time) ([]WorkSource, error) {

@@ -15,8 +15,9 @@ import (
 func (f *linkFixture) read(card string) WorkFacts {
 	f.t.Helper()
 	f.sweep()
-	facts, err := readWorkFacts(context.Background(), f.db, f.now, false, []string{card})
+	facts, unread, err := readWorkFacts(context.Background(), f.db, f.now, false, []string{card})
 	f.ok(err)
+	f.ok(unread[card])
 	if facts[card] == nil {
 		f.t.Fatalf("%s has no facts", card)
 	}

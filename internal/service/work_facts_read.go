@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -28,6 +29,8 @@ type workFactsReader struct {
 	wakes bool
 
 	facts map[string]*WorkFacts
+	// unread are the cards that could not be read, and why.
+	unread map[string]error
 	// threads are the cards' threads by kind, with the card of each.
 	threads map[string]map[string]string
 	// loops are those read, owners their cards.
@@ -37,17 +40,33 @@ type workFactsReader struct {
 }
 
 // readWorkFacts reads the facts of the given cards, by ID. A card that is
-// archived or gone has none.
-func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bool, ids []string) (map[string]*WorkFacts, error) {
-	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, threads: map[string]map[string]string{}, owners: map[string]string{}, loops: map[string]*store.ReviewLoop{}}
+// archived or gone has none. One with a thread that cannot be read has none
+// either, and is among unread with why: it stops no other's.
+func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bool, ids []string) (facts map[string]*WorkFacts, unread map[string]error, err error) {
+	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, unread: map[string]error{}, threads: map[string]map[string]string{}, owners: map[string]string{}, loops: map[string]*store.ReviewLoop{}}
 	for _, step := range []func(context.Context, []string) error{
 		r.readCards, r.readThreads, r.readPRs, r.readLoops, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms,
 	} {
 		if err := step(ctx, ids); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return r.facts, nil
+	for id := range r.unread {
+		delete(r.facts, id)
+	}
+	return r.facts, r.unread, nil
+}
+
+// skip leaves out a card one of whose threads could not be read, unless
+// nothing can be.
+func (r *workFactsReader) skip(ctx context.Context, f *WorkFacts, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if r.unread[f.TaskID] == nil {
+		r.unread[f.TaskID] = err
+	}
+	return nil
 }
 
 // of are the IDs of the cards' threads of a kind, sorted.
@@ -269,7 +288,10 @@ func (r *workFactsReader) readRuns(ctx context.Context, _ []string) error {
 			CompletedAt: storeTime(run.CompletedAt), ProgressAt: storeTime(run.ProgressAt), ReadAt: r.now}
 		if fact.Live {
 			if fact.Steps, err = r.liveSteps(ctx, run.ID); err != nil {
-				return err
+				if err := r.skip(ctx, f, fmt.Errorf("run %s: %w", run.ID, err)); err != nil {
+					return err
+				}
+				continue
 			}
 			r.addStepWaits(f, &fact, holds)
 		}
@@ -382,7 +404,10 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 		fact := WorkBriefFact{ID: b.ID, LoopID: b.LoopID, Revision: b.Revision, State: b.State, EndedAt: storeTime(b.EndedAt), ReadAt: r.now}
 		if b.Newest && b.State == BriefReady {
 			if err := r.readBriefItems(ctx, f, &fact); err != nil {
-				return err
+				if err := r.skip(ctx, f, fmt.Errorf("brief %s: %w", b.ID, err)); err != nil {
+					return err
+				}
+				continue
 			}
 			if !b.QueueDone || fact.HoldsGate {
 				f.Queue = append(f.Queue, WorkQueueFact{Kind: ReviewQueueBrief, ID: b.ID, Pending: fact.Pending, ReadyAt: fact.EndedAt, ReadAt: r.now})
@@ -433,12 +458,15 @@ func (r *workFactsReader) readTours(ctx context.Context, _ []string) error {
 		return err
 	}
 	for _, tour := range tours {
+		f := r.facts[tour.TaskID]
 		pending, err := unreviewedTourCount(ctx, r.db, tour.ID)
 		if err != nil {
-			return err
+			if err := r.skip(ctx, f, fmt.Errorf("tour %s: %w", tour.ID, err)); err != nil {
+				return err
+			}
+			continue
 		}
 		if pending > 0 {
-			f := r.facts[tour.TaskID]
 			f.Queue = append(f.Queue, WorkQueueFact{Kind: ReviewQueueTour, ID: tour.ID, Pending: pending, ReadyAt: storeTime(strValue(tour.ReadyAt)), ReadAt: r.now})
 		}
 	}

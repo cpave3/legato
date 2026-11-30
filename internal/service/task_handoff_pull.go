@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/url"
 	"reflect"
@@ -85,9 +86,10 @@ const (
 )
 
 // HandoffWork says what state a card is in on this worker (the state
-// engine), nil while it has worked out none.
+// engine), nil while it has worked out none. One that could not be read is
+// an error.
 type HandoffWork interface {
-	Carried(ctx context.Context, taskID string) *WorkerWork
+	Carried(ctx context.Context, taskID string) (*WorkerWork, error)
 }
 
 // SetWork has the worker's summary rows carry its cards' states.
@@ -97,47 +99,67 @@ func (s *HandoffWorkerService) SetWork(work HandoffWork) {
 	s.carried = work
 }
 
-func (s *HandoffWorkerService) carriedWork(ctx context.Context, taskID string) *WorkerWork {
+func (s *HandoffWorkerService) carriedWork(ctx context.Context, taskID string) (*WorkerWork, error) {
 	s.advertMu.Lock()
 	work := s.carried
 	s.advertMu.Unlock()
 	if work == nil {
-		return nil
+		return nil, nil
 	}
 	return work.Carried(ctx, taskID)
 }
 
-// Pull lists a summary row for each handoff of a main not yet closed.
+// Pull lists a summary row for each handoff of a main not yet closed. It
+// fails when a card's state could not be read: the main takes a handoff a
+// pull leaves out for lost.
 func (s *HandoffWorkerService) Pull(ctx context.Context, mainInstanceID string) (HandoffPull, error) {
 	id, err := InstanceID(ctx, s.db)
 	if err != nil {
 		return HandoffPull{}, err
 	}
-	rows, err := s.summaries(ctx, mainInstanceID)
+	rows, err := s.allSummaries(ctx, mainInstanceID)
 	if err != nil {
 		return HandoffPull{}, err
 	}
 	return HandoffPull{WorkerInstanceID: id, Handoffs: rows}, nil
 }
 
-func (s *HandoffWorkerService) summaries(ctx context.Context, mainInstanceID string) ([]HandoffSummary, error) {
+// allSummaries are a main's rows, every one or an error.
+func (s *HandoffWorkerService) allSummaries(ctx context.Context, mainInstanceID string) ([]HandoffSummary, error) {
+	rows, unread, err := s.summaries(ctx, mainInstanceID)
+	for id, cause := range unread {
+		return nil, fmt.Errorf("handoff %s: reading its card's state: %w", id, cause)
+	}
+	return rows, err
+}
+
+// summaries are a main's rows, and the handoffs whose card's state could not
+// be read, by ID with why: those have no row now, and are not gone.
+func (s *HandoffWorkerService) summaries(ctx context.Context, mainInstanceID string) (rows []HandoffSummary, unread map[string]error, err error) {
 	open, err := s.db.ListOpenHandoffs(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rows := []HandoffSummary{}
+	rows, unread = []HandoffSummary{}, map[string]error{}
 	for _, h := range open {
 		if h.MainInstanceID != mainInstanceID {
 			continue
 		}
-		rows = append(rows, s.summary(ctx, h))
+		work, err := s.carriedWork(ctx, h.TaskID)
+		if err != nil {
+			unread[h.HandoffID] = err
+			continue
+		}
+		row := s.summary(ctx, h)
+		row.Work = work
+		rows = append(rows, row)
 	}
-	return rows, nil
+	return rows, unread, nil
 }
 
 // summary is a handoff's row: its state, its card's column and title, its
 // agent's activity, the branches pushed for it and the path that opens the
-// card on this worker's web UI.
+// card on this worker's web UI; not its card's work.
 func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) HandoffSummary {
 	row := HandoffSummary{HandoffID: h.HandoffID, WorkerTaskID: h.TaskID, State: h.State, Failure: h.Failure,
 		URL: "/board?highlight_task=" + url.QueryEscape(h.TaskID)}
@@ -172,7 +194,6 @@ func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) Han
 	}
 	row.AgentKind = h.AgentKind
 	row.Account, row.AccountLabel = s.handoffAccountShown(h)
-	row.Work = s.carriedWork(ctx, h.TaskID)
 	return row
 }
 
@@ -281,7 +302,8 @@ func (s *HandoffWorkerService) pushedBranches(ctx context.Context, h store.Hando
 // the last one sent only in the agent's activity or the state of its card's
 // work go at most once a second per handoff, and one that says only that the
 // state still holds once a minute; other changes go at once. A handoff that
-// is no longer open is sent as gone.
+// is no longer open is sent as gone; one whose card's state could not be read
+// is left out until it can be.
 func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string, send func(HandoffStreamMessage) error) error {
 	id, err := InstanceID(ctx, s.db)
 	if err != nil {
@@ -296,7 +318,7 @@ func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string
 	rescan := time.NewTicker(rescanEvery)
 	defer rescan.Stop()
 
-	rows, err := s.summaries(ctx, mainInstanceID)
+	rows, err := s.allSummaries(ctx, mainInstanceID)
 	if err != nil {
 		return err
 	}
@@ -318,7 +340,7 @@ func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string
 		case <-rescan.C:
 		case <-flush:
 		}
-		rows, err := s.summaries(ctx, mainInstanceID)
+		rows, unread, err := s.summaries(ctx, mainInstanceID)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -347,7 +369,7 @@ func (s *HandoffWorkerService) Stream(ctx context.Context, mainInstanceID string
 			sent[r.HandoffID], sentAt[r.HandoffID] = r, now
 		}
 		for handoffID := range sent {
-			if seen[handoffID] {
+			if seen[handoffID] || unread[handoffID] != nil {
 				continue
 			}
 			if err := send(HandoffStreamMessage{Type: HandoffStreamGone, WorkerInstanceID: id, HandoffID: handoffID}); err != nil {
