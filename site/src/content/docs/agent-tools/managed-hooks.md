@@ -45,7 +45,11 @@ managed_hooks:
 name: codeeval
 description: CodeEval net-debt gate at the end of each turn
 agent_tools: [claude-code, chimera]
-resources: [codeeval]
+requires:
+  paths:
+    - name: codeeval
+      path: ~/.local/share/codeeval/current
+  commands: [git]
 events:
   stop:
     command: ./stop-check.sh
@@ -57,7 +61,8 @@ events:
 - `events` names what to run and when. Each event has a `command`, run from the hook's folder, and an optional `timeout` in seconds.
 - `agent_tools` limits the hook to some agent tools: `claude-code`, `chimera`, `codex`. Leave it out for every tool Legato can give hooks to.
 - `read_only: true` gives the hook to read-only agents and reviewers too. They get no managed hooks otherwise.
-- `resources` names [resources](/legato/agent-tools/resources/) the hook's scripts need, such as the CodeEval binary. An entry is a name, or `{name: ..., as: ...}` when the name has characters other than letters, digits and `_`. See [Resources](#resources).
+- `requires` names what the hook's scripts need from your machine: `paths`, files and folders such as the CodeEval release, and `commands`. See [Requirements](#requirements).
+- `resources` is deprecated: it names [resources](/legato/agent-tools/resources/) the hook's scripts need. Use `requires` instead. See [Resources in HOOK.yaml](#resources-in-hookyaml).
 - `yields_to` names the same check in a repository's own hooks, so that the repository's runs instead of yours: `claude_code_command` is a regular expression matched against the commands of a repository's Claude Code hooks, `chimera_hook` a glob matched against the file names in its `.chimera/hooks/` folders.
 
 | Event | When it runs | Default timeout | Longest timeout |
@@ -73,7 +78,7 @@ Legato checks the whole file. A hook with any mistake, such as a timeout over th
 
 ## Turn hooks on and off
 
-**Settings › Agents › Managed hooks** lists every hook in the folder with its description, events, agent tools and path. A new hook is on. Turn one off with its **Give agents** switch, and agents started from then on do not get it. A hook with a mistake is marked **error** with what is wrong and has no switch; fix the file and it is listed as a hook at the next look.
+**Settings › Agents › Managed hooks** lists every hook in the folder with its description, events, agent tools and path, and what it requires, each marked **found** or **missing**. A new hook is on. Turn one off with its **Give agents** switch, and agents started from then on do not get it. A hook with a mistake is marked **error** with what is wrong and has no switch; fix the file and it is listed as a hook at the next look.
 
 Agents that are already running keep the hooks they started with.
 
@@ -96,6 +101,7 @@ Each time Legato starts an agent, it checks every hook in the folder and records
 | `off:workflow-step` | The [workflow step](/legato/using/workflows/#managed-hooks-in-workflows) that started the agent turns it off (`hooks_off`). |
 | `off:workflow` | The workflow that started the agent turns it off (`managed_hooks: {off: …}`). |
 | `off:handoff` | The main that handed the task off turned it off in the Hand off form. |
+| `off:missing-dependency` | A path or command the hook requires is not on your machine. |
 | `off:missing-resource` | A resource the hook names is not defined, or none of its paths exists. |
 
 To leave a hook out of one agent, untick it in the web UI's [spawn dialog](/legato/using/agents/#the-web-spawn-dialog), which shows a ticked box for each hook that agent would get with the tool you picked (none for a tool that cannot run managed hooks). Or start the agent with `hooks_off`, a list of hook names, on `POST /api/agents/spawn` or `POST /api/tasks/{id}/agent`.
@@ -124,6 +130,7 @@ Each hook's command runs from its copy, with these variables:
 | `LEGATO_HOOK_DIR` | The hook's copy. It is read-only. |
 | `LEGATO_HOOK_STATE_DIR` | A folder for the hook to keep state in during the agent's session: `/tmp/legato-hooks/<execution>/<name>`. |
 | `LEGATO_HOOK_SEED` | A JSON file saying where the agent's checkout was when it started (below). |
+| `LEGATO_HOOK_PATH_<NAME>` | Each path the hook requires (below). |
 | `LEGATO_HOOK_RESOURCE_<NAME>` | The path of each resource the hook names (below). |
 
 The seed file holds the commit checked out when the agent started (`head`), its branch, the repository, the task, the agent's execution, its folder and the time:
@@ -185,7 +192,7 @@ A review loop waits too: an author whose stop is blocked is still at work, so no
 - its stop gate gave up: it blocked as often as Legato allows (3 times in a turn, 20 in a session), and the agent stopped without its check;
 - it failed or ran out of time three times in one agent session;
 - it never answered a stop: if a stop's hooks have not answered within their longest timeout and 5 seconds more, Legato lets the agent stop, with its one "finished" notification, and records the run as `unreported`;
-- it was off when the agent started because a resource it names was missing.
+- it was off when the agent started because something it requires, or a resource it names, was missing.
 
 ## What Legato records
 
@@ -197,9 +204,33 @@ If the agent cannot reach Legato when a hook has run (Legato is restarting, say)
 
 In the web UI, each run that did not pass is a one-line **Legato · hook** row in the agent's conversation, where it happened; open it to read what the hook said. **Agent info** has a **Managed hooks** section: the hooks the agent has, each one that is off and why, and its recent runs, passes included. While a stop is checked, the agent's card, its row in the agents list and the chat header say so: `working · checking codeeval`.
 
-## Resources
+## Requirements
 
-A hook's tools often live outside its folder: CodeEval's hook runs the `codeeval` binary, which is not on the agent's `PATH`. Define a [resource](/legato/agent-tools/resources/) for it, in the configuration's `resources` or under **Settings › Resources**, and name it in `HOOK.yaml`:
+A hook's tools often live outside its folder: CodeEval's hook runs the `codeeval` binary, which is not on the agent's `PATH`. Say what the hook needs in `HOOK.yaml`:
+
+```yaml
+requires:
+  paths:
+    - name: codeeval                            # LEGATO_HOOK_PATH_CODEEVAL
+      path: ~/.local/share/codeeval/current
+  commands: [git]
+```
+
+- A path's `name` is letters, digits, `_` and `-`. The hook finds the path in `LEGATO_HOOK_PATH_<NAME>`: the name in capitals, with `_` for `-`.
+- `path` is a file or a folder. It is absolute or starts with `~/`, and is not inside the managed-hooks folder. A path that goes through a link is given as the place the link leads to when the agent starts, so `current` above stays at one release for as long as the agent runs.
+- `commands` are names Legato looks for on its own `PATH`. It only checks that they are there. A command that the [sandbox](/legato/security/sandbox/) does not show must be a path.
+
+Required paths are for the hook, not the agent. In the sandbox they are mounted read-only, even where the agent could write otherwise. The agent is not told about them: they are not in its launch prompt, its resources or its environment.
+
+If a path does not exist or a command is not found, the hook is off for that agent (`off:missing-dependency`), and Legato writes a note on the task naming the hook and what is missing. The agent starts without that hook. **Settings › Agents › Managed hooks** shows the same for each hook before you start an agent.
+
+## Resources in HOOK.yaml
+
+:::caution[Deprecated]
+Resources are context for agents. Use [`requires`](#requirements) for what a hook needs. Hooks that name resources still work, and a hook may use both.
+:::
+
+Define a [resource](/legato/agent-tools/resources/) for what the hook needs, in the configuration's `resources` or under **Settings › Resources**, and name it in `HOOK.yaml`:
 
 ```yaml
 resources: [codeeval]                       # LEGATO_HOOK_RESOURCE_CODEEVAL
@@ -215,7 +246,7 @@ If a resource is not defined, or none of its paths exists, the hook is off for t
 
 ## What the sandbox shows
 
-A sandboxed agent never sees the managed-hooks folder, also when a wider mount, such as a resource that holds `~/.legato`, would include it. This holds before you add your first hook too: Legato makes the empty folder when it starts a sandboxed agent, so an agent cannot make it and put a hook there. Its hooks run from a read-only copy in a folder of its own, so an agent cannot change the hooks that later agents get. A resource inside the managed-hooks folder cannot be mounted, and a sandboxed agent whose hook names one fails to start: keep a hook's tools outside the folder.
+A sandboxed agent never sees the managed-hooks folder, also when a wider mount, such as a resource that holds `~/.legato`, would include it. This holds before you add your first hook too: Legato makes the empty folder when it starts a sandboxed agent, so an agent cannot make it and put a hook there. Its hooks run from a read-only copy in a folder of its own, so an agent cannot change the hooks that later agents get. A hook whose required path is inside the managed-hooks folder is listed with an error. A resource inside that folder, or anything the [sandbox](/legato/security/sandbox/) never shows, such as `~/.ssh`, cannot be mounted, and a sandboxed agent whose hook needs it fails to start: keep a hook's tools elsewhere.
 
 ## Phase 1 limits
 

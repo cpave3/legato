@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,30 @@ func TestAHookOffForAMissingResourceRaisesAnItemAtLaunch(t *testing.T) {
 	}
 }
 
+func TestAHookOffForAMissingDependencyRaisesAnItemAtLaunch(t *testing.T) {
+	t.Parallel()
+	s := newWarningStore(t)
+	if err := s.RecordExecutionManagedHooks(context.Background(), store.ManagedHooksOwner{ExecutionID: "ex-1", TaskID: "task-1"}, []store.ExecutionManagedHook{
+		{Name: "codeeval", Events: []string{"stop"}, Off: []string{"off:missing-dependency"}},
+		{Name: "both", Events: []string{"stop"}, Off: []string{"off:missing-resource", "off:missing-dependency"}},
+		{Name: "lint", Events: []string{"stop"}, Off: []string{"off:global", "off:missing-dependency"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for _, item := range warnings(t, s) {
+		keys[item.SourceKey] = true
+		if item.SourceRevision != "launch" || !strings.Contains(item.Reason, "requires") {
+			t.Errorf("item = %+v, want one about what the hook requires, at launch", item)
+		}
+	}
+	// A hook missing a resource too gets one item; lint is off for the
+	// operator's own reason.
+	if len(keys) != 2 || !keys["managed-hook:ex-1:missing-dependency:codeeval"] || !keys["managed-hook:ex-1:missing-dependency:both"] {
+		t.Fatalf("items = %v, want one each for codeeval and both", keys)
+	}
+}
+
 // Each stop the runner never answered is a warning of its own, though no
 // run moved the turn on: dismissing one does not hide the next (review
 // f-e069f560).
@@ -272,5 +297,45 @@ func TestAMissingResourceItemIsCheckedWithItsAgentsTool(t *testing.T) {
 	items, err := adapter.Snapshot(ctx)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("items = %+v, %v; want the warning, its resource still missing", items, err)
+	}
+}
+
+// Each launch warning is judged by its own reason: one for a dependency
+// goes once the dependency is there, and one for a resource does not stay
+// because a dependency is missing now.
+func TestALaunchWarningIsJudgedByItsOwnReason(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newWarningStore(t)
+	if err := s.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: "ex-1", TaskID: "task-1"}, []store.ExecutionManagedHook{
+		{Name: "lint", Events: []string{"stop"}, Off: []string{"off:missing-dependency"}},
+		{Name: "codeeval", Events: []string{"stop"}, Off: []string{"off:missing-resource"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	adapter := NewManagedHookAttentionAdapter(s)
+	for _, c := range []struct {
+		name           string
+		lint, codeeval []ManagedHookOff
+		want           string
+	}{
+		{"both still missing", []ManagedHookOff{OffMissingDependency}, []ManagedHookOff{OffMissingResource}, "codeeval lint"},
+		{"the dependency is there", nil, []ManagedHookOff{OffMissingResource}, "codeeval"},
+		{"the resource is there, a dependency is not", []ManagedHookOff{OffMissingDependency}, []ManagedHookOff{OffMissingDependency}, "lint"},
+	} {
+		adapter.SetHooks(missingHooks{"lint": c.lint, "codeeval": c.codeeval})
+		items, err := adapter.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, item := range items {
+			_, _, hook := splitLaunchKey(item.SourceKey)
+			got = append(got, hook)
+		}
+		slices.Sort(got)
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: warnings for %v, want %s", c.name, got, c.want)
+		}
 	}
 }
