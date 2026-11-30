@@ -75,6 +75,9 @@ type UsageEvent struct {
 	Subagent         bool
 	Compaction       bool
 	Estimated        bool
+	// Hook says a managed hook's own session made it: it is the hook
+	// role's, at the step its agent was at.
+	Hook bool
 }
 
 // UsageSum is the usage of one local day, span and model.
@@ -122,7 +125,7 @@ func addUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, erro
 		return 0, err
 	}
 	var last UsageSpan
-	err := tx.GetContext(ctx, &last, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? ORDER BY started_ms DESC, id DESC LIMIT 1`, span.ExecutionID)
+	err := tx.GetContext(ctx, &last, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC LIMIT 1`, span.ExecutionID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, err
 	}
@@ -133,6 +136,10 @@ func addUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, erro
 			return last.ID, nil
 		}
 	}
+	return insertUsageSpan(ctx, tx, span)
+}
+
+func insertUsageSpan(ctx context.Context, tx *sqlx.Tx, span UsageSpan) (int64, error) {
 	result, err := tx.NamedExecContext(ctx, `INSERT INTO usage_spans (execution_id, started_ms, task_id, task_key, task_title, agent_task_id, slot, role, tool, repo,
 		account, profile, run_id, attempt_id, workflow, digest, step_path, root_run_id, root_workflow, root_digest, root_step_path, loop_id, pass)
 		VALUES (:execution_id, :started_ms, :task_id, :task_key, :task_title, :agent_task_id, :slot, :role, :tool, :repo,
@@ -300,12 +307,28 @@ func UsageRole(slot, taskKind, executionRole string) string {
 // knows.
 func usageSpanAt(ctx context.Context, tx *sqlx.Tx, executionID string, atMS int64) (int64, error) {
 	var id int64
-	err := tx.GetContext(ctx, &id, `SELECT id FROM usage_spans WHERE execution_id = ?
+	err := tx.GetContext(ctx, &id, `SELECT id FROM usage_spans WHERE execution_id = ? AND role <> 'hook'
 		ORDER BY started_ms <= ? DESC, CASE WHEN started_ms <= ? THEN -started_ms ELSE started_ms END, id DESC LIMIT 1`, executionID, atMS, atMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return addUsageSpan(ctx, tx, UsageSpan{ExecutionID: executionID, StartedAt: time.UnixMilli(atMS)})
 	}
 	return id, err
+}
+
+// hookUsageSpan is the span of what managed hooks ran beside a span: the
+// same attribution, with the hook's role.
+func hookUsageSpan(ctx context.Context, tx *sqlx.Tx, base int64) (int64, error) {
+	var span UsageSpan
+	if err := tx.GetContext(ctx, &span, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE id = ?`, base); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := tx.GetContext(ctx, &id, `SELECT id FROM usage_spans WHERE execution_id = ? AND role = 'hook' AND started_ms = ? LIMIT 1`, span.ExecutionID, span.StartedMS)
+	if err == nil || !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	span.Role = UsageRoleHook
+	return insertUsageSpan(ctx, tx, span)
 }
 
 // RecordUsageEvents keeps model requests, each once: one read again only
@@ -344,6 +367,9 @@ func (s *Store) recordUsage(ctx context.Context, events []UsageEvent, path strin
 			continue
 		}
 		span, err := usageSpanAt(ctx, tx, event.ExecutionID, at)
+		if err == nil && event.Hook {
+			span, err = hookUsageSpan(ctx, tx, span)
+		}
 		if err != nil {
 			return err
 		}
@@ -467,6 +493,22 @@ func (s *Store) PruneUsage(ctx context.Context, eventsBefore, daysBefore time.Ti
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_rollups WHERE day < ?`, daysBefore.Local().Format(time.DateOnly)); err != nil {
 		return err
 	}
+	// Spans nothing counts on any more, and the transcripts of executions
+	// that ended before what is kept (a transcript read again gives nothing
+	// new: its requests are before the prune).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_spans WHERE started_ms < ? AND id NOT IN (SELECT span_id FROM usage_events)
+		AND id NOT IN (SELECT span_id FROM usage_rollups)
+		AND execution_id NOT IN (SELECT id FROM executions WHERE ended_at IS NULL)`, cutoff); err != nil {
+		return err
+	}
+	ended := formatExecutionTime(time.UnixMilli(cutoff))
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_transcript_runs WHERE execution_id NOT IN (SELECT id FROM executions WHERE ended_at IS NULL OR ended_at >= ?)`, ended); err != nil {
+		return err
+	}
+	// A subagent's file has no run of its own: it goes once unread for as long.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_transcripts WHERE updated_ms < ? AND path NOT IN (SELECT path FROM usage_transcript_runs)`, cutoff); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_pruned (id, before_ms) VALUES (1, ?)
 		ON CONFLICT (id) DO UPDATE SET before_ms = MAX(before_ms, excluded.before_ms)`, cutoff); err != nil {
 		return err
@@ -486,16 +528,25 @@ type UsageTranscript struct {
 // UsageTranscriptRun is one execution a transcript was live in, from when
 // the execution started.
 type UsageTranscriptRun struct {
-	Path        string     `db:"path"`
-	ExecutionID string     `db:"execution_id"`
-	SeenMS      int64      `db:"seen_ms"`
-	StartedAt   time.Time  `db:"started_at"`
-	EndedAt     *time.Time `db:"ended_at"`
+	Path        string `db:"path"`
+	ExecutionID string `db:"execution_id"`
+	SeenMS      int64  `db:"seen_ms"`
+	// Hook names the managed hook whose own session it is, "" for the
+	// agent's.
+	Hook      string     `db:"hook"`
+	StartedAt time.Time  `db:"started_at"`
+	EndedAt   *time.Time `db:"ended_at"`
 }
 
 // AddUsageTranscript notes that a transcript is live in an execution, from
-// its first report; a later one changes nothing.
-func (s *Store) AddUsageTranscript(ctx context.Context, path, executionID string, at time.Time) error {
+// its first report; a later one changes nothing (and writes nothing: every
+// hook of a session reports it). hook names the managed hook whose own
+// session it is.
+func (s *Store) AddUsageTranscript(ctx context.Context, path, executionID, hook string, at time.Time) error {
+	var known int
+	if err := s.db.GetContext(ctx, &known, `SELECT COUNT(*) FROM usage_transcript_runs WHERE path = ? AND execution_id = ?`, path, executionID); err != nil || known > 0 {
+		return err
+	}
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
@@ -504,7 +555,7 @@ func (s *Store) AddUsageTranscript(ctx context.Context, path, executionID string
 	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO usage_transcripts (path, updated_ms) VALUES (?, ?)`, path, at.UnixMilli()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO usage_transcript_runs (path, execution_id, seen_ms) VALUES (?, ?, ?)`, path, executionID, at.UnixMilli()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO usage_transcript_runs (path, execution_id, seen_ms, hook) VALUES (?, ?, ?, ?)`, path, executionID, at.UnixMilli(), hook); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -520,7 +571,7 @@ func (s *Store) LiveUsageTranscripts(ctx context.Context, endedSince time.Time) 
 		return nil, err
 	}
 	var runs []UsageTranscriptRun
-	if err := s.db.SelectContext(ctx, &runs, `SELECT r.path, r.execution_id, r.seen_ms, e.started_at, e.ended_at
+	if err := s.db.SelectContext(ctx, &runs, `SELECT r.path, r.execution_id, r.seen_ms, r.hook, e.started_at, e.ended_at
 		FROM usage_transcript_runs r JOIN executions e ON e.id = r.execution_id
 		WHERE r.path IN (`+live+`) ORDER BY r.path, r.seen_ms`, since); err != nil {
 		return nil, err
@@ -549,4 +600,87 @@ func (s *Store) UsageTranscriptsUnder(ctx context.Context, prefix string) (map[s
 		out[row.Path] = row
 	}
 	return out, nil
+}
+
+// UsageVersion is a workflow's definition, and when it was first used.
+type UsageVersion struct {
+	Workflow string `db:"workflow"`
+	Digest   string `db:"digest"`
+	FirstMS  int64  `db:"first_ms"`
+}
+
+// UsageVersions lists the workflow definitions usage was recorded under,
+// oldest first.
+func (s *Store) UsageVersions(ctx context.Context) ([]UsageVersion, error) {
+	var versions []UsageVersion
+	err := s.db.SelectContext(ctx, &versions, `SELECT workflow, digest, MIN(first_ms) AS first_ms FROM (
+			SELECT workflow, digest, started_ms AS first_ms FROM usage_spans WHERE digest <> ''
+			UNION ALL SELECT root_workflow, root_digest, started_ms FROM usage_spans WHERE root_digest <> '')
+		GROUP BY workflow, digest ORDER BY first_ms, digest`)
+	return versions, err
+}
+
+// UsageMergedPR is a merged pull request of a task.
+type UsageMergedPR struct {
+	TaskID    string `db:"task_id"`
+	Repo      string `db:"repo"`
+	Number    int    `db:"number"`
+	UpdatedAt string `db:"updated_at"`
+}
+
+// UsageMergedPRs lists tasks' merged pull requests last changed on GitHub at
+// or after since: each task's branches', and the one a task without branches
+// is linked to.
+func (s *Store) UsageMergedPRs(ctx context.Context, since time.Time) ([]UsageMergedPR, error) {
+	var prs []UsageMergedPR
+	err := s.db.SelectContext(ctx, &prs, `SELECT DISTINCT task_id, repo, number, updated_at FROM (
+			SELECT task_id, repo, COALESCE(json_extract(pr, '$.pr_number'), 0) AS number,
+				COALESCE(json_extract(pr, '$.updated_at'), '') AS updated_at, json_extract(pr, '$.state') AS state FROM task_branches WHERE pr IS NOT NULL
+			UNION ALL SELECT id, COALESCE(json_extract(pr_meta, '$.repo'), ''), COALESCE(json_extract(pr_meta, '$.pr_number'), 0),
+				COALESCE(json_extract(pr_meta, '$.updated_at'), ''), json_extract(pr_meta, '$.state') FROM tasks
+				WHERE pr_meta IS NOT NULL AND id NOT IN (SELECT task_id FROM task_branches WHERE pr IS NOT NULL))
+		WHERE state = 'MERGED' AND number > 0 AND datetime(updated_at) >= datetime(?)`, since.UTC().Format(time.RFC3339))
+	return prs, err
+}
+
+// UsageRates are a model's prices in US dollars per million tokens, which is
+// millionths of a dollar per token.
+type UsageRates struct {
+	Input, Output, CacheRead, CacheWrite float64
+	LongOver                             int64
+	LongFactor                           float64
+}
+
+// UnpricedUsageModels lists the models of requests with no price.
+func (s *Store) UnpricedUsageModels(ctx context.Context) ([]string, error) {
+	var models []string
+	err := s.db.SelectContext(ctx, &models, `SELECT DISTINCT model FROM usage_events WHERE cost_microusd IS NULL ORDER BY model`)
+	return models, err
+}
+
+// PriceUsage prices a model's requests that have no price. Daily sums keep
+// what they were summed with.
+func (s *Store) PriceUsage(ctx context.Context, model string, r UsageRates) error {
+	factor := r.LongFactor
+	if r.LongOver <= 0 {
+		factor = 1
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE usage_events SET cost_microusd = CAST(ROUND(
+			(input_tokens * ? + output_tokens * ? + cache_read_tokens * ? + cache_write_tokens * ?)
+			* CASE WHEN ? > 0 AND input_tokens + cache_read_tokens + cache_write_tokens > ? THEN ? ELSE 1 END) AS INTEGER)
+		WHERE cost_microusd IS NULL AND model = ?`, r.Input, r.Output, r.CacheRead, r.CacheWrite, r.LongOver, r.LongOver, factor, model)
+	return err
+}
+
+// UsageEventTimes lists when an execution's requests were made, oldest first.
+func (s *Store) UsageEventTimes(ctx context.Context, executionID string) ([]time.Time, error) {
+	var ms []int64
+	if err := s.db.SelectContext(ctx, &ms, `SELECT at_ms FROM usage_events WHERE execution_id = ? ORDER BY at_ms`, executionID); err != nil {
+		return nil, err
+	}
+	times := make([]time.Time, len(ms))
+	for i, at := range ms {
+		times[i] = time.UnixMilli(at).UTC()
+	}
+	return times, nil
 }

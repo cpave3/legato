@@ -146,3 +146,85 @@ func TestOldUsageIsKeptAsDailyRollupsThenDropped(t *testing.T) {
 		t.Fatalf("requests = %d after a pruned event was recorded again", requests)
 	}
 }
+
+// What a managed hook's own session used is the hook role's, at the step
+// its agent was at; the agent's own requests stay where they were.
+func TestAHooksRequestsAreTheHookRolesAtItsAgentsStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	usageExecution(t, s, Execution{ID: "ex-1"})
+	if err := s.AddUsageSpan(ctx, UsageSpan{ExecutionID: "ex-1", StartedAt: usageBase, Role: UsageRoleAuthor, StepPath: "build"}); err != nil {
+		t.Fatal(err)
+	}
+	hook := usageEvent("ex-1", "h1", usageBase.Add(time.Minute), 7, 0)
+	hook.Hook = true
+	second := usageEvent("ex-1", "h2", usageBase.Add(2*time.Minute), 1, 0)
+	second.Hook = true
+	recordUsage(t, s, hook, second, usageEvent("ex-1", "a1", usageBase.Add(3*time.Minute), 3, 0))
+	// The next span is compared with the agent's own, never the hook's.
+	if err := s.AddUsageSpan(ctx, UsageSpan{ExecutionID: "ex-1", StartedAt: usageBase.Add(time.Hour), Role: UsageRoleAuthor, StepPath: "build"}); err != nil {
+		t.Fatal(err)
+	}
+	spans, err := s.UsageSpans(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int64{}
+	for _, row := range usageRows(t, s) {
+		got[spans[row.SpanID].Role+" "+spans[row.SpanID].StepPath] += row.InputTokens
+	}
+	if len(spans) != 2 || got["hook build"] != 8 || got["author build"] != 3 {
+		t.Fatalf("%d spans, tokens %v", len(spans), got)
+	}
+}
+
+func TestPruningForgetsTranscriptsOfLongEndedExecutions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	for _, id := range []string{"ex-old", "ex-live"} {
+		usageExecution(t, s, Execution{ID: id})
+		if err := s.AddUsageTranscript(ctx, "/t/"+id+".jsonl", id, "", usageBase.AddDate(0, 0, -200)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.db.Exec(`UPDATE executions SET status = 'succeeded', ended_at = ? WHERE id = 'ex-old'`, formatExecutionTime(usageBase.AddDate(0, 0, -199))); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PruneUsage(ctx, usageBase.AddDate(0, 0, -90), usageBase.AddDate(0, 0, -365)); err != nil {
+		t.Fatal(err)
+	}
+	live, err := s.LiveUsageTranscripts(ctx, time.Time{})
+	if err != nil || len(live) != 1 || live[0].Path != "/t/ex-live.jsonl" {
+		t.Fatalf("transcripts = %+v, %v", live, err)
+	}
+}
+
+func TestMergedPullRequestsComeFromBranchesElseTheTasksLink(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	for _, q := range []string{
+		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('a', 'A', 'Done', '{"repo":"o/r","pr_number":1,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', datetime('now'), datetime('now'))`,
+		`INSERT INTO tasks (id, title, status, pr_meta, created_at, updated_at) VALUES ('b', 'B', 'Done', '{"repo":"o/r","pr_number":2,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', datetime('now'), datetime('now'))`,
+		`INSERT INTO task_branches (task_id, repo, branch, position, source, pr, added_at) VALUES ('b', 'o/r', 'x', 0, 'stack', '{"pr_number":2,"state":"MERGED","updated_at":"2026-11-30T09:00:00Z"}', 'now'),
+			('b', 'o/r', 'y', 1, 'stack', '{"pr_number":3,"state":"OPEN","updated_at":"2026-11-30T09:00:00Z"}', 'now'),
+			('b', 'o/r', 'z', 2, 'stack', '{"pr_number":4,"state":"MERGED","updated_at":"2026-10-01T09:00:00Z"}', 'now')`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prs, err := s.UsageMergedPRs(ctx, usageBase.AddDate(0, 0, -1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, pr := range prs {
+		got[pr.TaskID] = pr.Number
+	}
+	if len(prs) != 2 || got["a"] != 1 || got["b"] != 2 {
+		t.Fatalf("merged = %+v", prs)
+	}
+}
