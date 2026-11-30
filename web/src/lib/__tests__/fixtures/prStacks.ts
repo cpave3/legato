@@ -1,17 +1,18 @@
 import type { PRMetaView } from "../../board-types"
+import { pull } from "./pullStatuses"
 
 export type Shape = "merged" | "ready" | "fail" | "approved" | "run" | "draft" | "closed" | "awaiting"
 
 export function pr(number: number, shape: Shape, base: string, overrides: Partial<PRMetaView> = {}): PRMetaView {
   const look: Partial<PRMetaView> = {
-    merged: { state: "MERGED", review_decision: "APPROVED" },
-    ready: { review_decision: "APPROVED" },
-    approved: { review_decision: "APPROVED" },
-    fail: { check_status: "fail", review_decision: "APPROVED" },
-    run: { check_status: "pending", review_decision: "APPROVED" },
-    draft: { is_draft: true },
-    closed: { state: "CLOSED" },
-    awaiting: { review_decision: "REVIEW_REQUIRED" },
+    merged: { state: "MERGED", status: pull("merged") },
+    ready: { status: pull("ready", { review_decision: "APPROVED" }) },
+    approved: { status: pull("ready", { review_decision: "APPROVED" }) },
+    fail: { status: pull("failing", { review_decision: "APPROVED" }) },
+    run: { status: pull("running", { review_decision: "APPROVED" }) },
+    draft: { is_draft: true, status: pull("draft") },
+    closed: { state: "CLOSED", status: pull("closed") },
+    awaiting: { status: pull("review") },
   }[shape]
   return {
     repo: "cpave3/legato", branch: `b${number}`, base, pr_number: number, pr_url: `https://github.com/cpave3/legato/pull/${number}`,

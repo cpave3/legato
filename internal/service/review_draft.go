@@ -108,6 +108,7 @@ func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoo
 	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.Number, true, at, ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as a draft: %v", rec.ID, layer.Number, err)
 	}
+	observePRState(ctx, s.db, s.opts.Bus, rec.Repo, s.opts.Now(), &store.PRMeta{PRNumber: layer.Number, State: "OPEN", IsDraft: true})
 	s.changed(rec.HostTask)
 }
 
@@ -163,6 +164,7 @@ func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.Revie
 	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
 	}
+	observePRState(ctx, s.db, s.opts.Bus, rec.Repo, s.opts.Now(), &store.PRMeta{PRNumber: number, State: "OPEN"})
 	s.changed(rec.HostTask)
 }
 

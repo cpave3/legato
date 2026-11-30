@@ -31,11 +31,11 @@ steps:
    with: {repo: acme/widget, pr_number: 12, task: "${{ workflow.inputs.task }}"NOTIFY}
 `
 
-func boolRef(v bool) *bool { return &v }
-
 // openPR is pull request 12, open, on branch legato/leg-7.
 func openPR() PRState {
-	return PRState{State: PRStateOpen, URL: "https://github.com/acme/widget/pull/12", HeadBranch: "legato/leg-7", BaseBranch: "main", Conflicts: boolRef(false), CheckStatus: "pass"}
+	return PRState{State: PRStateOpen, URL: "https://github.com/acme/widget/pull/12", Read: &PRWatch{Number: 12, State: "open",
+		URL: "https://github.com/acme/widget/pull/12", HeadSHA: "aaa", HeadBranch: "legato/leg-7", BaseBranch: "main",
+		Mergeable: githubMergeable, MergeState: "CLEAN", Checks: goPassing}}
 }
 
 type mergeWaitFixture struct {
@@ -199,7 +199,7 @@ func TestTheItemSaysWhenThePRConflictsOrCIFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	conflicted := openPR()
-	conflicted.Conflicts = boolRef(true)
+	conflicted.Read.Mergeable, conflicted.Read.MergeState = githubConflicting, "DIRTY"
 	f.states.set(conflicted)
 	changed, err := f.workflows.checkPRWaits(ctx)
 	if err != nil {
@@ -209,22 +209,21 @@ func TestTheItemSaysWhenThePRConflictsOrCIFails(t *testing.T) {
 		t.Fatalf("changed runs = %v; want the run whose PR changed", changed)
 	}
 	item := f.item(t)
-	if !strings.Contains(item.Reason, "PR #12 conflicts with main") || item.SourceRevision == before.SourceRevision {
+	if !strings.Contains(item.Reason, "Conflicts") || item.SourceRevision == before.SourceRevision {
 		t.Fatalf("reason = %q, revision %q (was %q)", item.Reason, item.SourceRevision, before.SourceRevision)
 	}
 	if item.Status != "open" {
 		t.Fatalf("status = %s; a dismissed item comes back when the PR starts to conflict", item.Status)
 	}
 	// GitHub working mergeability out again says nothing new.
-	unknown := conflicted
-	unknown.Conflicts = nil
-	unknown.CheckStatus = "fail"
+	unknown := openPR()
+	unknown.Read.Mergeable, unknown.Read.MergeState, unknown.Read.Checks = githubMergeUnknown, githubMergeUnknown, goFailing
 	f.states.set(unknown)
 	if _, err := f.workflows.checkPRWaits(ctx); err != nil {
 		t.Fatal(err)
 	}
 	item = f.item(t)
-	if !strings.Contains(item.Reason, "PR #12 conflicts with main") || !strings.Contains(item.Reason, "CI failing") {
+	if !strings.Contains(item.Reason, "Conflicts") || !strings.Contains(item.Reason, "CI failing") {
 		t.Fatalf("reason = %q; want the conflict kept and CI failing", item.Reason)
 	}
 	// Nothing changed: no run to tell of.
@@ -238,7 +237,7 @@ func TestTheItemClearsWhenThePRMerges(t *testing.T) {
 	f := newMergeWait(t, "")
 	f.item(t)
 	merged := openPR()
-	merged.State = PRStateMerged
+	merged.State, merged.Read.State = PRStateMerged, "merged"
 	f.states.set(merged)
 	if err := f.workflows.CheckPRWaits(context.Background()); err != nil {
 		t.Fatal(err)
@@ -256,7 +255,7 @@ func TestTheItemClearsWhenThePRCloses(t *testing.T) {
 	f := newMergeWait(t, "")
 	f.item(t)
 	closed := openPR()
-	closed.State = PRStateClosed
+	closed.State, closed.Read.State = PRStateClosed, "closed"
 	f.states.set(closed)
 	if err := f.workflows.CheckPRWaits(context.Background()); err != nil {
 		t.Fatal(err)
@@ -288,7 +287,7 @@ func TestTheRunPageSaysWhereTheMergeStands(t *testing.T) {
 	if !ok {
 		t.Fatalf("details = %#v", view.Details["merged"])
 	}
-	if wait.Number != 12 || wait.TaskID != "card0001" || wait.HeadBranch != "legato/leg-7" || wait.CheckStatus != "pass" || wait.Conflicts {
+	if wait.Number != 12 || wait.TaskID != "card0001" || wait.HeadBranch != "legato/leg-7" || wait.Status == nil || wait.Status.State != PRReady {
 		t.Fatalf("wait = %+v", wait)
 	}
 	if view.ResumeTaskID != "card0001" || !view.CanResumeAgent || view.ResumeAgentState != "" {
@@ -336,7 +335,7 @@ func TestResumeAgentStartsTheCardsAgentWithTheMacroOnThePRsBranch(t *testing.T) 
 	}
 	// The merge completes the run and stops the agent the resume started.
 	merged := openPR()
-	merged.State = PRStateMerged
+	merged.State, merged.Read.State = PRStateMerged, "merged"
 	f.states.set(merged)
 	if err := f.workflows.CheckPRWaits(ctx); err != nil {
 		t.Fatal(err)
@@ -357,7 +356,7 @@ func TestACloseStopsTheResumedAgentToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	closed := openPR()
-	closed.State = PRStateClosed
+	closed.State, closed.Read.State = PRStateClosed, "closed"
 	f.states.set(closed)
 	if err := f.workflows.CheckPRWaits(ctx); err != nil {
 		t.Fatal(err)
@@ -389,7 +388,7 @@ func TestTheMergeLeavesAnAgentTheOperatorStartedAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	merged := openPR()
-	merged.State = PRStateMerged
+	merged.State, merged.Read.State = PRStateMerged, "merged"
 	f.states.set(merged)
 	if err := f.workflows.CheckPRWaits(ctx); err != nil {
 		t.Fatal(err)
@@ -412,7 +411,7 @@ func TestResumeAgentSendsTheMacroToARunningAgentAndDoesNotStopIt(t *testing.T) {
 		t.Fatalf("result = %+v, %v; want the macro queued to the running agent", result, err)
 	}
 	merged := openPR()
-	merged.State = PRStateMerged
+	merged.State, merged.Read.State = PRStateMerged, "merged"
 	f.states.set(merged)
 	if err := f.workflows.CheckPRWaits(ctx); err != nil {
 		t.Fatal(err)
@@ -453,7 +452,7 @@ func TestResumeAgentRefusesAFinishedRun(t *testing.T) {
 	f := newMergeWait(t, "")
 	ctx := context.Background()
 	merged := openPR()
-	merged.State = PRStateMerged
+	merged.State, merged.Read.State = PRStateMerged, "merged"
 	f.states.set(merged)
 	if err := f.workflows.CheckPRWaits(ctx); err != nil {
 		t.Fatal(err)
@@ -490,7 +489,7 @@ func TestThePRWaitLoopPublishesAChangedPR(t *testing.T) {
 	stop := f.workflows.StartPRWaitLoop(context.Background(), bus, time.Hour)
 	defer stop()
 	conflicted := openPR()
-	conflicted.Conflicts = boolRef(true)
+	conflicted.Read.Mergeable, conflicted.Read.MergeState = githubConflicting, "DIRTY"
 	f.states.set(conflicted)
 	bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: time.Now()})
 	select {

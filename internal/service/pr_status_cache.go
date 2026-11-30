@@ -1,0 +1,214 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The one cache of where pull requests stand (pr_status, LEG-725). Every
+// read of GitHub is kept there, whoever made it (PR tracking, the steward's
+// watch, the Shipping page's Refresh, a run waiting for a merge), and every
+// surface reports what is kept, so a refresh anywhere is one everywhere.
+
+// recordPRStatuses keeps one read of a repository's pull requests, begun at
+// at, and publishes EventPRStatusUpdated when it differs from the last.
+func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, repo string, at time.Time, reads []PRWatch) {
+	changed := false
+	numbers := make([]int, 0, len(reads))
+	for _, read := range reads {
+		numbers = append(numbers, read.Number)
+	}
+	before := prStatuses(ctx, db, repo, numbers)
+	for _, read := range reads {
+		status := newPRStatus(repo, read, at)
+		if old, ok := before[read.Number]; ok && status.State == "open" && status.Mergeable == githubMergeUnknown &&
+			old.Head == status.Head && old.Mergeable == githubConflicting {
+			status.Mergeable, status.MergeState, status.Rechecking = old.Mergeable, old.MergeState, true
+		}
+		raw, err := json.Marshal(status)
+		if err != nil {
+			continue
+		}
+		differs, err := db.RecordPRStatus(ctx, store.PRStatusRow{Repo: repo, Number: read.Number, Branch: read.HeadBranch, Head: read.HeadSHA,
+			State: read.State, Status: string(raw), Unsettled: status.Unsettled(), ReadAt: store.PRStatusTime(at)})
+		if err != nil {
+			log.Printf("pull requests: keeping %s#%d: %v", repo, read.Number, err)
+			continue
+		}
+		changed = changed || differs
+	}
+	if changed {
+		publishPRStatuses(bus, at)
+	}
+}
+
+// keptStatus is a kept read.
+func keptStatus(row store.PRStatusRow) (PRStatus, bool) {
+	var status PRStatus
+	if json.Unmarshal([]byte(row.Status), &status) != nil {
+		return PRStatus{}, false
+	}
+	status.ReadAt, _ = time.Parse(time.RFC3339, row.ReadAt)
+	status.Stale = row.StaleAt != ""
+	return status, true
+}
+
+// prStatuses are the kept reads of a repository's pull requests, by number.
+func prStatuses(ctx context.Context, db *store.Store, repo string, numbers []int) map[int]PRStatus {
+	out := map[int]PRStatus{}
+	rows, err := db.PRStatuses(ctx, repo, numbers)
+	if err != nil {
+		log.Printf("pull requests: %s: %v", repo, err)
+		return out
+	}
+	for number, row := range rows {
+		if status, ok := keptStatus(row); ok {
+			out[number] = status
+		}
+	}
+	return out
+}
+
+// InvalidatePRStatuses marks the pull requests of the branches a push
+// carried as pushed to: their checks are another commit's until GitHub is
+// read again.
+func InvalidatePRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, push GitPush) {
+	now := time.Now()
+	marked := 0
+	for _, branch := range push.Branches() {
+		n, err := db.MarkPRStatusStale(ctx, push.Repo, branch, now)
+		if err != nil {
+			log.Printf("pull requests: %s %s was pushed to: %v", push.Repo, branch, err)
+			continue
+		}
+		marked += n
+	}
+	if marked > 0 {
+		publishPRStatuses(bus, now)
+	}
+}
+
+// observePRState keeps what a lighter read (a listing, or one pull request
+// without its checks) says of a pull request whose status is kept: its
+// state and draft, and that it was pushed to.
+func observePRState(ctx context.Context, db *store.Store, bus *events.Bus, repo string, at time.Time, pr *store.PRMeta) {
+	rows, err := db.PRStatuses(ctx, repo, []int{pr.PRNumber})
+	if err != nil {
+		return
+	}
+	row, ok := rows[pr.PRNumber]
+	status, readable := keptStatus(row)
+	if !ok || !readable || row.ReadAt >= store.PRStatusTime(at) {
+		return
+	}
+	state := strings.ToLower(pr.State)
+	if state == "" {
+		state = status.State
+	}
+	if pr.Head != "" && pr.Head != status.Head && state == "open" {
+		if _, err := db.MarkPRStatusStale(ctx, repo, row.Branch, at); err != nil {
+			log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
+			return
+		}
+		publishPRStatuses(bus, at)
+		return
+	}
+	if state == status.State && pr.IsDraft == status.Draft {
+		return
+	}
+	status.State, status.Draft = state, pr.IsDraft
+	// The merge state was of the pull request as it was.
+	status.MergeState = githubMergeUnknown
+	raw, err := json.Marshal(status)
+	if err != nil {
+		return
+	}
+	row.State, row.Status, row.Unsettled, row.ReadAt = state, string(raw), status.Unsettled(), store.PRStatusTime(at)
+	differs, err := db.RecordPRStatus(ctx, row)
+	if err != nil {
+		log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
+	}
+	if differs {
+		publishPRStatuses(bus, at)
+	}
+}
+
+// publishPRStatuses tells every page that where a pull request stands
+// changed.
+func publishPRStatuses(bus *events.Bus, at time.Time) {
+	if bus != nil {
+		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: at})
+	}
+}
+
+// PRStatusView is a pull request's status as every API reports it.
+type PRStatusView struct {
+	PRVerdict
+	// Tone is the verdict's: done, live, error, needs or muted.
+	Tone string `json:"tone"`
+	// Checks is the head's checks in one word (PRStatus.ChecksState).
+	Checks         string   `json:"checks,omitempty"`
+	Failing        []string `json:"failing,omitempty"`
+	Pending        []string `json:"pending,omitempty"`
+	OnBase         []string `json:"on_base,omitempty"`
+	ReviewDecision string   `json:"review_decision,omitempty"`
+	ApprovedAtHead bool     `json:"approved_at_head,omitempty"`
+	MergeState     string   `json:"merge_state,omitempty"`
+	Head           string   `json:"head,omitempty"`
+	// ReadAt is when GitHub was read (RFC 3339), "" before it was.
+	ReadAt string `json:"read_at,omitempty"`
+}
+
+var verdictTones = map[string]string{
+	PRMerged: "done", PRReady: "live", PRConflicts: "error", PRFailing: "error", PRChangesRequested: "error",
+	PRCancelled: "needs", PRRunning: "needs", PRNeedsReview: "needs", PRBehind: "needs", PRBlocked: "needs",
+}
+
+// View is a status as every API reports it.
+func (s PRStatus) View() PRStatusView {
+	view := PRStatusView{PRVerdict: s.Verdict()}
+	if view.Tone = verdictTones[view.State]; view.Tone == "" {
+		view.Tone = "muted"
+	}
+	if s.ReadAt.IsZero() {
+		return view
+	}
+	view.ReadAt = s.ReadAt.UTC().Format(time.RFC3339)
+	if s.Stale {
+		return view // its checks and reviews are of another head
+	}
+	view.Checks, view.Failing, view.Pending, view.OnBase = s.ChecksState(), s.named(CheckFailing, false), s.named(CheckPending, false), s.named(CheckFailingOnBase, false)
+	view.ReviewDecision, view.ApprovedAtHead, view.MergeState, view.Head = s.ReviewDecision, s.ApprovedAtHead, s.MergeState, s.Head
+	return view
+}
+
+// trackedStatus is the status of a tracked pull request: its kept read,
+// else its state alone, not read yet.
+func trackedStatus(pr *store.PRMeta, row *store.PRStatusRow) PRStatus {
+	if row != nil {
+		if status, ok := keptStatus(*row); ok {
+			return status
+		}
+	}
+	return PRStatus{Number: pr.PRNumber, State: strings.ToLower(firstNonEmpty(pr.State, "open")), Draft: pr.IsDraft}
+}
+
+// CheckWord is the head's checks in the words the API's check_status has
+// always had: pass, fail, pending, or "" with none.
+func (v PRStatusView) CheckWord() string {
+	switch v.Checks {
+	case CheckPassing:
+		return "pass"
+	case CheckFailing:
+		return "fail"
+	case CheckPending, CheckCancelled:
+		return "pending"
+	}
+	return ""
+}

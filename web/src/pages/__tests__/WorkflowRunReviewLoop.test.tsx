@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ReviewRunDetails, WorkflowRunView } from "../../lib/workflow"
 import { WorkflowRunPage } from "../WorkflowRunPage"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 // The run page's review loop and its steward (spec LEG-559 stories 11–13,
 // 20, 23; AC 20, 34, 36, 39; LEG-594).
@@ -19,8 +20,8 @@ const run = { id: "wr-1", workflow_name: "review-loop", workflow_title: "Review 
 const stepRun = (path: string, step_order: number, title: string, executor_type: string, status: string, extra = {}) => ({ run_id: "wr-1", step_id: path.split("/").pop()!, path, step_order, title, executor_type, definition_json: "{}", resolved_inputs_json: "{}", outputs_json: "{}", status, latest_attempt: status === "pending" ? 0 : 1, ...extra })
 
 const layers = [
-  { number: 21, url: "https://github.com/acme/widget/pull/21", title: "Greeting", state: "merged", draft: false, mergeable: "" },
-  { number: 22, url: "https://github.com/acme/widget/pull/22", title: "Farewell", state: "open", draft: false, mergeable: "CONFLICTING" },
+  { number: 21, url: "https://github.com/acme/widget/pull/21", title: "Greeting", state: "merged", draft: false, status: pull("merged") },
+  { number: 22, url: "https://github.com/acme/widget/pull/22", title: "Farewell", state: "open", draft: false, status: pull("conflicts") },
 ]
 const watching: ReviewRunDetails = {
   phase: "clean", pass: 2, summary: "Stewarding", blocking_open: 0, reviews: [], loop_id: "rl-0123456789ab",
@@ -49,7 +50,7 @@ describe("WorkflowRunPage review loop", () => {
     const panel = within(now())
     expect(panel.getByRole("heading", { name: /Stewarding/ })).toBeTruthy()
     const prs = within(panel.getByRole("list", { name: "Pull requests" })).getAllByRole("listitem")
-    expect(prs.map(item => item.textContent)).toEqual([expect.stringContaining("Merged"), expect.stringContaining("Conflicts with its base")])
+    expect(prs.map(item => item.textContent)).toEqual([expect.stringContaining("Merged"), expect.stringContaining("Conflicts")])
     expect(within(prs[1]).getByRole("link", { name: "#22" }).getAttribute("href")).toBe(layers[1].url)
     const text = now().textContent ?? ""
     expect(text).toContain("Watching")
@@ -62,9 +63,9 @@ describe("WorkflowRunPage review loop", () => {
   })
 
   it("notes on a layer the checks its base fails too", () => {
-    show({ ...watching, layers: [{ ...layers[1], mergeable: "MERGEABLE", checks_on_base: ["docs", "e2e"] }] })
+    show({ ...watching, layers: [{ ...layers[1], status: pull("ready", { notes: ["Also failing on main: docs, e2e"] }) }] })
     const prs = within(within(now()).getByRole("list", { name: "Pull requests" })).getAllByRole("listitem")
-    expect(prs[0].textContent).toContain("Also failing on its base: docs, e2e")
+    expect(prs[0].textContent).toContain("Also failing on main: docs, e2e")
   })
 
   it("says a layer is a draft Legato keeps until approved, or why it could not", () => {

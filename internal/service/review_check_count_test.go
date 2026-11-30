@@ -218,3 +218,20 @@ func TestAPassingCheckClosesItsItemWhateverAnsweredIt(t *testing.T) {
 		t.Fatalf("still failing: item %+v, fresh %v", item, fresh)
 	}
 }
+
+// Of several workflow runs of one check on a head the newest run stands,
+// and its newest attempt: an older run re-run green, whose check runs have
+// the larger IDs, never hides a newer run's failure (#504).
+func TestTheNewestWorkflowRunOfACheckStands(t *testing.T) {
+	t.Parallel()
+	head := []WatchCheck{
+		{Name: "go", State: CheckFailing, Conclusion: "failure", SuiteID: 9, RunID: 60},
+		{Name: "go", State: CheckPassing, Conclusion: "success", SuiteID: 8, RunID: 99},
+		{Name: "web", State: CheckFailing, Conclusion: "failure", SuiteID: 9, RunID: 61},
+		{Name: "web", State: CheckPassing, Conclusion: "success", SuiteID: 9, RunID: 62},
+	}
+	got := checkStates(countChecks(head, nil, false, neverOnBase))
+	if got["go"] != CheckFailing || got["web"] != CheckPassing {
+		t.Fatalf("counted %v", got)
+	}
+}

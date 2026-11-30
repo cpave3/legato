@@ -14,6 +14,8 @@ import { WorkflowStepResumeAction } from "../components/WorkflowStepResumeAction
 import { StatePill, StepBar } from "../components/workflow-status/WorkflowRunStatus"
 import { toneGlyph, toneText } from "../lib/workflowTones"
 import { Button } from "../components/ui/Button"
+import { PullState } from "../components/PullState"
+import { pullBlockers } from "../lib/pullStatus"
 import { LoadingState } from "../components/ui/LoadingState"
 import { cn } from "../lib/utils"
 import { accountLabel } from "../lib/agentKind"
@@ -255,12 +257,12 @@ function GateNow({ view, step, runId, refresh }: { view: WorkflowRunView; step: 
 function MergeWaitNow({ view, step, actions }: { view: WorkflowRunView; step: WorkflowStepRun; actions: ReactNode }) {
   const wait = view.details?.[stepPathOf(step)] as MergeWaitDetails | undefined
   if (!wait) return <NowPanel tone="live" heading={step.title} actions={actions} />
-  const troubles = [wait.conflicts && `PR #${wait.pr_number} conflicts with ${wait.base_branch || "main"}`, wait.check_status === "fail" && "CI failing"].filter(Boolean) as string[]
+  const troubles = wait.status ? pullBlockers(wait.status) : []
   const url = wait.url || `https://github.com/${wait.repo}/pull/${wait.pr_number}`
   return <NowPanel tone={troubles.length > 0 ? "needs" : "live"} heading={`Waiting for PR #${wait.pr_number} to merge`}
     actions={<><Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer">Open PR</a></Button>{actions}</>}>
-    <p>{wait.repo}{wait.head_branch && <> · <span className="font-lw-mono text-xs">{wait.head_branch}</span></>}{wait.check_status && wait.check_status !== "fail" && <> · CI {wait.check_status === "pass" ? "passing" : wait.check_status}</>}</p>
-    {troubles.length > 0 && <p className="mt-1 font-medium text-lw-needs">{troubles.join(" · ")}</p>}
+    <p>{wait.repo}{wait.head_branch && <> · <span className="font-lw-mono text-xs">{wait.head_branch}</span></>}</p>
+    {wait.status && <p className={cn("mt-1", troubles.length > 0 && "font-medium")}><PullState status={wait.status} /></p>}
     <p className="mt-1">{wait.agent === "running" ? "The card's agent is running: a macro goes to it as its next message." : wait.agent === "waiting" ? "The card's agent waits on you." : "The card's agent is stopped. Resume it with a macro, such as Rebase and repush, to fix the PR. The run goes on waiting for the merge."}</p>
   </NowPanel>
 }

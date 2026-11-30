@@ -6,11 +6,12 @@ import { BoardCard } from "../BoardCard"
 import type { BoardCard as BoardCardType, PRMetaView } from "../../../lib/board-types"
 import { getRailStateForTests as railState } from "../../../lib/railState"
 import { leg386, pr as stackPR } from "../../../lib/__tests__/fixtures/prStacks"
+import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 
 function pr(number: number, overrides: Partial<PRMetaView> = {}): PRMetaView {
   return {
     repo: "acme/app", branch: `branch-${number}`, pr_number: number, pr_url: `https://github.com/acme/app/pull/${number}`,
-    state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "pass", comment_count: 3,
+    state: "OPEN", is_draft: false, review_decision: "", check_status: "", status: pull("ready"), comment_count: 3,
     pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "",
     ...overrides,
   }
@@ -194,17 +195,17 @@ describe("BoardCard", () => {
   })
 
   it("describes the pull request in one line: its linked number, one word for its state and a detail", () => {
-    renderCard(makeCard({ pull_requests: [pr(191, { review_decision: "", comment_count: 0 })] }))
+    renderCard(makeCard({ pull_requests: [pr(191, { status: pull("review", { read_at: undefined }), comment_count: 2 })] }))
     const line = screen.getByLabelText("Pull request #191")
-    expect(line.textContent).toBe("#191Awaiting review·CI passed")
+    expect(line.textContent).toBe("#191Blocked: needs a required review·2 comments")
     expect(within(line).getByRole("link", { name: "#191" }).getAttribute("href")).toBe("https://github.com/acme/app/pull/191")
   })
 
   it.each([
-    [{ state: "MERGED", check_status: "fail" }, "Merged"],
-    [{ state: "CLOSED" }, "Closed, not merged"],
-    [{ is_draft: true }, "Draft"],
-    [{ check_status: "pending" }, "CI running"],
+    [{ state: "MERGED", status: pull("merged") }, "Merged"],
+    [{ state: "CLOSED", status: pull("closed") }, "Closed, not merged"],
+    [{ is_draft: true, status: pull("draft") }, "Draft"],
+    [{ status: pull("running") }, "Checks running (E2E)"],
     [{ comment_count: 0 }, "Ready to merge"],
   ])("words a PR %j as %j, with no button", (overrides, word) => {
     renderCard(makeCard({ pull_requests: [pr(42, overrides)] }))
@@ -220,10 +221,11 @@ describe("BoardCard", () => {
   })
 
   it("puts a PR that needs the operator in a box on its wash", () => {
-    renderCard(makeCard({ pull_requests: [pr(200, { check_status: "fail", comment_count: 6 })] }))
+    renderCard(makeCard({ pull_requests: [pr(200, { status: pull("failing"), comment_count: 6 })] }))
     const line = screen.getByLabelText("Pull request #200")
     expect(line.getAttribute("data-needs-you")).toBe("error")
-    expect(line.textContent).toContain("CI failing · 6 comments")
+    expect(line.textContent).toContain("CI failing: go · 6 comments")
+    expect(line.textContent).toMatch(/as of /)
   })
 
   it("folds a stack: its counts, a bar bottom first, the layer that needs you and the run that can merge", () => {
@@ -232,10 +234,10 @@ describe("BoardCard", () => {
     expect(within(stack).getByText("Stack of 13 PRs")).toBeTruthy()
     expect(within(stack).getByText("2 merged")).toBeTruthy()
     const bar = within(stack).getByRole("img")
-    expect(bar.getAttribute("aria-label")).toBe("2 merged, 4 ready to merge, 1 failing, 1 with CI running, 5 waiting on a layer below")
+    expect(bar.getAttribute("aria-label")).toBe("2 merged, 4 ready to merge, 1 failing, 1 with checks running, 5 waiting on a layer below")
     expect(Array.from(bar.children).map(seg => seg.getAttribute("data-segment"))).toEqual(["merged", "merged", "ready", "ready", "ready", "ready", "failing", "held", "held", "running", "held", "held", "held"])
     const needs = within(stack).getByTestId("stack-needs-you")
-    expect(needs.textContent).toContain("#200CI failing · 6 comments")
+    expect(needs.textContent).toContain("#200CI failing: go · 6 comments")
     expect(needs.textContent).toContain("Holds back 6 above it")
     expect(stack.textContent).toContain("#196–#199 ready to merge, bottom first")
     expect(screen.queryAllByLabelText(/^Pull request #/)).toEqual([])
@@ -247,8 +249,8 @@ describe("BoardCard", () => {
     const rows = screen.getAllByRole("listitem")
     expect(rows.map(row => row.getAttribute("aria-label"))).toEqual(leg386().map(pr => `Pull request #${pr.pr_number}`))
     expect(within(rows[0]).getByText("Merged")).toBeTruthy()
-    expect(within(rows[6]).getByText("CI failing")).toBeTruthy()
-    expect(within(rows[7]).getByText("Approved")).toBeTruthy()
+    expect(within(rows[6]).getByText("CI failing: go")).toBeTruthy()
+    expect(within(rows[7]).getByText("Waits on a layer below")).toBeTruthy()
     expect(rows.slice(7).every(row => row.hasAttribute("data-held"))).toBe(true)
     expect(rows.slice(0, 7).some(row => row.hasAttribute("data-held"))).toBe(false)
     expect(within(rows[2]).getByRole("link", { name: "#196" }).getAttribute("href")).toContain("/pull/196")

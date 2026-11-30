@@ -21,18 +21,16 @@ const defaultBaseURL = "https://api.github.com"
 
 // PRStatus holds the state of a pull request.
 type PRStatus struct {
-	HasPR          bool
-	Number         int
-	Title          string
-	URL            string
-	State          string
-	IsDraft        bool
-	ReviewDecision string
-	CheckStatus    string
-	CommentCount   int
-	HeadBranch     string
-	HeadSHA        string
-	HeadRepo       string
+	HasPR        bool
+	Number       int
+	Title        string
+	URL          string
+	State        string
+	IsDraft      bool
+	CommentCount int
+	HeadBranch   string
+	HeadSHA      string
+	HeadRepo     string
 	// BaseBranch is the branch the PR merges into: another PR's head
 	// branch when the PR is part of a stack.
 	BaseBranch string
@@ -44,8 +42,8 @@ type PRStatus struct {
 	MergedAt string
 	// Mergeable says whether the PR merges into its base without
 	// conflicts: nil while GitHub works it out. MergeableState is GitHub's
-	// word for it ("dirty" for conflicts). FetchPRState, FetchPRWaitState
-	// and FetchPRByNumber fill them.
+	// word for it ("dirty" for conflicts). FetchPRState and
+	// FetchPRByNumber fill them.
 	Mergeable      *bool
 	MergeableState string
 	// Reviews are every review of the PR, oldest first (FetchPRByNumber
@@ -242,41 +240,19 @@ func (c *Client) FetchPRState(owner, repo string, number int) (*PRStatus, error)
 	return &status, nil
 }
 
-// FetchPRWaitState is FetchPRState and, for an open PR, the CI of its head
-// (CheckStatus: pass, fail, pending, or "" with none): what a step that
-// waits for a merge tells the operator. A CI read that fails is the call's
-// error, so a caller never takes "no CI" for one it could not read.
-func (c *Client) FetchPRWaitState(owner, repo string, number int) (*PRStatus, error) {
-	status, err := c.FetchPRState(owner, repo, number)
-	if err != nil || status.State != "OPEN" || status.HeadSHA == "" {
-		return status, err
-	}
-	checks, err := c.fetchCheckStatus(owner, repo, status.HeadSHA)
-	if err != nil {
-		return nil, fmt.Errorf("reading CI of %s/%s#%d: %w", owner, repo, number, err)
-	}
-	status.CheckStatus = checks
-	return status, nil
-}
-
-// FetchPRByNumber fetches a single PR by repository and number.
+// FetchPRByNumber fetches a single PR by repository and number, with its
+// reviews. Its checks and where it stands are ReadPulls'.
 func (c *Client) FetchPRByNumber(owner, repo string, number int) (*PRStatus, error) {
 	var raw apiPR
 	if err := c.get(fmt.Sprintf("/repos/%s/%s/pulls/%d", url.PathEscape(owner), url.PathEscape(repo), number), nil, &raw); err != nil {
 		return nil, err
 	}
 	status := statusFromAPI(raw)
-	reviews, enrichErr := c.fetchReviews(owner, repo, number)
-	if enrichErr != nil {
-		return nil, fmt.Errorf("fetching PR reviews: %w", enrichErr)
+	reviews, err := c.fetchReviews(owner, repo, number)
+	if err != nil {
+		return nil, fmt.Errorf("fetching PR reviews: %w", err)
 	}
-	status.Reviews, status.ReviewDecision = reviews, reviewDecision(reviews)
-	if status.HeadSHA != "" {
-		status.CheckStatus, enrichErr = c.fetchCheckStatus(owner, repo, status.HeadSHA)
-		if enrichErr != nil {
-			return nil, fmt.Errorf("fetching PR checks: %w", enrichErr)
-		}
-	}
+	status.Reviews = reviews
 	return &status, nil
 }
 
@@ -308,88 +284,6 @@ func (c *Client) fetchReviews(owner, repo string, number int) ([]PRReview, error
 		}
 	}
 	return out, nil
-}
-
-// reviewDecision folds reviews into one decision: changes requested if any
-// reviewer's latest review requests them, else approved if any approves.
-func reviewDecision(reviews []PRReview) string {
-	latest := make(map[string]struct{ state, submitted string })
-	for _, review := range reviews {
-		if review.Login == "" || review.SubmittedAt == "" || review.State == "COMMENTED" || review.State == "DISMISSED" || review.State == "PENDING" {
-			continue
-		}
-		current := latest[review.Login]
-		if review.SubmittedAt > current.submitted {
-			latest[review.Login] = struct{ state, submitted string }{review.State, review.SubmittedAt}
-		}
-	}
-	approved := false
-	for _, review := range latest {
-		if review.state == "CHANGES_REQUESTED" {
-			return "CHANGES_REQUESTED"
-		}
-		if review.state == "APPROVED" {
-			approved = true
-		}
-	}
-	if approved {
-		return "APPROVED"
-	}
-	return ""
-}
-
-func (c *Client) fetchCheckStatus(owner, repo, sha string) (string, error) {
-	var response struct {
-		CheckRuns []struct {
-			Status     string  `json:"status"`
-			Conclusion *string `json:"conclusion"`
-		} `json:"check_runs"`
-	}
-	path := fmt.Sprintf("/repos/%s/%s/commits/%s/check-runs", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
-	if err := c.get(path, url.Values{"per_page": {"100"}}, &response); err != nil {
-		return "", err
-	}
-	var statuses struct {
-		Statuses []struct {
-			State string `json:"state"`
-		} `json:"statuses"`
-	}
-	statusPath := fmt.Sprintf("/repos/%s/%s/commits/%s/status", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
-	if err := c.get(statusPath, url.Values{"per_page": {"100"}}, &statuses); err != nil {
-		return "", err
-	}
-	if len(response.CheckRuns) == 0 && len(statuses.Statuses) == 0 {
-		return "", nil
-	}
-	pending := false
-	for _, run := range response.CheckRuns {
-		if run.Status != "completed" || run.Conclusion == nil {
-			pending = true
-			continue
-		}
-		switch *run.Conclusion {
-		case "failure", "timed_out", "cancelled", "action_required", "startup_failure", "stale":
-			return "fail", nil
-		case "neutral", "skipped", "success":
-		default:
-			pending = true
-		}
-	}
-	for _, status := range statuses.Statuses {
-		switch status.State {
-		case "failure", "error":
-			return "fail", nil
-		case "pending", "expected":
-			pending = true
-		case "success":
-		default:
-			pending = true
-		}
-	}
-	if pending {
-		return "pending", nil
-	}
-	return "pass", nil
 }
 
 // FetchPRsForCommit resolves PRs containing an exact commit.

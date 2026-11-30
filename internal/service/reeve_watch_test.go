@@ -432,14 +432,14 @@ func TestTheReeveIsToldOfNotesAndPullRequests(t *testing.T) {
 	if _, err := f.db.TrackTaskBranches(ctx, f.task, []store.BranchRef{{Repo: "cpave3/legato", Branch: "legato/t-1"}}, "api"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.db.SetTaskBranchPR(ctx, f.task, "cpave3/legato", "legato/t-1", &store.PRMeta{PRNumber: 60, PRURL: "https://github.com/cpave3/legato/pull/60", State: "OPEN", CheckStatus: "pending"}); err != nil {
+	if err := f.db.SetTaskBranchPR(ctx, f.task, "cpave3/legato", "legato/t-1", &store.PRMeta{PRNumber: 60, PRURL: "https://github.com/cpave3/legato/pull/60", State: "OPEN"}); err != nil {
 		t.Fatal(err)
 	}
 	mustContain(t, strings.Join(f.settle(t), ""), "opened pull request #60")
-	if err := f.db.SetTaskBranchPR(ctx, f.task, "cpave3/legato", "legato/t-1", &store.PRMeta{PRNumber: 60, PRURL: "https://github.com/cpave3/legato/pull/60", State: "OPEN", CheckStatus: "success"}); err != nil {
-		t.Fatal(err)
-	}
-	mustContain(t, strings.Join(f.settle(t), ""), "checks success")
+	read := PRWatch{Number: 60, State: "open", HeadSHA: "aaa", HeadBranch: "legato/t-1", Mergeable: githubMergeable, MergeState: "CLEAN",
+		Checks: []WatchCheck{{Name: "go", State: CheckPassing}}}
+	recordPRStatuses(ctx, f.db, nil, "cpave3/legato", time.Now(), []PRWatch{read})
+	mustContain(t, strings.Join(f.settle(t), ""), "ready to merge")
 }
 
 // List says what is watched, for which events, and how each agent stands;

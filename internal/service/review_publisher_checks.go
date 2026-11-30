@@ -86,7 +86,10 @@ type checkRun struct {
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
 	HTMLURL    string `json:"html_url"`
-	Output     struct {
+	CheckSuite struct {
+		ID int64 `json:"id"`
+	} `json:"check_suite"`
+	Output struct {
 		Title   string `json:"title"`
 		Summary string `json:"summary"`
 	} `json:"output"`
@@ -120,7 +123,7 @@ func (p *ReviewPublisher) commitChecks(ctx context.Context, call *githubCall, re
 	for _, run := range runs.CheckRuns {
 		byID[run.ID] = run
 		names[run.Name] = true
-		c := WatchCheck{Name: run.Name, URL: run.HTMLURL, RunID: run.ID, State: CheckPending}
+		c := WatchCheck{Name: run.Name, URL: run.HTMLURL, RunID: run.ID, SuiteID: run.CheckSuite.ID, State: CheckPending}
 		if run.Status == "completed" {
 			c.Conclusion = run.Conclusion
 			switch run.Conclusion {

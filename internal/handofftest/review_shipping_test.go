@@ -146,9 +146,10 @@ func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
 	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
+	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "go", State: service.CheckPassing})
 	r.stewarded(t, stewardInputs)
-	if got := oneShippingLoop(t, r.shipping(t)); got.Checks != service.ShippingChecksPassing || got.NeedsYou {
-		t.Fatalf("before: checks %q, needs you %v", got.Checks, got.NeedsYou)
+	if got := oneShippingLoop(t, r.shipping(t)); got.Checks != service.ShippingChecksPassing || got.NeedsYou || !got.Ready {
+		t.Fatalf("before: checks %q, needs you %v, ready %v", got.Checks, got.NeedsYou, got.Ready)
 	}
 
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
@@ -158,7 +159,7 @@ func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
 	if got.Phase != service.ShippingWatching || got.Checks != service.ShippingChecksFailing || !got.NeedsYou {
 		t.Fatalf("phase %q, checks %q, needs you %v", got.Phase, got.Checks, got.NeedsYou)
 	}
-	if layer := got.Layers[0]; !slices.Equal(layer.FailingChecks, []string{"go"}) || layer.Mergeable != "BEHIND" {
+	if layer := got.Layers[0]; !slices.Equal(layer.FailingChecks, []string{"go"}) || !layer.Status.Has(service.PRBehind) {
 		t.Fatalf("layer %+v", layer)
 	}
 	if got.Steward == nil || got.Steward.Held {

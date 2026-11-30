@@ -110,18 +110,24 @@ The web UI's task detail has the same refresh and rediscover buttons, and shows 
 
 ## What the card shows
 
-A card with a pull request shows its state on one line, such as `✓ CI · ✓ review · 2 comments`:
+A card with a pull request says where it stands on GitHub, how many comments it has, and when Legato read that (`as of 2 min ago`). Every page says the same: the board, the task panel, Shipping, Attention, a run's page, the TUI and the Reeve. It is GitHub's word for the pull request's newest commit:
 
-- **CI**: passing, failing or pending.
-- **Review**: approved, or changes requested.
-- **Comments**: how many the pull request has.
-- A draft shows `draft PR`.
+- **Ready to merge**: GitHub would let you merge it now. Its checks are done and pass (or fail on its base branch too), it has the reviews its base branch requires, it has no conflicts and is not a draft.
+- **Draft**, **Conflicts**, **Changes requested**, **Behind its base**.
+- **CI failing: web**, with the checks that fail. A check that fails on the base branch too is only noted (**Also failing on main: docs**).
+- **Checks running (E2E)**, with the checks that have not finished.
+- **Check cancelled: go**: a required check was cancelled. Re-run it.
+- **Blocked: needs a required review**, or **Blocked by branch protection** when GitHub does not say why.
+- **New commits: not read yet**: an agent pushed, and Legato has not read the new commit's checks.
+- **Merged**, or **Closed, not merged**.
 
-A card with several pull requests lists each by number with its own state, in stack order from the bottom: `#11 ✗ CI · #12 draft PR`. Legato works the order out from each pull request's base branch, so the bottom of a stack comes first even when it was found last, and merged layers stay at the bottom. In the web UI each has a line of its own on the card, with one word for its state (such as **Merged**, **CI failing** or **Ready to merge**), and the task panel and task detail list them all with links.
+When several hold, all are listed, worst first. Legato reads a pull request whose checks run about once a minute, and a refresh on any page refreshes it on all of them.
+
+A card with several pull requests lists each by number with its own state, in stack order from the bottom: `#11 ✗ CI failing: go · #12 Draft`. Legato works the order out from each pull request's base branch, so the bottom of a stack comes first even when it was found last, and merged layers stay at the bottom. In the web UI each has a line of its own on the card, with where it stands, and the task panel and task detail list them all with links.
 
 The task detail view shows the repository and branch, and says when Legato found no match, found more than one, or could not reach GitHub. `legato task show <task-id> --format json` lists the task's branches under `tracked_branches` and its pull requests under `pull_requests`, both in stack order.
 
-Each pull request that is not a draft and is still open appears in [Attention](/legato/using/attention/) under **Merge blockers** when CI fails, when it needs a review, or when a reviewer asked for changes. A stack with two such pull requests has two items.
+Each pull request that is not a draft and is still open appears in [Attention](/legato/using/attention/) under **Merge blockers** when something stands in its way until someone acts: CI fails, it needs a required review, a reviewer asked for changes, it conflicts with its base or is behind it, a required check was cancelled, or branch protection blocks it. A stack with two such pull requests has two items.
 
 ## Agents and GitHub
 

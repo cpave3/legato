@@ -36,6 +36,8 @@ type TaskSummaryPR struct {
 	IsDraft        bool   `json:"is_draft,omitempty"`
 	ReviewDecision string `json:"review_decision,omitempty"`
 	CheckStatus    string `json:"check_status,omitempty"`
+	// Status is where the pull request stands, as every surface says it.
+	Status *service.PRStatusView `json:"status,omitempty"`
 }
 
 const summaryNoteChars = 1000
@@ -49,7 +51,7 @@ func taskSummary(d *service.CardDetail) TaskSummaryResponse {
 	for _, pr := range d.PullRequests {
 		resp.PullRequests = append(resp.PullRequests, TaskSummaryPR{
 			Repo: pr.Repo, Branch: pr.Branch, PRNumber: pr.PRNumber, PRURL: pr.PRURL, State: pr.State,
-			IsDraft: pr.IsDraft, ReviewDecision: pr.ReviewDecision, CheckStatus: pr.CheckStatus,
+			IsDraft: pr.IsDraft, ReviewDecision: pr.ReviewDecision, CheckStatus: pr.CheckStatus, Status: statusOf(pr),
 		})
 	}
 	if n := len(d.Notes); n > 0 {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import { cleanup, render, screen, within } from "@testing-library/react"
 import { CardPullRequests } from "../PullRequests"
 import type { BoardCard, PRMetaView } from "../../../lib/board-types"
+import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 
 // The PR chip says stewarding or held while a review loop's steward looks
 // after the pull request (spec LEG-559 story 13, AC 39; LEG-594).
@@ -9,7 +10,7 @@ import type { BoardCard, PRMetaView } from "../../../lib/board-types"
 function pr(number: number, overrides: Partial<PRMetaView> = {}): PRMetaView {
   return {
     repo: "acme/app", branch: `branch-${number}`, pr_number: number, pr_url: `https://github.com/acme/app/pull/${number}`,
-    state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "pass", comment_count: 0,
+    state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "", status: pull("ready"), comment_count: 0,
     pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "",
     ...overrides,
   }

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -57,6 +58,8 @@ type fakeGitHub struct {
 	mu     sync.Mutex
 	repos  map[string][]fakePR
 	calls  map[string]int
+	// onBase are the commits a PR's base has.
+	onBase map[string]bool
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
@@ -92,6 +95,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls[r.URL.Path]++
+	if r.URL.Path == "/graphql" {
+		f.servePulls(w, r)
+		return
+	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(parts) < 4 || parts[0] != "repos" {
 		http.NotFound(w, r)
@@ -144,18 +151,64 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
-	case len(parts) == 6 && parts[3] == "commits" && parts[5] == "check-runs":
-		runs := []any{}
-		for _, pr := range prs {
-			if headSHA(pr) == parts[4] && pr.Check != "" {
-				runs = append(runs, map[string]any{"status": "completed", "conclusion": pr.Check})
-			}
+	case len(parts) == 5 && parts[3] == "compare":
+		ahead := 1
+		if f.onBase[strings.SplitN(parts[4], "...", 2)[1]] {
+			ahead = 0
 		}
-		write(map[string]any{"check_runs": runs})
-	case len(parts) == 6 && parts[3] == "commits" && parts[5] == "status":
-		write(map[string]any{"statuses": []any{}})
+		write(map[string]any{"ahead_by": ahead})
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// servePulls answers the one read of where PRs stand. Call with f.mu held.
+func (f *fakeGitHub) servePulls(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Variables map[string]any `json:"variables"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	repo := fmt.Sprint(body.Variables["owner"], "/", body.Variables["name"])
+	found := map[string]any{}
+	for i := 0; ; i++ {
+		number, ok := body.Variables["n"+strconv.Itoa(i)].(float64)
+		if !ok {
+			break
+		}
+		for _, pr := range f.repos[repo] {
+			if pr.Number == int(number) {
+				found["p"+strconv.Itoa(i)] = pullJSON(repo, pr)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"repository": found}})
+}
+
+func pullJSON(repo string, pr fakePR) map[string]any {
+	state, base := "OPEN", pr.Base
+	switch {
+	case pr.Merged:
+		state = "MERGED"
+	case pr.State == "closed":
+		state = "CLOSED"
+	}
+	if base == "" {
+		base = "main"
+	}
+	var decision any
+	if pr.Review != "" {
+		decision = pr.Review
+	}
+	checks := []any{}
+	if pr.Check != "" {
+		checks = append(checks, map[string]any{"__typename": "CheckRun", "name": "go", "status": "COMPLETED", "conclusion": strings.ToUpper(pr.Check), "databaseId": 1})
+	}
+	return map[string]any{
+		"number": pr.Number, "url": "https://github.com/" + repo + "/pull/" + strconv.Itoa(pr.Number), "state": state, "isDraft": pr.Draft,
+		"headRefOid": headSHA(pr), "headRefName": pr.Head, "baseRefName": base, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": decision,
+		"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"oid": headSHA(pr),
+			"statusCheckRollup": map[string]any{"contexts": map[string]any{"nodes": checks}}}}}},
 	}
 }
 
@@ -213,7 +266,7 @@ func prList(t *testing.T, svc *prTrackingService, taskID string) []string {
 		t.Fatal(err)
 	}
 	var out []string
-	for _, b := range branches {
+	for _, b := range TrackedBranchViews(branches) {
 		item := b.Branch
 		if b.PR != nil && b.PR.PRNumber > 0 {
 			item += ":#" + strconv.Itoa(b.PR.PRNumber)
@@ -449,7 +502,7 @@ func TestASinglePRTaskFromBeforeKeepsItsPR(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(branches) != 1 || branches[0].Branch != "feature/task-1" || branches[0].PR == nil ||
-		branches[0].PR.PRNumber != 7 || !branches[0].PR.Pinned || branches[0].PR.ReviewDecision != "APPROVED" {
+		branches[0].PR.PRNumber != 7 || !branches[0].PR.Pinned {
 		t.Fatalf("branches after the first poll = %#v", branches)
 	}
 	card, _ = board.GetCard(ctx, "task-1")
@@ -487,7 +540,7 @@ func TestMergeBlockersAreRaisedForEachReadyPRWithABlocker(t *testing.T) {
 		got[item.SourceKey] = item.Title + " / " + item.Reason
 	}
 	want := map[string]string{
-		"task-1:61": "PR #61 · Test task task-1 / CI failing",
+		"task-1:61": "PR #61 · Test task task-1 / CI failing: go",
 		"task-1:62": "PR #62 · Test task task-1 / Changes requested",
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -595,7 +648,7 @@ func TestRefreshingBranchStatesLooksUpOnlyThoseBranches(t *testing.T) {
 	}
 	extras := func() int {
 		return gh.countWhere(func(path string) bool {
-			return strings.HasSuffix(path, "/reviews") || strings.HasSuffix(path, "/check-runs") || strings.HasSuffix(path, "/status")
+			return strings.HasSuffix(path, "/reviews") || path == "/graphql"
 		})
 	}
 	oldBefore, extrasBefore := oldFetches(), extras()
@@ -676,8 +729,8 @@ func TestRefreshingBranchStatesAdoptsALegacyPROfTheRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(branches) != 1 || branches[0].PR == nil || branches[0].PR.PRNumber != 7 || branches[0].PR.IsDraft ||
-		!branches[0].PR.Pinned || branches[0].PR.ReviewDecision != "APPROVED" {
-		t.Fatalf("branches = %+v; want #7 adopted, ready, still pinned and approved", branches)
+		!branches[0].PR.Pinned {
+		t.Fatalf("branches = %+v; want #7 adopted, ready, still pinned", branches)
 	}
 	if n := gh.countWhere(func(path string) bool { return strings.HasSuffix(path, "/reviews") }); n != 0 {
 		t.Fatalf("read reviews %d times, want none", n)

@@ -1666,10 +1666,12 @@ func TestBoardEventsBroadcastCardsChanged(t *testing.T) {
 	})
 
 	t.Run("PRStatusUpdated", func(t *testing.T) {
+		// For the board, and for every other page that shows where a pull
+		// request stands, in either order.
 		bus.Publish(events.Event{Type: events.EventPRStatusUpdated})
-		msg := readMsg(conn)
-		if msg.Type != MsgCardsChanged {
-			t.Errorf("type = %q, want %q", msg.Type, MsgCardsChanged)
+		got := map[string]bool{readMsg(conn).Type: true, readMsg(conn).Type: true}
+		if !got[MsgCardsChanged] || !got[MsgPRStatusChanged] {
+			t.Errorf("messages %v, want %q and %q", got, MsgCardsChanged, MsgPRStatusChanged)
 		}
 	})
 }
@@ -2255,15 +2257,13 @@ func TestPRPreviewHandler_Returns200(t *testing.T) {
 	srv.SetPRTrackingService(&mockPRTrackingService{
 		fetchPRFunc: func(owner, repo string, prNumber int) (*github.PRStatus, error) {
 			return &github.PRStatus{
-				Number:         prNumber,
-				URL:            "https://github.com/acme/app/pull/42",
-				State:          "OPEN",
-				IsDraft:        false,
-				CheckStatus:    "pass",
-				ReviewDecision: "APPROVED",
-				CommentCount:   3,
-				HeadBranch:     "feat/x",
-				Title:          "Fix the thing",
+				Number:       prNumber,
+				URL:          "https://github.com/acme/app/pull/42",
+				State:        "OPEN",
+				IsDraft:      false,
+				CommentCount: 3,
+				HeadBranch:   "feat/x",
+				Title:        "Fix the thing",
 			}, nil
 		},
 	})

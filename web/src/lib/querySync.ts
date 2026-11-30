@@ -96,6 +96,18 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       prefix([baseUrl, "board"])
       prefix([baseUrl, "task"])
       break
+    case "pr_status_changed":
+      // Where a pull request stands, on every page that shows it. It names
+      // none, so each open page is read again.
+      prefix([baseUrl, "board"])
+      prefix([baseUrl, "task"])
+      exact(queryKeys.shipping(baseUrl))
+      prefix([baseUrl, "workflow-run"])
+      exact(queryKeys.reviewQueue(baseUrl, false))
+      exact(queryKeys.reviewQueue(baseUrl, true))
+      prefix([baseUrl, "review-tour"])
+      prefix([baseUrl, "review-brief"])
+      break
     case "agent_stage_changed":
       // An agent's stage moved: its card's strip and its stage history.
       prefix([baseUrl, "board"])

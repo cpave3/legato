@@ -278,6 +278,7 @@ func (b *boardService) GetCard(ctx context.Context, id string) (*CardDetail, err
 		return nil, err
 	}
 	detail.PullRequests = TaskPullRequests(t, branches)
+	shareStatus(detail)
 	detail.Branches = TrackedBranchViews(branches)
 	if err := b.addAttachments(detail); err != nil {
 		return nil, err
@@ -471,6 +472,7 @@ func (b *boardService) ExportCardContext(ctx context.Context, id string, format 
 		return "", err
 	}
 	detail.PullRequests = TaskPullRequests(t, branches)
+	shareStatus(detail)
 	if err := b.addAttachments(detail); err != nil {
 		return "", err
 	}
@@ -865,13 +867,12 @@ func taskToCardDetail(t *store.Task) *CardDetail {
 				PRURL:          prMeta.PRURL,
 				State:          prMeta.State,
 				IsDraft:        prMeta.IsDraft,
-				ReviewDecision: prMeta.ReviewDecision,
-				CheckStatus:    prMeta.CheckStatus,
 				CommentCount:   prMeta.CommentCount,
 				Pinned:         prMeta.Pinned,
 				MatchMethod:    prMeta.MatchMethod,
 				SyncOutcome:    prMeta.SyncOutcome,
 				SyncError:      prMeta.SyncError,
+				Status:         trackedStatus(prMeta, nil).View(),
 			}
 		}
 	}
@@ -917,4 +918,17 @@ func contains(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// shareStatus makes a task's single PR field say what its list says of it.
+func shareStatus(detail *CardDetail) {
+	if detail.PRMeta == nil || detail.PRMeta.PRNumber == 0 {
+		return
+	}
+	for _, pr := range detail.PullRequests {
+		if pr.PRNumber == detail.PRMeta.PRNumber && (detail.PRMeta.Repo == "" || strings.EqualFold(pr.Repo, detail.PRMeta.Repo)) {
+			detail.PRMeta.State, detail.PRMeta.IsDraft, detail.PRMeta.Status = pr.State, pr.IsDraft, pr.Status
+			detail.PRMeta.ReviewDecision, detail.PRMeta.CheckStatus = pr.ReviewDecision, pr.CheckStatus
+		}
+	}
 }

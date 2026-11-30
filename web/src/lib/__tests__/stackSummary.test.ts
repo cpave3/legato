@@ -8,7 +8,7 @@ describe("stackSummary", () => {
     expect(s.title).toBe("Stack of 13 PRs")
     expect(s.counts).toBe("2 merged")
     expect(s.layers.map(l => l.kind)).toEqual(["merged", "merged", "ready", "ready", "ready", "ready", "failing", "held", "held", "running", "held", "held", "held"])
-    expect(s.barLabel).toBe("2 merged, 4 ready to merge, 1 failing, 1 with CI running, 5 waiting on a layer below")
+    expect(s.barLabel).toBe("2 merged, 4 ready to merge, 1 failing, 1 with checks running, 5 waiting on a layer below")
     expect(s.needsYou?.layer.pr.pr_number).toBe(200)
     expect(s.needsYou?.holdsBack).toBe(6)
     expect(prRange(s.mergeable)).toBe("#196–#199")
@@ -50,7 +50,7 @@ describe("stackSummary", () => {
 
   it("holds back what stands on a layer that waits for review, without needing the operator", () => {
     const s = stackSummary([pr(1, "awaiting", "main"), pr(2, "ready", "b1")])
-    expect(s.layers.map(l => l.status.word)).toEqual(["Awaiting review", "Approved"])
+    expect(s.layers.map(l => l.status.word)).toEqual(["Blocked: needs a required review", "Waits on a layer below"])
     expect(s.mergeable).toEqual([])
     expect(s.needsYou).toBeUndefined()
   })

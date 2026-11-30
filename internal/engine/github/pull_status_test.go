@@ -1,0 +1,192 @@
+package github
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func pullServer(t *testing.T, answer func(query string, vars map[string]any) string) *Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/graphql" {
+			http.NotFound(w, r)
+			return
+		}
+		var body struct {
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write([]byte(answer(body.Query, body.Variables)))
+	}))
+	t.Cleanup(server.Close)
+	client, err := New(Options{Token: "t", BaseURL: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+// Several pull requests are read in one request, in the order asked for.
+func TestPullsAreReadInOneRequest(t *testing.T) {
+	t.Parallel()
+	requests := 0
+	client := pullServer(t, func(string, map[string]any) string {
+		requests++
+		return `{"data":{"repository":{"p0":{"number":7,"state":"OPEN","headRefOid":"aaa"},"p1":{"number":3,"state":"MERGED","headRefOid":"bbb"}}}}`
+	})
+	pulls, err := client.ReadPulls("acme", "widget", []int{7, 3})
+	if err != nil || requests != 1 {
+		t.Fatalf("%d requests, %v", requests, err)
+	}
+	if len(pulls) != 2 || pulls[0].HeadRefOid != "aaa" || pulls[1].State != "MERGED" {
+		t.Fatalf("pulls %+v", pulls)
+	}
+}
+
+// A head with more checks than a page holds is read to its last page, so a
+// failing check on page two is never missed.
+func TestEveryPageOfAHeadsChecksIsRead(t *testing.T) {
+	t.Parallel()
+	client := pullServer(t, func(query string, vars map[string]any) string {
+		if vars["after"] == "page-2" {
+			return `{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"oid":"aaa","statusCheckRollup":{"state":"FAILURE","contexts":{"pageInfo":{"hasNextPage":false},"nodes":[{"__typename":"CheckRun","name":"late","status":"COMPLETED","conclusion":"FAILURE"}]}}}}]}}}}}`
+		}
+		return `{"data":{"repository":{"p0":{"number":7,"state":"OPEN","headRefOid":"aaa","commits":{"nodes":[{"commit":{"oid":"aaa","statusCheckRollup":{"state":"FAILURE","contexts":{"pageInfo":{"hasNextPage":true,"endCursor":"page-2"},"nodes":[{"__typename":"CheckRun","name":"early","status":"COMPLETED","conclusion":"SUCCESS"}]}}}}]}}}}}`
+	})
+	pulls, err := client.ReadPulls("acme", "widget", []int{7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := pulls[0].Commits.Nodes[0].Commit.Rollup.Contexts
+	if len(checks.Nodes) != 2 || checks.Nodes[1].Name != "late" || checks.PageInfo.HasNextPage {
+		t.Fatalf("checks %+v", checks)
+	}
+}
+
+// A credential that may not read the base's rules still reads the rest.
+func TestPullsAreReadWithoutTheBasesRulesWhenGitHubRefusesThem(t *testing.T) {
+	t.Parallel()
+	client := pullServer(t, func(query string, _ map[string]any) string {
+		if strings.Contains(query, "rules(") {
+			return `{"data":{"repository":{"p0":null}},"errors":[{"type":"FORBIDDEN","message":"Resource not accessible by integration"}]}`
+		}
+		return `{"data":{"repository":{"p0":{"number":7,"state":"OPEN","headRefOid":"aaa"}}}}`
+	})
+	pulls, err := client.ReadPulls("acme", "widget", []int{7})
+	if err != nil || len(pulls) != 1 || pulls[0].HeadRefOid != "aaa" {
+		t.Fatalf("pulls %+v, %v", pulls, err)
+	}
+}
+
+func TestAPullGitHubDoesNotHaveIsAnError(t *testing.T) {
+	t.Parallel()
+	client := pullServer(t, func(string, map[string]any) string { return `{"data":{"repository":{"p0":null}}}` })
+	if _, err := client.ReadPulls("acme", "widget", []int{9}); err == nil {
+		t.Fatal("no error for a pull request GitHub does not have")
+	}
+}
+
+func TestARateLimitedReadIsTyped(t *testing.T) {
+	t.Parallel()
+	client := pullServer(t, func(string, map[string]any) string {
+		return `{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`
+	})
+	_, err := client.ReadPulls("acme", "widget", []int{9})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Kind != ErrorRateLimit {
+		t.Fatalf("error %v", err)
+	}
+}
+
+// The transport lets through the status read and nothing else that is not a
+// GET: not a mutation, another query, another path, or a read with extra
+// operations beside it.
+func TestReadOnlyTransportAllowsOnlyThePullStatusRead(t *testing.T) {
+	t.Parallel()
+	underlying := &recordingRoundTripper{}
+	transport := NewReadOnlyTransport(underlying)
+	send := func(path, body string) error {
+		request, err := http.NewRequest(http.MethodPost, "https://api.github.com"+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = transport.RoundTrip(request)
+		return err
+	}
+	body := func(query string) string {
+		vars := map[string]any{}
+		for name, kind := range readVariables[query] {
+			vars[name] = any("x")
+			if kind == "Int!" {
+				vars[name] = 1
+			}
+		}
+		raw, _ := json.Marshal(map[string]any{"query": query, "variables": vars})
+		return string(raw)
+	}
+	quoted := func(query string) string {
+		raw, _ := json.Marshal(query)
+		return string(raw)
+	}
+	for name, refused := range map[string][2]string{
+		"mutation":                {"/graphql", body(`mutation { mergePullRequest(input: {}) { clientMutationId } }`)},
+		"another query":           {"/graphql", body(`query { viewer { login } }`)},
+		"a read and one":          {"/graphql", body(pullsQuery(1, true) + ` mutation m { x }`)},
+		"another path":            {"/user/repos", body(pullsQuery(1, true))},
+		"extra field":             {"/graphql", fmt.Sprintf(`{"query":%q,"operationName":"x"}`, pullsQuery(1, true))},
+		"a second case":           {"/graphql", fmt.Sprintf(`{"query":"mutation { x }","Query":%q,"variables":{}}`, pullsQuery(1, true))},
+		"not JSON":                {"/graphql", "query"},
+		"a variable not declared": {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":1,"extra":"x"}}`},
+		"a variable missing":      {"/graphql", `{"query":` + quoted(pullsQuery(2, true)) + `,"variables":{"owner":"a","name":"b","n0":1}}`},
+		"a number as text":        {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":"1"}}`},
+		"an object as a name":     {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":{"x":1},"name":"b","n0":1}}`},
+		"a number below one":      {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":0}}`},
+		"no variables":            {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":null}`},
+	} {
+		if err := send(refused[0], refused[1]); !errors.Is(err, ErrReadOnlyViolation) {
+			t.Errorf("%s: error %v", name, err)
+		}
+	}
+	if len(underlying.methods) != 0 {
+		t.Fatalf("refused requests reached the network: %v", underlying.methods)
+	}
+	for _, query := range []string{pullsQuery(1, true), pullsQuery(maxPullsPerRead, false), pullChecksQuery} {
+		if err := send("/graphql", body(query)); err != nil {
+			t.Errorf("the status read was refused: %v", err)
+		}
+	}
+}
+
+// A commit its pull request's base already has says nothing of whose work
+// it is (LEG-725: #493's branch pushed to main's head).
+func TestCommitOnBranch(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		ahead int
+		want  bool
+	}{{0, true}, {2, false}} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/repos/acme/widget/compare/main...abc" {
+				t.Errorf("%s %s", r.Method, r.URL.Path)
+			}
+			_, _ = fmt.Fprintf(w, `{"ahead_by":%d}`, c.ahead)
+		}))
+		client, err := New(Options{Token: "t", BaseURL: server.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := client.CommitOnBranch("acme", "widget", "main", "abc")
+		server.Close()
+		if err != nil || got != c.want {
+			t.Fatalf("ahead %d: %v, %v", c.ahead, got, err)
+		}
+	}
+}

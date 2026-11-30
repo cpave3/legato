@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/github"
 )
 
 // watchedPull is a pull request as the watch query reads it.
@@ -90,11 +92,11 @@ func TestTheWatchMapsEachCheckContext(t *testing.T) {
 		{"__typename":"SomethingNew","name":"ignored"},
 		{"__typename":"StatusContext","context":"errored","state":"ERROR","targetUrl":"https://ci/e"},
 		{"__typename":"StatusContext","context":"expected","state":"EXPECTED","isRequired":true}]}}}}]}}`
-	var pull watchedPull
+	var pull github.Pull
 	if err := json.Unmarshal([]byte(read), &pull); err != nil {
 		t.Fatal(err)
 	}
-	w := pull.watch(7)
+	w := watchOf(pull)
 	if w.Rollup != CheckPending || !w.ChecksTruncated {
 		t.Fatalf("rollup %q, truncated %v", w.Rollup, w.ChecksTruncated)
 	}
@@ -213,11 +215,11 @@ func TestTheWatchReadsTheBasesChecksAndCountsEveryCheck(t *testing.T) {
 		{"__typename":"CheckRun","name":"docs","status":"COMPLETED","conclusion":"FAILURE","databaseId":2},
 		{"__typename":"StatusContext","context":"ci/stack","state":"FAILURE"},
 		{"__typename":"CheckRun","name":"web","status":"COMPLETED","conclusion":"CANCELLED","databaseId":3}]}}}}]}}`
-	var pull watchedPull
+	var pull github.Pull
 	if err := json.Unmarshal([]byte(read), &pull); err != nil {
 		t.Fatal(err)
 	}
-	w := pull.watch(458)
+	w := watchOf(pull)
 	if len(w.BaseHistory) != 3 || len(w.BaseHistory[0]) != 2 || len(w.BaseHistory[2]) != 0 {
 		t.Fatalf("base history %+v", w.BaseHistory)
 	}
@@ -227,8 +229,5 @@ func TestTheWatchReadsTheBasesChecksAndCountsEveryCheck(t *testing.T) {
 	}
 	if len(got) != 3 || got["go"] != CheckFailing || got["docs"] != CheckFailingOnBase || got["ci/stack"] != CheckFailingOnBase {
 		t.Fatalf("counted %v", got)
-	}
-	if !strings.Contains(watchFields, "baseRef") {
-		t.Fatal("the watch query reads nothing of the base")
 	}
 }

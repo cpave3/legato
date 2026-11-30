@@ -1061,6 +1061,7 @@ func (s *Server) StartBoardEvents() {
 		ch := s.bus.Subscribe(events.EventPRStatusUpdated)
 		for range ch {
 			s.hub.Broadcast(WSMessage{Type: MsgCardsChanged})
+			s.hub.Broadcast(WSMessage{Type: MsgPRStatusChanged})
 		}
 	}()
 }

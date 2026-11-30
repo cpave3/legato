@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
 import { X } from "lucide-react"
 import type { BoardCard, CardDetail, PRMetaView } from "../../lib/board-types"
+import { pullStatus } from "../../lib/pullStatus"
+import { PullState } from "../PullState"
 import { MarkdownBody } from "../MarkdownBody"
 import { agentStripLook, formatDuration, priorityTone } from "../../lib/boardCard"
 import { TaskAgentAction } from "./TaskAgentAction"
@@ -81,10 +83,7 @@ function PullRequestsProperty({ pullRequests }: { pullRequests: PRMetaView[] }) 
     <ul aria-label="Pull requests" className="m-0 flex list-none flex-col gap-0.5 p-0">
       {pullRequests.map(pr => <li key={`${pr.repo}#${pr.pr_number}`} className="flex flex-wrap items-baseline gap-x-1.5">
         {pr.pr_url ? <a href={pr.pr_url} target="_blank" rel="noreferrer" className="font-lw-mono text-lw-link hover:underline">#{pr.pr_number}</a> : <span className="font-lw-mono">#{pr.pr_number}</span>}
-        {pr.is_draft && <span className="text-xs text-lw-text-2">draft</span>}
-        {pr.state === "MERGED" && <span className="text-xs text-lw-text-2">merged</span>}
-        {pr.check_status === "fail" && <span className="text-xs text-lw-error">CI failed</span>}
-        {pr.review_decision === "CHANGES_REQUESTED" && <span className="text-xs text-lw-error">changes requested</span>}
+        <span className="text-xs"><PullState status={pullStatus(pr)} /></span>
       </li>)}
     </ul>
   </Property>

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
@@ -711,29 +712,9 @@ func (m Model) renderHeader() string {
 	switch {
 	case len(prs) == 1:
 		pr := prs[0]
-		prLabel := fmt.Sprintf("#%d", pr.PRNumber)
-		if pr.IsDraft {
-			prLabel += " Draft"
-		}
-		if pr.State == "MERGED" {
-			prLabel += " Merged"
-		}
-		addMeta("PR", prLabel)
-		switch pr.ReviewDecision {
-		case "APPROVED":
-			addMeta("Review", "Approved")
-		case "CHANGES_REQUESTED":
-			addMeta("Review", "Changes Requested")
-		case "REVIEW_REQUIRED":
-			addMeta("Review", "Review Required")
-		}
-		switch pr.CheckStatus {
-		case "pass":
-			addMeta("CI", "Passing")
-		case "fail":
-			addMeta("CI", "Failing")
-		case "pending":
-			addMeta("CI", "Pending")
+		addMeta("PR", fmt.Sprintf("#%d", pr.PRNumber))
+		if pr.Status.Label != "" {
+			addMeta("Status", prStatusText(pr))
 		}
 		if pr.CommentCount > 0 {
 			addMeta("Comments", fmt.Sprintf("%d", pr.CommentCount))
@@ -761,34 +742,21 @@ func (m Model) renderHeader() string {
 	return lipgloss.JoinVertical(lipgloss.Left, title, metaLine, separator)
 }
 
-// pullRequestSummary says one PR's number and state in a few words.
+// pullRequestSummary says one PR's number and where it stands.
 func pullRequestSummary(pr service.PRMetaView) string {
-	parts := []string{fmt.Sprintf("#%d", pr.PRNumber)}
-	switch {
-	case pr.State == "MERGED":
-		parts = append(parts, "Merged")
-	case pr.State == "CLOSED":
-		parts = append(parts, "Closed")
-	case pr.IsDraft:
-		parts = append(parts, "Draft")
+	if text := prStatusText(pr); text != "" {
+		return fmt.Sprintf("#%d · %s", pr.PRNumber, text)
 	}
-	switch pr.CheckStatus {
-	case "pass":
-		parts = append(parts, "CI passing")
-	case "fail":
-		parts = append(parts, "CI failing")
-	case "pending":
-		parts = append(parts, "CI pending")
+	return fmt.Sprintf("#%d", pr.PRNumber)
+}
+
+// prStatusText is a PR's verdict and when it was read.
+func prStatusText(pr service.PRMetaView) string {
+	text := pr.Status.Text()
+	if at, err := time.Parse(time.RFC3339, pr.Status.ReadAt); err == nil && text != "" {
+		text += " (as of " + at.Local().Format("15:04") + ")"
 	}
-	switch pr.ReviewDecision {
-	case "APPROVED":
-		parts = append(parts, "approved")
-	case "CHANGES_REQUESTED":
-		parts = append(parts, "changes requested")
-	case "REVIEW_REQUIRED":
-		parts = append(parts, "review required")
-	}
-	return strings.Join(parts, " · ")
+	return text
 }
 
 // metaRow is one label and value of the metadata grid.

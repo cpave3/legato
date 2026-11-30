@@ -2,6 +2,8 @@ import type { ComponentProps, ReactNode } from "react"
 import { ChevronRight, X } from "lucide-react"
 
 import type { CardDetail, PRMetaView } from "../../lib/board-types"
+import { pullStatus } from "../../lib/pullStatus"
+import { PullState } from "../PullState"
 import { handedOffFrom, providerLabel } from "../../lib/providers"
 import { MarkdownBody } from "../MarkdownBody"
 import { Button } from "../ui/Button"
@@ -97,22 +99,11 @@ export function DescriptionBody({ card }: { card: CardDetail }) {
   return <pre className="mt-3 whitespace-pre-wrap font-sans text-sm leading-6 text-zinc-400">{card.description_md}</pre>
 }
 
-const checkBadges: Record<string, { label: string; className: string }> = {
-  pass: { label: "CI passing", className: "text-emerald-400" },
-  fail: { label: "CI failing", className: "text-red-400" },
-  pending: { label: "CI pending", className: "text-amber-300" },
-}
-
-// A pull request's state, review and checks, as short words.
+// Where a pull request stands, and its comments.
 function PullRequestBadges({ pr }: { pr: PRMetaView }) {
-  const check = checkBadges[pr.check_status]
   return (
-    <div className="mt-1 flex flex-wrap gap-x-2 text-[10px]">
-      {pr.state === "MERGED" && <span>merged</span>}
-      {pr.state === "CLOSED" && <span>closed</span>}
-      {pr.review_decision === "APPROVED" && <span className="text-emerald-400">approved</span>}
-      {pr.review_decision === "CHANGES_REQUESTED" && <span className="text-red-400">changes requested</span>}
-      {check && <span className={check.className}>{check.label}</span>}
+    <div className="mt-1 flex flex-wrap gap-x-2 text-[11px]">
+      <PullState status={pullStatus(pr)} />
       {pr.comment_count > 0 && <span>{pr.comment_count} comments</span>}
     </div>
   )
@@ -124,7 +115,7 @@ function PullRequestList({ pullRequests }: { pullRequests: PRMetaView[] }) {
     <Property label={several ? "Pull requests" : "Pull request"} wide>
       <ul aria-label="Pull requests" className="m-0 flex list-none flex-col gap-2 p-0">
         {pullRequests.map(pr => <li key={`${pr.repo}#${pr.pr_number}`}>
-          <a href={pr.pr_url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">#{pr.pr_number}{pr.is_draft && " (draft)"}</a>
+          <a href={pr.pr_url} target="_blank" rel="noreferrer" className="text-indigo-400 hover:underline">#{pr.pr_number}</a>
           {several && pr.branch && <span className="ml-2 font-mono text-[10px] text-zinc-500">{pr.branch}</span>}
           <PullRequestBadges pr={pr} />
         </li>)}

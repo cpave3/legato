@@ -53,8 +53,6 @@ type PRMeta struct {
 	PRURL          string `json:"pr_url,omitempty"`
 	State          string `json:"state,omitempty"` // OPEN, MERGED, CLOSED, or ""
 	IsDraft        bool   `json:"is_draft,omitempty"`
-	ReviewDecision string `json:"review_decision,omitempty"` // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, or ""
-	CheckStatus    string `json:"check_status,omitempty"`    // pass, fail, pending, or ""
 	CommentCount   int    `json:"comment_count,omitempty"`
 	// Base is the branch the PR merges into: main, or the head of the PR
 	// below it in a stack; "" for a PR fetched before it was kept.

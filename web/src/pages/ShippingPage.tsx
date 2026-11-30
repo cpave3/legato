@@ -9,6 +9,7 @@ import { authorState, ciTrouble, ciWords, draftProblemWords, inFilter, refreshEr
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
 import { ago } from "../lib/workflowView"
 import { Button } from "../components/ui/Button"
+import { AsOf } from "../components/PullState"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useConfirm } from "../components/ui/useConfirm"
 import { cn } from "../lib/utils"
@@ -134,8 +135,8 @@ function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; r
   return <li data-status={status} className={cn("min-w-0 rounded-lg border p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4",
     status === "ready" ? look.row : cn("bg-lw-surface", look.row))}>
     <div className="min-w-0">
-      <p className={cn("inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", look.chip)}>
-        <span aria-hidden="true">{look.glyph}</span><span className="truncate">{statusLabel(loop)}</span>
+      <p className={cn("inline-flex max-w-full items-baseline gap-1.5 rounded-xl px-2.5 py-0.5 text-xs font-semibold", look.chip)}>
+        <span aria-hidden="true">{look.glyph}</span><span className="min-w-0 break-words">{statusLabel(loop)}</span>
       </p>
       <div className="mt-1.5">
         {loop.task ? <Link to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
@@ -150,6 +151,7 @@ function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; r
     <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
       {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
       {active && ci && <p className={cn("text-xs", ciTrouble(loop) ? "text-lw-needs" : "text-lw-text-2")}>{ci}</p>}
+      {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
       {active && draftProblem && <p className="text-xs text-lw-needs">{draftProblem}</p>}
       {active && loop.steward && <p className="text-xs text-lw-text-2">{loop.steward.held ? "Steward held" : "Steward watching"}{steward && ` · ${steward}`}</p>}
       {loop.settling && <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>}

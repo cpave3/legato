@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,8 +16,14 @@ import (
 )
 
 type mockGitHub struct {
-	statuses        map[string]*github.PRStatus
-	prByNumber      map[int]*github.PRStatus
+	statuses   map[string]*github.PRStatus
+	prByNumber map[int]*github.PRStatus
+	// pulls are where PRs stand, by number, as ReadPulls answers; a PR not
+	// among them stands open, or as prByNumber says, with no checks. readErr
+	// fails ReadPulls, and onBase are the commits a base has.
+	pulls           map[int]github.Pull
+	readErr         error
+	onBase          map[string]bool
 	prsByCommit     map[string]*github.PRStatus // sha → status
 	commitErr       error
 	fetchErr        error
@@ -54,6 +61,31 @@ func (m *mockGitHub) ListRepositoryPRs(owner, repo string) ([]github.PRStatus, e
 		return nil, m.repositoryErr
 	}
 	return m.repositoryPRs[key], nil
+}
+
+func (m *mockGitHub) ReadPulls(owner, repo string, numbers []int) ([]github.Pull, error) {
+	if m.readErr != nil {
+		return nil, m.readErr
+	}
+	out := make([]github.Pull, 0, len(numbers))
+	for _, n := range numbers {
+		pull, ok := m.pulls[n]
+		if !ok {
+			pull = github.Pull{Number: n, State: "OPEN", Mergeable: "MERGEABLE", MergeStateStatus: "CLEAN"}
+			if status, ok := m.prByNumber[n]; ok {
+				pull.IsDraft, pull.HeadRefOid, pull.HeadRefName = status.IsDraft, status.HeadSHA, status.HeadBranch
+				if status.State != "" {
+					pull.State = strings.ToUpper(status.State)
+				}
+			}
+		}
+		out = append(out, pull)
+	}
+	return out, nil
+}
+
+func (m *mockGitHub) CommitOnBranch(owner, repo, branch, sha string) (bool, error) {
+	return m.onBase[sha], nil
 }
 
 func (m *mockGitHub) FetchPRsForCommit(owner, repo, sha string) (*github.PRStatus, error) {
@@ -330,7 +362,7 @@ func TestPollOnceUpdatesTrackedTasks(t *testing.T) {
 
 	gh := &mockGitHub{
 		statuses: map[string]*github.PRStatus{
-			"feature/auth": {HasPR: true, Number: 42, State: "OPEN", CheckStatus: "pass", ReviewDecision: "APPROVED", URL: "https://github.com/o/r/pull/42"},
+			"feature/auth": {HasPR: true, Number: 42, State: "OPEN", URL: "https://github.com/o/r/pull/42"},
 		},
 	}
 	svc := newTestPRTrackingService(t, s, bus, gh, time.Minute, 10*time.Minute)
@@ -359,12 +391,6 @@ func TestPollOnceUpdatesTrackedTasks(t *testing.T) {
 	}
 	if meta.PRNumber != 42 {
 		t.Errorf("PRNumber = %d, want 42", meta.PRNumber)
-	}
-	if meta.CheckStatus != "pass" {
-		t.Errorf("CheckStatus = %q, want pass", meta.CheckStatus)
-	}
-	if meta.ReviewDecision != "APPROVED" {
-		t.Errorf("ReviewDecision = %q, want APPROVED", meta.ReviewDecision)
 	}
 
 	// Check event was published
@@ -449,9 +475,6 @@ func TestGetPRStatus(t *testing.T) {
 	}
 	if meta.PRNumber != 42 {
 		t.Errorf("PRNumber = %d, want 42", meta.PRNumber)
-	}
-	if meta.CheckStatus != "pass" {
-		t.Errorf("CheckStatus = %q, want pass", meta.CheckStatus)
 	}
 }
 
@@ -700,7 +723,7 @@ func TestLinkPRNotFound(t *testing.T) {
 
 func TestPRMetaChanged(t *testing.T) {
 	t.Parallel()
-	base := &store.PRMeta{Branch: "main", PRNumber: 1, State: "OPEN", CheckStatus: "pass"}
+	base := &store.PRMeta{Branch: "main", PRNumber: 1, State: "OPEN"}
 
 	if !prMetaChanged(nil, base) {
 		t.Error("nil old should be changed")
@@ -710,7 +733,7 @@ func TestPRMetaChanged(t *testing.T) {
 	}
 
 	modified := *base
-	modified.CheckStatus = "fail"
+	modified.CommentCount = 9
 	if !prMetaChanged(base, &modified) {
 		t.Error("different check_status should be changed")
 	}
@@ -760,8 +783,8 @@ func TestPollDiscoversUntrackedTaskFromCodeContextWithOneRepositoryListing(t *te
 			},
 		},
 		prByNumber: map[int]*github.PRStatus{
-			1: {HasPR: true, Number: 1, State: "OPEN", URL: "https://github.com/acme/widget/pull/1", HeadBranch: "feature/TASK-1", HeadRepo: "acme/widget", CheckStatus: "pass", ReviewDecision: "APPROVED", CommentCount: 3},
-			2: {HasPR: true, Number: 2, State: "OPEN", URL: "https://github.com/acme/widget/pull/2", HeadBranch: "feature/TASK-2", HeadRepo: "acme/widget", CheckStatus: "pending", CommentCount: 1},
+			1: {HasPR: true, Number: 1, State: "OPEN", URL: "https://github.com/acme/widget/pull/1", HeadBranch: "feature/TASK-1", HeadRepo: "acme/widget", CommentCount: 3},
+			2: {HasPR: true, Number: 2, State: "OPEN", URL: "https://github.com/acme/widget/pull/2", HeadBranch: "feature/TASK-2", HeadRepo: "acme/widget", CommentCount: 1},
 		},
 	}
 	svc := newTestPRTrackingService(t, s, events.New(), gh, time.Minute, 10*time.Minute)
@@ -783,14 +806,9 @@ func TestPollDiscoversUntrackedTaskFromCodeContextWithOneRepositoryListing(t *te
 		if meta == nil || meta.PRNumber != number+1 || meta.MatchMethod != "branch" {
 			t.Fatalf("%s PR metadata = %#v", id, meta)
 		}
-		if meta.CheckStatus == "" || meta.CommentCount == 0 {
+		if meta.CommentCount == 0 {
 			t.Fatalf("%s was not enriched in the discovery poll: %#v", id, meta)
 		}
-	}
-	first, _ := s.GetTask(ctx, "TASK-1")
-	firstMeta, _ := store.ParsePRMeta(first.PRMeta)
-	if firstMeta.ReviewDecision != "APPROVED" {
-		t.Fatalf("TASK-1 review decision = %q", firstMeta.ReviewDecision)
 	}
 }
 

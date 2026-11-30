@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cpave3/legato/internal/engine/github"
 )
 
 // PRWatch is one layer of a loop as the steward's watch read it: one
@@ -41,11 +43,22 @@ type PRWatch struct {
 	// newest first (baseHistoryDepth): whether the base fails a check too.
 	BaseHistory [][]WatchCheck
 	UpdatedAt   time.Time
+	Title, URL  string
+	// Approvals are the heads of each reviewer's standing approval;
+	// RequiredApprovals how many the base's rulesets ask for, and
+	// RequiredChecks the checks they require (0 and none when they ask for
+	// none or the credential may not read them).
+	Approvals         []string
+	RequiredApprovals int
+	RequiredChecks    []string
 }
 
 // WatchCheck is one check of a head's rollup.
 type WatchCheck struct {
 	Name string
+	// Group is the workflow and event that run the check: two workflows may
+	// have a job of one name, and each stands for itself.
+	Group string
 	// State is CheckPending, CheckPassing or CheckFailing.
 	State string
 	// Conclusion is GitHub's: a check run's conclusion, a status's state;
@@ -56,6 +69,9 @@ type WatchCheck struct {
 	URL      string
 	// RunID is a check run's database ID (its annotations), 0 for a status.
 	RunID int64
+	// SuiteID is the check run's check suite: one to a workflow run, kept by
+	// its re-runs, and larger for a newer run. 0 for a status.
+	SuiteID int64
 	// description is a commit status's description, as REST reads it.
 	description string
 }
@@ -131,62 +147,6 @@ func (s *reviewWatchSession) Stacked(ctx context.Context, base string) ([]Review
 	return openPulls(ctx, call, s.repo, PullQuery{Base: base})
 }
 
-// watchFields are what the watch reads of each pull request.
-const watchFields = `number state isDraft headRefOid headRefName baseRefName mergeable mergeStateStatus reviewDecision updatedAt
-reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
-baseRef { target { ... on Commit { history(first: %[2]d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { __typename
-... on CheckRun { name status conclusion databaseId } ... on StatusContext { context state } } } } } } } } }
-commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage }
-nodes { __typename
-... on CheckRun { name status conclusion detailsUrl databaseId isRequired(pullRequestNumber: $n%[1]d) }
-... on StatusContext { context state targetUrl isRequired(pullRequestNumber: $n%[1]d) } } } } } } }`
-
-type watchedPull struct {
-	Number           int     `json:"number"`
-	State            string  `json:"state"`
-	IsDraft          bool    `json:"isDraft"`
-	HeadRefOid       string  `json:"headRefOid"`
-	HeadRefName      string  `json:"headRefName"`
-	BaseRefName      string  `json:"baseRefName"`
-	Mergeable        string  `json:"mergeable"`
-	MergeStateStatus string  `json:"mergeStateStatus"`
-	ReviewDecision   *string `json:"reviewDecision"`
-	UpdatedAt        string  `json:"updatedAt"`
-	Reviews          struct {
-		Nodes []struct {
-			FullDatabaseID string `json:"fullDatabaseId"`
-		} `json:"nodes"`
-	} `json:"reviews"`
-	BaseRef *struct {
-		Target struct {
-			History struct {
-				Nodes []struct {
-					Rollup *struct {
-						Contexts struct {
-							Nodes []watchedCheck `json:"nodes"`
-						} `json:"contexts"`
-					} `json:"statusCheckRollup"`
-				} `json:"nodes"`
-			} `json:"history"`
-		} `json:"target"`
-	} `json:"baseRef"`
-	Commits struct {
-		Nodes []struct {
-			Commit struct {
-				Rollup *struct {
-					State    string `json:"state"`
-					Contexts struct {
-						PageInfo struct {
-							HasNextPage bool `json:"hasNextPage"`
-						} `json:"pageInfo"`
-						Nodes []watchedCheck `json:"nodes"`
-					} `json:"contexts"`
-				} `json:"statusCheckRollup"`
-			} `json:"commit"`
-		} `json:"nodes"`
-	} `json:"commits"`
-}
-
 func (s *reviewWatchSession) Watch(ctx context.Context, numbers []int) ([]PRWatch, error) {
 	if len(numbers) == 0 {
 		return nil, nil
@@ -196,36 +156,24 @@ func (s *reviewWatchSession) Watch(ctx context.Context, numbers []int) ([]PRWatc
 		return nil, err
 	}
 	owner, name, _ := strings.Cut(s.repo, "/")
-	vars := map[string]any{"owner": owner, "name": name}
-	var params, fields []string
-	for i, n := range numbers {
-		vars["n"+strconv.Itoa(i)] = n
-		params = append(params, fmt.Sprintf("$n%d: Int!", i))
-		fields = append(fields, fmt.Sprintf("p%d: pullRequest(number: $n%d) { %s }", i, i, fmt.Sprintf(watchFields, i, baseHistoryDepth)))
-	}
-	query := "query($owner: String!, $name: String!, " + strings.Join(params, ", ") + ") { repository(owner: $owner, name: $name) { " +
-		strings.Join(fields, " ") + " } }"
-	var found struct {
-		Repository map[string]*watchedPull `json:"repository"`
-	}
-	if err := call.graphQL(ctx, query, vars, &found); err != nil {
+	pulls, err := github.ReadPulls(func(query string, vars map[string]any, out any) error {
+		return call.graphQL(ctx, query, vars, out)
+	}, func(err error) bool { return errors.As(err, new(*GitHubRateLimit)) }, owner, name, numbers)
+	if err != nil {
 		return nil, err
 	}
-	out := make([]PRWatch, 0, len(numbers))
-	for i, n := range numbers {
-		pull := found.Repository["p"+strconv.Itoa(i)]
-		if pull == nil {
-			return nil, fmt.Errorf("GitHub has no pull request %s#%d", s.repo, n)
-		}
-		out = append(out, pull.watch(n))
+	out := make([]PRWatch, 0, len(pulls))
+	for _, pull := range pulls {
+		out = append(out, watchOf(pull))
 	}
 	return out, nil
 }
 
-// watch is what the steward keeps of a pull request read.
-func (pull *watchedPull) watch(number int) PRWatch {
-	w := PRWatch{Number: number, State: strings.ToLower(pull.State), Draft: pull.IsDraft, HeadSHA: pull.HeadRefOid,
-		HeadBranch: pull.HeadRefName, BaseBranch: pull.BaseRefName, Mergeable: pull.Mergeable, MergeState: pull.MergeStateStatus}
+// watchOf is a pull request read as Legato keeps it.
+func watchOf(pull github.Pull) PRWatch {
+	w := PRWatch{Number: pull.Number, State: strings.ToLower(pull.State), Draft: pull.IsDraft, HeadSHA: pull.HeadRefOid,
+		HeadBranch: pull.HeadRefName, BaseBranch: pull.BaseRefName, Mergeable: pull.Mergeable, MergeState: pull.MergeStateStatus,
+		Title: pull.Title, URL: pull.URL}
 	if pull.ReviewDecision != nil {
 		w.ReviewDecision = *pull.ReviewDecision
 	}
@@ -237,69 +185,77 @@ func (pull *watchedPull) watch(number int) PRWatch {
 			w.DismissedReviews = append(w.DismissedReviews, id)
 		}
 	}
-	w.BaseHistory = pull.baseHistory()
-	if len(pull.Commits.Nodes) == 0 || pull.Commits.Nodes[0].Commit.Rollup == nil {
+	for _, opinion := range pull.Opinions.Nodes {
+		if opinion.State == "APPROVED" && opinion.Commit != nil {
+			w.Approvals = append(w.Approvals, opinion.Commit.Oid)
+		}
+	}
+	readBase(&w, pull)
+	if len(pull.Commits.Nodes) == 0 {
 		return w
 	}
-	rollup := pull.Commits.Nodes[0].Commit.Rollup
-	w.Rollup = rollupState(rollup.State)
-	w.ChecksTruncated = rollup.Contexts.PageInfo.HasNextPage
-	w.Checks = watchChecks(rollup.Contexts.Nodes)
+	head := pull.Commits.Nodes[0].Commit
+	if head.Oid != "" && head.Oid != pull.HeadRefOid {
+		w.ChecksTruncated = true // a push between GitHub's reads: another head's checks
+		return w
+	}
+	if head.Rollup == nil {
+		return w
+	}
+	w.Rollup = rollupState(head.Rollup.State)
+	w.ChecksTruncated = head.Rollup.Contexts.PageInfo.HasNextPage
+	w.Checks = watchChecks(head.Rollup.Contexts.Nodes)
 	return w
 }
 
-// baseHistory are the checks of the base's newest commits, newest first.
-func (pull *watchedPull) baseHistory() [][]WatchCheck {
+// readBase keeps what a read says of the base branch: its rulesets' checks
+// and approvals, and the checks of its newest commits, newest first.
+func readBase(w *PRWatch, pull github.Pull) {
 	if pull.BaseRef == nil {
-		return nil
+		return
 	}
-	var history [][]WatchCheck
+	for _, rule := range pull.BaseRef.Rules.Nodes {
+		w.RequiredApprovals = max(w.RequiredApprovals, rule.Parameters.RequiredApprovals)
+		for _, check := range rule.Parameters.RequiredChecks {
+			w.RequiredChecks = append(w.RequiredChecks, check.Context)
+		}
+	}
 	for _, commit := range pull.BaseRef.Target.History.Nodes {
-		var contexts []watchedCheck
+		var contexts []github.PullCheck
 		if commit.Rollup != nil {
 			contexts = commit.Rollup.Contexts.Nodes
 		}
-		history = append(history, watchChecks(contexts))
+		w.BaseHistory = append(w.BaseHistory, watchChecks(contexts))
 	}
-	return history
 }
 
 // watchChecks are the checks of a rollup's contexts, kinds the watch does
 // not know left out.
-func watchChecks(contexts []watchedCheck) []WatchCheck {
+func watchChecks(contexts []github.PullCheck) []WatchCheck {
 	var checks []WatchCheck
 	for _, c := range contexts {
-		if check, ok := c.toWatchCheck(); ok {
+		if check, ok := toWatchCheck(c); ok {
 			checks = append(checks, check)
 		}
 	}
 	return checks
 }
 
-// watchedCheck is one context of a check rollup as the watch query reads
-// it: a check run or a commit status.
-type watchedCheck struct {
-	Typename   string  `json:"__typename"`
-	Name       string  `json:"name"`
-	Status     string  `json:"status"`
-	Conclusion *string `json:"conclusion"`
-	DetailsURL string  `json:"detailsUrl"`
-	DatabaseID int64   `json:"databaseId"`
-	Context    string  `json:"context"`
-	State      string  `json:"state"`
-	TargetURL  string  `json:"targetUrl"`
-	IsRequired bool    `json:"isRequired"`
-}
-
 // toWatchCheck is the check the steward keeps of a context: a check run is
 // pending until it completes with a conclusion, then passing (SUCCESS,
 // NEUTRAL, SKIPPED) or failing; a commit status takes its state. false for
 // a kind of context the watch does not know.
-func (c watchedCheck) toWatchCheck() (WatchCheck, bool) {
+func toWatchCheck(c github.PullCheck) (WatchCheck, bool) {
 	check := WatchCheck{Required: c.IsRequired}
 	switch c.Typename {
 	case "CheckRun":
 		check.Name, check.URL, check.RunID, check.State = c.Name, c.DetailsURL, c.DatabaseID, CheckPending
+		if c.CheckSuite != nil {
+			check.SuiteID = c.CheckSuite.DatabaseID
+		}
+		if c.CheckSuite != nil && c.CheckSuite.WorkflowRun != nil {
+			check.Group = c.CheckSuite.WorkflowRun.Workflow.Name + "/" + c.CheckSuite.WorkflowRun.Event
+		}
 		if c.Status == "COMPLETED" && c.Conclusion != nil {
 			check.Conclusion = *c.Conclusion
 			switch check.Conclusion {

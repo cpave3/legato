@@ -56,10 +56,6 @@ func TestAllGitHubClientEndpointsDispatchOnlyGET(t *testing.T) {
 			return `{"number":42,"state":"open","head":{"sha":"abc","repo":{"full_name":"acme/widget"}}}`
 		case "/repos/acme/widget/pulls/42/reviews", "/repos/acme/widget/commits/abc/pulls":
 			return `[]`
-		case "/repos/acme/widget/commits/abc/check-runs":
-			return `{"check_runs":[]}`
-		case "/repos/acme/widget/commits/abc/status":
-			return `{"statuses":[]}`
 		default:
 			t.Fatalf("unexpected path: %s", request.URL.Path)
 			return `{}`
@@ -81,7 +77,7 @@ func TestAllGitHubClientEndpointsDispatchOnlyGET(t *testing.T) {
 	if _, err := client.FetchPRsForCommit("acme", "widget", "abc"); err != nil {
 		t.Fatal(err)
 	}
-	if len(underlying.methods) != 7 {
+	if len(underlying.methods) != 5 {
 		t.Fatalf("methods = %v", underlying.methods)
 	}
 	for _, method := range underlying.methods {

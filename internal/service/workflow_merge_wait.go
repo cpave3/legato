@@ -20,12 +20,10 @@ type MergeWait struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"pr_number"`
 	URL    string `json:"url,omitempty"`
-	// State is the latest read's (open), "" before one.
-	State       string `json:"state,omitempty"`
-	HeadBranch  string `json:"head_branch,omitempty"`
-	BaseBranch  string `json:"base_branch,omitempty"`
-	Conflicts   bool   `json:"conflicts,omitempty"`
-	CheckStatus string `json:"check_status,omitempty"`
+	HeadBranch string `json:"head_branch,omitempty"`
+	BaseBranch string `json:"base_branch,omitempty"`
+	// Status is where the pull request stands, nil before it was read.
+	Status *PRStatusView `json:"status,omitempty"`
 	// TaskID is the card, TaskTitle its title; "" when the run names none.
 	TaskID    string `json:"task_id,omitempty"`
 	TaskTitle string `json:"task_title,omitempty"`
@@ -51,21 +49,14 @@ func (w MergeWait) Title() string {
 	return fmt.Sprintf("Review and merge PR #%d", w.Number)
 }
 
-// Reason is what the item says: the conflict and failing CI first, then
-// the card, then what Resume agent would do with its agent.
+// Reason is what the item says: where the pull request stands, the card
+// while nothing blocks it, then what Resume agent would do with its agent.
 func (w MergeWait) Reason() string {
 	var parts []string
-	if w.Conflicts {
-		base := w.BaseBranch
-		if base == "" {
-			base = "main"
-		}
-		parts = append(parts, fmt.Sprintf("PR #%d conflicts with %s", w.Number, base))
+	if w.Status != nil {
+		parts = append(parts, w.Status.Text())
 	}
-	if w.CheckStatus == "fail" {
-		parts = append(parts, "CI failing")
-	}
-	if len(parts) == 0 {
+	if w.Status == nil || len(w.Status.Blockers()) == 0 {
 		if w.TaskTitle != "" {
 			parts = append(parts, w.TaskTitle)
 		}
@@ -80,11 +71,15 @@ func (w MergeWait) Reason() string {
 	return strings.Join(parts, " · ")
 }
 
-// Revision changes when the pull request starts or stops conflicting or its
-// CI changes, so a dismissed item comes back; not when the agent starts or
+// Revision changes when something starts or stops blocking the pull
+// request, so a dismissed item comes back; not when the agent starts or
 // stops, which only changes the item's actions.
 func (w MergeWait) revision(attempt store.WorkflowStepAttempt) string {
-	revision := fmt.Sprintf("merge:%s:%d:%t:%s", attempt.Path, attempt.AttemptNumber, w.Conflicts, w.CheckStatus)
+	kinds := ""
+	if w.Status != nil {
+		kinds = w.Status.Kinds()
+	}
+	revision := fmt.Sprintf("merge:%s:%d:%s", attempt.Path, attempt.AttemptNumber, kinds)
 	if w.BriefID != "" {
 		// A new brief brings a dismissed item back.
 		revision += ":" + w.BriefID
@@ -107,11 +102,9 @@ func (s *WorkflowService) mergeWait(ctx context.Context, view *store.WorkflowRun
 		return MergeWait{}, false
 	}
 	wait := MergeWait{Repo: target.repo, Number: target.number, Notify: with["notify"] != false}
-	if executor, ok := s.executors[PRWaitStepType].(*PRWaitExecutor); ok {
-		if state, ok := executor.last(attempt.ID); ok {
-			wait.State, wait.URL, wait.HeadBranch, wait.BaseBranch = state.State, state.URL, state.HeadBranch, state.BaseBranch
-			wait.Conflicts, wait.CheckStatus = conflicted(state), state.CheckStatus
-		}
+	if status, ok := prStatuses(ctx, s.store, target.repo, []int{target.number})[target.number]; ok {
+		view := status.View()
+		wait.URL, wait.HeadBranch, wait.BaseBranch, wait.Status = status.URL, status.HeadBranch, status.BaseBranch, &view
 	}
 	if wait.URL == "" {
 		wait.URL = fmt.Sprintf("https://github.com/%s/pull/%d", target.repo, target.number)

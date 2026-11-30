@@ -266,24 +266,24 @@ After a re-entry the steward writes a new brief of the same loop, and the gate h
 
 | Status | What it means |
 | --- | --- |
-| **✓ Ready to merge** (green, the row tinted) | Approved at the pull requests' current heads, checks passing, no conflicts, out of draft. Only your merge is left. |
-| **◆ Needs you** (amber) | Needs you, but not to merge: a held steward, a stuck loop, a check failing after approval, new commits pushed since the approval, or an author waiting for you. The status says which. |
+| **✓ Ready to merge** (green, the row tinted) | Approved at the pull requests' current heads, and GitHub would let you merge each of them now ([what that takes](/legato/integrations/github/#what-the-card-shows)). Only your merge is left. |
+| **◆ Needs you** (amber) | Needs you, but not to merge: a held steward, a stuck loop, a check failing or a required review missing after approval, new commits pushed since the approval, or an author waiting for you. The status says which. |
 | **● Agent working** | The author's agent is at work: fixing findings (**Agent working · 2 to fix**), rebasing, or answering the steward. |
 | **◎ In review · pass 2 of 3** | A review pass is running or due. |
-| **○ Approved · checks running** | Approved but not ready yet: checks still running, a draft, behind its base or conflicting. The steward or the author sees to it. |
+| **○ Approved · Checks running (E2E)** | Approved but not ready yet, with what it waits for: checks still running, a draft, behind its base, conflicting, or not read from GitHub yet. The steward or the author sees to it. |
 | **■ Merged**, **Closed, not merged**, ... | Ended, under **Recently ended**. |
 
 Each row also shows:
 
 - the task, the repository and each pull request of the stack, bottom first, linked to GitHub;
-- the checks (passing, running, or which fail on which pull request) and whether a pull request has conflicts or is behind its base, and what last woke the steward and when;
+- where each pull request stands, in the same words as its card, when Legato read that from GitHub (**as of 2 min ago**), and what last woke the steward and when;
 - **Not a draft** and why, when your GitHub App could not turn a pull request into a draft for a loop that keeps an agent's pull requests [drafts until approved](/legato/using/workflows/#draft-until-approved);
 - the author's task and what its agent is doing, and the reviewer;
 - **Open run**, and the loop's actions as its run page offers them: **Run another pass**, **Stop watching**, **Watch again** and **End** (which asks first). Message the author is on the run page.
 
 The filters are **Ready to merge**, **Needs you**, **Active** (every open loop, the default) and **Recently ended** (the last 7 days, with how: merged, closed, ended or idle).
 
-**Refresh** reads GitHub again for every pull request the page lists, at once; the page also does it when you open it, when you come back to it, and every two minutes while it is open. It shows **Reading GitHub…** while it works and **Updated 12 s ago** after. For a loop still in review, Refresh closes each failing check that now passes on the pull request's head, so the page shows the checks of the newest commit. For a loop with no steward that waits for the merge, which nothing else reads, Refresh also brings its checks up to date and notices a push since the approval. A pull request merged or closed on GitHub leaves Active as soon as the read comes back (**Merged on GitHub · Legato is catching up** under Recently ended), and the loop, its steward and a workflow waiting for the merge catch up straight away. If GitHub refuses the read (a rate limit, with when to try again) or cannot be reached, the page says so above the list and keeps what Legato last read. Legato reads GitHub at most once every 10 seconds for the page, however many phones press Refresh.
+**Refresh** reads GitHub again for every pull request the page lists, at once; the page also does it when you open it, when you come back to it, and every two minutes while it is open. It shows **Reading GitHub…** while it works and **Updated 12 s ago** after. For a loop still in review, Refresh closes each failing check that now passes on the pull request's head, so the page shows the checks of the newest commit. It also brings every open loop's checks up to date, a watched one's included, and notices a push since the approval. The board and every other page show what it read. A pull request merged or closed on GitHub leaves Active as soon as the read comes back (**Merged on GitHub · Legato is catching up** under Recently ended), and the loop, its steward and a workflow waiting for the merge catch up straight away. If GitHub refuses the read (a rate limit, with when to try again) or cannot be reached, the page says so above the list and keeps what Legato last read. Legato reads GitHub at most once every 10 seconds for the page, however many phones press Refresh.
 
 Without Refresh, a change reaches the page as soon as Legato reads it from GitHub on its own: the steward every minute (every five once the loop has been quiet for an hour), a workflow waiting for a merge every two minutes, and a loop with no steward, once approved, not at all.
 

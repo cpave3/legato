@@ -57,7 +57,7 @@ func trackedPRs(t *testing.T, main *Main, taskID string) []string {
 		t.Fatal(err)
 	}
 	out := make([]string, 0, len(branches))
-	for _, b := range branches {
+	for _, b := range service.TrackedBranchViews(branches) {
 		item := b.Branch + " (" + b.Source + ")"
 		if b.PR != nil && b.PR.PRNumber > 0 {
 			item += fmt.Sprintf(" #%d", b.PR.PRNumber)

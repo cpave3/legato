@@ -328,8 +328,9 @@ func (s *ReviewPassService) watchLoop(ctx context.Context, github ReviewWatchGit
 	}
 	next.Err = err
 	if err == nil {
-		// The record keeps each layer as GitHub reported it, for the run
-		// page of any process.
+		// What was read is where every surface reads where a pull request
+		// stands (LEG-725); the record keeps each layer too.
+		recordPRStatuses(ctx, s.db, s.opts.Bus, l.Repo, now, next.Layers)
 		if err := s.db.SetReviewLoopPRStatus(ctx, l.ID, layerStatuses(next.Layers, prs)); err != nil {
 			log.Printf("review passes: %s: keeping the layers read: %v", l.ID, err)
 		} else if !seen || !sameWatch(prev.Layers, next.Layers) {

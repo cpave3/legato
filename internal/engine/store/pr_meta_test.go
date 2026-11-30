@@ -148,8 +148,6 @@ func TestPRMetaSerializationRoundTrip(t *testing.T) {
 		PRURL:          "https://github.com/owner/repo/pull/42",
 		State:          "OPEN",
 		IsDraft:        false,
-		ReviewDecision: "APPROVED",
-		CheckStatus:    "pass",
 		CommentCount:   3,
 		UpdatedAt:      "2026-03-20T10:00:00Z",
 	}
@@ -168,12 +166,6 @@ func TestPRMetaSerializationRoundTrip(t *testing.T) {
 	}
 	if parsed.PRNumber != original.PRNumber {
 		t.Errorf("PRNumber = %d, want %d", parsed.PRNumber, original.PRNumber)
-	}
-	if parsed.ReviewDecision != original.ReviewDecision {
-		t.Errorf("ReviewDecision = %q, want %q", parsed.ReviewDecision, original.ReviewDecision)
-	}
-	if parsed.CheckStatus != original.CheckStatus {
-		t.Errorf("CheckStatus = %q, want %q", parsed.CheckStatus, original.CheckStatus)
 	}
 }
 

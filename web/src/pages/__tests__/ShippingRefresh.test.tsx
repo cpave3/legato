@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ShippingPage } from "../ShippingPage"
 import type { ShippingLoop } from "../../lib/shipping"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 import { renderWithQueryClient } from "../../test/renderWithQueryClient"
 
 // Refresh on the Shipping page (LEG-714), through the real hook: it asks
@@ -17,8 +18,8 @@ vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 
 const waiting: ShippingLoop = {
   loop_id: "rl-1", kind: "child_run", caller: "ship-it", run_id: "wr-1", link: "/workflows/runs/wr-1", task: { id: "LEG-7", title: "Fix login" }, repo: "acme/widget",
-  layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, mergeable: "MERGEABLE" }],
-  phase: "waiting_for_merge", summary: "Approved · waiting for the merge", pass: 1, max_passes: 5, needs_you: false, open: false, outcome: "approved",
+  layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, status: pull("ready") }],
+  phase: "waiting_for_merge", summary: "Approved · waiting for the merge", pass: 1, max_passes: 5, needs_you: false, open: false, outcome: "approved", ready: true, read_at: "2026-11-30T02:00:00Z",
 }
 const merged: ShippingLoop = { ...waiting, phase: "ended", outcome: "merged", settling: true, summary: "Merged",
   layers: [{ ...waiting.layers[0], state: "merged" }] }

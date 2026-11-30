@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -73,32 +74,21 @@ func (a *PRAttentionAdapter) trackedBranches(ctx context.Context) (map[string][]
 }
 
 // prMergeBlocker is the Merge blocker item of one of a task's PRs: an open,
-// ready PR whose review or checks block it.
+// ready PR with something that stands in its way until someone acts, as its
+// verdict says it.
 func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool) (AttentionInput, bool) {
 	if meta.PRNumber == 0 || !strings.EqualFold(meta.State, "OPEN") || meta.IsDraft {
 		return AttentionInput{}, false
 	}
-	changesRequested := strings.EqualFold(meta.ReviewDecision, "CHANGES_REQUESTED")
-	reviewRequired := strings.EqualFold(meta.ReviewDecision, "REVIEW_REQUIRED")
-	ciFailed := strings.EqualFold(meta.CheckStatus, "fail")
-	argusHasIt := ciFailed && argusPRs[argusPRKey(meta.Repo, meta.PRNumber)]
+	verdict := meta.Status.PRVerdict
+	argusHasIt := verdict.Has(PRFailing) && argusPRs[argusPRKey(meta.Repo, meta.PRNumber)]
 	if argusHasIt {
-		ciFailed = false
+		verdict.Reasons = slices.DeleteFunc(slices.Clone(verdict.Reasons), func(r PRReason) bool { return r.Kind == PRFailing })
 	}
-	if !changesRequested && !reviewRequired && !ciFailed {
+	if len(verdict.Blockers()) == 0 {
 		return AttentionInput{}, false
 	}
-
-	blockers := make([]string, 0, 2)
-	if changesRequested {
-		blockers = append(blockers, "Changes requested")
-	} else if reviewRequired {
-		blockers = append(blockers, "Review required")
-	}
-	if ciFailed {
-		blockers = append(blockers, "CI failing")
-	}
-	revision := fmt.Sprintf("%d:%s:%s:%s:%t", meta.PRNumber, strings.ToUpper(meta.State), strings.ToUpper(meta.ReviewDecision), strings.ToLower(meta.CheckStatus), meta.IsDraft)
+	revision := fmt.Sprintf("%d:%s", meta.PRNumber, verdict.Kinds())
 	if argusHasIt {
 		revision += ":argus"
 	}
@@ -109,7 +99,7 @@ func prMergeBlocker(task *store.Task, meta PRMetaView, argusPRs map[string]bool)
 		TaskID:         task.ID,
 		WorkspaceID:    task.WorkspaceID,
 		Title:          fmt.Sprintf("PR #%d · %s", meta.PRNumber, task.Title),
-		Reason:         strings.Join(blockers, " · "),
+		Reason:         verdict.Text(),
 		Detail:         meta.PRURL,
 		Category:       "pull_request",
 		Urgency:        "high",

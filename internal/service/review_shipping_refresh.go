@@ -17,9 +17,9 @@ import (
 // approved, not at all. So a merge could take minutes to reach the page, or
 // never for a loop waiting at a gate. RefreshShipping reads GitHub now for
 // every pull request the page lists as active, as the reviewer App, in one
-// read per loop (ReviewWatchSession.Watch, the steward's own query), keeps
-// what it found on the loops' records, and asks the loops and the waits to
-// catch up.
+// read per loop (ReviewWatchSession.Watch, the one read of LEG-725), keeps
+// what it found where every surface reads it and on the loops' records, and
+// asks the loops and the waits to catch up.
 
 // ShippingRefreshGap is the least time between two reads of GitHub for the
 // page: a second press, or a second phone, within it gets the last read.
@@ -63,53 +63,6 @@ type shippingRefreshState struct {
 	mu     sync.Mutex
 	at     time.Time
 	errors []ShippingRefreshError
-	// live is each loop's last read, by loop ID, under liveMu (Shipping
-	// reads it while mu is held).
-	liveMu sync.Mutex
-	live   map[string]shippingLive
-}
-
-// shippingLive is what Refresh last read of a loop's open layers: each
-// one's head, and its counted checks as the steward counts them
-// (countedWatchChecks), failing and failing on the base too by number.
-type shippingLive struct {
-	heads   map[int]string
-	failing map[int][]string
-	onBase  map[int][]string
-	pending bool
-}
-
-// liveFromWatch is a loop's live facts from one read of its layers.
-func liveFromWatch(layers []PRWatch, configured []string) shippingLive {
-	live := shippingLive{heads: map[int]string{}, failing: map[int][]string{}, onBase: map[int][]string{}}
-	for _, layer := range layers {
-		if layer.State != "open" {
-			continue
-		}
-		live.heads[layer.Number] = layer.HeadSHA
-		for _, check := range countedWatchChecks(layer, configured) {
-			switch check.State {
-			case CheckFailing:
-				live.failing[layer.Number] = append(live.failing[layer.Number], check.Name)
-			case CheckFailingOnBase:
-				live.onBase[layer.Number] = append(live.onBase[layer.Number], check.Name)
-			case CheckPending:
-				live.pending = true
-			}
-		}
-	}
-	if len(live.failing) == 0 {
-		live.failing = nil
-	}
-	return live
-}
-
-// liveFacts is a loop's last read by Refresh, false before one.
-func (c *ReviewRunCaller) liveFacts(loopID string) (shippingLive, bool) {
-	c.refresh.liveMu.Lock()
-	defer c.refresh.liveMu.Unlock()
-	live, ok := c.refresh.live[loopID]
-	return live, ok
 }
 
 // shippingPRWaits is the workflow service's check of the github.pr.wait
@@ -163,47 +116,29 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		return []ShippingRefreshError{{Code: ShippingRefreshUnavailable, Message: "Legato has no reviewer App to read the pull requests with"}}, nil
 	}
 	db := c.engine.db
-	configured := c.engine.config().RequiredChecks
-	// Only the loops listed now are kept; one whose read failed keeps its
-	// last.
-	c.refresh.liveMu.Lock()
-	previous := c.refresh.live
-	c.refresh.liveMu.Unlock()
-	live := map[string]shippingLive{}
-	defer func() {
-		c.refresh.liveMu.Lock()
-		c.refresh.live = live
-		c.refresh.liveMu.Unlock()
-	}()
 	refused := map[string]bool{}
 	var errs []ShippingRefreshError
 	var hosts []string
 	for _, loop := range active {
 		if refused[loop.Repo] {
-			if last, ok := previous[loop.LoopID]; ok {
-				live[loop.LoopID] = last
-			}
 			continue
 		}
 		numbers := make([]int, 0, len(loop.Layers))
 		for _, layer := range loop.Layers {
 			numbers = append(numbers, layer.Number)
 		}
+		at := c.engine.opts.Now()
 		session := github.WatchSession(loop.Repo)
 		layers, err := session.Watch(ctx, numbers)
 		session.Close()
 		if err != nil {
 			refused[loop.Repo] = true
 			errs = append(errs, c.shippingRefreshError(loop, err))
-			if last, ok := previous[loop.LoopID]; ok {
-				live[loop.LoopID] = last
-			}
 			continue
 		}
-		live[loop.LoopID] = liveFromWatch(layers, configured)
+		recordPRStatuses(ctx, db, nil, loop.Repo, at, layers)
 		if loop.Open {
-			// An open loop's CI state is its check items: those the
-			// heads read now settle close at once.
+			// The check items the heads read now settle close at once.
 			if err := c.engine.settleWatchedChecks(ctx, loop.LoopID, layers); err != nil {
 				return nil, err
 			}

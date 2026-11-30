@@ -5,6 +5,7 @@ import { RelatedWorkPanel } from "../RelatedWorkPanel"
 import type { RelatedWorkItem } from "../../lib/task-activity"
 import type { CardDetail } from "../../lib/board-types"
 import type { RelatedAgent } from "../../lib/related-agents"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 afterEach(cleanup)
 
@@ -17,7 +18,7 @@ const card = {
   id: "AG-10100",
   title: "Complete the Cover section",
   status: "Doing",
-  pr_meta: { repo: "acme/site", branch: "cover-blocks", pr_number: 1334, pr_url: "https://github.com/acme/site/pull/1334", state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "fail", comment_count: 12 },
+  pr_meta: { repo: "acme/site", branch: "cover-blocks", pr_number: 1334, pr_url: "https://github.com/acme/site/pull/1334", state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "", status: pull("failing"), comment_count: 12 },
 } as unknown as CardDetail
 
 function show(props: Partial<Parameters<typeof RelatedWorkPanel>[0]> = {}) {
@@ -48,8 +49,7 @@ describe("RelatedWorkPanel", () => {
 
     const pr = within(linked).getByRole("link", { name: /Pull request · #1334/ })
     expect(pr.getAttribute("href")).toBe("https://github.com/acme/site/pull/1334")
-    expect(pr.textContent).toContain("CI failed")
-    expect(pr.textContent).toContain("approved")
+    expect(pr.textContent).toContain("CI failing: go")
     expect(pr.textContent).toContain("12 comments")
 
     expect(within(linked).getByRole("link", { name: /Add search/ }).getAttribute("href")).toBe("/plans/pl-1")

@@ -54,7 +54,7 @@ func TestTheRunPageShowsTheStewardsLayersMergeabilityWakeBudgetDeadlineAndHeld(t
 	if d.LoopID == "" || d.Pass != 1 || d.Findings == nil || d.Findings.Total != 0 {
 		t.Fatalf("details %+v", d)
 	}
-	if len(d.Layers) != 1 || d.Layers[0].Number != 12 || d.Layers[0].State != "open" || d.Layers[0].Mergeable != "CONFLICTING" || d.Layers[0].URL != "https://github.com/acme/widget/pull/12" {
+	if len(d.Layers) != 1 || d.Layers[0].Number != 12 || d.Layers[0].State != "open" || d.Layers[0].Status.State != service.PRConflicts || d.Layers[0].URL != "https://github.com/acme/widget/pull/12" {
 		t.Fatalf("layers %+v", d.Layers)
 	}
 	s := d.Steward
@@ -71,7 +71,7 @@ func TestTheRunPageShowsTheStewardsLayersMergeabilityWakeBudgetDeadlineAndHeld(t
 	// GitHub's BEHIND, from the merge state, is the layer's mergeability.
 	r.worker.ReviewGitHub.SetMergeable(12, "MERGEABLE", "BEHIND")
 	r.watchTick()
-	if d := r.pageDetails(t, view.Run.ID); d.Layers[0].Mergeable != "BEHIND" {
+	if d := r.pageDetails(t, view.Run.ID); d.Layers[0].Status.State != service.PRBehind {
 		t.Fatalf("layers %+v", d.Layers)
 	}
 

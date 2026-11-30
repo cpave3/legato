@@ -1,21 +1,15 @@
 import type { ReviewRunDetails, ReviewRunLayer, ReviewStewardView } from "../lib/workflow"
 import { ago } from "../lib/workflowView"
-import { cn } from "../lib/utils"
+import { layerStatus } from "../lib/pullStatus"
+import { PullState } from "./PullState"
 
 // What the run page says of a review loop (spec LEG-559 stories 11, 12, 20;
 // LEG-594): its pass and findings, the reviewer, each pull request's state
-// (and, while open, whether it can merge), the steward while it watches,
+// (and, while open, where it stands), the steward while it watches,
 // and that legato-reviews' approval still stands. See docs/ai/web-ui.md, the
 // run page under Workflows.
 
 const stateWords: Record<string, string> = { merged: "Merged", closed: "Closed, not merged" }
-
-const mergeWords: Record<string, string> = {
-  CONFLICTING: "Conflicts with its base",
-  BEHIND: "Behind its base",
-  UNKNOWN: "Mergeability unknown",
-  MERGEABLE: "Mergeable",
-}
 
 const wakeWords: Record<string, string> = {
   pushed: "a push",
@@ -57,16 +51,12 @@ function DraftProblem({ problem }: { problem?: string }) {
 function Layer({ layer }: { layer: ReviewRunLayer }) {
   const open = !layer.state || layer.state === "open"
   const state = open ? openStateWords(layer) : stateWords[layer.state ?? ""] ?? layer.state
-  const merge = open && layer.mergeable ? mergeWords[layer.mergeable] ?? layer.mergeable : ""
-  const trouble = layer.mergeable === "CONFLICTING" || layer.mergeable === "BEHIND"
-  const onBase = layer.checks_on_base ?? []
   const label = `#${layer.number}`
   return <li className="flex flex-wrap items-baseline gap-x-1.5">
     {layer.url ? <a className="font-lw-mono text-xs text-lw-link underline" href={layer.url} target="_blank" rel="noreferrer">{label}</a> : <span className="font-lw-mono text-xs">{label}</span>}
     {layer.title && <span className="min-w-0 truncate text-lw-text">{layer.title}</span>}
     <span aria-hidden="true">·</span><span>{state}</span>
-    {merge && <><span aria-hidden="true">·</span><span className={cn(trouble && "text-lw-needs")}>{merge}</span></>}
-    {open && onBase.length > 0 && <><span aria-hidden="true">·</span><span>Also failing on its base: {onBase.join(", ")}</span></>}
+    {open && <><span aria-hidden="true">·</span><PullState status={layerStatus(layer)} /></>}
     {open && <DraftProblem problem={layer.draft_problem} />}
   </li>
 }

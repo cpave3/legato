@@ -22,7 +22,7 @@ func TestTaskShowListsEveryPullRequestInStackOrder(t *testing.T) {
 	if _, err := service.AddTaskBranches(ctx, s, "abc123", "acme/widget", []string{"legato/abc123-a", "legato/abc123-b", "legato/abc123-c"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTaskBranchPR(ctx, "abc123", "acme/widget", "legato/abc123-a", &store.PRMeta{PRNumber: 11, PRURL: "https://github.com/acme/widget/pull/11", State: "OPEN", CheckStatus: "fail"}); err != nil {
+	if err := s.SetTaskBranchPR(ctx, "abc123", "acme/widget", "legato/abc123-a", &store.PRMeta{PRNumber: 11, PRURL: "https://github.com/acme/widget/pull/11", State: "OPEN"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetTaskBranchPR(ctx, "abc123", "acme/widget", "legato/abc123-b", &store.PRMeta{PRNumber: 12, State: "OPEN", IsDraft: true}); err != nil {

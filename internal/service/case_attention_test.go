@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -38,11 +39,28 @@ func (f *caseAttentionFixture) task(id, repo, branch string, pr int) {
 		f.t.Fatal(err)
 	}
 	if pr > 0 {
-		raw, _ := store.MarshalPRMeta(&store.PRMeta{Repo: repo, Branch: branch, PRNumber: pr, State: "OPEN", CheckStatus: "fail"})
-		if err := f.db.UpdatePRMeta(ctx, id, raw); err != nil {
-			f.t.Fatal(err)
-		}
+		f.pr(id, repo, branch, pr, "")
 	}
+}
+
+// pr makes a task's branch have a pull request whose go check fails, with
+// a review decision.
+func (f *caseAttentionFixture) pr(id, repo, branch string, number int, decision string) {
+	f.t.Helper()
+	ctx := context.Background()
+	meta := &store.PRMeta{Repo: repo, Branch: branch, PRNumber: number, State: "OPEN"}
+	raw, _ := store.MarshalPRMeta(meta)
+	if err := f.db.UpdatePRMeta(ctx, id, raw); err != nil {
+		f.t.Fatal(err)
+	}
+	if _, err := AddTaskBranches(ctx, f.db, id, repo, []string{branch}); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.db.SetTaskBranchPR(ctx, id, repo, branch, meta); err != nil {
+		f.t.Fatal(err)
+	}
+	recordPRStatuses(ctx, f.db, nil, repo, time.Now(), []PRWatch{{Number: number, State: "open", HeadSHA: "aaa", HeadBranch: branch, BaseBranch: "main",
+		Mergeable: githubMergeable, MergeState: "UNSTABLE", ReviewDecision: decision, Checks: goFailing}})
 }
 
 func (f *caseAttentionFixture) items() map[string]AttentionItem {
@@ -275,10 +293,7 @@ func TestAFailingPRWithAnArgusCaseIsReportedOnce(t *testing.T) {
 	}
 	f.task("ci-only", "acme/widget", "feat-x", 12)
 	f.task("reviewed", "acme/widget", "feat-y", 13)
-	raw, _ := store.MarshalPRMeta(&store.PRMeta{Repo: "acme/widget", Branch: "feat-y", PRNumber: 13, State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "fail"})
-	if err := f.db.UpdatePRMeta(ctx, "reviewed", raw); err != nil {
-		t.Fatal(err)
-	}
+	f.pr("reviewed", "acme/widget", "feat-y", 13, "CHANGES_REQUESTED")
 	prItems := func() map[string]AttentionItem {
 		items, err := f.attention.List(ctx, AttentionFilter{Producer: "pull_requests"})
 		if err != nil {
@@ -316,7 +331,7 @@ func TestAFailingPRWithAnArgusCaseIsReportedOnce(t *testing.T) {
 	if err := f.svc.Resolve(ctx, "argus", "case-12", "r1", "fixed"); err != nil {
 		t.Fatal(err)
 	}
-	if item, ok := prItems()["ci-only"]; !ok || item.Reason != "CI failing" {
+	if item, ok := prItems()["ci-only"]; !ok || item.Reason != "CI failing: go" {
 		t.Fatalf("after Argus closed its case: %+v", prItems())
 	}
 }

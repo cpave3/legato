@@ -88,18 +88,18 @@ func TestCardMarksPriorityAndSaysWhereTheTaskComesFrom(t *testing.T) {
 }
 
 func TestCardPutsTypeWorkspaceAndPullRequestOnOneLineWhenTheyFit(t *testing.T) {
-	card := CardData{Key: "AG-9967", Title: "Convert", IssueType: "Task", WorkspaceName: "work", PullRequests: []PRStateData{{PRNumber: 7, CheckStatus: "pass", ReviewDecision: "APPROVED"}}}
+	card := CardData{Key: "AG-9967", Title: "Convert", IssueType: "Task", WorkspaceName: "work", PullRequests: []PRStateData{{PRNumber: 7, Label: "Ready to merge", Tone: "live"}}}
 
 	wide := RenderCard(card, 60, false, "Doing", testIcons)
 	narrow := RenderCard(card, 24, false, "Doing", testIcons)
 
-	if !strings.Contains(wide, "task · work · ✓ CI · ✓ review") {
+	if !strings.Contains(wide, "task · work · ✓ Ready to merge") {
 		t.Errorf("wide card should say it on one line: %q", wide)
 	}
 	if lipgloss.Height(narrow) != lipgloss.Height(wide)+1 {
 		t.Errorf("narrow card should give the pull request a line of its own: %q", narrow)
 	}
-	if !strings.Contains(narrow, "✓ CI") || !strings.Contains(narrow, "✓ review") {
+	if !strings.Contains(narrow, "✓ Ready to merge") {
 		t.Errorf("narrow card lost the pull request state: %q", narrow)
 	}
 }
@@ -388,10 +388,10 @@ func TestSelectedCardInDoneColumnUsesSelectedStyle(t *testing.T) {
 }
 
 func TestCardWithPRPassingCI(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "pass", ReviewDecision: "APPROVED"}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Ready to merge", Tone: "live"}}}
 	out := RenderCard(card, 40, false, "Review", testIcons)
-	if !strings.Contains(out, "CI") {
-		t.Errorf("card with passing CI should show CI indicator, got: %q", out)
+	if !strings.Contains(out, "Ready to merge") {
+		t.Errorf("card should show the verdict, got: %q", out)
 	}
 	if !strings.Contains(out, testIcons.CIPass) {
 		t.Errorf("card with passing CI should show pass icon, got: %q", out)
@@ -399,7 +399,7 @@ func TestCardWithPRPassingCI(t *testing.T) {
 }
 
 func TestCardWithPRFailingCI(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "fail"}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "CI failing: web", Tone: "error"}}}
 	out := RenderCard(card, 40, false, "Review", testIcons)
 	if !strings.Contains(out, testIcons.CIFail) {
 		t.Errorf("card with failing CI should show fail icon, got: %q", out)
@@ -407,7 +407,7 @@ func TestCardWithPRFailingCI(t *testing.T) {
 }
 
 func TestCardWithPRPendingCI(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "pending"}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Checks running (E2E)", Tone: "needs"}}}
 	out := RenderCard(card, 40, false, "Review", testIcons)
 	if !strings.Contains(out, testIcons.CIPending) {
 		t.Errorf("card with pending CI should show pending icon, got: %q", out)
@@ -415,23 +415,23 @@ func TestCardWithPRPendingCI(t *testing.T) {
 }
 
 func TestCardWithPRChangesRequested(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "pass", ReviewDecision: "CHANGES_REQUESTED"}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Changes requested", Tone: "error"}}}
 	out := RenderCard(card, 40, false, "Review", testIcons)
-	if !strings.Contains(out, "changes") {
+	if !strings.Contains(out, "Changes requested") {
 		t.Errorf("card with changes requested should say so, got: %q", out)
 	}
 }
 
 func TestCardWithPRDraft(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, IsDraft: true}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Draft", Tone: "muted"}}}
 	out := RenderCard(card, 40, false, "Doing", testIcons)
-	if !strings.Contains(out, "draft PR") {
+	if !strings.Contains(out, "Draft") {
 		t.Errorf("card with draft PR should say so, got: %q", out)
 	}
 }
 
 func TestCardWithPRComments(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "pass", CommentCount: 5}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Ready to merge", Tone: "live", CommentCount: 5}}}
 	out := RenderCard(card, 40, false, "Review", testIcons)
 	if !strings.Contains(out, "5 comments") {
 		t.Errorf("card with 5 comments should count them, got: %q", out)
@@ -448,7 +448,7 @@ func TestCardWithNoPR(t *testing.T) {
 }
 
 func TestCardWithPRSelectedRender(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, CheckStatus: "fail", ReviewDecision: "CHANGES_REQUESTED"}}}
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "CI failing: web", Tone: "error"}}}
 	out := RenderCard(card, 40, true, "Review", testIcons)
 	if !strings.Contains(out, testIcons.CIFail) {
 		t.Errorf("selected card with failing CI should show fail icon, got: %q", out)
@@ -480,15 +480,15 @@ func TestCardSaysATaskComesFromBurnlite(t *testing.T) {
 
 func TestCardListsEveryPullRequestInStackOrder(t *testing.T) {
 	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{
-		{PRNumber: 11, CheckStatus: "fail"},
-		{PRNumber: 12, IsDraft: true},
+		{PRNumber: 11, Label: "CI failing: web", Tone: "error"},
+		{PRNumber: 12, Label: "Draft", Tone: "muted"},
 	}}
 	out := RenderCard(card, 60, false, "Review", testIcons)
 	first, second := strings.Index(out, "#11"), strings.Index(out, "#12")
 	if first < 0 || second < first {
 		t.Fatalf("card should list #11 then #12, got: %q", out)
 	}
-	if !strings.Contains(out, testIcons.CIFail) || !strings.Contains(out, "draft") {
+	if !strings.Contains(out, testIcons.CIFail) || !strings.Contains(out, "Draft") {
 		t.Errorf("card should give each PR its state, got: %q", out)
 	}
 }
@@ -536,5 +536,15 @@ func TestAnAwayCardInReviewShowsTheReviewPhase(t *testing.T) {
 	away.Review = &service.HandoffReviewBlock{Pass: 2, Phase: service.ReviewPhaseStuck, Reason: "the reviewer ran past 45m0s"}
 	if got := AwayState(away); got != "Review stuck: the reviewer ran past 45m0s" {
 		t.Fatalf("away state %q", got)
+	}
+}
+
+// A long verdict is cut to the card, never past its edge.
+func TestALongVerdictStaysInsideTheCard(t *testing.T) {
+	card := CardData{Key: "task1", Title: "Test", PullRequests: []PRStateData{{PRNumber: 42, Label: "Checks running (Native Playwright E2E, go and 4 more)", Tone: "needs", CommentCount: 3}}}
+	for _, line := range strings.Split(RenderCard(card, 24, false, "Review", testIcons), "\n") {
+		if w := lipgloss.Width(line); w != 24 {
+			t.Errorf("line %q is %d wide, want 24", line, w)
+		}
 	}
 }

@@ -37,15 +37,9 @@ type PRState struct {
 	State    string
 	MergedAt string
 	URL      string
-	// HeadBranch is the branch it merges from, BaseBranch the one it
-	// merges into.
-	HeadBranch string
-	BaseBranch string
-	// Conflicts says whether it conflicts with its base: nil while GitHub
-	// works it out, when the last answer stands.
-	Conflicts *bool
-	// CheckStatus is its head's CI: pass, fail, pending, or "" with none.
-	CheckStatus string
+	// Read is the whole read, which the wait keeps as where the pull
+	// request stands (recordPRStatuses).
+	Read *PRWatch
 }
 
 // PRStateReader reads a pull request's state from GitHub.
@@ -54,7 +48,7 @@ type PRStateReader interface {
 }
 
 // GitHubPRStates reads pull requests' states with Legato's read-only GitHub
-// client, one request each.
+// client.
 type GitHubPRStates struct{ Client *gh.Client }
 
 func (g GitHubPRStates) PullRequestState(_ context.Context, repo string, number int) (PRState, error) {
@@ -62,64 +56,53 @@ func (g GitHubPRStates) PullRequestState(_ context.Context, repo string, number 
 	if !ok || owner == "" || name == "" {
 		return PRState{}, fmt.Errorf("repository %q is not owner/name", repo)
 	}
-	status, err := g.Client.FetchPRWaitState(owner, name, number)
+	pulls, err := g.Client.ReadPulls(owner, name, []int{number})
 	if err != nil {
 		return PRState{}, err
 	}
-	state := PRState{
-		State: strings.ToLower(status.State), MergedAt: status.MergedAt, URL: status.URL,
-		HeadBranch: status.HeadBranch, BaseBranch: status.BaseBranch, CheckStatus: status.CheckStatus,
-	}
-	switch {
-	case status.MergeableState == "dirty":
-		state.Conflicts = boolPtr(true)
-	case status.Mergeable != nil:
-		state.Conflicts = boolPtr(!*status.Mergeable)
+	read := watchOf(pulls[0])
+	state := PRState{State: read.State, URL: read.URL, Read: &read}
+	if pulls[0].MergedAt != nil {
+		state.MergedAt = *pulls[0].MergedAt
 	}
 	return state, nil
 }
 
-func boolPtr(v bool) *bool { return &v }
-
 // PRWaitExecutor is github.pr.wait: it reads the pull request when the step
 // starts, and waits on WorkflowService.CheckPRWaits when it is still open.
-// It keeps the last state it read of each waiting attempt's pull request,
-// in memory: each host process reads GitHub for itself, at once when it
-// starts, so nothing needs it across a restart.
+// What a read said is kept as where the pull request stands, for every
+// surface (pr_status); the kinds of what blocked it last are kept in memory,
+// to tell a change.
 type PRWaitExecutor struct {
 	reader PRStateReader
-	mu     sync.Mutex
-	seen   map[string]PRState
+	// db keeps the reads; the workflow service gives it its store.
+	db *store.Store
+	mu sync.Mutex
+	// bus hears of a read that differs (StartPRWaitLoop).
+	bus  *events.Bus
+	seen map[string]string
 }
 
 // NewPRWaitExecutor waits on the pull requests reader reads.
 func NewPRWaitExecutor(reader PRStateReader) *PRWaitExecutor {
-	return &PRWaitExecutor{reader: reader, seen: map[string]PRState{}}
+	return &PRWaitExecutor{reader: reader, seen: map[string]string{}}
 }
 
-// remember keeps what a read of an attempt's pull request said, and says
-// whether that changes what its needs-you item says: a first read, a
-// conflict that starts or ends, CI that changes. A read that leaves
-// mergeability unknown keeps the last answer.
-func (e *PRWaitExecutor) remember(attemptID string, state PRState) bool {
+// remember keeps what blocks an attempt's pull request, and says whether
+// that changes what its needs-you item says: a first read, or a blocker
+// that starts or ends.
+func (e *PRWaitExecutor) remember(ctx context.Context, attemptID string, target prWait) bool {
+	kinds := ""
+	if e.db != nil {
+		if status, ok := prStatuses(ctx, e.db, target.repo, []int{target.number})[target.number]; ok {
+			kinds = status.Verdict().Kinds()
+		}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	old, ok := e.seen[attemptID]
-	if state.Conflicts == nil && ok {
-		state.Conflicts = old.Conflicts
-	}
-	e.seen[attemptID] = state
-	return !ok || conflicted(old) != conflicted(state) || old.CheckStatus != state.CheckStatus
-}
-
-func conflicted(state PRState) bool { return state.Conflicts != nil && *state.Conflicts }
-
-// last is what the latest read of an attempt's pull request said.
-func (e *PRWaitExecutor) last(attemptID string) (PRState, bool) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	state, ok := e.seen[attemptID]
-	return state, ok
+	e.seen[attemptID] = kinds
+	return !ok || old != kinds
 }
 
 func (e *PRWaitExecutor) forget(attemptID string) {
@@ -137,7 +120,7 @@ func (e *PRWaitExecutor) Start(ctx context.Context, step ResolvedWorkflowStep) (
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	state, outputs, done, err := e.check(ctx, target)
+	outputs, done, err := e.check(ctx, target)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
@@ -145,7 +128,7 @@ func (e *PRWaitExecutor) Start(ctx context.Context, step ResolvedWorkflowStep) (
 		return WorkflowExecutionResult{Status: "succeeded", Outputs: outputs}, nil
 	}
 	if step.AttemptID != "" {
-		e.remember(step.AttemptID, state)
+		e.remember(ctx, step.AttemptID, target)
 	}
 	return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 }
@@ -177,27 +160,34 @@ func prWaitTarget(with map[string]any) (prWait, error) {
 	return prWait{repo: strings.TrimSpace(repo), number: number, until: until}, nil
 }
 
-// check reads the pull request: what it said, its outputs and true when
-// the wait is over, an error when it can never be (closed without merging,
+// check reads the pull request and keeps the read: its outputs and true
+// when the wait is over, an error when it can never be (closed without merging,
 // waiting for the merge).
-func (e *PRWaitExecutor) check(ctx context.Context, target prWait) (PRState, map[string]any, bool, error) {
+func (e *PRWaitExecutor) check(ctx context.Context, target prWait) (map[string]any, bool, error) {
 	if e.reader == nil {
-		return PRState{}, nil, false, errors.New("waiting for a pull request needs Legato's GitHub access")
+		return nil, false, errors.New("waiting for a pull request needs Legato's GitHub access")
 	}
+	at := time.Now()
 	state, err := e.reader.PullRequestState(ctx, target.repo, target.number)
 	if err != nil {
-		return PRState{}, nil, false, fmt.Errorf("reading %s#%d: %w", target.repo, target.number, err)
+		return nil, false, fmt.Errorf("reading %s#%d: %w", target.repo, target.number, err)
+	}
+	if state.Read != nil && e.db != nil {
+		e.mu.Lock()
+		bus := e.bus
+		e.mu.Unlock()
+		recordPRStatuses(ctx, e.db, bus, target.repo, at, []PRWatch{*state.Read})
 	}
 	switch state.State {
 	case PRStateMerged:
 	case PRStateClosed:
 		if target.until == PRStateMerged {
-			return state, nil, false, fmt.Errorf("pull request %s#%d %w", target.repo, target.number, errPRClosedUnmerged)
+			return nil, false, fmt.Errorf("pull request %s#%d %w", target.repo, target.number, errPRClosedUnmerged)
 		}
 	default:
-		return state, nil, false, nil
+		return nil, false, nil
 	}
-	return state, map[string]any{
+	return map[string]any{
 		"state": state.State, "merged": state.State == PRStateMerged, "merged_at": state.MergedAt, "url": state.URL,
 	}, true, nil
 }
@@ -239,12 +229,11 @@ func (s *WorkflowService) checkPRWaits(ctx context.Context) ([]string, error) {
 		}
 		target, err := prWaitTarget(with)
 		if err == nil {
-			var state PRState
 			var outputs map[string]any
 			var done bool
-			state, outputs, done, err = executor.check(ctx, target)
+			outputs, done, err = executor.check(ctx, target)
 			if err == nil && !done {
-				if executor.remember(attempt.ID, state) {
+				if executor.remember(ctx, attempt.ID, target) {
 					changed = append(changed, attempt.RunID)
 				}
 				continue
@@ -313,6 +302,11 @@ func (s *WorkflowService) StartPRWaitLoop(ctx context.Context, bus *events.Bus, 
 	var refreshed <-chan events.Event
 	if bus != nil {
 		refreshed = bus.Subscribe(events.EventPRStatusUpdated)
+		if executor, ok := s.executors[PRWaitStepType].(*PRWaitExecutor); ok {
+			executor.mu.Lock()
+			executor.bus = bus
+			executor.mu.Unlock()
+		}
 	}
 	var once sync.Once
 	done := make(chan struct{})

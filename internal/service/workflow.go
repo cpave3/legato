@@ -108,6 +108,9 @@ func NewWorkflowServiceWithOutputs(s *store.Store, executors []WorkflowExecutor,
 	registry := make(map[string]WorkflowExecutor, len(executors))
 	for _, executor := range executors {
 		registry[executor.Type()] = executor
+		if wait, ok := executor.(*PRWaitExecutor); ok {
+			wait.db = s
+		}
 	}
 	service := &WorkflowService{store: s, executors: registry, collector: NewWorkflowOutputCollector(s, dataDir)}
 	// The gate needs nothing but the run: every workflow service has it.

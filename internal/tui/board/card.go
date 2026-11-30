@@ -221,9 +221,9 @@ func historyLine(card CardData, icons theme.Icons) string {
 	return strings.Join(parts, metaSeparator)
 }
 
-// pullRequestParts names the state of a card's pull requests. One PR is
-// "draft PR", or its checks and its review, then how many comments it has;
-// several are each named by number with their state, in stack order.
+// pullRequestParts names where a card's pull requests stand: one PR is its
+// verdict ("CI failing: web"), then how many comments it has; several are
+// each named by number with theirs, in stack order.
 func pullRequestParts(card CardData, icons theme.Icons) []string {
 	switch len(card.PullRequests) {
 	case 0:
@@ -238,26 +238,11 @@ func pullRequestParts(card CardData, icons theme.Icons) []string {
 	return parts
 }
 
-// prStateParts names the state of one pull request.
+// prStateParts names where one pull request stands, as its verdict does.
 func prStateParts(pr PRStateData, icons theme.Icons) []string {
 	var parts []string
-	if pr.IsDraft {
-		parts = append(parts, colored(theme.TextSecondary, icons.PRDraft+" draft PR"))
-	} else {
-		switch pr.CheckStatus {
-		case "pass":
-			parts = append(parts, colored(theme.Green, icons.CIPass+" CI"))
-		case "fail":
-			parts = append(parts, colored(theme.Red, icons.CIFail+" CI"))
-		case "pending":
-			parts = append(parts, colored(theme.Yellow, icons.CIPending+" CI"))
-		}
-		switch pr.ReviewDecision {
-		case "APPROVED":
-			parts = append(parts, colored(theme.Green, icons.PRApproved+" review"))
-		case "CHANGES_REQUESTED":
-			parts = append(parts, colored(theme.Red, icons.PRChanges+" changes"))
-		}
+	if pr.Label != "" {
+		parts = append(parts, colored(prToneColor(pr.Tone), strings.TrimSpace(prToneIcon(pr.Tone, icons)+" "+pr.Label)))
 	}
 	if pr.CommentCount == 1 {
 		parts = append(parts, colored(theme.TextSecondary, "1 comment"))
@@ -265,6 +250,32 @@ func prStateParts(pr PRStateData, icons theme.Icons) []string {
 		parts = append(parts, colored(theme.TextSecondary, fmt.Sprintf("%d comments", pr.CommentCount)))
 	}
 	return parts
+}
+
+// prToneColor is the colour of a verdict's tone.
+func prToneColor(tone string) lipgloss.Color {
+	switch tone {
+	case "live", "done":
+		return theme.Green
+	case "error":
+		return theme.Red
+	case "needs":
+		return theme.Yellow
+	}
+	return theme.TextSecondary
+}
+
+// prToneIcon is the glyph of a verdict's tone.
+func prToneIcon(tone string, icons theme.Icons) string {
+	switch tone {
+	case "live", "done":
+		return icons.CIPass
+	case "error":
+		return icons.CIFail
+	case "needs":
+		return icons.CIPending
+	}
+	return icons.PRDraft
 }
 
 // taskParts names what kind of task a card is and where it belongs.
