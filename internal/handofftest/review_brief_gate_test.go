@@ -2,6 +2,7 @@ package handofftest
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -179,6 +180,38 @@ func TestABriefWithNothingNeededSkipsTheGate(t *testing.T) {
 	view = r.show(t, view.Run.ID)
 	if gate, ok := gateOf(view); view.Run.Status != "succeeded" || (ok && gate.Status != "skipped") {
 		t.Fatalf("run %q, gate %+v", view.Run.Status, gate)
+	}
+}
+
+// Completing a brief with items still open changes nothing until the
+// operator confirms; confirmed, its items are acknowledged and the gate
+// releases (LEG-726).
+func TestCompletingABriefReleasesItsGateOnceConfirmed(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view := r.toBrief(t, briefLoopInputs(map[string]string{"brief": "true", "ready": "true"}))
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "One", "q1", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	ctx := context.Background()
+	reviews := service.NewReviewService(r.worker.Store, nil, nil)
+	loopID := r.loopRecord(t, view).ID
+	var open *service.BriefItemsOpenError
+	if err := reviews.CompleteBrief(ctx, loopID, ""); !errors.As(err, &open) {
+		t.Fatalf("complete unconfirmed: %v", err)
+	}
+	r.settle()
+	if gate, _ := gateOf(r.show(t, view.Run.ID)); gate.Status != service.WorkflowStepWaiting || len(r.worker.ReviewGitHub.Readied()) != 0 {
+		t.Fatalf("unconfirmed, the gate is %q", gate.Status)
+	}
+	if err := reviews.CompleteBrief(ctx, loopID, result.BriefID); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if view = r.show(t, view.Run.ID); view.Run.Status != "succeeded" || len(r.worker.ReviewGitHub.Readied()) != 1 {
+		t.Fatalf("confirmed, the run is %q (%s)", view.Run.Status, view.Run.Error)
 	}
 }
 

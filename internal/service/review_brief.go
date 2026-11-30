@@ -337,12 +337,16 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 func (r *ReviewService) briefs() *BriefOutcomes {
 	outcomes := NewBriefOutcomes(r.store)
 	outcomes.ask = r.askAboutBriefItem
-	outcomes.OnChanged(func(brief *store.ReviewBrief) {
-		if r.bus != nil && brief.RunID != "" {
-			r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
-		}
-	})
+	outcomes.OnChanged(r.briefChanged)
 	return outcomes
+}
+
+// briefChanged publishes a brief's run as changed, so the engine ticks and
+// its gate settles.
+func (r *ReviewService) briefChanged(brief *store.ReviewBrief) {
+	if r.bus != nil && brief.RunID != "" {
+		r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
+	}
 }
 
 // ReviewBrief is one review brief with its items (GET /api/review-briefs/{id}).

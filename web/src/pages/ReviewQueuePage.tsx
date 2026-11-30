@@ -94,7 +94,8 @@ export function ReviewQueuePage() {
       const tours = selectedItems.filter((item) => item.kind !== "brief").map((item) => item.tour_id)
       const loops = selectedItems.filter((item) => item.kind === "brief").map((item) => item.loop_id ?? "")
       if (tours.length > 0) await bulkDeleteReviews(baseUrl, tours)
-      if (loops.length > 0) await bulkRemoveReviewBriefs(baseUrl, loops)
+      const held = loops.length > 0 ? loops.length - await bulkRemoveReviewBriefs(baseUrl, loops) : 0
+      if (held > 0) setRemoveError(`${held} ${held === 1 ? "brief stays: its review loop waits" : "briefs stay: their review loops wait"} on items you have not acknowledged or flagged.`)
       setSelected(new Set())
       setConfirming(false)
       await refresh()
@@ -213,7 +214,7 @@ export function ReviewQueuePage() {
             <h2 id="bulk-remove-title" className="text-lg font-semibold">Remove {selectedCount} {reviewNoun}?</h2>
             <p className="mt-3 text-sm text-zinc-300">
               {selectedBriefs < selectedCount && "The selected review packets and their comments will be permanently removed. Tasks and code will remain. "}
-              {selectedBriefs > 0 && "Selected review briefs only leave the queue: the briefs and their review loops stay, and a later brief comes back."}
+              {selectedBriefs > 0 && "Selected review briefs only leave the queue: the briefs and their review loops stay, and a later brief comes back. A brief its loop waits on stays until you work through it."}
             </p>
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setConfirming(false)} disabled={removing} className="min-h-11 flex-1 rounded border border-zinc-700 text-sm">Cancel</button>

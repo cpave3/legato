@@ -502,6 +502,16 @@ func TestABriefQueueRowOpensTheBriefAndIsRemoved(t *testing.T) {
 	if m.briefDiffErr == "" || !strings.Contains(m.View(), "REVIEW BRIEF") {
 		t.Fatalf("diff error %q\n%s", m.briefDiffErr, m.View())
 	}
+	// Completing it with an open item asks first; n changes nothing.
+	m, cmd = m.Update(key("c"))
+	if cmd != nil || !strings.Contains(m.View(), "Acknowledge the 1 open item and complete?") {
+		t.Fatalf("c must ask first:\n%s", m.View())
+	}
+	m, cmd = m.Update(key("n"))
+	if items, _ := s.ListReviewBriefItems(ctx, brief.ID); cmd != nil || m.mode != modeBrief || items[0].Outcome != "" {
+		t.Fatalf("n changed something: mode %v, items %+v", m.mode, items)
+	}
+	confirmed, _ := m.Update(key("c"))
 	m, cmd = m.Update(key("x"))
 	if cmd != nil || !strings.Contains(m.View(), "Remove this brief from the review queue?") {
 		t.Fatalf("x must ask first:\n%s", m.View())
@@ -513,5 +523,11 @@ func TestABriefQueueRowOpensTheBriefAndIsRemoved(t *testing.T) {
 	}
 	if got, _ := s.GetReviewBrief(ctx, brief.ID); got.QueueDoneAt == "" {
 		t.Fatalf("brief not marked out of the queue: %+v", got)
+	}
+	// y acknowledges the item and completes.
+	confirmed, cmd = confirmed.Update(key("y"))
+	confirmed = drive(t, confirmed, cmd)
+	if items, _ := s.ListReviewBriefItems(ctx, brief.ID); confirmed.mode != modeQueue || items[0].Outcome != service.BriefAcknowledged {
+		t.Fatalf("y: mode %v, items %+v, err %v", confirmed.mode, items, confirmed.err)
 	}
 }

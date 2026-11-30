@@ -228,13 +228,25 @@ While the steward watches, its waiting step takes three actions (through the run
 
 Once a loop approves, a workflow can have Legato write a **review brief** with the [`github.pr.review.brief`](/legato/using/workflows/#review-loop-steps) step: a short list of only what needs you, written after the review, so it can speak to the findings, the disputes and what changed while the loop ran. It is not a summary of the change, and "nothing needs you" is a good result.
 
-Legato first collects what it can see without a model: findings the author disputed or waived, nits still open, an approval withheld from an outsider, the triage's open questions and an approved plan of the task, files changed under sensitive paths (migrations, config, credentials and auth, the API route table, docs), tests the change deleted or weakened, and checks that were skipped or never ran. Then a fresh, read-only **briefer** starts in the loop's `briefer` slot, on the reviewer's settings (the usage profile's account included), never the author's agent. It reads the diffs, the pass history and those signals, and hands in at most 7 items through `submit_brief`. Each item has:
+Legato first collects what it can see without a model: findings the author disputed or waived, nits still open, an approval withheld from an outsider, the triage's open questions and an approved plan of the task, files changed under sensitive paths (migrations, config, credentials and auth, the API route table, docs), and tests the change deleted or weakened. Then a fresh, read-only **briefer** starts in the loop's `briefer` slot, on the reviewer's settings (the usage profile's account included), never the author's agent. It reads the diffs, the pass history and those signals, and hands in at most 7 items through `submit_brief`. Each item has:
 
 - a **kind**: Decision made for you, Irreversible or wide, Unverified, Deviation, Disputed or waived finding, or Follow-up;
 - **why** a person must look: why an agent could not or should not settle it (what changed is not a reason, and Legato refuses it);
 - a **check** that takes under two minutes;
-- its **source**: the finding, the triage question, the plan line, the path rule, the check or the test it came from;
+- its **source**: the finding, the triage question, the plan line, the path rule, the test or the changed file it came from;
 - the lines it is about, pinned at the approved heads, and a severity.
+
+An item is always something about the change that needs your judgement or decision:
+
+- a finding the author disputed or waived;
+- an open question, with a recommendation;
+- a risky or one-way change (a migration, security, config, a deletion);
+- a design choice the agent made that you might not want;
+- a scope deviation from the ticket;
+- something nobody could verify, with what to check;
+- an approval withheld from an outsider.
+
+The state of the pipeline or of the pull request is never an item, since Ship and the pull request's own status show it: checks that run, fail, flake, were cancelled or re-run, waiting for CI, mergeability and conflicts, branch protection and required reviews, and "merge after X". Legato gives the briefer no check state, tells it the rule, and drops an item whose title is about those anyway (Legato's log names each one). A change to CI itself is about the change, and stays. When nothing is left, the brief says nothing needs you, and holds nothing.
 
 The newest brief of each loop is an entry of the [review queue](/legato/using/reviews/#the-review-brief-in-the-queue), whether or not the task has a review tour: with `agents.reviews` off, agents never mark a tour ready, and the brief is the review. When the task's tour is ready in the queue, the brief opens first inside that tour instead, with no entry of its own.
 

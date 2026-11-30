@@ -136,6 +136,30 @@ func TestAReviewBriefEntryIsListedOpenedAndCompletedThroughTheAPI(t *testing.T) 
 	if queue := agentUIRequest(srv, http.MethodGet, "/api/review/queue"); strings.TrimSpace(queue.Body.String()) != "[]" {
 		t.Fatalf("after complete: %s", queue.Body.String())
 	}
+	// A brief with an open item is completed only once confirmed, naming it.
+	open, err := db.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: loop.ID, RunID: "wr-1", AttemptID: "a-3", HostTask: "task1", TaskID: "task1", State: store.ReviewBriefBriefing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ReplaceReviewBriefItems(ctx, open.ID, []store.ReviewBriefItem{{ID: "bi-1", Key: "k", Kind: "decision", Severity: "low", Title: "One"}}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	complete := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/review/briefs/"+loop.ID+"/complete", strings.NewReader(body)))
+		return rec
+	}
+	for _, body := range []string{"", `{"acknowledge_open":"rb-old"}`} {
+		if got := complete(body); got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), `"open_items":1`) || !strings.Contains(got.Body.String(), open.ID) {
+			t.Fatalf("complete with %q: %d %s", body, got.Code, got.Body.String())
+		}
+	}
+	if got := complete(`{"acknowledge_open":"` + open.ID + `"}`); got.Code != http.StatusNoContent {
+		t.Fatalf("confirmed: %d %s", got.Code, got.Body.String())
+	}
+	if items, _ := db.ListReviewBriefItems(ctx, open.ID); items[0].Outcome != service.BriefAcknowledged {
+		t.Fatalf("item %+v", items[0])
+	}
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/review/briefs/bulk-remove", strings.NewReader(`{"loop_ids":[]}`)))
 	if rec.Code != http.StatusBadRequest {

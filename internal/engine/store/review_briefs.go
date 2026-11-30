@@ -367,13 +367,24 @@ func (s *Store) ReviewBriefPostsOf(ctx context.Context, loopID string) ([]Review
 	return out, err
 }
 
+// openBriefItem is an item (i) of a brief that the operator has neither
+// acknowledged nor flagged; heldBrief a ready brief (b) whose open loop's
+// human gate waits on such an item.
+const (
+	openBriefItem = `i.change <> 'resolved' AND i.outcome NOT IN ('acknowledged', 'flagged')`
+	heldBrief     = `EXISTS (SELECT 1 FROM review_loops l WHERE l.id = b.loop_id AND l.state = '` + ReviewLoopOpenState + `' AND l.brief = 1 AND l.human_gate = 'ready')
+		AND EXISTS (SELECT 1 FROM review_brief_items i WHERE i.brief_id = b.id AND ` + openBriefItem + `)`
+)
+
 // ListQueuedReviewBriefs returns each loop's newest ready brief while the
 // operator has not completed or removed its review queue entry, newest
-// first. An older revision never stands in for a newer one marked done.
+// first. An older revision never stands in for a newer one marked done. A
+// brief its loop's human gate waits on stays, marked done or not, so its
+// items can be acted on.
 func (s *Store) ListQueuedReviewBriefs(ctx context.Context) ([]ReviewBrief, error) {
 	var out []ReviewBrief
 	err := s.db.SelectContext(ctx, &out, `SELECT b.* FROM review_briefs b
-		WHERE b.state = ? AND b.queue_done_at = ''
+		WHERE b.state = ? AND (b.queue_done_at = '' OR (`+heldBrief+`))
 		AND b.revision = (SELECT MAX(x.revision) FROM review_briefs x WHERE x.loop_id = b.loop_id AND x.state = ?)
 		ORDER BY b.ended_at DESC, b.updated_at DESC, b.rowid DESC`, ReviewBriefReady, ReviewBriefReady)
 	return out, err
@@ -384,9 +395,38 @@ func (s *Store) LatestReadyReviewBrief(ctx context.Context, loopID string) (*Rev
 	return getReviewBrief(ctx, s.db, `SELECT * FROM review_briefs WHERE loop_id = ? AND state = ? ORDER BY revision DESC LIMIT 1`, loopID, ReviewBriefReady)
 }
 
+// CompleteReviewBrief takes a loop's entry out of the review queue at its
+// newest ready brief; acknowledge first acknowledges, in the same
+// transaction, each item the operator has neither acknowledged nor flagged.
+// ErrNotFound when briefID is not that brief.
+func (s *Store) CompleteReviewBrief(ctx context.Context, loopID, briefID, at string, acknowledge bool) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE review_briefs SET queue_done_at = ? WHERE loop_id = ? AND state = ?
+		AND ? = (SELECT id FROM review_briefs WHERE loop_id = ? AND state = ? ORDER BY revision DESC LIMIT 1)`,
+		at, loopID, ReviewBriefReady, briefID, loopID, ReviewBriefReady)
+	if err != nil {
+		return err
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if acknowledge {
+		if _, err := tx.ExecContext(ctx, `UPDATE review_brief_items AS i SET outcome = 'acknowledged', outcome_by = 'operator', outcome_at = ?
+			WHERE i.brief_id = ? AND `+openBriefItem, at, briefID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // MarkReviewBriefsQueueDone takes loops' review queue entries out of the
-// queue: every ready brief of theirs not yet marked. It returns the loops
-// that had one.
+// queue: every ready brief of theirs not yet marked. A loop whose human
+// gate waits on its newest ready brief is left. It returns the loops that
+// had one.
 func (s *Store) MarkReviewBriefsQueueDone(ctx context.Context, loopIDs []string, at string) ([]string, error) {
 	if at == "" {
 		at = reviewLoopNow()
@@ -403,6 +443,14 @@ func (s *Store) MarkReviewBriefsQueueDone(ctx context.Context, loopIDs []string,
 			continue
 		}
 		seen[id] = true
+		held := false
+		if err := tx.GetContext(ctx, &held, `SELECT EXISTS (SELECT 1 FROM review_briefs b WHERE b.id =
+			(SELECT id FROM review_briefs WHERE loop_id = ? AND state = ? ORDER BY revision DESC LIMIT 1) AND `+heldBrief+`)`, id, ReviewBriefReady); err != nil {
+			return nil, err
+		}
+		if held {
+			continue
+		}
 		result, err := tx.ExecContext(ctx, `UPDATE review_briefs SET queue_done_at = ? WHERE loop_id = ? AND state = ? AND queue_done_at = ''`,
 			at, id, ReviewBriefReady)
 		if err != nil {

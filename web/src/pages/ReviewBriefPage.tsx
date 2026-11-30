@@ -50,6 +50,7 @@ export function ReviewBriefPage() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
+  const [confirmingComplete, setConfirmingComplete] = useState(false)
 
   async function leaveQueue(run: () => Promise<unknown>) {
     setBusy(true)
@@ -60,9 +61,18 @@ export function ReviewBriefPage() {
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : String(cause))
       setConfirmingRemove(false)
+      setConfirmingComplete(false)
       setBusy(false)
+      void refresh()
     }
   }
+
+  const complete = (acknowledgeOpen: string) => leaveQueue(() => completeReviewBrief(baseUrl, decodedLoopId, acknowledgeOpen))
+  const remove = () => leaveQueue(async () => {
+    if (await bulkRemoveReviewBriefs(baseUrl, [decodedLoopId]) === 0) {
+      throw new Error("The review loop waits on this brief's items: acknowledge or flag each one, or complete the brief.")
+    }
+  })
 
   if (loading && !data) return <LoadingState label="Loading the review brief…" />
   if (error && !data) return <div role="alert" className="m-6 rounded border border-red-900 bg-red-950/40 p-3 text-red-300">{error}</div>
@@ -93,8 +103,7 @@ export function ReviewBriefPage() {
           <Button variant="outline" size="sm" disabled={busy || data.queue_done} onClick={() => setConfirmingRemove(true)}>
             <Trash2 size={13} /> Remove
           </Button>
-          <Button size="sm" disabled={busy || data.queue_done} onClick={() => void leaveQueue(() => completeReviewBrief(baseUrl, decodedLoopId))}
-            title={count > 0 ? "Completing takes the brief out of the queue; the review loop still waits on its items" : undefined}>
+          <Button size="sm" disabled={busy || data.queue_done} onClick={() => count > 0 ? setConfirmingComplete(true) : void complete("")}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Complete
           </Button>
         </div>
@@ -115,10 +124,21 @@ export function ReviewBriefPage() {
       <Dialog open={confirmingRemove} onClose={() => setConfirmingRemove(false)} dismissible={!busy}>
         <DialogPanel className="max-w-sm">
           <DialogHeader><DialogTitle>Remove the brief from the queue</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
-          <DialogBody className="text-sm text-zinc-400">The brief and its review loop stay, and a later brief comes back to the queue. The loop still waits on any item you have not acknowledged or flagged.</DialogBody>
+          <DialogBody className="text-sm text-zinc-400">The brief and its review loop stay, and a later brief comes back to the queue. A brief the loop waits on stays until you work through it.</DialogBody>
           <DialogFooter>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmingRemove(false)}>Cancel</Button>
-            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void leaveQueue(() => bulkRemoveReviewBriefs(baseUrl, [decodedLoopId]))}>Remove</Button>
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => void remove()}>Remove</Button>
+          </DialogFooter>
+        </DialogPanel>
+      </Dialog>
+
+      <Dialog open={confirmingComplete} onClose={() => setConfirmingComplete(false)} dismissible={!busy}>
+        <DialogPanel className="max-w-sm">
+          <DialogHeader><DialogTitle>Complete the brief</DialogTitle><DialogClose disabled={busy} /></DialogHeader>
+          <DialogBody className="text-sm text-zinc-400">{`Acknowledge the ${count} open ${count === 1 ? "item" : "items"} and complete?`}</DialogBody>
+          <DialogFooter>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirmingComplete(false)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={() => void complete(data.brief.id)}>Acknowledge and complete</Button>
           </DialogFooter>
         </DialogPanel>
       </Dialog>
