@@ -448,6 +448,7 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		SwarmID: opt.SwarmID, SwarmSubtaskID: opt.SubtaskID,
 		AgentKind: s.agentKind, Role: opt.Role, WorkingDir: s.workDir, StartedAt: time.Now().UTC(),
 		SubagentTelemetry: reportsSubagents(s.adapter), Label: strings.TrimSpace(opt.Label),
+		StartKind: string(recordedStart(s.taskID, opt.Start)),
 	}
 	// A channel host reads an execution as soon as it is recorded.
 	preparer, _ := a.credentialEnv().(sessionPreparer)

@@ -337,6 +337,7 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	}
 	assignment := buildWorkflowAssignment(prompt, step, e.binaryPath)
 	opts := AgentSpawnOptions{
+		Start:     StartWorkflow,
 		AgentKind: kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Repo: strings.TrimSpace(repo), Ref: strings.TrimSpace(ref), Branch: strings.TrimSpace(branch), Assignment: assignment,
 		ExecutionKind: store.ExecutionWorkflowAgent, AttributionTaskID: attribution, Slot: slot,
 		WorkflowRunID: step.RunID, WorkflowAttemptID: step.AttemptID,

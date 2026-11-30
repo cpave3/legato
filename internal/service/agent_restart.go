@@ -52,6 +52,14 @@ type restartChange struct {
 	hostNetwork   *bool
 }
 
+// startKind is what the restart's new agent is started by.
+func (c restartChange) startKind() StartKind {
+	if c.switchSandbox {
+		return StartSandboxSwitch
+	}
+	return StartRestart
+}
+
 // HandedOffAgents is a worker's side of the agents of cards handed off from
 // a main (HandoffWorkerService): such an agent always runs unattended in the
 // sandbox, with its branches granted, so a restart goes through the handoff.
@@ -76,6 +84,8 @@ type HandedOffRestart struct {
 	// step is the workflow step the agent was on, which goes on in the
 	// new agent; nil for none.
 	step *workflowStepResume
+	// start is what the new agent is started by; the handoff sets it.
+	start StartKind
 }
 
 // SetHandedOffAgents makes restarts of handed-off cards' agents go through
@@ -134,7 +144,7 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 			return false, errors.New("Legato's sandbox is off, so there is no sandbox to put the agent in")
 		}
 	}
-	opt := AgentSpawnOptions{AgentKind: session.AgentKind, Resources: resources, Ephemeral: task.Ephemeral, Unsandboxed: !sandboxed,
+	opt := AgentSpawnOptions{Start: change.startKind(), AgentKind: session.AgentKind, Resources: resources, Ephemeral: task.Ephemeral, Unsandboxed: !sandboxed,
 		DockerHostNetwork: a.keptDockerHostNetwork(session.DockerHostNetwork, sandboxed)}
 	if change.hostNetwork != nil {
 		opt.DockerHostNetwork = *change.hostNetwork

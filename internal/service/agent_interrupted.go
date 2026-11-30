@@ -242,6 +242,7 @@ func (a *agentService) ResumeInterruptedAgent(ctx context.Context, taskID string
 	if err != nil {
 		return err
 	}
+	opt.Start = StartInterrupted
 	// The repository's own resources are worked out again by the spawn.
 	chosen, _ := a.store.ListChosenExecutionResources(ctx, plan.executionID)
 	opt.Resources = a.resolveResources(ctx, chosen)

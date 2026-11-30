@@ -353,6 +353,7 @@ func (s *ReeveService) spawn(ctx context.Context, row store.ReeveSession, brief 
 		first = "[legato] Look into the brief at the end of your instructions, and tell me what you find."
 	}
 	opt := AgentSpawnOptions{
+		Start:   StartReeve,
 		Account: launch.Account, AccountIdentity: launch.AccountIdentity,
 		AgentKind: row.AgentKind, Model: row.Model, Tier: row.Tier, WorkingDir: s.WorkDir(), Ephemeral: true, Prompt: first, LaunchPrompt: launchPrompt,
 		Resources: []Resource{{Name: "The Reeve's folder", Paths: []ResourcePath{{Path: s.opts.Folder, Access: "write"}}, Configured: true}},

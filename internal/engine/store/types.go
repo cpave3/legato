@@ -372,6 +372,9 @@ type Execution struct {
 	// Label is the execution's own name (an agent.run step's with.name),
 	// "" for the task's title.
 	Label string `db:"label"`
+	// StartKind is what started it (service.StartKind), "" for an
+	// execution from before they were recorded.
+	StartKind string `db:"start_kind"`
 	// SubagentTelemetry is whether the agent tool reports its sub-agents to
 	// Legato (subagent_activity), so the execution's totals cover its whole
 	// agent tree. See docs/ai/database.md § Sub-agent time.
@@ -418,6 +421,8 @@ type AgentSession struct {
 	WorkflowAttemptID string `db:"workflow_attempt_id"`
 	// ExecutionLabel is its execution's own name, "" for none.
 	ExecutionLabel string `db:"execution_label"`
+	// StartKind is what started its execution, "" when not recorded.
+	StartKind string `db:"start_kind"`
 	// RunCard* are the card a workflow run is for when the session's task
 	// is that run's own (its step's agent, its reviewer): ID, key (its
 	// ticket's, else its ID) and title; "" otherwise.

@@ -51,6 +51,9 @@ func TestRestartingAHandedOffAgentKeepsItUnattendedAndSandboxed(t *testing.T) {
 	if err != nil || session.ExecutionID == first.ExecutionID || !session.Sandboxed {
 		t.Fatalf("restarted session = %+v, %v", session, err)
 	}
+	if first.StartKind != string(service.StartHandoff) || session.StartKind != string(service.StartRestart) {
+		t.Errorf("started by %q, then %q; want %q, then %q", first.StartKind, session.StartKind, service.StartHandoff, service.StartRestart)
+	}
 	grants, _ := worker.Credentials.Grants(ctx)
 	granted := false
 	for _, g := range grants {
