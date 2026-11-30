@@ -57,6 +57,10 @@ type HandoffCall struct {
 	// Review overrides the worker's review passes for this handoff; nil
 	// keeps its defaults.
 	Review *ReviewPassOverride `json:"review,omitempty"`
+	// Workflow names the worker's handoff workflow the task runs; empty
+	// for its default, or the built-in process when it has none. Sent
+	// only to a worker with the workflow feature.
+	Workflow string `json:"workflow,omitempty"`
 }
 
 // HandoffTicket is a provider-backed task's ticket: the main's provider

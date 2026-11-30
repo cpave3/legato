@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { chosenWorkerView, handOffReady, handOffRequest, localToolOrder, repositoryOptionLabel, reviewFieldValues, type HandOffDraft } from "../handoffForm"
+import { chosenWorkerView, handoffProcesses, handOffReady, handOffRequest, localToolOrder, repositoryOptionLabel, reviewFieldValues, type HandOffDraft } from "../handoffForm"
 import type { ReviewPassesAdvert } from "../away"
 import type { Worker } from "../workers"
 
@@ -75,5 +75,36 @@ describe("reviewFieldValues", () => {
   })
   it("shows the handoff's changes", () => {
     expect(reviewFieldValues(advert, { enabled: false, skill: "code-review", max_passes: 7, model: "m" })).toMatchObject({ enabled: false, skill: "code-review", maxPasses: 7, model: "m" })
+  })
+})
+
+describe("handoffProcesses", () => {
+  const deliver = { name: "deliver", title: "Deliver", description: "Builds and ships it.", purposes: ["make-change"], inputs: ["task"], default: true }
+  const look = { name: "look", title: "Look into it", description: "Answers in a note.", purposes: ["find-out"], inputs: ["task"], default: false }
+  const any = { name: "any", title: "Anything", description: "", purposes: [], inputs: [], default: false }
+  const workerWith = (workflows: unknown[], features = ["workflow"]) => ({ features, workflows }) as never
+
+  it("offers the worker's default first, then the others that take the purpose", () => {
+    const got = handoffProcesses(workerWith([any, deliver, look]), "make-change")
+    expect(got.map((p) => [p.value, p.label])).toEqual([["", "Deliver (default)"], ["any", "Anything"]])
+    expect(got[0].description).toBe("Builds and ships it.")
+  })
+
+  it("offers the built-in process when the default does not take the purpose, or there is none", () => {
+    const got = handoffProcesses(workerWith([deliver, look]), "find-out")
+    expect(got.map((p) => p.value)).toEqual(["", "look"])
+    expect(got[0].label).toBe("Built-in process")
+    expect(handoffProcesses(workerWith([any]), "find-out").map((p) => p.label)).toEqual(["Built-in process", "Anything"])
+  })
+
+  it("offers nothing for a worker that advertises no workflows, or is too old to take one", () => {
+    expect(handoffProcesses(workerWith([]), "make-change")).toEqual([])
+    expect(handoffProcesses(workerWith([deliver], []), "make-change")).toEqual([])
+    expect(handoffProcesses(undefined, "make-change")).toEqual([])
+  })
+
+  it("sends the workflow only when one other than the default is chosen", () => {
+    expect(handOffRequest({ ...draft, workflow: "any" }).workflow).toBe("any")
+    expect(handOffRequest({ ...draft, workflow: "" })).not.toHaveProperty("workflow")
   })
 })

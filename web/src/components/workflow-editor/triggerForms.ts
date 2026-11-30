@@ -59,9 +59,20 @@ export function operandOf(raw: string, kind: OperandKind): unknown {
   return raw
 }
 
+/** triggerFitsVersion says whether a file of its schema version may take a
+ * kind of trigger: handoff is a version 2 trigger. */
+export function triggerFitsVersion(kind: string, values: unknown): boolean {
+  if (kind !== "handoff") return true
+  const version = values && typeof values === "object" ? Number((values as { schema_version?: unknown }).schema_version) : NaN
+  return version >= 2
+}
+
 /** newTrigger is a trigger of a kind as it is added: paused, so the
  * operator switches it on (LEG-459). */
 export function newTrigger(kind: string, options: BuilderOptions): Record<string, unknown> {
+  // A handoff trigger has no switch in its file: it runs only when a main
+  // names the workflow, until it says default: true.
+  if (kind === "handoff") return { inputs: {} }
   if (isChatKind(kind)) return { bot: options.bots?.[0] ?? "", enabled: false }
   return kind === "task.entered_column" ? { column: options.columns[0] ?? "", enabled: false } : kind === "schedule" ? { every: "weekdays", at: "09:00", enabled: false } : { enabled: false }
 }
@@ -107,7 +118,16 @@ export function triggerSentence(kind: string, trigger: Record<string, unknown> |
   if (kind === "pr.changes_requested") return [{ text: "A PR gets changes requested" }]
   if (kind === "chat.message" || kind === "chat.mention") return chatSentence(kind, t)
   if (kind === "chat.button") return buttonSentence(t)
+  if (kind === "handoff") return handoffSentence(t)
   return [{ text: kind, strong: true }]
+}
+
+/** handoffSentence is a handoff trigger in words: "A main hands off a
+ * make-change task · the default". */
+function handoffSentence(t: Record<string, unknown>): SentencePart[] {
+  const purposes = Array.isArray(t.purposes) ? t.purposes.map(String) : []
+  const what = purposes.length > 0 ? [{ text: "A main hands off a " }, { text: purposes.join(" or "), strong: true }, { text: " task" }] : [{ text: "A main hands off a task" }]
+  return t.default === true ? [...what, { text: " · the default" }] : what
 }
 
 /** isChatKind is a chat trigger's kind: a message, a mention or a click. */

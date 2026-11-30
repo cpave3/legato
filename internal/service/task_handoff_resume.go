@@ -50,7 +50,10 @@ func (s *HandoffWorkerService) RestartHandedOff(ctx context.Context, taskID stri
 }
 
 func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, r HandedOffRestart) error {
-	note := r.Note
+	if r.step == nil {
+		r.step = handedOffStepFrom(ctx)
+	}
+	note := r.step.noteAfter(r.Note)
 	h, err := s.db.OpenHandoffForTask(ctx, taskID)
 	if err != nil {
 		return fmt.Errorf("%w: %s has no open handoff: %v", ErrAuthorNotResumable, taskID, err)
@@ -97,8 +100,12 @@ func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, 
 		opts.Account = identity.Account
 	}
 	opts.Resources = r.Resources
+	r.step.apply(&opts)
 	if err := s.opts.Agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
 		return fmt.Errorf("%w: %v", ErrAuthorNotResumable, err)
+	}
+	if err := r.step.bindTo(ctx, taskID); err != nil {
+		return err
 	}
 	s.grant(ctx, h)
 	return nil

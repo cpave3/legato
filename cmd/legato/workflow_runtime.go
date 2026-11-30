@@ -117,6 +117,9 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 		service.NewAgentDispatchExecutor(agentRun),
 		agentMessage,
 		service.NewAgentStopExecutor(runner),
+		// A handed-off task's agent in a handoff workflow (LEG-722); the
+		// handoff worker is set when it is built (newHandoffWorker).
+		service.NewHandoffAgentExecutor(runner, binary),
 		agentCompactExecutor(agentSvc),
 		service.NewChimeraSessionRemoveExecutor(db, chimera.NewSessionRemover("chimera")),
 	}

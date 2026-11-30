@@ -201,8 +201,14 @@ func (a *agentService) ResumeInterruptedAgent(ctx context.Context, taskID string
 	routes := append([]InterruptedResumeRoute(nil), a.interruptedRoutes...)
 	a.interruptedMu.Unlock()
 	if !fresh {
+		routeCtx := ctx
+		// A handed-off agent's open workflow step goes on through its
+		// handoff's route (LEG-722).
+		if open := a.interruptedAttemptOf(ctx, *session); open != nil {
+			routeCtx = withHandedOffStep(ctx, a.stepResume(*session, open, WorkflowResumedNote(open.attempt.Path, open.attempt.RunID)))
+		}
 		for _, route := range routes {
-			if handled, err := route(ctx, taskID); handled {
+			if handled, err := route(routeCtx, taskID); handled {
 				if err != nil {
 					return err
 				}

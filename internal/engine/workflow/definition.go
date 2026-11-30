@@ -286,6 +286,29 @@ func (d *Definition) problems() []*PathError {
 			add("after_start", fmt.Errorf("after_start agent requires exactly one required task input"))
 		}
 	}
+	problems = append(problems, d.triggerProblems()...)
+	for _, key := range sortedKeys(d.Inputs) {
+		if input := d.Inputs[key]; !validValueType(input.Type, false) {
+			add("inputs."+key+".type", fmt.Errorf("input %q has unsupported type %q", key, input.Type))
+		}
+	}
+	if readsWorkflowTask(d.RunTitle) {
+		add("run_title", fmt.Errorf("run_title: workflow.task is unavailable before the workflow task is created"))
+	}
+	if err := validateReferences(d.RunTitle, d.Inputs, nil, nil); err != nil {
+		add("run_title", fmt.Errorf("run_title: %w", err))
+	}
+	scope := stepScope{version: d.SchemaVersion, fromFile: d.fromFile, inputs: d.Inputs, outputs: map[string]map[string]string{}, agents: map[string]bool{}}
+	stepProblems, availableOutputs := scope.check(d.Steps, "steps")
+	problems = append(problems, stepProblems...)
+	return append(problems, d.outputProblems(availableOutputs)...)
+}
+
+// triggerProblems are the problems of the triggers under on:, each at its
+// kind's path.
+func (d *Definition) triggerProblems() []*PathError {
+	var problems []*PathError
+	add := func(path string, err error) { problems = append(problems, within(path, err)) }
 	if d.On.PRChangesRequested != nil {
 		if err := d.On.PRChangesRequested.Validate(TriggerPRChangesRequested, d.Inputs); err != nil {
 			add("on."+TriggerPRChangesRequested, err)
@@ -303,6 +326,11 @@ func (d *Definition) problems() []*PathError {
 			add("on."+TriggerChatButton, err)
 		}
 	}
+	if d.On.Handoff != nil {
+		if err := d.On.Handoff.Validate(d.SchemaVersion, d.Inputs); err != nil {
+			add("on."+TriggerHandoff, err)
+		}
+	}
 	if d.On.Schedule != nil {
 		if err := d.On.Schedule.Validate(d.Inputs); err != nil {
 			add("on.schedule", err)
@@ -313,21 +341,7 @@ func (d *Definition) problems() []*PathError {
 			add("on.task.entered_column", err)
 		}
 	}
-	for _, key := range sortedKeys(d.Inputs) {
-		if input := d.Inputs[key]; !validValueType(input.Type, false) {
-			add("inputs."+key+".type", fmt.Errorf("input %q has unsupported type %q", key, input.Type))
-		}
-	}
-	if readsWorkflowTask(d.RunTitle) {
-		add("run_title", fmt.Errorf("run_title: workflow.task is unavailable before the workflow task is created"))
-	}
-	if err := validateReferences(d.RunTitle, d.Inputs, nil, nil); err != nil {
-		add("run_title", fmt.Errorf("run_title: %w", err))
-	}
-	scope := stepScope{version: d.SchemaVersion, fromFile: d.fromFile, inputs: d.Inputs, outputs: map[string]map[string]string{}, agents: map[string]bool{}}
-	stepProblems, availableOutputs := scope.check(d.Steps, "steps")
-	problems = append(problems, stepProblems...)
-	return append(problems, d.outputProblems(availableOutputs)...)
+	return problems
 }
 
 // stepScope is what the steps of one steps: list are checked against: the

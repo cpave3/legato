@@ -40,7 +40,7 @@ func TestAnEmptyNumberOrBooleanInputTakesItsDefault(t *testing.T) {
 }
 
 func TestTheBundledTemplatesArePausedAndNeedNoExtraTools(t *testing.T) {
-	for _, name := range []string{"triage", "review-pr", "discuss-pr", "address-feedback", "ticket-to-merged-pr", "learn"} {
+	for _, name := range []string{"triage", "review-pr", "discuss-pr", "address-feedback", "ticket-to-merged-pr", "learn", "handoff"} {
 		example, ok := ExampleNamed(name)
 		if !ok {
 			t.Fatalf("%s is not bundled", name)
@@ -50,7 +50,12 @@ func TestTheBundledTemplatesArePausedAndNeedNoExtraTools(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, trigger := range definition.On.List() {
-			if trigger.EnabledByDefault {
+			// A handoff trigger runs only when a main names the workflow,
+			// until the operator makes it the default.
+			if trigger.Kind == TriggerHandoff && definition.On.Handoff.Default {
+				t.Errorf("%s: the handoff template is the default; adding it must change nothing", name)
+			}
+			if trigger.EnabledByDefault && trigger.Kind != TriggerHandoff {
 				t.Errorf("%s: trigger %s is not enabled: false", name, trigger.Kind)
 			}
 		}

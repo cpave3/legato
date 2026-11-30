@@ -308,6 +308,7 @@ var schemaNames = map[reflect.Type]string{
 	reflect.TypeOf(ChatMessageTrigger{}):       "trigger." + TriggerChatMessage,
 	reflect.TypeOf(ChatMentionTrigger{}):       "trigger." + TriggerChatMention,
 	reflect.TypeOf(ChatButtonTrigger{}):        "trigger." + TriggerChatButton,
+	reflect.TypeOf(HandoffTrigger{}):           "trigger." + TriggerHandoff,
 	reflect.TypeOf(ChatTextMatch{}):            "chat_text_match",
 	reflect.TypeOf(Condition{}):                "condition",
 	reflect.TypeOf(Loop{}):                     "loop",
@@ -381,6 +382,11 @@ var fieldSchemas = map[string]schemaObject{
 	"Triggers.chat.message":         {"description": "Start a run when a chat bot set up in Settings › Integrations receives a message"},
 	"Triggers.chat.mention":         {"description": "Start a run when a message mentions a chat bot set up in Settings › Integrations, or is sent to it directly"},
 	"Triggers.chat.button":          {"description": "Start a run when someone clicks a button a chat bot posted with chat.message.send's buttons"},
+	"Triggers.handoff":              {"description": "Run as the process a handed-off task goes through when this Legato, as a worker, accepts a handoff from a paired main"},
+
+	"HandoffTrigger.default":  {"description": "The workflow a handoff that names none runs; at most one workflow may be the default"},
+	"HandoffTrigger.purposes": {"description": "Only handoffs of these purposes; every handoff when empty", "items": schemaObject{"enum": HandoffPurposes}},
+	"HandoffTrigger.inputs":   {"description": "The run's inputs, by name: literals, or ${{ event.* }} of the handoff", "context": "trigger." + TriggerHandoff},
 
 	"ChatButtonTrigger.bot":              {"description": "The bot, by name: slack or discord", "required": true, "pattern": ChatBotNamePattern},
 	"ChatButtonTrigger.channel":          {"description": "Only clicks in this channel, by the platform's ID"},

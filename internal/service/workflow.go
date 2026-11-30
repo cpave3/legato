@@ -446,7 +446,7 @@ func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *sto
 	}
 	for i := range view.Attempts {
 		attempt := &view.Attempts[i]
-		if attempt.ExecutorType != "agent.run" || attempt.Status != "waiting_agent" || endsOnEnd[attempt.Path] {
+		if !workflowAgentStep(attempt.ExecutorType) || attempt.Status != "waiting_agent" || endsOnEnd[attempt.Path] {
 			continue
 		}
 		session, err := attemptAgentSession(ctx, s.store, *attempt)

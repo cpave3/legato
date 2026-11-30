@@ -1,5 +1,7 @@
 package workflow
 
+import "strings"
+
 // TaskFields are the fields a task reference has: ${{ workflow.task.<field> }}
 // and ${{ workflow.inputs.<task input>.<field> }}. metadata goes on with a
 // path (metadata.<key>...).
@@ -84,6 +86,21 @@ var chatButtonRoots = []ExpressionRoot{
 	{"event.thread_id", "What chat.message.send's thread_id takes to reply to that message"},
 }
 
+// handoffRoots are what a handoff trigger's inputs may read.
+func handoffRoots() []ExpressionRoot {
+	var roots []ExpressionRoot
+	for _, field := range HandoffEventFields {
+		roots = append(roots, ExpressionRoot{"event." + field.Name, field.Description})
+		for _, sub := range field.Fields {
+			roots = append(roots, ExpressionRoot{"event." + field.Name + "." + sub, "The main's " + strings.ReplaceAll(sub, "_", " ")})
+		}
+		if field.Open {
+			roots = append(roots, ExpressionRoot{"event." + field.Name + ".<path>", "A field of " + field.Name})
+		}
+	}
+	return roots
+}
+
 // ExpressionContexts lists, for each place that takes ${{ }}, what it may
 // read. They are the rules validateReferences and the trigger runtimes
 // apply, for the editor's completion.
@@ -121,5 +138,6 @@ func ExpressionContexts() []ExpressionContext {
 		{Location: "trigger." + TriggerChatMessage, Description: "The inputs of a chat message trigger", Roots: chatEventRoots},
 		{Location: "trigger." + TriggerChatMention, Description: "The inputs of a chat mention trigger", Roots: chatEventRoots},
 		{Location: "trigger." + TriggerChatButton, Description: "The inputs of a chat button trigger", Roots: chatButtonRoots},
+		{Location: "trigger." + TriggerHandoff, Description: "The inputs of a handoff trigger: what the main sent, as data", Roots: handoffRoots()},
 	}
 }

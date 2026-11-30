@@ -1,0 +1,38 @@
+schema_version: 2
+name: handoff
+title: Handed-off task
+tags: [handoff]
+run_title: Handoff ${{ workflow.inputs.task.title }}
+description: >-
+  Runs a task a main hands to this worker the way the built-in process does:
+  the handoff's agent works on its brief on the handoff's branch, then the
+  card moves to Done. Use it when you want to change what this worker does
+  with handed-off work; add default: true to make it the process for every
+  handoff that names none.
+inputs:
+  task: {type: task, required: true}
+on:
+  handoff:
+    # default: true makes this the process of every handoff that names no
+    # workflow. Until then, a main runs it only by naming it.
+    # purposes: [make-change] limits it to handoffs that make a change.
+    inputs:
+      task: ${{ event.task }}
+steps:
+  # Steps before the agent go here: they run once the card is made.
+  - id: agent
+    title: The handed-off agent works on the task
+    type: handoff.agent
+    with:
+      task: ${{ workflow.inputs.task }}
+      # prompt: adds this worker's own instructions after the brief.
+  # Review passes run beside this workflow, as for the built-in process: a
+  # reviewed handoff counts as done only once its review is clean, whatever
+  # moves the card. Steps after the agent (checks, notes, a review of your
+  # own) go here, before the card moves.
+  - id: done
+    title: Move the card to Done
+    type: task.move
+    with:
+      task: ${{ workflow.inputs.task }}
+      column: Done

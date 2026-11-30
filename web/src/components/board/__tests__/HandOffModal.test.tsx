@@ -366,6 +366,41 @@ describe("HandOffModal", () => {
       ],
     }
 
+    it("offers the worker's processes, its default first, with what each does", async () => {
+      vm1Advert = { ...advert, features: ["workflow"], workflows: [
+        { name: "build", title: "Build with checks", description: "Builds it and runs task check before it pushes.", purposes: ["make-change"], inputs: ["task"], default: false },
+        { name: "handoff", title: "Handed-off task", description: "Runs it the way the built-in process does.", purposes: [], inputs: ["task"], default: true },
+        { name: "look", title: "Look into it", description: "Answers in a note.", purposes: ["find-out"], inputs: ["task"], default: false },
+      ] }
+      const { onHandedOff } = renderForm()
+      const process = await screen.findByRole("combobox", { name: "Process" }) as HTMLSelectElement
+      expect(Array.from(process.options).map((o) => o.textContent)).toEqual(["Handed-off task (default)", "Build with checks"])
+      expect(process.value).toBe("")
+      expect(screen.getByText("Runs it the way the built-in process does.")).toBeTruthy()
+
+      fireEvent.change(process, { target: { value: "build" } })
+      expect(screen.getByText("Builds it and runs task check before it pushes.")).toBeTruthy()
+      // Find out offers only what takes it, and a choice that does not is dropped.
+      fireEvent.click(screen.getByRole("radio", { name: /Find out/ }))
+      expect(Array.from(process.options).map((o) => o.value)).toEqual(["", "look"])
+      expect(process.value).toBe("")
+      fireEvent.click(screen.getByRole("radio", { name: /Make a change/ }))
+      fireEvent.change(process, { target: { value: "build" } })
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Repository" }), { target: { value: "acme/widget" } })
+      fireEvent.click(screen.getByRole("button", { name: "Hand off" }))
+      await waitFor(() => expect(onHandedOff).toHaveBeenCalledTimes(1))
+      expect(posts[0].body.workflow).toBe("build")
+    })
+
+    it("hides Process for a worker that advertises no workflows", async () => {
+      vm1Advert = { ...advert, features: ["workflow"], workflows: [] }
+      renderForm()
+      await screen.findByRole("combobox", { name: "Agent tool" })
+      await waitFor(() => expect((screen.getByRole("combobox", { name: "Worker" }) as HTMLSelectElement).value).toBe("srv-vm1"))
+      expect(screen.queryByRole("combobox", { name: "Process" })).toBeNull()
+    })
+
     it("offers only the repositories the worker can clone, and those only it has", async () => {
       vm1Advert = advert
       renderForm()

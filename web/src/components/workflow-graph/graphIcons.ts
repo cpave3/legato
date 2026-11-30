@@ -1,4 +1,4 @@
-import { ArrowRightLeft, AtSign, BookOpen, Bot, CircleStop, Clock, Columns3, FileText, FileX, FolderSearch, FolderX, GitBranch, GitPullRequest, Hand, ListFilter, MessageCircle, MessageSquarePlus, MessageSquareQuote, MessageSquareShare, MessageSquareText, MessageSquareWarning, MessagesSquare, MousePointerClick, Repeat, Send, Shrink, Smile, SmilePlus, StickyNote, Tag, TicketCheck, TicketPlus, Tickets, Trash2, UserCheck, Workflow, type LucideIcon } from "lucide-react"
+import { ArrowRightLeft, AtSign, Handshake, BookOpen, Bot, CircleStop, Clock, Columns3, FileText, FileX, FolderSearch, FolderX, GitBranch, GitPullRequest, Hand, ListFilter, MessageCircle, MessageSquarePlus, MessageSquareQuote, MessageSquareShare, MessageSquareText, MessageSquareWarning, MessagesSquare, MousePointerClick, Repeat, Send, Shrink, Smile, SmilePlus, StickyNote, Tag, TicketCheck, TicketPlus, Tickets, Trash2, UserCheck, Workflow, type LucideIcon } from "lucide-react"
 
 // The icon of each step type and trigger kind, as the graph's nodes draw
 // them; one it does not know gets Workflow's.
@@ -10,6 +10,7 @@ export const stepIcons: Record<string, LucideIcon> = {
   "agent.interview": MessagesSquare,
   "agent.stop": CircleStop,
   "agent.compact": Shrink,
+  "handoff.agent": Handshake,
   "task.note": StickyNote,
   "task.move": ArrowRightLeft,
   "task.context": FileText,
@@ -43,6 +44,7 @@ export const triggerIcons: Record<string, LucideIcon> = {
   "chat.message": MessageCircle,
   "chat.mention": AtSign,
   "chat.button": MousePointerClick,
+  handoff: Handshake,
 }
 
 export function stepIcon(type: string): LucideIcon {

@@ -73,6 +73,9 @@ type HandedOffRestart struct {
 	Note      string
 	Resources []Resource
 	Stop      func(ctx context.Context) error
+	// step is the workflow step the agent was on, which goes on in the
+	// new agent; nil for none.
+	step *workflowStepResume
 }
 
 // SetHandedOffAgents makes restarts of handed-off cards' agents go through
@@ -236,7 +239,7 @@ func (a *agentService) openAgentStep(ctx context.Context, sessionID int) *interr
 		return nil
 	}
 	for _, attempt := range attempts {
-		if attempt.ExecutorType == "agent.run" {
+		if workflowAgentStep(attempt.ExecutorType) {
 			return &interruptedAttempt{attempt: attempt}
 		}
 	}
@@ -252,16 +255,31 @@ func (a *agentService) restartHandedOff(ctx context.Context, handedOff HandedOff
 	}
 	taskID := session.TaskID
 	stopped := false
-	err := handedOff.RestartHandedOff(ctx, taskID, HandedOffRestart{
+	// A handoff workflow's agent comes back on its open step (LEG-722),
+	// held through the stop as a workflow agent's reload holds it.
+	open := a.openAgentStep(ctx, session.ID)
+	r := HandedOffRestart{
 		Note: restartNote(false, true, true), Resources: resources,
 		Stop: func(ctx context.Context) error {
+			if open != nil {
+				if err := a.store.SuspendWorkflowStep(ctx, open.attempt.RunID, open.attempt.Path, open.attempt.ID, workflowReloadingReason); err != nil {
+					return fmt.Errorf("holding step %s of %s for the reload: %w", open.attempt.Path, open.attempt.RunID, err)
+				}
+			}
 			stopped = true
 			return a.stopAgent(ctx, taskID, false)
 		},
-	})
+	}
+	if open != nil {
+		r.step = a.stepResume(*session, open, workflowStepOpenNote(open.attempt.Path, open.attempt.RunID))
+	}
+	err := handedOff.RestartHandedOff(ctx, taskID, r)
 	if err != nil && !stopped && errors.Is(err, ErrAuthorNotResumable) {
 		// Refused before anything stopped: the agent runs on.
 		return fmt.Errorf("%w: %w", ErrAgentNotRestartable, err)
+	}
+	if err != nil && stopped && open != nil {
+		a.failInterruptedStep(ctx, open, "its agent could not be started again after a reload: "+reasonOf(err))
 	}
 	return err
 }

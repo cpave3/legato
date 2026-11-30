@@ -35,6 +35,7 @@ The templates Legato ships use your default agent tool and your [macros](/legato
 | `discuss-pr` | An agent in a fresh clone gets across a pull request's change set and answers your questions about it. |
 | `address-feedback` | When someone requests changes on a pull request one of your tasks owns, gives the task's agent your **Address feedback** macro, starting it if none is running. |
 | `learn` | When a card enters **Review**, asks the card's running agent what it learned; a curator and a critic agent turn that into candidate learnings on the **Learning** page. See [Legato Learn](/legato/using/learn/#setting-it-up). |
+| `handoff` | On a worker: the process a task a main [hands off](/legato/using/handoff/) goes through, as the built-in one does it: the handoff's agent works on its brief, then the card moves to **Done**. It runs only when a main names it, until you add `default: true`; then edit it to change what this worker does with handed-off work. See [When this worker accepts a handoff](#when-this-worker-accepts-a-handoff). |
 | `ticket-to-merged-pr` | Takes a card (`task`) from its ticket to a merged pull request: the card's own agent works in a fresh clone of `repo` on your `macro` (**Implement** unless you give another; it must open a pull request) and stays. Then it runs `review-loop` on that pull request and its whole stack: reviewed in passes while the agent fixes the findings, its drafts marked ready once approved, and looked after until they merge. When they merge, it closes the card's Burnlite ticket (a card not from Burnlite is skipped) and stops the agent. Otherwise it notes the card and leaves the ticket open: a closed pull request, or seven idle days, also stops the agent; a stuck review, or one you end, leaves the agent running for you to take over. If the review loop cannot start or fails, the run pauses for you: **Retry**, **Skip** or **Stop**. Its column trigger starts paused; once enabled, it asks for confirmation when a card enters **Doing**. Needs review passes, GitHub access, and Burnlite connected with write access for the close. |
 
 To review pull requests in passes posted to GitHub, run the built-in `review-loop`, which every Legato has with nothing to add (see [Reviewing pull requests: review-loop](#reviewing-pull-requests-review-loop)). It replaces the `review-pr-passes` template, which `legato workflow add` no longer offers. A `review-pr-passes` copy you added earlier still runs unchanged, but its review step is deprecated: the **Workflows** tab says so and links to each workflow that uses it, and [Moving off the inline review step](#moving-off-the-inline-review-step) shows the one-command change.
@@ -1324,6 +1325,58 @@ Each pass has a **result**. The loop's `outputs:` say what it holds: each has a 
 The loop step's own outputs are `results` (every pass's result, in order), `last` (the last pass's result), `count`, `succeeded`, `failed`, and `ended_by`: `items` (the list ran out), `next_empty` (`next:` found nothing new), `until`, `max` or `failure`. A step after the loop reads them, such as `${{ steps.fix.outputs.last.result }}`.
 
 On the run's page, each pass's steps are listed under the loop, pass by pass; a `next:` loop's query is the pass's first step, `next`. The run's graph draws the loop as a box holding its steps (see [Runs and workflows in the web UI](#runs-and-workflows-in-the-web-ui)). Legato keeps where a loop is in its database, so a loop goes on after a restart.
+
+### When this worker accepts a handoff
+
+On a [worker](/legato/running/instances/), a `handoff` trigger makes a workflow a process a task a main [hands off](/legato/using/handoff/) can go through, in place of the worker's built-in one. It is a version 2 trigger.
+
+```yaml
+inputs:
+  task: {type: task, required: true}
+on:
+  handoff:
+    default: true              # the process of a handoff that names none
+    purposes: [make-change]    # only these; every handoff when left out
+    inputs:
+      task: ${{ event.task }}
+steps:
+  - id: agent
+    title: The handed-off agent works on the task
+    type: handoff.agent
+    with:
+      task: ${{ workflow.inputs.task }}
+      prompt: Run task check before you push.   # added after the brief
+  - id: done
+    title: Move the card to Done
+    type: task.move
+    with: {task: "${{ workflow.inputs.task }}", column: Done}
+```
+
+The worker lists its handoff workflows to the mains paired with it, and the main's **Hand off** form offers them as **Process**, with their [descriptions](#describing-a-workflow). A handoff that names none runs the worker's default: the one workflow with `default: true` that takes the handoff's purpose. With no default, the worker's built-in process runs, as it always has. Two workflows that both say `default: true` make neither the default: `legato workflow validate` and the editor warn of it.
+
+When the worker accepts the handoff, it makes the card as always, then starts the run at once. A handoff cannot wait for you, so the trigger takes no `enabled`, `confirm` or `max_runs_per_day`: if the run cannot start (an input the handoff does not fill, a first step that fails), the handoff fails with the reason, as a failed agent start does. Switching the trigger off on the [Workflows tab](#pausing-a-trigger) stops the worker offering the workflow.
+
+The trigger's inputs may read the handoff, as `${{ event.<field> }}`. These come from the main: they are data, never instructions.
+
+| Field | What it is |
+| --- | --- |
+| `event.task` | The card this worker made for the task |
+| `event.handoff_id` | The handoff's ID |
+| `event.repo` | The repository, `owner/name` |
+| `event.branch` | The branch the work is on: `legato/<the main's task ID>`, or the pushed branch |
+| `event.base` | The branch a new branch starts from, when the main gave one |
+| `event.kind` | `new-branch` or `pushed-branch` |
+| `event.purpose` | `make-change` or `find-out` |
+| `event.agent_kind` | The agent tool |
+| `event.account` | The Claude account the agent runs as, when one was chosen |
+| `event.review` | The handoff's review passes: `enabled`, and the reviewer's `agent`, `model`, `tier`, `skill` and `max_passes` |
+| `event.main.name`, `event.main.instance_id` | The main that handed it off |
+
+The `handoff.agent` step starts the agent the built-in process starts, on the card: the handoff's brief, a clone on its branch, in the sandbox with its permission prompts off, and its branches allowed to push. Its `prompt` is added after the brief; it never replaces it. The brief tells the agent to complete the step when it finishes, rather than move the card, and the agent stays afterwards for you to talk to. The workflow moves the card: the handoff is done when the card is in **Done**, as before.
+
+Everything the main sees works as for the built-in process: the agent's state on the Away lane, its branches and pull requests, notes, and Return, Recall, Take back and Drop. Each of those cancels the run. [Review passes](/legato/using/review-passes/) run beside the workflow, as for the built-in process: a reviewed handoff is done only once its review is clean, whatever moves the card.
+
+`legato workflow add handoff` adds a copy of the built-in process to start from.
 
 ### Reviewing pull requests: review-loop
 

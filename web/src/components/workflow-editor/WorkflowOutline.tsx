@@ -15,7 +15,7 @@ import { useOutlineSelection } from "./useOutlineSelection"
 import { stepListOf, useOutlineEditing } from "./useOutlineEditing"
 import { savedIdsOf, selectionAt, nodeOf, orderOf, rowsOf, type Row } from "./outlineRows"
 import { noOptions, type BuilderOptions, type StepValue } from "./stepForms"
-import { triggerKinds } from "./triggerForms"
+import { triggerFitsVersion, triggerKinds } from "./triggerForms"
 import type { WorkflowGraphModel } from "../../lib/workflow"
 
 export type WorkflowOutlineProps = {
@@ -119,7 +119,7 @@ function Outline(props: WorkflowOutlineProps) {
 
   const sectionProps = { containers: rows.about.containers, editing, rowItem, onEditYaml: () => onEditYaml() }
   const stepRow = (row: Row) => <StepRow key={addressOf(row.selection)} row={row} list={list} editing={editing} narrow={narrow} rowButton={rowButton} palette={palette} editor={editor} />
-  const whenBody = <TriggersBody {...sectionProps} rows={rows.when} missing={triggerKinds.filter(t => !(t.kind in triggersOf(values)))} adding={adding} setAdding={setAdding} onAdd={addTrigger} />
+  const whenBody = <TriggersBody {...sectionProps} rows={rows.when} missing={triggerKinds.filter(t => !(t.kind in triggersOf(values)) && triggerFitsVersion(t.kind, values))} adding={adding} setAdding={setAdding} onAdd={addTrigger} />
   const asksBody = <InputsBody {...sectionProps} rows={rows.asks} onAdd={addAnInput} />
   const thenBody = <StepsBody {...sectionProps} rows={rows.then} stepRow={stepRow} count={placed.length} warning={warning} adding={adding} setAdding={setAdding} palette={palette} />
   const aboutBody = <ul className="flex flex-col">{rowItem(order[order.length - 1])}</ul>

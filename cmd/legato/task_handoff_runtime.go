@@ -57,6 +57,12 @@ func newHandoffWorker(deps integrationDeps) *service.HandoffWorkerService {
 	sources := handoffAdvertSources(deps.cfg, deps.db, credentials)
 	sources.ReviewPasses = reviewPassesAdvert(deps.cfg, deps.db)
 	handoffs.SetAdvertSources(sources)
+	// Handoff workflows (LEG-722): the worker's workflows with a handoff
+	// trigger, which a handoff may run in place of the built-in process.
+	if deps.workflows != nil {
+		deps.workflows.SetHandoffWorker(handoffs)
+		handoffs.SetWorkflows(buildWorkflowTriggerCoordinator(deps.db, deps.workflows, deps.cfg, deps.bus))
+	}
 	return handoffs
 }
 

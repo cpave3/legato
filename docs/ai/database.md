@@ -328,6 +328,8 @@ Migration `120_worker_advert.sql` adds `workers.advert` (JSON, `NULL` until read
 
 Migration `121_handoff_base.sql` adds `handoffs.base` (default `''`) on a worker: the branch a new-branch handoff starts from, the main's preset `base_branch` for the repository, or `''` for GitHub's default branch. See [Integrations](integrations.md) § Handing off a task.
 
+Migration `177_handoff_workflow.sql` adds `handoffs.workflow` and `handoffs.workflow_run_id` (both default `''`) on a worker (LEG-722): the handoff workflow a handed-off task runs, `''` for the built-in process, and its run once started (`SetHandoffWorkflowRun`). See [Integrations](integrations.md) § Handoff workflows.
+
 ### Usage policy and captured work defaults (LEG-660)
 
 Migration 158 adds the `active_usage_profile` singleton (service-owned JSON state) and `usage_profile_switches`. `SaveUsageProfile` commits a selection, its latch/pin, and the optional history row together. History retains at most 200 switches; ordinary snapshots read the latest 20. Only the process holding `usage.lock` writes this state; every process can read defaults without polling a provider. See [Subscription usage](usage.md).

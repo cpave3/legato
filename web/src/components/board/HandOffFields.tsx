@@ -4,7 +4,7 @@ import { Button } from "../ui/Button"
 import { DialogFooter } from "../ui/Dialog"
 import { agentKindLabel } from "../../lib/agentKind"
 import type { ReviewOverride, ReviewPassesAdvert } from "../../lib/away"
-import { repositoryOptionLabel, reviewFieldValues } from "../../lib/handoffForm"
+import { repositoryOptionLabel, reviewFieldValues, type HandoffProcess } from "../../lib/handoffForm"
 import { advertCanClone, handoffBlock, type Worker, type WorkerAdvert } from "../../lib/workers"
 import type { RepositoryPreset } from "../RepositoryPresetSelect"
 
@@ -118,6 +118,22 @@ export function ToolField({ tool, tools, onChoose }: { tool: string; tools: stri
         {tools.length === 0 && <option value="">The worker's default</option>}
         {tools.map((kind) => <option key={kind} value={kind}>{agentKindLabel(kind)}</option>)}
       </select>
+    </label>
+  )
+}
+
+// ProcessField chooses the worker's handoff workflow the task runs there:
+// its default (or its built-in process) first. The chosen one's
+// description says what it does.
+export function ProcessField({ value, processes, onChange }: { value: string; processes: HandoffProcess[]; onChange: (value: string) => void }) {
+  const chosen = processes.find((p) => p.value === value) ?? processes[0]
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className={fieldLabel}>Process</span>
+      <select aria-label="Process" value={chosen?.value ?? ""} onChange={(event) => onChange(event.target.value)} className={control}>
+        {processes.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+      </select>
+      {chosen?.description && <span className="text-xs text-lw-text-2">{chosen.description}</span>}
     </label>
   )
 }

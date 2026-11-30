@@ -25,7 +25,7 @@ const AgentFromKey = "from"
 
 // agentStepTypes are the step types whose agent a later step can name
 // with {from: <step>}.
-var agentStepTypes = map[string]bool{"agent.run": true, "agent.dispatch": true, "agent.message": true}
+var agentStepTypes = map[string]bool{"agent.run": true, "agent.dispatch": true, "agent.message": true, HandoffAgentStepType: true}
 
 // AgentOnTask reports whether an agent.run step's with.on names a task
 // rather than the workflow's own agent: any value but "" and AgentOnRun.

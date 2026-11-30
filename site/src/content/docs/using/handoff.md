@@ -23,6 +23,7 @@ Before you can hand anything off, pair a worker with this Legato. See [Main and 
    - **Start from**: **A new branch**, named `legato/<task ID>` and made from the repository's base branch (the `base_branch` you set for it on this Legato, else GitHub's default branch), or **A pushed branch**: work you began and pushed to GitHub. For a pushed branch, type its name in **Branch**. See [Start from a pushed branch](#start-from-a-pushed-branch).
    - **Repository**: one of the repositories in Settings › Repositories that has a GitHub name. With none, type its `owner/name`. Nothing is chosen for you: **Hand off** stays unavailable until you pick one, so a task never goes to the wrong repository because you forgot to change a default. The worker's GitHub access decides what it can clone: a repository it can't clone is listed as "vm-1 can't clone it" and cannot be chosen, and a repository only the worker names is offered as "on vm-1 only".
    - **Agent tool**: the tool the worker starts: the tools installed on the worker, its own default first. A worker too old to say lists this Legato's tools.
+   - **Process**: what the worker does with the task, when it has [handoff workflows](/legato/using/workflows/#when-this-worker-accepts-a-handoff): its default first (or **Built-in process** when it has none for the purpose), then its other workflows that take the purpose, each with what it does. A worker with none, or too old for them, shows no **Process**: it runs its built-in process.
 
    Below the fields, the form warns of what your agents have here and the worker's agent would not: skills and MCP connections that are on here but not there ("Not on vm-1: skill pr, MCP connection linear"). It is a warning: you can still hand off.
 4. Choose **Hand off**.
@@ -33,7 +34,7 @@ The worker fetches the repository from GitHub before it clones it, so the agent 
 
 An API handoff can name a Claude `account` on the worker. Only its logical name travels: its directory and login stay on the worker. The worker refuses an account it does not have. Pending starts keep the accepted account, and a resumed author keeps its original conversation account.
 
-The worker starts the agent in its sandbox, with its tool's own permission prompts off, and a brief that tells it to work alone, record its decisions in notes, and move the card to Done when it is through. See [On the worker](/legato/running/instances/#on-the-worker).
+The worker starts the agent in its sandbox, with its tool's own permission prompts off, and a brief that tells it to work alone, record its decisions in notes, and move the card to Done when it is through. See [On the worker](/legato/running/instances/#on-the-worker). A worker [handoff workflow](/legato/using/workflows/#when-this-worker-accepts-a-handoff) starts the same agent, and may do more around it.
 
 ### Start from a pushed branch
 
@@ -70,6 +71,7 @@ The form says why, in the words of the main or the worker, and nothing is handed
 - **The worker has no sandbox**, or **does not know the agent tool** you chose. Choose another worker or tool.
 - **The worker cannot clone the repository**, for example because its GitHub credential cannot read it.
 - **Update the worker**: the worker runs a Legato too old to take a handoff, or too old for what this one needs: a ticket's text, a start from a pushed branch, a base branch other than the default, or your review settings. The message names what it lacks ("vm-1 is too old for ticket: update it"), and nothing is sent. A plain task on a new branch still goes to an older worker, and so does what that worker's release already took (a ticket from v0.7.2, review settings from v0.9.0).
+- **No such process**: the worker has no handoff workflow of that name, or the workflow takes only other purposes ("vm-1's workflow build takes only make-change handoffs, not find-out"). A worker too old for handoff workflows says to update it.
 - **No branch name**: starting from a pushed branch needs the branch's name.
 - **No key**: a task from a ticket provider that has no ticket key cannot be handed off.
 

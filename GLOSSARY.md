@@ -36,6 +36,10 @@ _Avoid_: fix handoff
 A handoff whose agent answers a question in notes and pushes nothing.
 _Avoid_: investigation, read-only handoff
 
+**Handoff workflow**:
+A worker instance's workflow with a handoff trigger: the process a handed-off task goes through there, in place of the built-in one. A main may name one; the worker's default runs otherwise.
+_Avoid_: handoff process, worker pipeline
+
 **Away**:
 The state of a task on its main instance while a worker instance holds it.
 _Avoid_: delegated, remote

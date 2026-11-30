@@ -34,6 +34,7 @@ export const runStateWords: Record<NodeRunState, string> = { waiting: "Waiting",
 const stepTypeLabels: Record<string, string> = {
   "agent.run": "Agent",
   "agent.dispatch": "Send to agent",
+  "handoff.agent": "Handed-off agent",
   "agent.message": "Message agent",
   "agent.interview": "Interview",
   "agent.stop": "Stop agent",
@@ -78,6 +79,7 @@ const triggerNames: Record<string, string> = {
   "chat.message": "Chat message",
   "chat.mention": "Bot mentioned",
   "chat.button": "Chat button",
+  handoff: "Handoff accepted",
 }
 
 export function triggerName(kind: string): string {

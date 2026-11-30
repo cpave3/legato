@@ -2593,13 +2593,13 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 			log.Printf("workflow run %s step %s: reading what it waits for as its agent ended: %v; left to the workflow host", attempt.RunID, attempt.Path, err)
 		}
 		if unreadable || slices.Contains(signals, "ended") ||
-			(status == store.AgentSessionInterrupted && len(signals) > 0 && (plainTaskAgent(s) || attempt.ExecutorType != "agent.run")) {
+			(status == store.AgentSessionInterrupted && len(signals) > 0 && (plainTaskAgent(s) || !workflowAgentStep(attempt.ExecutorType))) {
 			if a.bus != nil {
 				a.bus.PublishWorkflowChanged(attempt.RunID)
 			}
 			continue
 		}
-		if status == store.AgentSessionInterrupted && attempt.ExecutorType == "agent.run" {
+		if status == store.AgentSessionInterrupted && workflowAgentStep(attempt.ExecutorType) {
 			if err := a.store.SuspendWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, WorkflowSuspendedReason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 				return err
 			}

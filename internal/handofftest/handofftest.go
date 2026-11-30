@@ -104,6 +104,11 @@ type WorkerOptions struct {
 	// Capabilities, when set, chooses what the worker's agents are given,
 	// in capability folders under the worker's data folder.
 	Capabilities service.CapabilitySource
+	// HandoffWorkflows, when set, are the worker's workflow files, by
+	// name: those with a handoff trigger are its handoff workflows
+	// (Worker.HandoffRuns), run with handoff.agent, task.move and
+	// task.note (LEG-722).
+	HandoffWorkflows map[string]string
 }
 
 // giveCapabilities gives the worker's agents what WorkerOptions.Capabilities
@@ -148,6 +153,9 @@ type Worker struct {
 	// ReviewRuns are the worker's workflows and run caller, with review
 	// passes: workflow review loops and its handoffs' review-loop runs.
 	ReviewRuns *ReviewRuns
+	// HandoffRuns are the workflows its handoff workflows run on, with
+	// WorkerOptions.HandoffWorkflows.
+	HandoffRuns *service.WorkflowService
 
 	// HTTP is the TLS server; URL its address (https://127.0.0.1:port),
 	// which stays the same across restarts.
@@ -284,10 +292,18 @@ func (w *Worker) start() {
 	if setter, ok := w.Agents.(interface{ SetHandedOffAgents(service.HandedOffAgents) }); ok {
 		setter.SetHandedOffAgents(w.Handoffs)
 	}
+	// As wireTaskHandoffs does: a handed-off card's interrupted agent
+	// resumes through its handoff.
+	if routes, ok := w.Agents.(interface {
+		AddInterruptedResumeRoute(service.InterruptedResumeRoute)
+	}); ok {
+		routes.AddInterruptedResumeRoute(w.Handoffs.ResumeInterrupted)
+	}
 	srv.SetTaskHandoffs(w.Handoffs)
 	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
 	srv.SetHandoffReauthEvery(50 * time.Millisecond)
 	w.Server = srv
+	w.wireHandoffWorkflows()
 	// As a worker's runtime with agents.mcp.enabled (the default): its
 	// agents get Legato's tools. Wire may give other sources.
 	w.Handoffs.SetAdvertSources(service.HandoffAdvertSources{MCPTools: func() bool { return true }, ReviewPasses: reviewAdvert})

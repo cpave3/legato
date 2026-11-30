@@ -138,6 +138,8 @@ func (s *HandoffWorkerService) FinishReturn(ctx context.Context, mainInstanceID,
 
 // stopAgent ends a handoff's agents, if any run, in every slot.
 func (s *HandoffWorkerService) stopAgent(ctx context.Context, h *store.Handoff) {
+	// Its workflow's run first, so the agent's end fails no step.
+	s.cancelWorkflow(ctx, h)
 	if s.opts.Agents == nil {
 		return
 	}
@@ -160,6 +162,10 @@ func (s *HandoffWorkerService) stopAgent(ctx context.Context, h *store.Handoff) 
 // reviewer stops, a pass in flight is discarded, and its reviewer slot is
 // free for the next loop.
 func (s *HandoffWorkerService) stopReview(ctx context.Context, h *store.Handoff) {
+	// Every way a handoff ends stops its agent first (stopAgent), which
+	// cancels its run, but unpairing, which keeps the author at work on its
+	// ordinary card: its run ends without stopping it.
+	s.cancelWorkflow(keepHandoffAgent(ctx), h)
 	if s.opts.Reviews != nil {
 		s.opts.Reviews.StopReview(ctx, h.TaskID)
 	}
