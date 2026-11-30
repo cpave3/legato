@@ -32,7 +32,7 @@ func TestWorkItemsAreWrittenWithOneRevisionAndLogged(t *testing.T) {
 	if same := apply(WorkItemsWrite{}); same != second {
 		t.Fatalf("a write of nothing gave revision %d, want %d still", same, second)
 	}
-	rows, err := s.ListWorkItems(ctx)
+	rows, err := s.ListWorkItems(ctx, nil)
 	if err != nil || len(rows) != 1 || rows[0].TaskID != "a" || rows[0].State != "landing" || rows[0].Revision != second {
 		t.Fatalf("items = %+v, %v; want a, landing, at revision %d", rows, err, second)
 	}

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log"
 	"slices"
 	"strings"
@@ -126,7 +125,7 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 	if err != nil {
 		return err
 	}
-	rows, err := e.db.ListWorkItems(ctx)
+	rows, err := e.db.ListWorkItems(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -134,9 +133,7 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 	for i := range tasks {
 		c.addCard(&tasks[i])
 	}
-	for _, row := range rows {
-		c.before[row.TaskID] = row
-	}
+	c.addRows(rows)
 	if err := c.run(ctx, true); err != nil {
 		return err
 	}
@@ -162,15 +159,12 @@ func (e *WorkEngine) Recompute(ctx context.Context, cards []string, causes ...st
 			return err
 		}
 		c.addCard(task)
-		row, err := e.db.GetWorkItem(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		c.before[id] = *row
 	}
+	rows, err := e.db.ListWorkItems(ctx, cards)
+	if err != nil {
+		return err
+	}
+	c.addRows(rows)
 	return c.run(ctx, false)
 }
 
@@ -196,6 +190,12 @@ func (e *WorkEngine) compute(causes []string) *workCompute {
 func (c *workCompute) addCard(task *store.WorkTask) {
 	if task != nil && task.Kind != store.TaskKindReeve && task.Parent == "" && task.OwnRun == "" {
 		c.cards = append(c.cards, task.ID)
+	}
+}
+
+func (c *workCompute) addRows(rows []store.WorkItemRow) {
+	for _, row := range rows {
+		c.before[row.TaskID] = row
 	}
 }
 
@@ -348,21 +348,24 @@ func (e *WorkEngine) Heard(p events.WorkItemsChangedPayload) {
 // is called.
 func (e *WorkEngine) Watch(ctx context.Context, bus *events.Bus) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
-	ch := bus.Subscribe(events.EventWorkItemsChanged)
+	written := bus.Subscribe(events.EventWorkItemsChanged)
 	go func() {
-		defer bus.Unsubscribe(ch)
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case ev := <-ch:
-				if p, ok := ev.Payload.(events.WorkItemsChangedPayload); ok {
-					e.Heard(p)
-				}
-			}
-		}
+		defer bus.Unsubscribe(written)
+		e.hear(ctx, written)
 	}()
 	return cancel
+}
+
+func (e *WorkEngine) hear(ctx context.Context, written <-chan events.Event) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev := <-written:
+			p, _ := ev.Payload.(events.WorkItemsChangedPayload)
+			e.Heard(p)
+		}
+	}
 }
 
 // AsOf is when every item was last computed, zero before this process did
@@ -382,7 +385,7 @@ func (e *WorkEngine) asOfItem(row store.WorkItemRow) time.Time {
 
 // List is every work item as it is kept.
 func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
-	rows, err := e.db.ListWorkItems(ctx)
+	rows, err := e.db.ListWorkItems(ctx, nil)
 	if err != nil {
 		return WorkItems{}, err
 	}

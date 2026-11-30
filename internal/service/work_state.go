@@ -162,8 +162,12 @@ func workDone(f *WorkFacts, now time.Time) *WorkState {
 		return nil
 	}
 	state := inWorkState(WorkDone, WorkRuleDoneColumn, "The card is in %s", nameOr(f.Card.Column, "Done"))
-	if len(f.PRs) > 0 {
-		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", endedPRs(f.PRs))
+	var ended []string
+	for i := range f.PRs {
+		ended = append(ended, f.PRs[i].name()+" "+f.PRs[i].State)
+	}
+	if len(ended) > 0 {
+		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", strings.Join(ended, ", "))
 	}
 	year, month, day := now.Date()
 	if f.endedAt().Before(time.Date(year, month, day, 0, 0, 0, 0, now.Location())) {
@@ -274,7 +278,7 @@ func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
 	if len(open) == 0 {
 		return nil
 	}
-	return inWorkState(WorkReadyToMerge, WorkRuleLayersReady, "%s ready to merge", prsAre(open))
+	return inWorkState(WorkReadyToMerge, WorkRuleLayersReady, "%s ready to merge", prsDo(open, "is", "are"))
 }
 
 // workNeedsReview is an item whose open pull requests wait for a required
@@ -297,7 +301,7 @@ func workNeedsReview(f *WorkFacts, _ time.Time) *WorkState {
 	if len(waits) == 0 {
 		return nil
 	}
-	return inWorkState(WorkNeedsReview, WorkRuleOnlyReviewLeft, "%s only for a required review", prsWait(waits))
+	return inWorkState(WorkNeedsReview, WorkRuleOnlyReviewLeft, "%s only for a required review", prsDo(waits, "waits", "wait"))
 }
 
 // workInReview is an item with an open review loop that has not approved
@@ -334,29 +338,29 @@ func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
 // workLanding is an item whose review approved it: the steward watches,
 // checks run, or it is being marked ready.
 func workLanding(f *WorkFacts, _ time.Time) *WorkState {
-	open := f.openPRs()
-	approved := len(open) > 0
-	for _, pr := range open {
-		loop := f.loopOf(pr)
-		approved = approved && loop != nil && loop.Approved && f.loopAllows(pr)
-	}
-	for i := range f.Loops {
-		loop := &f.Loops[i]
-		approved = approved || (loop.Open && loop.Approved && loop.Owner == f.TaskID)
-	}
-	if !approved {
+	if !f.approved() {
 		return nil
 	}
 	reason := []string{"Approved"}
 	if step := f.stepIn("paused"); step != nil {
 		reason = append(reason, step.name()+" is paused")
 	}
-	for _, pr := range open {
+	for _, pr := range f.openPRs() {
 		if pr.Verdict.State != PRReady && pr.Verdict.Label != "" {
 			reason = append(reason, pr.name()+": "+pr.Verdict.Label)
 		}
 	}
 	return inWorkState(WorkLanding, WorkRuleApproved, "%s", strings.Join(reason, " · "))
+}
+
+// approved says the item's own open loop approved it, or every open pull
+// request of it is at the head its loop approved.
+func (f *WorkFacts) approved() bool {
+	if slices.ContainsFunc(f.Loops, func(loop WorkLoopFact) bool { return loop.Open && loop.Approved && loop.Owner == f.TaskID }) {
+		return true
+	}
+	open := f.openPRs()
+	return len(open) > 0 && !slices.ContainsFunc(open, func(pr *WorkPRFact) bool { return f.loopOf(pr) == nil || !f.loopAllows(pr) })
 }
 
 // workBuilding is anything else in flight.
@@ -573,30 +577,16 @@ func (f *WorkFacts) stepIn(status string) *WorkStepFact {
 
 func (pr *WorkPRFact) name() string { return fmt.Sprintf("#%d", pr.Number) }
 
-func prNames[T WorkPRFact | *WorkPRFact](prs []T, name func(T) string) string {
-	var out []string
+// prsDo are the names of pull requests and what they do, one or many.
+func prsDo(prs []*WorkPRFact, one, many string) string {
+	if len(prs) == 1 {
+		return prs[0].name() + " " + one
+	}
+	names := make([]string, 0, len(prs))
 	for _, pr := range prs {
-		out = append(out, name(pr))
+		names = append(names, pr.name())
 	}
-	return strings.Join(out, ", ")
-}
-
-func prsAre(prs []*WorkPRFact) string {
-	if len(prs) == 1 {
-		return prs[0].name() + " is"
-	}
-	return prNames(prs, (*WorkPRFact).name) + " are"
-}
-
-func prsWait(prs []*WorkPRFact) string {
-	if len(prs) == 1 {
-		return prs[0].name() + " waits"
-	}
-	return prNames(prs, (*WorkPRFact).name) + " wait"
-}
-
-func endedPRs(prs []WorkPRFact) string {
-	return prNames(prs, func(pr WorkPRFact) string { return pr.name() + " " + pr.State })
+	return strings.Join(names, ", ") + " " + many
 }
 
 // words is a status as a person reads it.

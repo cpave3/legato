@@ -62,12 +62,11 @@ func workItemsTeller(send func(ipc.Message)) func(events.WorkItemsChangedPayload
 	}
 }
 
-// workItemsChanged is the event of what another process's engine wrote; ok
-// is false for this process's own message, and one that cannot be read.
-func workItemsChanged(msg ipc.Message) (ev events.Event, ok bool) {
+// publishWorkItemsChanged puts on the bus what another process's engine
+// wrote: not this process's own message, nor one that cannot be read.
+func publishWorkItemsChanged(msg ipc.Message, bus *events.Bus) {
 	var p events.WorkItemsChangedPayload
-	if msg.PID == os.Getpid() || json.Unmarshal([]byte(msg.Content), &p) != nil {
-		return ev, false
+	if msg.PID != os.Getpid() && json.Unmarshal([]byte(msg.Content), &p) == nil {
+		bus.Publish(events.Event{Type: events.EventWorkItemsChanged, At: time.Now(), Payload: p})
 	}
-	return events.Event{Type: events.EventWorkItemsChanged, At: time.Now(), Payload: p}, true
 }

@@ -273,6 +273,14 @@ func (r *workRelink) concerns(ctx context.Context, scope WorkScope, existing []s
 			}
 		}
 	}
+	cards = append(cards, r.movedCards(existing)...)
+	slices.Sort(cards)
+	return slices.DeleteFunc(slices.Compact(cards), func(card string) bool { return card == "" })
+}
+
+// movedCards are the cards a thread left or came to.
+func (r *workRelink) movedCards(existing []store.WorkLink) []string {
+	var cards []string
 	changed, gone := workLinkChanges(existing, r.links)
 	moved := threadSet{}
 	for _, link := range slices.Concat(changed, gone) {
@@ -284,8 +292,7 @@ func (r *workRelink) concerns(ctx context.Context, scope WorkScope, existing []s
 			cards = append(cards, link.TaskID)
 		}
 	}
-	slices.Sort(cards)
-	return slices.DeleteFunc(slices.Compact(cards), func(card string) bool { return card == "" })
+	return cards
 }
 
 // loopCards are the card of a loop and those of its layers.
@@ -445,21 +452,21 @@ func untiedPR(places []store.WorkPR, logins []string) bool {
 
 // workPRState is a pull request's state, the cache's word first.
 func workPRState(places []store.WorkPR) string {
-	state := ""
-	for _, place := range places {
-		if place.State != "" && (state == "" || place.Cached) {
-			state = place.State
-		}
-	}
-	return state
+	return workPRWord(places, func(place store.WorkPR) string { return place.State })
 }
 
 func workPRTitle(places []store.WorkPR) string {
-	title := ""
+	return workPRWord(places, func(place store.WorkPR) string { return place.Title })
+}
+
+// workPRWord is what the first of the places that says something says, or
+// the cache when it does.
+func workPRWord(places []store.WorkPR, said func(store.WorkPR) string) string {
+	word := ""
 	for _, place := range places {
-		if place.Title != "" && (title == "" || place.Cached) {
-			title = place.Title
+		if found := said(place); found != "" && (word == "" || place.Cached) {
+			word = found
 		}
 	}
-	return title
+	return word
 }

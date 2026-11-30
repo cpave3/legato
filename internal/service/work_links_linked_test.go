@@ -91,7 +91,7 @@ func TestAnEventThatNamesNothingConcernsEveryCard(t *testing.T) {
 	for _, tc := range []struct {
 		event   events.EventType
 		payload any
-	}{{events.EventCardsRefreshed, nil}, {events.EventCardsRefreshed, events.CardsRefreshedPayload{}}, {events.EventPRStatusUpdated, nil}} {
+	}{{events.EventCardsRefreshed, nil}, {events.EventCardsRefreshed, events.CardsRefreshedPayload{}}, {events.EventPRStatusUpdated, nil}, {events.EventReviewChanged, events.ReviewChangedPayload{StepID: "i-1", Kind: "brief_answer"}}} {
 		if scope, all := workScopeOf(events.Event{Type: tc.event, Payload: tc.payload}); !all {
 			t.Errorf("%d %+v names %+v, want everything", tc.event, tc.payload, scope)
 		}

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -50,21 +49,26 @@ type WorkItemsWrite struct {
 
 const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json FROM work_items`
 
-// ListWorkItems is every item.
-func (s *Store) ListWorkItems(ctx context.Context) ([]WorkItemRow, error) {
-	var rows []WorkItemRow
-	err := s.db.SelectContext(ctx, &rows, workItemSelect+` ORDER BY task_id`)
-	return rows, err
+// ListWorkItems are the items of the given tasks, every item for nil.
+func (s *Store) ListWorkItems(ctx context.Context, taskIDs []string) ([]WorkItemRow, error) {
+	if taskIDs == nil {
+		rows := []WorkItemRow{}
+		err := s.db.SelectContext(ctx, &rows, workItemSelect+` ORDER BY task_id`)
+		return rows, err
+	}
+	return selectWork[WorkItemRow](ctx, s, workItemSelect+` WHERE task_id IN (?) ORDER BY task_id`, taskIDs)
 }
 
 // GetWorkItem is one item; ErrNotFound for none.
 func (s *Store) GetWorkItem(ctx context.Context, taskID string) (*WorkItemRow, error) {
-	var row WorkItemRow
-	err := s.db.GetContext(ctx, &row, workItemSelect+` WHERE task_id = ?`, taskID)
-	if errors.Is(err, sql.ErrNoRows) {
+	rows, err := s.ListWorkItems(ctx, []string{taskID})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
 		return nil, ErrNotFound
 	}
-	return &row, err
+	return &rows[0], nil
 }
 
 // workRevisionKey counts the writes of work_items, so a revision is never
@@ -92,30 +96,34 @@ func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64
 			ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) RETURNING CAST(value AS INTEGER)`, workRevisionKey); err != nil {
 			return err
 		}
-		for _, row := range write.Changed {
-			row.Revision = revision
-			if _, err := tx.NamedExecContext(ctx, `INSERT INTO work_items (task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json)
-				VALUES (:task_id, :state, :lane, :reason, :rule, :result_json, :revision, :last_progress_at, :as_of, :sources_json)
-				ON CONFLICT (task_id) DO UPDATE SET state = excluded.state, lane = excluded.lane, reason = excluded.reason, rule = excluded.rule,
-					result_json = excluded.result_json, revision = excluded.revision, last_progress_at = excluded.last_progress_at,
-					as_of = excluded.as_of, sources_json = excluded.sources_json`, row); err != nil {
-				return err
-			}
+		// A row takes the place of the one its task had.
+		gone := slices.Clone(write.Gone)
+		for i := range write.Changed {
+			write.Changed[i].Revision = revision
+			gone = append(gone, write.Changed[i].TaskID)
 		}
-		for _, id := range write.Gone {
+		for _, id := range gone {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM work_items WHERE task_id = ?`, id); err != nil {
 				return err
 			}
 		}
-		for _, change := range write.Log {
-			if _, err := tx.NamedExecContext(ctx, `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
-				VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`, change); err != nil {
-				return err
-			}
+		if err := insertWork(ctx, tx, `INSERT INTO work_items (task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json)
+			VALUES (:task_id, :state, :lane, :reason, :rule, :result_json, :revision, :last_progress_at, :as_of, :sources_json)`, write.Changed); err != nil {
+			return err
 		}
-		return nil
+		return insertWork(ctx, tx, `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
+			VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`, write.Log)
 	})
 	return revision, err
+}
+
+func insertWork[T any](ctx context.Context, tx *sqlx.Tx, query string, rows []T) error {
+	for _, row := range rows {
+		if _, err := tx.NamedExecContext(ctx, query, row); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ListWorkStateLog is an item's changes of state, newest first.

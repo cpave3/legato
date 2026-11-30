@@ -38,7 +38,10 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 	}
 	stop()
 	// Its own message comes back to it, and to the process that only reads.
-	if _, ok := workItemsChanged(msg); ok {
+	own := events.New()
+	heard := own.Subscribe(events.EventWorkItemsChanged)
+	handleServeIPCMessage(msg, own, &recordingServeNotifier{})
+	if len(heard) != 0 {
 		t.Error("a process acted on its own message")
 	}
 	mine, err := owner.List(ctx)

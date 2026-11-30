@@ -30,8 +30,8 @@ type workFactsReader struct {
 	facts map[string]*WorkFacts
 	// threads are the cards' threads by kind, with the card of each.
 	threads map[string]map[string]string
-	// loops are those read; owners their cards.
-	loops  []store.ReviewLoop
+	// loops are those read, owners their cards.
+	loops  map[string]*store.ReviewLoop
 	owners map[string]string
 	layers map[string][]store.ReviewLoopPR
 }
@@ -39,9 +39,9 @@ type workFactsReader struct {
 // readWorkFacts reads the facts of the given cards, by ID. A card that is
 // archived or gone has none.
 func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bool, ids []string) (map[string]*WorkFacts, error) {
-	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, threads: map[string]map[string]string{}, owners: map[string]string{}}
+	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, threads: map[string]map[string]string{}, owners: map[string]string{}, loops: map[string]*store.ReviewLoop{}}
 	for _, step := range []func(context.Context, []string) error{
-		r.readCards, r.readThreads, r.readPRs, r.readLoops, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readHandoffs, r.readSwarms,
+		r.readCards, r.readThreads, r.readPRs, r.readLoops, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms,
 	} {
 		if err := step(ctx, ids); err != nil {
 			return nil, err
@@ -165,7 +165,8 @@ func (r *workFactsReader) readLoops(ctx context.Context, _ []string) error {
 	for _, l := range links {
 		r.owners[l.ThreadID] = l.TaskID
 	}
-	if r.loops, err = r.db.ListReviewLoopsByID(ctx, ids); err != nil {
+	loops, err := r.db.ListReviewLoopsByID(ctx, ids)
+	if err != nil {
 		return err
 	}
 	layers, err := r.db.ListLayersOfReviewLoops(ctx, ids)
@@ -176,19 +177,23 @@ func (r *workFactsReader) readLoops(ctx context.Context, _ []string) error {
 	for _, layer := range layers {
 		r.layers[layer.LoopID] = append(r.layers[layer.LoopID], layer)
 	}
-	passes, err := r.db.ListWorkPassRows(ctx, ids)
-	if err != nil {
-		return err
+	passes, err := r.readPasses(ctx, ids)
+	for i := range loops {
+		r.loops[loops[i].ID] = &loops[i]
+		r.addLoop(&loops[i], passes[loops[i].ID])
 	}
-	facts := map[string][]WorkPassFact{}
-	for _, p := range passes {
-		facts[p.LoopID] = append(facts[p.LoopID], WorkPassFact{Pass: p.Pass, State: p.State, Verdict: p.Verdict, Reason: p.Reason,
+	return err
+}
+
+// readPasses are the passes of loops, by loop.
+func (r *workFactsReader) readPasses(ctx context.Context, loopIDs []string) (map[string][]WorkPassFact, error) {
+	rows, err := r.db.ListWorkPassRows(ctx, loopIDs)
+	passes := map[string][]WorkPassFact{}
+	for _, p := range rows {
+		passes[p.LoopID] = append(passes[p.LoopID], WorkPassFact{Pass: p.Pass, State: p.State, Verdict: p.Verdict, Reason: p.Reason,
 			StartedAt: storeTime(p.StartedAt), EndedAt: storeTime(p.EndedAt)})
 	}
-	for i := range r.loops {
-		r.addLoop(&r.loops[i], facts[r.loops[i].ID])
-	}
-	return nil
+	return passes, err
 }
 
 // addLoop gives a loop to the card it belongs to and to those whose pull
@@ -214,8 +219,11 @@ func (r *workFactsReader) addLoop(rec *store.ReviewLoop, passes []WorkPassFact) 
 }
 
 func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
+	// As confirmed has it: at its clean pass, confirmed at GitHub's heads, and
+	// not sent back to review since.
+	approved := rec.Phase == ReviewPhaseClean && !rec.ConfirmClean && approvedAtConfirm(rec)
 	fact := WorkLoopFact{ID: rec.ID, Owner: r.owners[rec.ID], Repo: rec.Repo, Open: rec.State == store.ReviewLoopOpenState, Phase: rec.Phase,
-		Outcome: rec.Outcome, Reason: rec.Reason, Approved: loopApproved(rec), AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
+		Outcome: rec.Outcome, Reason: rec.Reason, Approved: approved, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
 		RunID: rec.RunID, HandoffID: rec.HandoffID, Pass: rec.Pass, MaxPasses: rec.MaxPasses, Stewarding: stewarding(rec), Held: rec.Held,
 		LastWake: rec.LastWake, HumanGate: humanGate(rec), AuthorAway: rec.AwayWhy, LastWakeAt: storeTime(rec.LastWakeAt),
 		CreatedAt: storeTime(rec.CreatedAt), ConfirmedAt: storeTime(rec.ConfirmedAt), ClosedAt: storeTime(rec.ClosedAt), ReadAt: r.now}
@@ -227,12 +235,6 @@ func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
 			PinnedHead: layer.PinnedHead, AuthorTask: layer.AuthorTask})
 	}
 	return fact
-}
-
-// loopApproved says a loop's record is what confirmed calls approved: at its
-// clean pass, confirmed at GitHub's heads, and not sent back to review.
-func loopApproved(rec *store.ReviewLoop) bool {
-	return rec.Phase == ReviewPhaseClean && !rec.ConfirmClean && approvedAtConfirm(rec)
 }
 
 func (r *workFactsReader) addLoopWaits(f *WorkFacts, rec *store.ReviewLoop) {
@@ -372,10 +374,6 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 	if err != nil {
 		return err
 	}
-	loops := map[string]*store.ReviewLoop{}
-	for i := range r.loops {
-		loops[r.loops[i].ID] = &r.loops[i]
-	}
 	for _, b := range briefs {
 		f := r.card(store.WorkLinkBrief, b.ID)
 		if f == nil {
@@ -383,13 +381,9 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 		}
 		fact := WorkBriefFact{ID: b.ID, LoopID: b.LoopID, Revision: b.Revision, State: b.State, EndedAt: storeTime(b.EndedAt), ReadAt: r.now}
 		if b.Newest && b.State == BriefReady {
-			items, err := r.db.ListReviewBriefItems(ctx, b.ID)
-			if err != nil {
+			if err := r.readBriefItems(ctx, f, &fact); err != nil {
 				return err
 			}
-			fact.Pending = briefPending(items)
-			loop := loops[b.LoopID]
-			fact.HoldsGate = loop != nil && fact.Pending > 0 && (briefHoldsGate(loop, fact.Pending) || f.waitsOnBrief(loop))
 			if !b.QueueDone || fact.HoldsGate {
 				f.Queue = append(f.Queue, WorkQueueFact{Kind: ReviewQueueBrief, ID: b.ID, Pending: fact.Pending, ReadyAt: fact.EndedAt, ReadAt: r.now})
 			}
@@ -397,6 +391,16 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 		f.Briefs = append(f.Briefs, fact)
 	}
 	return nil
+}
+
+// readBriefItems says how much of a ready brief waits, and whether its
+// loop's gate does.
+func (r *workFactsReader) readBriefItems(ctx context.Context, f *WorkFacts, fact *WorkBriefFact) error {
+	loop := r.loops[fact.LoopID]
+	items, err := r.db.ListReviewBriefItems(ctx, fact.ID)
+	fact.Pending = briefPending(items)
+	fact.HoldsGate = loop != nil && fact.Pending > 0 && (briefHoldsGate(loop, fact.Pending) || f.waitsOnBrief(loop))
+	return err
 }
 
 // waitsOnBrief says a step of a loop's run waits for the loop's brief.
@@ -462,22 +466,16 @@ func (r *workFactsReader) readAsks(ctx context.Context, _ []string) error {
 	return err
 }
 
-// readHandoffs reads the cards away on workers, and those a main handed to
-// this worker.
-func (r *workFactsReader) readHandoffs(ctx context.Context, ids []string) error {
+// readAway reads the cards away on workers, and when those were heard.
+func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 	away, err := r.db.ListOpenAwayTasksOf(ctx, ids)
-	if err != nil {
+	if err != nil || len(away) == 0 {
 		return err
 	}
+	workers, err := r.db.ListAllWorkers(ctx)
 	heard := map[string]time.Time{}
-	if len(away) > 0 {
-		workers, err := r.db.ListAllWorkers(ctx)
-		if err != nil {
-			return err
-		}
-		for _, w := range workers {
-			heard[w.InstanceID] = storeTime(strValue(w.LastPullAt))
-		}
+	for _, w := range workers {
+		heard[w.InstanceID] = storeTime(strValue(w.LastPullAt))
 	}
 	for _, a := range away {
 		if f := r.facts[a.TaskID]; f != nil {
@@ -486,6 +484,11 @@ func (r *workFactsReader) readHandoffs(ctx context.Context, ids []string) error 
 				State: a.State, View: view.View, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
+	return err
+}
+
+// readHandoffs reads the cards a main handed to this worker.
+func (r *workFactsReader) readHandoffs(ctx context.Context, _ []string) error {
 	open, err := r.db.ListOpenHandoffs(ctx)
 	for _, h := range open {
 		f := r.facts[h.TaskID]

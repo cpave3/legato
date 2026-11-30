@@ -47,15 +47,8 @@ var workEventNames = map[events.EventType]string{
 // nothing, so everything is.
 func workScopeOf(ev events.Event) (scope WorkScope, all bool) {
 	switch p := ev.Payload.(type) {
-	case events.CardsRefreshedPayload:
-		scope.addTasks(p.TaskIDs...)
-		return scope, len(scope.Tasks) == 0
 	case events.ReviewChangedPayload:
-		scope.addTasks(p.TaskID)
-		if p.TaskID == "" && p.TourID != "" {
-			scope.Tours = append(scope.Tours, p.TourID)
-		}
-		return scope, false
+		return reviewEventScope(p)
 	case events.PRStatusUpdatedPayload:
 		scope.addTasks(p.TaskIDs...)
 		for _, pr := range p.PRs {
@@ -77,6 +70,16 @@ func workScopeOf(ev events.Event) (scope WorkScope, all bool) {
 	return WorkScope{}, true
 }
 
+// reviewEventScope is the task of a review, or its tour's; a brief's item alone
+// names neither.
+func reviewEventScope(p events.ReviewChangedPayload) (scope WorkScope, all bool) {
+	scope.addTasks(p.TaskID)
+	if p.TourID != "" {
+		scope.Tours = []string{p.TourID}
+	}
+	return scope, p.TaskID == "" && p.TourID == ""
+}
+
 // cardEventTasks is the card or agent an event without a payload type of its
 // own names.
 func cardEventTasks(payload any) ([]string, bool) {
@@ -85,6 +88,8 @@ func cardEventTasks(payload any) ([]string, bool) {
 		return []string{p}, true
 	case map[string]string:
 		return []string{p["id"]}, true
+	case events.CardsRefreshedPayload:
+		return p.TaskIDs, len(p.TaskIDs) > 0
 	}
 	return nil, false
 }
