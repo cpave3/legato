@@ -90,7 +90,7 @@ func (p *prTrackingService) DiscoverPRs(ctx context.Context, taskID string) erro
 		return err
 	}
 	changed, err := p.syncTask(ctx, task, cc, syncMode{discover: true}, newPRListings(p.gh))
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return err
 }
 
@@ -116,7 +116,7 @@ func (p *prTrackingService) RefreshBranchStates(ctx context.Context, taskID, rep
 		cc != nil && cc.Repo == repo && slices.Contains(branches, firstNonEmpty(legacy.Branch, cc.Branch)) {
 		adopted, err := p.adoptLegacyPR(ctx, taskID, cc, legacy, true)
 		if err != nil {
-			p.publishIfChanged(p.applyDiscoveryOutcome(ctx, taskID, "error", err.Error()))
+			p.publishIfChanged(ctx, p.applyDiscoveryOutcome(ctx, taskID, "error", err.Error()), taskID)
 			return fmt.Errorf("refresh %s PR #%d: %w", taskID, legacy.PRNumber, err)
 		}
 		changed = adopted
@@ -151,7 +151,7 @@ func (p *prTrackingService) RefreshBranchStates(ctx context.Context, taskID, rep
 	if p.writeSummary(ctx, taskID, "", "") {
 		changed = true
 	}
-	p.publishIfChanged(changed)
+	p.publishIfChanged(ctx, changed, taskID)
 	return errors.Join(errs...)
 }
 
@@ -780,10 +780,46 @@ func (p *prTrackingService) writeSummary(ctx context.Context, taskID, outcome, s
 	return p.store.UpdatePRMeta(ctx, taskID, raw) == nil
 }
 
-func (p *prTrackingService) publishIfChanged(changed bool) {
-	if changed && p.bus != nil {
-		p.bus.Publish(prStatusUpdated())
+// publishIfChanged announces the pull requests of the tasks that changed.
+func (p *prTrackingService) publishIfChanged(ctx context.Context, changed bool, taskIDs ...string) {
+	if !changed || p.bus == nil {
+		return
 	}
+	payload := events.PRStatusUpdatedPayload{TaskIDs: taskIDs}
+	for _, id := range taskIDs {
+		for _, ref := range p.taskPRRefs(ctx, id) {
+			if !slices.Contains(payload.PRs, ref) {
+				payload.PRs = append(payload.PRs, ref)
+			}
+		}
+	}
+	p.bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: time.Now(), Payload: payload})
+}
+
+// taskPRRefs are the pull requests a task has now: its tracked branches' and
+// its single field's.
+func (p *prTrackingService) taskPRRefs(ctx context.Context, taskID string) []events.PRRef {
+	var refs []events.PRRef
+	rows, _ := p.store.ListTaskBranches(ctx, taskID)
+	for _, row := range rows {
+		refs = append(refs, prRefOf(row.Repo, row.PR)...)
+	}
+	task, err := p.store.GetTask(ctx, taskID)
+	if err != nil {
+		return refs
+	}
+	if meta, _ := store.ParsePRMeta(task.PRMeta); meta != nil {
+		refs = append(refs, prRefOf(meta.Repo, meta)...)
+	}
+	return refs
+}
+
+// prRefOf is a pull request as events name it, none for one not known yet.
+func prRefOf(repo string, pr *store.PRMeta) []events.PRRef {
+	if repo == "" || pr == nil || pr.PRNumber <= 0 {
+		return nil
+	}
+	return prRefs(repo, pr.PRNumber)
 }
 
 // matchUniquePRs is matchTaskPRs, taking a PR by commit only when the commit

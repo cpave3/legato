@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -332,5 +333,70 @@ func TestEveryChangeOfAStatusIsPublished(t *testing.T) {
 			t.Fatal(err)
 		}
 		heard(t, updated)
+	})
+}
+
+// Each EventPRStatusUpdated names the pull requests it is about.
+func TestAPRStatusEventNamesItsPullRequests(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	named := func(t *testing.T, updated <-chan events.Event, want events.PRStatusUpdatedPayload) {
+		t.Helper()
+		select {
+		case ev := <-updated:
+			if got, _ := ev.Payload.(events.PRStatusUpdatedPayload); len(want.TaskIDs) > 0 && len(got.TaskIDs) == 0 {
+				ev = <-updated // the read of the pull request linked comes first
+			}
+			if got, _ := ev.Payload.(events.PRStatusUpdatedPayload); !reflect.DeepEqual(got, want) {
+				t.Fatalf("the event's payload is %+v, want %+v", ev.Payload, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("no EventPRStatusUpdated")
+		}
+	}
+	widget := func(numbers ...int) events.PRStatusUpdatedPayload {
+		var p events.PRStatusUpdatedPayload
+		for _, n := range numbers {
+			p.PRs = append(p.PRs, events.PRRef{Repo: "acme/widget", Number: n})
+		}
+		return p
+	}
+	t.Run("a read", func(t *testing.T) {
+		t.Parallel()
+		db, bus := newTestPRStore(t), events.New()
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		recordPRStatuses(ctx, db, bus, "Acme/Widget", time.Now(), []PRWatch{{Number: 7, State: "open"}, {Number: 8, State: "open"}})
+		named(t, updated, widget(7, 8))
+	})
+	t.Run("a push", func(t *testing.T) {
+		t.Parallel()
+		db, bus := newTestPRStore(t), events.New()
+		trackPR(t, db, "task-1", 7, PRWatch{HeadBranch: "legato/7"})
+		trackPR(t, db, "task-2", 8, PRWatch{HeadBranch: "legato/8"})
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		InvalidatePRStatuses(ctx, db, bus, GitPush{Repo: "acme/widget", Refs: []string{"refs/heads/legato/7"}})
+		named(t, updated, widget(7))
+	})
+	t.Run("state alone", func(t *testing.T) {
+		t.Parallel()
+		db, bus := newTestPRStore(t), events.New()
+		trackPR(t, db, "task-1", 7, PRWatch{})
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		observePRState(ctx, db, bus, "acme/widget", time.Now().Add(time.Second), &store.PRMeta{PRNumber: 7, State: "OPEN", IsDraft: true})
+		named(t, updated, widget(7))
+	})
+	t.Run("a card's link", func(t *testing.T) {
+		t.Parallel()
+		db, bus := newTestPRStore(t), events.New()
+		createPRTask(t, db, "task-1")
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		gh := &mockGitHub{prByNumber: map[int]*github.PRStatus{7: {HasPR: true, Number: 7, State: "OPEN", HeadBranch: "feat"}}}
+		svc := newTestPRTrackingService(t, db, bus, gh, time.Minute, 10*time.Minute)
+		if err := svc.LinkPR(ctx, "task-1", "acme", "widget", 7); err != nil {
+			t.Fatal(err)
+		}
+		want := widget(7)
+		want.TaskIDs = []string{"task-1"}
+		named(t, updated, want)
 	})
 }

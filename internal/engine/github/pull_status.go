@@ -43,6 +43,8 @@ type Pull struct {
 	ReviewDecision   *string `json:"reviewDecision"`
 	UpdatedAt        string  `json:"updatedAt"`
 	MergedAt         *string `json:"mergedAt"`
+	// Author is nil for an account that is gone.
+	Author *PullAuthor `json:"author"`
 	// Reviews are the newest dismissed reviews.
 	Reviews struct {
 		Nodes []struct {
@@ -73,6 +75,13 @@ type Pull struct {
 			} `json:"commit"`
 		} `json:"nodes"`
 	} `json:"commits"`
+}
+
+// PullAuthor is who opened a pull request. GraphQL names a bot without the
+// "[bot]" its REST login ends with.
+type PullAuthor struct {
+	Typename string `json:"__typename"`
+	Login    string `json:"login"`
 }
 
 // PullOpinion is a reviewer's latest approval or request for changes.
@@ -158,7 +167,7 @@ func pullsQuery(n int, rules bool) string {
 		}
 		params = append(params, "$"+number+": Int!")
 		fields = append(fields, fmt.Sprintf(`p%d: pullRequest(number: $%s) { number title url state isDraft headRefOid headRefName baseRefName
-mergeable mergeStateStatus reviewDecision updatedAt mergedAt
+mergeable mergeStateStatus reviewDecision updatedAt mergedAt author { __typename login }
 reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
 latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository commit { oid } } }
 baseRef { %s target { ... on Commit { history(first: %d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { %s } } } } } } } }

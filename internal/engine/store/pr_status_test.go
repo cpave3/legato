@@ -54,8 +54,8 @@ func TestAPushLeavesAPRStatusStaleUntilItIsReadAgain(t *testing.T) {
 		return rows[7]
 	}
 	record("aaa", at)
-	if n, err := s.MarkPRStatusStale(ctx, "acme/Widget", "feature", at.Add(time.Minute)); err != nil || n != 1 {
-		t.Fatalf("marked %d, %v", n, err)
+	if marked, err := s.MarkPRStatusStale(ctx, "acme/Widget", "feature", at.Add(time.Minute)); err != nil || len(marked) != 1 || marked[0] != 7 {
+		t.Fatalf("marked %v, %v", marked, err)
 	}
 	if row := record("aaa", at.Add(59*time.Second)); row.StaleAt == "" {
 		t.Fatal("a read begun before the push settled it")
@@ -103,7 +103,27 @@ func TestPRStatusesDue(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// An open pull request tied to no work is still read: its card may have
+	// gone. One that nothing links is not.
+	if err := s.ApplyWorkLinks(ctx, []WorkLink{{Kind: WorkLinkPR, ThreadID: "acme/widget#4"}}, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.PRStatusesDue(ctx, now, 10*time.Minute, 20); err != nil || len(rows) != 2 {
+		t.Fatalf("an untied pull request that is no bot's is read: %+v, %v", rows, err)
+	}
+	bot := statusRow(4, "aaa", `{"author":"legato-author[bot]"}`, now.Add(-30*time.Minute))
+	bot.Branch = "b4"
+	if _, err := s.RecordPRStatus(ctx, bot); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := s.PRStatusesDue(ctx, now, 10*time.Minute, 20)
+	if err != nil || len(rows) != 3 || rows[2].Number != 4 {
+		t.Fatalf("%+v, %v", rows, err)
+	}
+	if err := s.ApplyWorkLinks(ctx, nil, []WorkLink{{Kind: WorkLinkPR, ThreadID: "acme/widget#4"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = s.PRStatusesDue(ctx, now, 10*time.Minute, 20)
 	if err != nil || len(rows) != 2 || rows[0].Number != 3 || rows[1].Number != 1 {
 		t.Fatalf("%+v, %v", rows, err)
 	}

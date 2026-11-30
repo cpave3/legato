@@ -234,7 +234,7 @@ func (b *boardService) TaskActivity(ctx context.Context, id string) (*TaskActivi
 	if err != nil {
 		return nil, err
 	}
-	runs, err := b.store.ListWorkflowRunsForTask(ctx, id)
+	runs, err := taskRuns(ctx, b.store, id)
 	if err != nil {
 		return nil, err
 	}

@@ -89,15 +89,12 @@ func stillStale(before, read PRStatusRow) bool {
 }
 
 // MarkPRStatusStale marks the open pull requests of a branch as pushed to
-// at at, and says how many there are.
-func (s *Store) MarkPRStatusStale(ctx context.Context, repo, branch string, at time.Time) (int, error) {
-	result, err := s.db.ExecContext(ctx, `UPDATE pr_status SET stale_at = ?, changed_at = ?, unsettled = 1 WHERE repo = ? AND branch = ? AND state = 'open'`,
+// at at, and returns their numbers.
+func (s *Store) MarkPRStatusStale(ctx context.Context, repo, branch string, at time.Time) ([]int, error) {
+	var numbers []int
+	err := s.db.SelectContext(ctx, &numbers, `UPDATE pr_status SET stale_at = ?, changed_at = ?, unsettled = 1 WHERE repo = ? AND branch = ? AND state = 'open' RETURNING number`,
 		PRStatusTime(at), PRStatusTime(at), strings.ToLower(repo), branch)
-	if err != nil {
-		return 0, err
-	}
-	n, err := result.RowsAffected()
-	return int(n), err
+	return numbers, err
 }
 
 // PRStatuses are the kept reads of a repository's pull requests, by number.
@@ -120,11 +117,17 @@ func (s *Store) PRStatuses(ctx context.Context, repo string, numbers []int) (map
 	return out, nil
 }
 
-// PRStatusesDue are the open pull requests a task tracks or an open review
-// loop has, or a loop approved and waiting for its merge, whose read is due
-// again at now: an unsettled one a minute after the last for an hour after
-// it changed and five minutes after that, any other after maxAge. Oldest
-// first, at most limit.
+// prUntied says a pull request is a bot's and tied to no work: what
+// WorkLinks.Untied may list.
+const prUntied = `(CASE WHEN json_valid(s.status) THEN COALESCE(json_extract(s.status, '$.author'), '') LIKE '%[bot]' ELSE 0 END
+	AND EXISTS (SELECT 1 FROM work_links w WHERE w.kind = 'pr' AND w.thread_id = s.repo || '#' || s.number AND w.task_id IS NULL))`
+
+// PRStatusesDue are the open pull requests whose read is due again at now:
+// those a task tracks, an open review loop has or a loop approved and
+// waiting for its merge has, and, after them, a bot's that is tied to no
+// work (its card may have gone). Due is an unsettled one a minute after the
+// last read for an hour after it changed and five minutes after that, any
+// other after maxAge. Oldest first, at most limit.
 func (s *Store) PRStatusesDue(ctx context.Context, now time.Time, maxAge time.Duration, limit int) ([]PRStatusRow, error) {
 	var rows []PRStatusRow
 	err := s.db.SelectContext(ctx, &rows, `SELECT s.* FROM pr_status s WHERE s.state = 'open'
@@ -132,8 +135,9 @@ func (s *Store) PRStatusesDue(ctx context.Context, now time.Time, maxAge time.Du
 		AND (EXISTS (SELECT 1 FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE t.archived_at IS NULL
 				AND lower(b.repo) = s.repo AND json_extract(b.pr, '$.pr_number') = s.number)
 			OR EXISTS (SELECT 1 FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
-				WHERE lower(l.repo) = s.repo AND p.number = s.number AND (l.state = 'open' OR (l.outcome = 'approved' AND l.closed_at > ?))))
-		ORDER BY s.read_at LIMIT ?`,
+				WHERE lower(l.repo) = s.repo AND p.number = s.number AND (l.state = 'open' OR (l.outcome = 'approved' AND l.closed_at > ?)))
+			OR `+prUntied+`)
+		ORDER BY `+prUntied+`, s.read_at LIMIT ?`,
 		PRStatusTime(now.Add(-maxAge)), PRStatusTime(now.Add(-5*time.Minute)), PRStatusTime(now.Add(-50*time.Second)), PRStatusTime(now.Add(-time.Hour)),
 		now.Add(-7*24*time.Hour).UTC().Format(time.RFC3339), limit)
 	return rows, err

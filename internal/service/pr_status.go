@@ -52,10 +52,12 @@ type PRCheck struct {
 
 // PRStatus is a pull request at its current head, as last read.
 type PRStatus struct {
-	Repo       string `json:"repo"`
-	Number     int    `json:"number"`
-	Title      string `json:"title,omitempty"`
-	URL        string `json:"url,omitempty"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Title  string `json:"title,omitempty"`
+	URL    string `json:"url,omitempty"`
+	// Author is the last known, by its REST login.
+	Author     string `json:"author,omitempty"`
 	State      string `json:"state"` // open, closed or merged
 	Draft      bool   `json:"draft,omitempty"`
 	Head       string `json:"head"`
@@ -83,7 +85,7 @@ type PRStatus struct {
 
 // newPRStatus is a pull request's status from one read of it.
 func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
-	s := PRStatus{Repo: repo, Number: w.Number, Title: w.Title, URL: w.URL, State: w.State, Draft: w.Draft, Head: w.HeadSHA,
+	s := PRStatus{Repo: repo, Number: w.Number, Title: w.Title, URL: w.URL, Author: w.Author, State: w.State, Draft: w.Draft, Head: w.HeadSHA,
 		HeadBranch: w.HeadBranch, BaseBranch: w.BaseBranch, Mergeable: w.Mergeable, MergeState: w.MergeState,
 		ReviewDecision: w.ReviewDecision, RequiredApprovals: w.RequiredApprovals, ChecksUnread: w.ChecksTruncated, ReadAt: at,
 		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA)}

@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sort"
 	"strconv"
@@ -455,12 +454,11 @@ func closedSummary(phase, outcome string) string {
 
 // runLive says a run's status is not an end.
 func runLive(status string) bool {
-	switch status {
-	case "succeeded", "failed", "cancelled", WorkflowRunStopped:
-		return false
-	}
-	return status != ""
+	return status != "" && !slices.Contains(endedRunStatuses, status)
 }
+
+// endedRunStatuses are the statuses of a run that has ended.
+var endedRunStatuses = []string{"succeeded", "failed", "cancelled", WorkflowRunStopped}
 
 // runChain is a run and its parents, the run first; empty when the run is
 // not found.
@@ -505,23 +503,18 @@ func checkName(item store.ReviewLoopItem) string {
 	return item.Title
 }
 
-// shippingTask is the board task a loop's pull requests belong to: its
-// author's, else its linked task, else the task that hosts it.
+// shippingTask is the board task a loop's pull requests belong to: the
+// loop's owner (workOwners), none for a loop tied to no work.
 func (c *ReviewRunCaller) shippingTask(ctx context.Context, rec *store.ReviewLoop) *ShippingTask {
-	for _, id := range []string{rec.AuthorTask, rec.LinkedTask, rec.HostTask} {
-		if id == "" {
-			continue
-		}
-		task, err := c.engine.db.GetTask(ctx, id)
-		if errors.Is(err, store.ErrNotFound) || task == nil {
-			continue
-		}
-		if err != nil {
-			return &ShippingTask{ID: id}
-		}
-		return &ShippingTask{ID: id, Title: task.Title}
+	owner := newWorkOwners(c.engine.db).reviewLoop(ctx, rec)
+	if owner.Task == "" {
+		return nil
 	}
-	return nil
+	task, err := c.engine.db.GetTask(ctx, owner.Task)
+	if err != nil {
+		return &ShippingTask{ID: owner.Task}
+	}
+	return &ShippingTask{ID: owner.Task, Title: task.Title}
 }
 
 // shippingAuthor is an author task and what its agent is doing.
