@@ -20,27 +20,29 @@ func (s *Store) CreateExecution(ctx context.Context, execution Execution) error 
 	if execution.ID == "" || execution.StartedAt.IsZero() {
 		return errors.New("execution id and start time are required")
 	}
+	// label and start_kind are named only when set: tests build executions
+	// on databases from before their migrations.
+	columns, marks, late := "", "", []any{}
+	if execution.Label != "" {
+		columns, marks, late = columns+", label", marks+", ?", append(late, execution.Label)
+	}
+	if execution.StartKind != "" {
+		columns, marks, late = columns+", start_kind", marks+", ?", append(late, execution.StartKind)
+	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO executions (
 			id, kind, status, task_id, execution_task_id, task_title,
 			workflow_run_id, workflow_attempt_id, swarm_id, swarm_subtask_id,
 			agent_session_id, agent_kind, role, working_dir, provider_session_id,
-			subagent_telemetry, started_at, ended_at
+			subagent_telemetry, started_at, ended_at`+columns+`
 		) VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''),
-			NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?)`,
+			NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?`+marks+`)`, append([]any{
 		execution.ID, execution.Kind, execution.Status, execution.TaskID,
 		execution.ExecutionTaskID, execution.TaskTitle, execution.WorkflowRunID,
 		execution.WorkflowAttemptID, execution.SwarmID, execution.SwarmSubtaskID,
 		execution.AgentSessionID, execution.AgentKind, execution.Role,
 		execution.WorkingDir, execution.ProviderSessionID, execution.SubagentTelemetry,
-		formatExecutionTime(execution.StartedAt), nullableExecutionTime(execution.EndedAt),
-	)
-	if err != nil || execution.Label == "" {
-		return err
-	}
-	// Only a labelled one names the column: tests build executions on
-	// databases from before migration 139.
-	_, err = s.db.ExecContext(ctx, `UPDATE executions SET label = ? WHERE id = ?`, execution.Label, execution.ID)
+		formatExecutionTime(execution.StartedAt), nullableExecutionTime(execution.EndedAt)}, late...)...)
 	return err
 }
 

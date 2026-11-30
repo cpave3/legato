@@ -606,6 +606,7 @@ func (s *swarmService) StartSwarm(ctx context.Context, parentID, workingDir stri
 	}
 
 	if err := s.agents.SpawnAgent(ctx, parentID, 0, 0, AgentSpawnOptions{
+		Start:             StartSwarm,
 		Role:              "conductor",
 		ParentTaskID:      parentID,
 		ExecutionKind:     store.ExecutionSwarmConductor,
@@ -1019,6 +1020,7 @@ func (s *swarmService) Dispatch(ctx context.Context, subtaskID string) error {
 	}
 
 	if err := s.agents.SpawnAgent(ctx, subtaskID, 0, 0, AgentSpawnOptions{
+		Start:             StartSwarm,
 		Role:              st.Role,
 		ParentTaskID:      st.ParentTaskID,
 		SubtaskID:         subtaskID,

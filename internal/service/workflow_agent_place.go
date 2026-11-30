@@ -121,6 +121,7 @@ func (e *AgentRunExecutor) startOnTask(ctx context.Context, step ResolvedWorkflo
 		return WorkflowExecutionResult{}, err
 	}
 	opts := AgentSpawnOptions{
+		Start:          StartWorkflow,
 		ChosenHooksOff: hooksOff,
 		AgentKind:      kind, Tier: tier, Account: strings.TrimSpace(account), WorkingDir: workingDir, Assignment: assignment,
 		ExtraEnv: map[string]string{},

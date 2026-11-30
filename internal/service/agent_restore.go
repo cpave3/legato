@@ -76,6 +76,7 @@ func (a *agentService) StartFresh(ctx context.Context, f FreshStart) error {
 	if err != nil {
 		return err
 	}
+	opt.Start = StartFreshConversation
 	opt.EngramSession = ""
 	opt.Slot = store.SlotMain
 	opt.WorkingDir = f.WorkingDir
@@ -117,6 +118,7 @@ func (a *agentService) RestoreConversation(ctx context.Context, r ConversationRe
 	if err != nil {
 		return err
 	}
+	opt.Start = StartRestore
 	// The engram session ended with the run; the engram starts a new one.
 	opt.EngramSession = ""
 	opt.Slot = store.SlotMain

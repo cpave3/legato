@@ -1490,7 +1490,7 @@ func TestAgentSpawnWithStoredSessionPromptsAndResumes(t *testing.T) {
 					_, choice := app.activeOverlay.Update(tea.KeyMsg{Type: tea.KeyEnter})
 					_, cmd := app.Update(choice())
 					runSpawnCommand(t, cmd)
-					want := service.AgentSpawnOptions{AgentKind: kind, WorkingDir: dir, SessionPolicy: "resume", ResumeSessionID: "old-session", ResumeWorkingDir: "/saved"}
+					want := service.AgentSpawnOptions{Start: service.StartTUI, AgentKind: kind, WorkingDir: dir, SessionPolicy: "resume", ResumeSessionID: "old-session", ResumeWorkingDir: "/saved"}
 					if agentSvc.lastSpawnOpts == nil || !reflect.DeepEqual(*agentSvc.lastSpawnOpts, want) {
 						t.Fatalf("spawn options = %+v, want %+v", agentSvc.lastSpawnOpts, want)
 					}
@@ -1524,7 +1524,7 @@ func TestAgentSessionNewAndCancel(t *testing.T) {
 				return
 			}
 			runSpawnCommand(t, cmd)
-			want := service.AgentSpawnOptions{WorkingDir: "/selected", SessionPolicy: "new", ResumeSessionID: "old-session"}
+			want := service.AgentSpawnOptions{Start: service.StartTUI, WorkingDir: "/selected", SessionPolicy: "new", ResumeSessionID: "old-session"}
 			if svc.lastSpawnOpts == nil || !reflect.DeepEqual(*svc.lastSpawnOpts, want) {
 				t.Fatalf("new options = %+v", svc.lastSpawnOpts)
 			}
@@ -1546,7 +1546,7 @@ func TestAgentSpawnWithoutSavedSessionAndEphemeral(t *testing.T) {
 				t.Fatal("unexpected session choice")
 			}
 			runSpawnCommand(t, cmd)
-			want := service.AgentSpawnOptions{AgentKind: "codex", WorkingDir: "/selected"}
+			want := service.AgentSpawnOptions{Start: service.StartTUI, AgentKind: "codex", WorkingDir: "/selected"}
 			if svc.lastSpawnOpts == nil || !reflect.DeepEqual(*svc.lastSpawnOpts, want) {
 				t.Fatalf("spawn options = %+v", svc.lastSpawnOpts)
 			}

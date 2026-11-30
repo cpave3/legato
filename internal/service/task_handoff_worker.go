@@ -480,6 +480,7 @@ func (s *HandoffWorkerService) start(ctx context.Context, mainInstanceID, handof
 		move(store.HandoffFailed, failure)
 		return
 	}
+	opts.Start = StartHandoff
 	if err := s.opts.Agents.SpawnAgent(ctx, h.TaskID, 0, 0, opts); err != nil {
 		move(store.HandoffFailed, startFailure(err))
 		return

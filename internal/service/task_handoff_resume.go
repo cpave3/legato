@@ -19,7 +19,7 @@ var ErrAuthorNotResumable = errors.New("the handoff's author cannot be resumed")
 // branches granted to the new session as they were to the first. An author
 // that runs is left alone.
 func (s *HandoffWorkerService) ResumeAuthor(ctx context.Context, taskID string) error {
-	return s.resumeAuthor(ctx, taskID, HandedOffRestart{})
+	return s.resumeAuthor(ctx, taskID, HandedOffRestart{start: StartAuthorResume})
 }
 
 // HandedOffFrom names the main a card was handed off from while its handoff
@@ -46,6 +46,7 @@ func (s *HandoffWorkerService) HandedOffFrom(ctx context.Context, taskID string)
 // resumed, then stops the agent with r.Stop, then resumes it with r's note
 // and resources.
 func (s *HandoffWorkerService) RestartHandedOff(ctx context.Context, taskID string, r HandedOffRestart) error {
+	r.start = StartRestart
 	return s.resumeAuthor(ctx, taskID, r)
 }
 
@@ -93,7 +94,7 @@ func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, 
 			return err
 		}
 	}
-	opts := AgentSpawnOptions{AgentKind: kind, Tier: h.AgentTier, Repo: h.Repo, Unattended: true, Branches: handoffSessionBranches(h),
+	opts := AgentSpawnOptions{Start: r.start, AgentKind: kind, Tier: h.AgentTier, Repo: h.Repo, Unattended: true, Branches: handoffSessionBranches(h),
 		SessionPolicy: "resume", ResumeSessionID: saved.ID, Prompt: note, Holder: h.MainTaskID}
 	opts.AccountIdentity = identity
 	if identity != nil {
@@ -114,11 +115,11 @@ func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, 
 }
 
 // ResumeInterrupted resumes the author of a handed-off card when a crash
-// took it (an InterruptedResumeRoute): through ResumeAuthor, unattended in
+// took it (an InterruptedResumeRoute): as ResumeAuthor does, unattended in
 // its clone. A card with no open handoff is not handled.
 func (s *HandoffWorkerService) ResumeInterrupted(ctx context.Context, taskID string) (bool, error) {
 	if _, err := s.db.OpenHandoffForTask(ctx, taskID); err != nil {
 		return false, nil
 	}
-	return true, s.ResumeAuthor(ctx, taskID)
+	return true, s.resumeAuthor(ctx, taskID, HandedOffRestart{start: StartInterrupted})
 }

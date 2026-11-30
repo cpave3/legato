@@ -87,6 +87,10 @@ _Avoid_: agent history, past agents
 Something an agent posts with `for_operator` for the operator to see or act on: an action only the operator can do, a question, finished work, or anything else that needs them. It is an Attention item. Every kind counts as needing the operator except finished work (a done note), which puts the agent in Finished.
 _Avoid_: ask, request, notification
 
+**Start kind**:
+What started an agent: the operator's board, the TUI, a macro, a workflow, a handoff, a review, the Reeve and the like, or the way an earlier one was brought back (a reload, an interruption). Recorded on the agent's execution. It limits nothing.
+_Avoid_: source, origin, trigger
+
 **Stage**:
 Where an agent's work stands: Exploring, Planning, Implementing, Reviewing or Finished. Legato infers it for each agent place (a task's slot, or a workflow agent) from what the operator sets, what the agent reports, milestones such as a plan approved or a pull request merged, and edits. It is separate from what the agent is doing now and from the card's column. The Reeve has none.
 _Avoid_: progress, phase, status

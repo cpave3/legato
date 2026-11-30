@@ -129,6 +129,10 @@ type AgentResponse struct {
 	WorkingDir string `json:"working_dir,omitempty"`
 	// Clone is the job clone at WorkingDir, when it is one.
 	Clone *AgentClone `json:"clone,omitempty"`
+	// StartKind is what started the agent (service.StartKind: board,
+	// workflow, review, restart, ...); absent for an agent from before
+	// that was recorded.
+	StartKind service.StartKind `json:"start_kind,omitempty"`
 	AgentStageFields
 }
 
@@ -185,7 +189,7 @@ func agentResponse(agent service.AgentSession) AgentResponse {
 		SubtaskID: agent.SubtaskID, StartedAt: agent.StartedAt, EndedAt: agent.EndedAt,
 		Sandboxed: agent.Sandboxed, DockerHostNetwork: agent.DockerHostNetwork, CardTaskID: agent.CardTaskID, Slot: agent.Slot,
 		BackgroundJobs: agent.BackgroundJobs, BackgroundShells: agent.BackgroundShells, HookGate: agent.HookGate,
-		WorkingDir: agent.WorkingDir, Clone: agentClone(agent), AgentStageFields: agentStageFields(agent),
+		WorkingDir: agent.WorkingDir, Clone: agentClone(agent), StartKind: agent.StartKind, AgentStageFields: agentStageFields(agent),
 	}
 }
 
@@ -279,6 +283,7 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 			return
 		}
 		opts := service.AgentSpawnOptions{
+			Start:               service.StartEphemeral,
 			AgentKind:           req.AgentKind,
 			Account:             strings.TrimSpace(req.Account),
 			Tier:                strings.TrimSpace(req.Tier),
@@ -773,7 +778,7 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		opts := service.AgentSpawnOptions{AgentKind: req.AgentKind, Account: strings.TrimSpace(req.Account), Tier: strings.TrimSpace(req.Tier), WorkingDir: req.WorkingDir, Repo: req.Repo, Ref: req.Ref, Branch: strings.TrimSpace(req.Branch), Clone: req.CloneID, Resources: resources, Unsandboxed: req.Sandbox != nil && !*req.Sandbox, Prompt: req.Prompt, Engram: strings.TrimSpace(req.Engram), DockerHostNetwork: req.DockerHostNetwork, HooksOff: req.HooksOff}
+		opts := service.AgentSpawnOptions{Start: service.StartBoard, AgentKind: req.AgentKind, Account: strings.TrimSpace(req.Account), Tier: strings.TrimSpace(req.Tier), WorkingDir: req.WorkingDir, Repo: req.Repo, Ref: req.Ref, Branch: strings.TrimSpace(req.Branch), Clone: req.CloneID, Resources: resources, Unsandboxed: req.Sandbox != nil && !*req.Sandbox, Prompt: req.Prompt, Engram: strings.TrimSpace(req.Engram), DockerHostNetwork: req.DockerHostNetwork, HooksOff: req.HooksOff}
 		if opts.Account != "" && opts.AgentKind == "" {
 			opts.AgentKind = "claude-code"
 			req.AgentKind = "claude-code"
