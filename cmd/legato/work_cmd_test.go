@@ -225,3 +225,58 @@ func TestWorkInTheSandboxAsksTheHostOnly(t *testing.T) {
 		t.Errorf("an older host: exit %d, %s", code, out)
 	}
 }
+
+// review-pass answer --replied --blocked-by has the steward declare the card
+// of the check's pull request, from the session that authors the loop, and a
+// refusal answers nothing.
+func TestReviewPassAnswerDeclaresWhatACheckIsBlockedBy(t *testing.T) {
+	db, asAgent := workStore(t)
+	ctx := context.Background()
+	if err := db.CreateTask(ctx, store.Task{ID: "task-3", Title: "Fix it", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := db.OpenReviewLoop(ctx, store.ReviewLoopOpen{Loop: store.ReviewLoop{OwnerKind: store.ReviewLoopOwnerHandoff, HostTask: "task-3", HandoffID: "h", MainInstanceID: "m",
+		Repo: "acme/widget", AgentAuthor: true}, PRs: []store.ReviewLoopPR{{Number: 7}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.UpsertHandoffReviewItem(ctx, store.HandoffReviewItem{ID: "f-1", TaskID: "task-3", Kind: "check", Repo: "acme/widget", PR: 7, Version: 1, CreatedAt: "now"}); err != nil {
+		t.Fatal(err)
+	}
+	reviewedTask(t, db, "task-3", store.SlotMain, "lgb_author")
+	reviewedTask(t, db, "task-3", service.SlotReviewer, "lgb_its_reviewer")
+	if err := db.ApplyWorkLinks(ctx, []store.WorkLink{{Kind: store.WorkLinkPR, ThreadID: "acme/widget#7", TaskID: "task-3", Via: "branch"}}, nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	answer := func(args ...string) (string, int) {
+		return runCLICaptured(t, append([]string{"review-pass", "answer", "f-1", "--note", "it needs #12's schema", "--json"}, args...)...)
+	}
+	asAgent("lgb_author")
+	if out, code := answer("--fixed", "--blocked-by", "merged:acme/widget#12"); code != exitUsage || !strings.Contains(out, "--replied") {
+		t.Errorf("--fixed: exit %d, %s", code, out)
+	}
+	for _, where := range []string{"broker", "store"} {
+		if where == "store" {
+			t.Setenv("LEGATO_BROKER_SOCKET", "")
+			t.Setenv("LEGATO_TASK_ID", "task-3")
+			t.Setenv("LEGATO_EXECUTION_ID", "ex-task-3-main")
+		}
+		if out, code := answer("--replied", "--blocked-by", "closed:task-2"); code != exitUsage || !strings.Contains(out, "condition_invalid") || answerOf(t, db, "task-3").Answer != "" {
+			t.Errorf("%s: closed: exit %d, %s", where, code, out)
+		}
+	}
+	asAgent("lgb_its_reviewer")
+	if out, code := answer("--replied", "--blocked-by", "merged:acme/widget#12"); code != exitForbidden {
+		t.Errorf("the reviewer: exit %d, %s", code, out)
+	}
+	asAgent("lgb_author")
+	out, code := answer("--replied", "--blocked-by", "merged:acme/widget#12")
+	if code != 0 || !strings.Contains(out, `"blocked_by":{"id":1,"task_id":"task-3"`) || !strings.Contains(out, `"source":"steward"`) {
+		t.Errorf("exit %d, %s", code, out)
+	}
+	if item := answerOf(t, db, "task-3"); item.Answer != "replied" || item.AnswerNote != "it needs #12's schema" {
+		t.Errorf("answered %+v", item)
+	}
+	if got := declaredOn(t, db, "task-3"); len(got) != 1 || got[0] != "steward merged:acme/widget#12" {
+		t.Errorf("declared %v", got)
+	}
+}

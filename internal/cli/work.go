@@ -107,9 +107,9 @@ func WorkAsAgent(ctx context.Context, work WorkConditions, executionID string, c
 	return command(ctx, work, by, in)
 }
 
-// workErrorCodes are the refusals of a work operation, as the CLI and the
+// conditionErrorCodes are the refusals of a condition, as the CLI and the
 // broker name them.
-var workErrorCodes = []struct {
+var conditionErrorCodes = []struct {
 	err  error
 	code string
 }{
@@ -118,15 +118,24 @@ var workErrorCodes = []struct {
 	{service.ErrConditionMet, "condition_met"},
 	{service.ErrConditionCycle, "condition_cycle"},
 	{service.ErrTaskAway, "task_away"},
-	{store.ErrNotFound, "not_found"},
 }
 
-// WorkErrorCode is a refusal's code, "" for none and for another error.
-func WorkErrorCode(err error) string {
-	for _, known := range workErrorCodes {
+// ConditionErrorCode is the code of a condition that was refused, "" for no
+// error and for another.
+func ConditionErrorCode(err error) string {
+	for _, known := range conditionErrorCodes {
 		if errors.Is(err, known.err) {
 			return known.code
 		}
 	}
 	return ""
+}
+
+// WorkErrorCode is the code of a work operation that was refused, one that
+// found nothing among them.
+func WorkErrorCode(err error) string {
+	if errors.Is(err, store.ErrNotFound) {
+		return "not_found"
+	}
+	return ConditionErrorCode(err)
 }
