@@ -67,17 +67,6 @@ func (s ResolvedWorkflowStep) hookOffs() ([]ManagedHookOffChoice, error) {
 	return offs, nil
 }
 
-// agentExtras are the engram and the managed hook offs of the agent a step
-// starts. An engram engram does not list fails the step before anything
-// starts.
-func (s ResolvedWorkflowStep) agentExtras() (engram string, hooksOff []ManagedHookOffChoice, err error) {
-	if engram, err = workflowString(s.With, "engram", false); err != nil {
-		return "", nil, err
-	}
-	hooksOff, err = s.hookOffs()
-	return engram, hooksOff, err
-}
-
 type WorkflowExecutionResult struct {
 	Status       string
 	Outputs      map[string]any

@@ -266,13 +266,11 @@ func (d *Definition) problems() []*PathError {
 	if err := ValidateTags(d.Tags); err != nil {
 		add("tags", err)
 	}
-	for _, checked := range []struct {
-		path string
-		err  error
-	}{{"managed_hooks.off", d.hooksOffProblem()}, {"name", d.reservedNameProblem()}} {
-		if checked.err != nil {
-			add(checked.path, checked.err)
-		}
+	if err := d.hooksOffProblem(); err != nil {
+		add("managed_hooks.off", err)
+	}
+	if err := d.reservedNameProblem(); err != nil {
+		add("name", err)
 	}
 	if len(d.Steps) == 0 {
 		add("steps", fmt.Errorf("at least one step is required"))

@@ -303,7 +303,12 @@ func (e *AgentRunExecutor) Start(ctx context.Context, step ResolvedWorkflowStep)
 	repo, _ := workflowString(step.With, "repo", false)
 	ref, _ := workflowString(step.With, "ref", false)
 	branch, _ := workflowString(step.With, "branch", false)
-	engram, hooksOff, err := step.agentExtras()
+	// An engram engram does not list fails the step before anything starts.
+	engram, err := workflowString(step.With, "engram", false)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	hooksOff, err := step.hookOffs()
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
