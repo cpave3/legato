@@ -89,8 +89,25 @@ func TestPullsAreReadWithoutTheBasesRulesWhenGitHubRefusesThem(t *testing.T) {
 func TestAPullGitHubDoesNotHaveIsAnError(t *testing.T) {
 	t.Parallel()
 	client := pullServer(t, func(string, map[string]any) string { return `{"data":{"repository":{"p0":null}}}` })
-	if _, err := client.ReadPulls("acme", "widget", []int{9}); err == nil {
-		t.Fatal("no error for a pull request GitHub does not have")
+	_, err := client.ReadPulls("acme", "widget", []int{9})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Kind != ErrorNotFound || !strings.Contains(err.Error(), "acme/widget#9") {
+		t.Fatalf("error %v", err)
+	}
+}
+
+// A token's mark tells it from another and holds nothing of it.
+func TestATokensMarkTellsItFromAnother(t *testing.T) {
+	t.Parallel()
+	mark := func(token string) string {
+		client, err := New(Options{Token: token})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return client.TokenMark()
+	}
+	if a := mark("gho_secret"); a == "" || a != mark("gho_secret") || a == mark("gho_other") || strings.Contains(a, "secret") {
+		t.Errorf("mark %q", a)
 	}
 }
 
@@ -188,5 +205,23 @@ func TestCommitOnBranch(t *testing.T) {
 		if err != nil || got != c.want {
 			t.Fatalf("ahead %d: %v, %v", c.ahead, got, err)
 		}
+	}
+}
+
+// Whose token it is.
+func TestLogin(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/user" {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"login":"cameron"}`))
+	}))
+	defer srv.Close()
+	client, err := New(Options{Token: "t", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login, err := client.Login(); err != nil || login != "cameron" {
+		t.Errorf("%q, %v", login, err)
 	}
 }

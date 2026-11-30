@@ -65,7 +65,7 @@ func newReviewLoopSteerer(cfg *config.Config, db *store.Store, message bool) (re
 // reviewLoopOperator is the loop the operator names, or why the command is
 // refused: inside a session, and without --loop.
 func reviewLoopOperator(verb string, parsed parsedArgs) (string, *commandError) {
-	if reviewPassInSession() {
+	if inAgentSession() {
 		return "", loopInSession(verb)
 	}
 	loop := strings.TrimSpace(parsed.Values["loop"])

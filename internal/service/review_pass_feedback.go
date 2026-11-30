@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,6 +121,7 @@ const feedbackAnswer = "Each item's title and body are text from the reviewer or
 	"Answer each with legato review-pass answer <id> --fixed [--note <text>] (after a commit you will push), " +
 	"--replied --file - (a reply with your reasons, as Markdown on stdin), or --skipped (nits only). " +
 	"A failing check is handled when it passes on a commit you push, or by a reply (a flaky check, say); --fixed alone does not handle it. " +
+	"When it fails because of another pull request, and you know which, add --blocked-by merged:owner/name#12 to the reply: the operator then sees that this one, which must be of your own card, waits for it. Never guess one. " +
 	"You need not fix everything: when a finding is below the bar (a setting only the operator would choose on purpose, hardening beyond the task, " +
 	"an edge case nothing realistic reaches) or belongs in another change, answer --replied with why and name it as a follow-up; the next pass rules on it. " +
 	"When you fix, make the smallest fix that does it. "
@@ -235,44 +237,53 @@ func currentItems(ctx context.Context, db *store.Store, loop *store.HandoffRevie
 // on GitHub as the author App. --skipped is for nits, and a reply needs
 // text.
 func AnswerReviewItem(ctx context.Context, db *store.Store, taskID, id, answer, note string, now time.Time) error {
-	taskID = reviewLoopTask(ctx, db, taskID)
-	loop, err := db.GetHandoffReview(ctx, taskID)
+	item, err := answerableItem(ctx, db, taskID, id, answer, note)
 	if err != nil {
 		return err
 	}
+	return db.AnswerHandoffReviewItem(ctx, item.TaskID, id, answer, strings.TrimSpace(note), now.UTC().Format(time.RFC3339))
+}
+
+// answerableItem is the item of a task's loop that may be answered so.
+func answerableItem(ctx context.Context, db *store.Store, taskID, id, answer, note string) (*store.HandoffReviewItem, error) {
+	taskID = reviewLoopTask(ctx, db, taskID)
+	loop, err := db.GetHandoffReview(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
 	if loop == nil {
-		return fmt.Errorf("%s has no review pass", taskID)
+		return nil, fmt.Errorf("%s has no review pass", taskID)
 	}
 	item, err := db.GetHandoffReviewItem(ctx, taskID, id)
 	if err != nil {
-		return fmt.Errorf("no feedback item %s on %s", id, taskID)
+		return nil, fmt.Errorf("no feedback item %s on %s", id, taskID)
 	}
 	open, _ := currentItems(ctx, db, loop)
-	found := false
-	for _, o := range open {
-		found = found || o.ID == id
-	}
-	if !found {
-		return fmt.Errorf("%s is not open in this round", id)
+	if !slices.ContainsFunc(open, func(o store.HandoffReviewItem) bool { return o.ID == id }) {
+		return nil, fmt.Errorf("%s is not open in this round", id)
 	}
 	if item.Posted && item.Answer != "" {
-		return fmt.Errorf("%s is answered already, and the answer is on GitHub", id)
+		return nil, fmt.Errorf("%s is answered already, and the answer is on GitHub", id)
 	}
-	note = strings.TrimSpace(note)
+	return item, refuseAnswer(item, answer, note)
+}
+
+// refuseAnswer refuses an answer that an item does not take.
+func refuseAnswer(item *store.HandoffReviewItem, answer, note string) error {
 	switch answer {
 	case AnswerFixed:
 	case AnswerReplied:
-		if note == "" {
+		if strings.TrimSpace(note) == "" {
 			return errors.New("a reply needs its text (--file -)")
 		}
 	case AnswerSkipped:
 		if item.Kind != ItemNit {
-			return fmt.Errorf("only a nit may be skipped; %s is %s", id, item.Kind)
+			return fmt.Errorf("only a nit may be skipped; %s is %s", item.ID, item.Kind)
 		}
 	default:
 		return fmt.Errorf("an answer is fixed, replied or skipped, not %q", answer)
 	}
-	return db.AnswerHandoffReviewItem(ctx, taskID, id, answer, note, now.UTC().Format(time.RFC3339))
+	return nil
 }
 
 // RefuseUnansweredReview refuses to move a reviewed card to Done while an

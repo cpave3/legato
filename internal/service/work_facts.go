@@ -4,7 +4,7 @@ import "time"
 
 // Facts (LEG-739): everything Legato knows of one work item, read in one
 // go through its links (work_links.go), each fact with the time its source
-// was read. A fact copies what another part of Legato says (a pull
+// was read, and what it waits for (work_conditions_read.go). A fact copies what another part of Legato says (a pull
 // request's verdict, a loop's phase, a step's status, an agent's glance)
 // and judges nothing: Derive (work_state.go) alone says what state the
 // item is in. They are read by work_facts_read.go.
@@ -30,6 +30,12 @@ type WorkFacts struct {
 	// Waits are what Legato records the item's threads wait for before they
 	// start or go on.
 	Waits []WorkWaitFact `json:"waits,omitempty"`
+	// Conditions are what the item waits for, as its facts and the
+	// declarations have it, met ones too; none for a card away on a worker,
+	// whose worker says. Cycle says in words the loop of conditions the item
+	// is in, "" for none.
+	Conditions []WorkConditionFact `json:"conditions,omitempty"`
+	Cycle      string              `json:"cycle,omitempty"`
 }
 
 // WorkCardFact is the card itself.
@@ -48,9 +54,11 @@ type WorkCardFact struct {
 // WorkTicketFact is the ticket the card came from, as last synced; ReadAt
 // is zero when no sync has been recorded.
 type WorkTicketFact struct {
-	Provider string    `json:"provider"`
-	Key      string    `json:"key"`
-	ReadAt   time.Time `json:"read_at,omitzero"`
+	Provider string `json:"provider"`
+	Key      string `json:"key"`
+	// BlockedBy are the keys of the open tickets it waits for.
+	BlockedBy []string  `json:"blocked_by,omitempty"`
+	ReadAt    time.Time `json:"read_at,omitzero"`
 }
 
 // WorkPRFact is a pull request of the item, as the one cache has it.
@@ -71,6 +79,16 @@ type WorkPRFact struct {
 	Stale             bool      `json:"stale,omitempty"`
 	RequiredApprovals int       `json:"required_approvals,omitempty"`
 	ApprovedAtHead    bool      `json:"approved_at_head,omitempty"`
+	// Failing are the checks of its head that fail, FailingOnBase those that
+	// fail on its base too; MergeState is GitHub's word for whether it merges
+	// all the same.
+	Failing       []string `json:"failing,omitempty"`
+	FailingOnBase []string `json:"failing_on_base,omitempty"`
+	MergeState    string   `json:"merge_state,omitempty"`
+	// Author opened it, and ApprovedBy are whose approval stands at the
+	// head.
+	Author     string   `json:"author,omitempty"`
+	ApprovedBy []string `json:"approved_by,omitempty"`
 	// ReadAt is when GitHub was read, zero before it was; ChangedAt when a
 	// read last differed.
 	ReadAt    time.Time `json:"read_at,omitzero"`
@@ -309,6 +327,41 @@ type WorkWaitFact struct {
 	Detail string    `json:"detail,omitempty"`
 	Since  time.Time `json:"since,omitzero"`
 	ReadAt time.Time `json:"read_at"`
+}
+
+// WorkConditionFact is something the item waits for, with what is known of
+// its target (work_predicates.go).
+type WorkConditionFact struct {
+	// ID is a declared one's, 0 for one worked out from the facts.
+	ID         int64  `json:"id,omitempty"`
+	Predicate  string `json:"predicate"`
+	Target     string `json:"target"`
+	Label      string `json:"label"`
+	Source     string `json:"source"`
+	DeclaredBy string `json:"declared_by,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	// On is the one pull request of the item that waits (WorkPRID), "" for
+	// the whole item.
+	On string `json:"on,omitempty"`
+	// OfTask is the card the target is of, OfKey its key; "" for none.
+	OfTask string `json:"of_task,omitempty"`
+	OfKey  string `json:"of_key,omitempty"`
+	// Last is the answer it had when the item was last worked out, "" for
+	// none.
+	Last  string         `json:"last,omitempty"`
+	Known WorkTargetFact `json:"known"`
+}
+
+// WorkTargetFact is what is known of a condition's target.
+type WorkTargetFact struct {
+	// State is open or closed of a ticket, a pull request's, an item's, or
+	// the verdict's of one that waits for a review; "" when it is not known.
+	State string `json:"state,omitempty"`
+	// Contains says the instance of running runs a commit that contains the
+	// target's merges, nil when that is not known.
+	Contains *bool `json:"contains,omitempty"`
+	// Behind says its source is past its budget.
+	Behind bool `json:"behind,omitempty"`
 }
 
 // The sources facts come from.

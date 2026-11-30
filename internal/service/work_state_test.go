@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"go/ast"
@@ -131,6 +132,12 @@ func TestDeriveTable(t *testing.T) {
 		{"ready past the approved head", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"))}}, WorkInReview, WorkRuleHeadMoved},
 		{"ready past the head a closed loop approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
 		{"pushed to since it was ready", WorkFacts{PRs: []WorkPRFact{stale}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkInReview, WorkRuleHeadMoved},
+		{"ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
+		{"one of two ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
+		{"ready but for a check, approved, its steward watching", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
+		{"ready but for a check, in review", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
+		{"ready but for a check, its agent idle", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Agents: []WorkAgentFact{workAgent("idle")}}, WorkBuilding, WorkRuleAgentRunning},
+		{"a review and a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRNeedsReview))}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
 		{"one of two ready", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), second}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"only a review", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
@@ -183,6 +190,64 @@ func TestDeriveTable(t *testing.T) {
 				t.Errorf("conditions %v, decision %v; want none yet", got.Conditions, got.Decision)
 			}
 		})
+	}
+}
+
+// A check that fails holds the merge, required or not, and whether or not the
+// base fails it too; so does one that runs. The verdict every surface shares
+// says as it did.
+func TestACheckThatFailsOrRunsHoldsTheMerge(t *testing.T) {
+	t.Parallel()
+	check := func(name, state string) PRCheck { return PRCheck{Name: name, State: state} }
+	for _, tc := range []struct {
+		name           string
+		checks         []PRCheck
+		change         func(*PRStatus)
+		verdict, state string
+		reason         string
+	}{
+		{"all pass", []PRCheck{check("go", CheckPassing)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
+		{"one was cancelled", []PRCheck{check("docs", CheckCancelled)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
+		{"one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase), check("go", CheckPassing)}, nil, PRReady, WorkBuilding, "#7 is mergeable, but e2e failing (also failing on main)"},
+		{"two do, on a base that is not known", []PRCheck{check("e2e", CheckFailingOnBase), check("lint", CheckFailingOnBase)}, func(s *PRStatus) { s.BaseBranch = "" }, PRReady, WorkBuilding, "#7 is mergeable, but e2e, lint failing (also failing on its base)"},
+		{"one that is not required fails", []PRCheck{check("e2e", CheckFailing)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing"},
+		{"one fails, another on the base too", []PRCheck{check("e2e", CheckFailing), check("lint", CheckFailingOnBase)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing, lint failing (also failing on main)"},
+		{"one that is required fails", []PRCheck{{Name: "go", State: CheckFailing, Required: true}}, func(s *PRStatus) { s.MergeState = "BLOCKED" }, PRFailing, WorkBuilding, "#7 is open: CI failing: go"},
+		{"one that is not required runs", []PRCheck{check("e2e", CheckPending)}, nil, PRRunning, WorkBuilding, "#7 is open: Checks running (e2e)"},
+		{"a review is left, and one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase)}, func(s *PRStatus) { s.ReviewDecision, s.MergeState = "REVIEW_REQUIRED", "BLOCKED" }, PRNeedsReview, WorkNeedsReview, "#7 waits for a required review · #7: e2e failing (also failing on main)"},
+		{"the review is left, and one runs", []PRCheck{check("e2e", CheckPending)}, func(s *PRStatus) { s.ReviewDecision, s.MergeState = "REVIEW_REQUIRED", "BLOCKED" }, PRRunning, WorkBuilding, "#7 is open: Checks running (e2e)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEngineFixture(t)
+			f.task("card")
+			change := func(s *PRStatus) {
+				s.Checks = tc.checks
+				if tc.change != nil {
+					tc.change(s)
+				}
+			}
+			f.opened("card", 7, "feat-7", "main", change)
+			f.sweepAll()
+			if item := f.wantState("card", tc.state); item.Reason != tc.reason {
+				t.Errorf("because %q, want %q", item.Reason, tc.reason)
+			}
+			status := prStatuses(context.Background(), f.db, "acme/widget", []int{7})[7]
+			if got := status.Verdict().State; got != tc.verdict {
+				t.Errorf("its verdict is %s, want %s", got, tc.verdict)
+			}
+		})
+	}
+	// What else goes on is said first.
+	at := failingToo(workPR(PRReady))
+	for want, f := range map[string]WorkFacts{
+		"The agent is idle · #7 is mergeable, but e2e failing (also failing on main)": {PRs: []WorkPRFact{at}, Agents: []WorkAgentFact{workAgent("idle")}},
+		"Approved · #7 is mergeable, but e2e failing (also failing on main)":          {PRs: []WorkPRFact{at}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}},
+	} {
+		f.TaskID = "card"
+		if got := Derive(f, workNow); got.Reason != want {
+			t.Errorf("because %q, want %q", got.Reason, want)
+		}
 	}
 }
 
@@ -312,40 +377,46 @@ func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
 	}
 }
 
-// Derive reads no store and no clock: the file imports only the plain
-// packages below, names no function of time that reads the clock, and calls
-// no function of this package that is declared elsewhere.
+// Derive reads no store and no clock: its files import only the plain
+// packages below, name no function of time that reads the clock, and call no
+// function of this package that is declared elsewhere.
 func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
 	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), "work_state.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, imported := range file.Imports {
-		if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
-			t.Errorf("work_state.go imports %s", path)
-		}
-	}
 	callable := []string{"append", "len", "make", "max", "min", "T"}
-	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
-			callable = append(callable, fn.Name.Name)
+	files := map[string]*ast.File{}
+	for _, name := range []string{"work_state.go", "work_predicates.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = file
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+				callable = append(callable, fn.Name.Name)
+			}
 		}
 	}
-	local := map[string]bool{"row": true, "name": true}
-	ast.Inspect(file, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "time" && slices.Contains([]string{"Now", "Since", "Until", "After", "Tick", "Local"}, n.Sel.Name) {
-				t.Errorf("work_state.go names time.%s", n.Sel.Name)
-			}
-		case *ast.CallExpr:
-			if fn, ok := n.Fun.(*ast.Ident); ok && !local[fn.Name] && !slices.Contains(callable, fn.Name) {
-				t.Errorf("work_state.go calls %s, which is not declared in it", fn.Name)
+	local := map[string]bool{"row": true, "name": true, "answer": true}
+	for name, file := range files {
+		for _, imported := range file.Imports {
+			if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
+				t.Errorf("%s imports %s", name, path)
 			}
 		}
-		return true
-	})
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "time" && slices.Contains([]string{"Now", "Since", "Until", "After", "Tick", "Local"}, n.Sel.Name) {
+					t.Errorf("%s names time.%s", name, n.Sel.Name)
+				}
+			case *ast.CallExpr:
+				if fn, ok := n.Fun.(*ast.Ident); ok && !local[fn.Name] && !slices.Contains(callable, fn.Name) {
+					t.Errorf("%s calls %s, which is not declared in it", name, fn.Name)
+				}
+			}
+			return true
+		})
+	}
 }
 
 // The activity and status words Derive matches are the store's.
@@ -369,8 +440,9 @@ func TestTheItemsOf30November(t *testing.T) {
 		{"LEG-731", WorkReadyToMerge, WorkRuleLayersReady, ""},
 		{"PROP-629", WorkNeedsDecision, WorkRuleStuckLoop, ""},
 		{"AG-11041", WorkNeedsReview, WorkRuleOnlyReviewLeft, ""},
-		{"LEG-730", WorkLanding, WorkRuleApproved, "blocked: merged(#511), LEG-740"},
-		{"CE-8", WorkReadyToMerge, WorkRuleLayersReady, "blocked: running(LEG-730), LEG-740"},
+		{"LEG-730", WorkBlocked, WorkRuleCondition, ""},
+		{"CE-8", WorkBlocked, WorkRuleCondition, ""},
+		{"PROP-608", WorkBlocked, WorkRuleCondition, ""},
 		{"CE-7", WorkLanding, WorkRuleApproved, "stalled_healing: its ready step is paused, LEG-741"},
 		{"ST-5", WorkLanding, WorkRuleApproved, "stalled_nudge: failing for 43 minutes, its author idle, LEG-741"},
 	} {
@@ -423,10 +495,13 @@ func wantPlausible(t *testing.T, f *WorkFacts) {
 		}
 	}
 	for _, loop := range f.Loops {
-		if loop.Open && loop.HandoffID == "" && created[loop.RunID].IsZero() {
+		if loop.Open && loop.Owner == f.TaskID && loop.HandoffID == "" && created[loop.RunID].IsZero() {
 			t.Errorf("loop %s is of no run", loop.ID)
 		}
 		last := loop.CreatedAt
+		if loop.Owner != f.TaskID {
+			created[loop.RunID] = loop.CreatedAt // of another item's run
+		}
 		for _, pass := range loop.Passes {
 			inOrder(fmt.Sprintf("loop %s pass %d", loop.ID, pass.Pass), created[loop.RunID], last, pass.StartedAt, pass.EndedAt)
 			last = pass.EndedAt

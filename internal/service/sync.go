@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +50,9 @@ type remoteMeta struct {
 	Size             string `json:"size,omitempty"`
 	Uncertainty      string `json:"uncertainty,omitempty"`
 	BlockedBy        string `json:"blocked_by,omitempty"`
-	Resolution       string `json:"resolution,omitempty"`
+	// StatusCategory is Jira's: new, indeterminate or done.
+	StatusCategory string `json:"status_category,omitempty"`
+	Resolution     string `json:"resolution,omitempty"`
 }
 
 // setTicketFields copies what a ticket says about itself into the meta.
@@ -64,8 +67,22 @@ func (m *remoteMeta) setTicketFields(rt RemoteTicket) {
 	m.URL = rt.URL
 	m.Size = rt.Size
 	m.Uncertainty = rt.Uncertainty
-	m.BlockedBy = strings.Join(rt.BlockedBy, ",")
+	m.setBlockers(rt)
 	m.Resolution = rt.Resolution
+}
+
+// setBlockers copies what a ticket waits for and where its status is filed,
+// and says whether either differs: a provider dates neither on the ticket
+// itself (a blocker closing is the blocker's change). The order blockers are
+// listed in is nothing.
+func (m *remoteMeta) setBlockers(rt RemoteTicket) bool {
+	held := splitList(m.BlockedBy)
+	slices.Sort(held)
+	differs := !slices.Equal(held, slices.Sorted(slices.Values(rt.BlockedBy))) || m.StatusCategory != rt.StatusCategory
+	if differs {
+		m.BlockedBy, m.StatusCategory = strings.Join(rt.BlockedBy, ","), rt.StatusCategory
+	}
+	return differs
 }
 
 func parseRemoteMeta(raw *string) remoteMeta {
@@ -285,11 +302,7 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (pull
 		existingMeta := parseRemoteMeta(existing.RemoteMeta)
 		existingUpdated, _ := time.Parse(time.RFC3339, existingMeta.RemoteUpdatedAt)
 		if !rt.UpdatedAt.After(existingUpdated) {
-			// Clear stale marker since task is still in results
-			if existingMeta.StaleAt != "" {
-				existingMeta.StaleAt = ""
-				existing.RemoteMeta = encodeRemoteMeta(existingMeta)
-				_ = s.store.UpdateTaskRemoteMeta(ctx, existing.ID, existing.RemoteMeta)
+			if s.keepUnchanged(ctx, existing, existingMeta, rt) {
 				pulled.changed = append(pulled.changed, existing.ID)
 			}
 			continue
@@ -354,6 +367,17 @@ func (s *syncService) pullSource(ctx context.Context, source TicketSource) (pull
 	}
 
 	return pulled, nil
+}
+
+// keepUnchanged keeps what a ticket that is no newer still says: that the
+// provider has it, and its blockers. It says whether the card changed.
+func (s *syncService) keepUnchanged(ctx context.Context, existing *store.Task, meta remoteMeta, rt RemoteTicket) bool {
+	if differs := meta.setBlockers(rt); !differs && meta.StaleAt == "" {
+		return false
+	}
+	meta.StaleAt = ""
+	_ = s.store.UpdateTaskRemoteMeta(ctx, existing.ID, encodeRemoteMeta(meta))
+	return true
 }
 
 func (s *syncService) reconcileAttachments(ctx context.Context, source TicketSource, ticket RemoteTicket) error {

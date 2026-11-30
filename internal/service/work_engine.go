@@ -26,8 +26,9 @@ const (
 	// workEngineLate is how old the last sweep may be before the agents'
 	// and runs' facts are behind: their budget, from the sweep that is due.
 	workEngineLate = 2 * time.Minute
-	// workStateLogKept is how long a change of state is kept, and
-	// workStateLogPrune how often older ones are dropped.
+	// workStateLogKept is how long a change of state, and a condition that
+	// was cleared, is kept, and workStateLogPrune how often older ones are
+	// dropped.
 	workStateLogKept  = 90 * 24 * time.Hour
 	workStateLogPrune = time.Hour
 	// workerChangeEvery is the least time between two changes logged of a
@@ -46,6 +47,8 @@ type WorkItem struct {
 	// Behind are the sources of its facts past their budgets
 	// (WorkSource...): what rests on them is last known.
 	Behind []string `json:"behind"`
+	// Unblocks are the items that wait for it, worked out as it is served.
+	Unblocks WorkUnblocks `json:"unblocks"`
 	// Worker is the worker a card away on one is on, nil for another.
 	Worker *WorkItemWorker `json:"worker,omitempty"`
 	// Revision is of the write that last changed it; AsOf when its facts
@@ -91,6 +94,9 @@ type WorkEngineOptions struct {
 	Bus *events.Bus
 	// Tell tells the other processes the same; nil for nobody.
 	Tell func(events.WorkItemsChangedPayload)
+	// Declared tells the other processes of the cards whose declared
+	// conditions changed here (EventWorkConditionsChanged); nil for nobody.
+	Declared func(taskIDs []string)
 	// Compare sees every item of each recompute, after it is written, to
 	// hold it against what other surfaces say; nil for nothing.
 	Compare func(ctx context.Context, computed []WorkComputed)
@@ -102,6 +108,22 @@ type WorkEngineOptions struct {
 	Budgets WorkBudgets
 	// ReeveWakes is reeve.watch.wake (AgentServiceOptions.ReeveWakes).
 	ReeveWakes bool
+	// ReadPR reads where a pull request stands, and keeps it: asked once of
+	// one that is declared, ReadPRWait at most. Nil reads nothing.
+	ReadPR     func(ctx context.Context, repo string, number int) error
+	ReadPRWait time.Duration
+	// Repositories are the configured ones, and OwnRepo is Legato's own
+	// (owner/name), whose pull requests alone running can be told of.
+	Repositories []string
+	OwnRepo      string
+	// Commit is the commit this Legato runs (version.Commit), and Contains
+	// says whether a commit of a repository contains another, where that is
+	// known: what running is answered from. Nil knows nothing. Contained says
+	// it at once, where it is remembered: what a recompute asks, which keeps
+	// others waiting; Contains for nil.
+	Commit    string
+	Contains  func(ctx context.Context, repo, commit, other string) (contains, known bool)
+	Contained func(repo, commit, other string) (contains, known bool)
 }
 
 // WorkEngine keeps work_items, and serves it.
@@ -136,7 +158,7 @@ func (e *WorkEngine) Linked(ctx context.Context, l WorkLinked) {
 	if l.All {
 		err = e.Sweep(ctx, l.Causes...)
 	} else {
-		err = e.Recompute(ctx, l.Cards, l.Causes...)
+		err = e.recompute(ctx, l.Cards, l.PRs, l.Causes)
 	}
 	if err != nil && ctx.Err() == nil {
 		log.Printf("work items: %v", err)
@@ -170,14 +192,20 @@ func (e *WorkEngine) Sweep(ctx context.Context, causes ...string) error {
 	return e.db.PruneWorkStateLog(ctx, c.now.Add(-workStateLogKept))
 }
 
-// Recompute works out some cards' work items; one that is no work item, or
-// gone, loses its row.
+// Recompute works out some cards' work items, and those that wait for
+// something of theirs; one that is no work item, or gone, loses its row.
 func (e *WorkEngine) Recompute(ctx context.Context, cards []string, causes ...string) error {
-	if len(cards) == 0 {
-		return nil
-	}
+	return e.recompute(ctx, cards, nil, causes)
+}
+
+// recompute is of cards and of what waits for pull requests.
+func (e *WorkEngine) recompute(ctx context.Context, cards, prs []string, causes []string) error {
 	e.computing.Lock()
 	defer e.computing.Unlock()
+	cards, err := e.withWaiting(ctx, cards, prs)
+	if err != nil || len(cards) == 0 {
+		return err
+	}
 	c := e.compute(causes)
 	for _, id := range cards {
 		task, err := e.db.GetWorkTask(ctx, id)
@@ -192,6 +220,46 @@ func (e *WorkEngine) Recompute(ctx context.Context, cards []string, causes ...st
 	}
 	c.addRows(rows)
 	return c.run(ctx, false)
+}
+
+// withWaiting are some cards with those that wait for something of theirs,
+// or of the pull requests, and those that wait for these in turn, sorted; and
+// with the cards beside them, which may come to wait.
+func (e *WorkEngine) withWaiting(ctx context.Context, cards, prs []string) ([]string, error) {
+	beside, err := e.db.WorkCardsBeside(ctx, cards)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := e.db.ListWaitingWorkItems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	waiting, forPRs := whoWaits(rows, prs)
+	all := map[string]bool{}
+	for next := slices.Concat(cards, beside, forPRs); len(next) > 0; next = next[1:] {
+		if id := next[0]; !all[id] {
+			all[id] = true
+			next = append(next, waiting[id]...)
+		}
+	}
+	return slices.Sorted(maps.Keys(all)), nil
+}
+
+// whoWaits are the items that wait for something of each item, and those that
+// wait for one of the pull requests.
+func whoWaits(rows []store.WorkItemRow, prs []string) (forItem map[string][]string, forPRs []string) {
+	forItem = map[string][]string{}
+	for _, row := range rows {
+		for _, c := range workOfRow(row).Conditions {
+			if c.Of != nil {
+				forItem[c.Of.TaskID] = append(forItem[c.Of.TaskID], row.TaskID)
+			}
+			if c.Predicate == WorkPredicateMerged && slices.Contains(prs, c.Target) {
+				forPRs = append(forPRs, row.TaskID)
+			}
+		}
+	}
+	return forItem, forPRs
 }
 
 // workCompute is one recompute: the cards it is of, and the rows those, and
@@ -219,9 +287,13 @@ func (e *WorkEngine) compute(causes []string) *workCompute {
 // addCard takes in a task that is a card: not a Reeve session, a run's own
 // task or a swarm part, which are no work items.
 func (c *workCompute) addCard(task *store.WorkTask) {
-	if task != nil && task.Kind != store.TaskKindReeve && task.Parent == "" && task.OwnRun == "" {
+	if isWorkItem(task) {
 		c.cards = append(c.cards, task.ID)
 	}
+}
+
+func isWorkItem(task *store.WorkTask) bool {
+	return task != nil && task.Kind != store.TaskKindReeve && task.Parent == "" && task.OwnRun == ""
 }
 
 func (c *workCompute) addRows(rows []store.WorkItemRow) {
@@ -232,12 +304,10 @@ func (c *workCompute) addRows(rows []store.WorkItemRow) {
 
 func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	slices.Sort(c.cards)
-	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
+	facts, err := c.read(ctx)
 	if err != nil {
 		return err
 	}
-	c.unread = unread
-	c.logUnread()
 	for _, id := range c.cards {
 		if facts[id] != nil {
 			c.derive(ctx, facts[id])
@@ -261,6 +331,25 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	}
 	c.tell(revision, sweep)
 	return nil
+}
+
+// read reads the cards' facts, with what each waits for.
+func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
+	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
+	if err != nil {
+		return nil, err
+	}
+	c.unread = unread
+	c.logUnread()
+	c.write.MetAt = c.now
+	opts := c.engine.opts
+	if opts.Contained != nil {
+		opts.Contains = func(_ context.Context, repo, commit, other string) (bool, bool) {
+			return opts.Contained(repo, commit, other)
+		}
+	}
+	c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before)
+	return facts, err
 }
 
 // derive works out one item, and writes it when it differs from its row. An
@@ -441,6 +530,7 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 		item.Worker = workers[row.TaskID]
 		out.Items = append(out.Items, item)
 	}
+	addUnblocks(out.Items)
 	return out, nil
 }
 
@@ -477,7 +567,19 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 		return nil, err
 	}
 	item.Worker = workers[taskID]
-	return item, nil
+	waiting, err := e.waiting(ctx)
+	item.Unblocks = waiting.unblocked(taskID)
+	return item, err
+}
+
+// waiting is which items wait for what, as they are kept.
+func (e *WorkEngine) waiting(ctx context.Context) (*workWaiting, error) {
+	rows, err := e.db.ListWaitingWorkItems(ctx)
+	items := make([]WorkItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, workOfRow(row))
+	}
+	return newWorkWaiting(items), err
 }
 
 // workersOf are the workers of the cards away on one, by card. They are
@@ -523,7 +625,16 @@ func (e *WorkEngine) Facts(ctx context.Context, taskID string) (*WorkFacts, erro
 	if facts[taskID] == nil {
 		return nil, store.ErrNotFound
 	}
-	return facts[taskID], nil
+	rows, err := e.db.ListWorkItems(ctx, []string{taskID})
+	if err != nil {
+		return nil, err
+	}
+	before := map[string]store.WorkItemRow{}
+	for _, row := range rows {
+		before[row.TaskID] = row
+	}
+	_, err = readWorkConditions(ctx, e.db, e.opts, e.opts.Now(), facts, before)
+	return facts[taskID], err
 }
 
 // History is a work item's changes of state, newest first.

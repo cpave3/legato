@@ -148,5 +148,21 @@
       ],
       "read_at": "2026-11-30T05:21:08Z"
     }
+  ],
+  "conditions": [
+    {
+      "id": 1,
+      "predicate": "merged",
+      "target": "cpave3/legato#511",
+      "label": "#511 to merge",
+      "source": "steward",
+      "declared_by": "rl-730",
+      "reason": "go fails on a test #511 fixes",
+      "of_task": "LEG-731",
+      "of_key": "LEG-731",
+      "known": {
+        "state": "open"
+      }
+    }
   ]
 }

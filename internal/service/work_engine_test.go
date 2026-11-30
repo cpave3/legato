@@ -26,8 +26,9 @@ func newEngineFixture(t *testing.T) *engineFixture {
 	t.Helper()
 	f := &engineFixture{linkFixture: newLinkFixture(t)}
 	f.engine = NewWorkEngine(f.db, WorkEngineOptions{
-		Now:  func() time.Time { return f.now },
-		Tell: func(p events.WorkItemsChangedPayload) { f.told = append(f.told, p) },
+		Now:     func() time.Time { return f.now },
+		OwnRepo: "Acme/Widget",
+		Tell:    func(p events.WorkItemsChangedPayload) { f.told = append(f.told, p) },
 		Compare: func(_ context.Context, computed []WorkComputed) {
 			var cards []string
 			for _, c := range computed {
@@ -408,5 +409,24 @@ func TestTheSweepPrunesTheLog(t *testing.T) {
 	f.sweepAll()
 	if log, err := f.engine.History(context.Background(), "card", 10); err != nil || len(log) != 1 || log[0].FromState != WorkParked {
 		t.Errorf("history %+v, %v; want the new change only", log, err)
+	}
+}
+
+// What was declared and cleared goes with the log of states.
+func TestClearedConditionsGoWithTheLog(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newEngineFixture(t)
+	f.task("card")
+	old := f.declared("card", WorkPredicateMerged, "acme/widget#1")
+	f.ok(f.db.ClearWorkCondition(ctx, old, "operator", f.now.Add(-workStateLogKept-time.Second)))
+	kept := f.declared("card", WorkPredicateMerged, "acme/widget#2")
+	f.ok(f.db.ClearWorkCondition(ctx, kept, "operator", f.now.Add(-workStateLogKept)))
+	f.sweepAll()
+	if _, err := f.db.GetWorkCondition(ctx, old); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("kept past its time: %v", err)
+	}
+	if _, err := f.db.GetWorkCondition(ctx, kept); err != nil {
+		t.Errorf("dropped before its time: %v", err)
 	}
 }

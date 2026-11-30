@@ -65,15 +65,24 @@ func openCommandStore(command string, jsonMode bool) (*store.Store, int) {
 // openCommandStoreWithConfig is openCommandStore for a command that also
 // needs what the configuration says, such as where files are kept.
 func openCommandStoreWithConfig(command string, jsonMode bool) (*config.Config, *store.Store, int) {
+	cfg, db, err := openStoreForCommand()
+	if err != nil {
+		return nil, nil, renderCommandError(command, err, jsonMode)
+	}
+	return cfg, db, exitOK
+}
+
+// openStoreForCommand opens the store of the configuration.
+func openStoreForCommand() (*config.Config, *store.Store, *commandError) {
 	cfg, err := config.Load()
 	if err != nil {
-		return nil, nil, renderCommandError(command, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+		return nil, nil, &commandError{Code: "config_invalid", Message: err.Error(), Exit: exitEnvironment}
 	}
 	db, err := openStore(cfg)
 	if err != nil {
-		return nil, nil, renderCommandError(command, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
+		return nil, nil, &commandError{Code: "database_unavailable", Message: err.Error(), Exit: exitEnvironment}
 	}
-	return cfg, db, exitOK
+	return cfg, db, nil
 }
 
 func runTaskCreateContract(args []string) int {

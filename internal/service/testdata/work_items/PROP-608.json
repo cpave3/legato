@@ -1,0 +1,268 @@
+{
+  "task_id": "PROP-608",
+  "read_at": "2026-11-30T05:21:08Z",
+  "ticket": {
+    "provider": "burnlite",
+    "key": "PROP-608",
+    "read_at": "2026-11-30T05:15:00Z"
+  },
+  "card": {
+    "key": "PROP-608",
+    "title": "AG-11027 Proposals review fixes",
+    "column": "Review",
+    "entered_at": "2026-11-29T20:00:00Z",
+    "read_at": "2026-11-30T05:21:08Z"
+  },
+  "prs": [
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2144,
+      "title": "Proposals review fixes, part 1",
+      "state": "open",
+      "head": "head2144",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-1",
+      "base_branch": "main"
+    },
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2145,
+      "title": "Proposals review fixes, part 2",
+      "state": "open",
+      "head": "head2145",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-2",
+      "base_branch": "legato/prop-608-1"
+    },
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2146,
+      "title": "Proposals review fixes, part 3",
+      "state": "open",
+      "head": "head2146",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-3",
+      "base_branch": "legato/prop-608-2"
+    },
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2147,
+      "title": "Proposals review fixes, part 4",
+      "state": "open",
+      "head": "head2147",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-4",
+      "base_branch": "legato/prop-608-3"
+    },
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2148,
+      "title": "Proposals review fixes, part 5",
+      "state": "open",
+      "head": "head2148",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-5",
+      "base_branch": "legato/prop-608-4"
+    },
+    {
+      "repo": "autopilot-dev/autopilot",
+      "number": 2149,
+      "title": "Proposals review fixes, part 6",
+      "state": "open",
+      "head": "head2149",
+      "verdict": {
+        "state": "review",
+        "label": "Blocked: needs a required review",
+        "reasons": [
+          {
+            "kind": "review",
+            "text": "Blocked: needs a required review"
+          }
+        ]
+      },
+      "read_at": "2026-11-30T05:20:28Z",
+      "changed_at": "2026-11-30T05:19:00Z",
+      "head_branch": "legato/prop-608-6",
+      "base_branch": "legato/prop-608-5"
+    }
+  ],
+  "loops": [
+    {
+      "id": "rl-629",
+      "owner": "PROP-629",
+      "repo": "autopilot-dev/autopilot",
+      "open": true,
+      "phase": "stuck",
+      "layers": [
+        {
+          "number": 2144,
+          "state": "open",
+          "clean_head": "head2144",
+          "pinned_head": "head2144",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2145,
+          "state": "open",
+          "clean_head": "head2145",
+          "pinned_head": "head2145",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2146,
+          "state": "open",
+          "clean_head": "head2146",
+          "pinned_head": "head2146",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2147,
+          "state": "open",
+          "clean_head": "head2147",
+          "pinned_head": "head2147",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2148,
+          "state": "open",
+          "clean_head": "head2148",
+          "pinned_head": "head2148",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2149,
+          "state": "open",
+          "clean_head": "head2149",
+          "pinned_head": "head2149",
+          "author_task": "PROP-608"
+        },
+        {
+          "number": 2203,
+          "state": "open",
+          "clean_head": "2ec787d",
+          "pinned_head": "2ec787d",
+          "author_task": "PROP-629"
+        },
+        {
+          "number": 2204,
+          "state": "open",
+          "author_task": "PROP-629"
+        }
+      ],
+      "read_at": "2026-11-30T05:21:08Z",
+      "reason": "passes 4 and 5 each found new blockers in the fixes",
+      "passes": [
+        {
+          "pass": 1,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-29T22:51:30Z",
+          "ended_at": "2026-11-29T23:04:00Z"
+        },
+        {
+          "pass": 2,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-29T23:09:00Z",
+          "ended_at": "2026-11-29T23:15:00Z"
+        },
+        {
+          "pass": 3,
+          "state": "posted",
+          "verdict": "clean",
+          "started_at": "2026-11-29T23:17:00Z",
+          "ended_at": "2026-11-29T23:21:00Z"
+        },
+        {
+          "pass": 4,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-30T00:08:00Z",
+          "ended_at": "2026-11-30T00:18:00Z"
+        },
+        {
+          "pass": 5,
+          "state": "posted",
+          "verdict": "changes",
+          "started_at": "2026-11-30T00:25:00Z",
+          "ended_at": "2026-11-30T00:34:00Z"
+        }
+      ],
+      "run_id": "wr-629-loop",
+      "pass": 5,
+      "host_task": "own-wr-629-loop",
+      "author_task": "PROP-629",
+      "max_passes": 5,
+      "created_at": "2026-11-29T22:51:05Z"
+    }
+  ],
+  "conditions": [
+    {
+      "predicate": "decided",
+      "target": "PROP-629",
+      "label": "a decision on PROP-629",
+      "source": "shared_loop",
+      "reason": "#2144, #2145 and 4 more share its review loop",
+      "of_task": "PROP-629",
+      "of_key": "PROP-629",
+      "known": {
+        "state": "needs_decision"
+      }
+    }
+  ]
+}

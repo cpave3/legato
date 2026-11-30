@@ -61,6 +61,9 @@ type MCPOptions struct {
 	// Scope is Legato Scope's pool; the page_pin tools are offered only
 	// with it.
 	Scope MCPScope
+	// Work declares and clears what the session's card waits for; the block
+	// tools are offered only with it.
+	Work WorkConditions
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
 	Reeve *MCPReeve
@@ -102,6 +105,7 @@ Also yours to use without being asked:
 - add_task_note: record a finding or a decision that should outlast this session.
 - for_operator: when you need the operator to do or see something only they can (run a command or a slash command, test in a browser, approve or merge a pull request, answer a question you asked in plain words, look at finished work), post it with what it blocks; it goes in their needs-you rail. Never post progress or anything that does not matter to them, and use your agent tool's own question tool instead when it has one and you are mid-turn. Never post a question you are also asking with your agent tool's own question tool: that question is already in the rail. Clear it with clear_for_operator when it no longer applies.
 - report_stage: report where your work stands (exploring, planning, implementing, reviewing, finished) each time it changes, with a short note; finished for an answer that needed no change, reviewing when you open a pull request or mark a review tour ready. A for_operator item of kind done reports finished for you.
+- declare_block, clear_block: say what your own card waits for (a pull request to merge, a ticket to close, an instance to run something), and clear it when it no longer holds. Declare a real merge order or a dependency you know of, never a guess.
 - list_peers, message_peer, broadcast_peers: see and coordinate with other agents working in the same Git worktree.
 - message_reeve (unless you are the Reeve yourself): ask or tell this Legato's Reeve (the agent that runs this instance) something, such as when the Reeve started you and asked you to report to it, or you need its answer before going on.
 - session_info: which session, task and working directory you are in.
@@ -148,7 +152,7 @@ func MCPServerOptions(opts MCPOptions) mcpserver.Options {
 func MCPToolNames() []string {
 	// The tools are only named here, never called, so they need nothing real
 	// behind them; the peers are present so that the peer tools are counted.
-	tools := (&mcpTools{opts: MCPOptions{Agents: noPeers{}, Credentials: noCredentials{}, Scope: noScope{}}}).all()
+	tools := (&mcpTools{opts: MCPOptions{Agents: noPeers{}, Credentials: noCredentials{}, Scope: noScope{}, Work: noWork{}}}).all()
 	names := make([]string, 0, len(tools)+1)
 	for _, tool := range tools {
 		names = append(names, tool.Name)
@@ -174,6 +178,9 @@ func listHasName(names []string, want string) bool {
 
 // noScope stands in for Scope where only tool names are wanted.
 type noScope struct{ MCPScope }
+
+// noWork stands in for the state engine where only tool names are wanted.
+type noWork struct{ WorkConditions }
 
 // noPeers stands in for the agent service where only tool names are wanted.
 type noPeers struct{}
@@ -224,7 +231,7 @@ func (m *mcpTools) all() []mcpserver.Tool {
 	} else if !m.isReeve() {
 		// Every other agent can ask this instance's Reeve (LEG-143); the
 		// Reeve's own message_reeve reaches other instances' Reeves.
-		tools = append(tools, m.messageOwnReeve())
+		tools = append(append(tools, m.messageOwnReeve()), m.blockTools()...)
 	}
 	return tools
 }

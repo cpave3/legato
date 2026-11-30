@@ -25,6 +25,9 @@ type WorkView struct {
 	// Items.
 	Lanes map[string]int `json:"lanes"`
 	Items []WorkItem     `json:"items"`
+	// Blocked are the Blocked lane's items by what clears them, what frees
+	// most first.
+	Blocked []WorkBlockGroup `json:"blocked"`
 	// Untied are the live threads of no work item.
 	Untied []UntiedThread `json:"untied"`
 	// Parked counts the items that are neither done nor have anything live.
@@ -52,7 +55,7 @@ func (e *WorkEngine) View(ctx context.Context) (WorkView, error) {
 	if err != nil {
 		return WorkView{}, err
 	}
-	view := WorkView{AsOf: items.AsOf, Revision: items.Revision, Items: []WorkItem{}, Untied: []UntiedThread{},
+	view := WorkView{AsOf: items.AsOf, Revision: items.Revision, Blocked: newWorkWaiting(items.Items).groups(), Items: []WorkItem{}, Untied: []UntiedThread{},
 		Lanes: map[string]int{WorkLaneNeedsYou: 0, WorkLaneStalled: 0, WorkLaneBlocked: 0, WorkLaneMoving: 0, WorkLaneDone: 0}}
 	for _, item := range items.Items {
 		switch {

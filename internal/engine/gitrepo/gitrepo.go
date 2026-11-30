@@ -385,6 +385,18 @@ func (r Runner) HasBranch(ctx context.Context, dir, branch string) (bool, error)
 	return false, nil
 }
 
+var commitID = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// Contains says whether a commit of a repository contains another: is it, or
+// was made after it. Known is false where the repository has not got both.
+func (r Runner) Contains(ctx context.Context, gitDir, commit, other string) (contains, known bool) {
+	if !commitID.MatchString(commit) || !commitID.MatchString(other) {
+		return false, false
+	}
+	out, err := r.run(ctx, "", nil, "--git-dir", gitDir, "rev-list", "--max-count=1", other, "^"+commit, "--")
+	return err == nil && out == "", err == nil
+}
+
 // ErrBranchExists is a branch StartBranch will not make: one of that name
 // is there already, and is not the one checked out.
 var ErrBranchExists = errors.New("the branch exists")

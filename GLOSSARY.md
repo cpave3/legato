@@ -125,6 +125,18 @@ _Avoid_: status, phase
 A group of work items by what they need next: needs you, stalled, blocked, moving or done today. A parked item, and one done before today, is in none.
 _Avoid_: column, bucket
 
+**Condition**:
+Something a work item waits for, worked out from its facts or declared: a pull request to merge, a ticket to close, a decision, an instance to run something, or a required review. It is met, unmet or unknown.
+_Avoid_: dependency, blocker (a ticket's own blockers are one source of conditions)
+
+**Declare**:
+To say that a work item waits for something. An agent declares for its own card, the steward for the card of the agent that answers its failing check, the operator for any. Nothing is declared by what a pull request's text says.
+_Avoid_: flag, mark as blocked
+
+**Unblocks**:
+The work items that wait for one, directly or through others.
+_Avoid_: downstream, dependents
+
 **Disagreement**:
 A surface saying otherwise than a work item's state, kept with both answers.
 _Avoid_: conflict, mismatch

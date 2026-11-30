@@ -39,12 +39,15 @@ type WorkStateChange struct {
 	At        string `db:"at" json:"at"`
 }
 
-// WorkItemsWrite is the rows that changed, the items that are gone, and the
-// changes of state among them.
+// WorkItemsWrite is the rows that changed, the items that are gone, the
+// changes of state among them, and what they no longer wait for.
 type WorkItemsWrite struct {
 	Changed []WorkItemRow
 	Gone    []string
 	Log     []WorkStateChange
+	// Met are the declared conditions that came true, at MetAt.
+	Met   []int64
+	MetAt time.Time
 }
 
 const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json FROM work_items`
@@ -52,9 +55,7 @@ const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, 
 // ListWorkItems are the items of the given tasks, every item for nil.
 func (s *Store) ListWorkItems(ctx context.Context, taskIDs []string) ([]WorkItemRow, error) {
 	if taskIDs == nil {
-		rows := []WorkItemRow{}
-		err := s.db.SelectContext(ctx, &rows, workItemSelect+` ORDER BY task_id`)
-		return rows, err
+		return selectAllWork[WorkItemRow](ctx, s, workItemSelect+` ORDER BY task_id`)
 	}
 	return selectWork[WorkItemRow](ctx, s, workItemSelect+` WHERE task_id IN (?) ORDER BY task_id`, taskIDs)
 }
@@ -93,10 +94,10 @@ func (s *Store) WorkRevision(ctx context.Context) (int64, error) {
 
 // ApplyWorkItems makes a write in one transaction, and gives its revision,
 // which the rows that changed get. Nothing to write writes nothing, and a log
-// alone, of a change its rows already have, takes no revision.
+// or a met condition alone, of rows that have it already, takes no revision.
 func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64, error) {
 	if len(write.Changed) == 0 && len(write.Gone) == 0 {
-		if err := s.logWorkStates(ctx, write.Log); err != nil {
+		if err := s.applyBesideWorkItems(ctx, write); err != nil {
 			return 0, err
 		}
 		return s.WorkRevision(ctx)
@@ -122,7 +123,7 @@ func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64
 			VALUES (:task_id, :state, :lane, :reason, :rule, :result_json, :revision, :last_progress_at, :as_of, :sources_json)`, write.Changed); err != nil {
 			return err
 		}
-		return insertWork(ctx, tx, insertWorkStateLog, write.Log)
+		return besideWorkItems(ctx, tx, write)
 	})
 	return revision, err
 }
@@ -130,12 +131,20 @@ func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64
 const insertWorkStateLog = `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
 	VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`
 
-// logWorkStates logs changes of state; none writes nothing.
-func (s *Store) logWorkStates(ctx context.Context, log []WorkStateChange) error {
-	if len(log) == 0 {
+// applyBesideWorkItems makes the parts of a write that are no rows of
+// work_items; none writes nothing.
+func (s *Store) applyBesideWorkItems(ctx context.Context, write WorkItemsWrite) error {
+	if len(write.Log)+len(write.Met) == 0 {
 		return nil
 	}
-	return withTx(ctx, s.db, func(tx *sqlx.Tx) error { return insertWork(ctx, tx, insertWorkStateLog, log) })
+	return withTx(ctx, s.db, func(tx *sqlx.Tx) error { return besideWorkItems(ctx, tx, write) })
+}
+
+func besideWorkItems(ctx context.Context, tx *sqlx.Tx, write WorkItemsWrite) error {
+	if err := meetWorkConditions(ctx, tx, write.Met, write.MetAt); err != nil {
+		return err
+	}
+	return insertWork(ctx, tx, insertWorkStateLog, write.Log)
 }
 
 func insertWork[T any](ctx context.Context, tx *sqlx.Tx, query string, rows []T) error {
@@ -155,9 +164,10 @@ func (s *Store) ListWorkStateLog(ctx context.Context, taskID string, limit int) 
 	return changes, err
 }
 
-// PruneWorkStateLog drops the changes from before a time.
+// PruneWorkStateLog drops the changes logged, and the conditions cleared,
+// before a time.
 func (s *Store) PruneWorkStateLog(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?`, before.UTC().Format(time.RFC3339))
+	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?1; DELETE FROM work_conditions WHERE cleared_at <> '' AND cleared_at < ?1`, before.UTC().Format(time.RFC3339))
 	return err
 }
 
@@ -178,6 +188,15 @@ func selectWork[T any](ctx context.Context, s *Store, query string, ids []string
 	return out, nil
 }
 
+// selectAllWork is one query's rows.
+func selectAllWork[T any](ctx context.Context, s *Store, query string, args ...any) ([]T, error) {
+	rows := []T{}
+	if err := s.db.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 // WorkCard is a card, not archived. EnteredAt is when it came into its
 // column ("" when no move was recorded).
 type WorkCard struct {
@@ -189,12 +208,14 @@ type WorkCard struct {
 	Ephemeral bool   `db:"ephemeral"`
 	CreatedAt string `db:"created_at"`
 	EnteredAt string `db:"entered_at"`
+	// RemoteMeta is what the last sync of its ticket said.
+	RemoteMeta *string `db:"remote_meta"`
 }
 
 // ListWorkCards are the given tasks that are not archived.
 func (s *Store) ListWorkCards(ctx context.Context, ids []string) ([]WorkCard, error) {
 	return selectWork[WorkCard](ctx, s, `SELECT t.id, t.title, t.status, COALESCE(t.provider, '') AS provider, COALESCE(t.remote_id, '') AS remote_id,
-			t.ephemeral, t.created_at,
+			t.ephemeral, t.created_at, t.remote_meta,
 			COALESCE((SELECT MAX(m.created_at) FROM task_transitions m WHERE m.task_id = t.id AND m.to_column = t.status), '') AS entered_at
 		FROM tasks t WHERE t.archived_at IS NULL AND t.id IN (?)`, ids)
 }

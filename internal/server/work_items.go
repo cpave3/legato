@@ -10,11 +10,15 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
-// WorkItems serves what the state engine keeps (service.WorkEngine).
+// WorkItems serves what the state engine keeps, and takes what work items are
+// declared to wait for (service.WorkEngine).
 type WorkItems interface {
 	View(ctx context.Context) (service.WorkView, error)
 	Show(ctx context.Context, taskID string) (*service.WorkItemView, error)
 	Disagreements(ctx context.Context, open bool) ([]store.WorkDisagreement, error)
+	DeclareCondition(ctx context.Context, by service.WorkCaller, taskID, on, reason string) (*service.DeclaredCondition, error)
+	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
+	ClearConditionOn(ctx context.Context, by service.WorkCaller, taskID, on string) error
 }
 
 // SetWorkItems serves /api/work-items and the routes under it.

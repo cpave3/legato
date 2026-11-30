@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -94,9 +95,12 @@ func (r *workFactsReader) readCards(ctx context.Context, ids []string) error {
 			f.Card.Key = strings.TrimSpace(c.RemoteID)
 		}
 		if c.Provider != "" {
-			f.Ticket = &WorkTicketFact{Provider: c.Provider, Key: f.Card.Key}
+			f.Ticket = &WorkTicketFact{Provider: c.Provider, Key: f.Card.Key, BlockedBy: splitList(parseRemoteMeta(c.RemoteMeta).BlockedBy)}
 		}
 		r.facts[c.ID] = f
+		if meta := strings.TrimSpace(strValue(c.RemoteMeta)); meta != "" && !json.Valid([]byte(meta)) {
+			r.unread[c.ID] = errors.New("its ticket's fields are no JSON")
+		}
 	}
 	return r.readTicketTimes(ctx)
 }
@@ -168,7 +172,8 @@ func prFact(places []store.WorkPR, row store.PRStatusRow) WorkPRFact {
 	}
 	return WorkPRFact{Repo: status.Repo, Number: status.Number, Title: status.Title, URL: status.URL, State: status.State, Draft: status.Draft,
 		Head: status.Head, HeadBranch: status.HeadBranch, BaseBranch: status.BaseBranch, Verdict: status.Verdict(), Stale: status.Stale,
-		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
+		Failing: status.named(CheckFailing, false), FailingOnBase: status.named(CheckFailingOnBase, false), MergeState: status.MergeState,
+		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
 }
 
 // loopIDs are the cards' loops, and those that hold their pull requests:

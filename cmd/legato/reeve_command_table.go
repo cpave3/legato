@@ -124,6 +124,11 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"review-pass watch-again":   {"change", "Let a review loop's steward watch again"},
 	"review-pass end":           {"risky", "End a review loop"},
 
+	// Work items.
+	"work block":      {"change", "Declare what a work item waits for"},
+	"work unblock":    {"change", "Clear what a work item was declared to wait for"},
+	"work conditions": {"read", "List what a work item is declared to wait for"},
+
 	// Workflows.
 	"workflow list":          {"read", "List the workflows with their descriptions and runs, or search them"},
 	"workflow add":           {"change", "Add an example workflow to the workflows folder"},

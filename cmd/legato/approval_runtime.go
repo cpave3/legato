@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"maps"
 	"net"
 	"sync"
 	"time"
@@ -44,6 +45,8 @@ type approvalRuntime struct {
 	scope *service.ScopeService
 	// work is the state engine, which serves every work item's state.
 	work *service.WorkEngine
+	// contains says what this Legato's and its workers' commits contain.
+	contains *service.CommitContainment
 	// disagreements logs where other surfaces disagree with it.
 	disagreements *service.WorkDisagreements
 	// mcp is the operator's MCP connections and the broker that calls
@@ -98,7 +101,8 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.scope != nil {
 		scope = rt.scope
 	}
-	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope)
+	conditions := newWorkConditions(cfg, db, bus, tellConditions(ctx, db, broadcastWorkItems))
+	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope, conditions)
 	broker := startBrokerHost(ctx, db, ipc.SocketDir(), brokerHostOptions{Deps: deps})
 	stops = append(stops, broker.Stop)
 	rt.brokerOwner = broker.Owner
@@ -108,7 +112,7 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	// Which work item each run, loop, pull request and agent belongs to, and
 	// what state each work item is in.
 	work := startWork(ctx, cfg, db, bus, broker.Owner, broadcastWorkItems)
-	rt.work, rt.disagreements = work.engine, work.disagreements
+	rt.work, rt.contains, rt.disagreements = work.engine, work.contains, work.disagreements
 	stops = append(stops, work.stop)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
@@ -315,7 +319,7 @@ func (rt *approvalRuntime) reviewPasses() cli.MCPReviews {
 // hostBrokerDeps is what the host's broker serves agent-side processes:
 // Legato's MCP tools, forwarded commands of the sandbox, and, with a
 // credential broker, the values `legato credential get` and `exec` ask for.
-func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentService, credentials *service.CredentialBroker, caseReplies *service.CaseReplyService, reviews func() cli.MCPReviews, upstream cli.MCPUpstream, scope cli.MCPScope) cli.BrokerDeps {
+func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentService, credentials *service.CredentialBroker, caseReplies *service.CaseReplyService, reviews func() cli.MCPReviews, upstream cli.MCPUpstream, scope cli.MCPScope, work *service.WorkEngine) cli.BrokerDeps {
 	deps := cli.BrokerDeps{Push: agentPushNotifier(cfg), OS: agentOSNotifier(cfg), ClaudeModels: cfg.Adapters["claude-code"].Models}
 	deps.ClaudeTmpDir = func(executionID string) string { return sandboxScratch(cfg).Tmp(executionID) }
 	deps.Ops = cli.MCPBrokerOps(func(cli.BrokerCaller) cli.MCPOptions {
@@ -335,7 +339,7 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 		}
 		opts.Reeve = reeveTools(cfg, db)
 		opts.Upstream = upstream
-		opts.Scope = scope
+		opts.Scope, opts.Work = scope, work
 		return opts
 	})
 	// Agents in the sandbox run their own `legato` commands here.
@@ -344,14 +348,12 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 	})
 	// review-pass feedback and answer act for the caller's own session,
 	// which only its broker token names (B4).
-	for name, op := range cli.ReviewPassBrokerOps(db, agentHasSkill(cfg, db)) {
-		deps.Ops[name] = op
-	}
+	maps.Copy(deps.Ops, cli.ReviewPassBrokerOps(db, agentHasSkill(cfg, db), work))
+	// legato work acts for the caller's own agent, on its own card.
+	maps.Copy(deps.Ops, cli.WorkBrokerOps(work))
 	// Values come from this broker, whose stores (1Password) stay signed in.
 	if credentials != nil {
-		for name, op := range cli.CredentialBrokerOps(credentials) {
-			deps.Ops[name] = op
-		}
+		maps.Copy(deps.Ops, cli.CredentialBrokerOps(credentials))
 	}
 	return deps
 }

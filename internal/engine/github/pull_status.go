@@ -2,6 +2,8 @@ package github
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +45,8 @@ type Pull struct {
 	ReviewDecision   *string `json:"reviewDecision"`
 	UpdatedAt        string  `json:"updatedAt"`
 	MergedAt         *string `json:"mergedAt"`
+	// MergeCommit is what merged it, nil until it has.
+	MergeCommit *PullCommit `json:"mergeCommit"`
 	// Author is nil for an account that is gone.
 	Author *PullAuthor `json:"author"`
 	// Reviews are the newest dismissed reviews.
@@ -77,8 +81,13 @@ type Pull struct {
 	} `json:"commits"`
 }
 
-// PullAuthor is who opened a pull request. GraphQL names a bot without the
-// "[bot]" its REST login ends with.
+// PullCommit is a commit.
+type PullCommit struct {
+	Oid string `json:"oid"`
+}
+
+// PullAuthor is who opened or reviewed a pull request. GraphQL names a bot
+// without the "[bot]" its REST login ends with.
 type PullAuthor struct {
 	Typename string `json:"__typename"`
 	Login    string `json:"login"`
@@ -88,11 +97,11 @@ type PullAuthor struct {
 // CanPush says the reviewer may write to the repository, so that branch
 // protection counts the review.
 type PullOpinion struct {
-	State   string `json:"state"`
-	CanPush bool   `json:"authorCanPushToRepository"`
-	Commit  *struct {
-		Oid string `json:"oid"`
-	} `json:"commit"`
+	State   string      `json:"state"`
+	CanPush bool        `json:"authorCanPushToRepository"`
+	Commit  *PullCommit `json:"commit"`
+	// Author is nil for an account that is gone.
+	Author *PullAuthor `json:"author"`
 }
 
 // PullRule is a ruleset's rule on the base branch.
@@ -167,9 +176,9 @@ func pullsQuery(n int, rules bool) string {
 		}
 		params = append(params, "$"+number+": Int!")
 		fields = append(fields, fmt.Sprintf(`p%d: pullRequest(number: $%s) { number title url state isDraft headRefOid headRefName baseRefName
-mergeable mergeStateStatus reviewDecision updatedAt mergedAt author { __typename login }
+mergeable mergeStateStatus reviewDecision updatedAt mergedAt mergeCommit { oid } author { __typename login }
 reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
-latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository commit { oid } } }
+latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository author { __typename login } commit { oid } } }
 baseRef { %s target { ... on Commit { history(first: %d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { %s } } } } } } } }
 commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { pageInfo { hasNextPage endCursor }
 nodes { %s } } } } } } }`, i, number, ruleset, baseHistoryDepth, baseCheckFields, fmt.Sprintf(checkFields, number)))
@@ -237,7 +246,7 @@ func ReadPulls(run GraphQL, rateLimited func(error) bool, owner, name string, nu
 		for i, n := range batch {
 			pull := found.Repository["p"+strconv.Itoa(i)]
 			if pull == nil {
-				return nil, fmt.Errorf("GitHub has no pull request %s/%s#%d", owner, name, n)
+				return nil, &APIError{Kind: ErrorNotFound, Message: fmt.Sprintf("GitHub has no pull request %s/%s#%d", owner, name, n)}
 			}
 			if err := readMoreChecks(run, owner, name, n, pull); err != nil {
 				return nil, err
@@ -337,6 +346,21 @@ func (c *Client) graphQL(query string, vars map[string]any, out any) error {
 		return &APIError{Kind: kind, StatusCode: response.StatusCode, Message: answer.Errors[0].Message}
 	}
 	return json.Unmarshal(answer.Data, out)
+}
+
+// TokenMark tells this client's token from another, and tells nothing of it.
+func (c *Client) TokenMark() string {
+	sum := sha256.Sum256([]byte("legato operator token " + c.token))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Login is whose token this client has.
+func (c *Client) Login() (string, error) {
+	var user struct {
+		Login string `json:"login"`
+	}
+	err := c.get("/user", nil, &user)
+	return user.Login, err
 }
 
 // CommitOnBranch says whether a branch already has a commit.

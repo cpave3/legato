@@ -35,6 +35,7 @@ var forwardedCommands = map[string][]string{
 	"learn":       {"*"},
 	"credential":  {"request", "get", "list"},
 	"agent":       {"peers", "message", "broadcast"},
+	"work":        {"block", "unblock", "conditions"},
 	"workflow":    {"step", "show"},
 	"attention":   {"list"},
 	"resource":    {"list"},
@@ -55,14 +56,15 @@ var forwardedEnv = []string{"LEGATO_PARENT_TASK_ID", "LEGATO_SUBTASK_ID", "LEGAT
 // asksHostItself reports whether a command reaches the host by an operation
 // of its own instead of being forwarded whole: credential get and exec ask
 // for the value (credential.value), review-pass feedback and answer for the
-// session's own loop (review_pass.*); each forwards only to a host without
-// its operation.
+// session's own loop (review_pass.*), work for the session's own card
+// (work.*); the first two forward only to a host without their operation.
 func asksHostItself(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
 	return args[0] == "credential" && (args[1] == "get" || args[1] == "exec") ||
-		args[0] == "review-pass" && (args[1] == "feedback" || args[1] == "answer")
+		args[0] == "review-pass" && (args[1] == "feedback" || args[1] == "answer") ||
+		args[0] == "work"
 }
 
 // forwardsToHost reports whether runCLI sends args to the host: an agent

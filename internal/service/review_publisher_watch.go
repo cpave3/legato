@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,6 +48,10 @@ type PRWatch struct {
 	BaseHistory [][]WatchCheck
 	UpdatedAt   time.Time
 	Title, URL  string
+	// ApprovedBy are whose approval stands at the head, sorted, and
+	// MergeCommit what merged it.
+	ApprovedBy  []string
+	MergeCommit string
 	// Approvals are the heads of each reviewer's standing approval;
 	// RequiredApprovals how many the base's rulesets ask for, and
 	// RequiredChecks the checks they require (0 and none when they ask for
@@ -200,11 +205,10 @@ func watchOf(pull github.Pull) PRWatch {
 			w.DismissedReviews = append(w.DismissedReviews, id)
 		}
 	}
-	for _, opinion := range pull.Opinions.Nodes {
-		if opinion.State == "APPROVED" && opinion.Commit != nil {
-			w.Approvals = append(w.Approvals, opinion.Commit.Oid)
-		}
+	if pull.MergeCommit != nil {
+		w.MergeCommit = pull.MergeCommit.Oid
 	}
+	readApprovals(&w, pull)
 	readBase(&w, pull)
 	if len(pull.Commits.Nodes) == 0 {
 		return w
@@ -221,6 +225,20 @@ func watchOf(pull github.Pull) PRWatch {
 	w.ChecksTruncated = head.Rollup.Contexts.PageInfo.HasNextPage
 	w.Checks = watchChecks(head.Rollup.Contexts.Nodes)
 	return w
+}
+
+// readApprovals keeps the approvals that stand, and whose are at the head.
+func readApprovals(w *PRWatch, pull github.Pull) {
+	for _, opinion := range pull.Opinions.Nodes {
+		if opinion.State != "APPROVED" || opinion.Commit == nil {
+			continue
+		}
+		w.Approvals = append(w.Approvals, opinion.Commit.Oid)
+		if login := pullAuthor(opinion.Author); login != "" && opinion.Commit.Oid == pull.HeadRefOid {
+			w.ApprovedBy = append(w.ApprovedBy, login)
+		}
+	}
+	slices.Sort(w.ApprovedBy)
 }
 
 // readBase keeps what a read says of the base branch: its rulesets' checks

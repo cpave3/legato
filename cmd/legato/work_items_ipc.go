@@ -21,6 +21,15 @@ import (
 // user, those on another data folder too.
 const ipcWorkItemsChanged = "work_items_changed"
 
+// ipcWorkConditionsChanged tells them which cards' declared conditions changed
+// in this process; Content is workConditionsTold as JSON.
+const ipcWorkConditionsChanged = "work_conditions_changed"
+
+type workConditionsTold struct {
+	Instance string   `json:"instance"`
+	TaskIDs  []string `json:"task_ids"`
+}
+
 // workItemsSendWait is how long one socket may take to accept a message.
 const workItemsSendWait = 2 * time.Second
 
@@ -108,23 +117,61 @@ func toldTogether(first, then events.WorkItemsChangedPayload) events.WorkItemsCh
 	return service.LimitWorkItems(both)
 }
 
-// workItemsHearer takes the messages of other processes' engines, and puts
-// on bus what those on this database wrote: not this process's own message,
-// nor another Legato's, nor one that cannot be read. It says whether a
-// message was one of them.
+// workConditionsTeller tells the other processes of cards whose declared
+// conditions changed here, before it returns: a command that declared one
+// ends after. Nil sends nothing.
+func workConditionsTeller(ctx context.Context, db *store.Store, send func(context.Context, ipc.Message)) func(taskIDs []string) {
+	if send == nil {
+		return nil
+	}
+	return func(taskIDs []string) {
+		instance, err := service.InstanceID(ctx, db)
+		if err != nil {
+			log.Printf("work items: other processes are not told of conditions: %v", err)
+			return
+		}
+		if raw, err := json.Marshal(workConditionsTold{Instance: instance, TaskIDs: taskIDs}); err == nil {
+			send(ctx, ipc.Message{Type: ipcWorkConditionsChanged, Content: string(raw), PID: os.Getpid()})
+		}
+	}
+}
+
+// workItemsHearer takes the messages of other processes' engines, and of
+// conditions declared there, and puts on bus what those on this database
+// said: not this process's own message, nor another Legato's, nor one that
+// cannot be read. It says whether a message was one of them.
 func workItemsHearer(db *store.Store, bus *events.Bus) func(ipc.Message) bool {
 	instance, err := service.InstanceID(context.Background(), db)
 	if err != nil {
 		log.Printf("work items: other processes are not heard: %v", err)
 	}
 	return func(msg ipc.Message) bool {
-		if msg.Type != ipcWorkItemsChanged {
+		hear := map[string]func(string) (events.Event, string){ipcWorkItemsChanged: heardWorkItems, ipcWorkConditionsChanged: heardWorkConditions}[msg.Type]
+		if hear == nil {
 			return false
 		}
-		var p events.WorkItemsChangedPayload
-		if err == nil && msg.PID != os.Getpid() && json.Unmarshal([]byte(msg.Content), &p) == nil && p.Instance == instance {
-			bus.Publish(events.Event{Type: events.EventWorkItemsChanged, At: time.Now(), Payload: p})
+		if ev, of := hear(msg.Content); err == nil && msg.PID != os.Getpid() && of == instance && of != "" {
+			ev.At = time.Now()
+			bus.Publish(ev)
 		}
 		return true
 	}
+}
+
+// heardWorkItems is what a message says, and of which Legato: "" for one that
+// cannot be read.
+func heardWorkItems(content string) (ev events.Event, instance string) {
+	var p events.WorkItemsChangedPayload
+	if json.Unmarshal([]byte(content), &p) != nil {
+		return ev, ""
+	}
+	return events.Event{Type: events.EventWorkItemsChanged, Payload: p}, p.Instance
+}
+
+func heardWorkConditions(content string) (ev events.Event, instance string) {
+	var told workConditionsTold
+	if json.Unmarshal([]byte(content), &told) != nil {
+		return ev, ""
+	}
+	return events.Event{Type: events.EventWorkConditionsChanged, Payload: events.CardsPayload{TaskIDs: append([]string{}, told.TaskIDs...)}}, told.Instance
 }

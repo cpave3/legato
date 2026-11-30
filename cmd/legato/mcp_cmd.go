@@ -79,6 +79,8 @@ func runMCPServe(args []string, in io.ReadCloser, out io.WriteCloser) int {
 		ImageDir: agentUIImageRoot(cfg), VideoDir: agentUIVideoRoot(cfg),
 		Stacks: cli.StackSupport(ctx),
 	}
+	// What the agent's card waits for; the process that computes is told.
+	opts.Work = newWorkConditions(cfg, db, nil, workConditionsTeller(ctx, db, broadcastWorkItems))
 	// request_access asks the credential broker, which records approvals
 	// that a host Legato decides.
 	if len(cfg.Credentials) > 0 || len(cfg.CredentialSources) > 0 {

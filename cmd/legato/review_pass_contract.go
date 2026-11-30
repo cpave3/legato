@@ -22,10 +22,10 @@ import (
 // on the host, who names a loop by its ID with --loop (LEG-583), or a task
 // with --task as before.
 
-// reviewPassInSession reports whether the command runs for an agent session:
+// inAgentSession reports whether a command runs for an agent session:
 // it has a broker, or a session's identity (the host sets both variables
 // when it runs a forwarded command for a session, from the broker token).
-func reviewPassInSession() bool {
+func inAgentSession() bool {
 	if _, _, ok := brokerSession(); ok {
 		return true
 	}
@@ -34,7 +34,7 @@ func reviewPassInSession() bool {
 
 // reviewPassAnswerer is who the command acts for, or why it is refused.
 func reviewPassAnswerer(verb string, parsed parsedArgs) (service.ReviewAnswerer, *commandError) {
-	if reviewPassInSession() {
+	if inAgentSession() {
 		if parsed.Present["loop"] {
 			return service.ReviewAnswerer{}, loopInSession(verb)
 		}
@@ -83,7 +83,9 @@ func reviewPassFromHost(op string, args, out any) (reviewPassHostAnswer, error) 
 	if !ok {
 		return reviewPassAskedNobody, nil
 	}
-	err := broker.Call(fallbackCtx(context.Background()), socket, token, op, args, out)
+	ctx, cancel := workCallCtx(op)
+	defer cancel()
+	err := broker.Call(ctx, socket, token, op, args, out)
 	var refused *broker.Error
 	switch {
 	case err == nil:
@@ -108,6 +110,8 @@ func reviewPassBrokerError(err error) *commandError {
 			return &commandError{Code: refused.Code, Message: refused.Message, Exit: exitForbidden}
 		case "rejected":
 			return commandDomainError(errors.New(refused.Message))
+		case "condition_invalid", "condition_met", "condition_cycle", "task_away":
+			return workError(refused.Code, refused.Message)
 		}
 	}
 	if errors.Is(err, broker.ErrUnreachable) {
@@ -131,6 +135,9 @@ func reviewPassError(err error) *commandError {
 		return &commandError{Code: "steward_not_held", Message: err.Error(), Exit: exitInternal}
 	case errors.Is(err, service.ErrReviewNotWaiting):
 		return &commandError{Code: "loop_not_waiting", Message: err.Error(), Exit: exitInternal}
+	}
+	if code := cli.ConditionErrorCode(err); code != "" {
+		return workError(code, err.Error())
 	}
 	return commandDomainError(err)
 }
@@ -196,6 +203,86 @@ func runReviewPassFeedbackContract(args []string) int {
 	return writeCommandSuccess(command, view, string(text), jsonMode)
 }
 
+// reviewPassAnswer is an author's answer to one item, with what a failing
+// check waits for (--blocked-by), if anything.
+type reviewPassAnswer struct{ item, answer, note, blockedBy string }
+
+// parseReviewPassAnswer reads the answer that was typed.
+func parseReviewPassAnswer(parsed parsedArgs) (a reviewPassAnswer, err *commandError) {
+	if len(parsed.Positionals) != 1 {
+		return a, usageError("missing_argument", "review-pass answer takes one item ID")
+	}
+	var answers []string
+	for _, name := range []string{service.AnswerFixed, service.AnswerReplied, service.AnswerSkipped} {
+		if parsed.Present[name] {
+			answers = append(answers, name)
+		}
+	}
+	if len(answers) != 1 {
+		return a, usageError("missing_argument", "give one of --fixed, --replied or --skipped")
+	}
+	a = reviewPassAnswer{item: parsed.Positionals[0], answer: answers[0], blockedBy: strings.TrimSpace(parsed.Values["blocked-by"])}
+	if parsed.Present["blocked-by"] && (a.blockedBy == "" || a.answer != service.AnswerReplied) {
+		return a, usageError("missing_argument", "--blocked-by goes with --replied, and names a pull request: merged:owner/name#12")
+	}
+	a.note, err = readNamedTextInput("note", "--note", "--file", parsed.Values["note"], parsed.Present["note"], parsed.Values["file"], parsed.Present["file"], os.Stdin)
+	return a, err
+}
+
+// fromHost asks the host's broker to record the answer. One with what it
+// waits for has an operation of its own, which an older host refuses instead
+// of dropping that.
+func (a reviewPassAnswer) fromHost(out *cli.ReviewPassAnswerResult) (reviewPassHostAnswer, error) {
+	if a.blockedBy != "" {
+		return reviewPassFromHost("review_pass.answer_blocked", map[string]string{"item": a.item, "note": a.note, "blocked_by": a.blockedBy}, out)
+	}
+	return reviewPassFromHost("review_pass.answer", map[string]string{"item": a.item, "answer": a.answer, "note": a.note}, out)
+}
+
+// forward runs the command on a host without the operation. The text was read
+// here: the host gets it on stdin.
+func (a reviewPassAnswer) forward() int {
+	args := []string{"review-pass", "answer", a.item, "--" + a.answer}
+	if a.note != "" {
+		args = append(args, "--file", "-")
+	}
+	if a.blockedBy != "" {
+		args = append(args, "--blocked-by", a.blockedBy)
+	}
+	return forwardReviewPass(args, []byte(a.note))
+}
+
+// onStore records the answer in the store this process opens.
+func (a reviewPassAnswer) onStore(who service.ReviewAnswerer) (result cli.ReviewPassAnswerResult, _ *commandError) {
+	cfg, db, openErr := openStoreForCommand()
+	if openErr != nil {
+		return result, openErr
+	}
+	defer db.Close()
+	ctx := context.Background()
+	var err error
+	if a.blockedBy != "" {
+		work := newWorkConditions(cfg, db, nil, workConditionsTeller(ctx, db, broadcastWorkItems))
+		result, err = cli.AnswerBlockedCheck(ctx, work, who, a.item, a.note, a.blockedBy)
+	} else {
+		result = cli.ReviewPassAnswerResult{Item: a.item, Answer: a.answer}
+		result.TaskID, err = service.AnswerOwnReviewItem(ctx, db, who, a.item, a.answer, a.note, time.Now())
+	}
+	if err != nil {
+		return result, reviewLoopError(err, who.LoopID)
+	}
+	return result, nil
+}
+
+// answeredText is what the command prints of a recorded answer.
+func answeredText(result cli.ReviewPassAnswerResult) string {
+	text := fmt.Sprintf("Answered %s (%s). Legato posts it to GitHub.", result.Item, result.Answer)
+	if c := result.BlockedBy; c != nil {
+		text += fmt.Sprintf(" %s waits for %s (condition %d).", c.TaskID, c.Label, c.ID)
+	}
+	return text
+}
+
 // runReviewPassAnswerContract records the author's answer to one item.
 func runReviewPassAnswerContract(args []string) int {
 	const command = "review-pass.answer"
@@ -204,51 +291,25 @@ func runReviewPassAnswerContract(args []string) int {
 	if parseErr != nil {
 		return renderCommandError(command, parseErr, jsonMode)
 	}
-	if len(parsed.Positionals) != 1 {
-		return renderCommandError(command, usageError("missing_argument", "review-pass answer takes one item ID"), jsonMode)
-	}
 	who, refusal := reviewPassAnswerer("answer", parsed)
 	if refusal != nil {
 		return renderCommandError(command, refusal, jsonMode)
 	}
-	var answers []string
-	for _, a := range []string{service.AnswerFixed, service.AnswerReplied, service.AnswerSkipped} {
-		if parsed.Present[a] {
-			answers = append(answers, a)
-		}
-	}
-	if len(answers) != 1 {
-		return renderCommandError(command, usageError("missing_argument", "give one of --fixed, --replied or --skipped"), jsonMode)
-	}
-	note, inputErr := readNamedTextInput("note", "--note", "--file", parsed.Values["note"], parsed.Present["note"], parsed.Values["file"], parsed.Present["file"], os.Stdin)
+	a, inputErr := parseReviewPassAnswer(parsed)
 	if inputErr != nil {
 		return renderCommandError(command, inputErr, jsonMode)
 	}
-	id := parsed.Positionals[0]
 	var result cli.ReviewPassAnswerResult
-	asked, err := reviewPassFromHost("review_pass.answer", map[string]string{"item": id, "answer": answers[0], "note": note}, &result)
+	asked, err := a.fromHost(&result)
 	switch {
 	case asked == reviewPassHostTooOld:
-		// The text was read here: the host gets it on stdin.
-		forwarded := []string{"review-pass", "answer", id, "--" + answers[0]}
-		if note != "" {
-			forwarded = append(forwarded, "--file", "-")
-		}
-		return forwardReviewPass(forwarded, []byte(note))
+		return a.forward()
 	case asked == reviewPassHostAnswered && err != nil:
 		return renderCommandError(command, reviewPassBrokerError(err), jsonMode)
 	case asked == reviewPassAskedNobody:
-		db, code := openCommandStore(command, jsonMode)
-		if db == nil {
-			return code
+		if result, refusal = a.onStore(who); refusal != nil {
+			return renderCommandError(command, refusal, jsonMode)
 		}
-		defer db.Close()
-		loopTask, err := service.AnswerOwnReviewItem(context.Background(), db, who, id, answers[0], note, time.Now())
-		if err != nil {
-			return renderCommandError(command, reviewLoopError(err, who.LoopID), jsonMode)
-		}
-		result = cli.ReviewPassAnswerResult{TaskID: loopTask, Item: id, Answer: answers[0]}
 	}
-	return writeCommandSuccess(command, map[string]any{"task_id": result.TaskID, "item": result.Item, "answer": result.Answer},
-		fmt.Sprintf("Answered %s (%s). Legato posts it to GitHub.", result.Item, result.Answer), jsonMode)
+	return writeCommandSuccess(command, result, answeredText(result), jsonMode)
 }
