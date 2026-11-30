@@ -146,7 +146,7 @@ func TestDeriveTable(t *testing.T) {
 		{"never read", WorkFacts{PRs: []WorkPRFact{workPR(PRUnread)}}, WorkBuilding, WorkRuleOpenThread},
 		{"handed to this worker", WorkFacts{Handoff: &WorkHandFact{State: "pending"}}, WorkBuilding, WorkRuleOpenThread},
 
-		{"away, its worker silent about its state", WorkFacts{Away: &WorkAwayFact{Worker: "box", View: "in_review"}}, WorkBuilding, WorkRuleAway},
+		{"away, its worker of a state this Legato does not know", WorkFacts{Away: &WorkAwayFact{Worker: "box", View: AwayViewWorking, Work: &WorkerWork{WorkState: WorkState{State: "shipping", Rule: "x"}}}}, WorkBuilding, WorkRuleAway},
 		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{Work: &WorkerWork{WorkState: WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -163,6 +163,55 @@ func TestDeriveTable(t *testing.T) {
 				t.Errorf("conditions %v, decision %v; want none yet", got.Conditions, got.Decision)
 			}
 		})
+	}
+}
+
+// What a worker that sends no state says of a card, as the board words it,
+// is a state: the worker's word is in the reason.
+func TestAnOlderWorkersWordIsAState(t *testing.T) {
+	t.Parallel()
+	for view, want := range map[string]string{
+		AwayViewNeedsYou: WorkNeedsDecision, AwayViewInReview: WorkInReview, AwayViewDone: WorkDone,
+		AwayViewStarting: WorkBuilding, AwayViewWorking: WorkBuilding, AwayViewIdle: WorkBuilding, AwayViewEnded: WorkBuilding,
+		AwayViewInterrupted: WorkBuilding, AwayViewComingBack: WorkBuilding, AwayViewFailed: WorkBuilding, AwayViewLost: WorkBuilding,
+		AwayViewUnreachable: WorkBuilding, AwayViewNotAccepted: WorkBuilding,
+	} {
+		got := Derive(WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: workNow.Add(-time.Hour)}, Away: &WorkAwayFact{Worker: "box", View: view}}, workNow)
+		if reason := "Away on box: " + words(view); got.State != want || got.Lane != workLanes[want] || got.Rule != WorkRuleAway || got.Reason != reason {
+			t.Errorf("%s: %s in %q by %s (%s), want %s by away (%s)", view, got.State, got.Lane, got.Rule, got.Reason, want, reason)
+		}
+	}
+	if got := Derive(WorkFacts{Away: &WorkAwayFact{State: "sending"}}, workNow); got.State != WorkBuilding || got.Reason != "Away on a worker: sending" {
+		t.Errorf("not sent yet: %s (%s)", got.State, got.Reason)
+	}
+}
+
+// A worker's word for a state is taken, its lane is not: that is the state's
+// own, and done leaves Done when this Legato's day of its last progress ends.
+func TestAWorkersStateIsInItsOwnLane(t *testing.T) {
+	t.Parallel()
+	brisbane := time.FixedZone("AEST", 10*60*60)
+	ended := time.Date(2026, 11, 30, 13, 59, 0, 0, time.UTC) // 23:59 there
+	for _, tc := range []struct {
+		name, state, sent string
+		progress, now     time.Time
+		lane              string
+	}{
+		{"parked, sent as needs you", WorkParked, WorkLaneNeedsYou, ended, workNow, ""},
+		{"building, sent with none", WorkBuilding, "", ended, workNow, WorkLaneMoving},
+		{"done, on its day", WorkDone, "", ended, time.Date(2026, 11, 30, 23, 59, 59, 0, brisbane), WorkLaneDone},
+		{"done, the day after", WorkDone, WorkLaneDone, ended, time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane), ""},
+		{"done, with no progress known", WorkDone, WorkLaneDone, time.Time{}, workNow, ""},
+	} {
+		got := Derive(WorkFacts{TaskID: "card", Away: &WorkAwayFact{Work: &WorkerWork{WorkState: WorkState{State: tc.state, Lane: tc.sent, Rule: "r", LastProgressAt: tc.progress}}}}, tc.now)
+		if got.State != tc.state || got.Lane != tc.lane {
+			t.Errorf("%s: %s in %q, want %q", tc.name, got.State, got.Lane, tc.lane)
+		}
+	}
+	// The same of a worker that only said done: by the card's own progress.
+	old := WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: ended}, Away: &WorkAwayFact{View: AwayViewDone}}
+	if on, after := Derive(old, time.Date(2026, 11, 30, 23, 59, 59, 0, brisbane)), Derive(old, time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane)); on.Lane != WorkLaneDone || after.Lane != "" {
+		t.Errorf("said done: in %q on the day, %q after", on.Lane, after.Lane)
 	}
 }
 

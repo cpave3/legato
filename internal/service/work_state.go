@@ -140,18 +140,49 @@ func inWorkState(state, rule, format string, args ...any) *WorkState {
 	return &WorkState{State: state, Lane: workLanes[state], Rule: rule, Reason: fmt.Sprintf(format, args...)}
 }
 
+// workAwayViews are the states of what the board says of a card away on a
+// worker that sends no state; any other word is building.
+var workAwayViews = map[string]string{
+	AwayViewNeedsYou: WorkNeedsDecision, AwayViewInReview: WorkInReview, AwayViewDone: WorkDone,
+}
+
 // workAway is a card away on a worker: the state its worker derived, never
-// derived again here; from a worker that sends none, its summary.
-func workAway(f *WorkFacts, _ time.Time) *WorkState {
+// derived again here, in that state's lane; from a worker that sends none
+// this Legato knows, its summary. Either way done leaves its lane when the
+// day here of its last progress is over.
+func workAway(f *WorkFacts, now time.Time) *WorkState {
 	if f.Away == nil {
 		return nil
 	}
-	if f.Away.Work == nil {
-		return inWorkState(WorkBuilding, WorkRuleAway, "Away on %s: %s", nameOr(f.Away.Worker, "a worker"), words(nameOr(f.Away.View, f.Away.State)))
+	state := f.Away.said()
+	if work := f.Away.Work; work != nil && knownWorkState(work.State) {
+		of := work.WorkState
+		of.Lane, of.Rule = workLanes[of.State], WorkRuleOfWorker+of.Rule
+		state = &of
+	} else {
+		state.LastProgressAt = workProgress(f)
 	}
-	state := f.Away.Work.WorkState
-	state.Rule = WorkRuleOfWorker + state.Rule
-	return &state
+	if state.State == WorkDone && state.LastProgressAt.Before(workDay(now)) {
+		state.Lane = ""
+	}
+	return state
+}
+
+// said is the state a worker's summary is.
+func (a *WorkAwayFact) said() *WorkState {
+	word := nameOr(a.View, a.State)
+	return inWorkState(nameOr(workAwayViews[word], WorkBuilding), WorkRuleAway, "Away on %s: %s", nameOr(a.Worker, "a worker"), words(word))
+}
+
+// knownWorkState says a state is one of the table's.
+func knownWorkState(state string) bool {
+	return state == WorkParked || workLanes[state] != ""
+}
+
+// workDay is when now's day began, where now is.
+func workDay(now time.Time) time.Time {
+	year, month, day := now.Date()
+	return time.Date(year, month, day, 0, 0, 0, 0, now.Location())
 }
 
 // workDone is an item with every pull request merged or closed, or with
@@ -169,8 +200,7 @@ func workDone(f *WorkFacts, now time.Time) *WorkState {
 	if len(ended) > 0 {
 		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", strings.Join(ended, ", "))
 	}
-	year, month, day := now.Date()
-	if f.endedAt().Before(time.Date(year, month, day, 0, 0, 0, 0, now.Location())) {
+	if f.endedAt().Before(workDay(now)) {
 		state.Lane = ""
 	}
 	return state

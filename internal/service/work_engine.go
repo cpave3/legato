@@ -30,6 +30,9 @@ const (
 	// workStateLogPrune how often older ones are dropped.
 	workStateLogKept  = 90 * 24 * time.Hour
 	workStateLogPrune = time.Hour
+	// workerChangeEvery is the least time between two changes logged of a
+	// card away on a worker.
+	workerChangeEvery = time.Minute
 )
 
 // WorkItem is a work item and the state it is in.
@@ -113,6 +116,8 @@ type WorkEngine struct {
 	// unreadLogged is why each item that could not be read was not, as it
 	// was logged.
 	unreadLogged map[string]string
+	// workerLogged is the last change logged of each card away on a worker.
+	workerLogged map[string]workerChange
 
 	times workTimes
 }
@@ -122,7 +127,7 @@ func NewWorkEngine(db *store.Store, opts WorkEngineOptions) *WorkEngine {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &WorkEngine{db: db, opts: opts, unreadLogged: map[string]string{}, times: workTimes{items: map[string]time.Time{}}}
+	return &WorkEngine{db: db, opts: opts, unreadLogged: map[string]string{}, workerLogged: map[string]workerChange{}, times: workTimes{items: map[string]time.Time{}}}
 }
 
 // Linked works out again what a relink concerns (WorkLinks.After).
@@ -200,13 +205,15 @@ type workCompute struct {
 	// unread are the cards whose facts could not be read, and why: each
 	// keeps its last row.
 	unread map[string]error
+	// workerLogged are the changes this logs of cards away on a worker.
+	workerLogged map[string]workerChange
 
 	computed []WorkComputed
 	write    store.WorkItemsWrite
 }
 
 func (e *WorkEngine) compute(causes []string) *workCompute {
-	return &workCompute{engine: e, now: e.opts.Now(), cause: strings.Join(slices.Sorted(slices.Values(causes)), ", "), before: map[string]store.WorkItemRow{}}
+	return &workCompute{engine: e, now: e.opts.Now(), cause: strings.Join(slices.Sorted(slices.Values(causes)), ", "), before: map[string]store.WorkItemRow{}, workerLogged: map[string]workerChange{}}
 }
 
 // addCard takes in a task that is a card: not a Reeve session, a run's own
@@ -233,7 +240,7 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	c.logUnread()
 	for _, id := range c.cards {
 		if facts[id] != nil {
-			c.derive(facts[id])
+			c.derive(ctx, facts[id])
 		}
 	}
 	c.dropGone()
@@ -241,6 +248,7 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 	if err != nil {
 		return err
 	}
+	c.keepLogged()
 	for i := range c.computed {
 		if c.computed[i].Changed {
 			c.computed[i].Item.Revision = revision
@@ -257,7 +265,7 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 
 // derive works out one item, and writes it when it differs from its row. An
 // ephemeral task with nothing live is no work item.
-func (c *workCompute) derive(f *WorkFacts) {
+func (c *workCompute) derive(ctx context.Context, f *WorkFacts) {
 	state := Derive(*f, c.now)
 	if f.Card.Ephemeral && (state.State == WorkDone || state.State == WorkParked) {
 		return
@@ -274,9 +282,7 @@ func (c *workCompute) derive(f *WorkFacts) {
 	if done.Changed {
 		c.write.Changed = append(c.write.Changed, row)
 	}
-	if before.State != row.State {
-		c.log(f.TaskID, before.State, row.State, row.Reason)
-	}
+	c.logDerived(ctx, f, before.State, row)
 	c.computed = append(c.computed, done)
 }
 
@@ -289,10 +295,70 @@ func (c *workCompute) dropGone() {
 	for id, row := range c.before {
 		if !kept[id] && c.unread[id] == nil {
 			c.write.Gone = append(c.write.Gone, id)
-			c.log(id, row.State, "", "")
+			from := row.State
+			if last, ofWorker := c.engine.workerLogged[id]; ofWorker {
+				from = last.state
+			}
+			c.log(id, from, "", "")
+			c.workerLogged[id] = workerChange{}
 		}
 	}
 	slices.Sort(c.write.Gone)
+}
+
+// workerChange is the last change the log of states has of a card away on a
+// worker, the zero value for one that is not away any more.
+type workerChange struct {
+	state string
+	at    time.Time
+}
+
+// logDerived logs a change of state. A card away on a worker has one a
+// minute at most, however often the worker changes its mind: what it said
+// meanwhile is left out, and where it came to is logged by the first
+// recompute after, the next sweep at the latest.
+func (c *workCompute) logDerived(ctx context.Context, f *WorkFacts, from string, row store.WorkItemRow) {
+	last, ofWorker := c.engine.workerLogged[row.TaskID]
+	if f.Away != nil && !ofWorker {
+		last, ofWorker = c.lastLogged(ctx, row.TaskID, from), true
+	}
+	if ofWorker {
+		from = last.state
+	}
+	if f.Away != nil && c.now.Sub(last.at) < workerChangeEvery {
+		return
+	}
+	if from != row.State {
+		c.log(row.TaskID, from, row.State, row.Reason)
+		last = workerChange{state: row.State, at: c.now}
+	}
+	if f.Away == nil {
+		last = workerChange{}
+	}
+	if ofWorker {
+		c.workerLogged[row.TaskID] = last
+	}
+}
+
+// lastLogged is the last change the log has of an item, at state from when
+// it has none.
+func (c *workCompute) lastLogged(ctx context.Context, id, from string) workerChange {
+	log, err := c.engine.db.ListWorkStateLog(ctx, id, 1)
+	if err != nil || len(log) == 0 {
+		return workerChange{state: from}
+	}
+	return workerChange{state: log[0].ToState, at: storeTime(log[0].At)}
+}
+
+// keepLogged keeps the changes of cards away on a worker that were written.
+func (c *workCompute) keepLogged() {
+	for id, change := range c.workerLogged {
+		if change == (workerChange{}) {
+			delete(c.engine.workerLogged, id)
+		} else {
+			c.engine.workerLogged[id] = change
+		}
+	}
 }
 
 func (c *workCompute) log(id, from, to, reason string) {
