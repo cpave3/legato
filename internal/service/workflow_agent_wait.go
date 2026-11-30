@@ -177,18 +177,8 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	if err != nil || attempt == nil {
 		return err
 	}
-	// A held step's signal is in: ReleaseHeldSteps ends it.
-	if hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil || hold != nil {
-		return err
-	}
 	signals := waitSignals(step)
 	place := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
-	finished := func(place store.WorkStagePlace) (*store.WorkStageEvent, error) {
-		if place.TaskID == "" || !slices.Contains(signals, workflowengine.SignalFinished) {
-			return nil, nil
-		}
-		return s.store.WorkStageEventAbove(ctx, place, step.WaitWatermark, store.WorkStageFinished)
-	}
 	if slices.Contains(signals, workflowengine.SignalNone) {
 		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalNone)
 	}
@@ -212,18 +202,10 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 		step.WaitTaskID, step.WaitSlot, step.WaitExecutionID, step.WaitSessionID = bound.TaskID, bound.Slot, bound.PlaceExecutionID, &live.ID
 		attempt.AgentSessionID = &live.ID
 	}
-	for _, at := range []store.WorkStagePlace{place, bound} {
-		event, err := finished(at)
-		if err != nil {
-			return err
-		}
-		if event != nil {
-			reported, _ := time.Parse(time.RFC3339Nano, event.CreatedAt)
-			if held, err := s.holdFinished(ctx, step, *attempt, live, reported); err != nil || held {
-				return err
-			}
-			return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalFinished)
-		}
+	if event, err := s.finishedEvent(ctx, step, place, bound); err != nil {
+		return err
+	} else if event != nil {
+		return s.resolveFinished(ctx, step, *attempt, live, event)
 	}
 	if !ended {
 		return nil
@@ -243,6 +225,33 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 		return err
 	}
 	return nil
+}
+
+// finishedEvent is the first Finished of the places above a step's
+// watermark, or nil; nil for a step that does not wait for one.
+func (s *WorkflowService) finishedEvent(ctx context.Context, step store.WorkflowStep, places ...store.WorkStagePlace) (*store.WorkStageEvent, error) {
+	if !slices.Contains(waitSignals(step), workflowengine.SignalFinished) {
+		return nil, nil
+	}
+	for _, place := range places {
+		if place.TaskID == "" {
+			continue
+		}
+		if event, err := s.store.WorkStageEventAbove(ctx, place, step.WaitWatermark, store.WorkStageFinished); err != nil || event != nil {
+			return event, err
+		}
+	}
+	return nil, nil
+}
+
+// resolveFinished ends a step on its agent's Finished report, or holds it
+// until the agent's managed stop hooks let its turn end.
+func (s *WorkflowService) resolveFinished(ctx context.Context, step store.WorkflowStep, attempt store.WorkflowStepAttempt, live *store.AgentSession, event *store.WorkStageEvent) error {
+	reported, _ := time.Parse(time.RFC3339Nano, event.CreatedAt)
+	if held, err := s.holdFinished(ctx, step, attempt, live, reported); err != nil || held {
+		return err
+	}
+	return s.resolveAgentWait(ctx, step, attempt, workflowengine.SignalFinished)
 }
 
 // plainAgentWait says whether a step waits on an agent no workflow owns:
@@ -692,12 +701,6 @@ func (s *WorkflowService) timeoutStep(ctx context.Context, step store.WorkflowSt
 	for _, attempt := range view.Attempts {
 		if attempt.Path != step.Path || attempt.AttemptNumber != step.LatestAttempt {
 			continue
-		}
-		// A held step gave its signal in time: it goes on as it is.
-		if hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil {
-			return err
-		} else if hold != nil {
-			return s.releaseHeldStep(ctx, *hold, true)
 		}
 		reason := "timed out after " + firstNonEmpty(definition.Timeout, "its timeout")
 		failure := &WorkflowStepError{Code: WorkflowErrorTimeout, Message: reason}

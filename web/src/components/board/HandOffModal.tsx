@@ -8,7 +8,7 @@ import { handoffTools, missingOnWorker, workerOnlyRepositories } from "../../lib
 import type { RepositoryPreset } from "../RepositoryPresetSelect"
 import { Choices, control, fieldLabel, HandOffBlockers, HandOffError, HandOffFooter, HandOffNote, ProcessField, RepositoryField, ReviewPassesSection, ToolField, WorkerField, WorkerWarnings } from "./HandOffFields"
 import { ManagedHooksField } from "../spawn/ManagedHooksField"
-import { errorText, useFollowedTool, useHandOffSources, useWorkerReviewPasses } from "./useHandOffSources"
+import { errorText, useFollowedTool, useHandOffHooks, useHandOffSources, useWorkerReviewPasses } from "./useHandOffSources"
 
 // The Hand off form: one form whichever way a task is handed off (its card's
 // menu, its task panel). It asks for the worker, the purpose, where the work
@@ -55,17 +55,13 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [workflow, setWorkflow] = useState("")
-  const [untickedHooks, setUntickedHooks] = useState<string[]>([])
   const { advert, review, setReview } = useWorkerReviewPasses(open, baseUrl, worker)
   const { workers, localTools, here } = useHandOffSources(open, baseUrl, setWorker, setError)
 
   // No repository is chosen for the person: work sent to the wrong one is
   // easy to miss, so the form waits for a choice every time it opens.
   useEffect(() => {
-    if (!open) {
-      setRepo("")
-      setUntickedHooks([])
-    }
+    if (!open) setRepo("")
   }, [open])
 
   const { advert: advertOf, name: workerName, repoBlocked } = chosenWorkerView(workers, worker, repo)
@@ -78,10 +74,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
   const processes = handoffProcesses(advertOf, purpose)
   const chosenWorkflow = processes.some((p) => p.value === workflow) ? workflow : ""
   const { tool, choose: chooseTool } = useFollowedTool(open, tools)
-  // The worker's managed hooks the agent would get, each on until unticked.
-  const hooks = handoffHooks(advertOf, purpose, tool)
-  const hooksOff = hooks.map((hook) => hook.name).filter((name) => untickedHooks.includes(name))
-  const toggleHook = (name: string) => setUntickedHooks((now) => now.includes(name) ? now.filter((other) => other !== name) : [...now, name])
+  const hookChoice = useHandOffHooks(open, handoffHooks(advertOf, purpose, tool))
 
   const agentHere = card.agent_active
   const pushed = startFrom === "pushed-branch"
@@ -94,7 +87,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
     setSending(true)
     setError(null)
     try {
-      const away = await handOffTask(baseUrl, card.id, handOffRequest({ worker, purpose, kind: startFrom, repo, branch, tool, advert, review, workflow: chosenWorkflow, hooksOff }))
+      const away = await handOffTask(baseUrl, card.id, handOffRequest({ worker, purpose, kind: startFrom, repo, branch, tool, advert, review, workflow: chosenWorkflow, hooksOff: hookChoice.off }))
       onHandedOff(away)
       onClose()
     } catch (reason) {
@@ -124,7 +117,7 @@ export function HandOffModal({ baseUrl, open, card, repositories, onClose, onHan
             <RepositoryField repo={repo} offered={offered} workerOnly={workerOnlyRepositories(advertOf, offered.map((r) => r.repo))} advert={advertOf} workerName={workerName} onChange={setRepo} />
             <ToolField tool={tool} tools={tools} onChoose={chooseTool} />
             {processes.length > 0 && <ProcessField value={chosenWorkflow} processes={processes} onChange={setWorkflow} />}
-            <ManagedHooksField choice={{ hooks, isOn: (name) => !untickedHooks.includes(name), toggle: toggleHook }} />
+            <ManagedHooksField choice={hookChoice} />
             <WorkerWarnings repoBlocked={repoBlocked} repo={repo} lacks={missingOnWorker(advertOf, here)} workerName={workerName} />
             {advert && makesChange && <ReviewPassesSection advert={advert} review={review} onChange={setReview} />}
             <HandOffNote workerName={workerName} makesChange={makesChange} />

@@ -2615,23 +2615,26 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 		}
 		// A held step's signal is in (LEG-727): its agent's end releases it,
 		// which the workflow host does.
-		if hold, err := a.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil || hold != nil {
-			if err != nil {
-				return err
-			}
-			if a.bus != nil {
-				a.bus.PublishWorkflowChanged(attempt.RunID)
-			}
-			continue
-		}
-		if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, stepReason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+		if err := a.failUnlessHeld(ctx, attempt, stepReason); err != nil {
 			return err
 		}
-		log.Printf("workflow agent exited run=%s step=%s attempt=%s", attempt.RunID, attempt.Path, attempt.ID)
 		if a.bus != nil {
 			a.bus.PublishWorkflowChanged(attempt.RunID)
 		}
 	}
+	return nil
+}
+
+// failUnlessHeld fails a step whose agent ended before completing it,
+// unless it is held.
+func (a *agentService) failUnlessHeld(ctx context.Context, attempt store.WorkflowStepAttempt, reason string) error {
+	if held, err := a.settleHeld(ctx, attempt); err != nil || held {
+		return err
+	}
+	if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, reason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+		return err
+	}
+	log.Printf("workflow agent exited run=%s step=%s attempt=%s", attempt.RunID, attempt.Path, attempt.ID)
 	return nil
 }
 

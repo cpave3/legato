@@ -176,16 +176,7 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
         <p>{copy.sentence}</p>
       </NowPanel>
     }
-    if (attempt.held) {
-      // Its signal is in: the step goes on once its agent's managed hooks
-      // let its turn end (LEG-727).
-      return <NowPanel tone={state.tone} heading={`${current.title} is done · ${attempt.held.checking || "the agent works on"}`} actions={open}>
-        <p>The step goes on once the agent's managed hooks let its turn end. A hook that sends the agent back keeps it waiting.</p>
-      </NowPanel>
-    }
-    return <NowPanel tone={state.tone} heading={current.title} actions={open}>
-      <p>{attempt.agent_kind || "The agent"} is working · {elapsed(attempt.started_at, now)}{attempt.working_dir && <> · in <span className="break-all font-lw-mono text-xs">{attempt.working_dir}</span></>}</p>
-    </NowPanel>
+    return <AgentNow attempt={attempt} title={current.title} tone={state.tone} actions={open} now={now} />
   }
   if (current.status === "waiting" && reviewLoopSteps.has(current.executor_type)) {
     return <ReviewLoopNow view={view} step={current} runId={runId} refresh={refresh} now={now} />
@@ -209,6 +200,19 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
     </NowPanel>
   }
   return <NowPanel tone={state.tone} heading={`Running ${current.title}`} actions={view.can_resume_agent ? resume : undefined} />
+}
+
+// AgentNow is a step whose agent is at work, or a held one: its signal is in,
+// and it goes on once its agent's managed hooks let its turn end (LEG-727).
+function AgentNow({ attempt, title, tone, actions, now }: { attempt: WorkflowAttempt; title: string; tone: Tone; actions: ReactNode; now: number }) {
+  if (attempt.held) {
+    return <NowPanel tone={tone} heading={`${title} is done · ${attempt.held.checking || "the agent works on"}`} actions={actions}>
+      <p>The step goes on once the agent's managed hooks let its turn end. A hook that sends the agent back keeps it waiting.</p>
+    </NowPanel>
+  }
+  return <NowPanel tone={tone} heading={title} actions={actions}>
+    <p>{attempt.agent_kind || "The agent"} is working · {elapsed(attempt.started_at, now)}{attempt.working_dir && <> · in <span className="break-all font-lw-mono text-xs">{attempt.working_dir}</span></>}</p>
+  </NowPanel>
 }
 
 // useStepAction takes an action on a step (StepAction on the server), and

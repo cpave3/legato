@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/cpave3/legato/internal/engine/managedhooks"
 )
@@ -32,6 +33,12 @@ type ManagedHookListing struct {
 	Enabled     bool     `json:"enabled"`
 
 	Hook managedhooks.Hook `json:"-"`
+}
+
+// runsIn says whether agents of a tool get the hook: usable, on for every
+// agent, and for that tool.
+func (l ManagedHookListing) runsIn(tool string) bool {
+	return l.Err == "" && l.Enabled && (len(l.AgentTools) == 0 || slices.Contains(l.AgentTools, tool))
 }
 
 // ManagedHookService is Legato's managed hooks: the folders of the

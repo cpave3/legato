@@ -70,7 +70,6 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
   const step = data.node.step!
   const Icon = stepIcons[step.type] ?? Workflow
   const state = data.extra?.state
-  const hooksOff = hooksOffLabel(step.definition?.with?.hooks_off)
   return <div style={state ? sizes.runStep : sizes.step} className={cn("relative flex flex-col justify-center gap-0.5 rounded-lg border bg-lw-surface px-3 py-2 text-left font-lw text-lw-text shadow-sm group-data-[compact]/flow:justify-start", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : state ? stateBorders[state] : "border-lw-line-strong", state === "skipped" && "opacity-60")}>
     <Handles direction={data.direction} />
     <CompactTitle title={step.title} state={state} />
@@ -81,13 +80,20 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
       </span>}
     </span>
     <span className="truncate text-[13px] font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
-    {(step.key.value || hooksOff) && <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden">
-      {step.key.value && <span className="truncate font-lw-mono" title={step.key.value}>{keyValueText(step.key.value)}</span>}
-      {hooksOff && <span role="img" aria-label={hooksOff} title={hooksOff} className="ml-auto inline-flex shrink-0"><ShieldOff size={12} /></span>}
-    </span>}
+    <StepKeyLine value={step.key.value} hooksOff={hooksOffLabel(step.definition?.with?.hooks_off)} />
     <span className="contents group-data-[compact]/flow:hidden"><RunLine extra={data.extra} /></span>
     {data.extra?.childRun && <ChildRunLink run={data.extra.childRun} />}
   </div>
+}
+
+// StepKeyLine is a step's key value, and a mark when it turns managed hooks
+// off for its agent.
+function StepKeyLine({ value, hooksOff }: { value?: string; hooksOff: string }) {
+  if (!value && !hooksOff) return null
+  return <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden">
+    {value && <span className="truncate font-lw-mono" title={value}>{keyValueText(value)}</span>}
+    {hooksOff && <span role="img" aria-label={hooksOff} title={hooksOff} className="ml-auto inline-flex shrink-0"><ShieldOff size={12} /></span>}
+  </span>
 }
 
 // ChildRunLink hangs under a workflow.run step that waits on its child run,

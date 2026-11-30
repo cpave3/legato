@@ -286,22 +286,24 @@ func (f Field) accepts(value any, inputs map[string]Input) bool {
 	case KindColumn:
 		return isText && (expression || strings.TrimSpace(text) != "")
 	case KindJSON:
-		if isText && HasExpression(text) {
-			return true
-		}
-		switch {
-		case f.Name == "options" && f.Checked:
-			return gateOptionsValid(value)
-		case f.Name == "where" && f.Checked:
-			_, err := TaskCondition(conditionAtLoad(value))
-			return err == nil
-		case f.Name == "labels" && f.Checked:
-			return labelsValid(value)
-		}
-		return true
+		return isText && HasExpression(text) || f.acceptsJSON(value)
 	default:
 		return isText
 	}
+}
+
+// acceptsJSON is accepts for a JSON field's literal value.
+func (f Field) acceptsJSON(value any) bool {
+	switch {
+	case f.Name == "options" && f.Checked:
+		return gateOptionsValid(value)
+	case f.Name == "where" && f.Checked:
+		_, err := TaskCondition(conditionAtLoad(value))
+		return err == nil
+	case f.Name == "labels" && f.Checked:
+		return labelsValid(value)
+	}
+	return true
 }
 
 var catalogByType = func() map[string]ExecutorSpec {

@@ -64,39 +64,42 @@ func hooksOffValid(value any) bool {
 // list as text (a ${{ }} inside other text); nothing for an absent or empty
 // one.
 func HooksOffNames(value any) ([]string, error) {
-	bad := fmt.Errorf("hooks_off %s", hooksOffInvalid)
 	switch value := value.(type) {
 	case nil:
 		return nil, nil
 	case []string:
 		return slices.Clone(value), nil
+	case []any:
+		return hooksOffList(value)
 	case string:
 		text := strings.TrimSpace(value)
-		switch {
-		case text == "":
+		if text == "" {
 			return nil, nil
-		case text == AllManagedHooks:
-			return []string{AllManagedHooks}, nil
+		}
+		if text == AllManagedHooks {
+			return []string{text}, nil
 		}
 		var list []any
-		if json.Unmarshal([]byte(text), &list) != nil {
-			return nil, bad
+		if json.Unmarshal([]byte(text), &list) == nil {
+			return hooksOffList(list)
 		}
-		return HooksOffNames(list)
-	case []any:
-		var names []string
-		for _, item := range value {
-			name, ok := item.(string)
-			if name = strings.TrimSpace(name); !ok || name == "" {
-				return nil, bad
-			}
-			if !slices.Contains(names, name) {
-				names = append(names, name)
-			}
-		}
-		return names, nil
 	}
-	return nil, bad
+	return nil, fmt.Errorf("hooks_off %s", hooksOffInvalid)
+}
+
+// hooksOffList is a list's names, each once.
+func hooksOffList(list []any) ([]string, error) {
+	var names []string
+	for _, item := range list {
+		name, _ := item.(string)
+		if name = strings.TrimSpace(name); name == "" {
+			return nil, fmt.Errorf("hooks_off %s", hooksOffInvalid)
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // ManagedHookDiagnostics warns of each name a workflow turns off that is
@@ -131,4 +134,12 @@ func ManagedHookDiagnostics(data []byte, d *Definition, known []string) []Diagno
 		}
 	})
 	return out
+}
+
+// hooksOffProblem is what is wrong with the workflow's managed_hooks.
+func (d *Definition) hooksOffProblem() error {
+	if d.ManagedHooks == nil || hooksOffValid(d.ManagedHooks.Off) {
+		return nil
+	}
+	return fmt.Errorf("managed_hooks off %s", hooksOffInvalid)
 }

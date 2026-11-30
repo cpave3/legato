@@ -67,6 +67,17 @@ func (s ResolvedWorkflowStep) hookOffs() ([]ManagedHookOffChoice, error) {
 	return offs, nil
 }
 
+// agentExtras are the engram and the managed hook offs of the agent a step
+// starts. An engram engram does not list fails the step before anything
+// starts.
+func (s ResolvedWorkflowStep) agentExtras() (engram string, hooksOff []ManagedHookOffChoice, err error) {
+	if engram, err = workflowString(s.With, "engram", false); err != nil {
+		return "", nil, err
+	}
+	hooksOff, err = s.hookOffs()
+	return engram, hooksOff, err
+}
+
 type WorkflowExecutionResult struct {
 	Status       string
 	Outputs      map[string]any
@@ -465,39 +476,8 @@ func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *sto
 		endsOnEnd[step.Path] = slices.Equal(waitSignals(step), []string{workflowengine.SignalEnded})
 	}
 	for i := range view.Attempts {
-		attempt := &view.Attempts[i]
-		if attempt.Status == "waiting_agent" && holdable(attempt.ExecutorType) {
-			session, _ := attemptAgentSession(ctx, s.store, *attempt)
-			attempt.Held = s.heldOf(ctx, *attempt, session)
-		}
-		if !workflowAgentStep(attempt.ExecutorType) || attempt.Status != "waiting_agent" || endsOnEnd[attempt.Path] {
-			continue
-		}
-		session, err := attemptAgentSession(ctx, s.store, *attempt)
-		if attempt.Held != nil && (err != nil || session.Activity != store.ActivityWaiting) {
-			// Its signal is in: a host records the step once the agent's
-			// turn ends, so it needs the operator only to answer it.
-			if err == nil {
-				attempt.AgentActivity = session.Activity
-			}
-			continue
-		}
-		if err != nil {
-			attempt.NeedsAttention = true
-			attempt.AttentionReason = "agent session ended before step completion"
-			continue
-		}
-		attempt.AgentActivity = session.Activity
-		if session.Activity != "working" {
-			attempt.NeedsAttention = true
-			switch session.Activity {
-			case store.ActivityWaiting:
-				attempt.AttentionReason = "agent waiting for input"
-			case store.ActivityError:
-				attempt.AttentionReason = "agent error before step completion"
-			default:
-				attempt.AttentionReason = "agent idle before step completion"
-			}
+		if attempt := &view.Attempts[i]; attempt.Status == "waiting_agent" {
+			s.enrichAgentAttempt(ctx, attempt, endsOnEnd[attempt.Path])
 		}
 	}
 }
@@ -732,35 +712,12 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 		return nil, err
 	}
 	view := at.view
-	scope, err := s.scope(ctx, at)
-	if err != nil {
-		return nil, err
-	}
-	resolved, err := at.definition.ResolveStepAt(stepID, scope)
-	if err != nil {
-		return nil, err
-	}
-	var attempt *store.WorkflowStepAttempt
-	for i := range view.Attempts {
-		if view.Attempts[i].ID == attemptID {
-			attempt = &view.Attempts[i]
-			break
-		}
-	}
-	if attempt == nil || attempt.Path != stepID || attempt.Status != "waiting_agent" {
+	index := slices.IndexFunc(view.Attempts, func(a store.WorkflowStepAttempt) bool { return a.ID == attemptID })
+	if index < 0 || view.Attempts[index].Path != stepID || view.Attempts[index].Status != "waiting_agent" {
 		return nil, store.ErrWorkflowStateConflict
 	}
-	request := WorkflowOutputRequest{RunID: runID, StepID: stepID, AttemptID: attemptID, TaskID: view.Run.TaskID, WorkingDir: attempt.WorkingDir, Declared: resolved.Outputs, Values: values, Artifacts: artifacts}
-	hold, err := s.store.WorkflowStepHoldOf(ctx, attemptID)
-	if err != nil {
-		return nil, err
-	}
-	collect := s.collector.Collect
-	if hold != nil {
-		// Completed again while held: these outputs replace the first.
-		collect = s.collector.CollectAgain
-	}
-	outputs, err := collect(ctx, request)
+	attempt := &view.Attempts[index]
+	outputs, err := s.collectOutputs(ctx, at, *attempt, values, artifacts)
 	if err != nil {
 		return nil, err
 	}
@@ -785,6 +742,23 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 		}
 	}
 	return s.store.GetWorkflowRun(ctx, runID)
+}
+
+// collectOutputs collects a step's outputs from a completion's arguments;
+// those of a step completed again while held replace the first.
+func (s *WorkflowService) collectOutputs(ctx context.Context, at *runAt, attempt store.WorkflowStepAttempt, values, artifacts map[string]string) (map[string]any, error) {
+	request, err := s.outputRequest(ctx, at, attempt, values, artifacts)
+	if err != nil {
+		return nil, err
+	}
+	hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID)
+	if err != nil {
+		return nil, err
+	}
+	if hold != nil {
+		return s.collector.CollectAgain(ctx, request)
+	}
+	return s.collector.Collect(ctx, request)
 }
 
 // recordCompletion records an agent's completion of its step.

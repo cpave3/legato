@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"time"
 )
 
@@ -26,6 +24,8 @@ type WorkflowStepHold struct {
 	ArtifactsJSON string `db:"artifacts_json"`
 	// HeldAt is when the agent gave the signal.
 	HeldAt string `db:"held_at"`
+	// DeadlineAt is when the step's timeout runs out, nil without one.
+	DeadlineAt *string `db:"deadline_at"`
 }
 
 // Since is HeldAt as a time.
@@ -34,7 +34,15 @@ func (h WorkflowStepHold) Since() time.Time {
 	return at
 }
 
-const workflowStepHoldColumns = `h.attempt_id, h.run_id, h.path, h.signal, h.outputs_json, h.values_json, h.artifacts_json, h.held_at`
+// PastDeadline says whether the step's timeout has run out.
+func (h WorkflowStepHold) PastDeadline(now time.Time) bool {
+	return h.DeadlineAt != nil && *h.DeadlineAt <= now.UTC().Format(workflowDeadlineFormat)
+}
+
+// stepNotHeld leaves out the workflow_steps that are held: their signal is
+// in, so nothing waits for another, nor times them out.
+const stepNotHeld = `NOT EXISTS (SELECT 1 FROM workflow_step_holds h JOIN workflow_step_attempts a ON a.id = h.attempt_id
+	WHERE h.run_id = workflow_steps.run_id AND h.path = workflow_steps.path AND a.attempt_number = workflow_steps.latest_attempt)`
 
 // HoldWorkflowStep holds a step that waits on its agent; held again, it is
 // held anew. ErrWorkflowStateConflict when the attempt no longer waits.
@@ -52,23 +60,25 @@ func (s *Store) HoldWorkflowStep(ctx context.Context, hold WorkflowStepHold, at 
 
 // WorkflowStepHoldOf is an attempt's hold, or nil.
 func (s *Store) WorkflowStepHoldOf(ctx context.Context, attemptID string) (*WorkflowStepHold, error) {
-	var hold WorkflowStepHold
-	err := s.db.GetContext(ctx, &hold, "SELECT "+workflowStepHoldColumns+" FROM workflow_step_holds h WHERE h.attempt_id = ?", attemptID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	holds, err := s.workflowStepHolds(ctx, "h.attempt_id = ?", attemptID)
+	if err != nil || len(holds) == 0 {
 		return nil, err
 	}
-	return &hold, nil
+	return &holds[0], nil
 }
 
 // ListWorkflowStepHolds lists the held steps that still wait on their
 // agent, oldest first.
 func (s *Store) ListWorkflowStepHolds(ctx context.Context) ([]WorkflowStepHold, error) {
-	holds := []WorkflowStepHold{}
-	err := s.db.SelectContext(ctx, &holds, "SELECT "+workflowStepHoldColumns+` FROM workflow_step_holds h
-		JOIN workflow_step_attempts a ON a.id = h.attempt_id WHERE a.status = 'waiting_agent' ORDER BY h.held_at, h.attempt_id`)
+	return s.workflowStepHolds(ctx, "a.status = 'waiting_agent'")
+}
+
+func (s *Store) workflowStepHolds(ctx context.Context, where string, args ...any) ([]WorkflowStepHold, error) {
+	var holds []WorkflowStepHold
+	err := s.db.SelectContext(ctx, &holds, `SELECT h.*, st.deadline_at FROM workflow_step_holds h
+		JOIN workflow_step_attempts a ON a.id = h.attempt_id
+		JOIN workflow_steps st ON st.run_id = h.run_id AND st.path = h.path
+		WHERE `+where+` ORDER BY h.held_at, h.attempt_id`, args...)
 	return holds, err
 }
 
@@ -76,13 +86,4 @@ func (s *Store) ListWorkflowStepHolds(ctx context.Context) ([]WorkflowStepHold, 
 func (s *Store) DeleteWorkflowStepHold(ctx context.Context, attemptID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM workflow_step_holds WHERE attempt_id = ?`, attemptID)
 	return err
-}
-
-// HasManagedHookRun says whether any managed hook run of an execution is
-// recorded: its canary at least, so that its hooks are known to run (they
-// do not with Claude Code's disableAllHooks).
-func (s *Store) HasManagedHookRun(ctx context.Context, executionID string) (bool, error) {
-	var found bool
-	err := s.db.GetContext(ctx, &found, `SELECT EXISTS (SELECT 1 FROM managed_hook_runs WHERE execution_id = ?)`, executionID)
-	return found, err
 }

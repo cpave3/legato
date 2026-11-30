@@ -281,15 +281,7 @@ func (s *HandoffWorkerService) advertManagedHooks(ctx context.Context, src Hando
 	}
 	supported := ManagedHookTools(lookup)
 	for _, hook := range list {
-		if hook.Err != "" || !hook.Enabled {
-			continue
-		}
-		tools := []string{}
-		for _, tool := range supported {
-			if len(hook.AgentTools) == 0 || slices.Contains(hook.AgentTools, tool) {
-				tools = append(tools, tool)
-			}
-		}
+		tools := slices.DeleteFunc(slices.Clone(supported), func(tool string) bool { return !hook.runsIn(tool) })
 		if len(tools) > 0 {
 			out = append(out, HandoffAdvertHook{Name: hook.Name, Description: hook.Description, AgentTools: tools})
 		}

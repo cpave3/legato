@@ -5,7 +5,7 @@ import { workerReviewPasses, type ReviewOverride, type ReviewPassesAdvert } from
 import { localToolOrder } from "../../lib/handoffForm"
 import { listMCPConnections } from "../../lib/mcpConnections"
 import { listSkills } from "../../lib/skills"
-import { handoffBlock, listWorkers, type Worker } from "../../lib/workers"
+import { handoffBlock, listWorkers, type Worker, type WorkerAdvertHook } from "../../lib/workers"
 
 // The tools this Legato drives, its default first, or null when they can't
 // be read.
@@ -108,4 +108,15 @@ export function useFollowedTool(open: boolean, tools: string[]) {
     setToolChosen(true)
   }
   return { tool, choose }
+}
+
+// useHandOffHooks is the worker's managed hooks the agent would get, each on
+// until unticked, forgotten when the form closes.
+export function useHandOffHooks(open: boolean, hooks: WorkerAdvertHook[]) {
+  const [unticked, setUnticked] = useState<string[]>([])
+  useEffect(() => {
+    if (!open) setUnticked([])
+  }, [open])
+  const toggle = (name: string) => setUnticked((now) => now.includes(name) ? now.filter((other) => other !== name) : [...now, name])
+  return { hooks, isOn: (name: string) => !unticked.includes(name), toggle, off: hooks.map((hook) => hook.name).filter((name) => unticked.includes(name)) }
 }

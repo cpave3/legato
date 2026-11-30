@@ -127,7 +127,7 @@ func (s *Store) WorkflowStepWaitSignals(ctx context.Context, runID, path string)
 func (s *Store) ListWorkflowAgentWaits(ctx context.Context) ([]WorkflowStep, error) {
 	steps := []WorkflowStep{}
 	err := s.db.SelectContext(ctx, &steps, "SELECT "+workflowStepColumns+` FROM workflow_steps
-		WHERE status = 'waiting_agent' AND wait_signals NOT IN ('', '[]') ORDER BY started_at, run_id, path`)
+		WHERE status = 'waiting_agent' AND wait_signals NOT IN ('', '[]') AND `+stepNotHeld+` ORDER BY started_at, run_id, path`)
 	return steps, err
 }
 
@@ -161,7 +161,7 @@ func (s *Store) SetWorkflowStepDeadline(ctx context.Context, runID, path string,
 func (s *Store) ListWorkflowStepsPastDeadline(ctx context.Context, now time.Time) ([]WorkflowStep, error) {
 	steps := []WorkflowStep{}
 	err := s.db.SelectContext(ctx, &steps, "SELECT "+workflowStepColumns+` FROM workflow_steps
-		WHERE deadline_at IS NOT NULL AND deadline_at <= ? AND status IN ('running', 'waiting_agent', 'waiting')
+		WHERE deadline_at IS NOT NULL AND deadline_at <= ? AND status IN ('running', 'waiting_agent', 'waiting') AND `+stepNotHeld+`
 		ORDER BY deadline_at, run_id, path`, now.UTC().Format(workflowDeadlineFormat))
 	return steps, err
 }

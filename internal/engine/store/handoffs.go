@@ -3,8 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -46,8 +44,9 @@ type Handoff struct {
 	// process) and WorkflowRunID its run once started.
 	Workflow      string `db:"workflow"`
 	WorkflowRunID string `db:"workflow_run_id"`
-	// HooksOff are the managed hooks the main turned off for its agent.
-	HooksOff StringList `db:"hooks_off"`
+	// HooksOff is the managed hooks the main turned off for its agent, as
+	// JSON; "" for none.
+	HooksOff string `db:"hooks_off"`
 }
 
 // CreateHandoffCard makes a handed-off card in one transaction: the task,
@@ -360,29 +359,4 @@ func (s *Store) SetAwayTaskLost(ctx context.Context, handoffID, reason, at strin
 func (s *Store) DeleteAwayTask(ctx context.Context, handoffID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM away_tasks WHERE handoff_id = ?`, handoffID)
 	return err
-}
-
-// StringList is a list of text kept as a JSON array; "" for an empty one.
-type StringList []string
-
-// Value implements driver.Valuer.
-func (l StringList) Value() (driver.Value, error) {
-	if len(l) == 0 {
-		return "", nil
-	}
-	encoded, err := json.Marshal([]string(l))
-	return string(encoded), err
-}
-
-// Scan implements sql.Scanner.
-func (l *StringList) Scan(value any) error {
-	*l = nil
-	text, ok := value.(string)
-	if raw, isBytes := value.([]byte); isBytes {
-		text, ok = string(raw), true
-	}
-	if !ok || text == "" {
-		return nil
-	}
-	return json.Unmarshal([]byte(text), (*[]string)(l))
 }

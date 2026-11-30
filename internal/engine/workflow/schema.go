@@ -226,12 +226,7 @@ func fieldSchema(field Field) schemaObject {
 	case KindJSON:
 		value = schemaObject{}
 	case KindTask:
-		value = schemaObject{"type": "string"}
-		if field.Checked {
-			// Only where the engine checks it at load is a task a whole
-			// reference; elsewhere an earlier step's task output is one too.
-			value["pattern"] = `^\$\{\{\s*workflow\.(task|inputs\.[^.}\s]+)\s*\}\}$`
-		}
+		value = taskSchema(field)
 	case KindMacro:
 		value = schemaObject{"type": "string", "minLength": 1}
 	case KindManagedHooks:
@@ -289,6 +284,17 @@ func fieldSchema(field Field) schemaObject {
 		extension["context"] = "with"
 	}
 	value["x-legato"] = extension
+	return value
+}
+
+// taskSchema is a task reference.
+func taskSchema(field Field) schemaObject {
+	value := schemaObject{"type": "string"}
+	if field.Checked {
+		// Only where the engine checks it at load is a task a whole
+		// reference; elsewhere an earlier step's task output is one too.
+		value["pattern"] = `^\$\{\{\s*workflow\.(task|inputs\.[^.}\s]+)\s*\}\}$`
+	}
 	return value
 }
 

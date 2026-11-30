@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
@@ -37,8 +38,8 @@ func (s *WorkflowService) awaitsStop(ctx context.Context, session *store.AgentSe
 	if err != nil || len(hooks) == 0 {
 		return false, err
 	}
-	live, err := s.store.HasManagedHookRun(ctx, session.ExecutionID)
-	if err != nil || !live {
+	runs, err := s.store.ManagedHookRuns(ctx, session.ExecutionID, 1)
+	if err != nil || len(runs) == 0 {
 		return false, err
 	}
 	ended, err := time.Parse(time.RFC3339Nano, session.TurnEndedAt)
@@ -59,10 +60,7 @@ func (s *WorkflowService) holdCompletion(ctx context.Context, attempt store.Work
 	}
 	session, err := attemptAgentSession(ctx, s.store, attempt)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return false, nil
-		}
-		return false, err
+		return false, ignoreNotFound(err)
 	}
 	now := time.Now()
 	if waits, err := s.awaitsStop(ctx, session, now); err != nil || !waits {
@@ -108,54 +106,57 @@ func (s *WorkflowService) ReleaseHeldSteps(ctx context.Context) error {
 	}
 	var errs []error
 	for _, hold := range holds {
-		if err := s.releaseHeldStep(ctx, hold, false); err != nil {
+		if err := s.releaseHeldStep(ctx, hold); err != nil {
 			errs = append(errs, fmt.Errorf("run %s step %s: %w", hold.RunID, hold.Path, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// releaseHeldStep records a held step once its agent's turn has ended, or
-// whatever the agent does when forced.
-func (s *WorkflowService) releaseHeldStep(ctx context.Context, hold store.WorkflowStepHold, force bool) error {
+// releaseHeldStep records a held step once its agent's turn has ended.
+func (s *WorkflowService) releaseHeldStep(ctx context.Context, hold store.WorkflowStepHold) error {
 	at, err := s.loadExecution(ctx, hold.RunID, hold.Path)
 	if err != nil {
 		return err
 	}
 	index := slices.IndexFunc(at.view.Attempts, func(a store.WorkflowStepAttempt) bool { return a.ID == hold.AttemptID })
-	if index < 0 || at.view.Attempts[index].Status != "waiting_agent" {
+	if index < 0 {
 		return nil
 	}
 	attempt := at.view.Attempts[index]
-	if !force {
-		if waits, err := s.heldAgentAtWork(ctx, attempt, hold); err != nil || waits {
-			return err
-		}
-	}
-	if hold.Signal == workflowengine.SignalFinished {
-		if err := s.resolveAgentWait(ctx, at.row, attempt, workflowengine.SignalFinished); err != nil {
-			return err
-		}
-		return s.store.DeleteWorkflowStepHold(ctx, hold.AttemptID)
-	}
-	outputs, err := s.heldOutputs(ctx, at, attempt, hold)
-	if err != nil {
-		if failErr := s.failRecorded(ctx, hold.RunID, hold.Path, hold.AttemptID, outputsUnavailable(err)); failErr != nil && !errors.Is(failErr, store.ErrWorkflowStateConflict) {
-			return failErr
-		}
-		return s.store.DeleteWorkflowStepHold(ctx, hold.AttemptID)
-	}
-	if err := s.recordCompletion(ctx, at, attempt, outputs); err != nil {
-		if errors.Is(err, store.ErrWorkflowStateConflict) {
-			return nil
-		}
+	if waits, err := s.heldAgentAtWork(ctx, attempt, hold); err != nil || waits {
 		return err
 	}
-	if err := s.store.DeleteWorkflowStepHold(ctx, hold.AttemptID); err != nil {
-		log.Printf("workflow run %s step %s: forgetting its hold: %v", hold.RunID, hold.Path, err)
+	if hold.Signal == workflowengine.SignalFinished {
+		err = s.resolveAgentWait(ctx, at.row, attempt, workflowengine.SignalFinished)
+	} else {
+		err = s.recordHeldCompletion(ctx, at, attempt, hold)
 	}
-	if s.recordOnly {
+	// Another host recorded it first, or the step failed meanwhile.
+	if errors.Is(err, store.ErrWorkflowStateConflict) {
 		return nil
+	}
+	return errors.Join(err, s.forgetHold(ctx, attempt.ID))
+}
+
+// forgetHold drops an attempt's hold once the attempt no longer waits.
+func (s *WorkflowService) forgetHold(ctx context.Context, attemptID string) error {
+	holds, err := s.store.ListWorkflowStepHolds(ctx)
+	if err != nil || slices.ContainsFunc(holds, func(h store.WorkflowStepHold) bool { return h.AttemptID == attemptID }) {
+		return err
+	}
+	return s.store.DeleteWorkflowStepHold(ctx, attemptID)
+}
+
+// recordHeldCompletion records a held completion and, in a host, advances
+// the run. Outputs that cannot be collected again fail the step.
+func (s *WorkflowService) recordHeldCompletion(ctx context.Context, at *runAt, attempt store.WorkflowStepAttempt, hold store.WorkflowStepHold) error {
+	outputs, err := s.heldOutputs(ctx, at, attempt, hold)
+	if err != nil {
+		return s.failRecorded(ctx, hold.RunID, hold.Path, hold.AttemptID, outputsUnavailable(err))
+	}
+	if err := s.recordCompletion(ctx, at, attempt, outputs); err != nil || s.recordOnly {
+		return err
 	}
 	_, err = s.advanceRecorded(ctx, hold.RunID, hold.Path)
 	return err
@@ -163,23 +164,31 @@ func (s *WorkflowService) releaseHeldStep(ctx context.Context, hold store.Workfl
 
 // heldAgentAtWork says whether a held step's agent may still be sent back
 // to work: its turn has not ended, or it is interrupted and a resume brings
-// it back.
+// it back. A step whose timeout has run out waits no longer: it gave its
+// signal in time.
 func (s *WorkflowService) heldAgentAtWork(ctx context.Context, attempt store.WorkflowStepAttempt, hold store.WorkflowStepHold) (bool, error) {
+	if hold.PastDeadline(time.Now()) {
+		return false, nil
+	}
 	session, err := attemptAgentSession(ctx, s.store, attempt)
-	if errors.Is(err, store.ErrNotFound) {
-		if attempt.AgentSessionID == nil {
-			return false, nil
-		}
-		gone, err := s.store.GetAgentSessionByID(ctx, *attempt.AgentSessionID)
-		if errors.Is(err, store.ErrNotFound) {
-			return false, nil
-		}
-		return err == nil && gone.Status == store.AgentSessionInterrupted, err
+	if err == nil {
+		return s.awaitsStop(ctx, session, hold.Since())
 	}
+	if !errors.Is(err, store.ErrNotFound) || attempt.AgentSessionID == nil {
+		return false, ignoreNotFound(err)
+	}
+	gone, err := s.store.GetAgentSessionByID(ctx, *attempt.AgentSessionID)
 	if err != nil {
-		return false, err
+		return false, ignoreNotFound(err)
 	}
-	return s.awaitsStop(ctx, session, hold.Since())
+	return gone.Status == store.AgentSessionInterrupted, nil
+}
+
+func ignoreNotFound(err error) error {
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
 }
 
 // heldOutputs are a held completion's outputs, with each file the agent
@@ -208,7 +217,7 @@ func (s *WorkflowService) heldOutputs(ctx context.Context, at *runAt, attempt st
 	return string(encoded), err
 }
 
-// heldOf is an attempt's hold as a run shows it, or nil.
+// heldOf is a waiting attempt's hold as a run shows it, or nil.
 func (s *WorkflowService) heldOf(ctx context.Context, attempt store.WorkflowStepAttempt, session *store.AgentSession) *store.WorkflowHeld {
 	hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID)
 	if err != nil || hold == nil {
@@ -219,4 +228,82 @@ func (s *WorkflowService) heldOf(ctx context.Context, attempt store.WorkflowStep
 		held.Checking = session.HookGate
 	}
 	return held
+}
+
+// enrichAgentAttempt fills what a run shows of an attempt that waits on its
+// agent: its hold, what the agent is doing, and whether it needs the
+// operator. quiet is a step that waits only for its agent to end, which
+// does not need the operator while the agent sits idle.
+func (s *WorkflowService) enrichAgentAttempt(ctx context.Context, attempt *store.WorkflowStepAttempt, quiet bool) {
+	session, err := attemptAgentSession(ctx, s.store, *attempt)
+	if err != nil {
+		session = nil
+	}
+	attempt.Held = s.heldOf(ctx, *attempt, session)
+	if quiet || !workflowAgentStep(attempt.ExecutorType) {
+		return
+	}
+	if session != nil {
+		attempt.AgentActivity = session.Activity
+	}
+	attempt.AttentionReason = agentAttentionReason(session, attempt.Held != nil)
+	attempt.NeedsAttention = attempt.AttentionReason != ""
+}
+
+// agentAttentionReason is why a step's agent needs the operator, "" when it
+// does not. A held step's needs the operator only to answer it: a host
+// records the step once its agent's turn ends.
+func agentAttentionReason(session *store.AgentSession, held bool) string {
+	switch {
+	case session != nil && session.Activity == store.ActivityWaiting:
+		return "agent waiting for input"
+	case held:
+		return ""
+	case session == nil:
+		return "agent session ended before step completion"
+	case session.Activity == store.ActivityWorking:
+		return ""
+	case session.Activity == store.ActivityError:
+		return "agent error before step completion"
+	}
+	return "agent idle before step completion"
+}
+
+// startHeldReleases releases held steps as agents' activity changes, until
+// the returned function is called; StartAdvanceLoop also does at each
+// reconcile.
+func (s *WorkflowService) startHeldReleases(ctx context.Context, bus *events.Bus) func() {
+	activity, stop := bus.SubscribeInvalidations(events.EventAgentActivityChanged)
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-activity:
+				s.releaseHeldLogged(ctx)
+			}
+		}
+	}()
+	return stop
+}
+
+func (s *WorkflowService) releaseHeldLogged(ctx context.Context) {
+	if err := s.ReleaseHeldSteps(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("workflows: held steps: %v", err)
+	}
+}
+
+// settleHeld leaves a held step whose agent is gone for good to the
+// workflow host, which records it (held true).
+func (a *agentService) settleHeld(ctx context.Context, attempt store.WorkflowStepAttempt) (held bool, err error) {
+	hold, err := a.store.WorkflowStepHoldOf(ctx, attempt.ID)
+	if err != nil || hold == nil {
+		return false, err
+	}
+	if attempt.Status == store.WorkflowSuspended && attempt.AgentSessionID != nil {
+		// It waits again, on the agent that is gone.
+		gone := store.AgentSession{ID: *attempt.AgentSessionID, TmuxSession: attempt.TmuxSession, AgentKind: attempt.AgentKind}
+		err = a.store.ResumeWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, gone)
+	}
+	return true, err
 }

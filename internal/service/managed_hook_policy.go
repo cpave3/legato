@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -64,6 +65,24 @@ type ManagedHookOffChoice struct {
 
 func (c ManagedHookOffChoice) covers(hook string) bool {
 	return slices.Contains(c.Names, hook) || slices.Contains(c.Names, AllManagedHooks)
+}
+
+// hooksOffJSON keeps names as JSON; "" for none.
+func hooksOffJSON(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	encoded, _ := json.Marshal(names)
+	return string(encoded)
+}
+
+// handoffHooksOff is what a handoff's main turned off for its agent.
+func handoffHooksOff(h *store.Handoff) []ManagedHookOffChoice {
+	var names []string
+	if json.Unmarshal([]byte(h.HooksOff), &names) != nil {
+		return nil
+	}
+	return []ManagedHookOffChoice{{Source: ChosenOffHandoff, Names: names}}
 }
 
 // hookOffChoices are what a spawn turns off, in layer order.
@@ -170,21 +189,32 @@ func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityReq
 	}
 	var set ManagedHookSet
 	set.Choices = hookOffChoices(req.HooksOff, req.ChosenHooksOff)
-	for _, choice := range set.Choices {
-		if choice.Source != ChosenOffSpawn && choice.Source != ChosenOffHandoff {
-			continue
-		}
-		for _, name := range choice.Names {
-			known := name == AllManagedHooks || slices.ContainsFunc(list, func(l ManagedHookListing) bool { return l.Name == name })
-			if !known && !slices.Contains(set.UnknownOffs, name) {
-				set.UnknownOffs = append(set.UnknownOffs, name)
-			}
-		}
-	}
+	set.UnknownOffs = unknownOffs(list, set.Choices)
 	for _, listing := range list {
 		set.Hooks = append(set.Hooks, decideManagedHook(ctx, req, set.Choices, listing, s.findResource))
 	}
 	return set, nil
+}
+
+// unknownOffs are the names a spawn or a handoff turned off that are no
+// hook of list.
+func unknownOffs(list []ManagedHookListing, choices []ManagedHookOffChoice) []string {
+	var unknown []string
+	known := []string{AllManagedHooks}
+	for _, listing := range list {
+		known = append(known, listing.Name)
+	}
+	for _, choice := range choices {
+		if choice.Source != ChosenOffSpawn && choice.Source != ChosenOffHandoff {
+			continue
+		}
+		for _, name := range choice.Names {
+			if !slices.Contains(known, name) {
+				known, unknown = append(known, name), append(unknown, name)
+			}
+		}
+	}
+	return unknown
 }
 
 // findResource is a resource's paths that exist, each where it really is
@@ -222,13 +252,9 @@ func decideManagedHook(ctx context.Context, req CapabilityRequest, choices []Man
 	offs.addIf(len(listing.AgentTools) > 0 && !slices.Contains(listing.AgentTools, req.AgentKind), OffUnsupportedTool)
 	// 3. Repository: Phase 3.
 	// 4. Step and workflow, 5. spawn, 6. handoff: what someone chose.
-	for _, choice := range choices {
-		if choice.covers(listing.Name) {
-			offs.add(ManagedHookOff("off:" + choice.Source))
-			if !slices.Contains(d.ChosenOff, choice.Source) {
-				d.ChosenOff = append(d.ChosenOff, choice.Source)
-			}
-		}
+	d.ChosenOff = chosenOffSources(choices, listing.Name)
+	for _, source := range d.ChosenOff {
+		offs.add(ManagedHookOff("off:" + source))
 	}
 	// 7. Auto-off, from read-only facts about the agent. read_only opts a
 	// hook into read-only and reviewer agents, never the Reeve or a
@@ -254,6 +280,17 @@ func decideManagedHook(ctx context.Context, req CapabilityRequest, choices []Man
 	}
 	d.Off = offs
 	return d
+}
+
+// chosenOffSources are the sources that chose a hook off, each once.
+func chosenOffSources(choices []ManagedHookOffChoice, hook string) []string {
+	var sources []string
+	for _, choice := range choices {
+		if choice.covers(hook) && !slices.Contains(sources, choice.Source) {
+			sources = append(sources, choice.Source)
+		}
+	}
+	return sources
 }
 
 // offList is a hook's off reasons, each once, in the order found.
@@ -286,23 +323,7 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 		log.Printf("managed hooks: deciding for %s (%s): %v", req.TaskID, req.ExecutionID, err)
 		return nil, false
 	}
-	hooks := make([]store.ExecutionManagedHook, 0, len(set.Hooks))
-	var chosen []store.ExecutionManagedHookOff
-	for _, choice := range set.Choices {
-		for _, name := range choice.Names {
-			if name == AllManagedHooks || !slices.Contains(set.UnknownOffs, name) {
-				chosen = append(chosen, store.ExecutionManagedHookOff{Name: name, Source: choice.Source})
-			}
-		}
-	}
-	for _, d := range set.Hooks {
-		off := make([]string, 0, len(d.Off))
-		for _, reason := range d.Off {
-			off = append(off, string(reason))
-		}
-		hooks = append(hooks, store.ExecutionManagedHook{Name: d.Hook.Name, Events: d.Hook.Events, Off: off,
-			StopTimeout: d.Hook.Manifest.Events[managedhooks.Stop].Timeout})
-	}
+	hooks, chosen := executionHookRecords(set)
 	if err := a.store.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: req.ExecutionID, TaskID: req.TaskID, Slot: req.Slot}, hooks, chosen); err != nil {
 		log.Printf("managed hooks: recording for %s (%s): %v", req.TaskID, req.ExecutionID, err)
 	}
@@ -318,6 +339,29 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 			req.AgentKind, strings.Join(skipped, ", ")))
 	}
 	return set.On(), true
+}
+
+// executionHookRecords is what an execution records of a decision: each
+// hook, and the offs someone chose, less the unknown names.
+func executionHookRecords(set ManagedHookSet) ([]store.ExecutionManagedHook, []store.ExecutionManagedHookOff) {
+	hooks := make([]store.ExecutionManagedHook, 0, len(set.Hooks))
+	for _, d := range set.Hooks {
+		off := make([]string, 0, len(d.Off))
+		for _, reason := range d.Off {
+			off = append(off, string(reason))
+		}
+		hooks = append(hooks, store.ExecutionManagedHook{Name: d.Hook.Name, Events: d.Hook.Events, Off: off,
+			StopTimeout: d.Hook.Manifest.Events[managedhooks.Stop].Timeout})
+	}
+	var chosen []store.ExecutionManagedHookOff
+	for _, choice := range set.Choices {
+		for _, name := range choice.Names {
+			if !slices.Contains(set.UnknownOffs, name) {
+				chosen = append(chosen, store.ExecutionManagedHookOff{Name: name, Source: choice.Source})
+			}
+		}
+	}
+	return hooks, chosen
 }
 
 // missingResourceNames names each hook off for a missing resource alone,
@@ -411,15 +455,21 @@ func (a *agentService) AgentManagedHooks(ctx context.Context, taskID string) (Ag
 	}
 	out.Recorded = len(hooks) > 0
 	for _, hook := range hooks {
-		row := AgentManagedHook{Name: hook.Name, Events: nonNil(hook.Events), On: len(hook.Off) == 0, Off: nonNil(hook.Off), ChosenOff: []string{}}
-		for _, off := range offs {
-			if off.Name == hook.Name || off.Name == AllManagedHooks {
-				row.ChosenOff = append(row.ChosenOff, off.Source)
-			}
-		}
-		out.Hooks = append(out.Hooks, row)
+		out.Hooks = append(out.Hooks, agentManagedHook(hook, offs))
 	}
 	return out, nil
+}
+
+// agentManagedHook is one hook of an execution's records, as its agent
+// shows it.
+func agentManagedHook(hook store.ExecutionManagedHook, offs []store.ExecutionManagedHookOff) AgentManagedHook {
+	row := AgentManagedHook{Name: hook.Name, Events: nonNil(hook.Events), On: len(hook.Off) == 0, Off: nonNil(hook.Off), ChosenOff: []string{}}
+	for _, off := range offs {
+		if off.Name == hook.Name || off.Name == AllManagedHooks {
+			row.ChosenOff = append(row.ChosenOff, off.Source)
+		}
+	}
+	return row
 }
 
 // managedHooksExecution is the execution whose managed hooks a slot's
@@ -481,6 +531,14 @@ func keepHookOffs(ctx context.Context, db *store.Store, executionID string, opt 
 		default:
 			opt.ChosenHooksOff = append(opt.ChosenHooksOff, ManagedHookOffChoice{Source: source, Names: names})
 		}
+	}
+}
+
+// keepSlotHookOffs is keepHookOffs from the newest agent of a task's main
+// slot, running or not.
+func keepSlotHookOffs(ctx context.Context, db *store.Store, taskID string, opt *AgentSpawnOptions) {
+	if executionID, err := db.LatestManagedHooksExecution(ctx, taskID, store.SlotMain); err == nil {
+		keepHookOffs(ctx, db, executionID, opt)
 	}
 }
 
