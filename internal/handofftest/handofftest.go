@@ -219,10 +219,7 @@ func (w *Worker) start() {
 	w.Store = db
 	w.Bus = events.New()
 	w.Board = service.NewBoardService(db, w.Bus)
-	tools := workerAgentTools()
-	if w.opts.NativeAgents {
-		tools["claude-code"] = fakeNativeTool{fakeHookingTool{FakeAgentTool{name: "claude-code"}}}
-	}
+	tools := workerAgentTools(w.opts.NativeAgents)
 	agentOpts := service.AgentServiceOptions{Adapter: tools["claude-code"], Adapters: tools, DisablePeerAwareness: true}
 	if !w.opts.NoSandbox {
 		agentOpts.Sandbox = &service.SandboxSettings{Backend: fakeSandbox{}, Base: service.SandboxPlanInput{

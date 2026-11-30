@@ -121,6 +121,12 @@ func (s *ReviewPassService) bringBack(ctx context.Context, l ReviewLoop, loop *s
 	if !agent.Resumable {
 		return fmt.Errorf("the author %s %s: it was interrupted, and %s", l.AuthorTaskID, authorUnresumable, agent.Reason)
 	}
+	return s.resumeInterrupted(ctx, l, loop, reach)
+}
+
+// resumeInterrupted resumes a loop's interrupted author as Resume does, not
+// in a circle: at most once in reviewAuthorWait.
+func (s *ReviewPassService) resumeInterrupted(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, reach reviewAuthorReach) error {
 	if last, ok := s.resumedAt[l.AuthorTaskID]; ok && s.opts.Now().Sub(last) < reviewAuthorWait {
 		// It went again at once: not resumed in a circle.
 		return authorAway("agent %s was resumed at %s and interrupted again", l.AuthorTaskID, last.UTC().Format("15:04 UTC"))
@@ -187,11 +193,7 @@ func (s *ReviewPassService) notTold(ctx context.Context, l ReviewLoop, loop *sto
 		loop.AwaySince = now.Format(time.RFC3339)
 		log.Printf("review passes: %s: waiting for the author %s to come back: %s", l.TaskID, l.AuthorTaskID, why)
 	}
-	since, err := time.Parse(time.RFC3339, loop.AwaySince)
-	if err != nil || s.started.After(since) {
-		since = s.started
-	}
-	if now.Sub(since) < reviewAuthorWait {
+	if now.Sub(s.awayFrom(loop)) < reviewAuthorWait {
 		if loop.AwayWhy == why {
 			return s.save(ctx, loop)
 		}
@@ -201,6 +203,16 @@ func (s *ReviewPassService) notTold(ctx context.Context, l ReviewLoop, loop *sto
 	loop.StuckFrom = from
 	return s.stuck(ctx, l, loop, fmt.Sprintf("%s%s within %s: %s. Start or resume %s's agent: Legato then tells it, and the loop goes on by itself",
 		reviewAuthorUntold, of, strings.TrimSuffix(reviewAuthorWait.String(), "0s"), strings.TrimSuffix(why, "."), l.AuthorTaskID))
+}
+
+// awayFrom is when a loop's wait for its author began: the first failure, or
+// the engine's start when that is later.
+func (s *ReviewPassService) awayFrom(loop *store.HandoffReview) time.Time {
+	since, err := time.Parse(time.RFC3339, loop.AwaySince)
+	if err != nil || s.started.After(since) {
+		return s.started
+	}
+	return since
 }
 
 // told is a loop whose author was just told: if the loop waited for it to
@@ -288,6 +300,13 @@ func (s *ReviewPassService) settledAway(ctx context.Context, loop *store.Handoff
 	return s.saveChanged(ctx, loop)
 }
 
+// reconcileLogged is reconcileLoop, its error logged.
+func (s *ReviewPassService) reconcileLogged(ctx context.Context, l ReviewLoop) {
+	if err := s.reconcileLoop(ctx, l); err != nil {
+		log.Printf("review passes: %s: reconciling: %v", l.TaskID, err)
+	}
+}
+
 // reconcileLoop puts right what keeps a loop from its author. Call with s.mu
 // held.
 func (s *ReviewPassService) reconcileLoop(ctx context.Context, l ReviewLoop) error {
@@ -343,13 +362,11 @@ func (s *ReviewPassService) untoldFrom(ctx context.Context, loop *store.HandoffR
 	if loop.StuckFrom != "" {
 		return loop.StuckFrom
 	}
-	unresumable := strings.HasPrefix(loop.Reason, "the author ") && strings.Contains(loop.Reason, authorUnresumable)
 	switch {
+	case !untoldReason(loop.Reason):
+		return ""
 	case strings.HasPrefix(loop.Reason, reviewAuthorUntold+ofPush):
 		return ReviewPhaseReady
-	case !strings.HasPrefix(loop.Reason, reviewAuthorUntold) && !unresumable &&
-		!strings.HasPrefix(loop.Reason, ErrAuthorNotResumable.Error()) && loop.Reason != ErrCannotResumeAuthor.Error():
-		return ""
 	case s.stewardRecord(ctx, loop.TaskID) != nil && approvalStands(loop):
 		return ReviewPhaseClean
 	case loop.Pass == 0:
@@ -358,9 +375,20 @@ func (s *ReviewPassService) untoldFrom(ctx context.Context, loop *store.HandoffR
 	return ReviewPhaseWaitingForAuthor
 }
 
+// untoldReason says a stuck loop's reason is an author that could not be
+// told, or brought back to be told.
+func untoldReason(reason string) bool {
+	for _, opens := range []string{reviewAuthorUntold, ErrAuthorNotResumable.Error(), ErrCannotResumeAuthor.Error()} {
+		if strings.HasPrefix(reason, opens) {
+			return true
+		}
+	}
+	return strings.HasPrefix(reason, "the author ") && strings.Contains(reason, authorUnresumable)
+}
+
 // reconcileStuck lets a loop stuck only because its author could not be
-// told go on, once it is told. An author that ended is the operator's to
-// start again; an interrupted one is resumed.
+// told go on, once it is told, or answered everything untold. An author that
+// ended is the operator's to start again; an interrupted one is resumed.
 func (s *ReviewPassService) reconcileStuck(ctx context.Context, l ReviewLoop, stuck *store.HandoffReview) error {
 	from := s.untoldFrom(ctx, stuck)
 	if from == "" {
@@ -368,48 +396,70 @@ func (s *ReviewPassService) reconcileStuck(ctx context.Context, l ReviewLoop, st
 	}
 	loop := *stuck
 	loop.Phase, loop.Reason, loop.StuckFrom, loop.AwaySince, loop.AwayWhy = from, "", "", "", ""
-	answered, open, err := s.answers(ctx, &loop)
-	if err != nil {
+	did, err := s.unstick(ctx, l, &loop)
+	if err != nil || did == "" {
 		return err
-	}
-	if from == ReviewPhaseWaitingForAuthor && answered > 0 && open == 0 {
-		loop.DeliveredPass = loop.Pass
-		if err := s.saveChanged(ctx, &loop); err != nil {
-			return err
-		}
-		s.fixed(ctx, &loop, fmt.Sprintf("The author %s answered everything, though it was never told: the loop is no longer stuck", l.AuthorTaskID))
-		return nil
-	}
-	if _, err := s.opts.Agents.GetAgentSession(ctx, l.AuthorTaskID); err != nil && !s.resumableAuthor(ctx, l) {
-		return nil
-	}
-	if err := s.reachAuthor(ctx, l, &loop); err != nil {
-		return nil // not yet: the loop stays stuck, with its reason
-	}
-	did := "Told the author %s, which could be told again: the loop is no longer stuck"
-	switch {
-	case !s.authorIdle(ctx, l.AuthorTaskID):
-		did = "The author %s is back and at work: the loop is no longer stuck, and tells it once its turn ends"
-	case from == ReviewPhaseReady:
-		did = "The author %s is back: the loop is no longer stuck, and goes on to its next pass"
-	default:
-		if from == ReviewPhaseWaitingForAuthor && loop.DeliveredPass < loop.Pass {
-			if err := s.deliver(ctx, l, &loop); err != nil {
-				return err
-			}
-		}
-		if err := s.deliverComments(ctx, l, &loop); err != nil {
-			return err
-		}
-		if s.owesAuthor(ctx, &loop) {
-			return nil
-		}
 	}
 	if err := s.saveChanged(ctx, &loop); err != nil {
 		return err
 	}
-	s.fixed(ctx, &loop, fmt.Sprintf(did, l.AuthorTaskID))
+	s.fixed(ctx, &loop, fmt.Sprintf(did, l.AuthorTaskID)+": the loop is no longer stuck")
 	return nil
+}
+
+// unstick does what a loop stuck on its author needs before it goes on in
+// loop's phase, and says what that was; "" while it cannot go on yet.
+func (s *ReviewPassService) unstick(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (string, error) {
+	if answered, err := s.answeredUntold(ctx, loop); err != nil {
+		return "", err
+	} else if answered {
+		loop.DeliveredPass = loop.Pass
+		return "The author %s answered everything, though it was never told", nil
+	}
+	if !s.authorBack(ctx, l, loop) {
+		return "", nil
+	}
+	if !s.authorIdle(ctx, l.AuthorTaskID) {
+		return "The author %s is back and at work, and is told once its turn ends", nil
+	}
+	if loop.Phase == ReviewPhaseReady {
+		return "The author %s is back, and its next pass is due", nil
+	}
+	if err := s.tellOwed(ctx, l, loop); err != nil || s.owesAuthor(ctx, loop) {
+		return "", err
+	}
+	return "Told the author %s, which could be told again", nil
+}
+
+// answeredUntold says a loop's author answered everything its pass asks of
+// it: there is nothing left to tell it.
+func (s *ReviewPassService) answeredUntold(ctx context.Context, loop *store.HandoffReview) (bool, error) {
+	if loop.Phase != ReviewPhaseWaitingForAuthor {
+		return false, nil
+	}
+	answered, open, err := s.answers(ctx, loop)
+	return answered > 0 && open == 0, err
+}
+
+// authorBack says a stuck loop's author can be told something now, one that
+// was interrupted resumed first. Any error is "not yet": the loop keeps its
+// reason.
+func (s *ReviewPassService) authorBack(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) bool {
+	_, err := s.opts.Agents.GetAgentSession(ctx, l.AuthorTaskID)
+	if err != nil && !s.resumableAuthor(ctx, l) {
+		return false
+	}
+	return s.reachAuthor(ctx, l, loop) == nil
+}
+
+// tellOwed tells a loop's author its round, then its routed items.
+func (s *ReviewPassService) tellOwed(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) error {
+	if loop.Phase == ReviewPhaseWaitingForAuthor && loop.DeliveredPass < loop.Pass {
+		if err := s.deliver(ctx, l, loop); err != nil {
+			return err
+		}
+	}
+	return s.deliverComments(ctx, l, loop)
 }
 
 // readyReconciler is a caller whose runs mark stacks ready.
@@ -431,9 +481,7 @@ func (s *ReviewPassService) reconcileCallersReady(ctx context.Context) {
 // push after the approval refused (not_approved_at_heads): nothing after
 // such a step reviews the new head.
 func (c *ReviewRunCaller) reconcileReady(ctx context.Context) {
-	retry, ok := c.workflows.(interface {
-		Retry(ctx context.Context, runID, stepID string, force bool) (*store.WorkflowRunView, error)
-	})
+	retry, ok := c.workflows.(stepRetrier)
 	if !ok || c.opts.GitHub == nil {
 		return
 	}
@@ -443,23 +491,32 @@ func (c *ReviewRunCaller) reconcileReady(ctx context.Context) {
 		return
 	}
 	for i := range open {
-		rec := &open[i]
-		path := c.pausedAtReady(ctx, rec)
-		if path == "" {
-			continue
-		}
-		again, err := c.readyAgain(ctx, rec)
-		if err == nil && again {
-			_, err = retry.Retry(ctx, rec.RunID, path, false)
-			if err == nil {
-				loop := &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}
-				c.engine.fixed(ctx, loop, "Approved again at the new heads: ran the paused ready step again")
-			}
-		}
-		if err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
-			log.Printf("review passes: the paused ready step of %s, trying again: %v", rec.RunID, err)
+		if err := c.retryReady(ctx, &open[i], retry); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+			log.Printf("review passes: the paused ready step of %s, trying again: %v", open[i].RunID, err)
 		}
 	}
+}
+
+// stepRetrier retries a run's paused step (WorkflowService).
+type stepRetrier interface {
+	Retry(ctx context.Context, runID, stepID string, force bool) (*store.WorkflowRunView, error)
+}
+
+// retryReady runs the ready step a loop's run is paused at again, once it
+// may (readyAgain).
+func (c *ReviewRunCaller) retryReady(ctx context.Context, rec *store.ReviewLoop, retry stepRetrier) error {
+	path := c.pausedAtReady(ctx, rec)
+	if path == "" {
+		return nil
+	}
+	if again, err := c.readyAgain(ctx, rec); err != nil || !again {
+		return err
+	}
+	if _, err := retry.Retry(ctx, rec.RunID, path, false); err != nil {
+		return err
+	}
+	c.engine.fixed(ctx, &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}, "Approved again at the new heads: ran the paused ready step again")
+	return nil
 }
 
 // pausedAtReady is the path of the ready step a loop's run is paused at,
@@ -473,12 +530,17 @@ func (c *ReviewRunCaller) pausedAtReady(ctx context.Context, rec *store.ReviewLo
 		return ""
 	}
 	for _, step := range view.Steps {
-		if step.Path == view.Run.CurrentStepID && step.ExecutorType == ReviewReadyStepType &&
-			step.Status == WorkflowStepPaused && step.ErrorCode == ReviewRefusalNotApprovedAtHeads {
+		if step.Path == view.Run.CurrentStepID && readyPaused(step) {
 			return step.Path
 		}
 	}
 	return ""
+}
+
+// readyPaused says a step is a ready step paused because the stack was not
+// approved at its heads.
+func readyPaused(step store.WorkflowStep) bool {
+	return step.ExecutorType == ReviewReadyStepType && step.Status == WorkflowStepPaused && step.ErrorCode == ReviewRefusalNotApprovedAtHeads
 }
 
 // readyAgain says whether a paused ready step may run again: the loop is
@@ -491,28 +553,17 @@ func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop)
 	if err != nil || loop == nil || loop.LoopID != rec.ID || !confirmed(loop) {
 		return false, err // on its way through review
 	}
-	layers, err := c.engine.db.ListReviewLoopPRs(ctx, rec.ID)
+	moved, err := c.movedLayer(ctx, rec)
 	if err != nil {
 		return false, err
 	}
-	for _, layer := range layers {
-		pr, state, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
-		if err != nil {
-			return false, fmt.Errorf("reading #%d: %w", layer.Number, err)
+	if moved != "" {
+		if stewarding(rec) {
+			return false, nil // its watch goes back to review itself
 		}
-		if state == "open" && pr.HeadSHA != layer.CleanHead {
-			if stewarding(rec) {
-				return false, nil // its watch goes back to review itself
-			}
-			return false, c.engine.reviewMoved(ctx, rec, fmt.Sprintf("#%d moved to %s after the approval at %s, while the run was paused at ready: sent back for pass %d",
-				layer.Number, short(pr.HeadSHA), short(layer.CleanHead), loop.Pass+1))
-		}
+		return false, c.engine.reviewMoved(ctx, rec, fmt.Sprintf("%s, while the run was paused at ready: sent back for pass %d", moved, loop.Pass+1))
 	}
-	var refused *WorkflowStepError
-	switch _, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub); {
-	case errors.As(err, &refused):
-		return false, nil
-	case err != nil:
+	if approved, err := c.approvedAtHeads(ctx, rec); err != nil || !approved {
 		return false, err
 	}
 	if rec.Brief && humanGate(rec) == HumanGateReady {
@@ -520,6 +571,36 @@ func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop)
 		return false, nil
 	}
 	return true, nil
+}
+
+// approvedAtHeads says every open layer is approved at its head; an approval
+// withheld or held is not.
+func (c *ReviewRunCaller) approvedAtHeads(ctx context.Context, rec *store.ReviewLoop) (bool, error) {
+	_, err := c.engine.approvedOpenLayers(ctx, rec, c.opts.GitHub)
+	var refused *WorkflowStepError
+	if errors.As(err, &refused) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// movedLayer says which open layer's head on GitHub is not the one the loop
+// was approved at, "" for none.
+func (c *ReviewRunCaller) movedLayer(ctx context.Context, rec *store.ReviewLoop) (string, error) {
+	layers, err := c.engine.db.ListReviewLoopPRs(ctx, rec.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, layer := range layers {
+		pr, state, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number)
+		if err != nil {
+			return "", fmt.Errorf("reading #%d: %w", layer.Number, err)
+		}
+		if state == "open" && pr.HeadSHA != layer.CleanHead {
+			return fmt.Sprintf("#%d moved to %s after the approval at %s", layer.Number, short(pr.HeadSHA), short(layer.CleanHead)), nil
+		}
+	}
+	return "", nil
 }
 
 // reviewMoved sends an approved loop whose head moved back to review: the

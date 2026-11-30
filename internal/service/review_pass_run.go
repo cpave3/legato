@@ -1407,33 +1407,51 @@ func (c *ReviewRunCaller) AnotherPass(ctx context.Context, runID, stepID string)
 	if c.workflows == nil {
 		return ErrReviewNotWaiting
 	}
-	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewPassesStepType)
+	id, err := c.inlineLoopID(ctx, runID, stepID)
+	if err == nil && id == "" {
+		id, err = c.stepLoopID(ctx, runID, stepID)
+	}
 	if err != nil {
 		return err
+	}
+	if id == "" {
+		return ErrReviewNotWaiting
+	}
+	return c.engine.AnotherPassOn(ctx, id)
+}
+
+// inlineLoopID is the loop of a run's waiting inline review step, "" for
+// none.
+func (c *ReviewRunCaller) inlineLoopID(ctx context.Context, runID, stepID string) (string, error) {
+	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewPassesStepType)
+	if err != nil {
+		return "", err
 	}
 	for _, attempt := range attempts {
 		if attempt.RunID == runID && attempt.Path == stepID {
-			id := c.openedLoopID(ctx, attempt)
-			if id == "" {
-				return ErrReviewNotWaiting
-			}
-			return c.engine.AnotherPassOn(ctx, id)
+			return c.openedLoopID(ctx, attempt), nil
 		}
 	}
+	return "", nil
+}
+
+// stepLoopID is the open loop a run's review loop steps wait on, when stepID
+// is the step that waits or a loop step it is in; "" otherwise.
+func (c *ReviewRunCaller) stepLoopID(ctx context.Context, runID, stepID string) (string, error) {
 	waiting := waitingLoopStep(ctx, c.engine.db, runID)
 	if waiting == "" || (waiting != stepID && !strings.HasPrefix(waiting, stepID+"/")) {
-		return ErrReviewNotWaiting
+		return "", nil
 	}
 	open, err := c.engine.db.ListOpenReviewLoops(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for i := range open {
 		if open[i].OwnerKind == store.ReviewLoopOwnerRun && open[i].RunID == runID {
-			return c.engine.AnotherPassOn(ctx, open[i].ID)
+			return open[i].ID, nil
 		}
 	}
-	return ErrReviewNotWaiting
+	return "", nil
 }
 
 // openedLoopID is the ID of the loop an attempt opened, "" while it waits

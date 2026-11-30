@@ -432,9 +432,7 @@ func (s *ReviewPassService) moveLoops(ctx context.Context, reconcile bool) {
 	_ = s.opts.Agents.ReconcileSessions(ctx)
 	for _, l := range loops {
 		if reconcile {
-			if err := s.reconcileLoop(ctx, l); err != nil {
-				log.Printf("review passes: %s: reconciling: %v", l.TaskID, err)
-			}
+			s.reconcileLogged(ctx, l)
 		}
 		s.postAnswers(ctx, l)
 		if rec := s.stewardRecord(ctx, l.TaskID); rec != nil {

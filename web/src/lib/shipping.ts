@@ -83,6 +83,9 @@ export type ShippingStatus = "ready" | "needs" | "agent" | "review" | "approved"
 
 export const shippingStatusOrder: ShippingStatus[] = ["ready", "needs", "agent", "review", "approved", "ended"]
 
+// The phases whose next move is the author agent's.
+const agentPhases = new Set<ShippingPhase>(["changes_requested", "author_away", "authoring"])
+
 const approvedPhases = new Set<ShippingPhase>(["approved", "watching", "waiting_for_merge"])
 
 function isActive(loop: ShippingLoop): boolean {
@@ -117,7 +120,7 @@ export function shippingStatus(loop: ShippingLoop): ShippingStatus {
   if (!isActive(loop)) return "ended"
   if (loop.needs_you || loop.author?.state === "waiting") return "needs"
   const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
-  if (loop.phase === "changes_requested" || loop.phase === "author_away" || loop.phase === "authoring") return "agent"
+  if (agentPhases.has(loop.phase)) return "agent"
   // A pass under way is the reviewer's, whatever the author does meanwhile.
   if (loop.phase === "reviewing") return "review"
   if (authorBusy) return "agent"
@@ -136,9 +139,7 @@ export function statusLabel(loop: ShippingLoop): string {
       if (loop.head_moved) return "Needs you · new commits since approval"
       if (approvedPhases.has(loop.phase) && blockedBy(loop)) return `Needs you · ${blockedBy(loop)}`
       return "Needs you"
-    case "agent":
-      if (loop.phase === "author_away") return phaseWords(loop)
-      return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
+    case "agent": return loop.phase === "author_away" ? phaseWords(loop) : loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
     case "review": return loop.max_passes > 0 ? `In review · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `In review · pass ${Math.max(loop.pass, 1)}`
     case "approved": return `Approved · ${loop.head_moved ? "new commits since approval" : notReady(loop) || "not ready yet"}`
     case "ended": return outcomeWord(loop.outcome)
@@ -249,14 +250,12 @@ export function stewardWords(loop: ShippingLoop, now: number): string {
 // authorAwayWords says how long a loop has waited for an author it could not
 // tell, and why.
 export function authorAwayWords(away: ReviewAuthorAway, now: number): string {
-  const since = ago(away.since, now)
-  return `Away ${since === "now" ? "since just now" : since}${away.why ? `: ${away.why}` : ""}`
+  return [`Away ${ago(away.since, now).replace("now", "since just now")}`, away.why].filter(Boolean).join(": ")
 }
 
 // fixWords is what the reconciler did about a loop, and when.
 export function fixWords(fix: ReviewLoopFix, now: number): string {
-  const when = ago(fix.at, now)
-  return `${fix.text} · ${when === "now" ? "just now" : `${when} ago`}`
+  return `${fix.text} · ${`${ago(fix.at, now)} ago`.replace("now ago", "just now")}`
 }
 
 const authorWords: Record<string, string> = {
