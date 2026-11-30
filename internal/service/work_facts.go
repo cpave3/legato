@@ -156,7 +156,9 @@ type WorkStepFact struct {
 	Title  string `json:"title,omitempty"`
 	Type   string `json:"type"`
 	Status string `json:"status"`
-	Error  string `json:"error,omitempty"`
+	// Mode is what a review wait waits for (ReviewWaitMode...).
+	Mode  string `json:"mode,omitempty"`
+	Error string `json:"error,omitempty"`
 	// Moot says the step's pull request no longer needs it (LEG-733);
 	// WaitsForAgent that a manual step waits for a running agent to end.
 	Moot          bool      `json:"moot,omitempty"`
@@ -196,8 +198,8 @@ type WorkPlanFact struct {
 }
 
 // WorkBriefFact is a review brief. Pending counts its items that still hold
-// its gate (briefPending), HoldsGate says its loop's human gate waits on
-// them (briefHoldsGate).
+// its gate (briefPending); HoldsGate says its loop's human gate waits on
+// them: briefHoldsGate, or a step of its run that waits for the brief.
 type WorkBriefFact struct {
 	ID        string    `json:"id"`
 	LoopID    string    `json:"loop_id"`

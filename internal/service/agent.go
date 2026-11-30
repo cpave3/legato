@@ -1419,7 +1419,8 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 	liveCmds, _ := a.tmux.PaneCommands()
 
 	result := make([]AgentSession, len(sessions))
-	var reeveReachable *bool // read once, when an agent waits on the Reeve
+	// Read once, when an agent waits on the Reeve.
+	reeveReachable := sync.OnceValue(func() bool { return reeveReachableIn(ctx, a.store, a.reeveWakes) })
 	for i, s := range sessions {
 		startedAt, err := time.Parse("2006-01-02 15:04:05", s.StartedAt)
 		if err != nil {
@@ -1502,18 +1503,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 			StageSource:       s.WorkStageSource,
 			StageSince:        parseStageTime(s.WorkStageSince),
 		}
-		if since, err := time.Parse(time.RFC3339, s.ReeveWaitSince); err == nil && s.ReeveWaitSince != "" {
-			if reeveReachable == nil {
-				current, _ := a.store.CurrentReeveSession(ctx)
-				reachable := current != nil || a.reeveWakes
-				reeveReachable = &reachable
-			}
-			var toldAt *time.Time
-			if told, err := time.Parse(time.RFC3339, s.ReeveWaitToldAt); err == nil {
-				toldAt = &told
-			}
-			result[i].ReeveWaitSince, result[i].ReeveWait = &since, reeveWaitState(since, toldAt, *reeveReachable, time.Now())
-		}
+		result[i].ReeveWaitSince, result[i].ReeveWait = sessionReeveWait(s, reeveReachable, time.Now())
 		if s.RunCardTaskID != "" {
 			result[i].RunCard = &RunCard{TaskID: s.RunCardTaskID, Key: s.RunCardKey, Title: s.RunCardTitle}
 		}

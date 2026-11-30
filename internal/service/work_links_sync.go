@@ -359,14 +359,22 @@ func (w *WorkLinks) Untied(ctx context.Context) ([]UntiedThread, error) {
 
 // untiedPR says a pull request is open and Legato's author App opened it.
 func untiedPR(places []store.WorkPR, logins []string) bool {
-	state, ours := "", false
+	ours := false
+	for _, place := range places {
+		ours = ours || anyLogin(logins, place.Author)
+	}
+	return ours && workPRState(places) == "open"
+}
+
+// workPRState is a pull request's state, the cache's word first.
+func workPRState(places []store.WorkPR) string {
+	state := ""
 	for _, place := range places {
 		if place.State != "" && (state == "" || place.Cached) {
 			state = place.State
 		}
-		ours = ours || anyLogin(logins, place.Author)
 	}
-	return ours && state == "open"
+	return state
 }
 
 func workPRTitle(places []store.WorkPR) string {
