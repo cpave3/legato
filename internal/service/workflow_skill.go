@@ -57,9 +57,6 @@ func (e *AgentMessageExecutor) startSkill(ctx context.Context, step ResolvedWork
 	if problem := e.skills.SkillProblem(ctx, skill); problem != "" {
 		return WorkflowExecutionResult{}, errors.New(problem)
 	}
-	if err := e.skillAgents.SkillsSupported(target.Session.AgentKind); err != nil {
-		return WorkflowExecutionResult{}, err
-	}
 	send := store.WorkflowSkillSend{AttemptID: step.AttemptID, RunID: step.RunID, Path: step.StepID, Skill: skill, Args: args, Contract: messageContract(step, e.binaryPath)}
 	if err := e.store.AddWorkflowSkillSend(ctx, send); err != nil {
 		return WorkflowExecutionResult{}, err

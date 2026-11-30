@@ -14,22 +14,14 @@ import (
 // AgentSkillRunner runs one of the operator's managed skills on a running
 // agent as the operator would: the tool's slash command, sent alone.
 type AgentSkillRunner interface {
-	// SkillsSupported is why agents of a tool can run no skill, nil when
-	// they can.
-	SkillsSupported(agentKind string) error
-	// RunSkill sends the command of an agent between its turns:
-	// ErrAgentWorking during one, or while it starts.
+	// RunSkill sends the command to an agent between its turns:
+	// ErrAgentWorking during one or while it starts, ErrSkillsUnsupported
+	// when its tool takes no skills.
 	RunSkill(ctx context.Context, agentID, skill, args string) error
 }
 
 // ErrSkillsUnsupported: Legato gives agents of this tool no skills.
 var ErrSkillsUnsupported = errors.New("agents of this tool take no skills")
-
-// SkillsSupported is why agents of a tool can run no skill.
-func (a *agentService) SkillsSupported(agentKind string) error {
-	_, err := a.skillsAdapter(agentKind)
-	return err
-}
 
 func (a *agentService) skillsAdapter(agentKind string) (SkillsAdapter, error) {
 	adapter, ok := a.resolveAdapter(agentKind).(SkillsAdapter)
