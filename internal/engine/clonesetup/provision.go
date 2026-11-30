@@ -92,8 +92,6 @@ type provisioning struct {
 	ignore   *ignoreCheck
 	report   *Report
 	done     map[string]bool
-	// stopped is set when there were too many files.
-	stopped bool
 }
 
 func (p *provisioning) skip(name, why string) {
@@ -110,28 +108,31 @@ func (p *provisioning) each(ctx context.Context, pattern string, files bool, giv
 		p.skip(pattern, "not in the main checkout")
 	}
 	for _, name := range names {
-		if p.done[name] || p.stopped || ctx.Err() != nil {
-			continue
-		}
 		if len(p.done) >= maxFiles {
-			p.stopped = true
 			p.skip(pattern, fmt.Sprintf("more than %d files: the rest were left out", maxFiles))
 			return
 		}
-		if _, err := p.to.Lstat(name); err == nil {
-			p.report.Kept = append(p.report.Kept, name)
-			continue
+		if !p.done[name] && ctx.Err() == nil {
+			p.one(ctx, name, give)
 		}
-		if err := p.ignore.Check(ctx, name); err != nil {
-			p.skip(name, err.Error())
-			continue
-		}
-		if err := give(name); err != nil {
-			p.skip(name, reason(err))
-			continue
-		}
-		p.done[name] = true
 	}
+}
+
+// one gives the clone a file it lacks and its git ignores.
+func (p *provisioning) one(ctx context.Context, name string, give func(name string) error) {
+	if _, err := p.to.Lstat(name); err == nil {
+		p.report.Kept = append(p.report.Kept, name)
+		return
+	}
+	err := p.ignore.Check(ctx, name)
+	if err == nil {
+		err = give(name)
+	}
+	if err != nil {
+		p.skip(name, reason(err))
+		return
+	}
+	p.done[name] = true
 }
 
 // reason is an error without the operation and path the standard library
@@ -203,46 +204,52 @@ func mkdirs(root *os.Root, dir string) error {
 // ** is any folders, which Yggdrasil documents and does not do; it never
 // goes into .git or node_modules. With files, a folder is every file in it.
 func expand(root *os.Root, pattern string, files bool) ([]string, error) {
-	fsys := root.FS()
-	var matches []string
-	switch {
-	case strings.Contains(pattern, "**"):
-		base, _ := doublestar.SplitPattern(pattern)
-		err := walkFiles(fsys, base, func(name string) bool { return name == ".git" || name == "node_modules" }, func(name string) {
-			if ok, _ := doublestar.Match(pattern, name); ok {
-				matches = append(matches, name)
-			}
-		})
-		return matches, err
-	case strings.ContainsAny(pattern, `*?[\`):
-		var err error
-		if matches, err = fs.Glob(fsys, pattern); err != nil {
-			return nil, err
-		}
-	default:
-		if _, err := root.Lstat(pattern); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil, nil
-			}
-			return nil, errors.New(reason(err))
-		}
-		matches = []string{pattern}
+	if strings.Contains(pattern, "**") {
+		return expandDeep(root.FS(), pattern)
 	}
-	if !files {
-		return matches, nil
+	matches, err := match(root, pattern)
+	if err != nil || !files {
+		return matches, err
 	}
 	var out []string
-	for _, match := range matches {
-		info, err := root.Lstat(match)
+	for _, name := range matches {
+		info, err := root.Lstat(name)
 		if err != nil || !info.IsDir() {
-			out = append(out, match)
+			out = append(out, name)
 			continue
 		}
-		if err := walkFiles(fsys, match, func(name string) bool { return name == ".git" }, func(name string) { out = append(out, name) }); err != nil {
+		if err := walkFiles(root.FS(), name, func(name string) bool { return name == ".git" }, func(name string) { out = append(out, name) }); err != nil {
 			return out, err
 		}
 	}
 	return out, nil
+}
+
+// match is what a pattern with no ** matches.
+func match(root *os.Root, pattern string) ([]string, error) {
+	if strings.ContainsAny(pattern, `*?[\`) {
+		return fs.Glob(root.FS(), pattern)
+	}
+	_, err := root.Lstat(pattern)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errors.New(reason(err))
+	}
+	return []string{pattern}, nil
+}
+
+// expandDeep is the files a pattern with ** matches.
+func expandDeep(fsys fs.FS, pattern string) ([]string, error) {
+	var matches []string
+	base, _ := doublestar.SplitPattern(pattern)
+	err := walkFiles(fsys, base, func(name string) bool { return name == ".git" || name == "node_modules" }, func(name string) {
+		if ok, _ := doublestar.Match(pattern, name); ok {
+			matches = append(matches, name)
+		}
+	})
+	return matches, err
 }
 
 // walkFiles calls found with every file under dir, in order, leaving out

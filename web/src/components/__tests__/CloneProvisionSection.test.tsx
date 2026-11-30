@@ -26,7 +26,7 @@ afterEach(() => {
 describe("CloneProvisionSection", () => {
   it("names what the clone was given, what it was not, and a failed command", async () => {
     answer({ clone_id: 3, mode: "on", provision: given, commands: "failed" })
-    render(<CloneProvisionSection cloneId={3} />)
+    render(<CloneProvisionSection clone={{ id: 3 }} />)
 
     expect(await screen.findByText("apps/web/.env.local")).toBeTruthy()
     expect(screen.getByLabelText("Linked").textContent).toBe("local.settings.json")
@@ -37,7 +37,7 @@ describe("CloneProvisionSection", () => {
 
   it("provisions the clone again and says whose agent was told", async () => {
     answer({ clone_id: 3, mode: "strict" })
-    render(<CloneProvisionSection cloneId={3} />)
+    render(<CloneProvisionSection clone={{ id: 3 }} />)
     const button = await screen.findByRole("button", { name: "Provision" })
 
     answer({ clone_id: 3, mode: "strict", provision: given, commands: "running", told: ["TASK-1"] })
@@ -52,7 +52,7 @@ describe("CloneProvisionSection", () => {
 
   it("says why it could not", async () => {
     answer({ clone_id: 3, mode: "on", provision: given })
-    render(<CloneProvisionSection cloneId={3} />)
+    render(<CloneProvisionSection clone={{ id: 3 }} />)
     const button = await screen.findByRole("button", { name: "Provision again" })
 
     answer({ error: "turned off" }, 409)
@@ -61,16 +61,28 @@ describe("CloneProvisionSection", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("turned off")
   })
 
+  it("says when it cannot be read", async () => {
+    answer({ error: "database is closed" }, 500)
+    render(<CloneProvisionSection clone={{ id: 3 }} />)
+    expect((await screen.findByRole("alert")).textContent).toContain("database is closed")
+  })
+
+  it("is not there for an agent in no clone", () => {
+    const { container } = render(<CloneProvisionSection />)
+    expect(container.textContent).toBe("")
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it("is not there for a repository that is off", async () => {
     answer({ clone_id: 3, mode: "" })
-    const { container } = render(<CloneProvisionSection cloneId={3} />)
+    const { container } = render(<CloneProvisionSection clone={{ id: 3 }} />)
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(container.textContent).toBe("")
   })
 
   it("still names the files of a clone whose repository was turned off since", async () => {
     answer({ clone_id: 3, mode: "", provision: given })
-    render(<CloneProvisionSection cloneId={3} />)
+    render(<CloneProvisionSection clone={{ id: 3 }} />)
     expect(await screen.findByText(".env.local")).toBeTruthy()
     expect(screen.queryByRole("button")).toBeNull()
   })

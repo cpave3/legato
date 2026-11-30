@@ -169,13 +169,7 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 		return "", nil, err
 	}
 	in.JobDir = jobDir.path
-	in.Extra = append([]SandboxPath{}, in.Extra...)
-	if jobDir.clone != nil {
-		// Also when the agent is started again in a clone provisioned earlier.
-		for _, target := range a.provisioner.LinkTargets(ctx, *jobDir.clone) {
-			in.Extra = append(in.Extra, SandboxPath{Path: target, Access: "read"})
-		}
-	}
+	in.Extra = append(a.cloneLinks(ctx, jobDir.clone), in.Extra...)
 	for _, resource := range resources {
 		for _, p := range resource.Paths {
 			in.Extra = append(in.Extra, SandboxPath(p))
@@ -458,6 +452,19 @@ func realCommands(name, skip string) []string {
 		out = append(out, real)
 	}
 	return out
+}
+
+// cloneLinks are the files a job clone links to, also when the agent is
+// started again in a clone provisioned earlier. None for no clone.
+func (a *agentService) cloneLinks(ctx context.Context, clone *store.JobClone) []SandboxPath {
+	links := []SandboxPath{}
+	if clone == nil {
+		return links
+	}
+	for _, target := range a.provisioner.LinkTargets(ctx, *clone) {
+		links = append(links, SandboxPath{Path: target, Access: "read"})
+	}
+	return links
 }
 
 // taskClone is a task's job clone: where it really is, and its record.

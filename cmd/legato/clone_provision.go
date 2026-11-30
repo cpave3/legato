@@ -105,41 +105,54 @@ func provisionNamedClones(command, clone, task string, jsonMode bool) int {
 	ctx := context.Background()
 	provisioner := newCloneProvisioner(cfg, db, newRepositoryPresetService(cfg, db, nil))
 	provisioner.SetNotify(newCloneNotifier(cfg, db))
-	var ids []int64
-	if clone != "" {
-		id, err := strconv.ParseInt(clone, 10, 64)
-		if err != nil {
-			return renderCommandError(command, usageError("invalid_input", "--clone takes a job clone's number (GET /api/job-clones lists them)"), jsonMode)
-		}
-		ids = append(ids, id)
-	} else {
-		clones, err := provisioner.ClonesOfTask(ctx, task)
-		if err != nil {
-			return renderCommandError(command, commandDomainError(err), jsonMode)
-		}
-		for _, c := range clones {
-			ids = append(ids, c.ID)
-		}
-		if len(ids) == 0 {
-			return renderCommandError(command, &commandError{Code: "not_found", Message: "task " + task + " works in no clone Legato made", Exit: exitNotFound}, jsonMode)
-		}
+	ids, idErr := namedClones(ctx, provisioner, clone, task)
+	if idErr != nil {
+		return renderCommandError(command, idErr, jsonMode)
 	}
 	views := []service.CloneProvisionView{}
 	var text []string
 	for _, id := range ids {
 		view, err := provisioner.Again(ctx, id, true)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return renderCommandError(command, &commandError{Code: "not_found", Message: fmt.Sprintf("no job clone %d", id), Exit: exitNotFound}, jsonMode)
-		case errors.Is(err, service.ErrProvisionOff):
-			return renderCommandError(command, &commandError{Code: "provision_off", Message: err.Error(), Exit: exitForbidden}, jsonMode)
-		case err != nil:
-			return renderCommandError(command, commandDomainError(err), jsonMode)
+		if err != nil {
+			return renderCommandError(command, cloneProvisionError(err, id), jsonMode)
 		}
 		views = append(views, view)
 		text = append(text, cloneProvisionText(view))
 	}
 	return writeCommandSuccess(command, map[string]any{"clones": views}, strings.Join(text, "\n"), jsonMode)
+}
+
+// namedClones are the clone named, or those the task named works in.
+func namedClones(ctx context.Context, provisioner *service.CloneProvisioner, clone, task string) ([]int64, *commandError) {
+	if clone != "" {
+		id, err := strconv.ParseInt(clone, 10, 64)
+		if err != nil {
+			return nil, usageError("invalid_input", "--clone takes a job clone's number (GET /api/job-clones lists them)")
+		}
+		return []int64{id}, nil
+	}
+	clones, err := provisioner.ClonesOfTask(ctx, task)
+	if err != nil {
+		return nil, commandDomainError(err)
+	}
+	if len(clones) == 0 {
+		return nil, &commandError{Code: "not_found", Message: "task " + task + " works in no clone Legato made", Exit: exitNotFound}
+	}
+	var ids []int64
+	for _, c := range clones {
+		ids = append(ids, c.ID)
+	}
+	return ids, nil
+}
+
+func cloneProvisionError(err error, id int64) *commandError {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return &commandError{Code: "not_found", Message: fmt.Sprintf("no job clone %d", id), Exit: exitNotFound}
+	case errors.Is(err, service.ErrProvisionOff):
+		return &commandError{Code: "provision_off", Message: err.Error(), Exit: exitForbidden}
+	}
+	return commandDomainError(err)
 }
 
 // cloneProvisionText says what a clone was given: names only.

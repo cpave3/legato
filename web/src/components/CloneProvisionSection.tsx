@@ -30,11 +30,30 @@ function Commands({ state }: { state: NonNullable<CloneProvisionView["commands"]
   return <span className="text-lw-needs">Failed. The output is in <code className="font-lw-mono text-xs">.git/legato-setup.log</code>.</span>
 }
 
-// CloneProvisionSection is what an agent's clone was given of the operator's
-// local files, in its Agent info: names only. Nothing for a repository whose
-// clones get none.
-export function CloneProvisionSection({ cloneId }: { cloneId: number }) {
-  const { baseUrl } = useServer()
+function Given({ given, commands }: { given: NonNullable<CloneProvisionView["provision"]>; commands: CloneProvisionView["commands"] }) {
+  return (
+    <dl className="m-0 space-y-2">
+      {given.file && <Row label="From"><span className="font-lw-mono text-xs">{given.file}</span></Row>}
+      <Files label="Copied" names={given.copied} />
+      <Files label="Linked" names={given.linked} />
+      <Files label="Kept as they were" names={given.kept} />
+      {given.skipped.length > 0 && (
+        <Row label="Not given">
+          <ul className="m-0 list-none space-y-0.5 p-0 text-lw-needs">
+            {given.skipped.map((skip) => <li key={skip.name} className="break-words">{skip.name}: {skip.why}</li>)}
+          </ul>
+        </Row>
+      )}
+      {given.problem && <Row label="Problem"><span className="break-words text-lw-needs">{given.problem}</span></Row>}
+      {commands && <Row label="Commands"><Commands state={commands} /></Row>}
+    </dl>
+  )
+}
+
+const message = (err: unknown) => err instanceof Error ? err.message : String(err)
+
+// A clone's provisioning, read on opening and replaced by again().
+function useCloneProvision(baseUrl: string, cloneId: number) {
   const [view, setView] = useState<CloneProvisionView | null>(null)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -43,8 +62,7 @@ export function CloneProvisionSection({ cloneId }: { cloneId: number }) {
     let live = true
     fetchCloneProvision(baseUrl, cloneId)
       .then((got) => { if (live) setView(got) })
-      // An older server has no such address: nothing to show.
-      .catch(() => {})
+      .catch((err: unknown) => { if (live) setError(message(err)) })
     return () => { live = false }
   }, [baseUrl, cloneId])
 
@@ -54,43 +72,47 @@ export function CloneProvisionSection({ cloneId }: { cloneId: number }) {
     try {
       setView(await provisionClone(baseUrl, cloneId))
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(message(err))
     } finally {
       setBusy(false)
     }
   }
+  return { view, error, busy, again }
+}
 
-  if (!view || (!view.mode && !view.provision)) return null
-  const given = view.provision
+function Again({ given, busy, onClick }: { given: boolean; busy: boolean; onClick: () => void }) {
+  const label = given ? "Provision again" : "Provision"
+  return (
+    <div className="mt-2">
+      <Button size="sm" variant="outline" disabled={busy} onClick={onClick}>{busy ? "Provisioning…" : label}</Button>
+    </div>
+  )
+}
+
+// CloneProvisionSection is what an agent's clone was given of the operator's
+// local files, in its Agent info: names only. Nothing for an agent in no
+// clone, and for a repository whose clones get none.
+export function CloneProvisionSection({ clone }: { clone?: { id?: number } }) {
+  return clone?.id ? <Provisioned cloneId={clone.id} /> : null
+}
+
+function Provisioned({ cloneId }: { cloneId: number }) {
+  const { baseUrl } = useServer()
+  const { view, error, busy, again } = useCloneProvision(baseUrl, cloneId)
+  const shown = view !== null && (view.mode !== "" || view.provision !== undefined)
+  if (!shown && !error) return null
   return (
     <section aria-label="Local files">
       <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Local files</h3>
-      {given && (
-        <dl className="m-0 space-y-2">
-          {given.file && <Row label="From"><span className="font-lw-mono text-xs">{given.file}</span></Row>}
-          <Files label="Copied" names={given.copied} />
-          <Files label="Linked" names={given.linked} />
-          <Files label="Kept as they were" names={given.kept} />
-          {given.skipped.length > 0 && (
-            <Row label="Not given">
-              <ul className="m-0 list-none space-y-0.5 p-0 text-lw-needs">
-                {given.skipped.map((skip) => <li key={skip.name} className="break-words">{skip.name}: {skip.why}</li>)}
-              </ul>
-            </Row>
-          )}
-          {given.problem && <Row label="Problem"><span className="break-words text-lw-needs">{given.problem}</span></Row>}
-          {view.commands && <Row label="Commands"><Commands state={view.commands} /></Row>}
-        </dl>
-      )}
-      {view.mode && (
-        <div className="mt-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => void again()}>
-            {busy ? "Provisioning…" : given ? "Provision again" : "Provision"}
-          </Button>
-        </div>
-      )}
-      {view.told.length > 0 && <p role="status" className="mb-0 mt-1 text-xs text-lw-text-2">Told {view.told.join(", ")} to run the commands.</p>}
+      {view?.provision && <Given given={view.provision} commands={view.commands} />}
+      {view?.mode && <Again given={view.provision !== undefined} busy={busy} onClick={() => void again()} />}
+      <Told tasks={view?.told ?? []} />
       {error && <p role="alert" className="mb-0 mt-1 text-xs text-lw-error">{error}</p>}
     </section>
   )
+}
+
+function Told({ tasks }: { tasks: string[] }) {
+  if (tasks.length === 0) return null
+  return <p role="status" className="mb-0 mt-1 text-xs text-lw-text-2">Told {tasks.join(", ")} to run the commands.</p>
 }

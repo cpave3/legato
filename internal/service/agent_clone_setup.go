@@ -53,58 +53,70 @@ func (a *agentService) prepareFreshClone(ctx context.Context, clone store.JobClo
 	}
 	prepared := &cloneSetup{strict: mode == config.ProvisionStrict}
 	if mode != config.ProvisionOff {
-		given := a.provisioner.provision(ctx, clone)
-		prepared.given, prepared.file, prepared.missed = &given, given.File, given.missed()
-		for _, name := range given.Linked {
-			prepared.linked = append(prepared.linked, filepath.Join(given.Primary, filepath.FromSlash(name)))
-		}
-		if prepared.missed != "" {
-			log.Printf("clone setup of %s: %s", clone.Path, prepared.missed)
-		}
-		if prepared.strict && !given.complete() {
-			return nil, fmt.Errorf("%w: %s", ErrProvisionStrict, prepared.missed)
+		if err := a.giveLocalFiles(ctx, clone, prepared); err != nil {
+			return nil, err
 		}
 	}
-	setup, err := clonesetup.LoadCommands(clone.Path)
-	switch {
-	case errors.Is(err, clonesetup.ErrNoSetup):
-		if prepared.given == nil {
-			return nil, nil
-		}
-		return prepared, nil
-	case err != nil:
-		// The command in the pane says what is wrong with the file, and
-		// notes it on the task.
-		log.Printf("clone setup of %s: %v", clone.Path, err)
-		prepared.file = firstNonEmpty(prepared.file, setup.File)
-	default:
-		prepared.file = firstNonEmpty(prepared.file, setup.File)
-		if files := append(append([]string(nil), setup.Copy...), setup.Link...); mode == config.ProvisionOff && len(files) > 0 {
-			prepared.missed = fmt.Sprintf("%s were not copied or linked: %v", strings.Join(files, ", "), ErrProvisionOff)
-		}
-		if len(setup.Run) == 0 {
-			if prepared.given == nil && prepared.missed == "" {
-				return nil, nil
-			}
-			return prepared, nil
-		}
+	if prepared.findCommands(clone) {
+		prepared.command = a.cloneSetupCommand(repo, ref)
 	}
-	binary := a.binaryPath
-	if binary == "" {
-		binary = "legato"
-	}
-	prepared.command = shellWord(binary) + " clone setup"
-	if ref != "" {
-		prepared.command += " --base " + shellWord(ref)
-	}
-	if primary := a.provisioner.PrimaryDir(repo); primary != "" {
-		prepared.command += " --primary " + shellWord(primary)
+	if prepared.given == nil && prepared.command == "" && prepared.missed == "" {
+		return nil, nil
 	}
 	return prepared, nil
 }
 
+// giveLocalFiles gives the clone the operator's local files;
+// ErrProvisionStrict when it is strict and did not get them all.
+func (a *agentService) giveLocalFiles(ctx context.Context, clone store.JobClone, prepared *cloneSetup) error {
+	given := a.provisioner.provision(ctx, clone)
+	prepared.given, prepared.file, prepared.missed = &given, given.File, given.missed()
+	prepared.linked = given.linkTargets()
+	if prepared.missed == "" {
+		return nil
+	}
+	log.Printf("clone setup of %s: %s", clone.Path, prepared.missed)
+	if prepared.strict {
+		return fmt.Errorf("%w: %s", ErrProvisionStrict, prepared.missed)
+	}
+	return nil
+}
+
+// findCommands reports whether the clone's setup has commands to run, and
+// notes the files it asks for when provisioning is off.
+func (c *cloneSetup) findCommands(clone store.JobClone) bool {
+	setup, err := clonesetup.LoadCommands(clone.Path)
+	if errors.Is(err, clonesetup.ErrNoSetup) {
+		return false
+	}
+	if err != nil {
+		// The command in the pane says what is wrong with the file, and
+		// notes it on the task.
+		log.Printf("clone setup of %s: %v", clone.Path, err)
+		return true
+	}
+	c.file = firstNonEmpty(c.file, setup.File)
+	files := append(append([]string(nil), setup.Copy...), setup.Link...)
+	if c.given == nil && len(files) > 0 {
+		c.missed = fmt.Sprintf("%s were not copied or linked: %v", strings.Join(files, ", "), ErrProvisionOff)
+	}
+	return len(setup.Run) > 0
+}
+
+// cloneSetupCommand runs a clone's setup commands, in the pane.
+func (a *agentService) cloneSetupCommand(repo, ref string) string {
+	command := shellWord(firstNonEmpty(a.binaryPath, "legato")) + " clone setup"
+	if ref != "" {
+		command += " --base " + shellWord(ref)
+	}
+	if primary := a.provisioner.PrimaryDir(repo); primary != "" {
+		command += " --primary " + shellWord(primary)
+	}
+	return command
+}
+
 // fullySetUp reports whether a clone got every file it was to get and its
-// commands succeeded.
+// commands succeeded: what a strict clone joined again needs no more of.
 func fullySetUp(clone store.JobClone) bool {
 	given, ok := readCloneProvision(clone)
 	return ok && given.complete() && (given.Commands == 0 || cloneCommandsState(clone.Path) == CloneCommandsOK)

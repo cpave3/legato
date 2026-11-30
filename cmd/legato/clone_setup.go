@@ -30,6 +30,17 @@ var noteSetupFailure = func(taskID, text string) error {
 	return exec.Command(exe, "task", "note", taskID, text).Run()
 }
 
+// recordCloneSetup leaves how a clone's setup ended in its .git.
+func recordCloneSetup(dir string, setupErr error) {
+	status := "0\n"
+	if setupErr != nil {
+		status = fmt.Sprintf("%d\n", exitInternal)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", cloneSetupStatusFile), []byte(status), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "legato: recording how the setup ended: %v\n", err)
+	}
+}
+
 // runCloneSetupCmd runs the setup commands of the clone in the working
 // directory (its .legato.toml, else its .yggdrasil.toml's post_create
 // hooks, else those of the main checkout it was provisioned from). Legato runs it in a fresh clone's pane, in the agent's sandbox,
@@ -69,11 +80,7 @@ func runCloneSetupCmd(args []string) int {
 	}
 	// How it ended, for Agent info: an agent may run it again. In a fresh
 	// clone's pane the shell writes it too, right after.
-	status := "0\n"
-	if err != nil {
-		status = fmt.Sprintf("%d\n", exitInternal)
-	}
-	_ = os.WriteFile(filepath.Join(dir, ".git", cloneSetupStatusFile), []byte(status), 0o644)
+	recordCloneSetup(dir, err)
 	if err == nil {
 		fmt.Fprintln(out, "legato: this clone is set up")
 		return exitOK

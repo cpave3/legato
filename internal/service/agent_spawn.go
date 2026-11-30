@@ -326,20 +326,25 @@ func (s *agentSpawn) openClone(ctx context.Context) error {
 	if opt.SessionPolicy == "resume" && opt.ResumeWorkingDir != "" && !samePath(clone.Path, opt.ResumeWorkingDir) {
 		return fmt.Errorf("%w: the saved conversation is in %s, not in the clone at %s", ErrTaskResumeConflict, opt.ResumeWorkingDir, clone.Path)
 	}
-	if s.clone, err = a.prepareFreshClone(ctx, clone, s.executionID, clone.Repo, opt.Ref); err != nil {
-		if _, noteErr := AddTaskNote(ctx, a.store, s.taskID, cloneSetupNoteTag+"The agent was not started: "+err.Error()+".", "legato"); noteErr != nil {
-			log.Printf("noting the clone setup of %s: %v", s.taskID, noteErr)
-		}
-		return err
+	s.clone, err = a.prepareFreshClone(ctx, clone, s.executionID, clone.Repo, opt.Ref)
+	s.noteCloneSetup(ctx, err)
+	return err
+}
+
+// noteCloneSetup puts on the card what the clone's setup could not do, or
+// why it kept the agent from starting, so the operator (and a main, on
+// Return) sees why the agent lacks what the setup should have given it.
+func (s *agentSpawn) noteCloneSetup(ctx context.Context, setupErr error) {
+	note := s.clone.note()
+	if setupErr != nil {
+		note = cloneSetupNoteTag + "The agent was not started: " + setupErr.Error() + "."
 	}
-	if note := s.clone.note(); note != "" {
-		// On the card, so the operator (and a main, on Return) sees
-		// why the agent lacks what the setup should have given it.
-		if _, err := AddTaskNote(ctx, a.store, s.taskID, note, "legato"); err != nil {
-			log.Printf("noting the clone setup of %s: %v", s.taskID, err)
-		}
+	if note == "" {
+		return
 	}
-	return nil
+	if _, err := AddTaskNote(ctx, s.a.store, s.taskID, note, "legato"); err != nil {
+		log.Printf("noting the clone setup of %s: %v", s.taskID, err)
+	}
 }
 
 // findPeers finds the agents already in the worktree. An agent in a

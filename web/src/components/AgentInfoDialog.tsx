@@ -194,7 +194,7 @@ export function AgentInfoDialog({ agent, onClose }: { agent: AgentInfo; onClose:
             {agent.clone?.branch && <CopyField label="Branch" value={agent.clone.branch} copyLabel="branch" />}
           </Section>
 
-          {agent.clone?.id ? <CloneProvisionSection cloneId={agent.clone.id} /> : null}
+          <CloneProvisionSection clone={agent.clone} />
 
           <Section title="Agent">
             <CopyField label="Task" value={taskId} copyLabel="task ID" />

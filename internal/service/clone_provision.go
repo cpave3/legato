@@ -145,27 +145,8 @@ func (p *CloneProvisioner) PrimaryDir(repo string) string {
 func (p *CloneProvisioner) provision(ctx context.Context, clone store.JobClone) CloneProvision {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	primary := p.PrimaryDir(clone.Repo)
-	out := CloneProvision{Primary: primary, At: p.opts.Now().UTC()}
-	setup, err := clonesetup.Setup{}, clonesetup.ErrNoPrimary
-	if primary != "" {
-		setup, err = clonesetup.LoadPrimary(primary)
-	}
-	if err == nil {
-		out.File, out.Commands = setup.File, len(setup.Run)
-		out.Report, err = clonesetup.Provision(ctx, setup, primary, clone.Path)
-	}
-	if err == nil {
-		err = clonesetup.GiveCommands(clone.Path, setup)
-	}
-	switch {
-	case errors.Is(err, clonesetup.ErrNoPrimary):
-		out.Problem = "this Legato has no main checkout of " + clone.Repo + " (no primary_dir in its repository presets)"
-	case errors.Is(err, clonesetup.ErrNoSetup):
-		out.Problem = "the main checkout " + primary + " has no " + clonesetup.LegatoFile + " or " + clonesetup.YggdrasilFile
-	case err != nil:
-		out.Problem = err.Error()
-	}
+	out := CloneProvision{Primary: p.PrimaryDir(clone.Repo), At: p.opts.Now().UTC()}
+	out.Problem = provisionProblem(out.give(ctx, clone), clone.Repo, out.Primary)
 	if own, err := clonesetup.Load(clone.Path); err == nil {
 		out.Commands = len(own.Run) // a clone's own setup file wins
 	}
@@ -181,6 +162,35 @@ func (p *CloneProvisioner) provision(ctx context.Context, clone store.JobClone) 
 		log.Printf("recording the provisioning of %s: %v", clone.Path, err)
 	}
 	return out
+}
+
+// give gives a clone what its main checkout's setup says.
+func (p *CloneProvision) give(ctx context.Context, clone store.JobClone) error {
+	if p.Primary == "" {
+		return clonesetup.ErrNoPrimary
+	}
+	setup, err := clonesetup.LoadPrimary(p.Primary)
+	if err != nil {
+		return err
+	}
+	p.File, p.Commands = setup.File, len(setup.Run)
+	if p.Report, err = clonesetup.Provision(ctx, setup, p.Primary, clone.Path); err != nil {
+		return err
+	}
+	return clonesetup.GiveCommands(clone.Path, setup)
+}
+
+// provisionProblem says what stopped give, "" for nothing.
+func provisionProblem(err error, repo, primary string) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, clonesetup.ErrNoPrimary):
+		return "this Legato has no main checkout of " + repo + " (no primary_dir in its repository presets)"
+	case errors.Is(err, clonesetup.ErrNoSetup):
+		return "the main checkout " + primary + " has no " + clonesetup.LegatoFile + " or " + clonesetup.YggdrasilFile
+	}
+	return err.Error()
 }
 
 // sinceBefore counts files an earlier provisioning gave, kept now, as given.
@@ -202,9 +212,14 @@ func (p *CloneProvisioner) LinkTargets(ctx context.Context, clone store.JobClone
 	if !ok || given.Primary == "" || p.Mode(ctx, clone.Repo) == config.ProvisionOff || p.PrimaryDir(clone.Repo) != given.Primary {
 		return nil
 	}
+	return given.linkTargets()
+}
+
+// linkTargets are the main checkout's files the clone links to.
+func (p CloneProvision) linkTargets() []string {
 	var out []string
-	for _, name := range given.Linked {
-		out = append(out, filepath.Join(given.Primary, filepath.FromSlash(name)))
+	for _, name := range p.Linked {
+		out = append(out, filepath.Join(p.Primary, filepath.FromSlash(name)))
 	}
 	return out
 }
@@ -348,10 +363,7 @@ func (p *CloneProvisioner) tellAgents(ctx context.Context, clone store.JobClone,
 	var told []string
 	for _, e := range running {
 		taskID := firstNonEmpty(e.ExecutionTaskID, e.TaskID)
-		if !slices.Contains(clone.TaskIDs, taskID) || slices.Contains(told, taskID) || !inUse(clone, []store.Execution{e}) {
-			continue
-		}
-		if readOnly, err := p.opts.Store.ExecutionReadOnly(ctx, e.ID); err != nil || readOnly {
+		if slices.Contains(told, taskID) || !p.worksIn(ctx, clone, e, taskID) {
 			continue
 		}
 		if err := notify(WithAgentSlot(ctx, clone.Slot), taskID, given.message()); err != nil {
@@ -361,6 +373,16 @@ func (p *CloneProvisioner) tellAgents(ctx context.Context, clone store.JobClone,
 		told = append(told, taskID)
 	}
 	return told
+}
+
+// worksIn reports whether an execution is of one of the clone's own tasks,
+// works in it, and may change it.
+func (p *CloneProvisioner) worksIn(ctx context.Context, clone store.JobClone, e store.Execution, taskID string) bool {
+	if !slices.Contains(clone.TaskIDs, taskID) || !inUse(clone, []store.Execution{e}) {
+		return false
+	}
+	readOnly, err := p.opts.Store.ExecutionReadOnly(ctx, e.ID)
+	return err == nil && !readOnly
 }
 
 // message tells an agent its clone was provisioned again.
