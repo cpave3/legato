@@ -374,7 +374,7 @@ describe("HandOffModal", () => {
       ] }
       const { onHandedOff } = renderForm()
       const process = await screen.findByRole("combobox", { name: "Process" }) as HTMLSelectElement
-      expect(Array.from(process.options).map((o) => o.textContent)).toEqual(["Handed-off task (the worker's default)", "Build with checks"])
+      expect(Array.from(process.options).map((o) => o.textContent)).toEqual(["Handed-off task (default)", "Build with checks"])
       expect(process.value).toBe("")
       expect(screen.getByText("Runs it the way the built-in process does.")).toBeTruthy()
 

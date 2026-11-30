@@ -76,7 +76,7 @@ export function handoffProcesses(advert: Pick<WorkerAdvert, "features" | "workfl
   const takes = (w: { purposes: string[] }) => w.purposes.length === 0 || w.purposes.includes(purpose)
   const fallback = workflows.find((w) => w.default && takes(w))
   const first: HandoffProcess = fallback
-    ? { value: "", label: `${fallback.title} (the worker's default)`, description: fallback.description ?? "" }
+    ? { value: "", label: `${fallback.title} (default)`, description: fallback.description ?? "" }
     : { value: "", label: "Built-in process", description: "The worker's own: its agent works on the brief and moves the card to Done." }
   const rest = workflows.filter((w) => w !== fallback && takes(w)).map((w) => ({ value: w.name, label: w.title, description: w.description ?? "" }))
   return [first, ...rest]

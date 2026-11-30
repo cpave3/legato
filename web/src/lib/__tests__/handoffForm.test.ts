@@ -86,7 +86,7 @@ describe("handoffProcesses", () => {
 
   it("offers the worker's default first, then the others that take the purpose", () => {
     const got = handoffProcesses(workerWith([any, deliver, look]), "make-change")
-    expect(got.map((p) => [p.value, p.label])).toEqual([["", "Deliver (the worker's default)"], ["any", "Anything"]])
+    expect(got.map((p) => [p.value, p.label])).toEqual([["", "Deliver (default)"], ["any", "Anything"]])
     expect(got[0].description).toBe("Builds and ships it.")
   })
 
