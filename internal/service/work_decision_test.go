@@ -68,8 +68,8 @@ func TestEachDecisionEntersAndLeaves(t *testing.T) {
 		state, rule, clear string
 	}{
 		{"plan", WorkFacts{Agents: agents, Plans: []WorkPlanFact{{ID: "p-1", Title: "Do it", Status: "proposed", Revision: 2}}},
-			"plan:p-1", "Open plan", "/plans/p-1", []func(*WorkFacts){
-				func(f *WorkFacts) { f.Plans[0].Status = "approved" }, func(f *WorkFacts) { f.Plans[0].Status = "changes_requested" }, func(f *WorkFacts) { f.Plans = nil }},
+			"plan:p-1@2", "Open plan", "/plans/p-1", []func(*WorkFacts){
+				func(f *WorkFacts) { f.Plans[0].Status = "approved" }, func(f *WorkFacts) { f.Plans[0].Status = "changes_requested" }, func(f *WorkFacts) { f.Plans[0].Status, f.Plans[0].Revision = "withdrawn", 3 }, func(f *WorkFacts) { f.Plans = nil }},
 			WorkNeedsDecision, WorkRulePlan, workClearedVerdict},
 		{"swarm plan", WorkFacts{Agents: agents, Plans: []WorkPlanFact{{ID: "swarm:card", Status: "proposed", Swarm: true}}},
 			"plan:swarm:card", "Open plan", "/board?highlight_task=card", []func(*WorkFacts){func(f *WorkFacts) { f.Plans = nil }},
@@ -115,8 +115,8 @@ func TestEachDecisionEntersAndLeaves(t *testing.T) {
 				func(f *WorkFacts) { f.PRs[0].ApprovedBy = []string{"Cam"} }, func(f *WorkFacts) { f.PRs[0] = workPR(PRRunning) },
 				func(f *WorkFacts) { f.PRs[0] = workPR(PRChangesRequested) }},
 			WorkNeedsReview, WorkRuleOnlyReviewLeft, workClearedReview},
-		{"bring home", WorkFacts{Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: AwayViewDone}},
-			"bring_home:h-1", "Bring home", "/board?highlight_task=card", []func(*WorkFacts){func(f *WorkFacts) { f.Away = nil }, func(f *WorkFacts) { f.Away.View = AwayViewComingBack }},
+		{"bring home", WorkFacts{Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: AwayViewDone, Ended: AwayViewDone}},
+			"bring_home:h-1", "Bring home", "/board?highlight_task=card", []func(*WorkFacts){func(f *WorkFacts) { f.Away = nil }, func(f *WorkFacts) { f.Away.View, f.Away.Ended = AwayViewComingBack, "" }},
 			WorkNeedsDecision, WorkRuleBringHome, workClearedHome},
 		{"cycle", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Cycle: "A waits for B, B waits for A", Conditions: []WorkConditionFact{{ID: 4, Label: "#12 to merge"}}},
 			"cycle:card", "Break the loop", "/board?highlight_task=card", []func(*WorkFacts){func(f *WorkFacts) { f.Cycle = "" }},
@@ -283,6 +283,12 @@ func TestAMergeDespiteFailingChecks(t *testing.T) {
 			t.Errorf("%s: %s by %s (%s), %+v", name, got.State, got.Rule, got.Reason, got.Decision)
 		}
 	}
+	// One that GitHub merges by itself is none, and says nothing of another.
+	itself, other := base, workPR(PRReady)
+	itself.AutoMerge, other.Number = true, 8
+	if f := (WorkFacts{TaskID: "card", PRs: []WorkPRFact{itself, other}}); Derive(f, workNow).Rule == WorkRuleMergeDespite {
+		t.Errorf("auto-merge despite a check: %+v", Derive(f, workNow))
+	}
 	if ids := decisionIDs(WorkFacts{PRs: []WorkPRFact{base}, Agents: []WorkAgentFact{workAgent("working")}}); len(ids) != 0 {
 		t.Errorf("its agent works: %v", ids)
 	}
@@ -317,10 +323,20 @@ func TestOneDecisionLeads(t *testing.T) {
 	if ids := decisionIDs(f); !slices.Equal(ids, []string{"approval:ap-1", "plan:p-2", "plan:p-1"}) {
 		t.Errorf("what is asked leads: %v", ids)
 	}
-	// A terminal that asks what an approval says is asked once.
+	// A new revision of a plan is a decision of its own; a terminal that asks
+	// what an approval says is asked once, and one beside a note of what was
+	// done is asked.
 	f.Agents[0].Activity, f.Asks[0].ExecutionID = "waiting", "ex-1"
 	if ids := decisionIDs(f); len(ids) != 3 {
 		t.Errorf("asked twice: %v", ids)
+	}
+	f.Asks[0] = WorkAskFact{Kind: WorkAskOperatorItem, ID: "op-1", Source: "done", ExecutionID: "ex-1"}
+	if ids := decisionIDs(f); !slices.Equal(ids, []string{"question:ex-1", "plan:p-2", "plan:p-1"}) {
+		t.Errorf("a note hides what the agent asks: %v", ids)
+	}
+	first := WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{ID: "p", Status: "proposed", Revision: 2}}, Open: []WorkOpenFact{{ID: "plan:p@1", Since: workNow.Add(-time.Hour)}}}
+	if d := decisions(first); len(d) != 1 || d[0].ID != "plan:p@2" || !d[0].Since.Equal(workNow) {
+		t.Errorf("a second revision: %+v", d)
 	}
 }
 
@@ -406,7 +422,11 @@ func TestTheDecisionsOfACardAwayOnAWorker(t *testing.T) {
 	t.Parallel()
 	merge := WorkDecision{ID: "merge:acme/widget#7", Kind: WorkDecideMerge, Verb: "Merge #7", Target: "https://github.com/acme/widget/pull/7", ClearedWhen: workClearedMerge, Since: workNow}
 	says := func(view, state string, d *WorkDecision) WorkFacts {
-		return WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view, Work: &WorkerWork{WorkState: WorkState{State: state, Rule: "r", Reason: "why", Decision: d}}}}
+		ended := ""
+		if view == AwayViewDone {
+			ended = view
+		}
+		return WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view, Ended: ended, Work: &WorkerWork{WorkState: WorkState{State: state, Rule: "r", Reason: "why", Decision: d}}}}
 	}
 	for name, tc := range map[string]struct {
 		facts WorkFacts

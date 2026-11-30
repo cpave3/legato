@@ -218,7 +218,11 @@ const workClockAhead = 5 * time.Minute
 // said is the state a worker's summary is.
 func (a *WorkAwayFact) said() *WorkState {
 	word := nameOr(a.View, a.State)
-	return inWorkState(nameOr(workAwayViews[word], WorkBuilding), WorkRuleAway, "Away on %s: %s", nameOr(a.Worker, "a worker"), words(word))
+	return inWorkState(nameOr(workAwayViews[word], WorkBuilding), WorkRuleAway, "%s", a.saidAs(word))
+}
+
+func (a *WorkAwayFact) saidAs(word string) string {
+	return "Away on " + nameOr(a.Worker, "a worker") + ": " + words(word)
 }
 
 // knownWorkState says a state is one of the table's.

@@ -52,8 +52,15 @@ func (c *workCompute) logDecision(taskID, state string, d WorkDecision, event st
 // leftBy says by whose act a decision left: the operator's, nobody's, or
 // unknown where nothing says.
 func (c *workCompute) leftBy(ctx context.Context, f *WorkFacts, d WorkDecision) string {
-	if f.Park != nil {
+	parked, err := c.engine.parks(ctx, f.TaskID, d.ID)
+	if err != nil {
+		return store.WorkDecisionUnknown
+	}
+	if parked {
 		return store.WorkDecisionParked
+	}
+	if f.Away != nil && d.Kind != WorkDecideBringHome {
+		return store.WorkDecisionDecided // the operator handed the card off
 	}
 	acted, known, err := c.operatorActed(ctx, f, d)
 	switch {
@@ -73,9 +80,10 @@ func (c *workCompute) operatorActed(ctx context.Context, f *WorkFacts, d WorkDec
 		return c.answered(ctx, d.thread())
 	case WorkDecideGate, WorkDecideManualStep:
 		return c.stepActed(ctx, d.thread())
+	case WorkDecideStuck:
+		return c.unstuckBy(ctx, f, d.thread())
 	case WorkDecidePlan:
-		// A swarm's plan goes with its verdict and with its swarm.
-		return f.planActed(d), !strings.HasPrefix(d.thread(), "swarm:"), nil
+		return f.planActed(d)
 	}
 	by := workActed[d.Kind]
 	return by != nil && by(f, d), by != nil, nil
@@ -84,14 +92,48 @@ func (c *workCompute) operatorActed(ctx context.Context, f *WorkFacts, d WorkDec
 // workActed say whether the operator acted, where the facts tell.
 var workActed = map[string]func(*WorkFacts, WorkDecision) bool{
 	WorkDecideBrief:     (*WorkFacts).briefActed,
-	WorkDecideStuck:     func(_ *WorkFacts, d WorkDecision) bool { return !strings.Contains(d.Reason, reviewAuthorUntold) },
 	WorkDecideMerge:     (*WorkFacts).mergeActed,
 	WorkDecideReview:    (*WorkFacts).reviewActed,
 	WorkDecideBringHome: func(f *WorkFacts, _ WorkDecision) bool { return f.Away == nil },
 }
 
-func (f *WorkFacts) planActed(d WorkDecision) bool {
-	return slices.ContainsFunc(f.Plans, func(plan WorkPlanFact) bool { return plan.ID == d.thread() && plan.Status != "proposed" })
+// planActed is of a plan's verdict. One whose plan is at a later revision may
+// have had a verdict before that; a swarm's goes with its verdict and with its
+// swarm: neither is known.
+func (f *WorkFacts) planActed(d WorkDecision) (acted, known bool, err error) {
+	for i := range f.Plans {
+		plan := &f.Plans[i]
+		if plan.thread() == d.thread() {
+			return plan.Status != "proposed", true, nil
+		}
+		if id, _, _ := strings.Cut(d.thread(), "@"); id == plan.ID {
+			return false, false, nil
+		}
+	}
+	return false, !strings.HasPrefix(d.thread(), "swarm:"), nil
+}
+
+// reconciledLately is how long before a loop went on a fix of the
+// reconciler's may be for it to have made it.
+const reconciledLately = 2 * time.Minute
+
+// unstuckBy says whether the operator had a stuck review go on, or end: not
+// where the reconciler did, nor where its pull requests ended.
+func (c *workCompute) unstuckBy(ctx context.Context, f *WorkFacts, loopID string) (acted, known bool, err error) {
+	for _, loop := range f.Loops {
+		if loop.ID != loopID {
+			continue
+		}
+		if !loop.Open {
+			return slices.Contains([]string{ReviewOutcomeStuck, ReviewOutcomeEnded, ReviewOutcomeCancelled}, loop.Outcome), true, nil
+		}
+		fixes, err := c.engine.db.ListReviewLoopFixes(ctx, loopID, 1)
+		if err != nil {
+			return false, false, err
+		}
+		return len(fixes) == 0 || c.now.Sub(storeTime(fixes[0].At)) > reconciledLately, true, nil
+	}
+	return false, false, nil
 }
 
 func (f *WorkFacts) briefActed(d WorkDecision) bool {

@@ -272,7 +272,7 @@ func TestAnOlderWorkersWordIsAState(t *testing.T) {
 	// What the worker is done with, failed or lost is the operator's to bring
 	// home.
 	for view, verb := range map[string]string{AwayViewDone: "Bring home", AwayViewFailed: "Bring home", AwayViewLost: "Take back"} {
-		got := Derive(WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view}}, workNow)
+		got := Derive(WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view, Ended: view}}, workNow)
 		if reason := "Away on box: " + words(view); got.State != WorkNeedsDecision || got.Rule != WorkRuleBringHome || got.Reason != reason || got.Decision.Verb != verb {
 			t.Errorf("%s: %s by %s (%s), %+v", view, got.State, got.Rule, got.Reason, got.Decision)
 		}

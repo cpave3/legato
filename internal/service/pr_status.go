@@ -83,6 +83,8 @@ type PRStatus struct {
 	// base's merge queue: GitHub merges it by itself.
 	AutoMerge    bool `json:"auto_merge,omitempty"`
 	InMergeQueue bool `json:"in_merge_queue,omitempty"`
+	// MergedAt is when it merged, "" until it has.
+	MergedAt string `json:"merged_at,omitempty"`
 	// Rechecking says GitHub works out again whether a pull request that
 	// conflicted at this head still does: the conflict stands meanwhile.
 	Rechecking bool `json:"rechecking,omitempty"`
@@ -98,7 +100,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 	s := PRStatus{Repo: repo, Number: w.Number, Title: w.Title, URL: w.URL, Author: w.Author, State: w.State, Draft: w.Draft, Head: w.HeadSHA,
 		HeadBranch: w.HeadBranch, BaseBranch: w.BaseBranch, Mergeable: w.Mergeable, MergeState: w.MergeState,
 		ReviewDecision: w.ReviewDecision, RequiredApprovals: w.RequiredApprovals, ChecksUnread: w.ChecksTruncated, ReadAt: at,
-		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA), ApprovedBy: w.ApprovedBy, MergeCommit: w.MergeCommit, AutoMerge: w.AutoMerge, InMergeQueue: w.InMergeQueue}
+		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA), ApprovedBy: w.ApprovedBy, MergeCommit: w.MergeCommit, AutoMerge: w.AutoMerge, InMergeQueue: w.InMergeQueue, MergedAt: w.MergedAt}
 	required := append(explicitChecks(w.Checks, nil), w.RequiredChecks...)
 	onBase := func(name string) bool { return failingOnBase(w.BaseHistory, name) }
 	var names []string

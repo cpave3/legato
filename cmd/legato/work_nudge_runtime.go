@@ -112,7 +112,9 @@ func (rt *approvalRuntime) parkActors(db *store.Store, bus *events.Bus) service.
 		service.WorkActEndLoop: func(ctx context.Context, on service.WorkActOn, _ string) error {
 			engine := rt.reviewPassEngine()
 			if engine == nil {
-				return errNoReviewEngine
+				// No engine runs loops here; one that is open is closed all
+				// the same, its reviewer by its own listing.
+				engine = service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(rt.cfg), Bus: bus})
 			}
 			_, err := engine.Close(ctx, on.LoopID, service.ReviewOutcomeCancelled)
 			return err

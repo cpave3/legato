@@ -35,6 +35,9 @@ func (item *WorkItem) lastKnown() bool {
 
 func (item *WorkItem) restsOnBehind(d *WorkDecision) bool {
 	rests := append([]string{WorkSourceAgents, WorkSourceRuns}, workDecisionRests[d.Kind]...)
+	if d.GitHub {
+		rests = append(rests, WorkSourceGitHub)
+	}
 	if item.Worker != nil {
 		rests = append(rests, WorkSourceWorker)
 	}

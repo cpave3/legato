@@ -53,8 +53,10 @@ type PRWatch struct {
 	ApprovedBy  []string
 	MergeCommit string
 	// AutoMerge says auto-merge is on, InMergeQueue that it is in the merge
-	// queue of its base; false too where the credential may not read that.
-	AutoMerge, InMergeQueue bool
+	// queue of its base; MergesRead that the credential may read that.
+	AutoMerge, InMergeQueue, MergesRead bool
+	// MergedAt is when it merged, "" until it has.
+	MergedAt string
 	// Approvals are the heads of each reviewer's standing approval;
 	// RequiredApprovals how many the base's rulesets ask for, and
 	// RequiredChecks the checks they require (0 and none when they ask for
@@ -214,7 +216,8 @@ func watchOf(pull github.Pull) PRWatch {
 	if pull.MergeCommit != nil {
 		w.MergeCommit = pull.MergeCommit.Oid
 	}
-	w.AutoMerge, w.InMergeQueue = pull.AutoMerge != nil, pull.MergeQueueEntry != nil
+	w.AutoMerge, w.InMergeQueue, w.MergesRead = pull.AutoMerge != nil, pull.MergeQueueEntry != nil, pull.MergesRead
+	w.MergedAt = strValue(pull.MergedAt)
 	readApprovals(&w, pull)
 	readBase(&w, pull)
 	if len(pull.Commits.Nodes) == 0 {

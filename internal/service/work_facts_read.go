@@ -536,10 +536,23 @@ func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 		if f := r.facts[a.TaskID]; f != nil {
 			view := awayTaskFromRow(a)
 			f.Away = &WorkAwayFact{HandoffID: a.HandoffID, Worker: firstNonEmpty(a.WorkerName, a.WorkerInstanceID), WorkerID: a.WorkerInstanceID,
-				State: a.State, View: view.View, Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
+				State: a.State, View: view.View, Ended: awayEnded(view), Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
 	return err
+}
+
+// awayEnded is how a worker ended a handoff, "" while it has it.
+func awayEnded(a AwayTask) string {
+	switch {
+	case a.LostAt != "":
+		return AwayViewLost
+	case a.State == store.HandoffFailed:
+		return AwayViewFailed
+	case a.State == store.HandoffDone:
+		return AwayViewDone
+	}
+	return ""
 }
 
 // readHandoffs reads the cards a main handed to this worker.
@@ -575,7 +588,9 @@ func (r *workFactsReader) readSwarms(ctx context.Context, _ []string) error {
 func (r *workFactsReader) readParks(ctx context.Context, _ []string) error {
 	parks, err := r.db.ListWorkParks(ctx, slices.Sorted(maps.Keys(r.facts)))
 	for _, park := range parks {
-		r.facts[park.TaskID].Park = &WorkParkFact{Reason: park.Reason, At: storeTime(park.ParkedAt)}
+		if park.Complete {
+			r.facts[park.TaskID].Park = &WorkParkFact{Reason: park.Reason, At: storeTime(park.ParkedAt), PRs: splitList(park.PRs)}
+		}
 	}
 	return err
 }

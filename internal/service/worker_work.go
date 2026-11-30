@@ -54,7 +54,7 @@ func keptWork(sent *WorkerWork) *WorkerWork {
 func keptDecision(sent WorkDecision) *WorkDecision {
 	cut := func(text string) string { return cutBytes(text, keptWorkText) }
 	kept, err := newWorkDecision(WorkDecision{ID: cut(sent.ID), Kind: cut(sent.Kind), Verb: cut(sent.Verb), Target: cut(sent.Target),
-		Reason: cut(sent.Reason), Since: sent.Since, ClearedWhen: cut(sent.ClearedWhen)})
+		Reason: cut(sent.Reason), Since: sent.Since, ClearedWhen: cut(sent.ClearedWhen), GitHub: sent.GitHub})
 	if err != nil || !workAddress(kept.Target) {
 		return nil
 	}

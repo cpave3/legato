@@ -722,7 +722,9 @@ func (e *WorkEngine) workerSources(ctx context.Context, now time.Time) ([]WorkSo
 	var out []WorkSource
 	for _, w := range workers {
 		if slices.ContainsFunc(away, func(a store.AwayTask) bool { return a.WorkerInstanceID == w.InstanceID }) {
-			out = append(out, e.opts.Budgets.source(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now))
+			source := e.opts.Budgets.source(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now)
+			source.Behind = source.Behind || w.UnreachableSince != nil || w.RefusedAt != nil
+			out = append(out, source)
 		}
 	}
 	return out, nil

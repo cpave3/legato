@@ -27,17 +27,24 @@ type WorkParkRow struct {
 	Reason   string `db:"reason"`
 	ParkedBy string `db:"parked_by"`
 	ParkedAt string `db:"parked_at"`
+	// PRs are its open pull requests then, each at its head, and Decisions
+	// the decisions it had, both comma-separated. Complete says everything
+	// that was listed was stopped.
+	PRs       string `db:"prs"`
+	Decisions string `db:"decisions"`
+	Complete  bool   `db:"complete"`
 }
 
 // ListWorkParks are those of the given tasks.
 func (s *Store) ListWorkParks(ctx context.Context, taskIDs []string) ([]WorkParkRow, error) {
-	return selectWork[WorkParkRow](ctx, s, `SELECT task_id, reason, parked_by, parked_at FROM work_parks WHERE task_id IN (?)`, taskIDs)
+	return selectWork[WorkParkRow](ctx, s, `SELECT task_id, reason, parked_by, parked_at, prs, decisions, complete FROM work_parks WHERE task_id IN (?)`, taskIDs)
 }
 
 // SetWorkPark keeps that an item is parked, in place of an earlier time.
 func (s *Store) SetWorkPark(ctx context.Context, park WorkParkRow) error {
-	_, err := s.db.NamedExecContext(ctx, `INSERT INTO work_parks (task_id, reason, parked_by, parked_at) VALUES (:task_id, :reason, :parked_by, :parked_at)
-		ON CONFLICT (task_id) DO UPDATE SET reason = excluded.reason, parked_by = excluded.parked_by, parked_at = excluded.parked_at`, park)
+	_, err := s.db.NamedExecContext(ctx, `INSERT INTO work_parks (task_id, reason, parked_by, parked_at, prs, decisions, complete) VALUES (:task_id, :reason, :parked_by, :parked_at, :prs, :decisions, :complete)
+		ON CONFLICT (task_id) DO UPDATE SET reason = excluded.reason, parked_by = excluded.parked_by, parked_at = excluded.parked_at,
+			prs = excluded.prs, decisions = excluded.decisions, complete = excluded.complete`, park)
 	return err
 }
 
@@ -81,21 +88,24 @@ type WorkOperatorAct struct {
 
 // ListWorkOperatorActs are the operator's answers, verdicts and merges since
 // a time, about a work item, oldest first. One that was answered before it
-// was linked is of the card it was posted on.
+// was linked is of the card it was posted on. What was done while the card was
+// away is its worker's to count.
 func (s *Store) ListWorkOperatorActs(ctx context.Context, since time.Time) ([]WorkOperatorAct, error) {
-	return selectAllWork[WorkOperatorAct](ctx, s, `
+	return selectAllWork[WorkOperatorAct](ctx, s, `SELECT * FROM (
 		SELECT CASE a.source WHEN 'agent_question' THEN 'question:' ELSE 'approval:' END || a.id AS decision, w.task_id, a.title, a.decided_at AS at, '' AS author, 0 AS by_itself
 		FROM approval_requests a LEFT JOIN work_links l ON l.kind = '`+WorkLinkApproval+`' AND l.thread_id = a.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, a.task_id)
 		WHERE a.status IN ('approved', 'denied', 'answered', 'dismissed', 'failed') AND a.decided_by <> '' AND datetime(a.decided_at) >= datetime(?1)
 		UNION ALL SELECT 'question:' || o.id, w.task_id, o.title, o.closed_at, '', 0
 		FROM operator_items o LEFT JOIN work_links l ON l.kind = '`+WorkLinkOperatorItem+`' AND l.thread_id = o.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, o.attribution_task_id)
 		WHERE o.status = 'closed' AND o.kind IN ('question', 'action') AND o.close_reason IN ('`+OperatorItemDone+`', '`+OperatorItemAnswered+`') AND datetime(o.closed_at) >= datetime(?1)
-		UNION ALL SELECT 'plan:' || p.id, w.task_id, p.title, COALESCE(p.approved_at, p.rejected_at), '', 0
+		UNION ALL SELECT 'plan:' || p.id || CASE WHEN p.latest_revision > 0 THEN '@' || p.latest_revision ELSE '' END, w.task_id, p.title, COALESCE(p.approved_at, p.rejected_at), '', 0
 		FROM plans p LEFT JOIN work_links l ON l.kind = '`+WorkLinkPlan+`' AND l.thread_id = p.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, p.task_id)
 		WHERE datetime(COALESCE(p.approved_at, p.rejected_at)) >= datetime(?1)
-		UNION ALL SELECT 'merge:' || s.repo || '#' || s.number, l.task_id, COALESCE(json_extract(s.status, '$.title'), ''), s.changed_at, COALESCE(json_extract(s.status, '$.author'), ''),
+		UNION ALL SELECT 'merge:' || s.repo || '#' || s.number, l.task_id, COALESCE(json_extract(s.status, '$.title'), ''), json_extract(s.status, '$.merged_at'), COALESCE(json_extract(s.status, '$.author'), ''),
 			COALESCE(json_extract(s.status, '$.auto_merge'), 0) OR COALESCE(json_extract(s.status, '$.in_merge_queue'), 0)
 		FROM pr_status s JOIN work_links l ON l.kind = '`+WorkLinkPR+`' AND l.thread_id = s.repo || '#' || s.number AND l.task_id IS NOT NULL
-		WHERE s.state = 'merged' AND datetime(s.changed_at) >= datetime(?1)
-		ORDER BY 4, 1`, since.UTC().Format(time.RFC3339))
+		WHERE s.state = 'merged' AND datetime(json_extract(s.status, '$.merged_at')) >= datetime(?1)
+		) acts WHERE NOT EXISTS (SELECT 1 FROM away_tasks a WHERE a.task_id = acts.task_id
+			AND datetime(a.created_at) <= datetime(acts.at) AND (a.closed_at IS NULL OR datetime(a.closed_at) >= datetime(acts.at)))
+		ORDER BY at, decision`, since.UTC().Format(time.RFC3339))
 }

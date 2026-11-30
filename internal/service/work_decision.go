@@ -65,6 +65,8 @@ type WorkDecision struct {
 	ClearedWhen string `json:"cleared_when"`
 	// Choices are the acts of one that is more than one (Decide).
 	Choices []WorkAction `json:"choices,omitempty"`
+	// GitHub says it rests on what GitHub was read to say.
+	GitHub bool `json:"github,omitempty"`
 	// Unblocks are what waits for its item, as it is served; LastKnown says
 	// it rests on a source past its budget.
 	Unblocks  *WorkUnblocks `json:"unblocks,omitempty"`
@@ -260,10 +262,17 @@ func isAnswered(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 // it asks is not asked of them already, and not of the Reeve.
 func (f *WorkFacts) asksInTerminal(agent *WorkAgentFact) bool {
 	return agent.running() && agent.Activity == "waiting" &&
-		!slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool { return ask.ExecutionID != "" && ask.ExecutionID == agent.ExecutionID }) &&
+		!slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool {
+			return ask.asks() && ask.ExecutionID != "" && ask.ExecutionID == agent.ExecutionID
+		}) &&
 		!slices.ContainsFunc(f.Waits, func(wait WorkWaitFact) bool {
 			return wait.Reason == WorkWaitReeve && wait.Thread == agent.ExecutionID
 		})
+}
+
+// asks says something is asked of the operator, not only said.
+func (ask *WorkAskFact) asks() bool {
+	return ask.Kind == WorkAskApproval || slices.Contains([]string{"question", "action"}, ask.Source)
 }
 
 // offerAgents are the agents that wait at their own prompt.
@@ -285,14 +294,22 @@ func (f *WorkFacts) offerPlans(time.Time) []workOffer {
 		if plan.Swarm {
 			target = onBoard(f.TaskID)
 		}
-		out = append(out, offer(WorkRulePlan, WorkDecision{ID: WorkDecidePlan + ":" + plan.ID, Kind: WorkDecidePlan, Verb: "Open plan", Target: target,
+		out = append(out, offer(WorkRulePlan, WorkDecision{ID: WorkDecidePlan + ":" + plan.thread(), Kind: WorkDecidePlan, Verb: "Open plan", Target: target,
 			Reason: fmt.Sprintf("The plan %q waits for your verdict", plan.Title), Since: plan.UpdatedAt, ClearedWhen: workClearedVerdict}))
 	}
 	return out
 }
 
+// thread names a plan at its revision: a verdict is on that one.
+func (plan *WorkPlanFact) thread() string {
+	if plan.Revision == 0 {
+		return plan.ID
+	}
+	return fmt.Sprintf("%s@%d", plan.ID, plan.Revision)
+}
+
 func planHasVerdict(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
-	return !slices.ContainsFunc(f.Plans, func(plan WorkPlanFact) bool { return plan.ID == d.thread() && plan.Status == "proposed" })
+	return !slices.ContainsFunc(f.Plans, func(plan WorkPlanFact) bool { return plan.thread() == d.thread() && plan.Status == "proposed" })
 }
 
 // offerSteps are the gates, and the manual steps, of live runs.
@@ -471,11 +488,13 @@ func (pr *WorkPRFact) failingNames() string {
 func (f *WorkFacts) mergeableDespite() *WorkState {
 	own, reasons := false, []string{}
 	for _, pr := range f.landable() {
-		failing := pr.failingMergeable()
-		if (failing == "" && pr.Verdict.State != PRReady) || !f.loopAllows(pr) || f.waitsFor(pr, true) {
+		if pr.mergesItself() != "" {
+			continue
+		}
+		if !f.mergesBut(pr) {
 			return nil
 		}
-		if failing != "" {
+		if failing := pr.failingMergeable(); failing != "" {
 			own, reasons = own || len(pr.Failing) > 0, append(reasons, pr.name()+" is mergeable, but "+failing)
 		}
 	}
@@ -483,6 +502,12 @@ func (f *WorkFacts) mergeableDespite() *WorkState {
 		return nil
 	}
 	return inWorkState(WorkNeedsDecision, WorkRuleMergeDespite, "%s", strings.Join(reasons, " · "))
+}
+
+// mergesBut says GitHub would merge a pull request, at the head its loop
+// approves and on no other that waits, whether or not checks of it fail.
+func (f *WorkFacts) mergesBut(pr *WorkPRFact) bool {
+	return (pr.Verdict.State == PRReady || pr.failingMergeable() != "") && f.loopAllows(pr) && !f.waitsFor(pr, true)
 }
 
 // someoneToFix says an agent of the item runs or can be resumed, or a loop
@@ -583,7 +608,7 @@ func (f *WorkFacts) offerStalls(now time.Time) []workOffer {
 		return nil
 	}
 	d := WorkDecision{ID: WorkDecideStall + ":" + state.Stall.Key, Kind: WorkDecideStall, Verb: "Decide", Target: f.stallTarget(s), Reason: state.Reason,
-		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions}
+		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions, GitHub: s.github}
 	return []workOffer{{decision: d, state: state}}
 }
 
@@ -620,8 +645,8 @@ func stallMoved(f *WorkFacts, d *WorkDecision, now time.Time) bool {
 func (f *WorkFacts) offerAway(state *WorkState, now time.Time) []workOffer {
 	var out []workOffer
 	home := WorkDecision{ID: WorkDecideBringHome + ":" + f.Away.HandoffID, Kind: WorkDecideBringHome, Verb: "Bring home", Target: onBoard(f.TaskID),
-		Reason: f.Away.said().Reason, ClearedWhen: workClearedHome}
-	if f.Away.View == AwayViewLost {
+		Reason: f.Away.saidAs(f.Away.Ended), ClearedWhen: workClearedHome}
+	if f.Away.Ended == AwayViewLost {
 		home.Verb = "Take back"
 	}
 	if d := f.admit(home, now); d != nil {
@@ -650,8 +675,9 @@ func (f *WorkFacts) offerAway(state *WorkState, now time.Time) []workOffer {
 }
 
 // isHome says a card's handoff is closed, or its worker is not done with it.
+// A worker that is not reached is done with what it was last known to be.
 func isHome(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
-	return f.Away == nil || f.Away.HandoffID != d.thread() || !slices.Contains([]string{AwayViewDone, AwayViewFailed, AwayViewLost}, f.Away.View)
+	return f.Away == nil || f.Away.HandoffID != d.thread() || f.Away.Ended == ""
 }
 
 // workerMovedOn says a card's worker asks for the operator no longer.
@@ -668,16 +694,27 @@ func workParkedByOperator(f *WorkFacts, _ time.Time) *WorkState {
 	return inWorkState(WorkParked, WorkRuleParked, "Parked: %s", f.Park.Reason)
 }
 
-// begunSincePark says a thread of the item began after it was parked: work
-// on it goes on.
+// atHead names a pull request at its head.
+func (pr *WorkPRFact) atHead() string { return pr.id() + "@" + pr.Head }
+
+// begunSincePark says a thread of the item began after it was parked, or a
+// pull request of it was opened or pushed to: work on it goes on.
 func (f *WorkFacts) begunSincePark() bool {
-	if f.Park == nil {
-		return false
-	}
-	at := f.Park.At
-	return f.Away != nil ||
-		(f.Handoff != nil && f.Handoff.CreatedAt.After(at)) ||
+	return f.Park != nil && (f.Away != nil || f.threadSince(f.Park.At) || f.askedSince(f.Park.At) ||
+		slices.ContainsFunc(f.openPRs(), func(pr *WorkPRFact) bool { return !pr.Stale && !slices.Contains(f.Park.PRs, pr.atHead()) }))
+}
+
+// threadSince says a run, loop, handoff or agent of the item began after a
+// time.
+func (f *WorkFacts) threadSince(at time.Time) bool {
+	return (f.Handoff != nil && f.Handoff.CreatedAt.After(at)) ||
 		slices.ContainsFunc(f.Runs, func(run WorkRunFact) bool { return run.CreatedAt.After(at) }) ||
 		slices.ContainsFunc(f.Loops, func(loop WorkLoopFact) bool { return loop.Owner == f.TaskID && loop.CreatedAt.After(at) }) ||
 		slices.ContainsFunc(f.Agents, func(agent WorkAgentFact) bool { return agent.StartedAt.After(at) })
+}
+
+// askedSince says something was asked, or planned, after a time.
+func (f *WorkFacts) askedSince(at time.Time) bool {
+	return slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool { return ask.asks() && ask.CreatedAt.After(at) }) ||
+		slices.ContainsFunc(f.Plans, func(plan WorkPlanFact) bool { return plan.Status == "proposed" && plan.UpdatedAt.After(at) })
 }

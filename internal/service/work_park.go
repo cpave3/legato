@@ -119,7 +119,7 @@ func (e *WorkEngine) parkStops(ctx context.Context, f *WorkFacts) ([]WorkParkSto
 	if err != nil {
 		return nil, err
 	}
-	return slices.Concat(stops, f.parkWorkers(), f.parkAsks(), f.parkDocuments()), nil
+	return append(stops, slices.Concat(f.parkWorkers(), f.parkAsks(), f.parkDocuments())...), nil
 }
 
 // parkWorkers are the item's own open loops, and its running agents.
@@ -219,28 +219,81 @@ func confirmsStops(taskID string, stops []WorkParkStop) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// park stops what was listed. That the item is parked is kept first, so that
-// what is stopped leaves by it, and is taken back when something could not be
-// stopped.
+// parkTakes is how long stopping what was listed may take: an older park that
+// is not complete was cut short, and is none.
+const parkTakes = 5 * time.Minute
+
+// parks says a decision of an item is one that a park, done or under way,
+// closes.
+func (e *WorkEngine) parks(ctx context.Context, taskID, decision string) (bool, error) {
+	rows, err := e.db.ListWorkParks(ctx, []string{taskID})
+	if err != nil || len(rows) == 0 {
+		return false, err
+	}
+	cut := !rows[0].Complete && e.opts.Now().Sub(storeTime(rows[0].ParkedAt)) > parkTakes
+	return !cut && slices.Contains(splitList(rows[0].Decisions), decision), nil
+}
+
+// keptPark is a park as it is kept, before anything is stopped.
+func (f *WorkFacts) keptPark(state WorkState, reason, by string, now time.Time) store.WorkParkRow {
+	row := store.WorkParkRow{TaskID: f.TaskID, Reason: reason, ParkedBy: by, ParkedAt: now.Format(time.RFC3339Nano)}
+	var prs, decisions []string
+	for _, pr := range f.openPRs() {
+		prs = append(prs, pr.atHead())
+	}
+	for _, d := range loggedDecisions(state) {
+		decisions = append(decisions, d.ID)
+	}
+	row.PRs, row.Decisions = strings.Join(prs, ","), strings.Join(decisions, ",")
+	return row
+}
+
+// park stops what was listed. That it is being parked is kept first, so that
+// what is stopped leaves by it; when something could not be stopped, what was
+// kept before is again.
 func (e *WorkEngine) park(ctx context.Context, f *WorkFacts, by WorkCaller, park *WorkPark) error {
 	defer e.conditionsChanged(f.TaskID)
 	now := e.opts.Now().UTC()
-	if err := e.db.SetWorkPark(ctx, store.WorkParkRow{TaskID: f.TaskID, Reason: park.Reason, ParkedBy: by.Kind, ParkedAt: now.Format(time.RFC3339Nano)}); err != nil {
+	state := Derive(*f, e.opts.Now())
+	before, err := e.db.ListWorkParks(ctx, []string{f.TaskID})
+	if err != nil {
+		return err
+	}
+	row := f.keptPark(state, park.Reason, by.Kind, now)
+	if err := e.db.SetWorkPark(ctx, row); err != nil {
 		return err
 	}
 	if err := e.stopListed(ctx, park); err != nil {
-		return errors.Join(err, e.db.ClearWorkPark(context.WithoutCancel(ctx), f.TaskID))
+		return errors.Join(err, e.unpark(context.WithoutCancel(ctx), f.TaskID, before))
+	}
+	row.Complete, row.ParkedAt = true, e.opts.Now().UTC().Format(time.RFC3339Nano)
+	if err := e.db.SetWorkPark(ctx, row); err != nil {
+		return err
 	}
 	log.Printf("work items: %s parked: %s", f.TaskID, park.Reason)
 	park.Parked = true
-	state := Derive(*f, e.opts.Now()).State
-	_, err := e.db.ApplyWorkItems(ctx, store.WorkItemsWrite{Log: []store.WorkStateChange{{TaskID: f.TaskID, FromState: state, ToState: state,
+	_, err = e.db.ApplyWorkItems(ctx, store.WorkItemsWrite{Log: []store.WorkStateChange{{TaskID: f.TaskID, FromState: state.State, ToState: state.State,
 		Reason: "Parked: " + park.Reason, Cause: "park by " + by.Kind, At: now.Format(time.RFC3339)}}})
 	return err
 }
 
+// unpark keeps an item as it was kept before a park that failed.
+func (e *WorkEngine) unpark(ctx context.Context, taskID string, before []store.WorkParkRow) error {
+	if len(before) == 0 {
+		return e.db.ClearWorkPark(ctx, taskID)
+	}
+	return e.db.SetWorkPark(ctx, before[0])
+}
+
+// stopListed stops what was listed, nothing of it unless this process can
+// stop all of it.
 func (e *WorkEngine) stopListed(ctx context.Context, park *WorkPark) error {
 	actors := e.actorsNow()
+	for _, s := range park.Stops {
+		if actors[s.Act] == nil {
+			return fmt.Errorf("%w: %s: %w", ErrParkFailed, s.Label, ErrNudgeElsewhere)
+		}
+	}
 	for _, s := range park.Stops {
 		if err := actors.do(ctx, s.Act, s.on, "parked: "+park.Reason); err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrParkFailed, s.Label, err)

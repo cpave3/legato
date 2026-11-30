@@ -56,6 +56,8 @@ type WorkFacts struct {
 type WorkParkFact struct {
 	Reason string    `json:"reason"`
 	At     time.Time `json:"at"`
+	// PRs are its open pull requests then, each at its head.
+	PRs []string `json:"prs,omitempty"`
 }
 
 // WorkLimits are the thresholds that are configured: what every threshold is
@@ -409,13 +411,16 @@ type WorkerWork struct {
 // from a worker that sends none, or has lost the card. ReadAt is when the
 // worker was last heard.
 type WorkAwayFact struct {
-	HandoffID string      `json:"handoff_id"`
-	Worker    string      `json:"worker,omitempty"`
-	WorkerID  string      `json:"worker_id"`
-	State     string      `json:"state"`
-	View      string      `json:"view,omitempty"`
-	Work      *WorkerWork `json:"work,omitempty"`
-	ReadAt    time.Time   `json:"read_at,omitzero"`
+	HandoffID string `json:"handoff_id"`
+	Worker    string `json:"worker,omitempty"`
+	WorkerID  string `json:"worker_id"`
+	State     string `json:"state"`
+	View      string `json:"view,omitempty"`
+	// Ended is done, failed or lost (AwayViewDone and so on), as last known,
+	// whether or not its worker is reached now; "" while the worker has it.
+	Ended  string      `json:"ended,omitempty"`
+	Work   *WorkerWork `json:"work,omitempty"`
+	ReadAt time.Time   `json:"read_at,omitzero"`
 }
 
 // WorkHandFact is a card handed to this worker, whose handoff is open.
@@ -590,11 +595,11 @@ func (f *WorkFacts) outside(now time.Time, b WorkBudgets) []WorkSource {
 	return out
 }
 
-// source is the worker the card is away on, behind as well while the state
-// it derived rests on a source behind there.
+// source is the worker the card is away on, behind as well while it is not
+// reached, or the state it derived rests on a source behind there.
 func (a *WorkAwayFact) source(now time.Time, b WorkBudgets) WorkSource {
 	worker := b.source(WorkSourceWorker, a.WorkerID, a.ReadAt, now)
-	worker.Behind = worker.Behind || (a.Work != nil && len(a.Work.Behind) > 0)
+	worker.Behind = worker.Behind || a.View == AwayViewUnreachable || a.View == AwayViewNotAccepted || (a.Work != nil && len(a.Work.Behind) > 0)
 	return worker
 }
 

@@ -11,5 +11,8 @@ CREATE TABLE IF NOT EXISTS work_parks (
     task_id   TEXT PRIMARY KEY,
     reason    TEXT NOT NULL,
     parked_by TEXT NOT NULL DEFAULT '',
-    parked_at TEXT NOT NULL
+    parked_at TEXT NOT NULL,
+    prs       TEXT NOT NULL DEFAULT '', -- its open pull requests then, each at its head
+    decisions TEXT NOT NULL DEFAULT '', -- the decisions it had
+    complete  INTEGER NOT NULL DEFAULT 0 -- everything listed was stopped
 ) WITHOUT ROWID;
