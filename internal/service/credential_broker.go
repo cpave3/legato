@@ -857,6 +857,10 @@ func (b *CredentialBroker) executionRunning(ctx context.Context, executionID, ta
 	return taskID == "" || taskID == execution.TaskID || taskID == execution.ExecutionTaskID || taskID == execution.SwarmSubtaskID
 }
 
+// grantRecordWait is how long a request that was approved waits for its
+// grant to be recorded, which follows the decision at once.
+const grantRecordWait = 10 * time.Second
+
 // Request asks for a scope. Rules that say auto grant at once and rules that
 // say deny refuse; otherwise the person is asked, and Request waits up to the
 // wait timeout for the decision before it returns pending.
@@ -917,6 +921,13 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 	}
 	switch decided.Status {
 	case store.ApprovalApproved:
+		recorded, err := b.awaitGrant(ctx, approval.ID)
+		if err != nil {
+			return AccessResult{}, err
+		}
+		if !recorded {
+			return AccessResult{Status: AccessDenied, ApprovalID: approval.ID, Reason: "the operator allowed it, but the grant could not be recorded: ask again"}, nil
+		}
 		return AccessResult{Status: AccessGranted, ApprovalID: approval.ID, Grant: grantPhrase(decided)}, nil
 	case store.ApprovalPending:
 		return AccessResult{Status: AccessPending, ApprovalID: approval.ID}, nil
@@ -926,6 +937,35 @@ func (b *CredentialBroker) Request(ctx context.Context, req AccessRequest) (Acce
 			note = decided.Decision.Feedback
 		}
 		return AccessResult{Status: AccessDenied, ApprovalID: approval.ID, Reason: firstNonEmpty(note, "the operator did not allow it")}, nil
+	}
+}
+
+// awaitGrant waits for the grant of an approved request: the decision closes
+// the approval first, in this process or another, and its resolver records
+// the grant after. False when it was not recorded, as when that failed.
+func (b *CredentialBroker) awaitGrant(ctx context.Context, approvalID string) (bool, error) {
+	deadline := time.NewTimer(grantRecordWait)
+	defer deadline.Stop()
+	tick := time.NewTicker(b.approvals.opts.PollInterval)
+	defer tick.Stop()
+	for {
+		if recorded, err := b.db.CredentialGrantRecorded(ctx, approvalID); recorded || err != nil {
+			return recorded, err
+		}
+		approval, err := b.approvals.Get(ctx, approvalID)
+		if err != nil {
+			return false, err
+		}
+		if approval.Status != store.ApprovalApproved {
+			return false, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-deadline.C:
+			return false, nil
+		case <-tick.C:
+		}
 	}
 }
 

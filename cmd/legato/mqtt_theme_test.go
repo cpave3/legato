@@ -286,6 +286,9 @@ func TestMQTTThemeRetainedReconnectAndRevisionProtection(t *testing.T) {
 	}
 	// Replay suppression is exercised on the actual runtime's exact subscription.
 	f.send(f.command("previous-session", "dracula", 0), true)
+	// The broker acknowledges a command before it hands it to subscribers:
+	// once it is here, Legato's subscription below can only see a replay.
+	f.receive("test/theme/set")
 	stop := startMQTT(cfg, db, bus, nil, nil, nil)
 	defer stop()
 	session := themeSession(t, f.receive("ha/select/"+id+"/theme/config").Payload)
