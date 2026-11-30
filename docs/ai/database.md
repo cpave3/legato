@@ -360,9 +360,9 @@ Migration `20261130T064639_work_links.sql` (LEG-737) adds `work_links` (`kind`, 
 
 | Kind (`thread_id`) | Which threads have a row | Owner, first match wins (`via`) |
 | --- | --- | --- |
-| `run` (its ID) | all | `related_task_id` (`related_task`); `task_id` when that is a card, not the run's own task (`task`); the card its newest step worked on, never an ephemeral task (`attempt`); the nearest run above that names one (`parent_run`); the newest run below it that does (`child_run`), then the newest elsewhere in its tree (`parent_run`) |
+| `run` (its ID) | all | `related_task_id` (`related_task`); `task_id` when that is a card, not the run's own task (`task`); the card its newest step worked on, never an ephemeral task (`attempt`); the nearest run above that names one (`parent_run`). Nothing from the runs below or beside it: an orchestrator that starts runs for several cards and names none has no owner |
 | `loop` (its ID) | all | `author_task`, `linked_task`, `host_task` |
-| `pr` (`owner/name#number`, lower case) | each that a loop's layer, `task_branches`, `tasks.pr_meta` or `pr_status` names | its layer's `author_task` in an open loop (`layer_author`); the lowest-ID unarchived card that tracks its branch (`branch`); owner lookup (`lookup`); its loop's owner, an open loop's first (`loop`) |
+| `pr` (`owner/name#number`, lower case) | each that a loop's layer, `task_branches`, `tasks.pr_meta` or `pr_status` names | its layer's `author_task` in an open loop (`layer_author`); the lowest-ID unarchived card that tracks its branch (`branch`); owner lookup (`lookup`); its open loop's owner (`loop`). One that only a closed loop names has no owner |
 | `agent` (execution ID) | running, or interrupted and kept | the execution's `task_id` (`attribution`); its `execution_task_id` (`task`), but a workflow agent's ephemeral one after its run's owner (`run`) |
 | `attention` (open), `approval` (pending), `operator_item` (open), `brief`, `plan`, `handoff` (`main/handoff` as a worker, the handoff ID of an `away_tasks` row as a main), `clone` (live) | as marked | their task (`task`); the loop, run or execution they name (`loop`, `run`, `execution`); a second task column (`task`); what `source_key` names (`source`) |
 

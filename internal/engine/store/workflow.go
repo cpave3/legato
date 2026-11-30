@@ -689,6 +689,16 @@ func (s *Store) ListWaitingWorkflowAttemptsByExecutor(ctx context.Context, execu
 	return s.ListWorkflowAttemptsByExecutor(ctx, executorType, "waiting")
 }
 
+// ListWaitingWorkflowAttemptsByExecutors lists the attempts of any of the
+// executor types that wait on their service, oldest first; of two started in
+// the same second, the one written first.
+func (s *Store) ListWaitingWorkflowAttemptsByExecutors(ctx context.Context, executorTypes []string) ([]WorkflowStepAttempt, error) {
+	var attempts []WorkflowStepAttempt
+	err := s.selectIn(ctx, &attempts, "SELECT "+workflowAttemptColumns+` FROM workflow_step_attempts
+		WHERE executor_type IN (?) AND status = 'waiting' ORDER BY started_at, rowid`, executorTypes)
+	return attempts, err
+}
+
 // ListWorkflowAttemptsByExecutor lists the attempts of one executor type
 // in one status, oldest first.
 func (s *Store) ListWorkflowAttemptsByExecutor(ctx context.Context, executorType, status string) ([]WorkflowStepAttempt, error) {

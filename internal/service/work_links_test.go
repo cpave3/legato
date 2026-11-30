@@ -203,12 +203,13 @@ func TestEachThreadBelongsToTheWorkItemItsRuleNames(t *testing.T) {
 			f.run("wr-mid", "card", "wr-top")
 			f.run("wr-1", "", "wr-mid")
 		}, "run", "wr-1", "card", WorkViaParentRun},
-		{"a parent run to the newest card a run below it names", func(f *linkFixture) {
+		{"a run that names no card to no work, whatever the runs below and beside it name", func(f *linkFixture) {
 			f.task("first", "card")
-			f.run("wr-1", "", "")
+			f.run("wr-top", "", "")
+			f.run("wr-1", "", "wr-top")
 			f.run("wr-a", "first", "wr-1")
-			f.run("wr-b", "card", "wr-1")
-		}, "run", "wr-1", "card", WorkViaChildRun},
+			f.run("wr-b", "card", "wr-top")
+		}, "run", "wr-1", "", ""},
 		{"a run to no work when nothing names a card", func(f *linkFixture) {
 			f.run("wr-1", "", "")
 		}, "run", "wr-1", "", ""},
@@ -251,11 +252,17 @@ func TestEachThreadBelongsToTheWorkItemItsRuleNames(t *testing.T) {
 			f.task("found")
 			f.exec(`UPDATE tasks SET pr_meta = '{"repo":"Acme/Widget","pr_number":7,"branch":"feat"}' WHERE id = 'found'`)
 		}, "pr", "acme/widget#7", "found", WorkViaLookup},
-		{"a pull request to its loop's card", func(f *linkFixture) {
+		{"a pull request to its open loop's card", func(f *linkFixture) {
 			f.task("linked")
 			f.run("wr-1", "", "")
 			f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "linked"}, store.ReviewLoopPR{Number: 7})
 		}, "pr", "acme/widget#7", "linked", WorkViaLoop},
+		{"a pull request only a closed loop names to no work", func(f *linkFixture) {
+			f.task("linked")
+			f.run("wr-1", "", "")
+			f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "linked"}, store.ReviewLoopPR{Number: 7})
+			f.exec(`UPDATE review_loops SET state = 'closed'`)
+		}, "pr", "acme/widget#7", "", ""},
 
 		{"an agent to the task it is attributed to", func(f *linkFixture) {
 			f.task("card", "own")
@@ -418,6 +425,73 @@ func TestAStackLoopOverTwoCardsHasOneOwnerAndEachPullRequestItsOwnCard(t *testin
 	f.wantLink("loop", id, "top", WorkViaAuthorTask)
 	f.wantLink("pr", "acme/widget#1", "bottom", WorkViaLayerAuthor)
 	f.wantLink("pr", "acme/widget#2", "top", WorkViaLayerAuthor)
+}
+
+func TestAnOrchestratorsOwnerStaysAsItsChildrenStart(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("a", "b")
+	f.run("wr-top", "", "")
+	f.sweep()
+	f.wantLink("run", "wr-top", "", "")
+	for _, child := range []struct{ run, card string }{{"wr-a", "a"}, {"wr-b", "b"}} {
+		f.run(child.run, child.card, "wr-top")
+		f.relink(WorkScope{Runs: []string{child.run}})
+		f.wantLink("run", child.run, child.card, WorkViaRelatedTask)
+		f.wantLink("run", "wr-top", "", "")
+	}
+
+	// A card lists the run above its own, though that run is not its work,
+	// and not the run beside it.
+	got := activityRunIDs(t, f.db, "a")
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"wr-a", "wr-top"}) {
+		t.Errorf("a's runs = %v, want its run and the one above it", got)
+	}
+}
+
+func TestAChildThatNamesNoCardOfAParentThatNamesNoneIsUntied(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.run("wr-top", "", "")
+	f.run("wr-child", "", "wr-top")
+	f.sweep()
+	f.wantUntied("run wr-top", "run wr-child")
+}
+
+// A run may wait on its loop in two steps at once; the one it is at is the
+// newest it started.
+func TestALoopWaitsInTheNewestWaitingStepOfItsRun(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		attempts [][4]string // id, path, executor type, started
+		want     string
+	}{
+		{"by start", [][4]string{{"wa-1", "pass", ReviewPassStepType, "2026-11-30 05:00:02"}, {"wa-2", "wait", ReviewWaitStepType, "2026-11-30 05:00:01"}}, "pass"},
+		{"the later row of two started in the same second", [][4]string{{"wa-9", "wait", ReviewWaitStepType, "2026-11-30 05:00:01"}, {"wa-1", "confirm", ReviewConfirmStepType, "2026-11-30 05:00:01"}}, "confirm"},
+		{"the later row of one step type", [][4]string{{"wa-9", "loop/1/pass", ReviewPassStepType, "2026-11-30 05:00:01"}, {"wa-1", "loop/2/pass", ReviewPassStepType, "2026-11-30 05:00:01"}}, "loop/2/pass"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLinkFixture(t)
+			f.run("wr-1", "", "")
+			f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1"}, store.ReviewLoopPR{Number: 7})
+			for i, a := range tc.attempts {
+				f.exec(`INSERT INTO workflow_steps (run_id, path, step_id, step_order, title, executor_type, definition_json, status)
+					VALUES ('wr-1', ?, ?, ?, '', ?, '{}', 'waiting')`, a[1], a[1], i+10, a[2])
+				f.exec(`INSERT INTO workflow_step_attempts (id, run_id, path, step_id, attempt_number, executor_type, task_id, status, started_at)
+					VALUES (?, 'wr-1', ?, ?, 1, ?, '', 'waiting', ?)`, a[0], a[1], a[1], a[2], a[3])
+			}
+			for range 8 { // map order differs between calls
+				loops, err := openReviewLoops(context.Background(), f.db)
+				f.ok(err)
+				if len(loops) != 1 || loops[0].Path != tc.want {
+					t.Fatalf("loops = %+v, want one waiting at %s", loops, tc.want)
+				}
+			}
+		})
+	}
 }
 
 func TestACardsRunsListAChildReviewLoopThatNamesNoCard(t *testing.T) {

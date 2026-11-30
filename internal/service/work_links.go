@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,9 +16,11 @@ import (
 // Links (LEG-737): which one work item each thread of work belongs to. The
 // work item is a card (tasks.id); a thread is a run, a review loop, a pull
 // request, an agent, a brief, an Attention item, an approval, an operator
-// item, a handoff, a clone or a plan. This file is the one owner order: no
-// other reads a source's key, or picks among a loop's tasks, to say whose
-// work something is.
+// item, a handoff, a clone or a plan. This file is the one owner order, and
+// the one that reads a source's key to say whose work something is. A few
+// readers still pick among a loop's tasks themselves and have yet to ask
+// it: reviewUsage (token_usage_spans.go), briefCard (review_brief_step.go),
+// briefAskTarget (review_brief_queue.go) and cardStewards (board.go).
 //
 // WorkLinks keeps the answers in work_links (Sweep, Relink), for what asks
 // the other way round: a card's threads, and those tied to no work
@@ -31,18 +34,17 @@ const (
 	WorkViaLinkedTask = "linked_task"
 	WorkViaHostTask   = "host_task"
 	// A pull request: its layer's author in an open loop, the card that
-	// tracks its branch, owner lookup, its loop's owner.
+	// tracks its branch, owner lookup, its open loop's owner.
 	WorkViaLayerAuthor = "layer_author"
 	WorkViaBranch      = "branch"
 	WorkViaLookup      = "lookup"
 	WorkViaLoop        = "loop"
 	// A run: the card it is related to, its task when that is a card, the
-	// card its newest step worked on, a run above it, a run below it.
+	// card its newest step worked on, a run above it.
 	WorkViaRelatedTask = "related_task"
 	WorkViaTask        = "task"
 	WorkViaAttempt     = "attempt"
 	WorkViaParentRun   = "parent_run"
-	WorkViaChildRun    = "child_run"
 	// An agent: the task its execution concerns, its own task, its run.
 	WorkViaAttribution = "attribution"
 	WorkViaRun         = "run"
@@ -72,8 +74,6 @@ type workOwners struct {
 
 	tasks    map[string]*store.WorkTask
 	runs     map[string]*store.WorkRun
-	order    map[string]int // runs, oldest first
-	children map[string][]string
 	cards    map[string][]string
 	loops    map[string]*store.WorkLoop
 	agents   map[string]*store.WorkAgent
@@ -85,8 +85,8 @@ type workOwners struct {
 }
 
 func newWorkOwners(db *store.Store) *workOwners {
-	return &workOwners{db: db, tasks: map[string]*store.WorkTask{}, runs: map[string]*store.WorkRun{}, order: map[string]int{},
-		children: map[string][]string{}, cards: map[string][]string{}, loops: map[string]*store.WorkLoop{}, agents: map[string]*store.WorkAgent{},
+	return &workOwners{db: db, tasks: map[string]*store.WorkTask{}, runs: map[string]*store.WorkRun{},
+		cards: map[string][]string{}, loops: map[string]*store.WorkLoop{}, agents: map[string]*store.WorkAgent{},
 		repos: map[string][]store.Task{}, runOwner: map[string]*workOwner{}}
 }
 
@@ -126,13 +126,8 @@ func (o *workOwners) readAll(ctx context.Context) {
 
 func (o *workOwners) addRuns(runs []store.WorkRun) {
 	for i := range runs {
-		run := &runs[i]
-		if _, known := o.runs[run.ID]; known {
-			continue
-		}
-		o.runs[run.ID], o.order[run.ID] = run, len(o.order)
-		if run.ParentRunID != "" {
-			o.children[run.ParentRunID] = append(o.children[run.ParentRunID], run.ID)
+		if _, known := o.runs[runs[i].ID]; !known {
+			o.runs[runs[i].ID] = &runs[i]
 		}
 	}
 }
@@ -232,9 +227,8 @@ func (o *workOwners) runRow(ctx context.Context, id string) *store.WorkRun {
 }
 
 // run is a run's owner: the card it names, else the one the nearest run
-// above it names. A run that neither names takes the newest of those the
-// runs below it name, and then the newest anywhere in the runs it is part
-// of.
+// above it names. Nothing comes from the runs below it or beside it: an
+// orchestrator that starts runs for several cards is no one card's.
 func (o *workOwners) run(ctx context.Context, id string) workOwner {
 	if found, read := o.runOwner[id]; read {
 		if found == nil {
@@ -248,50 +242,21 @@ func (o *workOwners) run(ctx context.Context, id string) workOwner {
 	return owner
 }
 
+// workRunDepth bounds how far up a run's parents are followed.
+const workRunDepth = 64
+
 func (o *workOwners) workOutRun(ctx context.Context, id string) workOwner {
-	var line []*store.WorkRun // the run, then those above it
-	for run := o.runRow(ctx, id); run != nil && len(line) < 64; run = o.runRow(ctx, run.ParentRunID) {
-		line = append(line, run)
-	}
-	for i, run := range line {
+	run := o.runRow(ctx, id)
+	for depth := 0; run != nil && depth < workRunDepth; depth++ {
 		if owner := o.runNames(ctx, run); owner.Task != "" {
-			if i > 0 {
+			if depth > 0 {
 				owner.Via = WorkViaParentRun
 			}
 			return owner
 		}
-	}
-	for i, run := range line {
-		below := o.below(run.ID)
-		slices.SortFunc(below, func(a, b string) int { return o.order[b] - o.order[a] })
-		for _, child := range below {
-			if owner := o.runNames(ctx, o.runs[child]); owner.Task != "" {
-				owner.Via = WorkViaChildRun
-				if i > 0 {
-					owner.Via = WorkViaParentRun
-				}
-				return owner
-			}
-		}
+		run = o.runRow(ctx, run.ParentRunID)
 	}
 	return workOwner{}
-}
-
-// below is every run under a run.
-func (o *workOwners) below(id string) []string {
-	seen := map[string]bool{id: true}
-	var out []string
-	for next := []string{id}; len(next) > 0; {
-		children := o.children[next[0]]
-		next = next[1:]
-		for _, child := range children {
-			if !seen[child] {
-				seen[child] = true
-				out, next = append(out, child), append(next, child)
-			}
-		}
-	}
-	return out
 }
 
 // runNames is the card a run itself names: the one it is related to, its
@@ -355,37 +320,66 @@ func (o *workOwners) loopByID(ctx context.Context, id string) workOwner {
 
 // pr is a pull request's owner, from every place that names it: its layer's
 // author in an open loop, else the card that tracks its branch, else owner
-// lookup, else its loop's owner (an open loop's first).
+// lookup, else its open loop's owner. A closed loop ties nothing to itself.
 func (o *workOwners) pr(ctx context.Context, places []store.WorkPR) workOwner {
-	for _, place := range places {
-		if place.LoopID != "" && place.LoopOpen {
-			if owner := o.named(ctx, WorkViaLayerAuthor, place.AuthorTask); owner.Task != "" {
-				return owner
-			}
-		}
-	}
-	for _, id := range trackedBy(places) {
-		if owner := o.named(ctx, WorkViaBranch, id); owner.Task != "" {
+	for _, rule := range []func(context.Context, []store.WorkPR) workOwner{o.prLayer, o.prBranch, o.prLookup, o.prLoop} {
+		if owner := rule(ctx, places); owner.Task != "" {
 			return owner
-		}
-	}
-	for _, id := range o.lookup(ctx, places) {
-		if owner := o.named(ctx, WorkViaLookup, id); owner.Task != "" {
-			return owner
-		}
-	}
-	for _, open := range []bool{true, false} {
-		for _, place := range places {
-			if place.LoopID == "" || place.LoopOpen != open {
-				continue
-			}
-			if owner := o.loopByID(ctx, place.LoopID); owner.Task != "" {
-				owner.Via = WorkViaLoop
-				return owner
-			}
 		}
 	}
 	return workOwner{}
+}
+
+// prLayer is the author of its layer in an open loop.
+func (o *workOwners) prLayer(ctx context.Context, places []store.WorkPR) workOwner {
+	for _, place := range openLoopPlaces(places) {
+		if owner := o.named(ctx, WorkViaLayerAuthor, place.AuthorTask); owner.Task != "" {
+			return owner
+		}
+	}
+	return workOwner{}
+}
+
+// prBranch is the card that tracks its branch.
+func (o *workOwners) prBranch(ctx context.Context, places []store.WorkPR) workOwner {
+	return o.firstNamed(ctx, WorkViaBranch, trackedBy(places))
+}
+
+// prLookup is the card owner lookup gives.
+func (o *workOwners) prLookup(ctx context.Context, places []store.WorkPR) workOwner {
+	return o.firstNamed(ctx, WorkViaLookup, o.lookup(ctx, places))
+}
+
+// prLoop is its open loop's owner.
+func (o *workOwners) prLoop(ctx context.Context, places []store.WorkPR) workOwner {
+	for _, place := range openLoopPlaces(places) {
+		if owner := o.loopByID(ctx, place.LoopID); owner.Task != "" {
+			owner.Via = WorkViaLoop
+			return owner
+		}
+	}
+	return workOwner{}
+}
+
+// firstNamed is the first of the tasks that is work.
+func (o *workOwners) firstNamed(ctx context.Context, via string, ids []string) workOwner {
+	for _, id := range ids {
+		if owner := o.named(ctx, via, id); owner.Task != "" {
+			return owner
+		}
+	}
+	return workOwner{}
+}
+
+// openLoopPlaces are the places that are a layer of an open loop.
+func openLoopPlaces(places []store.WorkPR) []store.WorkPR {
+	var open []store.WorkPR
+	for _, place := range places {
+		if place.LoopID != "" && place.LoopOpen {
+			open = append(open, place)
+		}
+	}
+	return open
 }
 
 // trackedBy are the cards whose tracked branches name a pull request, by ID.
@@ -670,15 +664,9 @@ func openReviewLoops(ctx context.Context, db *store.Store) ([]openReviewLoop, er
 	if err != nil {
 		return nil, err
 	}
-	waiting := map[string]string{}
-	for step := range reviewWaitingSteps {
-		attempts, err := db.ListWaitingWorkflowAttemptsByExecutor(ctx, step)
-		if err != nil {
-			return nil, err
-		}
-		for _, attempt := range attempts {
-			waiting[attempt.RunID] = attempt.Path
-		}
+	waiting, err := reviewLoopSteps(ctx, db)
+	if err != nil {
+		return nil, err
 	}
 	o := newWorkOwners(db)
 	var out []openReviewLoop
@@ -689,11 +677,9 @@ func openReviewLoops(ctx context.Context, db *store.Store) ([]openReviewLoop, er
 		path, waits := waiting[rec.RunID]
 		l := openReviewLoop{ReviewLoop: rec, Owner: o.reviewLoop(ctx, &rec), Path: path}
 		if l.handoff() {
-			_, err := db.OpenHandoffForTask(ctx, l.HostTask)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
+			if waits, err = handoffOpen(ctx, db, l.HostTask); err != nil {
 				return nil, err
 			}
-			waits = err == nil
 		}
 		if waits {
 			out = append(out, l)
@@ -701,6 +687,29 @@ func openReviewLoops(ctx context.Context, db *store.Store) ([]openReviewLoop, er
 	}
 	slices.SortFunc(out, func(a, b openReviewLoop) int { return strings.Compare(a.HostTask, b.HostTask) })
 	return out, o.err
+}
+
+// reviewLoopSteps is the step each run waits on its review loop in: the one
+// the run is at, the newest it started.
+func reviewLoopSteps(ctx context.Context, db *store.Store) (map[string]string, error) {
+	attempts, err := db.ListWaitingWorkflowAttemptsByExecutors(ctx, slices.Sorted(maps.Keys(reviewWaitingSteps)))
+	if err != nil {
+		return nil, err
+	}
+	waiting := map[string]string{}
+	for _, attempt := range attempts { // oldest first
+		waiting[attempt.RunID] = attempt.Path
+	}
+	return waiting, nil
+}
+
+// handoffOpen says a card's handoff is open.
+func handoffOpen(ctx context.Context, db *store.Store, card string) (bool, error) {
+	_, err := db.OpenHandoffForTask(ctx, card)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // WorkLinks keeps work_links right. One process does: the one that serves
