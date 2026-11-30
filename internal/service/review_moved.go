@@ -69,6 +69,15 @@ func (c *ReviewRunCaller) readyMoved(ctx context.Context, rec *store.ReviewLoop)
 	if err := c.engine.backToReview(ctx, rec.ID); err != nil {
 		return nil, err
 	}
+	// Worked through or not, its brief is past: a flag on it would
+	// interrupt the new pass.
+	brief, err := c.engine.db.LatestReviewBrief(ctx, rec.ID)
+	if err == nil {
+		err = c.staleBrief(ctx, brief)
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
 	return map[string]any{"ready": false, "flipped": []int{}, "state": ReviewReadyMoved, "loop_id": rec.ID}, nil
 }
 
@@ -171,13 +180,16 @@ func (c *ReviewRunCaller) gateMoved(ctx context.Context, rec *store.ReviewLoop, 
 		return out, nil
 	}
 	out["brief_id"] = brief.ID
-	if _, err := c.engine.db.UpdateReviewBrief(ctx, brief.ID, func(b *store.ReviewBrief) error {
+	return out, c.staleBrief(ctx, brief)
+}
+
+// staleBrief marks a written brief stale.
+func (c *ReviewRunCaller) staleBrief(ctx context.Context, brief *store.ReviewBrief) error {
+	_, err := c.engine.db.UpdateReviewBrief(ctx, brief.ID, func(b *store.ReviewBrief) error {
 		if b.State == store.ReviewBriefReady {
 			b.State = store.ReviewBriefStale
 		}
 		return nil
-	}); err != nil {
-		return nil, err
-	}
-	return out, nil
+	})
+	return err
 }

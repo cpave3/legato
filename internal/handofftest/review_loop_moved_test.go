@@ -95,6 +95,8 @@ func TestAPushBeforeReadyGoesBackForOnePassAndIsMarkedReadyAtTheNewHead(t *testi
 	if got := r.worker.ReviewGitHub.Readied(); len(got) != 0 {
 		t.Fatalf("readied %v at a head no one reviewed", got)
 	}
+	// The worked brief is stale too: a flag would interrupt the new pass.
+	r.refusesStale(t, view, brief)
 	r.reviewAgain(t, view)
 	r.readyAt(t, view, "ccc333")
 	view = r.show(t, view.Run.ID)
@@ -274,7 +276,8 @@ func TestAPushBeforeTheStewardsReadyReEntersReview(t *testing.T) {
 	if ready := stepByPath(t, view, "steward/0/ready"); ready.Status != "succeeded" || stepOutputs(t, ready)["state"] != service.ReviewReadyMoved {
 		t.Fatalf("ready %+v: %s", ready, stepStates(view))
 	}
-	if rec, loop := r.record(t, view), r.loopPhase(t, view.Run.TaskID); rec.Reentries != 2 || loop.Pass != 3 {
+	r.refusesStale(t, view, brief)
+	if rec, loop := r.record(t, view), r.loopPhase(t, view.Run.TaskID); rec.Reentries != 2 || loop.Pass != 3 || loop.Phase != service.ReviewPhaseReviewing {
 		t.Fatalf("re-entries %d, loop %+v", rec.Reentries, loop)
 	}
 }

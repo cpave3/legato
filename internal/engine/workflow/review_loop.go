@@ -130,7 +130,7 @@ var reviewConfirmSpec = ExecutorSpec{
 
 var reviewReadySpec = ExecutorSpec{
 	Type: ReviewReadyStepType, Group: "Code", Title: "Mark the stack ready",
-	Description: "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it. A push since the approval fails it too, or with on_moved review sends the loop back for a pass.",
+	Description: "Mark a review loop's approved stack ready for review, as the author's GitHub App: every open draft, bottom of the stack first, once each has legato-reviews' approval at its head on GitHub. Pull requests already ready are left alone. An agent's loop turns them back into drafts whenever they go back to review, so this step is the only way to ready. Before approval the step is refused; a pull request GitHub will not mark ready fails it. A push since the approval fails it too, unless the step is set to send the loop back for a review pass.",
 	With: []Field{
 		reviewLoopField,
 		{Name: "on_moved", Kind: KindString, Label: "When a head moved since the approval", Description: "fail: the step fails (not_approved_at_heads); review: it completes with state moved and the loop goes back for a review pass, which the workflow's next pass step waits for", Default: ReadyOnMovedFail, Enum: []string{ReadyOnMovedFail, ReadyOnMovedReview}, Checked: true, Invalid: "must be fail or review", Order: 2},
