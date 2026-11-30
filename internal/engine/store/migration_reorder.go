@@ -96,18 +96,10 @@ func repairLedgerReordering(tx migrationExecer) error {
 		return nil
 	}
 	for _, name := range r.missing {
-		data, err := migrationsFS.ReadFile("migrations/" + name)
-		if err != nil {
-			return fmt.Errorf("reading migration %s: %w", name, err)
-		}
 		// prepareMigration drops an ADD COLUMN whose column already exists,
 		// as on a database someone repaired in part by hand.
-		sqlText, err := prepareMigration(tx, name, string(data))
-		if err != nil {
-			return fmt.Errorf("preparing migration %s: %w", name, err)
-		}
-		if _, err := tx.Exec(sqlText); err != nil {
-			return fmt.Errorf("executing migration %s: %w", name, err)
+		if err := applyMigration(tx, name); err != nil {
+			return err
 		}
 	}
 	applied := map[string]string{}
