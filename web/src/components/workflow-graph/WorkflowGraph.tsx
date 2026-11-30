@@ -5,13 +5,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Background, BaseEdge, MarkerType, Controls, EdgeLabelRenderer, getBezierPath, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, type Edge, type EdgeProps, type EdgeTypes, type NodeProps, type NodeTypes, useReactFlow, useViewportStore } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { Link } from "react-router-dom"
-import { CircleAlert, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleX, CornerDownRight, SkipForward, Hand, Hourglass, Repeat, Workflow, type LucideIcon } from "lucide-react"
+import { CircleAlert, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleX, CornerDownRight, SkipForward, Hand, Hourglass, Repeat, ShieldOff, Workflow, type LucideIcon } from "lucide-react"
 import { stepIcons, triggerIcons } from "./graphIcons"
 import { CanvasToolbar } from "./CanvasToolbar"
 import { layout, sizes, type FlowNode } from "./graphLayout"
 import { chosenOf, isCompact, keyedNode, lookOf, miniColor, withState } from "./graphView"
 import { useGraphViewport } from "./useGraphViewport"
 import { dataEdgeName, gateLabel, keyValueText, runStateWords, stepTypeLabel, triggerName, triggerOn, type GraphNodeExtra, type NodeRunState } from "../../lib/workflowGraph"
+import { hooksOffLabel } from "../../lib/hooksOff"
 import { type WorkflowGraphModel } from "../../lib/workflow"
 import { toneGlyph, toneText } from "../../lib/workflowTones"
 import { centerOn as centerView, fitView as fitAll, focusZoom, type Insets } from "../../lib/graphViewport"
@@ -69,6 +70,7 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
   const step = data.node.step!
   const Icon = stepIcons[step.type] ?? Workflow
   const state = data.extra?.state
+  const hooksOff = hooksOffLabel(step.definition?.with?.hooks_off)
   return <div style={state ? sizes.runStep : sizes.step} className={cn("relative flex flex-col justify-center gap-0.5 rounded-lg border bg-lw-surface px-3 py-2 text-left font-lw text-lw-text shadow-sm group-data-[compact]/flow:justify-start", selected ? "border-lw-accent ring-2 ring-lw-accent-ring" : state ? stateBorders[state] : "border-lw-line-strong", state === "skipped" && "opacity-60")}>
     <Handles direction={data.direction} />
     <CompactTitle title={step.title} state={state} />
@@ -79,7 +81,10 @@ function StepNode({ data, selected }: NodeProps<FlowNode>) {
       </span>}
     </span>
     <span className="truncate text-[13px] font-semibold group-data-[compact]/flow:hidden" title={step.title}>{step.title}</span>
-    {step.key.value && <span className="truncate font-lw-mono text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden" title={step.key.value}>{keyValueText(step.key.value)}</span>}
+    {(step.key.value || hooksOff) && <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-lw-text-2 group-data-[compact]/flow:hidden">
+      {step.key.value && <span className="truncate font-lw-mono" title={step.key.value}>{keyValueText(step.key.value)}</span>}
+      {hooksOff && <span role="img" aria-label={hooksOff} title={hooksOff} className="ml-auto inline-flex shrink-0"><ShieldOff size={12} /></span>}
+    </span>}
     <span className="contents group-data-[compact]/flow:hidden"><RunLine extra={data.extra} /></span>
     {data.extra?.childRun && <ChildRunLink run={data.extra.childRun} />}
   </div>

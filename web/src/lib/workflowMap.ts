@@ -12,6 +12,8 @@ export type WorkflowMapNode = {
   name: string
   title?: string
   tags?: string[] | null
+  // The managed hooks it turns off for its agents (managed_hooks.off).
+  hooks_off?: string[] | null
   source?: string
   built_in?: boolean
   broken?: boolean

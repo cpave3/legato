@@ -6,6 +6,8 @@ run_title: Review ${{ workflow.inputs.repo }}#${{ workflow.inputs.pr_number }}
 description: >-
   Review a pull request in a fresh clone with your Review macro, then keep
   the agent open for your questions. The run ends when the agent does.
+# Its agents change no code, so no managed hook checks them.
+managed_hooks: {off: all}
 inputs:
   repo:
     type: string

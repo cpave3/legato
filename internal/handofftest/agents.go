@@ -161,6 +161,17 @@ func (a FakeAgentTool) EnvVars(taskID, _ string) map[string]string {
 	return map[string]string{"LEGATO_TASK_ID": taskID}
 }
 func (a FakeAgentTool) LaunchCommand(_ map[string]string, _, _, _ string) string { return a.name }
+
+// HooksBundle makes claude-code a tool that takes managed hooks.
+func (a fakeHookingTool) HooksBundle(root string, _ map[string]int, _ map[string]string) (string, error) {
+	dir := filepath.Join(root, "hooks")
+	return dir, os.MkdirAll(dir, 0o700)
+}
+
+// fakeHookingTool is a FakeAgentTool that runs managed hooks, as Claude
+// Code does.
+type fakeHookingTool struct{ FakeAgentTool }
+
 func (a FakeAgentTool) PromptsOffArgs() []string {
 	return []string{fmt.Sprintf("--%s-prompts-off", a.name)}
 }
@@ -169,7 +180,7 @@ func (a FakeAgentTool) PromptsOffArgs() []string {
 // default) and codex.
 func workerAgentTools() map[string]service.AIToolAdapter {
 	return map[string]service.AIToolAdapter{
-		"claude-code": FakeAgentTool{name: "claude-code"},
+		"claude-code": fakeHookingTool{FakeAgentTool{name: "claude-code"}},
 		"codex":       FakeAgentTool{name: "codex"},
 	}
 }

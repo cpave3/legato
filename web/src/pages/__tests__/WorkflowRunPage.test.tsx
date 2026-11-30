@@ -102,6 +102,17 @@ describe("WorkflowRunPage", () => {
     expect(within(now()).getByText("Approved")).toBeTruthy()
   })
 
+  it("says a completed step waits for its agent's stop, and what checks it", () => {
+    const held = (held: unknown, activity = "working") => show({ run: { ...run, status: "running", current_step_id: "plan" }, steps: [stepRun("plan", 0, "Write the plan", "agent.run", "waiting_agent")], attempts: [agentAttempt({ agent_activity: activity, held })], artifacts: [] })
+    held({ signal: "complete", since: "2026-07-28T10:04:00Z", checking: "checking codeeval" })
+    expect(within(now()).getByText("Write the plan is done · checking codeeval")).toBeTruthy()
+    expect(within(now()).getByText(/goes on once the agent's managed hooks let its turn end/)).toBeTruthy()
+    expect(within(now()).getByRole("link", { name: "Open agent" })).toBeTruthy()
+    cleanup()
+    held({ signal: "finished", since: "2026-07-28T10:04:00Z" })
+    expect(within(now()).getByText("Write the plan is done · the agent works on")).toBeTruthy()
+  })
+
   it("puts an idle agent in front of the operator with a way to nudge it", () => {
     // As the run endpoint sends it: the attention is on the attempt, not the run.
     show({ run: { ...run, status: "running", current_step_id: "plan" }, steps: [stepRun("plan", 0, "Write the plan", "agent.run", "waiting_agent")], attempts: [agentAttempt({ needs_attention: true, attention_reason: "agent idle before step completion", agent_activity: "idle" })], artifacts: [] })

@@ -61,6 +61,10 @@ type HandoffCall struct {
 	// for its default, or the built-in process when it has none. Sent
 	// only to a worker with the workflow feature.
 	Workflow string `json:"workflow,omitempty"`
+	// HooksOff names managed hooks of the worker's that the agent is not
+	// given: a main turns hooks off on a worker, never on. Sent only to a
+	// worker with the managed_hooks feature.
+	HooksOff []string `json:"hooks_off,omitempty"`
 }
 
 // HandoffTicket is a provider-backed task's ticket: the main's provider

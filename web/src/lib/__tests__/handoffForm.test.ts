@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { chosenWorkerView, handoffProcesses, handOffReady, handOffRequest, localToolOrder, repositoryOptionLabel, reviewFieldValues, type HandOffDraft } from "../handoffForm"
+import { chosenWorkerView, handoffProcesses, handOffReady, handOffRequest, handoffHooks, localToolOrder, repositoryOptionLabel, reviewFieldValues, type HandOffDraft } from "../handoffForm"
 import type { ReviewPassesAdvert } from "../away"
 import type { Worker } from "../workers"
 
@@ -101,6 +101,21 @@ describe("handoffProcesses", () => {
     expect(handoffProcesses(workerWith([]), "make-change")).toEqual([])
     expect(handoffProcesses(workerWith([deliver], []), "make-change")).toEqual([])
     expect(handoffProcesses(undefined, "make-change")).toEqual([])
+  })
+
+  it("sends the managed hooks turned off only for a change", () => {
+    expect(handOffRequest({ ...draft, purpose: "make-change", hooksOff: ["gate"] }).hooks_off).toEqual(["gate"])
+    expect(handOffRequest({ ...draft, purpose: "make-change", hooksOff: [] })).not.toHaveProperty("hooks_off")
+    expect(handOffRequest({ ...draft, purpose: "find-out", hooksOff: ["gate"] })).not.toHaveProperty("hooks_off")
+  })
+
+  it("offers the worker's managed hooks of the tool, to a worker that takes the choice", () => {
+    const advert = { features: ["managed_hooks"], managed_hooks: [{ name: "gate", description: "Net debt.", agent_tools: ["claude-code"] }] }
+    expect(handoffHooks(advert, "make-change", "claude-code").map((h) => h.name)).toEqual(["gate"])
+    expect(handoffHooks(advert, "make-change", "codex")).toEqual([])
+    expect(handoffHooks(advert, "find-out", "claude-code")).toEqual([])
+    expect(handoffHooks({ ...advert, features: [] }, "make-change", "claude-code")).toEqual([])
+    expect(handoffHooks(undefined, "make-change", "claude-code")).toEqual([])
   })
 
   it("sends the workflow only when one other than the default is chosen", () => {

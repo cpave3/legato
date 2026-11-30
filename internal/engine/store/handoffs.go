@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -44,6 +46,8 @@ type Handoff struct {
 	// process) and WorkflowRunID its run once started.
 	Workflow      string `db:"workflow"`
 	WorkflowRunID string `db:"workflow_run_id"`
+	// HooksOff are the managed hooks the main turned off for its agent.
+	HooksOff StringList `db:"hooks_off"`
 }
 
 // CreateHandoffCard makes a handed-off card in one transaction: the task,
@@ -70,9 +74,9 @@ func (s *Store) CreateHandoffCard(ctx context.Context, task Task, notes []TaskNo
 		}
 	}
 	if _, err := tx.NamedExecContext(ctx, `INSERT INTO handoffs (main_instance_id, handoff_id, main_name, main_task_id, task_id, purpose, kind,
-			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow)
+			repo, branch, base, agent_kind, agent_tier, account_identity, state, failure, request_hash, created_at, updated_at, workflow, hooks_off)
 		VALUES (:main_instance_id, :handoff_id, :main_name, :main_task_id, :task_id, :purpose, :kind,
-			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow)`, h); err != nil {
+			:repo, :branch, :base, :agent_kind, :agent_tier, :account_identity, :state, :failure, :request_hash, :created_at, :updated_at, :workflow, :hooks_off)`, h); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 			return ErrConflict
 		}
@@ -356,4 +360,29 @@ func (s *Store) SetAwayTaskLost(ctx context.Context, handoffID, reason, at strin
 func (s *Store) DeleteAwayTask(ctx context.Context, handoffID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM away_tasks WHERE handoff_id = ?`, handoffID)
 	return err
+}
+
+// StringList is a list of text kept as a JSON array; "" for an empty one.
+type StringList []string
+
+// Value implements driver.Valuer.
+func (l StringList) Value() (driver.Value, error) {
+	if len(l) == 0 {
+		return "", nil
+	}
+	encoded, err := json.Marshal([]string(l))
+	return string(encoded), err
+}
+
+// Scan implements sql.Scanner.
+func (l *StringList) Scan(value any) error {
+	*l = nil
+	text, ok := value.(string)
+	if raw, isBytes := value.([]byte); isBytes {
+		text, ok = string(raw), true
+	}
+	if !ok || text == "" {
+		return nil
+	}
+	return json.Unmarshal([]byte(text), (*[]string)(l))
 }

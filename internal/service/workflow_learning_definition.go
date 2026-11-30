@@ -26,6 +26,7 @@ func BuiltInLearningWorkflow(options LearningWorkflowOptions) (*workflowengine.D
 		Title:         "Curate task learning",
 		Description:   "Ask a task's running agent what it learned, have a curator agent draft learnings from that and the ones you have, and a critic agent keep only what is new and backed by evidence; the result waits as candidates on the Learning page. Run by legato learn curate for one task, whose agent must be running.",
 		Tags:          []string{"learning"},
+		ManagedHooks:  &workflowengine.ManagedHooks{Off: workflowengine.AllManagedHooks},
 		Source:        "builtin:legato-learning",
 		Inputs: map[string]workflowengine.Input{
 			"task":          {Type: "task", Required: true},
@@ -65,6 +66,7 @@ func BuiltInConsolidationWorkflow(scope, projectKey, projectLabel string, option
 		Title:         "Consolidate " + scope + " learnings",
 		Description:   "Have a curator agent tidy the learnings you already have for a scope (merge duplicates, revise over-specific wording) and a critic agent check its proposals, which wait on the Learning page; nothing is changed until you accept. Run by legato learn consolidate; needs no task.",
 		Tags:          []string{"learning"},
+		ManagedHooks:  &workflowengine.ManagedHooks{Off: workflowengine.AllManagedHooks},
 		Source:        "builtin:legato-learning-consolidation",
 		Steps: []workflowengine.Step{
 			learningPacketStep(options, map[string]any{"id": "manual-consolidation"}, map[string]any{"key": projectKey, "label": projectLabel}),

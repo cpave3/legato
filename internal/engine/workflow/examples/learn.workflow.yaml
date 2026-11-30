@@ -9,6 +9,8 @@ description: >-
   agent keeps only what is new and backed by evidence, and the result waits
   as candidates on the Learning page. The card's agent must be running.
   Paused until you switch it on.
+# Its agents change no code, so no managed hook checks them.
+managed_hooks: {off: all}
 inputs:
   task: {type: task, required: true}
   working_dir: {type: string, default: ""}

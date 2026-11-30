@@ -68,6 +68,17 @@ export interface WorkerAdvert {
   refuses?: string[]
   // Its handoff workflows (LEG-722); absent from an older worker.
   workflows?: WorkerAdvertWorkflow[]
+  // The managed hooks its agents get, each with the agent tools it runs
+  // in (LEG-727); absent from an older worker.
+  managed_hooks?: WorkerAdvertHook[]
+}
+
+// WorkerAdvertHook is a worker's managed hook, which a handoff may turn
+// off for its agent.
+export interface WorkerAdvertHook {
+  name: string
+  description?: string
+  agent_tools: string[]
 }
 
 // WorkerAdvertWorkflow is a workflow a worker runs a handed-off task

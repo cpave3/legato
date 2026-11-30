@@ -1,5 +1,5 @@
 import type { HandOffRequest, ReviewOverride, ReviewPassesAdvert } from "./away"
-import { advertCanClone, type Worker, type WorkerAdvert } from "./workers"
+import { advertCanClone, type Worker, type WorkerAdvert, type WorkerAdvertHook } from "./workers"
 
 // The Hand off form's derivations, kept apart from its markup so each can be
 // tested alone. See components/board/HandOffModal.tsx.
@@ -35,6 +35,8 @@ export interface HandOffDraft {
   review: ReviewOverride
   // The worker's handoff workflow chosen; "" for its default.
   workflow?: string
+  // The worker's managed hooks unticked.
+  hooksOff?: string[]
 }
 
 // handOffReady says whether the form can be sent: a worker, an
@@ -54,7 +56,15 @@ export function handOffRequest(draft: HandOffDraft): HandOffRequest {
   if (draft.advert && draft.purpose === "make-change" && Object.keys(draft.review).length > 0) request.review = draft.review
   if (draft.kind === "pushed-branch") request.branch = draft.branch.trim()
   if (draft.workflow) request.workflow = draft.workflow
+  if (draft.purpose === "make-change" && draft.hooksOff?.length) request.hooks_off = draft.hooksOff
   return request
+}
+
+// handoffHooks are the worker's managed hooks the handed-off agent would
+// get: none for a find-out, or from a worker too old to be told of them.
+export function handoffHooks(advert: Pick<WorkerAdvert, "features" | "managed_hooks"> | undefined, purpose: string, tool: string): WorkerAdvertHook[] {
+  if (purpose !== "make-change" || !advert?.features.includes("managed_hooks")) return []
+  return (advert.managed_hooks ?? []).filter((hook) => hook.agent_tools.includes(tool))
 }
 
 export interface HandoffProcess {

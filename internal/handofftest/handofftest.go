@@ -109,16 +109,25 @@ type WorkerOptions struct {
 	// (Worker.HandoffRuns), run with handoff.agent, task.move and
 	// task.note (LEG-722).
 	HandoffWorkflows map[string]string
+	// ManagedHooks, when set, is the worker's managed-hooks folder.
+	ManagedHooks string
 }
 
 // giveCapabilities gives the worker's agents what WorkerOptions.Capabilities
 // chooses, in capability folders under the worker's data folder.
 func (w *Worker) giveCapabilities(opts *service.AgentServiceOptions) {
-	if w.opts.Capabilities == nil {
+	if w.opts.Capabilities == nil && w.opts.ManagedHooks == "" {
 		return
 	}
 	opts.Capabilities = w.opts.Capabilities
+	if w.opts.ManagedHooks != "" {
+		opts.ManagedHooks = w.managedHooks()
+	}
 	opts.CapabilityFolders = service.CapabilityFolders{Root: filepath.Join(w.Dir, "data", "capabilities")}
+}
+
+func (w *Worker) managedHooks() *service.ManagedHookService {
+	return service.NewManagedHookService(w.opts.ManagedHooks, w.Store)
 }
 
 // Worker is a worker instance: its database, services and web server.
@@ -306,7 +315,7 @@ func (w *Worker) start() {
 	w.wireHandoffWorkflows()
 	// As a worker's runtime with agents.mcp.enabled (the default): its
 	// agents get Legato's tools. Wire may give other sources.
-	w.Handoffs.SetAdvertSources(service.HandoffAdvertSources{MCPTools: func() bool { return true }, ReviewPasses: reviewAdvert})
+	w.Handoffs.SetAdvertSources(service.HandoffAdvertSources{MCPTools: func() bool { return true }, ReviewPasses: reviewAdvert, ManagedHooks: w.managedHooks().List})
 	if w.opts.Wire != nil {
 		w.opts.Wire(w)
 	}

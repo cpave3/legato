@@ -1,9 +1,15 @@
 import { fieldLabel } from "./styles"
-import type { ManagedHooksChoice } from "./useManagedHooks"
+
+// What the field shows: the hooks, which are on, and turning one on or off.
+export interface ManagedHooksFieldChoice {
+  hooks: { name: string; description?: string }[]
+  isOn: (name: string) => boolean
+  toggle: (name: string) => void
+}
 
 // The managed hooks the agent would be given, each ticked; unticking one
 // starts this agent without it. Nothing when none would be.
-export function ManagedHooksField({ choice }: { choice: ManagedHooksChoice }) {
+export function ManagedHooksField({ choice }: { choice: ManagedHooksFieldChoice }) {
   if (choice.hooks.length === 0) return null
   return (
     <fieldset className="flex flex-col gap-1.5">

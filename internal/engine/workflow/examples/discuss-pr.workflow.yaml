@@ -6,6 +6,8 @@ run_title: Discuss ${{ workflow.inputs.repo }}#${{ workflow.inputs.pr_number }}
 description: >-
   Start an agent in a fresh clone that gets across a pull request's change
   set and answers your questions about it. The run ends when the agent does.
+# Its agents change no code, so no managed hook checks them.
+managed_hooks: {off: all}
 inputs:
   repo:
     type: string

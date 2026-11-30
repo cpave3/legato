@@ -64,7 +64,8 @@ describe("the gate a held stop waits on", () => {
 describe("off reasons in words", () => {
   it("names each reason", () => {
     expect(offReasonsInWords(["off:global", "off:spawn"])).toBe("turned off in Settings · unticked when the agent started")
-    expect(offReasonsInWords(["off:workflow"])).toBe("a workflow started the agent")
+    expect(offReasonsInWords(["off:workflow"])).toBe("off for this workflow")
+    expect(offReasonsInWords(["off:workflow-step", "off:handoff"])).toBe("off for this workflow step · the main turned it off")
     expect(offReasonsInWords(["off:unsupported-tool"])).toBe("the agent's tool cannot run it")
     expect(offReasonsInWords(["off:something-new"])).toBe("off:something-new")
   })

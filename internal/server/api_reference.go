@@ -54,7 +54,7 @@ var everydayCalls = []everydayCall{
 
 // handOffBody is the Hand off form's request: see "Handing a task to a
 // worker" on the page.
-const handOffBody = `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…"}`
+const handOffBody = `{"worker": "<instance_id>", "purpose": "make-change", "kind": "new-branch", "branch": "…", "repo": "owner/name", "agent_kind": "claude-code", "review": {"enabled": true, "agent": "codex", "model": "…", "tier": "…", "skill": "…", "max_passes": 3}, "workflow": "…", "hooks_off": ["…"]}`
 
 // routeBodies is the request body of the routes most called, by
 // "METHOD pattern"; … stands for a value of your own.

@@ -52,9 +52,10 @@ export async function fetchAgentManagedHooks(baseUrl: string, taskId: string): P
 const offWords: Record<string, string> = {
   "off:global": "turned off in Settings",
   "off:repository": "off for this repository",
-  "off:step": "off for this workflow step",
+  "off:workflow-step": "off for this workflow step",
+  "off:workflow": "off for this workflow",
   "off:spawn": "unticked when the agent started",
-  "off:handoff": "off for this handoff",
+  "off:handoff": "the main turned it off",
   "off:read-only": "the agent is read-only",
   "off:reviewer": "the agent is a reviewer",
   "off:reeve": "the agent is the Reeve",
@@ -63,7 +64,6 @@ const offWords: Record<string, string> = {
   "off:yields-to": "the repository runs the same check",
   "off:missing-resource": "a resource it needs is missing",
   "off:invalid": "its HOOK.yaml has an error",
-  "off:workflow": "a workflow started the agent",
 }
 
 // Why a hook is off, each reason in words, joined with " · ".

@@ -25,10 +25,12 @@ type CallGraph struct {
 type CallGraphNode struct {
 	// ID is the workflow's name; a broken file that shares a defined
 	// workflow's name is "file:<path>".
-	ID       string        `json:"id"`
-	Name     string        `json:"name"`
-	Title    string        `json:"title,omitempty"`
-	Tags     []string      `json:"tags,omitempty"`
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Title string   `json:"title,omitempty"`
+	Tags  []string `json:"tags,omitempty"`
+	// HooksOff are the managed hooks it turns off for its agents.
+	HooksOff []string      `json:"hooks_off,omitempty"`
 	Source   string        `json:"source,omitempty"`
 	BuiltIn  bool          `json:"built_in,omitempty"`
 	Broken   bool          `json:"broken,omitempty"`
@@ -83,7 +85,7 @@ type callGraphBuilder struct {
 func (b *callGraphBuilder) addDefinition(definition *Definition) {
 	b.ids[definition.Name] = definition.Name
 	b.graph.Nodes = append(b.graph.Nodes, CallGraphNode{
-		ID: definition.Name, Name: definition.Name, Title: definition.Title, Tags: definition.Tags,
+		ID: definition.Name, Name: definition.Name, Title: definition.Title, Tags: definition.Tags, HooksOff: definition.HooksOff(),
 		Source: definition.Source, BuiltIn: strings.HasPrefix(definition.Source, builtInSourcePrefix),
 		Triggers: definition.On.List(),
 	})

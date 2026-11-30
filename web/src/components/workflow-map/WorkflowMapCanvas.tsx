@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { BaseEdge, EdgeLabelRenderer, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type EdgeTypes, type Node, type NodeProps, type NodeTypes } from "@xyflow/react"
 import "@xyflow/react/dist/base.css"
 import { FlowHandles } from "../agent-graph/FlowHandles"
-import { CircleAlert, Clock, Columns3, GitPullRequest, Handshake, MessageSquare, Play, type LucideIcon } from "lucide-react"
+import { CircleAlert, Clock, Columns3, GitPullRequest, Handshake, MessageSquare, Play, ShieldOff, type LucideIcon } from "lucide-react"
 import { edgeLabel, nodeStatus, related, triggerMarkers, type MarkerKind, type TriggerMarker, type WorkflowMap, type WorkflowMapNode } from "../../lib/workflowMap"
 import { cn } from "../../lib/utils"
+import { hooksOffLabel } from "../../lib/hooksOff"
 import { TagChip } from "../workflows/WorkflowTagsDialog"
 import { roundedPath } from "../agent-graph/roundedPath"
 import { useMediaQuery } from "../../hooks/useMediaQuery"
@@ -76,9 +77,11 @@ function MarkerIcon({ marker }: { marker: TriggerMarker }) {
 function NodeMarks({ node, called }: { node: WorkflowMapNode; called: boolean }) {
   const markers = triggerMarkers(node, called)
   const tags = node.tags ?? []
-  if (markers.length === 0 && tags.length === 0) return null
+  const hooksOff = hooksOffLabel(node.hooks_off)
+  if (markers.length === 0 && tags.length === 0 && !hooksOff) return null
   return <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
     {markers.map(marker => <MarkerIcon key={marker.kind} marker={marker} />)}
+    {hooksOff && <span title={hooksOff} className="shrink-0 text-lw-text-2"><ShieldOff size={12} aria-hidden="true" /></span>}
     {tags.slice(0, 2).map(tag => <TagChip key={tag} tag={tag} className="h-4 px-1.5 text-[10px]" />)}
     {tags.length > 2 && <span className="shrink-0 font-lw-mono text-[10px] text-lw-faint">+{tags.length - 2}</span>}
   </span>
@@ -146,7 +149,7 @@ function Arrow() {
 function nodeName(node: WorkflowMapNode, called: boolean): string {
   const note = nodeNote(node)
   const parts = [node.title || node.name, node.title && node.title !== node.name ? node.name : "", note ? note.text : "", node.broken ? node.error ?? "" : ""]
-  return [...parts.filter(Boolean), ...triggerMarkers(node, called).map(markerWords)].join(", ")
+  return [...parts.filter(Boolean), ...triggerMarkers(node, called).map(markerWords), hooksOffLabel(node.hooks_off)].filter(Boolean).join(", ")
 }
 
 // markerWords is a trigger marker as it is read out.

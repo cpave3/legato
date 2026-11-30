@@ -53,7 +53,8 @@ func handoffAdvertSources(cfg *config.Config, db *store.Store, credentials *serv
 			}
 			return names, nil
 		},
-		Skills: skills.Usable,
+		Skills:       skills.Usable,
+		ManagedHooks: managedHookService(cfg, db).List,
 	}
 	// What the repository cache can clone is what the credential broker's
 	// GitHub credentials list, from config.yaml or a vault. Without a
