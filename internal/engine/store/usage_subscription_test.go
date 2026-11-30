@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -162,5 +164,49 @@ func TestAMetersRiseIsSharedByWeightAmongTheSubscriptionsRequests(t *testing.T) 
 	}
 	if err != nil || points != 4 {
 		t.Errorf("five_hour in part of the move = %g, %v", points, err)
+	}
+}
+
+// Not parallel: NewBefore swaps the migrations every store opens with.
+func TestUsageFromBeforeSubscriptionsIsAttributedByItsAccount(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legato.db")
+	old, err := NewBefore(path, "_usage_subscriptions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := usageBase.UnixMilli()
+	for _, q := range []string{
+		`INSERT INTO usage_spans (id, execution_id, started_ms, tool, account) VALUES (1, 'a', 0, 'claude-code', ''), (2, 'b', 0, 'claude-code', 'work'), (3, 'c', 0, 'chimera', '')`,
+		fmt.Sprintf(`INSERT INTO usage_events (execution_id, span_id, at_ms, tool, model, request_id, input_tokens) VALUES
+			('a', 1, %[1]d, 'claude-code', 'm', '1', 1), ('b', 2, %[1]d, 'claude-code', 'm', '2', 1), ('c', 3, %[1]d, 'chimera', 'manticore/gpt', '3', 1)`, at),
+		`INSERT INTO usage_rollups (day, span_id, tool, model, subagent, compaction, estimated, requests, unpriced, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_microusd) VALUES
+			('2026-08-01', 2, 'claude-code', 'm', 0, 0, 0, 7, 0, 70, 1, 2, 3, 4), ('2026-08-01', 3, 'chimera', 'manticore/gpt', 0, 0, 0, 5, 5, 50, 0, 0, 0, 0)`,
+	} {
+		if _, err := old.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	got := map[string]int{}
+	rows, err := s.QueryUsage(ctx, usageBase.AddDate(-1, 0, 0), usageBase.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		got[row.Subscription] += row.Requests
+		if row.Requests == 7 && (row.InputTokens != 70 || row.OutputTokens != 1 || row.CacheReadTokens != 2 || row.CacheWriteTokens != 3 || row.CostMicroUSD != 4) {
+			t.Errorf("daily sum = %+v", row)
+		}
+	}
+	if got["claude"] != 1 || got["claude:work"] != 8 || got[""] != 6 {
+		t.Fatalf("requests by subscription = %v", got)
 	}
 }
