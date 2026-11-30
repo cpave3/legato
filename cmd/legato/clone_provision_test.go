@@ -60,7 +60,7 @@ func provisionedHost(t *testing.T, mode string) (clone, socket, token string) {
 	if err := db.SetExecutionBrokerToken(ctx, "ex-2", service.HashBrokerToken(token)); err != nil {
 		t.Fatal(err)
 	}
-	host := startBrokerHost(ctx, db, shortDir(t), brokerHostOptions{Deps: hostBrokerDeps(cfg, db, nil, nil, nil, nil, nil, nil)})
+	host := startBrokerHost(ctx, db, shortDir(t), brokerHostOptions{Deps: hostBrokerDeps(cfg, db, nil, nil, nil, nil, nil, nil, nil)})
 	t.Cleanup(host.Stop)
 	return clone, host.SocketPath(), token
 }
