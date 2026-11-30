@@ -7,6 +7,27 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 )
 
+// toldOfCard waits for times events of the card, and fails on one of another
+// card or of any. One of no card may come at any point: the worker heard, once
+// nothing is away on it.
+func toldOfCard(t *testing.T, refreshed <-chan events.Event, taskID, what string, times int) {
+	t.Helper()
+	n := 0
+	eventually(t, "word of "+what, func() bool {
+		for len(refreshed) > 0 {
+			p, ok := (<-refreshed).Payload.(events.CardsPayload)
+			if ok && p.TaskIDs != nil && len(p.TaskIDs) == 0 {
+				continue
+			}
+			if !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
+				t.Errorf("%s was told as %#v, want of the card", what, p)
+			}
+			n++
+		}
+		return n >= times
+	})
+}
+
 // A worker that goes down and comes back, and the Drop owed it, are told of
 // the cards away on it, not of every card.
 func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
@@ -21,21 +42,7 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
 	told := func(what string) {
 		t.Helper()
-		named := false
-		eventually(t, "word of "+what, func() bool {
-			for len(refreshed) > 0 {
-				p, ok := (<-refreshed).Payload.(events.CardsPayload)
-				// Of no card: the worker heard, once nothing is away on it.
-				if ok && p.TaskIDs != nil && len(p.TaskIDs) == 0 {
-					continue
-				}
-				if !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
-					t.Errorf("%s was told as %+v, want of the card", what, p)
-				}
-				named = true
-			}
-			return named
-		})
+		toldOfCard(t, refreshed, taskID, what, 1)
 	}
 	unreachable(t, main, worker, paired.InstanceID, taskID)
 	told("the worker unreachable")
@@ -96,10 +103,5 @@ func TestAnOwedArchiveIsToldOfItsCard(t *testing.T) {
 		owes, err := main.Handoffs.Owes(ctx, paired.InstanceID)
 		return err == nil && !owes
 	})
-	eventually(t, "word of the return and the archive", func() bool { return len(refreshed) >= 2 })
-	for len(refreshed) > 0 {
-		if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
-			t.Errorf("told as %+v, want of the card", p)
-		}
-	}
+	toldOfCard(t, refreshed, taskID, "the return and the archive", 2)
 }
