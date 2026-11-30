@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -158,8 +159,8 @@ func TestFactsOfALoopsApproval(t *testing.T) {
 		{"confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, true},
 		{"clean, not confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirm_clean = 1`, false},
 		{"sent back by a push", `phase = 'ready', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, false},
-		{"closed approved", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'approved'`, true},
-		{"cancelled after", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'cancelled'`, false},
+		{"closed approved", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'approved', closed_at = '2026-11-30T05:30:00Z'`, true},
+		{"cancelled after", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'cancelled', closed_at = '2026-11-30T05:30:00Z'`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -172,6 +173,70 @@ func TestFactsOfALoopsApproval(t *testing.T) {
 				t.Errorf("loops %+v, want approved %v", got.Loops, tc.approved)
 			}
 		})
+	}
+}
+
+// A loop that closed long ago is left out, unless it is what approves a pull
+// request that is still open: no rule reads it.
+func TestFactsLeaveOutLoopsClosedLongAgo(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("card")
+	f.track("card", "feat-7", 7)
+	f.track("card", "feat-8", 8)
+	f.status(7, "open", "sha-7", f.now)
+	f.status(8, "merged", "sha-8", f.now)
+	old, recent := f.now.Add(-workLoopKept-time.Minute).Format(time.RFC3339), f.now.Add(-workLoopKept+time.Minute).Format(time.RFC3339)
+	var want []string
+	for i, tc := range []struct {
+		closed, outcome string
+		number          int
+		read            bool
+	}{
+		{old, ReviewOutcomeApproved, 7, true},
+		{old, ReviewOutcomeCancelled, 7, false},
+		{old, ReviewOutcomeApproved, 8, false},
+		{recent, ReviewOutcomeCancelled, 8, true},
+		{"", "", 7, true},
+	} {
+		run := fmt.Sprintf("wr-%d", i)
+		f.run(run, "card", "")
+		id := f.loop(store.ReviewLoop{RunID: run, HostTask: "own-" + run, AuthorTask: "card"}, store.ReviewLoopPR{Number: 100 + i, AuthorTask: "card"})
+		f.exec(`UPDATE review_loop_prs SET number = ? WHERE loop_id = ?`, tc.number, id)
+		if tc.closed != "" {
+			f.exec(`UPDATE review_loops SET state = 'closed', outcome = ?, closed_at = ? WHERE id = ?`, tc.outcome, tc.closed, id)
+		}
+		if tc.read {
+			want = append(want, id)
+		}
+	}
+	var got []string
+	for _, loop := range f.read("card").Loops {
+		got = append(got, loop.ID)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("loops %v, want %v", got, want)
+	}
+}
+
+// A brief the operator took out of the review queue says so, though items of
+// it are open.
+func TestFactsOfABriefTakenOutOfTheQueue(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.task("card")
+	f.run("wr-1", "card", "")
+	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
+	f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES ('rb-1', ?, 'card', 1, 'ready')`, loop)
+	f.exec(`INSERT INTO review_brief_items (brief_id, id, seq, key, kind, severity) VALUES ('rb-1', 'i-1', 1, 'k', 'decision', 'high')`)
+	if b := f.read("card").Briefs[0]; b.Pending != 1 || b.Dismissed {
+		t.Errorf("brief %+v", b)
+	}
+	f.exec(`UPDATE review_briefs SET queue_done_at = '2026-11-30T05:00:00Z'`)
+	if b := f.read("card").Briefs[0]; b.Pending != 1 || !b.Dismissed {
+		t.Errorf("taken out: %+v", b)
 	}
 }
 

@@ -12,18 +12,18 @@ import (
 )
 
 // What a main keeps of the state a worker sends: one it knows, of a bounded
-// size, with no time to come and the lane of the state.
+// size and the lane of the state.
 func TestAWorkersStateIsKeptWithinBounds(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
 	long := strings.Repeat("\u00e9", 10_000)
-	sent := &WorkerWork{WorkState: WorkState{State: WorkNeedsDecision, Lane: WorkLaneDone, Reason: long, Rule: long, Pass: -3, LastProgressAt: now.Add(time.Hour),
-		Decision: &WorkDecision{ID: long, Kind: long, Verb: long, Target: long}}, Behind: []string{"github", long, "github", "agents"}, AsOf: now.Add(time.Hour)}
+	sent := &WorkerWork{WorkState: WorkState{State: WorkNeedsDecision, Lane: WorkLaneDone, Reason: long, Rule: long, Pass: -3, LastProgressAt: now,
+		Decision: &WorkDecision{ID: long, Kind: long, Verb: long, Target: long}}, Behind: []string{"github", long, "github", "agents"}, AsOf: now}
 	for range 500 {
 		sent.Conditions = append(sent.Conditions, WorkCondition{Predicate: long, Target: long, Source: long, Reason: long})
 	}
-	got := keptWork(sent, now)
-	if got.State != WorkNeedsDecision || got.Lane != WorkLaneNeedsYou || got.Pass != 0 || !got.LastProgressAt.IsZero() || !got.AsOf.IsZero() || len(got.Conditions) != 20 || strings.Join(got.Behind, ",") != "github,agents" {
+	got := keptWork(sent)
+	if got.State != WorkNeedsDecision || got.Lane != WorkLaneNeedsYou || got.Pass != 0 || len(got.Conditions) != 20 || strings.Join(got.Behind, ",") != "github,agents" {
 		t.Errorf("kept %+v", got)
 	}
 	for _, text := range []string{got.Reason, got.Rule, got.Conditions[0].Predicate, got.Conditions[19].Reason, got.Decision.ID, got.Decision.Target} {
@@ -34,13 +34,13 @@ func TestAWorkersStateIsKeptWithinBounds(t *testing.T) {
 	if len(sent.Conditions) != 500 {
 		t.Error("the row sent was changed")
 	}
-	// An honest one, its clock a little ahead, is kept whole.
-	honest := &WorkerWork{WorkState: WorkState{State: WorkBuilding, Lane: WorkLaneMoving, Reason: "The agent is working", Rule: WorkRuleAgentRunning, LastProgressAt: now.Add(time.Minute), Conditions: []WorkCondition{}}, AsOf: now.Add(time.Minute)}
+	// An honest one is kept whole.
+	honest := &WorkerWork{WorkState: WorkState{State: WorkBuilding, Lane: WorkLaneMoving, Reason: "The agent is working", Rule: WorkRuleAgentRunning, LastProgressAt: now, Conditions: []WorkCondition{}}, AsOf: now}
 	want, _ := json.Marshal(honest)
-	if kept, _ := json.Marshal(keptWork(honest, now)); string(kept) != string(want) {
+	if kept, _ := json.Marshal(keptWork(honest)); string(kept) != string(want) {
 		t.Errorf("kept %s, want %s", kept, want)
 	}
-	if keptWork(&WorkerWork{WorkState: WorkState{State: "shipping"}}, now) != nil || keptWork(nil, now) != nil {
+	if keptWork(&WorkerWork{WorkState: WorkState{State: "shipping"}}) != nil || keptWork(nil) != nil {
 		t.Error("a state this Legato does not know was kept")
 	}
 }

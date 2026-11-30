@@ -151,12 +151,12 @@ func (s *Store) PruneWorkStateLog(ctx context.Context, before time.Time) error {
 // bounded number of variables.
 const workChunk = 5000
 
-// selectWork is selectIn over any number of IDs.
-func selectWork[T any](ctx context.Context, s *Store, query string, ids []string) ([]T, error) {
+// selectWork is selectIn over any number of IDs; args are those after them.
+func selectWork[T any](ctx context.Context, s *Store, query string, ids []string, args ...any) ([]T, error) {
 	var out []T
 	for chunk := range slices.Chunk(ids, workChunk) {
 		var found []T
-		if err := s.selectIn(ctx, &found, query, chunk); err != nil {
+		if err := s.selectIn(ctx, &found, query, chunk, args...); err != nil {
 			return nil, err
 		}
 		out = append(out, found...)
@@ -218,6 +218,18 @@ func (s *Store) ListWorkRunRows(ctx context.Context, ids []string) ([]WorkRunRow
 func (s *Store) WorkLoopIDsOfPRs(ctx context.Context, ids []string) ([]string, error) {
 	return selectWork[string](ctx, s, `SELECT DISTINCT p.loop_id FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
 		WHERE lower(l.repo) || '#' || p.number IN (?)`, ids)
+}
+
+// ApprovedWorkLoopIDsOfPRs are those of them that ended approved.
+func (s *Store) ApprovedWorkLoopIDsOfPRs(ctx context.Context, ids []string) ([]string, error) {
+	return selectWork[string](ctx, s, `SELECT DISTINCT p.loop_id FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id
+		WHERE l.outcome = 'approved' AND lower(l.repo) || '#' || p.number IN (?)`, ids)
+}
+
+// WorkLoopIDsSince are those of the loops that are open, or closed at or
+// after since.
+func (s *Store) WorkLoopIDsSince(ctx context.Context, ids []string, since time.Time) ([]string, error) {
+	return selectWork[string](ctx, s, `SELECT id FROM review_loops WHERE id IN (?) AND (state = 'open' OR closed_at >= ?)`, ids, since.UTC().Format(time.RFC3339))
 }
 
 // ListReviewLoopsByID are the given loops, oldest first.

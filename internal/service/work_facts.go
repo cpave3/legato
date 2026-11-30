@@ -197,9 +197,11 @@ type WorkPlanFact struct {
 	ReadAt    time.Time `json:"read_at"`
 }
 
-// WorkBriefFact is a review brief. Pending counts its items that still hold
-// its gate (briefPending); HoldsGate says its loop's human gate waits on
-// them: briefHoldsGate, or a step of its run that waits for the brief.
+// WorkBriefFact is a review brief. Pending counts its items that the
+// operator has not worked through (briefPending), of a loop's newest ready
+// brief; HoldsGate says its loop's human gate waits on them: briefHoldsGate,
+// or a step of its run that waits for the brief. Dismissed says the operator
+// took it out of the review queue.
 type WorkBriefFact struct {
 	ID        string    `json:"id"`
 	LoopID    string    `json:"loop_id"`
@@ -207,6 +209,7 @@ type WorkBriefFact struct {
 	State     string    `json:"state"`
 	Pending   int       `json:"pending,omitempty"`
 	HoldsGate bool      `json:"holds_gate,omitempty"`
+	Dismissed bool      `json:"dismissed,omitempty"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	ReadAt    time.Time `json:"read_at"`
 }

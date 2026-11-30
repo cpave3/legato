@@ -1,9 +1,6 @@
 package service
 
-import (
-	"slices"
-	"time"
-)
+import "slices"
 
 // A worker's word for a card's state (HandoffSummary.Work) is another
 // machine's: its main takes the state and what is said of it, and no more
@@ -14,20 +11,17 @@ const (
 	// keptWorkConditions how many conditions.
 	keptWorkText       = 500
 	keptWorkConditions = 20
-	// keptWorkAhead is how far a worker's clock may be ahead: a time past
-	// that is none.
-	keptWorkAhead = 5 * time.Minute
 )
 
-// keptWork is what a main keeps of the state a worker sent, received at now:
-// nil for none, or one it does not know.
-func keptWork(sent *WorkerWork, now time.Time) *WorkerWork {
+// keptWork is what a main keeps of the state a worker sent: nil for none, or
+// one it does not know.
+func keptWork(sent *WorkerWork) *WorkerWork {
 	if sent == nil || !knownWorkState(sent.State) {
 		return nil
 	}
-	kept := &WorkerWork{AsOf: keptWorkTime(sent.AsOf, now), WorkState: WorkState{
+	kept := &WorkerWork{AsOf: sent.AsOf, WorkState: WorkState{
 		State: sent.State, Lane: workLanes[sent.State], Reason: cutBytes(sent.Reason, keptWorkText), Rule: cutBytes(sent.Rule, keptWorkText),
-		Pass: max(sent.Pass, 0), LastProgressAt: keptWorkTime(sent.LastProgressAt, now), Conditions: []WorkCondition{},
+		Pass: max(sent.Pass, 0), LastProgressAt: sent.LastProgressAt, Conditions: []WorkCondition{},
 	}}
 	for _, c := range sent.Conditions[:min(len(sent.Conditions), keptWorkConditions)] {
 		kept.Conditions = append(kept.Conditions, WorkCondition{Predicate: cutBytes(c.Predicate, keptWorkText), Target: cutBytes(c.Target, keptWorkText),
@@ -43,11 +37,4 @@ func keptWork(sent *WorkerWork, now time.Time) *WorkerWork {
 		}
 	}
 	return kept
-}
-
-func keptWorkTime(at, now time.Time) time.Time {
-	if at.After(now.Add(keptWorkAhead)) {
-		return time.Time{}
-	}
-	return at
 }

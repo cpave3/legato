@@ -48,6 +48,10 @@ func closedAs(outcome string) func(*WorkLoopFact) {
 	return func(loop *WorkLoopFact) { loop.Open, loop.Outcome = false, outcome }
 }
 
+func stewarded(loop *WorkLoopFact) { loop.Stewarding = true }
+
+func held(loop *WorkLoopFact) { loop.Held = true }
+
 func workRun(steps ...WorkStepFact) WorkRunFact {
 	return WorkRunFact{ID: "wr-1", Title: "Ticket to merged pull request", Status: "running", Live: true, Steps: steps}
 }
@@ -109,7 +113,11 @@ func TestDeriveTable(t *testing.T) {
 		{"a manual step", WorkFacts{Runs: []WorkRunFact{workRun(workStep("task.note", "waiting_manual"))}}, WorkNeedsDecision, WorkRuleManualStep},
 		{"a manual step that waits for its agent", WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "step", Status: "waiting_manual", WaitsForAgent: true})}}, WorkBuilding, WorkRuleStepRunning},
 		{"a brief that holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{brief}}, WorkNeedsDecision, WorkRuleBrief},
-		{"a brief that holds nothing", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2}}}, WorkLanding, WorkRuleApproved},
+		{"a brief that holds no gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2}}}, WorkNeedsDecision, WorkRuleBrief},
+		{"a brief with nothing left", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefReady}}}, WorkLanding, WorkRuleApproved},
+		{"a brief being written", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefBriefing, Pending: 2}}}, WorkLanding, WorkRuleApproved},
+		{"a brief taken out of the queue", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2, Dismissed: true}}}, WorkLanding, WorkRuleApproved},
+		{"a brief taken out that still holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2, Dismissed: true, HoldsGate: true}}}, WorkNeedsDecision, WorkRuleBrief},
 		{"a stuck loop", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck)}}, WorkNeedsDecision, WorkRuleStuckLoop},
 		{"another card's stuck loop", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkInReview, WorkRuleLoopOpen},
 
@@ -137,7 +145,17 @@ func TestDeriveTable(t *testing.T) {
 		{"a handoff still being written", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Handoff: &WorkHandFact{State: "in_progress"}, Loops: []WorkLoopFact{workLoop(ReviewPhaseAuthor, func(l *WorkLoopFact) { l.HandoffID, l.Pass = "h", 0 })}}, WorkBuilding, WorkRuleAgentRunning},
 
 		{"approved with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkLanding, WorkRuleApproved},
-		{"approved, still a draft", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkLanding, WorkRuleApproved},
+		{"closed approved with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkLanding, WorkRuleApproved},
+		{"approved, the steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
+		{"approved, another card's steward watching", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkLanding, WorkRuleApproved},
+		{"approved, the steward held", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, held)}}, WorkBuilding, WorkRuleOpenThread},
+		{"approved, held, with checks running", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded, held)}}, WorkBuilding, WorkRuleOpenThread},
+		{"approved, being marked ready", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Runs: []WorkRunFact{workRun(workStep("github.pr.ready", "running"))}}, WorkLanding, WorkRuleApproved},
+		{"approved, marking it ready is paused", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Runs: []WorkRunFact{workRun(workStep("github.pr.ready", "paused"))}}, WorkLanding, WorkRuleApproved},
+		{"approved, another step running", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Runs: []WorkRunFact{workRun(workStep("repo.ensure", "running"))}}, WorkBuilding, WorkRuleStepRunning},
+		{"approved, closed, still a draft", WorkFacts{PRs: []WorkPRFact{workPR(PRDraft)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
+		{"approved, closed, failing, nobody on it", WorkFacts{PRs: []WorkPRFact{workPR(PRFailing)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
+		{"approved, nothing going on", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"an agent at work", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}}, WorkBuilding, WorkRuleAgentRunning},
 		{"a step under way", WorkFacts{Runs: []WorkRunFact{workRun(workStep("repo.ensure", "running"))}}, WorkBuilding, WorkRuleStepRunning},
@@ -201,6 +219,8 @@ func TestAWorkersStateIsInItsOwnLane(t *testing.T) {
 		{"building, sent with none", WorkBuilding, "", ended, workNow, WorkLaneMoving},
 		{"done, on its day", WorkDone, "", ended, time.Date(2026, 11, 30, 23, 59, 59, 0, brisbane), WorkLaneDone},
 		{"done, the day after", WorkDone, WorkLaneDone, ended, time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane), ""},
+		{"done, by a clock a little ahead", WorkDone, "", ended, ended.Add(-time.Minute), WorkLaneDone},
+		{"done, in a year", WorkDone, WorkLaneDone, ended.AddDate(1, 0, 0), ended, ""},
 		{"done, with no progress known", WorkDone, WorkLaneDone, time.Time{}, workNow, ""},
 	} {
 		got := Derive(WorkFacts{TaskID: "card", Away: &WorkAwayFact{Work: &WorkerWork{WorkState: WorkState{State: tc.state, Lane: tc.sent, Rule: "r", LastProgressAt: tc.progress}}}}, tc.now)

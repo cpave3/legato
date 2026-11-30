@@ -652,7 +652,7 @@ func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row Han
 	if err != nil || a.ClosedAt != nil || a.WorkerInstanceID != worker.InstanceID {
 		return
 	}
-	row.Work = keptWork(row.Work, c.opts.Now())
+	row.Work = keptWork(row.Work)
 	// The branches it pushed: tracked here, their PRs found off this loop.
 	c.prs.track(ctx, *a, row.Branches)
 	data, err := json.Marshal(row)

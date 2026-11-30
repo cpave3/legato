@@ -162,11 +162,15 @@ func workAway(f *WorkFacts, now time.Time) *WorkState {
 	} else {
 		state.LastProgressAt = workProgress(f)
 	}
-	if state.State == WorkDone && state.LastProgressAt.Before(workDay(now)) {
+	at := state.LastProgressAt
+	if state.State == WorkDone && (at.Before(workDay(now)) || at.After(now.Add(workClockAhead))) {
 		state.Lane = ""
 	}
 	return state
 }
+
+// workClockAhead is how far a worker's clock may be ahead of this one.
+const workClockAhead = 5 * time.Minute
 
 // said is the state a worker's summary is.
 func (a *WorkAwayFact) said() *WorkState {
@@ -273,10 +277,17 @@ func decideStep(f *WorkFacts) *WorkState {
 	return nil
 }
 
+// decideBrief is a brief with things the operator has not worked through,
+// whether or not its loop's gate waits for that. One taken out of the review
+// queue waits only where the gate does.
 func decideBrief(f *WorkFacts) *WorkState {
 	for _, brief := range f.Briefs {
-		if brief.HoldsGate {
-			return inWorkState(WorkNeedsDecision, WorkRuleBrief, "The review brief has %s for you", counted(brief.Pending, "thing"))
+		things := counted(brief.Pending, "thing")
+		switch {
+		case brief.HoldsGate:
+			return inWorkState(WorkNeedsDecision, WorkRuleBrief, "The review waits for you to work through its brief: %s", things)
+		case brief.State == BriefReady && brief.Pending > 0 && !brief.Dismissed:
+			return inWorkState(WorkNeedsDecision, WorkRuleBrief, "The review brief has %s for you", things)
 		}
 	}
 	return nil
@@ -365,10 +376,11 @@ func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
 	return inWorkState(WorkInReview, WorkRuleLoopOpen, "%s", loop.words())
 }
 
-// workLanding is an item whose review approved it: the steward watches,
-// checks run, or it is being marked ready.
+// workLanding is an item whose review approved it and that is on its way to
+// its merge: the steward watches, checks run, or it is being marked ready.
+// One whose steward is held is not.
 func workLanding(f *WorkFacts, _ time.Time) *WorkState {
-	if !f.approved() {
+	if !f.approved() || !f.landing() {
 		return nil
 	}
 	reason := []string{"Approved"}
@@ -391,6 +403,31 @@ func (f *WorkFacts) approved() bool {
 	}
 	open := f.openPRs()
 	return len(open) > 0 && !slices.ContainsFunc(open, func(pr *WorkPRFact) bool { return f.loopOf(pr) == nil || !f.loopAllows(pr) })
+}
+
+// landing says something takes an approved item on.
+func (f *WorkFacts) landing() bool {
+	watched := false
+	for i := range f.Loops {
+		loop := &f.Loops[i]
+		switch {
+		case !loop.Open || !f.concerns(loop):
+		case loop.Held:
+			return false
+		default:
+			watched = watched || loop.Stewarding
+		}
+	}
+	return watched || f.markingReady() ||
+		slices.ContainsFunc(f.openPRs(), func(pr *WorkPRFact) bool { return pr.Verdict.State == PRRunning })
+}
+
+// markingReady says a step of a live run that marks pull requests ready is
+// under way, or paused.
+func (f *WorkFacts) markingReady() bool {
+	return slices.ContainsFunc(f.Runs, func(run WorkRunFact) bool {
+		return run.Live && slices.ContainsFunc(run.Steps, func(step WorkStepFact) bool { return step.Type == "github.pr.ready" && !step.Moot })
+	})
 }
 
 // workBuilding is anything else in flight.

@@ -14,6 +14,12 @@ import (
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
 
+// workLoopKept is how long a closed loop is read. It ends an item's day
+// (done), and counts as its progress; past the week it does neither, and
+// only one that approved a pull request still open is read (ready_to_merge,
+// needs_review, landing).
+const workLoopKept = 7 * 24 * time.Hour
+
 // ticketReadKey is the instance value that keeps when a provider's tickets
 // were last synced.
 func ticketReadKey(provider string) string { return "tickets.read_at." + provider }
@@ -168,15 +174,35 @@ func prFact(places []store.WorkPR, row store.PRStatusRow) WorkPRFact {
 		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
 }
 
-// readLoops reads the cards' loops, and those that hold their pull requests.
-func (r *workFactsReader) readLoops(ctx context.Context, _ []string) error {
+// loopIDs are the cards' loops, and those that hold their pull requests:
+// open, closed of late, or what approves one that is open.
+func (r *workFactsReader) loopIDs(ctx context.Context) ([]string, error) {
 	holding, err := r.db.WorkLoopIDsOfPRs(ctx, r.of(store.WorkLinkPR))
+	if err != nil {
+		return nil, err
+	}
+	recent, err := r.db.WorkLoopIDsSince(ctx, append(r.of(store.WorkLinkLoop), holding...), r.now.Add(-workLoopKept))
+	if err != nil {
+		return nil, err
+	}
+	var open []string
+	for _, f := range r.facts {
+		for _, pr := range f.openPRs() {
+			open = append(open, WorkPRID(pr.Repo, pr.Number))
+		}
+	}
+	approving, err := r.db.ApprovedWorkLoopIDsOfPRs(ctx, open)
+	ids := append(recent, approving...)
+	slices.Sort(ids)
+	return slices.Compact(ids), err
+}
+
+// readLoops reads the cards' loops, with their layers and passes.
+func (r *workFactsReader) readLoops(ctx context.Context, _ []string) error {
+	ids, err := r.loopIDs(ctx)
 	if err != nil {
 		return err
 	}
-	ids := append(r.of(store.WorkLinkLoop), holding...)
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
 	links, err := r.db.ListWorkLinksOf(ctx, store.WorkLinkLoop, ids)
 	if err != nil {
 		return err
@@ -401,7 +427,7 @@ func (r *workFactsReader) readBriefs(ctx context.Context, _ []string) error {
 		if f == nil {
 			continue
 		}
-		fact := WorkBriefFact{ID: b.ID, LoopID: b.LoopID, Revision: b.Revision, State: b.State, EndedAt: storeTime(b.EndedAt), ReadAt: r.now}
+		fact := WorkBriefFact{ID: b.ID, LoopID: b.LoopID, Revision: b.Revision, State: b.State, Dismissed: b.QueueDone, EndedAt: storeTime(b.EndedAt), ReadAt: r.now}
 		if b.Newest && b.State == BriefReady {
 			if err := r.readBriefItems(ctx, f, &fact); err != nil {
 				if err := r.skip(ctx, f, fmt.Errorf("brief %s: %w", b.ID, err)); err != nil {
