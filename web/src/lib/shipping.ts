@@ -1,5 +1,6 @@
 import { apiFetch } from "./api"
 import type { ReviewLoopAction, ReviewRunLayer, ReviewStewardView } from "./workflow"
+import { layerStatus, pullBlockers, pullText } from "./pullStatus"
 import { ago } from "./workflowView"
 
 // The Shipping page's list (GET /api/shipping, LEG-706): every review loop
@@ -27,6 +28,10 @@ export type ShippingLoop = {
   pass: number
   max_passes: number
   checks?: "passing" | "failing" | "pending"
+  // GitHub would let every open layer merge now, at the approved head.
+  ready: boolean
+  // When the open layers were all last read from GitHub.
+  read_at?: string
   findings?: { total: number; blocking: number; nits: number; open: number }
   steward?: ReviewStewardView
   approval_stands?: string
@@ -40,7 +45,7 @@ export type ShippingLoop = {
   // GitHub's last read found every layer merged or closed before the loop
   // caught up: listed as ended with that outcome.
   settling?: boolean
-  // Refresh read a head that is not the one the clean pass approved.
+  // An open layer's head is not the one the clean pass approved.
   head_moved?: boolean
   updated_at?: string
   closed_at?: string
@@ -62,15 +67,15 @@ export const refreshShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/ship
 })
 
 // A loop's status on the page, in the order the page lists them:
-//   ready     approved at the head, checks passing, mergeable, out of draft:
-//             waiting only for the operator to merge it;
-//   needs     needs the operator, but not to merge: held, stuck, failing
-//             after approval, an author waiting on them;
+//   ready     the server says GitHub would let it merge now, at the approved
+//             head: waiting only for the operator to merge it;
+//   needs     needs the operator, but not to merge: held, stuck, failing or
+//             blocked after approval, an author waiting on them;
 //   agent     the author agent is at work: fixing findings, rebasing,
 //             answering the steward;
 //   review    a review pass runs or is due;
-//   approved  approved, but not ready yet: checks running, a draft, behind
-//             its base or conflicting (the steward or the author sees to it);
+//   approved  approved, but not ready yet: what it waits for is its layers'
+//             verdicts (the steward or the author sees to it);
 //   ended     closed, or merged or closed on GitHub.
 export type ShippingStatus = "ready" | "needs" | "agent" | "review" | "approved" | "ended"
 
@@ -84,28 +89,37 @@ function isActive(loop: ShippingLoop): boolean {
 
 const openLayers = (loop: ShippingLoop) => loop.layers.filter(layer => !layer.state || layer.state === "open")
 
-// notReady says what keeps an approved loop from merging, "" when nothing.
+// layerText is what a layer's pull request waits for, named when the loop
+// has several.
+function layerText(loop: ShippingLoop, layer: ShippingLayer): string {
+  return loop.layers.length > 1 ? `#${layer.number} ${pullText(layerStatus(layer))}` : pullText(layerStatus(layer))
+}
+
+// notReady is the first open layer that cannot merge yet, "" when none.
 function notReady(loop: ShippingLoop): string {
-  const layers = openLayers(loop)
-  if (layers.some(layer => layer.mergeable === "CONFLICTING")) return "conflicts"
-  if (layers.some(layer => layer.mergeable === "BEHIND")) return "behind its base"
-  if (layers.some(layer => layer.draft)) return "still a draft"
-  if (loop.checks === "pending") return "checks running"
+  const layer = openLayers(loop).find(l => layerStatus(l).state !== "ready")
+  return layer ? layerText(loop, layer) : ""
+}
+
+// blockedBy is what the operator should see to first: an open layer's
+// blocker, "" when none stands.
+function blockedBy(loop: ShippingLoop): string {
+  for (const layer of openLayers(loop)) {
+    const blocker = pullBlockers(layerStatus(layer))[0]
+    if (blocker) return loop.layers.length > 1 ? `#${layer.number} ${blocker}` : blocker
+  }
   return ""
 }
 
 export function shippingStatus(loop: ShippingLoop): ShippingStatus {
   if (!isActive(loop)) return "ended"
-  const approved = approvedPhases.has(loop.phase)
-  if (loop.needs_you || loop.phase === "held" || loop.phase === "stuck" || loop.author?.state === "waiting") return "needs"
-  if (approved && (loop.checks === "failing" || loop.head_moved)) return "needs"
+  if (loop.needs_you || loop.author?.state === "waiting") return "needs"
   const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
   if (loop.phase === "changes_requested" || loop.phase === "authoring") return "agent"
   // A pass under way is the reviewer's, whatever the author does meanwhile.
   if (loop.phase === "reviewing") return "review"
   if (authorBusy) return "agent"
-  if (approved && !notReady(loop)) return "ready"
-  return "approved"
+  return loop.ready ? "ready" : "approved"
 }
 
 // statusLabel is the status in a few words, its detail after a dot.
@@ -116,13 +130,13 @@ export function statusLabel(loop: ShippingLoop): string {
     case "needs":
       if (loop.phase === "held") return "Needs you · steward held"
       if (loop.phase === "stuck") return `Needs you · ${phaseWords(loop).replace(/^Stuck/, "stuck")}`
-      if (approvedPhases.has(loop.phase) && loop.checks === "failing") return "Needs you · checks failing"
-      if (approvedPhases.has(loop.phase) && loop.head_moved) return "Needs you · new commits since approval"
       if (loop.author?.state === "waiting") return "Needs you · author waiting for you"
+      if (loop.head_moved) return "Needs you · new commits since approval"
+      if (approvedPhases.has(loop.phase) && blockedBy(loop)) return `Needs you · ${blockedBy(loop)}`
       return "Needs you"
     case "agent": return loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
     case "review": return loop.max_passes > 0 ? `In review · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `In review · pass ${Math.max(loop.pass, 1)}`
-    case "approved": return `Approved · ${notReady(loop) || "not ready yet"}`
+    case "approved": return `Approved · ${loop.head_moved ? "new commits since approval" : notReady(loop) || "not ready yet"}`
     case "ended": return outcomeWord(loop.outcome)
   }
 }
@@ -200,27 +214,16 @@ export function phaseWords(loop: ShippingLoop): string {
   }
 }
 
-const mergeWords: Record<string, string> = { CONFLICTING: "Conflicts", BEHIND: "Behind its base" }
-
-// ciWords says how a loop's checks and mergeability stand: "1 check
-// failing: go · Also failing on its base: docs · Behind its base". Empty
-// before the checks were read.
+// ciWords is where a loop's open pull requests stand, as the board and
+// GitHub say it: the verdict of each, named when the loop has several, with
+// what is worth knowing besides.
 export function ciWords(loop: ShippingLoop): string {
-  const failing = loop.layers.flatMap(layer => layer.failing_checks ?? [])
-  const parts: string[] = []
-  if (failing.length > 0) parts.push(`${failing.length} ${failing.length === 1 ? "check" : "checks"} failing: ${failing.join(", ")}`)
-  else if (loop.checks === "pending") parts.push("Checks running")
-  else if (loop.checks === "passing") parts.push("Checks passing")
-  const onBase = [...new Set(loop.layers.flatMap(layer => layer.checks_on_base ?? []))]
-  if (onBase.length > 0) parts.push(`Also failing on its base: ${onBase.join(", ")}`)
-  const merge = [...new Set(loop.layers.filter(layer => !layer.state || layer.state === "open").map(layer => mergeWords[layer.mergeable ?? ""]).filter(Boolean))]
-  parts.push(...merge)
-  return parts.join(" · ")
+  return openLayers(loop).map(layer => [layerText(loop, layer), ...(layerStatus(layer).notes ?? [])].join(" · ")).join(" · ")
 }
 
-// ciTrouble says the checks fail or a layer cannot merge as it is.
+// ciTrouble says a layer has something that stands until someone acts.
 export function ciTrouble(loop: ShippingLoop): boolean {
-  return loop.checks === "failing" || loop.layers.some(layer => layer.mergeable === "CONFLICTING" || layer.mergeable === "BEHIND")
+  return openLayers(loop).some(layer => pullBlockers(layerStatus(layer)).length > 0)
 }
 
 const wakeWords: Record<string, string> = {

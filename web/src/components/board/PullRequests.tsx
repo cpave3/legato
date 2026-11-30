@@ -5,6 +5,7 @@ import { prStatus, prToneClass } from "../../lib/prStatus"
 import { prRange, stackSummary, type SegmentKind, type StackLayer, type StackSummary } from "../../lib/stackSummary"
 import { cn } from "../../lib/utils"
 import { Mark } from "../PullRequestMarks"
+import { AsOf } from "../PullState"
 import { PRActionButton } from "./PRMacros"
 
 // A pull request's number, linked to GitHub, struck through when closed;
@@ -37,6 +38,7 @@ function PullRequestRow({ card, pr, heldBelow = false }: { card: BoardCardType; 
         <span className={prToneClass(status.tone)}>{status.word}</span>
         <StewardChip steward={pr.steward} />
         {status.detail.map(text => <span key={text} className="contents"><span aria-hidden="true">·</span><span>{text}</span></span>)}
+        <AsOf readAt={status.readAt} />
       </div>
     )
   }
@@ -54,7 +56,7 @@ function PullRequestRow({ card, pr, heldBelow = false }: { card: BoardCardType; 
         <StewardChip steward={pr.steward} />
       </div>
       <div className="flex items-center justify-between gap-2 text-lw-text-2">
-        <span>{below}</span>
+        <span>{below && `${below} · `}<AsOf readAt={status.readAt} /></span>
         <PRActionButton card={card} pr={pr} action={status.action} />
       </div>
     </div>
@@ -176,6 +178,7 @@ function PRStack({ card, prs }: { card: BoardCardType; prs: PRMetaView[] }) {
       {open ? <StackList summary={summary} /> : <StackBar summary={summary} />}
       {summary.needsYou && <NeedsYouLayer card={card} layer={summary.needsYou.layer} holdsBack={summary.needsYou.holdsBack} compact={open} />}
       {!open && summary.mergeable.length > 0 && <Mark glyph="✓" tone="text-xs text-lw-live"><span className="font-lw-mono">{prRange(summary.mergeable)}</span>{" ready to merge, bottom first"}</Mark>}
+      {summary.readAt && <AsOf readAt={summary.readAt} className="text-xs" />}
       {!open && summary.draftsLine && <span className="text-xs text-lw-text-2">{summary.draftsLine}</span>}
       <button type="button" aria-expanded={open} onClick={event => { event.stopPropagation(); toggle() }} onDoubleClick={event => event.stopPropagation()} className="flex h-11 items-center gap-1 self-start text-xs text-lw-text-2 hover:text-lw-text md:h-7">
         {open ? "Show less" : `Show all ${prs.length}`}

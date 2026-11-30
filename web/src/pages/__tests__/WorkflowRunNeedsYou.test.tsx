@@ -6,6 +6,7 @@ import { createQueryClient, queryKeys } from "../../lib/query"
 import type { WorkflowRunView } from "../../lib/workflow"
 import { mockReactFlow } from "../../test/reactFlow"
 import { WorkflowRunPage } from "../WorkflowRunPage"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 mockReactFlow()
 
@@ -196,8 +197,8 @@ describe("a run's Needs you list", () => {
   })
 
   // LEG-614: a run waiting for its card's pull request to merge.
-  const mergeAttempt = { id: "wa-9", run_id: "wr-1", step_id: "merged", attempt_number: 1, executor_type: "github.pr.wait", task_id: "wf-task", status: "waiting", needs_attention: true, attention_reason: "PR #12 conflicts with main · CI failing", started_at: "2026-11-21T10:00:00Z" }
-  const mergeDetails = (agent = "") => ({ merged: { repo: "acme/widget", pr_number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", head_branch: "legato/leg-7", base_branch: "main", conflicts: true, check_status: "fail", task_id: "card0001", task_title: "Fix the login", agent, notify: true } })
+  const mergeAttempt = { id: "wa-9", run_id: "wr-1", step_id: "merged", attempt_number: 1, executor_type: "github.pr.wait", task_id: "wf-task", status: "waiting", needs_attention: true, attention_reason: "Conflicts · CI failing: go", started_at: "2026-11-21T10:00:00Z" }
+  const mergeDetails = (agent = "") => ({ merged: { repo: "acme/widget", pr_number: 12, url: "https://github.com/acme/widget/pull/12", head_branch: "legato/leg-7", base_branch: "main", status: pull(["conflicts", "failing"]), task_id: "card0001", task_title: "Fix the login", agent, notify: true } })
   const mergeView = (agent = "") => view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [mergeAttempt], details: mergeDetails(agent), resume_task_id: "card0001", resume_agent_state: agent || undefined, can_resume_agent: agent !== "waiting" })
 
   it("asks the operator to review and merge a waiting PR, and resumes the card's agent with a macro", async () => {
@@ -206,7 +207,7 @@ describe("a run's Needs you list", () => {
     data.run.current_step_id = "merged"
     show(data)
     const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Review and merge PR #12" })
-    expect(row.textContent).toContain("PR #12 conflicts with main")
+    expect(row.textContent).toContain("Conflicts")
     expect(within(row).getByRole("link", { name: /Open PR/ }).getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
     fireEvent.click(within(row).getByRole("button", { name: "Resume agent…" }))
     fireEvent.click(await screen.findByRole("menuitem", { name: /Rebase and repush/ }))
@@ -243,7 +244,7 @@ describe("a run's Needs you list", () => {
     show(data)
     const now = await screen.findByRole("region", { name: "Now" })
     await within(now).findByText(/Waiting for PR #12 to merge/)
-    expect(now.textContent).toContain("conflicts with main")
+    expect(now.textContent).toContain("Conflicts")
     expect(now.textContent).toContain("CI failing")
     fireEvent.click(within(now).getByRole("button", { name: "Resume agent…" }))
     fireEvent.click(await screen.findByRole("menuitem", { name: /Rebase and repush/ }))

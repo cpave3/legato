@@ -6,6 +6,7 @@ import { AgentSelectionProvider } from "../../hooks/useAgentSelection"
 import { BoardPage } from "../Board"
 import { legatoHref } from "../../lib/navigation"
 import type { BoardCard } from "../../lib/board-types"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 // An Attention item about an away task (a Merge blocker on one of its PRs)
 // opens the board with the task picked out in the Away lane.
@@ -19,7 +20,7 @@ function card(id: string, title: string, status: string, more: Partial<BoardCard
 
 const home = card("T-1", "Fix login", "Ready")
 const away = card("T-2", "Split the parser", "Doing", {
-  pull_requests: [{ repo: "acme/widget", branch: "legato/t-2-api", pr_number: 8, pr_url: "https://github.com/acme/widget/pull/8", state: "OPEN", is_draft: false, review_decision: "CHANGES_REQUESTED", check_status: "fail", comment_count: 0, pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "" }],
+  pull_requests: [{ repo: "acme/widget", branch: "legato/t-2-api", pr_number: 8, pr_url: "https://github.com/acme/widget/pull/8", state: "OPEN", is_draft: false, review_decision: "CHANGES_REQUESTED", check_status: "", status: pull(["failing", "changes"]), comment_count: 0, pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "" }],
   away: {
     worker_instance_id: "srv-1", worker: "vm-1", handoff_id: "ho-1", worker_task_id: "w-1", purpose: "make-change", kind: "new-branch",
     repo: "acme/widget", branch: "legato/t-2", left_column: "Doing", handed_off_at: "2026-11-05T09:00:00Z", state: "in_progress", view: "working",
@@ -67,6 +68,6 @@ describe("an Attention item about an away task", () => {
     expect(row.getAttribute("data-highlighted-task")).toBe("true")
     const panel = screen.getByRole("complementary", { name: "Selected task" })
     expect(within(panel).getByRole("link", { name: "#8" })).toBeTruthy()
-    expect(within(panel).getByText("changes requested")).toBeTruthy()
+    expect(within(panel).getByText("CI failing: go · Changes requested")).toBeTruthy()
   })
 })

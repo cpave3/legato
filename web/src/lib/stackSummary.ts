@@ -1,5 +1,6 @@
 import type { PRMetaView } from "./board-types"
 import { prStatus, type PRStatus } from "./prStatus"
+import { oldestRead, pullStatus } from "./pullStatus"
 
 // What a board card shows of a stack of pull requests: a bar with a
 // segment per layer, the layer that needs the operator with what it holds
@@ -45,6 +46,9 @@ export interface StackSummary {
   mergeable: PRMetaView[]
   // Set when every open layer is a draft: "Drafts. CI passing on all 3."
   draftsLine?: string
+  // When GitHub was read for the open layers, the oldest; absent while one
+  // was not.
+  readAt?: string
 }
 
 function kindOf(status: PRStatus): SegmentKind {
@@ -53,6 +57,8 @@ function kindOf(status: PRStatus): SegmentKind {
     case "closed": return "closed"
     case "draft": return "draft"
     case "failing":
+    case "conflicts":
+    case "cancelled":
     case "changes": return "failing"
     case "running": return "running"
     case "ready": return "ready"
@@ -139,8 +145,8 @@ export function stackSummary(prs: PRMetaView[]): StackSummary {
     ["merged", n => `${n} merged`],
     ["ready", n => `${n} ready to merge`],
     ["failing", n => `${n} failing`],
-    ["running", n => `${n} with CI running`],
-    ["waiting", n => `${n} awaiting review`],
+    ["running", n => `${n} with checks running`],
+    ["waiting", n => `${n} blocked or not settled`],
     ["held", n => `${n} waiting on a layer below`],
     ["draft", n => plural(n, "draft")],
     ["closed", n => `${n} closed`],
@@ -172,12 +178,12 @@ export function stackSummary(prs: PRMetaView[]): StackSummary {
 
   let draftsLine: string | undefined
   if (drafts) {
-    const failing = openLayers.filter(l => l.pr.check_status === "fail").length
-    const passing = openLayers.filter(l => l.pr.check_status === "pass").length
+    const failing = openLayers.filter(l => pullStatus(l.pr).checks === "failing").length
+    const passing = openLayers.filter(l => pullStatus(l.pr).checks === "passing").length
     draftsLine = failing > 0 ? `Drafts. CI failing on ${failing}.` : passing === openLayers.length ? `Drafts. CI passing on all ${passing}.` : "Drafts."
   }
 
-  return { layers, groups, title, counts, barLabel, merged, closed, allMerged: merged === prs.length, needsYou, mergeable, draftsLine }
+  return { layers, groups, title, counts, barLabel, merged, closed, allMerged: merged === prs.length, needsYou, mergeable, draftsLine, readAt: oldestRead(openLayers.map(l => pullStatus(l.pr))) }
 }
 
 // "#196–#199", or "#196" for one.

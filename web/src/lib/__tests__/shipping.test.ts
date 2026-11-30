@@ -1,47 +1,58 @@
 import { describe, expect, it } from "vitest"
-import { inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, updatedWords, type ShippingLoop } from "../shipping"
+import { ciTrouble, ciWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, updatedWords, type ShippingLoop } from "../shipping"
+import type { PullState } from "../pullStatus"
+import { pull } from "./fixtures/pullStatuses"
 
 // The Shipping page's status of a loop (LEG-714): ready to merge, needs
 // you, agent working, in review, approved but not ready yet, ended.
 
 const loop = (over: Partial<ShippingLoop>): ShippingLoop => ({
   loop_id: "rl-1", kind: "run", caller: "review-loop", link: "/workflows/runs/wr-1", repo: "acme/widget",
-  layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, mergeable: "MERGEABLE" }],
-  phase: "watching", summary: "", pass: 1, max_passes: 5, checks: "passing", needs_you: false, open: true, ...over,
+  layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, status: pull("ready") }],
+  phase: "watching", summary: "", pass: 1, max_passes: 5, checks: "passing", needs_you: false, open: true, ready: true, ...over,
 })
 
+// waits is a loop the server says is not ready, its pull request waiting for
+// these.
+const waits = (kinds: PullState | PullState[], over: Partial<ShippingLoop> = {}) =>
+  loop({ ready: false, layers: [{ number: 12, url: "", state: "open", draft: false, status: pull(kinds) }], ...over })
+
 describe("shippingStatus", () => {
-  it("is ready to merge when approved, checks passing, mergeable and out of draft", () => {
+  it("is ready to merge only when the server says so", () => {
     for (const phase of ["approved", "watching", "waiting_for_merge"] as const) {
       expect(shippingStatus(loop({ phase, open: phase !== "waiting_for_merge" }))).toBe("ready")
     }
-    // Checks not counted by the loop do not hold it back.
-    expect(shippingStatus(loop({ phase: "approved", checks: undefined }))).toBe("ready")
-    // GitHub still working mergeability out does not either.
-    expect(shippingStatus(loop({ layers: [{ number: 12, url: "", state: "open", draft: false, mergeable: "UNKNOWN" }] }))).toBe("ready")
+    expect(shippingStatus(loop({ ready: false }))).toBe("approved")
+    // An older server, which does not say.
+    expect(shippingStatus(loop({ ready: undefined as unknown as boolean }))).toBe("approved")
   })
 
-  it("is approved but not ready while checks run, a layer is a draft, behind or conflicting", () => {
-    expect(shippingStatus(loop({ checks: "pending" }))).toBe("approved")
-    expect(statusLabel(loop({ checks: "pending" }))).toBe("Approved · checks running")
-    expect(shippingStatus(loop({ layers: [{ number: 12, url: "", state: "open", draft: true }] }))).toBe("approved")
-    expect(statusLabel(loop({ layers: [{ number: 12, url: "", state: "open", draft: true }] }))).toBe("Approved · still a draft")
-    expect(statusLabel(loop({ layers: [{ number: 12, url: "", state: "open", draft: false, mergeable: "BEHIND" }] }))).toBe("Approved · behind its base")
-    expect(statusLabel(loop({ layers: [{ number: 12, url: "", state: "open", draft: false, mergeable: "CONFLICTING" }] }))).toBe("Approved · conflicts")
+  it("is approved but not ready, and says what it waits for", () => {
+    expect(statusLabel(waits("running"))).toBe("Approved · Checks running (E2E)")
+    expect(statusLabel(waits("draft"))).toBe("Approved · Draft")
+    expect(statusLabel(waits("behind"))).toBe("Approved · Behind its base")
+    expect(statusLabel(waits("unread"))).toBe("Approved · Not read yet")
+    expect(statusLabel(waits("unknown"))).toBe("Approved · GitHub is working out if it merges")
+    const stack = loop({ ready: false, layers: [{ number: 12, url: "", state: "open", draft: false, status: pull("ready") }, { number: 13, url: "", state: "open", draft: false, status: pull("conflicts") }] })
+    expect(statusLabel(stack)).toBe("Approved · #13 Conflicts")
   })
 
-  it("needs you when held, stuck, failing after approval, or flagged by Legato", () => {
+  it("needs you when held, stuck, or the server says so, and says why", () => {
     expect(shippingStatus(loop({ phase: "held", needs_you: true }))).toBe("needs")
     expect(shippingStatus(loop({ phase: "stuck", needs_you: true }))).toBe("needs")
-    expect(shippingStatus(loop({ phase: "watching", checks: "failing" }))).toBe("needs")
-    expect(shippingStatus(loop({ phase: "waiting_for_merge", open: false, checks: "failing" }))).toBe("needs")
     expect(shippingStatus(loop({ phase: "changes_requested", needs_you: true, author: { task: "LEG-7", state: "waiting" } }))).toBe("needs")
     expect(statusLabel(loop({ phase: "held", needs_you: true }))).toBe("Needs you · steward held")
-    expect(statusLabel(loop({ phase: "watching", checks: "failing" }))).toBe("Needs you · checks failing")
-    // Pushed past its approval (read by Refresh): not a merge to make.
-    const pushed = loop({ phase: "waiting_for_merge", open: false, head_moved: true })
-    expect(shippingStatus(pushed)).toBe("needs")
+    expect(statusLabel(waits("failing", { needs_you: true }))).toBe("Needs you · CI failing: go")
+    const pushed = loop({ phase: "waiting_for_merge", open: false, ready: false, needs_you: true, head_moved: true })
     expect(statusLabel(pushed)).toBe("Needs you · new commits since approval")
+  })
+
+  it("#2202: checks running and blocked by a required review is neither CI failing nor ready to merge", () => {
+    const blocked = waits(["running", "review"], { needs_you: true })
+    expect(shippingStatus(blocked)).toBe("needs")
+    expect(statusLabel(blocked)).toBe("Needs you · Blocked: needs a required review")
+    expect(ciWords(blocked)).toBe("Checks running (E2E) · Blocked: needs a required review")
+    expect(ciTrouble(blocked)).toBe(true)
   })
 
   it("is the agent working while the author fixes findings, rebases or answers the steward", () => {
@@ -59,7 +70,7 @@ describe("shippingStatus", () => {
 
   it("is ended once closed, or once GitHub says every layer merged", () => {
     expect(shippingStatus(loop({ phase: "ended", open: false, outcome: "merged" }))).toBe("ended")
-    const settled = loop({ phase: "ended", open: false, outcome: "merged", settling: true, layers: [{ number: 12, url: "", state: "merged", draft: false }] })
+    const settled = loop({ phase: "ended", open: false, outcome: "merged", settling: true, layers: [{ number: 12, url: "", state: "merged", draft: false, status: pull("merged") }] })
     expect(shippingStatus(settled)).toBe("ended")
     expect(statusLabel(settled)).toBe("Merged")
     expect(inFilter(settled, "active")).toBe(false)
@@ -73,7 +84,7 @@ describe("sortShipping", () => {
       loop({ loop_id: "review", phase: "reviewing" }),
       loop({ loop_id: "ended", phase: "ended", open: false }),
       loop({ loop_id: "agent", phase: "changes_requested" }),
-      loop({ loop_id: "approved", checks: "pending" }),
+      waits("running", { loop_id: "approved" }),
       loop({ loop_id: "needs", phase: "held", needs_you: true }),
       loop({ loop_id: "ready" }),
     ]
@@ -82,7 +93,7 @@ describe("sortShipping", () => {
 
   it("filters Ready to merge on its own", () => {
     expect(inFilter(loop({}), "ready")).toBe(true)
-    expect(inFilter(loop({ checks: "pending" }), "ready")).toBe(false)
+    expect(inFilter(waits("running"), "ready")).toBe(false)
   })
 })
 

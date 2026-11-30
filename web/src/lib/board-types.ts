@@ -1,3 +1,4 @@
+import type { PullStatus } from "./pullStatus"
 export interface BoardResponse {
   columns: BoardColumn[]
   workspaces: Workspace[]
@@ -280,6 +281,8 @@ export interface PRMetaView {
   match_method: string
   sync_outcome: string
   sync_error: string
+  // Where it stands: the one verdict every surface shows (LEG-725).
+  status?: PullStatus
   // While a review loop's steward looks after it: stewarding, or held once
   // the operator stopped it watching. Absent otherwise.
   steward?: "stewarding" | "held"
@@ -307,6 +310,7 @@ export interface PRPreviewResponse {
   is_draft: boolean
   check_status: string
   review_decision: string
+  status?: PullStatus
   comment_count: number
 }
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { BoardTaskPanel } from "../BoardTaskPanel"
 import type { BoardCard, PRMetaView } from "../../../lib/board-types"
+import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 vi.mock("../TaskAgentAction", () => ({ TaskAgentAction: () => <button type="button">Start agent</button> }))
 
 afterEach(cleanup)
@@ -14,7 +15,7 @@ const card: BoardCard = {
   id: "T-1", title: "Stacked", priority: "", issue_type: "", status: "Doing", provider: "", has_warning: false,
   agent_active: false, agent_state: "", working_seconds: 0, waiting_seconds: 0, error_seconds: 0,
   workspace_id: null, workspace_name: "", workspace_color: "",
-  pull_requests: [pr(11, { check_status: "fail" }), pr(12, { is_draft: true })],
+  pull_requests: [pr(11, { status: pull("failing") }), pr(12, { is_draft: true, status: pull("draft") })],
 }
 
 describe("BoardTaskPanel", () => {
@@ -24,7 +25,7 @@ describe("BoardTaskPanel", () => {
     const links = within(list).getAllByRole("link")
     expect(links.map(link => link.textContent)).toEqual(["#11", "#12"])
     expect(links[1].getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
-    expect(within(list).getByText("draft")).toBeTruthy()
+    expect(within(list).getByText("Draft")).toBeTruthy()
   })
 
   it("offers to hand the task off when a worker is paired", () => {
@@ -87,12 +88,12 @@ describe("BoardTaskPanel", () => {
   })
 
   it("names a pull request's state, one without an address unlinked, in the singular", () => {
-    const { value } = renderPanel({ pull_requests: [pr(7, { pr_url: "", state: "MERGED", review_decision: "CHANGES_REQUESTED" })] })
+    const { value } = renderPanel({ pull_requests: [pr(7, { pr_url: "", status: pull(["running", "review"]) })] })
     const item = value("Pull request")
     expect(within(item).queryByRole("link")).toBeNull()
     expect(within(item).getByText("#7")).toBeTruthy()
-    expect(within(item).getByText("merged")).toBeTruthy()
-    expect(within(item).getByText("changes requested").className).toContain("text-lw-error")
+    expect(within(item).getByText("Checks running (E2E) · Blocked: needs a required review").className).toContain("text-lw-needs")
+    expect(item.textContent).toMatch(/as of /)
   })
 
   it("reads the task, then shows its description, its worktree and the way to its ticket", () => {

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AwayLane, WorkerReach } from "../AwayLane"
 import { MemoryRouter } from "react-router-dom"
 import type { AwayOn, AwayReview, BoardCard, BoardWorker } from "../../../lib/board-types"
+import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 
 afterEach(cleanup)
 
@@ -127,12 +128,12 @@ describe("AwayLane", () => {
 
   it("draws an away task's stack without a button: the worker's author fixes it", () => {
     const prs = [
-      { repo: "acme/widget", branch: "b210", base: "main", pr_number: 210, pr_url: "", state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "pass", comment_count: 0, pinned: false, match_method: "", sync_outcome: "", sync_error: "" },
-      { repo: "acme/widget", branch: "b211", base: "b210", pr_number: 211, pr_url: "", state: "OPEN", is_draft: false, review_decision: "CHANGES_REQUESTED", check_status: "fail", comment_count: 0, pinned: false, match_method: "", sync_outcome: "", sync_error: "" },
+      { repo: "acme/widget", branch: "b210", base: "main", pr_number: 210, status: pull("ready"), pr_url: "", state: "OPEN", is_draft: false, review_decision: "APPROVED", check_status: "pass", comment_count: 0, pinned: false, match_method: "", sync_outcome: "", sync_error: "" },
+      { repo: "acme/widget", branch: "b211", base: "b210", pr_number: 211, status: pull(["failing", "changes"]), pr_url: "", state: "OPEN", is_draft: false, review_decision: "CHANGES_REQUESTED", check_status: "fail", comment_count: 0, pinned: false, match_method: "", sync_outcome: "", sync_error: "" },
     ]
     render(<MemoryRouter><AwayLane workers={[vm1]} cards={[{ ...away("T-1", "Fix login"), pull_requests: prs }]} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
     expect(screen.getByText("Stack of 2 PRs")).toBeTruthy()
-    expect(screen.getByTestId("stack-needs-you").textContent).toContain("#211CI failing")
+    expect(screen.getByTestId("stack-needs-you").textContent).toContain("#211CI failing: go")
     expect(screen.queryByRole("button", { name: /^Start / })).toBeNull()
   })
 })

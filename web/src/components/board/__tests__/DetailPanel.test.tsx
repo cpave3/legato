@@ -3,6 +3,7 @@ import { render, screen, cleanup, fireEvent, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event"
 import { DetailPanel } from "../DetailPanel"
 import type { CardDetail, PRMetaView } from "../../../lib/board-types"
+import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 vi.mock("../TaskAgentAction",()=>({TaskAgentAction:({ taskId, worktreePath, rememberedWorkingDir, resumableAgentKinds }: { taskId: string; worktreePath?: string; rememberedWorkingDir?: string; resumableAgentKinds?: string[] })=> <button data-task-primary-action data-task-id={taskId} data-worktree-path={worktreePath} data-remembered-working-dir={rememberedWorkingDir} data-resumable-agent-kinds={JSON.stringify(resumableAgentKinds)} className="min-h-9 w-full" type="button">Open agent</button>}))
 vi.mock("../TaskActivityTabs",()=>({TaskActivityTabs:()=>null}))
 vi.mock("../EarlierSessions",()=>({EarlierSessions:()=>null}))
@@ -130,33 +131,31 @@ describe("DetailPanel", () => {
     const pr = (number: number, more: Partial<PRMetaView> = {}): PRMetaView => ({ repo: "acme/widget", branch: `stack-${number}`, pr_number: number, pr_url: `https://github.com/acme/widget/pull/${number}`, state: "OPEN", is_draft: false, review_decision: "", check_status: "", comment_count: 0, pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "", ...more })
     renderPanel(makeCard({
       pr_meta: pr(11),
-      pull_requests: [pr(11, { check_status: "fail" }), pr(12, { is_draft: true }), pr(13, { state: "MERGED" })],
+      pull_requests: [pr(11, { status: pull("failing") }), pr(12, { is_draft: true, status: pull("draft") }), pr(13, { state: "MERGED", status: pull("merged") })],
     }))
     const list = screen.getByRole("list", { name: "Pull requests" })
     const items = within(list).getAllByRole("listitem")
-    expect(items.map(item => within(item).getByRole("link").textContent)).toEqual(["#11", "#12 (draft)", "#13"])
+    expect(items.map(item => within(item).getByRole("link").textContent)).toEqual(["#11", "#12", "#13"])
     expect(within(items[0]).getByRole("link").getAttribute("href")).toBe("https://github.com/acme/widget/pull/11")
-    expect(within(items[0]).getByText("CI failing")).toBeTruthy()
+    expect(within(items[0]).getByText("CI failing: go")).toBeTruthy()
     expect(within(items[1]).getByText("stack-12")).toBeTruthy()
-    expect(within(items[2]).getByText("merged")).toBeTruthy()
+    expect(within(items[2]).getByText("Merged")).toBeTruthy()
   })
 
-  it("names a pull request's review, checks, comments and end", () => {
+  it("names where a pull request stands and its comments", () => {
     const pr = (number: number, more: Partial<PRMetaView> = {}): PRMetaView => ({ repo: "acme/widget", branch: "", pr_number: number, pr_url: `https://github.com/acme/widget/pull/${number}`, state: "OPEN", is_draft: false, review_decision: "", check_status: "", comment_count: 0, pinned: false, match_method: "branch", sync_outcome: "linked", sync_error: "", ...more })
     renderPanel(makeCard({
       pr_meta: pr(1),
       pull_requests: [
-        pr(1, { review_decision: "APPROVED", check_status: "pass", comment_count: 3 }),
-        pr(2, { review_decision: "CHANGES_REQUESTED", check_status: "pending", state: "CLOSED" }),
+        pr(1, { status: pull("ready", { notes: ["Also failing on main: docs"] }), comment_count: 3 }),
+        pr(2, { status: pull(["changes", "running"]) }),
       ],
     }))
     const items = within(screen.getByRole("list", { name: "Pull requests" })).getAllByRole("listitem")
-    expect(within(items[0]).getByText("approved").className).toContain("text-emerald-400")
-    expect(within(items[0]).getByText("CI passing")).toBeTruthy()
+    expect(within(items[0]).getByText("Ready to merge").className).toContain("text-lw-live")
+    expect(within(items[0]).getByText("· Also failing on main: docs")).toBeTruthy()
     expect(within(items[0]).getByText("3 comments")).toBeTruthy()
-    expect(within(items[1]).getByText("changes requested").className).toContain("text-red-400")
-    expect(within(items[1]).getByText("CI pending")).toBeTruthy()
-    expect(within(items[1]).getByText("closed")).toBeTruthy()
+    expect(within(items[1]).getByText("Changes requested · Checks running (E2E)").className).toContain("text-lw-error")
     // No branch name beside a pull request without one.
     expect(items[0].querySelector(".font-mono")).toBeNull()
     expect(screen.getByText("Pull requests", { selector: "dt" })).toBeTruthy()

@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import type { PullStatus } from "./pullStatus"
 
 export type WorkflowInput = { type: "string"|"integer"|"boolean"|"json"|"task"|"repository"; required?: boolean; default?: unknown; description?: string; secret?: boolean; choices?: unknown[] }
 export type WorkflowOutput = { type: string; path?: string; media_type?: string; description?: string }
@@ -43,7 +44,7 @@ export type WorkflowArtifact = { id:string; run_id:string; step_id:string; path?
 // too: noted, not the author's to fix (LEG-711).
 // drafted_by_legato is when an agent's loop last turned the layer into a
 // draft for review, draft_problem why it could not (LEG-712).
-export type ReviewRunLayer = { number:number; url?:string; title?:string; state?:string; draft:boolean; mergeable?:string; checks_on_base?:string[]; drafted_by_legato?:string; draft_problem?:string }
+export type ReviewRunLayer = { number:number; url?:string; title?:string; state?:string; draft:boolean; status?:PullStatus; checks_on_base?:string[]; drafted_by_legato?:string; draft_problem?:string }
 export type ReviewStewardView = { held:boolean; last_wake?:string; last_wake_at?:string; reentries:number; max_reentries:number; idle_deadline?:string }
 export type ReviewLoopAction = "another_pass"|"message"|"end"|"stop_watching"|"watch_again"
 export type ReviewRunDetails = { phase:string; pass:number; summary:string; blocking_open:number; reason?:string; needs_you?:boolean; reviews:{pass:number;pr:number;url:string}[] | null
@@ -88,7 +89,7 @@ export const promptWorkflowStep=(baseUrl:string,id:string,step:string)=>apiFetch
 export async function fetchWorkflowArtifact(baseUrl:string,id:string):Promise<Blob>{const response=await apiFetch(baseUrl,`/api/workflow-artifacts/${encodeURIComponent(id)}`);if(!response.ok)throw new Error(await response.text());return response.blob()}
 // MergeWaitDetails is a waiting github.pr.wait step, as the run's details
 // give it (LEG-614).
-export type MergeWaitDetails = { repo:string; pr_number:number; url?:string; state?:string; head_branch?:string; base_branch?:string; conflicts?:boolean; check_status?:string; task_id?:string; task_title?:string; agent?:"" | "running" | "waiting"; notify:boolean; brief_id?:string; brief_count?:number; brief_title?:string; brief_url?:string }
+export type MergeWaitDetails = { repo:string; pr_number:number; url?:string; head_branch?:string; base_branch?:string; status?:PullStatus; task_id?:string; task_title?:string; agent?:"" | "running" | "waiting"; notify:boolean; brief_id?:string; brief_count?:number; brief_title?:string; brief_url?:string }
 // BriefGateDetails is a review loop's human gate (github.pr.review.wait,
 // mode brief): its brief, how many items still hold it, and where it is read.
 export type BriefGateDetails = { brief_id?:string; pending:number; title:string; url?:string }

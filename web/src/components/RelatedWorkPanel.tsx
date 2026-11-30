@@ -3,10 +3,11 @@ import { Link } from "react-router-dom"
 import { X } from "lucide-react"
 import { cn } from "../lib/utils"
 import { taskPullRequests, type CardDetail } from "../lib/board-types"
+import { pullStatus } from "../lib/pullStatus"
 import type { RelatedWorkItem } from "../lib/task-activity"
 import type { LegatoNavigationKind } from "../lib/navigation"
 import { relatedStatusChip, relatedStatusLabel, relatedStatusNote, relatedStatusText, splitRelated } from "../lib/relatedWork"
-import { ChecksMark, ReviewMark } from "./PullRequestMarks"
+import { PullState } from "./PullState"
 import { relatedAgentLabel, relatedLoopState, type RelatedAgent } from "../lib/related-agents"
 
 const KIND_LABEL: Record<LegatoNavigationKind, string> = {
@@ -135,12 +136,11 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
             {prs.map(pr => (
               <a key={`${pr.repo}#${pr.pr_number}`} href={pr.pr_url} target="_blank" rel="noreferrer" className={row}>
                 <span className={rowHead}>
-                  <span>Pull request · <span className="font-lw-mono">#{pr.pr_number}</span>{pr.is_draft && " · draft"}</span>
-                  <ChecksMark status={pr.check_status} />
+                  <span>Pull request · <span className="font-lw-mono">#{pr.pr_number}</span></span>
                 </span>
                 <span className="truncate font-lw-mono text-xs">{pr.branch || pr.repo}</span>
                 <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-lw-text-2">
-                  <ReviewMark decision={pr.review_decision} />
+                  <PullState status={pullStatus(pr)} />
                   {pr.comment_count > 0 && <><span aria-hidden="true" className="text-lw-faint">·</span><span>{pr.comment_count} {pr.comment_count === 1 ? "comment" : "comments"}</span></>}
                 </span>
               </a>
