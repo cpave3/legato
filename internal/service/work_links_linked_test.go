@@ -96,6 +96,10 @@ func TestAnEventThatNamesNothingConcernsEveryCard(t *testing.T) {
 			t.Errorf("%d %+v names %+v, want everything", tc.event, tc.payload, scope)
 		}
 	}
+	// Unless it says that it is of none.
+	if scope, all := workScopeOf(events.Event{Type: events.EventCardsRefreshed, Payload: events.CardsPayload{TaskIDs: []string{}}}); all || len(scope.Tasks) != 0 {
+		t.Errorf("an event of no card names %+v, everything %v", scope, all)
+	}
 }
 
 // Every event that may change a work item has a name for the log.

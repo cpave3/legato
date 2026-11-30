@@ -344,7 +344,7 @@ func (s *TaskHandoffService) archive(ctx context.Context, client *WorkerClient, 
 		return err
 	}
 	// The connection to the worker may no longer be needed.
-	s.publish(events.EventCardsRefreshed)
+	s.publish(events.EventCardsRefreshed, a.TaskID)
 	return nil
 }
 

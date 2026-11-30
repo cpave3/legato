@@ -124,7 +124,7 @@ func (s *WorkerService) MarkUnreachable(ctx context.Context, instanceID string) 
 		return
 	}
 	if marked && s.opts.Bus != nil {
-		s.opts.Bus.Publish(events.Event{Type: events.EventCardsRefreshed, At: time.Now()})
+		s.opts.Bus.Publish(cardsChanged(events.EventCardsRefreshed, awayCards(ctx, s.db, instanceID)))
 	}
 }
 
@@ -614,6 +614,21 @@ func (c *WorkerConnections) ping(ctx context.Context, id string, conn *websocket
 	}
 }
 
+// awayCards are the cards away on a worker, nil when that is not known.
+func awayCards(ctx context.Context, db *store.Store, id string) []string {
+	all, err := db.ListAwayTasks(ctx)
+	if err != nil {
+		return nil
+	}
+	var cards []string
+	for _, a := range all {
+		if a.WorkerInstanceID == id {
+			cards = append(cards, a.TaskID)
+		}
+	}
+	return cards
+}
+
 // awayOn lists the tasks away on a worker.
 func (c *WorkerConnections) awayOn(ctx context.Context, id string) ([]store.AwayTask, error) {
 	all, err := c.db.ListAwayTasks(ctx)
@@ -723,14 +738,14 @@ func (c *WorkerConnections) heard(ctx context.Context, id string) {
 		return
 	}
 	if before.UnreachableSince != nil || before.RefusedAt != nil {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 
 // refused records that the worker no longer accepts this main's token.
 func (c *WorkerConnections) refused(ctx context.Context, id string) {
 	if marked, err := c.db.SetWorkerRefused(ctx, id, c.opts.Now().UTC().Format(time.RFC3339)); err == nil && marked {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 
@@ -770,7 +785,7 @@ func (c *WorkerConnections) markUnreachable(ctx context.Context, id string, wc *
 		return
 	}
 	if marked {
-		c.publish(events.EventCardsRefreshed)
+		c.publish(events.EventCardsRefreshed, awayCards(ctx, c.db, id)...)
 	}
 }
 

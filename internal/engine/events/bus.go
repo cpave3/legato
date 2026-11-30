@@ -11,7 +11,8 @@ const (
 	EventCardMoved EventType = iota
 	EventCardUpdated
 	// EventCardsRefreshed: cards changed, or where their work is. Payload:
-	// CardsPayload; none when any may have.
+	// CardsPayload; none, or one with no list, when any may have, and one
+	// with an empty list when none did.
 	EventCardsRefreshed
 	EventSyncStarted
 	EventSyncCompleted

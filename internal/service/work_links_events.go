@@ -89,7 +89,7 @@ func cardEventTasks(payload any) ([]string, bool) {
 	case map[string]string:
 		return []string{p["id"]}, true
 	case events.CardsPayload:
-		return p.TaskIDs, len(p.TaskIDs) > 0
+		return p.TaskIDs, p.TaskIDs != nil
 	}
 	return nil, false
 }
