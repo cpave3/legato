@@ -70,8 +70,10 @@ The services hold the behaviour: `BoardService` for columns and cards, `SyncServ
 Legato keeps its state in one SQLite database, through `modernc.org/sqlite`, a SQLite written in Go, so the build needs no C. Queries use `sqlx` inside the store.
 
 - The database is at `~/.local/share/legato/legato.db` by default (`$XDG_DATA_HOME/legato/` when set), or at `db.path`.
-- Migrations are SQL files embedded from `internal/engine/store/migrations/`, numbered in order. A `schema_migrations` table records which have run. Migrations only go forward. Legato refuses a database whose schema is newer than the binary.
-- A new migration's file name must sort after every migration on `main` and in the latest release. Each migration is recorded by its position in the sorted list, so a file that sorts in the middle (a branch's `117_…` merged after `118_…` was released) moves the others, and databases made before it no longer open. When your branch is behind `main`, renumber its migrations to the next free number before merging. CI's `migrations` job (`scripts/migration-order.sh`) refuses a file that sorts too early.
+- Migrations are SQL files embedded from `internal/engine/store/migrations/`. A `schema_migrations` table records which have run. Migrations only go forward. Legato refuses a database whose schema is newer than the binary.
+- Make a migration with `task migration NAME=review_loop_draft`. It names the file by the UTC time, such as `20261129T134200_review_loop_draft.sql`. Legato applies each migration that a database has not run, in name order, so branches merge in either order. The older, numbered files are frozen.
+- A migration from a branch that merged late can run after one with a later name. When yours needs a table or column another migration makes, say so in a comment, and check that its name sorts after the other's.
+- CI's `migrations` job (`scripts/migrations-check.sh`) refuses a new numbered migration, two with the same name after the timestamp, and a change to one that a release or `main` has.
 - Each pooled connection turns on foreign keys and a 5-second busy timeout, so several Legato processes can share one database.
 - A task is one row in `tasks`. A task from a ticket provider has a provider, a remote ID and provider metadata; a local task has none.
 
