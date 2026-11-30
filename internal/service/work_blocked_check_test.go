@@ -66,6 +66,45 @@ func TestACheckBlockedByAnotherPullRequestIsDeclaredByTheSteward(t *testing.T) {
 	f.ok(f.engine.ClearCondition(ctx, agent, "a", declared.ID))
 }
 
+// Answering a check is declaring, and an execution that may not declare on
+// its card may not do it this way either: what stands is as it stood.
+func TestWhoMayOnlyLookCannotDeclareByAnsweringACheck(t *testing.T) {
+	t.Parallel()
+	for name, look := range map[string]func(f *engineFixture, who *ReviewAnswerer){
+		"a read-only agent": func(f *engineFixture, who *ReviewAnswerer) {
+			f.ok(f.db.SetExecutionReadOnly(context.Background(), who.ExecutionID))
+		},
+		"a reviewer": func(f *engineFixture, who *ReviewAnswerer) {
+			f.exec(`UPDATE agent_sessions SET slot = 'reviewer' WHERE id = (SELECT agent_session_id FROM executions WHERE id = 'ex-a')`)
+		},
+		"an ended agent": func(f *engineFixture, who *ReviewAnswerer) {
+			f.ok(f.db.TerminalizeExecution(context.Background(), who.ExecutionID, store.ExecutionSucceeded))
+		},
+		"no execution": func(_ *engineFixture, who *ReviewAnswerer) { who.ExecutionID = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			f, author, _ := blockedCheckFixture(t)
+			agent, err := f.engine.AgentCaller(ctx, "ex-a")
+			f.ok(err)
+			_, err = f.declare(agent, "a", "merged:acme/widget#12")
+			f.ok(err)
+			look(f, &author)
+			if _, _, err := f.engine.AnswerBlockedCheck(ctx, author, "k-4-go", "It needs #12.", "merged:acme/widget#12"); !errors.Is(err, ErrConditionNotAllowed) && !errors.Is(err, ErrReviewAnswerRefused) {
+				t.Fatalf("answered: %v", err)
+			}
+			rows, err := f.db.ListWorkConditions(ctx, []string{"a"})
+			if err != nil || len(rows) != 1 || rows[0].Source != WorkFromAgent {
+				t.Errorf("stand %+v, %v; want the agent's own", rows, err)
+			}
+			if item, err := f.db.GetHandoffReviewItem(ctx, "own-wr-1", "k-4-go"); err != nil || item.Answer != "" {
+				t.Errorf("item %+v, %v", item, err)
+			}
+		})
+	}
+}
+
 // The answer and what is declared with it are one: an answer that cannot be
 // kept leaves what stood, as it stood.
 func TestAnAnswerThatCannotBeKeptDeclaresNothing(t *testing.T) {

@@ -58,7 +58,6 @@ func (e *WorkEngine) checksCard(ctx context.Context, who ReviewAnswerer, loopTas
 	}
 	owners := newWorkOwners(e.db)
 	card = owners.prByID(ctx, WorkPRID(loop.Repo, item.PR)).Task
-	own := owners.answerers(ctx, who)
 	switch {
 	case owners.err != nil:
 		return by, "", owners.err
@@ -66,18 +65,17 @@ func (e *WorkEngine) checksCard(ctx context.Context, who ReviewAnswerer, loopTas
 		return by, "", fmt.Errorf("%w: #%d is of no card", ErrConditionInvalid, item.PR)
 	case who.Operator:
 		return OperatorCaller(), card, nil
-	case card != own:
+	}
+	// The steward's declaration is on the agent's word: only of one that may
+	// declare itself.
+	agent, err := e.AgentCaller(ctx, who.ExecutionID)
+	if err != nil {
+		return by, "", err
+	}
+	if card != agent.TaskID {
 		return by, "", fmt.Errorf("%w: #%d is another card's: an agent says what its own card's pull requests wait for; the operator says it of any", ErrConditionNotAllowed, item.PR)
 	}
 	return WorkCaller{Kind: WorkFromSteward, Name: loop.ID}, card, nil
-}
-
-// answerers is the card of the agent that answers.
-func (o *workOwners) answerers(ctx context.Context, who ReviewAnswerer) string {
-	if owner := o.agentByID(ctx, who.ExecutionID); owner.Task != "" {
-		return owner.Task
-	}
-	return o.task(ctx, who.TaskID)
 }
 
 // loopOfCheck is the loop a task hosts, which must hold the pull request a
