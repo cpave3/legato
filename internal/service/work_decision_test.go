@@ -428,11 +428,19 @@ func TestTheDecisionsOfACardAwayOnAWorker(t *testing.T) {
 		}
 		return WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view, Ended: ended, Work: &WorkerWork{WorkState: WorkState{State: state, Rule: "r", Reason: "why", Decision: d}}}}
 	}
+	question := WorkDecision{ID: "question:op-1", Kind: WorkDecideQuestion, Verb: "Answer", Target: "/agents", ClearedWhen: workClearedAnswered, Since: workNow}
+	plan := WorkDecision{ID: "plan:p@1", Kind: WorkDecidePlan, Verb: "Open plan", Target: "/plans/p", ClearedWhen: workClearedVerdict, Since: workNow}
+	with := func(f WorkFacts, also ...WorkDecision) WorkFacts {
+		f.Away.Work.Also = also
+		return f
+	}
 	for name, tc := range map[string]struct {
 		facts WorkFacts
 		state string
 		want  []string
 	}{
+		"its own, with more":             {with(says(AwayViewIdle, WorkNeedsDecision, &question), plan, merge), WorkNeedsDecision, []string{"question:op-1", "merge:acme/widget#7", "plan:p@1"}},
+		"another leads here":             {with(says(AwayViewIdle, WorkNeedsDecision, &plan), question), WorkNeedsDecision, []string{"question:op-1", "plan:p@1"}},
 		"its own":                        {says(AwayViewIdle, WorkReadyToMerge, &merge), WorkReadyToMerge, []string{"merge:acme/widget#7"}},
 		"its own, and done there":        {says(AwayViewDone, WorkReadyToMerge, &merge), WorkNeedsDecision, []string{"bring_home:h-1", "merge:acme/widget#7"}},
 		"an older worker's":              {says(AwayViewNeedsYou, WorkNeedsDecision, nil), WorkNeedsDecision, []string{"away:h-1"}},

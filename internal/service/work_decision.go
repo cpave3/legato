@@ -136,7 +136,7 @@ func (f *WorkFacts) led(offers []workOffer) *WorkState {
 	}
 	slices.SortStableFunc(offers, func(a, b workOffer) int { return f.compareOffers(&a.decision, &b.decision) })
 	state := *offers[0].state
-	state.Decision = &offers[0].decision
+	state.Decision, state.Also = &offers[0].decision, nil
 	for _, o := range offers[1:] {
 		state.Also = append(state.Also, o.decision)
 	}

@@ -174,6 +174,15 @@ func TestTheMeasuresOfNeedsYou(t *testing.T) {
 	if m.NeverARow != len(acts) || strings.Join(acts, " ") != "merge:acme/widget#20 question:op-3" {
 		t.Errorf("never a row: %d %v", m.NeverARow, acts)
 	}
+	// An answer typed to the agent is one too, and the newest is first, however
+	// its time is written.
+	f.exec(`INSERT INTO operator_items (id, task_id, attribution_task_id, execution_id, kind, title, status, close_reason, closed_at) VALUES ('op-4', 'plan', 'plan', 'ex-1', 'question', 'Typed?', 'closed', 'operator_turn', ?)`, f.now.Add(time.Second).Format(time.RFC3339))
+	f.exec(`INSERT INTO plans (id, task_id, name, title, status, latest_revision, approved_at) VALUES ('pl-2', 'plan', 'q', 'Late', 'approved', 1, ?)`, f.now.Add(time.Minute).Format("2006-01-02 15:04:05"))
+	m, err = f.engine.Measures(ctx, 7)
+	f.ok(err)
+	if len(m.Acts) != 4 || m.Acts[0].Decision != "plan:pl-2@1" || m.Acts[1].Decision != "question:op-4" {
+		t.Errorf("acts %+v", m.Acts)
+	}
 	// A card that is archived or deleted takes its decision with it.
 	f.opened("gone", 8, "feat-8", "main", by("cam"))
 	f.sweepAll()

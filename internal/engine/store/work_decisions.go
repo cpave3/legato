@@ -97,7 +97,7 @@ func (s *Store) ListWorkOperatorActs(ctx context.Context, since time.Time) ([]Wo
 		WHERE a.status IN ('approved', 'denied', 'answered', 'dismissed', 'failed') AND a.decided_by <> '' AND datetime(a.decided_at) >= datetime(?1)
 		UNION ALL SELECT 'question:' || o.id, w.task_id, o.title, o.closed_at, '', 0
 		FROM operator_items o LEFT JOIN work_links l ON l.kind = '`+WorkLinkOperatorItem+`' AND l.thread_id = o.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, o.attribution_task_id)
-		WHERE o.status = 'closed' AND o.kind IN ('question', 'action') AND o.close_reason IN ('`+OperatorItemDone+`', '`+OperatorItemAnswered+`') AND datetime(o.closed_at) >= datetime(?1)
+		WHERE o.status = 'closed' AND o.kind IN ('question', 'action') AND o.close_reason IN ('`+OperatorItemDone+`', '`+OperatorItemAnswered+`', '`+OperatorItemOperatorTurn+`') AND datetime(o.closed_at) >= datetime(?1)
 		UNION ALL SELECT 'plan:' || p.id || CASE WHEN p.latest_revision > 0 THEN '@' || p.latest_revision ELSE '' END, w.task_id, p.title, COALESCE(p.approved_at, p.rejected_at), '', 0
 		FROM plans p LEFT JOIN work_links l ON l.kind = '`+WorkLinkPlan+`' AND l.thread_id = p.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, p.task_id)
 		WHERE datetime(COALESCE(p.approved_at, p.rejected_at)) >= datetime(?1)
@@ -107,5 +107,5 @@ func (s *Store) ListWorkOperatorActs(ctx context.Context, since time.Time) ([]Wo
 		WHERE s.state = 'merged' AND datetime(json_extract(s.status, '$.merged_at')) >= datetime(?1)
 		) acts WHERE NOT EXISTS (SELECT 1 FROM away_tasks a WHERE a.task_id = acts.task_id
 			AND datetime(a.created_at) <= datetime(acts.at) AND (a.closed_at IS NULL OR datetime(a.closed_at) >= datetime(acts.at)))
-		ORDER BY at, decision`, since.UTC().Format(time.RFC3339))
+		ORDER BY julianday(at), decision`, since.UTC().Format(time.RFC3339))
 }
