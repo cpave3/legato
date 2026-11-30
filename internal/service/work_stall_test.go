@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -204,6 +205,11 @@ func TestNotAStall(t *testing.T) {
 			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
 			return f
 		},
+		"a working agent whose work waits for something": func() WorkFacts {
+			f := quietAgent(old)
+			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
+			return f
+		},
 		"an author that declared a block, with answers open": func() WorkFacts {
 			f := toldLoop(old)
 			f.Conditions = []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#9", Label: "#9 to merge", Known: WorkTargetFact{State: "open"}}}
@@ -387,6 +393,42 @@ func TestTwoNudgesMakeADecision(t *testing.T) {
 	facts.PRs[0].Head, facts.Loops[0].Layers[0].CleanHead, facts.Loops[0].Told[0].Head = "sha-2", "sha-2", "sha-2"
 	if got := Derive(facts, workNow.Add(time.Hour)); got.State != WorkStalledNudge || got.Stall.Nudge.Nudges != 0 {
 		t.Errorf("after a push: %s %+v, want the count to start again", got.State, got.Stall)
+	}
+}
+
+// A slow check's nudge goes to the slot of the agent that runs.
+func TestASlowCheckNudgesTheAgentThatRuns(t *testing.T) {
+	t.Parallel()
+	facts := runningCheck(0)(workNow.Add(-time.Hour))
+	facts.Agents[0].Slot = "triage"
+	if got := Derive(facts, workNow); got.State != WorkStalledNudge || got.Stall.Nudge.On != (WorkActOn{TaskID: "card", Slot: "triage"}) {
+		t.Errorf("%s %+v", got.State, got.Stall)
+	}
+}
+
+// The Reeve's one nudge is of a stall since its thread last made progress.
+func TestTheReevesNudgeComesBackWithProgress(t *testing.T) {
+	t.Parallel()
+	facts := stoppedStep(workNow.Add(-40 * time.Minute))
+	agent := facts.Runs[0].Steps[0].Agent
+	agent.LastToolAt = workNow.Add(-5 * time.Hour)
+	actsOf(&facts, store.WorkStallTry, workNow.Add(-4*time.Hour), workNow.Add(-4*time.Hour), workNow.Add(-4*time.Hour))
+	actsOf(&facts, store.WorkStallNudge, workNow.Add(-3*time.Hour))
+	facts.StallActs[3].By = WorkFromReeve
+	may := func() error {
+		state := Derive(facts, workNow)
+		return mayNudge(&facts, &state, WorkCaller{Kind: WorkFromReeve})
+	}
+	if err := may(); !errors.Is(err, ErrNudgeNotAllowed) {
+		t.Fatalf("nudged once, no progress: %v", err)
+	}
+	agent.LastToolAt = workNow.Add(-2 * time.Hour)
+	actsOf(&facts, store.WorkStallTry, workNow.Add(-30*time.Minute), workNow.Add(-25*time.Minute), workNow.Add(-20*time.Minute))
+	for i := range facts.StallActs[4:] {
+		facts.StallActs[4+i].MovedAt = agent.LastToolAt
+	}
+	if err := may(); err != nil {
+		t.Fatalf("after it worked on, and stalled again: %v", err)
 	}
 }
 

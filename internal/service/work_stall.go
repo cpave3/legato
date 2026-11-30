@@ -224,24 +224,36 @@ func decideStall(f *WorkFacts, now time.Time) *WorkState {
 	return nil
 }
 
+// actsSince are what was done about a stall since its thread, which last
+// moved at moved, made progress.
+func (f *WorkFacts) actsSince(key string, moved time.Time) []WorkStallActFact {
+	var out []WorkStallActFact
+	for _, act := range f.StallActs {
+		if act.Key != key {
+			continue
+		}
+		if workProgressed(out, act.MovedAt) {
+			out = nil
+		}
+		out = append(out, act)
+	}
+	if workProgressed(out, moved) {
+		return nil
+	}
+	return out
+}
+
+// workProgressed says a thread that moved at moved went on for longer than
+// healing takes after the last of some acts.
+func workProgressed(acts []WorkStallActFact, moved time.Time) bool {
+	return len(acts) > 0 && moved.Sub(acts[len(acts)-1].At) > workHealFor
+}
+
 // acts are when something of a kind was done about a stall, since its thread
 // last made progress.
 func (f *WorkFacts) acts(s *workStalling, kind string) []time.Time {
-	var all []WorkStallActFact
-	for _, act := range f.StallActs {
-		if act.Key != s.key() {
-			continue
-		}
-		if len(all) > 0 && act.MovedAt.Sub(all[len(all)-1].At) > workHealFor {
-			all = nil
-		}
-		all = append(all, act)
-	}
-	if len(all) > 0 && s.moved.Sub(all[len(all)-1].At) > workHealFor {
-		return nil
-	}
 	var out []time.Time
-	for _, act := range all {
+	for _, act := range f.actsSince(s.key(), s.moved) {
 		if act.Kind == kind {
 			out = append(out, act.At)
 		}
@@ -364,8 +376,12 @@ func (agent *WorkAgentFact) atWork(l WorkLimits, now time.Time) bool {
 	return agent.works() && agent.progresses(l, agent.ActivityAt, now)
 }
 
-// stalledAgents are the working agents that call no tool.
+// stalledAgents are the working agents that call no tool, of work that waits
+// for nothing.
 func (f *WorkFacts) stalledAgents(now time.Time) []workStalling {
+	if f.allHeld() {
+		return nil
+	}
 	var out []workStalling
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.works() && !agent.reviews() && agent.Gate == "" && !f.waitsOnPeople(agent.ExecutionID) {
@@ -680,22 +696,22 @@ func (f *WorkFacts) stalledChecks(now time.Time) []workStalling {
 			s := workStalling{rule: WorkRuleChecksSlow, thread: pr.name(), mark: pr.Head + "." + check.Name + "." + check.StartedAt.UTC().Format(workFormatMark), since: check.StartedAt,
 				after: f.Limits.scaled(max(workStallChecks, 2*check.Usual)), github: true,
 				why: fmt.Sprintf("%s: %s has run for %s", pr.name(), check.Name, workFor(now.Sub(check.StartedAt))), label: "Nudge the agent", actions: workPRActions}
-			s.on.TaskID, s.nudge = f.toNudge()
+			s.on, s.nudge = f.toNudge()
 			out = append(out, s)
 		}
 	}
 	return out
 }
 
-// toNudge is the agent of the item that a nudge tells, its main one that
-// runs; no act for none.
-func (f *WorkFacts) toNudge() (taskID, act string) {
+// toNudge is the agent of the item that a nudge tells, the first that runs; no
+// act for none.
+func (f *WorkFacts) toNudge() (on WorkActOn, act string) {
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.running() && !agent.reviews() {
-			return agent.TaskID, WorkActMessage
+			return WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}, WorkActMessage
 		}
 	}
-	return "", ""
+	return WorkActOn{}, ""
 }
 
 // workFor is how long something has gone on, in words: 43m, 2h10m.

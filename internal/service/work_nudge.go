@@ -129,16 +129,17 @@ func mayNudge(f *WorkFacts, state *WorkState, by WorkCaller) error {
 		return fmt.Errorf("%w: it is yours to decide", ErrNothingToNudge)
 	case !state.Stall.Nudge.Offered:
 		return fmt.Errorf("%w: it may be again at %s", ErrNudgeSoon, state.Stall.Nudge.AgainAt.UTC().Format(time.RFC3339))
-	case by.Kind == WorkFromReeve && f.reeveNudged(state.Stall.Key):
+	case by.Kind == WorkFromReeve && f.reeveNudged(state.Stall):
 		return fmt.Errorf("%w: the Reeve nudged this stall once already", ErrNudgeNotAllowed)
 	}
 	return nil
 }
 
-// reeveNudged says the Reeve nudged a stall.
-func (f *WorkFacts) reeveNudged(key string) bool {
-	return slices.ContainsFunc(f.StallActs, func(act WorkStallActFact) bool {
-		return act.Key == key && act.Kind == store.WorkStallNudge && act.By == WorkFromReeve
+// reeveNudged says the Reeve nudged a stall, since its thread last made
+// progress.
+func (f *WorkFacts) reeveNudged(stall *WorkStall) bool {
+	return slices.ContainsFunc(f.actsSince(stall.Key, stall.MovedAt), func(act WorkStallActFact) bool {
+		return act.Kind == store.WorkStallNudge && act.By == WorkFromReeve
 	})
 }
 
