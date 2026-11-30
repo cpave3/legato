@@ -46,6 +46,8 @@ type WorkItem struct {
 	// Behind are the sources of its facts past their budgets
 	// (WorkSource...): what rests on them is last known.
 	Behind []string `json:"behind"`
+	// Unblocks are the items that wait for it, worked out as it is served.
+	Unblocks WorkUnblocks `json:"unblocks"`
 	// Worker is the worker a card away on one is on, nil for another.
 	Worker *WorkItemWorker `json:"worker,omitempty"`
 	// Revision is of the write that last changed it; AsOf when its facts
@@ -489,6 +491,7 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 		item.Worker = workers[row.TaskID]
 		out.Items = append(out.Items, item)
 	}
+	addUnblocks(out.Items)
 	return out, nil
 }
 
@@ -525,7 +528,19 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 		return nil, err
 	}
 	item.Worker = workers[taskID]
-	return item, nil
+	waiting, err := e.waiting(ctx)
+	item.Unblocks = waiting.of(taskID)
+	return item, err
+}
+
+// waiting is which items wait for what, as they are kept.
+func (e *WorkEngine) waiting(ctx context.Context) (*workWaiting, error) {
+	rows, err := e.db.ListWaitingWorkItems(ctx)
+	items := make([]WorkItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, workOfRow(row))
+	}
+	return newWorkWaiting(items), err
 }
 
 // workersOf are the workers of the cards away on one, by card. They are
