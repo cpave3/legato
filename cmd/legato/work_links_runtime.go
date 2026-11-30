@@ -38,14 +38,9 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
-	tell := workConditionsTeller(ctx, db, send)
+	contains := service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains
 	engine := service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(ctx, db, send), ReeveWakes: cfg.Reeve.Watch.Wake, Budgets: workBudgets(cfg),
-		Declared: func(taskIDs []string) {
-			if tell != nil {
-				go tell(taskIDs)
-			}
-		},
-		Commit: version.Commit(), Contains: service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains,
+		Declared: tellConditions(ctx, db, send), Commit: version.Commit(), Contains: contains,
 		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, Compare: disagreements.Compare})
 	links.After = engine.Linked
 	if bus != nil {
@@ -62,6 +57,24 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
 	return &workRuntime{engine: engine, disagreements: disagreements, stop: cancel}
+}
+
+// newWorkConditions is the state engine as what declares and clears
+// conditions uses it, which computes nothing: the process that computes hears
+// of each on bus, or, in another, by declared.
+func newWorkConditions(cfg *config.Config, db *store.Store, bus *events.Bus, declared func(taskIDs []string)) *service.WorkEngine {
+	return service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Declared: declared, Budgets: workBudgets(cfg),
+		Commit: version.Commit(), Contains: service.NewCommitContainment(config.ResolveDataDir(cfg), gitrepo.Runner{}).Contains})
+}
+
+// tellConditions is workConditionsTeller for a process that goes on: it keeps
+// nobody waiting.
+func tellConditions(ctx context.Context, db *store.Store, send func(context.Context, ipc.Message)) func(taskIDs []string) {
+	tell := workConditionsTeller(ctx, db, send)
+	if tell == nil {
+		return nil
+	}
+	return func(taskIDs []string) { go tell(taskIDs) }
 }
 
 // workBudgets are the budgets of the sources this configuration's schedules

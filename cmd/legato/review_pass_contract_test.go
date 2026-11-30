@@ -146,7 +146,7 @@ func TestReviewPassGoesThroughTheBrokerAsTheSession(t *testing.T) {
 	cfg, db := reviewPassStore(t)
 	reviewedTask(t, db, "task-1", store.SlotMain, "lgb_author")
 	reviewedTask(t, db, "task-1", service.SlotReviewer, "lgb_reviewer")
-	host := startBrokerHost(context.Background(), db, shortDir(t), brokerHostOptions{Deps: hostBrokerDeps(cfg, db, nil, nil, nil, nil, nil, nil)})
+	host := startBrokerHost(context.Background(), db, shortDir(t), brokerHostOptions{Deps: hostBrokerDeps(cfg, db, nil, nil, nil, nil, nil, nil, newWorkConditions(cfg, db, nil, nil))})
 	t.Cleanup(host.Stop)
 	unloadableConfig(t)
 	t.Setenv("LEGATO_BROKER_SOCKET", host.SocketPath())

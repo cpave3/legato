@@ -437,6 +437,19 @@ func commandTree() *commandDef {
 			"legato review-pass end --loop rl-1a2b3c4d5e6f"),
 	)
 
+	const waitsFor = "What it waits for: merged:owner/name#12, closed:KEY, or running:KEY@instance (a worker's name or ID; here, or no instance, for this Legato)"
+	workTask := optionalArg("task", "A card's ID or its ticket's key; an agent's own card in a session, which it may leave out")
+	work := group("work", "Say what a work item waits for: any card on the host, your own in a session", []string{"legato work block LEG-731 --on merged:acme/widget#12 --reason \"its schema first\""},
+		leaf("block", "Declare that a card waits for a pull request to merge, a ticket to close, or an instance to run something", runWorkBlockContract, []argumentDef{workTask},
+			[]commandFlag{valueFlag("on", "condition", waitsFor), valueFlag("reason", "text", "Why, in a sentence"), jsonFlag},
+			"legato work block LEG-731 --on merged:acme/widget#12 --reason \"its schema first\"", "legato work block --on closed:LEG-730 --reason \"uses its API\" --json", "legato work block CE-8 --on running:LEG-730@vm-1 --reason \"tests against it\""),
+		leaf("unblock", "Clear a condition that was declared", runWorkUnblockContract, []argumentDef{workTask},
+			[]commandFlag{valueFlag("on", "condition", "What it was declared to wait for"), valueFlag("id", "number", "Or the condition's number, as conditions lists it"), jsonFlag},
+			"legato work unblock LEG-731 --on merged:acme/widget#12", "legato work unblock LEG-731 --id 4 --json"),
+		leaf("conditions", "List what was declared of a card and stands", runWorkConditionsContract, []argumentDef{workTask}, []commandFlag{jsonFlag},
+			"legato work conditions LEG-731", "legato work conditions --json"),
+	)
+
 	mcp := group("mcp", "Give an agent Legato's tools over the Model Context Protocol", []string{"legato mcp serve"},
 		leaf("serve", "Serve Legato's tools to the agent of this session over stdio", runMCPServeContract, nil,
 			[]commandFlag{valueFlag("task", "task-id", "Session task; defaults to LEGATO_TASK_ID"), valueFlag("execution-id", "id", "Owning Legato execution ID; defaults to LEGATO_EXECUTION_ID")},
@@ -447,7 +460,7 @@ func commandTree() *commandDef {
 		"It speaks MCP on stdin and stdout and acts on the session it was started in: showing artifacts and cards in the web UI, reading the task, recording notes and messaging peer agents."
 
 	root := group("", "Legato task management and AI-agent orchestration", []string{"legato task list", "legato workflow list --json"},
-		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, review, reviewPass, workflow, swarm, attention, learn, hooks, mcp,
+		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, review, reviewPass, work, workflow, swarm, attention, learn, hooks, mcp,
 		leaf("serve", "Run the Legato web server", runServeCmd, nil, []commandFlag{valueFlag("port", "port", "Listening port"), boolFlag("hot-reload", "Supervise this foreground server and restart after binary replacement")}, "legato serve --port 3080", "legato --hot-reload serve --port 3080"),
 		authGroup,
 		configGroup,

@@ -22,10 +22,10 @@ import (
 // on the host, who names a loop by its ID with --loop (LEG-583), or a task
 // with --task as before.
 
-// reviewPassInSession reports whether the command runs for an agent session:
+// inAgentSession reports whether a command runs for an agent session:
 // it has a broker, or a session's identity (the host sets both variables
 // when it runs a forwarded command for a session, from the broker token).
-func reviewPassInSession() bool {
+func inAgentSession() bool {
 	if _, _, ok := brokerSession(); ok {
 		return true
 	}
@@ -34,7 +34,7 @@ func reviewPassInSession() bool {
 
 // reviewPassAnswerer is who the command acts for, or why it is refused.
 func reviewPassAnswerer(verb string, parsed parsedArgs) (service.ReviewAnswerer, *commandError) {
-	if reviewPassInSession() {
+	if inAgentSession() {
 		if parsed.Present["loop"] {
 			return service.ReviewAnswerer{}, loopInSession(verb)
 		}

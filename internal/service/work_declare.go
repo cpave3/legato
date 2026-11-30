@@ -46,6 +46,9 @@ type WorkCaller struct {
 	TaskID string
 }
 
+// OperatorCaller is the operator.
+func OperatorCaller() WorkCaller { return WorkCaller{Kind: WorkFromOperator, Name: WorkFromOperator} }
+
 // DeclaredCondition is a condition that was declared and stands.
 type DeclaredCondition struct {
 	ID         int64  `json:"id"`

@@ -18,10 +18,6 @@ func workOf(t *testing.T, s *store.Store) *service.WorkEngine {
 	return service.NewWorkEngine(s, service.WorkEngineOptions{})
 }
 
-func operatorCaller() service.WorkCaller {
-	return service.WorkCaller{Kind: service.WorkFromOperator, Name: service.WorkFromOperator}
-}
-
 // standing is what was declared of a card and stands, as predicate:target.
 func standing(t *testing.T, s *store.Store, card string) string {
 	t.Helper()
@@ -111,10 +107,10 @@ func TestWorkRefusalsHaveCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	work := workOf(t, s)
-	if _, err := work.DeclareCondition(ctx, operatorCaller(), "task2", "closed:task1", "its API"); err != nil {
+	if _, err := work.DeclareCondition(ctx, service.OperatorCaller(), "task2", "closed:task1", "its API"); err != nil {
 		t.Fatal(err)
 	}
-	byOperator, err := work.DeclareCondition(ctx, operatorCaller(), "task1", "merged:acme/widget#9", "its schema")
+	byOperator, err := work.DeclareCondition(ctx, service.OperatorCaller(), "task1", "merged:acme/widget#9", "its schema")
 	if err != nil {
 		t.Fatal(err)
 	}

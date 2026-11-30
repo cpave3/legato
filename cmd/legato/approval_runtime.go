@@ -98,7 +98,8 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.scope != nil {
 		scope = rt.scope
 	}
-	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope)
+	conditions := newWorkConditions(cfg, db, bus, tellConditions(ctx, db, broadcastWorkItems))
+	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope, conditions)
 	broker := startBrokerHost(ctx, db, ipc.SocketDir(), brokerHostOptions{Deps: deps})
 	stops = append(stops, broker.Stop)
 	rt.brokerOwner = broker.Owner
@@ -315,7 +316,7 @@ func (rt *approvalRuntime) reviewPasses() cli.MCPReviews {
 // hostBrokerDeps is what the host's broker serves agent-side processes:
 // Legato's MCP tools, forwarded commands of the sandbox, and, with a
 // credential broker, the values `legato credential get` and `exec` ask for.
-func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentService, credentials *service.CredentialBroker, caseReplies *service.CaseReplyService, reviews func() cli.MCPReviews, upstream cli.MCPUpstream, scope cli.MCPScope) cli.BrokerDeps {
+func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentService, credentials *service.CredentialBroker, caseReplies *service.CaseReplyService, reviews func() cli.MCPReviews, upstream cli.MCPUpstream, scope cli.MCPScope, work cli.WorkConditions) cli.BrokerDeps {
 	deps := cli.BrokerDeps{Push: agentPushNotifier(cfg), OS: agentOSNotifier(cfg), ClaudeModels: cfg.Adapters["claude-code"].Models}
 	deps.ClaudeTmpDir = func(executionID string) string { return sandboxScratch(cfg).Tmp(executionID) }
 	deps.Ops = cli.MCPBrokerOps(func(cli.BrokerCaller) cli.MCPOptions {
@@ -335,7 +336,7 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 		}
 		opts.Reeve = reeveTools(cfg, db)
 		opts.Upstream = upstream
-		opts.Scope = scope
+		opts.Scope, opts.Work = scope, work
 		return opts
 	})
 	// Agents in the sandbox run their own `legato` commands here.
@@ -345,6 +346,10 @@ func hostBrokerDeps(cfg *config.Config, db *store.Store, agents service.AgentSer
 	// review-pass feedback and answer act for the caller's own session,
 	// which only its broker token names (B4).
 	for name, op := range cli.ReviewPassBrokerOps(db, agentHasSkill(cfg, db)) {
+		deps.Ops[name] = op
+	}
+	// legato work acts for the caller's own agent, on its own card.
+	for name, op := range cli.WorkBrokerOps(work) {
 		deps.Ops[name] = op
 	}
 	// Values come from this broker, whose stores (1Password) stay signed in.
