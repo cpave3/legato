@@ -90,14 +90,53 @@ func countOther(head []WatchCheck, name string, onBase func(name string) bool) (
 	return c, true
 }
 
-// latestRun is the run of a check that stands among several of the same
-// name: one not cancelled over a cancelled one (a newer push or a re-run
-// superseded it), then the newest (the larger run ID).
+// latestRun is what stands for a check among its runs: of each workflow
+// and event that runs it the latest (latestOfGroup), and of those the one
+// that says most against it (failing, pending, passing, then cancelled), so
+// two workflows with a job of one name never hide each other.
 func latestRun(checks []WatchCheck, name string) (WatchCheck, bool) {
+	var best WatchCheck
+	found, required := false, false
+	var groups []string
+	for _, c := range checks {
+		if c.Name != name {
+			continue
+		}
+		required = required || c.Required
+		if slices.Contains(groups, c.Group) {
+			continue
+		}
+		groups = append(groups, c.Group)
+		latest := latestOfGroup(checks, name, c.Group)
+		if !found || checkWeight(latest) > checkWeight(best) {
+			best, found = latest, true
+		}
+	}
+	best.Required = required
+	return best, found
+}
+
+// checkWeight orders the runs of one name in different workflows.
+func checkWeight(c WatchCheck) int {
+	switch {
+	case cancelled(c):
+		return 0
+	case c.State == CheckFailing:
+		return 3
+	case c.State == CheckPending:
+		return 2
+	}
+	return 1
+}
+
+// latestOfGroup is the run of a check in one group that stands: one not
+// cancelled over a cancelled one (a newer push or a re-run superseded it),
+// then the newest (the larger run ID).
+func latestOfGroup(checks []WatchCheck, name, group string) WatchCheck {
 	var best WatchCheck
 	found := false
 	for _, c := range checks {
-		if c.Name != name {
+		if c.Name != name || c.Group != group {
 			continue
 		}
 		switch {
@@ -111,7 +150,7 @@ func latestRun(checks []WatchCheck, name string) (WatchCheck, bool) {
 		}
 		best, found = c, true
 	}
-	return best, found
+	return best
 }
 
 // cancelled says a check run was cancelled: GitHub's REST and GraphQL
