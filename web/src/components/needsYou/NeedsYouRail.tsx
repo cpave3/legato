@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useLayoutEffect, useState } from "react"
+import { Link, useLocation } from "react-router-dom"
 import { Check, ChevronLeft, ChevronRight, CircleHelp, ShieldCheck, SlidersHorizontal } from "lucide-react"
-import { itemAgent, needsYouKind, needsYouKinds, railLeavesOut } from "../../lib/needsYou"
-import { RAIL_FOLDED, RAIL_OPEN, setRailFolded, setRailPresent, useRailState } from "../../lib/railState"
+import { itemAgent, needsYouKind, needsYouKinds, railLeavesOut, railPage } from "../../lib/needsYou"
+import { RAIL_FOLDED, RAIL_OPEN, setRailFolded, setRailPage, setRailPresent, useRailState } from "../../lib/railState"
 import { useAgentInView, useRailApprovals, useRailItems } from "../../hooks/useNeedsYou"
 import { kindIcons, toneClass } from "../../lib/needsYouIcons"
 import { approvalQuestions } from "../../lib/questionDrafts"
@@ -18,7 +18,7 @@ export function RailFooter({ hidden, fyi }: { hidden: number; fyi: number }) {
   if (!left) return null
   return (
     <div className="flex flex-wrap gap-x-1.5 border-t border-lw-line px-4 py-2.5 text-[11.5px] text-lw-text-2">
-      <span>{left}</span><span>·</span><Link to="/attention" className="text-lw-link hover:underline">All in Attention</Link>
+      <span>{left}</span><span>·</span><Link to="/attention?view=all" className="text-lw-link hover:underline">All in Attention</Link>
     </div>
   )
 }
@@ -27,6 +27,9 @@ export function RailFooter({ hidden, fyi }: { hidden: number; fyi: number }) {
 // needs the operator, by the rail settings. Folded, it is a strip with the
 // count and one icon per item.
 export function NeedsYouRail() {
+  const { pathname, search } = useLocation()
+  const page = railPage(pathname, search)
+  useLayoutEffect(() => setRailPage(page), [page])
   const { folded } = useRailState()
   const [tip, setTip] = useState<string | null>(null)
   const { items, hidden, fyi, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
-import { fetchRailAttention, itemAgent } from "../lib/needsYou"
+import type { AttentionItem } from "../lib/attention"
+import { fetchRailAttention, itemAgent, needsYouKind } from "../lib/needsYou"
 import { queryKeys } from "../lib/query"
 import { useFocusMode } from "../lib/focusMode"
 import { clearSnooze, DEFAULT_SNOOZE_MS, holdsWork, readSnooze, snoozeOver, writeSnooze, type SheetCandidate } from "../lib/railSnooze"
@@ -60,6 +61,16 @@ function useModalOpen(): boolean {
   return modal
 }
 
+type Looking = { mission: boolean; inView: string | null; choice: ReturnType<typeof useAutoOpen> }
+
+// opensFor says whether an item may open the sheet, where the operator looks.
+function opensFor(item: AttentionItem, { mission, inView, choice }: Looking): boolean {
+  if (mission && needsYouKind(item) !== "approval") return false
+  const held = holdsWork(item)
+  if (!held && !choice.everything) return false
+  return inView === null || itemAgent(item) !== inView || (held && choice.agentInView)
+}
+
 // useSheetAutoOpen opens the phone's needs-you sheet by itself when an item
 // waits, and keeps it away for the snooze once the operator closes it: any
 // close, from the sheet, the tab or a link in it. A new approval, question,
@@ -68,7 +79,8 @@ function useModalOpen(): boolean {
 // dialog (blocked, or any aria-modal one); it opens once that ends. For the
 // agent whose page is open, only an item that holds work opens it, since
 // the page shows the rest; the page's own approval card stays, and
-// answering either settles both. This device's choices (useAutoOpen) can
+// answering either settles both. On Mission Control, which lists what needs
+// the operator itself, only an approval opens it. This device's choices (useAutoOpen) can
 // leave out the agent in view, or every item that does not hold work. Only
 // a phone runs it (see NeedsYouAutoOpen): from md up the rail is on the
 // page.
@@ -97,11 +109,7 @@ export function useSheetAutoOpen({ open, blocked, onOpen }: {
   const snoozeMs = (view.data?.snoozeSeconds ?? 0) > 0 ? view.data!.snoozeSeconds! * 1000 : DEFAULT_SNOOZE_MS
   const everything = [...items.map((each) => each.id), ...peers.map((peer) => `peer:${peer.instance_id}:${peer.id}`)]
   const candidates: SheetCandidate[] = [
-    ...items.filter((each) => {
-      const held = holdsWork(each)
-      if (!held && !choice.everything) return false
-      return inView === null || itemAgent(each) !== inView || (held && choice.agentInView)
-    }).map((each) => ({ id: each.id, holdsWork: holdsWork(each) })),
+    ...items.filter((each) => opensFor(each, { mission: location.pathname === "/mission", inView, choice })).map((each) => ({ id: each.id, holdsWork: holdsWork(each) })),
     ...shownPeers.map((peer) => ({ id: `peer:${peer.instance_id}:${peer.id}`, holdsWork: true })),
   ]
 

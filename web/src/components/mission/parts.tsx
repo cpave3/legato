@@ -1,0 +1,89 @@
+import { Component, createRef, type ReactNode } from "react"
+import { Link } from "react-router-dom"
+import { ChevronDown } from "lucide-react"
+import { cn } from "../../lib/utils"
+import { cardPath } from "../../lib/mission"
+import type { WorkItem } from "../../lib/workItems"
+import { ink, type Tone } from "./look"
+
+// What Mission Control's lanes are made of.
+
+const chips: Record<Tone, string> = {
+  needs: "bg-lw-needs-soft text-lw-needs", error: "bg-lw-error-soft text-lw-error", live: "bg-lw-live-soft text-lw-live",
+  done: "bg-lw-done-soft text-lw-done", plain: "bg-lw-idle-soft text-lw-text-2",
+}
+
+export function Chip({ tone = "plain", children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={cn("inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium", chips[tone])}>{children}</span>
+}
+
+// Section is a lane: a heading the strip leads to, and its rows.
+export function Section({ id, title, tone = "plain", aside, children }: { id: string; title: string; tone?: Tone; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="flex min-w-0 scroll-mt-4 flex-col gap-2">
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h2 id={`${id}-title`} className={cn("m-0 text-sm font-semibold", ink(tone))}>{title}</h2>
+        {aside && <span className="text-xs text-lw-text-2">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+// ItemTitle is an item's key and title, which open its card.
+export function ItemTitle({ item, className }: { item: Pick<WorkItem, "task_id" | "key" | "title" | "worker">; className?: string }) {
+  return (
+    <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5", className)}>
+      <span className="shrink-0 font-lw-mono text-xs font-medium text-lw-text-2">{item.key}</span>
+      <Link data-keep={`title:${item.task_id}`} to={cardPath(item.task_id)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{item.title || item.key}</Link>
+      {item.worker && <span className="shrink-0 text-xs text-lw-text-2">on {item.worker.name}</span>}
+    </div>
+  )
+}
+
+export function Why({ children }: { children: ReactNode }) {
+  return <p className="m-0 min-w-0 break-words text-[13px] leading-[18px] text-lw-text-2">{children}</p>
+}
+
+export function More({ fold }: { fold: { id: string; open: boolean; rest: number; toggle: () => void } | null }) {
+  if (!fold) return null
+  return (
+    <div className="border-t border-lw-line">
+      <button type="button" aria-controls={fold.id} aria-expanded={fold.open} onClick={fold.toggle}
+        className="flex min-h-11 w-full items-center gap-1.5 px-4 text-left text-[13px] text-lw-link hover:underline">
+        <ChevronDown size={14} aria-hidden="true" className={cn(fold.open && "rotate-180")} />
+        {fold.open ? "Show fewer" : `${fold.rest} more`}
+      </button>
+    </div>
+  )
+}
+
+// KeepPlace keeps keyboard focus and the scroll position as rows move: a
+// moved node loses its focus, and an item that changes lanes is drawn anew.
+// What can be focused in a row says which it is (data-keep).
+export class KeepPlace extends Component<{ className?: string; children: ReactNode }> {
+  private box = createRef<HTMLDivElement>()
+
+  getSnapshotBeforeUpdate() {
+    const held = document.activeElement
+    const inside = held instanceof HTMLElement && this.box.current?.contains(held)
+    return { keep: inside ? held.dataset.keep : undefined, top: this.box.current?.scrollTop ?? 0 }
+  }
+
+  componentDidUpdate(_props: unknown, _state: unknown, was: { keep?: string; top: number }) {
+    const box = this.box.current
+    if (!box) return
+    if (was.keep && document.activeElement?.getAttribute("data-keep") !== was.keep) {
+      const [, id] = was.keep.split(/:(.*)/s)
+      const places = [...box.querySelectorAll<HTMLElement>("[data-keep]")]
+      const named = (name: string) => places.find((place) => place.dataset.keep === name && !place.matches(":disabled"))
+      const again = named(was.keep) ?? named(`title:${id}`)
+      again?.focus({ preventScroll: true })
+    }
+    if (box.scrollTop !== was.top) box.scrollTop = was.top
+  }
+
+  render() {
+    return <div ref={this.box} className={this.props.className}>{this.props.children}</div>
+  }
+}

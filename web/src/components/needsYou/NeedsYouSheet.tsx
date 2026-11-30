@@ -10,7 +10,7 @@ import { NeedsYouRow } from "./NeedsYouRow"
 import { useAgentInView, useRailApprovals, useRailItems } from "../../hooks/useNeedsYou"
 
 // NeedsYouSheet is the needs-you rail on a phone: the same list, approvals
-// first, in a sheet over the page that the tab bar's Needs you tab opens.
+// first, in a sheet over the page that Mission Control's bell opens.
 export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
   const { items, hidden, fyi, approvalsShown, loaded, error, pending, onAction, onDismiss } = useRailItems()
   const approvals = useRailApprovals(approvalsShown)
@@ -62,7 +62,7 @@ export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
         </div>
         <div className="flex gap-1.5 border-t border-lw-line px-4 py-3 text-xs text-lw-text-2">
           {left && <><span>{left}</span><span>·</span></>}
-          <Link to="/attention" onClick={onClose} className="text-lw-link hover:underline">All in Attention</Link>
+          <Link to="/attention?view=all" onClick={onClose} className="text-lw-link hover:underline">All in Attention</Link>
         </div>
       </div>
     </div>

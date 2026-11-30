@@ -6,7 +6,7 @@ import { Layout } from "../Layout"
 
 const { state } = vi.hoisted(() => ({
   state: {
-    summary: { agents: 0, attention: 0, review: 0, plans: 0, workflow_attention: 0, learning: 0 } as Record<string, number>,
+    summary: { agents: 0, attention: 0, review: 0, plans: 0, workflow_attention: 0, learning: 0 } as Record<string, unknown>,
     connected: true,
     lost: false,
     servers: [] as { name: string; url: string }[],
@@ -64,7 +64,7 @@ describe("the rail", () => {
     renderAt("/board")
 
     const names = within(rail()).getAllByRole("link").map((link) => link.textContent)
-    expect(names).toEqual(["Attention", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Flows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
+    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Flows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
     expect(within(rail()).getAllByRole("separator")).toHaveLength(3)
     expect(within(rail()).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page")
   })
@@ -80,14 +80,34 @@ describe("the rail", () => {
   })
 
   it("counts what waits in each section", () => {
-    state.summary = { agents: 0, attention: 24, review: 1, plans: 8, workflow_attention: 3, learning: 5 }
+    state.summary = { agents: 0, attention: 24, review: 1, plans: 8, workflow_attention: 3, learning: 5, mission: { min: 4, max: 4 } }
     renderAt("/board")
 
-    expect(within(rail()).getByRole("link", { name: "Attention: 24 items" })).toBeTruthy()
+    const mission = within(rail()).getByRole("link", { name: "Mission: 4 need you" })
+    expect(mission.getAttribute("href")).toBe("/mission")
+    expect(within(mission).getByText("4")).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Review: 1 to review" })).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Plans: 8 to decide" })).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Flows: 3 need attention" })).toBeTruthy()
     expect(within(within(rail()).getByRole("link", { name: "Learning: 5 to decide" })).getByText("5")).toBeTruthy()
+  })
+
+  it.each([
+    [{ min: 1, max: 4 }, "Mission: 1+ need you", "1+"],
+    [{ min: 0, max: 2 }, "Mission: 0+ need you", "0+"],
+    [{ min: 0, max: 0 }, "Mission", ""],
+    [undefined, "Mission", ""],
+  ])("counts Needs you on Mission as a range while some are last known", (mission, name, badge) => {
+    state.summary = { ...state.summary, mission }
+    renderAt("/board")
+    expect(within(rail()).getByRole("link", { name }).textContent).toBe(`Mission${badge}`)
+  })
+
+  it("has no slot or count for the list of every Attention item", () => {
+    state.summary = { ...state.summary, attention: 24 }
+    renderAt("/attention?view=all")
+    expect(within(rail()).queryByRole("link", { name: /Attention/ })).toBeNull()
+    expect(within(rail()).queryByText("24")).toBeNull()
   })
 
   it("says whether the page is in touch with Legato", () => {
@@ -110,24 +130,15 @@ describe("the rail", () => {
 })
 
 describe("the phone's tab bar", () => {
-  it("keeps five tabs, Needs you first with what the rail counts, and what More holds counted on it", () => {
-    state.summary = { agents: 2, attention: 10, review: 1, plans: 8, workflow_attention: 0, learning: 3, rail: 4, peer_approvals: 1 }
-    renderAt("/board")
+  it("keeps five tabs, Mission first with its count, and what More holds counted on it", () => {
+    state.summary = { agents: 2, attention: 10, review: 1, plans: 8, workflow_attention: 0, learning: 3, rail: 4, peer_approvals: 1, mission: { min: 1, max: 3 } }
+    renderAt("/mission")
 
     const names = within(tabs()).getAllByRole("link").map((link) => link.getAttribute("aria-label"))
-    expect(names).toEqual(["Board", "Agents: 2 non-idle", "Review: 1 to review"])
-    const needsYou = within(tabs()).getByRole("button", { name: "Needs you: 5 waiting" })
-    expect(needsYou.textContent).toContain("Needs you · 5")
+    expect(names).toEqual(["Mission: 1+ need you", "Board", "Agents: 2 non-idle", "Review: 1 to review"])
+    expect(within(tabs()).getByRole("link", { name: /Mission/ }).getAttribute("aria-current")).toBe("page")
     expect(within(tabs()).getByRole("button", { name: "More: 11 waiting" })).toBeTruthy()
-  })
-
-  it("opens the Needs you sheet from its tab, and closes it", () => {
-    renderAt("/board")
-    fireEvent.click(within(tabs()).getByRole("button", { name: /Needs you/ }))
-    const sheet = screen.getByRole("dialog", { name: "Needs you" })
-    expect(within(tabs()).getByRole("button", { name: /Needs you/ }).getAttribute("aria-expanded")).toBe("true")
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(within(tabs()).queryByRole("button", { name: /Needs you/ })).toBeNull()
   })
 })
 
@@ -140,7 +151,7 @@ describe("the More sheet", () => {
     const sheet = screen.getByRole("dialog", { name: "More" })
 
     const queues = within(sheet).getByRole("group", { name: "Queues" })
-    expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Attention", "Shipping", "Plans8", "Learning2"])
+    expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Shipping", "Plans8", "Learning2"])
     const tools = within(sheet).getByRole("group", { name: "Tools" })
     expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Reports", "Remote", "Audit log"])
     expect(within(sheet).getByRole("link", { name: "Pair with QR code" }).getAttribute("href")).toBe("/settings?pair=qr")

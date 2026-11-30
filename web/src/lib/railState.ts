@@ -1,16 +1,17 @@
 import { useSyncExternalStore } from "react"
-import { readRailFolded, writeRailFolded } from "./needsYou"
+import { readRailFolded, writeRailFolded, type RailPage } from "./needsYou"
 
 // The needs-you rail's state that other parts of the page follow: whether
 // it is folded (kept in this browser), and the approval the page was asked
 // to show (?approval=, a notification), which the rail or the phone's tray
 // opens on.
+// page: whose fold it has (railPage).
 // present: the rail is on the page (from md up the layout draws it).
 // opens counts the requests to show the rail's content, so the phone's
 // sheet opens on each, the same approval asked for again included.
-type RailState = { folded: boolean; wanted: string | null; present: boolean; opens: number }
+type RailState = { page: RailPage; folded: boolean; wanted: string | null; present: boolean; opens: number }
 
-let state: RailState = { folded: readRailFolded(), wanted: null, present: false, opens: 0 }
+let state: RailState = { page: "", folded: readRailFolded(), wanted: null, present: false, opens: 0 }
 const listeners = new Set<() => void>()
 
 function set(next: Partial<RailState>) {
@@ -28,21 +29,33 @@ export function useRailState(): RailState {
 }
 
 export function setRailFolded(folded: boolean) {
-  writeRailFolded(folded)
+  writeRailFolded(folded, state.page)
   set({ folded })
+}
+
+// setRailPage gives the rail the fold of the page in view.
+export function setRailPage(page: RailPage) {
+  if (page !== state.page) set({ page, folded: readRailFolded(page) })
+}
+
+// unfoldRail opens the rail on something new. A page that keeps it folded
+// does so again the next time.
+export function unfoldRail() {
+  if (state.page === "") writeRailFolded(false)
+  set({ folded: false })
 }
 
 // showApproval opens the rail on an approval.
 export function showApproval(id: string) {
-  writeRailFolded(false)
-  set({ folded: false, wanted: id, opens: state.opens + 1 })
+  unfoldRail()
+  set({ wanted: id, opens: state.opens + 1 })
 }
 
 // openNeedsYou shows what waits on the operator: the rail unfolded from md
 // up, the sheet opened on a phone.
 export function openNeedsYou() {
-  writeRailFolded(false)
-  set({ folded: false, opens: state.opens + 1 })
+  unfoldRail()
+  set({ opens: state.opens + 1 })
 }
 
 // setRailPresent says the rail is mounted, so what sits on the right edge
@@ -64,7 +77,7 @@ export function getRailStateForTests(): RailState {
 
 // resetRailState is for tests: the state as a fresh page has it.
 export function resetRailState() {
-  state = { folded: readRailFolded(), wanted: null, present: false, opens: 0 }
+  state = { page: "", folded: readRailFolded(), wanted: null, present: false, opens: 0 }
   listeners.forEach((listener) => listener())
 }
 

@@ -122,23 +122,36 @@ export function railLeavesOut(hidden: number, fyi: number): string {
   ].filter(Boolean).join(" · ")
 }
 
-const FOLDED_KEY = "legato:rail-folded"
+// The pages that keep a fold of their own: Mission Control, folded until the
+// operator opens the rail there. Any other shares one, open until folded.
+export type RailPage = "" | "mission"
 
-// Whether the rail is folded in this browser.
-export function readRailFolded(): boolean {
+const FOLDED_KEY = "legato:rail-folded"
+const foldedKey = (page: RailPage) => page ? `${FOLDED_KEY}:${page}` : FOLDED_KEY
+
+// railPage is whose fold a page has. The bare /attention only leads to
+// Mission Control.
+export function railPage(pathname: string, search: string): RailPage {
+  if (pathname === "/mission") return "mission"
+  return pathname === "/attention" && new URLSearchParams(search).get("view") !== "all" ? "mission" : ""
+}
+
+// Whether the rail is folded on a page, in this browser.
+export function readRailFolded(page: RailPage = ""): boolean {
   try {
-    return window.localStorage.getItem(FOLDED_KEY) === "1"
+    const kept = window.localStorage.getItem(foldedKey(page))
+    return kept === null ? page !== "" : kept === "1"
   } catch {
-    return false
+    return page !== ""
   }
 }
 
-export function writeRailFolded(folded: boolean) {
+export function writeRailFolded(folded: boolean, page: RailPage = "") {
   try {
-    if (folded) window.localStorage.setItem(FOLDED_KEY, "1")
-    else window.localStorage.removeItem(FOLDED_KEY)
+    if (folded === (page !== "")) window.localStorage.removeItem(foldedKey(page))
+    else window.localStorage.setItem(foldedKey(page), folded ? "1" : "0")
   } catch {
-    // Without storage the rail opens each time.
+    // Without storage the rail is as the page has it each time.
   }
 }
 

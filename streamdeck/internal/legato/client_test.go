@@ -272,7 +272,7 @@ func TestAttentionDeepLink(t *testing.T) {
 		{"review", "rt-456", "http://localhost:3080/review/rt-456"},
 		{"workflow_run", "wr-789", "http://localhost:3080/workflows/runs/wr-789"},
 		{"task", "t-001", "http://localhost:3080/agents?task=t-001"},
-		{"unknown", "x", "http://localhost:3080/attention"},
+		{"unknown", "x", "http://localhost:3080/attention?view=all"},
 	}
 	for _, tt := range tests {
 		got := AttentionDeepLink("http://localhost:3080", AttentionNavigation{Kind: tt.kind, Target: tt.target})

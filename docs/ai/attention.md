@@ -124,7 +124,7 @@ Failures use high urgency; blocking decisions and waiting states use normal urge
 
 - `needs_you`: only the operator can move it on. Approvals, plans, review tours, review briefs, gates and manual steps, an agent or a workflow's agent asking, operator actions and questions, paused steps, stuck review loops, those whose author will not move and those whose steward is held or lost its approval, waits for a merge, `pr_needs_you`, `argus_needs_you`, triggers that ask or were stopped, a Reeve that wants to talk, handoffs done, failed, lost or stuck, a worker to pair again.
 - `alert`: security incidents, devices reset, a worker unreachable, a restart rolled back.
-- `fyi`: everything else, on the Attention page only. Agents' passing states (idle or ended before a step is done, in error, interrupted), failed runs, hooks, updates, settings, usage profile switches, finished work and other notes.
+- `fyi`: everything else, in the list of every item only (`/attention?view=all`). Agents' passing states (idle or ended before a step is done, in error, interrupted), failed runs, hooks, updates, settings, usage profile switches, finished work and other notes.
 
 A new signal kind that needs the operator is given a tier there, and its producer marks the action that resolves it primary (`Intent: "primary"`, `PrimaryAction`): the rail shows no item without one. `GET /api/attention?view=rail` says in `fyi` how many items it leaves to the page. A `pr_needs_you` whose PR a `workflow_merge_waiting` item has (by its `open_pr` address) is left to that item, and a `workflow_agent_asks` to the approval or operator item of the same agent's task. An operator item that is FYI (done, other) stands for no wait.
 
@@ -141,7 +141,7 @@ All endpoints use the configured authentication boundary.
 
 ## Web dashboard
 
-`/attention` renders three fixed sections with counts and section-level all-clear states:
+`/attention?view=all` renders three fixed sections with counts and section-level all-clear states:
 
 1. **Needs intervention**
 2. **Ready for review**
