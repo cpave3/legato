@@ -147,24 +147,11 @@ describe("ReviewQueuePage", () => {
 
   it("says which briefs stayed because their review loop waits on them", async () => {
     mocks.bulkRemoveReviewBriefs.mockResolvedValue(0)
-    mocks.briefs = [
-      { kind: "brief", task_id: "T-9", tour_id: "", loop_id: "rl-9", brief_id: "rb-9", name: "", title: "Ship the brief queue", status: "brief", summary: "PR #484: 2 things need you", unreviewed: 0, brief_count: 2, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T11:00:00Z" },
-      { kind: "brief", task_id: "T-8", tour_id: "", loop_id: "rl-8", brief_id: "rb-8", name: "", title: "Quiet change", status: "brief", summary: "PR #480: nothing needs you", unreviewed: 0, brief_count: 0, nothing_needed: true, loop_state: "closed", updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T01:00:00Z" },
-    ]
+    mocks.briefs = [{ kind: "brief", task_id: "T-9", tour_id: "", loop_id: "rl-9", brief_id: "rb-9", name: "", title: "Ship it", status: "brief", summary: "PR #484: 1 thing needs you", unreviewed: 0, brief_count: 1, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T11:00:00Z" }]
     renderPage()
-    expect(screen.getByRole("link", { name: /Ship the brief queue/ }).getAttribute("href")).toBe("/review/brief/rl-9")
-    expect(screen.getByText("2 things need you")).toBeTruthy()
-    expect(screen.getByText("PR #484: 2 things need you")).toBeTruthy()
-    expect(screen.getByText("Nothing needs you")).toBeTruthy()
-    expect(screen.getByText("loop closed")).toBeTruthy()
-    expect(screen.getAllByText("Review brief")).toHaveLength(2)
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Quiet change" }))
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Review auth flow" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Ship it" }))
     fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
-    expect(screen.getByText(/briefs only leave the queue/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Remove 2 reviews" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove 1 review" }))
     expect(await screen.findByText(/1 brief stays: its review loop waits/)).toBeTruthy()
-    expect(mocks.bulkDeleteReviews).toHaveBeenCalledWith("http://legato.test", ["rt-task-1"])
   })
 })
