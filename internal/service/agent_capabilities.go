@@ -104,12 +104,15 @@ type ManagedHook struct {
 	// mounted read-only in the sandbox and named in its hook.env, never
 	// attached to the execution nor told to the agent.
 	Resources []HookResource
+	// RequiredPaths are the paths its manifest requires, likewise.
+	RequiredPaths []HookResource
 }
 
-// HookResource is a resource a managed hook names, as found for one spawn.
+// HookResource is a resource a managed hook names, or a path it requires, as
+// found for one spawn.
 type HookResource struct {
-	// Name is the resource's name, As the suffix of its variable
-	// (LEGATO_HOOK_RESOURCE_<As>).
+	// Name is the resource's or the path's name, As the suffix of its
+	// variable (LEGATO_HOOK_RESOURCE_<As>, LEGATO_HOOK_PATH_<As>).
 	Name, As string
 	// Paths are its paths that exist.
 	Paths []string
@@ -262,7 +265,8 @@ func spawnWorkflowStep(opt AgentSpawnOptions) (runID, attemptID, stepID string) 
 // (HooksAdapter). A failure leaves the agent without the kind that failed,
 // logged, and with every other: a capability is an addition, never a reason
 // not to start. It returns what the sandbox must mount beside the
-// execution's folder: the resources of the managed hooks given.
+// execution's folder: the resources and required paths of the managed hooks
+// given.
 func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityRequest, adapter AIToolAdapter, env map[string]string) []Resource {
 	if adapter == nil {
 		return nil
@@ -284,7 +288,7 @@ func (a *agentService) giveCapabilities(ctx context.Context, req CapabilityReque
 	}
 	kinds := capabilityKinds{dir: dir, tool: filepath.Join(dir, adapter.Name()), req: req, env: env, now: time.Now().UTC()}
 	kinds.giveSkills(adapter, given.Skills)
-	return hookResourceMounts(kinds.giveHooks(adapter, given.Hooks))
+	return hookMounts(kinds.giveHooks(adapter, given.Hooks))
 }
 
 // chooseCapabilities is what the capability source chooses; nothing

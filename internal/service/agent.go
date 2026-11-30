@@ -1457,7 +1457,7 @@ func (a *agentService) SpawnAgent(ctx context.Context, taskID string, width, hei
 		Repository: repositoryOfKey(identityKey), ReadOnly: opt.ReadOnlyCheckout, Reeve: reeve, HandoffPurpose: a.handoffPurpose(ctx, taskID, named, opt),
 		HooksOff: slices.Clone(opt.HooksOff), ChosenHooksOff: slices.Clone(opt.ChosenHooksOff)}
 	capabilityRequest.WorkflowRunID, capabilityRequest.WorkflowAttemptID, capabilityRequest.WorkflowStepID = spawnWorkflowStep(opt)
-	// A managed hook's resources are mounted for its hook, never attached
+	// A managed hook's resources and required paths are mounted for its hook, never attached
 	// to the execution or named in the launch prompt.
 	hookMounts := a.giveCapabilities(ctx, capabilityRequest, adapter, envMap)
 

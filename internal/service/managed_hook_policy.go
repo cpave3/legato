@@ -26,20 +26,21 @@ type ManagedHookOff string
 // The off reasons. Repository and yields-to are not recorded yet
 // (Phase 3).
 const (
-	OffGlobal          ManagedHookOff = "off:global"
-	OffInvalid         ManagedHookOff = "off:invalid"
-	OffUnsupportedTool ManagedHookOff = "off:unsupported-tool"
-	OffRepository      ManagedHookOff = "off:repository"
-	OffWorkflowStep    ManagedHookOff = "off:workflow-step"
-	OffWorkflow        ManagedHookOff = "off:workflow"
-	OffSpawn           ManagedHookOff = "off:spawn"
-	OffHandoff         ManagedHookOff = "off:handoff"
-	OffReadOnly        ManagedHookOff = "off:read-only"
-	OffReviewer        ManagedHookOff = "off:reviewer"
-	OffReeve           ManagedHookOff = "off:reeve"
-	OffFindOut         ManagedHookOff = "off:find-out"
-	OffYieldsTo        ManagedHookOff = "off:yields-to"
-	OffMissingResource ManagedHookOff = "off:missing-resource"
+	OffGlobal            ManagedHookOff = "off:global"
+	OffInvalid           ManagedHookOff = "off:invalid"
+	OffUnsupportedTool   ManagedHookOff = "off:unsupported-tool"
+	OffRepository        ManagedHookOff = "off:repository"
+	OffWorkflowStep      ManagedHookOff = "off:workflow-step"
+	OffWorkflow          ManagedHookOff = "off:workflow"
+	OffSpawn             ManagedHookOff = "off:spawn"
+	OffHandoff           ManagedHookOff = "off:handoff"
+	OffReadOnly          ManagedHookOff = "off:read-only"
+	OffReviewer          ManagedHookOff = "off:reviewer"
+	OffReeve             ManagedHookOff = "off:reeve"
+	OffFindOut           ManagedHookOff = "off:find-out"
+	OffYieldsTo          ManagedHookOff = "off:yields-to"
+	OffMissingResource   ManagedHookOff = "off:missing-resource"
+	OffMissingDependency ManagedHookOff = "off:missing-dependency"
 )
 
 // The sources of a chosen off: what execution_managed_hooks_off records,
@@ -155,13 +156,9 @@ type ManagedHookDecision struct {
 	// MissingResources name the resources it names that were not found,
 	// or have no path that exists (off:missing-resource).
 	MissingResources []string
-}
-
-// MissingResource reports whether the hook is off for a missing resource
-// and for nothing else, so would have run with it: what the missing
-// resource note names.
-func (d ManagedHookDecision) MissingResource() bool {
-	return len(d.Off) == 1 && d.Off[0] == OffMissingResource
+	// MissingDependencies name the paths and commands it requires that are
+	// not there (off:missing-dependency).
+	MissingDependencies []string
 }
 
 // On reports whether the agent is given the hook.
@@ -180,8 +177,9 @@ func (d ManagedHookDecision) On() bool { return len(d.Off) == 0 }
 //  6. handoff: the main's choices (off:handoff, chosen);
 //  7. auto-off: read-only, reviewer, Reeve, find-out, and a tool that
 //     cannot run hooks (off:unsupported-tool);
-//  8. launch checks: yields_to (Phase 3) and a missing resource
-//     (off:missing-resource).
+//  8. launch checks: yields_to (Phase 3), a missing resource
+//     (off:missing-resource) and a missing path or command the hook
+//     requires (off:missing-dependency).
 func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityRequest) (ManagedHookSet, error) {
 	list, err := s.List(ctx)
 	if err != nil {
@@ -191,7 +189,7 @@ func (s *ManagedHookService) ManagedHooks(ctx context.Context, req CapabilityReq
 	set.Choices = hookOffChoices(req.HooksOff, req.ChosenHooksOff)
 	set.UnknownOffs = unknownOffs(list, set.Choices)
 	for _, listing := range list {
-		set.Hooks = append(set.Hooks, decideManagedHook(ctx, req, set.Choices, listing, s.findResource))
+		set.Hooks = append(set.Hooks, decideManagedHook(req, set.Choices, listing))
 	}
 	return set, nil
 }
@@ -238,11 +236,8 @@ func (s *ManagedHookService) findResource(ctx context.Context, name string) ([]s
 	return paths, len(paths) > 0
 }
 
-// resourceFinder finds a resource's paths that exist.
-type resourceFinder func(ctx context.Context, name string) ([]string, bool)
-
 // decideManagedHook runs every layer on one hook.
-func decideManagedHook(ctx context.Context, req CapabilityRequest, choices []ManagedHookOffChoice, listing ManagedHookListing, find resourceFinder) ManagedHookDecision {
+func decideManagedHook(req CapabilityRequest, choices []ManagedHookOffChoice, listing ManagedHookListing) ManagedHookDecision {
 	d := ManagedHookDecision{Hook: ManagedHook{Name: listing.Name, Path: listing.Path, Events: listing.Events, Manifest: listing.Hook}}
 	var offs offList
 	// 1. Global.
@@ -263,17 +258,11 @@ func decideManagedHook(ctx context.Context, req CapabilityRequest, choices []Man
 	offs.addIf((req.Slot == SlotReviewer || req.Slot == SlotBriefer) && !listing.ReadOnly, OffReviewer)
 	offs.addIf(req.Reeve, OffReeve)
 	offs.addIf(req.HandoffPurpose == HandoffFindOut, OffFindOut)
-	// 8. Launch checks: yields_to is Phase 3; a resource the hook names
-	// must be found, with a path that exists.
-	for _, named := range listing.Hook.Resources {
-		paths, ok := find(ctx, named.Name)
-		if !ok {
-			d.MissingResources = append(d.MissingResources, named.Name)
-			continue
-		}
-		d.Hook.Resources = append(d.Hook.Resources, HookResource{Name: named.Name, As: named.As, Paths: paths})
-	}
+	// 8. Launch checks: yields_to is Phase 3; what the hook needs must be
+	// there.
+	d.takeRequirements(listing.checked)
 	offs.addIf(len(d.MissingResources) > 0, OffMissingResource)
+	offs.addIf(len(d.MissingDependencies) > 0, OffMissingDependency)
 	if !req.ToolTakesHooks {
 		d.ToolSkipped = len(offs) == 0
 		offs.add(OffUnsupportedTool)
@@ -330,9 +319,8 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 	if len(set.UnknownOffs) > 0 {
 		a.noteManagedHooks(ctx, req.TaskID, fmt.Sprintf("hooks_off named no managed hook, so it was ignored: %s.", strings.Join(set.UnknownOffs, ", ")))
 	}
-	if missing := missingResourceNames(set); len(missing) > 0 {
-		a.noteManagedHooks(ctx, req.TaskID, fmt.Sprintf("Managed hooks off (%s), as a resource they name is missing or has no path that exists: %s. The agent started without them; add the resource, or take it out of the hook's HOOK.yaml.",
-			OffMissingResource, strings.Join(missing, "; ")))
+	for _, note := range missingNotes(set) {
+		a.noteManagedHooks(ctx, req.TaskID, note)
 	}
 	if skipped := set.Skipped(); len(skipped) > 0 {
 		a.noteManagedHooks(ctx, req.TaskID, fmt.Sprintf("Managed hooks skipped for %s, which cannot run them yet: %s. The agent started without them.",
@@ -362,18 +350,6 @@ func executionHookRecords(set ManagedHookSet) ([]store.ExecutionManagedHook, []s
 		}
 	}
 	return hooks, chosen
-}
-
-// missingResourceNames names each hook off for a missing resource alone,
-// with the resources missing: "gate (codeeval)".
-func missingResourceNames(set ManagedHookSet) []string {
-	var named []string
-	for _, d := range set.Hooks {
-		if d.MissingResource() {
-			named = append(named, fmt.Sprintf("%s (%s)", d.Hook.Name, strings.Join(d.MissingResources, ", ")))
-		}
-	}
-	return named
 }
 
 func (a *agentService) noteManagedHooks(ctx context.Context, taskID, body string) {
