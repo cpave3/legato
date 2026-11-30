@@ -146,8 +146,8 @@ func deliveredHookTimeouts(given []ManagedHook) map[string]int {
 // writeHooksContract lays out what the runner reads in a tool's bundle:
 // each hook's copy and hook.env, then the seed and the context, then the
 // index. A hook whose copy fails is left out, logged; any other failure is
-// the bundle's. It returns the hooks the index lists, whose resources the
-// sandbox mounts.
+// the bundle's. It returns the hooks the index lists, whose resources and
+// required paths the sandbox mounts.
 func writeHooksContract(bundle string, given []ManagedHook, req CapabilityRequest, now time.Time) ([]ManagedHook, error) {
 	seedPath := filepath.Join(bundle, "seed.json")
 	index := ManagedHookIndex{Version: ManagedHookContractVersion, Hooks: []ManagedHookIndexEntry{}}
@@ -164,7 +164,7 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 		if !copyFolderLogged("managed hook", skills.Skill{Name: hook.Name, Path: hook.Path}, entry.Dir, req) {
 			continue
 		}
-		if err := writeHookEnv(entry, seedPath, hook.Resources); err != nil {
+		if err := writeHookEnv(entry, seedPath, hook); err != nil {
 			return nil, err
 		}
 		index.Hooks = append(index.Hooks, entry)
@@ -192,13 +192,13 @@ func writeHooksContract(bundle string, given []ManagedHook, req CapabilityReques
 	return listed, nil
 }
 
-// hookResourceMounts are the given hooks' resources as the sandbox mounts
-// them: read-only, whatever access the resource gives, so a hook's tools
+// hookMounts are the given hooks' resources and required paths as the
+// sandbox mounts them: read-only, whatever access the resource gives, so a hook's tools
 // reach it without the agent being told of them.
-func hookResourceMounts(given []ManagedHook) []Resource {
+func hookMounts(given []ManagedHook) []Resource {
 	var mounts []Resource
 	for _, hook := range given {
-		for _, resource := range hook.Resources {
+		for _, resource := range slices.Concat(hook.Resources, hook.RequiredPaths) {
 			mount := Resource{Name: resource.Name}
 			for _, p := range resource.Paths {
 				mount.Paths = append(mount.Paths, ResourcePath{Path: p, Access: "read"})
@@ -228,17 +228,20 @@ func newHookSeed(req CapabilityRequest, now time.Time) hookSeed {
 }
 
 // writeHookEnv writes a hook's hook.env: one KEY=VALUE line each, unquoted,
-// the value everything after the first =, then LEGATO_HOOK_RESOURCE_<As>
-// for each resource it names: the resource's path, or its paths joined
+// the value everything after the first =, then LEGATO_HOOK_PATH_<As> for
+// each path it requires and LEGATO_HOOK_RESOURCE_<As> for each resource it names: the resource's path, or its paths joined
 // with ":" (as PATH is) when it has several.
-func writeHookEnv(entry ManagedHookIndexEntry, seedPath string, resources []HookResource) error {
+func writeHookEnv(entry ManagedHookIndexEntry, seedPath string, hook ManagedHook) error {
 	vars := [][2]string{
 		{"LEGATO_HOOK_NAME", entry.Name},
 		{"LEGATO_HOOK_DIR", entry.Dir},
 		{"LEGATO_HOOK_STATE_DIR", entry.StateDir},
 		{"LEGATO_HOOK_SEED", seedPath},
 	}
-	for _, resource := range resources {
+	for _, path := range hook.RequiredPaths {
+		vars = append(vars, [2]string{"LEGATO_HOOK_PATH_" + path.As, strings.Join(path.Paths, string(filepath.ListSeparator))})
+	}
+	for _, resource := range hook.Resources {
 		vars = append(vars, [2]string{"LEGATO_HOOK_RESOURCE_" + resource.As, strings.Join(resource.Paths, string(filepath.ListSeparator))})
 	}
 	var b strings.Builder

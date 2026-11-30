@@ -31,8 +31,12 @@ type ManagedHookListing struct {
 	Path        string   `json:"path"`
 	Err         string   `json:"error,omitempty"`
 	Enabled     bool     `json:"enabled"`
+	// Requirements are what the hook needs from the host, and whether each
+	// is there now.
+	Requirements []ManagedHookRequirement `json:"requirements"`
 
-	Hook managedhooks.Hook `json:"-"`
+	Hook    managedhooks.Hook `json:"-"`
+	checked []checkedRequirement
 }
 
 // runsIn says whether agents of a tool get the hook: usable, on for every
@@ -84,12 +88,12 @@ func (s *ManagedHookService) List(ctx context.Context) ([]ManagedHookListing, er
 	list := make([]ManagedHookListing, 0, len(found))
 	for _, hook := range found {
 		enabled, set := states[hook.Name]
-		list = append(list, managedHookView(hook, enabled || !set))
+		list = append(list, managedHookView(hook, enabled || !set, s.checkRequirements(ctx, hook)))
 	}
 	return list, nil
 }
 
-func managedHookView(hook managedhooks.Hook, enabled bool) ManagedHookListing {
+func managedHookView(hook managedhooks.Hook, enabled bool, checked []checkedRequirement) ManagedHookListing {
 	events := []string{}
 	for _, e := range hook.EventNames() {
 		events = append(events, string(e))
@@ -98,6 +102,7 @@ func managedHookView(hook managedhooks.Hook, enabled bool) ManagedHookListing {
 	return ManagedHookListing{
 		Name: hook.Name, Description: hook.Description, Events: events, AgentTools: tools,
 		ReadOnly: hook.ReadOnly, Path: hook.Path, Err: hook.Err, Enabled: enabled, Hook: hook,
+		Requirements: requirementViews(checked), checked: checked,
 	}
 }
 

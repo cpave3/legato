@@ -13,7 +13,7 @@ import (
 
 // The managed_hook_warning signal (LEG-701; docs/ai/managed-hooks.md
 // § Warnings): Attention tells the operator when a managed hook's gate gave
-// up, a hook keeps failing, a hook's resource was missing at launch, or a
+// up, a hook keeps failing, something a hook needs was missing at launch, or a
 // held stop never got the runner's answer. It never says the work passed.
 
 // AttentionSignalManagedHookWarning is a managed hook that could not do its
@@ -47,6 +47,7 @@ var managedHookWarningKinds = []ManagedHookWarningKind{
 	{Name: "failing", Collect: failingWarnings},
 	{Name: "unreported", Collect: unreportedWarnings},
 	{Name: "missing-resource", Collect: missingResourceWarnings},
+	{Name: "missing-dependency", Collect: missingDependencyWarnings},
 }
 
 // ManagedHookAttentionAdapter is the managed_hooks producer.
@@ -215,6 +216,27 @@ func missingResourceWarnings(ctx context.Context, db *store.Store, since time.Ti
 		items = append(items, managedHookItem("managed-hook:"+off.ExecutionID+":missing-resource:"+off.Name, "launch", off.TaskID,
 			off.Name+" is off for "+taskLabel(off.TaskID, off.TaskTitle),
 			"The agent started without it: a resource its HOOK.yaml names is not defined, or its path does not exist. The task's notes name it. Define it in Settings › Resources for the agents started next.",
+			""))
+	}
+	return items, nil
+}
+
+// missingDependencyWarnings: a hook off at launch only for something its
+// HOOK.yaml requires being missing, with or without a missing resource.
+func missingDependencyWarnings(ctx context.Context, db *store.Store, since time.Time) ([]AttentionInput, error) {
+	offs, err := db.RecentManagedHookOffs(ctx, since, string(OffMissingDependency))
+	if err != nil {
+		return nil, err
+	}
+	both, err := db.RecentManagedHookOffs(ctx, since, string(OffMissingResource), string(OffMissingDependency))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]AttentionInput, 0, len(offs)+len(both))
+	for _, off := range append(offs, both...) {
+		items = append(items, managedHookItem("managed-hook:"+off.ExecutionID+":missing-dependency:"+off.Name, "launch", off.TaskID,
+			off.Name+" is off for "+taskLabel(off.TaskID, off.TaskTitle),
+			"The agent started without it: a path or command its HOOK.yaml requires is missing. The task's notes name it, and Settings › Managed hooks shows what each hook needs. Put it in place for the agents started next.",
 			""))
 	}
 	return items, nil
