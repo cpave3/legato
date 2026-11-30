@@ -130,7 +130,14 @@ func (a *agentService) failInterruptedStep(ctx context.Context, open *interrupte
 		return
 	}
 	attempt := open.attempt
-	if !open.reopen {
+	if hold, err := a.store.WorkflowStepHoldOf(ctx, attempt.ID); err == nil && hold != nil && !open.reopen && attempt.AgentSessionID != nil {
+		// A held step's signal is in (LEG-727): it waits again on the agent
+		// that is gone, so the workflow host records it.
+		gone := store.AgentSession{ID: *attempt.AgentSessionID, TmuxSession: attempt.TmuxSession, AgentKind: attempt.AgentKind}
+		if err := a.store.ResumeWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, gone); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
+			log.Printf("workflow: releasing held step %s of %s: %v", attempt.Path, attempt.RunID, err)
+		}
+	} else if !open.reopen {
 		if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, reason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 			log.Printf("workflow: failing step %s of %s: %v", attempt.Path, attempt.RunID, err)
 		}

@@ -91,6 +91,62 @@ func (c *WorkflowOutputCollector) Collect(ctx context.Context, req WorkflowOutpu
 	return result, nil
 }
 
+// Changed says whether a file output has different content, or another
+// path, than the attempt's collected copy. A file that cannot be read now
+// is unchanged: its copy is kept.
+func (c *WorkflowOutputCollector) Changed(ctx context.Context, req WorkflowOutputRequest) (bool, error) {
+	for key, spec := range req.Declared {
+		if spec.Type != "file" {
+			continue
+		}
+		existing, err := c.store.GetWorkflowArtifactByAttemptOutput(ctx, req.AttemptID, key)
+		if err == store.ErrNotFound {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		relative := req.Artifacts[key]
+		if validateWorkflowArtifactPath(req.WorkingDir, relative) != nil {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(req.WorkingDir, relative))
+		if err != nil {
+			continue
+		}
+		if existing.OriginalPath != relative || existing.Digest != digestBytes(data) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// CollectAgain collects an attempt's outputs in place of those collected
+// before: a step completed again, or whose files changed, while it was
+// held. Its arguments are checked before anything is dropped.
+func (c *WorkflowOutputCollector) CollectAgain(ctx context.Context, req WorkflowOutputRequest) (map[string]any, error) {
+	for key, spec := range req.Declared {
+		if spec.Type != "file" {
+			continue
+		}
+		if err := validateWorkflowArtifactPath(req.WorkingDir, req.Artifacts[key]); err != nil {
+			return nil, fmt.Errorf("artifact %q: %w", key, err)
+		}
+	}
+	for key, spec := range req.Declared {
+		if spec.Type != "file" {
+			continue
+		}
+		if existing, err := c.store.GetWorkflowArtifactByAttemptOutput(ctx, req.AttemptID, key); err == nil {
+			defer func() { _ = os.Remove(existing.ManagedPath) }()
+		}
+	}
+	if err := c.store.DeleteWorkflowArtifactsByAttempt(ctx, req.AttemptID); err != nil {
+		return nil, err
+	}
+	return c.Collect(ctx, req)
+}
+
 func parseWorkflowOutput(valueType, raw string) (any, error) {
 	switch valueType {
 	case "string":

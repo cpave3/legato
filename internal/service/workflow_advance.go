@@ -173,6 +173,13 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 	// step's signal; each check reads the tables, so one missed is found
 	// at the next.
 	signals, stopSignals := bus.SubscribeInvalidations(events.EventAgentStageChanged, events.EventAgentDied)
+	// Held steps (LEG-727): an agent's turn may have ended.
+	activity, stopActivity := bus.SubscribeInvalidations(events.EventAgentActivityChanged)
+	releaseHeld := func() {
+		if err := s.ReleaseHeldSteps(ctx); err != nil {
+			log.Printf("workflows: held steps: %v", err)
+		}
+	}
 	checkWaits := func() {
 		if err := s.CheckAgentWaits(ctx); err != nil {
 			log.Printf("workflows: agent waits: %v", err)
@@ -180,6 +187,7 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 		if _, err := s.SweepTimeouts(ctx, time.Now()); err != nil {
 			log.Printf("workflows: timeouts: %v", err)
 		}
+		releaseHeld()
 	}
 	announce(s.AdvanceDue(ctx))
 	checkWaits()
@@ -209,6 +217,8 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 				}
 			case <-signals:
 				checkWaits()
+			case <-activity:
+				releaseHeld()
 			case <-ticker.C:
 				announce(s.AdvanceDue(ctx))
 				checkWaits()
@@ -222,5 +232,6 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 		cancel()
 		bus.Unsubscribe(changed)
 		stopSignals()
+		stopActivity()
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -41,6 +42,9 @@ func WorkflowShow(ctx context.Context, svc *service.WorkflowService, runID strin
 	}
 	return json.NewEncoder(w).Encode(view)
 }
+// WorkflowStepHeldNotice tells an agent that its step is held.
+const WorkflowStepHeldNotice = "legato: the outputs are recorded. The step goes on once your turn ends and the managed hooks that check it let it: end your turn now. If a hook sends you back, fix what it reports, push it, and end your turn again; complete the step again only when an output's value changes."
+
 func WorkflowComplete(ctx context.Context, svc *service.WorkflowService, runID, stepID, attemptID string, values, artifacts map[string]string, w io.Writer) error {
 	if runID == "" || stepID == "" || attemptID == "" {
 		return fmt.Errorf("run, step, and attempt identity are required")
@@ -49,8 +53,16 @@ func WorkflowComplete(ctx context.Context, svc *service.WorkflowService, runID, 
 	if err != nil {
 		return err
 	}
-	// The step that completed, not the one the run moved on to.
-	broadcastWorkflowChanged(runID, stepID, "completed_step")
+	// The step that completed, not the one the run moved on to; a held one
+	// has not completed yet (LEG-727).
+	kind := "completed_step"
+	for _, attempt := range view.Attempts {
+		if attempt.ID == attemptID && attempt.Held != nil {
+			kind = "held_step"
+			fmt.Fprintln(os.Stderr, WorkflowStepHeldNotice)
+		}
+	}
+	broadcastWorkflowChanged(runID, stepID, kind)
 	return json.NewEncoder(w).Encode(view)
 }
 func WorkflowFail(ctx context.Context, svc *service.WorkflowService, runID, stepID, attemptID, reason string, w io.Writer) error {

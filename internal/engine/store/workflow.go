@@ -172,6 +172,20 @@ type WorkflowStepAttempt struct {
 	// steward (outcome ended) rather than a stuck review.
 	AttentionSignal  string `db:"-" json:"attention_signal,omitempty"`
 	AttentionSteward bool   `db:"-" json:"attention_steward,omitempty"`
+	// Held says its agent gave the step's signal, and the step waits for
+	// the agent's managed stop hooks to let its turn end. The service
+	// fills it.
+	Held *WorkflowHeld `db:"-" json:"held,omitempty"`
+}
+
+// WorkflowHeld is a held step as a run shows it.
+type WorkflowHeld struct {
+	// Signal is complete or finished, given at Since.
+	Signal string `json:"signal"`
+	Since  string `json:"since"`
+	// Checking is what checks the agent's work now ("checking codeeval");
+	// "" while it works on.
+	Checking string `json:"checking,omitempty"`
 }
 
 type WorkflowArtifact struct {

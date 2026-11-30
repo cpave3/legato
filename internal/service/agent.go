@@ -2613,6 +2613,17 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 			}
 			continue
 		}
+		// A held step's signal is in (LEG-727): its agent's end releases it,
+		// which the workflow host does.
+		if hold, err := a.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil || hold != nil {
+			if err != nil {
+				return err
+			}
+			if a.bus != nil {
+				a.bus.PublishWorkflowChanged(attempt.RunID)
+			}
+			continue
+		}
 		if err := a.store.FailWorkflowStep(ctx, attempt.RunID, attempt.Path, attempt.ID, stepReason); err != nil && !errors.Is(err, store.ErrWorkflowStateConflict) {
 			return err
 		}

@@ -177,14 +177,17 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	if err != nil || attempt == nil {
 		return err
 	}
+	// A held step's signal is in: ReleaseHeldSteps ends it.
+	if hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil || hold != nil {
+		return err
+	}
 	signals := waitSignals(step)
 	place := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
-	finished := func(place store.WorkStagePlace) (bool, error) {
+	finished := func(place store.WorkStagePlace) (*store.WorkStageEvent, error) {
 		if place.TaskID == "" || !slices.Contains(signals, workflowengine.SignalFinished) {
-			return false, nil
+			return nil, nil
 		}
-		event, err := s.store.WorkStageEventAbove(ctx, place, step.WaitWatermark, store.WorkStageFinished)
-		return event != nil, err
+		return s.store.WorkStageEventAbove(ctx, place, step.WaitWatermark, store.WorkStageFinished)
 	}
 	if slices.Contains(signals, workflowengine.SignalNone) {
 		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalNone)
@@ -210,8 +213,13 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 		attempt.AgentSessionID = &live.ID
 	}
 	for _, at := range []store.WorkStagePlace{place, bound} {
-		if done, err := finished(at); err != nil || done {
-			if err != nil {
+		event, err := finished(at)
+		if err != nil {
+			return err
+		}
+		if event != nil {
+			reported, _ := time.Parse(time.RFC3339Nano, event.CreatedAt)
+			if held, err := s.holdFinished(ctx, step, *attempt, live, reported); err != nil || held {
 				return err
 			}
 			return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalFinished)
@@ -684,6 +692,12 @@ func (s *WorkflowService) timeoutStep(ctx context.Context, step store.WorkflowSt
 	for _, attempt := range view.Attempts {
 		if attempt.Path != step.Path || attempt.AttemptNumber != step.LatestAttempt {
 			continue
+		}
+		// A held step gave its signal in time: it goes on as it is.
+		if hold, err := s.store.WorkflowStepHoldOf(ctx, attempt.ID); err != nil {
+			return err
+		} else if hold != nil {
+			return s.releaseHeldStep(ctx, *hold, true)
 		}
 		reason := "timed out after " + firstNonEmpty(definition.Timeout, "its timeout")
 		failure := &WorkflowStepError{Code: WorkflowErrorTimeout, Message: reason}

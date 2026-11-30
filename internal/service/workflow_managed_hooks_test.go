@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -125,5 +126,122 @@ func TestAnAgentOnATaskGetsItsStepsOffs(t *testing.T) {
 	step.With["hooks_off"] = "not-a-list"
 	if _, err := executor.Start(context.Background(), step); err == nil {
 		t.Fatal("a hooks_off that resolved to no list started an agent")
+	}
+}
+
+// heldOnLEG7 is hookedRun with its implement step completed while its stop
+// hooks may still block: the canary is in, the agent at work.
+func heldOnLEG7(t *testing.T) (hookPolicyFixture, restartFixture, *WorkflowService, *store.WorkflowRunView) {
+	t.Helper()
+	ctx := context.Background()
+	f, r, workflows, view := hookedRun(t)
+	session, err := f.store.GetAgentSessionByTaskID(ctx, "LEG-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.reportConversation(t, "LEG-7", session.WorkingDir)
+	workHooked(t, f)
+	if view, err = workflows.Complete(ctx, view.Run.ID, "implement", view.Attempts[0].ID, map[string]string{"pr_number": "41"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if view.Steps[0].Status != "waiting_agent" || view.Attempts[0].Held == nil {
+		t.Fatalf("step = %+v, held %+v; want it held", view.Steps[0], view.Attempts[0].Held)
+	}
+	return f, r, workflows, view
+}
+
+// workHooked has LEG-7's agent at work, its canary reported.
+func workHooked(t *testing.T, f hookPolicyFixture) {
+	t.Helper()
+	ctx := context.Background()
+	session, err := f.store.GetAgentSessionByTaskID(ctx, "LEG-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.RecordManagedHookRuns(ctx, []store.ManagedHookRun{{ExecutionID: session.ExecutionID, TaskID: "LEG-7", Event: "canary", Outcome: "canary"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SetAgentHookState(ctx, session.ID, store.ActivityWorking, nil, store.HookSourcePlugin); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func implementStep(t *testing.T, f hookPolicyFixture, workflows *WorkflowService, runID string) store.WorkflowStep {
+	t.Helper()
+	ctx := context.Background()
+	if err := workflows.CheckAgentWaits(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := workflows.ReleaseHeldSteps(ctx); err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.store.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stepByPath(view, "implement")
+}
+
+func TestAHeldStepsAgentThatIsResumedIsGatedBeforeTheStepGoesOn(t *testing.T) {
+	ctx := context.Background()
+	f, r, workflows, view := heldOnLEG7(t)
+	r.crash()
+	if _, err := r.interrupted().SweepInterruptedAgents(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if step := implementStep(t, f, workflows, view.Run.ID); step.Status != store.WorkflowSuspended {
+		t.Fatalf("step = %s, want it suspended with its agent", step.Status)
+	}
+	if err := r.interrupted().ResumeInterruptedAgent(ctx, "LEG-7", false); err != nil {
+		t.Fatal(err)
+	}
+	workHooked(t, f)
+	if step := implementStep(t, f, workflows, view.Run.ID); step.Status != "waiting_agent" {
+		t.Fatalf("step = %s, want it held again by the resumed agent's turn", step.Status)
+	}
+	session, err := f.store.GetAgentSessionByTaskID(ctx, "LEG-7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SetAgentHookState(ctx, session.ID, "", nil, store.HookSourcePlugin); err != nil {
+		t.Fatal(err)
+	}
+	step := implementStep(t, f, workflows, view.Run.ID)
+	if step.Status != "succeeded" || !strings.Contains(step.OutputsJSON, `"pr_number":41`) {
+		t.Fatalf("step = %+v", step)
+	}
+}
+
+func TestAHeldStepWhoseAgentIsGoneForGoodSucceedsWithItsOutputs(t *testing.T) {
+	ctx := context.Background()
+	for name, end := range map[string]func(t *testing.T, f hookPolicyFixture, r restartFixture){
+		"dismissed after a crash": func(t *testing.T, f hookPolicyFixture, r restartFixture) {
+			r.crash()
+			if _, err := r.interrupted().SweepInterruptedAgents(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.interrupted().DismissInterruptedAgent(ctx, "LEG-7"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"exited": func(t *testing.T, f hookPolicyFixture, r restartFixture) {
+			r.crash()
+			if err := f.svc.ReconcileSessions(ctx); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"stopped by the operator": func(t *testing.T, f hookPolicyFixture, r restartFixture) {
+			if err := f.svc.KillAgent(ctx, "LEG-7"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, r, workflows, view := heldOnLEG7(t)
+			end(t, f, r)
+			if step := implementStep(t, f, workflows, view.Run.ID); step.Status != "succeeded" {
+				t.Fatalf("step = %s (%s), want it succeeded with the outputs it gave", step.Status, step.Error)
+			}
+		})
 	}
 }

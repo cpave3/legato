@@ -466,10 +466,22 @@ func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *sto
 	}
 	for i := range view.Attempts {
 		attempt := &view.Attempts[i]
+		if attempt.Status == "waiting_agent" && holdable(attempt.ExecutorType) {
+			session, _ := attemptAgentSession(ctx, s.store, *attempt)
+			attempt.Held = s.heldOf(ctx, *attempt, session)
+		}
 		if !workflowAgentStep(attempt.ExecutorType) || attempt.Status != "waiting_agent" || endsOnEnd[attempt.Path] {
 			continue
 		}
 		session, err := attemptAgentSession(ctx, s.store, *attempt)
+		if attempt.Held != nil && (err != nil || session.Activity != store.ActivityWaiting) {
+			// Its signal is in: a host records the step once the agent's
+			// turn ends, so it needs the operator only to answer it.
+			if err == nil {
+				attempt.AgentActivity = session.Activity
+			}
+			continue
+		}
 		if err != nil {
 			attempt.NeedsAttention = true
 			attempt.AttentionReason = "agent session ended before step completion"
@@ -738,18 +750,31 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 	if attempt == nil || attempt.Path != stepID || attempt.Status != "waiting_agent" {
 		return nil, store.ErrWorkflowStateConflict
 	}
-	outputs, err := s.collector.Collect(ctx, WorkflowOutputRequest{RunID: runID, StepID: stepID, AttemptID: attemptID, TaskID: view.Run.TaskID, WorkingDir: attempt.WorkingDir, Declared: resolved.Outputs, Values: values, Artifacts: artifacts})
+	request := WorkflowOutputRequest{RunID: runID, StepID: stepID, AttemptID: attemptID, TaskID: view.Run.TaskID, WorkingDir: attempt.WorkingDir, Declared: resolved.Outputs, Values: values, Artifacts: artifacts}
+	hold, err := s.store.WorkflowStepHoldOf(ctx, attemptID)
+	if err != nil {
+		return nil, err
+	}
+	collect := s.collector.Collect
+	if hold != nil {
+		// Completed again while held: these outputs replace the first.
+		collect = s.collector.CollectAgain
+	}
+	outputs, err := collect(ctx, request)
 	if err != nil {
 		return nil, err
 	}
 	encoded, _ := json.Marshal(outputs)
-	if err := s.store.RecordWorkflowStepCompletion(ctx, runID, stepID, attemptID, string(encoded), at.next); err != nil {
+	held, err := s.holdCompletion(ctx, *attempt, string(encoded), values, artifacts)
+	if err != nil {
 		return nil, err
 	}
-	s.changed(ctx, runID, stepID, WorkflowChangeStepCompleted)
-	// The stage is set where the step is recorded, while the agent's
-	// session still exists: the host's Finish removes it.
-	s.finishStepStage(ctx, *attempt)
+	if held {
+		return s.Show(ctx, runID)
+	}
+	if err := s.recordCompletion(ctx, at, *attempt, string(encoded)); err != nil {
+		return nil, err
+	}
 	if !s.recordOnly {
 		if _, err := s.advanceRecorded(ctx, runID, stepID); err != nil {
 			completed, loadErr := s.store.GetWorkflowRun(ctx, runID)
@@ -760,6 +785,32 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 		}
 	}
 	return s.store.GetWorkflowRun(ctx, runID)
+}
+
+// recordCompletion records an agent's completion of its step.
+func (s *WorkflowService) recordCompletion(ctx context.Context, at *runAt, attempt store.WorkflowStepAttempt, outputsJSON string) error {
+	if err := s.store.RecordWorkflowStepCompletion(ctx, attempt.RunID, attempt.Path, attempt.ID, outputsJSON, at.next); err != nil {
+		return err
+	}
+	s.changed(ctx, attempt.RunID, attempt.Path, WorkflowChangeStepCompleted)
+	// The stage is set where the step is recorded, while the agent's
+	// session still exists: the host's Finish removes it.
+	s.finishStepStage(ctx, attempt)
+	return nil
+}
+
+// outputRequest is what collects a step's outputs from a completion's
+// arguments.
+func (s *WorkflowService) outputRequest(ctx context.Context, at *runAt, attempt store.WorkflowStepAttempt, values, artifacts map[string]string) (WorkflowOutputRequest, error) {
+	scope, err := s.scope(ctx, at)
+	if err != nil {
+		return WorkflowOutputRequest{}, err
+	}
+	resolved, err := at.definition.ResolveStepAt(attempt.Path, scope)
+	if err != nil {
+		return WorkflowOutputRequest{}, err
+	}
+	return WorkflowOutputRequest{RunID: attempt.RunID, StepID: attempt.Path, AttemptID: attempt.ID, TaskID: at.view.Run.TaskID, WorkingDir: attempt.WorkingDir, Declared: resolved.Outputs, Values: values, Artifacts: artifacts}, nil
 }
 
 // ErrWorkflowStepRecorded is matched by a completion whose step was recorded
