@@ -251,7 +251,8 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	}
 	report.Totals.finish()
 	report.Rows = view.rows(items, q.GroupBy, usageLabels(versions))
-	report.Headline = view.headline(items, merged)
+	// A run in the headline is an outermost one, however the rows are read.
+	report.Headline = usageView{UsageQuery{Nested: UsageNestedRollup}}.headline(items, merged)
 	return report, nil
 }
 

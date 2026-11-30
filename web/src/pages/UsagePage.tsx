@@ -95,7 +95,7 @@ export function UsagePage() {
       </div>
       {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-lw-error">{error}<Button variant="outline" size="sm" onClick={() => setReload(n => n + 1)}>Retry</Button></div>}
       {!report && loading && <LoadingState label="Loading usage…" size="inline" className="mt-6" />}
-      {report && <Headline report={report} />}
+      {report && <Headline report={report} top={filters.length === 0} />}
       {filters.length > 0 && <ul aria-label="Filters" className="mt-5 flex flex-wrap gap-2">
         {filters.map(name => {
           const value = params.get(`${name}_name`) || params.get(name) || ""
@@ -138,7 +138,7 @@ function Tile({ label, value, detail }: { label: string; value: string; detail?:
   </div>
 }
 
-function Headline({ report }: { report: UsageReport }) {
+function Headline({ report, top }: { report: UsageReport; top: boolean }) {
   const { totals, headline } = report
   if (totals.requests === 0) return null
   const spread = headline.run_spread
@@ -155,10 +155,10 @@ function Headline({ report }: { report: UsageReport }) {
       <Tile label="Per workflow run" value={spread.runs === 0 ? "—" : formatUsd(spread.median_usd)} detail={spread.runs === 0 ? "No runs" : `median of ${spread.runs} · p90 ${formatUsd(spread.p90_usd)}`} />
     </dl>
     <Split headline={headline} />
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+    {top && <div className="mt-3 grid gap-3 sm:grid-cols-2">
       <Top title="Top runs" rows={headline.top_runs} link={row => row.run_id ? `/workflows/runs/${encodeURIComponent(row.run_id)}` : ""} />
       <Top title="Top tasks" rows={headline.top_tasks} link={row => row.task_id ? `/board?highlight_task=${encodeURIComponent(row.task_id)}` : ""} />
-    </div>
+    </div>}
     {notes.map(note => <p key={String(note)} className="mt-2 text-xs text-lw-text-2">{note}</p>)}
   </section>
 }
@@ -171,7 +171,7 @@ function Split({ headline }: { headline: UsageReport["headline"] }) {
   const parts = [
     { label: "Build", totals: headline.build, color: "bg-lw-accent" },
     { label: "Review", totals: headline.review, color: "bg-lw-done" },
-    { label: "Other", totals: headline.other, color: "bg-lw-idle" },
+    { label: "Other", totals: headline.other, color: "bg-lw-faint" },
   ]
   const total = parts.reduce((sum, part) => sum + size(part.totals), 0)
   if (total === 0) return null

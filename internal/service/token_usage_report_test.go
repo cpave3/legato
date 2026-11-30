@@ -151,6 +151,10 @@ func TestUsageReportFoldsPassesAndRollsNestedRunsUp(t *testing.T) {
 	if got := costs(own.Rows); got != "review-loop/review/*/pass=10 deliver/build-macro=7 =1" {
 		t.Fatalf("own steps: %s", got)
 	}
+	// The headline's runs are the outermost ones however the rows are read.
+	if own.Headline.Runs.Runs != 2 || own.Headline.TopRuns[0].RunID != "wr-2" {
+		t.Fatalf("headline = %+v", own.Headline)
+	}
 	row := own.Rows[0]
 	if row.Label != "review/*/pass" || row.Workflow != "review-loop" || row.Requests != 2 {
 		t.Fatalf("pass row = %+v", row)
