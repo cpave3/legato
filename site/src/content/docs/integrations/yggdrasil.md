@@ -72,17 +72,17 @@ link = ["local.settings.json"]                     # linked to your main checkou
 - `copy`: files to copy from the repository's `primary_dir`. Patterns such as `apps/*/.env.local` work.
 - `link`: files to link to the same file in `primary_dir`.
 
-A path to copy or link must be inside the repository. Legato reads `.legato.toml` strictly, and an unknown key is an error.
+Files are copied and linked only once you turn that on for the repository; see [Your local files in clones](#your-local-files-in-clones). A path to copy or link must be inside the repository. Legato reads `.legato.toml` strictly, and an unknown key is an error.
 
-Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml` instead: its `[hooks] post_create` commands are the commands to run, and its `[provision]` `copy` and `link` are the files. Legato leaves Yggdrasil's other settings alone. So a repository already set up for Yggdrasil needs nothing more.
+Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml` instead: its `[hooks] post_create` commands are the commands to run, and its `[provision]` `copy` and `link` are the files. Legato leaves Yggdrasil's other settings alone.
 
 ### When it runs
 
 Legato makes a checkout ready only when it has just cloned the repository for an agent. Joining a clone that exists, reloading an agent and resuming one run nothing.
 
-1. Legato copies and links the files from your main checkout. Without a `primary_dir`, as on a server, it copies nothing. When it could not copy or link everything the setup names, it adds a `[legato clone setup]` note to the task saying what was left out and why, and tells the agent, so it does not guess why something fails. On a worker the note comes back to the main with the task.
+1. When [your local files in clones](#your-local-files-in-clones) is on for the repository, Legato copies and links the files from your main checkout. When it could not give the clone everything the setup names, it adds a `[legato clone setup]` note to the task saying what was left out and why, and tells the agent, so it does not guess why something fails. On a worker the note comes back to the main with the task.
 2. Legato runs the commands in the agent's terminal, in the agent's [sandbox](/legato/security/sandbox/) when it has one, before the agent tool starts.
-3. The agent tool starts, whether the setup worked or not. When it failed, Legato adds a note to the task and tells the agent where the log is.
+3. The agent tool starts, whether the setup worked or not (unless the repository is **strict**). When it failed, Legato adds a note to the task and tells the agent where the log is.
 
 The output goes to the terminal and to `.git/legato-setup.log` in the clone. The commands get Yggdrasil's `YG_*` variables, so a `.yggdrasil.toml`'s hooks work unchanged. They also get `LEGATO_CLONE=1`; a hook that makes sense only in a Yggdrasil worktree can test it and skip itself.
 
@@ -93,6 +93,39 @@ legato clone setup
 ```
 
 `--base <ref>` names the ref the clone was made from (the default branch when you leave it out). `--primary <path>` names the main checkout.
+
+### Your local files in clones
+
+An app often needs files git ignores, such as `.env.local`. Legato can give each clone of a repository the ones in your main checkout, so that agents can run the app. It is off until you turn it on for the repository, in **Settings › Repositories › Fresh clones › Local files in clones**:
+
+```yaml
+agents:
+  provision:
+    - repo: acme/web-app
+      mode: on # or strict
+```
+
+:::caution
+This puts your local credentials where the agents that work in those clones can read them, and where commands from the branch they work on run. Turn it on only for a repository whose agents and branches you trust with them.
+:::
+
+- The list of files is the one in your main checkout's `.legato.toml`, or else its `.yggdrasil.toml` (with your `.yggdrasil.local.toml`), even when git ignores that file. The copies of those files in a branch never choose which of your files are given.
+- Copies are readable by you only (mode `0600`). Links are read-only in the sandbox. A file the clone has is left alone.
+- Legato gives a clone only files the clone's `.gitignore` files ignore, so they are never part of the work. It refuses absolute paths, `..`, anything in `.git`, and links that lead out of your main checkout.
+- The commands (`run`, or `post_create`) run in the agent's sandbox, never on your machine outside it.
+- `on` starts the agent whatever could not be given. `strict` does not start it when a file was not given or a command failed.
+- **Agent info** lists the files by name. Legato never records, logs or sends what they hold.
+- The files are removed with the clone.
+
+Patterns start at the top of the repository: `.env.local`, `apps/*/.env.local`, `certs` (a whole folder), `apps/**/.env.local` (any depth, not `node_modules`). Legato reads `copy`, `link` and `post_create`; it does not read Yggdrasil's other settings. Worktrees that Legato makes with Yggdrasil are provisioned by Yggdrasil itself.
+
+To give a clone its files again, for example for an agent that was already running when you turned this on, choose **Provision again** in Agent info, or run:
+
+```bash
+legato clone provision --task <task-id>
+```
+
+Legato gives the clone what it lacks and tells its agent to run the commands. An agent can run `legato clone provision` itself, for its own clone only.
 
 ## Fresh clones from the repository cache
 

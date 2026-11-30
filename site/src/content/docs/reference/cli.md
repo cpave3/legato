@@ -399,7 +399,8 @@ legato integration connect burnlite https://burnlite.example.com
 
 ## Clones
 
-- `legato clone setup [--base <ref>] [--primary <path>]`: run the setup commands of the clone in the current folder, from its `.legato.toml`, else from the `post_create` hooks of its `.yggdrasil.toml`. Output goes to the terminal and to `.git/legato-setup.log`. Legato runs it for you in a clone it has just made for an agent; run it yourself to set up again. See [Configuration](/legato/reference/configuration/).
+- `legato clone provision [--clone <id> | --task <task-id>]`: give a clone your local files again, when that is on for its repository. An agent runs it without options, for its own clone. It prints the files' names, never what they hold. See [Your local files in clones](/legato/integrations/yggdrasil/#your-local-files-in-clones).
+- `legato clone setup [--base <ref>] [--primary <path>]`: run the setup commands of the clone in the current folder, from its `.legato.toml`, else from the `post_create` hooks of its `.yggdrasil.toml`, else those of the main checkout it was provisioned from. Output goes to the terminal and to `.git/legato-setup.log`. Legato runs it for you in a clone it has just made for an agent; run it yourself to set up again. See [Configuration](/legato/reference/configuration/).
 
 ## Commands Legato runs for you
 

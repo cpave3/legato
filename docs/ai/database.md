@@ -208,6 +208,8 @@ Migration 079 adds `repository_presets`: repositories added in the web UI (a uni
 
 `instance_values` (migration 072) kept the tint, the update mode and Burnlite's projects until migration 098 moved them into `settings`, the table of settings kept in the database (`key`, JSON `value`, `updated_at`, `updated_by`). See [Settings](settings.md).
 
+Migration `20261130T122347` adds `job_clones.provision` (LEG-755): JSON naming what provisioning gave the clone, NULL when it never was. See [Configuration](config.md) § Local files in clones.
+
 Migration 080 lets a job clone be shared: `job_clone_tasks` (`clone_id`, `task_id`, `attached_at`; the clone's own task is listed first, and existing clones are filled in) holds every task that works in a clone, and `job_clones.last_used_at` is when an agent last started there or was seen working there, from which `repository_cache.keep_idle` counts. `job_clones.task_id` stays the task the clone was made for. `CreateJobClone` returns the new ID; `AttachJobCloneTask`, `TouchJobClone`, `JobCloneByID` and `LiveJobCloneForTask` (the newest live clone of a repository a task works in) go with it, and every read fills `TaskIDs` and `LastUsedAt`.
 
 Migration 078 adds `job_clones`: the clones Legato made for jobs in its data folder, with their execution, task, repository, ref, branch and path (unique among those not removed), when they were made, `remove_after` once one is kept for unpushed commits, and `removed_at`. Times are fixed-width UTC text like the executions'. `RepositoryService.SweepJobClones` reads and updates them; the sandbox lets an agent work in a clone only when `job_clone_tasks` lists the agent's task for it. See [Sandbox](sandbox.md).
