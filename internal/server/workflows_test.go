@@ -30,6 +30,10 @@ func (f *forceWorkflowService) Start(context.Context, *workflowengine.Definition
 func (f *forceWorkflowService) ListRuns(context.Context, store.WorkflowRunFilter) ([]store.WorkflowRun, error) {
 	return nil, nil
 }
+func (f *forceWorkflowService) RunSummaries(context.Context, time.Time) (map[string]service.WorkflowRunSummary, error) {
+	return nil, nil
+}
+
 func (f *forceWorkflowService) Stats(context.Context, time.Time, *time.Location, int) (*service.WorkflowStats, error) {
 	return &service.WorkflowStats{}, nil
 }

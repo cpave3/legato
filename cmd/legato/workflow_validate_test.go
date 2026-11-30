@@ -127,3 +127,51 @@ func TestWorkflowValidateWarnsOfAFallbackThatCanNeverFire(t *testing.T) {
 		t.Fatalf("exit %d, stderr = %q", code, stderr)
 	}
 }
+
+// A workflow with no description is valid, with a warning at its title
+// (LEG-717).
+func TestWorkflowValidateWarnsOfAMissingDescription(t *testing.T) {
+	path := writeWorkflowFile(t, "schema_version: 1\nname: check\ntitle: Check\nsteps:\n  - id: a\n    title: A\n    type: agent.run\n    with: {prompt: hi}\n    outputs: {result: {type: string}}\n")
+	var code int
+	stderr := captureStderr(t, func() {
+		captureStdout(t, func() int {
+			code = runCLI([]string{"workflow", "validate", path})
+			return code
+		})
+	})
+	if code != 0 || !strings.Contains(stderr, path+":3:8: warning: the workflow has no description") {
+		t.Fatalf("exit %d, stderr = %q", code, stderr)
+	}
+}
+
+// Validating a discovered workflow by name warns of its description as
+// validating its file does.
+func TestWorkflowValidateByNameWarnsOfAWeakDescription(t *testing.T) {
+	for name, body := range map[string]string{
+		"missing":  "schema_version: 1\nname: nightly\ntitle: Nightly\nsteps:\n  - {id: a, title: A, type: agent.run, with: {prompt: hi}, outputs: {r: {type: string}}}\n",
+		"restated": "schema_version: 1\nname: nightly\ntitle: Nightly\ndescription: Nightly.\nsteps:\n  - {id: a, title: A, type: agent.run, with: {prompt: hi}, outputs: {r: {type: string}}}\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			configDir := t.TempDir()
+			t.Setenv("LEGATO_CONFIG", filepath.Join(configDir, "config.yaml"))
+			t.Chdir(t.TempDir())
+			if err := os.MkdirAll(filepath.Join(configDir, "workflows"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(configDir, "workflows", "nightly.workflow.yaml")
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var code int
+			stderr := captureStderr(t, func() {
+				captureStdout(t, func() int {
+					code = runCLI([]string{"workflow", "validate", "nightly"})
+					return code
+				})
+			})
+			if code != 0 || !strings.Contains(stderr, path+":") || !strings.Contains(stderr, "warning: the ") || !strings.Contains(stderr, "description") {
+				t.Fatalf("exit %d, stderr = %q", code, stderr)
+			}
+		})
+	}
+}

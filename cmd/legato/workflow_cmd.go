@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/cli"
@@ -67,26 +68,32 @@ func runWorkflowCmd(args []string) int {
 	}
 	cfg, err := config.Load()
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	db, err := openStore(cfg)
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	defer db.Close()
 	svc, err := workflowServiceFactory(db, cfg)
 	if err != nil {
-		return renderCommandError("workflow."+args[0], workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+args[0], workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	ctx := context.Background()
 	repositories := workflowRepositoriesFor(cfg, db)()
 	verb := args[0]
 	fail := func(err error) int {
-		return renderCommandError("workflow."+verb, workflowCommandError(err), flags["json"] != "")
+		return renderCommandError("workflow."+verb, workflowCommandError(err), flagPresent(flags, "json"))
 	}
 	switch verb {
 	case "list":
-		return encodeWorkflowOutput(cli.WorkflowDefinitions(workflowFolders(repositories)), flags["json"] != "")
+		runs, err := svc.RunSummaries(ctx, time.Now())
+		if err != nil {
+			return fail(err)
+		}
+		if err := cli.WorkflowList(os.Stdout, cli.WorkflowDefinitions(workflowFolders(repositories)), runs, flags["search"], flagPresent(flags, "json")); err != nil {
+			return fail(err)
+		}
 	case "runs":
 		limit, _ := strconv.Atoi(flags["limit"])
 		if err := cli.WorkflowRuns(ctx, svc, flags["status"], limit, os.Stdout); err != nil {
@@ -190,9 +197,11 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 		if err != nil {
 			return fail(workflowCommandError(err))
 		}
+		warnOfDescription(definition)
 		return encodeWorkflowOutput(definition, true)
 	}
 	definition, diagnostics := workflowengine.Check(name, data)
+	diagnostics = append(diagnostics, workflowengine.DescriptionDiagnostics(data, definition)...)
 	if definition != nil && definition.HasChatFallback() {
 		diagnostics = append(diagnostics, validateChatFallbacks(data, definition)...)
 	}
@@ -212,6 +221,22 @@ func runWorkflowValidate(positional []string, jsonMode bool) int {
 		fmt.Fprintf(os.Stderr, "%s:%s\n", name, d)
 	}
 	return exitUsage
+}
+
+// warnOfDescription prints the description warning of a workflow found by
+// name, as validating its file would; a built-in has no file to point at,
+// and its description is held to the rule by tests.
+func warnOfDescription(definition *workflowengine.Definition) {
+	if definition.IsBuiltIn() {
+		return
+	}
+	data, err := os.ReadFile(definition.Source)
+	if err != nil {
+		return
+	}
+	for _, d := range workflowengine.DescriptionDiagnostics(data, definition) {
+		fmt.Fprintf(os.Stderr, "%s:%d:%d: %s: %s\n", definition.Source, d.Line, d.Column, d.Severity, d.Message)
+	}
 }
 
 // validateChatFallbacks warns of the file's fallback chat triggers that a

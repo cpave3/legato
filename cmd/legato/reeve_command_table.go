@@ -125,7 +125,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"review-pass end":           {"risky", "End a review loop"},
 
 	// Workflows.
-	"workflow list":          {"read", "List the workflows"},
+	"workflow list":          {"read", "List the workflows with their descriptions and runs, or search them"},
 	"workflow add":           {"change", "Add an example workflow to the workflows folder"},
 	"workflow validate":      {"read", "Validate a workflow"},
 	"workflow upgrade":       {"change", "Upgrade a workflow file to schema version 2, and rewrite deprecated steps"},

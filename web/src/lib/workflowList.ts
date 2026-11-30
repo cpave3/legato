@@ -1,4 +1,4 @@
-import type { WorkflowDayCount, WorkflowDefinition, WorkflowRun, WorkflowStats, WorkflowTriggerState } from "./workflow"
+import type { WorkflowDayCount, WorkflowDefinition, WorkflowRun, WorkflowRunSummary, WorkflowStats, WorkflowTriggerState } from "./workflow"
 import { parseTime } from "./workflowView"
 
 // What starts a workflow, as the Workflows page filters by it (LEG-657).
@@ -38,6 +38,8 @@ export interface WorkflowRow {
   inner: boolean
   last?: WorkflowRun
   days: WorkflowDayCount[]
+  // runs comes from the stats, which refresh on every run change.
+  runs?: WorkflowRunSummary
 }
 
 type GraphTrigger = { kind: string; summary: string; confirm?: boolean }
@@ -96,6 +98,7 @@ export function workflowRows(definitions: WorkflowDefinition[], triggerStates: R
       definition, tags: definition.tags ?? [], kinds, start, states, inner,
       switches: switchState(states),
       last: stat?.last,
+      runs: stat?.runs,
       days: stat?.days ?? Array.from({ length: days }, () => ({ runs: 0, failed: 0 })),
     }
   })
@@ -108,10 +111,32 @@ export interface Filters {
 }
 export const noFilters: Filters = { query: "", starts: "all", triggers: "any" }
 
+// searchMatches says whether every word of query is in the workflow's name,
+// title, description or tags, ignoring case; a word ending in s also
+// matches without it. The server's ?q= and legato workflow list --search
+// match the same way (workflow.Matches).
+export function searchMatches(definition: WorkflowDefinition, query: string): boolean {
+  const text = [definition.name, definition.title, definition.description ?? "", ...(definition.tags ?? [])].join("\n").toLowerCase()
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every(word => {
+    const stem = word.endsWith("s") ? word.slice(0, -1) : ""
+    return text.includes(word) || (stem.length > 2 && text.includes(stem))
+  })
+}
+
+// runsText is how much a workflow runs, for its row: nothing for one that
+// has never run.
+export function runsText(runs: WorkflowRunSummary | null | undefined): { text: string; label: string } | null {
+  if (!runs || runs.total === 0) return null
+  const count = (n: number) => `${n} ${n === 1 ? "run" : "runs"}`
+  const running = runs.running > 0 ? `${runs.running} running` : ""
+  return {
+    text: [count(runs.total), `${runs.last_30_days} in 30 days`, running].filter(Boolean).join(" · "),
+    label: [count(runs.total), `${runs.last_30_days} in the last 30 days`, running].filter(Boolean).join(", "),
+  }
+}
+
 export function matches(row: WorkflowRow, filters: Filters): boolean {
-  const query = filters.query.trim().toLowerCase()
-  const { title, name } = row.definition
-  if (query && !(title.toLowerCase().includes(query) || name.toLowerCase().includes(query) || row.tags.some(tag => tag.includes(query)))) return false
+  if (!searchMatches(row.definition, filters.query)) return false
   if (filters.starts !== "all" && !row.kinds.has(filters.starts)) return false
   if (filters.triggers === "on" && row.switches.on === 0) return false
   if (filters.triggers === "paused" && row.switches.on === row.switches.total) return false

@@ -29,3 +29,33 @@ func (s *Store) WorkflowRunsSince(ctx context.Context, since time.Time) ([]Workf
 		WHERE created_at >= ? ORDER BY created_at, rowid`, since.UTC().Format(time.DateTime))
 	return marks, err
 }
+
+// WorkflowRunCount is how many runs a workflow has had: in all, started at
+// or after a time (Recent), and not yet ended (Active).
+type WorkflowRunCount struct {
+	Total  int `db:"total" json:"total"`
+	Recent int `db:"recent" json:"recent"`
+	Active int `db:"active" json:"active"`
+}
+
+// WorkflowRunCounts counts each workflow's runs in one aggregate over
+// idx_workflow_runs_name, so a long history never loads a run. A child run
+// counts under its own workflow.
+func (s *Store) WorkflowRunCounts(ctx context.Context, since time.Time) (map[string]WorkflowRunCount, error) {
+	var rows []struct {
+		Name string `db:"workflow_name"`
+		WorkflowRunCount
+	}
+	err := s.db.SelectContext(ctx, &rows, `SELECT workflow_name, COUNT(*) AS total,
+		COALESCE(SUM(created_at >= ?), 0) AS recent,
+		COALESCE(SUM(status NOT IN `+endedRunStatuses+`), 0) AS active
+		FROM workflow_runs GROUP BY workflow_name`, since.UTC().Format(time.DateTime))
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]WorkflowRunCount, len(rows))
+	for _, row := range rows {
+		counts[row.Name] = row.WorkflowRunCount
+	}
+	return counts, nil
+}

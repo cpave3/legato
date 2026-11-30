@@ -4,7 +4,7 @@ import { useServer } from "../hooks/useServer"
 import { ChevronRight, Plus, RefreshCw } from "lucide-react"
 import { useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
-import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowTemplate } from "../lib/workflow"
+import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowStats, type WorkflowTemplate } from "../lib/workflow"
 import { ago, elapsed, parseTime, runState, runSubject, runSummary, sourceLabel, stepPosition, stepSegments } from "../lib/workflowView"
 import { RunWorkflowDialog } from "../components/RunWorkflowDialog"
 import { LazyWorkflowStart } from "../components/workflow-editor/LazyWorkflowStart"
@@ -330,7 +330,7 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
       <ReviewLoopNotice definitions={list} className={floating} />
     </> : null
     return <MapFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} view={view} setView={setView} actions={newWorkflow}>
-      <MapTab map={map} notices={notices} problems={definitions.data?.errors ?? []} narrow={narrow} />
+      <MapTab map={map} notices={notices} problems={definitions.data?.errors ?? []} narrow={narrow} definitions={list} stats={stats.data} />
     </MapFrame>
   }
   return <PageFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll}>
@@ -370,13 +370,13 @@ function ViewSwitch({ view, setView, className = "mt-4" }: { view: WorkflowView;
 
 // MapTab is the map of the workflows' calls on the canvas, with what
 // keeps it from being current floating over it.
-function MapTab({ map, notices, problems, narrow }: { map: ReturnType<typeof useWorkflowMap>; notices: React.ReactNode; problems: { path: string; error: string }[]; narrow: boolean }) {
+function MapTab({ map, notices, problems, narrow, definitions, stats }: { map: ReturnType<typeof useWorkflowMap>; notices: React.ReactNode; problems: { path: string; error: string }[]; narrow: boolean; definitions: WorkflowDefinition[]; stats: WorkflowStats | null }) {
   const all = <>
     {notices}
     {map.error && <LoadFailure error={map.error} saved={map.data !== null} label="the map" refreshing={map.refreshing} refresh={map.refresh} className={floating} />}
   </>
   const hasNotices = Boolean(notices) || Boolean(map.error)
-  return <WorkflowMapView map={map.data} narrow={narrow} notices={hasNotices ? all : null} problems={problems}
+  return <WorkflowMapView map={map.data} narrow={narrow} notices={hasNotices ? all : null} problems={problems} definitions={definitions} stats={stats}
     empty={map.loading ? <LoadingState label="Loading the map…" size="inline" /> : map.error ? "The map could not be loaded." : "No workflows to map"} />
 }
 

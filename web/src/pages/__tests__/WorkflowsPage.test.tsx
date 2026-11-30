@@ -30,8 +30,12 @@ const triggerStates = {
 }
 const failedRun = { id: "wr-1", workflow_name: "prod-health-check", workflow_title: "Prod health check", definition_source: "x", definition_digest: "d", inputs_json: "{}", status: "failed", current_step_id: "probe", created_at: new Date(Date.now() - 4 * 60_000).toISOString() }
 const day = (runs: number, failed = 0) => ({ runs, failed })
+// The run counts come with the stats, which refresh on every run change;
+// the definitions do not (LEG-717).
 const stats = { days: ["d1", "d2", "d3", "d4", "d5", "d6", "d7"], workflows: {
-  "prod-health-check": { last: failedRun, days: [day(96), day(96, 1), day(96), day(96), day(96), day(96), day(96)] },
+  "prod-health-check": { last: failedRun, days: [day(96), day(96, 1), day(96), day(96), day(96), day(96), day(96)],
+    runs: { total: 2880, last_30_days: 2880, running: 1, last_run_id: "wr-1", last_run_at: failedRun.created_at, last_status: "failed" } },
+  "ci-health": { days: [day(0), day(0), day(0), day(0), day(0), day(0), day(0)], runs: { total: 7, last_30_days: 0, running: 0 } },
 } }
 
 // The map of the same workflows: ci-health calls ci-flake-check.
@@ -86,15 +90,19 @@ describe("the workflows list", () => {
     expect(within(health).getByRole("link", { name: /Failed/ }).getAttribute("href")).toBe("/workflows/runs/wr-1")
     expect(within(health).getByRole("img", { name: "672 runs in the last 7 days, 1 failed" })).toBeTruthy()
     expect(within(health).getByRole("button", { name: "Run Prod health check" })).toBeTruthy()
-    // The description waits behind the row's details.
-    expect(health.textContent).not.toContain("Probes the production endpoints")
-    expect(within(health).getByRole("link", { name: "Prod health check" }).getAttribute("title")).toBe("Probes the production endpoints every 15 minutes.")
+    // What it is for is on the row, and how much it is used.
+    expect(health.textContent).toContain("Probes the production endpoints every 15 minutes.")
+    expect(within(health).getAllByLabelText("2880 runs, 2880 in the last 30 days, 1 running")[0].textContent).toBe("2880 runs · 2880 in 30 days · 1 running")
+    const ci = row(group("autopilot"), "CI health")
+    expect(ci.textContent).toContain("No description")
+    expect(within(ci).getAllByLabelText("7 runs, 0 in the last 30 days")[0].textContent).toBe("7 runs · 0 in 30 days")
 
     const triage = row(group("Untagged"), "Triage a task")
     expect(triage.textContent).toContain("built in")
     expect(triage.textContent).toContain("Card enters Backlog")
     expect(within(triage).getByRole("button", { name: "Triggers of Triage a task: paused" })).toBeTruthy()
     expect(triage.textContent).toContain("Never run")
+    expect(within(triage).queryAllByLabelText(/ runs?, /)[0] ?? null).toBeNull()
     const review = row(group("Untagged"), "Review PR")
     expect(review.textContent).toContain("Run by hand")
     expect(within(review).queryByRole("button", { name: /Triggers of/ })).toBeNull()
@@ -137,6 +145,10 @@ describe("the workflows list", () => {
     open()
     fireEvent.change(screen.getByRole("searchbox", { name: "Search workflows" }), { target: { value: "triage" } })
     expect(screen.getAllByRole("region").map(region => region.getAttribute("aria-label"))).toEqual(["Untagged"])
+    // A search finds a workflow by what its description says it is for,
+    // every word somewhere in it.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search workflows" }), { target: { value: "production probes" } })
+    expect(screen.getAllByRole("listitem").map(item => within(item).getAllByRole("link")[0].textContent)).toEqual(["Prod health check", "Prod health check"])
     fireEvent.change(screen.getByRole("searchbox", { name: "Search workflows" }), { target: { value: "" } })
 
     fireEvent.click(within(screen.getByRole("group", { name: "Starts" })).getByRole("button", { name: "Schedule" }))
@@ -289,6 +301,18 @@ describe("the workflows map", () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it("says what the workflow pointed at is for and how much it runs", async () => {
+    open()
+    fireEvent.click(screen.getByRole("button", { name: "Map" }))
+    const health = (await screen.findByRole("button", { name: /^Prod health check/ })).closest<HTMLElement>(".react-flow__node")!
+    expect(screen.queryByRole("status", { name: "Pointed workflow" })).toBeNull()
+    fireEvent.focus(health)
+    const info = screen.getByRole("status", { name: "Pointed workflow" })
+    expect(info.textContent).toContain("Prod health check")
+    expect(info.textContent).toContain("Probes the production endpoints every 15 minutes.")
+    expect(info.textContent).toContain("2880 runs · 2880 in 30 days · 1 running")
   })
 
   it("filters the map by tag", async () => {

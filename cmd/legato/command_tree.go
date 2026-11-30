@@ -372,7 +372,7 @@ func commandTree() *commandDef {
 		[]commandFlag{jsonFlag})
 	workflow := legacyVerbGroup("workflow", "Run and inspect reusable workflows", runWorkflowCmd,
 		[]string{"list", "add", "validate", "upgrade", "run", "runs", "show", "cancel", "retry", "trigger", "step"},
-		[]commandFlag{valueFlag("input", "key=value", "Workflow input (repeatable)"), valueFlag("output", "key=value", "Step output (repeatable)"), valueFlag("artifact", "key=path", "Step artifact (repeatable)"), valueFlag("run", "run-id", "Workflow run identity"), valueFlag("step", "step-id", "Workflow step identity"), valueFlag("attempt", "attempt-id", "Workflow attempt identity"), valueFlag("status", "status", "Filter runs"), valueFlag("limit", "count", "Maximum runs"), jsonFlag})
+		[]commandFlag{valueFlag("input", "key=value", "Workflow input (repeatable)"), valueFlag("output", "key=value", "Step output (repeatable)"), valueFlag("artifact", "key=path", "Step artifact (repeatable)"), valueFlag("run", "run-id", "Workflow run identity"), valueFlag("step", "step-id", "Workflow step identity"), valueFlag("attempt", "attempt-id", "Workflow attempt identity"), valueFlag("status", "status", "Filter runs"), valueFlag("limit", "count", "Maximum runs"), valueFlag("search", "words", "Workflows whose name, title, description or tags hold every word"), jsonFlag})
 	configureSwarmCommands(swarm)
 	configureWorkflowCommands(workflow)
 
@@ -653,7 +653,7 @@ func configureWorkflowCommands(workflow *commandDef) {
 		valueFlag("attempt", "attempt-id", "Workflow attempt identity; defaults to LEGATO_WORKFLOW_ATTEMPT_ID"),
 	}
 	applyCommandShapes(workflow, map[string]commandShape{
-		"list":     {flags: []commandFlag{jsonFlag}, examples: []string{"legato workflow list --json"}},
+		"list":     {flags: []commandFlag{valueFlag("search", "words", "Keep the workflows whose name, title, description or tags hold every word"), jsonFlag}, examples: []string{"legato workflow list", "legato workflow list --search \"review pr\"", "legato workflow list --json"}},
 		"add":      {arguments: []argumentDef{optionalArg("name", "Example workflow to add; lists them when left out")}, flags: []commandFlag{boolFlag("project", "Add it to .legato/workflows in this project instead of your global folder"), boolFlag("force", "Replace a workflow file of that name"), jsonFlag}, examples: []string{"legato workflow add", "legato workflow add triage"}},
 		"validate": {arguments: []argumentDef{arg("name-or-file", "Workflow name or definition file")}, flags: []commandFlag{jsonFlag}, examples: []string{"legato workflow validate deploy.yaml --json"}},
 		"upgrade":  {arguments: []argumentDef{arg("file", "Workflow definition file")}, flags: []commandFlag{boolFlag("stdout", "Print the upgraded file instead of rewriting it"), jsonFlag}, examples: []string{"legato workflow upgrade deploy.workflow.yaml", "legato workflow upgrade deploy.workflow.yaml --stdout", "legato workflow upgrade review-pr-passes.workflow.yaml"}},

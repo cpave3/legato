@@ -26,6 +26,9 @@ export type WorkflowMapCanvasProps = {
   // canvas is the page's canvas around the map (LEG-651): the room its
   // docks take, which every fit keeps clear of, and its tools.
   canvas?: { insets: Insets; tools?: ReactNode }
+  // Told the workflow hovered, focused or tapped, or null for none, so the
+  // view can say what it is for (LEG-717).
+  onPoint?: (node: WorkflowMapNode | null) => void
 }
 
 type NodeData = { placed?: PlacedNode; box?: StandaloneBox; called: boolean; dimmed: boolean }
@@ -274,9 +277,10 @@ function useFraming(layout: MapLayout, insets: Insets) {
   return { frame, fitAll }
 }
 
-function MapView({ map, context, onOpen, canvas }: WorkflowMapCanvasProps) {
+function MapView({ map, context, onOpen, canvas, onPoint }: WorkflowMapCanvasProps) {
   const layout: MapLayout = useMemo(() => layoutWorkflowMap(map), [map])
   const { pointed, selected, setHovered, choose, onKeyDown, onFocus, clear } = useMapChoice(layout, onOpen)
+  useEffect(() => { onPoint?.(layout.nodes.find(item => item.id === pointed)?.node ?? null) }, [layout, pointed, onPoint])
   // On a phone the canvas's cards are a sheet along the bottom, so the
   // toolbar goes to the top, as the step graph's does, and the map starts
   // under it.
