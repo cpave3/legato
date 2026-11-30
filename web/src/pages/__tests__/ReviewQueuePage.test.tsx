@@ -144,4 +144,14 @@ describe("ReviewQueuePage", () => {
     await waitFor(() => expect(mocks.bulkRemoveReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-8"]))
     expect(mocks.bulkDeleteReviews).toHaveBeenCalledWith("http://legato.test", ["rt-task-1"])
   })
+
+  it("says which briefs stayed because their review loop waits on them", async () => {
+    mocks.bulkRemoveReviewBriefs.mockResolvedValue(0)
+    mocks.briefs = [{ kind: "brief", task_id: "T-9", tour_id: "", loop_id: "rl-9", brief_id: "rb-9", name: "", title: "Ship it", status: "brief", summary: "PR #484: 1 thing needs you", unreviewed: 0, brief_count: 1, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T11:00:00Z" }]
+    renderPage()
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Ship it" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove 1 review" }))
+    expect(await screen.findByText(/1 brief stays: its review loop waits/)).toBeTruthy()
+  })
 })

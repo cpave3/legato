@@ -2,6 +2,7 @@ package handofftest
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -179,6 +180,71 @@ func TestABriefWithNothingNeededSkipsTheGate(t *testing.T) {
 	view = r.show(t, view.Run.ID)
 	if gate, ok := gateOf(view); view.Run.Status != "succeeded" || (ok && gate.Status != "skipped") {
 		t.Fatalf("run %q, gate %+v", view.Run.Status, gate)
+	}
+}
+
+// Completing a brief with items still open changes nothing until the
+// operator confirms; confirmed, its items are acknowledged and the gate
+// releases (LEG-726).
+func TestCompletingABriefReleasesItsGateOnceConfirmed(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view := r.toBrief(t, briefLoopInputs(map[string]string{"brief": "true", "ready": "true"}))
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "One", "q1", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	ctx := context.Background()
+	reviews := service.NewReviewService(r.worker.Store, nil, nil)
+	loopID := r.loopRecord(t, view).ID
+	var open *service.BriefItemsOpenError
+	if err := reviews.CompleteBrief(ctx, loopID, ""); !errors.As(err, &open) {
+		t.Fatalf("complete unconfirmed: %v", err)
+	}
+	r.settle()
+	if gate, _ := gateOf(r.show(t, view.Run.ID)); gate.Status != service.WorkflowStepWaiting || len(r.worker.ReviewGitHub.Readied()) != 0 {
+		t.Fatalf("unconfirmed, the gate is %q", gate.Status)
+	}
+	if err := reviews.CompleteBrief(ctx, loopID, result.BriefID); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if view = r.show(t, view.Run.ID); view.Run.Status != "succeeded" || len(r.worker.ReviewGitHub.Readied()) != 1 {
+		t.Fatalf("confirmed, the run is %q (%s)", view.Run.Status, view.Run.Error)
+	}
+}
+
+// ciItem is the item of cpave3/legato#502 that told the operator to wait
+// for CI (LEG-726).
+func ciItem() service.SubmittedBriefItem {
+	item := briefItem(service.BriefKindUnverified, "Confirm Go and web CI finish successfully before merging", "go", 1)
+	item.WhyHuman = "The checks were still pending when the review approved."
+	item.Source = service.BriefSource{Type: "check", Ref: "go"}
+	return item
+}
+
+// A brief with only items about CI counts as nothing needed: the gate does
+// not wait, and the stack is marked ready.
+func TestABriefWithOnlyPipelineItemsSkipsTheGate(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.Draft(12, true)
+	view := r.toBrief(t, briefLoopInputs(map[string]string{"brief": "true", "ready": "true"}))
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: []service.SubmittedBriefItem{ciItem()}})
+	if err != nil || result.Count != 0 || !strings.Contains(result.Message, "dropped 1 item") {
+		t.Fatalf("submit: %+v, %v", result, err)
+	}
+	brief, err := r.worker.Store.GetReviewBrief(context.Background(), result.BriefID)
+	if err != nil || !brief.NothingNeeded {
+		t.Fatalf("brief %+v, %v", brief, err)
+	}
+	r.settle()
+	view = r.show(t, view.Run.ID)
+	if gate, ok := gateOf(view); view.Run.Status != "succeeded" || (ok && gate.Status != "skipped") {
+		t.Fatalf("run %q, gate %+v", view.Run.Status, gate)
+	}
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != 1 {
+		t.Fatalf("readied %v", got)
 	}
 }
 

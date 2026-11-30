@@ -390,7 +390,7 @@ func (f *fakeReviewService) BriefEntry(context.Context, string) (*service.Review
 func (f *fakeReviewService) BriefDiff(context.Context, string) ([]service.ReviewBriefLayerDiff, error) {
 	return nil, nil
 }
-func (f *fakeReviewService) CompleteBrief(context.Context, string) error         { return nil }
+func (f *fakeReviewService) CompleteBrief(context.Context, string, string) error         { return nil }
 func (f *fakeReviewService) RemoveBriefs(context.Context, []string) (int, error) { return 0, nil }
 func (f *fakeReviewService) ReviewBadgeStates(context.Context) (map[string]service.ReviewBadgeState, error) {
 	return map[string]service.ReviewBadgeState{}, nil

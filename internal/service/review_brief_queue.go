@@ -217,7 +217,7 @@ func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewB
 		pending = briefPending(items)
 	}
 	entry := &ReviewBriefEntryView{LoopID: rec.ID, LoopState: rec.State, Repo: rec.Repo, TaskID: brief.TaskID, AgentAuthor: rec.AgentAuthor,
-		Summary: briefNeedTitle(layerNumbers(layers), pending), Brief: view, QueueDone: brief.QueueDoneAt != "", PRs: []ReviewBriefEntryPR{},
+		Summary: briefNeedTitle(layerNumbers(layers), pending), Brief: view, QueueDone: brief.QueueDoneAt != "" && !briefHoldsGate(rec, pending), PRs: []ReviewBriefEntryPR{},
 		Title: briefEntryTitle(rec.Repo, layers)}
 	if entry.TaskID == "" {
 		entry.TaskID = rec.HostTask
@@ -247,21 +247,65 @@ func layerHead(heads map[string]string, l store.ReviewLoopPR) string {
 	return l.PinnedHead
 }
 
+// BriefItemsOpenError refuses to complete a brief with items the operator
+// has neither acknowledged nor flagged: they confirm first, naming the
+// brief (CompleteBrief).
+type BriefItemsOpenError struct {
+	BriefID string
+	Count   int
+}
+
+func (e *BriefItemsOpenError) Error() string {
+	return fmt.Sprintf("%d open %s: acknowledge and complete, or work through them first", e.Count, plural(e.Count, "item", "items"))
+}
+
 // CompleteBrief takes a loop's brief entry out of the review queue
-// (POST /api/review/briefs/{loop}/complete). It records no outcome and
-// releases no gate: a gate still waits on the brief's items.
-func (r *ReviewService) CompleteBrief(ctx context.Context, loopID string) error {
+// (POST /api/review/briefs/{loop}/complete). A brief with open items is
+// completed only when confirmed names it (the brief whose items the
+// operator saw): each open item is acknowledged with the completion, so no
+// gate waits on a completed brief. Unconfirmed, or confirmed for a brief a
+// newer one replaced, it is refused with BriefItemsOpenError and nothing
+// changes.
+func (r *ReviewService) CompleteBrief(ctx context.Context, loopID, confirmed string) error {
 	if _, err := r.store.GetReviewLoop(ctx, loopID); err != nil {
 		return err
 	}
-	_, err := r.RemoveBriefs(ctx, []string{loopID})
-	return err
+	brief, err := r.store.LatestReadyReviewBrief(ctx, loopID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil // no ready brief, so no entry
+	}
+	if err != nil {
+		return err
+	}
+	items, err := r.store.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil {
+		return err
+	}
+	open := briefPending(items)
+	if open > 0 && confirmed != brief.ID {
+		return &BriefItemsOpenError{BriefID: brief.ID, Count: open}
+	}
+	if err := r.store.CompleteReviewBrief(ctx, loopID, brief.ID, time.Now().UTC().Format(time.RFC3339), confirmed == brief.ID); err != nil {
+		return err
+	}
+	if open > 0 {
+		r.briefChanged(brief)
+	}
+	r.publishEvent("", brief.TaskID, "", "brief_done")
+	return nil
+}
+
+// briefHoldsGate says whether a loop's human gate waits on a brief with
+// this many open items.
+func briefHoldsGate(rec *store.ReviewLoop, pending int) bool {
+	return pending > 0 && rec.State == store.ReviewLoopOpenState && rec.Brief && humanGate(rec) == HumanGateReady
 }
 
 // RemoveBriefs takes loops' brief entries out of the review queue (POST
 // /api/review/briefs/bulk-remove). The briefs and their loops stay, so the
 // gate, the Reports page and a post to the pull request still read them;
-// a later revision enters the queue again. It returns how many it took out.
+// a later revision enters the queue again. A brief its loop's human gate
+// waits on stays, so its items can be acted on. It returns how many it took out.
 func (r *ReviewService) RemoveBriefs(ctx context.Context, loopIDs []string) (int, error) {
 	done, err := r.store.MarkReviewBriefsQueueDone(ctx, loopIDs, time.Now().UTC().Format(time.RFC3339))
 	if err != nil {

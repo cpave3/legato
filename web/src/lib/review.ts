@@ -258,14 +258,18 @@ export async function fetchReviewBriefDiff(baseUrl: string, loopId: string): Pro
   return (await expectJSON<{ layers: ReviewBriefLayerDiff[] }>(await apiFetch(baseUrl, `${briefEntryPath(loopId)}/diff`))).layers
 }
 
-// completeReviewBrief takes the loop's brief out of the review queue; it
-// records no outcome, so a gate still waits on its items.
-export async function completeReviewBrief(baseUrl: string, loopId: string): Promise<void> {
-  await expectOK(await apiFetch(baseUrl, `${briefEntryPath(loopId)}/complete`, { method: "POST" }))
+// completeReviewBrief takes the loop's brief out of the review queue. With
+// items still open it is refused and changes nothing, unless acknowledgeOpen
+// names the brief you saw: its open items are acknowledged with it.
+export async function completeReviewBrief(baseUrl: string, loopId: string, acknowledgeOpen = ""): Promise<void> {
+  await expectOK(await apiFetch(baseUrl, `${briefEntryPath(loopId)}/complete`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acknowledge_open: acknowledgeOpen }),
+  }))
 }
 
 // bulkRemoveReviewBriefs takes loops' briefs out of the review queue; the
-// briefs and their loops stay.
+// briefs and their loops stay. A brief its loop's gate waits on stays in the
+// queue; it returns how many it took out.
 export async function bulkRemoveReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
   return (await expectJSON<{ removed: number }>(await apiFetch(baseUrl, "/api/review/briefs/bulk-remove", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loop_ids: loopIds }),

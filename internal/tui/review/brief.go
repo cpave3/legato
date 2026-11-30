@@ -47,7 +47,11 @@ func (m Model) handleBriefAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	case hotkey.ActionReviewBottom:
 		m.viewport.GotoBottom()
 	case hotkey.ActionReviewComplete:
-		return m, m.completeBrief()
+		if n := m.openBriefItems(); n > 0 {
+			m.confirmingComplete, m.confirmingCount = m.brief.Brief.ID, n
+			return m, nil
+		}
+		return m, m.completeBrief("")
 	case hotkey.ActionReviewDelete:
 		m.confirmingDelete = true
 	case hotkey.ActionBack:
@@ -58,12 +62,45 @@ func (m Model) handleBriefAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) completeBrief() tea.Cmd {
+// openBriefItems is how many items of the open brief the operator has
+// neither acknowledged nor flagged.
+func (m Model) openBriefItems() int {
+	n := 0
+	if m.brief != nil && m.brief.Brief != nil {
+		for _, item := range m.brief.Brief.Items {
+			if item.Change != service.BriefChangeResolved && item.Outcome != service.BriefAcknowledged && item.Outcome != service.BriefFlagged {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// handleCompleteKey answers "Acknowledge the N open items and complete?".
+func (m Model) handleCompleteKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "y":
+		asked := m.confirmingComplete
+		m.confirmingComplete = ""
+		return m, m.completeBrief(asked)
+	case "n", "esc":
+		m.confirmingComplete = ""
+	}
+	return m, nil
+}
+
+// completeBrief completes the open brief; acknowledge names it when the
+// operator confirmed its open items.
+func (m *Model) completeBrief(acknowledge string) tea.Cmd {
 	svc, loopID := m.svc, m.loopID
 	m.mode, m.brief = modeQueue, nil
 	return func() tea.Msg {
-		err := svc.CompleteBrief(context.Background(), loopID)
-		return ActionDoneMsg{Info: "brief completed", Err: err}
+		info := "brief completed"
+		err := svc.CompleteBrief(context.Background(), loopID, acknowledge)
+		if err != nil {
+			info = ""
+		}
+		return ActionDoneMsg{Info: info, Err: err}
 	}
 }
 
@@ -71,10 +108,13 @@ func (m *Model) removeBrief(loopID string) tea.Cmd {
 	svc := m.svc
 	m.mode, m.brief = modeQueue, nil
 	return func() tea.Msg {
-		_, err := svc.RemoveBriefs(context.Background(), []string{loopID})
+		n, err := svc.RemoveBriefs(context.Background(), []string{loopID})
 		info := "brief removed from the queue"
-		if err != nil {
+		switch {
+		case err != nil:
 			info = ""
+		case n == 0:
+			info = "the review loop waits on the brief's items: it stays in the queue"
 		}
 		return ActionDoneMsg{Info: info, Err: err}
 	}
@@ -202,6 +242,14 @@ func (m Model) renderBriefFooter() string {
 	if m.confirmingDelete {
 		return lipgloss.NewStyle().Foreground(theme.SyncError).Bold(true).
 			Render("Remove this brief from the review queue? The brief and its loop stay. y confirm · n/esc cancel")
+	}
+	if m.confirmingComplete != "" {
+		word := "items"
+		if m.confirmingCount == 1 {
+			word = "item"
+		}
+		return lipgloss.NewStyle().Foreground(theme.SyncError).Bold(true).
+			Render(fmt.Sprintf("Acknowledge the %d open %s and complete? y confirm · n/esc cancel", m.confirmingCount, word))
 	}
 	line := m.hotkeyFooter(hotkey.ModeBrief)
 	if m.info != "" {

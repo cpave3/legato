@@ -502,6 +502,16 @@ func TestABriefQueueRowOpensTheBriefAndIsRemoved(t *testing.T) {
 	if m.briefDiffErr == "" || !strings.Contains(m.View(), "REVIEW BRIEF") {
 		t.Fatalf("diff error %q\n%s", m.briefDiffErr, m.View())
 	}
+	// Completing it with an open item asks first; n changes nothing.
+	m, cmd = m.Update(key("c"))
+	if cmd != nil || !strings.Contains(m.View(), "Acknowledge the 1 open item and complete?") {
+		t.Fatalf("c must ask first:\n%s", m.View())
+	}
+	m, cmd = m.Update(key("n"))
+	if items, _ := s.ListReviewBriefItems(ctx, brief.ID); cmd != nil || m.mode != modeBrief || items[0].Outcome != "" {
+		t.Fatalf("n changed something: mode %v, items %+v", m.mode, items)
+	}
+	confirmed, _ := m.Update(key("c"))
 	m, cmd = m.Update(key("x"))
 	if cmd != nil || !strings.Contains(m.View(), "Remove this brief from the review queue?") {
 		t.Fatalf("x must ask first:\n%s", m.View())
@@ -513,5 +523,30 @@ func TestABriefQueueRowOpensTheBriefAndIsRemoved(t *testing.T) {
 	}
 	if got, _ := s.GetReviewBrief(ctx, brief.ID); got.QueueDoneAt == "" {
 		t.Fatalf("brief not marked out of the queue: %+v", got)
+	}
+	// A brief that replaces it while the question is open is not
+	// acknowledged unseen: y still names the brief the operator read.
+	newer, err := s.InsertReviewBrief(ctx, store.ReviewBrief{LoopID: loop.ID, RunID: "wr-1", AttemptID: "a-3", HostTask: "host-1", TaskID: "task-1", State: store.ReviewBriefBriefing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, newer.ID, []store.ReviewBriefItem{{ID: "bi-9", Key: "z", Kind: service.BriefKindDecision, Severity: "high",
+		Title: "Unseen", WhyHuman: "Only you know.", Change: service.BriefChangeNew}}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	stale := drive(t, confirmed, (&confirmed).loadBrief(loop.ID))
+	stale, cmd = stale.Update(key("y"))
+	stale = drive(t, stale, cmd)
+	if items, _ := s.ListReviewBriefItems(ctx, newer.ID); items[0].Outcome != "" || stale.mode != modeQueue {
+		t.Fatalf("the unseen brief: items %+v, mode %v", items, stale.mode)
+	}
+	if _, err := s.UpdateReviewBrief(ctx, newer.ID, func(b *store.ReviewBrief) error { b.State = store.ReviewBriefFailed; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	// y acknowledges the item and completes.
+	confirmed, cmd = confirmed.Update(key("y"))
+	confirmed = drive(t, confirmed, cmd)
+	if items, _ := s.ListReviewBriefItems(ctx, brief.ID); confirmed.mode != modeQueue || items[0].Outcome != service.BriefAcknowledged {
+		t.Fatalf("y: mode %v, items %+v, err %v", confirmed.mode, items, confirmed.err)
 	}
 }

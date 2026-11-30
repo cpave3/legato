@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/bmatcuk/doublestar/v4"
@@ -18,6 +17,9 @@ import (
 // tested on its own.
 
 // BriefSignals are what the collector found, given to the briefer as data.
+// Each is about the change: the state of CI or of the pull request itself
+// (checks, conflicts, required reviews) is no signal, since Ship and the
+// pull request's own status show it.
 type BriefSignals struct {
 	// Findings are the loop's findings a person may want to see: blocking
 	// ones disputed (answered without a fix and ruled resolved), any
@@ -30,8 +32,6 @@ type BriefSignals struct {
 	// the change deleted or weakened.
 	Paths []BriefPathSignal `json:"paths"`
 	Tests []BriefPathSignal `json:"tests"`
-	// Checks are checks skipped, or never run or finished.
-	Checks []BriefCheckSignal `json:"checks"`
 	// ApprovalWithheld: a pull request got a COMMENT, not an APPROVE,
 	// because its author is outside the repository.
 	ApprovalWithheld bool `json:"approval_withheld"`
@@ -84,17 +84,6 @@ type BriefPathSignal struct {
 	Deleted int    `json:"deleted,omitempty"`
 }
 
-// BriefCheckSignal is a check of a pull request's approved head that
-// skipped, or a counted one that never ran or never finished.
-type BriefCheckSignal struct {
-	PR         int    `json:"pr"`
-	Name       string `json:"name"`
-	State      string `json:"state"`
-	Conclusion string `json:"conclusion,omitempty"`
-	URL        string `json:"url,omitempty"`
-	Reason     string `json:"reason"`
-}
-
 // FileStat is one file of a diff, as git diff --numstat counts it; Removed
 // says the diff deletes the file.
 type FileStat struct {
@@ -110,15 +99,13 @@ type briefPlan struct {
 	ID, Title, Summary, Body string
 }
 
-// briefLayer is one pull request of the loop at its approved head: what
-// changed, and its checks. An error is a source that could not be read.
+// briefLayer is one pull request of the loop at its approved head and what
+// it changed. An error is a source that could not be read.
 type briefLayer struct {
-	PR        int
-	Head      string
-	Stats     []FileStat
-	StatsErr  string
-	Checks    []CheckResult
-	ChecksErr string
+	PR       int
+	Head     string
+	Stats    []FileStat
+	StatsErr string
 }
 
 // briefInputs are what the collector reads.
@@ -131,7 +118,6 @@ type briefInputs struct {
 	Notes            []store.TaskNote
 	Plan             *briefPlan
 	Layers           []briefLayer
-	RequiredChecks   []string
 	Errors           []string
 }
 
@@ -141,7 +127,7 @@ const briefPlanLimit = 8 << 10
 // collectBriefSignals reads the signals from what was gathered.
 func collectBriefSignals(in briefInputs) BriefSignals {
 	out := BriefSignals{Findings: []BriefFindingSignal{}, Triage: []BriefTextSignal{}, Plan: []BriefTextSignal{}, Paths: []BriefPathSignal{},
-		Tests: []BriefPathSignal{}, Checks: []BriefCheckSignal{}, Heads: map[int]string{}, ApprovalWithheld: in.ApprovalWithheld}
+		Tests: []BriefPathSignal{}, Heads: map[int]string{}, ApprovalWithheld: in.ApprovalWithheld}
 	out.Errors = append(out.Errors, in.Errors...)
 	out.Findings = briefFindings(in.Findings, in.Items)
 	out.Triage = triageOpenQuestions(in.Task, in.Notes)
@@ -153,10 +139,6 @@ func collectBriefSignals(in briefInputs) BriefSignals {
 		out.Plan = append(out.Plan, BriefTextSignal{Ref: in.Plan.ID, Text: text})
 	}
 	rules := briefPathRulesFor(in.Repo)
-	required := map[string]bool{}
-	for _, name := range in.RequiredChecks {
-		required[name] = true
-	}
 	for _, layer := range in.Layers {
 		out.Heads[layer.PR] = layer.Head
 		if layer.StatsErr != "" {
@@ -176,11 +158,6 @@ func collectBriefSignals(in briefInputs) BriefSignals {
 				out.Paths = append(out.Paths, BriefPathSignal{PR: layer.PR, Path: stat.Path, Rule: rule.Glob, Kind: rule.Kind, Label: rule.Label, Added: stat.Added, Deleted: stat.Deleted})
 			}
 		}
-		if layer.ChecksErr != "" {
-			out.Errors = append(out.Errors, fmt.Sprintf("#%d's checks: %s", layer.PR, layer.ChecksErr))
-			continue
-		}
-		out.Checks = append(out.Checks, briefChecks(layer, required)...)
 	}
 	return out
 }
@@ -389,33 +366,4 @@ func isTestFile(path string) bool {
 		return true
 	}
 	return false
-}
-
-// briefChecks are a layer's checks that skipped, and the counted ones that
-// never ran or are still pending.
-func briefChecks(layer briefLayer, required map[string]bool) []BriefCheckSignal {
-	var out []BriefCheckSignal
-	seen := map[string]bool{}
-	for _, c := range layer.Checks {
-		seen[c.Name] = true
-		switch strings.ToLower(c.Conclusion) {
-		case "skipped", "neutral", "cancelled":
-			out = append(out, BriefCheckSignal{PR: layer.PR, Name: c.Name, State: c.State, Conclusion: c.Conclusion, URL: c.URL, Reason: "skipped: " + strings.ToLower(c.Conclusion)})
-			continue
-		}
-		if c.State == CheckPending && required[c.Name] {
-			out = append(out, BriefCheckSignal{PR: layer.PR, Name: c.Name, State: c.State, URL: c.URL, Reason: "required, never finished"})
-		}
-	}
-	var missing []string
-	for name := range required {
-		if !seen[name] {
-			missing = append(missing, name)
-		}
-	}
-	sort.Strings(missing)
-	for _, name := range missing {
-		out = append(out, BriefCheckSignal{PR: layer.PR, Name: name, Reason: "required, never ran"})
-	}
-	return out
 }

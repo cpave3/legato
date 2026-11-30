@@ -49,14 +49,16 @@ function entry(extra: Partial<ReviewBriefEntry> = {}): ReviewBriefEntry {
 const layers: ReviewBriefLayerDiff[] = [{ pr: 484, title: "Briefs", head: "bbb222", files: [{ old_path: "a.go", new_path: "a.go", status: "modified",
   hunks: [{ header: "@@ -1 +1 @@", anchor: "h1", lines: [{ kind: "add", old_no: 0, new_no: 1, text: "package a" }] }] }] }]
 
-function renderPage() {
-  render(<MemoryRouter initialEntries={["/review/brief/rl-1"]}>
+function page() {
+  return <MemoryRouter initialEntries={["/review/brief/rl-1"]}>
     <Routes>
       <Route path="/review/brief/:loopId" element={<ReviewBriefPage />} />
       <Route path="/review" element={<p>The queue</p>} />
     </Routes>
-  </MemoryRouter>)
+  </MemoryRouter>
 }
+
+const renderPage = () => render(page())
 
 describe("ReviewBriefPage", () => {
   afterEach(cleanup)
@@ -102,8 +104,42 @@ describe("ReviewBriefPage", () => {
     renderPage()
     expect(screen.getByText("Nothing needs you.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: /Complete/ }))
-    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith("http://legato.test", "rl-1"))
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith("http://legato.test", "rl-1", ""))
     expect(await screen.findByText("The queue")).toBeTruthy()
+  })
+
+  it("asks before it completes a brief with open items, and changes nothing until confirmed", async () => {
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: /Complete/ }))
+    expect(within(screen.getByRole("dialog")).getByText("Acknowledge the 1 open item and complete?")).toBeTruthy()
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }))
+    expect(mocks.complete).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: /Complete/ }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Acknowledge and complete" }))
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith("http://legato.test", "rl-1", "rb-1"))
+    expect(await screen.findByText("The queue")).toBeTruthy()
+  })
+
+  it("confirms the brief it asked about, though a newer one arrives meanwhile", async () => {
+    const { rerender } = renderPage()
+    fireEvent.click(screen.getByRole("button", { name: /Complete/ }))
+    const first = entry().brief
+    mocks.entry = entry({ brief: { ...first, id: "rb-2", items: [...first.items, { ...first.items[0], id: "bi-2", title: "Unseen" }] } })
+    rerender(page())
+    expect(await screen.findByText("Unseen")).toBeTruthy()
+    const dialog = within(screen.getByRole("dialog"))
+    expect(dialog.getByText("Acknowledge the 1 open item and complete?")).toBeTruthy()
+    fireEvent.click(dialog.getByRole("button", { name: "Acknowledge and complete" }))
+    await waitFor(() => expect(mocks.complete).toHaveBeenCalledWith("http://legato.test", "rl-1", "rb-1"))
+  })
+
+  it("keeps a brief its gate waits on in the queue when Remove takes none out", async () => {
+    mocks.remove.mockResolvedValue(0)
+    renderPage()
+    fireEvent.click(screen.getByRole("button", { name: /Remove/ }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }))
+    expect(await screen.findByText(/The review loop waits on this brief's items/)).toBeTruthy()
+    expect(screen.queryByText("The queue")).toBeNull()
   })
 
   it("removes a closed loop's brief from the queue after asking", async () => {

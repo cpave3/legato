@@ -180,7 +180,7 @@ func (s *Server) reviewBriefOutcomesHandler() http.HandlerFunc {
 type ReviewBriefQueueService interface {
 	BriefEntry(ctx context.Context, loopID string) (*service.ReviewBriefEntryView, error)
 	BriefDiff(ctx context.Context, loopID string) ([]service.ReviewBriefLayerDiff, error)
-	CompleteBrief(ctx context.Context, loopID string) error
+	CompleteBrief(ctx context.Context, loopID, confirmed string) error
 	RemoveBriefs(ctx context.Context, loopIDs []string) (int, error)
 }
 
@@ -241,8 +241,10 @@ func (s *Server) reviewBriefDiffHandler() http.HandlerFunc {
 }
 
 // reviewBriefCompleteHandler is POST /api/review/briefs/{loop_id}/complete:
-// the loop's brief entry taken out of the review queue. It records no
-// outcome: a gate still waits on the brief's items.
+// the loop's brief entry taken out of the review queue. With items still
+// open it answers 409 {error, brief_id, open_items} and changes nothing,
+// unless {acknowledge_open} names that brief: then each open item is
+// acknowledged with it.
 func (s *Server) reviewBriefCompleteHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -253,7 +255,22 @@ func (s *Server) reviewBriefCompleteHandler() http.HandlerFunc {
 		if !ok {
 			return
 		}
-		if err := briefs.CompleteBrief(r.Context(), r.PathValue("loop_id")); err != nil {
+		var req struct {
+			AcknowledgeOpen string `json:"acknowledge_open"`
+		}
+		if r.ContentLength != 0 {
+			if err := decodeJSON(r, &req); err != nil {
+				s.writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		err := briefs.CompleteBrief(r.Context(), r.PathValue("loop_id"), req.AcknowledgeOpen)
+		var open *service.BriefItemsOpenError
+		if errors.As(err, &open) {
+			s.writeJSON(w, http.StatusConflict, map[string]any{"error": open.Error(), "brief_id": open.BriefID, "open_items": open.Count})
+			return
+		}
+		if err != nil {
 			s.writeBriefError(w, err)
 			return
 		}

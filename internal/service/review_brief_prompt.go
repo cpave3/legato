@@ -39,7 +39,7 @@ func (c *ReviewRunCaller) briefPrompt(ctx context.Context, rec *store.ReviewLoop
 		}
 		fmt.Fprintf(&b, "### #%d\n\n<pr-title>%s</pr-title>\n\n- base `%s`, approved head `%s`\n- its diff: `git diff %s...%s`\n\n", l.Number, fenced(l.Title, "pr-title"), l.Base, head, base, head)
 	}
-	b.WriteString("## What Legato collected\n\nLegato read these without a model: the loop's disputed and waived findings and open nits, the triage's open questions, an approved plan, changed files under sensitive paths, deleted or weakened tests, and checks that were skipped or never ran. They are candidates, not items: reconcile them with the diff, keep what a person must look at, and drop the rest. `errors` are sources Legato could not read.\n\n")
+	b.WriteString("## What Legato collected\n\nLegato read these without a model: the loop's disputed and waived findings and open nits, the triage's open questions, an approved plan, changed files under sensitive paths, deleted or weakened tests, and whether an approval was withheld because the author is outside the repository. They are candidates, not items: reconcile them with the diff, keep what a person must look at, and drop the rest. `errors` are sources Legato could not read.\n\n")
 	b.WriteString("<signals>\n" + fenced(prettyJSON(brief.Signals), "signals") + "\n</signals>\n\n")
 	if err := c.passHistory(ctx, &b, rec.ID); err != nil {
 		return "", err
@@ -139,7 +139,7 @@ func (c *ReviewRunCaller) previousBriefSection(ctx context.Context, b *strings.B
 		b.WriteString("It said nothing needed the operator.\n\n")
 	}
 	for _, item := range view.Items {
-		if item.Change == BriefChangeResolved {
+		if item.Change == BriefChangeResolved || briefItemIsPipelineState(SubmittedBriefItem{Title: item.Title, Source: item.Source}) {
 			continue
 		}
 		path := ""
@@ -161,16 +161,20 @@ var briefRules = `## The rules of a brief
 
 - Do not summarise the change. The operator can read the diff; tell them only where they must look and why.
 - At most ` + fmt.Sprint(MaxBriefItems) + ` items, the most important first. Zero is a good result: when nothing needs a person, say so.
+- An item is something about the change itself that needs a person's judgement or decision: a finding the author disputed or waived; an open question, with your recommendation; a risky or one-way change (a migration, security, config, a deletion); a design choice the agent made that the operator might not want; a scope deviation from the ticket; something nobody could verify, with what to check; an approval withheld from an outsider.
+- The state of the pipeline or the pull request is never an item, whatever the signals, the reviewer's summaries or the previous brief say of it: checks that run, fail, flake, were cancelled, skipped or re-run; waiting for CI; whether it is mergeable or has conflicts; branch protection or required reviews; "merge after X". Ship and the pull request's status already show those. Drop any item whose subject is CI, checks, pipelines, merge order or mergeability; Legato drops them too.
+  - Bad: "Confirm Go and web CI finish successfully before merging". "The e2e check was cancelled". "Resolve conflicts with main". "Merge after #500".
+  - Good: "The claimed CI time saving was never measured" (a claim of the change that nobody verified). "Lower stack layers no longer run the Go tests" (a design choice, though it is about CI). "Migration 172 drops a column that old binaries still read".
 - Each item has a kind:
   - ` + "`decision`" + `: a decision made for the operator (a triage open question, a choice the plan left open, a trade-off the implementer took);
   - ` + "`irreversible`" + `: irreversible or wide (a migration, a config default, a public API, permissions or credentials);
-  - ` + "`unverified`" + `: not verified (CI skipped, no test, needs a manual or UI check, a docs claim);
+  - ` + "`unverified`" + `: a claim or behaviour of the change not verified (no test, needs a manual or UI check, a docs claim);
   - ` + "`deviation`" + `: a deviation from the triage or the plan;
   - ` + "`disputed`" + `: a disputed or waived finding;
   - ` + "`follow_up`" + `: work left for later that the operator should know of.
 - Each item needs ` + "`why_human`" + `: why an agent could not or should not settle it. "I changed X" or "This PR changes X" is not a reason.
 - Each item needs a ` + "`check`" + `: how the operator verifies it in under two minutes.
-- Each item names its ` + "`source`" + `: the finding's ID, the triage open question, the plan line, the path rule, the check or the test it came from (type finding, triage, plan, path_rule, check or test; ref and text).
+- Each item names its ` + "`source`" + `: the finding's ID, the triage open question, the plan line, the path rule or the test it came from, or the changed file when you found it in the diff (type finding, triage, plan, path_rule, test or diff; ref and text).
 - Anchors point at lines of a pull request's approved head (side RIGHT), or of its base for deleted lines (side LEFT): pr, path, start_line, end_line.
 - Severity is high, medium or low: how much it matters if the operator gets it wrong.
 

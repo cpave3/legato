@@ -178,6 +178,93 @@ func TestABriefStartsOneReadOnlyBrieferAfterApprovalAndCompletesWithItsItems(t *
 	}
 }
 
+// A check's state is not about the change: the briefer is never given it,
+// neither as a signal nor as a kind of item or source to name (LEG-726).
+func TestTheBrieferIsGivenNoCheckState(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.worker.ReviewGitHub.SetChecks("bbb222",
+		service.CheckResult{Name: "e2e-matrix", State: service.CheckPassing, Conclusion: "skipped"},
+		service.CheckResult{Name: "race-detector", State: service.CheckPassing, Conclusion: "cancelled"})
+	view := r.approvedForBrief(t)
+	brief, err := r.worker.Store.LatestReviewBrief(context.Background(), r.loopRecord(t, view).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spawned := r.worker.Tmux.Spawned()
+	prompt := briefOf(t, spawned[len(spawned)-1])
+	for _, name := range []string{"e2e-matrix", "race-detector", `"checks"`} {
+		if strings.Contains(brief.Signals, name) || strings.Contains(prompt, name) {
+			t.Fatalf("the briefer is given %s:\n%s", name, prompt)
+		}
+	}
+	for _, gone := range []string{"CI skipped", "never ran", "the check or the test"} {
+		if strings.Contains(prompt, gone) {
+			t.Fatalf("the briefer's assignment still says %q", gone)
+		}
+	}
+	for _, rule := range []string{"never an item", "Confirm Go and web CI finish successfully before merging", "mergeable", "branch protection", "merge after"} {
+		if !strings.Contains(prompt, rule) {
+			t.Fatalf("the briefer's assignment lacks the rule's %q:\n%s", rule, prompt)
+		}
+	}
+}
+
+// The guard after the briefer: items about CI are dropped, the rest kept,
+// and the cap counts what is left.
+func TestASubmittedBriefLosesItsPipelineItemsOnly(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	items := []service.SubmittedBriefItem{ciItem()}
+	for _, ref := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		items = append(items, briefItem(service.BriefKindDecision, "Choice "+ref, ref, 1))
+	}
+	result, err := r.submitBrief(t, view.Run.TaskID, service.BriefSubmission{Items: items})
+	if err != nil || result.Count != 7 {
+		t.Fatalf("submit: %+v, %v", result, err)
+	}
+	stored, _ := r.worker.Store.ListReviewBriefItems(context.Background(), result.BriefID)
+	for _, item := range stored {
+		if strings.Contains(item.Title, "CI") {
+			t.Fatalf("a CI item was stored: %+v", item)
+		}
+	}
+	if len(stored) != 7 {
+		t.Fatalf("stored %d items", len(stored))
+	}
+}
+
+// A briefer is not told to write again an item of the previous brief about
+// CI, from before the guard.
+func TestThePreviousBriefsPipelineItemsAreNotRepeatedToTheBriefer(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	ctx := context.Background()
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
+		briefItem(service.BriefKindDecision, "Stays", "q1", 1), briefItem(service.BriefKindDecision, "Old", "q2", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, _ := r.worker.Store.ListReviewBriefItems(ctx, first.BriefID)
+	for i := range items {
+		if items[i].Title == "Old" {
+			items[i].Title, items[i].Source = ciItem().Title, `{"type":"check","ref":"go"}`
+		}
+	}
+	if err := r.worker.Store.ReplaceReviewBriefItems(ctx, first.BriefID, items, false, "2026-11-29T00:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	r.tick()
+	r.tick()
+	spawned := r.worker.Tmux.Spawned()
+	prompt := briefOf(t, spawned[len(spawned)-1])
+	_, previous, found := strings.Cut(prompt, "## The previous brief")
+	previous, _, _ = strings.Cut(previous, "## The rules of a brief")
+	if !found || !strings.Contains(previous, "Stays") || strings.Contains(previous, "web CI") {
+		t.Fatalf("the previous brief's section: %s", previous)
+	}
+}
+
 func TestABriefOfNothingSaysNothingIsNeeded(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.approvedForBrief(t)

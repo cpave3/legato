@@ -96,8 +96,8 @@ func (m *mcpTools) reviewerSession() bool {
 }
 
 type briefSourceInput struct {
-	Type string `json:"type" jsonschema:"finding, triage, plan, path_rule, check or test"`
-	Ref  string `json:"ref,omitempty" jsonschema:"the finding's ID, the open question, the plan line, the path rule's label, the check's name or the test file"`
+	Type string `json:"type" jsonschema:"finding, triage, plan, path_rule, test or diff"`
+	Ref  string `json:"ref,omitempty" jsonschema:"the finding's ID, the open question, the plan line, the path rule's label, the test file or the changed file"`
 	Text string `json:"text,omitempty" jsonschema:"the source's own words, when they help"`
 }
 
@@ -130,7 +130,7 @@ func (m *mcpTools) submitBrief() mcpserver.Tool {
 		Title: "Submit the review brief",
 		Description: "Hands your review brief to Legato: at most 7 items that need the operator, each with a kind, a severity, a one-line title, " +
 			"why_human (why an agent could not or should not settle it; what changed is not a reason), a check that takes under two minutes, " +
-			"its source and anchors at the approved heads. When nothing needs the operator, give only nothing and why. " +
+			"its source and anchors at the approved heads. An item is about the change: CI and check state, mergeability, required reviews and merge order are never items. When nothing needs the operator, give only nothing and why. " +
 			"If Legato lists problems, fix them and call it again.",
 	}, func(ctx context.Context, in submitBriefInput) (mcpserver.Result, error) {
 		session, err := m.session(ctx)

@@ -106,20 +106,21 @@ const (
 	ReviewRefusalBriefFailed = "brief_failed"
 )
 
-// The source types a brief item names.
+// The source types a brief item names. diff is what the briefer found in
+// the change itself. A check was one before LEG-726; old items may have it.
 const (
 	BriefSourceFinding  = "finding"
 	BriefSourceTriage   = "triage"
 	BriefSourcePlan     = "plan"
 	BriefSourcePathRule = "path_rule"
-	BriefSourceCheck    = "check"
 	BriefSourceTest     = "test"
+	BriefSourceDiff     = "diff"
 )
 
-var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceCheck, BriefSourceTest}
+var briefSourceTypes = []string{BriefSourceFinding, BriefSourceTriage, BriefSourcePlan, BriefSourcePathRule, BriefSourceTest, BriefSourceDiff}
 
 // BriefSource is what a brief item came from: a finding's ID, a triage open
-// question, a plan line, a path rule, a check or a test file.
+// question, a plan line, a path rule, a test file, or the changed file.
 type BriefSource struct {
 	Type string `json:"type"`
 	Ref  string `json:"ref,omitempty"`
@@ -336,12 +337,16 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 func (r *ReviewService) briefs() *BriefOutcomes {
 	outcomes := NewBriefOutcomes(r.store)
 	outcomes.ask = r.askAboutBriefItem
-	outcomes.OnChanged(func(brief *store.ReviewBrief) {
-		if r.bus != nil && brief.RunID != "" {
-			r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
-		}
-	})
+	outcomes.OnChanged(r.briefChanged)
 	return outcomes
+}
+
+// briefChanged publishes a brief's run as changed, so the engine ticks and
+// its gate settles.
+func (r *ReviewService) briefChanged(brief *store.ReviewBrief) {
+	if r.bus != nil && brief.RunID != "" {
+		r.bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: brief.RunID, StepID: brief.StepPath, Kind: ReviewLoopChangedKind}, At: time.Now()})
+	}
 }
 
 // ReviewBrief is one review brief with its items (GET /api/review-briefs/{id}).

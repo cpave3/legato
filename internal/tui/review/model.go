@@ -41,7 +41,7 @@ type Service interface {
 	// A review loop's brief, a queue entry of its own.
 	BriefEntry(context.Context, string) (*service.ReviewBriefEntryView, error)
 	BriefDiff(context.Context, string) ([]service.ReviewBriefLayerDiff, error)
-	CompleteBrief(context.Context, string) error
+	CompleteBrief(ctx context.Context, loopID, confirmed string) error
 	RemoveBriefs(context.Context, []string) (int, error)
 }
 
@@ -69,6 +69,12 @@ type Model struct {
 	asking           bool
 	input            string
 	confirmingDelete bool
+	// confirmingComplete is the brief with open items the operator is asked
+	// about before it is completed, confirmingCount how many were open; ""
+	// asks nothing. Kept from when it asked: the brief may be replaced
+	// meanwhile, and its replacement is unseen.
+	confirmingComplete string
+	confirmingCount    int
 
 	info   string
 	err    error
@@ -180,6 +186,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if m.confirmingDelete {
 		return m.handleDeleteKey(msg)
 	}
+	if m.confirmingComplete != "" {
+		return m.handleCompleteKey(msg)
+	}
 	ctx := hotkey.Context{Page: hotkey.PageReview, Mode: m.HotkeyMode()}
 	binding, ok := hotkey.DefaultRegistry().Resolve(msg, ctx)
 	if !ok || binding.Target != hotkey.TargetPage {
@@ -190,7 +199,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // HotkeyMode reports the effective registry mode.
 func (m Model) HotkeyMode() hotkey.Mode {
-	if m.confirmingDelete {
+	if m.confirmingDelete || m.confirmingComplete != "" {
 		return hotkey.ModeDeleteConfirm
 	}
 	if m.asking {

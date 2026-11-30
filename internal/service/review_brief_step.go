@@ -227,8 +227,8 @@ func (c *ReviewRunCaller) startBrief(ctx context.Context, step ResolvedWorkflowS
 }
 
 // briefInputs gathers what the collector reads: the loop's findings and
-// answers, the task's triage and plan, and each layer's diff and checks at
-// its approved head. A source that cannot be read is an error among the
+// answers, the task's triage and plan, and each layer's diff at its
+// approved head. A source that cannot be read is an error among the
 // signals, never a failure.
 func (c *ReviewRunCaller) briefInputs(ctx context.Context, rec *store.ReviewLoop, layers []store.ReviewLoopPR) briefInputs {
 	db := c.engine.db
@@ -252,8 +252,6 @@ func (c *ReviewRunCaller) briefInputs(ctx context.Context, rec *store.ReviewLoop
 		}
 		in.Plan = c.approvedPlan(ctx, card, note)
 	}
-	cfg := c.engine.config()
-	in.RequiredChecks = cfg.RequiredChecks
 	for i, l := range layers {
 		head := l.CleanHead
 		if head == "" {
@@ -261,13 +259,6 @@ func (c *ReviewRunCaller) briefInputs(ctx context.Context, rec *store.ReviewLoop
 		}
 		layer := briefLayer{PR: l.Number, Head: head}
 		layer.Stats, layer.StatsErr = c.layerStats(ctx, rec, layers, i, head)
-		if c.engine.opts.GitHub != nil {
-			checks, err := c.engine.opts.GitHub.Checks(ctx, rec.Repo, l.Base, head, cfg.RequiredChecks)
-			if err != nil {
-				layer.ChecksErr = err.Error()
-			}
-			layer.Checks = checks
-		}
 		in.Layers = append(in.Layers, layer)
 	}
 	return in

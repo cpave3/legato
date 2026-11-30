@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -210,7 +212,7 @@ func TestALaterBriefRevisionUpdatesTheSameEntry(t *testing.T) {
 	if len(entries) != 1 || entries[0].BriefID != second.ID || entries[0].Revision != 2 || entries[0].BriefCount != 2 {
 		t.Fatalf("entries %+v", entries)
 	}
-	if err := svc.CompleteBrief(ctx, loopID); err != nil {
+	if err := svc.CompleteBrief(ctx, loopID, second.ID); err != nil {
 		t.Fatal(err)
 	}
 	if entries := briefEntries(mustQueue(t, svc)); len(entries) != 0 {
@@ -267,7 +269,7 @@ func TestAClosedLoopsBriefEntryCanBeRemoved(t *testing.T) {
 	if entry, err := svc.BriefEntry(ctx, loopID); err != nil || !entry.QueueDone {
 		t.Fatalf("entry still opens: %+v, %v", entry, err)
 	}
-	if err := svc.CompleteBrief(ctx, "rl-none"); !errors.Is(err, store.ErrNotFound) {
+	if err := svc.CompleteBrief(ctx, "rl-none", ""); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("an unknown loop: %v", err)
 	}
 }
@@ -417,5 +419,107 @@ func TestABriefsChangesSurviveTheMergeOfItsPullRequest(t *testing.T) {
 	diff, err := svc.BriefDiff(ctx, loopID)
 	if err != nil || len(diff) != 1 || diff[0].Error != "" || len(diff[0].Files) != 1 || diff[0].Files[0].NewPath != "a.go" || diff[0].Base != bases["12"] {
 		t.Fatalf("diff after the merge %+v, %v", diff, err)
+	}
+}
+
+// Completing a brief with items still open asks first: without the brief's
+// ID as the operator's word that its open items are acknowledged, nothing
+// changes (LEG-726).
+func TestCompletingABriefWithOpenItemsChangesNothingUnconfirmed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newReviewTestStore(t)
+	createTask(t, db, "task-1")
+	svc := NewReviewService(db, newMockTmux(), nil)
+	loopID := briefLoop(t, db, true, "")
+	old := readyBrief(t, db, loopID, "", briefItem("bi-0", "k0", "Seen before"))
+	brief := readyBrief(t, db, loopID, "", briefItem("bi-1", "k1", "One"), briefItem("bi-2", "k2", "Two"))
+	for _, confirmed := range []string{"", old.ID} { // not asked, or asked of a brief since replaced
+		var open *BriefItemsOpenError
+		if err := svc.CompleteBrief(ctx, loopID, confirmed); !errors.As(err, &open) || open.Count != 2 || open.BriefID != brief.ID {
+			t.Fatalf("complete confirmed %q = %v", confirmed, err)
+		}
+	}
+	if entries := briefEntries(mustQueue(t, svc)); len(entries) != 1 || entries[0].BriefCount != 2 {
+		t.Fatalf("entries %+v", entries)
+	}
+	items, _ := db.ListReviewBriefItems(ctx, brief.ID)
+	for _, item := range items {
+		if item.Outcome != "" {
+			t.Fatalf("item %+v", item)
+		}
+	}
+}
+
+// Confirmed, every open item is acknowledged with the completion, a flag
+// kept, and the run is told so its gate settles.
+func TestCompletingABriefConfirmedAcknowledgesItsOpenItems(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newReviewTestStore(t)
+	createTask(t, db, "task-1")
+	bus := events.New()
+	changed := bus.Subscribe(events.EventWorkflowChanged)
+	svc := NewReviewService(db, newMockTmux(), bus)
+	loopID := briefLoop(t, db, true, "")
+	brief := readyBrief(t, db, loopID, "", briefItem("bi-1", "k1", "One"), briefItem("bi-2", "k2", "Asked"), briefItem("bi-3", "k3", "Flagged"))
+	for id, outcome := range map[string]string{"bi-2": BriefAsked, "bi-3": BriefFlagged} {
+		if err := db.SetReviewBriefItemOutcome(ctx, brief.ID, id, outcome, "my note", "operator", "2026-11-29T00:00:00Z"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.CompleteBrief(ctx, loopID, brief.ID); err != nil {
+		t.Fatal(err)
+	}
+	items, _ := db.ListReviewBriefItems(ctx, brief.ID)
+	got := map[string]string{}
+	for _, item := range items {
+		got[item.ID] = item.Outcome + "/" + item.OutcomeNote + "/" + item.OutcomeBy
+	}
+	if got["bi-1"] != "acknowledged//operator" || got["bi-2"] != "acknowledged/my note/operator" || got["bi-3"] != "flagged/my note/operator" {
+		t.Fatalf("outcomes %v", got)
+	}
+	if entries := briefEntries(mustQueue(t, svc)); len(entries) != 0 {
+		t.Fatalf("entries %+v", entries)
+	}
+	select {
+	case event := <-changed:
+		if payload, ok := event.Payload.(events.WorkflowChangedPayload); !ok || payload.RunID != brief.RunID {
+			t.Fatalf("event %+v", event)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the run was not told, so its gate would wait for the next tick")
+	}
+}
+
+// While a gate waits on a brief's open items, its entry stays in the queue
+// and can be acted on: removing it does nothing, and one taken out before
+// it was held back comes back (LEG-726).
+func TestABriefThatHoldsItsGateStaysInTheQueue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newReviewTestStore(t)
+	createTask(t, db, "task-1")
+	svc := NewReviewService(db, newMockTmux(), nil)
+	loopID := briefLoop(t, db, true, "")
+	brief := readyBrief(t, db, loopID, "", briefItem("bi-1", "k1", "One"))
+	if n, err := svc.RemoveBriefs(ctx, []string{loopID}); err != nil || n != 0 {
+		t.Fatalf("removed %d, %v", n, err)
+	}
+	// As an older Legato's Complete left it.
+	if err := db.CompleteReviewBrief(ctx, loopID, brief.ID, "2026-11-29T00:00:00Z", false); err != nil {
+		t.Fatal(err)
+	}
+	if entries := briefEntries(mustQueue(t, svc)); len(entries) != 1 {
+		t.Fatalf("entries %+v", entries)
+	}
+	if entry, err := svc.BriefEntry(ctx, loopID); err != nil || entry.QueueDone {
+		t.Fatalf("entry %+v, %v", entry, err)
+	}
+	if _, err := svc.SetBriefItemOutcome(ctx, brief.ID, "bi-1", BriefAcknowledged, ""); err != nil {
+		t.Fatal(err)
+	}
+	if entries := briefEntries(mustQueue(t, svc)); len(entries) != 0 {
+		t.Fatalf("after the gate releases %+v", entries)
 	}
 }
