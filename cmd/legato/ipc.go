@@ -94,6 +94,16 @@ func cardUpdated(taskID string) events.Event {
 	return ev
 }
 
+// prLinked is EventPRStatusUpdated for a task another process linked to a
+// pull request, "" for one it did not name.
+func prLinked(taskID string) events.Event {
+	ev := events.Event{Type: events.EventPRStatusUpdated, At: time.Now()}
+	if taskID != "" {
+		ev.Payload = events.PRStatusUpdatedPayload{TaskIDs: []string{taskID}}
+	}
+	return ev
+}
+
 func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 	switch msg.Type {
 	case "server_theme_changed":
@@ -149,11 +159,7 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 			wn.NotifyAgentsChanged()
 		}
 	case "pr_linked":
-		linked := events.Event{Type: events.EventPRStatusUpdated, At: time.Now()}
-		if msg.TaskID != "" {
-			linked.Payload = events.PRStatusUpdatedPayload{TaskIDs: []string{msg.TaskID}}
-		}
-		bus.Publish(linked)
+		bus.Publish(prLinked(msg.TaskID))
 		if wn != nil {
 			wn.NotifyAgentsChanged()
 		}

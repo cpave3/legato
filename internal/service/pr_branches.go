@@ -786,26 +786,40 @@ func (p *prTrackingService) publishIfChanged(ctx context.Context, changed bool, 
 		return
 	}
 	payload := events.PRStatusUpdatedPayload{TaskIDs: taskIDs}
-	add := func(pr *store.PRMeta, repo string) {
-		if pr == nil || pr.PRNumber <= 0 || repo == "" {
-			return
-		}
-		if ref := prRefs(repo, pr.PRNumber)[0]; !slices.Contains(payload.PRs, ref) {
-			payload.PRs = append(payload.PRs, ref)
-		}
-	}
 	for _, id := range taskIDs {
-		rows, _ := p.store.ListTaskBranches(ctx, id)
-		for _, row := range rows {
-			add(row.PR, row.Repo)
-		}
-		if task, err := p.store.GetTask(ctx, id); err == nil {
-			if meta, _ := store.ParsePRMeta(task.PRMeta); meta != nil {
-				add(meta, meta.Repo)
+		for _, ref := range p.taskPRRefs(ctx, id) {
+			if !slices.Contains(payload.PRs, ref) {
+				payload.PRs = append(payload.PRs, ref)
 			}
 		}
 	}
 	p.bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: time.Now(), Payload: payload})
+}
+
+// taskPRRefs are the pull requests a task has now: its tracked branches' and
+// its single field's.
+func (p *prTrackingService) taskPRRefs(ctx context.Context, taskID string) []events.PRRef {
+	var refs []events.PRRef
+	rows, _ := p.store.ListTaskBranches(ctx, taskID)
+	for _, row := range rows {
+		refs = append(refs, prRefOf(row.Repo, row.PR)...)
+	}
+	task, err := p.store.GetTask(ctx, taskID)
+	if err != nil {
+		return refs
+	}
+	if meta, _ := store.ParsePRMeta(task.PRMeta); meta != nil {
+		refs = append(refs, prRefOf(meta.Repo, meta)...)
+	}
+	return refs
+}
+
+// prRefOf is a pull request as events name it, none for one not known yet.
+func prRefOf(repo string, pr *store.PRMeta) []events.PRRef {
+	if repo == "" || pr == nil || pr.PRNumber <= 0 {
+		return nil
+	}
+	return prRefs(repo, pr.PRNumber)
 }
 
 // matchUniquePRs is matchTaskPRs, taking a PR by commit only when the commit
