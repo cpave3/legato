@@ -130,6 +130,9 @@ type SkillsAdapter interface {
 	// skills (a plugin's or a mod's manifest), adds to env what makes the
 	// tool load it, and returns the folder each skill's folder goes in.
 	SkillsBundle(root string, env map[string]string) (skillsDir string, err error)
+	// SkillCommand is the message that runs one of the bundle's skills as
+	// the operator would: the tool's slash command and its arguments.
+	SkillCommand(name, args string) string
 }
 
 // HooksAdapter is an adapter whose tool can run managed hooks from a folder
