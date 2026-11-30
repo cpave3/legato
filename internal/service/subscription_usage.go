@@ -222,6 +222,9 @@ func usageReasonBacksOff(reason string) bool { return usageReasonKeepsReading(re
 type SubscriptionUsageStore interface {
 	ListSubscriptionUsage(ctx context.Context) ([]store.SubscriptionUsageRow, error)
 	PutSubscriptionUsage(ctx context.Context, provider, reading string) error
+	// RecordUsageMeters keeps how the meters rose, for what each agent used
+	// of them (UsageShares).
+	RecordUsageMeters(ctx context.Context, provider string, at time.Time, readings []store.UsageMeterReading) error
 }
 
 // SubscriptionUsageOptions builds a SubscriptionUsageService.
@@ -492,6 +495,7 @@ func (s *SubscriptionUsageService) readOne(ctx context.Context, r SubscriptionUs
 		if kept.AsOf == nil {
 			kept.AsOf = &checked
 		}
+		s.recordMeters(ctx, r.Provider(), kept)
 	} else {
 		reason, retryAfter := UsageReasonError, time.Duration(0)
 		var unavailable *UsageUnavailableError
@@ -533,6 +537,18 @@ func (s *SubscriptionUsageService) readOne(ctx context.Context, r SubscriptionUs
 		return false
 	}
 	return true
+}
+
+// recordMeters keeps what a reading says the meters rose by. A failure costs
+// only the shares of what was used since the last one.
+func (s *SubscriptionUsageService) recordMeters(ctx context.Context, provider string, usage ProviderUsage) {
+	readings := make([]store.UsageMeterReading, 0, len(usage.Windows))
+	for _, w := range usage.Windows {
+		readings = append(readings, store.UsageMeterReading{Meter: w.Meter, Percent: w.UsedPercent, ResetsAt: w.ResetsAt})
+	}
+	if err := s.opts.Store.RecordUsageMeters(ctx, provider, *usage.AsOf, readings); err != nil {
+		log.Printf("subscription usage: %v", err)
+	}
 }
 
 // seed starts each provider's schedule from its kept reading, so a

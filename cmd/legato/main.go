@@ -1081,7 +1081,7 @@ func runServeCmd(args []string) int {
 	}
 	defer srv.StartSubscriptionUsageEvents(bus)()
 	defer startSubscriptionUsage(cfg, usage, bus)()
-	srv.SetTokenUsage(service.NewTokenUsageReports(db))
+	srv.SetTokenUsage(service.NewTokenUsageReports(db, cfg.ClaudeAccounts...))
 	defer startTokenUsageCapture(cfg, db)()
 	defer startManagedHooksBackstop(cfg, db)()
 	srv.SetEngramService(engramsFor(db))
@@ -1597,7 +1597,7 @@ func runTUI() int {
 				webSrv.SetSubscriptionUsage(subscriptionUsage)
 			}
 			defer webSrv.StartSubscriptionUsageEvents(bus)()
-			webSrv.SetTokenUsage(service.NewTokenUsageReports(db))
+			webSrv.SetTokenUsage(service.NewTokenUsageReports(db, cfg.ClaudeAccounts...))
 			webSrv.SetEngramService(engramsFor(db))
 			webSrv.SetJobCloneService(repos)
 			webSrv.SetTaskStackService(taskStacks)

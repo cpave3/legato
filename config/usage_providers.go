@@ -52,6 +52,9 @@ var usageProviders = []UsageProviderInfo{
 // and shown.
 func UsageProviders() []UsageProviderInfo { return slices.Clone(usageProviders) }
 
+// UsageMeters are the meters any provider may report, in display order.
+func UsageMeters() []UsageMeterInfo { return slices.Clone(usageMeters) }
+
 // UsageMeterInfoOf is the meter a window names, with its labels.
 func UsageMeterInfoOf(window string) (UsageMeterInfo, bool) {
 	for _, m := range usageMeters {

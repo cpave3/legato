@@ -199,3 +199,23 @@ func (s *Store) SetUsageSubscriptions(ctx context.Context, subscriptions map[int
 	}
 	return tx.Commit()
 }
+
+// UsageTimesOfSpans is when the first and the last kept request of spans was
+// made; zero without any.
+func (s *Store) UsageTimesOfSpans(ctx context.Context, ids []int64) (first, last time.Time, err error) {
+	if len(ids) == 0 {
+		return first, last, nil
+	}
+	query, args, err := sqlx.In(`SELECT COALESCE(MIN(at_ms), 0) AS first, COALESCE(MAX(at_ms), 0) AS last FROM usage_events WHERE span_id IN (?)`, ids)
+	if err != nil {
+		return first, last, err
+	}
+	var times struct {
+		First int64 `db:"first"`
+		Last  int64 `db:"last"`
+	}
+	if err := s.db.GetContext(ctx, &times, s.db.Rebind(query), args...); err != nil || times.First == 0 {
+		return first, last, err
+	}
+	return time.UnixMilli(times.First), time.UnixMilli(times.Last), nil
+}

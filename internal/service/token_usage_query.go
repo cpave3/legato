@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -21,12 +22,17 @@ const usageDefaultDays = 7
 func UsageQueryFrom(values url.Values, now time.Time) (UsageQuery, error) {
 	groups := UsageGroups()
 	for name := range values {
-		if !slices.Contains([]string{"from", "to", "group_by", "nested"}, name) && !slices.Contains(groups, name) {
+		if !slices.Contains([]string{"from", "to", "group_by", "nested", "api_equivalent"}, name) && !slices.Contains(groups, name) {
 			return UsageQuery{}, fmt.Errorf("%w: no parameter %q", ErrUsageQuery, name)
 		}
 	}
 	q := UsageQuery{GroupBy: cmp.Or(values.Get("group_by"), UsageByWorkflow), Nested: cmp.Or(values.Get("nested"), UsageNestedRollup), Filter: usageFilters(values)}
 	var err error
+	if text := values.Get("api_equivalent"); text != "" {
+		if q.APIEquivalent, err = strconv.ParseBool(text); err != nil {
+			return UsageQuery{}, fmt.Errorf("%w: api_equivalent %q is not true or false", ErrUsageQuery, text)
+		}
+	}
 	if q.From, q.To, err = usageRange(values, q.Filter, now); err != nil {
 		return UsageQuery{}, err
 	}

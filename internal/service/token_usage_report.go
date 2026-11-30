@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -32,11 +33,13 @@ const (
 	UsageByRun       = "run"
 	UsageByLoop      = "loop"
 	UsageByExecution = "execution"
+	// UsageBySubscription is the subscription that served the requests.
+	UsageBySubscription = "subscription"
 )
 
 // UsageGroups lists the groups, in the order the report offers them.
 func UsageGroups() []string {
-	return []string{UsageByAgent, UsageByTask, UsageByWorkflow, UsageByStep, UsageByRole, UsageByModel, UsageByRepo, UsageByAccount, UsageByDay,
+	return []string{UsageByAgent, UsageByTask, UsageByWorkflow, UsageByStep, UsageByRole, UsageByModel, UsageByRepo, UsageBySubscription, UsageByAccount, UsageByDay,
 		UsageByRun, UsageByLoop, UsageByExecution, UsageByTool, UsageByProfile}
 }
 
@@ -57,6 +60,9 @@ type UsageQuery struct {
 	GroupBy  string
 	Nested   string
 	Filter   map[string][]string
+	// APIEquivalent asks for what the requests would have cost at API list
+	// prices. Subscriptions are not billed by token, so nobody pays it.
+	APIEquivalent bool
 }
 
 // Check refuses a group or a filter the report does not have.
@@ -79,29 +85,58 @@ func (q UsageQuery) Check() error {
 	return nil
 }
 
-// UsageTotals is the usage of some requests. CostUSD leaves out Unpriced
-// requests, whose model has no price; Estimated ones count tokens Legato
-// estimated (compactions).
+// UsageTotals is the usage of some requests; Estimated ones count tokens
+// Legato estimated (compactions).
 type UsageTotals struct {
-	Requests         int     `json:"requests"`
-	Tokens           int64   `json:"tokens"`
-	InputTokens      int64   `json:"input_tokens"`
-	OutputTokens     int64   `json:"output_tokens"`
-	CacheReadTokens  int64   `json:"cache_read_tokens"`
-	CacheWriteTokens int64   `json:"cache_write_tokens"`
-	CostUSD          float64 `json:"cost_usd"`
-	Unpriced         int     `json:"unpriced_requests"`
-	Estimated        int     `json:"estimated_requests"`
-	SubagentTokens   int64   `json:"subagent_tokens"`
-	CompactionTokens int64   `json:"compaction_tokens"`
+	Requests         int   `json:"requests"`
+	Tokens           int64 `json:"tokens"`
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	Estimated        int   `json:"estimated_requests"`
+	SubagentTokens   int64 `json:"subagent_tokens"`
+	CompactionTokens int64 `json:"compaction_tokens"`
 	// CacheHitRatio is the part of the input read from the prompt cache,
 	// 0 to 1; nil without input.
 	CacheHitRatio *float64 `json:"cache_hit_ratio"`
+	// Subscriptions are those that served the requests, the most tokens
+	// first, with what was used of their windows.
+	Subscriptions []UsageSubscription `json:"subscriptions"`
+	// APIEquivalentUSD is what the requests would have cost at API list
+	// prices: only when asked for, and nil when any has no price.
+	APIEquivalentUSD *float64 `json:"api_equivalent_usd,omitempty"`
 
 	microUSD int64
+	unpriced int
+	by       map[string]*UsageSubscription
 }
 
-func (t *UsageTotals) add(s store.UsageSum) {
+// UsageSubscription is what some requests used of one subscription. ID is a
+// usage reader's (claude, claude:work, codex, opencode), manticore:<upstream>
+// for one no meter is read of, or "" when it is not known.
+type UsageSubscription struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Requests int    `json:"requests"`
+	Tokens   int64  `json:"tokens"`
+	// Windows are the shares of the subscription's windows, in points of a
+	// window: over several windows they add up past 100. None without a
+	// meter, or before the meter rose for these requests.
+	Windows []UsageWindowShare `json:"windows"`
+
+	points map[string]float64
+}
+
+// UsageWindowShare is a share of one window of a subscription's limits.
+type UsageWindowShare struct {
+	Meter   string  `json:"meter"`
+	Label   string  `json:"label"`
+	Percent float64 `json:"percent"`
+}
+
+func (t *UsageTotals) add(item usageItem) {
+	s := item.sum
 	tokens := s.InputTokens + s.OutputTokens + s.CacheReadTokens + s.CacheWriteTokens
 	t.Requests += s.Requests
 	t.Tokens += tokens
@@ -109,7 +144,7 @@ func (t *UsageTotals) add(s store.UsageSum) {
 	t.OutputTokens += s.OutputTokens
 	t.CacheReadTokens += s.CacheReadTokens
 	t.CacheWriteTokens += s.CacheWriteTokens
-	t.Unpriced += s.Unpriced
+	t.unpriced += s.Unpriced
 	t.microUSD += s.CostMicroUSD
 	if s.Estimated {
 		t.Estimated += s.Requests
@@ -120,17 +155,72 @@ func (t *UsageTotals) add(s store.UsageSum) {
 	if s.Compaction {
 		t.CompactionTokens += tokens
 	}
+	t.addSubscription(item, tokens)
 }
 
-func (t *UsageTotals) finish() {
-	t.CostUSD = usd(t.microUSD)
+func (t *UsageTotals) addSubscription(item usageItem, tokens int64) {
+	if t.by == nil {
+		t.by = map[string]*UsageSubscription{}
+	}
+	id := item.sum.Subscription
+	if t.by[id] == nil {
+		t.by[id] = &UsageSubscription{ID: id, points: map[string]float64{}}
+	}
+	t.by[id].Requests += item.sum.Requests
+	t.by[id].Tokens += tokens
+	for _, share := range item.shares {
+		t.by[id].points[share.Meter] += share.Points
+	}
+}
+
+// finish works out what the sums come to.
+func (v usageView) finish(t *UsageTotals) {
 	if input := t.InputTokens + t.CacheReadTokens + t.CacheWriteTokens; input > 0 {
 		ratio := float64(t.CacheReadTokens) / float64(input)
 		t.CacheHitRatio = &ratio
 	}
+	if v.q.APIEquivalent && t.Requests > 0 && t.unpriced == 0 {
+		usd := float64(t.microUSD) / 1e6
+		t.APIEquivalentUSD = &usd
+	}
+	t.Subscriptions = []UsageSubscription{}
+	for _, sub := range t.by {
+		sub.Name, sub.Windows = v.subscriptionName(sub.ID), usageWindowShares(sub.points)
+		t.Subscriptions = append(t.Subscriptions, *sub)
+	}
+	slices.SortFunc(t.Subscriptions, func(a, b UsageSubscription) int {
+		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(a.ID, b.ID))
+	})
 }
 
-func usd(micro int64) float64 { return float64(micro) / 1e6 }
+// usageWindowShares are a subscription's shares, in the meters' order.
+func usageWindowShares(points map[string]float64) []UsageWindowShare {
+	shares := []UsageWindowShare{}
+	for _, meter := range config.UsageMeters() {
+		if points[meter.Window] > 0 {
+			shares = append(shares, UsageWindowShare{Meter: meter.Window, Label: meter.Long, Percent: points[meter.Window]})
+		}
+	}
+	return shares
+}
+
+// subscriptionName names a subscription to the operator.
+func (v usageView) subscriptionName(id string) string {
+	if name := v.names[id]; name != "" {
+		return name
+	}
+	if upstream, ok := strings.CutPrefix(id, usageManticore); ok {
+		return upstream + " (Manticore)"
+	}
+	if account, ok := strings.CutPrefix(id, UsageProviderClaude+":"); ok {
+		return "Claude · " + account
+	}
+	return cmp.Or(id, usageNoneLabel(UsageBySubscription))
+}
+
+// usageManticore begins the ID of a subscription Legato knows only as one of
+// Manticore's upstreams.
+const usageManticore = "manticore:"
 
 // UsageVersionRow is a step's or a workflow's usage under one definition.
 type UsageVersionRow struct {
@@ -143,11 +233,9 @@ type UsageVersionRow struct {
 
 // UsageSpread is a value's middle and its 90th percentile over runs.
 type UsageSpread struct {
-	Runs         int     `json:"runs"`
-	MedianTokens int64   `json:"median_tokens"`
-	P90Tokens    int64   `json:"p90_tokens"`
-	MedianUSD    float64 `json:"median_usd"`
-	P90USD       float64 `json:"p90_usd"`
+	Runs         int   `json:"runs"`
+	MedianTokens int64 `json:"median_tokens"`
+	P90Tokens    int64 `json:"p90_tokens"`
 }
 
 // UsageRow is one group's usage.
@@ -175,13 +263,13 @@ type UsageRow struct {
 // UsageHeadline is the report in short.
 type UsageHeadline struct {
 	// MergedPRs are the pull requests of the tasks in the report that merged
-	// in its range; CostPerMergedPR what those tasks cost for each, nil with
-	// none.
-	MergedPRs       int         `json:"merged_prs"`
-	CostPerMergedPR *float64    `json:"cost_per_merged_pr"`
-	Runs            UsageSpread `json:"run_spread"`
-	TopRuns         []UsageRow  `json:"top_runs"`
-	TopTasks        []UsageRow  `json:"top_tasks"`
+	// in its range; TokensPerMergedPR what those tasks used for each, nil
+	// with none.
+	MergedPRs         int         `json:"merged_prs"`
+	TokensPerMergedPR *int64      `json:"tokens_per_merged_pr"`
+	Runs              UsageSpread `json:"run_spread"`
+	TopRuns           []UsageRow  `json:"top_runs"`
+	TopTasks          []UsageRow  `json:"top_tasks"`
 	// Review is what review loops used (reviewers, briefers, and their
 	// authors' rounds and steward work), Build what authors used outside
 	// them, Other the rest (the Reeve, critics, hooks).
@@ -202,16 +290,28 @@ type UsageReport struct {
 }
 
 // TokenUsageReports makes token usage reports.
-type TokenUsageReports struct{ db *store.Store }
+type TokenUsageReports struct {
+	db    *store.Store
+	names map[string]string
+}
 
-func NewTokenUsageReports(db *store.Store) *TokenUsageReports { return &TokenUsageReports{db: db} }
+// NewTokenUsageReports makes reports of db; accounts name the Claude
+// subscriptions.
+func NewTokenUsageReports(db *store.Store, accounts ...config.ClaudeAccount) *TokenUsageReports {
+	r := &TokenUsageReports{db: db, names: map[string]string{}}
+	for _, p := range UsageCatalog(accounts...) {
+		r.names[p.Provider] = p.Name
+	}
+	return r
+}
 
 // usageRunsTop is how many runs and tasks the headline names.
 const usageRunsTop = 5
 
 type usageItem struct {
-	sum  store.UsageSum
-	span store.UsageSpan
+	sum    store.UsageSum
+	span   store.UsageSpan
+	shares []store.UsageShare
 }
 
 // Report makes the report a query asks for.
@@ -229,7 +329,7 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	if err != nil {
 		return nil, err
 	}
-	view := usageView{q}
+	view := usageView{q: q, names: r.names}
 	items, err := r.items(ctx, view, spans)
 	if err != nil {
 		return nil, err
@@ -244,12 +344,13 @@ func (r *TokenUsageReports) Report(ctx context.Context, q UsageQuery) (*UsageRep
 	}
 	report := &UsageReport{From: q.From, To: q.To, GroupBy: q.GroupBy, Nested: q.Nested}
 	for _, item := range items {
-		report.Totals.add(item.sum)
+		report.Totals.add(item)
 	}
-	report.Totals.finish()
+	view.finish(&report.Totals)
 	report.Rows = view.rows(items, q.GroupBy, usageLabels(versions))
 	// A run in the headline is an outermost one, however the rows are read.
-	report.Headline = usageView{UsageQuery{Nested: UsageNestedRollup}}.headline(items, merged)
+	outer := usageView{q: UsageQuery{Nested: UsageNestedRollup, APIEquivalent: q.APIEquivalent}, names: r.names}
+	report.Headline = outer.headline(items, merged)
 	return report, nil
 }
 
@@ -283,11 +384,41 @@ func (r *TokenUsageReports) items(ctx context.Context, view usageView, spans map
 	}
 	var items []usageItem
 	for _, sum := range sums {
-		if item := (usageItem{sum, spans[sum.SpanID]}); view.keeps(item) {
+		if item := (usageItem{sum: sum, span: spans[sum.SpanID]}); view.keeps(item) {
 			items = append(items, item)
 		}
 	}
-	return items, nil
+	return items, r.addShares(ctx, view, ids, items)
+}
+
+// addShares gives items what they used of their subscriptions' windows.
+// Moves are read only around a few spans' own requests.
+func (r *TokenUsageReports) addShares(ctx context.Context, view usageView, ids []int64, items []usageItem) error {
+	from, to := view.q.From, view.q.To
+	if len(ids) <= usageFewSpans {
+		first, last, err := r.db.UsageTimesOfSpans(ctx, ids)
+		if err != nil || first.IsZero() {
+			return err
+		}
+		if first.After(from) {
+			from = first
+		}
+		if last = last.Add(time.Millisecond); last.Before(to) {
+			to = last
+		}
+	}
+	shares, err := r.db.UsageShares(ctx, from, to)
+	if err != nil {
+		return err
+	}
+	byGroup := map[store.UsageGroupKey][]store.UsageShare{}
+	for _, share := range shares {
+		byGroup[share.UsageGroupKey] = append(byGroup[share.UsageGroupKey], share)
+	}
+	for i := range items {
+		items[i].shares = byGroup[items[i].sum.Group()]
+	}
+	return nil
 }
 
 // usageFewSpans is how many spans are read by their own index: more are
@@ -295,14 +426,18 @@ func (r *TokenUsageReports) items(ctx context.Context, view usageView, spans map
 const usageFewSpans = 400
 
 // usageView reads spans as a query asks.
-type usageView struct{ q UsageQuery }
+type usageView struct {
+	q UsageQuery
+	// names name the subscriptions a meter is read of.
+	names map[string]string
+}
 
 // spans are the spans whose usage a query may keep: those that pass every
 // filter a span can tell.
 func (v usageView) spans(spans map[int64]store.UsageSpan) []int64 {
-	told := usageView{UsageQuery{Nested: v.q.Nested, Filter: map[string][]string{}}}
+	told := usageView{q: UsageQuery{Nested: v.q.Nested, Filter: map[string][]string{}}}
 	for group, values := range v.q.Filter {
-		if group != UsageByModel && group != UsageByTool && group != UsageByDay {
+		if group != UsageByModel && group != UsageByTool && group != UsageByDay && group != UsageBySubscription {
 			told.q.Filter[group] = values
 		}
 	}
@@ -359,20 +494,21 @@ func usageAccount(span store.UsageSpan) string {
 
 // usageKeys are an item's value in each group.
 var usageKeys = map[string]func(usageView, usageItem) string{
-	UsageByAgent:     func(_ usageView, i usageItem) string { return AgentSlotKey(i.span.AgentTaskID, i.span.Slot) },
-	UsageByTask:      func(_ usageView, i usageItem) string { return i.span.TaskID },
-	UsageByWorkflow:  func(v usageView, i usageItem) string { name, _ := v.workflow(i.span); return name },
-	UsageByStep:      func(v usageView, i usageItem) string { return v.step(i.span) },
-	UsageByRole:      func(_ usageView, i usageItem) string { return i.span.Role },
-	UsageByModel:     func(_ usageView, i usageItem) string { return i.sum.Model },
-	UsageByRepo:      func(_ usageView, i usageItem) string { return i.span.Repo },
-	UsageByAccount:   func(_ usageView, i usageItem) string { return usageAccount(i.span) },
-	UsageByProfile:   func(_ usageView, i usageItem) string { return i.span.Profile },
-	UsageByTool:      func(_ usageView, i usageItem) string { return i.sum.Tool },
-	UsageByDay:       func(_ usageView, i usageItem) string { return i.sum.Day },
-	UsageByRun:       func(v usageView, i usageItem) string { return v.run(i.span) },
-	UsageByLoop:      func(_ usageView, i usageItem) string { return i.span.LoopID },
-	UsageByExecution: func(_ usageView, i usageItem) string { return i.span.ExecutionID },
+	UsageByAgent:        func(_ usageView, i usageItem) string { return AgentSlotKey(i.span.AgentTaskID, i.span.Slot) },
+	UsageByTask:         func(_ usageView, i usageItem) string { return i.span.TaskID },
+	UsageByWorkflow:     func(v usageView, i usageItem) string { name, _ := v.workflow(i.span); return name },
+	UsageByStep:         func(v usageView, i usageItem) string { return v.step(i.span) },
+	UsageByRole:         func(_ usageView, i usageItem) string { return i.span.Role },
+	UsageByModel:        func(_ usageView, i usageItem) string { return i.sum.Model },
+	UsageByRepo:         func(_ usageView, i usageItem) string { return i.span.Repo },
+	UsageByAccount:      func(_ usageView, i usageItem) string { return usageAccount(i.span) },
+	UsageByProfile:      func(_ usageView, i usageItem) string { return i.span.Profile },
+	UsageByTool:         func(_ usageView, i usageItem) string { return i.sum.Tool },
+	UsageByDay:          func(_ usageView, i usageItem) string { return i.sum.Day },
+	UsageByRun:          func(v usageView, i usageItem) string { return v.run(i.span) },
+	UsageByLoop:         func(_ usageView, i usageItem) string { return i.span.LoopID },
+	UsageBySubscription: func(_ usageView, i usageItem) string { return i.sum.Subscription },
+	UsageByExecution:    func(_ usageView, i usageItem) string { return i.span.ExecutionID },
 }
 
 // key is an item's value in a group.
@@ -416,7 +552,7 @@ type usageGroup struct {
 	versions map[string]*UsageTotals
 }
 
-// rows are the groups' usage, the costliest first (days in order).
+// rows are the groups' usage, the most tokens first (days in order).
 func (v usageView) rows(items []usageItem, group string, labels map[string]string) []UsageRow {
 	groups := map[string]*usageGroup{}
 	for _, item := range items {
@@ -430,7 +566,7 @@ func (v usageView) rows(items []usageItem, group string, labels map[string]strin
 	}
 	rows := make([]UsageRow, 0, len(groups))
 	for _, g := range groups {
-		g.row.finish()
+		v.finish(&g.row.UsageTotals)
 		v.lead(&g.row, g.items)
 		v.name(&g.row, g.items[len(g.items)-1].span, group)
 		if group == UsageByWorkflow || group == UsageByStep {
@@ -442,13 +578,13 @@ func (v usageView) rows(items []usageItem, group string, labels map[string]strin
 		if group == UsageByDay {
 			return cmp.Compare(a.Key, b.Key)
 		}
-		return cmp.Or(cmp.Compare(b.microUSD, a.microUSD), cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(b.Tokens, a.Tokens), cmp.Compare(a.Key, b.Key))
 	})
 	return rows
 }
 
 func (g *usageGroup) add(v usageView, item usageItem) {
-	g.row.add(item.sum)
+	g.row.add(item)
 	g.items = append(g.items, item)
 	_, digest := v.workflow(item.span)
 	if digest == "" {
@@ -457,7 +593,7 @@ func (g *usageGroup) add(v usageView, item usageItem) {
 	if g.versions[digest] == nil {
 		g.versions[digest] = &UsageTotals{}
 	}
-	g.versions[digest].add(item.sum)
+	g.versions[digest].add(item)
 }
 
 // breakDown gives a workflow's or a step's row its runs' spread, and its
@@ -471,7 +607,7 @@ func (g *usageGroup) breakDown(v usageView, labels map[string]string) {
 		return
 	}
 	for digest, totals := range g.versions {
-		totals.finish()
+		v.finish(totals)
 		g.row.Versions = append(g.row.Versions, UsageVersionRow{Digest: digest, Label: labels[g.row.Workflow+"\x00"+digest], UsageTotals: *totals})
 	}
 	slices.SortFunc(g.row.Versions, func(a, b UsageVersionRow) int {
@@ -517,6 +653,8 @@ func (v usageView) name(row *UsageRow, span store.UsageSpan, group string) {
 		if row.Role != "" {
 			row.Label += " · " + row.Role
 		}
+	case UsageBySubscription:
+		row.Label = v.subscriptionName(row.Key)
 	case UsageByStep:
 		row.Label, row.Detail = row.Step, row.Workflow
 	}
@@ -536,6 +674,8 @@ func usageNoneLabel(group string) string {
 		return "No account"
 	case UsageByProfile:
 		return "No profile"
+	case UsageBySubscription:
+		return "Unknown subscription"
 	}
 	return "Unknown"
 }
@@ -551,15 +691,13 @@ func (v usageView) spread(items []usageItem) UsageSpread {
 		if runs[id] == nil {
 			runs[id] = &UsageTotals{}
 		}
-		runs[id].add(item.sum)
+		runs[id].add(item)
 	}
-	var tokens, cost []int64
+	var tokens []int64
 	for _, t := range runs {
 		tokens = append(tokens, t.Tokens)
-		cost = append(cost, t.microUSD)
 	}
-	return UsageSpread{Runs: len(runs), MedianTokens: percentile(tokens, 50), P90Tokens: percentile(tokens, 90),
-		MedianUSD: usd(percentile(cost, 50)), P90USD: usd(percentile(cost, 90))}
+	return UsageSpread{Runs: len(runs), MedianTokens: percentile(tokens, 50), P90Tokens: percentile(tokens, 90)}
 }
 
 // percentile is the nearest-rank percentile: a value that is there.
@@ -575,19 +713,20 @@ func (v usageView) headline(items []usageItem, merged []store.UsageMergedPR) Usa
 	h := UsageHeadline{Runs: v.spread(items)}
 	byTask := map[string]int64{}
 	for _, item := range items {
-		byTask[item.span.TaskID] += item.sum.CostMicroUSD
+		sum := item.sum
+		byTask[item.span.TaskID] += sum.InputTokens + sum.OutputTokens + sum.CacheReadTokens + sum.CacheWriteTokens
 		switch role := item.span.Role; {
 		case item.span.LoopID != "" || role == store.UsageRoleReviewer || role == store.UsageRoleBriefer:
-			h.Review.add(item.sum)
+			h.Review.add(item)
 		case role == store.UsageRoleAuthor:
-			h.Build.add(item.sum)
+			h.Build.add(item)
 		default:
-			h.Other.add(item.sum)
+			h.Other.add(item)
 		}
 	}
-	h.Review.finish()
-	h.Build.finish()
-	h.Other.finish()
+	v.finish(&h.Review)
+	v.finish(&h.Build)
+	v.finish(&h.Other)
 	prs, tasks := map[string]bool{}, map[string]bool{}
 	for _, pr := range merged {
 		if _, used := byTask[pr.TaskID]; used {
@@ -596,19 +735,19 @@ func (v usageView) headline(items []usageItem, merged []store.UsageMergedPR) Usa
 		}
 	}
 	if h.MergedPRs = len(prs); h.MergedPRs > 0 {
-		var cost int64
+		var tokens int64
 		for task := range tasks {
-			cost += byTask[task]
+			tokens += byTask[task]
 		}
-		each := usd(cost) / float64(h.MergedPRs)
-		h.CostPerMergedPR = &each
+		each := tokens / int64(h.MergedPRs)
+		h.TokensPerMergedPR = &each
 	}
 	h.TopRuns = topUsage(v.rows(items, UsageByRun, nil))
 	h.TopTasks = topUsage(v.rows(items, UsageByTask, nil))
 	return h
 }
 
-// topUsage are the costliest rows that have a value.
+// topUsage are the rows of the most tokens that have a value.
 func topUsage(rows []UsageRow) []UsageRow {
 	top := []UsageRow{}
 	for _, row := range rows {

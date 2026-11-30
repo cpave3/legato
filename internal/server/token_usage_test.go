@@ -45,9 +45,12 @@ func TestTokenUsageReportRoute(t *testing.T) {
 	srv.SetTokenUsage(service.NewTokenUsageReports(db))
 	for _, group := range service.UsageGroups() {
 		code, report := get("/api/report/usage?group_by=" + group)
-		if code != http.StatusOK || report.GroupBy != group || len(report.Rows) != 1 || report.Rows[0].CostUSD != 2.5 || report.Totals.Tokens != 10 {
+		if code != http.StatusOK || report.GroupBy != group || len(report.Rows) != 1 || report.Rows[0].Tokens != 10 || report.Rows[0].APIEquivalentUSD != nil {
 			t.Errorf("group_by=%s: %d %+v", group, code, report)
 		}
+	}
+	if _, report := get("/api/report/usage?api_equivalent=true"); report.Rows[0].APIEquivalentUSD == nil || *report.Rows[0].APIEquivalentUSD != 2.5 {
+		t.Errorf("asked for: %+v", report.Rows)
 	}
 	// Of a run, everything kept; a day range includes its last day.
 	if _, report := get("/api/report/usage?group_by=step&run=wr-1"); report.Totals.Tokens != 100 {
@@ -60,7 +63,7 @@ func TestTokenUsageReportRoute(t *testing.T) {
 	if _, report := get("/api/report/usage?group_by=role&task=LEG-1,LEG-2&role=reviewer"); report.Totals.Requests != 0 || report.Rows == nil {
 		t.Errorf("filtered = %+v", report)
 	}
-	for _, bad := range []string{"group_by=moon", "nested=x", "from=yesterday", "moon=1", "from=2026-02-02&to=2026-02-01"} {
+	for _, bad := range []string{"group_by=moon", "nested=x", "api_equivalent=maybe", "from=yesterday", "moon=1", "from=2026-02-02&to=2026-02-01"} {
 		if code, _ := get("/api/report/usage?" + bad); code != http.StatusBadRequest {
 			t.Errorf("%s: %d", bad, code)
 		}

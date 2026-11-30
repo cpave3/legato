@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/config"
+	"github.com/cpave3/legato/internal/engine/manticore"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -37,10 +38,14 @@ func claudeUsageRoots(cfg *config.Config, getenv func(string) string, home strin
 // tokenUsageCapture reads the token usage of the agents in db.
 func tokenUsageCapture(cfg *config.Config, db *store.Store) *service.TokenUsageCapture {
 	home, _ := os.UserHomeDir()
-	return service.NewTokenUsageCapture(service.TokenUsageCaptureOptions{
+	opts := service.TokenUsageCaptureOptions{
 		Store: db, Price: cfg.Usage.Price, Roots: claudeUsageRoots(cfg, os.Getenv, home),
 		EventDays: cfg.Usage.Retention.Events(), RollupDays: cfg.Usage.Retention.Rollups(),
-	})
+	}
+	if cfg.Manticore.URL != "" {
+		opts.Upstreams = manticore.New(cfg.Manticore.URL)
+	}
+	return service.NewTokenUsageCapture(opts)
 }
 
 // tokenUsageClaimRetry is how often a process that does not capture tries to
