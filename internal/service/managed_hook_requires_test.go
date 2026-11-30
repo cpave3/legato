@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -168,5 +169,74 @@ func TestTheListSaysWhatEachHookRequiresAndWhetherItIsMet(t *testing.T) {
 	}
 	if list[1].Requirements == nil || len(list[1].Requirements) != 0 {
 		t.Fatalf("plain's requirements = %#v, want an empty list", list[1].Requirements)
+	}
+}
+
+// The whole way, in a real sandbox: the plan the spawn made is run with
+// bwrap, and the hook's copy runs from the bundle with its hook.env.
+func TestInTheSandboxAHookReadsItsRequiredPathAndCannotChangeIt(t *testing.T) {
+	// The fixture's folder is outside /tmp, which the sandbox replaces.
+	base := filepath.Dir(bwrapFixture(t).Home)
+	t.Setenv("TMPDIR", base)
+	f := newHookPolicyFixture(t)
+
+	release := filepath.Join(base, "codeeval", "e0e2803")
+	if err := os.MkdirAll(release, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(release, "codeeval"), []byte("#!/bin/sh\necho gate ran\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	current := filepath.Join(base, "codeeval", "current")
+	if err := os.Symlink("e0e2803", current); err != nil {
+		t.Fatal(err)
+	}
+	f.hook(t, "gate", "requires: {paths: [{name: codeeval, path: "+current+"}]}")
+	script := "#!/bin/sh\n\"$LEGATO_HOOK_PATH_CODEEVAL/codeeval\"\ntouch \"$LEGATO_HOOK_PATH_CODEEVAL/planted\" 2>/dev/null || echo read-only\n"
+	if err := os.WriteFile(filepath.Join(f.dir, "gate", "stop.sh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	workDir := filepath.Join(base, "work")
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A repository of its own: one around it would be mounted whole, and
+	// show the required path without the hook's mount.
+	if out, err := exec.Command("git", "init", "-q", workDir).CombinedOutput(); err != nil {
+		t.Skipf("git init: %v: %s", err, out)
+	}
+	f.spawn(t, "task-required-sandboxed", AgentSpawnOptions{WorkingDir: workDir})
+	bundle, _, env := f.bundle(t, "legato-task-required-sandboxed")
+	if len(f.backend.plans) != 1 {
+		t.Fatalf("plans = %d, want 1", len(f.backend.plans))
+	}
+	plan := f.backend.plans[0]
+
+	run := func(env map[string]string, script string) string {
+		t.Helper()
+		args, err := sandbox.Bwrap{}.Wrap(plan, []string{"sh", "-c", script})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(args[0], args[1:]...)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + plan.Home}
+		for key, value := range env {
+			cmd.Env = append(cmd.Env, key+"="+value)
+		}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	hookEnv := readHookEnv(t, filepath.Join(bundle, "env", "gate.env"))
+	if got := run(hookEnv, `cd "$LEGATO_HOOK_DIR" && ./stop.sh`); got != "gate ran\nread-only\n" {
+		t.Fatalf("the hook said %q, want it to run its required tool, read-only", got)
+	}
+	if _, err := os.Stat(filepath.Join(release, "planted")); !os.IsNotExist(err) {
+		t.Fatalf("the hook wrote to its required path on the host: %v", err)
+	}
+	if got := run(env, `env | grep -c LEGATO_HOOK_PATH || true`); strings.TrimSpace(got) != "0" {
+		t.Fatalf("the agent's own environment names %s required paths, want none", strings.TrimSpace(got))
 	}
 }

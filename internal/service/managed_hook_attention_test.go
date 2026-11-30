@@ -176,6 +176,30 @@ func TestAHookOffForAMissingResourceRaisesAnItemAtLaunch(t *testing.T) {
 	}
 }
 
+func TestAHookOffForAMissingDependencyRaisesAnItemAtLaunch(t *testing.T) {
+	t.Parallel()
+	s := newWarningStore(t)
+	if err := s.RecordExecutionManagedHooks(context.Background(), store.ManagedHooksOwner{ExecutionID: "ex-1", TaskID: "task-1"}, []store.ExecutionManagedHook{
+		{Name: "codeeval", Events: []string{"stop"}, Off: []string{"off:missing-dependency"}},
+		{Name: "both", Events: []string{"stop"}, Off: []string{"off:missing-resource", "off:missing-dependency"}},
+		{Name: "lint", Events: []string{"stop"}, Off: []string{"off:global", "off:missing-dependency"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for _, item := range warnings(t, s) {
+		keys[item.SourceKey] = true
+		if item.SourceRevision != "launch" || !strings.Contains(item.Reason, "requires") {
+			t.Errorf("item = %+v, want one about what the hook requires, at launch", item)
+		}
+	}
+	// A hook missing a resource too gets one item; lint is off for the
+	// operator's own reason.
+	if len(keys) != 2 || !keys["managed-hook:ex-1:missing-dependency:codeeval"] || !keys["managed-hook:ex-1:missing-dependency:both"] {
+		t.Fatalf("items = %v, want one each for codeeval and both", keys)
+	}
+}
+
 // Each stop the runner never answered is a warning of its own, though no
 // run moved the turn on: dismissing one does not hide the next (review
 // f-e069f560).
