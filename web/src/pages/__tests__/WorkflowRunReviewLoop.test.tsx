@@ -62,6 +62,16 @@ describe("WorkflowRunPage review loop", () => {
     expect(text).not.toContain("still stands")
   })
 
+  it("says the loop waits for its author to come back, and what Legato put right", () => {
+    show({ phase: "waiting_for_author", pass: 1, summary: "Waiting for the author to come back · 3 blocking", blocking_open: 3, reviews: [], loop_id: "rl-1", layers, actions: ["another_pass", "message"],
+      author_away: { since: "2026-11-26T09:55:00Z", why: "agent CE-7 has not bound its native endpoint" },
+      fixes: [{ at: "2026-11-26T09:56:00Z", text: "Resumed the author CE-7, which had been interrupted" }] }, "waiting", "review/0/author")
+    const text = now().textContent ?? ""
+    expect(text).toContain("Waiting for the author to come back")
+    expect(text).toContain("Away 5m: agent CE-7 has not bound its native endpoint")
+    expect(within(within(now()).getByRole("list", { name: "What Legato put right" })).getAllByRole("listitem")[0].textContent).toBe("Resumed the author CE-7, which had been interrupted · 4m ago")
+  })
+
   it("notes on a layer the checks its base fails too", () => {
     show({ ...watching, layers: [{ ...layers[1], status: pull("ready", { notes: ["Also failing on main: docs, e2e"] }) }] })
     const prs = within(within(now()).getByRole("list", { name: "Pull requests" })).getAllByRole("listitem")

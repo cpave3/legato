@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ciTrouble, ciWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, updatedWords, type ShippingLoop } from "../shipping"
+import { authorAwayWords, ciTrouble, ciWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, updatedWords, type ShippingLoop } from "../shipping"
 import type { PullState } from "../pullStatus"
 import { pull } from "./fixtures/pullStatuses"
 
@@ -35,6 +35,13 @@ describe("shippingStatus", () => {
     expect(statusLabel(waits("unknown"))).toBe("Approved · GitHub is working out if it merges")
     const stack = loop({ ready: false, layers: [{ number: 12, url: "", state: "open", draft: false, status: pull("ready") }, { number: 13, url: "", state: "open", draft: false, status: pull("conflicts") }] })
     expect(statusLabel(stack)).toBe("Approved · #13 Conflicts")
+  })
+
+  it("waits for an author that could not be told, and needs no one", () => {
+    const away = loop({ phase: "author_away", ready: false, author: { task: "LEG-7", state: "stopped" }, author_away: { since: "2026-11-30T03:55:00Z", why: "agent LEG-7 has not bound its native endpoint" } })
+    expect(shippingStatus(away)).toBe("agent")
+    expect(statusLabel(away)).toBe("Waiting for the author to come back")
+    expect(authorAwayWords(away.author_away!, Date.parse("2026-11-30T04:00:00Z"))).toBe("Away 5m: agent LEG-7 has not bound its native endpoint")
   })
 
   it("needs you when held, stuck, or the server says so, and says why", () => {

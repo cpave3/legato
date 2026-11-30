@@ -49,6 +49,17 @@ func (b *ReviewLoopBlock) InReview() bool {
 // Stuck says the review needs the person.
 func (b *ReviewLoopBlock) Stuck() bool { return b != nil && b.Phase == ReviewPhaseStuck }
 
+// reviewWaitingWords are what a loop waits on, in a few words; one that is
+// said by its phase (a reviewer slot) has none.
+var reviewWaitingWords = map[string]string{
+	ReviewWaitingOnAuthorWorking: "Waiting for the author · working",
+	ReviewWaitingOnAuthorWaiting: "Waiting for the author · it waits for an answer",
+	ReviewWaitingOnAuthorPush:    "Waiting for the author to push",
+	ReviewWaitingOnAuthorReturn:  authorAwaySummary,
+	ReviewWaitingOnGitHub:        "Waiting for GitHub",
+	ReviewWaitingOnStart:         "Starting the next pass",
+}
+
 // Summary is the block in a few words: "Reviewing · pass 2", "Waiting for
 // the author · working", "Author fixing · 3 blocking, 1 comment", "Done ·
 // approved".
@@ -57,19 +68,7 @@ func (b *ReviewLoopBlock) Summary() string {
 		return ""
 	}
 	// What the loop waits on, with what is still open beside it.
-	waiting := ""
-	switch b.WaitingOn {
-	case ReviewWaitingOnAuthorWorking:
-		waiting = "Waiting for the author · working"
-	case ReviewWaitingOnAuthorWaiting:
-		waiting = "Waiting for the author · it waits for an answer"
-	case ReviewWaitingOnAuthorPush:
-		waiting = "Waiting for the author to push"
-	case ReviewWaitingOnGitHub:
-		waiting = "Waiting for GitHub"
-	case ReviewWaitingOnStart:
-		waiting = "Starting the next pass"
-	}
+	waiting := reviewWaitingWords[b.WaitingOn]
 	if waiting != "" {
 		if counts := b.openCounts(); counts != "" {
 			return waiting + " · " + counts
@@ -159,6 +158,9 @@ func (s *ReviewPassService) ReviewBlock(ctx context.Context, taskID string) *Rev
 			// it.
 			block.Phase, block.WaitingOn = ReviewPhaseReviewing, ReviewWaitingOnGitHub
 		}
+	}
+	if loop.AwaySince != "" && !loop.Closed {
+		block.WaitingOn = ReviewWaitingOnAuthorReturn
 	}
 	if items, err := currentItems(ctx, s.db, loop); err == nil {
 		for _, item := range items {

@@ -101,6 +101,7 @@ describe("awayLook, review passes", () => {
     expect(reviewLabel({ ...review, waiting_on: "author_working" })).toBe("Waiting for the author · working · 3 blocking, 1 comment, 1 check")
     expect(reviewLabel({ ...review, waiting_on: "author_push", comments_open: 0, checks_open: 0 })).toBe("Waiting for the author to push · 3 blocking")
     expect(reviewLabel({ ...review, waiting_on: "github", blocking_open: 0, comments_open: 0, checks_open: 0 })).toBe("Waiting for GitHub")
+    expect(reviewLabel({ ...review, waiting_on: "author_return", comments_open: 0, checks_open: 0 })).toBe("Waiting for the author to come back · 3 blocking")
   })
 
   it("gives a stuck review's pill its whole reason as a tooltip", () => {

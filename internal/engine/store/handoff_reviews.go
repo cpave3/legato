@@ -53,6 +53,11 @@ type HandoffReview struct {
 	// confirmed on GitHub (the engine's Confirm), which clears it. The
 	// engine writes it with the phase.
 	ConfirmClean bool `db:"confirm_clean"`
+	// AwaySince, AwayWhy and StuckFrom are the loop's word for an author
+	// that could not be told (ReviewLoop).
+	AwaySince string `db:"away_since"`
+	AwayWhy   string `db:"away_why"`
+	StuckFrom string `db:"stuck_from"`
 	// ConfirmedAt and CleanPass are the last Confirm that found GitHub's
 	// heads at the clean pass's pins (ConfirmReviewLoop); they are not
 	// written through the view.
@@ -424,6 +429,7 @@ func handoffReviewOf(l *ReviewLoop) *HandoffReview {
 		Mismatches: l.Mismatches, NudgedAt: l.NudgedAt, AuthorBusySinceNudge: l.AuthorBusySinceNudge, Reason: l.Reason,
 		QueuedAt: l.QueuedAt, UpdatedAt: l.UpdatedAt, DeliveredPass: l.DeliveredPass, PolledAt: l.PolledAt,
 		LastNewAt: l.LastNewAt, SkippedComments: l.SkippedComments, ChecksPolledAt: l.ChecksPolledAt,
+		AwaySince: l.AwaySince, AwayWhy: l.AwayWhy, StuckFrom: l.StuckFrom,
 		ChecksHeads: l.ChecksHeads, ChecksPending: l.ChecksPending, ConfirmClean: l.ConfirmClean,
 		ConfirmedAt: l.ConfirmedAt, CleanPass: l.CleanPass, Closed: l.State != ReviewLoopOpenState}
 }
@@ -436,6 +442,7 @@ func applyHandoffReview(l *ReviewLoop, r HandoffReview) {
 	l.DeliveredPass, l.PolledAt, l.LastNewAt, l.SkippedComments = r.DeliveredPass, r.PolledAt, r.LastNewAt, r.SkippedComments
 	l.ChecksPolledAt, l.ChecksHeads, l.ChecksPending = r.ChecksPolledAt, r.ChecksHeads, r.ChecksPending
 	l.ConfirmClean = r.ConfirmClean
+	l.AwaySince, l.AwayWhy, l.StuckFrom = r.AwaySince, r.AwayWhy, r.StuckFrom
 }
 
 // GetHandoffReview returns a task's review loop, nil, nil when it has none.

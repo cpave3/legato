@@ -172,15 +172,23 @@ func (a fakeHookingTool) HooksBundle(root string, _ map[string]int, _ map[string
 // Code does.
 type fakeHookingTool struct{ FakeAgentTool }
 
+// fakeNativeTool is a tool whose sessions bind a native endpoint
+// (WorkerOptions.NativeAgents).
+type fakeNativeTool struct{ fakeHookingTool }
+
+func (fakeNativeTool) BindsNativeEndpoint() bool { return true }
+
 func (a FakeAgentTool) PromptsOffArgs() []string {
 	return []string{fmt.Sprintf("--%s-prompts-off", a.name)}
 }
 
 // workerAgentTools are the agent tools a worker knows: claude-code (the
-// default) and codex.
-func workerAgentTools() map[string]service.AIToolAdapter {
-	return map[string]service.AIToolAdapter{
-		"claude-code": fakeHookingTool{FakeAgentTool{name: "claude-code"}},
-		"codex":       FakeAgentTool{name: "codex"},
+// default; with native, one that binds a native endpoint) and codex.
+func workerAgentTools(native bool) map[string]service.AIToolAdapter {
+	claude := fakeHookingTool{FakeAgentTool{name: "claude-code"}}
+	tools := map[string]service.AIToolAdapter{"claude-code": claude, "codex": FakeAgentTool{name: "codex"}}
+	if native {
+		tools["claude-code"] = fakeNativeTool{claude}
 	}
+	return tools
 }

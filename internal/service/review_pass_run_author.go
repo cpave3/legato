@@ -23,6 +23,9 @@ const (
 	// runAuthorSettled: the agent author is idle with nothing left to
 	// answer, or not yet told of the pass: the loop moves on by itself.
 	runAuthorSettled = "settled"
+	// runAuthorAway: the loop could not tell the author, and waits for it
+	// to come back (review_reconcile.go).
+	runAuthorAway = "away"
 )
 
 // runAuthorStops remembers, for each loop, when its agent author was first
@@ -49,6 +52,9 @@ func (c *ReviewRunCaller) authorState(ctx context.Context, run *reviewRun, loop 
 	}
 	if run.AuthorTask == "" {
 		return runAuthorPerson
+	}
+	if loop.AwaySince != "" {
+		return runAuthorAway
 	}
 	session, err := c.authorSession(ctx, run.AuthorTask)
 	if err != nil || session == nil {

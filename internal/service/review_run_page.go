@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -55,10 +56,27 @@ func (c *ReviewRunCaller) recordDetails(ctx context.Context, d *ReviewRunDetails
 			d.ApprovalStands = c.engine.approvalStandsText(ctx, rec)
 		}
 	}
+	c.reconcileDetails(ctx, d, rec, loop)
 	d.Actions = loopActions(rec, loop, run)
 	if run != nil && !run.handoff && run.AuthorTask != "" {
 		d.AuthorTask = run.AuthorTask
 		d.AuthorLeftRunning = c.authorLeftRunning(ctx, rec, run.AuthorTask)
+	}
+}
+
+// reconcileDetails adds what the reconciler says of a loop: that it waits
+// for its author to come back, and what it did about it.
+func (c *ReviewRunCaller) reconcileDetails(ctx context.Context, d *ReviewRunDetails, rec *store.ReviewLoop, loop *store.HandoffReview) {
+	if fixes, err := c.engine.db.ListReviewLoopFixes(ctx, rec.ID, reviewFixesShown); err == nil {
+		d.Fixes = fixes
+	}
+	if loop.AwaySince == "" || rec.State != store.ReviewLoopOpenState || rec.Held {
+		return
+	}
+	d.AuthorAway = &ReviewAuthorAway{Since: loop.AwaySince, Why: loop.AwayWhy}
+	if !strings.HasPrefix(d.Summary, authorAwaySummary) {
+		// Reviewing or stewarding otherwise, as its phase has it.
+		d.Summary = authorAwaySummary
 	}
 }
 

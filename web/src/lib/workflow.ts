@@ -46,10 +46,16 @@ export type WorkflowArtifact = { id:string; run_id:string; step_id:string; path?
 // draft for review, draft_problem why it could not (LEG-712).
 export type ReviewRunLayer = { number:number; url?:string; title?:string; state?:string; draft:boolean; status?:PullStatus; checks_on_base?:string[]; drafted_by_legato?:string; draft_problem?:string }
 export type ReviewStewardView = { held:boolean; last_wake?:string; last_wake_at?:string; reentries:number; max_reentries:number; idle_deadline?:string }
+// author_away is since when, and why, a loop waits for an author it could not
+// tell; fixes are the newest things the reconciler did about the loop, newest
+// first (LEG-732).
+export type ReviewAuthorAway = { since:string; why?:string }
+export type ReviewLoopFix = { at:string; text:string }
 export type ReviewLoopAction = "another_pass"|"message"|"end"|"stop_watching"|"watch_again"
 export type ReviewRunDetails = { phase:string; pass:number; summary:string; blocking_open:number; reason?:string; needs_you?:boolean; reviews:{pass:number;pr:number;url:string}[] | null
   loop_id?:string; outcome?:string; reviewer?:string; reviewer_model?:string; findings?:{total:number;blocking:number;nits:number;open:number}; layers?:ReviewRunLayer[]
-  steward?:ReviewStewardView; approval_stands?:string; actions?:ReviewLoopAction[]; author_task?:string; author_left_running?:boolean }
+  steward?:ReviewStewardView; approval_stands?:string; actions?:ReviewLoopAction[]; author_task?:string; author_left_running?:boolean
+  author_away?:ReviewAuthorAway; fixes?:ReviewLoopFix[] }
 // graph is the workflow graph of the run's own copy of its definition;
 // definition_changed and definition_missing compare that copy with the file.
 export type WorkflowRunView = { run:WorkflowRun; steps:WorkflowStepRun[] | null; attempts:WorkflowAttempt[] | null; artifacts:WorkflowArtifact[] | null; details?:Record<string,unknown> | null; trigger_kind?:string; resume_task_id?:string; resume_agent_state?:"" | "running" | "waiting"; can_resume_agent?:boolean; graph?:WorkflowGraphModel | null; definition_changed?:boolean; definition_missing?:boolean; output_warnings?:string[] | null }

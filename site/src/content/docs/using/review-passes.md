@@ -114,6 +114,16 @@ In the web UI, the author's chat and the reviewer's chat link to each other: the
 
 The task panel links to Legato's latest review of each pull request. While a review runs, **Return** is not offered; **Recall** still brings the task back at once, and nothing of the review is posted after it, not even a pass the reviewer has already finished. The note the task comes back with sums up the passes and any items left open.
 
+## When the author is away
+
+The author's agent may be starting, restarting or interrupted when Legato has something to tell it: findings, what the steward found, or a reminder to push. The review then **waits for the author to come back**, and says so on the task, the run's page and Shipping. It does not need you:
+
+- Legato tries again every few seconds, and after Legato itself restarts.
+- An interrupted agent that can be resumed is resumed, as **Resume** does.
+- After ten minutes, the review is stuck, and its reason says what to do. Once the author can be told again, or has answered everything without being told, the review goes on by itself.
+
+About once a minute Legato also checks every open review loop for what an earlier failure left behind. A run that paused at its ready step because of a push after the approval goes back for a review pass, and the step runs again once the new commits are approved. When you work through a [review brief](/legato/using/reviews/#the-review-brief-in-the-queue) first, marking the new commits ready stays yours: **Retry** on the step. What Legato put right is listed on the run's page and, the newest, on Shipping.
+
 ## When a review is stuck
 
 A review is stuck when:
@@ -122,7 +132,7 @@ A review is stuck when:
 - from the third pass onward, two successive passes each found new blocking problems in the author's fixes;
 - the reviewer could not review, ran past its time, or exited twice without submitting (when a reviewer exits without submitting, a crash or Legato restarting mid-pass, Legato runs the same pass once more at the same pull request heads, and that does not count as a pass);
 - the author's checkout still did not match GitHub after it was told to push;
-- the author ended and could not be brought back to hear its feedback;
+- the author could not be told of its feedback for ten minutes, or ended and could not be brought back to hear it (see [when the author is away](#when-the-author-is-away));
 - GitHub refused a post;
 - GitHub did not confirm a post after ten tries or an hour. The reason names the pull requests.
 
@@ -268,6 +278,7 @@ After a re-entry the steward writes a new brief of the same loop, and the gate h
 | --- | --- |
 | **✓ Ready to merge** (green, the row tinted) | Approved at the pull requests' current heads, and GitHub would let you merge each of them now ([what that takes](/legato/integrations/github/#what-the-card-shows)). Only your merge is left. |
 | **◆ Needs you** (amber) | Needs you, but not to merge: a held steward, a stuck loop, a check failing or a required review missing after approval, new commits pushed since the approval, or an author waiting for you. The status says which. |
+| **● Waiting for the author to come back** | The author's agent could not be told something yet, with since when and why. See [when the author is away](#when-the-author-is-away). |
 | **● Agent working** | The author's agent is at work: fixing findings (**Agent working · 2 to fix**), rebasing, or answering the steward. |
 | **◎ In review · pass 2 of 3** | A review pass is running or due. |
 | **○ Approved · Checks running (E2E)** | Approved but not ready yet, with what it waits for: checks still running, a draft, behind its base, conflicting, or not read from GitHub yet. The steward or the author sees to it. |

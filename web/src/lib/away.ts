@@ -134,6 +134,7 @@ function reviewPhrase(review: AwayReview): string {
     case "author_working": return "author fixing"
     case "author_waiting": return "author waits for an answer"
     case "author_push": return "waiting for a push"
+    case "author_return": return "waiting for the author to come back"
     case "github": return "waiting for GitHub"
     case "start": return "starting the next pass"
     case "reviewer_slot": return "waiting for a reviewer"
@@ -203,6 +204,7 @@ export function reviewLabel(review: AwayReview): string {
     author_working: "Waiting for the author · working",
     author_waiting: "Waiting for the author · it waits for an answer",
     author_push: "Waiting for the author to push",
+    author_return: "Waiting for the author to come back",
     github: "Waiting for GitHub",
     start: "Starting the next pass",
   }[review.waiting_on ?? ""]

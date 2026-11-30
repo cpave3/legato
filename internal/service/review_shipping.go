@@ -28,6 +28,9 @@ const (
 	ShippingReviewing = "reviewing"
 	// ShippingChangesRequested is a loop waiting for its author's fixes.
 	ShippingChangesRequested = "changes_requested"
+	// ShippingAuthorAway is a loop waiting for an author it could not tell
+	// to come back.
+	ShippingAuthorAway = "author_away"
 	// ShippingApproved is a clean pass confirmed at GitHub's heads, with no
 	// steward to watch it.
 	ShippingApproved = "approved"
@@ -105,11 +108,15 @@ type ShippingLoop struct {
 	Findings *ReviewFindingCounts `json:"findings,omitempty"`
 	// Steward is the steward while it watches: held, its last wake and
 	// when, its re-entries and its idle deadline.
-	Steward        *ReviewStewardView `json:"steward,omitempty"`
-	ApprovalStands string             `json:"approval_stands,omitempty"`
-	Author         *ShippingAuthor    `json:"author,omitempty"`
-	Reviewer       string             `json:"reviewer,omitempty"`
-	ReviewerModel  string             `json:"reviewer_model,omitempty"`
+	Steward *ReviewStewardView `json:"steward,omitempty"`
+	// AuthorAway and Fixes are as the run page has them
+	// (ReviewRunDetails).
+	AuthorAway     *ReviewAuthorAway     `json:"author_away,omitempty"`
+	Fixes          []store.ReviewLoopFix `json:"fixes,omitempty"`
+	ApprovalStands string                `json:"approval_stands,omitempty"`
+	Author         *ShippingAuthor       `json:"author,omitempty"`
+	Reviewer       string                `json:"reviewer,omitempty"`
+	ReviewerModel  string                `json:"reviewer_model,omitempty"`
 	// Actions are what the waiting step takes now, by the step action route:
 	// another_pass, message, stop_watching, watch_again, end.
 	Actions  []string `json:"actions,omitempty"`
@@ -243,6 +250,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	}
 	loop.Summary, loop.Reason, loop.Findings, loop.Steward = d.Summary, d.Reason, d.Findings, d.Steward
 	loop.ApprovalStands, loop.Actions, loop.NeedsYou = d.ApprovalStands, d.Actions, d.NeedsYou
+	loop.AuthorAway, loop.Fixes = d.AuthorAway, d.Fixes
 	loop.Reviewer, loop.ReviewerModel = rec.Reviewer, rec.ReviewerModel
 	if rec.ReviewerTier != "" {
 		loop.Reviewer += ":" + rec.ReviewerTier
@@ -414,6 +422,8 @@ func shippingPhase(rec *store.ReviewLoop, d ReviewRunDetails, chain []store.Work
 		return ShippingStuck
 	case stewarding(rec) && rec.Held:
 		return ShippingHeld
+	case d.AuthorAway != nil:
+		return ShippingAuthorAway
 	case d.Phase == ReviewPhaseReviewing:
 		return ShippingReviewing
 	case d.Phase == ReviewPhaseWaitingForAuthor:

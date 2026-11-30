@@ -11,6 +11,7 @@ import { authorState, ciTrouble, ciWords, draftProblemWords, inFilter, refreshEr
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
 import { ago } from "../lib/workflowView"
 import { Button } from "../components/ui/Button"
+import { ReconcileNotes } from "../components/ReviewLoopFacts"
 import { AsOf } from "../components/PullState"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useConfirm } from "../components/ui/useConfirm"
@@ -158,6 +159,7 @@ function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?:
     </div>
     <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
       {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
+      {active && <div className="text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>}
       {active && ci && <p className={cn("text-xs", ciTrouble(loop) ? "text-lw-needs" : "text-lw-text-2")}>{ci}</p>}
       {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
       {active && draftProblem && <p className="text-xs text-lw-needs">{draftProblem}</p>}

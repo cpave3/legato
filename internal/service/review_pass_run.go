@@ -1399,26 +1399,59 @@ func (c *ReviewRunCaller) Pushed(ctx context.Context, l ReviewLoop, pinned []sto
 }
 
 // AnotherPass starts the next pass of a run's review step now: Run another
-// pass, on the step's loop by its ID (the engine's AnotherPassOn). Refused
-// unless the loop waits for its author or is stuck.
+// pass, on the step's loop by its ID (the engine's AnotherPassOn). The step
+// is the old inline one, or the review loop step that waits on the run's
+// loop, or the loop step it is in. Refused unless the loop waits for its
+// author or is stuck.
 func (c *ReviewRunCaller) AnotherPass(ctx context.Context, runID, stepID string) error {
 	if c.workflows == nil {
 		return ErrReviewNotWaiting
 	}
-	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewPassesStepType)
+	id, err := c.inlineLoopID(ctx, runID, stepID)
+	if err == nil && id == "" {
+		id, err = c.stepLoopID(ctx, runID, stepID)
+	}
 	if err != nil {
 		return err
 	}
+	if id == "" {
+		return ErrReviewNotWaiting
+	}
+	return c.engine.AnotherPassOn(ctx, id)
+}
+
+// inlineLoopID is the loop of a run's waiting inline review step, "" for
+// none.
+func (c *ReviewRunCaller) inlineLoopID(ctx context.Context, runID, stepID string) (string, error) {
+	attempts, err := c.workflows.WaitingAttempts(ctx, ReviewPassesStepType)
+	if err != nil {
+		return "", err
+	}
 	for _, attempt := range attempts {
 		if attempt.RunID == runID && attempt.Path == stepID {
-			id := c.openedLoopID(ctx, attempt)
-			if id == "" {
-				return ErrReviewNotWaiting
-			}
-			return c.engine.AnotherPassOn(ctx, id)
+			return c.openedLoopID(ctx, attempt), nil
 		}
 	}
-	return ErrReviewNotWaiting
+	return "", nil
+}
+
+// stepLoopID is the open loop a run's review loop steps wait on, when stepID
+// is the step that waits or a loop step it is in; "" otherwise.
+func (c *ReviewRunCaller) stepLoopID(ctx context.Context, runID, stepID string) (string, error) {
+	waiting := waitingLoopStep(ctx, c.engine.db, runID)
+	if waiting == "" || (waiting != stepID && !strings.HasPrefix(waiting, stepID+"/")) {
+		return "", nil
+	}
+	open, err := c.engine.db.ListOpenReviewLoops(ctx)
+	if err != nil {
+		return "", err
+	}
+	for i := range open {
+		if open[i].OwnerKind == store.ReviewLoopOwnerRun && open[i].RunID == runID {
+			return open[i].ID, nil
+		}
+	}
+	return "", nil
 }
 
 // openedLoopID is the ID of the loop an attempt opened, "" while it waits
@@ -1814,7 +1847,22 @@ type ReviewRunDetails struct {
 	// Stop offered).
 	AuthorTask        string `json:"author_task,omitempty"`
 	AuthorLeftRunning bool   `json:"author_left_running,omitempty"`
+	// AuthorAway is set while the loop waits for an author it could not
+	// tell; Fixes are the newest things the reconciler did about the loop,
+	// newest first (review_reconcile.go).
+	AuthorAway *ReviewAuthorAway     `json:"author_away,omitempty"`
+	Fixes      []store.ReviewLoopFix `json:"fixes,omitempty"`
 }
+
+// ReviewAuthorAway is since when a loop waits for its author to come back,
+// and why it could not be told last.
+type ReviewAuthorAway struct {
+	Since string `json:"since"`
+	Why   string `json:"why,omitempty"`
+}
+
+// reviewFixesShown is how many fixes a loop's run page and row carry.
+const reviewFixesShown = 3
 
 // ReviewFindingCounts are a loop's findings: all of them, the blocking
 // ones, the nits, and the blocking ones still open.
@@ -1921,8 +1969,11 @@ func (c *ReviewRunCaller) details(ctx context.Context, taskID string) any {
 		if run, err := c.run(ctx, attempt.TaskID); err == nil {
 			state := c.authorState(ctx, run, loop)
 			d.NeedsYou = c.authorNeedsYou(ctx, attempt.TaskID, run, state)
-			if state == runAuthorFixing {
+			switch state {
+			case runAuthorFixing:
 				d.Summary = "Author fixing"
+			case runAuthorAway:
+				d.Summary = authorAwaySummary
 			}
 		}
 		if d.BlockingOpen > 0 {
