@@ -77,6 +77,10 @@ type WorkEngineOptions struct {
 	// Compare sees every item of each recompute, after it is written, to
 	// hold it against what other surfaces say; nil for nothing.
 	Compare func(ctx context.Context, computed []WorkComputed)
+	// Untied lists the live threads of no work item (WorkLinks.Untied) and
+	// Load reads the agents' and the machine's load, for View; nil for none.
+	Untied func(context.Context) ([]UntiedThread, error)
+	Load   func(context.Context) (AgentLoad, error)
 	// ReeveWakes is reeve.watch.wake (AgentServiceOptions.ReeveWakes).
 	ReeveWakes bool
 }

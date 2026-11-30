@@ -206,6 +206,10 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/plans/{plan_id}/reject", ClassChange, "Reject a plan"},
 	{"POST", "/api/plans/{plan_id}/reopen", ClassChange, "Reopen a plan"},
 
+	// Work items
+	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources"},
+	{"GET", "/api/work-items/{task_id}", ClassRead, "Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state"},
+
 	// Attention and report
 	{"GET", "/api/attention", ClassRead, "List what needs attention"},
 	{"GET", "/api/report", ClassRead, "Read the time report"},

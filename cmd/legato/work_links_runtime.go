@@ -28,7 +28,8 @@ const ipcWorkItemsChanged = "work_items_changed"
 func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(ipc.Message)) (engine *service.WorkEngine, stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
-	engine = service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(send), ReeveWakes: cfg.Reeve.Watch.Wake})
+	engine = service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(send), ReeveWakes: cfg.Reeve.Watch.Wake,
+		Untied: links.Untied, Load: service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load})
 	links.After = engine.Linked
 	if bus != nil {
 		engine.Watch(ctx, bus)

@@ -252,6 +252,10 @@ func (rt *approvalRuntime) attach(srv *server.Server) {
 		srv.SetScopeService(rt.scope)
 		srv.StartScopeEvents()
 	}
+	if rt.work != nil {
+		srv.SetWorkItems(rt.work)
+		srv.StartWorkItemEvents()
+	}
 }
 
 // registerApprovalAttention shows pending approvals in Attention.

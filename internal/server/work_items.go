@@ -1,0 +1,72 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
+)
+
+// WorkItems serves what the state engine keeps (service.WorkEngine).
+type WorkItems interface {
+	View(ctx context.Context) (service.WorkView, error)
+	Show(ctx context.Context, taskID string) (*service.WorkItemView, error)
+}
+
+// SetWorkItems serves /api/work-items and the routes under it.
+func (s *Server) SetWorkItems(items WorkItems) { s.workItems = items }
+
+// workItemsHandler serves GET /api/work-items: every work item of a lane,
+// the lanes' counts, the threads tied to none, how many are parked and the
+// load, as of when and from which sources.
+func (s *Server) workItemsHandler() http.HandlerFunc {
+	return s.workItemsRead(func(r *http.Request) (any, error) { return s.workItems.View(r.Context()) })
+}
+
+// workItemHandler serves GET /api/work-items/{task_id}: one work item, its
+// facts and its changes of state.
+func (s *Server) workItemHandler() http.HandlerFunc {
+	return s.workItemsRead(func(r *http.Request) (any, error) { return s.workItems.Show(r.Context(), r.PathValue("task_id")) })
+}
+
+func (s *Server) workItemsRead(read func(*http.Request) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		if s.workItems == nil {
+			s.writeError(w, http.StatusServiceUnavailable, "work items unavailable")
+			return
+		}
+		out, err := read(r)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			s.writeError(w, http.StatusNotFound, "no such work item")
+		case err != nil:
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+		default:
+			s.writeJSON(w, http.StatusOK, out)
+		}
+	}
+}
+
+// StartWorkItemEvents sends the engine's writes to the web UI as
+// work_items_changed, whichever process made them. A sweep that found
+// nothing to write is not sent.
+func (s *Server) StartWorkItemEvents() {
+	if s.bus == nil {
+		return
+	}
+	ch := s.bus.Subscribe(events.EventWorkItemsChanged)
+	go func() {
+		for ev := range ch {
+			if p, ok := ev.Payload.(events.WorkItemsChangedPayload); ok && len(p.TaskIDs) > 0 {
+				s.hub.Broadcast(WSMessage{Type: MsgWorkItemsChanged, TaskIDs: p.TaskIDs, Revision: int(p.Revision)})
+			}
+		}
+	}()
+}
