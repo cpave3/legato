@@ -169,7 +169,7 @@ func (p *prTrackingService) refreshBranchState(ctx context.Context, row store.Ta
 		return p.setBranchPR(ctx, row, withOutcome(row.PR, "error", err.Error())), err
 	}
 	pr := withState(row.PR, status)
-	observePRState(ctx, p.store, row.Repo, at, pr)
+	observePRState(ctx, p.store, p.bus, row.Repo, at, pr)
 	return p.setBranchPR(ctx, row, pr), nil
 }
 
@@ -840,7 +840,25 @@ func (p *prTrackingService) dropBaseCommitLink(ctx context.Context, row store.Ta
 	if err != nil || !on {
 		return false, nil // not known: the link stays
 	}
-	return true, p.store.RemoveTaskBranch(ctx, row.TaskID, row.Repo, row.Branch)
+	// The kept state may be from before it merged, which is what put its
+	// commit on the base.
+	status, err := p.gh.FetchPRState(owner, name, row.PR.PRNumber)
+	if err != nil || strings.EqualFold(status.State, "MERGED") {
+		return false, nil
+	}
+	if err := p.store.RemoveTaskBranch(ctx, row.TaskID, row.Repo, row.Branch); err != nil {
+		return false, err
+	}
+	// The single PR field names it too: left there, it would be shown, and
+	// taken for a link from before branches were tracked.
+	task, err := p.store.GetTask(ctx, row.TaskID)
+	if err != nil {
+		return true, err
+	}
+	if summary, _ := store.ParsePRMeta(task.PRMeta); summary != nil && summary.PRNumber == row.PR.PRNumber {
+		return true, p.store.UpdatePRMeta(ctx, row.TaskID, nil)
+	}
+	return true, nil
 }
 
 // matchTaskPRs finds a task's PRs in a repository's when none of its

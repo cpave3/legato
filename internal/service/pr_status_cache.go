@@ -43,8 +43,8 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 		}
 		changed = changed || differs
 	}
-	if changed && bus != nil {
-		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: at})
+	if changed {
+		publishPRStatuses(bus, at)
 	}
 }
 
@@ -89,15 +89,15 @@ func InvalidatePRStatuses(ctx context.Context, db *store.Store, bus *events.Bus,
 		}
 		marked += n
 	}
-	if marked > 0 && bus != nil {
-		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: now})
+	if marked > 0 {
+		publishPRStatuses(bus, now)
 	}
 }
 
 // observePRState keeps what a lighter read (a listing, or one pull request
 // without its checks) says of a pull request whose status is kept: its
 // state and draft, and that it was pushed to.
-func observePRState(ctx context.Context, db *store.Store, repo string, at time.Time, pr *store.PRMeta) {
+func observePRState(ctx context.Context, db *store.Store, bus *events.Bus, repo string, at time.Time, pr *store.PRMeta) {
 	rows, err := db.PRStatuses(ctx, repo, []int{pr.PRNumber})
 	if err != nil {
 		return
@@ -114,7 +114,9 @@ func observePRState(ctx context.Context, db *store.Store, repo string, at time.T
 	if pr.Head != "" && pr.Head != status.Head && state == "open" {
 		if _, err := db.MarkPRStatusStale(ctx, repo, row.Branch, at); err != nil {
 			log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
+			return
 		}
+		publishPRStatuses(bus, at)
 		return
 	}
 	if state == status.State && pr.IsDraft == status.Draft {
@@ -128,8 +130,20 @@ func observePRState(ctx context.Context, db *store.Store, repo string, at time.T
 		return
 	}
 	row.State, row.Status, row.Unsettled, row.ReadAt = state, string(raw), status.Unsettled(), store.PRStatusTime(at)
-	if _, err := db.RecordPRStatus(ctx, row); err != nil {
+	differs, err := db.RecordPRStatus(ctx, row)
+	if err != nil {
 		log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
+	}
+	if differs {
+		publishPRStatuses(bus, at)
+	}
+}
+
+// publishPRStatuses tells every page that where a pull request stands
+// changed.
+func publishPRStatuses(bus *events.Bus, at time.Time) {
+	if bus != nil {
+		bus.Publish(events.Event{Type: events.EventPRStatusUpdated, At: at})
 	}
 }
 

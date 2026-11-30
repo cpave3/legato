@@ -1,5 +1,3 @@
-import type { PRMetaView } from "./board-types"
-
 // Where a pull request stands (LEG-725): the server's one verdict on what it
 // last read of GitHub (service.PRStatusView), which every surface shows as it
 // is. Nothing here decides whether CI fails or a pull request can merge. See
@@ -44,7 +42,7 @@ export function pullToneClass(tone: PullTone): string {
 
 // pullStatus is a tracked pull request's status; one the server says nothing
 // of is not read.
-export function pullStatus(pr: Pick<PRMetaView, "status" | "state" | "is_draft">): PullStatus {
+export function pullStatus(pr: { status?: PullStatus; state: string }): PullStatus {
   if (pr.status) return pr.status
   switch (pr.state.toUpperCase()) {
     case "MERGED": return { state: "merged", label: "Merged", tone: "done" }
@@ -55,8 +53,8 @@ export function pullStatus(pr: Pick<PRMetaView, "status" | "state" | "is_draft">
 
 // layerStatus is a review loop's layer's status; a server from before it
 // sent one says only its state.
-export function layerStatus(layer: { status?: PullStatus; state?: string; draft: boolean }): PullStatus {
-  return pullStatus({ status: layer.status, state: layer.state ?? "", is_draft: layer.draft })
+export function layerStatus(layer: { status?: PullStatus; state?: string }): PullStatus {
+  return pullStatus({ status: layer.status, state: layer.state ?? "" })
 }
 
 // pullText is the whole verdict in a line.

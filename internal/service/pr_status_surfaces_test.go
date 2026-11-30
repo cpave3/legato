@@ -238,3 +238,99 @@ func TestAPullRequestIsNotLinkedByACommitItsBaseHas(t *testing.T) {
 		t.Fatalf("by its own commit: %v", got)
 	}
 }
+
+// commitLinkedTask is a task whose one pull request was linked by a commit
+// its base has, as a poll before LEG-725 left it: its branch and its single
+// PR field both name it.
+func commitLinkedTask(t *testing.T, gh *fakeGitHub, pr fakePR) (*store.Store, *prTrackingService) {
+	t.Helper()
+	gh.onBase = map[string]bool{"mainhead": true}
+	gh.set("acme/widget", pr)
+	db, svc, _ := newBranchTracking(t, gh)
+	ctx := context.Background()
+	createPRTask(t, db, "task-1")
+	if err := db.SetCodeContext(ctx, "task-1", &store.CodeContext{Repo: "acme/widget", Branch: "legato/task-1", HeadSHA: "mainhead", BaseBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.TrackTaskBranches(ctx, "task-1", []store.BranchRef{{Repo: "acme/widget", Branch: pr.Head}}, BranchSourceDiscovered); err != nil {
+		t.Fatal(err)
+	}
+	meta := &store.PRMeta{PRNumber: pr.Number, State: "OPEN", MatchMethod: "commit", Head: "mainhead", Base: "main", SyncOutcome: "linked"}
+	if err := db.SetTaskBranchPR(ctx, "task-1", "acme/widget", pr.Head, meta); err != nil {
+		t.Fatal(err)
+	}
+	svc.writeSummary(ctx, "task-1", "", "")
+	return db, svc
+}
+
+// Dropping a wrong link drops the single PR field too: the card does not
+// fall back to it, and no refresh links it again.
+func TestDroppingAWrongLinkLeavesNothingOnTheCard(t *testing.T) {
+	t.Parallel()
+	db, svc := commitLinkedTask(t, newFakeGitHub(t), fakePR{Number: 493, Head: "legato/leg-697", SHA: "mainhead", State: "closed"})
+	for range 2 {
+		if err := svc.PollAll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		card, err := NewBoardService(db, nil).GetCard(context.Background(), "task-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(card.PullRequests) != 0 || (card.PRMeta != nil && card.PRMeta.PRNumber != 0) {
+			t.Fatalf("still on the card: %+v, %+v", card.PullRequests, card.PRMeta)
+		}
+	}
+}
+
+// A pull request merged since the last poll has its commit on its base
+// because it merged: its link stays, and the card says Merged.
+func TestAPullRequestMergedSinceTheLastPollKeepsItsLink(t *testing.T) {
+	t.Parallel()
+	db, svc := commitLinkedTask(t, newFakeGitHub(t), fakePR{Number: 500, Head: "legato/renamed", SHA: "mainhead", State: "closed", Merged: true})
+	if err := svc.PollAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	card, err := NewBoardService(db, nil).GetCard(context.Background(), "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(card.PullRequests) != 1 || card.PullRequests[0].PRNumber != 500 || card.PullRequests[0].Status.State != PRMerged {
+		t.Fatalf("card %+v", card.PullRequests)
+	}
+}
+
+// A lighter read that moves a status, and a run's read of the pull request
+// it waits for, tell every open page.
+func TestEveryChangeOfAStatusIsPublished(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	heard := func(t *testing.T, updated <-chan events.Event) {
+		t.Helper()
+		select {
+		case <-updated:
+		case <-time.After(time.Second):
+			t.Fatal("no EventPRStatusUpdated")
+		}
+	}
+	t.Run("state alone", func(t *testing.T) {
+		t.Parallel()
+		db, bus := newTestPRStore(t), events.New()
+		trackPR(t, db, "task-1", 7, PRWatch{Checks: goPassing})
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		observePRState(ctx, db, bus, "acme/widget", time.Now().Add(time.Second), &store.PRMeta{PRNumber: 7, State: "OPEN", IsDraft: true})
+		heard(t, updated)
+	})
+	t.Run("a run's wait", func(t *testing.T) {
+		t.Parallel()
+		f, bus := newMergeWait(t, ""), events.New()
+		updated := bus.Subscribe(events.EventPRStatusUpdated)
+		defer f.workflows.StartPRWaitLoop(ctx, bus, time.Hour)()
+		failing := openPR()
+		failing.Read.Checks = goFailing
+		f.states.set(failing)
+		if err := f.workflows.CheckPRWaits(ctx); err != nil {
+			t.Fatal(err)
+		}
+		heard(t, updated)
+	})
+}

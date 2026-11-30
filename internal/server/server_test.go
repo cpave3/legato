@@ -1666,10 +1666,12 @@ func TestBoardEventsBroadcastCardsChanged(t *testing.T) {
 	})
 
 	t.Run("PRStatusUpdated", func(t *testing.T) {
+		// For the board, and for every other page that shows where a pull
+		// request stands, in either order.
 		bus.Publish(events.Event{Type: events.EventPRStatusUpdated})
-		msg := readMsg(conn)
-		if msg.Type != MsgCardsChanged {
-			t.Errorf("type = %q, want %q", msg.Type, MsgCardsChanged)
+		got := map[string]bool{readMsg(conn).Type: true, readMsg(conn).Type: true}
+		if !got[MsgCardsChanged] || !got[MsgPRStatusChanged] {
+			t.Errorf("messages %v, want %q and %q", got, MsgCardsChanged, MsgPRStatusChanged)
 		}
 	})
 }

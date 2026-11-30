@@ -28,6 +28,14 @@ describe("invalidationsFor", () => {
     ])
   })
 
+  it("refreshes every page that shows where a pull request stands when that changes", () => {
+    const keys = keysOf({ type: "pr_status_changed" })
+    for (const key of ["board", "task", "shipping", "workflow-run", "review-brief", "review-tour"]) {
+      expect(keys.map(({ queryKey }) => queryKey[1])).toContain(key)
+    }
+    expect(keys).toContainEqual({ queryKey: [base, "review-queue", false], exact: true })
+  })
+
   it("never reads the definitions again for a run's change", () => {
     for (const kind of [undefined, "", "advanced", "completed_step", "review_loop", "step_completed"]) {
       const keys = keysOf({ type: "workflow_changed", workflow_run_id: "wr-1", kind }).map((key) => key.queryKey[1])

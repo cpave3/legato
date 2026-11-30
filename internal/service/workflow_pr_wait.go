@@ -76,8 +76,10 @@ func (g GitHubPRStates) PullRequestState(_ context.Context, repo string, number 
 type PRWaitExecutor struct {
 	reader PRStateReader
 	// db keeps the reads; the workflow service gives it its store.
-	db   *store.Store
-	mu   sync.Mutex
+	db *store.Store
+	mu sync.Mutex
+	// bus hears of a read that differs (StartPRWaitLoop).
+	bus  *events.Bus
 	seen map[string]string
 }
 
@@ -171,7 +173,10 @@ func (e *PRWaitExecutor) check(ctx context.Context, target prWait) (map[string]a
 		return nil, false, fmt.Errorf("reading %s#%d: %w", target.repo, target.number, err)
 	}
 	if state.Read != nil && e.db != nil {
-		recordPRStatuses(ctx, e.db, nil, target.repo, at, []PRWatch{*state.Read})
+		e.mu.Lock()
+		bus := e.bus
+		e.mu.Unlock()
+		recordPRStatuses(ctx, e.db, bus, target.repo, at, []PRWatch{*state.Read})
 	}
 	switch state.State {
 	case PRStateMerged:
@@ -297,6 +302,11 @@ func (s *WorkflowService) StartPRWaitLoop(ctx context.Context, bus *events.Bus, 
 	var refreshed <-chan events.Event
 	if bus != nil {
 		refreshed = bus.Subscribe(events.EventPRStatusUpdated)
+		if executor, ok := s.executors[PRWaitStepType].(*PRWaitExecutor); ok {
+			executor.mu.Lock()
+			executor.bus = bus
+			executor.mu.Unlock()
+		}
 	}
 	var once sync.Once
 	done := make(chan struct{})
