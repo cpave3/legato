@@ -117,6 +117,18 @@ _Avoid_: job, unit of work
 One piece of a work item under way: a workflow run, review loop, pull request, agent, brief, Attention item, approval, operator item, handoff, clone or plan. Each belongs to one work item, or is not tied to any work.
 _Avoid_: stream, child
 
+**Work state**:
+Where a work item stands, worked out from its facts in one place: done, parked, needs decision, ready to merge, needs review, in review, landing, building, blocked or stalled.
+_Avoid_: status, phase
+
+**Lane**:
+A group of work items by what they need next: needs you, stalled, blocked, moving or done today. A parked item, and one done before today, is in none.
+_Avoid_: column, bucket
+
+**Disagreement**:
+A surface saying otherwise than a work item's state, kept with both answers.
+_Avoid_: conflict, mismatch
+
 ### Delivery and review
 
 **Ship**:

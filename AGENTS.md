@@ -90,6 +90,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/sync.md` — ticket providers and the Jira sync algorithm
 - `docs/ai/pr-tracking.md` — GitHub PR discovery, code context, read-only client
 - `docs/ai/swarm.md` — conductor/worker orchestration, plans, tiers, adapter launch flags
+- `docs/ai/work-items.md` — work items and their states: the facts, the rule table, sources and budgets, the API, workers' states, the disagreement log
 - `docs/ai/attention.md` — Attention registry, producers, signal policy
 - `docs/ai/approvals.md` — approval requests, tray, signed approvals and devices
 - `docs/ai/credentials.md` — credential broker, rules, HTTP proxy, SSH agent, GitHub App, stores, audit log
