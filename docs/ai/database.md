@@ -378,6 +378,10 @@ A relink (`WorkLinks.Relink`, `work_links_sync.go`) links what is linked to the 
 
 Related agents, the agent graph, Shipping's task and a card's workflow runs (`taskRuns`) ask `workOwners` about the rows as they are now, in any process, so none waits for a sweep.
 
+## Work items
+
+Migration `20261130T084523_work_items.sql` (LEG-739) adds `work_items` (`task_id`, `state`, `lane`, `reason`, `rule`, `result_json`, `revision`, `last_progress_at`, `as_of`, `sources_json`), the last state the engine worked out of each work item, and `work_state_log` (`task_id`, `from_state`, `to_state`, `reason`, `cause`, `at`), each change of state, kept 90 days. Neither has a foreign key: the engine drops the row of a card that is deleted, archived or no work item (a log row with `to_state` empty), and says so. `ApplyWorkItems` makes a write in one transaction; every row of it gets the write's `revision`, counted in `instance_values` (`work.revision`) so none is given twice. A row is written only when its `result_json` (the card's key, title and column, and the service's whole `WorkState`) or its `sources_json` (the names of the sources past their budgets) differs: a sweep that finds nothing new writes nothing, and its time is kept in memory and told to the other processes. `as_of` is when the row's write read its facts. The facts themselves are not kept; `internal/engine/store/work_items.go` has the bulk reads they are copied from. Ticket reads are dated by `instance_values` (`tickets.read_at.<provider>`), written after each pull that worked and dropped while the provider is off.
+
 ## Token usage
 
 Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).

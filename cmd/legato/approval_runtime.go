@@ -42,6 +42,8 @@ type approvalRuntime struct {
 	reviews *service.ReviewPassService
 	// scope is Legato Scope's pool of pins and origin subscriptions.
 	scope *service.ScopeService
+	// work is the state engine, which serves every work item's state.
+	work *service.WorkEngine
 	// mcp is the operator's MCP connections and the broker that calls
 	// them for agents; nil without a credential broker.
 	mcp *mcpBrokerRuntime
@@ -101,8 +103,11 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.mcp != nil {
 		go rt.mcp.sweep(ctx, broker.Owner, db)
 	}
-	// Which work item each run, loop, pull request and agent belongs to.
-	stops = append(stops, startWorkLinks(ctx, cfg, db, bus, broker.Owner))
+	// Which work item each run, loop, pull request and agent belongs to, and
+	// what state each work item is in.
+	var stopWork func()
+	rt.work, stopWork = startWork(ctx, cfg, db, bus, broker.Owner, ipc.Broadcast)
+	stops = append(stops, stopWork)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
 			if err := agents.ReconcileSessions(ctx); err != nil {

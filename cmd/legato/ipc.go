@@ -68,8 +68,10 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 			bus.Publish(events.Event{Type: events.EventAgentActivityChanged, At: time.Now(), Payload: events.AgentActivityChangedPayload{TaskID: msg.TaskID, Activity: msg.Status}})
 		case "task_update":
 			bus.Publish(cardUpdated(msg.TaskID))
+		case "pr_linked":
+			bus.Publish(prLinked(msg.TaskID))
 		}
-	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
+	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin, ipcWorkItemsChanged:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
@@ -113,6 +115,11 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 	case ipcToolsChanged:
 		// legato tools updated or rolled back a tool: check them again.
 		bus.Publish(events.Event{Type: events.EventToolsChanged, At: time.Now()})
+	case ipcWorkItemsChanged:
+		// The process that computes wrote work items, or swept them.
+		if ev, ok := workItemsChanged(msg); ok {
+			bus.Publish(ev)
+		}
 	case ipcUsagePin:
 		go handleUsagePinIPC(msg)
 	case ipcUsageChanged:

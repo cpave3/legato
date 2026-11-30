@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
@@ -14,12 +17,22 @@ import (
 // socket starts what it owes.
 const brokerOwnerPoll = time.Second
 
-// startWorkLinks keeps the links of every thread to its work item while this
-// process serves the broker: all of them at start and every
-// WorkLinkSweepEvery, and what an event names as it happens.
-func startWorkLinks(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool) (stop func()) {
+// ipcWorkItemsChanged tells the other Legato processes of the state
+// engine's writes and sweeps; Content is the event's payload as JSON.
+const ipcWorkItemsChanged = "work_items_changed"
+
+// startWork keeps the links of every thread to its work item, and the state
+// of every work item, while this process serves the broker: all of them at
+// start and every WorkLinkSweepEvery, and what an event names as it happens.
+// The engine it returns serves what is kept in any process.
+func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(ipc.Message)) (engine *service.WorkEngine, stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
+	engine = service.NewWorkEngine(db, service.WorkEngineOptions{Bus: bus, Tell: workItemsTeller(send), ReeveWakes: cfg.Reeve.Watch.Wake})
+	links.After = engine.Linked
+	if bus != nil {
+		engine.Watch(ctx, bus)
+	}
 	links.Watch(ctx, bus, owner)
 	go func() {
 		started, begun := context.WithCancel(ctx)
@@ -30,5 +43,31 @@ func startWorkLinks(ctx context.Context, cfg *config.Config, db *store.Store, bu
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return cancel
+	return engine, cancel
+}
+
+// workItemsTeller tells the other processes what the engine wrote. The
+// message names this process, which ignores it.
+func workItemsTeller(send func(ipc.Message)) func(events.WorkItemsChangedPayload) {
+	if send == nil {
+		return nil
+	}
+	pid := os.Getpid()
+	return func(p events.WorkItemsChangedPayload) {
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return
+		}
+		go send(ipc.Message{Type: ipcWorkItemsChanged, Content: string(raw), PID: pid})
+	}
+}
+
+// workItemsChanged is the event of what another process's engine wrote; ok
+// is false for this process's own message, and one that cannot be read.
+func workItemsChanged(msg ipc.Message) (ev events.Event, ok bool) {
+	var p events.WorkItemsChangedPayload
+	if msg.PID == os.Getpid() || json.Unmarshal([]byte(msg.Content), &p) != nil {
+		return ev, false
+	}
+	return events.Event{Type: events.EventWorkItemsChanged, At: time.Now(), Payload: p}, true
 }

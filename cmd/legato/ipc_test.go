@@ -483,3 +483,15 @@ func TestIPCMessage_ManagedHookRunsReachTheBusInBothRuntimes(t *testing.T) {
 		}
 	}
 }
+
+// A card linked to a pull request by another process reaches serve's bus:
+// its links and state are worked out again, not left to the sweep.
+func TestServeHearsOfAPullRequestLinkedElsewhere(t *testing.T) {
+	t.Parallel()
+	bus := events.New()
+	ch := bus.Subscribe(events.EventPRStatusUpdated)
+	handleServeIPCMessage(ipc.Message{Type: "pr_linked", TaskID: "task1"}, bus, &recordingServeNotifier{})
+	if p, ok := drainEvent(t, ch).Payload.(events.PRStatusUpdatedPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != "task1" {
+		t.Errorf("payload %+v", p)
+	}
+}
