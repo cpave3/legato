@@ -75,8 +75,8 @@ func (s *Server) StartWorkItemEvents() {
 	ch := s.bus.Subscribe(events.EventWorkItemsChanged)
 	go func() {
 		for ev := range ch {
-			if p, ok := ev.Payload.(events.WorkItemsChangedPayload); ok && len(p.TaskIDs) > 0 {
-				s.hub.Broadcast(WSMessage{Type: MsgWorkItemsChanged, TaskIDs: p.TaskIDs, Revision: int(p.Revision)})
+			if p, ok := ev.Payload.(events.WorkItemsChangedPayload); ok && (len(p.TaskIDs) > 0 || p.Resync) {
+				s.hub.Broadcast(WSMessage{Type: MsgWorkItemsChanged, TaskIDs: p.TaskIDs, Resync: p.Resync, Revision: int(p.Revision)})
 			}
 		}
 	}()

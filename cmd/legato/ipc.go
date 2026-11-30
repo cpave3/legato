@@ -64,7 +64,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		// connections send a main each change (docs/ai/integrations.md
 		// § Live away state).
 		publishForServe(msg, bus)
-	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin, ipcWorkItemsChanged:
+	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
@@ -120,9 +120,6 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 	case ipcToolsChanged:
 		// legato tools updated or rolled back a tool: check them again.
 		bus.Publish(events.Event{Type: events.EventToolsChanged, At: time.Now()})
-	case ipcWorkItemsChanged:
-		// The process that computes wrote work items, or swept them.
-		publishWorkItemsChanged(msg, bus)
 	case ipcUsagePin:
 		go handleUsagePinIPC(msg)
 	case ipcUsageChanged:

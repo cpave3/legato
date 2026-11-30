@@ -167,4 +167,14 @@ func TestWorkItemsChangedIsSent(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("nothing was sent")
 	}
+	// Too many to name: any may have changed.
+	publish(events.WorkItemsChangedPayload{Revision: 8, Resync: true})
+	select {
+	case m := <-sent:
+		if m.Type != "work_items_changed" || m.Revision != 8 || len(m.TaskIDs) != 0 || !m.Resync {
+			t.Errorf("sent %+v, want a resync", m)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a resync was not sent")
+	}
 }

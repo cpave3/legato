@@ -107,7 +107,7 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	}
 	// Which work item each run, loop, pull request and agent belongs to, and
 	// what state each work item is in.
-	work := startWork(ctx, cfg, db, bus, broker.Owner, ipc.Broadcast)
+	work := startWork(ctx, cfg, db, bus, broker.Owner, broadcastWorkItems)
 	rt.work, rt.disagreements = work.engine, work.disagreements
 	stops = append(stops, work.stop)
 	if agents != nil {

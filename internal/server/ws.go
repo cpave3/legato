@@ -76,7 +76,8 @@ const (
 	// fetches them again.
 	MsgScopeChanged = "scope_changed"
 	// MsgWorkItemsChanged says which work items (task_ids) the state engine
-	// wrote or dropped, and the revision of that write.
+	// wrote or dropped, and the revision of that write; resync with none that
+	// any may have changed.
 	MsgWorkItemsChanged = "work_items_changed"
 	MsgPong             = "pong"
 	MsgError            = "error"
@@ -144,6 +145,7 @@ type WSMessage struct {
 	ExecutionID string `json:"execution_id,omitempty"`
 	// TaskIDs are the work items that changed (work_items_changed).
 	TaskIDs []string `json:"task_ids,omitempty"`
+	Resync  bool     `json:"resync,omitempty"`
 }
 
 // wsClient represents a connected WebSocket client.

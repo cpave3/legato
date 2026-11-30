@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -9,6 +12,7 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/ipc"
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
 )
 
@@ -30,7 +34,7 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 		t.Fatalf("the reader computed %+v, %v", items, err)
 	}
 	sent := make(chan ipc.Message, 8)
-	owning := startWork(ctx, &config.Config{}, db, events.New(), func() bool { return true }, func(m ipc.Message) { sent <- m })
+	owning := startWork(ctx, &config.Config{}, db, events.New(), func() bool { return true }, func(_ context.Context, m ipc.Message) { sent <- m })
 	var msg ipc.Message
 	select {
 	case msg = <-sent:
@@ -42,8 +46,7 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 	// Its own message comes back to it, and to the process that only reads.
 	own := events.New()
 	heard := own.Subscribe(events.EventWorkItemsChanged)
-	handleServeIPCMessage(msg, own, &recordingServeNotifier{})
-	if len(heard) != 0 {
+	if !workItemsHearer(db, own)(msg) || len(heard) != 0 {
 		t.Error("a process acted on its own message")
 	}
 	mine, err := owner.List(ctx)
@@ -51,7 +54,7 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg.PID++
-	handleServeIPCMessage(msg, theirs, &recordingServeNotifier{})
+	workItemsHearer(db, theirs)(msg)
 	for deadline := time.Now().Add(5 * time.Second); !reader.AsOf().Equal(mine.AsOf); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the reader is as of %s, want %s", reader.AsOf(), mine.AsOf)
@@ -63,22 +66,102 @@ func TestStartWorkComputesInTheBrokersProcessAlone(t *testing.T) {
 	}
 }
 
-func TestWorkItemsChangedReachesTheBusInBothRuntimes(t *testing.T) {
+// workMessage is what another process of a Legato says its engine wrote.
+func workMessage(t *testing.T, db *store.Store, p events.WorkItemsChangedPayload) ipc.Message {
+	t.Helper()
+	sent := make(chan ipc.Message, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	workItemsTeller(ctx, db, func(_ context.Context, m ipc.Message) { sent <- m })(p)
+	msg := <-sent
+	msg.PID++
+	return msg
+}
+
+// Sockets are every Legato's of the user, whatever its data folder: another's
+// work items, and the time of its sweeps, are none of this one's.
+func TestWorkItemsOfAnotherDataFolderAreNotHeard(t *testing.T) {
 	t.Parallel()
-	msg := ipc.Message{Type: ipcWorkItemsChanged, Content: `{"task_ids":["card"],"revision":7}`, PID: -1}
-	for name, handle := range map[string]func(ipc.Message, *events.Bus){
-		"tui":   func(m ipc.Message, b *events.Bus) { handleIPCMessage(m, b, nil) },
-		"serve": func(m ipc.Message, b *events.Bus) { handleServeIPCMessage(m, b, &recordingServeNotifier{}) },
+	mine, other := storetest.New(t), storetest.New(t)
+	sweep := events.WorkItemsChangedPayload{TaskIDs: []string{"card"}, Revision: 7, AsOf: time.Now(), Sweep: true}
+	bus := events.New()
+	ch := bus.Subscribe(events.EventWorkItemsChanged)
+	hear := workItemsHearer(mine, bus)
+	for name, msg := range map[string]ipc.Message{
+		"another's":     workMessage(t, other, sweep),
+		"of no Legato":  {Type: ipcWorkItemsChanged, Content: `{"task_ids":["card"],"revision":7}`, PID: -1},
+		"not a payload": {Type: ipcWorkItemsChanged, Content: `card`, PID: -1},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			bus := events.New()
-			ch := bus.Subscribe(events.EventWorkItemsChanged)
-			handle(msg, bus)
-			p, ok := drainEvent(t, ch).Payload.(events.WorkItemsChangedPayload)
-			if !ok || p.Revision != 7 || len(p.TaskIDs) != 1 || p.TaskIDs[0] != "card" {
-				t.Errorf("payload %+v", p)
-			}
-		})
+		if !hear(msg) {
+			t.Errorf("%s: left to another handler", name)
+		}
+		if len(ch) != 0 {
+			t.Errorf("%s was heard: %+v", name, <-ch)
+		}
+	}
+	if !hear(workMessage(t, mine, sweep)) {
+		t.Error("its own Legato's was left to another handler")
+	}
+	p, ok := drainEvent(t, ch).Payload.(events.WorkItemsChangedPayload)
+	if !ok || p.Revision != 7 || len(p.TaskIDs) != 1 || p.TaskIDs[0] != "card" || !p.Sweep {
+		t.Errorf("payload %+v", p)
+	}
+	if hear(ipc.Message{Type: "task_update", TaskID: "card"}) {
+		t.Error("took a message that is not of work items")
+	}
+}
+
+// Writes are sent one at a time and in order, whatever the wait: those made
+// while one is sent go as one, at the last revision, with no time later than
+// its first.
+func TestWorkItemsAreToldInOrder(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sending, sent := make(chan struct{}), make(chan events.WorkItemsChangedPayload, 8)
+	release := make(chan struct{})
+	tell := workItemsTeller(ctx, storetest.New(t), func(_ context.Context, m ipc.Message) {
+		sending <- struct{}{}
+		<-release
+		var p events.WorkItemsChangedPayload
+		if err := json.Unmarshal([]byte(m.Content), &p); err != nil {
+			t.Error(err)
+		}
+		sent <- p
+	})
+	at := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
+	tell(events.WorkItemsChangedPayload{TaskIDs: []string{"a"}, Revision: 1, AsOf: at})
+	<-sending
+	tell(events.WorkItemsChangedPayload{TaskIDs: []string{"b"}, Revision: 2, AsOf: at.Add(time.Second)})
+	tell(events.WorkItemsChangedPayload{TaskIDs: []string{"c", "b"}, Revision: 3, AsOf: at.Add(2 * time.Second)})
+	close(release)
+	<-sending
+	first, second := <-sent, <-sent
+	if first.Revision != 1 || second.Revision != 3 || !slices.Equal(second.TaskIDs, []string{"b", "c"}) || !second.AsOf.Equal(at.Add(time.Second)) || second.Sweep {
+		t.Errorf("sent %+v then %+v", first, second)
+	}
+}
+
+func TestToldTogether(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
+	many := func(from string) (ids []string) {
+		for i := range service.WorkItemsNamed - 50 {
+			ids = append(ids, fmt.Sprintf("%s-%d", from, i))
+		}
+		return ids
+	}
+	sweep := events.WorkItemsChangedPayload{Revision: 4, AsOf: at, Sweep: true, Unread: []string{"x"}}
+	write := events.WorkItemsChangedPayload{TaskIDs: []string{"a"}, Revision: 5, AsOf: at.Add(time.Second)}
+	for name, got := range map[string]events.WorkItemsChangedPayload{"a write after a sweep": toldTogether(sweep, write), "a sweep after a write": toldTogether(write, sweep)} {
+		if !got.Sweep || !got.AsOf.Equal(at) || !slices.Equal(got.TaskIDs, []string{"a"}) || !slices.Equal(got.Unread, []string{"x"}) {
+			t.Errorf("%s: %+v, want the sweep at its time", name, got)
+		}
+	}
+	if got := toldTogether(events.WorkItemsChangedPayload{TaskIDs: many("a")}, events.WorkItemsChangedPayload{TaskIDs: many("b")}); !got.Resync || len(got.TaskIDs) != 0 {
+		t.Errorf("too many together: %+v, want a resync", got)
+	}
+	if got := toldTogether(events.WorkItemsChangedPayload{Resync: true}, write); !got.Resync {
+		t.Errorf("after a resync: %+v", got)
 	}
 }
