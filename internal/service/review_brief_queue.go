@@ -183,10 +183,10 @@ type ReviewBriefEntryView struct {
 	TourID      string               `json:"tour_id,omitempty"`
 }
 
-// entryBrief is the brief a loop's entry shows: its newest ready one, else
-// its newest.
+// entryBrief is the brief a loop's entry shows: its newest written one
+// (ready or stale), else its newest.
 func (r *ReviewService) entryBrief(ctx context.Context, loopID string) (*store.ReviewBrief, error) {
-	brief, err := r.store.LatestReadyReviewBrief(ctx, loopID)
+	brief, err := r.store.LatestWrittenReviewBrief(ctx, loopID)
 	if errors.Is(err, store.ErrNotFound) {
 		return r.store.LatestReviewBrief(ctx, loopID)
 	}
@@ -224,6 +224,11 @@ func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewB
 	}
 	if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
 		entry.Title = task.Title
+	}
+	if brief.State == BriefStale {
+		// Out of the queue until the brief of the new heads enters it.
+		entry.QueueDone = true
+		entry.Summary = briefStaleTitle(layerNumbers(layers))
 	}
 	for _, l := range layers {
 		entry.PRs = append(entry.PRs, ReviewBriefEntryPR{Number: l.Number, Title: l.Title, URL: l.URL, Branch: l.Branch, Base: l.Base,
@@ -265,17 +270,20 @@ func (e *BriefItemsOpenError) Error() string {
 // operator saw): each open item is acknowledged with the completion, so no
 // gate waits on a completed brief. Unconfirmed, or confirmed for a brief a
 // newer one replaced, it is refused with BriefItemsOpenError and nothing
-// changes.
+// changes. A stale brief is refused with ErrBriefStale.
 func (r *ReviewService) CompleteBrief(ctx context.Context, loopID, confirmed string) error {
 	if _, err := r.store.GetReviewLoop(ctx, loopID); err != nil {
 		return err
 	}
-	brief, err := r.store.LatestReadyReviewBrief(ctx, loopID)
+	brief, err := r.store.LatestWrittenReviewBrief(ctx, loopID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil // no ready brief, so no entry
 	}
 	if err != nil {
 		return err
+	}
+	if brief.State == BriefStale {
+		return ErrBriefStale
 	}
 	items, err := r.store.ListReviewBriefItems(ctx, brief.ID)
 	if err != nil {
