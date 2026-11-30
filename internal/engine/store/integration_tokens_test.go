@@ -74,6 +74,26 @@ func TestTasksForARepositoryIgnoreCaseAndArchivedTasks(t *testing.T) {
 	}
 }
 
+// One task's broken JSON must not stop owner lookup, or the links sweep that
+// asks it, for every other task.
+func TestTasksForARepositorySkipBrokenJSON(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	for _, id := range []string{"t1", "broken"} {
+		createTestTask(t, s, id)
+	}
+	_ = s.SetCodeContext(ctx, "t1", &CodeContext{Repo: "acme/widget", Branch: "a"})
+	bad := "{not json"
+	if err := s.UpdatePRMeta(ctx, "broken", &bad); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := s.ListTasksForRepository(ctx, "acme/widget")
+	if err != nil || len(tasks) != 1 || tasks[0].ID != "t1" {
+		t.Fatalf("tasks = %v, %v", tasks, err)
+	}
+}
+
 func TestTheLatestAgentSessionOfATaskIncludesEndedOnes(t *testing.T) {
 	t.Parallel()
 	s := newTestStore(t)
