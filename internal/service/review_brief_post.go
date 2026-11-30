@@ -45,6 +45,9 @@ func (s *ReviewPassService) PostBrief(ctx context.Context, briefID string) ([]st
 	if err != nil {
 		return nil, err
 	}
+	if brief.State == BriefStale {
+		return nil, fmt.Errorf("%w: %w", ErrBriefPostUnavailable, ErrBriefStale)
+	}
 	if brief.State != store.ReviewBriefReady {
 		return nil, fmt.Errorf("%w: brief %s is %s, not written yet", ErrBriefPostUnavailable, brief.ID, brief.State)
 	}

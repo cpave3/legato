@@ -1088,9 +1088,9 @@ func (c *ReviewRunCaller) observe(ctx context.Context, kind string, step Resolve
 	case ReviewWaitStepType:
 		switch waitMode(step) {
 		case ReviewWaitModeWatch:
-			return c.observeWatch(ctx, rec)
+			return c.observeWatch(ctx, step, rec)
 		case ReviewWaitModeBrief:
-			return c.observeBrief(ctx, rec)
+			return c.observeBrief(ctx, step, rec)
 		}
 		return c.observeWait(ctx, rec)
 	case ReviewConfirmStepType:
@@ -1200,7 +1200,7 @@ func (c *ReviewRunCaller) observeWait(ctx context.Context, rec *store.ReviewLoop
 // ended as the loop closed so. It begins the steward's watch on a loop the
 // review approved, and waits while the loop is approved and watched (held
 // too), waits for its author, or is stuck.
-func (c *ReviewRunCaller) observeWatch(ctx context.Context, rec *store.ReviewLoop) (map[string]any, error) {
+func (c *ReviewRunCaller) observeWatch(ctx context.Context, step ResolvedWorkflowStep, rec *store.ReviewLoop) (map[string]any, error) {
 	out := func(woke string) map[string]any { return map[string]any{"woke": woke, "loop_id": rec.ID} }
 	if rec.State != store.ReviewLoopOpenState {
 		switch rec.Outcome {
@@ -1233,6 +1233,12 @@ func (c *ReviewRunCaller) observeWatch(ctx context.Context, rec *store.ReviewLoo
 		return out(woke), nil
 	case ReviewPhaseSkipped, ReviewPhaseEnded:
 		return out(StewardWokeClosed), nil
+	case ReviewPhaseClean:
+		if confirmed(loop) && c.passUnread(ctx, step.RunID, rec) {
+			// A re-entry's pass ran while a step of the run was paused: the
+			// run reads it now, with its confirm, brief and ready.
+			return out(StewardWokePushed), nil
+		}
 	}
 	return nil, nil
 }

@@ -60,8 +60,9 @@ func (c *ReviewRunCaller) briefHold(ctx context.Context, rec *store.ReviewLoop) 
 
 // observeBrief completes the human gate (state approved) once the loop's
 // newest brief is worked through, or when the loop has none; it waits
-// meanwhile.
-func (c *ReviewRunCaller) observeBrief(ctx context.Context, rec *store.ReviewLoop) (map[string]any, error) {
+// meanwhile. A loop that went back to review under it (a push) releases it
+// as moved, its brief stale (LEG-729).
+func (c *ReviewRunCaller) observeBrief(ctx context.Context, step ResolvedWorkflowStep, rec *store.ReviewLoop) (map[string]any, error) {
 	if rec.State != store.ReviewLoopOpenState {
 		// A loop that ended (its pull requests closed, the operator ended
 		// it) holds nothing: the gate says how, as a wait does. One closed
@@ -82,6 +83,9 @@ func (c *ReviewRunCaller) observeBrief(ctx context.Context, rec *store.ReviewLoo
 		if out, flagged, err := c.flaggedRound(ctx, rec, brief); flagged || err != nil {
 			return out, err
 		}
+	}
+	if c.movedUnderGate(ctx, step, rec) {
+		return c.gateMoved(ctx, rec, brief)
 	}
 	if pending != 0 {
 		return nil, nil
@@ -111,6 +115,11 @@ func briefNeedTitle(numbers []int, count int) string {
 		return subject + ": 1 thing needs you"
 	}
 	return fmt.Sprintf("%s: %d things need you", subject, count)
+}
+
+// briefStaleTitle is a stale brief's: it asks nothing of the operator.
+func briefStaleTitle(numbers []int) string {
+	return strings.TrimSuffix(briefNeedTitle(numbers, 0), ": nothing needs you") + ": pushed to since this brief; a new one follows the review"
 }
 
 // BriefLink is where the operator reads a brief: the ready tour that

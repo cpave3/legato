@@ -107,3 +107,77 @@ func (s *ReviewPassService) reviewAgain(ctx context.Context, rec *store.ReviewLo
 	s.changed(rec.HostTask)
 	return nil
 }
+
+// gateWaits says whether an approved loop's human gate waits for the
+// operator: its newest brief is written and not worked through.
+func (s *ReviewPassService) gateWaits(ctx context.Context, rec *store.ReviewLoop) bool {
+	if rec == nil || !rec.Brief || humanGate(rec) != HumanGateReady || !approvedAtConfirm(rec) {
+		return false
+	}
+	brief, err := s.db.LatestReviewBrief(ctx, rec.ID)
+	if err != nil || brief.State != store.ReviewBriefReady {
+		return false
+	}
+	items, err := s.db.ListReviewBriefItems(ctx, brief.ID)
+	return err == nil && briefHoldsGate(rec, briefPending(items))
+}
+
+// movedWhileGated sends an approved loop back to review when the watch read
+// finds a push while its human gate waits, before its steward watches
+// (which re-enters review itself). Call with s.mu held.
+func (s *ReviewPassService) movedWhileGated(ctx context.Context, l ReviewLoop, loop *store.HandoffReview) (bool, error) {
+	if !confirmed(loop) {
+		return false, nil
+	}
+	rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID)
+	if err != nil || rec == nil || stewarding(rec) || !s.gateWaits(ctx, rec) {
+		return false, nil
+	}
+	w, ok := s.freshWatch(rec.ID)
+	if !ok || !s.movedSinceApproval(ctx, rec, w) {
+		return false, nil
+	}
+	return true, s.reviewAgain(ctx, rec)
+}
+
+// movedUnderGate says whether a loop went on from the approval a human gate
+// waits after: it went back to review, a steward stopped on a push its
+// re-entry budget has no pass for, or a later pass ran.
+func (c *ReviewRunCaller) movedUnderGate(ctx context.Context, step ResolvedWorkflowStep, rec *store.ReviewLoop) bool {
+	if rec.State != store.ReviewLoopOpenState {
+		return false
+	}
+	loop, err := c.engine.db.GetHandoffReview(ctx, rec.HostTask)
+	if err != nil || loop == nil || loop.LoopID != rec.ID {
+		return false
+	}
+	switch loop.Phase {
+	case ReviewPhaseReady, ReviewPhaseWaitingForReviewer, ReviewPhaseReviewing:
+		return true
+	case ReviewPhaseStuck:
+		w, ok := c.engine.freshWatch(rec.ID)
+		if ok && stewarding(rec) && c.engine.movedSinceApproval(ctx, rec, w) {
+			return true
+		}
+	}
+	return c.passUnread(ctx, step.RunID, rec)
+}
+
+// gateMoved is the human gate's outputs when its loop moved on; its brief,
+// about heads that are no longer the pull requests', is stale.
+func (c *ReviewRunCaller) gateMoved(ctx context.Context, rec *store.ReviewLoop, brief *store.ReviewBrief) (map[string]any, error) {
+	out := map[string]any{"state": ReviewReadyMoved, "loop_id": rec.ID, "brief_id": ""}
+	if brief == nil {
+		return out, nil
+	}
+	out["brief_id"] = brief.ID
+	if _, err := c.engine.db.UpdateReviewBrief(ctx, brief.ID, func(b *store.ReviewBrief) error {
+		if b.State == store.ReviewBriefReady {
+			b.State = store.ReviewBriefStale
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

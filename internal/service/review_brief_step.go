@@ -162,7 +162,8 @@ func briefCard(rec *store.ReviewLoop, layers []store.ReviewLoopPR) string {
 }
 
 // previousBrief is the brief a new one is compared with: since, a brief of
-// the same loop, else the loop's newest ready brief; nil for none.
+// the same loop, else the loop's newest written brief (ready, or stale);
+// nil for none.
 func (c *ReviewRunCaller) previousBrief(ctx context.Context, rec *store.ReviewLoop, since string) (*store.ReviewBrief, error) {
 	if since = strings.TrimSpace(since); since != "" {
 		brief, err := c.engine.db.GetReviewBrief(ctx, since)
@@ -176,7 +177,7 @@ func (c *ReviewRunCaller) previousBrief(ctx context.Context, rec *store.ReviewLo
 		return nil, err
 	}
 	for i := len(all) - 1; i >= 0; i-- {
-		if all[i].State == store.ReviewBriefReady {
+		if all[i].State == store.ReviewBriefReady || all[i].State == store.ReviewBriefStale {
 			return &all[i], nil
 		}
 	}
