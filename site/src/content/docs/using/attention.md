@@ -83,7 +83,7 @@ You can also dismiss an item. Dismissing hides that item as it is now. If its so
 
 ### Where you see it
 
-- **Web UI**: the **Attention** page, in three sections: **Needs intervention**, **Ready for review** and **Merge blockers**. Its count shows on **Attention** in the navigation.
+- **Web UI**: the list of every item, which **All in Attention** at the foot of the needs-you rail opens, in three sections: **Needs intervention**, **Ready for review** and **Merge blockers**.
 - **TUI**: press `I` on the board. `j` and `k` select an item, `enter` runs its main action, and `d` dismisses it. On an item an agent posted for you, `enter` opens the agent and `x` marks it done; `c` copies an item's command. On a waiting merge, `enter` opens the pull request in the browser: **Resume agent…** is the web UI's. The TUI lists the items of away tasks and workers but does not run their actions: return, recall and take back from the web UI.
 - **Command line**:
 

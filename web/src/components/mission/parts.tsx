@@ -66,7 +66,7 @@ export class KeepPlace extends Component<{ className?: string; children: ReactNo
 
   getSnapshotBeforeUpdate() {
     const held = document.activeElement
-    const inside = held instanceof HTMLElement && this.box.current?.contains(held)
+    const inside = held instanceof HTMLElement && held !== this.box.current && this.box.current?.contains(held)
     return { keep: inside ? held.dataset.keep : undefined, top: this.box.current?.scrollTop ?? 0 }
   }
 
@@ -78,12 +78,13 @@ export class KeepPlace extends Component<{ className?: string; children: ReactNo
       const places = [...box.querySelectorAll<HTMLElement>("[data-keep]")]
       const named = (name: string) => places.find((place) => place.dataset.keep === name && !place.matches(":disabled"))
       const again = named(was.keep) ?? named(`title:${id}`)
-      again?.focus({ preventScroll: true })
+      // A row past its list's fold is not drawn: the page has the focus then.
+      ;(again ?? box).focus({ preventScroll: true })
     }
     if (box.scrollTop !== was.top) box.scrollTop = was.top
   }
 
   render() {
-    return <div ref={this.box} className={this.props.className}>{this.props.children}</div>
+    return <div ref={this.box} tabIndex={-1} className={cn("outline-none", this.props.className)}>{this.props.children}</div>
   }
 }

@@ -39,7 +39,7 @@ function ChooseCard({ thread, onClose }: { thread: UntiedThread; onClose: () => 
         <DialogHeader><DialogTitle>Choose a card</DialogTitle><DialogClose /></DialogHeader>
         <DialogBody className="overflow-visible">
           <p className="m-0 break-words text-sm text-lw-text-2">{threadName(thread)}{thread.title && ` · ${thread.title}`}</p>
-          <WorkflowTaskInput label="Card" required value={task} onChange={setTask} />
+          <WorkflowTaskInput label="Card" required openOnly value={task} onChange={setTask} />
           {error && <InlineNotice variant="error">{error}</InlineNotice>}
         </DialogBody>
         <DialogFooter>

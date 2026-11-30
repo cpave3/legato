@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { Bell } from "lucide-react"
 import { BlockedLane, DoneLane, MovingLane, Parked, StalledLane } from "../components/mission/Lanes"
 import { NeedsYouLane } from "../components/mission/NeedsYouLane"
@@ -25,15 +26,18 @@ const lanes: { lane: WorkLane; label: string; tone: Tone }[] = [
   { lane: "done", label: "Done today", tone: "done" },
 ]
 
-// A wider engine gap than this is said in the header.
+// An answer older than this is as none.
 const LATE_AFTER = 2 * 60_000
 
 export function MissionControlPage() {
   const query = useWorkItems()
   const now = useNow(10_000)
-  const retry = { onRetry: () => { void query.refetch() }, busy: query.isFetching }
+  const [retrying, setRetrying] = useState(false)
+  const retry = { busy: retrying, onRetry: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)) } }
+  // By this browser's clock alone, which may not be the server's.
+  const unanswered = query.isError || now - query.dataUpdatedAt > LATE_AFTER
   const view = query.data
-  if (view) return <Known view={view} mission={missionNow(view, query.isError)} unanswered={query.isError} now={now} retry={retry} />
+  if (view) return <Known view={view} mission={missionNow(view, unanswered)} unanswered={unanswered} now={now} retry={retry} />
   if (query.isError) return <Frame meta={null}><Stopped title="Legato did not say where work stands." detail={query.error.message} {...retry} /></Frame>
   return <Frame meta={<span role="status">Reading agents, runs and GitHub…</span>}><LaneStrip /><Skeleton /></Frame>
 }
@@ -126,12 +130,11 @@ function LoadText({ load }: { load?: WorkLoad }) {
 }
 
 function AsOf({ view, late, now }: { view: WorkView; late: boolean; now: number }) {
-  const gone = !!view.as_of && (late || now - Date.parse(view.as_of) > LATE_AFTER)
   const github = view.sources.find((source) => source.name === "github" && source.read_at)
   return (
     <span>
       As of <time dateTime={view.as_of} className="font-lw-mono text-lw-text">{clock(view.as_of, now, true)}</time>
-      {gone && <> · <span className="text-lw-error">{agoText(view.as_of, now)}</span></>}
+      {late && view.as_of && <> · <span className="text-lw-error">{agoText(view.as_of, now)}</span></>}
       {github && <> · <span className={cn(github.behind && "text-lw-needs")}>GitHub read {agoText(github.read_at, now)}{github.behind && ", behind"}</span></>}
     </span>
   )
@@ -161,7 +164,7 @@ function Stopped({ title, detail, onRetry, busy }: { title: string; detail: stri
   return (
     <div role="alert" className={cn(notice, "border-lw-error/50 bg-lw-error-soft")}>
       <b className="font-semibold">{title}</b><span className="min-w-0 break-words">{detail}</span>
-      <Button variant="outline" size="sm" className="ml-auto max-md:min-h-11" data-keep="retry" disabled={busy} aria-busy={busy} onClick={onRetry}>Try again</Button>
+      <Button variant="outline" size="sm" className="ml-auto max-md:min-h-11" data-keep="retry" aria-disabled={busy} aria-busy={busy} onClick={() => { if (!busy) onRetry() }}>Try again</Button>
     </div>
   )
 }

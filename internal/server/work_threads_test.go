@@ -28,7 +28,8 @@ func TestAThreadTiedToNoWorkIsTiedToACard(t *testing.T) {
 		{http.MethodPost, "/t1/threads", `{"kind": "run", "thread_id": "wr-2"}`, http.StatusNotFound, "wr-2"},
 		{http.MethodPost, "/nope/threads", `{"kind": "run", "thread_id": "wr-1"}`, http.StatusNotFound, "nope"},
 		{http.MethodPost, "/t1/threads", `{"kind": "run", "thread_id": "wr-1"}`, http.StatusOK, "ok"},
-		{http.MethodPost, "/t2/threads", `{"kind": "run", "thread_id": "wr-1"}`, http.StatusNotFound, "wr-1"},
+		{http.MethodPost, "/t2/threads", `{"kind": "run", "thread_id": "wr-1"}`, http.StatusOK, "ok"},
+		{http.MethodPost, "/away/threads", `{"kind": "run", "thread_id": "wr-1"}`, http.StatusConflict, "away"},
 	} {
 		rec := callAs(srv, "secret", tc.method, "/api/work-items"+tc.path, tc.body)
 		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.says) {
@@ -36,7 +37,7 @@ func TestAThreadTiedToNoWorkIsTiedToACard(t *testing.T) {
 		}
 	}
 	link, err := db.GetWorkLink(context.Background(), store.WorkLinkRun, "wr-1")
-	if err != nil || link.TaskID != "t1" {
+	if err != nil || link.TaskID != "t2" {
 		t.Errorf("link %+v, %v", link, err)
 	}
 }

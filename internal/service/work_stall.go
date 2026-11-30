@@ -330,19 +330,24 @@ func (f *WorkFacts) stalls(now time.Time) []workStalling {
 	return found
 }
 
-// slowAt is when the first of the item's clocks to run out is half way, zero
-// with none that runs.
-func (f *WorkFacts) slowAt(now time.Time) time.Time {
-	var first time.Time
+// slow is the first of the item's clocks to be half way, nil with none that
+// runs. One that rests on a source past its budget is none.
+func (f *WorkFacts) slow(now time.Time) *WorkSlow {
+	var first *WorkSlow
 	for _, of := range []func(time.Time) []workStalling{f.stalledAgents, f.stalledSteps, f.stalledLoops, f.stalledChecks} {
 		for _, s := range of(now) {
 			half := s.since.Add(s.after / 2)
-			if !s.since.IsZero() && (first.IsZero() || half.Before(first)) {
-				first = half
+			if f.runs(&s) && (first == nil || half.Before(first.At)) {
+				first = &WorkSlow{Since: s.since, At: half}
 			}
 		}
 	}
 	return first
+}
+
+// runs says a clock runs: it began, and what it rests on is read on time.
+func (f *WorkFacts) runs(s *workStalling) bool {
+	return !s.since.IsZero() && (!s.github || !slices.Contains(f.Behind, WorkSourceGitHub))
 }
 
 // quiet is since when an agent that works since activityAt makes no progress,

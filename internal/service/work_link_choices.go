@@ -19,8 +19,9 @@ const WorkViaChosen = "chosen"
 // pull request is linked to its card instead (PRTrackingService.LinkPR).
 var ErrThreadInvalid = errors.New("no thread of this kind can be tied to a card by choice")
 
-// ChooseCard ties a thread that is tied to no work to a card; store.ErrNotFound
-// for no such card, and for a thread that is none of those.
+// ChooseCard ties a thread that is tied to no work, or to a card by choice, to
+// a card; store.ErrNotFound for no such card, and for another thread. Choosing
+// again corrects a choice.
 func (e *WorkEngine) ChooseCard(ctx context.Context, by WorkCaller, taskID, kind, threadID string) error {
 	if by.Kind != WorkFromOperator && by.Kind != WorkFromReeve {
 		return fmt.Errorf("%w: the operator ties a thread to a card", ErrConditionNotAllowed)
@@ -34,12 +35,19 @@ func (e *WorkEngine) ChooseCard(ctx context.Context, by WorkCaller, taskID, kind
 	if err != nil {
 		return err
 	}
-	choice := store.WorkLinkChoice{Kind: kind, ThreadID: threadID, TaskID: card.ID, ChosenBy: nameOr(by.Name, by.Kind)}
-	if err := e.db.ChooseWorkLink(ctx, choice, WorkViaChosen, e.opts.Now()); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return fmt.Errorf("no %s %q is tied to no work: %w", kind, plainText(threadID), err)
-		}
+	if err := RefuseAway(ctx, e.db, card.ID); err != nil {
 		return err
+	}
+	choice := store.WorkLinkChoice{Kind: kind, ThreadID: threadID, TaskID: card.ID, ChosenBy: nameOr(by.Name, by.Kind)}
+	before, err := e.db.ChooseWorkLink(ctx, choice, WorkViaChosen, e.opts.Now())
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("no %s %q is tied to no work: %w", kind, plainText(threadID), err)
+	}
+	if err != nil {
+		return err
+	}
+	if before != "" && before != card.ID {
+		e.conditionsChanged(before)
 	}
 	e.conditionsChanged(card.ID)
 	return nil

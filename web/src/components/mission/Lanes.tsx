@@ -37,11 +37,13 @@ function useNudge(taskId: string) {
 function NudgeButton({ item, now, off, nudging }: { item: WorkItem; now: number; off: boolean; nudging: ReturnType<typeof useNudge> }) {
   const nudge = item.stall?.nudge
   if (!nudge) return null
+  // Not disabled, which would drop the keyboard's focus.
+  const held = off || nudging.busy || !nudge.offered
   return (
     <>
       {!nudge.offered && <span>Nudged{nudge.again_at && `, again at ${clock(nudge.again_at, now)}`}</span>}
-      <Button variant="outline" size="sm" data-keep={`act:${item.task_id}`} className="max-md:min-h-11" title={nudge.label} aria-label={`Nudge ${item.key}: ${nudge.label}`}
-        disabled={off || nudging.busy || !nudge.offered} aria-busy={nudging.busy} onClick={nudging.run}>{nudging.busy ? "Nudging" : "Nudge"}</Button>
+      <Button variant="outline" size="sm" data-keep={`act:${item.task_id}`} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-md:min-h-11" title={nudge.label} aria-label={`Nudge ${item.key}: ${nudge.label}`}
+        aria-disabled={held} aria-busy={nudging.busy} onClick={() => { if (!held) nudging.run() }}>{nudging.busy ? "Nudging" : "Nudge"}</Button>
     </>
   )
 }
@@ -128,7 +130,7 @@ export function BlockedLane({ groups }: { groups: MissionGroup[] }) {
 }
 
 function MovingRow({ item, now }: { item: WorkItem; now: number }) {
-  const slow = !!item.slow_at && Date.parse(item.slow_at) <= now
+  const slow = item.slow && Date.parse(item.slow.at) <= now ? age(item.slow.since, now) : ""
   const last = age(item.last_progress_at, now)
   return (
     <li className={rowLook}>
@@ -138,7 +140,9 @@ function MovingRow({ item, now }: { item: WorkItem; now: number }) {
         <Why><span className="text-lw-text">{stateText(item)}</span>{item.reason && ` · ${item.reason}`}</Why>
       </div>
       {itemLastKnown(item) && <Chip>Last known</Chip>}
-      {last && <span className={cn("shrink-0 font-lw-mono text-xs", slow ? "text-lw-needs" : "text-lw-text-2")}><span className="sr-only">Last progress </span>{slow && "quiet "}{last}</span>}
+      {slow
+        ? <span className="shrink-0 font-lw-mono text-xs text-lw-needs">slow {slow}</span>
+        : last && <span className="shrink-0 font-lw-mono text-xs text-lw-text-2"><span className="sr-only">Last progress </span>{last}</span>}
     </li>
   )
 }
@@ -178,5 +182,5 @@ export function DoneLane({ items, now }: { items: WorkItem[]; now: number }) {
 
 export function Parked({ count }: { count: number }) {
   if (!count) return null
-  return <p className="m-0 text-xs text-lw-text-2"><Link to="/board" className="text-lw-link underline underline-offset-2">{count} {count === 1 ? "card" : "cards"} in Doing or Review with nothing running</Link></p>
+  return <p className="m-0 text-xs text-lw-text-2"><Link to="/board" className="inline-flex min-h-11 items-center text-lw-link underline underline-offset-2">{count} {count === 1 ? "card" : "cards"} in Doing or Review with nothing running</Link></p>
 }

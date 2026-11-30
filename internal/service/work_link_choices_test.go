@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/events"
@@ -73,10 +74,36 @@ func TestAChosenCardIsUsedWhereNothingNamesOne(t *testing.T) {
 	f.wantUntied("run wr-1", "loop "+loop, "agent ex-1")
 }
 
+// A child run's own choice gives way to a card its parent names, and a choice
+// is corrected by another.
+func TestAChoiceIsTheLastRuleAndMayBeCorrected(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	ctx := context.Background()
+	var told []string
+	f.engine.opts.Declared = func(ids []string) { told = append(told, ids...) }
+	f.task("wrong", "right", "named")
+	f.run("wr-1", "", "")
+	f.run("wr-2", "", "wr-1")
+	f.sweep()
+	f.ok(f.engine.ChooseCard(ctx, OperatorCaller(), "wrong", store.WorkLinkRun, "wr-2"))
+	f.ok(f.engine.ChooseCard(ctx, OperatorCaller(), "right", store.WorkLinkRun, "wr-2"))
+	if !slices.Equal(told, []string{"wrong", "wrong", "right"}) {
+		t.Errorf("told %v", told)
+	}
+	f.sweep()
+	f.wantLink("run", "wr-2", "right", WorkViaChosen)
+	f.wantUntied("run wr-1")
+	f.exec(`UPDATE workflow_runs SET related_task_id = 'named' WHERE id = 'wr-1'`)
+	f.sweep()
+	f.wantLink("run", "wr-2", "named", WorkViaParentRun)
+}
+
 func TestACardThatCannotBeChosen(t *testing.T) {
 	t.Parallel()
 	f := newEngineFixture(t)
-	f.task("card")
+	f.task("card", "away")
+	f.ok(f.db.InsertAwayTask(context.Background(), store.AwayTask{HandoffID: "h", TaskID: "away", WorkerInstanceID: "w", State: store.AwayAway, Purpose: "make_change", Kind: "new_branch", Repo: "o/r", Branch: "b", LeftColumn: "Doing"}))
 	f.run("wr-tied", "card", "")
 	f.run("wr-1", "", "")
 	f.sweep()
@@ -86,6 +113,7 @@ func TestACardThatCannotBeChosen(t *testing.T) {
 		want           error
 	}{
 		"tied already":   {OperatorCaller(), "card", "run", "wr-tied", store.ErrNotFound},
+		"away":           {OperatorCaller(), "away", "run", "wr-1", ErrTaskAway},
 		"no such thread": {OperatorCaller(), "card", "run", "wr-9", store.ErrNotFound},
 		"no such card":   {OperatorCaller(), "nope", "run", "wr-1", store.ErrNotFound},
 		"no such kind":   {OperatorCaller(), "card", "pr", "acme/widget#7", ErrThreadInvalid},

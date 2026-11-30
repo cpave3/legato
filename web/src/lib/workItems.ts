@@ -47,8 +47,9 @@ export interface WorkItem {
   rule: string
   pass?: number
   last_progress_at?: string
-  // When half the threshold of its first clock to run out is over.
-  slow_at?: string
+  // The first of its clocks to be half way to a stall: since when it runs,
+  // and when it is half way.
+  slow?: { since: string; at: string }
   stall?: WorkStall
   decision?: WorkDecision
   also?: WorkDecision[]

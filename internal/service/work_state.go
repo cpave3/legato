@@ -98,9 +98,9 @@ type WorkState struct {
 	// LastProgressAt is when something of the item last moved (a push, a
 	// step, a pass, a stage), zero when nothing has.
 	LastProgressAt time.Time `json:"last_progress_at,omitzero"`
-	// SlowAt is when half the threshold of the first of its clocks to run
-	// out is over (work_stall.go), of a moving item with one that runs.
-	SlowAt time.Time `json:"slow_at,omitzero"`
+	// Slow is the first of its clocks to be half way to a stall
+	// (work_stall.go), of a moving item with one that runs.
+	Slow *WorkSlow `json:"slow,omitempty"`
 	// Conditions are what it waits for, none for one that is done.
 	Conditions []WorkCondition `json:"conditions"`
 	// Stall is what stalled, of a stalled item and one a stall's decision is
@@ -110,6 +110,13 @@ type WorkState struct {
 	// you, and Also what else they have to (work_decision.go).
 	Decision *WorkDecision  `json:"decision,omitempty"`
 	Also     []WorkDecision `json:"also,omitempty"`
+}
+
+// WorkSlow is a clock of a moving item: since when it runs, and when half its
+// threshold is over.
+type WorkSlow struct {
+	Since time.Time `json:"since"`
+	At    time.Time `json:"at"`
 }
 
 // WorkCondition is something an item waits for: a predicate over a target,
@@ -161,7 +168,7 @@ func Derive(facts WorkFacts, now time.Time) WorkState {
 		state.LastProgressAt = workProgress(&facts)
 	}
 	if facts.Away == nil && state.Lane == WorkLaneMoving {
-		state.SlowAt = facts.slowAt(now)
+		state.Slow = facts.slow(now)
 	}
 	if facts.Away == nil && state.State != WorkDone {
 		state.Conditions = facts.conditions()

@@ -14,5 +14,8 @@ export function useWorkItems() {
     queryKey: queryKeys.workItems(baseUrl),
     queryFn: () => fetchWorkItems(baseUrl),
     refetchInterval: WORK_ITEMS_EVERY,
+    // What was kept from before, or while the tab was hidden, is old.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   })
 }

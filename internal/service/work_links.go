@@ -261,9 +261,19 @@ func (o *workOwners) run(ctx context.Context, id string) workOwner {
 const workRunDepth = 64
 
 func (o *workOwners) workOutRun(ctx context.Context, id string) workOwner {
+	if owner := o.upTheLine(ctx, id, o.runNames); owner.Task != "" {
+		return owner
+	}
+	return o.upTheLine(ctx, id, func(ctx context.Context, run *store.WorkRun) workOwner {
+		return o.chosen(ctx, store.WorkLinkRun, run.ID)
+	})
+}
+
+// upTheLine is what a rule finds in a run, or the nearest run above it.
+func (o *workOwners) upTheLine(ctx context.Context, id string, rule func(context.Context, *store.WorkRun) workOwner) workOwner {
 	run := o.runRow(ctx, id)
 	for depth := 0; run != nil && depth < workRunDepth; depth++ {
-		if owner := o.runNames(ctx, run); owner.Task != "" {
+		if owner := rule(ctx, run); owner.Task != "" {
 			if depth > 0 {
 				owner.Via = WorkViaParentRun
 			}
@@ -294,7 +304,7 @@ func (o *workOwners) runNames(ctx context.Context, run *store.WorkRun) workOwner
 			return owner
 		}
 	}
-	return o.chosen(ctx, store.WorkLinkRun, run.ID)
+	return workOwner{}
 }
 
 // loop is a review loop's owner: its author's task, else its linked task,

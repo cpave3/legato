@@ -479,16 +479,20 @@ func TestAMovingItemSaysWhenItIsSlow(t *testing.T) {
 		"a review pass":     {slowPass(began), workStallPass / 2},
 		"a check that runs": {runningCheck(0)(began), workStallChecks / 2},
 	} {
-		if got := Derive(tc.facts, workNow); got.Lane != WorkLaneMoving || !got.SlowAt.Equal(began.Add(tc.want)) {
-			t.Errorf("%s: %s, slow at %s, want %s", name, got.State, got.SlowAt, began.Add(tc.want))
+		if got := Derive(tc.facts, workNow); got.Lane != WorkLaneMoving || got.Slow == nil || !got.Slow.Since.Equal(began) || !got.Slow.At.Equal(began.Add(tc.want)) {
+			t.Errorf("%s: %s, slow %+v, want at %s", name, got.State, got.Slow, began.Add(tc.want))
 		}
 	}
 	scaled := quietAgent(began)
 	scaled.Limits.Multiplier = 2
-	if got := Derive(scaled, workNow); !got.SlowAt.Equal(began.Add(workStallQuietAgent)) {
-		t.Errorf("scaled: slow at %s", got.SlowAt)
+	if got := Derive(scaled, workNow); got.Slow == nil || !got.Slow.At.Equal(began.Add(workStallQuietAgent)) {
+		t.Errorf("scaled: slow %+v", got.Slow)
 	}
-	if got := Derive(quietAgent(workNow.Add(-time.Hour)), workNow); got.Lane != WorkLaneStalled || !got.SlowAt.IsZero() {
-		t.Errorf("stalled: %s, slow at %s", got.State, got.SlowAt)
+	if got := Derive(quietAgent(workNow.Add(-time.Hour)), workNow); got.Lane != WorkLaneStalled || got.Slow != nil {
+		t.Errorf("stalled: %s, slow %+v", got.State, got.Slow)
+	}
+	behind := runningCheck(0)(began)
+	if behind.Behind = []string{WorkSourceGitHub}; Derive(behind, workNow).Slow != nil {
+		t.Error("slow by checks that were not read on time")
 	}
 }

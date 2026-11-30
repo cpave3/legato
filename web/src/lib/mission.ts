@@ -57,7 +57,7 @@ export function buildMission(view: WorkView): Mission {
     behind: view.sources.filter((source) => source.behind && !own.includes(source.name)),
     clear: view.needs_you.certain && needs.length + may.length === 0,
     counts: {
-      needs_you: may.length ? `${needs.length}–${needs.length + may.length}` : String(needs.length),
+      needs_you: may.length ? `${needs.length}–${needs.length + may.length}` : `${needs.length}${view.needs_you.certain ? "" : "+"}`,
       stalled: String(stalled.length), blocked: String(lane("blocked").length), moving: String(moving.length), done: String(done.length),
     },
   }
@@ -190,7 +190,7 @@ export function machineText(load?: WorkLoad): string {
 // workers' by instance.
 export function sourceNotice(source: WorkSource, now: number, names: Record<string, string> = {}): { title: string; detail: string } {
   const as = source.read_at ? `as they were at ${clock(source.read_at, now)}` : "as last known"
-  const said = (read: string, never: string) => source.read_at ? `${read} ${agoText(source.read_at, now)}.` : `${never}.`
+  const said = (read: string, never: string) => source.read_at ? `${read} at ${clock(source.read_at, now)}.` : `${never}.`
   if (source.name === "github") {
     return { title: said("GitHub was last read", "GitHub has not been read yet"), detail: `Pull requests and checks are ${as}. Agents, runs and review loops are current.` }
   }

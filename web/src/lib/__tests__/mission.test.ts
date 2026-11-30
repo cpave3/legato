@@ -86,8 +86,8 @@ describe("the words", () => {
   })
   it("say what a source that is behind leaves behind", () => {
     const read_at = new Date(now - 24 * 60_000).toISOString()
-    expect(sourceNotice({ name: "github", read_at }, now)).toEqual({ title: "GitHub was last read 24m ago.", detail: "Pull requests and checks are as they were at 15:57. Agents, runs and review loops are current." })
-    expect(sourceNotice({ name: "worker", of: "w-1", read_at }, now, { "w-1": "legato-1" }).title).toBe("legato-1 was last heard 24m ago.")
+    expect(sourceNotice({ name: "github", read_at }, now)).toEqual({ title: "GitHub was last read at 15:57.", detail: "Pull requests and checks are as they were at 15:57. Agents, runs and review loops are current." })
+    expect(sourceNotice({ name: "worker", of: "w-1", read_at }, now, { "w-1": "legato-1" }).title).toBe("legato-1 was last heard at 15:57.")
     expect(sourceNotice({ name: "tickets", of: "burnlite" }, now)).toEqual({ title: "burnlite has not been read yet.", detail: "Its tickets are as last known." })
   })
   it("say when a row was known by the oldest of its sources that is behind", () => {

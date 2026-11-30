@@ -12,7 +12,7 @@ sidebar:
 | **Needs you** | What only you can do: answer a question, decide a plan, merge a pull request. Each row has one button, and they are ranked by how much other work they free, then by how long they have waited. |
 | **Stalled** | Work that made no progress for too long. **Healing itself** says when Legato tries next. **Nudge** does the one thing that fits, such as telling the agent or running a paused step again. |
 | **Blocked** | Work that waits for something else, grouped by what clears it. Work that waits for the blocked work is indented beneath it. |
-| **Moving** | Work that goes on, with when it last moved. **quiet** in amber means half the time is over after which it counts as stalled. |
+| **Moving** | Work that goes on, with when it last moved. **slow** in amber says how long one of its threads has gone without progress, once half the time is over after which it counts as stalled. |
 | **Done today** | What finished since midnight, newest first. |
 
 The strip at the top counts each lane's rows and leads to it. The badge on **Mission** counts **Needs you**. Every title opens its card on the board.
@@ -31,7 +31,7 @@ The header says how many agents work, how much memory is free and the machine's 
 
 ## Not tied to any work
 
-A run, review loop, agent or pull request that Legato cannot tie to a card is listed under **Not tied to any work**. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins.
+A run, review loop, agent or pull request that Legato cannot tie to a card is listed under **Not tied to any work**. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins. An agent that is restarted needs its card chosen again.
 
 At the foot, a link to the board counts the cards in Doing or Review with nothing running.
 

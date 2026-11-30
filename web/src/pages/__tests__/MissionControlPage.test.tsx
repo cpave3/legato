@@ -109,8 +109,17 @@ describe("page 1 of the design", () => {
     expect(rows[0]).toHaveTextContent("Needs a nudge")
     expect(rows[1]).toHaveTextContent(/CE-7.*Healing itself.*try \d of 3 at \d\d:\d\d/)
     expect(within(rows[1]).queryByRole("button")).toBeNull()
-    fireEvent.click(within(rows[0]).getByRole("button", { name: /^Nudge ST-5/ }))
+    const button = within(rows[0]).getByRole("button", { name: /^Nudge ST-5/ })
+    button.focus()
+    fireEvent.click(button)
+    expect(button).toHaveAttribute("aria-disabled", "true")
+    expect(button).not.toBeDisabled()
     await waitFor(() => expect(posts()).toEqual([["/api/work-items/ST-5/nudge", undefined]]))
+    await serve({ ...main, items: main.items.map((each) => each.key === "ST-5" ? { ...each, stall: { ...each.stall!, nudge: { ...each.stall!.nudge!, offered: false, again_at: ago(-15) } } } : each) })
+    const again = screen.getByRole("button", { name: /^Nudge ST-5/ })
+    expect(again.parentElement).toHaveTextContent(/Nudged, again at \d\d:36/)
+    fireEvent.click(again)
+    expect(posts()).toHaveLength(1)
   })
 
   it("says why a nudge was refused", async () => {
@@ -161,12 +170,12 @@ describe("page 1 of the design", () => {
 })
 
 describe("what moves and what is done", () => {
-  it("says its state in words, and when it last moved, quiet from half its threshold", async () => {
-    open(viewOf([item("A-1", { slow_at: ago(-5) }), item("A-2", { state: "in_review", pass: 2, last_progress_at: ago(31), slow_at: ago(9), worker: { instance_id: "w", name: "legato-1" } })]))
+  it("says its state in words, and when it last moved, and since when a clock of it runs, slow from half its threshold", async () => {
+    open(viewOf([item("A-1", { slow: { since: ago(2), at: ago(-5) } }), item("A-2", { state: "in_review", pass: 2, last_progress_at: ago(3), slow: { since: ago(31), at: ago(9) }, worker: { instance_id: "w", name: "legato-1" } })]))
     const rows = within(await screen.findByRole("region", { name: "Moving" })).getAllByRole("listitem")
     expect(rows[0]).toHaveTextContent(/Building · An agent works.*2m$/)
-    expect(rows[0]).not.toHaveTextContent("quiet")
-    expect(rows[1]).toHaveTextContent(/on legato-1.*Review pass 2.*quiet 31m$/)
+    expect(rows[0]).not.toHaveTextContent("slow")
+    expect(rows[1]).toHaveTextContent(/on legato-1.*Review pass 2.*slow 31m$/)
   })
 
   it("lists five done, newest first, and the rest when asked", async () => {
@@ -212,6 +221,7 @@ describe("the states of the page", () => {
       await serve({ ...quiet, needs_you: { ...quiet.needs_you, certain: false }, sources: [{ name, read_at: ago(40), behind: true }] })
       expect(screen.queryByText("Nothing needs you")).toBeNull()
       expect(screen.getByText(/None known/)).toBeInTheDocument()
+      expect(strip()["Needs you"]).toBe("0+")
     }
     // Nor when the last read failed.
     await serve(quiet)
@@ -224,7 +234,7 @@ describe("the states of the page", () => {
     open(behind)
     const may = within(await screen.findByRole("region", { name: "May need you" }))
     expect(strip()["Needs you"]).toBe("1–4")
-    expect(screen.getByText("GitHub was last read 24m ago.")).toBeInTheDocument()
+    expect(screen.getByText(/^GitHub was last read at \d\d:57\.$/)).toBeInTheDocument()
     expect(screen.getByText(/GitHub read 24m ago, behind/)).toBeInTheDocument()
     const rows = may.getAllByRole("listitem")
     expect(rows).toHaveLength(3)
@@ -240,7 +250,11 @@ describe("the states of the page", () => {
     const alert = await screen.findByRole("alert")
     expect(alert).toHaveTextContent(/Legato stopped working out states at \d\d:10\..*Buttons are off until it answers/)
     expect(screen.getByText("11m ago")).toBeInTheDocument()
-    for (const name of [/^Check #511/, /^Nudge ST-5/, /^Choose a card for Run/]) expect(screen.getByRole("button", { name })).toBeDisabled()
+    for (const name of [/^Check #511/, /^Choose a card for Run/]) expect(screen.getByRole("button", { name })).toBeDisabled()
+    const nudge = screen.getByRole("button", { name: /^Nudge ST-5/ })
+    expect(nudge).toHaveAttribute("aria-disabled", "true")
+    fireEvent.click(nudge)
+    expect(posts()).toEqual([])
     expect(screen.queryByRole("link", { name: /^Check/ })).toBeNull()
     served = main
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }))
@@ -254,6 +268,18 @@ describe("the states of the page", () => {
     await serve(new Error("unavailable"))
     expect(await screen.findByRole("alert")).toHaveTextContent("Legato is not answering.")
     expect(screen.getByRole("button", { name: /^Merge #511/ })).toBeDisabled()
+  })
+
+  it("takes an answer that is over two minutes old for none, and asks again as it opens", async () => {
+    const { unmount } = open(viewOf([]))
+    await screen.findByText("Nothing needs you")
+    unmount()
+    served = "never"
+    vi.mocked(Date.now).mockReturnValue(at + 3 * 60_000)
+    render(<QueryClientProvider client={client}><MemoryRouter><MissionControlPage /></MemoryRouter></QueryClientProvider>)
+    expect(screen.getByRole("alert")).toHaveTextContent("Legato is not answering.")
+    expect(screen.queryByText("Nothing needs you")).toBeNull()
+    expect(apiFetch.mock.calls.filter(([, path]) => path === "/api/work-items")).toHaveLength(2)
   })
 
   it("says what failed when there is nothing to show", async () => {

@@ -19,19 +19,21 @@ type WorkLinkChoice struct {
 }
 
 // ChooseWorkLink keeps a choice and ties the thread to its card, if it is a
-// thread tied to no work; ErrNotFound for another. The choice is kept with
-// the link, so that a sweep finds both or neither.
-func (s *Store) ChooseWorkLink(ctx context.Context, choice WorkLinkChoice, via string, at time.Time) error {
+// thread tied to no work, or by a choice before (via), whose card it gives;
+// ErrNotFound for another. The choice is kept with the link, so that a sweep
+// finds both or neither.
+func (s *Store) ChooseWorkLink(ctx context.Context, choice WorkLinkChoice, via string, at time.Time) (before string, err error) {
 	stamp := at.UTC().Format(time.RFC3339)
-	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
+	err = withTx(ctx, s.db, func(tx *sqlx.Tx) error {
 		var link WorkLink
-		err := tx.GetContext(ctx, &link, workLinkSelect+` WHERE kind = ? AND thread_id = ? AND task_id IS NULL`, choice.Kind, choice.ThreadID)
+		err := tx.GetContext(ctx, &link, workLinkSelect+` WHERE kind = ? AND thread_id = ? AND (task_id IS NULL OR via = ?)`, choice.Kind, choice.ThreadID, via)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
+		before = link.TaskID
 		if _, err := tx.ExecContext(ctx, `INSERT INTO work_link_choices (kind, thread_id, task_id, chosen_by, chosen_at) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (kind, thread_id) DO UPDATE SET task_id = excluded.task_id, chosen_by = excluded.chosen_by, chosen_at = excluded.chosen_at`,
 			choice.Kind, choice.ThreadID, choice.TaskID, choice.ChosenBy, stamp); err != nil {
@@ -41,6 +43,7 @@ func (s *Store) ChooseWorkLink(ctx context.Context, choice WorkLinkChoice, via s
 			choice.TaskID, via, stamp, choice.Kind, choice.ThreadID)
 		return err
 	})
+	return before, err
 }
 
 // ListWorkLinkChoices is every choice.
