@@ -111,6 +111,11 @@ func TestEveryAPISaysTheSameOfAPullRequest(t *testing.T) {
 	r.get(t, "/api/tasks/board-1?view=summary", &summary)
 	same("the Reeve's summary", summary.PullRequests[0].Status)
 
+	if got := service.BriefPullRequests(context.Background(), r.worker.Store, "acme/widget", map[string]string{"12": "bbb222"}); len(got) == 1 {
+		same("the review brief", got["12"])
+	} else {
+		t.Errorf("the review brief has %+v", got)
+	}
 	items, err := service.NewPRAttentionAdapter(r.worker.Store).Snapshot(context.Background())
 	if err != nil || len(items) != 1 || items[0].Reason != want {
 		t.Errorf("Attention: %+v, %v", items, err)

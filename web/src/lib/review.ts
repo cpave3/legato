@@ -1,3 +1,4 @@
+import type { PullStatus } from "./pullStatus"
 import type { DocumentImage } from "./documentImages"
 import { apiFetch } from "./api"
 
@@ -202,6 +203,8 @@ export interface ReviewBrief {
   reason?: string
   repo?: string
   heads: Record<string, string>
+  // Where the brief's pull requests stand now, by number.
+  pull_requests?: Record<string, PullStatus>
   items: ReviewBriefItem[]
   count: number
   created_at: string

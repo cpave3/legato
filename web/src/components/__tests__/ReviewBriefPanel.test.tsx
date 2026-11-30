@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ReviewBriefPanel } from "../ReviewBriefPanel"
 import type { ReviewBrief, ReviewBriefItem } from "../../lib/review"
+import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 const { setOutcome, post } = vi.hoisted(() => ({ setOutcome: vi.fn(), post: vi.fn() }))
 vi.mock("../../lib/review", () => ({
@@ -34,6 +35,11 @@ describe("ReviewBriefPanel", () => {
     expect(card.textContent).toContain("triage open question 1")
     expect(card.textContent).toContain("func greet() {}")
     expect(within(card).getByRole("link", { name: "greet.go:3–5" }).getAttribute("href")).toBe("https://github.com/acme/widget/blob/bbb222/greet.go#L3-L5")
+  })
+
+  it("says where its pull requests stand now", () => {
+    render(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "One")], { pull_requests: { "12": pull(["running", "review"]) } })} />)
+    expect(screen.getByRole("region", { name: "Review brief" }).textContent).toContain("#12 Checks running (E2E) · Blocked: needs a required review")
   })
 
   it("acknowledges, asks with the note as the question, and flags through the API", async () => {

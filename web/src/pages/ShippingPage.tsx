@@ -135,8 +135,8 @@ function ShippingRow({ loop, now, reload }: { loop: ShippingLoop; now: number; r
   return <li data-status={status} className={cn("min-w-0 rounded-lg border p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4",
     status === "ready" ? look.row : cn("bg-lw-surface", look.row))}>
     <div className="min-w-0">
-      <p className={cn("inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", look.chip)}>
-        <span aria-hidden="true">{look.glyph}</span><span className="truncate">{statusLabel(loop)}</span>
+      <p className={cn("inline-flex max-w-full items-baseline gap-1.5 rounded-xl px-2.5 py-0.5 text-xs font-semibold", look.chip)}>
+        <span aria-hidden="true">{look.glyph}</span><span className="min-w-0 break-words">{statusLabel(loop)}</span>
       </p>
       <div className="mt-1.5">
         {loop.task ? <Link to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}

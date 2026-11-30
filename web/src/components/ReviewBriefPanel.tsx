@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Check, FileDown, Flag, Loader2, MessageSquare, Send } from "lucide-react"
 import { Button } from "./ui/Button"
 import { InlineNotice } from "./ui/InlineNotice"
+import { PullState } from "./PullState"
 import { cn } from "../lib/utils"
 import {
   postReviewBrief,
@@ -165,6 +166,7 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
         <div>
           <h2 className="text-base font-semibold text-zinc-100">Review brief</h2>
           <p className="text-xs text-zinc-500">Revision {brief.revision} · written after the review loop approved · only what needs you</p>
+          {Object.entries(brief.pull_requests ?? {}).map(([number, status]) => <p key={number} className="text-xs"><span className="font-mono text-zinc-400">#{number}</span> <PullState status={status} /></p>)}
         </div>
         {brief.state === "ready" && <div className="flex gap-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void exportMarkdown()}><FileDown size={13} /> Export</Button>

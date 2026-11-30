@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -171,6 +172,9 @@ type ReviewBriefView struct {
 	Heads map[string]string     `json:"heads"`
 	Items []ReviewBriefItemView `json:"items"`
 	Count int                   `json:"count"`
+	// PullRequests are where the brief's pull requests stand now, by number,
+	// as every surface says it (PRStatus).
+	PullRequests map[string]PRStatusView `json:"pull_requests,omitempty"`
 	// Messages are the questions asked about the items and their answers.
 	Messages []ReviewBriefMessageView `json:"messages"`
 }
@@ -210,6 +214,7 @@ func reviewBriefView(ctx context.Context, db *store.Store, brief *store.ReviewBr
 	_ = json.Unmarshal([]byte(brief.Heads), &view.Heads)
 	if loop, err := db.GetReviewLoop(ctx, brief.LoopID); err == nil {
 		view.Repo = loop.Repo
+		view.PullRequests = BriefPullRequests(ctx, db, loop.Repo, view.Heads)
 	}
 	for _, item := range items {
 		v := briefItemView(item)
@@ -222,6 +227,22 @@ func reviewBriefView(ctx context.Context, db *store.Store, brief *store.ReviewBr
 		return nil, err
 	}
 	return view, nil
+}
+
+// BriefPullRequests are where a brief's pull requests (the keys of its heads)
+// stand now, by number; one never read is left out.
+func BriefPullRequests(ctx context.Context, db *store.Store, repo string, heads map[string]string) map[string]PRStatusView {
+	var numbers []int
+	for key := range heads {
+		if number, err := strconv.Atoi(key); err == nil {
+			numbers = append(numbers, number)
+		}
+	}
+	out := map[string]PRStatusView{}
+	for number, status := range prStatuses(ctx, db, repo, numbers) {
+		out[strconv.Itoa(number)] = status.View()
+	}
+	return out
 }
 
 // LatestReviewBriefForTask is the newest brief about a board task, with its
