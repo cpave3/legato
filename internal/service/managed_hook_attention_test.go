@@ -190,3 +190,64 @@ func TestEachUnreportedStopGetsAFreshRevision(t *testing.T) {
 		t.Fatalf("revisions %+v then %+v, want a new one for the second stop", first, second)
 	}
 }
+
+// missingHooks is a hook source whose hooks would be off for agents started
+// next for the reasons given.
+type missingHooks map[string][]ManagedHookOff
+
+func (m missingHooks) ManagedHooks(context.Context, CapabilityRequest) (ManagedHookSet, error) {
+	var set ManagedHookSet
+	for name, off := range m {
+		set.Hooks = append(set.Hooks, ManagedHookDecision{Hook: ManagedHook{Name: name}, Off: off})
+	}
+	return set, nil
+}
+
+// The missing-resource item is for the agents started next: it goes once
+// the hook would run for them, or is no longer a hook, and when its agent
+// ends.
+func TestAMissingResourceItemGoesOnceItIsThereOrTheAgentEnds(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newWarningStore(t)
+	if err := s.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: "ex-1", TaskID: "task-1"}, []store.ExecutionManagedHook{
+		{Name: "codeeval", Events: []string{"stop"}, Off: []string{"off:missing-resource"}},
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	attention := NewAttentionService(s, nil)
+	adapter := NewManagedHookAttentionAdapter(s)
+	if err := attention.RegisterProducer(adapter); err != nil {
+		t.Fatal(err)
+	}
+	open := func(hooks HookSource) int {
+		t.Helper()
+		adapter.SetHooks(hooks)
+		if err := attention.Reconcile(ctx, ManagedHookAttentionProducer); err != nil {
+			t.Fatal(err)
+		}
+		return len(activeManagedHookItems(t, attention))
+	}
+	missing := missingHooks{"codeeval": {OffMissingResource}}
+	if got := open(missing); got != 1 {
+		t.Fatalf("while the resource is missing: %d items", got)
+	}
+	if got := open(missingHooks{"codeeval": nil}); got != 0 {
+		t.Fatalf("with the resource there: %d items", got)
+	}
+	if got := open(missing); got != 1 {
+		t.Fatalf("missing again: %d items", got)
+	}
+	if got := open(missingHooks{"codeeval": {OffGlobal, OffMissingResource}}); got != 0 {
+		t.Fatalf("with the hook turned off: %d items", got)
+	}
+	if got := open(missingHooks{}); got != 0 {
+		t.Fatalf("with the hook gone: %d items", got)
+	}
+	if err := s.TerminalizeExecutionEndingRuns(ctx, "ex-1", store.ExecutionSucceeded, store.RunExited); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(missing); got != 0 {
+		t.Fatalf("with the agent ended: %d items", got)
+	}
+}
