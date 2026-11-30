@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,6 +101,43 @@ func TestAnAgentProvisionsItsOwnCloneAndRunsItsCommands(t *testing.T) {
 	}
 	if forwardable([]string{"clone", "provision", "--clone", "1"}) {
 		t.Error("a sandboxed agent can have the host run clone provision whole")
+	}
+}
+
+func TestJSONOnlyChangesHowCloneProvisionAnswers(t *testing.T) {
+	for name, fails := range map[string]bool{"commands that succeed": false, "a command that fails": true} {
+		t.Run(name, func(t *testing.T) {
+			clone, socket, token := provisionedHost(t, "on")
+			t.Setenv("LEGATO_BROKER_SOCKET", socket)
+			t.Setenv("LEGATO_BROKER_TOKEN", token)
+			if fails { // the clone's own setup wins
+				if err := os.WriteFile(filepath.Join(clone, ".legato.toml"), []byte("[setup]\nrun = [\"echo chatter > ran.txt; echo chatter; exit 7\"]\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			code, out := captureCommand(t, "clone", "provision", "--json")
+
+			if _, err := os.Stat(filepath.Join(clone, "ran.txt")); err != nil {
+				t.Error("the commands did not run")
+			}
+			if failed := code != exitOK; failed != fails {
+				t.Errorf("exit %d", code)
+			}
+			if fails {
+				if strings.Contains(out, "chatter") {
+					t.Errorf("stdout has the commands' output: %s", out)
+				}
+				return
+			}
+			var envelope struct {
+				OK   bool                       `json:"ok"`
+				Data service.CloneProvisionView `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(out), &envelope); err != nil || !envelope.OK || envelope.Data.Commands != service.CloneCommandsOK {
+				t.Errorf("stdout is not only the envelope (%v): %s", err, out)
+			}
+		})
 	}
 }
 

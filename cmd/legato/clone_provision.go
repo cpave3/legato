@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -83,17 +84,31 @@ func provisionOwnClone(command, socket, token string, jsonMode bool) int {
 		}
 		return renderCommandError(command, &commandError{Code: "broker_unreachable", Message: err.Error(), Exit: exitEnvironment}, jsonMode)
 	}
-	if code := writeCommandSuccess(command, view, cloneProvisionText(view), jsonMode); code != exitOK {
-		return code
+	if !jsonMode {
+		writeCommandSuccess(command, view, cloneProvisionText(view), false)
 	}
-	if view.Provision == nil || view.Provision.Commands == 0 || jsonMode {
-		return exitOK
+	if view.Provision != nil && view.Provision.Commands > 0 {
+		if err := runOwnCloneSetup(view, jsonMode); err != nil {
+			return renderCommandError(command, &commandError{Code: "setup_failed", Message: err.Error(), Exit: exitInternal}, jsonMode)
+		}
+		view.Commands = service.CloneCommandsOK
 	}
-	if err := os.Chdir(view.Path); err != nil {
-		fmt.Fprintf(os.Stderr, "legato: %v\n", err)
-		return exitEnvironment
+	if jsonMode {
+		return writeCommandSuccess(command, view, "", true)
 	}
-	return runCloneSetupCmd([]string{"--primary", view.Provision.Primary})
+	return exitOK
+}
+
+// runOwnCloneSetup runs the setup's commands of the session's own clone. In
+// JSON mode what they write goes to their log alone: stdout and stderr each
+// hold one JSON object.
+func runOwnCloneSetup(view service.CloneProvisionView, jsonMode bool) error {
+	terminal := io.Writer(os.Stdout)
+	if jsonMode {
+		terminal = io.Discard
+	}
+	_, err := runCloneSetup(view.Path, "", view.Provision.Primary, terminal)
+	return err
 }
 
 func provisionNamedClones(command, clone, task string, jsonMode bool) int {

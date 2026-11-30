@@ -69,7 +69,7 @@ func (a *agentService) prepareFreshClone(ctx context.Context, clone store.JobClo
 // giveLocalFiles gives the clone the operator's local files;
 // ErrProvisionStrict when it is strict and did not get them all.
 func (a *agentService) giveLocalFiles(ctx context.Context, clone store.JobClone, prepared *cloneSetup) error {
-	given := a.provisioner.provision(ctx, clone)
+	given := a.provisioner.provision(ctx, clone, false)
 	prepared.given, prepared.file, prepared.missed = &given, given.File, given.missed()
 	prepared.linked = given.linkTargets()
 	if prepared.missed == "" {

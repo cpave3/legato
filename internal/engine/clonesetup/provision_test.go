@@ -305,3 +305,29 @@ func TestTheMainCheckoutsSetupWithItsLocalFile(t *testing.T) {
 		t.Errorf("setup %+v (%v), want .legato.toml's", setup, err)
 	}
 }
+
+// A link Legato made is replaced when the file is to be copied: the link
+// leads nowhere in a sandbox that does not show the main checkout's file.
+func TestACopyReplacesALinkToTheMainCheckout(t *testing.T) {
+	primary, clone := t.TempDir(), gitClone(t, "local.settings.json", "certs", "other")
+	write(t, primary, "local.settings.json", "settings")
+	write(t, primary, "certs/dev.pem", "pem")
+	write(t, primary, "other", "main checkout's")
+	names := []string{"local.settings.json", "certs"}
+	provision(t, clonesetup.Setup{Link: names}, primary, clone)
+	if err := os.Symlink("README", filepath.Join(clone, "other")); err != nil { // the agent's own
+		t.Fatal(err)
+	}
+
+	report := provision(t, clonesetup.Setup{Copy: append(names, "other")}, primary, clone)
+
+	for _, name := range []string{"local.settings.json", "certs", "certs/dev.pem"} {
+		if info, err := os.Lstat(filepath.Join(clone, name)); err != nil || info.Mode()&os.ModeSymlink != 0 {
+			t.Errorf("%s is not a copy: %v", name, err)
+		}
+	}
+	want := clonesetup.Report{Copied: []string{"local.settings.json", "certs/dev.pem"}, Kept: []string{"other"}}
+	if !reflect.DeepEqual(report, want) {
+		t.Errorf("report %+v, want %+v", report, want)
+	}
+}

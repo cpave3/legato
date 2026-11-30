@@ -6,12 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -81,6 +79,7 @@ type CloneProvisionStore interface {
 	RecordJobCloneProvision(ctx context.Context, id int64, record string) error
 	ListRunningExecutions(ctx context.Context) ([]store.Execution, error)
 	ExecutionReadOnly(ctx context.Context, executionID string) (bool, error)
+	ExecutionSandboxed(ctx context.Context, executionID string) (bool, error)
 	GetExecution(ctx context.Context, id string) (*store.Execution, error)
 	ListLiveTaskJobClones(ctx context.Context, taskID string) ([]store.JobClone, error)
 }
@@ -101,6 +100,8 @@ type CloneProvisionerOptions struct {
 type CloneProvisioner struct {
 	opts CloneProvisionerOptions
 	mu   sync.Mutex // one clone at a time: two at once would report half each
+	// told guards Notify alone, which never waits for a clone.
+	told sync.Mutex
 }
 
 // NewCloneProvisioner builds it.
@@ -113,8 +114,8 @@ func NewCloneProvisioner(opts CloneProvisionerOptions) *CloneProvisioner {
 
 // SetNotify gives it the way to tell a clone's agents.
 func (p *CloneProvisioner) SetNotify(notify func(ctx context.Context, taskID, message string) error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.told.Lock()
+	defer p.told.Unlock()
 	p.opts.Notify = notify
 }
 
@@ -140,13 +141,18 @@ func (p *CloneProvisioner) PrimaryDir(repo string) string {
 	return p.opts.PrimaryDir(repo)
 }
 
+// provisionTimeout bounds one provisioning: the clone may be an agent's, and
+// nothing in it may hold up the next.
+const provisionTimeout = 2 * time.Minute
+
 // provision gives a clone its files and commands and records what it got.
-// The caller has checked the mode.
-func (p *CloneProvisioner) provision(ctx context.Context, clone store.JobClone) CloneProvision {
+// With copyLinks, what the setup links to is copied. The caller has checked
+// the mode.
+func (p *CloneProvisioner) provision(ctx context.Context, clone store.JobClone, copyLinks bool) CloneProvision {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := CloneProvision{Primary: p.PrimaryDir(clone.Repo), At: p.opts.Now().UTC()}
-	out.Problem = provisionProblem(out.give(ctx, clone), clone.Repo, out.Primary)
+	out.Problem = provisionProblem(out.giveWithin(ctx, clone, copyLinks), clone.Repo, out.Primary)
 	if own, err := clonesetup.Load(clone.Path); err == nil {
 		out.Commands = len(own.Run) // a clone's own setup file wins
 	}
@@ -164,8 +170,14 @@ func (p *CloneProvisioner) provision(ctx context.Context, clone store.JobClone) 
 	return out
 }
 
+func (p *CloneProvision) giveWithin(ctx context.Context, clone store.JobClone, copyLinks bool) error {
+	ctx, cancel := context.WithTimeout(ctx, provisionTimeout)
+	defer cancel()
+	return p.give(ctx, clone, copyLinks)
+}
+
 // give gives a clone what its main checkout's setup says.
-func (p *CloneProvision) give(ctx context.Context, clone store.JobClone) error {
+func (p *CloneProvision) give(ctx context.Context, clone store.JobClone, copyLinks bool) error {
 	if p.Primary == "" {
 		return clonesetup.ErrNoPrimary
 	}
@@ -174,6 +186,9 @@ func (p *CloneProvision) give(ctx context.Context, clone store.JobClone) error {
 		return err
 	}
 	p.File, p.Commands = setup.File, len(setup.Run)
+	if copyLinks {
+		setup.Copy, setup.Link = append(setup.Copy, setup.Link...), nil
+	}
 	if p.Report, err = clonesetup.Provision(ctx, setup, p.Primary, clone.Path); err != nil {
 		return err
 	}
@@ -271,19 +286,7 @@ func (p *CloneProvisioner) view(ctx context.Context, clone store.JobClone) Clone
 // cloneCommandsState reads how a clone's commands ended from its .git, which
 // its agent can write: it is only ever shown.
 func cloneCommandsState(path string) string {
-	root, err := os.OpenRoot(path)
-	if err != nil {
-		return CloneCommandsRunning
-	}
-	defer root.Close()
-	f, err := root.OpenFile(filepath.Join(".git", "legato-setup.status"), os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return CloneCommandsRunning
-	}
-	defer f.Close()
-	var buf [16]byte
-	n, _ := f.Read(buf[:])
-	switch strings.TrimSpace(string(buf[:n])) {
+	switch clonesetup.Status(path) {
 	case "0":
 		return CloneCommandsOK
 	case "":
@@ -296,6 +299,9 @@ func cloneCommandsState(path string) string {
 // is kept. Commands are never run on the host, where the clone's files,
 // which its agent can change, would run as the operator: with tell, the
 // agents working in the clone are told to run them in their own sandboxes.
+// What the setup links to is copied while a sandboxed agent works in the
+// clone, replacing a link Legato made: a running sandbox shows nothing of the
+// main checkout that it was not started with.
 // ErrProvisionOff when it is off for the repository; store.ErrNotFound for
 // no such clone.
 func (p *CloneProvisioner) Again(ctx context.Context, id int64, tell bool) (CloneProvisionView, error) {
@@ -306,7 +312,7 @@ func (p *CloneProvisioner) Again(ctx context.Context, id int64, tell bool) (Clon
 	if p.Mode(ctx, clone.Repo) == config.ProvisionOff {
 		return CloneProvisionView{}, ErrProvisionOff
 	}
-	given := p.provision(ctx, *clone)
+	given := p.provision(ctx, *clone, p.sandboxIn(ctx, *clone))
 	view := p.view(ctx, *clone)
 	view.Provision = &given
 	if given.Commands > 0 {
@@ -316,6 +322,22 @@ func (p *CloneProvisioner) Again(ctx context.Context, id int64, tell bool) (Clon
 		view.Told = p.tellAgents(ctx, *clone, given)
 	}
 	return view, nil
+}
+
+// sandboxIn reports whether a sandboxed agent works in a clone now; true
+// when it cannot be told.
+func (p *CloneProvisioner) sandboxIn(ctx context.Context, clone store.JobClone) bool {
+	running, err := p.opts.Store.ListRunningExecutions(ctx)
+	if err != nil {
+		return true
+	}
+	return slices.ContainsFunc(running, func(e store.Execution) bool {
+		if !inUse(clone, []store.Execution{e}) {
+			return false
+		}
+		sandboxed, err := p.opts.Store.ExecutionSandboxed(ctx, e.ID)
+		return err != nil || sandboxed
+	})
 }
 
 // CloneOfAgent is the clone an agent works in, when it is one its own task
@@ -349,9 +371,9 @@ func (p *CloneProvisioner) ClonesOfTask(ctx context.Context, taskID string) ([]s
 
 // tellAgents tells the clone's own agents that it was provisioned again.
 func (p *CloneProvisioner) tellAgents(ctx context.Context, clone store.JobClone, given CloneProvision) []string {
-	p.mu.Lock()
+	p.told.Lock()
 	notify := p.opts.Notify
-	p.mu.Unlock()
+	p.told.Unlock()
 	if notify == nil {
 		return nil
 	}

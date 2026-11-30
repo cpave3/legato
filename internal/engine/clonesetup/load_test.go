@@ -1,12 +1,15 @@
 package clonesetup_test
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/clonesetup"
 )
@@ -147,5 +150,59 @@ func TestCommandsAreNotWrittenOutsideTheClone(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
 		t.Errorf("wrote %v", entries)
+	}
+}
+
+// The clone may be an agent's, and the host reads its setup files.
+func TestAClonesSetupFilesAreReadSafely(t *testing.T) {
+	outside := t.TempDir()
+	write(t, outside, "setup.toml", "[setup]\nrun = [\"outside\"]\n")
+	for name, put := range map[string]func(path string) error{
+		"a FIFO":          func(path string) error { return syscall.Mkfifo(path, 0o600) },
+		"a link out":      func(path string) error { return os.Symlink(filepath.Join(outside, "setup.toml"), path) },
+		"an endless file": func(path string) error { return os.Symlink("/dev/zero", path) },
+		"a huge file":     func(path string) error { return os.WriteFile(path, bytes.Repeat([]byte("#\n"), 1<<20), 0o600) },
+	} {
+		for _, file := range []string{".legato.toml", ".yggdrasil.toml", filepath.Join(".git", "legato-setup.json")} {
+			t.Run(name+" at "+file, func(t *testing.T) {
+				clone := t.TempDir()
+				if err := os.Mkdir(filepath.Join(clone, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				path := filepath.Join(clone, file)
+				if err := put(path); err != nil {
+					t.Fatal(err)
+				}
+				if name == "a FIFO" { // with a writer, so that reading it waits
+					w, err := os.OpenFile(path, os.O_RDWR, 0)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer w.Close()
+				}
+				done := make(chan error, 1)
+				go func() { _, err := clonesetup.LoadCommands(clone); done <- err }()
+				select {
+				case err := <-done:
+					if err == nil || errors.Is(err, clonesetup.ErrNoSetup) {
+						t.Errorf("err = %v, want it refused", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("still reading")
+				}
+			})
+		}
+	}
+}
+
+// The main checkout is the operator's, who may keep its file elsewhere.
+func TestTheMainCheckoutsFileMayBeALink(t *testing.T) {
+	primary, dotfiles := t.TempDir(), t.TempDir()
+	write(t, dotfiles, "ygg.toml", "[provision]\ncopy = [\"a\"]\n")
+	if err := os.Symlink(filepath.Join(dotfiles, "ygg.toml"), filepath.Join(primary, ".yggdrasil.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if setup, err := clonesetup.LoadPrimary(primary); err != nil || len(setup.Copy) != 1 {
+		t.Errorf("%+v (%v)", setup, err)
 	}
 }

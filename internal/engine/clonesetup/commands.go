@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -61,21 +60,15 @@ func LoadCommands(dir string) (Setup, error) {
 	if !errors.Is(err, ErrNoSetup) {
 		return s, err
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return Setup{}, err
-	}
-	defer root.Close()
-	f, err := root.OpenFile(filepath.Join(".git", commandsFile), os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	data, err := readInside(dir, ".git/"+commandsFile)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return Setup{}, ErrNoSetup
 	}
 	if err != nil {
 		return Setup{}, err
 	}
-	defer f.Close()
 	var given givenCommands
-	if err := json.NewDecoder(io.LimitReader(f, 1<<20)).Decode(&given); err != nil {
+	if err := json.Unmarshal(data, &given); err != nil {
 		return Setup{}, fmt.Errorf("%s: %w", commandsFile, err)
 	}
 	return Setup{File: given.File, Run: given.Run}, nil

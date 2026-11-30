@@ -125,7 +125,7 @@ To give a clone its files again, for example for an agent that was already runni
 legato clone provision --task <task-id>
 ```
 
-Legato gives the clone what it lacks and tells its agent to run the commands. An agent can run `legato clone provision` itself, for its own clone only.
+Legato gives the clone what it lacks and tells its agent to run the commands. While a sandboxed agent works in the clone, files that would be linked are copied instead, so the agent can read them without a restart. An agent can run `legato clone provision` itself, for its own clone only.
 
 ## Fresh clones from the repository cache
 

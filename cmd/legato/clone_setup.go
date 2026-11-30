@@ -60,40 +60,51 @@ func runCloneSetupCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "legato: %v\n", err)
 		return exitEnvironment
 	}
+	if ran, err := runCloneSetup(dir, parsed.Values["base"], parsed.Values["primary"], os.Stdout); ran && err != nil {
+		return exitInternal // the setup failed; the agent still starts
+	}
+	return exitOK
+}
+
+// runCloneSetup runs the setup commands of the clone at dir, what they write
+// going to terminal and to the log. ran is false with none to run. A failure
+// is noted on the session's task, and returned naming the log.
+func runCloneSetup(dir, base, primary string, terminal io.Writer) (ran bool, err error) {
 	setup, err := clonesetup.LoadCommands(dir)
 	if errors.Is(err, clonesetup.ErrNoSetup) || (err == nil && len(setup.Run) == 0) {
-		return exitOK
+		return false, nil
 	}
-	out := io.Writer(os.Stdout)
-	logPath := filepath.Join(dir, ".git", cloneSetupLog)
-	if logFile, logErr := os.Create(logPath); logErr == nil {
-		defer logFile.Close()
-		out = io.MultiWriter(os.Stdout, logFile)
-	} else {
-		logPath = ""
-	}
+	out, logPath, closeLog := cloneSetupOutput(dir, terminal)
+	defer closeLog()
 	if err == nil {
 		fmt.Fprintf(out, "legato: setting up this clone from %s\n", setup.File)
-		err = clonesetup.Run(context.Background(), setup.Run, clonesetup.RunOptions{
-			Dir: dir, Base: parsed.Values["base"], Primary: parsed.Values["primary"], Out: out,
-		})
+		err = clonesetup.Run(context.Background(), setup.Run, clonesetup.RunOptions{Dir: dir, Base: base, Primary: primary, Out: out})
 	}
-	// How it ended, for Agent info: an agent may run it again. In a fresh
-	// clone's pane the shell writes it too, right after.
 	recordCloneSetup(dir, err)
 	if err == nil {
 		fmt.Fprintln(out, "legato: this clone is set up")
-		return exitOK
+		return true, nil
 	}
 	fmt.Fprintf(out, "legato: setting up this clone failed: %v\n", err)
-	text := fmt.Sprintf("[legato clone setup] Setting up the clone at %s failed: %v.", dir, err)
+	failure := fmt.Sprintf("Setting up the clone at %s failed: %v.", dir, err)
 	if logPath != "" {
-		text += " Its output is in " + logPath + "."
+		failure += " Its output is in " + logPath + "."
 	}
 	if taskID := os.Getenv("LEGATO_TASK_ID"); taskID != "" {
-		if noteErr := noteSetupFailure(taskID, text); noteErr != nil {
+		if noteErr := noteSetupFailure(taskID, "[legato clone setup] "+failure); noteErr != nil {
 			fmt.Fprintf(os.Stderr, "legato: noting the failure on %s: %v\n", taskID, noteErr)
 		}
 	}
-	return exitInternal // the setup failed; the agent still starts
+	return true, errors.New(failure)
+}
+
+// cloneSetupOutput is where a setup's commands write: the terminal and the
+// log in the clone's .git, whose path is "" when it cannot be written.
+func cloneSetupOutput(dir string, terminal io.Writer) (out io.Writer, logPath string, closeLog func()) {
+	logPath = filepath.Join(dir, ".git", cloneSetupLog)
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		return terminal, "", func() {}
+	}
+	return io.MultiWriter(terminal, logFile), logPath, func() { _ = logFile.Close() }
 }

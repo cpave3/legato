@@ -101,21 +101,45 @@ func (p *provisioning) skip(name, why string) {
 // each gives the clone every file a pattern matches. A folder is its files
 // when they are copied, and itself when it is linked to.
 func (p *provisioning) each(ctx context.Context, pattern string, files bool, give func(name string) error) {
-	names, err := expand(p.from, path.Clean(filepath.ToSlash(pattern)), files)
+	pattern, given := path.Clean(filepath.ToSlash(pattern)), pattern
+	if files {
+		// A folder linked before: its files are copied into one.
+		for _, name := range matchOrNone(p.from, pattern) {
+			p.dropOwnLink(name)
+		}
+	}
+	names, err := expand(p.from, pattern, files)
 	if err != nil {
-		p.skip(pattern, err.Error())
+		p.skip(given, err.Error())
 	} else if len(names) == 0 {
-		p.skip(pattern, "not in the main checkout")
+		p.skip(given, "not in the main checkout")
 	}
 	for _, name := range names {
 		if len(p.done) >= maxFiles {
-			p.skip(pattern, fmt.Sprintf("more than %d files: the rest were left out", maxFiles))
+			p.skip(given, fmt.Sprintf("more than %d files: the rest were left out", maxFiles))
 			return
 		}
 		if !p.done[name] && ctx.Err() == nil {
+			if files {
+				p.dropOwnLink(name)
+			}
 			p.one(ctx, name, give)
 		}
 	}
+}
+
+// dropOwnLink removes a link Legato made to the main checkout's own file, so
+// that the file can be copied: the link leads nowhere in a sandbox that does
+// not show it.
+func (p *provisioning) dropOwnLink(name string) {
+	if target, err := p.to.Readlink(name); err == nil && target == p.target(name) {
+		_ = p.to.Remove(name)
+	}
+}
+
+// target is a file of the main checkout, as a link names it.
+func (p *provisioning) target(name string) string {
+	return filepath.Join(p.primary, filepath.FromSlash(name))
 }
 
 // one gives the clone a file it lacks and its git ignores.
@@ -185,7 +209,7 @@ func (p *provisioning) link(name string) error {
 	if err := mkdirs(p.to, path.Dir(name)); err != nil {
 		return err
 	}
-	if err := p.to.Symlink(filepath.Join(p.primary, filepath.FromSlash(name)), name); err != nil {
+	if err := p.to.Symlink(p.target(name), name); err != nil {
 		return err
 	}
 	p.report.Linked = append(p.report.Linked, name)
@@ -238,6 +262,15 @@ func match(root *os.Root, pattern string) ([]string, error) {
 		return nil, errors.New(reason(err))
 	}
 	return []string{pattern}, nil
+}
+
+// matchOrNone is match for a caller that expand tells of what is wrong.
+func matchOrNone(root *os.Root, pattern string) []string {
+	names, err := match(root, pattern)
+	if err != nil {
+		return nil
+	}
+	return names
 }
 
 // expandDeep is the files a pattern with ** matches.

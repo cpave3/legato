@@ -6,8 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -233,7 +236,7 @@ func TestAStrictCloneThatWasRefusedIsProvisionedWhenItIsJoined(t *testing.T) {
 			t.Fatal(err)
 		}
 		if setUp {
-			f.p.provision(context.Background(), store.JobClone{ID: id, Repo: c.Repo, Path: c.Path})
+			f.p.provision(context.Background(), store.JobClone{ID: id, Repo: c.Repo, Path: c.Path}, false)
 			_ = os.WriteFile(filepath.Join(c.Path, ".git", "legato-setup.status"), []byte("0\n"), 0o644)
 		}
 		got, err := f.db.JobCloneByID(context.Background(), id)
@@ -274,7 +277,8 @@ func TestACloneIsProvisionedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(view.Provision.Copied, []string{"extra.env", ".env.local"}) || !reflect.DeepEqual(view.Provision.Linked, []string{"local.settings.json"}) {
+	// The running sandbox's link is a copy now.
+	if !reflect.DeepEqual(view.Provision.Copied, []string{"extra.env", "local.settings.json", ".env.local"}) || len(view.Provision.Linked) != 0 {
 		t.Errorf("provision %+v", view.Provision)
 	}
 	if data, _ := os.ReadFile(filepath.Join(clone.Path, ".env.local")); string(data) != "the agent's" {
@@ -357,5 +361,69 @@ func TestTheCloneAnAgentWorksIn(t *testing.T) {
 	}
 	if _, err := f.p.CloneOfAgent(ctx, clone.ExecutionID, "task-1"); !errors.Is(err, ErrProvisionReadOnly) {
 		t.Errorf("a read-only agent: %v", err)
+	}
+}
+
+// A running sandbox shows only what it was started with, so what it is
+// given later is copied: a link would lead nowhere there.
+func TestAgainCopiesWhatARunningSandboxCouldNotFollow(t *testing.T) {
+	primary := yggPrimary(t)
+	f := newProvisionFixture(t, primary, config.ProvisionOff)
+	if err := f.spawn(); err != nil {
+		t.Fatal(err)
+	}
+	clone := f.clone(t)
+	p := provisionFrom(f.svc, f.db, primary, config.ProvisionOn)
+
+	view, err := p.Again(context.Background(), clone.ID, false)
+
+	if err != nil || len(view.Provision.Linked) != 0 || !slices.Contains(view.Provision.Copied, "local.settings.json") {
+		t.Fatalf("view %+v (%v)", view.Provision, err)
+	}
+	if info, err := os.Lstat(filepath.Join(clone.Path, "local.settings.json")); err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 {
+		t.Errorf("not a private copy: %v (%v)", info, err)
+	}
+
+	// With nobody in it, the clone's next agent can follow a link.
+	if err := f.svc.KillAgent(context.Background(), "task-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(clone.Path, "local.settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	if view, err = p.Again(context.Background(), clone.ID, false); err != nil || !slices.Contains(view.Provision.Linked, "local.settings.json") {
+		t.Errorf("view %+v (%v)", view.Provision, err)
+	}
+}
+
+// What an agent puts in its clone never holds the host up.
+func TestAgainDoesNotWaitForAnAgentsFIFO(t *testing.T) {
+	f := newProvisionFixture(t, yggPrimary(t), config.ProvisionOn)
+	if err := f.spawn(); err != nil {
+		t.Fatal(err)
+	}
+	clone := f.clone(t)
+	for _, name := range []string{".legato.toml", filepath.Join(".git", "legato-setup.status")} {
+		path := filepath.Join(clone.Path, name)
+		_ = os.Remove(path)
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Close()
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = f.p.Again(context.Background(), clone.ID, false)
+		_, _ = f.p.View(context.Background(), clone.ID)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("still waiting")
 	}
 }

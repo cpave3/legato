@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -66,8 +65,10 @@ type yggdrasilFile struct {
 // Load reads the setup of the clone at dir: its .legato.toml, else its
 // .yggdrasil.toml (whose post_create hooks are the commands, and whose
 // other sections are left alone). ErrNoSetup when it has neither.
-func Load(dir string) (Setup, error) {
-	data, err := os.ReadFile(filepath.Join(dir, LegatoFile))
+func Load(dir string) (Setup, error) { return load(dir, readInside) }
+
+func load(dir string, read readFile) (Setup, error) {
+	data, err := read(dir, LegatoFile)
 	if err == nil {
 		var f legatoFile
 		dec := toml.NewDecoder(bytes.NewReader(data))
@@ -80,7 +81,7 @@ func Load(dir string) (Setup, error) {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return Setup{}, err
 	}
-	data, err = os.ReadFile(filepath.Join(dir, YggdrasilFile))
+	data, err = read(dir, YggdrasilFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		return Setup{}, ErrNoSetup
 	}
@@ -100,11 +101,11 @@ func Load(dir string) (Setup, error) {
 // the others). The keys read are [setup] run, copy and link of .legato.toml,
 // and [provision] copy and link and [hooks] post_create of .yggdrasil.toml.
 func LoadPrimary(dir string) (Setup, error) {
-	setup, err := Load(dir)
+	setup, err := load(dir, readPrimary)
 	if (err != nil && !errors.Is(err, ErrNoSetup)) || setup.File == LegatoFile {
 		return setup, err
 	}
-	data, readErr := os.ReadFile(filepath.Join(dir, yggdrasilLocalFile))
+	data, readErr := readPrimary(dir, yggdrasilLocalFile)
 	if errors.Is(readErr, fs.ErrNotExist) {
 		return setup, err
 	}
