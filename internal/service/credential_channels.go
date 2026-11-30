@@ -97,8 +97,21 @@ func (c *CredentialChannels) HasSSH() bool {
 	return len(c.withChannel(ChannelSSHAgent)) > 0 || c.broker.hasSourceChannel(ChannelSSHAgent)
 }
 
-// SSHSocketPath is the agent socket of an execution.
+// SSHSocketName names the agent socket in its execution's folder.
+const SSHSocketName = "agent.sock"
+
+// SSHSocketPath is the agent socket of an execution, alone in a folder of
+// its own (<ssh>/<execution>/agent.sock). The sandbox binds that folder, not
+// the socket: a socket made again at the path (a restarted Legato serving
+// it, LEG-720) is a new file, which a bind of the old one never shows.
 func (c *CredentialChannels) SSHSocketPath(executionID string) string {
+	return filepath.Join(c.opts.SSHSocketDir, executionID, SSHSocketName)
+}
+
+// LegacySSHSocketPath is where Legato put an execution's agent socket
+// before it had a folder of its own (<ssh>/<execution>.sock). An agent
+// started then still names it after an upgrade.
+func (c *CredentialChannels) LegacySSHSocketPath(executionID string) string {
 	return filepath.Join(c.opts.SSHSocketDir, executionID+".sock")
 }
 
@@ -176,6 +189,12 @@ func (c *CredentialChannels) SessionEnv(ctx context.Context, taskID, executionID
 	}
 	if c.HasSSH() && c.opts.SSHSocketDir != "" {
 		env["SSH_AUTH_SOCK"] = c.SSHSocketPath(executionID)
+		// The socket's folder, made now by whichever process spawns, says
+		// to every channel host that this agent has the folder's path, not
+		// an older Legato's flat one (LEG-720).
+		if err := os.MkdirAll(filepath.Dir(env["SSH_AUTH_SOCK"]), 0o700); err != nil {
+			log.Printf("credentials: the SSH agent socket's folder: %v", err)
+		}
 		if c.opts.OnSession != nil {
 			c.opts.OnSession(taskID, executionID)
 		}

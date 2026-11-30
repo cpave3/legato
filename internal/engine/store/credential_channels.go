@@ -78,3 +78,45 @@ func (s *Store) ListRunningExecutions(ctx context.Context) ([]Execution, error) 
 		FROM executions WHERE status = ? ORDER BY started_at, id`, ExecutionRunning)
 	return executions, err
 }
+
+// SetExecutionSSHSocketProblem records why an execution's SSH agent socket
+// could not be served again, "" once it is (LEG-720). It reports whether the
+// record changed.
+func (s *Store) SetExecutionSSHSocketProblem(ctx context.Context, executionID, problem string) (bool, error) {
+	result, err := s.db.ExecContext(ctx, `UPDATE executions SET ssh_socket_problem = ? WHERE id = ? AND ssh_socket_problem != ?`, problem, executionID, problem)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
+}
+
+// ExecutionSandboxed reports whether an execution's agent runs in the
+// sandbox. False for an execution with no agent session.
+func (s *Store) ExecutionSandboxed(ctx context.Context, executionID string) (bool, error) {
+	var sandboxed bool
+	err := s.db.GetContext(ctx, &sandboxed, `SELECT COALESCE(a.sandboxed, 0) FROM executions e
+		LEFT JOIN agent_sessions a ON a.id = e.agent_session_id WHERE e.id = ?`, executionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	return sandboxed, err
+}
+
+// SSHSocketProblem is a running execution whose SSH agent socket could not
+// be served again.
+type SSHSocketProblem struct {
+	ExecutionID string `db:"id"`
+	TaskID      string `db:"task_id"`
+	TaskTitle   string `db:"task_title"`
+	Problem     string `db:"ssh_socket_problem"`
+}
+
+// ListSSHSocketProblems lists the running executions whose SSH agent socket
+// could not be served again.
+func (s *Store) ListSSHSocketProblems(ctx context.Context) ([]SSHSocketProblem, error) {
+	out := []SSHSocketProblem{}
+	err := s.db.SelectContext(ctx, &out, `SELECT id, COALESCE(task_id, '') AS task_id, task_title, ssh_socket_problem
+		FROM executions WHERE ssh_socket_problem != '' AND status = ? ORDER BY started_at, id`, ExecutionRunning)
+	return out, err
+}

@@ -193,7 +193,12 @@ func TestARequestRuleGrantsOneUse(t *testing.T) {
 		approval := waitForPending(t, f.approvals)
 		_, _ = f.approvals.Decide(ctx, approval.ID, ApprovalDecision{Decision: ApprovalAllow, Option: "once"})
 	}()
-	if result, _ := f.broker.Request(ctx, request([]string{"read"})); result.Status != AccessGranted {
+	// The request waits for that decision: the fixture's 100 ms wait ran
+	// out first on a loaded CI runner. The uses below keep the short one.
+	f.broker.wait = 30 * time.Second
+	result, _ := f.broker.Request(ctx, request([]string{"read"}))
+	f.broker.wait = 100 * time.Millisecond
+	if result.Status != AccessGranted {
 		t.Fatalf("result = %+v", result)
 	}
 	if d, _ := f.broker.Authorize(ctx, use("read", "")); !d.Allowed {

@@ -25,6 +25,8 @@ Each credential reaches agents through one channel. Most channels keep the secre
 
 Every agent session gets its own SSH agent socket in `SSH_AUTH_SOCK`. It lists only the keys of your `ssh` credentials, and signs a login only for the session it belongs to. The agent runs `ssh` and `git` as usual. When a login needs your approval, `ssh` waits for you.
 
+The socket keeps working when Legato restarts: the new Legato serves it again at the same path, inside the sandbox too. If it cannot, Attention names the agent and tells you to reload it. A sandboxed agent that an older Legato started needs that reload once, after you upgrade to a Legato that keeps the socket through restarts.
+
 Legato names the host by the key the server proves it holds, looked up in your `known_hosts`, so a rule can allow `ssh://deploy@build-box` and nothing else.
 
 ### API keys through the proxy

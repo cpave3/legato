@@ -84,11 +84,21 @@ func (s *SSHAgentServer) Listen(path string, execution Execution) (io.Closer, er
 	if err != nil {
 		return nil, err
 	}
+	// Close removes the socket only while it is still this one: a listener
+	// closed after another took the path (a Legato stopping late while the
+	// next serves) must not unlink the new socket (LEG-720).
+	listener.(*net.UnixListener).SetUnlinkOnClose(false)
 	if err := os.Chmod(path, 0o600); err != nil {
+		listener.Close()
+		_ = os.Remove(path)
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
 		listener.Close()
 		return nil, err
 	}
-	l := &agentListener{listener: listener, path: path, conns: map[net.Conn]bool{}}
+	l := &agentListener{listener: listener, path: path, file: info, conns: map[net.Conn]bool{}}
 	go l.accept(s, execution)
 	return l, nil
 }
@@ -96,6 +106,7 @@ func (s *SSHAgentServer) Listen(path string, execution Execution) (io.Closer, er
 type agentListener struct {
 	listener net.Listener
 	path     string
+	file     os.FileInfo // the socket Listen made, which Close removes
 	mu       sync.Mutex
 	conns    map[net.Conn]bool
 	closed   bool
@@ -135,8 +146,10 @@ func (l *agentListener) Close() error {
 	}
 	l.mu.Unlock()
 	err := l.listener.Close()
-	if rmErr := os.Remove(l.path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
-		err = rmErr
+	if cur, statErr := os.Lstat(l.path); statErr == nil && os.SameFile(cur, l.file) {
+		if rmErr := os.Remove(l.path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
+			err = rmErr
+		}
 	}
 	return err
 }

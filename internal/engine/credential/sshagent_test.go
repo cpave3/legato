@@ -196,6 +196,34 @@ func TestTheSocketIsPrivateAndRemovedOnClose(t *testing.T) {
 	}
 }
 
+// LEG-720: a listener closed after another has taken its path (a Legato
+// that stops late while the next one already serves) leaves the new socket
+// alone.
+func TestClosingAListenerLeavesTheSocketThatReplacedIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ssh", "ex-1.sock")
+	server := &SSHAgentServer{Backend: &sshBackend{}}
+	old, err := server.Listen(path, Execution{ExecutionID: "ex-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := server.Listen(path, Execution{ExecutionID: "ex-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replacement.Close()
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("the replacing socket is gone: %v", err)
+	}
+	conn.Close()
+}
+
 func TestTheAgentListsOnlyTheCredentialsKeysAndRefusesChanges(t *testing.T) {
 	backend := &sshBackend{keys: map[string]ssh.Signer{"homelab": newSigner(t)}}
 	_, dial := serveAgent(t, backend, KnownHosts{})

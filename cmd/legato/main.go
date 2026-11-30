@@ -1729,6 +1729,7 @@ func runTUI() int {
 	_ = attentionSvc.RegisterProducer(service.NewRestartAttentionAdapter(db))
 	_ = attentionSvc.RegisterProducerWithEvents(engramAttention(db), events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted)
 	_ = attentionSvc.RegisterProducerWithEvents(service.NewManagedHookAttentionAdapter(db), service.ManagedHookAttentionEvents...)
+	_ = attentionSvc.RegisterProducerWithEvents(service.NewCredentialSocketAttentionAdapter(db), credentialSocketAttentionEvents...)
 	_ = registerOperatorItemsAttention(attentionSvc, db, agentSvc)
 	if webSrv == nil {
 		wireSettings(db, bus, nil)

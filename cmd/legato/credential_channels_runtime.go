@@ -68,9 +68,14 @@ type channelHost struct {
 	server   *http.Server
 	proxyURL string
 	ssh      *credential.SSHAgentServer
-	sockets  map[string]io.Closer
+	sockets  map[string]*executionSockets
 	cancel   context.CancelFunc
 	stopped  bool
+	bus      *events.Bus
+	// ownedAt is when this process began serving: an execution that
+	// started before it and has no socket folder was given the flat path
+	// of an older Legato (LEG-720).
+	ownedAt time.Time
 
 	// reconcileSessions is the agent service's check for sessions whose
 	// tmux session ended. legato serve has nothing else that runs it while
@@ -88,7 +93,7 @@ const sessionCheckEvery = 15 * time.Second
 // directory (ipc.SocketDir()). A broker with no proxied or ssh credential
 // starts nothing.
 func startChannelHost(ctx context.Context, cfg *config.Config, db *store.Store, broker *service.CredentialBroker, bus *events.Bus, dir string, reconcileSessions ...func(context.Context) error) *channelHost {
-	h := &channelHost{cfg: cfg, db: db, dir: dir, sockets: map[string]io.Closer{}}
+	h := &channelHost{cfg: cfg, db: db, dir: dir, bus: bus, sockets: map[string]*executionSockets{}}
 	if len(reconcileSessions) > 0 {
 		h.reconcileSessions = reconcileSessions[0]
 	}
@@ -193,7 +198,7 @@ func (h *channelHost) tryOwn(ctx context.Context) {
 		lock.Close()
 		return
 	}
-	h.lock, h.owner = lock, true
+	h.lock, h.owner, h.ownedAt = lock, true, time.Now()
 	if h.channels.HasProxy() {
 		if err := h.serveProxy(); err != nil {
 			log.Printf("credentials: the proxy does not start: %v", err)
@@ -254,19 +259,121 @@ func readProxyURL(dir string) string {
 func (h *channelHost) sessionStarting(taskID, executionID string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.openLocked(credential.Execution{TaskID: taskID, ExecutionID: executionID})
+	h.openLocked(credential.Execution{TaskID: taskID, ExecutionID: executionID}, time.Time{})
 }
 
-func (h *channelHost) openLocked(execution credential.Execution) {
-	if !h.owner || h.ssh == nil || h.sockets[execution.ExecutionID] != nil {
-		return
+// executionSockets are the SSH agent sockets served for one execution: its
+// own, and the flat path of an older Legato when its agent was given that.
+type executionSockets struct {
+	folder  string
+	flat    string // the flat-path mark, "" when the agent has its folder's path
+	closers []io.Closer
+}
+
+// close stops serving. With end, the execution ended, so its folder goes
+// too; otherwise the folder stays: a sandbox binds it, and a folder made
+// anew would not be the one it sees (LEG-720).
+func (e *executionSockets) close(end bool) {
+	for _, c := range e.closers {
+		_ = c.Close()
 	}
-	closer, err := h.ssh.Listen(h.channels.SSHSocketPath(execution.ExecutionID), execution)
+	if end {
+		_ = os.Remove(e.folder)
+		if e.flat != "" {
+			_ = os.Remove(e.flat)
+		}
+	}
+}
+
+// socketOpened is what opening an execution's socket found: problem, when
+// it could not be served, and whether the agent was given the flat path.
+type socketOpened struct {
+	execution string
+	problem   string
+	legacy    bool
+}
+
+// openLocked serves an execution's SSH agent socket, at the path its agent
+// was given, whether it starts now or lived through a restart of Legato:
+// the path, in a folder of the execution's own, is the same every time.
+// started is when the execution started, zero for one starting now. It
+// returns false when there was nothing to open.
+func (h *channelHost) openLocked(execution credential.Execution, started time.Time) (socketOpened, bool) {
+	id := execution.ExecutionID
+	if !h.owner || h.ssh == nil || h.sockets[id] != nil {
+		return socketOpened{}, false
+	}
+	path := h.channels.SSHSocketPath(id)
+	folder := filepath.Dir(path)
+	// The mark says so to every later host, since the folder Listen makes
+	// below would make the agent look like one with its folder's path. It
+	// is beside the folders, so no sandbox sees it.
+	flat := h.channels.LegacySSHSocketPath(id) + ".flat"
+	_, markErr := os.Stat(flat)
+	_, folderErr := os.Stat(folder)
+	opened := socketOpened{execution: id, legacy: markErr == nil ||
+		errors.Is(folderErr, os.ErrNotExist) && !started.IsZero() && started.Before(h.ownedAt)}
+	if opened.legacy && markErr != nil {
+		if err := os.MkdirAll(filepath.Dir(flat), 0o700); err == nil {
+			if err := os.WriteFile(flat, nil, 0o600); err != nil {
+				log.Printf("credentials: SSH agent of %s: %v", id, err)
+			}
+		}
+	}
+	closer, err := h.ssh.Listen(path, execution)
 	if err != nil {
-		log.Printf("credentials: SSH agent of %s: %v", execution.ExecutionID, err)
-		return
+		opened.problem = fmt.Sprintf("Legato could not serve its SSH agent socket %s: %v. Reload the agent to give it a new one.", path, err)
+		return opened, true
 	}
-	h.sockets[execution.ExecutionID] = closer
+	sockets := &executionSockets{folder: folder, closers: []io.Closer{closer}}
+	if opened.legacy {
+		sockets.flat = flat
+		// Outside the sandbox the agent sees its flat path made again.
+		if old, err := h.ssh.Listen(h.channels.LegacySSHSocketPath(id), execution); err == nil {
+			sockets.closers = append(sockets.closers, old)
+		} else {
+			log.Printf("credentials: SSH agent of %s at its old path: %v", id, err)
+		}
+	}
+	h.sockets[id] = sockets
+	return opened, true
+}
+
+// credentialSocketAttentionEvents reconcile the credential_channels
+// Attention producer: the channel host's own record, and an agent's end.
+var credentialSocketAttentionEvents = []events.EventType{events.EventCredentialChannelsChanged, events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted}
+
+// legacySandboxProblem is why a sandboxed agent given the flat path cannot
+// be served again: its sandbox bound the socket file itself, which died with
+// the Legato that made it.
+const legacySandboxProblem = "The agent was started by an older Legato, whose sandbox bound the SSH agent socket itself, so it cannot see the socket made again after the restart. Reload the agent to give it a socket that lasts through restarts."
+
+// recordSockets writes what opening sockets found to the executions, for
+// the Attention producer credential_channels, and tells Attention when any
+// record changed.
+func (h *channelHost) recordSockets(ctx context.Context, found []socketOpened) {
+	changed := false
+	for _, f := range found {
+		problem := f.problem
+		if problem == "" && f.legacy {
+			if sandboxed, err := h.db.ExecutionSandboxed(ctx, f.execution); err == nil && sandboxed {
+				problem = legacySandboxProblem
+			}
+		}
+		did, err := h.db.SetExecutionSSHSocketProblem(ctx, f.execution, problem)
+		if err != nil || !did {
+			continue
+		}
+		changed = true
+		if problem != "" {
+			log.Printf("credentials: SSH agent of %s: %s", f.execution, problem)
+		} else {
+			log.Printf("credentials: SSH agent of %s is served again", f.execution)
+		}
+	}
+	if changed && h.bus != nil {
+		h.bus.Publish(events.Event{Type: events.EventCredentialChannelsChanged})
+	}
 }
 
 // Reconcile opens a socket for each running execution and closes those of
@@ -290,22 +397,39 @@ func (h *channelHost) Reconcile(ctx context.Context) {
 		return
 	}
 	live := map[string]bool{}
+	var found []socketOpened
 	h.mu.Lock()
 	for _, e := range running {
 		live[e.ID] = true
-		h.openLocked(credential.Execution{TaskID: e.ExecutionTaskID, ExecutionID: e.ID, AgentKind: e.AgentKind})
+		if opened, ok := h.openLocked(credential.Execution{TaskID: e.ExecutionTaskID, ExecutionID: e.ID, AgentKind: e.AgentKind}, e.StartedAt); ok {
+			found = append(found, opened)
+		}
 	}
 	var ended []string
-	for id, closer := range h.sockets {
+	h.sweepFlatMarksLocked(live)
+	for id, sockets := range h.sockets {
 		if !live[id] {
-			_ = closer.Close()
+			sockets.close(true)
 			delete(h.sockets, id)
 			ended = append(ended, id)
 		}
 	}
 	h.mu.Unlock()
+	h.recordSockets(ctx, found)
 	for _, id := range ended {
 		_ = h.channels.EndSession(ctx, id)
+	}
+}
+
+// sweepFlatMarksLocked removes the flat-path marks of executions that are
+// not running, which a host that never served them (a failed listen) would
+// otherwise leave.
+func (h *channelHost) sweepFlatMarksLocked(live map[string]bool) {
+	marks, _ := filepath.Glob(filepath.Join(h.dir, sshSocketDirName, "*.sock.flat"))
+	for _, mark := range marks {
+		if id := strings.TrimSuffix(filepath.Base(mark), ".sock.flat"); !live[id] && h.sockets[id] == nil {
+			_ = os.Remove(mark)
+		}
 	}
 }
 
@@ -330,8 +454,10 @@ func (h *channelHost) Stop() {
 		_ = os.Remove(filepath.Join(h.dir, proxyAddressFile))
 		h.proxyURL = ""
 	}
-	for id, closer := range h.sockets {
-		_ = closer.Close()
+	// The sockets close before the lock is let go, so the next host makes
+	// them again only once these are gone; their folders stay for it.
+	for id, sockets := range h.sockets {
+		sockets.close(false)
 		delete(h.sockets, id)
 	}
 	_ = syscall.Flock(int(h.lock.Fd()), syscall.LOCK_UN)
