@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,7 +45,7 @@ const (
 	ShippingEnded = "ended"
 )
 
-// The CI of a loop, as its last read of the counted checks found it.
+// The CI of a loop: its open layers' checks (PRStatusView.Checks).
 const (
 	ShippingChecksPassing = "passing"
 	ShippingChecksFailing = "failing"
@@ -92,8 +93,15 @@ type ShippingLoop struct {
 	// stuck (0 for this Legato's setting).
 	Pass      int `json:"pass"`
 	MaxPasses int `json:"max_passes"`
-	// Checks is ShippingChecks*, "" before the checks were read.
-	Checks   string               `json:"checks,omitempty"`
+	// Checks is the open layers' checks together, ShippingChecks*; "" before
+	// they were read.
+	Checks string `json:"checks,omitempty"`
+	// Ready says GitHub would let every open layer merge now
+	// (PRReady), at the head the review approved, with nothing for the
+	// operator to do first. ReadAt is when the open layers were last all
+	// read (RFC 3339), "" while one was not.
+	Ready    bool                 `json:"ready"`
+	ReadAt   string               `json:"read_at,omitempty"`
 	Findings *ReviewFindingCounts `json:"findings,omitempty"`
 	// Steward is the steward while it watches: held, its last wake and
 	// when, its re-entries and its idle deadline.
@@ -115,9 +123,9 @@ type ShippingLoop struct {
 	// while the loop had not ended yet: it is listed as ended with that
 	// outcome, and its loop and steward catch up on their next tick.
 	Settling bool `json:"settling,omitempty"`
-	// HeadMoved says a layer's head, as Refresh last read it, is no longer
-	// the head its clean pass was confirmed at: the approval does not cover
-	// it. Read for a loop waiting for the merge, which nothing else polls.
+	// HeadMoved says an open layer's head is no longer the head its clean
+	// pass was confirmed at, or was pushed to since it was read: the
+	// approval does not cover it.
 	HeadMoved bool `json:"head_moved,omitempty"`
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
@@ -246,43 +254,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		}
 	}
 
-	failing, onBase := c.failingChecks(ctx, rec.ID), checksOnBase(ctx, db, rec.ID)
-	// A closed loop's items are polled no more: Refresh's last read of
-	// GitHub is its checks and heads (a loop waiting for the merge).
-	live, haveLive := shippingLive{}, false
-	if !loop.Open {
-		live, haveLive = c.liveFacts(rec.ID)
-	}
-	if haveLive {
-		failing, onBase = live.failing, live.onBase
-	}
-	layers, _ := db.ListReviewLoopPRs(ctx, rec.ID)
-	for _, layer := range layers {
-		if head := live.heads[layer.Number]; haveLive && head != "" && layer.CleanHead != "" && head != layer.CleanHead {
-			loop.HeadMoved = true
-		}
-		url := layer.URL
-		if url == "" {
-			url = "https://github.com/" + rec.Repo + "/pull/" + strconv.Itoa(layer.Number)
-		}
-		loop.Layers = append(loop.Layers, ShippingLayer{
-			ReviewRunLayer: ReviewRunLayer{Number: layer.Number, URL: url, Title: layer.Title, State: layer.State, Draft: layer.Draft, Mergeable: layer.Mergeable,
-				ChecksOnBase: onBase[layer.Number], DraftedByLegato: layer.LegatoDraftedAt, DraftProblem: layer.DraftProblem},
-			FailingChecks: failing[layer.Number],
-		})
-	}
-	switch {
-	case len(failing) > 0:
-		loop.Checks = ShippingChecksFailing
-	case haveLive && live.pending:
-		loop.Checks = ShippingChecksPending
-	case haveLive:
-		loop.Checks = ShippingChecksPassing
-	case rec.ChecksPending > 0:
-		loop.Checks = ShippingChecksPending
-	case rec.ChecksPolledAt != "":
-		loop.Checks = ShippingChecksPassing
-	}
+	moved := c.shippingLayers(ctx, rec, &loop)
 
 	loop.Task = c.shippingTask(ctx, rec)
 	if rec.AgentAuthor && rec.AuthorTask != "" {
@@ -302,16 +274,105 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	if !loop.Open {
 		loop.Summary, loop.Actions, loop.NeedsYou, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, false, nil
 	}
-	switch loop.Phase {
-	case ShippingStuck, ShippingHeld:
-		loop.NeedsYou = true
-	case ShippingWatching:
-		loop.NeedsYou = loop.NeedsYou || loop.Checks == ShippingChecksFailing
-	case ShippingWaitingForMerge:
-		// Failing, or pushed past its approval: not a merge to make.
-		loop.NeedsYou = loop.Checks == ShippingChecksFailing || loop.HeadMoved
-	}
+	judgeShipping(&loop, moved)
 	return loop
+}
+
+// shippingLayers adds a loop's pull requests as the one cache has them
+// (prStatuses), with its record's word for what was never read, and says
+// whether an open one moved past the head the review approved.
+func (c *ReviewRunCaller) shippingLayers(ctx context.Context, rec *store.ReviewLoop, loop *ShippingLoop) bool {
+	layers, _ := c.engine.db.ListReviewLoopPRs(ctx, rec.ID)
+	moved, states := false, []string{}
+	statuses := layerStatusViews(ctx, c.engine.db, rec.Repo, layers)
+	for _, layer := range layers {
+		row := ShippingLayer{ReviewRunLayer: runLayer(rec.Repo, layer, statuses[layer.Number])}
+		row.FailingChecks = row.Status.Failing
+		loop.Layers = append(loop.Layers, row)
+		if row.State != "" && row.State != "open" {
+			continue
+		}
+		states = append(states, row.Status.Checks)
+		if layer.CleanHead != "" && row.Status.ReadAt != "" && row.Status.Head != layer.CleanHead {
+			moved = true
+		}
+		if len(states) == 1 || row.Status.ReadAt < loop.ReadAt {
+			loop.ReadAt = row.Status.ReadAt
+		}
+	}
+	for _, state := range []string{ShippingChecksFailing, ShippingChecksPending, CheckCancelled, "", ShippingChecksPassing} {
+		if slices.Contains(states, state) {
+			loop.Checks = state
+			break
+		}
+	}
+	if loop.Checks == CheckCancelled {
+		loop.Checks = ShippingChecksPending // it waits for a re-run
+	}
+	return moved
+}
+
+// judgeShipping says whether a loop needs the operator, and whether it is
+// ready to merge, from its phase and where its open layers stand.
+func judgeShipping(loop *ShippingLoop, moved bool) {
+	approved := loop.Phase == ShippingApproved || loop.Phase == ShippingWatching || loop.Phase == ShippingWaitingForMerge
+	if loop.Phase == ShippingStuck || loop.Phase == ShippingHeld {
+		loop.NeedsYou = true
+	}
+	if !approved {
+		return
+	}
+	loop.HeadMoved = moved
+	ready, open := true, 0
+	for _, layer := range loop.Layers {
+		if layer.State != "" && layer.State != "open" {
+			continue
+		}
+		open++
+		ready = ready && layer.Status.State == PRReady
+		for _, blocker := range layer.Status.Blockers() {
+			// The steward sees to a conflict or a base that moved on; what
+			// branch protection asks, and checks failing after approval,
+			// are the operator's, and all of it with no steward.
+			steward := loop.Phase == ShippingWatching && (blocker.Kind == PRConflicts || blocker.Kind == PRBehind || blocker.Kind == PRChangesRequested)
+			loop.NeedsYou = loop.NeedsYou || !steward
+		}
+	}
+	// A steward re-enters review on a push by itself.
+	loop.NeedsYou = loop.NeedsYou || (moved && loop.Phase != ShippingWatching)
+	loop.Ready = ready && open > 0 && !moved && !loop.NeedsYou
+}
+
+// runLayer is a loop's pull request as its record keeps it, and where it
+// stands as the one cache has it.
+func runLayer(repo string, layer store.ReviewLoopPR, status *PRStatus) ReviewRunLayer {
+	url := layer.URL
+	if url == "" {
+		url = "https://github.com/" + repo + "/pull/" + strconv.Itoa(layer.Number)
+	}
+	out := ReviewRunLayer{Number: layer.Number, URL: url, Title: layer.Title, State: layer.State, Draft: layer.Draft,
+		DraftedByLegato: layer.LegatoDraftedAt, DraftProblem: layer.DraftProblem}
+	if status == nil {
+		status = &PRStatus{Number: layer.Number, State: firstNonEmpty(layer.State, "open"), Draft: layer.Draft}
+	} else {
+		out.State, out.Draft = status.State, status.Draft
+	}
+	out.Status = status.View()
+	out.ChecksOnBase = out.Status.OnBase
+	return out
+}
+
+// layerStatusViews are the kept statuses of a loop's layers, by number.
+func layerStatusViews(ctx context.Context, db *store.Store, repo string, layers []store.ReviewLoopPR) map[int]*PRStatus {
+	numbers := make([]int, 0, len(layers))
+	for _, layer := range layers {
+		numbers = append(numbers, layer.Number)
+	}
+	out := map[int]*PRStatus{}
+	for number, status := range prStatuses(ctx, db, repo, numbers) {
+		out[number] = &status
+	}
+	return out
 }
 
 // layersEnded is the outcome of a stack GitHub has every layer of merged
@@ -423,42 +484,6 @@ func waitingLoopStep(ctx context.Context, db *store.Store, runID string) string 
 		}
 	}
 	return ""
-}
-
-// failingChecks are the counted checks failing on each layer, by its
-// number: the loop's check items still open.
-func (c *ReviewRunCaller) failingChecks(ctx context.Context, loopID string) map[int][]string {
-	items, err := c.engine.db.ListReviewLoopItems(ctx, loopID)
-	if err != nil {
-		return nil
-	}
-	failing := map[int][]string{}
-	for _, item := range items {
-		if item.Kind != ItemCheck || item.Closed {
-			continue
-		}
-		failing[item.PR] = append(failing[item.PR], checkName(item))
-	}
-	if len(failing) == 0 {
-		return nil
-	}
-	return failing
-}
-
-// checksOnBase are the checks failing on each layer that its base fails
-// too, by its number: the loop's check items closed as AnswerOnBase.
-func checksOnBase(ctx context.Context, db *store.Store, loopID string) map[int][]string {
-	items, err := db.ListReviewLoopItems(ctx, loopID)
-	if err != nil {
-		return nil
-	}
-	out := map[int][]string{}
-	for _, item := range items {
-		if item.Kind == ItemCheck && item.Closed && item.Answer == AnswerOnBase {
-			out[item.PR] = append(out[item.PR], checkName(item))
-		}
-	}
-	return out
 }
 
 // checkName is a check item's check: its ID is k-<pr>-<name>.

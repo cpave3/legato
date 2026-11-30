@@ -2255,15 +2255,13 @@ func TestPRPreviewHandler_Returns200(t *testing.T) {
 	srv.SetPRTrackingService(&mockPRTrackingService{
 		fetchPRFunc: func(owner, repo string, prNumber int) (*github.PRStatus, error) {
 			return &github.PRStatus{
-				Number:         prNumber,
-				URL:            "https://github.com/acme/app/pull/42",
-				State:          "OPEN",
-				IsDraft:        false,
-				CheckStatus:    "pass",
-				ReviewDecision: "APPROVED",
-				CommentCount:   3,
-				HeadBranch:     "feat/x",
-				Title:          "Fix the thing",
+				Number:       prNumber,
+				URL:          "https://github.com/acme/app/pull/42",
+				State:        "OPEN",
+				IsDraft:      false,
+				CommentCount: 3,
+				HeadBranch:   "feat/x",
+				Title:        "Fix the thing",
 			}, nil
 		},
 	})

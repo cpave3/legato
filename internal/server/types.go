@@ -254,7 +254,11 @@ type PRMetaResponse struct {
 	IsDraft        bool   `json:"is_draft"`
 	ReviewDecision string `json:"review_decision,omitempty"`
 	CheckStatus    string `json:"check_status,omitempty"`
-	CommentCount   int    `json:"comment_count"`
+	// Status is where the pull request stands (service.PRStatusView): the
+	// one verdict every surface shows. review_decision and check_status
+	// are taken from it.
+	Status       *service.PRStatusView `json:"status,omitempty"`
+	CommentCount int                   `json:"comment_count"`
 	// Base is the branch the PR merges into; absent before it was fetched.
 	Base        string `json:"base,omitempty"`
 	Pinned      bool   `json:"pinned"`
@@ -284,9 +288,12 @@ type PRPreviewResponse struct {
 	IsDraft        bool   `json:"is_draft"`
 	CheckStatus    string `json:"check_status"`
 	ReviewDecision string `json:"review_decision"`
-	CommentCount   int    `json:"comment_count"`
-	HeadBranch     string `json:"head_branch,omitempty"`
-	Title          string `json:"title,omitempty"`
+	// Status is where the pull request stands, read now; absent when it
+	// could not be.
+	Status       *service.PRStatusView `json:"status,omitempty"`
+	CommentCount int                   `json:"comment_count"`
+	HeadBranch   string                `json:"head_branch,omitempty"`
+	Title        string                `json:"title,omitempty"`
 }
 
 // RemoteSearchResultResponse is the JSON representation of a remote search result.

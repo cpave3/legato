@@ -46,7 +46,7 @@ func TestFetchPRByNumberKeepsEveryReviewAcrossPages(t *testing.T) {
 		t.Fatalf("pages %d, reviews %d", pages, len(status.Reviews))
 	}
 	r := status.Reviews[101]
-	if r.ID != 102 || r.State != "CHANGES_REQUESTED" || r.Login != "rev" || status.ReviewDecision != "CHANGES_REQUESTED" {
-		t.Fatalf("review = %+v, decision %q", r, status.ReviewDecision)
+	if r.ID != 102 || r.State != "CHANGES_REQUESTED" || r.Login != "rev" {
+		t.Fatalf("review = %+v", r)
 	}
 }

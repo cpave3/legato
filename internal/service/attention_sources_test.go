@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -48,41 +50,95 @@ func (f *fakePRAttentionSource) ListPRTrackedTasks(context.Context) ([]store.Tas
 	return f.tasks, f.err
 }
 
-func trackedTask(t *testing.T, id string, meta store.PRMeta) store.Task {
+// trackPR makes a task track a pull request, read from GitHub as read says
+// (its number, head and branch filled in).
+func trackPR(t *testing.T, db *store.Store, taskID string, number int, read PRWatch) {
 	t.Helper()
-	raw, err := store.MarshalPRMeta(&meta)
+	ctx, branch := context.Background(), fmt.Sprintf("legato/%d", number)
+	if _, err := db.GetTask(ctx, taskID); err != nil {
+		if err := db.CreateTask(ctx, store.Task{ID: taskID, Title: "Tracked task", Status: "Todo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := AddTaskBranches(ctx, db, taskID, "acme/widget", []string{branch}); err != nil {
+		t.Fatal(err)
+	}
+	meta := &store.PRMeta{PRNumber: number, State: "OPEN", Repo: "acme/widget", Branch: branch}
+	if err := db.SetTaskBranchPR(ctx, taskID, "acme/widget", branch, meta); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := store.MarshalPRMeta(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store.Task{ID: id, Title: "Tracked task", PRMeta: raw}
+	if err := db.UpdatePRMeta(ctx, taskID, raw); err != nil {
+		t.Fatal(err)
+	}
+	read.Number, read.HeadBranch, read.BaseBranch = number, branch, "main"
+	if read.State == "" {
+		read.State = "open"
+	}
+	if read.HeadSHA == "" {
+		read.HeadSHA = fmt.Sprintf("head-%d", number)
+	}
+	if read.Mergeable == "" {
+		read.Mergeable, read.MergeState = githubMergeable, firstNonEmpty(read.MergeState, "CLEAN")
+	}
+	recordPRStatuses(ctx, db, nil, "acme/widget", time.Now(), []PRWatch{read})
 }
 
-func TestPRAttentionSnapshotProjectsReliableBlockers(t *testing.T) {
+var (
+	goPassing = []WatchCheck{{Name: "go", State: CheckPassing, Conclusion: "SUCCESS"}}
+	goFailing = []WatchCheck{{Name: "go", State: CheckFailing, Conclusion: "FAILURE"}}
+	goPending = []WatchCheck{{Name: "go", State: CheckPending}}
+)
+
+func TestPRAttentionSnapshotProjectsBlockers(t *testing.T) {
 	t.Parallel()
-	source := &fakePRAttentionSource{tasks: []store.Task{
-		trackedTask(t, "both", store.PRMeta{PRNumber: 42, PRURL: "https://example.test/pr/42", State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "fail"}),
-		trackedTask(t, "review-only", store.PRMeta{PRNumber: 43, State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "pass"}),
-		trackedTask(t, "ci-only", store.PRMeta{PRNumber: 44, State: "OPEN", ReviewDecision: "APPROVED", CheckStatus: "fail"}),
-		trackedTask(t, "approved", store.PRMeta{PRNumber: 45, State: "OPEN", ReviewDecision: "APPROVED", CheckStatus: "pass"}),
-		trackedTask(t, "draft", store.PRMeta{PRNumber: 46, State: "OPEN", IsDraft: true, ReviewDecision: "CHANGES_REQUESTED"}),
-		trackedTask(t, "pending", store.PRMeta{PRNumber: 47, State: "OPEN", ReviewDecision: "REVIEW_REQUIRED", CheckStatus: "pending"}),
-		trackedTask(t, "closed", store.PRMeta{PRNumber: 48, State: "CLOSED", ReviewDecision: "CHANGES_REQUESTED"}),
-		trackedTask(t, "merged", store.PRMeta{PRNumber: 49, State: "MERGED", CheckStatus: "fail"}),
-		trackedTask(t, "unlinked", store.PRMeta{State: "OPEN", CheckStatus: "fail"}),
-	}}
-	items, err := NewPRAttentionAdapter(source).Snapshot(context.Background())
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-pr.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 4 {
-		t.Fatalf("items = %+v", items)
+	t.Cleanup(func() { _ = db.Close() })
+	trackPR(t, db, "both", 42, PRWatch{ReviewDecision: "CHANGES_REQUESTED", Checks: goFailing})
+	trackPR(t, db, "review-only", 43, PRWatch{ReviewDecision: "CHANGES_REQUESTED", Checks: goPassing})
+	trackPR(t, db, "ci-only", 44, PRWatch{ReviewDecision: "APPROVED", Checks: goFailing})
+	trackPR(t, db, "ready", 45, PRWatch{ReviewDecision: "APPROVED", Checks: goPassing})
+	trackPR(t, db, "draft", 46, PRWatch{Draft: true, ReviewDecision: "CHANGES_REQUESTED"})
+	trackPR(t, db, "pending", 47, PRWatch{ReviewDecision: "REVIEW_REQUIRED", MergeState: "BLOCKED", Checks: goPending})
+	trackPR(t, db, "closed", 48, PRWatch{State: "closed", ReviewDecision: "CHANGES_REQUESTED"})
+	trackPR(t, db, "merged", 49, PRWatch{State: "merged", Checks: goFailing})
+	trackPR(t, db, "running", 50, PRWatch{Checks: goPending})
+	trackPR(t, db, "conflicts", 51, PRWatch{Mergeable: githubConflicting, MergeState: "DIRTY", Checks: goPassing})
+	items, err := NewPRAttentionAdapter(db).Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
 	reasons := map[string]string{}
 	for _, item := range items {
 		reasons[item.TaskID] = item.Reason
 	}
-	if reasons["both"] != "Changes requested · CI failing" || reasons["review-only"] != "Changes requested" || reasons["ci-only"] != "CI failing" || reasons["pending"] != "Review required" {
-		t.Fatalf("reasons = %+v", reasons)
+	want := map[string]string{"both": "CI failing: go · Changes requested", "review-only": "Changes requested", "ci-only": "CI failing: go",
+		"pending": "Checks running (go) · Blocked: needs a required review", "conflicts": "Conflicts"}
+	if !reflect.DeepEqual(reasons, want) {
+		t.Fatalf("reasons = %+v, want %+v", reasons, want)
+	}
+}
+
+// A pull request pushed to since it was read raises nothing: what was read
+// is another commit's.
+func TestPRAttentionSaysNothingOfAPushedHead(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "attention-pr-push.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	trackPR(t, db, "task-1", 42, PRWatch{Checks: goFailing})
+	InvalidatePRStatuses(context.Background(), db, nil, GitPush{Repo: "acme/widget", Refs: []string{"refs/heads/legato/42"}})
+	items, err := NewPRAttentionAdapter(db).Snapshot(context.Background())
+	if err != nil || len(items) != 0 {
+		t.Fatalf("items %+v, %v", items, err)
 	}
 }
 
@@ -93,19 +149,7 @@ func TestPRAttentionEventReconciliationDismissesResurfacesAndResolves(t *testing
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	if err := db.CreateTask(context.Background(), store.Task{ID: "task-1", Title: "Tracked task", Status: "Todo"}); err != nil {
-		t.Fatal(err)
-	}
-	setMeta := func(meta store.PRMeta) {
-		raw, marshalErr := store.MarshalPRMeta(&meta)
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-		if updateErr := db.UpdatePRMeta(context.Background(), "task-1", raw); updateErr != nil {
-			t.Fatal(updateErr)
-		}
-	}
-	setMeta(store.PRMeta{PRNumber: 42, State: "OPEN", CheckStatus: "fail"})
+	trackPR(t, db, "task-1", 42, PRWatch{Checks: goFailing})
 
 	bus := events.New()
 	attention := NewAttentionService(db, bus)
@@ -123,15 +167,15 @@ func TestPRAttentionEventReconciliationDismissesResurfacesAndResolves(t *testing
 	}
 	waitForAttentionItems(t, attention, 0)
 
-	setMeta(store.PRMeta{PRNumber: 42, State: "OPEN", ReviewDecision: "CHANGES_REQUESTED", CheckStatus: "fail"})
+	trackPR(t, db, "task-1", 42, PRWatch{ReviewDecision: "CHANGES_REQUESTED", Checks: goFailing})
 	bus.Publish(events.Event{Type: events.EventPRStatusUpdated})
 	waitForAttentionItems(t, attention, 1)
 	items, _ = attention.List(context.Background(), AttentionFilter{})
-	if items[0].Reason != "Changes requested · CI failing" {
+	if items[0].Reason != "CI failing: go · Changes requested" {
 		t.Fatalf("resurfaced item = %+v", items[0])
 	}
 
-	setMeta(store.PRMeta{PRNumber: 42, State: "OPEN", ReviewDecision: "APPROVED", CheckStatus: "pass"})
+	trackPR(t, db, "task-1", 42, PRWatch{ReviewDecision: "APPROVED", Checks: goPassing})
 	bus.Publish(events.Event{Type: events.EventPRStatusUpdated})
 	waitForAttentionItems(t, attention, 0)
 }

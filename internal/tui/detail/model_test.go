@@ -786,8 +786,8 @@ func TestViewListsEveryPullRequestInStackOrder(t *testing.T) {
 	card := testCard()
 	card.PRMeta = &service.PRMetaView{PRNumber: 11}
 	card.PullRequests = []service.PRMetaView{
-		{PRNumber: 11, CheckStatus: "fail"},
-		{PRNumber: 12, IsDraft: true},
+		{PRNumber: 11, Status: service.PRStatusView{PRVerdict: service.PRVerdict{State: service.PRFailing, Label: "CI failing: web"}, ReadAt: "2026-11-30T02:00:00Z"}},
+		{PRNumber: 12, Status: service.PRStatusView{PRVerdict: service.PRVerdict{State: service.PRDraft, Label: "Draft"}}},
 	}
 	m := New(card, nil, nil, "")
 	m.width = 160
@@ -799,6 +799,7 @@ func TestViewListsEveryPullRequestInStackOrder(t *testing.T) {
 	if first < 0 || second < first {
 		t.Fatalf("view should list #11 then #12:\n%s", view)
 	}
-	mustContain(t, view, "CI failing")
+	mustContain(t, view, "CI failing: web")
+	mustContain(t, view, "as of")
 	mustContain(t, view, "Draft")
 }

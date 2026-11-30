@@ -1402,6 +1402,7 @@ func (c *ReviewRunCaller) clearDraftProblem(ctx context.Context, rec *store.Revi
 	if err := c.engine.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
 	}
+	observePRState(ctx, c.engine.db, rec.Repo, c.engine.opts.Now(), &store.PRMeta{PRNumber: number, State: "OPEN"})
 }
 
 // humanGate is a loop's human gate, none for a loop from before it had one.

@@ -388,31 +388,42 @@ func (w *ReeveWatcher) backgroundJobs(ctx context.Context, taskID string) string
 	return clipRunes(strings.Join(names, "; "), 300)
 }
 
-func (w *ReeveWatcher) pullRequests(ctx context.Context, taskID string) map[string]store.PRMeta {
-	out := map[string]store.PRMeta{}
+func (w *ReeveWatcher) pullRequests(ctx context.Context, taskID string) map[string]watchedPR {
+	out := map[string]watchedPR{}
 	branches, err := w.opts.Store.ListTaskBranches(ctx, taskID)
 	if err != nil {
 		return out
 	}
 	for _, b := range branches {
 		if b.PR != nil && b.PR.PRNumber > 0 {
-			out[fmt.Sprintf("%s#%d", b.Repo, b.PR.PRNumber)] = *b.PR
+			out[fmt.Sprintf("%s#%d", b.Repo, b.PR.PRNumber)] = watchedPR{PRMeta: *b.PR, status: trackedStatus(b.PR, b.Status)}
 		}
 	}
 	return out
 }
 
-// prState is what of a pull request the Reeve is told when it changes.
-func prState(pr store.PRMeta) string {
-	parts := []string{strings.ToLower(firstNonEmpty(pr.State, "open"))}
-	if pr.IsDraft {
+// watchedPR is a pull request of a watched task, and where it stands.
+type watchedPR struct {
+	store.PRMeta
+	status PRStatus
+}
+
+// prState is what of a pull request the Reeve is told when it changes: its
+// state, what blocks it and whether it is ready, not each check that ends.
+func prState(pr watchedPR) string {
+	verdict := pr.status.Verdict()
+	parts := []string{pr.status.State}
+	if pr.status.Draft {
 		parts = append(parts, "draft")
 	}
-	if pr.CheckStatus != "" {
-		parts = append(parts, "checks "+pr.CheckStatus)
+	for _, blocker := range verdict.Blockers() {
+		parts = append(parts, blockerWords[blocker.Kind])
 	}
-	if pr.ReviewDecision != "" {
-		parts = append(parts, strings.ToLower(strings.ReplaceAll(pr.ReviewDecision, "_", " ")))
+	switch {
+	case verdict.State == PRReady:
+		parts = append(parts, "ready to merge")
+	case verdict.Has(PRRunning):
+		parts = append(parts, "checks running")
 	}
 	return strings.Join(parts, ", ")
 }

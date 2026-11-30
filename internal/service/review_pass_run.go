@@ -1842,17 +1842,16 @@ func countFindings(findings []store.ReviewLoopFinding) ReviewFindingCounts {
 	return counts
 }
 
-// ReviewRunLayer is one pull request of a loop as its record keeps it:
-// State (open, closed, merged) and Mergeable (GitHub's MERGEABLE,
-// CONFLICTING or UNKNOWN, or BEHIND when its merge state says so) as the
-// steward's watch last read them.
+// ReviewRunLayer is one pull request of a loop: its state (open, closed,
+// merged), and where it stands as every surface says it (PRStatus).
 type ReviewRunLayer struct {
 	Number    int    `json:"number"`
 	URL       string `json:"url,omitempty"`
 	Title     string `json:"title,omitempty"`
 	State     string `json:"state,omitempty"`
 	Draft     bool   `json:"draft"`
-	Mergeable string `json:"mergeable,omitempty"`
+	// Status is the one verdict (LEG-725), not read yet before GitHub was.
+	Status PRStatusView `json:"status"`
 	// ChecksOnBase are the checks failing on this pull request that its
 	// base fails too: noted, not the author's to fix (LEG-711).
 	ChecksOnBase []string `json:"checks_on_base,omitempty"`

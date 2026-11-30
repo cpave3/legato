@@ -418,11 +418,11 @@ func (m *Model) SetDurations(durations map[string]DurationData) {
 
 // PRStateData is the state of one of a card's pull requests.
 type PRStateData struct {
-	CheckStatus    string
-	ReviewDecision string
-	CommentCount   int
-	IsDraft        bool
-	PRNumber       int
+	// Label is the PR's verdict ("CI failing: web"), Tone its colour
+	// (service.PRStatusView.Tone), and ReadAt when it was read (RFC 3339).
+	Label, Tone, ReadAt string
+	CommentCount        int
+	PRNumber            int
 }
 
 // SetSwarmStats populates SwarmStats per card.

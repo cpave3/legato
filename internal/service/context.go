@@ -86,16 +86,14 @@ func formatPullRequest(pr PRMetaView) string {
 	if pr.Branch != "" {
 		parts = append(parts, pr.Branch)
 	}
-	if pr.IsDraft {
-		parts = append(parts, "draft")
-	} else if pr.State != "" {
+	if pr.State != "" {
 		parts = append(parts, strings.ToLower(pr.State))
 	}
-	if pr.CheckStatus != "" {
-		parts = append(parts, "checks "+pr.CheckStatus)
+	if pr.Status.Label != "" && !strings.EqualFold(pr.Status.Label, pr.State) {
+		parts = append(parts, strings.ToLower(pr.Status.Text()))
 	}
-	if pr.ReviewDecision != "" {
-		parts = append(parts, strings.ToLower(strings.ReplaceAll(pr.ReviewDecision, "_", " ")))
+	if pr.Status.ReadAt != "" {
+		parts = append(parts, "as of "+pr.Status.ReadAt)
 	}
 	if pr.PRURL != "" {
 		parts = append(parts, pr.PRURL)

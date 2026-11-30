@@ -22,8 +22,8 @@ func (s *stackedBoardService) ListPullRequests(_ context.Context, taskIDs []stri
 	for _, id := range taskIDs {
 		if id == "REX-1" {
 			out[id] = []service.PRMetaView{
-				{PRNumber: 11, CheckStatus: "fail"},
-				{PRNumber: 12, IsDraft: true, ReviewDecision: "APPROVED", CommentCount: 3},
+				{PRNumber: 11, Status: service.PRStatusView{PRVerdict: service.PRVerdict{State: service.PRFailing, Label: "CI failing: web"}, Tone: "error", ReadAt: "2026-11-30T02:00:00Z"}},
+				{PRNumber: 12, Status: service.PRStatusView{PRVerdict: service.PRVerdict{State: service.PRDraft, Label: "Draft"}, Tone: "muted"}, CommentCount: 3},
 			}
 		}
 	}
@@ -42,8 +42,8 @@ func TestBoardCardsCarryEveryPullRequestWithoutGitHub(t *testing.T) {
 		t.Fatal("expected a selected card")
 	}
 	want := []board.PRStateData{
-		{PRNumber: 11, CheckStatus: "fail"},
-		{PRNumber: 12, IsDraft: true, ReviewDecision: "APPROVED", CommentCount: 3},
+		{PRNumber: 11, Label: "CI failing: web", Tone: "error", ReadAt: "2026-11-30T02:00:00Z"},
+		{PRNumber: 12, Label: "Draft", Tone: "muted", CommentCount: 3},
 	}
 	if !reflect.DeepEqual(card.PullRequests, want) {
 		t.Fatalf("pull requests = %+v, want %+v", card.PullRequests, want)

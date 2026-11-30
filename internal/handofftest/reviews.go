@@ -118,6 +118,8 @@ type FakeReviewGitHub struct {
 	// mergeable is each pull request's mergeable and mergeStateStatus as
 	// the watch reads them (MERGEABLE and CLEAN when not set).
 	mergeable map[int][2]string
+	// decisions are GitHub's review decisions, by pull request.
+	decisions map[int]string
 	// dismissed are the reviews a person dismissed, by ID (the posted
 	// review's: its place in posted, from 1).
 	dismissed map[int64]bool
@@ -153,6 +155,17 @@ func (f *FakeReviewGitHub) SetMergeable(number int, mergeable, mergeState string
 		f.mergeable = map[int][2]string{}
 	}
 	f.mergeable[number] = [2]string{mergeable, mergeState}
+}
+
+// SetReviewDecision gives a pull request GitHub's review decision
+// (APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED).
+func (f *FakeReviewGitHub) SetReviewDecision(number int, decision string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.decisions == nil {
+		f.decisions = map[int]string{}
+	}
+	f.decisions[number] = decision
 }
 
 // editPR changes the open pull request numbered number, under the lock.
@@ -1157,6 +1170,7 @@ func (s *fakeWatchSession) Watch(_ context.Context, numbers []int) ([]service.PR
 		if m, ok := f.mergeable[n]; ok {
 			w.Mergeable, w.MergeState = m[0], m[1]
 		}
+		w.ReviewDecision = f.decisions[n]
 		for i, post := range f.posted {
 			if post.Number == n && f.dismissed[int64(i+1)] {
 				w.DismissedReviews = append(w.DismissedReviews, int64(i+1))

@@ -27,6 +27,10 @@ type PRMetaView struct {
 	PRURL          string
 	State          string
 	IsDraft        bool
+	// Status is where the PR stands (LEG-725): the one verdict every
+	// surface shows. ReviewDecision and CheckStatus (pass, fail, pending)
+	// are its, for API clients that read them.
+	Status         PRStatusView
 	ReviewDecision string
 	CheckStatus    string
 	CommentCount   int

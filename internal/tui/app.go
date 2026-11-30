@@ -2254,8 +2254,8 @@ func (a App) pullRequestStates(taskIDs []string) map[string][]board.PRStateData 
 		for id, list := range prs {
 			for _, pr := range list {
 				states[id] = append(states[id], board.PRStateData{
-					CheckStatus: pr.CheckStatus, ReviewDecision: pr.ReviewDecision,
-					CommentCount: pr.CommentCount, IsDraft: pr.IsDraft, PRNumber: pr.PRNumber,
+					Label: pr.Status.Label, Tone: pr.Status.Tone, ReadAt: pr.Status.ReadAt,
+					CommentCount: pr.CommentCount, PRNumber: pr.PRNumber,
 				})
 			}
 		}
@@ -2267,10 +2267,8 @@ func (a App) pullRequestStates(taskIDs []string) map[string][]board.PRStateData 
 	for _, id := range taskIDs {
 		meta, err := a.prSvc.GetPRStatus(context.Background(), id)
 		if err == nil && meta != nil && meta.PRNumber > 0 {
-			states[id] = []board.PRStateData{{
-				CheckStatus: meta.CheckStatus, ReviewDecision: meta.ReviewDecision,
-				CommentCount: meta.CommentCount, IsDraft: meta.IsDraft, PRNumber: meta.PRNumber,
-			}}
+			// The single field does not say where it stands.
+			states[id] = []board.PRStateData{{Label: "Not read yet", Tone: "muted", CommentCount: meta.CommentCount, PRNumber: meta.PRNumber}}
 		}
 	}
 	return states

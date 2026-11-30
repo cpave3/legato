@@ -76,6 +76,7 @@ func (s *ReviewPassService) readChecks(ctx context.Context, l ReviewLoop, loop *
 	for _, item := range items {
 		byID[item.ID] = item
 	}
+	s.readLayerStatuses(ctx, l, prs)
 	pending, fresh := 0, 0
 	var changed []store.HandoffReviewItem
 	for _, pr := range prs {
@@ -118,6 +119,32 @@ func (s *ReviewPassService) readChecks(ctx context.Context, l ReviewLoop, loop *
 		loop.LastNewAt = s.now()
 	}
 	return fresh > 0
+}
+
+// readLayerStatuses reads where a loop's pull requests stand, for every
+// surface (LEG-725), as often as its checks are read. A loop with a steward
+// has its watch's reads.
+func (s *ReviewPassService) readLayerStatuses(ctx context.Context, l ReviewLoop, prs []store.HandoffReviewPR) {
+	github, ok := s.opts.GitHub.(ReviewWatchGitHub)
+	if !ok || github == nil || len(prs) == 0 {
+		return
+	}
+	if rec, err := s.db.CurrentReviewLoop(ctx, l.TaskID); err == nil && rec != nil && rec.Steward {
+		return
+	}
+	numbers := make([]int, 0, len(prs))
+	for _, pr := range prs {
+		numbers = append(numbers, pr.Number)
+	}
+	at := s.opts.Now()
+	session := github.WatchSession(l.Repo)
+	defer session.Close()
+	layers, err := session.Watch(ctx, numbers)
+	if err != nil {
+		log.Printf("review passes: %s: reading where %s stands: %v", l.TaskID, l.Repo, err)
+		return
+	}
+	recordPRStatuses(ctx, s.db, s.opts.Bus, l.Repo, at, layers)
 }
 
 // applyCheck is what a counted check's state on a pull request's head

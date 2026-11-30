@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -403,6 +404,9 @@ func (m Model) panelTask(card CardData, width int) []string {
 			label = fmt.Sprintf("PR %d of %d", i+1, len(card.PullRequests))
 		}
 		parts := append([]string{colored(theme.TextPrimary, fmt.Sprintf("#%d", pr.PRNumber))}, prStateParts(pr, m.icons)...)
+		if at, err := time.Parse(time.RFC3339, pr.ReadAt); err == nil {
+			parts = append(parts, colored(theme.TextFaint, "as of "+at.Local().Format("15:04")))
+		}
 		row(label, strings.Join(parts, metaSeparator))
 	}
 	if card.HasWorktree {

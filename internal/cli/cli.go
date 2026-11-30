@@ -661,11 +661,13 @@ type prMetaJSON struct {
 	IsDraft        bool   `json:"is_draft"`
 	ReviewDecision string `json:"review_decision"`
 	CheckStatus    string `json:"check_status"`
-	CommentCount   int    `json:"comment_count"`
-	Pinned         bool   `json:"pinned"`
-	MatchMethod    string `json:"match_method"`
-	SyncOutcome    string `json:"sync_outcome"`
-	SyncError      string `json:"sync_error"`
+	// Status is where the pull request stands, as every surface says it.
+	Status       *service.PRStatusView `json:"status,omitempty"`
+	CommentCount int                   `json:"comment_count"`
+	Pinned       bool                  `json:"pinned"`
+	MatchMethod  string                `json:"match_method"`
+	SyncOutcome  string                `json:"sync_outcome"`
+	SyncError    string                `json:"sync_error"`
 }
 
 func taskDetailJSONFromService(detail *service.CardDetail) taskDetailJSON {
@@ -721,12 +723,16 @@ func taskDetailJSONFromService(detail *service.CardDetail) taskDetailJSON {
 }
 
 func prMetaJSONFromView(pr service.PRMetaView) prMetaJSON {
-	return prMetaJSON{
+	out := prMetaJSON{
 		Repo: pr.Repo, Branch: pr.Branch, PRNumber: pr.PRNumber, PRURL: pr.PRURL, State: pr.State,
 		IsDraft: pr.IsDraft, ReviewDecision: pr.ReviewDecision, CheckStatus: pr.CheckStatus,
 		CommentCount: pr.CommentCount, Pinned: pr.Pinned, MatchMethod: pr.MatchMethod,
 		SyncOutcome: pr.SyncOutcome, SyncError: pr.SyncError,
 	}
+	if pr.PRNumber > 0 && pr.Status.State != "" {
+		out.Status = &pr.Status
+	}
+	return out
 }
 
 type workspaceJSON struct {

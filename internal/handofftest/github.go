@@ -2,6 +2,7 @@ package handofftest
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -31,7 +32,7 @@ type FakePR struct {
 
 // FakeGitHub is GitHub's API on an httptest server, serving the reads a
 // main's PR tracking makes: a repository's PR list, one PR, its reviews,
-// and the checks and statuses of its head commit. Give it to a main with
+// and where PRs stand (their checks and mergeability, by GraphQL). Give it to a main with
 // MainOptions.GitHub.
 type FakeGitHub struct {
 	t      testing.TB
@@ -135,6 +136,10 @@ func (f *FakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if r.URL.Path == "/graphql" {
+		f.servePulls(w, r)
+		return
+	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(parts) < 4 || parts[0] != "repos" {
 		http.NotFound(w, r)
@@ -172,18 +177,64 @@ func (f *FakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.NotFound(w, r)
-	case len(parts) == 6 && parts[3] == "commits" && parts[5] == "check-runs":
-		runs := []any{}
-		for _, pr := range prs {
-			if fakeSHA(pr) == parts[4] && pr.Check != "" {
-				runs = append(runs, map[string]any{"status": "completed", "conclusion": pr.Check})
-			}
-		}
-		write(map[string]any{"check_runs": runs})
-	case len(parts) == 6 && parts[3] == "commits" && parts[5] == "status":
-		write(map[string]any{"statuses": []any{}})
+	case len(parts) == 5 && parts[3] == "compare":
+		write(map[string]any{"ahead_by": 1})
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// servePulls answers the one read of where pull requests stand. Call with
+// f.mu held.
+func (f *FakeGitHub) servePulls(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Variables map[string]any `json:"variables"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	repo := fmt.Sprint(body.Variables["owner"], "/", body.Variables["name"])
+	found := map[string]any{}
+	for i := 0; ; i++ {
+		number, ok := body.Variables["n"+strconv.Itoa(i)].(float64)
+		if !ok {
+			break
+		}
+		for _, pr := range f.repos[repo] {
+			if pr.Number == int(number) {
+				found["p"+strconv.Itoa(i)] = fakePull(repo, pr)
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"repository": found}})
+}
+
+func fakePull(repo string, pr FakePR) map[string]any {
+	state, mergeState, base := "OPEN", "CLEAN", pr.Base
+	switch {
+	case pr.Merged:
+		state = "MERGED"
+	case pr.State == "closed":
+		state = "CLOSED"
+	}
+	if base == "" {
+		base = "main"
+	}
+	var decision any
+	if pr.Review != "" {
+		decision = pr.Review
+	}
+	if pr.Review == "CHANGES_REQUESTED" {
+		mergeState = "BLOCKED"
+	}
+	checks := []any{}
+	if pr.Check != "" {
+		checks = append(checks, map[string]any{"__typename": "CheckRun", "name": "go", "status": "COMPLETED", "conclusion": strings.ToUpper(pr.Check), "databaseId": 1})
+	}
+	return map[string]any{
+		"number": pr.Number, "title": pr.Head, "url": "https://github.com/" + repo + "/pull/" + strconv.Itoa(pr.Number), "state": state, "isDraft": pr.Draft,
+		"headRefOid": fakeSHA(pr), "headRefName": pr.Head, "baseRefName": base, "mergeable": "MERGEABLE", "mergeStateStatus": mergeState, "reviewDecision": decision,
+		"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"oid": fakeSHA(pr),
+			"statusCheckRollup": map[string]any{"contexts": map[string]any{"nodes": checks}}}}}},
 	}
 }
 

@@ -26,6 +26,8 @@ type TaskBranch struct {
 	Source  string
 	PR      *PRMeta
 	AddedAt string
+	// Status is the PR as last read from GitHub; nil before it was.
+	Status *PRStatusRow
 }
 
 type taskBranchRow struct {
@@ -36,6 +38,11 @@ type taskBranchRow struct {
 	Source   string         `db:"source"`
 	PR       sql.NullString `db:"pr"`
 	AddedAt  string         `db:"added_at"`
+	// The PR's kept read (pr_status); empty before one.
+	Status  sql.NullString `db:"pr_status"`
+	ReadAt  sql.NullString `db:"pr_read_at"`
+	StaleAt sql.NullString `db:"pr_stale_at"`
+	Head    sql.NullString `db:"pr_head"`
 }
 
 func (r taskBranchRow) branch() (TaskBranch, error) {
@@ -47,10 +54,16 @@ func (r taskBranchRow) branch() (TaskBranch, error) {
 		}
 		b.PR = pr
 	}
+	if r.Status.Valid && b.PR != nil {
+		b.Status = &PRStatusRow{Repo: r.Repo, Number: b.PR.PRNumber, Branch: r.Branch, Head: r.Head.String, Status: r.Status.String,
+			ReadAt: r.ReadAt.String, StaleAt: r.StaleAt.String}
+	}
 	return b, nil
 }
 
-const taskBranchSelect = `SELECT task_id, repo, branch, position, source, pr, added_at FROM task_branches`
+const taskBranchSelect = `SELECT b.task_id, b.repo, b.branch, b.position, b.source, b.pr, b.added_at,
+	s.status AS pr_status, s.read_at AS pr_read_at, s.stale_at AS pr_stale_at, s.head AS pr_head
+	FROM task_branches b LEFT JOIN pr_status s ON s.repo = lower(b.repo) AND s.number = json_extract(b.pr, '$.pr_number')`
 
 // TrackTaskBranches adds branches to a task in the order given, and returns
 // those it did not track before. Branches it tracks already are kept with
@@ -73,7 +86,7 @@ func (s *Store) TrackTaskBranches(ctx context.Context, taskID string, branches [
 	var added []BranchRef
 	err := withTx(ctx, s.db, func(tx *sqlx.Tx) error {
 		var rows []taskBranchRow
-		if err := tx.SelectContext(ctx, &rows, taskBranchSelect+` WHERE task_id = ? ORDER BY position`, taskID); err != nil {
+		if err := tx.SelectContext(ctx, &rows, taskBranchSelect+` WHERE b.task_id = ? ORDER BY b.position`, taskID); err != nil {
 			return err
 		}
 		existing := map[BranchRef]bool{}
@@ -122,7 +135,7 @@ func (s *Store) TrackTaskBranches(ctx context.Context, taskID string, branches [
 // ListTaskBranches lists the branches a task tracks, in stack order.
 func (s *Store) ListTaskBranches(ctx context.Context, taskID string) ([]TaskBranch, error) {
 	var rows []taskBranchRow
-	if err := s.db.SelectContext(ctx, &rows, taskBranchSelect+` WHERE task_id = ? ORDER BY position`, taskID); err != nil {
+	if err := s.db.SelectContext(ctx, &rows, taskBranchSelect+` WHERE b.task_id = ? ORDER BY b.position`, taskID); err != nil {
 		return nil, err
 	}
 	out := make([]TaskBranch, 0, len(rows))
@@ -140,8 +153,7 @@ func (s *Store) ListTaskBranches(ctx context.Context, taskID string) ([]TaskBran
 // task, each in stack order.
 func (s *Store) ListTrackedTaskBranches(ctx context.Context) (map[string][]TaskBranch, error) {
 	var rows []taskBranchRow
-	if err := s.db.SelectContext(ctx, &rows, `SELECT b.task_id, b.repo, b.branch, b.position, b.source, b.pr, b.added_at
-		FROM task_branches b JOIN tasks t ON t.id = b.task_id
+	if err := s.db.SelectContext(ctx, &rows, taskBranchSelect+` JOIN tasks t ON t.id = b.task_id
 		WHERE t.archived_at IS NULL ORDER BY b.task_id, b.position`); err != nil {
 		return nil, err
 	}

@@ -25,6 +25,11 @@ type GitHubClient interface {
 	// request.
 	FetchPRState(owner, repo string, prNumber int) (*github.PRStatus, error)
 	FetchPRsForCommit(owner, repo, sha string) (*github.PRStatus, error)
+	// ReadPulls reads where pull requests stand: their checks, reviews and
+	// mergeability at their heads (LEG-725).
+	ReadPulls(owner, repo string, numbers []int) ([]github.Pull, error)
+	// CommitOnBranch says whether a branch already has a commit.
+	CommitOnBranch(owner, repo, branch, sha string) (bool, error)
 	DetectBranch() (string, error)
 	DetectRepo() (owner, repo string, err error)
 	FetchCommentCount(owner, repo string, prNumber int) (int, error)
@@ -156,6 +161,9 @@ func (p *prTrackingService) LinkPR(ctx context.Context, taskID string, owner, re
 	pr.UpdatedAt = now
 	if err := p.store.SetTaskBranchPR(ctx, taskID, full, status.HeadBranch, pr); err != nil {
 		return err
+	}
+	if err := p.readStatuses(ctx, full, []int{prNumber}); err != nil {
+		log.Printf("PR tracking: reading %s#%d: %v", full, prNumber, err)
 	}
 	p.writeSummary(ctx, taskID, "", "")
 	p.publishIfChanged(true)
@@ -654,7 +662,7 @@ func (p *prTrackingService) applyDiscoveryOutcome(ctx context.Context, taskID, o
 func (p *prTrackingService) discoverPR(meta *store.PRMeta) *github.PRStatus {
 	if meta.HeadSHA != "" {
 		if owner, name, ok := splitRepo(meta.Repo); ok {
-			if status, err := p.gh.FetchPRsForCommit(owner, name, meta.HeadSHA); err == nil && status.HasPR {
+			if status, err := p.gh.FetchPRsForCommit(owner, name, meta.HeadSHA); err == nil && status.HasPR && p.commitIsOwn(owner, name, meta.HeadSHA, status) {
 				return status
 			}
 		}
@@ -664,6 +672,16 @@ func (p *prTrackingService) discoverPR(meta *store.PRMeta) *github.PRStatus {
 		return &github.PRStatus{HasPR: false}
 	}
 	return status
+}
+
+// commitIsOwn says whether a commit is the PR's own and not its base's.
+func (p *prTrackingService) commitIsOwn(owner, name, sha string, pr *github.PRStatus) bool {
+	base := pr.BaseBranch
+	if base == "" {
+		base = "main"
+	}
+	on, err := p.gh.CommitOnBranch(owner, name, base, sha)
+	return err == nil && !on
 }
 
 // applyStatus writes a fetched PR status onto a task's pr_meta, preserving
@@ -694,8 +712,6 @@ func (p *prTrackingService) applyStatus(ctx context.Context, taskID, branch stri
 		newMeta.PRURL = status.URL
 		newMeta.State = status.State
 		newMeta.IsDraft = status.IsDraft
-		newMeta.ReviewDecision = status.ReviewDecision
-		newMeta.CheckStatus = status.CheckStatus
 		newMeta.CommentCount = status.CommentCount
 	}
 
@@ -745,16 +761,65 @@ func (p *prTrackingService) StartPolling(ctx context.Context) func() {
 	go func() {
 		ticker := time.NewTicker(p.interval)
 		defer ticker.Stop()
+		due := time.NewTicker(prStatusDueEvery)
+		defer due.Stop()
 		for {
 			select {
 			case <-ticker.C:
 				p.PollOnce(ctx)
+			case <-due.C:
+				p.refreshDueStatuses(ctx, time.Now())
 			case <-ctx.Done():
 				return
 			}
 		}
 	}()
 	return cancel
+}
+
+// prStatusDueEvery is how often PR tracking reads again the pull requests
+// whose status is due (store.PRStatusesDue), and prStatusesPerRead how many
+// at a time.
+const (
+	prStatusDueEvery  = time.Minute
+	prStatusesPerRead = 20
+)
+
+// refreshDueStatuses reads again where pull requests stand whose last read
+// is not settled (checks run, a push), or is older than the poll of those
+// found: one query a repository.
+func (p *prTrackingService) refreshDueStatuses(ctx context.Context, now time.Time) {
+	rows, err := p.store.PRStatusesDue(ctx, now, p.resolvedInterval, prStatusesPerRead)
+	if err != nil {
+		log.Printf("PR tracking: the pull requests to read again: %v", err)
+		return
+	}
+	if missing, err := p.store.PRStatusesMissing(ctx, prStatusesPerRead); err == nil {
+		rows = append(rows, missing...)
+	}
+	byRepo := map[string][]int{}
+	for _, row := range rows {
+		byRepo[row.Repo] = append(byRepo[row.Repo], row.Number)
+	}
+	for repo, numbers := range byRepo {
+		if err := p.readStatuses(ctx, repo, numbers); err != nil {
+			log.Printf("PR tracking: reading %s: %v", repo, err)
+		}
+	}
+}
+
+// PRStatusReader reads where a pull request stands now, and keeps it.
+type PRStatusReader interface {
+	ReadPRStatus(ctx context.Context, repo string, number int) (PRStatusView, error)
+}
+
+var _ PRStatusReader = (*prTrackingService)(nil)
+
+func (p *prTrackingService) ReadPRStatus(ctx context.Context, repo string, number int) (PRStatusView, error) {
+	if err := p.readStatuses(ctx, repo, []int{number}); err != nil {
+		return PRStatusView{}, err
+	}
+	return prStatuses(ctx, p.store, repo, []int{number})[number].View(), nil
 }
 
 func (p *prTrackingService) GetPRStatus(ctx context.Context, taskID string) (*store.PRMeta, error) {
@@ -812,8 +877,6 @@ func prMetaChanged(old, new *store.PRMeta) bool {
 	return old.PRNumber != new.PRNumber ||
 		old.State != new.State ||
 		old.IsDraft != new.IsDraft ||
-		old.ReviewDecision != new.ReviewDecision ||
-		old.CheckStatus != new.CheckStatus ||
 		old.CommentCount != new.CommentCount ||
 		old.PRURL != new.PRURL
 }

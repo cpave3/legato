@@ -161,6 +161,11 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 		rt.channels.AddPushListener(func(push service.GitPush) {
 			go stages.Pushed(context.Background(), push)
 		})
+		// What was read of the pushed branches' pull requests is another
+		// commit's: no surface reports it as theirs until they are read again.
+		rt.channels.AddPushListener(func(push service.GitPush) {
+			go service.InvalidatePRStatuses(context.Background(), db, bus, push)
+		})
 	}
 	return rt
 }

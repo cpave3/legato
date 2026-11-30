@@ -206,9 +206,19 @@ func prMetaResponse(pr service.PRMetaView) PRMetaResponse {
 	return PRMetaResponse{
 		Repo: pr.Repo, Branch: pr.Branch, PRNumber: pr.PRNumber, PRURL: pr.PRURL, State: pr.State,
 		IsDraft: pr.IsDraft, ReviewDecision: pr.ReviewDecision, CheckStatus: pr.CheckStatus,
-		CommentCount: pr.CommentCount, Base: pr.Base, Pinned: pr.Pinned, MatchMethod: pr.MatchMethod,
+		Status: statusOf(pr), CommentCount: pr.CommentCount, Base: pr.Base, Pinned: pr.Pinned, MatchMethod: pr.MatchMethod,
 		SyncOutcome: pr.SyncOutcome, SyncError: pr.SyncError,
 	}
+}
+
+// statusOf is where a task's pull request stands; nil for a PR field that
+// names none.
+func statusOf(pr service.PRMetaView) *service.PRStatusView {
+	if pr.PRNumber == 0 || pr.Status.State == "" {
+		return nil
+	}
+	status := pr.Status
+	return &status
 }
 
 func computeSwarmStats(ctx context.Context, swarm SwarmService, parentID string) *SwarmStatsResponse {
@@ -795,17 +805,21 @@ func (s *Server) prPreviewHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		s.writeJSON(w, http.StatusOK, PRPreviewResponse{
-			Number:         status.Number,
-			URL:            status.URL,
-			State:          status.State,
-			IsDraft:        status.IsDraft,
-			CheckStatus:    status.CheckStatus,
-			ReviewDecision: status.ReviewDecision,
-			CommentCount:   status.CommentCount,
-			HeadBranch:     status.HeadBranch,
-			Title:          status.Title,
-		})
+		preview := PRPreviewResponse{
+			Number:       status.Number,
+			URL:          status.URL,
+			State:        status.State,
+			IsDraft:      status.IsDraft,
+			CommentCount: status.CommentCount,
+			HeadBranch:   status.HeadBranch,
+			Title:        status.Title,
+		}
+		if reader, ok := s.prTracking.(service.PRStatusReader); ok {
+			if view, err := reader.ReadPRStatus(r.Context(), owner+"/"+repo, number); err == nil {
+				preview.Status, preview.CheckStatus, preview.ReviewDecision = &view, view.CheckWord(), view.ReviewDecision
+			}
+		}
+		s.writeJSON(w, http.StatusOK, preview)
 	}
 }
 

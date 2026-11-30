@@ -71,9 +71,12 @@ type PRStatus struct {
 	Approved          bool      `json:"approved,omitempty"`
 	ApprovedAtHead    bool      `json:"approved_at_head,omitempty"`
 	Checks            []PRCheck `json:"checks,omitempty"`
+	// Rechecking says GitHub works out again whether a pull request that
+	// conflicted at this head still does: the conflict stands meanwhile.
+	Rechecking bool `json:"rechecking,omitempty"`
 	// ChecksUnread says the head's checks were not all read.
 	ChecksUnread bool      `json:"checks_unread,omitempty"`
-	ReadAt       time.Time `json:"read_at"`
+	ReadAt       time.Time `json:"-"`
 	// Stale says the branch was pushed to since the read.
 	Stale bool `json:"-"`
 }
@@ -167,6 +170,47 @@ type PRVerdict struct {
 // Has says whether one of the reasons is of a kind.
 func (v PRVerdict) Has(kind string) bool {
 	return slices.ContainsFunc(v.Reasons, func(r PRReason) bool { return r.Kind == kind })
+}
+
+// blockerWords name the kinds of reason that stand until someone acts, as
+// the checks running or GitHub working it out do not.
+var blockerWords = map[string]string{
+	PRConflicts: "conflicts", PRFailing: "CI failing", PRChangesRequested: "changes requested", PRCancelled: "a required check cancelled",
+	PRNeedsReview: "needs a required review", PRBehind: "behind its base", PRBlocked: "blocked by branch protection",
+}
+
+// Blockers are the reasons that stand until someone acts.
+func (v PRVerdict) Blockers() []PRReason {
+	var out []PRReason
+	for _, r := range v.Reasons {
+		if blockerWords[r.Kind] != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// Kinds are the kinds of the blockers: what changes when someone should
+// hear of it, not when one check more finishes.
+func (v PRVerdict) Kinds() string {
+	var out []string
+	for _, r := range v.Blockers() {
+		out = append(out, r.Kind)
+	}
+	return strings.Join(out, "+")
+}
+
+// Text is the verdict in one line: the headline and everything else its
+// merge waits for.
+func (v PRVerdict) Text() string {
+	if len(v.Reasons) == 0 {
+		return v.Label
+	}
+	parts := make([]string, 0, len(v.Reasons))
+	for _, r := range v.Reasons {
+		parts = append(parts, r.Text)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // Verdict judges a status.
@@ -273,7 +317,7 @@ func (s PRStatus) notes() []string {
 // Unsettled says the next read is likely to differ: checks run, GitHub
 // works out the merge, or the branch was pushed to.
 func (s PRStatus) Unsettled() bool {
-	return s.State == "open" && (s.Stale || s.ChecksState() == CheckPending || s.unsettledMerge())
+	return s.State == "open" && (s.Stale || s.Rechecking || s.ChecksState() == CheckPending || s.unsettledMerge())
 }
 
 // maxNames is how many checks a reason names.

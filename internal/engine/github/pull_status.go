@@ -41,6 +41,7 @@ type Pull struct {
 	MergeStateStatus string  `json:"mergeStateStatus"`
 	ReviewDecision   *string `json:"reviewDecision"`
 	UpdatedAt        string  `json:"updatedAt"`
+	MergedAt         *string `json:"mergedAt"`
 	// Reviews are the newest dismissed reviews.
 	Reviews struct {
 		Nodes []struct {
@@ -154,7 +155,7 @@ func pullsQuery(n int, rules bool) string {
 		}
 		params = append(params, "$"+number+": Int!")
 		fields = append(fields, fmt.Sprintf(`p%d: pullRequest(number: $%s) { number title url state isDraft headRefOid headRefName baseRefName
-mergeable mergeStateStatus reviewDecision updatedAt
+mergeable mergeStateStatus reviewDecision updatedAt mergedAt
 reviews(last: 50, states: [DISMISSED]) { nodes { fullDatabaseId } }
 latestOpinionatedReviews(first: 50) { nodes { state authorCanPushToRepository commit { oid } } }
 baseRef { %s target { ... on Commit { history(first: %d) { nodes { statusCheckRollup { contexts(first: 100) { nodes { %s } } } } } } } }

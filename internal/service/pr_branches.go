@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 	"strings"
@@ -162,11 +163,14 @@ func (p *prTrackingService) refreshBranchState(ctx context.Context, row store.Ta
 	if !ok {
 		return false, fmt.Errorf("repository must be owner/name")
 	}
+	at := time.Now()
 	status, err := p.gh.FetchPRState(owner, name, row.PR.PRNumber)
 	if err != nil {
 		return p.setBranchPR(ctx, row, withOutcome(row.PR, "error", err.Error())), err
 	}
-	return p.setBranchPR(ctx, row, withState(row.PR, status)), nil
+	pr := withState(row.PR, status)
+	observePRState(ctx, p.store, row.Repo, at, pr)
+	return p.setBranchPR(ctx, row, pr), nil
 }
 
 // withState is a PR with the state FetchPRState read, keeping its review
@@ -407,6 +411,19 @@ func (p *prTrackingService) syncTask(ctx context.Context, task *store.Task, cc *
 	}
 
 	if mode.refresh {
+		kept := rows[:0]
+		for _, row := range rows {
+			dropped, err := p.dropBaseCommitLink(ctx, row)
+			if err != nil {
+				return changed, err
+			}
+			if dropped {
+				changed = true
+				continue
+			}
+			kept = append(kept, row)
+		}
+		rows = kept
 		for _, row := range rows {
 			if row.PR == nil || row.PR.PRNumber == 0 {
 				continue
@@ -448,7 +465,7 @@ func (p *prTrackingService) syncTask(ctx context.Context, task *store.Task, cc *
 				errs = append(errs, err)
 				outcome, syncError = "error", err.Error()
 			} else {
-				found, method, result := matchTaskPRs(taskID, cc.Repo, cc, prs)
+				found, method, result := p.matchUniquePRs(taskID, cc, prs)
 				outcome = result
 				refs := make([]store.BranchRef, 0, len(found))
 				for _, pr := range found {
@@ -548,7 +565,28 @@ func (p *prTrackingService) adoptLegacyPR(ctx context.Context, taskID string, cc
 	return true, p.store.SetTaskBranchPR(ctx, taskID, cc.Repo, branch, pr)
 }
 
-// refreshBranchPR fetches a branch's PR again by number. A failure keeps
+// readStatuses reads where pull requests of a repository stand and keeps
+// it.
+func (p *prTrackingService) readStatuses(ctx context.Context, repo string, numbers []int) error {
+	owner, name, ok := splitRepo(repo)
+	if !ok {
+		return fmt.Errorf("repository must be owner/name")
+	}
+	at := time.Now()
+	pulls, err := p.gh.ReadPulls(owner, name, numbers)
+	if err != nil {
+		return err
+	}
+	reads := make([]PRWatch, 0, len(pulls))
+	for _, pull := range pulls {
+		reads = append(reads, watchOf(pull))
+	}
+	recordPRStatuses(ctx, p.store, p.bus, repo, at, reads)
+	return nil
+}
+
+// refreshBranchPR fetches a branch's PR again by number, with where it
+// stands. A failure keeps
 // the last PR it had and records the error.
 func (p *prTrackingService) refreshBranchPR(ctx context.Context, row store.TaskBranch) (bool, error) {
 	owner, name, ok := splitRepo(row.Repo)
@@ -562,7 +600,11 @@ func (p *prTrackingService) refreshBranchPR(ctx context.Context, row store.TaskB
 	pr := prFromStatus(status, row.PR.MatchMethod, row.PR.Pinned)
 	pr.HeadSHA, pr.LinkedAt = row.PR.HeadSHA, row.PR.LinkedAt
 	p.observeReviews(ctx, row, status)
-	return p.setBranchPR(ctx, row, pr), nil
+	readErr := p.readStatuses(ctx, row.Repo, []int{row.PR.PRNumber})
+	if readErr != nil {
+		pr = withOutcome(pr, "error", readErr.Error())
+	}
+	return p.setBranchPR(ctx, row, pr), readErr
 }
 
 func (p *prTrackingService) branch(ctx context.Context, ref store.TaskBranch) (store.TaskBranch, error) {
@@ -744,6 +786,63 @@ func (p *prTrackingService) publishIfChanged(changed bool) {
 	}
 }
 
+// matchUniquePRs is matchTaskPRs, taking a PR by commit only when the commit
+// is its own: one its base already has is every fresh clone's (LEG-725). A
+// comparison that fails takes none by commit.
+func (p *prTrackingService) matchUniquePRs(taskID string, cc *store.CodeContext, prs []github.PRStatus) ([]github.PRStatus, string, string) {
+	found, method, outcome := matchTaskPRs(taskID, cc.Repo, cc, prs)
+	byCommit := cc.HeadSHA != "" && slices.ContainsFunc(prs, func(pr github.PRStatus) bool { return pr.HeadSHA == cc.HeadSHA })
+	if !byCommit {
+		return found, method, outcome
+	}
+	own := filterPRs(prs, func(pr github.PRStatus) bool { return pr.HeadSHA != cc.HeadSHA || p.hasOwnCommit(cc.Repo, pr) })
+	if len(own) == len(prs) {
+		return found, method, outcome
+	}
+	without := *cc
+	if !slices.ContainsFunc(own, func(pr github.PRStatus) bool { return pr.HeadSHA == cc.HeadSHA }) {
+		without.HeadSHA = ""
+	}
+	return matchTaskPRs(taskID, cc.Repo, &without, own)
+}
+
+// hasOwnCommit says whether a PR's head is a commit its base does not have.
+func (p *prTrackingService) hasOwnCommit(repo string, pr github.PRStatus) bool {
+	owner, name, ok := splitRepo(repo)
+	if !ok || pr.HeadSHA == "" {
+		return false
+	}
+	base := pr.BaseBranch
+	if base == "" {
+		base = "main"
+	}
+	on, err := p.gh.CommitOnBranch(owner, name, base, pr.HeadSHA)
+	if err != nil {
+		log.Printf("PR tracking: comparing %s#%d with %s: %v", repo, pr.Number, base, err)
+		return false
+	}
+	return !on
+}
+
+// dropBaseCommitLink forgets a PR linked by a commit its base has (a fresh
+// clone's, not the task's), so a link made before this was checked goes. A
+// merged PR's commit is on its base because it merged, and stays.
+func (p *prTrackingService) dropBaseCommitLink(ctx context.Context, row store.TaskBranch) (bool, error) {
+	if row.Source != BranchSourceDiscovered || row.PR == nil || row.PR.MatchMethod != "commit" || row.PR.Pinned ||
+		strings.EqualFold(row.PR.State, "MERGED") || row.PR.Head == "" {
+		return false, nil
+	}
+	owner, name, ok := splitRepo(row.Repo)
+	if !ok {
+		return false, nil
+	}
+	on, err := p.gh.CommitOnBranch(owner, name, firstNonEmpty(row.PR.Base, "main"), row.PR.Head)
+	if err != nil || !on {
+		return false, nil // not known: the link stays
+	}
+	return true, p.store.RemoveTaskBranch(ctx, row.TaskID, row.Repo, row.Branch)
+}
+
 // matchTaskPRs finds a task's PRs in a repository's when none of its
 // branches has one: one by commit, else by the task's key in branch names.
 // Several key matches are taken when they form one stack (each based on the
@@ -810,8 +909,7 @@ func stackChain(prs []github.PRStatus) []github.PRStatus {
 func prFromStatus(status *github.PRStatus, method string, pinned bool) *store.PRMeta {
 	return &store.PRMeta{
 		PRNumber: status.Number, PRURL: status.URL, State: status.State,
-		IsDraft: status.IsDraft, ReviewDecision: status.ReviewDecision,
-		CheckStatus: status.CheckStatus, CommentCount: status.CommentCount, Base: status.BaseBranch,
+		IsDraft: status.IsDraft, CommentCount: status.CommentCount, Base: status.BaseBranch,
 		Pinned: pinned, MatchMethod: method, SyncOutcome: "linked", Head: status.HeadSHA,
 		CreatedAt: status.CreatedAt, Author: status.Author,
 	}
@@ -883,7 +981,7 @@ func TaskPullRequests(task *store.Task, branches []store.TaskBranch) []PRMetaVie
 	out := make([]PRMetaView, 0, len(branches))
 	for _, b := range branches {
 		if b.PR != nil && b.PR.PRNumber > 0 {
-			out = append(out, prView(b.Repo, b.Branch, b.PR))
+			out = append(out, prView(b.Repo, b.Branch, b.PR, b.Status))
 		}
 	}
 	if len(out) > 0 {
@@ -902,7 +1000,7 @@ func TaskPullRequests(task *store.Task, branches []store.TaskBranch) []PRMetaVie
 			branch = cc.Branch
 		}
 	}
-	return append(out, prView(repo, branch, legacy))
+	return append(out, prView(repo, branch, legacy, nil))
 }
 
 // stackOrder puts a task's PRs in the order they merge, bottom first. Each
@@ -980,10 +1078,14 @@ func repoStackOrder(prs []PRMetaView) []PRMetaView {
 	return out
 }
 
-func prView(repo, branch string, pr *store.PRMeta) PRMetaView {
+// prView is a task's pull request for display: where it stands is the kept
+// read's (row), and its state and draft too once it was read.
+func prView(repo, branch string, pr *store.PRMeta, row *store.PRStatusRow) PRMetaView {
+	status := trackedStatus(pr, row)
+	view := status.View()
 	return PRMetaView{
-		Repo: repo, Branch: branch, PRNumber: pr.PRNumber, PRURL: pr.PRURL, State: pr.State,
-		IsDraft: pr.IsDraft, ReviewDecision: pr.ReviewDecision, CheckStatus: pr.CheckStatus,
+		Repo: repo, Branch: branch, PRNumber: pr.PRNumber, PRURL: pr.PRURL, State: strings.ToUpper(status.State),
+		IsDraft: status.Draft, ReviewDecision: view.ReviewDecision, CheckStatus: view.CheckWord(), Status: view,
 		CommentCount: pr.CommentCount, Base: pr.Base, Pinned: pr.Pinned, MatchMethod: pr.MatchMethod,
 		SyncOutcome: pr.SyncOutcome, SyncError: pr.SyncError, Head: pr.Head,
 	}
@@ -996,7 +1098,7 @@ func TrackedBranchViews(branches []store.TaskBranch) []TrackedBranchView {
 	for _, b := range branches {
 		view := TrackedBranchView{Repo: b.Repo, Branch: b.Branch, Source: b.Source}
 		if b.PR != nil {
-			pr := prView(b.Repo, b.Branch, b.PR)
+			pr := prView(b.Repo, b.Branch, b.PR, b.Status)
 			view.PR = &pr
 		}
 		out = append(out, view)
