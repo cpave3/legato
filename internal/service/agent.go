@@ -127,6 +127,7 @@ type AgentSession struct {
 	WorkingDir string
 	// CloneRepo and CloneBranch are the job clone at WorkingDir, when it is
 	// one: its repository and the branch it was made on.
+	CloneID     int64
 	CloneRepo   string
 	CloneBranch string
 	// OpenItems counts the agent's open operator items (for_operator), and
@@ -447,11 +448,11 @@ type agentService struct {
 	resourceResolver         ResourceResolver
 	interruptedListeners     []func()
 	sessionEnvMu             sync.Mutex
-	sessionEnv               SessionEnvProvider       // credential channels; nil without any
-	brokerEnv                SessionEnvProvider       // the host broker's socket and a token; nil without one
-	repos                    JobCloner                // makes clones for agents spawned with a repository; nil without one
-	engrams                  AgentEngrams             // boots engrams for agents started as one; nil without
-	primaryDir               func(repo string) string // a repository's main checkout, for a fresh clone's setup; nil without
+	sessionEnv               SessionEnvProvider // credential channels; nil without any
+	brokerEnv                SessionEnvProvider // the host broker's socket and a token; nil without one
+	repos                    JobCloner          // makes clones for agents spawned with a repository; nil without one
+	engrams                  AgentEngrams       // boots engrams for agents started as one; nil without
+	provisioner              *CloneProvisioner  // gives clones the operator's local files; nil without
 	setupsMu                 sync.Mutex
 	setups                   map[string]string // task -> the status file of its clone's setup, while it runs
 	sandbox                  *SandboxSettings  // nil: agents run unsandboxed
@@ -1493,6 +1494,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 			CardTaskID:        s.TaskID,
 			Reeve:             IsReeveTask(ctx, a.store, s.TaskID),
 			WorkingDir:        s.WorkingDir,
+			CloneID:           s.CloneID,
 			CloneRepo:         s.CloneRepo,
 			CloneBranch:       s.CloneBranch,
 			OpenItems:         s.OpenItems,

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -22,6 +23,8 @@ import (
 const (
 	LegatoFile    = ".legato.toml"
 	YggdrasilFile = ".yggdrasil.toml"
+	// yggdrasilLocalFile is the person's own additions to it.
+	yggdrasilLocalFile = ".yggdrasil.local.toml"
 )
 
 // ErrNoSetup is a repository with neither file.
@@ -91,6 +94,36 @@ func Load(dir string) (Setup, error) {
 	return checked(Setup{File: YggdrasilFile, Run: f.Hooks.PostCreate, Copy: f.Provision.Copy, Link: f.Provision.Link})
 }
 
+// LoadPrimary reads the setup of a repository's main checkout, the
+// operator's own: as Load, with a .yggdrasil.local.toml merged in as
+// Yggdrasil merges it (its files added, its post_create hooks in place of
+// the others). The keys read are [setup] run, copy and link of .legato.toml,
+// and [provision] copy and link and [hooks] post_create of .yggdrasil.toml.
+func LoadPrimary(dir string) (Setup, error) {
+	setup, err := Load(dir)
+	if (err != nil && !errors.Is(err, ErrNoSetup)) || setup.File == LegatoFile {
+		return setup, err
+	}
+	data, readErr := os.ReadFile(filepath.Join(dir, yggdrasilLocalFile))
+	if errors.Is(readErr, fs.ErrNotExist) {
+		return setup, err
+	}
+	if readErr != nil {
+		return Setup{}, readErr
+	}
+	var f yggdrasilFile
+	if err := toml.Unmarshal(data, &f); err != nil {
+		return Setup{}, fmt.Errorf("%s: %w", yggdrasilLocalFile, err)
+	}
+	setup.File = YggdrasilFile
+	setup.Copy = append(setup.Copy, f.Provision.Copy...)
+	setup.Link = append(setup.Link, f.Provision.Link...)
+	if len(f.Hooks.PostCreate) > 0 {
+		setup.Run = f.Hooks.PostCreate
+	}
+	return checked(setup)
+}
+
 // checked refuses a file to copy or link that is not inside the clone.
 func checked(s Setup) (Setup, error) {
 	for _, paths := range [][]string{s.Copy, s.Link} {
@@ -104,9 +137,17 @@ func checked(s Setup) (Setup, error) {
 }
 
 func relative(p string) error {
-	clean := filepath.Clean(p)
-	if p == "" || filepath.IsAbs(p) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+	clean := path.Clean(filepath.ToSlash(p))
+	if p == "" || filepath.IsAbs(p) || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
 		return fmt.Errorf("%q is not a path inside the repository", p)
+	}
+	if strings.HasPrefix(clean, "!") {
+		return fmt.Errorf("%q: a pattern that leaves files out is not supported", p)
+	}
+	for _, part := range strings.Split(clean, "/") {
+		if strings.EqualFold(part, ".git") {
+			return fmt.Errorf("%q is in Git's own folder", p)
+		}
 	}
 	return nil
 }

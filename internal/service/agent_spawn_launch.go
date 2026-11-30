@@ -141,7 +141,8 @@ func (s *agentSpawn) launch(ctx context.Context) error {
 }
 
 // cloneSetupLine sets up a clone this spawn made, where the agent will be: in
-// its sandbox. The agent starts whether or not the setup succeeds.
+// its sandbox. The agent starts whether or not the setup succeeds, unless
+// the repository's provisioning is strict.
 func (s *agentSpawn) cloneSetupLine() string {
 	if s.clone == nil || s.clone.command == "" {
 		return ""
@@ -155,6 +156,9 @@ func (s *agentSpawn) cloneSetupLine() string {
 	status := cloneSetupStatus(s.workDir)
 	_ = os.Remove(status)
 	s.a.waitForCloneSetup(s.taskID, status)
+	if s.clone.strict {
+		return line + "; s=$?; echo $s > " + shellWord(status) + "; [ $s -eq 0 ] || exit $s"
+	}
 	return line + "; echo $? > " + shellWord(status)
 }
 

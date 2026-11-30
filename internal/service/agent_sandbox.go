@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/sandbox"
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // SandboxSettings is Legato's sandbox for the agents a service spawns.
@@ -167,8 +168,14 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	if err != nil {
 		return "", nil, err
 	}
-	in.JobDir = jobDir
+	in.JobDir = jobDir.path
 	in.Extra = append([]SandboxPath{}, in.Extra...)
+	if jobDir.clone != nil {
+		// Also when the agent is started again in a clone provisioned earlier.
+		for _, target := range a.provisioner.LinkTargets(ctx, *jobDir.clone) {
+			in.Extra = append(in.Extra, SandboxPath{Path: target, Access: "read"})
+		}
+	}
 	for _, resource := range resources {
 		for _, p := range resource.Paths {
 			in.Extra = append(in.Extra, SandboxPath(p))
@@ -453,8 +460,14 @@ func realCommands(name, skip string) []string {
 	return out
 }
 
+// taskClone is a task's job clone: where it really is, and its record.
+type taskClone struct {
+	path  string
+	clone *store.JobClone
+}
+
 // taskJobClone is the job clone that holds workDir when one of taskIDs
-// works in it (Legato made it for the task, or the task joined it), ""
+// works in it (Legato made it for the task, or the task joined it), none
 // otherwise. Only such a clone of Legato's data folder can be a sandboxed
 // agent's work: also when the agent is started again in it, and for a
 // workflow agent about the task, such as the learning workflow's curator,
@@ -463,19 +476,19 @@ func realCommands(name, skip string) []string {
 // The paths are compared where they really are: the data folder and the
 // clone's record may name it through a link (a /home that is var/home)
 // while a working folder read back from the agent's pane does not.
-func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string, taskIDs ...string) (string, error) {
+func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string, taskIDs ...string) (taskClone, error) {
 	if dataDir == "" {
-		return "", nil
+		return taskClone{}, nil
 	}
 	jobs := filepath.Join(dataDir, "jobs")
 	realJobs := HostFS{}.Real(jobs)
 	rel, err := filepath.Rel(realJobs, HostFS{}.Real(workDir))
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return "", nil
+		return taskClone{}, nil
 	}
 	parts := strings.Split(rel, string(filepath.Separator))
 	if len(parts) < 2 {
-		return "", nil
+		return taskClone{}, nil
 	}
 	cloneRoot := filepath.Join(realJobs, parts[0], parts[1])
 	for _, taskID := range taskIDs {
@@ -484,15 +497,15 @@ func (a *agentService) taskJobClone(ctx context.Context, dataDir, workDir string
 		}
 		clones, err := a.store.ListLiveTaskJobClones(ctx, taskID)
 		if err != nil {
-			return "", fmt.Errorf("finding task %s's job clone: %w", taskID, err)
+			return taskClone{}, fmt.Errorf("finding task %s's job clone: %w", taskID, err)
 		}
 		for _, clone := range clones {
 			if (HostFS{}).Real(clone.Path) == cloneRoot {
-				return cloneRoot, nil
+				return taskClone{path: cloneRoot, clone: &clone}, nil
 			}
 		}
 	}
-	return "", nil
+	return taskClone{}, nil
 }
 
 // sessionEnvValues are the variables of a session's environment that Legato

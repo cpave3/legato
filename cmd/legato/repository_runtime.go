@@ -51,15 +51,36 @@ func giveAgentsRepositories(agents service.AgentService, repos *service.Reposito
 	}
 }
 
-// giveAgentsPrimaryDirs tells an agent service where each repository's
-// main checkout is (its primary_dir), which a fresh clone's setup copies
-// and links files from.
-func giveAgentsPrimaryDirs(agents service.AgentService, presets *service.RepositoryPresetService) {
-	if agents == nil || presets == nil {
+// newCloneProvisioner is what gives job clones the operator's local files,
+// for the repositories agents.provision turns it on for, from their
+// primary_dir. The setting is read at each ask, as Settings has it now.
+func newCloneProvisioner(cfg *config.Config, db *store.Store, presets *service.RepositoryPresetService) *service.CloneProvisioner {
+	opts := service.CloneProvisionerOptions{Store: db, Agents: func(ctx context.Context) (config.AgentsConfig, error) {
+		effective, err := settingsFor(db).Effective(ctx)
+		if err != nil || effective == nil {
+			return cfg.Agents, err
+		}
+		return effective.Agents, nil
+	}}
+	if presets != nil {
+		opts.PrimaryDir = presets.PrimaryDir
+	}
+	return service.NewCloneProvisioner(opts)
+}
+
+// giveAgentsProvisioning makes an agent service provision the clones its
+// agents start in, and lets the provisioner tell those agents.
+func giveAgentsProvisioning(agents service.AgentService, provisioner *service.CloneProvisioner) {
+	if agents == nil {
 		return
 	}
-	if setter, ok := agents.(interface{ SetPrimaryDirs(func(string) string) }); ok {
-		setter.SetPrimaryDirs(presets.PrimaryDir)
+	if setter, ok := agents.(interface {
+		SetCloneProvisioner(*service.CloneProvisioner)
+	}); ok {
+		setter.SetCloneProvisioner(provisioner)
+	}
+	if queuer, ok := agents.(service.AgentMessageQueuer); ok {
+		provisioner.SetNotify(queuer.QueueMessage)
 	}
 }
 

@@ -414,6 +414,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/repositories/{id}` | risky | Remove a repository |  |
 | `GET` | `/api/job-clones` | read | List the job clones |  |
 | `DELETE` | `/api/job-clones/{id}` | risky | Delete a job clone |  |
+| `GET` | `/api/job-clones/{id}/provision` | read | Show the local files a job clone was given |  |
+| `POST` | `/api/job-clones/{id}/provision` | risky | Give a job clone the operator's local files again |  |
 | `GET` | `/api/resources` | read | List the resources |  |
 | `POST` | `/api/resources` | change | Save a resource |  |
 | `PUT` | `/api/resources/{id}` | change | Edit a resource |  |

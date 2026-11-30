@@ -25,6 +25,9 @@ type JobClone struct {
 	// Slot is the slot of its task it was made for: SlotMain, or a named
 	// slot, whose clone the task's next agent never joins.
 	Slot string
+	// Provision is the record of what provisioning gave it, as JSON; "" when
+	// it never was provisioned.
+	Provision string
 }
 
 type jobCloneRow struct {
@@ -39,6 +42,7 @@ type jobCloneRow struct {
 	RemoveAfter sql.NullString `db:"remove_after"`
 	LastUsedAt  sql.NullString `db:"last_used_at"`
 	Slot        string         `db:"slot"`
+	Provision   sql.NullString `db:"provision"`
 }
 
 func (r jobCloneRow) clone() (JobClone, error) {
@@ -46,7 +50,7 @@ func (r jobCloneRow) clone() (JobClone, error) {
 	if err != nil {
 		return JobClone{}, err
 	}
-	c := JobClone{ID: r.ID, ExecutionID: r.ExecutionID, TaskID: r.TaskID, Repo: r.Repo, Ref: r.Ref, Branch: r.Branch, Path: r.Path, CreatedAt: created, LastUsedAt: created, Slot: r.Slot}
+	c := JobClone{ID: r.ID, ExecutionID: r.ExecutionID, TaskID: r.TaskID, Repo: r.Repo, Ref: r.Ref, Branch: r.Branch, Path: r.Path, CreatedAt: created, LastUsedAt: created, Slot: r.Slot, Provision: r.Provision.String}
 	if r.LastUsedAt.Valid {
 		if c.LastUsedAt, err = time.Parse(executionTimestamp, r.LastUsedAt.String); err != nil {
 			return JobClone{}, err
@@ -62,7 +66,7 @@ func (r jobCloneRow) clone() (JobClone, error) {
 	return c, nil
 }
 
-const jobCloneColumns = `id, execution_id, task_id, repo, ref, branch, path, created_at, remove_after, last_used_at, slot`
+const jobCloneColumns = `id, execution_id, task_id, repo, ref, branch, path, created_at, remove_after, last_used_at, slot, provision`
 
 // ListJobCloneHolds returns the execution identities and working folders
 // held by undismissed sessions. Running sessions bridge the startup window
@@ -188,6 +192,16 @@ func (s *Store) ListLiveJobClones(ctx context.Context) ([]JobClone, error) {
 // a time.
 func (s *Store) KeepJobCloneUntil(ctx context.Context, id int64, until time.Time) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE job_clones SET remove_after = ? WHERE id = ?`, formatExecutionTime(until), id)
+	if err != nil {
+		return err
+	}
+	return expectOneRow(result)
+}
+
+// RecordJobCloneProvision keeps the record of what provisioning gave a live
+// clone.
+func (s *Store) RecordJobCloneProvision(ctx context.Context, id int64, record string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE job_clones SET provision = ? WHERE id = ? AND removed_at IS NULL`, record, id)
 	if err != nil {
 		return err
 	}

@@ -109,6 +109,7 @@ type Server struct {
 	skills                   SkillService
 	managedHooks             ManagedHookService
 	jobClones                JobCloneService
+	cloneProvision           CloneProvisionService
 	taskStacks               TaskStackService
 	relatedAgents            RelatedAgentsService
 	reviewLoops              ReviewLoopLookup
@@ -283,6 +284,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/preparing-agents/{task_id}", s.preparingAgentHandler())
 	mux.HandleFunc("/api/job-clones", s.jobClonesHandler())
 	mux.HandleFunc("/api/job-clones/{id}", s.jobCloneHandler())
+	mux.HandleFunc("/api/job-clones/{id}/provision", s.cloneProvisionHandler())
 	mux.HandleFunc("/api/resources", s.resourcesHandler())
 	mux.HandleFunc("/api/resources/{id}", s.resourceHandler())
 	mux.HandleFunc("/api/agents/{task_id}/resources", s.agentResourcesHandler())

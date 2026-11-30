@@ -326,7 +326,12 @@ func (s *agentSpawn) openClone(ctx context.Context) error {
 	if opt.SessionPolicy == "resume" && opt.ResumeWorkingDir != "" && !samePath(clone.Path, opt.ResumeWorkingDir) {
 		return fmt.Errorf("%w: the saved conversation is in %s, not in the clone at %s", ErrTaskResumeConflict, opt.ResumeWorkingDir, clone.Path)
 	}
-	s.clone = a.prepareFreshClone(clone, s.executionID, clone.Repo, opt.Ref)
+	if s.clone, err = a.prepareFreshClone(ctx, clone, s.executionID, clone.Repo, opt.Ref); err != nil {
+		if _, noteErr := AddTaskNote(ctx, a.store, s.taskID, cloneSetupNoteTag+"The agent was not started: "+err.Error()+".", "legato"); noteErr != nil {
+			log.Printf("noting the clone setup of %s: %v", s.taskID, noteErr)
+		}
+		return err
+	}
 	if note := s.clone.note(); note != "" {
 		// On the card, so the operator (and a main, on Return) sees
 		// why the agent lacks what the setup should have given it.

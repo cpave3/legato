@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -17,15 +18,17 @@ type seedingCloner struct {
 	root   string
 	files  map[string]string
 	joined bool
+	// store records the clones made, when set.
+	store *store.Store
 }
 
-func (c *seedingCloner) JobClone(_ context.Context, req JobCloneRequest) (store.JobClone, error) {
+func (c *seedingCloner) JobClone(ctx context.Context, req JobCloneRequest) (store.JobClone, error) {
 	execution := req.ExecutionID
 	if c.joined {
 		execution = "ex-earlier"
 	}
 	path := filepath.Join(c.root, "jobs", execution, "widget")
-	if err := os.MkdirAll(path, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(path, ".git"), 0o755); err != nil {
 		return store.JobClone{}, err
 	}
 	for name, content := range c.files {
@@ -33,7 +36,34 @@ func (c *seedingCloner) JobClone(_ context.Context, req JobCloneRequest) (store.
 			return store.JobClone{}, err
 		}
 	}
-	return store.JobClone{ExecutionID: execution, TaskID: req.TaskID, Repo: req.Repo, Ref: req.Ref, Branch: "legato/task-1", Path: path}, nil
+	clone := store.JobClone{ExecutionID: execution, TaskID: req.TaskID, Repo: req.Repo, Ref: req.Ref, Branch: "legato/task-1", Path: path, CreatedAt: time.Now().UTC()}
+	if c.store != nil {
+		var err error
+		if clone.ID, err = c.store.CreateJobClone(ctx, clone); err != nil {
+			return store.JobClone{}, err
+		}
+	}
+	return clone, nil
+}
+
+// provisionFrom turns provisioning of acme/widget on, or off, from a main
+// checkout.
+func provisionFrom(svc AgentService, db *store.Store, primary, mode string) *CloneProvisioner {
+	p := NewCloneProvisioner(CloneProvisionerOptions{Store: db,
+		Agents: func(context.Context) (config.AgentsConfig, error) {
+			if mode == "" {
+				return config.AgentsConfig{}, nil
+			}
+			return config.AgentsConfig{Provision: []config.RepositoryProvision{{Repo: "acme/widget", Mode: mode}}}, nil
+		},
+		PrimaryDir: func(repo string) string {
+			if repo == "acme/widget" {
+				return primary
+			}
+			return ""
+		}})
+	svc.(*agentService).SetCloneProvisioner(p)
+	return p
 }
 
 func spawnInClone(t *testing.T, cloner *seedingCloner, primary string, opts AgentSpawnOptions) (*fakeBackend, []string) {
@@ -41,12 +71,8 @@ func spawnInClone(t *testing.T, cloner *seedingCloner, primary string, opts Agen
 	backend := &fakeBackend{}
 	svc, s, mt := sandboxedService(t, backend)
 	svc.(*agentService).SetRepositories(cloner)
-	svc.(*agentService).SetPrimaryDirs(func(repo string) string {
-		if repo == "acme/widget" {
-			return primary
-		}
-		return ""
-	})
+	cloner.store = s
+	provisionFrom(svc, s, primary, config.ProvisionOn)
 	createTask(t, s, "task-1")
 	opts.Repo = "acme/widget"
 	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, opts); err != nil {
@@ -55,13 +81,16 @@ func spawnInClone(t *testing.T, cloner *seedingCloner, primary string, opts Agen
 	return backend, mt.sentLinesFor("legato-task-1")
 }
 
+const ignoresLocal = ".env.local\nlocal.settings.json\n"
+
 const setupToml = "[setup]\nrun = [\"bun install\"]\ncopy = [\".env.local\"]\nlink = [\"local.settings.json\"]\n"
 
 func TestAFreshCloneIsSetUpInTheSandboxBeforeTheAgentStarts(t *testing.T) {
 	primary := t.TempDir()
 	_ = os.WriteFile(filepath.Join(primary, ".env.local"), []byte("SECRET=1"), 0o600)
 	_ = os.WriteFile(filepath.Join(primary, "local.settings.json"), []byte("{}"), 0o644)
-	cloner := &seedingCloner{root: t.TempDir(), files: map[string]string{".legato.toml": setupToml}}
+	_ = os.WriteFile(filepath.Join(primary, ".legato.toml"), []byte(setupToml), 0o644)
+	cloner := &seedingCloner{root: t.TempDir(), files: map[string]string{".legato.toml": setupToml, ".gitignore": ignoresLocal}}
 
 	backend, lines := spawnInClone(t, cloner, primary, AgentSpawnOptions{Ref: "release/2"})
 
@@ -232,6 +261,7 @@ func TestACloneWithNoMainCheckoutToProvisionFromIsNotedOnTheCard(t *testing.T) {
 	svc, s, mt := sandboxedService(t, backend)
 	cloner := &seedingCloner{root: t.TempDir(), files: map[string]string{".legato.toml": "[setup]\ncopy = [\".env.local\"]\nlink = [\"node_modules\"]\n"}}
 	svc.(*agentService).SetRepositories(cloner)
+	provisionFrom(svc, s, "", config.ProvisionOn)
 	createTask(t, s, "task-1")
 	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Repo: "acme/widget"}); err != nil {
 		t.Fatal(err)
@@ -242,7 +272,6 @@ func TestACloneWithNoMainCheckoutToProvisionFromIsNotedOnTheCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(notes) != 1 || !strings.HasPrefix(notes[0].Body, "[legato clone setup]") ||
-		!strings.Contains(notes[0].Body, ".env.local") || !strings.Contains(notes[0].Body, "node_modules") ||
 		!strings.Contains(notes[0].Body, "no main checkout") {
 		t.Fatalf("notes %+v", notes)
 	}
@@ -250,7 +279,7 @@ func TestACloneWithNoMainCheckoutToProvisionFromIsNotedOnTheCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(prompt), "were not copied or linked") || !strings.Contains(string(prompt), ".env.local") {
+	if !strings.Contains(string(prompt), "Expect them to be missing") || !strings.Contains(string(prompt), "no main checkout") {
 		t.Errorf("prompt does not say what the clone lacks:\n%s", prompt)
 	}
 }
@@ -259,11 +288,13 @@ func TestAFullyProvisionedCloneLeavesNoNote(t *testing.T) {
 	primary := t.TempDir()
 	_ = os.WriteFile(filepath.Join(primary, ".env.local"), []byte("SECRET=1"), 0o600)
 	_ = os.WriteFile(filepath.Join(primary, "local.settings.json"), []byte("{}"), 0o644)
-	cloner := &seedingCloner{root: t.TempDir(), files: map[string]string{".legato.toml": setupToml}}
+	_ = os.WriteFile(filepath.Join(primary, ".legato.toml"), []byte(setupToml), 0o644)
+	cloner := &seedingCloner{root: t.TempDir(), files: map[string]string{".legato.toml": setupToml, ".gitignore": ignoresLocal}}
 	backend := &fakeBackend{}
 	svc, s, _ := sandboxedService(t, backend)
 	svc.(*agentService).SetRepositories(cloner)
-	svc.(*agentService).SetPrimaryDirs(func(string) string { return primary })
+	cloner.store = s
+	provisionFrom(svc, s, primary, config.ProvisionOn)
 	createTask(t, s, "task-1")
 	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, AgentSpawnOptions{Repo: "acme/widget"}); err != nil {
 		t.Fatal(err)

@@ -1068,7 +1068,8 @@ func runServeCmd(args []string) int {
 	repos := newRepositoryService(cfg, db)
 	giveAgentsRepositories(agentSvc, repos)
 	repoPresets := newRepositoryPresetService(cfg, db, repos)
-	giveAgentsPrimaryDirs(agentSvc, repoPresets)
+	provisioner := newCloneProvisioner(cfg, db, repoPresets)
+	giveAgentsProvisioning(agentSvc, provisioner)
 	srv.SetRepositoryPresetService(repoPresets)
 	srv.SetRepositoryGuidanceService(repositoryGuidance(cfg, db))
 	srv.SetSkillService(skillService(cfg, db))
@@ -1086,6 +1087,7 @@ func runServeCmd(args []string) int {
 	defer startManagedHooksBackstop(cfg, db)()
 	srv.SetEngramService(engramsFor(db))
 	srv.SetJobCloneService(repos)
+	srv.SetCloneProvisionService(provisioner)
 	srv.SetTaskStackService(wireTaskStacks(db, bus, repos))
 	srv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
 	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
@@ -1493,7 +1495,8 @@ func runTUI() int {
 	taskStacks := wireTaskStacks(db, bus, repos)
 	giveAgentsRepositories(agentSvc, repos)
 	repoPresets := newRepositoryPresetService(cfg, db, repos)
-	giveAgentsPrimaryDirs(agentSvc, repoPresets)
+	provisioner := newCloneProvisioner(cfg, db, repoPresets)
+	giveAgentsProvisioning(agentSvc, provisioner)
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PR: prSvc, PRErr: ghErr, WorkDir: wd, Repos: repos, Presets: repoPresets}); workflowErr == nil {
 		tuiWorkflowSvc = built
 		// A `legato serve` on the same database hosts the web UI while
@@ -1605,6 +1608,7 @@ func runTUI() int {
 			webSrv.SetTokenUsage(service.NewTokenUsageReports(db))
 			webSrv.SetEngramService(engramsFor(db))
 			webSrv.SetJobCloneService(repos)
+			webSrv.SetCloneProvisionService(provisioner)
 			webSrv.SetTaskStackService(taskStacks)
 			webSrv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
 			webSrv.SetReviewLoops(service.NewReviewLoopLookup(db))

@@ -1,6 +1,7 @@
 package clonesetup
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,31 +9,56 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
-// Report says what Provision did.
+// ErrNoPrimary is a setup with files to copy or link, and no main checkout
+// to take them from.
+var ErrNoPrimary = errors.New("no main checkout of the repository is set")
+
+// maxFiles is the most files one Provision copies and links: a pattern that
+// matches more is a mistake (a node_modules, say).
+const maxFiles = 2000
+
+// Skip is a file, or a pattern, that was not given to the clone.
+type Skip struct {
+	Name string `json:"name"`
+	Why  string `json:"why"`
+}
+
+// Report says what Provision did. Every name is a path in the repository;
+// nothing of what a file holds is ever in it.
 type Report struct {
-	// Copied and Linked are the main checkout's files that were copied or
-	// linked to, as absolute paths there.
-	Copied, Linked []string
-	// Notes are what it left alone, and why.
-	Notes []string
+	Copied []string `json:"copied,omitempty"`
+	Linked []string `json:"linked,omitempty"`
+	// Kept are files the clone had already, left as they were.
+	Kept []string `json:"kept,omitempty"`
+	// Skipped are what it did not give the clone, and why.
+	Skipped []Skip `json:"skipped,omitempty"`
 }
 
 // Provision copies and links the setup's files from the repository's main
 // checkout (primary) into the clone, as Yggdrasil does for a new worktree.
-// A file the clone has already is left alone, and one the main checkout
-// lacks is noted. Both folders are opened as roots, so nothing outside
-// either is read or written, whatever links they hold. Without a main
-// checkout there is nothing to take files from.
-func Provision(s Setup, primary, clone string) (Report, error) {
+//
+// The files are often credentials, and the clone may be an agent's, who can
+// change anything in it. So: a path that is not inside the repository is an
+// error, before anything is copied. Both folders are opened as roots, so
+// nothing outside either is read or written, whatever links they hold. Only
+// a file the clone's own .gitignore files ignore is given, so none is ever
+// part of the work. A copy has mode 0600, and a file the clone has already
+// is left alone. No git runs in the clone's own repository.
+func Provision(ctx context.Context, s Setup, primary, clone string) (Report, error) {
 	var r Report
 	if len(s.Copy) == 0 && len(s.Link) == 0 {
 		return r, nil
 	}
+	if _, err := checked(s); err != nil {
+		return r, err
+	}
 	if primary == "" {
-		r.Notes = append(r.Notes, "no main checkout of the repository is set, so no files were copied or linked")
-		return r, nil
+		return r, ErrNoPrimary
 	}
 	from, err := os.OpenRoot(primary)
 	if err != nil {
@@ -44,54 +70,82 @@ func Provision(s Setup, primary, clone string) (Report, error) {
 		return r, fmt.Errorf("opening the clone %s: %w", clone, err)
 	}
 	defer to.Close()
-
-	each := func(patterns []string, do func(name string) error) {
-		for _, pattern := range patterns {
-			names, err := fs.Glob(from.FS(), path.Clean(filepath.ToSlash(pattern)))
-			if err != nil || len(names) == 0 {
-				r.Notes = append(r.Notes, fmt.Sprintf("%s: not in the main checkout", pattern))
-				continue
-			}
-			for _, name := range names {
-				if _, err := to.Lstat(name); err == nil {
-					r.Notes = append(r.Notes, fmt.Sprintf("%s: the clone has its own, kept", name))
-					continue
-				}
-				if err := do(name); err != nil {
-					r.Notes = append(r.Notes, fmt.Sprintf("%s: %v", name, err))
-				}
-			}
-		}
+	ignore, err := newIgnoreCheck(ctx, to, clone)
+	if err != nil {
+		return r, err
 	}
-	each(s.Copy, func(name string) error {
-		if err := copyFile(from, to, name); err != nil {
-			return err
-		}
-		r.Copied = append(r.Copied, filepath.Join(primary, name))
-		return nil
-	})
-	each(s.Link, func(name string) error {
-		// Only a file that is inside the main checkout, links followed.
-		f, err := from.Open(name)
-		if err != nil {
-			return err
-		}
-		f.Close()
-		if err := mkdirs(to, path.Dir(name)); err != nil {
-			return err
-		}
-		target := filepath.Join(primary, filepath.FromSlash(name))
-		if err := to.Symlink(target, name); err != nil {
-			return err
-		}
-		r.Linked = append(r.Linked, target)
-		return nil
-	})
-	return r, nil
+	defer ignore.Close()
+
+	p := &provisioning{from: from, to: to, primary: primary, ignore: ignore, report: &r, done: map[string]bool{}}
+	for _, pattern := range s.Copy {
+		p.each(ctx, pattern, true, p.copy)
+	}
+	for _, pattern := range s.Link {
+		p.each(ctx, pattern, false, p.link)
+	}
+	return r, ctx.Err()
 }
 
-func copyFile(from, to *os.Root, name string) error {
-	src, err := from.Open(name)
+type provisioning struct {
+	from, to *os.Root
+	primary  string
+	ignore   *ignoreCheck
+	report   *Report
+	done     map[string]bool
+	// stopped is set when there were too many files.
+	stopped bool
+}
+
+func (p *provisioning) skip(name, why string) {
+	p.report.Skipped = append(p.report.Skipped, Skip{Name: name, Why: why})
+}
+
+// each gives the clone every file a pattern matches. A folder is its files
+// when they are copied, and itself when it is linked to.
+func (p *provisioning) each(ctx context.Context, pattern string, files bool, give func(name string) error) {
+	names, err := expand(p.from, path.Clean(filepath.ToSlash(pattern)), files)
+	if err != nil {
+		p.skip(pattern, err.Error())
+	} else if len(names) == 0 {
+		p.skip(pattern, "not in the main checkout")
+	}
+	for _, name := range names {
+		if p.done[name] || p.stopped || ctx.Err() != nil {
+			continue
+		}
+		if len(p.done) >= maxFiles {
+			p.stopped = true
+			p.skip(pattern, fmt.Sprintf("more than %d files: the rest were left out", maxFiles))
+			return
+		}
+		if _, err := p.to.Lstat(name); err == nil {
+			p.report.Kept = append(p.report.Kept, name)
+			continue
+		}
+		if err := p.ignore.Check(ctx, name); err != nil {
+			p.skip(name, err.Error())
+			continue
+		}
+		if err := give(name); err != nil {
+			p.skip(name, reason(err))
+			continue
+		}
+		p.done[name] = true
+	}
+}
+
+// reason is an error without the operation and path the standard library
+// puts in front, which the report names already.
+func reason(err error) string {
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		return pathErr.Err.Error()
+	}
+	return err.Error()
+}
+
+func (p *provisioning) copy(name string) error {
+	src, err := p.from.Open(name)
 	if err != nil {
 		return err
 	}
@@ -103,19 +157,38 @@ func copyFile(from, to *os.Root, name string) error {
 	if !info.Mode().IsRegular() {
 		return errors.New("not a file")
 	}
-	if err := mkdirs(to, path.Dir(name)); err != nil {
+	if err := mkdirs(p.to, path.Dir(name)); err != nil {
 		return err
 	}
-	dst, err := to.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
+	dst, err := p.to.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(dst, src); err != nil {
-		dst.Close()
-		_ = to.Remove(name)
+	_, err = io.Copy(dst, src)
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = p.to.Remove(name)
 		return err
 	}
-	return dst.Close()
+	p.report.Copied = append(p.report.Copied, name)
+	return nil
+}
+
+func (p *provisioning) link(name string) error {
+	// Only to what is inside the main checkout, links followed.
+	if _, err := p.from.Stat(name); err != nil {
+		return err
+	}
+	if err := mkdirs(p.to, path.Dir(name)); err != nil {
+		return err
+	}
+	if err := p.to.Symlink(filepath.Join(p.primary, filepath.FromSlash(name)), name); err != nil {
+		return err
+	}
+	p.report.Linked = append(p.report.Linked, name)
+	return nil
 }
 
 func mkdirs(root *os.Root, dir string) error {
@@ -123,4 +196,70 @@ func mkdirs(root *os.Root, dir string) error {
 		return nil
 	}
 	return root.MkdirAll(dir, 0o755)
+}
+
+// expand is what a pattern matches in the main checkout, as Yggdrasil's
+// patterns do: from the top of the repository, * and [..] within a name.
+// ** is any folders, which Yggdrasil documents and does not do; it never
+// goes into .git or node_modules. With files, a folder is every file in it.
+func expand(root *os.Root, pattern string, files bool) ([]string, error) {
+	fsys := root.FS()
+	var matches []string
+	switch {
+	case strings.Contains(pattern, "**"):
+		base, _ := doublestar.SplitPattern(pattern)
+		err := walkFiles(fsys, base, func(name string) bool { return name == ".git" || name == "node_modules" }, func(name string) {
+			if ok, _ := doublestar.Match(pattern, name); ok {
+				matches = append(matches, name)
+			}
+		})
+		return matches, err
+	case strings.ContainsAny(pattern, `*?[\`):
+		var err error
+		if matches, err = fs.Glob(fsys, pattern); err != nil {
+			return nil, err
+		}
+	default:
+		if _, err := root.Lstat(pattern); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, errors.New(reason(err))
+		}
+		matches = []string{pattern}
+	}
+	if !files {
+		return matches, nil
+	}
+	var out []string
+	for _, match := range matches {
+		info, err := root.Lstat(match)
+		if err != nil || !info.IsDir() {
+			out = append(out, match)
+			continue
+		}
+		if err := walkFiles(fsys, match, func(name string) bool { return name == ".git" }, func(name string) { out = append(out, name) }); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// walkFiles calls found with every file under dir, in order, leaving out
+// the folders skipped. A missing dir has none.
+func walkFiles(fsys fs.FS, dir string, skipped func(name string) bool, found func(name string)) error {
+	return fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return errors.New(reason(err))
+		case d.IsDir() && name != dir && skipped(d.Name()):
+			return fs.SkipDir
+		case d.IsDir():
+			return nil
+		}
+		found(name)
+		return nil
+	})
 }

@@ -43,15 +43,16 @@ func TestTheRepositoriesCopiedAtTheStartAreTheGitHubOnesOffered(t *testing.T) {
 	}
 }
 
-type primaryDirsAgents struct {
+type provisionedAgents struct {
 	service.AgentService
-	primaryDir func(string) string
+	provisioner *service.CloneProvisioner
 }
 
-func (a *primaryDirsAgents) SetPrimaryDirs(f func(string) string) { a.primaryDir = f }
+func (a *provisionedAgents) SetCloneProvisioner(p *service.CloneProvisioner) { a.provisioner = p }
 
-// A fresh clone's setup takes files from the repository's primary_dir.
-func TestAgentsAreToldWhereEachRepositorysMainCheckoutIs(t *testing.T) {
+// Clones are provisioned from the repository's primary_dir, once the setting
+// is on, read as it is now.
+func TestAgentsProvisionClonesFromEachRepositorysMainCheckout(t *testing.T) {
 	t.Parallel()
 	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
@@ -60,11 +61,21 @@ func TestAgentsAreToldWhereEachRepositorysMainCheckoutIs(t *testing.T) {
 	defer db.Close()
 	checkout := t.TempDir()
 	cfg := &config.Config{Repositories: []config.RepositoryConfig{{Name: "Widget", Repo: "acme/widget", PrimaryDir: checkout}}}
-	agents := &primaryDirsAgents{}
+	agents := &provisionedAgents{}
 
-	giveAgentsPrimaryDirs(agents, newRepositoryPresetService(cfg, db, nil))
+	giveAgentsProvisioning(agents, newCloneProvisioner(cfg, db, newRepositoryPresetService(cfg, db, nil)))
 
-	if agents.primaryDir == nil || agents.primaryDir("acme/widget") != checkout {
+	if agents.provisioner == nil || agents.provisioner.PrimaryDir("acme/widget") != checkout {
 		t.Fatal("the agents were not told the main checkout of acme/widget")
+	}
+	ctx := context.Background()
+	if mode := agents.provisioner.Mode(ctx, "acme/widget"); mode != config.ProvisionOff {
+		t.Fatalf("mode %q before it is turned on", mode)
+	}
+	if err := settingsFor(db).SetEntry(ctx, "agents.provision", "acme/widget", []byte(`{"mode":"strict"}`), "test"); err != nil {
+		t.Fatal(err)
+	}
+	if mode := agents.provisioner.Mode(ctx, "acme/widget"); mode != config.ProvisionStrict {
+		t.Fatalf("mode %q once it is", mode)
 	}
 }

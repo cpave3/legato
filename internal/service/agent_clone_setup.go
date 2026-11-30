@@ -10,16 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/clonesetup"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// SetPrimaryDirs tells the agent service where each repository's main
-// checkout is (its primary_dir), the folder a fresh clone's setup copies
-// and links files from. A repository without one has none.
-func (a *agentService) SetPrimaryDirs(primaryDir func(repo string) string) {
-	a.primaryDir = primaryDir
-}
+// SetCloneProvisioner gives the agent service what provisions the clones
+// its agents start in. Without one, none is provisioned.
+func (a *agentService) SetCloneProvisioner(p *CloneProvisioner) { a.provisioner = p }
 
 // cloneSetup is how a clone Legato has just made is made ready, before the
 // agent starts in it.
@@ -29,6 +27,11 @@ type cloneSetup struct {
 	// command runs the setup's commands in the pane: run in the agent's
 	// sandbox, before the agent tool.
 	command string
+	// strict does not start the agent when the commands fail.
+	strict bool
+	// given is what the clone got of the operator's local files; nil with
+	// provisioning off.
+	given *CloneProvision
 	// linked are the main checkout's files the clone links to, which the
 	// sandbox must show for the links to work.
 	linked []string
@@ -37,42 +40,53 @@ type cloneSetup struct {
 	missed string
 }
 
-// prepareFreshClone reads the setup of a clone this spawn has just made
-// (one joined, made by an earlier execution, was set up then) and does the
-// part that takes files from the repository's main checkout, on the host:
-// the files to copy and link. The commands are run in the pane, where the
-// agent will be. Nil when there is nothing to do.
-func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, repo, ref string) *cloneSetup {
-	if clone.ExecutionID != executionID {
-		return nil
+// prepareFreshClone makes a clone this spawn has just made ready, on the
+// host: it gives it the operator's local files when that is on for the
+// repository, and finds the commands to run in the pane, where the agent
+// will be. A clone joined, made by an earlier execution, was set up then,
+// unless provisioning is strict and did not succeed. Nil when there is
+// nothing to do; ErrProvisionStrict when the agent must not start.
+func (a *agentService) prepareFreshClone(ctx context.Context, clone store.JobClone, executionID, repo, ref string) (*cloneSetup, error) {
+	mode := a.provisioner.Mode(ctx, repo)
+	if clone.ExecutionID != executionID && (mode != config.ProvisionStrict || fullySetUp(clone)) {
+		return nil, nil
 	}
-	setup, err := clonesetup.Load(clone.Path)
-	if errors.Is(err, clonesetup.ErrNoSetup) {
-		return nil
+	prepared := &cloneSetup{strict: mode == config.ProvisionStrict}
+	if mode != config.ProvisionOff {
+		given := a.provisioner.provision(ctx, clone)
+		prepared.given, prepared.file, prepared.missed = &given, given.File, given.missed()
+		for _, name := range given.Linked {
+			prepared.linked = append(prepared.linked, filepath.Join(given.Primary, filepath.FromSlash(name)))
+		}
+		if prepared.missed != "" {
+			log.Printf("clone setup of %s: %s", clone.Path, prepared.missed)
+		}
+		if prepared.strict && !given.complete() {
+			return nil, fmt.Errorf("%w: %s", ErrProvisionStrict, prepared.missed)
+		}
 	}
-	primary := ""
-	if a.primaryDir != nil {
-		primary = a.primaryDir(repo)
-	}
-	prepared := &cloneSetup{file: setup.File}
-	if err != nil {
+	setup, err := clonesetup.LoadCommands(clone.Path)
+	switch {
+	case errors.Is(err, clonesetup.ErrNoSetup):
+		if prepared.given == nil {
+			return nil, nil
+		}
+		return prepared, nil
+	case err != nil:
 		// The command in the pane says what is wrong with the file, and
 		// notes it on the task.
 		log.Printf("clone setup of %s: %v", clone.Path, err)
-	} else if setup.Empty() {
-		return nil
-	} else {
-		report, provisionErr := clonesetup.Provision(setup, primary, clone.Path)
-		if provisionErr != nil {
-			log.Printf("clone setup of %s: %v", clone.Path, provisionErr)
+		prepared.file = firstNonEmpty(prepared.file, setup.File)
+	default:
+		prepared.file = firstNonEmpty(prepared.file, setup.File)
+		if files := append(append([]string(nil), setup.Copy...), setup.Link...); mode == config.ProvisionOff && len(files) > 0 {
+			prepared.missed = fmt.Sprintf("%s were not copied or linked: %v", strings.Join(files, ", "), ErrProvisionOff)
 		}
-		for _, note := range report.Notes {
-			log.Printf("clone setup of %s: %s", clone.Path, note)
-		}
-		prepared.linked = report.Linked
-		prepared.missed = missedProvisioning(setup, repo, primary, report, provisionErr)
 		if len(setup.Run) == 0 {
-			return prepared
+			if prepared.given == nil && prepared.missed == "" {
+				return nil, nil
+			}
+			return prepared, nil
 		}
 	}
 	binary := a.binaryPath
@@ -80,13 +94,23 @@ func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, repo
 		binary = "legato"
 	}
 	prepared.command = shellWord(binary) + " clone setup"
+	if prepared.strict {
+		prepared.command += " --strict"
+	}
 	if ref != "" {
 		prepared.command += " --base " + shellWord(ref)
 	}
-	if primary != "" {
+	if primary := a.provisioner.PrimaryDir(repo); primary != "" {
 		prepared.command += " --primary " + shellWord(primary)
 	}
-	return prepared
+	return prepared, nil
+}
+
+// fullySetUp reports whether a clone got every file it was to get and its
+// commands succeeded.
+func fullySetUp(clone store.JobClone) bool {
+	given, ok := readCloneProvision(clone)
+	return ok && given.complete() && (given.Commands == 0 || cloneCommandsState(clone.Path) == CloneCommandsOK)
 }
 
 // sandboxResources are the paths the clone's setup needs the sandbox to
@@ -102,32 +126,6 @@ func (c *cloneSetup) sandboxResources() []Resource {
 	return []Resource{r}
 }
 
-// missedProvisioning says what of the setup's copy and link the clone did
-// not get from the main checkout, and why; "" when it got it all. A file the
-// clone has of its own is no miss.
-func missedProvisioning(setup clonesetup.Setup, repo, primary string, report clonesetup.Report, err error) string {
-	if len(setup.Copy) == 0 && len(setup.Link) == 0 {
-		return ""
-	}
-	wanted := strings.Join(append(append([]string(nil), setup.Copy...), setup.Link...), ", ")
-	switch {
-	case primary == "":
-		return fmt.Sprintf("this Legato has no main checkout of %s (no primary_dir in its repository presets), so %s were not copied or linked from it", repo, wanted)
-	case err != nil:
-		return fmt.Sprintf("%s were not copied or linked from %s: %v", wanted, primary, err)
-	}
-	var missed []string
-	for _, note := range report.Notes {
-		if !strings.HasSuffix(note, "the clone has its own, kept") {
-			missed = append(missed, note)
-		}
-	}
-	if len(missed) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("not everything was copied or linked from %s: %s", primary, strings.Join(missed, "; "))
-}
-
 // cloneSetupNoteTag opens the note a clone's setup leaves on its task.
 const cloneSetupNoteTag = "[legato clone setup] "
 
@@ -136,7 +134,11 @@ func (c *cloneSetup) note() string {
 	if c == nil || c.missed == "" {
 		return ""
 	}
-	return cloneSetupNoteTag + "The setup in " + c.file + " was not fully done: " + c.missed + ". The agent was told."
+	file := ""
+	if c.file != "" {
+		file = " in " + c.file
+	}
+	return cloneSetupNoteTag + "The setup" + file + " was not fully done: " + c.missed + ". The agent was told."
 }
 
 // prompt tells the agent its clone was set up and where the record is, and
@@ -151,8 +153,13 @@ func (c *cloneSetup) prompt(clonePath string) string {
 			" in your working directory (installing its dependencies, say). What it wrote is in "+
 			filepath.Join(clonePath, ".git", "legato-setup.log")+". If that log ends in a failure, fix what you need of it before you rely on the setup, or tell the operator.")
 	}
+	if c.given != nil {
+		if files := c.given.filesText(); files != "" {
+			parts = append(parts, "Legato gave this clone files from "+c.given.source()+". "+files)
+		}
+	}
 	if c.missed != "" {
-		parts = append(parts, "The setup in "+c.file+" also takes files from the repository's main checkout, but "+c.missed+
+		parts = append(parts, "Not every file the setup takes from the repository's main checkout is here: "+c.missed+
 			". Expect them to be missing: if the work needs them, make what you can (from an example file, say) or tell the operator, rather than guess why something fails.")
 	}
 	if len(parts) == 0 {

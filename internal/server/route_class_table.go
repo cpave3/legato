@@ -134,6 +134,8 @@ var routeClassTable = []routeClassEntry{
 	{"DELETE", "/api/preparing-agents/{task_id}", ClassChange, "Dismiss an agent that failed to start"},
 	{"GET", "/api/job-clones", ClassRead, "List the job clones"},
 	{"DELETE", "/api/job-clones/{id}", ClassRisky, "Delete a job clone"},
+	{"GET", "/api/job-clones/{id}/provision", ClassRead, "Show the local files a job clone was given"},
+	{"POST", "/api/job-clones/{id}/provision", ClassRisky, "Give a job clone the operator's local files again"},
 	{"GET", "/api/resources", ClassRead, "List the resources"},
 	{"POST", "/api/resources", ClassChange, "Save a resource"},
 	{"PUT", "/api/resources/{id}", ClassChange, "Edit a resource"},

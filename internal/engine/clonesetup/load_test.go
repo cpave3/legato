@@ -110,3 +110,42 @@ func TestLoadSaysWhatIsWrongWithAFile(t *testing.T) {
 		})
 	}
 }
+
+func TestTheMainCheckoutsCommandsAreForACloneWithNoSetupOfItsOwn(t *testing.T) {
+	clone := t.TempDir()
+	if err := os.Mkdir(filepath.Join(clone, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clonesetup.LoadCommands(clone); !errors.Is(err, clonesetup.ErrNoSetup) {
+		t.Fatalf("err %v", err)
+	}
+
+	given := clonesetup.Setup{File: ".yggdrasil.toml", Run: []string{"bun install"}, Copy: []string{".env.local"}}
+	for range 2 { // again, over what is there
+		if err := clonesetup.GiveCommands(clone, given); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := clonesetup.LoadCommands(clone)
+	if err != nil || got.File != ".yggdrasil.toml" || !reflect.DeepEqual(got.Run, given.Run) || len(got.Copy) != 0 {
+		t.Errorf("%+v (%v), want the commands only", got, err)
+	}
+
+	write(t, clone, ".legato.toml", "[setup]\nrun = [\"own\"]\n")
+	if got, err := clonesetup.LoadCommands(clone); err != nil || !reflect.DeepEqual(got.Run, []string{"own"}) {
+		t.Errorf("%+v (%v), want the clone's own", got, err)
+	}
+}
+
+func TestCommandsAreNotWrittenOutsideTheClone(t *testing.T) {
+	clone, elsewhere := t.TempDir(), t.TempDir()
+	if err := os.Symlink(elsewhere, filepath.Join(clone, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if err := clonesetup.GiveCommands(clone, clonesetup.Setup{Run: []string{"x"}}); err == nil {
+		t.Error("written through a link out of the clone")
+	}
+	if entries, _ := os.ReadDir(elsewhere); len(entries) != 0 {
+		t.Errorf("wrote %v", entries)
+	}
+}

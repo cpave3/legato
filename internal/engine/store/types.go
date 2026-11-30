@@ -442,6 +442,7 @@ type AgentSession struct {
 	WorkingDir string `db:"working_dir"`
 	// CloneRepo and CloneBranch are the live job clone at WorkingDir (the
 	// repository, and the branch it was made on), "" when it is not one.
+	CloneID     int64  `db:"clone_id"`
 	CloneRepo   string `db:"clone_repo"`
 	CloneBranch string `db:"clone_branch"`
 	// OpenItems counts the open operator items of its execution: an agent
