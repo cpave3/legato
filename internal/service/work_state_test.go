@@ -312,40 +312,46 @@ func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
 	}
 }
 
-// Derive reads no store and no clock: the file imports only the plain
-// packages below, names no function of time that reads the clock, and calls
-// no function of this package that is declared elsewhere.
+// Derive reads no store and no clock: its files import only the plain
+// packages below, name no function of time that reads the clock, and call no
+// function of this package that is declared elsewhere.
 func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
 	t.Parallel()
-	file, err := parser.ParseFile(token.NewFileSet(), "work_state.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, imported := range file.Imports {
-		if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
-			t.Errorf("work_state.go imports %s", path)
-		}
-	}
 	callable := []string{"append", "len", "make", "max", "min", "T"}
-	for _, decl := range file.Decls {
-		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
-			callable = append(callable, fn.Name.Name)
+	files := map[string]*ast.File{}
+	for _, name := range []string{"work_state.go", "work_predicates.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = file
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil {
+				callable = append(callable, fn.Name.Name)
+			}
 		}
 	}
-	local := map[string]bool{"row": true, "name": true}
-	ast.Inspect(file, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.SelectorExpr:
-			if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "time" && slices.Contains([]string{"Now", "Since", "Until", "After", "Tick", "Local"}, n.Sel.Name) {
-				t.Errorf("work_state.go names time.%s", n.Sel.Name)
-			}
-		case *ast.CallExpr:
-			if fn, ok := n.Fun.(*ast.Ident); ok && !local[fn.Name] && !slices.Contains(callable, fn.Name) {
-				t.Errorf("work_state.go calls %s, which is not declared in it", fn.Name)
+	local := map[string]bool{"row": true, "name": true, "answer": true}
+	for name, file := range files {
+		for _, imported := range file.Imports {
+			if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
+				t.Errorf("%s imports %s", name, path)
 			}
 		}
-		return true
-	})
+		ast.Inspect(file, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if pkg, ok := n.X.(*ast.Ident); ok && pkg.Name == "time" && slices.Contains([]string{"Now", "Since", "Until", "After", "Tick", "Local"}, n.Sel.Name) {
+					t.Errorf("%s names time.%s", name, n.Sel.Name)
+				}
+			case *ast.CallExpr:
+				if fn, ok := n.Fun.(*ast.Ident); ok && !local[fn.Name] && !slices.Contains(callable, fn.Name) {
+					t.Errorf("%s calls %s, which is not declared in it", name, fn.Name)
+				}
+			}
+			return true
+		})
+	}
 }
 
 // The activity and status words Derive matches are the store's.

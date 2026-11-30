@@ -23,9 +23,8 @@ const (
 	WorkInReview      = "in_review"
 	WorkLanding       = "landing"
 	WorkBuilding      = "building"
-	// Reserved: no rule returns these until conditions (LEG-740) and the
-	// stall clock (LEG-741).
-	WorkBlocked        = "blocked"
+	WorkBlocked       = "blocked"
+	// Reserved: no rule returns these until the stall clock (LEG-741).
 	WorkStalledNudge   = "stalled_nudge"
 	WorkStalledHealing = "stalled_healing"
 )
@@ -48,17 +47,21 @@ var workLanes = map[string]string{
 
 // The rows of the table, by the rule that matched (WorkState.Rule).
 const (
-	WorkRulePRsEnded       = "prs_ended"
-	WorkRuleDoneColumn     = "done_column"
-	WorkRuleNothingLive    = "nothing_live"
-	WorkRuleQuestion       = "question"
-	WorkRuleApproval       = "approval"
-	WorkRuleAgentAsks      = "agent_asks"
-	WorkRulePlan           = "plan"
-	WorkRuleGate           = "gate"
-	WorkRuleManualStep     = "manual_step"
-	WorkRuleBrief          = "brief"
-	WorkRuleStuckLoop      = "stuck_loop"
+	WorkRulePRsEnded    = "prs_ended"
+	WorkRuleDoneColumn  = "done_column"
+	WorkRuleNothingLive = "nothing_live"
+	WorkRuleQuestion    = "question"
+	WorkRuleApproval    = "approval"
+	WorkRuleAgentAsks   = "agent_asks"
+	WorkRulePlan        = "plan"
+	WorkRuleGate        = "gate"
+	WorkRuleManualStep  = "manual_step"
+	WorkRuleBrief       = "brief"
+	WorkRuleStuckLoop   = "stuck_loop"
+	// WorkRuleCycle is an item in a loop of conditions, each of which needs
+	// the next.
+	WorkRuleCycle          = "cycle"
+	WorkRuleCondition      = "condition"
 	WorkRuleLayersReady    = "layers_ready"
 	WorkRuleOnlyReviewLeft = "only_review_left"
 	WorkRuleHeadMoved      = "head_moved"
@@ -87,19 +90,39 @@ type WorkState struct {
 	// LastProgressAt is when something of the item last moved (a push, a
 	// step, a pass, a stage), zero when nothing has.
 	LastProgressAt time.Time `json:"last_progress_at,omitzero"`
-	// Conditions are what it waits for (LEG-740), Decision the one thing
-	// the operator decides (LEG-742): both empty until then.
+	// Conditions are what it waits for, none for one that is done.
 	Conditions []WorkCondition `json:"conditions"`
-	Decision   *WorkDecision   `json:"decision,omitempty"`
+	// Decision is the one thing the operator decides (LEG-742).
+	Decision *WorkDecision `json:"decision,omitempty"`
 }
 
 // WorkCondition is something an item waits for: a predicate over a target,
-// such as merged(owner/name#12). LEG-740 makes them.
+// such as merged acme/widget#12.
 type WorkCondition struct {
+	// ID is a declared one's, 0 for one worked out from facts.
+	ID        int64  `json:"id,omitempty"`
 	Predicate string `json:"predicate"`
 	Target    string `json:"target"`
-	Source    string `json:"source,omitempty"`
-	Reason    string `json:"reason,omitempty"`
+	// Label says it after "waits for": "#12 to merge".
+	Label string `json:"label,omitempty"`
+	// Source is who says so (WorkFrom...), DeclaredBy who declared it.
+	Source     string `json:"source,omitempty"`
+	DeclaredBy string `json:"declared_by,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	// On is the one pull request of the item that waits, "" for the item.
+	On string `json:"on,omitempty"`
+	// Answer is unmet or unknown; LastKnown says unmet is what was last
+	// known, its target's source being behind.
+	Answer    string `json:"answer,omitempty"`
+	LastKnown bool   `json:"last_known,omitempty"`
+	// Of is the work item its target is of, nil for none.
+	Of *WorkConditionOf `json:"of,omitempty"`
+}
+
+// WorkConditionOf is the work item a condition waits for something of.
+type WorkConditionOf struct {
+	TaskID string `json:"task_id"`
+	Key    string `json:"key"`
 }
 
 // WorkDecision is the act only the operator can take. LEG-742 makes them.
@@ -110,11 +133,10 @@ type WorkDecision struct {
 	Target string `json:"target"`
 }
 
-// workTable is the table, first match wins. blocked, stalled_nudge and
-// stalled_healing have no row yet; theirs go before ready_to_merge and
-// before in_review (LEG-740, LEG-741).
+// workTable is the table, first match wins. stalled_nudge and
+// stalled_healing have no row yet; theirs go before in_review (LEG-741).
 var workTable = []func(*WorkFacts, time.Time) *WorkState{
-	workAway, workDone, workParked, workNeedsDecision, workReadyToMerge, workNeedsReview, workInReview, workLanding, workBuilding,
+	workAway, workDone, workParked, workNeedsDecision, workBlocked, workReadyToMerge, workNeedsReview, workInReview, workLanding, workBuilding,
 }
 
 // Derive is the state of a work item at now, whose location says when its
@@ -129,6 +151,9 @@ func Derive(facts WorkFacts, now time.Time) WorkState {
 	}
 	if state.LastProgressAt.IsZero() {
 		state.LastProgressAt = workProgress(&facts)
+	}
+	if facts.Away == nil && state.State != WorkDone {
+		state.Conditions = facts.conditions()
 	}
 	if state.Conditions == nil {
 		state.Conditions = []WorkCondition{}
@@ -221,7 +246,7 @@ func workParked(f *WorkFacts, _ time.Time) *WorkState {
 // workNeedsDecision is an item with something only the operator can decide,
 // raw: every open one counts (LEG-742 admits fewer).
 func workNeedsDecision(f *WorkFacts, _ time.Time) *WorkState {
-	for _, row := range []func(*WorkFacts) *WorkState{decideAsk, decideAgent, decidePlan, decideStep, decideBrief, decideLoop} {
+	for _, row := range []func(*WorkFacts) *WorkState{decideAsk, decideAgent, decidePlan, decideStep, decideBrief, decideLoop, decideCycle} {
 		if state := row(f); state != nil {
 			return state
 		}
@@ -307,10 +332,35 @@ func decideLoop(f *WorkFacts) *WorkState {
 	return nil
 }
 
-// workReadyToMerge is an item whose every open pull request is ready, at
-// the head its review loop approves when it has one.
+// decideCycle is an item in a loop of conditions, which nothing meets.
+func decideCycle(f *WorkFacts) *WorkState {
+	if f.Cycle == "" {
+		return nil
+	}
+	return inWorkState(WorkNeedsDecision, WorkRuleCycle, "Break the loop: %s", f.Cycle)
+}
+
+// workBlocked is an item that waits for something, with no thread that can
+// move without it.
+func workBlocked(f *WorkFacts, _ time.Time) *WorkState {
+	if !f.allHeld() || f.moves() {
+		return nil
+	}
+	waits := f.waits()
+	reason := "Waits for " + waits[0].Label
+	if waits[0].Reason != "" {
+		reason += " (" + waits[0].Reason + ")"
+	}
+	if more := len(waits) - 1; more > 0 {
+		reason += fmt.Sprintf(", and %d more", more)
+	}
+	return inWorkState(WorkBlocked, WorkRuleCondition, "%s", reason)
+}
+
+// workReadyToMerge is an item whose every open pull request that can land is
+// ready, at the head its review loop approves when it has one.
 func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
-	open := f.openPRs()
+	open := f.landable()
 	for _, pr := range open {
 		if pr.Verdict.State != PRReady || !f.loopAllows(pr) {
 			return nil
@@ -322,12 +372,12 @@ func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
 	return inWorkState(WorkReadyToMerge, WorkRuleLayersReady, "%s ready to merge", prsDo(open, "is", "are"))
 }
 
-// workNeedsReview is an item whose open pull requests wait for a required
-// review and nothing else, at the head its review loop approves when it has
+// workNeedsReview is an item whose open pull requests that can land wait for
+// a required review and nothing else, at the head its review loop approves when it has
 // one. Raw: whether the operator gave that review, or can, is not known
 // (LEG-742).
 func workNeedsReview(f *WorkFacts, _ time.Time) *WorkState {
-	open := f.openPRs()
+	open := f.landable()
 	var waits []*WorkPRFact
 	for _, pr := range open {
 		switch {
@@ -378,9 +428,9 @@ func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
 
 // workLanding is an item whose review approved it and that is on its way to
 // its merge: the steward watches, checks run, or it is being marked ready.
-// One whose steward is held is not.
+// One whose steward is held, or that waits for something, is not.
 func workLanding(f *WorkFacts, _ time.Time) *WorkState {
-	if !f.approved() || !f.landing() {
+	if f.allHeld() || !f.approved() || !f.landing() {
 		return nil
 	}
 	reason := []string{"Approved"}
