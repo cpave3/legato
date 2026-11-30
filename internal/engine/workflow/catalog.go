@@ -328,6 +328,11 @@ var (
 	tierField   = Field{Name: "tier", Kind: KindTier, Label: "Tier", Description: "The agent tool's tier; the macro's when empty"}
 	prRepoField = Field{Name: "repo", Kind: KindRepository, Label: "Pull request's repository", Description: "With macro: the GitHub repository (owner/name) of the pull request the macro is started on"}
 	prNumberFld = Field{Name: "pr_number", Kind: KindInteger, Label: "Pull request number", Description: "With macro and repo: the number of the pull request the macro is started on"}
+	// skillField and skillArgs run one of the operator's managed skills on
+	// the agent, as its slash command (LEG-752).
+	skillField = Field{Name: "skill", Kind: KindString, Label: "Skill", Description: "A managed skill (Settings › Agents › Skills) to run on the agent in place of a prompt, by name: its slash command is sent alone, as the operator's own words, once the agent's turn ends",
+		Checked: true, Pattern: `^[a-z0-9-]{1,64}$`, Invalid: "must be a skill's name, such as handoff"}
+	skillArgs   = Field{Name: "args", Kind: KindText, Label: "Skill's arguments", Description: "With skill: what follows the command, exactly as written"}
 	promptMacro = Constraint{Kind: ExactlyOne, Fields: []string{"prompt", "macro"}, Checked: true}
 	// The fields every chat step shares (LEG-633).
 	chatBot            = Field{Name: "bot", Kind: KindChatBot, Label: "Bot", Description: "The bot, by name: slack or discord", Required: true, Checked: true, Pattern: ChatBotNamePattern, Invalid: "must be a bot's name, such as slack or discord", Essential: true, Order: 1}
@@ -443,13 +448,14 @@ var catalog = []ExecutorSpec{
 	},
 	{
 		Type: "agent.message", Group: "Agents", Title: "Message an agent",
-		Description: "Send a prompt or a macro to a running agent: the one an earlier step used (agent: {from: <step>}), or a task's own. A prompt reaches it tagged [legato workflow]; a macro is sent as the operator's own words. The step does not wait for the agent unless it says wait_for, or declares outputs (complete).",
+		Description: "Send a prompt, a macro or a skill to a running agent: the one an earlier step used (agent: {from: <step>}), or a task's own. A prompt reaches it tagged [legato workflow]; a macro, and a skill's slash command, are sent as the operator's own words. The step does not wait for the agent unless it says wait_for, declares outputs (complete), or runs a skill (complete).",
 		With: []Field{
 			{Name: "task", Kind: KindTaskOrID, Label: "The task's agent", Description: "A task, or a task ID, whose own agent (its main slot) to message", Essential: true, Order: 1}, agentFromField.at(2, true),
-			promptField.at(3, true), macroField.at(4, true), prRepoField.at(5, false), prNumberFld.at(6, false),
+			promptField.at(3, true), macroField.at(4, true), skillField.at(5, true), skillArgs.at(6, true), prRepoField.at(7, false), prNumberFld.at(8, false),
 		},
-		Constraints:     []Constraint{agentOrTask, promptMacro},
-		Summary:         []string{"macro", "prompt"},
+		Constraints: []Constraint{agentOrTask, {Kind: ExactlyOne, Fields: []string{"prompt", "macro", "skill"}, Checked: true},
+			{Kind: Requires, Fields: []string{"args", "skill"}, Checked: true}},
+		Summary:         []string{"macro", "skill", "prompt"},
 		DeclaredOutputs: true,
 		Outputs:         agentFilledOutputs,
 	},
