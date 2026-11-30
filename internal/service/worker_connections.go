@@ -61,6 +61,8 @@ const (
 func awayReach(away *AwayTask, a store.AwayTask) {
 	if a.LostAt != nil {
 		away.LostAt, away.Lost = *a.LostAt, a.LostReason
+		// What it last derived is no longer anyone's to change.
+		away.Work = nil
 		if away.Lost == "" {
 			away.Lost = "the worker no longer has this task"
 		}
@@ -663,8 +665,14 @@ func (c *WorkerConnections) applyRow(ctx context.Context, worker Worker, row Han
 		log.Printf("worker %s: keeping handoff %s's row: %v", worker.Name, row.HandoffID, err)
 		return
 	}
-	if !sameAwayRow(a.LastSummary, row) || a.LostAt != nil {
-		c.publish(events.EventCardUpdated, a.TaskID)
+	c.publishRow(a, row)
+}
+
+// publishRow tells the board of a row, unless it says only that the state of
+// a card that was not lost still holds.
+func (c *WorkerConnections) publishRow(before *store.AwayTask, row HandoffSummary) {
+	if before.LostAt != nil || !sameAwayRow(before.LastSummary, row) {
+		c.publish(events.EventCardUpdated, before.TaskID)
 	}
 }
 

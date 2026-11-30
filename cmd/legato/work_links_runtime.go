@@ -61,6 +61,13 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	return &workRuntime{engine: engine, disagreements: disagreements, stop: cancel}
 }
 
+// carryWork has the rows a worker sends its mains carry its cards' states.
+func (rt *approvalRuntime) carryWork(handoffs *service.HandoffWorkerService) {
+	if rt != nil && rt.work != nil {
+		handoffs.SetWork(rt.work)
+	}
+}
+
 // compareRuns holds the work items against what their runs say as well.
 func (rt *approvalRuntime) compareRuns(workflows *service.WorkflowService) {
 	if rt.disagreements != nil && workflows != nil {

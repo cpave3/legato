@@ -339,8 +339,7 @@ func workSource(name, of string, readAt, now time.Time) WorkSource {
 }
 
 // Sources are the sources the facts rest on at now. GitHub's read is the
-// oldest of the open pull requests'. A worker is behind as well while the
-// state it derived rests on a source behind there.
+// oldest of the open pull requests'.
 func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 	out := []WorkSource{workSource(WorkSourceAgents, "", f.ReadAt, now), workSource(WorkSourceRuns, "", f.ReadAt, now)}
 	var oldest *time.Time
@@ -356,11 +355,17 @@ func (f *WorkFacts) Sources(now time.Time) []WorkSource {
 		out = append(out, workSource(WorkSourceTickets, f.Ticket.Provider, f.Ticket.ReadAt, now))
 	}
 	if f.Away != nil {
-		worker := workSource(WorkSourceWorker, f.Away.WorkerID, f.Away.ReadAt, now)
-		worker.Behind = worker.Behind || (f.Away.Work != nil && len(f.Away.Work.Behind) > 0)
-		out = append(out, worker)
+		out = append(out, f.Away.source(now))
 	}
 	return out
+}
+
+// source is the worker the card is away on, behind as well while the state
+// it derived rests on a source behind there.
+func (a *WorkAwayFact) source(now time.Time) WorkSource {
+	worker := workSource(WorkSourceWorker, a.WorkerID, a.ReadAt, now)
+	worker.Behind = worker.Behind || (a.Work != nil && len(a.Work.Behind) > 0)
+	return worker
 }
 
 // behindSources are the names of the sources past their budgets.

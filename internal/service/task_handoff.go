@@ -162,9 +162,7 @@ func awayTaskFromRow(a store.AwayTask) AwayTask {
 		away.Activity, away.WorkerColumn, away.WorkerTitle, away.Branches = summary.Activity, summary.Column, summary.Title, summary.Branches
 		away.Review = summary.Review
 		away.Stage, away.StageReason = summary.Stage, summary.StageReason
-		if a.LostAt == nil {
-			away.Work = summary.Work
-		}
+		away.Work = summary.Work
 		if summary.AgentKind != "" {
 			away.AgentKind = summary.AgentKind
 		}

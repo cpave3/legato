@@ -353,20 +353,12 @@ func liveRuns(f *WorkFacts) []string {
 }
 
 // shippingAnswers is what Shipping says of the items' own loops: those open,
-// and those approved whose run waits for the merge.
+// and those approved whose caller waits for the merge.
 func (c *workComparison) shippingAnswers(ctx context.Context) (map[string]workAnswer, error) {
 	if c.shipping == nil {
 		return nil, nil
 	}
-	owners := map[string]string{}
-	for id, computed := range c.items {
-		for _, loop := range computed.Facts.Loops {
-			waits := loop.Approved && len(liveRuns(computed.Facts)) > 0
-			if loop.Owner == id && (loop.Open || waits) {
-				owners[loop.ID] = id
-			}
-		}
-	}
+	owners := c.shownLoops()
 	loops, err := c.shipping.ShippingOf(ctx, slices.Sorted(maps.Keys(owners)))
 	if err != nil {
 		return nil, err
@@ -382,6 +374,22 @@ func (c *workComparison) shippingAnswers(ctx context.Context) (map[string]workAn
 		answers[id] = shippingAnswer(c.items[id].Item, loops)
 	}
 	return answers, nil
+}
+
+// shownLoops are the loops Shipping may list as not ended (those open, and
+// those approved while a run of the item goes on), with the item each
+// belongs to.
+func (c *workComparison) shownLoops() map[string]string {
+	owners := map[string]string{}
+	for id, computed := range c.items {
+		waits := len(liveRuns(computed.Facts)) > 0
+		for _, loop := range computed.Facts.Loops {
+			if loop.Owner == id && (loop.Open || (loop.Approved && waits)) {
+				owners[loop.ID] = id
+			}
+		}
+	}
+	return owners
 }
 
 func shippingAnswer(item WorkItem, loops []ShippingLoop) workAnswer {

@@ -97,10 +97,14 @@ func (s *HandoffWorkerService) SetWork(work HandoffWork) {
 	s.carried = work
 }
 
-func (s *HandoffWorkerService) work() HandoffWork {
+func (s *HandoffWorkerService) carriedWork(ctx context.Context, taskID string) *WorkerWork {
 	s.advertMu.Lock()
-	defer s.advertMu.Unlock()
-	return s.carried
+	work := s.carried
+	s.advertMu.Unlock()
+	if work == nil {
+		return nil
+	}
+	return work.Carried(ctx, taskID)
 }
 
 // Pull lists a summary row for each handoff of a main not yet closed.
@@ -168,9 +172,7 @@ func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) Han
 	}
 	row.AgentKind = h.AgentKind
 	row.Account, row.AccountLabel = s.handoffAccountShown(h)
-	if work := s.work(); work != nil {
-		row.Work = work.Carried(ctx, h.TaskID)
-	}
+	row.Work = s.carriedWork(ctx, h.TaskID)
 	return row
 }
 
