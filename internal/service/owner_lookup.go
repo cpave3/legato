@@ -92,6 +92,11 @@ func (s *OwnerLookupService) Lookup(ctx context.Context, q OwnerQuery) ([]OwnerM
 	if err != nil {
 		return nil, err
 	}
+	return s.lookupIn(ctx, tasks, q)
+}
+
+// lookupIn is Lookup among the tasks of q's repository.
+func (s *OwnerLookupService) lookupIn(ctx context.Context, tasks []store.Task, q OwnerQuery) ([]OwnerMatch, error) {
 	type ranked struct {
 		match   OwnerMatch
 		rank    int

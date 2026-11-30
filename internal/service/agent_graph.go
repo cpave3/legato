@@ -155,8 +155,6 @@ func (r storeRuns) ListRuns(ctx context.Context, filter store.WorkflowRunFilter)
 type AgentGraphOptions struct {
 	Store  *store.Store
 	Agents AgentGraphAgents
-	// Related gives the open review loops; nil draws none.
-	Related *RelatedAgentsService
 	// Runs lists the workflow runs agents work for; the store's runs,
 	// without what needs the operator, when nil.
 	Runs AgentGraphRuns
@@ -307,37 +305,24 @@ func (s *AgentGraphService) peerLinks(ctx context.Context, add func(AgentLink)) 
 }
 
 // reviewLinks are the open workflow review loops: the run's reviewer to the
-// agent that authors the pull request, or to the linked board task's
-// agent when no agent authors it. A handed-off card's loop is between its
+// agent that authors the pull request, or to the agent of the card whose
+// work it is when no agent authors it. A handed-off card's loop is between its
 // own slots, which the web UI links from the agent list.
 func (s *AgentGraphService) reviewLinks(ctx context.Context, add func(AgentLink)) error {
-	if s.opts.Related == nil {
-		return nil
-	}
-	loops, err := s.opts.Related.openRunLoops(ctx)
+	loops, err := openReviewLoops(ctx, s.opts.Store)
 	if err != nil {
 		return err
 	}
-	for _, loop := range sortedRunLoops(loops) {
-		review, err := s.opts.Store.GetHandoffReview(ctx, loop.taskID)
-		if err != nil {
-			return err
-		}
-		if review == nil || review.Phase == ReviewPhaseEnded {
-			continue
-		}
-		author := loop.run.AuthorTask
-		if author == "" {
-			author = loop.run.LinkedTask
-		}
-		if author == "" {
+	for _, loop := range loops {
+		author := loop.author()
+		if loop.handoff() || author == "" {
 			continue
 		}
 		label := ""
-		if review.Pass > 0 {
-			label = fmt.Sprintf("pass %d", review.Pass)
+		if loop.Pass > 0 {
+			label = fmt.Sprintf("pass %d", loop.Pass)
 		}
-		add(AgentLink{Kind: AgentLinkReviewLoop, From: AgentSlotKey(loop.taskID, SlotReviewer), To: author, Label: label})
+		add(AgentLink{Kind: AgentLinkReviewLoop, From: AgentSlotKey(loop.HostTask, SlotReviewer), To: author, Label: label})
 	}
 	return nil
 }

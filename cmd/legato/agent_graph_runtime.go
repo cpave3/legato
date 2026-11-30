@@ -26,7 +26,7 @@ func agentGraphFor(db *store.Store, agents service.AgentService, workflows *serv
 		return nil
 	}
 	opts := service.AgentGraphOptions{
-		Store: db, Agents: agents, Related: service.NewRelatedAgentsService(db), Inspector: checkoutInspector(),
+		Store: db, Agents: agents, Inspector: checkoutInspector(),
 	}
 	if workflows != nil {
 		opts.Runs = workflows

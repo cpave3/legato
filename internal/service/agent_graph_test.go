@@ -23,7 +23,7 @@ func newGraphFixture(t *testing.T) *graphFixture {
 	t.Helper()
 	f := &graphFixture{relatedFixture: newRelatedFixture(t), now: time.Now()}
 	f.graph = NewAgentGraphService(AgentGraphOptions{
-		Store: f.store, Agents: f.svc, Related: f.related,
+		Store: f.store, Agents: f.svc,
 		Now: func() time.Time { return f.now },
 	})
 	return f

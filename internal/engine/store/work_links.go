@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -201,7 +202,8 @@ func (s *Store) WorkRunIDsNaming(ctx context.Context, taskIDs []string) ([]strin
 		}
 		ids = append(ids, found...)
 	}
-	return ids, nil
+	slices.Sort(ids)
+	return slices.Compact(ids), nil
 }
 
 // WorkRunCard is a task, not the run's own, that a step of a run worked on.
@@ -317,13 +319,13 @@ const workPRSelect = `SELECT * FROM (
 		UNION ALL
 		SELECT lower(b.repo), json_extract(b.pr, '$.pr_number'), b.branch, COALESCE(json_extract(b.pr, '$.author'), ''),
 			lower(COALESCE(json_extract(b.pr, '$.state'), '')), '', 0, '', b.task_id, t.archived_at IS NOT NULL, 1, 0, ''
-			FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE COALESCE(json_extract(b.pr, '$.pr_number'), 0) > 0
+			FROM task_branches b JOIN tasks t ON t.id = b.task_id WHERE CASE WHEN json_valid(b.pr) THEN COALESCE(json_extract(b.pr, '$.pr_number'), 0) ELSE 0 END > 0
 		UNION ALL
 		SELECT lower(json_extract(t.pr_meta, '$.repo')), json_extract(t.pr_meta, '$.pr_number'), COALESCE(json_extract(t.pr_meta, '$.branch'), ''),
 			COALESCE(json_extract(t.pr_meta, '$.author'), ''), lower(COALESCE(json_extract(t.pr_meta, '$.state'), '')), '', 0, '', t.id, t.archived_at IS NOT NULL, 0, 0, ''
-			FROM tasks t WHERE COALESCE(json_extract(t.pr_meta, '$.pr_number'), 0) > 0 AND COALESCE(json_extract(t.pr_meta, '$.repo'), '') <> ''
+			FROM tasks t WHERE CASE WHEN json_valid(t.pr_meta) THEN json_extract(t.pr_meta, '$.pr_number') > 0 AND COALESCE(json_extract(t.pr_meta, '$.repo'), '') <> '' ELSE 0 END
 		UNION ALL
-		SELECT repo, number, branch, '', state, '', 0, '', '', 0, 0, 1, COALESCE(json_extract(status, '$.title'), '') FROM pr_status
+		SELECT repo, number, branch, '', state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(status) THEN COALESCE(json_extract(status, '$.title'), '') ELSE '' END FROM pr_status
 	) w`
 
 // The order names a tie's winner: loops, then tasks, by ID.
@@ -416,8 +418,12 @@ type WorkRef struct {
 	RunID       string `db:"run_id"`
 }
 
-// The kinds of link a WorkRef has.
+// The kinds of thread.
 const (
+	WorkLinkRun          = "run"
+	WorkLinkLoop         = "loop"
+	WorkLinkPR           = "pr"
+	WorkLinkAgent        = "agent"
 	WorkLinkBrief        = "brief"
 	WorkLinkAttention    = "attention"
 	WorkLinkApproval     = "approval"

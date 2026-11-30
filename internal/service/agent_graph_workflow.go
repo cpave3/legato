@@ -85,29 +85,18 @@ func (s *AgentGraphService) workflowPlaces(ctx context.Context, agents []AgentSe
 			}
 		}
 	}
-	for _, attempt := range attempts {
-		if attempt.ExecutorType != ReviewPassesStepType || attempt.Status != "waiting" || attempt.TaskID == "" {
-			continue
+	loops, err := openReviewLoops(ctx, s.opts.Store)
+	if err != nil {
+		return err
+	}
+	for _, loop := range loops {
+		if loop.Path == "" {
+			continue // a handoff's own, which no run moves
 		}
-		loop, err := readReviewRun(ctx, s.opts.Store, attempt.TaskID)
-		if err != nil {
-			continue
-		}
-		review, err := s.opts.Store.GetHandoffReview(ctx, attempt.TaskID)
-		if err != nil {
-			return err
-		}
-		if review == nil || review.Phase == ReviewPhaseEnded {
-			continue
-		}
-		passes[attempt.RunID] = review.Pass
-		add(AgentSlotKey(attempt.TaskID, SlotReviewer), attempt.RunID, attempt.Path, AgentRoleReviewer)
-		author := loop.AuthorTask
-		if author == "" {
-			author = loop.LinkedTask
-		}
-		if author != "" {
-			add(author, attempt.RunID, attempt.Path, AgentRoleAuthor)
+		passes[loop.RunID] = loop.Pass
+		add(AgentSlotKey(loop.HostTask, SlotReviewer), loop.RunID, loop.Path, AgentRoleReviewer)
+		if author := loop.author(); author != "" {
+			add(author, loop.RunID, loop.Path, AgentRoleAuthor)
 		}
 	}
 	for _, run := range runs {

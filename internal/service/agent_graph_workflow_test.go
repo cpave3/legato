@@ -127,7 +127,7 @@ func newWorkflowGraphFixture(t *testing.T) *graphFixture {
 	t.Helper()
 	f := newGraphFixture(t)
 	f.graph = NewAgentGraphService(AgentGraphOptions{
-		Store: f.store, Agents: f.svc, Related: f.related, Runs: NewWorkflowService(f.store, nil),
+		Store: f.store, Agents: f.svc, Runs: NewWorkflowService(f.store, nil),
 	})
 	return f
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -67,9 +66,8 @@ type RelatedLoop struct {
 
 // RelatedAgentsService finds the agents on the other side of the review
 // loops an agent takes part in. The link comes from the loops' own records
-// (the loop record a handoff's card or a run's task hosts, and the run's
-// waiting github.pr.review_passes step), never from folders: the reviewer works in
-// a clone of its own.
+// and whose work they are (openReviewLoops), never from folders: the
+// reviewer works in a clone of its own.
 type RelatedAgentsService struct {
 	db *store.Store
 }
@@ -82,105 +80,63 @@ func NewRelatedAgentsService(db *store.Store) *RelatedAgentsService {
 // RelatedAgents are the agents related to agentID (an agent ID) through an
 // open review loop: a reviewer's author (or linked task), an author's
 // reviewers. A loop drops out once it has ended: the handoff closed or the
-// loop ended, the run's review step no longer waiting.
+// loop ended, no step of its run waiting on it.
 func (s *RelatedAgentsService) RelatedAgents(ctx context.Context, agentID string) ([]RelatedAgent, error) {
 	taskID, slot := SplitAgentID(agentID)
-	runLoops, err := s.openRunLoops(ctx)
+	if IsNamedSlot(slot) && slot != SlotReviewer {
+		return nil, nil
+	}
+	loops, err := openReviewLoops(ctx, s.db)
 	if err != nil {
 		return nil, err
 	}
 	var out []RelatedAgent
-	if slot == SlotReviewer {
-		if run, ok := runLoops[taskID]; ok {
-			return s.runAuthor(ctx, taskID, run)
+	for i := range loops {
+		loop := &loops[i]
+		var row RelatedAgent
+		ok := false
+		switch {
+		case slot == SlotReviewer && loop.HostTask == taskID:
+			row, ok, err = s.authorRow(ctx, loop)
+		case slot == store.SlotMain && loop.author() == taskID:
+			row, ok, err = s.reviewerRow(ctx, loop)
 		}
-		loop, err := s.openHandoffLoop(ctx, taskID)
-		if err != nil || loop == nil {
-			return nil, err
-		}
-		row, err := s.agentRow(ctx, taskID, store.SlotMain, RelatedRoleAuthor)
-		if err != nil {
-			return nil, err
-		}
-		row.Loop = handoffRelatedLoop(taskID, loop)
-		return append(out, row), nil
-	}
-	if IsNamedSlot(slot) {
-		return nil, nil
-	}
-	if _, isRun := runLoops[taskID]; !isRun {
-		loop, err := s.openHandoffLoop(ctx, taskID)
-		if err != nil {
-			return nil, err
-		}
-		if loop != nil {
-			if row, ok, err := s.reviewerRow(ctx, taskID, loop); err != nil {
-				return nil, err
-			} else if ok {
-				row.Loop = handoffRelatedLoop(taskID, loop)
-				out = append(out, row)
-			}
-		}
-	}
-	for _, run := range sortedRunLoops(runLoops) {
-		if run.run.AuthorTask != taskID && (run.run.AuthorTask != "" || run.run.LinkedTask != taskID) {
-			continue
-		}
-		loop, err := s.db.GetHandoffReview(ctx, run.taskID)
-		if err != nil {
-			return nil, err
-		}
-		if loop == nil || loop.Phase == ReviewPhaseEnded {
-			continue
-		}
-		row, ok, err := s.reviewerRow(ctx, run.taskID, loop)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
-			row.Loop = runRelatedLoop(run.taskID, run.run, loop)
+			row.Loop = relatedLoop(loop)
 			out = append(out, row)
 		}
 	}
 	return out, nil
 }
 
-// runAuthor is what a run's reviewer relates to: its author's main slot, or
-// the linked board task when no agent authors the loop, or nothing.
-func (s *RelatedAgentsService) runAuthor(ctx context.Context, taskID string, run *reviewRun) ([]RelatedAgent, error) {
-	loop, err := s.db.GetHandoffReview(ctx, taskID)
+// authorRow is what a loop's reviewer relates to: its author's main slot,
+// or the board task it is linked to when no agent authors the loop.
+func (s *RelatedAgentsService) authorRow(ctx context.Context, loop *openReviewLoop) (RelatedAgent, bool, error) {
+	author := loop.author()
+	if author == "" {
+		return RelatedAgent{}, false, nil
+	}
+	if loop.handoff() || (loop.AgentAuthor && loop.Owner.Via == WorkViaAuthorTask) {
+		row, err := s.agentRow(ctx, author, store.SlotMain, RelatedRoleAuthor)
+		return row, err == nil, err
+	}
+	task, err := s.db.GetTask(ctx, author)
+	if errors.Is(err, store.ErrNotFound) {
+		return RelatedAgent{}, false, nil
+	}
 	if err != nil {
-		return nil, err
+		return RelatedAgent{}, false, err
 	}
-	if loop == nil || loop.Phase == ReviewPhaseEnded {
-		return nil, nil
-	}
-	var row RelatedAgent
-	switch {
-	case run.AuthorTask != "":
-		if row, err = s.agentRow(ctx, run.AuthorTask, store.SlotMain, RelatedRoleAuthor); err != nil {
-			return nil, err
-		}
-	case run.LinkedTask != "":
-		task, err := s.db.GetTask(ctx, run.LinkedTask)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		row = RelatedAgent{TaskID: task.ID, Slot: store.SlotMain, Title: task.Title, Role: RelatedRoleLinkedTask, Status: RelatedAgentNone}
-	default:
-		return nil, nil
-	}
-	row.Loop = runRelatedLoop(taskID, run, loop)
-	return []RelatedAgent{row}, nil
+	return RelatedAgent{TaskID: task.ID, Slot: store.SlotMain, Title: task.Title, Role: RelatedRoleLinkedTask, Status: RelatedAgentNone}, true, nil
 }
 
 // reviewerRow is a loop's reviewer: the reviewer slot's newest agent, which
 // stays (marked ended) while the loop is open. None before a first pass.
-func (s *RelatedAgentsService) reviewerRow(ctx context.Context, taskID string, loop *store.HandoffReview) (RelatedAgent, bool, error) {
-	row, err := s.agentRow(ctx, taskID, SlotReviewer, RelatedRoleReviewer)
+func (s *RelatedAgentsService) reviewerRow(ctx context.Context, loop *openReviewLoop) (RelatedAgent, bool, error) {
+	row, err := s.agentRow(ctx, loop.HostTask, SlotReviewer, RelatedRoleReviewer)
 	if err != nil {
 		return RelatedAgent{}, false, err
 	}
@@ -220,64 +176,14 @@ func (s *RelatedAgentsService) agentRow(ctx context.Context, taskID, slot, role 
 	return row, nil
 }
 
-// openHandoffLoop is a card's review loop while its handoff is open and the
-// loop has not ended; nil when there is none.
-func (s *RelatedAgentsService) openHandoffLoop(ctx context.Context, taskID string) (*store.HandoffReview, error) {
-	if _, err := s.db.OpenHandoffForTask(ctx, taskID); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil
-		}
-		return nil, err
+// relatedLoop is a loop as a related agent row names it.
+func relatedLoop(loop *openReviewLoop) RelatedLoop {
+	out := RelatedLoop{Kind: RelatedLoopWorkflow, TaskID: loop.HostTask, Phase: relatedPhase(loop.Phase), RunID: loop.RunID,
+		Link: fmt.Sprintf("/workflows/runs/%s", loop.RunID)}
+	if loop.handoff() {
+		out.Kind, out.RunID, out.Link = RelatedLoopHandoff, "", "/board?highlight_task="+loop.HostTask
 	}
-	loop, err := s.db.GetHandoffReview(ctx, taskID)
-	if err != nil || loop == nil {
-		return nil, err
-	}
-	if loop.Phase == ReviewPhaseEnded || loop.Phase == ReviewPhaseSkipped {
-		return nil, nil
-	}
-	return loop, nil
-}
-
-type openRunLoop struct {
-	taskID string
-	run    *reviewRun
-}
-
-// openRunLoops are the runs whose review step waits on its loop, by the
-// run's task.
-func (s *RelatedAgentsService) openRunLoops(ctx context.Context) (map[string]*reviewRun, error) {
-	attempts, err := s.db.ListWaitingWorkflowAttemptsByExecutor(ctx, ReviewPassesStepType)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]*reviewRun{}
-	for _, attempt := range attempts {
-		run, err := readReviewRun(ctx, s.db, attempt.TaskID)
-		if err != nil {
-			continue
-		}
-		out[attempt.TaskID] = run
-	}
-	return out, nil
-}
-
-func sortedRunLoops(loops map[string]*reviewRun) []openRunLoop {
-	out := make([]openRunLoop, 0, len(loops))
-	for taskID, run := range loops {
-		out = append(out, openRunLoop{taskID: taskID, run: run})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].taskID < out[j].taskID })
 	return out
-}
-
-func handoffRelatedLoop(taskID string, loop *store.HandoffReview) RelatedLoop {
-	return RelatedLoop{Kind: RelatedLoopHandoff, TaskID: taskID, Phase: relatedPhase(loop.Phase), Link: "/board?highlight_task=" + taskID}
-}
-
-func runRelatedLoop(taskID string, run *reviewRun, loop *store.HandoffReview) RelatedLoop {
-	return RelatedLoop{Kind: RelatedLoopWorkflow, TaskID: taskID, Phase: relatedPhase(loop.Phase), RunID: run.RunID,
-		Link: fmt.Sprintf("/workflows/runs/%s", run.RunID)}
 }
 
 // relatedPhase names the author's turn, which the loop record keeps as "".

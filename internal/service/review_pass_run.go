@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -940,32 +939,10 @@ func (c *ReviewRunCaller) sameToolWarning(ctx context.Context, author string, se
 	return []string{warning}
 }
 
-// linkedTask is the board task the pull request belongs to, or "": a task
-// that tracks it on one of its branches first (a stack's middle pull request
-// too), else owner lookup.
+// linkedTask is the board task the pull request belongs to, or ""
+// (linkedPRTask).
 func (c *ReviewRunCaller) linkedTask(ctx context.Context, repo string, number int, branch string) string {
-	if tracked, err := c.engine.db.ListTrackedTaskBranches(ctx); err == nil {
-		ids := make([]string, 0, len(tracked))
-		for id := range tracked {
-			ids = append(ids, id)
-		}
-		sort.Strings(ids)
-		for _, id := range ids {
-			for _, b := range tracked[id] {
-				if b.PR != nil && b.PR.PRNumber == number && strings.EqualFold(b.Repo, repo) {
-					return id
-				}
-			}
-		}
-	}
-	if c.opts.Owners == nil {
-		return ""
-	}
-	matches, err := c.opts.Owners.Lookup(ctx, OwnerQuery{Repo: repo, PR: number, Branch: branch})
-	if err != nil || len(matches) == 0 {
-		return ""
-	}
-	return matches[0].Task.ID
+	return linkedPRTask(ctx, c.engine.db, c.opts.Owners, repo, number, branch)
 }
 
 // loopClosed removes a closed run loop's clone (Close's side effect).
