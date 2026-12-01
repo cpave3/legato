@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -119,7 +121,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	db := c.engine.db
 	refused := map[string]bool{}
 	var errs []ShippingRefreshError
-	var hosts, cards []string
+	var hosts []string
 	var read []events.PRRef
 	for _, loop := range active {
 		if refused[loop.Repo] {
@@ -140,9 +142,6 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 		recordPRStatuses(ctx, db, nil, loop.Repo, at, layers)
 		read = append(read, prRefs(loop.Repo, numbers...)...)
-		if loop.Task != nil {
-			cards = append(cards, loop.Task.ID)
-		}
 		if loop.Open {
 			// The check items the heads read now settle close at once.
 			if err := c.engine.settleWatchedChecks(ctx, loop.LoopID, layers); err != nil {
@@ -164,9 +163,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 	}
 	c.catchUp(ctx, hosts, read)
-	if err := c.workOutRead(ctx, cards, read); err != nil {
-		log.Printf("shipping: working out the items that were read: %v", err)
-	}
+	c.workOutRead(ctx, active, read)
 	return errs, nil
 }
 
@@ -188,18 +185,26 @@ func (c *ReviewRunCaller) catchUp(ctx context.Context, hosts []string, read []ev
 
 // workOutRead has the items the read was of worked out again: the loops', and
 // those of their pull requests.
-func (c *ReviewRunCaller) workOutRead(ctx context.Context, cards []string, read []events.PRRef) error {
+func (c *ReviewRunCaller) workOutRead(ctx context.Context, loops []ShippingLoop, read []events.PRRef) {
 	work, ok := c.workReader().(interface {
 		WorkOutRead(ctx context.Context, cards, prs []string) error
 	})
 	if !ok || len(read) == 0 {
-		return nil
+		return
 	}
-	prs := make([]string, 0, len(read))
+	prs := map[string]bool{}
 	for _, pr := range read {
-		prs = append(prs, WorkPRID(pr.Repo, pr.Number))
+		prs[WorkPRID(pr.Repo, pr.Number)] = true
 	}
-	return work.WorkOutRead(ctx, cards, prs)
+	var cards []string
+	for _, loop := range loops {
+		if loop.Task != nil && slices.ContainsFunc(loop.Layers, func(l ShippingLayer) bool { return prs[WorkPRID(loop.Repo, l.Number)] }) {
+			cards = append(cards, loop.Task.ID)
+		}
+	}
+	if err := work.WorkOutRead(ctx, cards, slices.Sorted(maps.Keys(prs))); err != nil {
+		log.Printf("shipping: working out the items that were read: %v", err)
+	}
 }
 
 // shippingRefreshError is a loop's failed read, as the page says it. A

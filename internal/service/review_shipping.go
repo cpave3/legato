@@ -237,6 +237,11 @@ func (c *ReviewRunCaller) ShippingOf(ctx context.Context, loopIDs []string) ([]S
 	return loops, c.showWork(ctx, loops)
 }
 
+// approved says its phase is after the approval, and before its end.
+func (l *ShippingLoop) approved() bool {
+	return l.Phase == ShippingApproved || l.Phase == ShippingWatching || l.Phase == ShippingWaitingForMerge
+}
+
 // active says the page lists the loop as open, or waiting for the merge.
 func (l *ShippingLoop) active() bool { return l.Open || l.Phase == ShippingWaitingForMerge }
 
@@ -257,11 +262,15 @@ func (c *ReviewRunCaller) workReader() WorkReader {
 // showWork gives the active loops their items' states, in one read.
 func (c *ReviewRunCaller) showWork(ctx context.Context, loops []ShippingLoop) error {
 	var cards []string
+	tied := map[string][]*ShippingLoop{}
 	for i := range loops {
 		loop := &loops[i]
-		loop.Untied = loop.active() && loop.Task == nil
-		if loop.active() && loop.Task != nil && !slices.Contains(cards, loop.Task.ID) {
+		if !loop.active() {
+			continue
+		}
+		if loop.Untied = loop.Task == nil; !loop.Untied {
 			cards = append(cards, loop.Task.ID)
+			tied[loop.Task.ID] = append(tied[loop.Task.ID], loop)
 		}
 	}
 	reader := c.workReader()
@@ -269,15 +278,12 @@ func (c *ReviewRunCaller) showWork(ctx context.Context, loops []ShippingLoop) er
 		return nil
 	}
 	work, err := reader.CardWork(ctx, cards)
-	if err != nil {
-		return err
-	}
-	for i := range loops {
-		if loop := &loops[i]; loop.active() && loop.Task != nil && work[loop.Task.ID] != nil {
-			loop.show(*work[loop.Task.ID])
+	for card, shown := range work {
+		for _, loop := range tied[card] {
+			loop.show(*shown)
 		}
 	}
-	return nil
+	return err
 }
 
 // show gives a loop its item's state, and of the item's other decisions the
@@ -355,7 +361,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Pass = rec.Pass + 1
 	}
 	loop.Phase = shippingPhase(rec, d, chain)
-	if outcome := layersEnded(loop.Layers); outcome != "" && (loop.Open || loop.Phase == ShippingWaitingForMerge) {
+	if outcome := layersEnded(loop.Layers); outcome != "" && loop.active() {
 		// GitHub has the whole stack merged or closed: the page lists it
 		// as ended now, though its loop has not caught up.
 		loop.Phase, loop.Open, loop.Settling, loop.Step, loop.Outcome = ShippingEnded, false, true, "", outcome
@@ -363,7 +369,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	if !loop.Open {
 		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
 	}
-	loop.HeadMoved = moved && (loop.Phase == ShippingApproved || loop.Phase == ShippingWatching || loop.Phase == ShippingWaitingForMerge)
+	loop.HeadMoved = moved && loop.approved()
 	return loop
 }
 

@@ -90,7 +90,7 @@ export function ShippingPage() {
         })}
       </div>}
       {!shipping.loading && !shipping.error && !anyOpen && (filter === "active" || filter === "ready") && <p className="mt-6 text-sm text-lw-text-2">No review loops are open.</p>}
-      {work.late && loops.length > 0 && <div className="mt-3"><Stopped {...work.late} {...work.retry} /></div>}
+      <Late work={work} loops={loops} />
       <ActsProvider items={acted(loops, work.view)} off={work.off}>
         {shown.length > 0 && <ul aria-label="Review loops" className="mt-4 flex flex-col gap-3">
           {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} usage={usage[loop.loop_id]} now={now} reload={shipping.reload} work={work} />)}
@@ -121,6 +121,10 @@ function useWork(now: number): Work {
     title: unanswered ? "Legato is not answering." : `Legato stopped working out states at ${from}.`,
     detail: `The states below are from ${from}. Their buttons are off until it answers.`,
   } : null }
+}
+
+function Late({ work, loops }: { work: Work; loops: ShippingLoop[] }) {
+  return work.late && loops.length > 0 ? <div className="mt-3"><Stopped {...work.late} {...work.retry} /></div> : null
 }
 
 // acted are the items of the rows, as the rows have them; a dialog finds its
@@ -201,6 +205,34 @@ function Untied({ loop, off, reload }: { loop: ShippingLoop; off: boolean; reloa
   </>
 }
 
+// Threads are the loop's own: its phase, its pull requests and its steward; or
+// how it ended.
+function Threads({ loop, active, now }: { loop: ShippingLoop; active: boolean; now: number }) {
+  return <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
+    {active && (loop.work || loop.untied) && <p className="text-xs font-medium text-lw-text">{phaseWords(loop)}{loop.head_moved && " · new commits since approval"}</p>}
+    {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
+    {active ? <Standing loop={loop} now={now} /> : <Ended loop={loop} now={now} />}
+  </div>
+}
+
+function Standing({ loop, now }: { loop: ShippingLoop; now: number }) {
+  const ci = ciWords(loop)
+  const draftProblem = draftProblemWords(loop)
+  return <>
+    <div className="text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>
+    {ci && <p className="text-xs text-lw-text-2">{ci}</p>}
+    <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>
+    {draftProblem && <p className="text-xs text-lw-text">{draftProblem}</p>}
+    {loop.steward && <StewardLine loop={loop} words={stewardWords(loop, now)} />}
+  </>
+}
+
+function Ended({ loop, now }: { loop: ShippingLoop; now: number }) {
+  if (loop.settling) return <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>
+  const when = loop.closed_at ? ago(loop.closed_at, now) : ""
+  return when ? <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p> : null
+}
+
 function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void>; work: Work }) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
@@ -209,9 +241,6 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
   const place = shippingPlace(loop)
   const active = place !== "ended"
   const actions = loop.run_id && loop.step ? (loop.actions ?? []).filter(action => rowActions.includes(action)) : []
-  const ci = ciWords(loop)
-  const draftProblem = draftProblemWords(loop)
-  const steward = stewardWords(loop, now)
   const title = loop.task?.title || loop.task?.id || loop.repo
 
   async function act(action: ReviewLoopAction) {
@@ -229,7 +258,6 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
     }
   }
 
-  const when = loop.closed_at ? ago(loop.closed_at, now) : ""
   return <li data-place={place} className={cn("@container min-w-0 rounded-lg border border-l-4 border-lw-line bg-lw-surface p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4", active && edges[shippingLook(loop).tone])}>
     <div className="min-w-0">
       <StateChip loop={loop} />
@@ -246,17 +274,7 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
       {loop.work && <Why work={loop.work} view={work.view} now={now} />}
       {place === "untied" && <Untied loop={loop} off={work.off} reload={reload} />}
     </div>
-    <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
-      {active && (loop.work || loop.untied) && <p className="text-xs font-medium text-lw-text">{phaseWords(loop)}{loop.head_moved && " · new commits since approval"}</p>}
-      {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
-      {active && <div className="text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>}
-      {active && ci && <p className={"text-xs text-lw-text-2"}>{ci}</p>}
-      {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
-      {active && draftProblem && <p className="text-xs text-lw-text">{draftProblem}</p>}
-      {active && loop.steward && <StewardLine loop={loop} words={steward} />}
-      {loop.settling && <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>}
-      {!active && !loop.settling && when && <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p>}
-    </div>
+    <Threads loop={loop} active={active} now={now} />
     <div className="mt-2 min-w-0 text-xs text-lw-text-2 md:mt-0">
       {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
       {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
