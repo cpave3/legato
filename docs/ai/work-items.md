@@ -24,6 +24,7 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | `internal/service/work_engine.go`, `work_engine_times.go` | `WorkEngine`: recompute, sweep, `List`, `Get`, `Facts`, `History`, `Sources`, `Carried`; when each item was read, as computed or heard |
 | `internal/service/worker_work.go` | What a main keeps of the state a worker sends |
 | `internal/service/work_view.go` | `View` and `Show`, what the API serves |
+| `internal/service/work_lifecycle.go`, `work_explain.go`, `work_item_threads.go`, `internal/engine/store/work_item_page.go` | What one item's page is served besides its state and facts: its stages, its rule and facts in words, its threads |
 | `internal/service/work_disagreements.go` | The disagreement log |
 | `internal/engine/store/work_items.go`, `work_disagreements.go`, `work_conditions.go`, `work_condition_facts.go` | The tables, and the bulk reads of facts and conditions |
 | `internal/server/work_items.go`, `work_conditions.go` | The API and the live message |
@@ -201,7 +202,7 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 
 - `GET /api/work-items`: `{as_of, revision, sources: [{name, of?, read_at, behind?}], lanes: {needs_you, stalled, blocked, moving, done}, needs_you: {min, max, certain, items: [task_id], may_need_you: [task_id], next?: {task_id, key, text}}, items, blocked: [{predicate, target, label, of?, unblocks}], untied: [{kind, thread_id, title?, since?}], parked, parked_started, load}`. `items` are those of a lane, so the counts add up to them (`lanes.needs_you` counts those last known too); `parked` counts the parked ones, `parked_started` those of them in a column named Doing or Review, and items done before today are in neither. `untied` is `WorkLinks.Untied`, read then. `load` is `GET /api/agents/load`'s answer ([Web UI](web-ui.md) § Load).
 - An item: `{task_id, key, title?, column?, state, lane?, reason?, rule, pass?, last_progress_at?, slow?: {since, at}, conditions, stall?, decision?, also?, unblocks: {count, items: [{task_id, key, title?, state, lane, direct}]}, behind, worker?: {instance_id, name, as_of?}, revision, as_of}`. `conditions` are those not met, `[{id?, predicate, target, label, source, declared_by?, reason?, on?, answer, last_known?, of?: {task_id, key}}]`, `id` a declared one's, none for an item that is done; `stall` is `{key, rule, since, healing? | nudge?}`; `decision` and `also` as above (§ Decisions). `slow`, of a moving item, is the first of its clocks to be half way to a stall: since when it runs, and when half its threshold is over (`WorkFacts.slow`; none by a source past its budget). `worker` is the worker of a card away on one, `as_of` when it worked the state out, absent from one that sends none.
-- `GET /api/work-items/{task_id}`: the item's fields, its state as it is kept, at its `as_of`; `facts` as they are **now**, read at `facts_read_at`, so they may say what the state does not yet; `sources` (`agents` and `runs` as the state has them, each other as it was last read); and `history` (`[{id, task_id, from_state, to_state, reason, cause, at}]`, newest first, 200 at most). `404` for no item.
+- `GET /api/work-items/{task_id}`: the item's fields, its state as it is kept, at its `as_of`; `facts` as they are **now**, read at `facts_read_at`, so they may say what the state does not yet; `sources` (`agents` and `runs` as the state has them, each other as it was last read); and `history` (`[{id, task_id, from_state, to_state, reason, cause, at}]`, newest first, 200 at most). `404` for no item. With them, for its page (below): `state_since`, `repos`, `because`, `why`, `lifecycle`, `prs`, `agents`, `attention`, `cards`.
 - `GET /api/work-items/disagreements[?open=true]`: below.
 - `POST /api/work-items/{task_id}/conditions` `{on, reason}`: `201` with the condition, `{id, task_id, predicate, target, label, source, declared_by, reason, created_at}`. `DELETE /api/work-items/{task_id}/conditions/{id}`, or `…/conditions?on=<condition>`: `{"status": "ok"}`. `task_id` is the card's ID or its ticket's key. Both are `ClassChange`, the operator's: `400` for no condition, `403` not allowed, `404` no item or none that stands, `409` met already, a loop or an away card.
 - `POST /api/work-items/{task_id}/nudge`: `200` `{task_id, act, label, nudges}`; `403` not allowed, `404` no item, `409` nothing to nudge (not stalled, healing, yours to decide), nudged already, or a card away, `502` it failed, or this process cannot make it. `ClassChange`.
@@ -209,6 +210,19 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 - `POST /api/work-items/{task_id}/park` `{reason, confirm?}`: `200` `{task_id, key, reason, stops: [{act, id, label}], confirm, parked}`; without `confirm` it only lists. `400` no reason, `403` not allowed, `404` no item, `409` the list changed, or a card away, `502` something could not be stopped. `ClassRisky`.
 - `GET /api/work-items/measures[?days=7]` (90 at most): `{days, since?, entered, decided, parked, without_act, unknown, never_a_row, decide_seconds, left: [line], acts: [{decision, task_id, title?, at}]}`.
 - WebSocket `work_items_changed` `{task_ids, revision}`, for each write of this process's engine or another's; `{resync: true, revision}` with no `task_ids` when any may have changed. A sweep that found nothing is not sent: its time is in the next read's `as_of`.
+
+### One item's page
+
+`Show` adds what the drill-down (LEG-744, [Web UI](web-ui.md) § One work item) draws, so a page works out nothing. All of it is as the facts are now (`facts_read_at`), but for the state, its decision and its `conditions`, which are as kept.
+
+- `lifecycle: [{name, status, detail?, at?}]` (`workLifecycle`, pure: facts, kept state, log): **Built**; each run of review passes, which ends with an approval, the next being a **Re-entry** (`Review passes 1–3`, `Re-entry, passes 4–5`), whose detail has why it was entered, from the change to `in_review` the log has between the two; **Brief and ready**, of an item with a loop; **Merge**. `status` is `done`, `now` or `ahead`, and `detail` of one ahead what it waits on. Without a loop, Review is what its required reviews stand at (left out when none is required). None for a card away on a worker, and for one at rest without a pull request. A discarded pass is in no run.
+- `why: {rule, text, facts: [{text, at?}]}` and `because: [{text, at?}]` (`work_explain.go`, pure): the rule in words (`ruleTexts`, every rule of the table has one, held by a test; `worker:<rule>` is its worker's), the facts in words, and what the leading decision rests on besides its reason: of a stuck review the last pass's line, what was pushed since and the approvals that stand; of a merge or review GitHub's word, the loop's approval of the head and who approved.
+- `prs: [{repo, number, title?, url, status, waits_for?}]`: `status` is LEG-725's (`PRStatusView`), those that ended last.
+- `agents: [{execution_id, task_id, agent_id?, role, kind?, status, activity?, since?, ended_at?, earlier?}]`: the newest of each role on each task, ended ones too, those that run first. A role is `author` (of a loop), `reviewer`, `briefer`, a named slot's or a swarm's own word, else `agent`; reviewers and briefers are those of the item's loops, also where another card's loop holds its pull requests. `agent_id` opens one that runs or can be resumed.
+- `attention`: the open Attention items tied to it by its links, as `{id, title, reason?, tier, since?, navigation}`.
+- `cards: {task_id: {key, title?}}`: the cards of its loops' pull requests. In `facts`, `Show` alone also fills each pass's `line` (its summary's first line, else why it ended, else its verdict) and each layer's `task`, the card its pull request is of.
+
+Cost is not here: it is `GET /api/report/usage?task=<key>` ([Token usage](token-usage.md)).
 
 ## Handed-off cards
 
@@ -233,4 +247,4 @@ A disagreement is recorded once: `{id, task_id, surface, item_says (the state), 
 
 ## What later tickets add
 
-The page's drill-down and actions (LEG-744, LEG-745), the board, agent lists and TUI reading the engine (LEG-746), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).
+The page's actions (LEG-745), the board, agent lists and TUI reading the engine (LEG-746), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).

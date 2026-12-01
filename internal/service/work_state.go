@@ -257,17 +257,22 @@ func workDone(f *WorkFacts, now time.Time) *WorkState {
 		return nil
 	}
 	state := inWorkState(WorkDone, WorkRuleDoneColumn, "The card is in %s", nameOr(f.Card.Column, "Done"))
-	var ended []string
-	for i := range f.PRs {
-		ended = append(ended, f.PRs[i].name()+" "+f.PRs[i].State)
-	}
-	if len(ended) > 0 {
-		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", strings.Join(ended, ", "))
+	if len(f.PRs) > 0 {
+		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", f.endings())
 	}
 	if f.endedAt().Before(workDay(now)) {
 		state.Lane = ""
 	}
 	return state
+}
+
+// endings are how the pull requests ended.
+func (f *WorkFacts) endings() string {
+	var ended []string
+	for i := range f.PRs {
+		ended = append(ended, f.PRs[i].name()+" "+f.PRs[i].State)
+	}
+	return strings.Join(ended, ", ")
 }
 
 // workParked is an item that is not done, with no live thread.

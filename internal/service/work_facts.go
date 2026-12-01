@@ -248,14 +248,19 @@ type WorkLayerFact struct {
 	CleanHead  string `json:"clean_head,omitempty"`
 	PinnedHead string `json:"pinned_head,omitempty"`
 	AuthorTask string `json:"author_task,omitempty"`
+	// Task is the card the pull request is of, read for one item's page alone
+	// (Show).
+	Task string `json:"task,omitempty"`
 }
 
-// WorkPassFact is a pass of a loop.
+// WorkPassFact is a pass of a loop. Line is what it said in one line, read
+// for one item's page alone (Show).
 type WorkPassFact struct {
 	Pass      int       `json:"pass"`
 	State     string    `json:"state"`
 	Verdict   string    `json:"verdict,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
+	Line      string    `json:"line,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 }

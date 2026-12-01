@@ -1,0 +1,2007 @@
+{
+  "CE-8": {
+    "task_id": "CE-8",
+    "key": "CE-8",
+    "title": "The Legato hook declares its binary",
+    "column": "Review",
+    "state": "blocked",
+    "lane": "blocked",
+    "reason": "Waits for LEG-730 to run here (the hook needs a Legato that knows its declaration)",
+    "rule": "condition",
+    "last_progress_at": "2026-11-30T05:19:00Z",
+    "conditions": [
+      {
+        "id": 2,
+        "predicate": "running",
+        "target": "LEG-730@srv-home",
+        "label": "LEG-730 to run here",
+        "source": "agent",
+        "declared_by": "CE-8",
+        "reason": "the hook needs a Legato that knows its declaration",
+        "answer": "unmet",
+        "of": {
+          "task_id": "LEG-730",
+          "key": "LEG-730"
+        }
+      }
+    ],
+    "behind": [],
+    "unblocks": {
+      "count": 0,
+      "items": []
+    },
+    "revision": 0,
+    "as_of": "2026-11-30T05:21:08Z",
+    "facts": {
+      "task_id": "CE-8",
+      "read_at": "2026-11-30T05:21:08Z",
+      "card": {
+        "key": "CE-8",
+        "title": "The Legato hook declares its binary",
+        "column": "Review",
+        "entered_at": "2026-11-30T04:00:00Z",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      "ticket": {
+        "provider": "burnlite",
+        "key": "CE-8",
+        "read_at": "2026-11-30T05:15:00Z"
+      },
+      "prs": [
+        {
+          "repo": "cpave3/codeeval",
+          "number": 5,
+          "title": "The Legato hook declares its binary",
+          "state": "open",
+          "head": "c5c5c5",
+          "verdict": {
+            "state": "ready",
+            "label": "Ready to merge"
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        }
+      ],
+      "loops": [
+        {
+          "id": "rl-ce8",
+          "owner": "CE-8",
+          "repo": "cpave3/codeeval",
+          "open": true,
+          "phase": "clean",
+          "approved": true,
+          "author_task": "CE-8",
+          "host_task": "own-wr-ce8",
+          "run_id": "wr-ce8",
+          "pass": 1,
+          "max_passes": 5,
+          "stewarding": true,
+          "created_at": "2026-11-30T04:00:05Z",
+          "confirmed_at": "2026-11-30T04:20:00Z",
+          "layers": [
+            {
+              "number": 5,
+              "state": "open",
+              "clean_head": "c5c5c5",
+              "pinned_head": "c5c5c5",
+              "author_task": "CE-8",
+              "task": "CE-8"
+            }
+          ],
+          "passes": [
+            {
+              "pass": 1,
+              "state": "posted",
+              "verdict": "clean",
+              "line": "Seven PRs read. Four blockers on #2203.",
+              "started_at": "2026-11-30T04:00:30Z",
+              "ended_at": "2026-11-30T04:18:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "runs": [
+        {
+          "id": "wr-ce8",
+          "workflow": "review-loop",
+          "title": "Review loop",
+          "status": "running",
+          "live": true,
+          "current_step": "steward/0/watch",
+          "created_at": "2026-11-30T04:00:00Z",
+          "progress_at": "2026-11-30T04:20:30Z",
+          "steps": [
+            {
+              "path": "steward",
+              "title": "Look after the pull requests",
+              "type": "",
+              "status": "running",
+              "started_at": "2026-11-30T04:20:30Z"
+            },
+            {
+              "path": "steward/0/watch",
+              "title": "Watch",
+              "type": "github.pr.review.wait",
+              "status": "waiting",
+              "mode": "watch",
+              "started_at": "2026-11-30T04:20:30Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "conditions": [
+        {
+          "id": 2,
+          "predicate": "running",
+          "target": "LEG-730@srv-home",
+          "label": "LEG-730 to run here",
+          "source": "agent",
+          "declared_by": "CE-8",
+          "reason": "the hook needs a Legato that knows its declaration",
+          "of_task": "LEG-730",
+          "of_key": "LEG-730",
+          "known": {
+            "state": "open"
+          }
+        }
+      ]
+    },
+    "facts_read_at": "2026-11-30T05:21:08Z",
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "github",
+        "read_at": "2026-11-30T05:20:28Z"
+      }
+    ],
+    "history": [],
+    "repos": [
+      "cpave3/codeeval"
+    ],
+    "why": {
+      "rule": "condition",
+      "text": "It waits for something that is not so yet, and nothing of it can go on without that",
+      "facts": [
+        {
+          "text": "The card is in Review",
+          "at": "2026-11-30T04:00:00Z"
+        },
+        {
+          "text": "#5: Ready to merge",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "Review loop of #5: approved",
+          "at": "2026-11-30T04:20:00Z"
+        },
+        {
+          "text": "Look after the pull requests is running, in Review loop",
+          "at": "2026-11-30T04:20:30Z"
+        },
+        {
+          "text": "Watch is waiting, in Review loop",
+          "at": "2026-11-30T04:20:30Z"
+        },
+        {
+          "text": "Waits for LEG-730 to run here: the hook needs a Legato that knows its declaration"
+        }
+      ]
+    },
+    "lifecycle": [
+      {
+        "name": "Built",
+        "status": "done",
+        "detail": "#5",
+        "at": "2026-11-30T04:00:05Z"
+      },
+      {
+        "name": "Review pass 1",
+        "status": "done",
+        "detail": "approved",
+        "at": "2026-11-30T04:18:00Z"
+      },
+      {
+        "name": "Brief and ready",
+        "status": "done"
+      },
+      {
+        "name": "Merge",
+        "status": "ahead",
+        "detail": "waits for LEG-730 to run here"
+      }
+    ],
+    "prs": [
+      {
+        "repo": "cpave3/codeeval",
+        "number": 5,
+        "title": "The Legato hook declares its binary",
+        "url": "https://github.com/cpave3/codeeval/pull/5",
+        "status": {
+          "state": "ready",
+          "label": "Ready to merge",
+          "tone": "live",
+          "head": "c5c5c5",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "LEG-730 to run here"
+      }
+    ],
+    "agents": [],
+    "attention": [],
+    "cards": {
+      "PROP-608": {
+        "key": "PROP-608",
+        "title": "Proposals review fixes"
+      },
+      "PROP-629": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      }
+    }
+  },
+  "LEG-731": {
+    "task_id": "LEG-731",
+    "key": "LEG-731",
+    "title": "Make the timing-dependent Go tests deterministic",
+    "column": "Review",
+    "state": "ready_to_merge",
+    "lane": "needs_you",
+    "reason": "#511 is ready to merge",
+    "rule": "layers_ready",
+    "last_progress_at": "2026-11-30T05:19:00Z",
+    "conditions": [],
+    "decision": {
+      "id": "merge:cpave3/legato#511",
+      "kind": "merge",
+      "verb": "Merge #511",
+      "target": "https://github.com/cpave3/legato/pull/511",
+      "reason": "#511 is ready to merge",
+      "since": "2026-11-30T05:19:00Z",
+      "cleared_when": "merged_or_not_ready",
+      "unblocks": {
+        "count": 2,
+        "items": [
+          {
+            "task_id": "LEG-730",
+            "key": "LEG-730",
+            "title": "Managed hooks declare their dependencies",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          },
+          {
+            "task_id": "CE-8",
+            "key": "CE-8",
+            "title": "The Legato hook declares its binary",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": false
+          }
+        ]
+      }
+    },
+    "behind": [],
+    "unblocks": {
+      "count": 2,
+      "items": [
+        {
+          "task_id": "LEG-730",
+          "key": "LEG-730",
+          "title": "Managed hooks declare their dependencies",
+          "state": "blocked",
+          "lane": "blocked",
+          "direct": true
+        },
+        {
+          "task_id": "CE-8",
+          "key": "CE-8",
+          "title": "The Legato hook declares its binary",
+          "state": "blocked",
+          "lane": "blocked",
+          "direct": false
+        }
+      ]
+    },
+    "revision": 0,
+    "as_of": "2026-11-30T05:21:08Z",
+    "facts": {
+      "task_id": "LEG-731",
+      "read_at": "2026-11-30T05:21:08Z",
+      "card": {
+        "key": "LEG-731",
+        "title": "Make the timing-dependent Go tests deterministic",
+        "column": "Review",
+        "entered_at": "2026-11-30T03:40:00Z",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      "ticket": {
+        "provider": "burnlite",
+        "key": "LEG-731",
+        "read_at": "2026-11-30T05:15:00Z"
+      },
+      "prs": [
+        {
+          "repo": "cpave3/legato",
+          "number": 511,
+          "title": "Make the timing-dependent Go tests deterministic",
+          "state": "open",
+          "head": "5110aaa",
+          "verdict": {
+            "state": "ready",
+            "label": "Ready to merge"
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        }
+      ],
+      "loops": [
+        {
+          "id": "rl-731",
+          "owner": "LEG-731",
+          "repo": "cpave3/legato",
+          "open": true,
+          "phase": "clean",
+          "approved": true,
+          "author_task": "LEG-731",
+          "host_task": "own-wr-731-loop",
+          "run_id": "wr-731-loop",
+          "pass": 2,
+          "max_passes": 5,
+          "stewarding": true,
+          "created_at": "2026-11-30T03:40:05Z",
+          "confirmed_at": "2026-11-30T05:10:00Z",
+          "layers": [
+            {
+              "number": 511,
+              "state": "open",
+              "clean_head": "5110aaa",
+              "pinned_head": "5110aaa",
+              "author_task": "LEG-731",
+              "task": "LEG-731"
+            }
+          ],
+          "passes": [
+            {
+              "pass": 1,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Seven PRs read. Four blockers on #2203.",
+              "started_at": "2026-11-30T03:40:30Z",
+              "ended_at": "2026-11-30T03:55:00Z"
+            },
+            {
+              "pass": 2,
+              "state": "posted",
+              "verdict": "clean",
+              "line": "Four fixed. One new: quote ownership.",
+              "started_at": "2026-11-30T04:48:00Z",
+              "ended_at": "2026-11-30T05:08:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "runs": [
+        {
+          "id": "wr-731",
+          "workflow": "ticket-to-merged-pr",
+          "title": "Ticket to merged pull request",
+          "status": "running",
+          "live": true,
+          "current_step": "review",
+          "created_at": "2026-11-30T02:30:00Z",
+          "progress_at": "2026-11-30T03:40:00Z",
+          "steps": [
+            {
+              "path": "review",
+              "title": "Review, mark ready and look after it to the merge",
+              "type": "workflow.run",
+              "status": "waiting",
+              "started_at": "2026-11-30T03:40:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        },
+        {
+          "id": "wr-731-loop",
+          "workflow": "review-loop",
+          "title": "Review loop",
+          "status": "running",
+          "live": true,
+          "current_step": "steward/0/watch",
+          "parent_run_id": "wr-731",
+          "created_at": "2026-11-30T03:40:00Z",
+          "progress_at": "2026-11-30T05:10:30Z",
+          "steps": [
+            {
+              "path": "steward",
+              "title": "Look after the pull requests",
+              "type": "",
+              "status": "running",
+              "started_at": "2026-11-30T05:10:30Z"
+            },
+            {
+              "path": "steward/0/watch",
+              "title": "Watch",
+              "type": "github.pr.review.wait",
+              "status": "waiting",
+              "mode": "watch",
+              "started_at": "2026-11-30T05:10:30Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "agents": [
+        {
+          "execution_id": "ex-leg-731",
+          "task_id": "LEG-731",
+          "slot": "main",
+          "kind": "claude-code",
+          "status": "running",
+          "activity": "idle",
+          "glance": "your_turn",
+          "started_at": "2026-11-30T02:31:00Z",
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ]
+    },
+    "facts_read_at": "2026-11-30T05:21:08Z",
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "github",
+        "read_at": "2026-11-30T05:20:28Z"
+      }
+    ],
+    "history": [],
+    "repos": [
+      "cpave3/legato"
+    ],
+    "because": [
+      {
+        "text": "GitHub: Ready to merge",
+        "at": "2026-11-30T05:20:28Z"
+      },
+      {
+        "text": "Its review approved this head.",
+        "at": "2026-11-30T05:08:00Z"
+      }
+    ],
+    "why": {
+      "rule": "layers_ready",
+      "text": "Every pull request that can land is ready, at the head its review approved, with no check failing, and the merge is the operator's",
+      "facts": [
+        {
+          "text": "The card is in Review",
+          "at": "2026-11-30T03:40:00Z"
+        },
+        {
+          "text": "#511: Ready to merge",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "Review loop of #511: approved",
+          "at": "2026-11-30T05:10:00Z"
+        },
+        {
+          "text": "Review, mark ready and look after it to the merge is waiting, in Ticket to merged pull request",
+          "at": "2026-11-30T03:40:00Z"
+        },
+        {
+          "text": "Look after the pull requests is running, in Review loop",
+          "at": "2026-11-30T05:10:30Z"
+        },
+        {
+          "text": "Watch is waiting, in Review loop",
+          "at": "2026-11-30T05:10:30Z"
+        },
+        {
+          "text": "The agent is idle"
+        }
+      ]
+    },
+    "lifecycle": [
+      {
+        "name": "Built",
+        "status": "done",
+        "detail": "#511",
+        "at": "2026-11-30T03:40:05Z"
+      },
+      {
+        "name": "Review passes 1–2",
+        "status": "done",
+        "detail": "approved",
+        "at": "2026-11-30T05:08:00Z"
+      },
+      {
+        "name": "Brief and ready",
+        "status": "done"
+      },
+      {
+        "name": "Merge",
+        "status": "now",
+        "detail": "#511 is ready to merge"
+      }
+    ],
+    "prs": [
+      {
+        "repo": "cpave3/legato",
+        "number": 511,
+        "title": "Make the timing-dependent Go tests deterministic",
+        "url": "https://github.com/cpave3/legato/pull/511",
+        "status": {
+          "state": "ready",
+          "label": "Ready to merge",
+          "tone": "live",
+          "head": "5110aaa",
+          "read_at": "2026-11-30T05:20:28Z"
+        }
+      }
+    ],
+    "agents": [
+      {
+        "execution_id": "ex-leg-731",
+        "task_id": "LEG-731",
+        "agent_id": "LEG-731",
+        "role": "author",
+        "kind": "claude-code",
+        "status": "running",
+        "activity": "idle",
+        "since": "2026-11-30T04:15:08Z"
+      }
+    ],
+    "attention": [],
+    "cards": {
+      "PROP-608": {
+        "key": "PROP-608",
+        "title": "Proposals review fixes"
+      },
+      "PROP-629": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      }
+    }
+  },
+  "PROP-608": {
+    "task_id": "PROP-608",
+    "key": "PROP-608",
+    "title": "AG-11027 Proposals review fixes",
+    "column": "Review",
+    "state": "blocked",
+    "lane": "blocked",
+    "reason": "Waits for a decision on PROP-629 (#2144, #2145 and 4 more share its review loop)",
+    "rule": "condition",
+    "last_progress_at": "2026-11-30T05:19:00Z",
+    "conditions": [
+      {
+        "predicate": "decided",
+        "target": "PROP-629",
+        "label": "a decision on PROP-629",
+        "source": "shared_loop",
+        "reason": "#2144, #2145 and 4 more share its review loop",
+        "answer": "unmet",
+        "of": {
+          "task_id": "PROP-629",
+          "key": "PROP-629"
+        }
+      }
+    ],
+    "behind": [],
+    "unblocks": {
+      "count": 1,
+      "items": [
+        {
+          "task_id": "PROP-629",
+          "key": "PROP-629",
+          "title": "Advanced editor inspector matches the Sophie prototype",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "direct": true
+        }
+      ]
+    },
+    "revision": 0,
+    "as_of": "2026-11-30T05:21:08Z",
+    "facts": {
+      "task_id": "PROP-608",
+      "read_at": "2026-11-30T05:21:08Z",
+      "card": {
+        "key": "PROP-608",
+        "title": "AG-11027 Proposals review fixes",
+        "column": "Review",
+        "entered_at": "2026-11-29T20:00:00Z",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      "ticket": {
+        "provider": "burnlite",
+        "key": "PROP-608",
+        "read_at": "2026-11-30T05:15:00Z"
+      },
+      "prs": [
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2144,
+          "title": "Proposals review fixes, part 1",
+          "state": "open",
+          "head": "head2144",
+          "head_branch": "legato/prop-608-1",
+          "base_branch": "main",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2145,
+          "title": "Proposals review fixes, part 2",
+          "state": "open",
+          "head": "head2145",
+          "head_branch": "legato/prop-608-2",
+          "base_branch": "legato/prop-608-1",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2146,
+          "title": "Proposals review fixes, part 3",
+          "state": "open",
+          "head": "head2146",
+          "head_branch": "legato/prop-608-3",
+          "base_branch": "legato/prop-608-2",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2147,
+          "title": "Proposals review fixes, part 4",
+          "state": "open",
+          "head": "head2147",
+          "head_branch": "legato/prop-608-4",
+          "base_branch": "legato/prop-608-3",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2148,
+          "title": "Proposals review fixes, part 5",
+          "state": "open",
+          "head": "head2148",
+          "head_branch": "legato/prop-608-5",
+          "base_branch": "legato/prop-608-4",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2149,
+          "title": "Proposals review fixes, part 6",
+          "state": "open",
+          "head": "head2149",
+          "head_branch": "legato/prop-608-6",
+          "base_branch": "legato/prop-608-5",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        }
+      ],
+      "loops": [
+        {
+          "id": "rl-629",
+          "owner": "PROP-629",
+          "repo": "autopilot-dev/autopilot",
+          "open": true,
+          "phase": "stuck",
+          "reason": "passes 4 and 5 each found new blockers in the fixes",
+          "author_task": "PROP-629",
+          "host_task": "own-wr-629-loop",
+          "run_id": "wr-629-loop",
+          "pass": 5,
+          "max_passes": 5,
+          "created_at": "2026-11-29T22:51:05Z",
+          "layers": [
+            {
+              "number": 2144,
+              "state": "open",
+              "clean_head": "head2144",
+              "pinned_head": "head2144",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2145,
+              "state": "open",
+              "clean_head": "head2145",
+              "pinned_head": "head2145",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2146,
+              "state": "open",
+              "clean_head": "head2146",
+              "pinned_head": "head2146",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2147,
+              "state": "open",
+              "clean_head": "head2147",
+              "pinned_head": "head2147",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2148,
+              "state": "open",
+              "clean_head": "head2148",
+              "pinned_head": "head2148",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2149,
+              "state": "open",
+              "clean_head": "head2149",
+              "pinned_head": "head2149",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2203,
+              "state": "open",
+              "clean_head": "2ec787d",
+              "pinned_head": "2ec787d",
+              "author_task": "PROP-629",
+              "task": "PROP-629"
+            },
+            {
+              "number": 2204,
+              "state": "open",
+              "author_task": "PROP-629",
+              "task": "PROP-629"
+            }
+          ],
+          "passes": [
+            {
+              "pass": 1,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Seven PRs read. Four blockers on #2203.",
+              "started_at": "2026-11-29T22:51:30Z",
+              "ended_at": "2026-11-29T23:04:00Z"
+            },
+            {
+              "pass": 2,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Four fixed. One new: quote ownership.",
+              "started_at": "2026-11-29T23:09:00Z",
+              "ended_at": "2026-11-29T23:15:00Z"
+            },
+            {
+              "pass": 3,
+              "state": "posted",
+              "verdict": "clean",
+              "line": "Approved #2203 at 2ec787d.",
+              "started_at": "2026-11-29T23:17:00Z",
+              "ended_at": "2026-11-29T23:21:00Z"
+            },
+            {
+              "pass": 4,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "First read of #2204: blockers in range submission.",
+              "started_at": "2026-11-30T00:08:00Z",
+              "ended_at": "2026-11-30T00:18:00Z"
+            },
+            {
+              "pass": 5,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "The range fix stands. New blockers in #2204's in-flight figures.",
+              "started_at": "2026-11-30T00:25:00Z",
+              "ended_at": "2026-11-30T00:34:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "conditions": [
+        {
+          "predicate": "decided",
+          "target": "PROP-629",
+          "label": "a decision on PROP-629",
+          "source": "shared_loop",
+          "reason": "#2144, #2145 and 4 more share its review loop",
+          "of_task": "PROP-629",
+          "of_key": "PROP-629",
+          "known": {
+            "state": "needs_decision"
+          }
+        }
+      ]
+    },
+    "facts_read_at": "2026-11-30T05:21:08Z",
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "github",
+        "read_at": "2026-11-30T05:20:28Z"
+      }
+    ],
+    "history": [],
+    "repos": [
+      "autopilot-dev/autopilot"
+    ],
+    "why": {
+      "rule": "condition",
+      "text": "It waits for something that is not so yet, and nothing of it can go on without that",
+      "facts": [
+        {
+          "text": "The card is in Review",
+          "at": "2026-11-29T20:00:00Z"
+        },
+        {
+          "text": "#2144: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2145: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2146: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2147: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2148: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2149: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "Review loop of #2144–#2149, #2203, #2204: Its review stopped: passes 4 and 5 each found new blockers in the fixes"
+        },
+        {
+          "text": "Waits for a decision on PROP-629: #2144, #2145 and 4 more share its review loop"
+        }
+      ]
+    },
+    "lifecycle": [
+      {
+        "name": "Built",
+        "status": "done",
+        "detail": "#2144–#2149",
+        "at": "2026-11-29T22:51:05Z"
+      },
+      {
+        "name": "Review passes 1–3",
+        "status": "done",
+        "detail": "approved",
+        "at": "2026-11-29T23:21:00Z"
+      },
+      {
+        "name": "Re-entry, passes 4–5",
+        "status": "now",
+        "detail": "stopped",
+        "at": "2026-11-30T00:34:00Z"
+      },
+      {
+        "name": "Brief and ready",
+        "status": "ahead",
+        "detail": "after an approval"
+      },
+      {
+        "name": "Merge",
+        "status": "ahead",
+        "detail": "waits for a decision on PROP-629"
+      }
+    ],
+    "prs": [
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2144,
+        "title": "Proposals review fixes, part 1",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2144",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2144",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2145,
+        "title": "Proposals review fixes, part 2",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2145",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2145",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2146,
+        "title": "Proposals review fixes, part 3",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2146",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2146",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2147,
+        "title": "Proposals review fixes, part 4",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2147",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2147",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2148,
+        "title": "Proposals review fixes, part 5",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2148",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2148",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2149,
+        "title": "Proposals review fixes, part 6",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2149",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "head2149",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "a decision on PROP-629"
+      }
+    ],
+    "agents": [],
+    "attention": [],
+    "cards": {
+      "PROP-608": {
+        "key": "PROP-608",
+        "title": "Proposals review fixes"
+      },
+      "PROP-629": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      }
+    }
+  },
+  "PROP-629": {
+    "task_id": "PROP-629",
+    "key": "PROP-629",
+    "title": "Advanced editor inspector matches the Sophie prototype",
+    "column": "Review",
+    "state": "needs_decision",
+    "lane": "needs_you",
+    "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+    "rule": "stuck_loop",
+    "pass": 5,
+    "last_progress_at": "2026-11-30T05:19:00Z",
+    "conditions": [
+      {
+        "predicate": "merged",
+        "target": "autopilot-dev/autopilot#2149",
+        "label": "#2149 to merge",
+        "source": "stack",
+        "reason": "#2203 is stacked on it",
+        "on": "autopilot-dev/autopilot#2203",
+        "answer": "unmet",
+        "of": {
+          "task_id": "PROP-608",
+          "key": "PROP-608"
+        }
+      }
+    ],
+    "decision": {
+      "id": "stuck_review:rl-629",
+      "kind": "stuck_review",
+      "verb": "Decide",
+      "target": "/workflows/runs/wr-629-loop",
+      "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+      "since": "2026-11-30T00:34:00Z",
+      "cleared_when": "review_not_stuck",
+      "choices": [
+        {
+          "id": "another_pass",
+          "label": "Run another pass"
+        },
+        {
+          "id": "message",
+          "label": "Message the author"
+        },
+        {
+          "id": "end",
+          "label": "End the review"
+        }
+      ],
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "PROP-608",
+            "key": "PROP-608",
+            "title": "AG-11027 Proposals review fixes",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          }
+        ]
+      }
+    },
+    "behind": [],
+    "unblocks": {
+      "count": 1,
+      "items": [
+        {
+          "task_id": "PROP-608",
+          "key": "PROP-608",
+          "title": "AG-11027 Proposals review fixes",
+          "state": "blocked",
+          "lane": "blocked",
+          "direct": true
+        }
+      ]
+    },
+    "revision": 0,
+    "as_of": "2026-11-30T05:21:08Z",
+    "facts": {
+      "task_id": "PROP-629",
+      "read_at": "2026-11-30T05:21:08Z",
+      "card": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype",
+        "column": "Review",
+        "entered_at": "2026-11-29T22:50:00Z",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      "ticket": {
+        "provider": "burnlite",
+        "key": "PROP-629",
+        "read_at": "2026-11-30T05:15:00Z"
+      },
+      "prs": [
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2203,
+          "title": "Match the inspector to the prototype",
+          "state": "open",
+          "head": "2ec787d",
+          "head_branch": "legato/prop-629-1",
+          "base_branch": "legato/prop-608-6",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        },
+        {
+          "repo": "autopilot-dev/autopilot",
+          "number": 2204,
+          "title": "Listing price range and commission rate",
+          "state": "open",
+          "head": "2204fff",
+          "head_branch": "legato/prop-629-2",
+          "base_branch": "legato/prop-629-1",
+          "verdict": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ]
+          },
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T05:19:00Z"
+        }
+      ],
+      "loops": [
+        {
+          "id": "rl-629",
+          "owner": "PROP-629",
+          "repo": "autopilot-dev/autopilot",
+          "open": true,
+          "phase": "stuck",
+          "reason": "passes 4 and 5 each found new blockers in the fixes",
+          "author_task": "PROP-629",
+          "host_task": "own-wr-629-loop",
+          "run_id": "wr-629-loop",
+          "pass": 5,
+          "max_passes": 5,
+          "created_at": "2026-11-29T22:51:05Z",
+          "layers": [
+            {
+              "number": 2144,
+              "state": "open",
+              "clean_head": "head2144",
+              "pinned_head": "head2144",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2145,
+              "state": "open",
+              "clean_head": "head2145",
+              "pinned_head": "head2145",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2146,
+              "state": "open",
+              "clean_head": "head2146",
+              "pinned_head": "head2146",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2147,
+              "state": "open",
+              "clean_head": "head2147",
+              "pinned_head": "head2147",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2148,
+              "state": "open",
+              "clean_head": "head2148",
+              "pinned_head": "head2148",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2149,
+              "state": "open",
+              "clean_head": "head2149",
+              "pinned_head": "head2149",
+              "author_task": "PROP-608",
+              "task": "PROP-608"
+            },
+            {
+              "number": 2203,
+              "state": "open",
+              "clean_head": "2ec787d",
+              "pinned_head": "2ec787d",
+              "author_task": "PROP-629",
+              "task": "PROP-629"
+            },
+            {
+              "number": 2204,
+              "state": "open",
+              "author_task": "PROP-629",
+              "task": "PROP-629"
+            }
+          ],
+          "passes": [
+            {
+              "pass": 1,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Seven PRs read. Four blockers on #2203.",
+              "started_at": "2026-11-29T22:51:30Z",
+              "ended_at": "2026-11-29T23:04:00Z"
+            },
+            {
+              "pass": 2,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Four fixed. One new: quote ownership.",
+              "started_at": "2026-11-29T23:09:00Z",
+              "ended_at": "2026-11-29T23:15:00Z"
+            },
+            {
+              "pass": 3,
+              "state": "posted",
+              "verdict": "clean",
+              "line": "Approved #2203 at 2ec787d.",
+              "started_at": "2026-11-29T23:17:00Z",
+              "ended_at": "2026-11-29T23:21:00Z"
+            },
+            {
+              "pass": 4,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "First read of #2204: blockers in range submission.",
+              "started_at": "2026-11-30T00:08:00Z",
+              "ended_at": "2026-11-30T00:18:00Z"
+            },
+            {
+              "pass": 5,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "The range fix stands. New blockers in #2204's in-flight figures.",
+              "started_at": "2026-11-30T00:25:00Z",
+              "ended_at": "2026-11-30T00:34:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "runs": [
+        {
+          "id": "wr-629",
+          "workflow": "ticket-to-merged-pr",
+          "title": "Ticket to merged pull request",
+          "status": "running",
+          "live": true,
+          "current_step": "review",
+          "created_at": "2026-11-29T22:20:00Z",
+          "progress_at": "2026-11-29T22:51:00Z",
+          "steps": [
+            {
+              "path": "review",
+              "title": "Review, mark ready and look after it to the merge",
+              "type": "workflow.run",
+              "status": "waiting",
+              "started_at": "2026-11-29T22:51:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        },
+        {
+          "id": "wr-629-loop",
+          "workflow": "review-loop",
+          "title": "Review loop",
+          "status": "running",
+          "live": true,
+          "current_step": "steward/2/watch",
+          "parent_run_id": "wr-629",
+          "created_at": "2026-11-29T22:51:00Z",
+          "progress_at": "2026-11-30T00:34:30Z",
+          "steps": [
+            {
+              "path": "steward",
+              "title": "Look after the pull requests",
+              "type": "",
+              "status": "running",
+              "started_at": "2026-11-29T23:22:00Z"
+            },
+            {
+              "path": "steward/2/watch",
+              "title": "Watch",
+              "type": "github.pr.review.wait",
+              "status": "waiting",
+              "mode": "watch",
+              "started_at": "2026-11-30T00:34:30Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "agents": [
+        {
+          "execution_id": "ex-prop-629",
+          "task_id": "PROP-629",
+          "slot": "main",
+          "kind": "claude-code",
+          "status": "running",
+          "activity": "idle",
+          "glance": "your_turn",
+          "started_at": "2026-11-29T22:21:00Z",
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "conditions": [
+        {
+          "predicate": "merged",
+          "target": "autopilot-dev/autopilot#2149",
+          "label": "#2149 to merge",
+          "source": "stack",
+          "reason": "#2203 is stacked on it",
+          "on": "autopilot-dev/autopilot#2203",
+          "of_task": "PROP-608",
+          "of_key": "PROP-608",
+          "known": {
+            "state": "open"
+          }
+        }
+      ]
+    },
+    "facts_read_at": "2026-11-30T05:21:08Z",
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "github",
+        "read_at": "2026-11-30T05:20:28Z"
+      }
+    ],
+    "history": [
+      {
+        "id": 4,
+        "task_id": "PROP-629",
+        "from_state": "in_review",
+        "to_state": "needs_decision",
+        "reason": "The review stopped",
+        "cause": "workflow_changed",
+        "at": "2026-11-30T00:35:00Z"
+      },
+      {
+        "id": 3,
+        "task_id": "PROP-629",
+        "from_state": "needs_review",
+        "to_state": "in_review",
+        "reason": "#2204 joined the stack",
+        "cause": "workflow_changed",
+        "at": "2026-11-30T00:05:00Z"
+      },
+      {
+        "id": 2,
+        "task_id": "PROP-629",
+        "from_state": "in_review",
+        "to_state": "needs_review",
+        "reason": "#2203 waits only for a required review",
+        "cause": "sweep",
+        "at": "2026-11-29T23:21:30Z"
+      },
+      {
+        "id": 1,
+        "task_id": "PROP-629",
+        "from_state": "",
+        "to_state": "building",
+        "reason": "The agent is working",
+        "cause": "sweep",
+        "at": "2026-11-29T22:21:00Z"
+      }
+    ],
+    "state_since": "2026-11-30T00:35:00Z",
+    "repos": [
+      "autopilot-dev/autopilot"
+    ],
+    "because": [
+      {
+        "text": "Pass 5: The range fix stands. New blockers in #2204's in-flight figures.",
+        "at": "2026-11-30T00:34:00Z"
+      },
+      {
+        "text": "Approvals on #2144–#2149, #2203 stand."
+      }
+    ],
+    "why": {
+      "rule": "stuck_loop",
+      "text": "Its review stopped and goes on only as the operator chooses",
+      "facts": [
+        {
+          "text": "The card is in Review",
+          "at": "2026-11-29T22:50:00Z"
+        },
+        {
+          "text": "#2203: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "#2204: Blocked: needs a required review",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "Review loop of #2144–#2149, #2203, #2204: Its review stopped: passes 4 and 5 each found new blockers in the fixes"
+        },
+        {
+          "text": "Review, mark ready and look after it to the merge is waiting, in Ticket to merged pull request",
+          "at": "2026-11-29T22:51:00Z"
+        },
+        {
+          "text": "Look after the pull requests is running, in Review loop",
+          "at": "2026-11-29T23:22:00Z"
+        },
+        {
+          "text": "Watch is waiting, in Review loop",
+          "at": "2026-11-30T00:34:30Z"
+        },
+        {
+          "text": "The agent is idle"
+        },
+        {
+          "text": "Waits for #2149 to merge: #2203 is stacked on it"
+        }
+      ]
+    },
+    "lifecycle": [
+      {
+        "name": "Built",
+        "status": "done",
+        "detail": "#2203, #2204",
+        "at": "2026-11-29T22:51:05Z"
+      },
+      {
+        "name": "Review passes 1–3",
+        "status": "done",
+        "detail": "approved",
+        "at": "2026-11-29T23:21:00Z"
+      },
+      {
+        "name": "Re-entry, passes 4–5",
+        "status": "now",
+        "detail": "#2204 joined the stack · stopped",
+        "at": "2026-11-30T00:34:00Z"
+      },
+      {
+        "name": "Brief and ready",
+        "status": "ahead",
+        "detail": "after an approval"
+      },
+      {
+        "name": "Merge",
+        "status": "ahead",
+        "detail": "waits for #2149 to merge (PROP-608)"
+      }
+    ],
+    "prs": [
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2203,
+        "title": "Match the inspector to the prototype",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2203",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "2ec787d",
+          "read_at": "2026-11-30T05:20:28Z"
+        },
+        "waits_for": "#2149 to merge"
+      },
+      {
+        "repo": "autopilot-dev/autopilot",
+        "number": 2204,
+        "title": "Listing price range and commission rate",
+        "url": "https://github.com/autopilot-dev/autopilot/pull/2204",
+        "status": {
+          "state": "review",
+          "label": "Blocked: needs a required review",
+          "reasons": [
+            {
+              "kind": "review",
+              "text": "Blocked: needs a required review"
+            }
+          ],
+          "tone": "needs",
+          "head": "2204fff",
+          "read_at": "2026-11-30T05:20:28Z"
+        }
+      }
+    ],
+    "agents": [
+      {
+        "execution_id": "ex-prop-629",
+        "task_id": "PROP-629",
+        "agent_id": "PROP-629",
+        "role": "author",
+        "kind": "claude-code",
+        "status": "running",
+        "activity": "idle",
+        "since": "2026-11-30T04:15:08Z"
+      },
+      {
+        "execution_id": "ex-r5",
+        "task_id": "own-wr-629-loop",
+        "role": "reviewer",
+        "kind": "claude-code",
+        "status": "succeeded",
+        "ended_at": "2026-11-30T00:34:00Z",
+        "earlier": 4
+      }
+    ],
+    "attention": [
+      {
+        "id": "att-1",
+        "title": "Review stopped before pass 6",
+        "tier": "needs_you",
+        "since": "2026-11-30T00:35:00Z",
+        "navigation": {
+          "kind": "workflow_run",
+          "target": "wr-629-loop"
+        }
+      }
+    ],
+    "cards": {
+      "PROP-608": {
+        "key": "PROP-608",
+        "title": "Proposals review fixes"
+      },
+      "PROP-629": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      }
+    }
+  },
+  "ST-5": {
+    "task_id": "ST-5",
+    "key": "ST-5",
+    "title": "Push each stack's metadata with its branches",
+    "column": "Review",
+    "state": "stalled_nudge",
+    "lane": "stalled",
+    "reason": "#21: test failing 43m with no push, and the author isn't at work",
+    "rule": "checks_failing",
+    "last_progress_at": "2026-11-30T04:38:00Z",
+    "conditions": [],
+    "stall": {
+      "key": "checks_failing|rl-st5|#21@51515",
+      "rule": "checks_failing",
+      "since": "2026-11-30T04:38:00Z",
+      "nudge": {
+        "act": "message_author",
+        "label": "Nudge the author",
+        "nudges": 0,
+        "offered": true,
+        "on": {
+          "task_id": "ST-5",
+          "loop_id": "rl-st5"
+        }
+      }
+    },
+    "behind": [],
+    "unblocks": {
+      "count": 0,
+      "items": []
+    },
+    "revision": 0,
+    "as_of": "2026-11-30T05:21:08Z",
+    "facts": {
+      "task_id": "ST-5",
+      "read_at": "2026-11-30T05:21:08Z",
+      "card": {
+        "key": "ST-5",
+        "title": "Push each stack's metadata with its branches",
+        "column": "Review",
+        "entered_at": "2026-11-30T02:50:00Z",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      "ticket": {
+        "provider": "burnlite",
+        "key": "ST-5",
+        "read_at": "2026-11-30T05:15:00Z"
+      },
+      "prs": [
+        {
+          "repo": "cpave3/staccato",
+          "number": 21,
+          "title": "Push each stack's metadata with its branches",
+          "state": "open",
+          "head": "51515",
+          "verdict": {
+            "state": "failing",
+            "label": "CI failing: test",
+            "reasons": [
+              {
+                "kind": "failing",
+                "text": "CI failing: test"
+              }
+            ]
+          },
+          "failing": [
+            "test"
+          ],
+          "read_at": "2026-11-30T05:20:28Z",
+          "changed_at": "2026-11-30T04:38:00Z"
+        }
+      ],
+      "loops": [
+        {
+          "id": "rl-st5",
+          "owner": "ST-5",
+          "repo": "cpave3/staccato",
+          "open": true,
+          "phase": "clean",
+          "approved": true,
+          "author_task": "ST-5",
+          "host_task": "own-wr-st5-loop",
+          "run_id": "wr-st5-loop",
+          "pass": 2,
+          "max_passes": 5,
+          "stewarding": true,
+          "created_at": "2026-11-30T02:50:05Z",
+          "confirmed_at": "2026-11-30T04:30:00Z",
+          "layers": [
+            {
+              "number": 21,
+              "state": "open",
+              "clean_head": "51515",
+              "pinned_head": "51515",
+              "author_task": "ST-5",
+              "task": "ST-5"
+            }
+          ],
+          "passes": [
+            {
+              "pass": 1,
+              "state": "posted",
+              "verdict": "changes",
+              "line": "Seven PRs read. Four blockers on #2203.",
+              "started_at": "2026-11-30T02:50:30Z",
+              "ended_at": "2026-11-30T03:05:00Z"
+            },
+            {
+              "pass": 2,
+              "state": "posted",
+              "verdict": "clean",
+              "line": "Four fixed. One new: quote ownership.",
+              "started_at": "2026-11-30T04:12:00Z",
+              "ended_at": "2026-11-30T04:28:00Z"
+            }
+          ],
+          "told": [
+            {
+              "pr": 21,
+              "head": "51515",
+              "since": "2026-11-30T04:38:00Z"
+            }
+          ],
+          "author": {
+            "task_id": "ST-5",
+            "execution_id": "ex-st-5",
+            "state": "running",
+            "activity_at": "2026-11-30T04:41:00Z"
+          },
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "runs": [
+        {
+          "id": "wr-st5",
+          "workflow": "ticket-to-merged-pr",
+          "title": "Ticket to merged pull request",
+          "status": "running",
+          "live": true,
+          "current_step": "review",
+          "created_at": "2026-11-30T01:40:00Z",
+          "progress_at": "2026-11-30T02:50:00Z",
+          "steps": [
+            {
+              "path": "review",
+              "title": "Review, mark ready and look after it to the merge",
+              "type": "workflow.run",
+              "status": "waiting",
+              "started_at": "2026-11-30T02:50:00Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        },
+        {
+          "id": "wr-st5-loop",
+          "workflow": "review-loop",
+          "title": "Review loop",
+          "status": "running",
+          "live": true,
+          "current_step": "steward/0/watch",
+          "parent_run_id": "wr-st5",
+          "created_at": "2026-11-30T02:50:00Z",
+          "progress_at": "2026-11-30T04:30:30Z",
+          "steps": [
+            {
+              "path": "steward",
+              "title": "Look after the pull requests",
+              "type": "",
+              "status": "running",
+              "started_at": "2026-11-30T04:30:30Z"
+            },
+            {
+              "path": "steward/0/watch",
+              "title": "Watch",
+              "type": "github.pr.review.wait",
+              "status": "waiting",
+              "mode": "watch",
+              "started_at": "2026-11-30T04:30:30Z"
+            }
+          ],
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ],
+      "agents": [
+        {
+          "execution_id": "ex-st-5",
+          "task_id": "ST-5",
+          "slot": "main",
+          "kind": "claude-code",
+          "status": "running",
+          "activity": "idle",
+          "glance": "your_turn",
+          "started_at": "2026-11-30T01:41:00Z",
+          "read_at": "2026-11-30T05:21:08Z"
+        }
+      ]
+    },
+    "facts_read_at": "2026-11-30T05:21:08Z",
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "github",
+        "read_at": "2026-11-30T05:20:28Z"
+      }
+    ],
+    "history": [],
+    "repos": [
+      "cpave3/staccato"
+    ],
+    "why": {
+      "rule": "checks_failing",
+      "text": "Its author was told of failing checks and is not at work on them",
+      "facts": [
+        {
+          "text": "The card is in Review",
+          "at": "2026-11-30T02:50:00Z"
+        },
+        {
+          "text": "#21: CI failing: test (test failing)",
+          "at": "2026-11-30T05:20:28Z"
+        },
+        {
+          "text": "Review loop of #21: approved",
+          "at": "2026-11-30T04:30:00Z"
+        },
+        {
+          "text": "Review, mark ready and look after it to the merge is waiting, in Ticket to merged pull request",
+          "at": "2026-11-30T02:50:00Z"
+        },
+        {
+          "text": "Look after the pull requests is running, in Review loop",
+          "at": "2026-11-30T04:30:30Z"
+        },
+        {
+          "text": "Watch is waiting, in Review loop",
+          "at": "2026-11-30T04:30:30Z"
+        },
+        {
+          "text": "The agent is idle"
+        }
+      ]
+    },
+    "lifecycle": [
+      {
+        "name": "Built",
+        "status": "done",
+        "detail": "#21",
+        "at": "2026-11-30T02:50:05Z"
+      },
+      {
+        "name": "Review passes 1–2",
+        "status": "done",
+        "detail": "approved",
+        "at": "2026-11-30T04:28:00Z"
+      },
+      {
+        "name": "Brief and ready",
+        "status": "done"
+      },
+      {
+        "name": "Merge",
+        "status": "ahead",
+        "detail": "CI failing: test"
+      }
+    ],
+    "prs": [
+      {
+        "repo": "cpave3/staccato",
+        "number": 21,
+        "title": "Push each stack's metadata with its branches",
+        "url": "https://github.com/cpave3/staccato/pull/21",
+        "status": {
+          "state": "failing",
+          "label": "CI failing: test",
+          "reasons": [
+            {
+              "kind": "failing",
+              "text": "CI failing: test"
+            }
+          ],
+          "tone": "error",
+          "failing": [
+            "test"
+          ],
+          "head": "51515",
+          "read_at": "2026-11-30T05:20:28Z"
+        }
+      }
+    ],
+    "agents": [
+      {
+        "execution_id": "ex-st-5",
+        "task_id": "ST-5",
+        "agent_id": "ST-5",
+        "role": "author",
+        "kind": "claude-code",
+        "status": "running",
+        "activity": "idle",
+        "since": "2026-11-30T04:15:08Z"
+      }
+    ],
+    "attention": [],
+    "cards": {
+      "PROP-608": {
+        "key": "PROP-608",
+        "title": "Proposals review fixes"
+      },
+      "PROP-629": {
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      }
+    }
+  }
+}
