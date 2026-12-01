@@ -15,11 +15,24 @@ sidebar:
 | **Moving** | Work that goes on, with when it last moved. **slow** in amber says how long one of its threads has gone without progress, once half the time is over after which it counts as stalled. |
 | **Done today** | What finished since midnight, newest first. |
 
-The strip at the top counts each lane's rows and leads to it. The badge on **Mission** counts **Needs you**. Every title opens its card on the board.
+The strip at the top counts each lane's rows and leads to it. The badge on **Mission** counts **Needs you**. Every title opens [that work's own page](#one-piece-of-work).
 
 ## The buttons
 
 **Merge** and **Review** open the pull request on GitHub; Legato never merges. The others open the page where you decide: the plan, the brief, the run, the agent. A row leaves by itself once what it asks for is done. There is nothing to dismiss.
+
+## One piece of work
+
+A title opens the page of that work: everything tied to it, and why it is where it is. **Open in Mission Control** on a card, and **Mission Control** in an agent's Related work, lead there too.
+
+- **At the top**: its state and for how long, what it unblocks, and as of when. If it needs you, what to decide, the facts behind that, and the choices. Each choice opens the page where you make it. Other things to decide are listed beneath. Work that stalled has **Nudge** here; work that is blocked links to what it waits for.
+- **The strip** shows where the work has been and what is ahead: built, each run of review passes, re-entries after an approval, the brief, and the merge. Dashed stages are ahead, with what each waits on.
+- **Review loop** lists each pass with its verdict and one line. **Pull requests and CI** says where each pull request stands, and as of when. A review that also covers another card's pull requests says so.
+- **Links** says what the work frees and what it waits for. **Add a wait** declares one more: a pull request to merge, a ticket to close, or another card's work to run here. **Clear** takes a declared one away. Both show on the other work's page at once.
+- **Agents**, **Workflow runs**, **Card**, **Review brief**, **Attention**, **Cost** and **State history** follow. The cost is the [token usage](/legato/using/token-usage/) of the work's agents, or **Not measured**. The history has each change of state with its cause.
+- **Why this state** has the rule that decided the state, and every fact it was read from.
+
+On a phone the sections after **Agents** are rows that open.
 
 ## How current it is
 

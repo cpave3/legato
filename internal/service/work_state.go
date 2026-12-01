@@ -257,17 +257,22 @@ func workDone(f *WorkFacts, now time.Time) *WorkState {
 		return nil
 	}
 	state := inWorkState(WorkDone, WorkRuleDoneColumn, "The card is in %s", nameOr(f.Card.Column, "Done"))
-	var ended []string
-	for i := range f.PRs {
-		ended = append(ended, f.PRs[i].name()+" "+f.PRs[i].State)
-	}
-	if len(ended) > 0 {
-		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", strings.Join(ended, ", "))
+	if len(f.PRs) > 0 {
+		state = inWorkState(WorkDone, WorkRulePRsEnded, "%s", f.endings())
 	}
 	if f.endedAt().Before(workDay(now)) {
 		state.Lane = ""
 	}
 	return state
+}
+
+// endings are how the pull requests ended.
+func (f *WorkFacts) endings() string {
+	var ended []string
+	for i := range f.PRs {
+		ended = append(ended, f.PRs[i].name()+" "+f.PRs[i].State)
+	}
+	return strings.Join(ended, ", ")
 }
 
 // workParked is an item that is not done, with no live thread.
@@ -656,11 +661,17 @@ func (f *WorkFacts) concerns(loop *WorkLoopFact) bool {
 // loop approved, nil for none.
 func (f *WorkFacts) movedLayer(loop *WorkLoopFact) *WorkPRFact {
 	for _, pr := range f.openPRs() {
-		if layer := loop.layer(pr); layer != nil && layer.CleanHead != "" && (pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead)) {
+		if pr.movedPast(loop) {
 			return pr
 		}
 	}
 	return nil
+}
+
+// movedPast says a pull request is past the head a loop approved.
+func (pr *WorkPRFact) movedPast(loop *WorkLoopFact) bool {
+	layer := loop.layer(pr)
+	return layer != nil && layer.CleanHead != "" && (pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead))
 }
 
 // passAt is the pass a loop is at: the one to come while it waits for it.

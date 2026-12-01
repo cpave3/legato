@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { queryKeys } from "../lib/query"
+import { fetchWorkItem, type WorkItemView } from "../lib/workItem"
 import { fetchWorkItems, type WorkView } from "../lib/workItems"
 import { useServer } from "./useServer"
 
@@ -15,6 +16,18 @@ export function useWorkItems() {
     queryFn: () => fetchWorkItems(baseUrl),
     refetchInterval: WORK_ITEMS_EVERY,
     // What was kept from before, or while the tab was hidden, is old.
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+  })
+}
+
+// useWorkItem is one work item, read again as the list is.
+export function useWorkItem(taskId: string) {
+  const { baseUrl } = useServer()
+  return useQuery<WorkItemView, Error>({
+    queryKey: queryKeys.workItem(baseUrl, taskId),
+    queryFn: () => fetchWorkItem(baseUrl, taskId),
+    refetchInterval: WORK_ITEMS_EVERY,
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
   })

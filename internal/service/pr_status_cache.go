@@ -219,12 +219,12 @@ var verdictTones = map[string]string{
 	PRCancelled: "needs", PRRunning: "needs", PRNeedsReview: "needs", PRBehind: "needs", PRBlocked: "needs",
 }
 
+func verdictTone(state string) string { return firstNonEmpty(verdictTones[state], "muted") }
+
 // View is a status as every API reports it.
 func (s PRStatus) View() PRStatusView {
 	view := PRStatusView{PRVerdict: s.Verdict()}
-	if view.Tone = verdictTones[view.State]; view.Tone == "" {
-		view.Tone = "muted"
-	}
+	view.Tone = verdictTone(view.State)
 	if s.ReadAt.IsZero() {
 		return view
 	}

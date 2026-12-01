@@ -638,7 +638,19 @@ Each row is a card at every width (`md`: three columns), led by its status (LEG-
 - **States**: `Skeleton` and dashes first; `Clear` ("Nothing needs you", with `needs_you.next`) only with `certain` and no row, else `NotKnown`; a notice for each source behind (`sourceNotice`); and `Stopped` with every button off when the `agents` or `runs` source is behind or the last request failed or is over 2 minutes old by the browser's clock, over what was last read.
 - **Buttons navigate** (`decisionHref`: an https address in a new tab, or a path of this web UI; a path of a card away on a worker is the worker's, so the card is opened), but for Nudge (`POST …/nudge`) and Choose a card (`tieThread`: `POST …/threads`, or the board's link of a pull request).
 - **Rows that move** keep the keyboard focus and the scroll: `KeepPlace` (a class, for `getSnapshotBeforeUpdate`) gives focus back to the node with the same `data-keep`, else to the item's title. Lists past 8 fold (`useFold`; Done past 5).
-- **Titles** open the card until the drill-down (LEG-744). `docs/ai/work-items.md` has the fixtures: `web/src/lib/__tests__/fixtures/mission*.json` are written from the engine's own (`LEGATO_UPDATE_GOLDEN=1 go test ./internal/service -run WebFixtures`).
+- **Titles** open the item's page (below). `docs/ai/work-items.md` has the fixtures: `web/src/lib/__tests__/fixtures/mission*.json` are written from the engine's own (`LEGATO_UPDATE_GOLDEN=1 go test ./internal/service -run WebFixtures`).
+
+### One work item
+
+`/mission/:taskId` (`pages/MissionItemPage.tsx`, LEG-744; from a title on Mission Control, **Open in Mission Control** in the board's task panel and details, and Related work) draws `GET /api/work-items/{task_id}` ([Work items](work-items.md) § One item's page; `useWorkItem`, query key `workItem`, under the list's; `lib/workItem.ts`). It works out no state: its stages, the words of its rule, what its decision rests on and where each pull request stands are the server's. Any `work_items_changed` reads it again, whichever items were written, since what waits for an item is in other items' rows.
+
+- **Head**: key and repositories, title, the state with how long (`state_since`), its worker's as-of, what it unblocks, as of. Then `DecisionHead` (`components/mission/item/`), the leading decision with `because` and its `choices`, the first primary, and `also` beneath; or `StateHead`, where it stands, with Nudge, the healing try, the item it waits for, or Open card for one done or parked. A choice leads where it is done (`decisionHref`); `clear_condition:<id>` clears that wait here; a decision last known has one **Check**.
+- **Sections** with nothing are left out, but for the brief and the cost (and the card). Under 56rem of the page the secondary ones (runs, card, brief, Attention, cost, history) are rows of one panel that open (`SecondarySection`), and under 36rem the stages are a list.
+- **Links** has what it frees and waits for, **Add a wait** (`POST …/conditions`; a bare `#12` is of the item's one repository) and **Clear** of a declared one (`DELETE …/conditions/{id}`), each with a dialog; an away item and one that is done have no Add, and without links Add is in the card's section.
+- **Cost** is `GET /api/report/usage?group_by=step&task=<key>`, "Not measured" while that has no request.
+- **Late** (the `agents` or `runs` source behind, no answer, or one over 2 minutes old) turns every button off, those of an open dialog too. `404` says there is no work item, and links to the card.
+
+`web/src/test/mission-item-preview.html` draws it from the fixtures, for a look in a browser.
 
 ### Every Attention item
 

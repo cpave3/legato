@@ -45,7 +45,7 @@ describe("an away task's pull requests", () => {
   it("are each listed in its panel, in stack order: number and where it stands", () => {
     const card = away([pr(11, { is_draft: true, status: pull(["draft", "running"]) }), pr(12, { status: pull(["failing", "changes"]) }), pr(13, { status: pull("ready") })],
       { branches: ["legato/t-1-11", "legato/t-1-12", "legato/t-1-13", "legato/t-1-docs"] })
-    render(<BoardTaskPanel card={card} column="Away" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} />)
+    render(<MemoryRouter><BoardTaskPanel card={card} column="Away" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} /></MemoryRouter>)
     const list = screen.getByRole("list", { name: "Pull requests" })
     const items = within(list).getAllByRole("listitem")
     expect(items.map(item => within(item).queryByRole("link")?.textContent ?? null)).toEqual(["#11", "#12", "#13", null])
@@ -61,7 +61,7 @@ describe("an away task's pull requests", () => {
   })
 
   it("say in the panel when the worker pushed nothing yet", () => {
-    render(<BoardTaskPanel card={away([])} column="Away" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} />)
+    render(<MemoryRouter><BoardTaskPanel card={away([])} column="Away" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} /></MemoryRouter>)
     expect(screen.getByText("No branch pushed yet")).toBeTruthy()
   })
 })

@@ -99,7 +99,7 @@ describe("page 1 of the design", () => {
     expect(merge).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
     expect(merge).toHaveAttribute("target", "_blank")
     expect(within(rows[1]).getByRole("link", { name: "Decide: PROP-629" }).getAttribute("href")).toMatch(/^\/workflows\/runs\//)
-    expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/board?highlight_task=LEG-731")
+    expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/mission/LEG-731")
   })
 
   it("says what heals itself and what needs a nudge, and nudges", async () => {

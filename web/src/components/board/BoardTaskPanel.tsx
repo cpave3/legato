@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { X } from "lucide-react"
 import type { BoardCard, CardDetail, PRMetaView } from "../../lib/board-types"
+import { missionPath } from "../../lib/mission"
 import { pullStatus } from "../../lib/pullStatus"
 import { PullState } from "../PullState"
 import { MarkdownBody } from "../MarkdownBody"
@@ -152,6 +154,7 @@ function PanelActions({ card, ready, onOpenDetails, onMove, onOpenURL, onHandOff
         {here && onHandOff && <button type="button" onClick={onHandOff} className={secondaryButton}>Hand off…</button>}
         <OpenPageButton card={card} ready={ready} onOpenURL={onOpenURL} />
       </div>
+      <Link to={missionPath(card.id)} className="w-fit text-[13px] text-lw-link underline-offset-2 hover:underline">Open in Mission Control</Link>
     </div>
   )
 }

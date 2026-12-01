@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, render as renderPlain, screen, within } from "@testing-library/react"
+import type { ReactElement } from "react"
+import { MemoryRouter } from "react-router-dom"
 import { BoardTaskPanel } from "../BoardTaskPanel"
 import type { BoardCard, PRMetaView } from "../../../lib/board-types"
 import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
+
+// The panel has links to other pages.
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: MemoryRouter })
 vi.mock("../TaskAgentAction", () => ({ TaskAgentAction: () => <button type="button">Start agent</button> }))
 
 afterEach(cleanup)
@@ -26,6 +31,11 @@ describe("BoardTaskPanel", () => {
     expect(links.map(link => link.textContent)).toEqual(["#11", "#12"])
     expect(links[1].getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
     expect(within(list).getByText("Draft")).toBeTruthy()
+  })
+
+  it("leads to the work's page in Mission Control", () => {
+    render(<BoardTaskPanel card={card} column="Doing" detail={null} onClose={() => {}} onOpenDetails={() => {}} onMove={() => {}} onOpenURL={() => {}} />)
+    expect(screen.getByRole("link", { name: "Open in Mission Control" }).getAttribute("href")).toBe("/mission/T-1")
   })
 
   it("offers to hand the task off when a worker is paired", () => {

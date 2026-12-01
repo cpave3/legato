@@ -43,7 +43,10 @@ export const queryKeys = {
   workflowRunsOf: (baseUrl: string, name: string) => [baseUrl, "workflow-runs-of", name] as const,
   workflowRun: (baseUrl: string, runId: string) => [baseUrl, "workflow-run", runId] as const,
   // Every work item, on Mission Control (GET /api/work-items).
+  // It is the prefix of each one's.
   workItems: (baseUrl: string) => [baseUrl, "work-items"] as const,
+  // One work item, on its page (GET /api/work-items/{task_id}).
+  workItem: (baseUrl: string, taskId: string) => [baseUrl, "work-items", taskId] as const,
   // Every review loop on the Shipping page (GET /api/shipping).
   shipping: (baseUrl: string) => [baseUrl, "shipping"] as const,
   agentUIItems: (baseUrl: string, taskId: string) => [baseUrl, "agent-ui-items", taskId] as const,

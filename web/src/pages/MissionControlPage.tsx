@@ -1,15 +1,16 @@
-import { useState } from "react"
 import { Bell } from "lucide-react"
 import { BlockedLane, DoneLane, MovingLane, Parked, StalledLane } from "../components/mission/Lanes"
 import { NeedsYouLane } from "../components/mission/NeedsYouLane"
+import { Behind, Stopped } from "../components/mission/Notices"
 import { UntiedLane } from "../components/mission/UntiedLane"
 import { ink, panel, type Tone } from "../components/mission/look"
-import { KeepPlace } from "../components/mission/parts"
+import { KeepPlace, RowsSkeleton } from "../components/mission/parts"
+import { useAnswered, type Retry } from "../components/mission/useAnswered"
 import { Button } from "../components/ui/Button"
 import { useNavigationSummary } from "../hooks/useNavigationSummary"
 import { useNow } from "../hooks/useNow"
 import { useWorkItems } from "../hooks/useWorkItems"
-import { agoText, buildMission, clock, machineText, sourceNotice, workerNames, type Mission } from "../lib/mission"
+import { agoText, buildMission, clock, machineText, workerNames, type Mission } from "../lib/mission"
 import { openNeedsYou } from "../lib/railState"
 import type { WorkLane, WorkLoad, WorkView } from "../lib/workItems"
 import { cn } from "../lib/utils"
@@ -26,23 +27,15 @@ const lanes: { lane: WorkLane; label: string; tone: Tone }[] = [
   { lane: "done", label: "Done today", tone: "done" },
 ]
 
-// An answer older than this is as none.
-const LATE_AFTER = 2 * 60_000
-
 export function MissionControlPage() {
   const query = useWorkItems()
   const now = useNow(10_000)
-  const [retrying, setRetrying] = useState(false)
-  const retry = { busy: retrying, onRetry: () => { setRetrying(true); void query.refetch().finally(() => setRetrying(false)) } }
-  // By this browser's clock alone, which may not be the server's.
-  const unanswered = query.isError || now - query.dataUpdatedAt > LATE_AFTER
+  const { retry, unanswered } = useAnswered(query, now)
   const view = query.data
   if (view) return <Known view={view} mission={missionNow(view, unanswered)} unanswered={unanswered} now={now} retry={retry} />
   if (query.isError) return <Frame meta={null}><Stopped title="Legato did not say where work stands." detail={query.error.message} {...retry} /></Frame>
-  return <Frame meta={<span role="status">Reading agents, runs and GitHub…</span>}><LaneStrip /><Skeleton /></Frame>
+  return <Frame meta={<span role="status">Reading agents, runs and GitHub…</span>}><LaneStrip /><RowsSkeleton /></Frame>
 }
-
-type Retry = { onRetry: () => void; busy: boolean }
 
 // missionNow is the view's rows; what was last read while Legato does not
 // answer is as late as what its engine stopped working out.
@@ -57,21 +50,13 @@ function Known({ view, mission, unanswered, now, retry }: { view: WorkView; miss
     <Frame meta={<><LoadText load={view.load} /><AsOf view={view} late={mission.late} now={now} /></>}>
       {mission.late
         ? <Stopped title={unanswered ? "Legato is not answering." : `Legato stopped working out states at ${from}.`} detail={`What's below is from ${from}. Buttons are off until it answers.`} {...retry} />
-        : <Behind view={view} mission={mission} now={now} />}
+        : <Behind sources={mission.behind} names={workerNames(view.items)} now={now} />}
       <LaneStrip mission={mission} />
       <NeedsYouLane mission={mission} view={view} now={now} />
       <Rest view={view} mission={mission} now={now} />
       <Parked count={view.parked_started} />
     </Frame>
   )
-}
-
-function Behind({ view, mission, now }: { view: WorkView; mission: Mission; now: number }) {
-  const names = workerNames(view.items)
-  return mission.behind.map((source) => {
-    const { title, detail } = sourceNotice(source, now, names)
-    return <p key={`${source.name}:${source.of ?? ""}`} role="status" className={cn(notice, "border-lw-needs/50 bg-lw-needs-soft")}><b className="font-semibold">{title}</b><span>{detail}</span></p>
-  })
 }
 
 // Rest is the lanes under Needs you, in two columns where there is room. With
@@ -94,8 +79,6 @@ function Rest({ view, mission, now }: { view: WorkView; mission: Mission; now: n
     </div>
   )
 }
-
-const notice = "m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] text-lw-text"
 
 function Frame({ meta, children }: { meta: React.ReactNode; children: React.ReactNode }) {
   const { data: summary } = useNavigationSummary()
@@ -157,26 +140,5 @@ function LaneStrip({ mission }: { mission?: Mission }) {
           : <a key={lane} href={`#mission-${lane}`} data-keep={`lane:${lane}`} className={cn(look, "no-underline hover:bg-lw-raised")}>{inside}</a>
       })}
     </nav>
-  )
-}
-
-function Stopped({ title, detail, onRetry, busy }: { title: string; detail: string } & Retry) {
-  return (
-    <div role="alert" className={cn(notice, "border-lw-error/50 bg-lw-error-soft")}>
-      <b className="font-semibold">{title}</b><span className="min-w-0 break-words">{detail}</span>
-      <Button variant="outline" size="sm" className="ml-auto max-md:min-h-11" data-keep="retry" aria-disabled={busy} aria-busy={busy} onClick={() => { if (!busy) onRetry() }}>Try again</Button>
-    </div>
-  )
-}
-
-function Skeleton() {
-  return (
-    <div aria-hidden="true" data-testid="mission-skeleton" className={panel}>
-      {["w-2/5", "w-1/3", "w-1/2"].map((width) => (
-        <div key={width} className="flex flex-col gap-2 border-t border-lw-line px-4 py-3.5 first:border-t-0">
-          <div className={cn("h-3 rounded bg-lw-raised", width)} /><div className="h-3 w-2/3 rounded bg-lw-raised" />
-        </div>
-      ))}
-    </div>
   )
 }

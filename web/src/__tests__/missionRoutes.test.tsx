@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { AttentionRoute } from "../App"
 
 vi.mock("../pages/lazyPages", async () => {
-  const names = ["AttentionPage", "AuditPage", "LearningDetailPage", "LearningsPage", "MacrosPage", "MissionControlPage", "PlanPage", "PlanQueuePage", "RemotePage", "ReportsPage", "UsagePage",
+  const names = ["AttentionPage", "AuditPage", "LearningDetailPage", "LearningsPage", "MacrosPage", "MissionControlPage", "MissionItemPage", "PlanPage", "PlanQueuePage", "RemotePage", "ReportsPage", "UsagePage",
     "ReviewBriefPage", "ReviewQueuePage", "ReviewTourPage", "SessionHistoryPage", "SettingsPage", "ShippingPage", "WorkflowEditPage", "WorkflowPage", "WorkflowRunPage", "WorkflowsPage"]
   return Object.fromEntries(names.map((name) => [name, () => <h1>{name}</h1>]))
 })

@@ -132,7 +132,7 @@ const foldedKey = (page: RailPage) => page ? `${FOLDED_KEY}:${page}` : FOLDED_KE
 // railPage is whose fold a page has. The bare /attention only leads to
 // Mission Control.
 export function railPage(pathname: string, search: string): RailPage {
-  if (pathname === "/mission") return "mission"
+  if (pathname === "/mission" || pathname.startsWith("/mission/")) return "mission"
   return pathname === "/attention" && new URLSearchParams(search).get("view") !== "all" ? "mission" : ""
 }
 

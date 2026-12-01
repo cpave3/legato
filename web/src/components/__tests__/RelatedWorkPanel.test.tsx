@@ -44,6 +44,7 @@ describe("RelatedWorkPanel", () => {
     const linked = screen.getByRole("group", { name: "Linked" })
     const cardLink = within(linked).getByRole("link", { name: /Card · AG-10100/ })
     expect(cardLink.getAttribute("href")).toBe("/board?highlight_task=AG-10100")
+    expect(screen.getByRole("link", { name: /Mission Control/ }).getAttribute("href")).toBe("/mission/AG-10100")
     expect(cardLink.textContent).toContain("Doing")
     expect(cardLink.textContent).toContain("Complete the Cover section")
 

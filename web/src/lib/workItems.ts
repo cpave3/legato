@@ -14,6 +14,23 @@ export interface WorkDecision {
   reason: string
   since?: string
   last_known?: boolean
+  // The acts of one that is more than one.
+  choices?: { id: string; label: string }[]
+}
+
+// Something an item waits for; id a declared one's.
+export interface WorkCondition {
+  id?: number
+  predicate: string
+  target: string
+  label?: string
+  source?: string
+  declared_by?: string
+  reason?: string
+  on?: string
+  answer?: string
+  last_known?: boolean
+  of?: { task_id: string; key: string }
 }
 
 export interface WorkUnblocked {
@@ -41,6 +58,7 @@ export interface WorkItem {
   task_id: string
   key: string
   title?: string
+  column?: string
   state: string
   lane: WorkLane
   reason?: string
@@ -50,6 +68,7 @@ export interface WorkItem {
   // The first of its clocks to be half way to a stall: since when it runs,
   // and when it is half way.
   slow?: { since: string; at: string }
+  conditions?: WorkCondition[]
   stall?: WorkStall
   decision?: WorkDecision
   also?: WorkDecision[]
@@ -106,26 +125,35 @@ export interface WorkView {
   load?: WorkLoad
 }
 
-// request calls the work item API; a refusal is thrown in the server's words.
-async function request(baseUrl: string, path: string, init?: RequestInit): Promise<unknown> {
+// WorkItemsError is a refusal, in the server's words.
+export class WorkItemsError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
+// request calls the work item API.
+export async function request(baseUrl: string, path: string, init?: RequestInit): Promise<unknown> {
   const response = await apiFetch(baseUrl, path, init)
   const body: unknown = await response.json().catch((cause: unknown) => ({ error: `The answer could not be read (${response.status}): ${String(cause)}` }))
   if (response.ok) return body
-  throw new Error((body as { error?: string }).error ?? `The request failed (${response.status})`)
+  throw new WorkItemsError((body as { error?: string }).error ?? `The request failed (${response.status})`, response.status)
 }
 
 export const fetchWorkItems = (baseUrl: string) => request(baseUrl, "/api/work-items") as Promise<WorkView>
 
-function post(baseUrl: string, path: string, body?: unknown) {
+export function send(baseUrl: string, method: "POST" | "DELETE", path: string, body?: unknown) {
   return request(baseUrl, path, {
-    method: "POST",
+    method,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   })
 }
 
 // nudgeWorkItem does the one thing that fits a stalled item.
 export function nudgeWorkItem(baseUrl: string, taskId: string) {
-  return post(baseUrl, `/api/work-items/${encodeURIComponent(taskId)}/nudge`)
+  return send(baseUrl, "POST", `/api/work-items/${encodeURIComponent(taskId)}/nudge`)
 }
 
 // tieThread ties a thread that is tied to no work to a card: a pull request
@@ -133,5 +161,5 @@ export function nudgeWorkItem(baseUrl: string, taskId: string) {
 export async function tieThread(baseUrl: string, thread: UntiedThread, taskId: string) {
   const pr = /^([^/]+)\/(.+)#(\d+)$/.exec(thread.thread_id)
   if (thread.kind === "pr" && pr) return linkPR(baseUrl, taskId, { owner: pr[1], repo: pr[2], pr_number: Number(pr[3]) })
-  return post(baseUrl, `/api/work-items/${encodeURIComponent(taskId)}/threads`, { kind: thread.kind, thread_id: thread.thread_id })
+  return send(baseUrl, "POST", `/api/work-items/${encodeURIComponent(taskId)}/threads`, { kind: thread.kind, thread_id: thread.thread_id })
 }

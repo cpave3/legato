@@ -63,6 +63,17 @@ type WorkItemView struct {
 	FactsReadAt *time.Time              `json:"facts_read_at,omitempty"`
 	Sources     []WorkSource            `json:"sources"`
 	History     []store.WorkStateChange `json:"history"`
+	// StateSince is when it came into its state, zero when the log no longer
+	// says.
+	StateSince time.Time `json:"state_since,omitzero"`
+	// Repos are the repositories of its pull requests and reviews.
+	Repos []string `json:"repos"`
+	// Because are the facts its decision rests on, Why those of its state and
+	// the rule that matched; Lifecycle its stages.
+	Because   []WorkLine  `json:"because,omitempty"`
+	Why       WorkWhy     `json:"why"`
+	Lifecycle []WorkStage `json:"lifecycle,omitempty"`
+	WorkItemThreads
 }
 
 // View is what is kept of every work item in a lane, with what else the
@@ -144,6 +155,56 @@ func (e *WorkEngine) Show(ctx context.Context, taskID string) (*WorkItemView, er
 		view.FactsReadAt = &view.Facts.ReadAt
 		view.Sources = append(view.Sources, view.Facts.outside(e.opts.Now(), e.opts.Budgets)...)
 	}
-	view.History, err = e.History(ctx, taskID, workHistoryShown)
-	return view, err
+	if view.History, err = e.History(ctx, taskID, workHistoryShown); err != nil {
+		return nil, err
+	}
+	view.StateSince = stateSince(view.State, view.History)
+	facts := view.Facts
+	if facts == nil {
+		facts = &WorkFacts{TaskID: taskID, Card: WorkCardFact{Column: item.Column}}
+	}
+	if view.WorkItemThreads, err = readWorkItemThreads(ctx, e.db, facts); err != nil {
+		return nil, err
+	}
+	view.explain(facts)
+	return view, nil
+}
+
+// explain says what the facts say in words: where it has been, why it is
+// in its state, what its decision rests on.
+func (v *WorkItemView) explain(f *WorkFacts) {
+	v.Repos = f.repos()
+	v.Because, v.Why, v.Lifecycle = workBecause(f, &v.WorkState), workWhy(f, &v.WorkState), workLifecycle(f, &v.WorkState, v.History)
+}
+
+// stateSince is when an item came into a state, as its changes, newest
+// first, have it: a line of the same state, such as a nudge's, is none.
+func stateSince(state string, history []store.WorkStateChange) time.Time {
+	for _, change := range history {
+		if change.FromState != change.ToState {
+			if change.ToState == state {
+				return storeTime(change.At)
+			}
+			return time.Time{}
+		}
+	}
+	return time.Time{}
+}
+
+// repos are the repositories of an item's pull requests and reviews, as they
+// are written.
+func (f *WorkFacts) repos() []string {
+	out := []string{}
+	add := func(repo string) {
+		if repo != "" && !slices.ContainsFunc(out, func(had string) bool { return strings.EqualFold(had, repo) }) {
+			out = append(out, repo)
+		}
+	}
+	for _, pr := range f.PRs {
+		add(pr.Repo)
+	}
+	for _, loop := range f.reviewLoops() {
+		add(loop.Repo)
+	}
+	return out
 }
