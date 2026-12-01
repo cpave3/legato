@@ -167,6 +167,18 @@ describe("an item with a decision", () => {
   })
 })
 
+describe("the review brief", () => {
+  it("is the current one, whichever comes last", async () => {
+    const view = structuredClone(of("PROP-629"))
+    const brief = (id: string, over: object) => ({ id, loop_id: `rl-${id}`, revision: 1, state: "ready", ...over })
+    view.facts!.briefs = [brief("new", { current: true, pending: 2 }), brief("old", { state: "stale" })]
+    open("PROP-629", view)
+    const section = await screen.findByRole("region", { name: "Review brief" })
+    expect(within(section).getAllByRole("link", { name: "Open brief" }).map((link) => link.getAttribute("href"))).toEqual(["/review/brief/rl-new"])
+    expect(section).toHaveTextContent("Ready · 2 to work through")
+  })
+})
+
 describe("a two-card stack loop", () => {
   it("is on the page of the card that shares it, which waits for the other's decision", async () => {
     open("PROP-608", of("PROP-608"))

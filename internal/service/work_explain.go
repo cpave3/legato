@@ -229,7 +229,7 @@ func (f *WorkFacts) prDecisionLines(pr *WorkPRFact) []WorkLine {
 }
 
 // stuckLines are what a stopped review last found, what it has not seen, and
-// what it approved that stands.
+// what it approved that stands (Show marks it: markCurrent).
 func (f *WorkFacts) stuckLines(loopID string) []WorkLine {
 	i := slices.IndexFunc(f.Loops, func(loop WorkLoopFact) bool { return loop.ID == loopID })
 	if i < 0 {
@@ -247,7 +247,7 @@ func (f *WorkFacts) stuckLines(loopID string) []WorkLine {
 	}
 	var stand []int
 	for _, layer := range loop.Layers {
-		if layer.CleanHead != "" && !slices.Contains(pushed, layer.Number) {
+		if layer.Approved {
 			stand = append(stand, layer.Number)
 		}
 	}

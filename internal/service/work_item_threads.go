@@ -88,10 +88,11 @@ type workThreadsReader struct {
 }
 
 // readWorkItemThreads reads an item's threads, and adds to its facts what
-// its loops' passes said and whose their pull requests are.
+// its loops' passes said, whose their pull requests are, and what of its
+// reviews is current.
 func readWorkItemThreads(ctx context.Context, db *store.Store, f *WorkFacts) (WorkItemThreads, error) {
 	r := &workThreadsReader{db: db, f: f, out: WorkItemThreads{PRs: f.itemPRs(), Agents: []WorkItemAgent{}, Attention: []WorkItemAttention{}, Cards: map[string]WorkItemCard{}}}
-	for _, read := range []func(context.Context) error{r.readPasses, r.readCards, r.readAgents, r.readAttention} {
+	for _, read := range []func(context.Context) error{r.readPasses, r.readCurrent, r.readCards, r.readAgents, r.readAttention} {
 		if err := read(ctx); err != nil {
 			return WorkItemThreads{}, err
 		}

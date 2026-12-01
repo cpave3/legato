@@ -248,9 +248,10 @@ type WorkLayerFact struct {
 	CleanHead  string `json:"clean_head,omitempty"`
 	PinnedHead string `json:"pinned_head,omitempty"`
 	AuthorTask string `json:"author_task,omitempty"`
-	// Task is the card the pull request is of, read for one item's page alone
-	// (Show).
-	Task string `json:"task,omitempty"`
+	// Task is the card the pull request is of, and Approved that CleanHead is
+	// the head it is at; both read for one item's page alone (Show).
+	Task     string `json:"task,omitempty"`
+	Approved bool   `json:"approved,omitempty"`
 }
 
 // WorkPassFact is a pass of a loop. Line is what it said in one line, read
@@ -361,15 +362,18 @@ type WorkPlanFact struct {
 // or a step of its run that waits for the brief. Dismissed says the operator
 // took it out of the review queue.
 type WorkBriefFact struct {
-	ID        string    `json:"id"`
-	LoopID    string    `json:"loop_id"`
-	Revision  int       `json:"revision"`
-	State     string    `json:"state"`
-	Pending   int       `json:"pending,omitempty"`
-	HoldsGate bool      `json:"holds_gate,omitempty"`
-	Dismissed bool      `json:"dismissed,omitempty"`
-	EndedAt   time.Time `json:"ended_at,omitzero"`
-	ReadAt    time.Time `json:"read_at"`
+	ID        string `json:"id"`
+	LoopID    string `json:"loop_id"`
+	Revision  int    `json:"revision"`
+	State     string `json:"state"`
+	Pending   int    `json:"pending,omitempty"`
+	HoldsGate bool   `json:"holds_gate,omitempty"`
+	Dismissed bool   `json:"dismissed,omitempty"`
+	// Current says nothing replaced it: the newest of its loop, whose pull
+	// requests no newer loop holds; for one item\'s page alone (Show).
+	Current bool      `json:"current,omitempty"`
+	EndedAt time.Time `json:"ended_at,omitzero"`
+	ReadAt  time.Time `json:"read_at"`
 }
 
 // WorkQueueFact is an entry of the review queue: a ready tour with chapters

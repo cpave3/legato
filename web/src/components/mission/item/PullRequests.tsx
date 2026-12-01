@@ -34,7 +34,7 @@ function otherLayers(item: WorkItemView): [string, WorkLayer[]][] {
 }
 
 function OtherRow({ card, layers, item }: { card: string; layers: WorkLayer[]; item: WorkItemView }) {
-  const approved = layers.filter((layer) => layer.clean_head).length
+  const approved = layers.filter((layer) => layer.approved).length
   return (
     <Row className="justify-between">
       <span className="min-w-0 text-[13px] text-lw-text-2">{layers.length} {layers.length === 1 ? "PR" : "PRs"} of <CardLink taskId={card} card={item.cards[card]} />, in the same review</span>

@@ -220,7 +220,7 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 - `prs: [{repo, number, title?, url, status, waits_for?}]`: `status` is LEG-725's (`PRStatusView`), those that ended last.
 - `agents: [{execution_id, task_id, agent_id?, role, kind?, status, activity?, since?, ended_at?, earlier?}]`: the newest of each role on each task, ended ones too, those that run first. A role is `author` (of a loop), `reviewer`, `briefer`, a named slot's or a swarm's own word, else `agent`; reviewers and briefers are those of the item's loops, also where another card's loop holds its pull requests. `agent_id` opens one that runs or can be resumed.
 - `attention`: the open Attention items tied to it by its links, as `{id, title, reason?, tier, since?, navigation}`.
-- `cards: {task_id: {key, title?}}`: the cards of its loops' pull requests. In `facts`, `Show` alone also fills each pass's `line` (its summary's first line, else why it ended, else its verdict) and each layer's `task`, the card its pull request is of.
+- `cards: {task_id: {key, title?}}`: the cards of its loops' pull requests. In `facts`, `Show` alone also fills each pass's `line` (its summary's first line, else why it ended, else its verdict) each layer's `task`, the card its pull request is of, and `approved`, its loop's approval being of the head it is at now; and each brief's `current`, the newest of a loop whose pull requests no newer loop holds (`work_current.go`). The lifecycle counts current briefs alone.
 
 Cost is not here: it is `GET /api/report/usage?task=<key>` ([Token usage](token-usage.md)).
 

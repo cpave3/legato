@@ -92,6 +92,53 @@ func TestAPageOfEachCardOfAStackLoop(t *testing.T) {
 	}
 }
 
+// An approval is of the head it was given at: one given before a push, that a
+// later pass read, is none of the head the pull request is at, whichever
+// card's it is, and the brief of a review that a later one replaced is history.
+func TestAPageHasWhatIsCurrentOfItsReviews(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("base", "top")
+	f.opened("base", 12, "feat/base", "main")
+	f.opened("top", 13, "feat/top", "feat/base")
+	f.run("wr-0", "top", "")
+	f.run("wr-1", "top", "")
+	old := f.loop(store.ReviewLoop{RunID: "wr-0", HostTask: "own-wr-0", AuthorTask: "top"}, store.ReviewLoopPR{Number: 12}, store.ReviewLoopPR{Number: 13})
+	_, _, err := f.db.CloseReviewLoop(context.Background(), old, ReviewOutcomeApproved, "2026-11-30T02:00:00Z")
+	f.ok(err)
+	f.exec(`UPDATE review_loops SET created_at = '2026-11-30T01:00:00Z' WHERE id = ?`, old)
+	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "top"}, store.ReviewLoopPR{Number: 12}, store.ReviewLoopPR{Number: 13})
+	f.exec(`UPDATE review_loops SET phase = 'stuck', pass = 2, created_at = '2026-11-30T03:00:00Z' WHERE id = ?`, loop)
+	f.exec(`UPDATE review_loop_prs SET clean_head = 'sha-1', pinned_head = 'sha-' || number WHERE loop_id = ?`, loop)
+	f.exec(`UPDATE review_loop_prs SET clean_head = 'sha-13' WHERE loop_id = ? AND number = 13`, loop)
+	f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state) VALUES ('rb-old', ?, 'top', 2, 'ready'), ('rb-1', ?, 'top', 1, 'stale'), ('rb-2', ?, 'top', 2, 'ready')`, old, loop, loop)
+	f.sweepAll()
+
+	for _, card := range []string{"top", "base"} {
+		for _, l := range f.show(card).Facts.Loops {
+			if l.ID == loop && (l.Layers[0].Approved || !l.Layers[1].Approved) {
+				t.Errorf("%s: layers %+v; #12 was pushed to after its approval, #13 was not", card, l.Layers)
+			}
+		}
+	}
+	var current []string
+	for _, brief := range f.show("top").Facts.Briefs {
+		if brief.Current {
+			current = append(current, brief.ID)
+		}
+	}
+	if !slices.Equal(current, []string{"rb-2"}) {
+		t.Errorf("the current briefs are %v", current)
+	}
+	var rests []string
+	for _, line := range f.show("base").Because {
+		rests = append(rests, line.Text)
+	}
+	if slices.ContainsFunc(rests, func(line string) bool { return strings.Contains(line, "#12") }) {
+		t.Errorf("the decision rests on %q", rests)
+	}
+}
+
 // What is open in Attention of an item is on its page, and nothing else's.
 func TestAPageHasWhatAttentionHasOfIt(t *testing.T) {
 	t.Parallel()

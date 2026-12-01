@@ -661,11 +661,17 @@ func (f *WorkFacts) concerns(loop *WorkLoopFact) bool {
 // loop approved, nil for none.
 func (f *WorkFacts) movedLayer(loop *WorkLoopFact) *WorkPRFact {
 	for _, pr := range f.openPRs() {
-		if layer := loop.layer(pr); layer != nil && layer.CleanHead != "" && (pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead)) {
+		if pr.movedPast(loop) {
 			return pr
 		}
 	}
 	return nil
+}
+
+// movedPast says a pull request is past the head a loop approved.
+func (pr *WorkPRFact) movedPast(loop *WorkLoopFact) bool {
+	layer := loop.layer(pr)
+	return layer != nil && layer.CleanHead != "" && (pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead))
 }
 
 // passAt is the pass a loop is at: the one to come while it waits for it.

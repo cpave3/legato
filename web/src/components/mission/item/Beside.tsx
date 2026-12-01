@@ -69,13 +69,14 @@ function Written({ brief, now }: { brief: WorkBrief; now: number }) {
 
 export function Brief({ item, now }: { item: WorkItemView; now: number }) {
   const { briefs = [], loops = [] } = item.facts ?? {}
-  const brief = briefs.at(-1)
+  const current = briefs.filter((brief) => brief.current)
   const none = loops.some((loop) => loop.open && !loop.approved) ? ["not written yet", "Written once the review approves"] : ["none", "None"]
-  const summary = brief ? (briefWords[brief.state] ?? brief.state).toLowerCase() : none[0]
+  const states = [...new Set(current.map((brief) => (briefWords[brief.state] ?? brief.state).toLowerCase()))]
   return (
-    <SecondarySection id="brief" title="Review brief" summary={summary}>
+    <SecondarySection id="brief" title="Review brief" summary={states.join(", ") || none[0]}>
       <ul className="m-0 list-none p-0">
-        <Row className="justify-between">{brief ? <Written brief={brief} now={now} /> : <span className="text-lw-text-2">{none[1]}</span>}</Row>
+        {current.map((brief) => <Row key={brief.id} className="justify-between"><Written brief={brief} now={now} /></Row>)}
+        {!current.length && <Row className="justify-between"><span className="text-lw-text-2">{none[1]}</span></Row>}
       </ul>
     </SecondarySection>
   )

@@ -13,7 +13,7 @@ export interface WorkStage { name: string; status: "done" | "now" | "ahead"; det
 
 export interface WorkPass { pass: number; state: string; verdict?: string; line?: string; started_at?: string; ended_at?: string }
 
-export interface WorkLayer { number: number; state?: string; clean_head?: string; task?: string }
+export interface WorkLayer { number: number; state?: string; clean_head?: string; task?: string; approved?: boolean }
 
 export interface WorkLoop {
   id: string
@@ -44,7 +44,7 @@ export interface WorkRun {
   steps?: WorkStep[]
 }
 
-export interface WorkBrief { id: string; loop_id: string; revision: number; state: string; pending?: number; ended_at?: string }
+export interface WorkBrief { id: string; loop_id: string; revision: number; state: string; pending?: number; ended_at?: string; current?: boolean }
 
 export interface WorkFacts {
   card: { key: string; title?: string; column?: string }

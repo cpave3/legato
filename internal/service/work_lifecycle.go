@@ -222,19 +222,28 @@ func (l *lifecycle) ready() []WorkStage {
 	return []WorkStage{stage}
 }
 
-// briefed is when the item's newest ready brief was written, and how much of
-// its ready briefs waits.
+// briefed is when the newest of the item's current briefs that are ready was
+// written, and how much of them waits.
 func (f *WorkFacts) briefed() (pending int, at time.Time) {
 	for _, brief := range f.Briefs {
-		if brief.State == BriefReady {
-			pending, at = pending+brief.Pending, brief.EndedAt
+		if brief.State != BriefReady || !brief.Current {
+			continue
+		}
+		pending += brief.Pending
+		if brief.EndedAt.After(at) {
+			at = brief.EndedAt
 		}
 	}
 	return pending, at
 }
 
+// moved says an open pull request is past the head that the loop it answers
+// to approved: loops before that one are history.
 func (l *lifecycle) moved() bool {
-	return slices.ContainsFunc(l.loops, func(loop *WorkLoopFact) bool { return l.f.movedLayer(loop) != nil })
+	return slices.ContainsFunc(l.f.openPRs(), func(pr *WorkPRFact) bool {
+		loop := l.f.loopOf(pr)
+		return loop != nil && pr.movedPast(loop)
+	})
 }
 
 // merge is the last stage, after the one before it.

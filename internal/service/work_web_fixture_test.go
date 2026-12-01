@@ -76,6 +76,15 @@ func itemView(t *testing.T, item WorkItem, sources []WorkSource) *WorkItemView {
 		}
 		view.Cards = map[string]WorkItemCard{"PROP-608": {Key: "PROP-608", Title: "Proposals review fixes"}, "PROP-629": {Key: "PROP-629", Title: "Advanced editor inspector matches the Sophie prototype"}}
 	}
+	heads := facts.heads()
+	for _, loop := range facts.Loops {
+		for _, layer := range loop.Layers {
+			if id := WorkPRID(loop.Repo, layer.Number); layer.Task != item.Key && layer.Task != "" {
+				heads[id] = firstNonEmpty(heads[id], layer.PinnedHead)
+			}
+		}
+	}
+	facts.markCurrent(heads)
 	for _, agent := range facts.Agents {
 		view.Agents = append(view.Agents, WorkItemAgent{ExecutionID: agent.ExecutionID, TaskID: agent.TaskID, AgentID: agent.TaskID, Role: WorkAgentAuthor, Kind: agent.Kind, Status: agent.Status, Activity: agent.Activity, Since: workNow.Add(-66 * time.Minute)})
 	}

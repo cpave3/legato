@@ -29,6 +29,7 @@ func factsFixture(t *testing.T, key string) *WorkFacts {
 
 // stagesOf are an item's stages in short: name status detail@time.
 func stagesOf(f *WorkFacts, history ...store.WorkStateChange) []string {
+	f.markCurrent(f.heads())
 	state := Derive(*f, workNow)
 	var out []string
 	for _, s := range workLifecycle(f, &state, history) {
@@ -104,6 +105,11 @@ func TestTheLifecycleByState(t *testing.T) {
 		l.Layers[0].CleanHead = "a"
 		l.Passes[0].State, l.Passes[0].Verdict, l.Passes[0].EndedAt = ReviewPassPosted, VerdictClean, at("01:30")
 	}
+	older := loop(func(l *WorkLoopFact) {
+		clean(l)
+		l.ID, l.Open, l.Outcome, l.CreatedAt, l.ClosedAt = "rl-9", false, ReviewOutcomeApproved, at("00:10"), at("00:50")
+		l.Layers[0].CleanHead, l.Passes[0].EndedAt = "older", at("00:30")
+	})
 	agent := []WorkAgentFact{{ExecutionID: "ex", TaskID: "c", Status: "running", Activity: "working"}}
 	for name, c := range map[string]struct {
 		facts WorkFacts
@@ -145,6 +151,11 @@ func TestTheLifecycleByState(t *testing.T) {
 			pr.RequiredApprovals, pr.Verdict = 1, PRVerdict{State: PRNeedsReview, Label: "Blocked: needs a required review", Reasons: []PRReason{{Kind: PRNeedsReview}}}
 			return pr
 		}()}}, []string{"Built done #12", "Review now Blocked: needs a required review", "Merge ahead after the review"}},
+		"approved again by a later loop": {WorkFacts{PRs: []WorkPRFact{open}, Loops: []WorkLoopFact{older, loop(clean)}, Briefs: []WorkBriefFact{
+			{ID: "rb-2", LoopID: "rl-1", State: BriefReady, Revision: 1, EndedAt: at("01:40")}, {ID: "rb-1", LoopID: "rl-9", State: BriefReady, Revision: 2, Pending: 3, Dismissed: true, EndedAt: at("00:40")}}},
+			[]string{"Built done #12@00:10", "Review pass 1 done approved@00:30", "Review pass 1 done approved@01:30", "Brief and ready done@01:40", "Merge now #12 is ready to merge"}},
+		"pushed to since a later loop approved it": {WorkFacts{PRs: []WorkPRFact{draft}, Loops: []WorkLoopFact{older, loop(func(l *WorkLoopFact) { clean(l); l.Layers[0].CleanHead = "b" })}},
+			[]string{"Built done #12@00:10", "Review pass 1 done approved@00:30", "Review pass 1 done approved@01:30", "Re-entry now #12 was pushed to since the review approved it", "Brief and ready ahead after an approval", "Merge ahead after the brief and ready"}},
 		"merged": {WorkFacts{PRs: []WorkPRFact{merged}, Loops: []WorkLoopFact{loop(func(l *WorkLoopFact) { clean(l); l.Open, l.Outcome, l.ClosedAt = false, "approved", at("04:00") })}},
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready done", "Merge done #12 merged@04:00"}},
 	} {
@@ -187,6 +198,11 @@ func TestWhyAnItemIsInItsStateAndWhatItsDecisionRestsOn(t *testing.T) {
 	f.PRs[1].Head = "pushed"
 	f.Loops[0].Layers[7].PinnedHead = "2204fff"
 	f.Loops[0].Passes[4].Line = "The range fix stands."
+	heads := f.heads()
+	for _, layer := range f.Loops[0].Layers[:6] {
+		heads[WorkPRID(f.Loops[0].Repo, layer.Number)] = layer.CleanHead
+	}
+	f.markCurrent(heads)
 	state := Derive(*f, workNow)
 	var facts []string
 	for _, line := range workWhy(f, &state).Facts {
