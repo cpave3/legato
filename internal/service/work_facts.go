@@ -349,9 +349,10 @@ type WorkAgentFact struct {
 }
 
 // WorkPlanFact is a plan of the item's card, a swarm's pending one among
-// them (Swarm).
+// them (Swarm). TaskID is the task whose agent it is of.
 type WorkPlanFact struct {
 	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id,omitempty"`
 	Title     string    `json:"title,omitempty"`
 	Status    string    `json:"status"`
 	Revision  int       `json:"revision,omitempty"`

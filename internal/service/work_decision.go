@@ -238,8 +238,8 @@ func (f *WorkFacts) runOf(d *WorkDecision) *WorkDecisionRun {
 	return nil
 }
 
-// executionOf is the agent a decision is of, by what it asks or by itself: ""
-// for none.
+// executionOf is the agent a decision is of, by what it asks, by its plan or
+// by itself: "" for none.
 func (f *WorkFacts) executionOf(d *WorkDecision) string {
 	for _, ask := range f.Asks {
 		if ask.ID == d.thread() {
@@ -248,6 +248,22 @@ func (f *WorkFacts) executionOf(d *WorkDecision) string {
 	}
 	for _, agent := range f.Agents {
 		if agent.ExecutionID == d.thread() {
+			return agent.ExecutionID
+		}
+	}
+	for _, plan := range f.Plans {
+		if d.Kind == WorkDecidePlan && plan.thread() == d.thread() {
+			return f.plannerOf(&plan)
+		}
+	}
+	return ""
+}
+
+// plannerOf is the agent that waits for a plan's verdict: its task's own, not
+// one in a named slot (as plan_pending has it).
+func (f *WorkFacts) plannerOf(plan *WorkPlanFact) string {
+	for _, agent := range f.Agents {
+		if plan.TaskID != "" && agent.TaskID == plan.TaskID && !IsNamedSlot(agent.Slot) {
 			return agent.ExecutionID
 		}
 	}
