@@ -34,6 +34,7 @@ func wireAgentUI(srv *server.Server, cfg *config.Config, db *store.Store, bus *e
 	srv.SetReviewBriefingService(service.NewReviewBriefingService(db), cfg.Agents.MCP.ResourceDomains)
 	// What an agent's work has changed in its checkout.
 	srv.SetAgentChangesService(service.NewAgentChangesService(db))
+	wirePlugins(srv, cfg, db)
 	// Images outlive what used them when a task is deleted or the person
 	// removes an artifact. Nothing waits for this, and a failure costs disk
 	// space only.
