@@ -39,6 +39,7 @@ vi.mock("../../hooks/useAgentUI", () => ({
   useAgentUIItems: () => ({ items: [], loading: false, error: null }),
   useAgentUIItem: () => ({ item: null, loading: false, error: null }),
 }))
+vi.mock("../../hooks/useAgentPlugins", () => ({ useAgentPlugins: () => ({ buttons: undefined, shown: undefined, close: () => {} }) }))
 vi.mock("../../hooks/useAgentChanges", () => ({ useAgentChanges: () => ({ changes: null, loading: false, error: null, refresh: () => {} }) }))
 vi.mock("../../hooks/useReviewBriefing", () => ({
   useReviewBriefing: () => ({ pages: [] }),

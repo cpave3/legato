@@ -10,6 +10,7 @@ import { useAgentGroups } from "../components/agent-groups/useAgentGroups"
 import { TerminalPanel } from "../components/TerminalPanel"
 import { NativeAgentPanel } from "../components/NativeAgentPanel"
 import { OtherSidePanel } from "../components/agents-page/OtherSidePanel"
+import { OpenPluginModal } from "../components/agents-page/OpenPluginModal"
 import type { PromptBarHandle } from "../components/PromptBar"
 import { StartSwarmModal } from "../components/StartSwarmModal"
 import { SpawnEphemeralModal } from "../components/SpawnEphemeralModal"
@@ -402,6 +403,7 @@ export function AgentsPage() {
         />
       )}
       <OtherSidePanel agentId={selectedId} agent={selectedAgent} related={related} side={side} onOpenAgent={handleSelect} />
+      <OpenPluginModal agentId={selectedId} agent={selectedAgent} plugins={side.plugins} />
 
       {agentContextMenu && (
         <SidebarContextMenu

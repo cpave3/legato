@@ -4,13 +4,15 @@ import { Toggle } from "./SettingsUI"
 // FolderItemRow is one thing Legato found in a folder on disk (a skill, a
 // managed hook): its name, what it says (children) or its error marked
 // error, its path, and a toggle "Give agents <name>" unless it has an error.
-export function FolderItemRow({ name, error, path, enabled, busy, onToggle, children }: {
+export function FolderItemRow({ name, error, path, enabled, busy, onToggle, toggleLabel, children }: {
   name: string
   error?: string
   path: string
   enabled: boolean
   busy: boolean
   onToggle: () => void
+  // The toggle's name, "Give agents <name>" without one.
+  toggleLabel?: string
   children: ReactNode
 }) {
   return (
@@ -23,7 +25,7 @@ export function FolderItemRow({ name, error, path, enabled, busy, onToggle, chil
         {error ? <p className="mt-0.5 text-xs text-lw-error">{error}</p> : children}
         <p className="mt-0.5 truncate font-lw-mono text-[11px] text-lw-faint" title={path}>{path}</p>
       </div>
-      {!error && <Toggle label={`Give agents ${name}`} on={enabled} disabled={busy} onChange={onToggle} />}
+      {!error && <Toggle label={toggleLabel ?? `Give agents ${name}`} on={enabled} disabled={busy} onChange={onToggle} />}
     </li>
   )
 }

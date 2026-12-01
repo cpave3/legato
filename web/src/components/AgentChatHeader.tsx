@@ -1,9 +1,11 @@
 import { createPortal } from "react-dom"
 import { useMenuLayer } from "./ui/useMenuLayer"
 import { useRef, useState, type ReactNode } from "react"
-import { ArrowLeft, Crown, FileDiff, LayoutGrid, List, Mic, MoreHorizontal, PanelRight, Sparkles } from "lucide-react"
+import { ArrowLeft, Crown, FileDiff, LayoutGrid, List, Mic, MoreHorizontal, PanelRight, Puzzle, Sparkles } from "lucide-react"
 import { Link, useInRouterContext } from "react-router-dom"
 import { cn } from "../lib/utils"
+import { PluginsButton } from "./PluginsButton"
+import type { AgentPlugin } from "../lib/plugins"
 import { AgentKindBadge } from "./AgentKindBadge"
 import { AgentStageChip, type AgentStageInfo } from "./AgentStageChip"
 import { SubagentsLine } from "./SubagentTree"
@@ -77,6 +79,8 @@ export interface SidePanelsProps {
   onSelect: (panel: SidePanel) => void
   // A studio the agent opened for the person to record in.
   studio?: { onOpen: () => void }
+  // The plugins that add a button to the agent's view.
+  plugins?: { items: AgentPlugin[]; onOpen: (name: string) => void }
 }
 
 // The way into the studio, where the person records. A studio is a tool, not
@@ -139,11 +143,12 @@ const changesLabel = (changes: ChangesTotals | null | undefined) => changes ? `C
 // SidePanelSwitch chooses what the column beside the chat shows: the work
 // related to the agent's task, what the agent has shown, or what its work has
 // changed.
-export function SidePanelSwitch({ open, related, artifacts, changes, onSelect, studio }: SidePanelsProps) {
+export function SidePanelSwitch({ open, related, artifacts, changes, onSelect, studio, plugins }: SidePanelsProps) {
   const look = (panel: SidePanel) => cn(segment, open === panel ? "bg-lw-selected text-lw-text" : "text-lw-text-2 enabled:hover:text-lw-text")
   return (
     <>
       {studio && <StudioButton onOpen={studio.onOpen} />}
+      {plugins && <PluginsButton {...plugins} />}
       <div role="group" aria-label="Side panel" className="flex shrink-0 rounded-md border border-lw-line bg-lw-surface p-0.5">
         <button
           type="button"
@@ -271,6 +276,7 @@ function phoneEntries({ asking, reeve, ask, panels, subagents }: {
     entries.push({ label: relatedLabel(panels.related), icon: <PanelRight size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("related") })
     entries.push({ label: artifactsLabel(panels.artifacts), icon: <Sparkles size={12} aria-hidden="true" />, disabled: panels.artifacts.count === 0, onSelect: () => panels.onSelect("artifacts") })
     entries.push({ label: changesLabel(panels.changes), icon: <FileDiff size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("changes") })
+    for (const plugin of panels.plugins?.items ?? []) entries.push({ label: plugin.label, icon: <Puzzle size={12} aria-hidden="true" />, onSelect: () => panels.plugins?.onOpen(plugin.name) })
     if (panels.studio) entries.push({ label: "Studio", icon: <Mic size={12} aria-hidden="true" />, onSelect: panels.studio.onOpen })
   }
   if (subagents && subagents.total > 0) entries.push(subagentViewEntry(subagents))
