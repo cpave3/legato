@@ -570,7 +570,6 @@ var (
 		"engram":                          {store.WorkLinkAgent, ":", 1},
 		CredentialSocketAttentionProducer: {store.WorkLinkAgent, ":", 1},
 		ManagedHookAttentionProducer:      {store.WorkLinkAgent, ":", 1},
-		prAttentionProducer:               {threadTask, ":", 0},
 		ReviewPromptAttentionProducer:     {threadTask, ":", 0},
 		"approvals":                       {kind: store.WorkLinkApproval},
 		"plans":                           {kind: store.WorkLinkPlan},

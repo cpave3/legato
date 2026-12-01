@@ -19,7 +19,7 @@ func TestNeedsYouByTask(t *testing.T) {
 		{SignalKind: AttentionSignalOperatorQuestion, TaskID: "t1"},
 		{SignalKind: AttentionSignalOperatorDone, TaskID: "t2"},
 		{SignalKind: AttentionSignalOperatorOther, TaskID: "t2"},
-		{SignalKind: AttentionSignalPlanDecision, TaskID: "t3", Navigation: AttentionNavigation{Kind: "plan", Target: "plan-9"}},
+		{SignalKind: AttentionSignalWorkPlan, SourceKey: "plan:plan-9@2", TaskID: "t3", Navigation: AttentionNavigation{Kind: "work_item", Target: "t3"}},
 		// Not the card's: no task, or a signal the strip does not say.
 		{SignalKind: AttentionSignalOperatorQuestion},
 		{SignalKind: AttentionSignalPRMergeBlocked, TaskID: "t5"},

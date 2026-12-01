@@ -74,7 +74,7 @@ func TestBoardCardsSayWhatNeedsTheOperator(t *testing.T) {
 	producer := &needsYouProducer{items: []service.AttentionInput{
 		{SignalKind: service.AttentionSignalOperatorQuestion, SourceKey: "q1", SourceRevision: "1", TaskID: "t1", Title: "Which?", Reason: "asks", Category: "agent", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "agent", Target: "t1"}},
 		{SignalKind: service.AttentionSignalOperatorAction, SourceKey: "a1", SourceRevision: "1", TaskID: "t1", Title: "Run it", Reason: "asks", Category: "agent", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "agent", Target: "t1"}},
-		{SignalKind: service.AttentionSignalPlanDecision, SourceKey: "plan-1", SourceRevision: "1", TaskID: "t3", Title: "Plan", Reason: "decide", Category: "approval", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "plan", Target: "plan-1"}},
+		{SignalKind: service.AttentionSignalWorkPlan, SourceKey: "plan:plan-1@1", SourceRevision: "1", TaskID: "t3", Title: "Plan", Reason: "decide", Category: "approval", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "plan", Target: "plan-1"}},
 	}}
 	if err := attention.RegisterProducer(producer); err != nil {
 		t.Fatal(err)

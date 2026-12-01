@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/config"
-	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
 )
@@ -36,7 +36,7 @@ func railServer(t *testing.T, rail config.RailConfig) *Server {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	attention := service.NewAttentionService(db, nil)
-	for index, signal := range []string{service.AttentionSignalOperatorAction, service.AttentionSignalReviewReady, service.AttentionSignalPRNeedsYou, service.AttentionSignalUpdateAvailable} {
+	for index, signal := range []string{service.AttentionSignalOperatorAction, service.AttentionSignalWorkBringHome, service.AttentionSignalWorkMerge, service.AttentionSignalUpdateAvailable} {
 		if _, err := attention.Upsert(context.Background(), service.AttentionInput{
 			Producer: "rail", SignalKind: signal, SourceKey: fmt.Sprintf("s-%d", index), SourceRevision: "1",
 			Title: signal, Reason: "Rail test", Category: "test", Urgency: "normal",
@@ -80,7 +80,7 @@ func TestTheRailViewOfAttentionFollowsTheRailSettings(t *testing.T) {
 	for _, item := range rail {
 		groups[item.SignalKind] = item.RailGroup
 	}
-	want := map[string]string{service.AttentionSignalOperatorAction: "actions", service.AttentionSignalReviewReady: "review"}
+	want := map[string]string{service.AttentionSignalOperatorAction: "actions", service.AttentionSignalWorkBringHome: "review"}
 	if fmt.Sprint(groups) != fmt.Sprint(want) {
 		t.Fatalf("rail = %v, want %v", groups, want)
 	}
@@ -122,42 +122,52 @@ func TestTheRailViewSaysHowLongAClosedSheetStaysAway(t *testing.T) {
 	}
 }
 
-// The rail's list and its count leave out an agent's Waiting while the
-// agent asks a question; the plain list keeps it.
-func TestTheRailViewShowsOneItemForOneWait(t *testing.T) {
+// The rail serves a decision with its work item, in its place of the order, and
+// Dismiss refuses it in words; the plain list has the same.
+func TestTheRailServesDecisionsThatAreNotDismissed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "rail.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if _, _, err := db.InsertApproval(ctx, store.Approval{ID: "ap-q", Source: service.ApprovalSourceAgentQuestion, SourceKey: "q", ExecutionID: "e-1", TaskID: "T1", Title: "Which index?", Status: store.ApprovalPending}); err != nil {
-		t.Fatal(err)
-	}
-	attention := service.NewAttentionService(db, nil)
-	for _, execution := range []string{"e-1", "e-2"} {
-		if _, err := attention.Upsert(ctx, service.AttentionInput{
-			Producer: "agents", SignalKind: service.AttentionSignalAgentWaiting, SourceKey: execution, SourceRevision: "1",
-			Title: execution, Reason: "Agent is waiting for your input", Category: "agent", Urgency: "normal",
-			Navigation: service.AttentionNavigation{Kind: "task", Target: "T1"},
-			Actions:    []service.AttentionAction{{ID: "open", Label: "Open agent", Kind: "navigate", Intent: "primary"}},
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	acting, db, _ := actServer(t, service.WorkEngineOptions{})
 	srv := New(nil, nil, nil, "")
+	srv.SetWorkItems(acting.workItems)
+	work := srv.workItems.(service.AttentionWork)
+	attention := service.NewAttentionService(db, nil)
+	attention.SetWork(work)
+	if err := attention.RegisterProducer(service.NewWorkAttentionAdapter(work, db)); err != nil {
+		t.Fatal(err)
+	}
+	if err := attention.ReconcileAll(ctx); err != nil {
+		t.Fatal(err)
+	}
 	srv.SetAttentionService(attention)
 	srv.SetSettingsService(railSettings{})
 
-	if all := listAttention(t, srv, ""); len(all) != 2 {
-		t.Fatalf("the plain list = %+v", all)
-	}
 	rail := listAttention(t, srv, "?view=rail")
-	if len(rail) != 1 || rail[0].SourceKey != "e-2" {
-		t.Fatalf("the rail = %+v, want only e-2's Waiting", rail)
+	if len(rail) != 1 {
+		t.Fatalf("rail %+v", rail)
 	}
-	if count, err := srv.railCount(ctx); err != nil || count != 1 {
-		t.Fatalf("rail count = %d, %v; want 1", count, err)
+	item := rail[0]
+	if item.SourceKey != "merge:acme/widget#7" || item.Rank != 1 || !item.NoDismiss || item.WorkHref != "/mission/t1" || item.TaskKey == "" || item.RailGroup != "merge" ||
+		item.Work == nil || item.Work.State != service.WorkReadyToMerge || item.Decision == nil || item.Decision.Verb != "Merge #7" || item.Decision.Unblocks == nil || item.Decision.Waiting != nil {
+		t.Fatalf("item %+v", item)
+	}
+	if all := listAttention(t, srv, ""); len(all) != 1 || all[0].Decision == nil || all[0].Rank != 1 {
+		t.Errorf("the plain list %+v", all)
+	}
+	if n, err := srv.railCount(ctx); err != nil || n != 1 {
+		t.Errorf("counted %d, %v", n, err)
+	}
+
+	response := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/api/attention/"+item.ID+"/dismiss", strings.NewReader(`{"expected_revision":"`+item.SourceRevision+`"}`)))
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "cannot be dismissed") {
+		t.Errorf("dismissed: %d %s", response.Code, response.Body.String())
+	}
+	// What was pressed of it is served here too.
+	if _, err := srv.workItems.Act(ctx, service.OperatorCaller(), "t1", service.WorkAct{Decision: item.Decision.ID, Verb: item.Decision.Verb}); err != nil {
+		t.Fatal(err)
+	}
+	if rail := listAttention(t, srv, "?view=rail"); len(rail) != 1 || rail[0].Decision.Waiting == nil {
+		t.Errorf("pressed: %+v", rail)
 	}
 }

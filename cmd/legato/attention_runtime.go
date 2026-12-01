@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
@@ -13,33 +14,12 @@ import (
 
 // wireAttention builds an AttentionService with all runtime producers
 // registered and reconciled, then attaches it to the server.
-func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *server.Server, planSvc *service.PlanService, reviewSvc *service.ReviewService, agentSvc service.AgentService, workflowSvc *service.WorkflowService, approvals *approvalRuntime, updates *service.UpdateService, handoffs *mainHandoffs, reviewPrompt *service.ReviewPromptAttentionAdapter, triggerCoordinator ...*service.WorkflowTriggerCoordinator) *service.AttentionService {
+func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *server.Server, reviewSvc *service.ReviewService, agentSvc service.AgentService, approvals *approvalRuntime, updates *service.UpdateService, handoffs *mainHandoffs, reviewPrompt *service.ReviewPromptAttentionAdapter, triggerCoordinator ...*service.WorkflowTriggerCoordinator) *service.AttentionService {
 	attention := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attention, db)
 	registerUsageAttention(attention, db)
-	if planSvc != nil {
-		adapter := service.NewPlanAttentionAdapter(planSvc)
-		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventPlanChanged))
-		mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
-	}
-	if reviewSvc != nil {
-		adapter := service.NewReviewAttentionAdapter(reviewSvc)
-		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventReviewChanged))
-	}
-	prAdapter := service.NewPRAttentionAdapter(db)
-	mustRegister(attention.RegisterProducerWithEvents(prAdapter, events.EventPRStatusUpdated))
-	if agentSvc != nil {
-		adapter := service.NewAgentAttentionAdapter(agentSvc)
-		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventAgentActivityChanged, events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted))
-	}
-	if agentSvc != nil {
-		registerInterruptedAttention(attention, agentSvc)
-	}
-	if workflowSvc != nil {
-		adapter := service.NewWorkflowAttentionAdapter(workflowSvc)
-		mustRegister(attention.RegisterProducerWithEvents(adapter, service.WorkflowAttentionEvents...))
-		mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
-	}
+	registerReviewAttention(attention, reviewSvc)
+	approvals.registerWorkAttention(attention, db)
 	if len(triggerCoordinator) > 0 && triggerCoordinator[0] != nil {
 		adapter := service.NewWorkflowTriggerAttentionAdapter(triggerCoordinator[0], db)
 		mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventWorkflowTriggerChanged))
@@ -70,6 +50,7 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 		handoffs.registerAttention(attention, approvals.config(), approvals.serverURL())
 	}
 
+	mustRegister(attention.Retire(ctx))
 	attention.StartEventReconciliation(ctx)
 	attention.StartSweep(ctx, service.AttentionSweepInterval)
 
@@ -84,6 +65,44 @@ func wireAttention(ctx context.Context, db *store.Store, bus *events.Bus, srv *s
 		log.Printf("attention: startup signal counts: %v", counts)
 	}
 	return attention
+}
+
+// registerReviewAttention lists the ready review tours, for information.
+func registerReviewAttention(attention *service.AttentionService, reviews *service.ReviewService) {
+	if reviews != nil {
+		mustRegister(attention.RegisterProducerWithEvents(service.NewReviewAttentionAdapter(reviews), events.EventReviewChanged))
+	}
+}
+
+// registerWorkAttention shows the work's decisions, as the state engine keeps
+// them, and has the other items say which of them are one.
+func (rt *approvalRuntime) registerWorkAttention(attention *service.AttentionService, db *store.Store) {
+	if rt == nil || rt.work == nil {
+		return
+	}
+	attention.SetWork(rt.work)
+	mustRegister(attention.RegisterProducerWithEvents(service.NewWorkAttentionAdapter(rt.work, db), service.WorkAttentionEvents...))
+}
+
+// attentionTellEvery is how often a process looks for what to tell of, besides
+// when Attention or the work changes.
+const attentionTellEvery = time.Minute
+
+// tellAttention tells the operator of each decision and alert as it appears,
+// by the notifications that are switched on, until ctx is done.
+func (rt *approvalRuntime) tellAttention(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, attention *service.AttentionService) {
+	if rt == nil || rt.work == nil || bus == nil {
+		return
+	}
+	opts := service.AttentionTellerOptions{Handoff: cfg.Notifications.HandoffEnabled(), ServerURL: rt.serverURL(),
+		Ready: func() bool { return !rt.work.AsOf().IsZero() }}
+	if ntfy := cfg.Notifications.Ntfy; ntfy.Topic != "" {
+		opts.Ntfy = service.NewNtfyNotifier(ntfy.URL, ntfy.Topic, ntfy.Token)
+	}
+	if cfg.Notifications.OS.Enabled {
+		opts.Desktop = service.NewOSNotifier()
+	}
+	go service.NewAttentionTeller(db, attention, opts).Run(ctx, bus, attentionTellEvery)
 }
 
 func mustRegister(err error) {

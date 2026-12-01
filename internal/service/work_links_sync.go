@@ -415,10 +415,12 @@ type UntiedThread struct {
 	Title    string `json:"title,omitempty"`
 	// Since is when it began, "" for a pull request.
 	Since string `json:"since,omitempty"`
+	// Archived says it is tied to an archived card: no other can be chosen.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // Untied lists the live threads tied to no work: open runs, open review
-// loops, running agents (not the Reeve's, nor an ephemeral task's) and open
+// loops, running agents, those of an archived card too (not the Reeve's, nor an ephemeral task's) and open
 // pull requests Legato's author App opened.
 func (w *WorkLinks) Untied(ctx context.Context) ([]UntiedThread, error) {
 	threads, err := w.db.ListUntiedWork(ctx, endedRunStatuses)
@@ -427,7 +429,7 @@ func (w *WorkLinks) Untied(ctx context.Context) ([]UntiedThread, error) {
 	}
 	out := []UntiedThread{}
 	for _, t := range threads {
-		out = append(out, UntiedThread{Kind: t.Kind, ThreadID: t.ThreadID, Title: t.Title, Since: t.Since})
+		out = append(out, UntiedThread{Kind: t.Kind, ThreadID: t.ThreadID, Title: t.Title, Since: t.Since, Archived: t.Archived})
 	}
 	places, err := w.db.ListUntiedWorkPRs(ctx)
 	if err != nil {

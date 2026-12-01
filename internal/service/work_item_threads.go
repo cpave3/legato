@@ -353,7 +353,8 @@ func (r *workThreadsReader) readAttention(ctx context.Context) error {
 	}
 	items, err := NewAttentionService(r.db, nil).List(ctx, AttentionFilter{})
 	for _, item := range items {
-		if tied[item.ID] {
+		// The item's own decision is its page's head.
+		if tied[item.ID] && item.Producer != WorkAttentionProducer {
 			r.out.Attention = append(r.out.Attention, WorkItemAttention{ID: item.ID, Title: item.Title, Reason: item.Reason, Tier: item.Tier, Since: storeTime(item.CreatedAt), Navigation: item.Navigation})
 		}
 	}

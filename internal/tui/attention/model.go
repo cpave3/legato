@@ -52,11 +52,16 @@ type Model struct {
 	openURL func(string) error
 	// copy puts a copy action's text on the clipboard.
 	copy func(string) error
+	// webURL is where the web UI is served, "" for nowhere.
+	webURL string
 }
 
 func New(svc Service) Model {
 	return Model{svc: svc, openURL: clipboard.OpenURL, copy: clipboard.New().Copy}
 }
+
+// SetWebURL is where the web UI is served: a decision opens there.
+func (m *Model) SetWebURL(url string) { m.webURL = url }
 
 func (m *Model) SetSize(w, h int) {
 	m.width = w
@@ -133,11 +138,10 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	case hotkey.ActionAttentionExecute:
 		if len(m.items) > 0 {
 			item := m.items[m.cursor]
-			// An away task's Return, Recall and Take back are the web UI's,
-			// as on the board.
-			if item.Producer == service.HandoffAttentionProducer {
-				m.err, m.info = nil, "Return, recall and take back from the web UI"
-				return m, nil
+			// What an agent asks at its prompt is answered there.
+			if d := item.Decision; d != nil && item.Producer == service.WorkAttentionProducer && d.Kind == service.WorkDecideQuestion && d.On.TaskID != "" {
+				taskID := d.On.TaskID
+				return m, func() tea.Msg { return OpenAgentMsg{TaskID: taskID} }
 			}
 			// An agent's item opens the agent: what it asks is answered there.
 			if item.Navigation.Kind == "agent" {
@@ -163,16 +167,13 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 				url, open := item.Navigation.Target, m.openURL
 				return m, func() tea.Msg { return openedMsg{err: open(url)} }
 			}
+			return m.openPage(item)
 		}
 	case hotkey.ActionAttentionOther:
 		// The second action an item can run here, such as End beside a
 		// stuck review loop's Run another pass.
 		if len(m.items) > 0 {
 			item := m.items[m.cursor]
-			if item.Producer == service.HandoffAttentionProducer {
-				m.err, m.info = nil, "Return, recall and take back from the web UI"
-				return m, nil
-			}
 			// An agent's item: x is Done.
 			for _, action := range item.Actions {
 				if item.Producer == service.OperatorItemsAttentionProducer && action.ID == "done" {
@@ -203,12 +204,36 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	case hotkey.ActionAttentionDismiss:
 		if len(m.items) > 0 {
 			item := m.items[m.cursor]
+			if item.NoDismiss {
+				m.err, m.info = nil, "A decision cannot be dismissed: it goes once it is made"
+				return m, nil
+			}
 			return m, m.dismiss(item)
 		}
 	case hotkey.ActionBack:
 		return m, func() tea.Msg { return ReturnToBoardMsg{} }
 	}
 	return m, nil
+}
+
+// openPage opens an item's page of the web UI: the one its primary action
+// names, else its navigation's.
+func (m Model) openPage(item service.AttentionItem) (Model, tea.Cmd) {
+	page := ""
+	if primary, ok := service.PrimaryAction(item.Actions); ok && strings.HasPrefix(primary.Href, "/") {
+		page = primary.Href
+	} else if item.Navigation.Kind == "settings" {
+		page = "/settings#" + item.Navigation.Target
+	}
+	switch {
+	case page == "":
+		return m, nil
+	case m.webURL == "" || m.openURL == nil:
+		m.err, m.info = nil, "Open it in the web UI: "+page
+		return m, nil
+	}
+	url, open := m.webURL+page, m.openURL
+	return m, func() tea.Msg { return openedMsg{err: open(url)} }
 }
 
 func (m Model) executeAction(item service.AttentionItem, action service.AttentionAction) tea.Cmd {
@@ -241,13 +266,26 @@ func (m Model) View() string {
 			cursor = "▸ "
 		}
 		age := formatRelativeTime(item.UpdatedAt)
-		line := fmt.Sprintf("%s%s — %s [%s/%s] %s\n", cursor, item.Title, item.Reason, item.Producer, item.Urgency, age)
+		line := fmt.Sprintf("%s%s — %s [%s] %s\n", cursor, item.Title, item.Reason, about(item), age)
 		b = append(b, line...)
 	}
 	if m.info != "" {
 		b = append(b, []byte("\n"+m.info)...)
 	}
 	return string(b)
+}
+
+// about is what an item asks, of a decision of the work, else where it is
+// from.
+func about(item service.AttentionItem) string {
+	d := item.Decision
+	switch {
+	case d == nil || item.Producer != service.WorkAttentionProducer:
+		return item.Producer + "/" + item.Urgency
+	case d.LastKnown:
+		return item.TaskKey + " · " + d.Verb + ", last known"
+	}
+	return item.TaskKey + " · " + d.Verb
 }
 
 func formatRelativeTime(iso string) string {

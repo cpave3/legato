@@ -2,10 +2,8 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
-	"net/url"
 	"strings"
 	"time"
 
@@ -13,28 +11,21 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// A main's Attention for its away tasks: only what needs an action that only
-// the main can take (Return, Recall, Take back, pairing again), and a phone
-// notification only for what the worker cannot report itself. "Needs you"
-// raises nothing here: the worker's own Attention and notification cover
-// it, and the Away lane shows it. See docs/ai/attention.md § Handoff.
+// A main's Attention for its workers: one that refuses it, or is unreachable,
+// while it holds away tasks, with a phone notification. The away tasks
+// themselves are work items: what they need of the operator is their decision
+// (bring_home, or the worker's own; LEG-747). See docs/ai/attention.md
+// § Handoff.
 
 // HandoffAttentionProducer is the producer of the items below.
 const HandoffAttentionProducer = "handoff"
 
 const (
-	// AttentionSignalHandoffDone: an away task is done on its worker and
-	// can be returned. Ready for review; no phone notification.
-	AttentionSignalHandoffDone = "handoff_done"
-	// AttentionSignalHandoffFailed: a handoff failed on the worker, with
-	// its reason; it can only be recalled.
-	AttentionSignalHandoffFailed = "handoff_failed"
-	// AttentionSignalHandoffLost: the worker no longer has the task; only
-	// taking it back is left.
-	AttentionSignalHandoffLost = "handoff_lost"
-	// AttentionSignalHandoffReviewStuck: an away task's review passes are
-	// stuck and need the person: Return as is, Run another pass, Message
-	// the author, or Recall.
+	// The kinds of an away task's items, which are made no more: a setting or
+	// a client may name them.
+	AttentionSignalHandoffDone        = "handoff_done"
+	AttentionSignalHandoffFailed      = "handoff_failed"
+	AttentionSignalHandoffLost        = "handoff_lost"
 	AttentionSignalHandoffReviewStuck = "handoff_review_stuck"
 	// AttentionSignalWorkerNotAccepting: a worker refuses this main's token
 	// (401); pair again. One per worker.
@@ -50,9 +41,6 @@ const WorkerUnreachableAttentionAfter = 15 * time.Minute
 
 // HandoffAttentionOptions configure the handoff producer.
 type HandoffAttentionOptions struct {
-	// Handoffs carries out Return, Recall and Take back; nil lists the
-	// items without executing them.
-	Handoffs *TaskHandoffService
 	// Now is the clock of the 15 minutes; time.Now when nil.
 	Now func() time.Time
 	// Location is the time zone an outage's start is written in;
@@ -65,7 +53,7 @@ type HandoffAttentionOptions struct {
 	ServerURL func() string
 }
 
-// HandoffAttentionAdapter is the handoff producer and its action handler.
+// HandoffAttentionAdapter is the handoff producer.
 type HandoffAttentionAdapter struct {
 	db   *store.Store
 	opts HandoffAttentionOptions
@@ -85,15 +73,9 @@ func (a *HandoffAttentionAdapter) Producer() string { return HandoffAttentionPro
 
 // Register adds the producer to an Attention service, reconciled as rows,
 // pulls and changes of reach reach the board (EventCardUpdated,
-// EventCardsRefreshed), with its actions when it has Handoffs.
+// EventCardsRefreshed).
 func (a *HandoffAttentionAdapter) Register(attention *AttentionService) error {
-	if err := attention.RegisterProducerWithEvents(a, events.EventCardUpdated, events.EventCardsRefreshed); err != nil {
-		return err
-	}
-	if a.opts.Handoffs == nil {
-		return nil
-	}
-	return attention.RegisterHandler(a.Producer(), a)
+	return attention.RegisterProducerWithEvents(a, events.EventCardUpdated, events.EventCardsRefreshed)
 }
 
 // Watch reconciles the producer every interval, so that a worker down for
@@ -134,16 +116,6 @@ func (a *HandoffAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInpu
 	awayOn := map[string]int{}
 	for _, row := range rows {
 		awayOn[row.WorkerInstanceID]++
-		item, notice, ok, err := a.taskItem(ctx, awayTaskFromRow(row))
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			items = append(items, item)
-		}
-		if notice != nil {
-			notices = append(notices, *notice)
-		}
 	}
 	workers, err := a.db.ListWorkers(ctx)
 	if err != nil {
@@ -158,91 +130,6 @@ func (a *HandoffAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInpu
 	}
 	a.notify(ctx, notices)
 	return items, nil
-}
-
-// taskItem is an away task's item, if its state needs the main: lost on
-// the worker, failed there, or done.
-func (a *HandoffAttentionAdapter) taskItem(ctx context.Context, away AwayTask) (AttentionInput, *handoffNotice, bool, error) {
-	title, workspace := away.TaskID, (*int)(nil)
-	task, err := a.db.GetTask(ctx, away.TaskID)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return AttentionInput{}, nil, false, err
-	}
-	if task != nil {
-		title, workspace = task.Title, task.WorkspaceID
-	}
-	worker := away.WorkerName
-	if worker == "" {
-		worker = away.WorkerInstanceID
-	}
-	item := AttentionInput{
-		SourceKey: away.HandoffID, TaskID: away.TaskID, WorkspaceID: workspace,
-		Category: "handoff", Urgency: "high",
-		Navigation: AttentionNavigation{Kind: "task", Target: away.TaskID},
-	}
-	openWorker := AttentionAction{ID: "open_worker", Label: "Open on " + worker, Kind: "navigate", Href: away.WorkerURL}
-	openTask := AttentionAction{ID: "open", Label: "Open task", Kind: "navigate"}
-	path := "/board?highlight_task=" + url.QueryEscape(away.TaskID)
-	switch {
-	case away.LostAt != "":
-		item.SignalKind, item.SourceRevision = AttentionSignalHandoffLost, "lost:"+away.LostAt
-		item.Title = fmt.Sprintf("%s is lost on %s", title, worker)
-		item.Reason = away.Lost
-		item.Detail = "Take it back to work on it here again. Its notes, branches and edits on " + worker + " do not come back."
-		item.Actions = []AttentionAction{{ID: "take_back", Label: "Take back", Kind: "execute", Intent: "primary", RequiresConfirm: true,
-			Confirmation: fmt.Sprintf("Take back %s without its results? %s. Its notes, branches and edits on %s stay there, and %s is told to stop its agent and archive its card when it can be reached.",
-				title, strings.TrimSuffix(away.Lost, "."), worker, worker)}, openTask}
-		notice := &handoffNotice{key: item.SourceKey + "@" + item.SourceRevision, title: item.Title, message: away.Lost + ". Take it back in Legato.", path: path}
-		return item, notice, true, nil
-	case away.State == store.HandoffFailed:
-		item.SignalKind, item.SourceRevision = AttentionSignalHandoffFailed, "failed:"+away.Failure
-		item.Title = fmt.Sprintf("Handing %s to %s failed", title, worker)
-		item.Reason = away.Failure
-		if item.Reason == "" {
-			item.Reason = worker + " could not start its agent"
-		}
-		item.Detail = "Recall it, fix the cause and hand it off again."
-		item.Actions = []AttentionAction{{ID: "recall", Label: "Recall", Kind: "execute", Intent: "primary"}, openWorker, openTask}
-		notice := &handoffNotice{key: item.SourceKey + "@" + item.SourceRevision, title: item.Title, message: item.Reason, path: path}
-		return item, notice, true, nil
-	case away.Review.Stuck() && away.State != store.HandoffDone:
-		review := away.Review
-		item.SignalKind, item.SourceRevision = AttentionSignalHandoffReviewStuck, fmt.Sprintf("review:%d:%s", review.Pass, review.Reason)
-		item.Title = fmt.Sprintf("The review of %s is stuck on %s", title, worker)
-		item.Reason = review.Reason
-		var open []string
-		for _, c := range []struct {
-			n    int
-			what string
-		}{{review.BlockingOpen, "blocking findings"}, {review.CommentsOpen, "comments"}, {review.ChecksOpen, "failing checks"}} {
-			if c.n > 0 {
-				open = append(open, fmt.Sprintf("%d %s", c.n, c.what))
-			}
-		}
-		item.Detail = fmt.Sprintf("Pass %d.", review.Pass)
-		if len(open) > 0 {
-			item.Detail += " Open: " + strings.Join(open, ", ") + "."
-		}
-		item.Actions = []AttentionAction{
-			{ID: "return", Label: "Return as is", Kind: "execute", Intent: "primary"},
-			{ID: "another_pass", Label: "Run another pass", Kind: "execute"},
-			{ID: "message", Label: "Message the author", Kind: "execute", RequiresText: true},
-			{ID: "recall", Label: "Recall", Kind: "execute", RequiresConfirm: true,
-				Confirmation: fmt.Sprintf("Recall %s from %s? Its agents stop, and nothing more is posted on GitHub.", title, worker)},
-			openWorker, openTask,
-		}
-		notice := &handoffNotice{key: item.SourceKey + "@" + item.SourceRevision, title: item.Title, message: review.Reason, path: path}
-		return item, notice, true, nil
-	case away.State == store.HandoffDone:
-		// The worker's own agent-finished notification tells the phone.
-		item.SignalKind, item.SourceRevision = AttentionSignalHandoffDone, "done"
-		item.Title = fmt.Sprintf("%s is done on %s", title, worker)
-		item.Reason = "Return it to bring its notes, branches and edits back here."
-		item.Urgency = "normal"
-		item.Actions = []AttentionAction{{ID: "return", Label: "Return", Kind: "execute", Intent: "primary"}, openWorker, openTask}
-		return item, nil, true, nil
-	}
-	return AttentionInput{}, nil, false, nil
 }
 
 // workerItem is a worker's item, if it holds away tasks and no longer
@@ -302,57 +189,35 @@ func (a *HandoffAttentionAdapter) notify(ctx context.Context, notices []handoffN
 		return
 	}
 	for _, n := range notices {
-		claimed, err := a.db.ClaimHandoffNotice(ctx, n.key, a.opts.Now().UTC().Format(time.RFC3339))
+		claimed, err := a.db.ClaimNotice(ctx, n.key, a.opts.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			log.Printf("attention: recording a handoff notification: %v", err)
 			continue
 		}
-		if !claimed {
-			continue
+		if claimed {
+			go notifyLink(a.opts.Notifier, n.title, n.message, pageAddress(a.opts.ServerURL, n.path))
 		}
-		link := ""
-		if a.opts.ServerURL != nil {
-			if base := strings.TrimRight(a.opts.ServerURL(), "/"); base != "" {
-				link = base + n.path
-			}
-		}
-		notifier := a.opts.Notifier
-		go func() {
-			if linker, ok := notifier.(LinkNotifier); ok {
-				_ = linker.NotifyLink(n.title, n.message, link)
-				return
-			}
-			_ = notifier.Notify(n.title, n.message)
-		}()
 	}
 }
 
-// Execute carries out an item's action: Return, Recall or Take back of the
-// away task whose handoff the item is.
-func (a *HandoffAttentionAdapter) Execute(ctx context.Context, req AttentionActionRequest) error {
-	if a.opts.Handoffs == nil {
-		return errors.New("this Legato cannot return away tasks")
+// pageAddress is a page of this Legato's web UI as a phone opens it, "" while
+// its address is not known.
+func pageAddress(serverURL func() string, path string) string {
+	if serverURL == nil {
+		return ""
 	}
-	away, err := a.db.GetAwayTask(ctx, req.SourceKey)
-	if errors.Is(err, store.ErrNotFound) {
-		return fmt.Errorf("%w: no handoff %s", ErrReturnRefused, req.SourceKey)
+	base := strings.TrimRight(serverURL(), "/")
+	if base == "" {
+		return ""
 	}
-	if err != nil {
-		return err
+	return base + path
+}
+
+// notifyLink sends a notification that opens link, where the notifier can.
+func notifyLink(notifier Notifier, title, message, link string) {
+	if linker, ok := notifier.(LinkNotifier); ok {
+		_ = linker.NotifyLink(title, message, link)
+		return
 	}
-	switch req.ActionID {
-	case "return":
-		_, err = a.opts.Handoffs.Return(ctx, away.TaskID)
-	case "recall":
-		_, err = a.opts.Handoffs.Recall(ctx, away.TaskID)
-	case "take_back":
-		_, err = a.opts.Handoffs.TakeBack(ctx, away.TaskID)
-	case "another_pass":
-		err = a.opts.Handoffs.AnotherPass(ctx, away.TaskID)
-	case "message":
-		err = a.opts.Handoffs.MessageAuthor(ctx, away.TaskID, req.Text)
-	default:
-		return fmt.Errorf("unknown handoff action %q", req.ActionID)
-	}
-	return err
+	_ = notifier.Notify(title, message)
 }

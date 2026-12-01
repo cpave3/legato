@@ -26,9 +26,9 @@ type WorkWhy struct {
 
 // ruleTexts say each rule of the table.
 var ruleTexts = map[string]string{
-	WorkRulePRsEnded:       "Every pull request of it merged or closed, and nothing else of it is live",
-	WorkRuleDoneColumn:     "The card is in Done, with no pull request and nothing live",
-	WorkRuleNothingLive:    "It is not done, and nothing of it is running or open",
+	WorkRulePRsEnded:       "Every pull request of it merged or closed, and nothing else of it is live or asked",
+	WorkRuleDoneColumn:     "The card is in Done, with no pull request and nothing live or asked",
+	WorkRuleNothingLive:    "It is not done, and nothing of it is running, open or asked",
 	WorkRuleParked:         "The operator parked it, and nothing of it began since",
 	WorkRuleQuestion:       "Something of it asked the operator a question",
 	WorkRuleApproval:       "Something of it asked the operator for an approval",
@@ -202,8 +202,7 @@ func workBecause(f *WorkFacts, state *WorkState) []WorkLine {
 
 // briefLines say that a review waits for its brief.
 func (f *WorkFacts) briefLines(id string) []WorkLine {
-	holds := func(brief WorkBriefFact) bool { return brief.ID == id && brief.HoldsGate }
-	if !slices.ContainsFunc(f.Briefs, holds) {
+	if !f.gateWaitsOn(id) {
 		return nil
 	}
 	return []WorkLine{{Text: "Its review waits for it before it goes on."}}

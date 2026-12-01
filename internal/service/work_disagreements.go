@@ -223,33 +223,70 @@ func (c *workComparison) cards(ctx context.Context) (map[string]workAnswer, erro
 	return answers, nil
 }
 
-// attention is what Attention's open items say: those of the needs-you tier,
-// by the work item they are tied to.
+// attention is what Attention's open items say: the decisions they are of each
+// item. One that is of none (an alert, a trigger, a teammate's review) says
+// nothing of it.
 func (c *workComparison) attention(ctx context.Context) (map[string]workAnswer, error) {
 	open, err := NewAttentionService(c.log.db, nil).List(ctx, AttentionFilter{})
 	if err != nil {
 		return nil, err
 	}
-	signals := map[string]string{}
-	for _, item := range open {
-		if item.Tier == AttentionTierNeedsYou {
-			signals[item.ID] = item.SignalKind
-		}
-	}
-	links, err := c.log.db.ListWorkLinksOf(ctx, store.WorkLinkAttention, slices.Collect(maps.Keys(signals)))
+	decisions, err := c.attentionDecisions(ctx, open)
 	if err != nil {
 		return nil, err
 	}
-	why := map[string][]string{}
-	for _, link := range links {
-		why[link.TaskID] = append(why[link.TaskID], signals[link.ThreadID])
-	}
 	answers := map[string]workAnswer{}
 	for id, computed := range c.items {
-		slices.Sort(why[id])
-		answers[id] = needsYouAnswer(computed.Item, slices.Compact(why[id]))
+		slices.Sort(decisions[id])
+		answer := needsYouAnswer(computed.Item, slices.Compact(decisions[id]))
+		if lead := computed.Item.led(); answer.agrees && lead != nil {
+			answer.agrees = slices.Contains(decisions[id], lead.ID)
+		}
+		answers[id] = answer
 	}
 	return answers, nil
+}
+
+// attentionRecords are the threads of the records that may be decisions, by
+// producer.
+var attentionRecords = map[string]string{"approvals": store.WorkLinkApproval, OperatorItemsAttentionProducer: store.WorkLinkOperatorItem}
+
+// attentionDecisions are the IDs of the decisions that open items are, by work
+// item.
+func (c *workComparison) attentionDecisions(ctx context.Context, open []AttentionItem) (map[string][]string, error) {
+	decisions, records := map[string][]string{}, map[string][]string{}
+	for _, item := range open {
+		kind := attentionRecords[item.Producer]
+		switch {
+		case item.Producer == WorkAttentionProducer && isWorkDecision(item.SignalKind):
+			decisions[item.TaskID] = append(decisions[item.TaskID], item.SourceKey)
+		case kind != "" && item.asksNow():
+			records[kind] = append(records[kind], item.SourceKey)
+		}
+	}
+	for kind, ids := range records {
+		links, err := c.log.db.ListWorkLinksOf(ctx, kind, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, link := range links {
+			if computed, ok := c.items[link.TaskID]; ok {
+				decisions[link.TaskID] = append(decisions[link.TaskID], computed.Item.recordOf(link.ThreadID))
+			}
+		}
+	}
+	return decisions, nil
+}
+
+// recordOf is the decision of an item that a record is, by the record's ID: as
+// an approval, which says so itself, where it is none.
+func (item *WorkItem) recordOf(id string) string {
+	for _, d := range item.decisions() {
+		if d.On.ID == id {
+			return d.ID
+		}
+	}
+	return id
 }
 
 // runAnswers is what the pages of the items' live runs show: the decisions

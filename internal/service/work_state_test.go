@@ -105,7 +105,17 @@ func TestDeriveTable(t *testing.T) {
 		{"nothing at all", WorkFacts{}, WorkParked, WorkRuleNothingLive},
 		{"an ended run", WorkFacts{Runs: []WorkRunFact{{ID: "wr-1", Status: "failed"}}}, WorkParked, WorkRuleNothingLive},
 		{"an interrupted agent", WorkFacts{Agents: []WorkAgentFact{{Status: "interrupted"}}}, WorkParked, WorkRuleNothingLive},
-		{"a plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkParked, WorkRuleNothingLive},
+		{"a plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkNeedsDecision, WorkRulePlan},
+		{"a swarm's plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{ID: "swarm:card", Status: "proposed", Swarm: true}}}, WorkNeedsDecision, WorkRulePlan},
+		{"a decided plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{ID: "p-1", Status: "approved"}}}, WorkParked, WorkRuleNothingLive},
+		{"an approval with nothing live, merged", WorkFacts{PRs: []WorkPRFact{ended(workNow)}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskApproval, Source: ApprovalSourceCredential}}}, WorkNeedsDecision, WorkRuleApproval},
+		{"an action with nothing live", WorkFacts{Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "action"}}}, WorkNeedsDecision, WorkRuleQuestion},
+		{"a note with nothing live", WorkFacts{Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "done"}}}, WorkParked, WorkRuleNothingLive},
+		{"a gated brief with nothing live", WorkFacts{Briefs: []WorkBriefFact{brief}}, WorkNeedsDecision, WorkRuleBrief},
+		{"a brief that holds no gate with nothing live", WorkFacts{Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefReady, Pending: 2}}}, WorkParked, WorkRuleNothingLive},
+		{"a plan of a card in Done", WorkFacts{Card: inDone, Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkNeedsDecision, WorkRulePlan},
+		{"a plan from before the operator parked it", WorkFacts{Park: &WorkParkFact{Reason: "later", At: workNow}, Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed", UpdatedAt: workNow.Add(-time.Hour)}}}, WorkParked, WorkRuleParked},
+		{"a plan since the operator parked it", WorkFacts{Park: &WorkParkFact{Reason: "later", At: workNow.Add(-time.Hour)}, Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed", UpdatedAt: workNow}}}, WorkNeedsDecision, WorkRulePlan},
 
 		{"an operator item's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "question"}}}, WorkNeedsDecision, WorkRuleQuestion},
 		{"a done note", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "done"}}}, WorkBuilding, WorkRuleAgentRunning},
@@ -543,6 +553,45 @@ func TestAProtectionBlockIsNoReviewBeforeItsVerdictSaysSo(t *testing.T) {
 	for _, decision := range []string{"REVIEW_REQUIRED", ""} {
 		if got := Derive(read(decision), workNow); got.State != WorkNeedsReview {
 			t.Errorf("decision %q: %+v", decision, got)
+		}
+	}
+}
+
+// factsOf are the facts of a fixture.
+func factsOf(t *testing.T, key string) WorkFacts {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("testdata", "work_items", key+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var facts WorkFacts
+	if err := json.Unmarshal(raw, &facts); err != nil {
+		t.Fatal(err)
+	}
+	return facts
+}
+
+// An ask does not go because nothing runs: an agent that proposed a plan and
+// ended, a plan of a card in Done, and a question left by an ended agent are
+// the operator's until answered.
+func TestAnAskOfWhatIsAtRest(t *testing.T) {
+	t.Parallel()
+	for key, want := range map[string]struct{ decision, rule, rest string }{
+		"plan-parked":    {"plan:pl-parked@1", WorkRulePlan, WorkParked},
+		"plan-done":      {"plan:pl-done@1", WorkRulePlan, WorkDone},
+		"question-ended": {"question:op-ended", WorkRuleQuestion, WorkParked},
+	} {
+		facts := factsOf(t, key)
+		got := Derive(facts, workNow)
+		if got.State != WorkNeedsDecision || got.Rule != want.rule || got.Lane != WorkLaneNeedsYou || got.Decision == nil || got.Decision.ID != want.decision {
+			t.Errorf("%s is %s by %s, %+v", key, got.State, got.Rule, got.Decision)
+		}
+		for i := range facts.Plans {
+			facts.Plans[i].Status = "approved"
+		}
+		facts.Asks = nil
+		if got := Derive(facts, workNow); got.State != want.rest || got.Decision != nil {
+			t.Errorf("%s, answered, is %s", key, got.State)
 		}
 	}
 }

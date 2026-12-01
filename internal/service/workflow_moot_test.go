@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -263,37 +262,5 @@ func TestAWorkflowAgentsAskIsItsOwnKind(t *testing.T) {
 		if got := signal(); got != want {
 			t.Errorf("activity %q raises %q, want %q", activity, got, want)
 		}
-	}
-}
-
-// The rail shows an agent's approval or operator item, not its step's ask
-// beside it.
-func TestTheRailShowsAWorkflowAgentsWaitOnce(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := newMootFixture(t)
-	f.run("wr-1", 0, "running", "build", "agent.run", "pending")
-	f.waitingAgent("wr-1", "task-1", store.ActivityWaiting)
-	f.want(1, "asking")
-	items, err := f.attention.List(ctx, AttentionFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rail := func() int {
-		t.Helper()
-		asks, err := f.attention.RailAsks(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(RailView(items, config.RailConfig{}, asks))
-	}
-	if got := rail(); got != 1 {
-		t.Fatalf("the rail shows %d, want the ask", got)
-	}
-	if _, _, err := f.db.InsertApproval(ctx, store.Approval{ID: "ap-1", Source: ApprovalSourceAgentQuestion, SourceKey: "q", ExecutionID: "e-1", TaskID: "task-1", Title: "Which?", Status: store.ApprovalPending}); err != nil {
-		t.Fatal(err)
-	}
-	if got := rail(); got != 0 {
-		t.Fatalf("the rail shows %d beside the approval", got)
 	}
 }

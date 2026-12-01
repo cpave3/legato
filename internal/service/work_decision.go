@@ -497,6 +497,23 @@ func briefDone(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 	})
 }
 
+// asked says something is asked of the operator, whether or not anything of
+// the item still runs: a question or an approval, a plan's verdict, or a brief
+// whose gate waits.
+func (f *WorkFacts) asked(now time.Time) bool {
+	for _, o := range slices.Concat(f.offerAsks(now), f.offerPlans(now), f.offerBriefs(now)) {
+		if f.admit(o.decision, now) != nil && (o.decision.Kind != WorkDecideBrief || f.gateWaitsOn(o.decision.thread())) {
+			return true
+		}
+	}
+	return false
+}
+
+// gateWaitsOn says a loop's gate waits for a brief.
+func (f *WorkFacts) gateWaitsOn(briefID string) bool {
+	return slices.ContainsFunc(f.Briefs, func(brief WorkBriefFact) bool { return brief.ID == briefID && brief.HoldsGate })
+}
+
 // offerReviews are the item's own review loops that stopped until the
 // operator chooses.
 func (f *WorkFacts) offerReviews(time.Time) []workOffer {

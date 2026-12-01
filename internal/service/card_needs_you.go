@@ -102,6 +102,12 @@ var operatorItemKinds = map[string]string{
 	AttentionSignalOperatorOther:    OperatorItemOther,
 }
 
+// planOfDecision is the plan of a decision on one (plan:<id>@<revision>).
+func planOfDecision(id string) string {
+	plan, _, _ := strings.Cut(strings.TrimPrefix(id, WorkDecidePlan+":"), "@")
+	return plan
+}
+
 // NeedsYouByTask groups what waits on the operator by task, in one pass
 // over each source: operator items and plans from Attention's open items,
 // approvals from the pending ones (oldest first), named slots that wait
@@ -128,10 +134,10 @@ func NeedsYouByTask(src NeedsYouSources) map[string]*CardNeedsYou {
 			e.Items[kind]++
 			continue
 		}
-		if item.SignalKind == AttentionSignalPlanDecision {
+		if item.SignalKind == AttentionSignalWorkPlan {
 			e := entry(item.TaskID)
 			if e.Plans == nil {
-				e.Plans = &NeedsYouPlans{PlanID: item.Navigation.Target}
+				e.Plans = &NeedsYouPlans{PlanID: planOfDecision(item.SourceKey)}
 			}
 			e.Plans.Count++
 		}

@@ -67,19 +67,18 @@ func startMainHandoffs(cfg *config.Config, db *store.Store, bus *events.Bus) *ma
 	return m
 }
 
-// registerAttention shows this main's away tasks and workers in an
-// Attention service: done, failed and lost tasks, and workers that no
-// longer accept this main or have been unreachable for 15 minutes, with a
-// phone notification (ntfy) for all but done. A process may have two
-// Attention services (the TUI's and its web server's): the producer, its
-// notifications and its periodic check are made once, with the first.
-// See docs/ai/attention.md § Handoff.
+// registerAttention shows this main's workers in an Attention service: those
+// that no longer accept this main or have been unreachable for 15 minutes,
+// with a phone notification (ntfy). A process may have two Attention services
+// (the TUI's and its web server's): the producer, its notifications and its
+// periodic check are made once, with the first. See docs/ai/attention.md
+// § Handoff.
 func (m *mainHandoffs) registerAttention(attention *service.AttentionService, cfg *config.Config, serverURL func() string) {
 	if m == nil || attention == nil {
 		return
 	}
 	m.attentionOnce.Do(func() {
-		opts := service.HandoffAttentionOptions{Handoffs: m.handoffs, ServerURL: serverURL}
+		opts := service.HandoffAttentionOptions{ServerURL: serverURL}
 		if cfg.Notifications.HandoffEnabled() && cfg.Notifications.Ntfy.Topic != "" {
 			opts.Notifier = service.NewNtfyNotifier(cfg.Notifications.Ntfy.URL, cfg.Notifications.Ntfy.Topic, cfg.Notifications.Ntfy.Token)
 		}

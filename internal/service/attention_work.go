@@ -1,0 +1,296 @@
+package service
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cpave3/legato/internal/engine/events"
+	"github.com/cpave3/legato/internal/engine/store"
+)
+
+// The work in Attention (LEG-747): the decision that leads each work item in
+// Needs you, one item each with the decision's ID as its source key, as the
+// state engine keeps it. It judges nothing. A question or an approval with a
+// record of its own (an approval, an open operator item) is that record's
+// item, and has none here.
+
+// WorkAttentionProducer is the producer of the work's decisions and of the
+// threads tied to no work.
+const WorkAttentionProducer = "work"
+
+// WorkAttentionEvents are the events the producer reconciles on: the engine's
+// writes and sweeps, and what may tie a thread to work or untie it.
+var WorkAttentionEvents = []events.EventType{events.EventWorkItemsChanged, events.EventWorkflowChanged, events.EventPlanChanged}
+
+// The signals of the decisions, one for each kind (workDecisionSignal), and of
+// a thread tied to no work that waits for someone.
+const (
+	workSignalPrefix = "work_"
+
+	AttentionSignalWorkQuestion  = workSignalPrefix + WorkDecideQuestion
+	AttentionSignalWorkApproval  = workSignalPrefix + WorkDecideApproval
+	AttentionSignalWorkPlan      = workSignalPrefix + WorkDecidePlan
+	AttentionSignalWorkBrief     = workSignalPrefix + WorkDecideBrief
+	AttentionSignalWorkGate      = workSignalPrefix + WorkDecideGate
+	AttentionSignalWorkManual    = workSignalPrefix + WorkDecideManualStep
+	AttentionSignalWorkStuck     = workSignalPrefix + WorkDecideStuck
+	AttentionSignalWorkMerge     = workSignalPrefix + WorkDecideMerge
+	AttentionSignalWorkReview    = workSignalPrefix + WorkDecideReview
+	AttentionSignalWorkBringHome = workSignalPrefix + WorkDecideBringHome
+	AttentionSignalWorkStall     = workSignalPrefix + WorkDecideStall
+	AttentionSignalWorkCycle     = workSignalPrefix + WorkDecideCycle
+	AttentionSignalWorkAway      = workSignalPrefix + WorkDecideAway
+
+	AttentionSignalWorkUntied = "work_untied"
+)
+
+// workSignalGroups are the rail groups of the work's signals: the group the
+// kinds they replace were switched with.
+var workSignalGroups = map[string]string{
+	AttentionSignalWorkQuestion: "agents", AttentionSignalWorkApproval: "approvals", AttentionSignalWorkAway: "agents",
+	AttentionSignalWorkPlan:  "plans",
+	AttentionSignalWorkBrief: "workflows", AttentionSignalWorkGate: "workflows", AttentionSignalWorkManual: "workflows", AttentionSignalWorkStuck: "workflows",
+	AttentionSignalWorkStall: "workflows", AttentionSignalWorkCycle: "workflows", AttentionSignalWorkUntied: "workflows",
+	AttentionSignalWorkMerge: "merge", AttentionSignalWorkReview: "merge",
+	AttentionSignalWorkBringHome: "review",
+}
+
+// workDecisionSignal is the signal of a kind of decision. A kind this Legato
+// does not know, which a newer worker sent, is one to take there.
+func workDecisionSignal(kind string) string {
+	if signal := workSignalPrefix + kind; signal != AttentionSignalWorkUntied && workSignalGroups[signal] != "" {
+		return signal
+	}
+	return AttentionSignalWorkAway
+}
+
+// isWorkDecision says a signal is a decision's.
+func isWorkDecision(signal string) bool {
+	return workSignalGroups[signal] != "" && signal != AttentionSignalWorkUntied
+}
+
+// AttentionWork is the work as Attention reads it: what is kept, in any
+// process (WorkEngine).
+type AttentionWork interface {
+	List(ctx context.Context) (WorkItems, error)
+}
+
+// WorkAttentionAdapter is the producer. It has no handler: a decision is
+// acted on where Mission Control acts on it.
+type WorkAttentionAdapter struct {
+	work AttentionWork
+	db   *store.Store
+	// Now is the clock of how long a failed run is listed.
+	Now func() time.Time
+}
+
+func NewWorkAttentionAdapter(work AttentionWork, db *store.Store) *WorkAttentionAdapter {
+	return &WorkAttentionAdapter{work: work, db: db, Now: time.Now}
+}
+
+func (a *WorkAttentionAdapter) Producer() string { return WorkAttentionProducer }
+
+// Snapshot is the same in every process: what is known only as an item is
+// served (what it unblocks, whether it is last known) is joined as the list is
+// (AttentionService.List). Work that cannot be read is no empty snapshot.
+func (a *WorkAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
+	if a.work == nil {
+		return nil, errors.New("no state engine to read the work from")
+	}
+	items, err := a.work.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []AttentionInput
+	seen := map[string]bool{}
+	for i := range items.Items {
+		item := &items.Items[i]
+		d := item.led()
+		if d == nil || d.recorded() || seen[d.ID] {
+			continue
+		}
+		seen[d.ID] = true
+		out = append(out, workAttentionInput(item, d))
+	}
+	untied, err := a.untied(ctx)
+	return append(out, untied...), err
+}
+
+// led is the decision of an item in Needs you, nil for another.
+func (item *WorkItem) led() *WorkDecision {
+	if item.Lane != WorkLaneNeedsYou {
+		return nil
+	}
+	return item.Decision
+}
+
+// recorded says a decision is answered at a record of its own: an approval,
+// or an operator item.
+func (d *WorkDecision) recorded() bool { return d.asked() == 0 && d.On.ID != "" }
+
+func workAttentionInput(item *WorkItem, d *WorkDecision) AttentionInput {
+	return AttentionInput{
+		SignalKind: workDecisionSignal(d.Kind), SourceKey: d.ID, SourceRevision: workAttentionRevision(d),
+		TaskID: item.TaskID, Title: cmp.Or(item.Title, item.Key), Reason: item.why(d), Category: "work", Urgency: "normal",
+		Navigation: AttentionNavigation{Kind: "work_item", Target: item.TaskID},
+		Actions: []AttentionAction{
+			{ID: "decide", Label: d.Verb, Kind: "navigate", Intent: "primary", Href: item.opens(d)},
+			{ID: "open", Label: "Open " + item.Key, Kind: "navigate", Href: workItemPath(item.TaskID)},
+		},
+	}
+}
+
+// why is what a row of Needs you says of a decision.
+func (item *WorkItem) why(d *WorkDecision) string { return cmp.Or(d.Reason, item.Reason, d.Verb) }
+
+// opens is where a decision is taken from here, as Mission Control opens it:
+// its target, or the card's row in the Away lane for a page of its worker's,
+// with what can be done of it here.
+func (item *WorkItem) opens(d *WorkDecision) string {
+	if item.Worker != nil && strings.HasPrefix(d.Target, "/") && d.Kind != WorkDecideBringHome && d.Kind != WorkDecideAway {
+		return onBoard(item.TaskID)
+	}
+	return d.Target
+}
+
+// workItemPath is a work item's own page.
+func workItemPath(taskID string) string { return "/mission/" + taskID }
+
+// workAttentionRevision moves with what is asked.
+func workAttentionRevision(d *WorkDecision) string {
+	parts := []string{d.Verb, d.Target, d.Reason}
+	for _, choice := range d.Choices {
+		parts = append(parts, choice.ID, choice.Label)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return d.Since.UTC().Format(time.RFC3339) + ":" + hex.EncodeToString(sum[:6])
+}
+
+// workRecordIDs are the IDs a decision of an approval's or an operator item's
+// record may have.
+func workRecordIDs(producer, sourceKey string) []string {
+	switch producer {
+	case "approvals":
+		return []string{WorkDecideApproval + ":" + sourceKey, WorkDecideQuestion + ":" + sourceKey}
+	case OperatorItemsAttentionProducer:
+		return []string{WorkDecideQuestion + ":" + sourceKey}
+	case WorkAttentionProducer:
+		return []string{sourceKey}
+	}
+	return nil
+}
+
+// workRecords are the approvals and the operator items that are decisions.
+func workRecords(items []WorkItem) map[string][]string {
+	var ids []string
+	for i := range items {
+		if items[i].Lane != WorkLaneNeedsYou {
+			continue
+		}
+		for _, d := range items[i].decisions() {
+			if d.recorded() {
+				ids = append(ids, d.On.ID)
+			}
+		}
+	}
+	slices.Sort(ids)
+	return map[string][]string{"approvals": ids, OperatorItemsAttentionProducer: ids}
+}
+
+// untiedFailedFor is how long a failed run tied to no work is listed.
+const untiedFailedFor = 7 * 24 * time.Hour
+
+// untied are the threads tied to no work that wait for someone, from what is
+// recorded of each alone: Mission Control's untied lane has no state for them.
+func (a *WorkAttentionAdapter) untied(ctx context.Context) ([]AttentionInput, error) {
+	asks, err := a.db.ListUntiedAsks(ctx, a.Now().Add(-untiedFailedFor))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AttentionInput, 0, len(asks))
+	for _, ask := range asks {
+		out = append(out, untiedInput(ask))
+	}
+	return out, nil
+}
+
+func untiedInput(ask store.UntiedAsk) AttentionInput {
+	page, label := untiedPage(ask)
+	in := AttentionInput{
+		SignalKind: AttentionSignalWorkUntied, SourceKey: "untied:" + ask.Kind + ":" + ask.ThreadID, SourceRevision: ask.Mark,
+		Title: cmp.Or(ask.Title, ask.ThreadID), Reason: untiedReason(ask) + untiedWhy(ask), Detail: ask.Detail, Category: "work", Urgency: "normal",
+		Navigation: page.navigation, Actions: []AttentionAction{{ID: "open", Label: label, Kind: "navigate", Intent: "primary", Href: page.href}},
+	}
+	if ask.At == store.UntiedRunFailed {
+		in.SignalKind = AttentionSignalWorkflowFailed
+	}
+	if ask.At != store.UntiedRunFailed && ask.At != store.UntiedLoopStuck && ask.At != store.UntiedLoopHeld {
+		in.Detail = ""
+	}
+	return in
+}
+
+func untiedWhy(ask store.UntiedAsk) string {
+	if ask.Archived {
+		return "; its card is archived"
+	}
+	return "; it is tied to no card"
+}
+
+type untiedWhere struct {
+	navigation AttentionNavigation
+	href       string
+}
+
+// untiedPage is the page of an untied thread, and its button's words.
+func untiedPage(ask store.UntiedAsk) (untiedWhere, string) {
+	run := func(id string) untiedWhere {
+		return untiedWhere{AttentionNavigation{Kind: "workflow_run", Target: id}, onRun(id)}
+	}
+	switch ask.Kind {
+	case store.WorkLinkRun:
+		return run(ask.ThreadID), "Open run"
+	case store.WorkLinkLoop:
+		if ask.Page != "" {
+			return run(ask.Page), "Open run"
+		}
+		return untiedWhere{AttentionNavigation{Kind: "work", Target: "untied"}, "/shipping"}, "Open Shipping"
+	case store.WorkLinkAgent:
+		return untiedWhere{AttentionNavigation{Kind: "agent", Target: ask.Page}, onAgent(ask.Page)}, "Open agent"
+	case store.WorkLinkPlan:
+		return untiedWhere{AttentionNavigation{Kind: "plan", Target: ask.ThreadID}, "/plans/" + ask.ThreadID}, "Open plan"
+	case store.WorkLinkBrief:
+		return untiedWhere{AttentionNavigation{Kind: "work", Target: "untied"}, "/review/brief/" + ask.Page}, "Open brief"
+	}
+	return untiedWhere{AttentionNavigation{Kind: "task", Target: ask.Page}, onBoard(ask.Page)}, "Open task"
+}
+
+func untiedReason(ask store.UntiedAsk) string {
+	switch ask.At {
+	case store.UntiedAtStep:
+		return map[string]string{
+			store.WorkflowWaitsAtGate: "The run asks you to choose", store.WorkflowWaitsAtManualStep: "The run waits at a manual step",
+			store.WorkflowWaitsPaused: "The run is paused at a step that failed",
+		}[ask.Detail]
+	case store.UntiedRunFailed:
+		return "The run failed"
+	case store.UntiedLoopStuck:
+		return "The review stopped"
+	case store.UntiedLoopHeld:
+		return "The review's steward is held"
+	case store.UntiedAgentAsks:
+		return "The agent waits for your answer"
+	case store.UntiedPlan:
+		return "The plan waits for your verdict"
+	case store.UntiedBrief:
+		return "The review brief has things for you"
+	}
+	return fmt.Sprintf("The handoff is %s on its worker", ask.Detail)
+}

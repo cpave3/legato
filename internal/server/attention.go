@@ -60,11 +60,7 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 					fyi++
 				}
 			}
-			items, err = s.railView(r.Context(), items, rail)
-			if err != nil {
-				s.writeAttentionError(w, err)
-				return
-			}
+			items = service.RailView(items, rail)
 			s.writeJSON(w, http.StatusOK, struct {
 				Items       []service.AttentionItem `json:"items"`
 				Total       int                     `json:"total"`
@@ -150,7 +146,7 @@ func (s *Server) writeAttentionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.writeError(w, http.StatusNotFound, "attention item not found")
-	case errors.Is(err, service.ErrAttentionConflict):
+	case errors.Is(err, service.ErrAttentionConflict), errors.Is(err, service.ErrAttentionDecision):
 		s.writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.writeError(w, http.StatusBadRequest, err.Error())
@@ -183,16 +179,5 @@ func (s *Server) railCount(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	items, err = s.railView(ctx, items, s.railConfig(ctx))
-	return len(items), err
-}
-
-// railView is the rail's items: by its settings, and one item for one wait
-// (service.RailAsks).
-func (s *Server) railView(ctx context.Context, items []service.AttentionItem, rail config.RailConfig) ([]service.AttentionItem, error) {
-	asks, err := s.attention.RailAsks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return service.RailView(items, rail, asks), nil
+	return len(service.RailView(items, s.railConfig(ctx))), nil
 }

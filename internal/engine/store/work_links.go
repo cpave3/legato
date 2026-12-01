@@ -56,23 +56,34 @@ type UntiedWork struct {
 	ThreadID string `db:"thread_id"`
 	Title    string `db:"title"`
 	Since    string `db:"since"`
+	// Archived says the card it is tied to is archived, and so no work.
+	Archived bool `db:"archived"`
 }
+
+// workLinkArchived says a link's (w) card is archived, workLinkUntied that it
+// is tied to no work: to no card, or to an archived one, which the state
+// engine leaves out.
+const (
+	workLinkArchived = `(w.task_id IS NOT NULL AND EXISTS (SELECT 1 FROM tasks c WHERE c.id = w.task_id AND c.archived_at IS NOT NULL))`
+	workLinkUntied   = `(w.task_id IS NULL OR ` + workLinkArchived + `)`
+)
 
 // ListUntiedWork is every run, open review loop and running agent tied to no
 // work, oldest first in each kind: runs whose status is none of ended, agents
-// that are not the Reeve's nor an ephemeral task's. Pull requests are
+// that are not the Reeve's nor an ephemeral task's. Those of an archived card
+// are among them, as no work item has them. Pull requests are
 // ListUntiedWorkPRs'.
 func (s *Store) ListUntiedWork(ctx context.Context, ended []string) ([]UntiedWork, error) {
 	var threads []UntiedWork
-	err := s.selectIn(ctx, &threads, `SELECT w.kind, w.thread_id, r.workflow_title AS title, r.created_at AS since
+	err := s.selectIn(ctx, &threads, `SELECT w.kind, w.thread_id, r.workflow_title AS title, r.created_at AS since, `+workLinkArchived+` AS archived
 			FROM work_links w JOIN workflow_runs r ON r.id = w.thread_id
-			WHERE w.kind = '`+WorkLinkRun+`' AND w.task_id IS NULL AND r.status NOT IN (?) AND r.status <> ''
-		UNION ALL SELECT w.kind, w.thread_id, l.repo, l.created_at
+			WHERE w.kind = '`+WorkLinkRun+`' AND `+workLinkUntied+` AND r.status NOT IN (?) AND r.status <> ''
+		UNION ALL SELECT w.kind, w.thread_id, l.repo, l.created_at, `+workLinkArchived+`
 			FROM work_links w JOIN review_loops l ON l.id = w.thread_id
-			WHERE w.kind = '`+WorkLinkLoop+`' AND w.task_id IS NULL AND l.state = '`+ReviewLoopOpenState+`'
-		UNION ALL SELECT w.kind, w.thread_id, a.title, a.started_at
+			WHERE w.kind = '`+WorkLinkLoop+`' AND `+workLinkUntied+` AND l.state = '`+ReviewLoopOpenState+`'
+		UNION ALL SELECT w.kind, w.thread_id, a.title, a.started_at, `+workLinkArchived+`
 			FROM work_links w JOIN (`+workAgentSelect+` WHERE COALESCE(t.ephemeral, 0) = 0 AND COALESCE(t.kind, '') <> '`+TaskKindReeve+`') a ON a.execution_id = w.thread_id
-			WHERE w.kind = '`+WorkLinkAgent+`' AND w.task_id IS NULL AND a.status = 'running'
+			WHERE w.kind = '`+WorkLinkAgent+`' AND `+workLinkUntied+` AND a.status = 'running'
 		ORDER BY kind, since, thread_id`, ended)
 	return threads, err
 }

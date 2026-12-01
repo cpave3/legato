@@ -82,8 +82,8 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	// Attention catches up.
 	attention := NewAttentionService(f.db, nil)
 	raise := func() {
-		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalPlanDecision, Producer: "plans", SourceKey: "pl-1", SourceRevision: "1",
-			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "plan", Urgency: "normal", Navigation: AttentionNavigation{Kind: "plan", Target: "pl-1"}})
+		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalWorkPlan, Producer: WorkAttentionProducer, SourceKey: "plan:pl-1", SourceRevision: "1",
+			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "work", Urgency: "normal", Navigation: AttentionNavigation{Kind: "work_item", Target: "card"}})
 		f.ok(err)
 	}
 	raise()
@@ -96,7 +96,7 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	}
 
 	// It returns: a new row. An answer changes: another.
-	f.ok(attention.Resolve(ctx, "plans", "pl-1"))
+	f.ok(attention.Resolve(ctx, WorkAttentionProducer, "plan:pl-1"))
 	f.compare()
 	if rows := f.all(); len(rows) != 2 {
 		t.Fatalf("returned: %+v", rows)
@@ -105,7 +105,7 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	raise()
 	f.compare()
 	f.wantState("card", WorkBuilding)
-	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "needs you: plan_decision"})
+	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "needs you: plan:pl-1"})
 	if rows := f.all(); len(rows) != 3 || rows[0].ItemSays != WorkBuilding {
 		t.Fatalf("changed: %+v", rows)
 	}

@@ -121,16 +121,15 @@ func (f suspendFixture) implement(t *testing.T) (store.WorkflowStep, store.Workf
 	return step, attempt
 }
 
-// attention is what the workflow and the interrupted-agents producers
-// would put in the queue now.
-func (f suspendFixture) attention(t *testing.T) (workflow, interrupted []AttentionInput) {
+// attention is what the run's steps ask for now, and the interrupted agents.
+func (f suspendFixture) attention(t *testing.T) (workflow []AttentionInput, interrupted []InterruptedAgent) {
 	t.Helper()
 	ctx := context.Background()
 	workflow, err := NewWorkflowAttentionAdapter(f.workflows).Snapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	interrupted, err = NewInterruptedAttentionAdapter(f.interrupted()).Snapshot(ctx)
+	interrupted, err = f.interrupted().ListInterruptedAgents(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

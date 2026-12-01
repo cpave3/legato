@@ -104,6 +104,20 @@ const (
 )
 
 var defaultAttentionSignals = []string{
+	AttentionSignalWorkQuestion,
+	AttentionSignalWorkApproval,
+	AttentionSignalWorkPlan,
+	AttentionSignalWorkBrief,
+	AttentionSignalWorkGate,
+	AttentionSignalWorkManual,
+	AttentionSignalWorkStuck,
+	AttentionSignalWorkMerge,
+	AttentionSignalWorkReview,
+	AttentionSignalWorkBringHome,
+	AttentionSignalWorkStall,
+	AttentionSignalWorkCycle,
+	AttentionSignalWorkAway,
+	AttentionSignalWorkUntied,
 	AttentionSignalNativeSecurityIncident,
 	AttentionSignalUsageProfileSwitched,
 	AttentionSignalPlanDecision,
@@ -159,6 +173,20 @@ var defaultAttentionSignals = []string{
 }
 
 var knownAttentionSignals = map[string]bool{
+	AttentionSignalWorkQuestion:                true,
+	AttentionSignalWorkApproval:                true,
+	AttentionSignalWorkPlan:                    true,
+	AttentionSignalWorkBrief:                   true,
+	AttentionSignalWorkGate:                    true,
+	AttentionSignalWorkManual:                  true,
+	AttentionSignalWorkStuck:                   true,
+	AttentionSignalWorkMerge:                   true,
+	AttentionSignalWorkReview:                  true,
+	AttentionSignalWorkBringHome:               true,
+	AttentionSignalWorkStall:                   true,
+	AttentionSignalWorkCycle:                   true,
+	AttentionSignalWorkAway:                    true,
+	AttentionSignalWorkUntied:                  true,
 	AttentionSignalNativeSecurityIncident:      true,
 	AttentionSignalUsageProfileSwitched:        true,
 	AttentionSignalPlanDecision:                true,
@@ -255,6 +283,16 @@ type AttentionItem struct {
 	RailGroup string `json:"rail_group,omitempty"`
 	// Tier is who the item is for: needs_you, alert or fyi (AttentionTierOf).
 	Tier string `json:"tier"`
+	// Rank is the item's place in the one order of them all, from 1.
+	Rank int `json:"rank,omitempty"`
+	// NoDismiss says the item is a decision, which Dismiss refuses.
+	NoDismiss bool `json:"no_dismiss,omitempty"`
+	// Decision is the decision the item is, as its work item has it now;
+	// Work that item's state, TaskKey its key and WorkHref its page.
+	Decision *WorkDecision `json:"decision,omitempty"`
+	Work     *CardWork     `json:"work,omitempty"`
+	TaskKey  string        `json:"task_key,omitempty"`
+	WorkHref string        `json:"work_href,omitempty"`
 }
 
 type AttentionFilter struct {
@@ -309,6 +347,8 @@ type AttentionService struct {
 	// failures is each producer's last logged reconcile failure.
 	failuresMu sync.Mutex
 	failures   map[string]string
+	// work is the state engine as the items are joined to it, nil for none.
+	work AttentionWork
 }
 
 func NewAttentionService(s *store.Store, bus *events.Bus) *AttentionService {
@@ -490,6 +530,9 @@ func (s *AttentionService) Reconcile(ctx context.Context, producerName string) e
 	if resolved > 0 {
 		s.publish(&store.AttentionItem{Producer: producerName}, "resolved")
 	}
+	if producerName == WorkAttentionProducer {
+		refused = append(refused, s.reopenDecisions(ctx))
+	}
 	return errors.Join(refused...)
 }
 
@@ -528,31 +571,48 @@ func (s *AttentionService) CountsBySignal(ctx context.Context) (map[string]map[s
 	return s.store.AttentionItemCountsBySignal(ctx)
 }
 
+// Count is how many items List gives.
 func (s *AttentionService) Count(ctx context.Context) (int, error) {
-	return s.store.CountAttentionItems(ctx, "open", defaultAttentionSignals)
+	items, err := s.open(ctx)
+	return len(items), err
 }
 
+// List is the open items in the one order of them (attention_stream.go), each
+// with the decision it is.
 func (s *AttentionService) List(ctx context.Context, filter AttentionFilter) ([]AttentionItem, error) {
+	items, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.join(ctx, items)
+	order(items)
+	return slices.DeleteFunc(items, func(item AttentionItem) bool { return !filter.takes(item) }), nil
+}
+
+// open is every open item, one for each wait.
+func (s *AttentionService) open(ctx context.Context) ([]AttentionItem, error) {
 	stored, err := s.store.ListAttentionItems(ctx, "open", defaultAttentionSignals)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]AttentionItem, 0, len(stored))
 	for _, candidate := range stored {
-		if filter.Producer != "" && candidate.Producer != filter.Producer ||
-			filter.Category != "" && candidate.Category != filter.Category ||
-			filter.Urgency != "" && candidate.Urgency != filter.Urgency ||
-			filter.TaskID != "" && candidate.TaskID != filter.TaskID ||
-			filter.WorkspaceID != nil && (candidate.WorkspaceID == nil || *candidate.WorkspaceID != *filter.WorkspaceID) {
-			continue
-		}
-		item, decodeErr := decodeAttentionItem(candidate)
-		if decodeErr != nil {
-			return nil, decodeErr
+		item, err := decodeAttentionItem(candidate)
+		if err != nil {
+			return nil, err
 		}
 		items = append(items, *item)
 	}
-	return items, nil
+	return s.withoutRepeats(ctx, items)
+}
+
+func (f AttentionFilter) takes(item AttentionItem) bool {
+	for _, of := range [][2]string{{f.Producer, item.Producer}, {f.Category, item.Category}, {f.Urgency, item.Urgency}, {f.TaskID, item.TaskID}} {
+		if of[0] != "" && of[0] != of[1] {
+			return false
+		}
+	}
+	return f.WorkspaceID == nil || (item.WorkspaceID != nil && *item.WorkspaceID == *f.WorkspaceID)
 }
 
 func (s *AttentionService) Execute(ctx context.Context, id string, request AttentionActionRequest) error {
@@ -611,7 +671,14 @@ func (s *AttentionService) Execute(ctx context.Context, id string, request Atten
 	return err
 }
 
+// Dismiss takes an item out of the list until its revision moves. A decision
+// is refused (ErrAttentionDecision).
 func (s *AttentionService) Dismiss(ctx context.Context, id, sourceRevision string) error {
+	if stored, err := s.store.GetAttentionItem(ctx, id); err == nil {
+		if err := s.refuseDismissal(ctx, stored); err != nil {
+			return err
+		}
+	}
 	if err := s.store.DismissAttentionItem(ctx, id, sourceRevision); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			return ErrAttentionConflict

@@ -250,10 +250,10 @@ func workDay(now time.Time) time.Time {
 }
 
 // workDone is an item with every pull request merged or closed, or with
-// none and its card in Done, and nothing live. Its lane is Done until the
-// day it ended is over.
+// none and its card in Done, and nothing live nor asked. Its lane is Done
+// until the day it ended is over.
 func workDone(f *WorkFacts, now time.Time) *WorkState {
-	if f.threadLive() || len(f.openPRs()) > 0 || (len(f.PRs) == 0 && !f.Card.Done) {
+	if f.atWork(now) || (len(f.PRs) == 0 && !f.Card.Done) {
 		return nil
 	}
 	state := inWorkState(WorkDone, WorkRuleDoneColumn, "The card is in %s", nameOr(f.Card.Column, "Done"))
@@ -275,9 +275,10 @@ func (f *WorkFacts) endings() string {
 	return strings.Join(ended, ", ")
 }
 
-// workParked is an item that is not done, with no live thread.
-func workParked(f *WorkFacts, _ time.Time) *WorkState {
-	if f.threadLive() || len(f.openPRs()) > 0 {
+// workParked is an item that is not done, with no live thread and nothing
+// asked.
+func workParked(f *WorkFacts, now time.Time) *WorkState {
+	if f.atWork(now) {
 		return nil
 	}
 	return inWorkState(WorkParked, WorkRuleNothingLive, "Nothing of it is running")
@@ -556,6 +557,12 @@ func workProgress(f *WorkFacts) time.Time {
 		times = append(times, agent.StartedAt, agent.StageSince, agent.LastToolAt, agent.ToolSince)
 	}
 	return slices.MaxFunc(times, time.Time.Compare)
+}
+
+// atWork says the item is at no rest: a thread of it is live, a pull request
+// open, or something is asked of the operator.
+func (f *WorkFacts) atWork(now time.Time) bool {
+	return f.threadLive() || len(f.openPRs()) > 0 || f.asked(now)
 }
 
 // threadLive says a thread other than a pull request is: an open run of the

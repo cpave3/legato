@@ -309,7 +309,10 @@ func (a *App) SetWorkflowTriggerCoordinator(coordinator *service.WorkflowTrigger
 
 // SetWebURL is where the web UI is served ("http://localhost:3080"), for
 // the links the TUI opens there, such as a card's running review loop.
-func (a *App) SetWebURL(url string) { a.webURL = strings.TrimRight(url, "/") }
+func (a *App) SetWebURL(url string) {
+	a.webURL = strings.TrimRight(url, "/")
+	a.attentionView.SetWebURL(a.webURL)
+}
 
 func (a *App) SetTaskWorkflowLauncher(launcher TaskWorkflowLauncher) {
 	a.taskWorkflows = launcher
@@ -321,6 +324,7 @@ func (a *App) SetWork(work service.WorkReader) { a.work = work }
 func (a *App) SetAttentionService(svc attention.Service) {
 	a.attentionSvc = svc
 	a.attentionView = attention.New(svc)
+	a.attentionView.SetWebURL(a.webURL)
 }
 
 // SetWebServerRunning tells the TUI that the web server web.enabled started
