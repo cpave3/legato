@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/cpave3/legato/internal/leaf/hostrequires"
 	"github.com/cpave3/legato/internal/leaf/subfolders"
 	"gopkg.in/yaml.v3"
 )
@@ -216,7 +217,7 @@ type manifest struct {
 	Description string                `yaml:"description"`
 	AgentTools  []string              `yaml:"agent_tools"`
 	ReadOnly    bool                  `yaml:"read_only"`
-	Requires    rawRequires           `yaml:"requires"`
+	Requires    hostrequires.Raw      `yaml:"requires"`
 	Resources   []yaml.Node           `yaml:"resources"`
 	YieldsTo    rawYieldsTo           `yaml:"yields_to"`
 	Events      map[string]rawHandler `yaml:"events"`
