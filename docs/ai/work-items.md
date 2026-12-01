@@ -1,6 +1,6 @@
 # Work items
 
-Which state each work item is in, worked out in one place from facts with the time they were read (Mission Control, LEG-736; built in LEG-739). It runs **in shadow**: no screen reads it yet, and the disagreement log says where the surfaces that work out their own answer differ.
+Which state each work item is in, worked out in one place from facts with the time they were read (Mission Control, LEG-736; built in LEG-739). Mission Control, the cards, the agent lists, the run page and the counts read it (§ Elsewhere); the disagreement log says where what is left differs.
 
 A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](database.md) § Links). Not a work item: a Reeve session, a run's own task, a swarm part, and an ephemeral task with nothing live.
 
@@ -26,6 +26,7 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | `internal/service/work_view.go` | `View` and `Show`, what the API serves |
 | `internal/service/work_lifecycle.go`, `work_explain.go`, `work_item_threads.go`, `internal/engine/store/work_item_page.go` | What one item's page is served besides its state and facts: its stages, its rule and facts in words, its threads |
 | `internal/service/work_disagreements.go` | The disagreement log |
+| `internal/service/work_shown.go`, `internal/server/work_shown.go`, `web/src/lib/cardWork.ts`, `card-work-types.ts` | What other surfaces show of the work (§ Elsewhere) |
 | `internal/engine/store/work_items.go`, `work_disagreements.go`, `work_conditions.go`, `work_condition_facts.go` | The tables, and the bulk reads of facts and conditions |
 | `internal/server/work_items.go`, `work_conditions.go` | The API and the live message |
 | `internal/cli/work.go`, `mcp_work.go`, `cmd/legato/work_cmd.go` | `legato work`, its broker operations, `declare_block` and `clear_block` |
@@ -66,7 +67,7 @@ Known gap: a check that GitHub has not created yet (an E2E workflow that starts 
 
 ## Decisions
 
-A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act only the operator can take, with one button. `{id, kind, verb, target, reason, since, cleared_when, choices?, unblocks?, last_known?}`: `id` is its kind and its thread (`merge:acme/widget#12`) and stays while it stands, `verb` is the button's words, `target` where it opens (a path of the web UI, or a pull request's address), `since` since when it can be decided (kept from when it was first seen, with the item's row), `cleared_when` the named predicate over the facts that clears it. `newWorkDecision` refuses one without a thread, a verb, a target, or a predicate it knows, so one with no way out cannot be made. Each is **offered** from the facts and stands until its predicate holds (`offers`, `admit`): there is no dismiss and no snooze.
+A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act only the operator can take, with one button. `{id, kind, verb, target, reason, since, cleared_when, choices?, run?, unblocks?, last_known?}`: `id` is its kind and its thread (`merge:acme/widget#12`) and stays while it stands, `verb` is the button's words, `target` where it opens (a path of the web UI, or a pull request's address), `since` since when it can be decided (kept from when it was first seen, with the item's row), `cleared_when` the named predicate over the facts that clears it, `run` the live run it is of with that run's step (`{id, step?}`, `runOf`: the step itself, the one whose agent asks, the one that waits for that merge, or the loop's run). `newWorkDecision` refuses one without a thread, a verb, a target, or a predicate it knows, so one with no way out cannot be made. Each is **offered** from the facts and stands until its predicate holds (`offers`, `admit`): there is no dismiss and no snooze.
 
 | `kind` | Verb | Opens | Cleared (`cleared_when`) |
 | --- | --- | --- | --- |
@@ -232,19 +233,29 @@ The main keeps it with the away row (`last_summary`, `AwayTask.Work`) and `Deriv
 
 A worker that sends no `work` (an older one) gives its summary as the board words it, by `away`, "Away on vm-1: working": needs you is `needs_decision`, in review `in_review`, and any other word (starting, working, idle, ended, interrupted, coming back, unreachable, not accepted) `building`. Done, failed and lost, of any worker, are the decision `bring_home`. A handoff the worker lost gives up its state, and says lost.
 
+## Elsewhere
+
+What the surfaces beside Mission Control show of the work (LEG-746, `work_shown.go`). Each reads what is kept, in any process, in one batch for a whole answer (`service.WorkReader`, which `WorkEngine` is), and works out no state. Where there is no engine, or an older server, a surface says nothing of the work: none has a fallback.
+
+- **`work`** (`CardWork`: `{task_id, key, state, lane?, reason?, pass?, last_progress_at?, decision?, behind, worker?, as_of}`, the fields named as the item's; `decision` is `{id, kind, verb, target, reason, since, choices?, run?, last_known?}`) is on the cards of `GET /api/board`, `GET /api/tasks/{id}` and its summary, and the agents of `GET /api/agents` (compact too) and the WebSocket's `agent_list`, each by the item its execution is tied to (`AgentWork`, through the links). A card away on a worker has the worker's own. Absent for a parked card; no `lane` for one done before today, which shows none. What an item unblocks is not in it.
+- **Runs.** `GET /api/workflow-runs/{id}` has `work` (`RunWork`: `{item?, decisions}`, the item's decisions whose `run` is this one, the leading first). A run's `needs_attention` and `attention_reason`, in every answer of the server (the list, the stats, the agents graph, a step action's), are those decisions': `true` and the first's reason, or neither (`showRuns`, `showRunView`, `showGraphRuns`). An attempt's `needs_attention` is a decision at its step; its `attention_reason` stays why its agent stopped. `enrichWorkflowAttention` still works those out, as facts for the `workflows` Attention producer alone. The run page's Needs you list is the decisions, with the page's own controls for each (`lib/runNeedsYou.ts`); a node is Needs you when a decision is at its step. A run tied to no card has no decision, and is in Mission Control's untied lane.
+- **Counts** (`WorkCounts`). `GET /api/navigation-summary`: `mission`, `lanes`, and `workflow_attention`, the runs a decision is of; `agents` is by glance. MQTT: the agents by glance under the entity IDs they had, and `work_needs_you`, `work_stalled`, `work_blocked`, `work_moving` and `work_done_today` beside them.
+- **Agents.** Glance stays an agent's own state, and what groups the lists. The item's state is beside it (`WorkLine`; a line in the TUI's list, a word on its tiles; a bar of the lane's colour on a Stream Deck tile). The Stream Deck's tiles and the glasses' list go by `glance`.
+- `web/src/lib/__tests__/fixtures/work-surfaces.json` is one set of items as all of this is served (`TestEverySurfaceReadsTheSameState`; `LEGATO_UPDATE_GOLDEN=1` writes it again), which the tests of the server, the web card, agent row and run page and the TUI card are drawn from.
+
 ## The disagreement log
 
 At each recompute, two seconds later and beside the engine (`WorkDisagreements.Run`, so a slow surface never holds it up and the surfaces have heard the same event), each item is held against four surfaces:
 
 | `surface` | What it says (`surface_says`) | Agrees when |
 | --- | --- | --- |
-| `card` | the board card's needs-you block (`NeedsYouByTask`), its main agent's waiting, or its worker's needs you: `needs you: approval, question, plan, agent, …` or `nothing`. An interrupted agent is no needs you; an ephemeral task has no card | both or neither say needs you (the item by its lane) |
+| `card` | the work its card shows (`CardWork`): `needs you: <state>` or `nothing`. An ephemeral task has no card | both or neither say needs you (the item by its lane) |
 | `attention` | the open items of the needs-you tier tied to the item by its links: their signal kinds, or `nothing` | the same |
-| `run` | which of its live runs say `NeedsAttention`: their IDs, or `nothing` | a run that asks has an item in Needs you; a `gate` or `manual_step` item has a run that asks |
+| `run` | which of its live runs show a decision (`RunWork`): their IDs, or `nothing` | a run that asks has an item in Needs you; a `gate` or `manual_step` item has a run that asks |
 | `shipping` | its own loops (open, or approved while a run of it goes on) as `judgeShipping` has them: `ready: <phase>`, `needs you: <phase>`, or the phase | ready or needs you has an item in Needs you; `ready_to_merge` has Ready; `needs_review` and `stuck_loop` have needs you |
 
-A disagreement is recorded once: `{id, task_id, surface, item_says (the state), surface_says, rule, revision (the item's), at, resolved_at?}`. Either answer changing resolves it and records another; agreeing again, or the item going, resolves it, and one that returns is recorded anew. A resolved one is dropped 30 days after it was recorded. A surface that fails, or that this process does not have (runs, without a workflow service), leaves its rows as they are. It reads what those surfaces read, for the recomputed items only, and changes nothing of them: the board's sources once for a comparison (`NeedsYouReaders`, which the board reads too, Attention's items among them), the agents and links in bulk, and each live run and shown loop as its page does. With nothing to record, resolve or drop it writes nothing. Rows of a second or two are a surface that had not caught up.
+A disagreement is recorded once: `{id, task_id, surface, item_says (the state), surface_says, rule, revision (the item's), at, resolved_at?}`. Either answer changing resolves it and records another; agreeing again, or the item going, resolves it, and one that returns is recorded anew. A resolved one is dropped 30 days after it was recorded. A surface that fails, or that this process does not have, leaves its rows as they are. It reads what those surfaces read, for the recomputed items only, and changes nothing of them: the cards' and the runs' work, Attention's items and the links in bulk, and each shown loop as its page does. The card and the run page read the engine since LEG-746, so theirs is a row only while a kept row is not what was computed. With nothing to record, resolve or drop it writes nothing. Rows of a second or two are a surface that had not caught up.
 
 ## What later tickets add
 
-The page's actions (LEG-745), the board, agent lists and TUI reading the engine (LEG-746), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).
+The page's actions (LEG-745), Shipping and the Attention stream reading the engine (LEG-747), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).

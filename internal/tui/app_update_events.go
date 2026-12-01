@@ -115,11 +115,7 @@ func (a App) handleReviewUpdate(msg reviewUpdateMsg) (tea.Model, tea.Cmd) {
 
 func (a App) handleAttentionUpdate() (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
-	switch a.active {
-	case viewBoard:
-		// A card's steward chip follows its Attention item.
-		cmds = append(cmds, a.board.Init())
-	case viewAttention:
+	if a.active == viewAttention {
 		var cmd tea.Cmd
 		a.attentionView, cmd = a.attentionView.Update(attention.ChangedMsg{})
 		cmds = append(cmds, cmd)
@@ -128,6 +124,17 @@ func (a App) handleAttentionUpdate() (tea.Model, tea.Cmd) {
 		cmds = append(cmds, a.listenAttentionUpdates())
 	}
 	return a, tea.Batch(cmds...)
+}
+
+// handleWorkUpdate shows the work as the engine has it now: on the cards, in
+// an open detail view, and beside the agents.
+func (a App) handleWorkUpdate() (tea.Model, tea.Cmd) {
+	a.showWork()
+	a.showAgentWork(a.agentView.AgentList())
+	if a.workSub == nil {
+		return a, nil
+	}
+	return a, a.listenWorkUpdates()
 }
 
 func (a App) handleDurablePlanUpdate(msg durablePlanUpdateMsg) (tea.Model, tea.Cmd) {

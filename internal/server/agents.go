@@ -127,6 +127,9 @@ type AgentResponse struct {
 	// WorkingDir is the directory the agent was started in (its
 	// execution's working directory); absent when none is recorded.
 	WorkingDir string `json:"working_dir,omitempty"`
+	// Work is the state of the work item the agent is tied to, beside its own
+	// (glance); absent for none, and for a parked one.
+	Work *service.CardWork `json:"work,omitempty"`
 	// Clone is the job clone at WorkingDir, when it is one.
 	Clone *AgentClone `json:"clone,omitempty"`
 	// StartKind is what started the agent (service.StartKind: board,
@@ -176,6 +179,18 @@ func agentStageFields(agent service.AgentSession) AgentStageFields {
 type AgentClone struct {
 	Repo   string `json:"repo"`
 	Branch string `json:"branch,omitempty"`
+}
+
+// agentResponses are agents as the lists give them, each with the work of the
+// item it is tied to: one read for all.
+func (s *Server) agentResponses(ctx context.Context, agents []service.AgentSession) []AgentResponse {
+	work := s.agentWork(ctx, agents)
+	out := make([]AgentResponse, len(agents))
+	for i, agent := range agents {
+		out[i] = agentResponse(agent)
+		out[i].Work = work[agent.ExecutionID]
+	}
+	return out
 }
 
 func agentResponse(agent service.AgentSession) AgentResponse {
@@ -513,10 +528,10 @@ func (s *Server) agentsHandler() http.HandlerFunc {
 		}
 		durations, _ := s.agents.GetTaskDurations(context.Background(), taskIDs)
 
-		resp := make([]AgentResponse, len(agents))
+		resp := s.agentResponses(r.Context(), agents)
 		var native []string
 		for i, a := range agents {
-			r := agentResponse(a)
+			r := resp[i]
 			r.Reeve = a.Reeve
 			r.Unsandboxed = s.sandboxEnabled && !a.Sandboxed
 			if d, ok := durations[a.TaskID]; ok {

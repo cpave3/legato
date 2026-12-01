@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -31,11 +32,16 @@ type mqttApprovals interface {
 	List(context.Context, store.ApprovalFilter) ([]Approval, error)
 }
 
+type mqttWork interface {
+	WorkCounts(context.Context) (WorkCounts, error)
+}
+
 type MQTTPublisher struct {
 	opts      MQTTOptions
 	agents    mqttAgents
 	attention mqttAttention
 	approvals mqttApprovals
+	work      mqttWork
 	bus       *events.Bus
 	dial      func(context.Context) (MQTTConnection, error)
 	birth     chan struct{}
@@ -44,6 +50,10 @@ type MQTTPublisher struct {
 func NewMQTTPublisher(opts MQTTOptions, agents mqttAgents, attention mqttAttention, approvals mqttApprovals, bus *events.Bus, dial func(context.Context) (MQTTConnection, error)) *MQTTPublisher {
 	return &MQTTPublisher{opts: opts, agents: agents, attention: attention, approvals: approvals, bus: bus, dial: dial, birth: make(chan struct{}, 1)}
 }
+
+// UseWork gives the publisher the state engine, whose lanes it counts; call it
+// before Run. Without it the lanes have no entities.
+func (p *MQTTPublisher) UseWork(work mqttWork) { p.work = work }
 
 // HomeAssistantOnline requests a fresh discovery and authoritative snapshot.
 func (p *MQTTPublisher) HomeAssistantOnline() {
@@ -55,7 +65,7 @@ func (p *MQTTPublisher) HomeAssistantOnline() {
 
 // Run owns one connection at a time. It never queues historical snapshots.
 func (p *MQTTPublisher) Run(ctx context.Context) {
-	changes, cancel := p.bus.SubscribeInvalidations(events.EventAgentStarted, events.EventAgentActivityChanged, events.EventAgentCompleted, events.EventAgentDied, events.EventAttentionChanged, events.EventApprovalChanged, events.EventMQTTInvalidated)
+	changes, cancel := p.bus.SubscribeInvalidations(events.EventAgentStarted, events.EventAgentActivityChanged, events.EventAgentCompleted, events.EventAgentDied, events.EventAttentionChanged, events.EventApprovalChanged, events.EventAgentStageChanged, events.EventPlanChanged, events.EventWorkItemsChanged, events.EventMQTTInvalidated)
 	defer cancel()
 	backoff := time.Second
 	for ctx.Err() == nil {
@@ -168,14 +178,34 @@ type mqttEntity struct {
 	binary    bool
 }
 
+// mqttEntities are the entities of every publisher: their keys are the IDs a
+// dashboard names, so none changes. The agents are counted by their glance.
 var mqttEntities = []mqttEntity{
 	{"agents_running", "Agents running", false}, {"agents_working", "Agents working", false}, {"agents_waiting", "Agents waiting", false}, {"agents_idle", "Agents idle", false}, {"agents_background", "Agents background", false}, {"agents_error", "Agents error", false},
 	{"needs_attention", "Needs attention", true}, {"attention_items", "Attention items", false}, {"agent_waiting_on_you", "Agent waiting on you", true}, {"pending_approvals", "Pending approvals", false},
 }
 
+// mqttWorkEntities count the work items of each lane.
+var mqttWorkEntities = []mqttEntity{
+	{"work_needs_you", "Work that needs you", false}, {"work_stalled", "Work stalled", false}, {"work_blocked", "Work blocked", false},
+	{"work_moving", "Work moving", false}, {"work_done_today", "Work done today", false},
+}
+
+// mqttLanes is each of them by lane.
+var mqttLanes = map[string]string{
+	WorkLaneNeedsYou: "work_needs_you", WorkLaneStalled: "work_stalled", WorkLaneBlocked: "work_blocked", WorkLaneMoving: "work_moving", WorkLaneDone: "work_done_today",
+}
+
+func (p *MQTTPublisher) entities() []mqttEntity {
+	if p.work == nil {
+		return mqttEntities
+	}
+	return slices.Concat(mqttEntities, mqttWorkEntities)
+}
+
 func (p *MQTTPublisher) discovery() map[string]string {
 	out := map[string]string{}
-	for _, entity := range mqttEntities {
+	for _, entity := range p.entities() {
 		component := "sensor"
 		if entity.binary {
 			component = "binary_sensor"
@@ -206,22 +236,14 @@ func (p *MQTTPublisher) snapshot(ctx context.Context) (map[string]string, error)
 	if err != nil {
 		return nil, err
 	}
-	counts := map[string]int{}
-	for _, agent := range agents {
-		if agent.Status != "running" || (agent.Reeve && !p.opts.IncludeReeve) {
-			continue
-		}
-		counts["agents_running"]++
-		activity := agent.Activity
-		if activity == "" {
-			activity = "idle"
-		}
-		counts["agents_"+activity]++
+	counts := p.countAgents(agents)
+	if err := p.countWork(ctx, counts); err != nil {
+		return nil, err
 	}
 	counts["attention_items"] = len(items)
 	counts["pending_approvals"] = len(approvals)
 	out := map[string]string{}
-	for _, entity := range mqttEntities {
+	for _, entity := range p.entities() {
 		value := strconv.Itoa(counts[entity.key])
 		if entity.binary {
 			value = "OFF"
@@ -247,6 +269,48 @@ func (p *MQTTPublisher) snapshot(ctx context.Context) (map[string]string, error)
 	}
 	return out, nil
 }
+
+// countAgents counts the running agents by their glance: those that work apart
+// as they wait on work they started, those that need the operator apart as
+// they failed. Idle are those whose turn it is, and the finished.
+func (p *MQTTPublisher) countAgents(agents []AgentSession) map[string]int {
+	counts := map[string]int{}
+	for _, agent := range agents {
+		if agent.Status != "running" || (agent.Reeve && !p.opts.IncludeReeve) {
+			continue
+		}
+		counts["agents_running"]++
+		counts[mqttAgentKey(agent)]++
+	}
+	return counts
+}
+
+func mqttAgentKey(agent AgentSession) string {
+	switch glance := agent.Glance(); {
+	case glance == GlanceNeedsYou && agent.Activity == store.ActivityError:
+		return "agents_error"
+	case glance == GlanceNeedsYou:
+		return "agents_waiting"
+	case glance == GlanceWorking && agent.Activity == store.ActivityBackground:
+		return "agents_background"
+	case glance == GlanceWorking:
+		return "agents_working"
+	}
+	return "agents_idle"
+}
+
+// countWork adds the lanes' counts.
+func (p *MQTTPublisher) countWork(ctx context.Context, counts map[string]int) error {
+	if p.work == nil {
+		return nil
+	}
+	work, err := p.work.WorkCounts(ctx)
+	for lane, key := range mqttLanes {
+		counts[key] = work.Lanes[lane]
+	}
+	return err
+}
+
 func mqttSafeSignal(kind string) (string, string) {
 	switch kind {
 	case AttentionSignalAgentWaiting:

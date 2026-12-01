@@ -34,13 +34,16 @@ type AgentCompact struct {
 	HookGate string `json:"hook_gate,omitempty"`
 	// WorkingDir is the directory the agent was started in.
 	WorkingDir string `json:"working_dir,omitempty"`
+	// Work is the state of the work item the agent is tied to.
+	Work *service.CardWork `json:"work,omitempty"`
 	AgentStageFields
 }
 
 func (s *Server) compactAgents(ctx context.Context, agents []service.AgentSession) []AgentCompact {
 	out := make([]AgentCompact, 0, len(agents))
-	for _, a := range agents {
-		resp := agentResponse(a)
+	responses := s.agentResponses(ctx, agents)
+	for i, a := range agents {
+		resp := responses[i]
 		out = append(out, AgentCompact{
 			TaskID: a.TaskID, CardTaskID: resp.CardTaskID, Slot: resp.Slot, Title: a.Title, Group: a.Group,
 			Status: a.Status, Activity: a.Activity, OpenItems: a.OpenItems, Sandboxed: a.Sandboxed, DockerHostNetwork: a.DockerHostNetwork, StartedAt: a.StartedAt,
@@ -48,6 +51,7 @@ func (s *Server) compactAgents(ctx context.Context, agents []service.AgentSessio
 			BackgroundJobs:   a.BackgroundJobs,
 			HookGate:         a.HookGate,
 			WorkingDir:       a.WorkingDir,
+			Work:             resp.Work,
 			AgentStageFields: resp.AgentStageFields,
 		})
 	}

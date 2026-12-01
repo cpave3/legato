@@ -25,6 +25,7 @@ func (a App) handleBoardLoaded(msg board.DataLoadedMsg) (tea.Model, tea.Cmd) {
 			return statusbar.InfoMsg{Text: "Your first task: press a to start an agent on it"}
 		})
 	}
+	a.showWork()
 	// An open detail view follows its task away and back.
 	if a.active == viewDetail {
 		a.detail.SetAway(a.board.AwayTask(a.detail.TaskID()))
@@ -55,7 +56,8 @@ func (a *App) showAgents() {
 	engrams := make(map[string]string)
 	for taskID, summary := range service.SummarizeRelatedAgents(agentList) {
 		active[taskID] = summary.Active
-		states[taskID] = summary.State
+		// The main agent's own state: a slot's is on its chip.
+		states[taskID] = summary.MainState
 		slots[taskID] = summary.Slots
 		engrams[taskID] = summary.Engram
 	}
@@ -71,6 +73,41 @@ func (a *App) showAgents() {
 	}
 	a.agentView, _ = a.agentView.Update(agents.AgentsRefreshedMsg{Agents: agentList})
 	a.showAgentDurations(agentList)
+	a.showAgentWork(agentList)
+}
+
+// showWork puts the state of the work on the cards, and in an open detail
+// view: one read for all.
+func (a *App) showWork() {
+	if a.work == nil {
+		return
+	}
+	ids := a.board.TaskIDs()
+	if a.active == viewDetail {
+		ids = append(ids, a.detail.TaskID())
+	}
+	work, err := a.work.CardWork(context.Background(), ids)
+	if err != nil {
+		return
+	}
+	a.board.SetWork(work)
+	if a.active == viewDetail {
+		a.detail.SetWork(work[a.detail.TaskID()])
+	}
+}
+
+// showAgentWork puts the state of each agent's work item beside it.
+func (a *App) showAgentWork(agentList []service.AgentSession) {
+	if a.work == nil {
+		return
+	}
+	ids := make([]string, 0, len(agentList))
+	for _, agent := range agentList {
+		ids = append(ids, agent.ExecutionID)
+	}
+	if work, err := a.work.AgentWork(context.Background(), ids); err == nil {
+		a.agentView.SetWork(work)
+	}
 }
 
 // taskDurations reads how long the tasks' agents worked and waited, nil when

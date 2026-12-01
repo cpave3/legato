@@ -597,11 +597,18 @@ func TestChangeEventsReloadAndKeepListening(t *testing.T) {
 	})
 	t.Run("attention", func(t *testing.T) {
 		app := base
-		_, cmd := updateApp(app, attentionUpdateMsg{})
-		awaitMsg[board.DataLoadedMsg](t, cmd)
 		app.attentionSub = subscribed(events.AttentionChangedPayload{})
-		_, cmd = updateApp(app, attentionUpdateMsg{})
+		_, cmd := updateApp(app, attentionUpdateMsg{})
 		awaitMsg[attentionUpdateMsg](t, cmd)
+	})
+	t.Run("work", func(t *testing.T) {
+		app := base
+		if _, cmd := updateApp(app, workUpdateMsg{}); cmd != nil {
+			t.Fatal("it listens to nothing")
+		}
+		app.workSub = subscribed(events.WorkItemsChangedPayload{})
+		_, cmd := updateApp(app, workUpdateMsg{})
+		awaitMsg[workUpdateMsg](t, cmd)
 	})
 	t.Run("durable plans", func(t *testing.T) {
 		app := base

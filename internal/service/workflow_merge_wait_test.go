@@ -181,7 +181,7 @@ func TestAWaitingMergeIsANeedsYouItemForTheCard(t *testing.T) {
 	if RailGroupOf(item.SignalKind) != "workflows" {
 		t.Fatalf("rail group = %s", RailGroupOf(item.SignalKind))
 	}
-	count, err := f.workflows.AttentionCount(context.Background())
+	count, err := askingRuns(context.Background(), f.workflows)
 	if err != nil || count != 1 {
 		t.Fatalf("workflows badge = %d, %v; want the waiting merge counted", count, err)
 	}
@@ -271,7 +271,7 @@ func TestNotifyFalseMakesNoItem(t *testing.T) {
 	if items := f.items(t); len(items) != 0 {
 		t.Fatalf("items = %+v with notify: false", items)
 	}
-	if count, _ := f.workflows.AttentionCount(context.Background()); count != 0 {
+	if count, _ := askingRuns(context.Background(), f.workflows); count != 0 {
 		t.Fatalf("badge = %d with notify: false", count)
 	}
 }

@@ -354,13 +354,27 @@ func (r *workFactsReader) liveSteps(ctx context.Context, runID string) ([]WorkSt
 		fact := WorkStepFact{Path: step.Path, Title: step.Title, Type: step.ExecutorType, Status: step.Status, Mode: reviewWaitMode(step), Error: step.Error, Moot: step.Moot,
 			WaitsForAgent: step.Status == "waiting_manual" && waitsForAgentToEnd(view.Run) && workflows.taskHasRunningAgent(ctx, view.Run.TaskID),
 			StartedAt:     storeTime(strValue(step.StartedAt)), EndedAt: storeTime(strValue(step.CompletedAt)),
-			ErrorCode: step.ErrorCode, EndsOnEnd: endsOnEnd(step)}
+			ErrorCode: step.ErrorCode, EndsOnEnd: endsOnEnd(step), OnLoop: step.Status == WorkflowStepWaiting && reviewWaitingSteps[step.ExecutorType]}
+		fact.PR = waitedMerge(view, step)
 		if (step.Status == "waiting_agent" || step.Status == "suspended") && workflowAgentStep(step.ExecutorType) {
 			r.stepAgent(view, &fact)
 		}
 		out = append(out, fact)
 	}
 	return out, nil
+}
+
+// waitedMerge is the pull request a step waits to merge, "" for another step.
+func waitedMerge(view *store.WorkflowRunView, step store.WorkflowStep) string {
+	if step.ExecutorType != PRWaitStepType || step.Status != WorkflowStepWaiting {
+		return ""
+	}
+	with, _ := stepWith(view, step.Path)
+	target, err := prWaitTarget(with)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s#%d", target.repo, target.number)
 }
 
 // addStepWaits adds what a run's steps wait for: their service (not the

@@ -304,8 +304,12 @@ type WorkStepFact struct {
 	Attempt   string             `json:"attempt,omitempty"`
 	Agent     *WorkStepAgentFact `json:"agent,omitempty"`
 	EndsOnEnd bool               `json:"ends_on_end,omitempty"`
-	StartedAt time.Time          `json:"started_at,omitzero"`
-	EndedAt   time.Time          `json:"ended_at,omitzero"`
+	// PR is the pull request a step waits to merge (owner/name#12); OnLoop
+	// says it waits on its run's review loop.
+	PR        string    `json:"pr,omitempty"`
+	OnLoop    bool      `json:"on_loop,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	EndedAt   time.Time `json:"ended_at,omitzero"`
 }
 
 // WorkStepAgentFact is the agent a step waits for, in a state

@@ -357,6 +357,9 @@
             "label": "End the review"
           }
         ],
+        "run": {
+          "id": "wr-629-loop"
+        },
         "unblocks": {
           "count": 1,
           "items": [

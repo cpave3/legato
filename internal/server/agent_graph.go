@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/cpave3/legato/internal/service"
 )
@@ -35,8 +37,24 @@ func (s *Server) agentGraphHandler() http.HandlerFunc {
 				s.writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			graph = found
+			graph = s.showGraphRuns(r.Context(), found)
 		}
 		s.writeJSON(w, http.StatusOK, graph)
 	}
+}
+
+// showGraphRuns has the graph's runs need the operator as every other answer
+// has them (showRuns).
+func (s *Server) showGraphRuns(ctx context.Context, graph service.AgentGraph) service.AgentGraph {
+	runs := make(map[string]service.AgentGraphRun, len(graph.Runs))
+	work := s.runWork(ctx, slices.Collect(maps.Keys(graph.Runs))...)
+	for id, run := range graph.Runs {
+		run.NeedsAttention, run.AttentionReason = false, ""
+		if shown := work[id]; shown != nil && len(shown.Decisions) > 0 {
+			run.NeedsAttention, run.AttentionReason = true, shown.Decisions[0].Reason
+		}
+		runs[id] = run
+	}
+	graph.Runs = runs
+	return graph
 }

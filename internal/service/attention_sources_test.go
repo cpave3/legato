@@ -220,6 +220,12 @@ func TestAgentAttentionSnapshotProjectsOnlyStandaloneIntervention(t *testing.T) 
 		{ExecutionID: "waiting", AttributionTaskID: "task-waiting", Title: "Waiting", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityWaiting},
 		{ExecutionID: "error", AttributionTaskID: "task-error", Title: "Errored", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityError},
 		{ExecutionID: "working", AttributionTaskID: "task-working", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityWorking},
+		// Their glance is Needs you for what has an item of its own.
+		{ExecutionID: "plan", AttributionTaskID: "task-plan", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, PlanPending: true},
+		{ExecutionID: "item", AttributionTaskID: "task-item", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, Activity: store.ActivityWorking, OpenItems: 1},
+		// The Reeve has it, and has not answered.
+		{ExecutionID: "reeve", AttributionTaskID: "task-reeve", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, ReeveWait: ReeveWaitOpen},
+		{ExecutionID: "unanswered", AttributionTaskID: "task-unanswered", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionRunning, ReeveWait: ReeveWaitUnanswered},
 		{ExecutionID: "workflow", AttributionTaskID: "task-workflow", ExecutionKind: store.ExecutionWorkflowAgent, WorkflowRunID: "run-1", Status: store.ExecutionRunning, Activity: store.ActivityWaiting},
 		{ExecutionID: "swarm", AttributionTaskID: "task-swarm", ExecutionKind: store.ExecutionSwarmWorker, ParentTaskID: "parent", Status: store.ExecutionRunning, Activity: store.ActivityError},
 		{ExecutionID: "ended", AttributionTaskID: "task-ended", ExecutionKind: store.ExecutionInteractive, Status: store.ExecutionSucceeded, Activity: store.ActivityError},
@@ -228,7 +234,8 @@ func TestAgentAttentionSnapshotProjectsOnlyStandaloneIntervention(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 2 || items[0].SignalKind != AttentionSignalAgentWaiting || items[1].SignalKind != AttentionSignalAgentError {
+	if len(items) != 3 || items[0].SignalKind != AttentionSignalAgentWaiting || items[1].SignalKind != AttentionSignalAgentError ||
+		items[2].SourceKey != "unanswered" || items[2].SignalKind != AttentionSignalAgentWaiting {
 		t.Fatalf("items = %+v", items)
 	}
 }

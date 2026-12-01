@@ -185,7 +185,11 @@ type App struct {
 	attentionView attention.Model
 	attentionSvc  attention.Service
 	attentionSub  <-chan events.Event
-	agentUISvc    AgentUIService
+	// work reads the state of the work (service.WorkReader), nil for none;
+	// workSub hears that it changed.
+	work       service.WorkReader
+	workSub    <-chan events.Event
+	agentUISvc AgentUIService
 	// sessionHistory is the session history (H in the agents view), and
 	// sessionHistoryQuery the search its overlay shows.
 	sessionHistory      SessionHistory
@@ -310,6 +314,9 @@ func (a *App) SetWebURL(url string) { a.webURL = strings.TrimRight(url, "/") }
 func (a *App) SetTaskWorkflowLauncher(launcher TaskWorkflowLauncher) {
 	a.taskWorkflows = launcher
 }
+
+// SetWork gives the app the state engine to read the work from.
+func (a *App) SetWork(work service.WorkReader) { a.work = work }
 
 func (a *App) SetAttentionService(svc attention.Service) {
 	a.attentionSvc = svc
@@ -438,6 +445,7 @@ func NewApp(svc service.BoardService, syncSvc service.SyncService, agentSvc serv
 		app.durablePlanSub = bus.Subscribe(events.EventPlanChanged)
 		app.reviewSub = bus.Subscribe(events.EventReviewChanged)
 		app.attentionSub = bus.Subscribe(events.EventAttentionChanged)
+		app.workSub = bus.Subscribe(events.EventWorkItemsChanged)
 		app.agentUISub = bus.Subscribe(events.EventAgentUIChanged)
 		app.approvalSub = bus.Subscribe(events.EventApprovalChanged)
 	}
@@ -474,6 +482,9 @@ func (a App) Init() tea.Cmd {
 	}
 	if a.durablePlanSub != nil {
 		cmds = append(cmds, a.listenDurablePlanUpdates())
+	}
+	if a.workSub != nil {
+		cmds = append(cmds, a.listenWorkUpdates())
 	}
 	if a.attentionSub != nil {
 		cmds = append(cmds, a.listenAttentionUpdates())
@@ -570,6 +581,19 @@ func (a App) listenDurablePlanUpdates() tea.Cmd {
 		}
 		payload, _ := ev.Payload.(events.PlanChangedPayload)
 		return durablePlanUpdateMsg{Payload: payload}
+	}
+}
+
+// workUpdateMsg says the state engine wrote work items, or swept them.
+type workUpdateMsg struct{}
+
+func (a App) listenWorkUpdates() tea.Cmd {
+	ch := a.workSub
+	return func() tea.Msg {
+		if _, ok := <-ch; !ok {
+			return nil
+		}
+		return workUpdateMsg{}
 	}
 }
 
