@@ -95,19 +95,19 @@ describe("the run graph", () => {
   })
 
   it.each([
-    ["pending", "Waiting"], ["running", "Running"], ["waiting_manual", "Needs you"], ["failed", "Failed"], ["succeeded", "Done"], ["skipped", "Skipped"], ["cancelled", "Skipped"],
+    ["pending", "Waiting"], ["running", "Running"], ["waiting_manual", "Waiting"], ["paused", "Failed"], ["failed", "Failed"], ["succeeded", "Done"], ["skipped", "Skipped"], ["cancelled", "Skipped"],
   ])("draws a step that is %s as %s", async (status, word) => {
     show(view({ attempts: [], steps: [stepRun("move", 3, "task.move", status)] }))
     expect(await screen.findByRole("button", { name: `Step: Move to Ready, ${word}` })).toBeTruthy()
   })
 
-  it("says Needs you for an agent that needs attention", async () => {
-    show(view({ attempts: [attempt(1, { status: "waiting_agent", needs_attention: true, attention_reason: "agent idle", error: undefined })] }))
+  it("says Needs you for a step a decision of the run is of", async () => {
+    show({ ...view({ attempts: [attempt(1, { status: "waiting_agent", error: undefined })] }), work: { decisions: [{ id: "question:ex-1", kind: "question", verb: "Answer", target: "/agents?task=card", reason: "asks", run: { id: "wr-1", step: "investigate" } }] } })
     expect(await screen.findByRole("button", { name: "Step: Investigate the task, Needs you" })).toBeTruthy()
   })
 
-  it("shows the review loop's pass, and Needs you while it waits on an author that needs the operator", async () => {
-    show(view({ attempts: [], steps: [stepRun("review", 2, "github.pr.review_passes", "waiting", { resolved_inputs_json: JSON.stringify({ max_passes: 5 }) })], details: { review: { phase: "waiting_for_author", pass: 2, summary: "Waiting for author", blocking_open: 3, needs_you: true, reviews: [{ pass: 1, pr: 4, url: "https://github.com/acme/widget/pull/4#r1" }] } } }))
+  it("shows the review loop's pass, and Needs you by its decision alone", async () => {
+    show({ ...view({ attempts: [], steps: [stepRun("review", 2, "github.pr.review_passes", "waiting", { resolved_inputs_json: JSON.stringify({ max_passes: 5 }) })], details: { review: { phase: "waiting_for_author", pass: 2, summary: "Waiting for author", blocking_open: 3, needs_you: false, reviews: [{ pass: 1, pr: 4, url: "https://github.com/acme/widget/pull/4#r1" }] } } }), work: { decisions: [{ id: "stuck_review:rl-1", kind: "stuck_review", verb: "Decide", target: "/workflows/runs/wr-1", reason: "stuck", run: { id: "wr-1", step: "review" } }] } })
     const group = await screen.findByRole("button", { name: "Step: Review in passes, Needs you" })
     expect(group.textContent).toContain("Pass 2 of 5")
   })

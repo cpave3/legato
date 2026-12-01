@@ -101,7 +101,7 @@ func TestFactsCopyEveryThreadOfTheCard(t *testing.T) {
 	if len(got.Agents) != 1 || got.Agents[0].Activity != store.ActivityWorking || got.Agents[0].Glance != GlanceNeedsYou {
 		t.Errorf("agents %+v, want one whose glance the plan and the item decide", got.Agents)
 	}
-	if len(got.Plans) != 1 || len(got.Asks) != 2 || len(got.Briefs) != 1 || !got.Briefs[0].HoldsGate || len(got.Queue) != 1 {
+	if len(got.Plans) != 1 || got.Plans[0].ExecutionID != "ex-1" || len(got.Asks) != 2 || len(got.Briefs) != 1 || !got.Briefs[0].HoldsGate || len(got.Queue) != 1 {
 		t.Errorf("plans %+v, asks %+v, briefs %+v, queue %+v", got.Plans, got.Asks, got.Briefs, got.Queue)
 	}
 	waits := map[string]time.Time{}

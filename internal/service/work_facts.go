@@ -304,8 +304,12 @@ type WorkStepFact struct {
 	Attempt   string             `json:"attempt,omitempty"`
 	Agent     *WorkStepAgentFact `json:"agent,omitempty"`
 	EndsOnEnd bool               `json:"ends_on_end,omitempty"`
-	StartedAt time.Time          `json:"started_at,omitzero"`
-	EndedAt   time.Time          `json:"ended_at,omitzero"`
+	// PR is the pull request a step waits to merge (owner/name#12); OnLoop
+	// says it waits on its run's review loop.
+	PR        string    `json:"pr,omitempty"`
+	OnLoop    bool      `json:"on_loop,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	EndedAt   time.Time `json:"ended_at,omitzero"`
 }
 
 // WorkStepAgentFact is the agent a step waits for, in a state
@@ -345,15 +349,17 @@ type WorkAgentFact struct {
 }
 
 // WorkPlanFact is a plan of the item's card, a swarm's pending one among
-// them (Swarm).
+// them (Swarm). ExecutionID is the agent that waits for its verdict: its
+// task's own, in the main slot, as plan_pending has it.
 type WorkPlanFact struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title,omitempty"`
-	Status    string    `json:"status"`
-	Revision  int       `json:"revision,omitempty"`
-	Swarm     bool      `json:"swarm,omitempty"`
-	UpdatedAt time.Time `json:"updated_at,omitzero"`
-	ReadAt    time.Time `json:"read_at"`
+	ID          string    `json:"id"`
+	ExecutionID string    `json:"execution_id,omitempty"`
+	Title       string    `json:"title,omitempty"`
+	Status      string    `json:"status"`
+	Revision    int       `json:"revision,omitempty"`
+	Swarm       bool      `json:"swarm,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at,omitzero"`
+	ReadAt      time.Time `json:"read_at"`
 }
 
 // WorkBriefFact is a review brief. Pending counts its items that the

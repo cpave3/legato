@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -443,6 +442,10 @@ func shownAccount(ctx context.Context, db *store.Store, agentSessionID int) stri
 	return identity.Account
 }
 
+// enrichWorkflowAttention adds what a run's steps wait for (a paused or manual
+// step, an idle agent, a merge): facts, which the workflows Attention producer
+// reads. Whether the run needs the operator is the engine's to say
+// (WorkEngine.RunWork), and what every page shows.
 func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *store.WorkflowRunView) {
 	s.waitingAttention(ctx, view)
 	s.addMergeWaits(ctx, view)
@@ -476,20 +479,6 @@ func (s *WorkflowService) enrichWorkflowAttention(ctx context.Context, view *sto
 }
 func (s *WorkflowService) ActiveAgentAttemptsByTask(ctx context.Context, taskID string) ([]store.WorkflowStepAttempt, error) {
 	return s.store.ListActiveWorkflowAgentAttemptsByTask(ctx, taskID)
-}
-
-func (s *WorkflowService) AttentionCount(ctx context.Context) (int, error) {
-	runs, err := s.ListRuns(ctx, store.WorkflowRunFilter{Limit: math.MaxInt})
-	if err != nil {
-		return 0, err
-	}
-	count := 0
-	for _, run := range runs {
-		if run.NeedsAttention {
-			count++
-		}
-	}
-	return count, nil
 }
 
 func (s *WorkflowService) ListRuns(ctx context.Context, filter store.WorkflowRunFilter) ([]store.WorkflowRun, error) {
@@ -535,21 +524,6 @@ func (s *WorkflowService) markRunAttention(ctx context.Context, run *store.Workf
 			run.NeedsAttention, run.AttentionReason = true, attempt.AttentionReason
 		}
 	}
-}
-
-// RunsNeedingAttention says which of some runs need the operator, as the
-// runs list does (NeedsAttention).
-func (s *WorkflowService) RunsNeedingAttention(ctx context.Context, ids []string) (map[string]bool, error) {
-	runs, err := s.store.ListWorkflowRunsByID(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	asking := map[string]bool{}
-	for i := range runs {
-		s.markRunAttention(ctx, &runs[i])
-		asking[runs[i].ID] = runs[i].NeedsAttention
-	}
-	return asking, nil
 }
 
 func (s *WorkflowService) TriggerStep(ctx context.Context, runID, stepID string, force bool) (*store.WorkflowRunView, error) {

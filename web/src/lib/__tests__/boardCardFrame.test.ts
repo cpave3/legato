@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { cardFrame, cardMetaParts } from "../boardCardFrame"
 import type { BoardCard } from "../board-types"
+import type { CardWork } from "../card-work-types"
+import surfaces from "./fixtures/work-surfaces.json"
 
 const card = (more: Partial<BoardCard> = {}): BoardCard => ({
   id: "T-1", title: "t", priority: "", issue_type: "", status: "Doing", provider: "", has_warning: false,
@@ -10,28 +12,36 @@ const card = (more: Partial<BoardCard> = {}): BoardCard => ({
 
 describe("cardFrame", () => {
   it("shows a running agent's strip with no edge", () => {
-    expect(cardFrame(card())).toEqual({ away: null, needs: [], agentStrip: true, edge: "" })
+    expect(cardFrame(card())).toEqual({ away: null, agentStrip: true, interrupted: null, edge: "" })
   })
-  it("gives an agent in error a red edge and one that waits an amber one", () => {
-    expect(cardFrame(card({ agent_state: "error" })).edge).toBe("error")
-    expect(cardFrame(card({ agent_state: "waiting" })).edge).toBe("needs")
-    expect(cardFrame(card({ agent_active: false, agent_state: "error" })).edge).toBe("")
+
+  // The fixture items every surface is drawn from.
+  it.each(Object.entries(surfaces.cards))("has the edge of %s's lane, whatever its agent does", (_, work) => {
+    const edge = { needs_you: "needs", stalled: work.state === "stalled_nudge" ? "error" : "" }[work.lane as string] ?? ""
+    for (const agent_state of ["working", "waiting", "error", ""]) expect(cardFrame(card({ agent_state, work: work as CardWork })).edge).toBe(edge)
   })
-  it("lets what waits stand in for a quiet agent's strip, but not a working one's", () => {
-    const plans = { needs_you: { plans: { count: 1, plan_id: "p" } } } as Partial<BoardCard>
-    const quiet = cardFrame(card({ ...plans, agent_state: "idle" }))
-    expect(quiet.needs).toHaveLength(1)
-    expect(quiet.agentStrip).toBe(false)
-    expect(quiet.edge).toBe("needs")
-    expect(cardFrame(card({ ...plans, agent_state: "working" })).agentStrip).toBe(true)
+
+  it("has no edge of its own: not for a waiting agent, one in error, nor what the older fields say", () => {
+    for (const more of [{ agent_state: "waiting" }, { agent_state: "error" }, { glance: "needs_you" }, { needs_you: { plans: { count: 1, plan_id: "p" }, approvals: { count: 1, id: "a", label: "x" } } }]) {
+      expect(cardFrame(card(more as Partial<BoardCard>)).edge).toBe("")
+    }
   })
-  it("says an away task's state in one strip, with its edge", () => {
-    const away = { worker: "vm-1", state: "working" } as BoardCard["away"]
-    const frame = cardFrame(card({ away, agent_state: "error" }))
-    expect(frame.away).not.toBeNull()
-    expect(frame.needs).toEqual([])
-    expect(frame.agentStrip).toBe(false)
-    expect(frame.edge).toBe(frame.away?.edge)
+
+  it("keeps a quiet agent's own strip beside the work", () => {
+    expect(cardFrame(card({ agent_state: "waiting", work: surfaces.cards.asks as CardWork })).agentStrip).toBe(true)
+  })
+
+  it("says an agent a crash interrupted, while none runs", () => {
+    const needs_you = { interrupted: { agent_kind: "codex", resumable: true } }
+    expect(cardFrame(card({ agent_active: false, needs_you })).interrupted).toEqual({ agentKind: "codex" })
+    expect(cardFrame(card({ needs_you })).interrupted).toBeNull()
+  })
+
+  it("says where an away task is in one strip, its edge the worker's state's", () => {
+    const away = { worker: "vm-1", view: "needs_you", left_column: "Doing", handed_off_at: "2026-11-30T05:00:00Z", review: { pass: 2, phase: "stuck" } } as unknown as BoardCard["away"]
+    const frame = cardFrame(card({ away, agent_state: "error", work: surfaces.cards.away as CardWork }))
+    expect(frame).toMatchObject({ agentStrip: false, edge: "needs", away: { text: "On vm-1" } })
+    expect(cardFrame(card({ away })).edge).toBe("")
   })
 })
 

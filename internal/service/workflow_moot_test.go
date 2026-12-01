@@ -135,7 +135,7 @@ func TestAPausedReadyStepClearsOnceItsPullRequestMerges(t *testing.T) {
 		f.want(1, "open")
 		f.pullRequest(489, ended)
 		f.want(0, ended)
-		if count, err := NewWorkflowService(f.db, nil).AttentionCount(context.Background()); err != nil || count != 0 {
+		if count, err := askingRuns(context.Background(), NewWorkflowService(f.db, nil)); err != nil || count != 0 {
 			t.Fatalf("the runs list counts %d runs that need the operator, %v", count, err)
 		}
 	}

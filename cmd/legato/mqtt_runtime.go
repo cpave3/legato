@@ -90,9 +90,12 @@ func startMQTT(cfg *config.Config, db *store.Store, bus *events.Bus, agents serv
 			return mqtt.Dial(ctx, mqtt.Options{Broker: m.Broker, ClientID: "legato-" + id, Username: username, Password: password, AvailabilityTopic: m.BaseTopic + "/availability", BirthTopic: m.DiscoveryPrefix + "/status", OnBirth: publisher.HomeAssistantOnline})
 		}
 		if agents == nil {
-			publisher = service.NewMQTTPublisher(opts, mqttStoredAgents{db}, attention, approvals.approvals, bus, dial)
+			publisher = service.NewMQTTPublisher(opts, mqttStoredAgents{db, cfg.Reeve.Watch.Wake}, attention, approvals.approvals, bus, dial)
 		} else {
 			publisher = service.NewMQTTPublisher(opts, agents, attention, approvals.approvals, bus, dial)
+		}
+		if approvals.work != nil {
+			publisher.UseWork(approvals.work)
 		}
 		workers.Add(1)
 		go func() { defer workers.Done(); publisher.Run(ctx) }()
@@ -104,7 +107,7 @@ func startMQTT(cfg *config.Config, db *store.Store, bus *events.Bus, agents serv
 // Non-owners still forward local source changes to the lock owner. Incoming
 // invalidations use a distinct event, so they cannot echo back through IPC.
 func startMQTTInvalidations(bus *events.Bus) func() {
-	changes, unsubscribe := bus.SubscribeInvalidations(events.EventAgentStarted, events.EventAgentActivityChanged, events.EventAgentCompleted, events.EventAgentDied, events.EventAttentionChanged, events.EventApprovalChanged)
+	changes, unsubscribe := bus.SubscribeInvalidations(events.EventAgentStarted, events.EventAgentActivityChanged, events.EventAgentCompleted, events.EventAgentDied, events.EventAttentionChanged, events.EventApprovalChanged, events.EventAgentStageChanged, events.EventPlanChanged)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -153,17 +156,16 @@ func mqttLogin(ctx context.Context, broker *service.CredentialBroker, name, reso
 	return login.Username, login.Password, nil
 }
 
-// No tmux is needed to read durable agent activity in a server without it.
-type mqttStoredAgents struct{ db *store.Store }
+// No tmux is needed to read the agents in a server without it.
+type mqttStoredAgents struct {
+	db         *store.Store
+	reeveWakes bool
+}
 
 func (s mqttStoredAgents) ListAgents(ctx context.Context) ([]service.AgentSession, error) {
-	sessions, err := s.db.ListAgentSessions(ctx)
+	out, err := service.StoredAgents(ctx, s.db, s.reeveWakes)
 	if err != nil {
 		return nil, fmt.Errorf("read MQTT agents: %w", err)
-	}
-	out := make([]service.AgentSession, 0, len(sessions))
-	for _, session := range sessions {
-		out = append(out, service.AgentSession{Status: session.Status, Activity: session.Activity, Reeve: service.IsReeveTask(ctx, s.db, session.TaskID)})
 	}
 	return out, nil
 }

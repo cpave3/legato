@@ -91,3 +91,34 @@ func TestGetWorkflowRunNamesTheRelatedTask(t *testing.T) {
 		t.Errorf("RelatedTaskTitle = %q", view.Run.RelatedTaskTitle)
 	}
 }
+
+// A run says at what it waits for someone to act, from the step it is at,
+// which can be a loop's pass's: a run tied to no card says so of itself.
+func TestAWorkflowRunSaysAtWhatItWaits(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	for id, c := range map[string]struct {
+		step WorkflowStep
+		want string
+	}{
+		"gate":        {WorkflowStep{Path: "ask", ExecutorType: "gate", DefinitionJSON: `{}`, Status: "waiting"}, WorkflowWaitsAtGate},
+		"a pass's":    {WorkflowStep{Path: "loop/1/ask", ParentPath: "loop/1", ExecutorType: "gate", DefinitionJSON: `{}`, Status: "waiting"}, WorkflowWaitsAtGate},
+		"manual":      {WorkflowStep{Path: "go", ExecutorType: "task.move", DefinitionJSON: `{"start":"manual"}`, Status: "waiting_manual"}, WorkflowWaitsAtManualStep},
+		"no document": {WorkflowStep{Path: "go", ExecutorType: "task.move", DefinitionJSON: ``, Status: "waiting_manual"}, WorkflowWaitsAtManualStep},
+		"its agent":   {WorkflowStep{Path: "go", ExecutorType: "task.move", DefinitionJSON: `{"trigger":"agent_ended"}`, Status: "waiting_manual"}, ""},
+		"paused":      {WorkflowStep{Path: "go", ExecutorType: "task.move", DefinitionJSON: `{}`, Status: WorkflowStepPaused}, WorkflowWaitsPaused},
+		"a service":   {WorkflowStep{Path: "pr", ExecutorType: "github.pr.wait", DefinitionJSON: `{}`, Status: "waiting"}, ""},
+	} {
+		c.step.RunID, c.step.StepID, c.step.Title = id, c.step.Path, id
+		if err := s.CreateWorkflowRun(t.Context(), WorkflowRun{ID: id, WorkflowName: "w", WorkflowTitle: "W", DefinitionJSON: `{}`, InputsJSON: `{}`, Status: "waiting", CurrentStepID: c.step.Path}, []WorkflowStep{c.step}); err != nil {
+			t.Fatal(err)
+		}
+		view, err := s.GetWorkflowRun(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.Run.WaitingAt != c.want {
+			t.Errorf("%s: waits at %q, want %q", id, view.Run.WaitingAt, c.want)
+		}
+	}
+}

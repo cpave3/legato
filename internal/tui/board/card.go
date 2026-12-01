@@ -20,7 +20,7 @@ type CardData struct {
 	Provider         string // "jira", "github", "burnlite", or "" for local
 	Warning          bool
 	AgentActive      bool          // true if any agent session is running for this task
-	AgentState       string        // "working", "waiting", "error", or "" (idle/no agent)
+	AgentState       string        // what the agent does: "working", "waiting", "error", or "" (idle/no agent)
 	WorkingDuration  time.Duration // cumulative working time
 	WaitingDuration  time.Duration // cumulative waiting time
 	WorkspaceName    string        // workspace name (populated in "All" view)
@@ -38,10 +38,8 @@ type CardData struct {
 	SlotAgents []service.SlotAgentSummary
 	// Engram is the engram the task's running agent runs as, "" for none.
 	Engram string
-	// Steward is how the steward of the review loop the task's agent
-	// authors stands (service.CardStewarding, CardStewardHeld,
-	// CardStewardStuck), "" for none: a chip on the strip.
-	Steward string
+	// Work is the state of the card's work, nil for none.
+	Work *service.CardWork
 }
 
 // AwayRefusal is what the TUI says when the person tries to change a task
@@ -59,14 +57,9 @@ func AwayWorker(away *service.AwayTask) string {
 	return away.WorkerInstanceID
 }
 
-// AwayState words the worker's state of a handoff as last heard, whatever
-// state it is; "sent" when nothing was heard yet.
+// AwayState words the handoff's own state as last heard; "sent" when nothing
+// was heard yet. How the work on it stands is the card's work.
 func AwayState(away *service.AwayTask) string {
-	if away.Review != nil && away.State != "done" {
-		if summary := away.Review.Summary(); summary != "" {
-			return summary
-		}
-	}
 	if away.State == "" {
 		return "sent"
 	}
@@ -121,29 +114,20 @@ type agentStrip struct {
 	right string
 }
 
-// stripFor returns the strip of a card, and false for a card with nothing to
-// report: no agent now and none before.
+// stripFor returns the agent strip of a card, and false for a card with
+// nothing to report: no agent now and none before. It is what the agents do;
+// how the work stands is workStrip's.
 func stripFor(card CardData, icons theme.Icons) (agentStrip, bool) {
 	strip, ok := mainStripFor(card, icons)
-	if (len(card.SlotAgents) == 0 && card.Steward == "") || card.Away != nil {
+	if len(card.SlotAgents) == 0 || card.Away != nil {
 		return strip, ok
 	}
-	chips := make([]string, 0, len(card.SlotAgents)+1)
+	chips := make([]string, 0, len(card.SlotAgents))
 	for _, slot := range card.SlotAgents {
 		chips = append(chips, slot.Slot+" · "+slotStateText(slot.State))
 	}
-	switch card.Steward {
-	case service.CardStewarding:
-		chips = append(chips, "stewarding")
-	case service.CardStewardHeld, service.CardStewardStuck:
-		chips = append(chips, "steward · "+card.Steward)
-	}
 	if !ok {
 		strip = agentStrip{state: "", mark: icons.AgentIdle}
-	}
-	if card.Steward == service.CardStewardStuck && (strip.state == "" || strip.state == "working" || strip.state == "background") {
-		// A stuck steward waits on the operator (its Attention item).
-		strip.state, strip.mark = "waiting", icons.AgentWaiting
 	}
 	if strip.text != "" {
 		strip.text += "  "
@@ -157,8 +141,6 @@ func slotStateText(state string) string {
 	switch state {
 	case "working":
 		return "running"
-	case "waiting":
-		return "needs you"
 	case "":
 		return "idle"
 	}
@@ -169,20 +151,13 @@ func slotStateText(state string) string {
 func mainStripFor(card CardData, icons theme.Icons) (agentStrip, bool) {
 	if card.Away != nil {
 		// No agent runs here for an away task; its strip says where it is.
-		state := ""
-		if card.Away.State == "failed" {
-			state = "error"
-		}
-		if card.Away.Review.Stuck() {
-			state = "waiting"
-		}
-		return agentStrip{state, "↗", "away on " + AwayWorker(card.Away), AwayState(card.Away)}, true
+		return agentStrip{"", "↗", "away on " + AwayWorker(card.Away), AwayState(card.Away)}, true
 	}
 	switch card.AgentState {
 	case "working":
 		return agentStrip{"working", icons.AgentWorking, "running", formatDuration(card.WorkingDuration)}, true
 	case "waiting":
-		return agentStrip{"waiting", icons.AgentWaiting, "needs you", formatDuration(card.WaitingDuration)}, true
+		return agentStrip{"", icons.AgentWaiting, "waiting", formatDuration(card.WaitingDuration)}, true
 	case "background":
 		// Its turn ended with a shell or subagent of its own still running.
 		return agentStrip{"background", icons.AgentBackground, "background", formatDuration(card.WorkingDuration)}, true
@@ -201,11 +176,12 @@ func mainStripFor(card CardData, icons theme.Icons) (agentStrip, bool) {
 }
 
 func (s agentStrip) render(width int) string {
-	left := " " + colored(theme.StateColor(s.state), s.mark) + " " + colored(theme.TextPrimary, s.text)
 	right := ""
 	if s.right != "" {
 		right = colored(theme.TextSecondary, s.right) + " "
 	}
+	room := max(width-lipgloss.Width(right)-lipgloss.Width(s.mark)-3, 1)
+	left := " " + colored(theme.StateColor(s.state), s.mark) + " " + colored(theme.TextPrimary, ansi.Truncate(s.text, room, "…"))
 	return theme.Fill(theme.Spread(left, right, width), width, theme.StateTint(s.state))
 }
 
@@ -375,6 +351,9 @@ func RenderCard(card CardData, width int, selected bool, column string, icons th
 	rows := make([]string, 0, len(lines)+1)
 	for _, line := range lines {
 		rows = append(rows, theme.Fill(" "+line, fill, bg))
+	}
+	if strip, ok := workStrip(card, icons); ok {
+		rows = append(rows, strip.render(fill))
 	}
 	if strip, ok := stripFor(card, icons); ok {
 		rows = append(rows, strip.render(fill))

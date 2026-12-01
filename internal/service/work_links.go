@@ -15,8 +15,8 @@ import (
 // item, a handoff, a clone or a plan. This file is the one owner order, and
 // the one that reads a source's key to say whose work something is. A few
 // readers still pick among a loop's tasks themselves and have yet to ask
-// it: reviewUsage (token_usage_spans.go), briefCard (review_brief_step.go),
-// briefAskTarget (review_brief_queue.go) and cardStewards (board.go).
+// it: reviewUsage (token_usage_spans.go), briefCard (review_brief_step.go)
+// and briefAskTarget (review_brief_queue.go).
 //
 // WorkLinks keeps the answers in work_links (Sweep, Relink), for what asks
 // the other way round: a card's threads, and those tied to no work

@@ -22,7 +22,7 @@ describe("prStatus", () => {
   })
 
   it("decides nothing of its own: the old fields say one thing, the verdict another", () => {
-    expect(prStatus(pr("ready", { check_status: "fail", review_decision: "CHANGES_REQUESTED" }))).toMatchObject({ word: "Ready to merge", needsYou: false })
+    expect(prStatus(pr("ready", { check_status: "fail", review_decision: "CHANGES_REQUESTED" }))).toMatchObject({ word: "Ready to merge" })
   })
 
   it("is not read when the server sends no verdict", () => {
@@ -31,7 +31,7 @@ describe("prStatus", () => {
   })
 
   it("holds a ready PR above a layer that is not", () => {
-    expect(prStatus(pr("ready"), true)).toMatchObject({ state: "held", word: "Waits on a layer below", needsYou: false })
+    expect(prStatus(pr("ready"), true)).toMatchObject({ state: "held", word: "Waits on a layer below" })
     expect(prStatus(pr("running"), true).word).toBe("Checks running (E2E)")
   })
 
@@ -39,14 +39,5 @@ describe("prStatus", () => {
     expect(prStatus(pr(["running", "review"], { comment_count: 1 }))).toMatchObject({ word: "Checks running (E2E)", detail: ["Blocked: needs a required review", "1 comment"], readAt: "2026-11-30T02:00:00Z" })
     expect(prStatus(pr("ready", { status: pull("ready", { notes: ["Also failing on main: docs"] }), comment_count: 6 })).detail).toEqual(["Also failing on main: docs", "6 comments"])
     expect(prStatus(pr("merged", { comment_count: 4 })).detail).toEqual([])
-  })
-
-  it("needs the operator only for their own PR failing or with changes requested, or someone else's awaiting their review", () => {
-    expect(prStatus(pr("failing"))).toMatchObject({ needsYou: true, action: "my_pr" })
-    expect(prStatus(pr(["conflicts", "changes"]))).toMatchObject({ needsYou: true, action: "my_pr" })
-    for (const state of ["ready", "review", "running", "merged", "unread"] as const) expect(prStatus(pr(state)).needsYou).toBe(false)
-    expect(prStatus(pr(["draft", "failing"])).needsYou).toBe(false)
-    expect(prStatus(pr("running", { pinned: true, comment_count: 3 }))).toMatchObject({ word: "Checks running (E2E)", needsYou: true, action: "others_pr", detail: ["Your review", "3 comments"] })
-    expect(prStatus(pr("failing", { pinned: true, status: pull("failing", { review_decision: "APPROVED" }) })).needsYou).toBe(false)
   })
 })

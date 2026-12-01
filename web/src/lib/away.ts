@@ -59,18 +59,15 @@ export interface AwayLook {
 }
 
 // How an away task is shown: the pill on its row in the Away lane and the
-// strip in its task panel. The server's view comes first (the main's own
-// view of the worker, then the worker's state and its agent's activity);
-// an older server sends only the state.
+// strip in its task panel: where the handoff is, what its agent does, and its
+// review's counts. The server's view comes first; an older server sends only
+// the state. How the work stands is the card's work's to say.
 export function awayLook(away: AwayOn): AwayLook {
   const review = away.review
-  if (review && away.view !== "unreachable" && away.view !== "lost" && away.view !== "not_accepted") {
-    if (review.phase === "stuck") return { glyph: "◆", label: `Review stuck: ${review.reason ?? ""}`.trim(), tone: "text-lw-needs", tint: "bg-lw-needs-soft" }
-    if (away.view === "in_review" || away.view === "done") {
-      const label = reviewLabel(review)
-      const approved = review.phase === "clean" && !review.checks_pending
-      if (label) return { glyph: approved ? "✓" : "◐", label, tone: approved ? "text-lw-done" : "text-lw-live", tint: approved ? "bg-lw-done-soft" : "bg-lw-live-soft" }
-    }
+  if (review && (away.view === "in_review" || away.view === "done")) {
+    const label = reviewLabel(review)
+    const approved = review.phase === "clean" && !review.checks_pending
+    if (label) return { glyph: approved ? "✓" : "◐", label, tone: approved ? "text-lw-done" : "text-lw-live", tint: approved ? "bg-lw-done-soft" : "bg-lw-live-soft" }
   }
   switch (away.view) {
     case "starting":
@@ -78,13 +75,14 @@ export function awayLook(away: AwayOn): AwayLook {
     case "working":
       return { glyph: "●", label: "Running", tone: "text-lw-live", tint: "bg-lw-live-soft" }
     case "needs_you":
-      return { glyph: "◆", label: "Needs you", tone: "text-lw-needs", tint: "bg-lw-needs-soft" }
+    case "in_review":
+      return { glyph: "⇢", label: `On ${away.worker}`, tone: "text-lw-text-2", tint: "bg-lw-idle-soft" }
     case "idle":
       return { glyph: "○", label: "Idle", tone: "text-lw-text-2", tint: "bg-lw-idle-soft" }
     case "ended":
       return { glyph: "■", label: "Agent ended", tone: "text-lw-text-2", tint: "bg-lw-idle-soft" }
     case "interrupted":
-      return { glyph: "‖", label: "Interrupted on worker", tone: "text-lw-needs", tint: "bg-lw-needs-soft" }
+      return { glyph: "‖", label: "Interrupted on worker", tone: "text-lw-text-2", tint: "bg-lw-idle-soft" }
     case "done":
       return { glyph: "✓", label: "Done", tone: "text-lw-done", tint: "bg-lw-done-soft" }
     case "failed":
@@ -121,8 +119,6 @@ export interface AwayStrip {
   detail?: string
   tone: string
   tint: string
-  // The card's steady edge: needs the operator, or cannot go on.
-  edge: "needs" | "error" | ""
   // A review pass runs: the strip adds only the stage's track, named by
   // its word, since the text says what the review is doing.
   review?: boolean
@@ -156,40 +152,32 @@ export function reviewCounts(review: AwayReview): string {
   return parts.join(" · ")
 }
 
-// awayStrip is the strip at the foot of an away task's card: the review
-// while one runs, else the away state, in the card's words and glyphs.
+// awayStrip is the strip at the foot of an away task's card: its review while
+// one runs, else where it is, in the card's words and glyphs.
 export function awayStrip(away: AwayOn): AwayStrip {
   const review = away.review
   const handed = `from ${away.left_column} · ${awayTime(away.handed_off_at)}`
   switch (away.view) {
     case "unreachable":
-      return { glyph: "⚠", text: away.worker_unreachable_since ? `${away.worker} unreachable since ${awayTime(away.worker_unreachable_since)}` : `${away.worker} unreachable`, tone: "text-lw-error", tint: "bg-lw-error-soft", edge: "error" }
+      return { glyph: "⚠", text: away.worker_unreachable_since ? `${away.worker} unreachable since ${awayTime(away.worker_unreachable_since)}` : `${away.worker} unreachable`, tone: "text-lw-error", tint: "bg-lw-error-soft" }
     case "lost":
-      return { glyph: "✕", text: away.lost ? `Lost on ${away.worker}: ${away.lost}` : `Lost on ${away.worker}`, tone: "text-lw-error", tint: "bg-lw-error-soft", edge: "error" }
+      return { glyph: "✕", text: away.lost ? `Lost on ${away.worker}: ${away.lost}` : `Lost on ${away.worker}`, tone: "text-lw-error", tint: "bg-lw-error-soft" }
     case "not_accepted":
-      return { glyph: "⚠", text: `${away.worker} no longer accepts this main`, tone: "text-lw-error", tint: "bg-lw-error-soft", edge: "error" }
+      return { glyph: "⚠", text: `${away.worker} no longer accepts this main`, tone: "text-lw-error", tint: "bg-lw-error-soft" }
   }
-  if (review) {
-    if (review.phase === "stuck" && away.view === "needs_you") {
-      return { glyph: "◆", text: `Review stuck after pass ${review.pass}${review.reason ? `: ${review.reason}` : ""}`, tone: "text-lw-needs", tint: "bg-lw-needs-soft", edge: "needs" }
-    }
-    if (away.view === "in_review" || away.view === "done") {
-      if (review.phase === "clean") {
-        if (review.checks_pending) return { glyph: "◐", text: `Review approved · waiting for ${review.checks_pending} ${review.checks_pending === 1 ? "check" : "checks"}`, tone: "text-lw-live", tint: "bg-lw-live-soft", edge: "" }
-        return { glyph: "✓", text: "Review done · approved", tone: "text-lw-done", tint: "bg-lw-done-soft", edge: "" }
-      }
-      const phrase = reviewPhrase(review)
-      if (phrase) {
-        const pass = review.phase === "waiting_for_reviewer" || review.waiting_on === "start" ? review.pass + 1 : review.pass
-        return { glyph: "◐", text: `Review pass ${pass} · ${phrase}`, detail: reviewCounts(review) || undefined, tone: "text-lw-live", tint: "bg-lw-live-soft", edge: "", review: true }
-      }
-    }
+  const phrase = review && (away.view === "in_review" || away.view === "done") ? reviewPhrase(review) : ""
+  if (review && phrase) {
+    const pass = review.phase === "waiting_for_reviewer" || review.waiting_on === "start" ? review.pass + 1 : review.pass
+    return { glyph: "◐", text: `Review pass ${pass} · ${phrase}`, detail: reviewCounts(review) || undefined, tone: "text-lw-live", tint: "bg-lw-live-soft", review: true }
+  }
+  if (review?.phase === "clean" && (away.view === "in_review" || away.view === "done")) {
+    if (review.checks_pending) return { glyph: "◐", text: `Review approved · waiting for ${review.checks_pending} ${review.checks_pending === 1 ? "check" : "checks"}`, tone: "text-lw-live", tint: "bg-lw-live-soft" }
+    return { glyph: "✓", text: "Review done · approved", tone: "text-lw-done", tint: "bg-lw-done-soft" }
   }
   // An idle task reads like the others: where it is, then its stage.
-  if (away.view === "idle") return { glyph: "⇢", text: `On ${away.worker}`, detail: handed, tone: "text-lw-text-2", tint: "bg-lw-idle-soft", edge: "", review: false }
+  if (away.view === "idle") return { glyph: "⇢", text: `On ${away.worker}`, detail: handed, tone: "text-lw-text-2", tint: "bg-lw-idle-soft", review: false }
   const look = awayLook(away)
-  const edge = away.view === "needs_you" || away.view === "interrupted" ? "needs" : away.view === "failed" || (!away.view && away.state === "failed") ? "error" : ""
-  return { glyph: look.glyph, text: look.label, detail: handed, tone: look.tone, tint: look.tint, edge, review: false }
+  return { glyph: look.glyph, text: look.label, detail: handed, tone: look.tone, tint: look.tint, review: false }
 }
 
 // What a review block says in a few words, as the worker's summary does.
@@ -223,25 +211,6 @@ export function reviewLabel(review: AwayReview): string {
     }
   }
   return ""
-}
-
-// Why an away task shows what it shows, for its pill's tooltip: why it
-// was lost, since when its worker is unreachable, that the worker no longer
-// accepts this main.
-export function awayDetail(away: AwayOn): string | undefined {
-  // A stuck review's reason can be long: the pill cuts it short.
-  if (away.review?.phase === "stuck" && away.review.reason && away.view === "needs_you") return `Review stuck: ${away.review.reason}`
-  switch (away.view) {
-    case "lost":
-      return away.lost
-    case "unreachable":
-      return away.worker_unreachable_since ? `${away.worker} unreachable since ${awayTime(away.worker_unreachable_since)}` : undefined
-    case "not_accepted":
-      return `${away.worker} no longer accepts this main; pair again`
-    case "failed":
-      return away.failure
-  }
-  return undefined
 }
 
 export interface WorkerReachLook {

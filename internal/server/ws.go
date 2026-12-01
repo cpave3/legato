@@ -304,9 +304,9 @@ func (s *Server) sendAgentList(client *wsClient) {
 	}
 	durations, _ := s.agents.GetTaskDurations(context.Background(), taskIDs)
 
-	resp := make([]AgentResponse, len(agents))
+	resp := s.agentResponses(context.Background(), agents)
 	for i, a := range agents {
-		r := agentResponse(a)
+		r := resp[i]
 		r.Reeve = a.Reeve
 		r.Unsandboxed = s.sandboxEnabled && !a.Sandboxed
 		if d, ok := durations[a.TaskID]; ok {

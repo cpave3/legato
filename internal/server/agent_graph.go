@@ -1,8 +1,11 @@
 package server
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/cpave3/legato/internal/service"
 )
@@ -35,8 +38,38 @@ func (s *Server) agentGraphHandler() http.HandlerFunc {
 				s.writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
-			graph = found
+			graph = s.showGraphRuns(r.Context(), found)
 		}
 		s.writeJSON(w, http.StatusOK, graph)
 	}
+}
+
+// showGraphRuns has the graph's runs need the operator as every other answer
+// has them (showRuns).
+func (s *Server) showGraphRuns(ctx context.Context, graph service.AgentGraph) service.AgentGraph {
+	runs := make(map[string]service.AgentGraphRun, len(graph.Runs))
+	work := s.runWork(ctx, slices.Collect(maps.Keys(graph.Runs))...)
+	for id, run := range graph.Runs {
+		run.NeedsAttention, run.AttentionReason, run.AttentionLastKnown = work[id].NeedsYou()
+		runs[id] = run
+	}
+	graph.Runs = runs
+	for _, place := range graph.Agents {
+		slices.SortStableFunc(place.Workflows, func(a, b service.AgentWorkflowPlace) int {
+			return cmp.Compare(askRank(runs[a.RunID]), askRank(runs[b.RunID]))
+		})
+	}
+	return graph
+}
+
+// askRank puts a run that needs the operator for sure first, then one that
+// may; the rest stand as they are, the newest first.
+func askRank(run service.AgentGraphRun) int {
+	switch {
+	case !run.NeedsAttention:
+		return 2
+	case run.AttentionLastKnown:
+		return 1
+	}
+	return 0
 }

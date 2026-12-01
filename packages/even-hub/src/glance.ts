@@ -51,8 +51,24 @@ const states = [
 
 type State = (typeof states)[number]
 
+// An agent's state: its group as Legato sorts it (glance), which says whether
+// it needs the operator, and by what it does where that tells more: an error,
+// or work in the background. An older Legato sends no group.
 export function stateOf(a: Agent): State {
-  return states.find((s) => s.activity === a.activity) ?? states[states.length - 1]
+  return states.find((s) => s.activity === stateName(a)) ?? states[states.length - 1]
+}
+
+function stateName(a: Agent): string {
+  switch (a.glance) {
+    case "needs_you":
+      return a.activity === "error" ? "error" : "waiting"
+    case "working":
+      return a.activity === "background" ? "background" : "working"
+    case "your_turn":
+    case "finished":
+      return ""
+  }
+  return a.activity
 }
 
 const isIdle = (a: Agent) => stateOf(a).activity === ""

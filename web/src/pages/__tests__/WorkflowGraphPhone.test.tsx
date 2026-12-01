@@ -10,9 +10,9 @@ import { WorkflowRunPage } from "../WorkflowRunPage"
 
 mockReactFlow()
 
-const calls = vi.hoisted(() => ({ fetchRun: vi.fn() }))
+const calls = vi.hoisted(() => ({ fetchRun: vi.fn(), stepAction: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: calls.fetchRun }))
+vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: calls.fetchRun, workflowStepAction: calls.stepAction }))
 vi.mock("../../lib/approvals", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/approvals")>()), fetchPendingApprovals: async () => [] }))
 vi.mock("../../lib/attention", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/attention")>()), fetchAttention: async () => [] }))
 
@@ -45,6 +45,22 @@ function renderAt(path: string) {
     <Route path="/workflows/:name" element={<WorkflowPage />} />
     <Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} />
   </Routes></MemoryRouter></QueryClientProvider>)
+}
+
+// openPaused opens the graph of a run with a step that is paused on a failure,
+// which the state engine has the operator decide.
+async function openPaused() {
+  const paused = { ...run, run: { ...run.run, status: "waiting", current_step_id: "note" }, attempts: [], steps: [stepRun("write", "Write the report", "agent.run", "succeeded"), { ...stepRun("note", "Add a note", "task.note", "paused"), error: "boom" }],
+    work: { decisions: [{ id: "stall:step_paused|wr-1:note|", kind: "stall", verb: "Decide", target: "/workflows/runs/wr-1", reason: "Add a note is paused: boom", run: { id: "wr-1", step: "note" }, choices: [{ id: "open_run", label: "Open run" }, { id: "retry", label: "Retry" }, { id: "skip", label: "Skip" }, { id: "stop", label: "Stop" }] }] } }
+  calls.fetchRun.mockReset()
+  calls.stepAction.mockReset()
+  calls.fetchRun.mockResolvedValue(paused)
+  calls.stepAction.mockResolvedValue({})
+  const client = createQueryClient()
+  client.setQueryData(queryKeys.workflowRun("", "wr-1"), paused as unknown as WorkflowRunView)
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/workflows/runs/wr-1"]}><Routes><Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  fireEvent.click(screen.getByRole("button", { name: "Graph" }))
+  await screen.findByRole("button", { name: "Step: Add a note, Needs you" })
 }
 
 // topDown says a node is laid out top to bottom: edges enter at its top.
@@ -117,29 +133,16 @@ describe("workflow graphs at phone width", () => {
   })
 
   it("open no sheet when a control inside a Needs you row is used", async () => {
-    calls.fetchRun.mockReset()
-    const failed = { ...run, run: { ...run.run, status: "failed" }, attempts: [], steps: [stepRun("write", "Write the report", "agent.run", "succeeded"), { ...stepRun("note", "Add a note", "task.note", "failed"), error: "boom" }] }
-    calls.fetchRun.mockResolvedValue(failed)
-    const client = createQueryClient()
-    client.setQueryData(queryKeys.workflowRun("", "wr-1"), failed as unknown as WorkflowRunView)
-    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/workflows/runs/wr-1"]}><Routes><Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} /></Routes></MemoryRouter></QueryClientProvider>)
-    fireEvent.click(screen.getByRole("button", { name: "Graph" }))
-    await screen.findByRole("button", { name: "Step: Add a note, Failed" })
-    const row = within(screen.getByRole("region", { name: "Needs you" })).getByRole("article", { name: "Add a note failed" })
-    fireEvent.click(within(row).getByRole("button", { name: "Dismiss" }))
+    await openPaused()
+    const row = within(screen.getByRole("region", { name: "Needs you" })).getByRole("article", { name: "Add a note is paused: boom" })
+    fireEvent.click(within(row).getByRole("button", { name: "Skip" }))
+    await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "note", "skip"))
     expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("open the sheet for a tap on a Needs you row itself", async () => {
-    calls.fetchRun.mockReset()
-    const failed = { ...run, run: { ...run.run, status: "failed" }, attempts: [], steps: [stepRun("write", "Write the report", "agent.run", "succeeded"), { ...stepRun("note", "Add a note", "task.note", "failed"), error: "boom" }] }
-    calls.fetchRun.mockResolvedValue(failed)
-    const client = createQueryClient()
-    client.setQueryData(queryKeys.workflowRun("", "wr-1"), failed as unknown as WorkflowRunView)
-    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/workflows/runs/wr-1"]}><Routes><Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} /></Routes></MemoryRouter></QueryClientProvider>)
-    fireEvent.click(screen.getByRole("button", { name: "Graph" }))
-    await screen.findByRole("button", { name: "Step: Add a note, Failed" })
-    fireEvent.click(within(screen.getByRole("region", { name: "Needs you" })).getByText("boom"))
+    await openPaused()
+    fireEvent.click(within(screen.getByRole("region", { name: "Needs you" })).getByText("Add a note is paused: boom"))
     expect(await screen.findByRole("dialog", { name: "Add a note" })).toBeTruthy()
   })
 

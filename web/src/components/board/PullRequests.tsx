@@ -2,11 +2,10 @@ import { useState, type CSSProperties } from "react"
 import { ChevronDown, ChevronUp, Layers } from "lucide-react"
 import type { BoardCard as BoardCardType, PRMetaView } from "../../lib/board-types"
 import { prStatus, prToneClass } from "../../lib/prStatus"
-import { prRange, stackSummary, type SegmentKind, type StackLayer, type StackSummary } from "../../lib/stackSummary"
+import { prRange, stackSummary, type SegmentKind, type StackSummary } from "../../lib/stackSummary"
 import { cn } from "../../lib/utils"
 import { Mark } from "../PullRequestMarks"
 import { AsOf } from "../PullState"
-import { PRActionButton } from "./PRMacros"
 
 // A pull request's number, linked to GitHub, struck through when closed;
 // someone else's names its repo.
@@ -27,38 +26,16 @@ function StewardChip({ steward }: { steward?: PRMetaView["steward"] }) {
 }
 
 // One pull request in one line: its number, the word for its state and a
-// detail. One that needs the operator is a box on the wash of its state,
-// with its one action.
-function PullRequestRow({ card, pr, heldBelow = false }: { card: BoardCardType; pr: PRMetaView; heldBelow?: boolean }) {
-  const status = prStatus(pr, heldBelow)
-  if (!status.needsYou || !status.action) {
-    return (
-      <div aria-label={`Pull request #${pr.pr_number}`} className="flex flex-wrap items-center gap-x-1.5 pt-0.5 text-xs leading-4 text-lw-text-2">
-        <PRNumber pr={pr} />
-        <span className={prToneClass(status.tone)}>{status.word}</span>
-        <StewardChip steward={pr.steward} />
-        {status.detail.map(text => <span key={text} className="contents"><span aria-hidden="true">·</span><span>{text}</span></span>)}
-        <AsOf readAt={status.readAt} />
-      </div>
-    )
-  }
-  const error = status.tone === "error"
-  // Someone else's PR says its checks under its review; the operator's own
-  // says nothing more there.
-  const below = status.action === "others_pr" ? status.detail.filter(text => !text.includes("comment")).join(" · ") : ""
-  const above = status.action === "others_pr" ? status.detail.filter(text => text.includes("comment")) : status.detail
+// detail.
+function PullRequestRow({ pr }: { pr: PRMetaView }) {
+  const status = prStatus(pr)
   return (
-    <div aria-label={`Pull request #${pr.pr_number}`} data-needs-you={status.tone} className={cn("mt-1 flex flex-col gap-1 rounded-md border px-2 py-[7px] text-xs leading-4", error ? "border-lw-error/25 bg-lw-error-soft" : "border-lw-needs/25 bg-lw-needs-soft")}>
-      <div className={cn("flex flex-wrap items-center gap-x-1.5", prToneClass(status.tone))}>
-        <span aria-hidden="true">{error ? "✕" : "◆"}</span>
-        <PRNumber pr={pr} />
-        <span>{[status.word, ...above].join(" · ")}</span>
-        <StewardChip steward={pr.steward} />
-      </div>
-      <div className="flex items-center justify-between gap-2 text-lw-text-2">
-        <span>{below && `${below} · `}<AsOf readAt={status.readAt} /></span>
-        <PRActionButton card={card} pr={pr} action={status.action} />
-      </div>
+    <div aria-label={`Pull request #${pr.pr_number}`} className="flex flex-wrap items-center gap-x-1.5 pt-0.5 text-xs leading-4 text-lw-text-2">
+      <PRNumber pr={pr} />
+      <span className={prToneClass(status.tone)}>{status.word}</span>
+      <StewardChip steward={pr.steward} />
+      {status.detail.map(text => <span key={text} className="contents"><span aria-hidden="true">·</span><span>{text}</span></span>)}
+      <AsOf readAt={status.readAt} />
     </div>
   )
 }
@@ -97,34 +74,15 @@ function StackBar({ summary }: { summary: StackSummary }) {
   )
 }
 
-// The layer that needs the operator, on the wash of its state, with what it
-// holds back and the card's one action.
-function NeedsYouLayer({ card, layer, holdsBack, compact }: { card: BoardCardType; layer: StackLayer; holdsBack: number; compact: boolean }) {
-  const error = layer.status.tone === "error"
-  const box = cn("flex flex-col gap-1 rounded-md border px-2 py-[7px] text-xs leading-4", error ? "border-lw-error/25 bg-lw-error-soft" : "border-lw-needs/25 bg-lw-needs-soft")
-  const action = layer.status.action && <PRActionButton card={card} pr={layer.pr} action={layer.status.action} />
-  const holds = holdsBack > 0 ? `Holds back ${holdsBack} above it` : ""
-  if (compact) {
-    return (
-      <div data-testid="stack-needs-you" data-needs-you={layer.status.tone} className={box}>
-        <div className={cn("flex items-center justify-between gap-2", prToneClass(layer.status.tone))}>
-          <span>{`#${layer.pr.pr_number}`}{holdsBack > 0 ? ` holds back ${holdsBack}` : ` ${layer.status.word}`}</span>
-          {action}
-        </div>
-      </div>
-    )
-  }
+// The lowest layer that cannot go on, as its verdict says, with what it
+// holds back.
+function HolderLine({ holder }: { holder: NonNullable<StackSummary["holder"]> }) {
+  const { layer, holdsBack } = holder
   return (
-    <div data-testid="stack-needs-you" data-needs-you={layer.status.tone} className={box}>
-      <div className={cn("flex flex-wrap items-center gap-x-1.5", prToneClass(layer.status.tone))}>
-        <span aria-hidden="true">{error ? "✕" : "◆"}</span>
-        <PRNumber pr={layer.pr} />
-        <span>{[layer.status.word, ...layer.status.detail].join(" · ")}</span>
-      </div>
-      <div className="flex items-center justify-between gap-2 text-lw-text-2">
-        <span>{holds}</span>
-        {action}
-      </div>
+    <div data-testid="stack-holder" className="flex flex-wrap items-center gap-x-1.5 text-xs leading-4 text-lw-text-2">
+      <PRNumber pr={layer.pr} />
+      <span className={prToneClass(layer.status.tone)}>{layer.status.word}</span>
+      {holdsBack > 0 && <><span aria-hidden="true">·</span><span>holds back {holdsBack} above it</span></>}
     </div>
   )
 }
@@ -176,7 +134,7 @@ function PRStack({ card, prs }: { card: BoardCardType; prs: PRMetaView[] }) {
         <span className="font-lw-mono text-[11px] text-lw-text-2">{summary.counts}</span>
       </div>
       {open ? <StackList summary={summary} /> : <StackBar summary={summary} />}
-      {summary.needsYou && <NeedsYouLayer card={card} layer={summary.needsYou.layer} holdsBack={summary.needsYou.holdsBack} compact={open} />}
+      {!open && summary.holder && <HolderLine holder={summary.holder} />}
       {!open && summary.mergeable.length > 0 && <Mark glyph="✓" tone="text-xs text-lw-live"><span className="font-lw-mono">{prRange(summary.mergeable)}</span>{" ready to merge, bottom first"}</Mark>}
       {summary.readAt && <AsOf readAt={summary.readAt} className="text-xs" />}
       {!open && summary.draftsLine && <span className="text-xs text-lw-text-2">{summary.draftsLine}</span>}
@@ -199,6 +157,6 @@ function stackSteward(prs: PRMetaView[]): PRMetaView["steward"] {
 export function CardPullRequests({ card }: { card: BoardCardType }) {
   const prs = card.pull_requests ?? []
   if (prs.length === 0) return null
-  if (prs.length === 1) return <PullRequestRow card={card} pr={prs[0]} />
+  if (prs.length === 1) return <PullRequestRow pr={prs[0]} />
   return <PRStack card={card} prs={prs} />
 }

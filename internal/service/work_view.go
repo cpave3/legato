@@ -84,11 +84,10 @@ func (e *WorkEngine) View(ctx context.Context) (WorkView, error) {
 		return WorkView{}, err
 	}
 	view := WorkView{AsOf: items.AsOf, Revision: items.Revision, Blocked: newWorkWaiting(items.Items).groups(), Items: []WorkItem{}, Untied: []UntiedThread{},
-		Lanes: map[string]int{WorkLaneNeedsYou: 0, WorkLaneStalled: 0, WorkLaneBlocked: 0, WorkLaneMoving: 0, WorkLaneDone: 0}}
+		Lanes: laneCounts(items.Items)}
 	for _, item := range items.Items {
 		switch {
 		case item.Lane != "":
-			view.Lanes[item.Lane]++
 			view.Items = append(view.Items, item)
 		case item.State == WorkParked:
 			view.Parked++
@@ -100,19 +99,6 @@ func (e *WorkEngine) View(ctx context.Context) (WorkView, error) {
 	}
 	view.NeedsYou = needsYouOf(view.Items, view.Sources)
 	return view, e.addSurroundings(ctx, &view)
-}
-
-// NeedsYou are the rows of Needs you alone, as View has them.
-func (e *WorkEngine) NeedsYou(ctx context.Context) (WorkNeedsYouRows, error) {
-	items, err := e.List(ctx)
-	if err != nil {
-		return WorkNeedsYouRows{}, err
-	}
-	sources, err := e.Sources(ctx)
-	if err != nil {
-		return WorkNeedsYouRows{}, err
-	}
-	return needsYouOf(items.Items, sources), nil
 }
 
 func needsYouOf(items []WorkItem, sources []WorkSource) WorkNeedsYouRows {

@@ -295,7 +295,7 @@ Workflow definitions do not support `notify_on_complete`. Successful runs remain
 
 ### Runs and workflows in the web UI
 
-**Flows** opens on **Runs**, with the number of runs that need you on its tab. The runs that need you come first, under **Needs you**, then the runs in progress, then the finished runs under the day they started (**Today**, **Yesterday**, then the date), newest first. Each run says its state (**Running**, **Needs you**, **Done**, **Failed**, **Stopped**, **Suspended** or **Cancelled**), the task it is for, what it is doing in a sentence, a bar with one segment per step that shows how far through it is and where it stopped, and how long it has run or ran. The chips above the list show only the runs that need you, those running, failed or done, each with its count, and **Any workflow** narrows the list to one workflow's runs. A run that a `workflow.run` step started sits folded under its parent's run (**1 run inside**, with how many failed) instead of in the list on its own, and its own runs under it. The chips and **Any workflow** count and find those runs too: a run under another that needs you puts its parent under **Needs you**, opened to it.
+**Flows** opens on **Runs**, with the number of runs that need you on its tab. The runs that need you come first, under **Needs you**, then the runs in progress, then the finished runs under the day they started (**Today**, **Yesterday**, then the date), newest first. Each run says its state (**Running**, **Needs you**, **Done**, **Failed**, **Stopped**, **Suspended** or **Cancelled**; **May need you** for one that did when last known; **Waiting at a gate**, **Waiting at a manual step** or **Paused** for one that waits there and is tied to no card), the task it is for, what it is doing in a sentence, a bar with one segment per step that shows how far through it is and where it stopped, and how long it has run or ran. The chips above the list show only the runs that need you, those waiting at such a step, those running, failed or done, each with its count, and **Any workflow** narrows the list to one workflow's runs. A run that a `workflow.run` step started sits folded under its parent's run (**1 run inside**, with how many failed) instead of in the list on its own, and its own runs under it. The chips and **Any workflow** count and find those runs too: a run under another that needs you puts its parent under **Needs you**, opened to it.
 
 A run's page says the same in its header, with the run's ID and file, and under it, in the **Now** card, what you can do now:
 
@@ -308,16 +308,17 @@ A run's page says the same in its header, with the run's ID and file, and under 
 - a finished run: the files it produced, with **Preview** and **Download**, and the values its agents reported
 - a finished run whose agent step finished with no output: **No output**, and what became of the agent. An agent step's conversation is not kept: when the step completes, Legato removes its agent, and anything it wrote in chat goes with it, unless `keep_agent` kept it. The run's row in **Runs** says so quietly too, after how long it took, and `legato workflow show` gives it as `output_warning` on the step and the run.
 
-**Needs you** gathers everything the run waits on you for, drawn as in the [needs-you rail](/legato/using/attention/), each with its action:
+**Needs you** lists what the run's work needs you to decide, as [Mission Control](/legato/using/mission-control/) and the card say it, each with its action:
 
-- a step that waits for you: **Start**, or **End now** for one that waits for its agent to end
-- an agent that went idle or is waiting: **Open agent** and **Prompt to continue**
-- a permission request or question from one of the run's agents: its choices (**Allow once**…) and **Deny…**; the agent's step shows **Needs you** while it is open
-- what the run's agents posted for you, with its actions
-- a review loop waiting on its author, or stuck: **Run another pass**
-- a failed step: **Retry**
+- a step that waits for you: **Start**, and a gate: its options
+- a permission request or question from one of the run's agents: its choices (**Allow once**…) and **Deny…**, or the agent's own item with its actions
+- a stuck review loop: **Run another pass** (or **Watch again**), **Message the author**, **End the review**
+- a stall that two nudges did not move: **Prompt to continue**, or **Retry**, **Skip** and **Stop** of a paused step; of a review loop, what its step takes then
+- a pull request the run waits to merge, a plan or a review brief: a link to it
 
-Click a row to centre the graph on its step and select it. The list is hidden when nothing waits on you, and keeps up as approvals and items come and go.
+A row marked **Last known** rests on something that could not be read lately: it has no buttons but **Check**, which opens it. An agent that has only just gone idle, or a step that just paused, is not there yet: Legato tries by itself first. **Now** always has the step's own controls. A run that is tied to no card needs you on Mission Control, under **Not tied to any work**.
+
+Click a row to centre the graph on its step and select it. The list is hidden when nothing waits on you, and keeps up as that changes.
 
 On a wide screen the run's **workflow graph** fills the page under the header, and the rest of the run floats over it as cards in a column on the left: **Now**, **Needs you**, **Inputs** (a long value is cut to three lines, with **Show all**) and **Steps**, which lists the steps with their state and time; choose one to select its node and centre the graph on it. Click a card's title to fold it to that line, or open it again; the page remembers which cards you folded. **Inputs** starts open on a large screen and folded on a smaller one, and **Steps** starts folded. The graph opens on the step the run is at, at 80%, unless the whole flow fits at a readable size; **Fit** at the bottom left shows the whole flow, **Where it is** goes back to the run's step, and − and + zoom. **Panels** (or the `.` key) hides every card for an unobstructed view, and brings them back. Zoomed out below 60%, each step shows only its state and its title, kept a readable size. The overview at the bottom right colours each step by its state. A step that waits on a child run has a **Child run** link under its node.
 

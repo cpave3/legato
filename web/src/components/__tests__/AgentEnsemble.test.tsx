@@ -81,7 +81,7 @@ describe("AgentEnsemble", () => {
     ])
 
     const order = screen.getAllByRole("article").map((article) => article.getAttribute("aria-label"))
-    expect(order).toEqual(["ask-1, needs you", "busy-1, running", "idle-1, idle"])
+    expect(order).toEqual(["ask-1, needs you", "idle-1, idle", "busy-1, running"])
     expect(within(tile("busy-1")).getByText("busy-1 title")).toBeTruthy()
   })
 

@@ -24,6 +24,8 @@ type TaskSummaryResponse struct {
 	// body cut at summaryNoteChars.
 	Notes      int             `json:"notes"`
 	LatestNote *store.TaskNote `json:"latest_note,omitempty"`
+	// Work is its work item's state; absent for a parked one.
+	Work *service.CardWork `json:"work,omitempty"`
 }
 
 // TaskSummaryPR is one pull request of a task in brief.
@@ -42,11 +44,11 @@ type TaskSummaryPR struct {
 
 const summaryNoteChars = 1000
 
-func taskSummary(d *service.CardDetail) TaskSummaryResponse {
+func taskSummary(d *service.CardDetail, work *service.CardWork) TaskSummaryResponse {
 	resp := TaskSummaryResponse{
 		ID: d.ID, Title: d.Title, Column: d.Status, WorkspaceID: d.WorkspaceID,
 		Provider: d.Provider, RemoteID: d.RemoteID, UpdatedAt: d.UpdatedAt.Format(time.RFC3339),
-		PullRequests: []TaskSummaryPR{}, Notes: len(d.Notes),
+		PullRequests: []TaskSummaryPR{}, Notes: len(d.Notes), Work: work,
 	}
 	for _, pr := range d.PullRequests {
 		resp.PullRequests = append(resp.PullRequests, TaskSummaryPR{

@@ -354,13 +354,27 @@ func (r *workFactsReader) liveSteps(ctx context.Context, runID string) ([]WorkSt
 		fact := WorkStepFact{Path: step.Path, Title: step.Title, Type: step.ExecutorType, Status: step.Status, Mode: reviewWaitMode(step), Error: step.Error, Moot: step.Moot,
 			WaitsForAgent: step.Status == "waiting_manual" && waitsForAgentToEnd(view.Run) && workflows.taskHasRunningAgent(ctx, view.Run.TaskID),
 			StartedAt:     storeTime(strValue(step.StartedAt)), EndedAt: storeTime(strValue(step.CompletedAt)),
-			ErrorCode: step.ErrorCode, EndsOnEnd: endsOnEnd(step)}
+			ErrorCode: step.ErrorCode, EndsOnEnd: endsOnEnd(step), OnLoop: step.Status == WorkflowStepWaiting && reviewWaitingSteps[step.ExecutorType]}
+		fact.PR = waitedMerge(view, step)
 		if (step.Status == "waiting_agent" || step.Status == "suspended") && workflowAgentStep(step.ExecutorType) {
 			r.stepAgent(view, &fact)
 		}
 		out = append(out, fact)
 	}
 	return out, nil
+}
+
+// waitedMerge is the pull request a step waits to merge, "" for another step.
+func waitedMerge(view *store.WorkflowRunView, step store.WorkflowStep) string {
+	if step.ExecutorType != PRWaitStepType || step.Status != WorkflowStepWaiting {
+		return ""
+	}
+	with, _ := stepWith(view, step.Path)
+	target, err := prWaitTarget(with)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s#%d", target.repo, target.number)
 }
 
 // addStepWaits adds what a run's steps wait for: their service (not the
@@ -409,13 +423,13 @@ func (r *workFactsReader) readPlans(ctx context.Context, _ []string) error {
 	}
 	for _, p := range plans {
 		if f := r.card(store.WorkLinkPlan, p.ID); f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
+			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, ExecutionID: r.sessions.main[p.TaskID].ExecutionID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
 		}
 	}
 	pending, err := r.db.ListAllPendingPlans(ctx)
 	for _, p := range pending {
 		if f := r.facts[p.ParentTaskID]; f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, Title: f.Card.Title, Status: "proposed", Swarm: true,
+			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, ExecutionID: r.sessions.main[p.ParentTaskID].ExecutionID, Title: f.Card.Title, Status: "proposed", Swarm: true,
 				UpdatedAt: storeTime(p.CreatedAt), ReadAt: r.now})
 		}
 	}

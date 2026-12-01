@@ -10,6 +10,7 @@ import { agentStripLook, formatDuration, priorityTone } from "../../lib/boardCar
 import { TaskAgentAction } from "./TaskAgentAction"
 import { providerLabel } from "../../lib/providers"
 import { cardSource } from "../../lib/boardCard"
+import { WorkStrip } from "../WorkLine"
 import { awayLook, awayTime, kindLabel, purposeLabel, workerHistoryURL } from "../../lib/away"
 import { AwayPullRequests } from "./AwayPullRequests"
 import { cn } from "../../lib/utils"
@@ -173,6 +174,7 @@ export function BoardTaskPanel({ card, column, detail, onClose, onOpenDetails, o
         <h2 className="m-0 text-base font-semibold leading-[22px]">{card.title}</h2>
       </div>
 
+      <WorkStrip work={card.work} away={card.away} className="border-b border-[var(--theme-border,#222228)] px-[18px] py-2.5" />
       {card.away && <AwayProperties card={card} actions={awayActions} />}
       <TaskProperties card={card} column={column} ready={ready} />
       <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3.5 text-lw-text-2">

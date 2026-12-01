@@ -117,6 +117,8 @@ func (s *Server) boardHandler() http.HandlerFunc {
 			}
 		}
 
+		s.showCardWork(ctx, resp.Columns, allTaskIDs)
+
 		// What waits on the operator, by task.
 		if len(allTaskIDs) > 0 {
 			for id, needs := range s.needsYouByTask(ctx, agents) {
@@ -309,10 +311,12 @@ func (s *Server) taskHandler() http.HandlerFunc {
 				return
 			}
 			if r.URL.Query().Get("view") == "summary" {
-				s.writeJSON(w, http.StatusOK, taskSummary(detail))
+				s.writeJSON(w, http.StatusOK, taskSummary(detail, s.cardWork(r.Context(), detail.ID)[detail.ID]))
 				return
 			}
-			s.writeJSON(w, http.StatusOK, cardDetailToResponse(detail))
+			resp := cardDetailToResponse(detail)
+			resp.Work = s.cardWork(r.Context(), detail.ID)[detail.ID]
+			s.writeJSON(w, http.StatusOK, resp)
 
 		case http.MethodPatch:
 			body, err := io.ReadAll(r.Body)

@@ -106,13 +106,18 @@ type runWithGraph struct {
 	Graph             *workflowengine.Graph `json:"graph,omitempty"`
 	DefinitionChanged bool                  `json:"definition_changed"`
 	DefinitionMissing bool                  `json:"definition_missing"`
+	// Work is the work item the run is tied to, with the decisions of it
+	// that are this run's; absent for a run tied to none.
+	Work *service.RunWork `json:"work,omitempty"`
 }
 
-func (s *Server) runWithGraph(view *store.WorkflowRunView) runWithGraph {
+func (s *Server) runWithGraph(ctx context.Context, view *store.WorkflowRunView) runWithGraph {
 	out := runWithGraph{WorkflowRunView: view}
 	if view == nil {
 		return out
 	}
+	out.Work = s.runWork(ctx, view.Run.ID)[view.Run.ID]
+	out.Work.ShowView(view)
 	var copy workflowengine.Definition
 	parsed := json.Unmarshal([]byte(view.Run.DefinitionJSON), &copy) == nil && len(copy.Steps) > 0
 	if parsed {
@@ -262,7 +267,7 @@ func (s *Server) workflowStartHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, http.StatusCreated, view)
+		s.writeJSON(w, http.StatusCreated, s.shownRun(r.Context(), view))
 	}
 }
 
@@ -325,6 +330,7 @@ func (s *Server) workflowRunsHandler() http.HandlerFunc {
 		if runs == nil {
 			runs = []store.WorkflowRun{}
 		}
+		s.showRuns(r.Context(), listedRuns(runs)...)
 		s.writeJSON(w, 200, runs)
 	}
 }
@@ -343,7 +349,7 @@ func (s *Server) workflowRunHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), 404)
 			return
 		}
-		s.writeJSON(w, 200, s.runWithGraph(view))
+		s.writeJSON(w, 200, s.runWithGraph(r.Context(), view))
 	}
 }
 func (s *Server) workflowCancelHandler() http.HandlerFunc {
@@ -362,7 +368,7 @@ func (s *Server) workflowCancelHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, 200, view)
+		s.writeJSON(w, 200, s.shownRun(r.Context(), view))
 	}
 }
 
@@ -402,7 +408,7 @@ func (s *Server) workflowRetryHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, 200, view)
+		s.writeJSON(w, 200, s.shownRun(r.Context(), view))
 	}
 }
 func (s *Server) workflowTriggerHandler() http.HandlerFunc {
@@ -426,7 +432,7 @@ func (s *Server) workflowTriggerHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, s.shownRun(r.Context(), view))
 	}
 }
 
@@ -446,7 +452,7 @@ func (s *Server) workflowPromptHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, s.shownRun(r.Context(), view))
 	}
 }
 
@@ -579,7 +585,7 @@ func (s *Server) workflowStepActionHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, stepID)
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, s.shownRun(r.Context(), view))
 	}
 }
 
@@ -610,6 +616,6 @@ func (s *Server) workflowStepResumeHandler() http.HandlerFunc {
 			return
 		}
 		s.NotifyWorkflowChanged(view.Run.ID, view.Run.CurrentStepID)
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, s.shownRun(r.Context(), view))
 	}
 }

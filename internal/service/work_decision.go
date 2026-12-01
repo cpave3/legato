@@ -65,12 +65,22 @@ type WorkDecision struct {
 	ClearedWhen string `json:"cleared_when"`
 	// Choices are the acts of one that is more than one (Decide).
 	Choices []WorkAction `json:"choices,omitempty"`
+	// Run is the live run it is of, and that run's step: the run's page shows
+	// it. Nil for one that is no run's.
+	Run *WorkDecisionRun `json:"run,omitempty"`
 	// GitHub says it rests on what GitHub was read to say.
 	GitHub bool `json:"github,omitempty"`
 	// Unblocks are what waits for its item, as it is served; LastKnown says
 	// it rests on a source past its budget.
 	Unblocks  *WorkUnblocks `json:"unblocks,omitempty"`
 	LastKnown bool          `json:"last_known,omitempty"`
+}
+
+// WorkDecisionRun names a run, and a step of it by its path ("" for none
+// that can be told).
+type WorkDecisionRun struct {
+	ID   string `json:"id"`
+	Step string `json:"step,omitempty"`
 }
 
 // workCleared are the predicates. Each says whether a decision's thread no
@@ -195,6 +205,9 @@ func (f *WorkFacts) admit(d WorkDecision, now time.Time) *WorkDecision {
 	if err != nil || made.cleared(f, now) {
 		return nil
 	}
+	if made.Run == nil {
+		made.Run = f.runOf(made)
+	}
 	for _, open := range f.Open {
 		if open.ID == made.ID {
 			made.Since = open.Since
@@ -204,6 +217,101 @@ func (f *WorkFacts) admit(d WorkDecision, now time.Time) *WorkDecision {
 		made.Since = now.UTC()
 	}
 	return made
+}
+
+// runOf is the live run a decision is of, by its thread: nil for none.
+func (f *WorkFacts) runOf(d *WorkDecision) *WorkDecisionRun {
+	execution := f.executionOf(d)
+	if run := f.stepOf(d, execution); run != nil {
+		return run
+	}
+	for _, brief := range f.Briefs {
+		if d.Kind == WorkDecideBrief && brief.ID == d.thread() {
+			return f.runOfLoop(brief.LoopID)
+		}
+	}
+	for _, agent := range f.Agents {
+		// One kept after its run ended asks of itself.
+		if execution != "" && agent.ExecutionID == execution && f.runsNow(agent.RunID) {
+			return &WorkDecisionRun{ID: agent.RunID}
+		}
+	}
+	return nil
+}
+
+// runsNow says a run of the item is live.
+func (f *WorkFacts) runsNow(id string) bool {
+	return slices.ContainsFunc(f.Runs, func(run WorkRunFact) bool { return run.ID == id && run.Live })
+}
+
+// executionOf is the agent a decision is of, by what it asks, by its plan or
+// by itself: "" for none.
+func (f *WorkFacts) executionOf(d *WorkDecision) string {
+	for _, ask := range f.Asks {
+		if ask.ID == d.thread() {
+			return ask.ExecutionID
+		}
+	}
+	for _, agent := range f.Agents {
+		if agent.ExecutionID == d.thread() {
+			return agent.ExecutionID
+		}
+	}
+	for _, plan := range f.Plans {
+		if d.Kind == WorkDecidePlan && plan.thread() == d.thread() {
+			return plan.ExecutionID
+		}
+	}
+	return ""
+}
+
+// stepOf is the step of a live run that waits for a decision, nil for none.
+func (f *WorkFacts) stepOf(d *WorkDecision, execution string) *WorkDecisionRun {
+	for i := range f.Runs {
+		for j := range f.Runs[i].Steps {
+			step := &f.Runs[i].Steps[j]
+			if f.Runs[i].Live && step.isOf(d, execution) {
+				return &WorkDecisionRun{ID: f.Runs[i].ID, Step: step.Path}
+			}
+		}
+	}
+	return nil
+}
+
+// isOf says a step waits for the agent a decision is of, or for the merge it
+// is of.
+func (step *WorkStepFact) isOf(d *WorkDecision, execution string) bool {
+	if execution != "" && step.Agent != nil && step.Agent.ExecutionID == execution {
+		return true
+	}
+	return (d.Kind == WorkDecideMerge || d.Kind == WorkDecideReview) && step.PR != "" && strings.EqualFold(step.PR, d.thread())
+}
+
+// runOfLoop is the run whose loop this is, at the step that waits on it.
+func (f *WorkFacts) runOfLoop(loopID string) *WorkDecisionRun {
+	for _, loop := range f.Loops {
+		if loop.ID != loopID || loop.RunID == "" {
+			continue
+		}
+		run := &WorkDecisionRun{ID: loop.RunID}
+		for i := range f.Runs {
+			if f.Runs[i].ID == loop.RunID {
+				run.Step = f.Runs[i].waitingOnLoop()
+			}
+		}
+		return run
+	}
+	return nil
+}
+
+// waitingOnLoop is the path of a run's step that waits on its review loop.
+func (run *WorkRunFact) waitingOnLoop() string {
+	for i := range run.Steps {
+		if run.Steps[i].OnLoop {
+			return run.Steps[i].Path
+		}
+	}
+	return ""
 }
 
 // offer is a decision that makes its item needs_decision by a rule.
@@ -326,7 +434,7 @@ func (f *WorkFacts) offerSteps(time.Time) []workOffer {
 				d.Kind, rule = WorkDecideGate, WorkRuleGate
 				d.Reason = run.name() + " asks you to choose: " + step.name()
 			}
-			d.ID = d.Kind + ":" + run.ID + ":" + step.Path
+			d.ID, d.Run = d.Kind+":"+run.ID+":"+step.Path, &WorkDecisionRun{ID: run.ID, Step: step.Path}
 			out = append(out, offer(rule, d))
 		}
 	}
@@ -393,7 +501,7 @@ func (f *WorkFacts) offerReviews(time.Time) []workOffer {
 			target = onRun(loop.RunID)
 		}
 		o := offer(WorkRuleStuckLoop, WorkDecision{ID: WorkDecideStuck + ":" + loop.ID, Kind: WorkDecideStuck, Verb: "Decide", Target: target,
-			Reason: "The review stopped: " + nameOr(loop.Reason, "choose how it goes on"), Since: loop.stoppedAt(), ClearedWhen: workClearedUnstuck, Choices: loop.choices()})
+			Reason: "The review stopped: " + nameOr(loop.Reason, "choose how it goes on"), Since: loop.stoppedAt(), ClearedWhen: workClearedUnstuck, Choices: loop.choices(), Run: f.runOfLoop(loop.ID)})
 		o.state.Pass = loop.passAt()
 		out = append(out, o)
 	}
@@ -605,8 +713,21 @@ func (f *WorkFacts) offerStalls(now time.Time) []workOffer {
 		return nil
 	}
 	d := WorkDecision{ID: WorkDecideStall + ":" + state.Stall.Key, Kind: WorkDecideStall, Verb: "Decide", Target: f.stallTarget(s), Reason: state.Reason,
-		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions, GitHub: s.github}
+		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions, GitHub: s.github, Run: f.runOfStall(s)}
 	return []workOffer{{decision: d, state: state}}
+}
+
+// runOfStall is the run a stall is of, nil for none.
+func (f *WorkFacts) runOfStall(s *workStalling) *WorkDecisionRun {
+	for i := range f.Runs {
+		for j := range f.Runs[i].Steps {
+			step := &f.Runs[i].Steps[j]
+			if s.thread == f.Runs[i].ID+":"+step.Path || (step.Agent != nil && step.Agent.ExecutionID == s.thread) {
+				return &WorkDecisionRun{ID: f.Runs[i].ID, Step: step.Path}
+			}
+		}
+	}
+	return f.runOfLoop(s.thread)
 }
 
 // stallTarget is where the thread of a stall opens.

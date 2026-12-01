@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react"
-import { BoardMacrosContext } from "../components/board/prMacrosContext"
 import { useServer } from "../hooks/useServer"
 import { useBoard } from "../hooks/useBoard"
 import { fetchCard } from "../lib/board"
@@ -292,7 +291,7 @@ export function BoardPage() {
             onOpen={setOverlay}
           />
           {columns.length > 0 && allCards.length > 0 && (
-            <BoardMacrosContext.Provider value={cardMenu.macros}>
+            <>
               <div className="hidden h-full md:block">
                 <BoardGrid
                   columns={columns}
@@ -315,7 +314,7 @@ export function BoardPage() {
               <div className="h-full md:hidden">
                 <MobileBoardList columns={columns} showWorkspace={showWorkspace} highlightedTaskId={highlightedId} onCardClick={handleCardClick} onCardContextMenu={cardMenu.open} onColumnShown={setMobileColumn} workers={workers} baseUrl={baseUrl} onAwayNotice={away.notice} />
               </div>
-            </BoardMacrosContext.Provider>
+            </>
           )}
         </div>
         {panelCard && (

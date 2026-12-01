@@ -91,10 +91,15 @@ type AgentGraphRun struct {
 	WorkflowTitle string `json:"workflow_title"`
 	Status        string `json:"status"`
 	// CurrentStepID is the top-level step the run is at.
-	CurrentStepID   string                      `json:"current_step_id"`
-	NeedsAttention  bool                        `json:"needs_attention,omitempty"`
-	AttentionReason string                      `json:"attention_reason,omitempty"`
-	Steps           []store.WorkflowStepSummary `json:"steps"`
+	CurrentStepID string `json:"current_step_id"`
+	// NeedsAttention and what follows it are the state engine's, which the
+	// server asks.
+	NeedsAttention     bool   `json:"needs_attention,omitempty"`
+	AttentionReason    string `json:"attention_reason,omitempty"`
+	AttentionLastKnown bool   `json:"attention_last_known,omitempty"`
+	// WaitingAt is as a run has it.
+	WaitingAt string                      `json:"waiting_at,omitempty"`
+	Steps     []store.WorkflowStepSummary `json:"steps"`
 	// Pass is the review loop's pass when the run is at its loop.
 	Pass      int    `json:"pass,omitempty"`
 	CreatedAt string `json:"created_at"`
@@ -155,8 +160,8 @@ func (r storeRuns) ListRuns(ctx context.Context, filter store.WorkflowRunFilter)
 type AgentGraphOptions struct {
 	Store  *store.Store
 	Agents AgentGraphAgents
-	// Runs lists the workflow runs agents work for; the store's runs,
-	// without what needs the operator, when nil.
+	// Runs lists the workflow runs agents work for; the store's runs
+	// when nil.
 	Runs AgentGraphRuns
 	// Inspector reads a checkout's repository; nil leaves only job
 	// clones' and worktree folders' names.

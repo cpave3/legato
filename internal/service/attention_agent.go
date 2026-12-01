@@ -31,13 +31,8 @@ func (a *AgentAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput,
 		if agent.ExecutionID == "" || agent.Status != store.ExecutionRunning || agent.ExecutionKind != store.ExecutionInteractive || agent.WorkflowRunID != "" || agent.ParentTaskID != "" || agent.SubtaskID != "" {
 			continue
 		}
-		signal, reason, urgency := "", "", ""
-		switch agent.Activity {
-		case store.ActivityWaiting:
-			signal, reason, urgency = AttentionSignalAgentWaiting, "Agent is waiting for your input", "normal"
-		case store.ActivityError:
-			signal, reason, urgency = AttentionSignalAgentError, "Agent encountered an error", "high"
-		default:
+		signal, reason, urgency := agentAttention(agent)
+		if signal == "" {
 			continue
 		}
 		title := agent.Title
@@ -59,4 +54,21 @@ func (a *AgentAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput,
 		})
 	}
 	return items, nil
+}
+
+// agentAttention is how an agent whose glance is Needs you is told of. What
+// puts it there with an item of its own (an open operator item, a plan) has
+// that item told of instead: none here.
+func agentAttention(agent AgentSession) (signal, reason, urgency string) {
+	switch {
+	case agent.Glance() != GlanceNeedsYou:
+		return "", "", ""
+	case agent.Activity == store.ActivityError:
+		return AttentionSignalAgentError, "Agent encountered an error", "high"
+	case agent.Activity == store.ActivityWaiting:
+		return AttentionSignalAgentWaiting, "Agent is waiting for your input", "normal"
+	case agent.OpenItems > agent.OpenDoneItems || agent.PlanPending:
+		return "", "", ""
+	}
+	return AttentionSignalAgentWaiting, "Agent asked the Reeve, which has not answered", "normal"
 }

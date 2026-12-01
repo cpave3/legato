@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestWorkflowAttentionCountIncludesRunsBeyondListPage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	count, err := NewWorkflowService(db, nil).AttentionCount(ctx)
+	count, err := askingRuns(ctx, NewWorkflowService(db, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,4 +141,17 @@ func TestNotifyOnCompleteIsRejectedByWorkflowSchema(t *testing.T) {
 	if err == nil {
 		t.Fatal("notify_on_complete remains accepted")
 	}
+}
+
+// askingRuns counts the runs whose own steps wait for something: the facts
+// the workflows Attention producer reads.
+func askingRuns(ctx context.Context, svc *WorkflowService) (int, error) {
+	runs, err := svc.ListRuns(ctx, store.WorkflowRunFilter{Limit: math.MaxInt})
+	count := 0
+	for _, run := range runs {
+		if run.NeedsAttention {
+			count++
+		}
+	}
+	return count, err
 }

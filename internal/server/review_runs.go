@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"net/http"
-
 )
 
 // ReviewRuns are the review loops workflow runs started
@@ -40,6 +39,6 @@ func (s *Server) reviewAnotherPassHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		s.writeJSON(w, http.StatusOK, view)
+		s.writeJSON(w, http.StatusOK, s.shownRun(r.Context(), view))
 	}
 }

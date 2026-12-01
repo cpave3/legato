@@ -97,6 +97,7 @@ func (s *Server) workflowStatsHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		s.showRuns(r.Context(), newestRuns(stats)...)
 		s.writeJSON(w, http.StatusOK, stats)
 	}
 }

@@ -223,6 +223,7 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case agents.AgentsRefreshedMsg:
 		a.agentView, _ = a.agentView.Update(msg)
+		a.showAgentWork(msg.Agents)
 		// The list changed, so what each agent has shown is asked for again,
 		// and the interrupted agents are read again beside it.
 		return a, tea.Batch(a.loadAgentShown(msg.Agents), a.loadInterrupted())
@@ -342,6 +343,8 @@ func (a App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.handleSwarmUpdate(msg)
 	case reviewUpdateMsg:
 		return a.handleReviewUpdate(msg)
+	case workUpdateMsg:
+		return a.handleWorkUpdate()
 	case attentionUpdateMsg:
 		return a.handleAttentionUpdate()
 	case durablePlanUpdateMsg:
@@ -454,6 +457,7 @@ func (a App) handleOpenDetail(msg board.OpenDetailMsg) (tea.Model, tea.Cmd) {
 		a.detail = detail.New(card, a.svc, a.clip, a.editor)
 	}
 	a.detail.SetAway(a.board.AwayTask(msg.CardKey))
+	a.showWork()
 	if a.swarmSvc != nil {
 		if subs, err := a.swarmSvc.ListSubtaskInfos(context.Background(), msg.CardKey); err == nil && len(subs) > 0 {
 			a.detail.SetSubtasks(subs)

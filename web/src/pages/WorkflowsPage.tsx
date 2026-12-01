@@ -5,7 +5,7 @@ import { ChevronRight, Plus, RefreshCw } from "lucide-react"
 import { useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
 import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowStats, type WorkflowTemplate } from "../lib/workflow"
-import { ago, elapsed, parseTime, runState, runSubject, runSummary, sourceLabel, stepPosition, stepSegments } from "../lib/workflowView"
+import { ago, elapsed, parseTime, runState, runSubject, runSummary, runWaits, sourceLabel, stepPosition, stepSegments } from "../lib/workflowView"
 import { RunWorkflowDialog } from "../components/RunWorkflowDialog"
 import { LazyWorkflowStart } from "../components/workflow-editor/LazyWorkflowStart"
 import { WorkflowList } from "../components/workflows/WorkflowList"
@@ -205,11 +205,12 @@ function LoadFailure({ error, saved, label, refreshing, refresh, className = "mt
   </div>
 }
 
-type StatusFilter = "all" | "needs" | "running" | "failed" | "done"
+type StatusFilter = "all" | "needs" | "waiting" | "running" | "failed" | "done"
 const statusFilters: { value: StatusFilter; label: string; test: (run: WorkflowRun) => boolean }[] = [
   { value: "all", label: "All", test: () => true },
   { value: "needs", label: "Needs you", test: run => Boolean(run.needs_attention) },
-  { value: "running", label: "Running", test: run => active(run) && !run.needs_attention },
+  { value: "waiting", label: "Waiting", test: runWaits },
+  { value: "running", label: "Running", test: run => active(run) && !run.needs_attention && !runWaits(run) },
   { value: "failed", label: "Failed", test: run => run.status === "failed" },
   { value: "done", label: "Done", test: run => run.status === "succeeded" },
 ]

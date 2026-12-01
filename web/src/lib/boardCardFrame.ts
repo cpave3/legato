@@ -1,40 +1,29 @@
 import { awayStrip, type AwayStrip } from "./away"
 import type { BoardCard } from "./board-types"
-import { isMilestone, needsYouStrip, needsYouStrips, priorityTone, type NeedsYouStrip } from "./boardCard"
+import { isMilestone, priorityTone } from "./boardCard"
+import { shownWork, workLook, type CardEdge } from "./cardWork"
 
 // What frames a board card, apart from how it is drawn: the strips at its
 // foot and its steady edge. See components/board/BoardCard.tsx.
 
-export type CardEdge = AwayStrip["edge"]
-
 export interface CardFrame {
-  // An away task's state is on its worker: one strip says it.
+  // An away task's handoff: where it is.
   away: AwayStrip | null
-  // What waits on the operator, drawn above what runs.
-  needs: NeedsYouStrip[]
-  // Whether the agent's own strip shows: it does while an agent runs,
-  // unless what waits stands in for it while the agent only waits or idles.
+  // Whether the agent's own strip shows: it does while an agent runs here.
   agentStrip: boolean
+  // An agent a crash interrupted, to resume.
+  interrupted: { agentKind: string } | null
+  // The edge is the work's, as the engine has it: no work, no edge.
   edge: CardEdge
 }
 
 export function cardFrame(card: BoardCard): CardFrame {
-  if (card.away) {
-    const away = awayStrip(card.away)
-    return { away, needs: [], agentStrip: false, edge: away.edge }
-  }
-  const needs = needsYouStrips(card)
-  const quietAgent = ["waiting", "idle", ""].includes(card.agent_state)
-  const standsIn = needsYouStrip(card) !== null && quietAgent
-  return { away: null, needs, agentStrip: card.agent_active && !standsIn, edge: agentEdge(card, needs.length > 0) }
-}
-
-// A card in error has a red edge; one that needs the operator, or whose
-// agent waits, an amber one.
-function agentEdge(card: BoardCard, needsYou: boolean): CardEdge {
-  if (card.agent_active && card.agent_state === "error") return "error"
-  if (needsYou || (card.agent_active && card.agent_state === "waiting")) return "needs"
-  return ""
+  const work = shownWork(card.work)
+  const edge = work ? workLook(work).edge : ""
+  if (card.away) return { away: awayStrip(card.away), agentStrip: false, interrupted: null, edge }
+  const stopped = card.needs_you?.interrupted
+  const interrupted = stopped?.resumable && !card.agent_active ? { agentKind: stopped.agent_kind ?? "" } : null
+  return { away: null, agentStrip: card.agent_active, interrupted, edge }
 }
 
 export interface MetaPart {

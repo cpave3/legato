@@ -136,9 +136,6 @@ func (s *AgentGraphService) workflowPlaces(ctx context.Context, agents []AgentSe
 		}
 		sort.SliceStable(place.Workflows, func(i, j int) bool {
 			a, b := graph.Runs[place.Workflows[i].RunID], graph.Runs[place.Workflows[j].RunID]
-			if a.NeedsAttention != b.NeedsAttention {
-				return a.NeedsAttention
-			}
 			if a.CreatedAt != b.CreatedAt {
 				return a.CreatedAt > b.CreatedAt
 			}
@@ -156,7 +153,7 @@ func graphRun(run store.WorkflowRun, pass int) AgentGraphRun {
 		steps = []store.WorkflowStepSummary{}
 	}
 	out := AgentGraphRun{ID: run.ID, WorkflowName: run.WorkflowName, WorkflowTitle: run.WorkflowTitle, Status: run.Status,
-		CurrentStepID: topStep(run.CurrentStepID), NeedsAttention: run.NeedsAttention, AttentionReason: run.AttentionReason,
+		CurrentStepID: topStep(run.CurrentStepID), WaitingAt: run.WaitingAt,
 		Steps: steps, CreatedAt: run.CreatedAt}
 	if pass > 0 {
 		out.Pass = pass

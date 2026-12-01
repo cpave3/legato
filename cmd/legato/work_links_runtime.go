@@ -12,19 +12,18 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/version"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/tui"
 )
 
 // brokerOwnerPoll is how soon a process that has just taken the broker's
 // socket starts what it owes.
 const brokerOwnerPoll = time.Second
 
-// workRuntime is the state engine of one process, and the log of where other
-// surfaces disagree with it.
+// workRuntime is the state engine of one process.
 type workRuntime struct {
-	engine        *service.WorkEngine
-	contains      *service.CommitContainment
-	disagreements *service.WorkDisagreements
-	stop          func()
+	engine   *service.WorkEngine
+	contains *service.CommitContainment
+	stop     func()
 }
 
 // startWork keeps the links of every thread to its work item, and the state
@@ -35,8 +34,7 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
 	disagreements := service.NewWorkDisagreements(db, nil)
-	// Shipping's list only reads, so any process has it; the runs come with
-	// the workflow service (compareRuns).
+	// Shipping's list only reads, so any process has it.
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
 	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
 	go disagreements.Run(ctx)
@@ -66,7 +64,7 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return &workRuntime{engine: engine, contains: contains, disagreements: disagreements, stop: cancel}
+	return &workRuntime{engine: engine, contains: contains, stop: cancel}
 }
 
 // newWorkConditions is the state engine as what declares and clears
@@ -141,9 +139,9 @@ func (rt *approvalRuntime) carryWork(handoffs *service.HandoffWorkerService) {
 	}
 }
 
-// compareRuns holds the work items against what their runs say as well.
-func (rt *approvalRuntime) compareRuns(workflows *service.WorkflowService) {
-	if rt.disagreements != nil && workflows != nil {
-		rt.disagreements.UseRuns(workflows)
+// showWork has the TUI show the work as the state engine has it.
+func (rt *approvalRuntime) showWork(app *tui.App) {
+	if rt != nil && rt.work != nil {
+		app.SetWork(rt.work)
 	}
 }

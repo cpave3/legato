@@ -1108,7 +1108,6 @@ func runServeCmd(args []string) int {
 	sessionHistory := newSessionHistory(cfg, db)
 	srv.SetReviewAuthors(reviewAuthors(cfg, db))
 	grantWorkflowBranches(workflowSvc, approvalsRT)
-	approvalsRT.compareRuns(workflowSvc)
 	approvalsRT.actOnStalls(db, bus, agentSvc, workflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
@@ -1522,7 +1521,6 @@ func runTUI() int {
 	sessionHistory := newSessionHistory(cfg, db)
 	tuiReviewAuthors := reviewAuthors(cfg, db)
 	grantWorkflowBranches(tuiWorkflowSvc, approvalsRT)
-	approvalsRT.compareRuns(tuiWorkflowSvc)
 	approvalsRT.actOnStalls(db, bus, agentSvc, tuiWorkflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
@@ -1763,6 +1761,7 @@ func runTUI() int {
 	defer startMQTT(cfg, db, bus, agentSvc, attentionSvc, approvalsRT)()
 	defer startChatBots(cfg, db, triggerCoordinator)()
 	app.SetApprovalService(approvalsRT.approvals)
+	approvalsRT.showWork(&app)
 	// The TUI cannot draw what agents show through their Legato tools; it
 	// counts it and links to the web UI.
 	app.SetAgentUIService(service.NewAgentUIService(db, bus, service.AgentUIOptions{}), localWebURL(cfg))

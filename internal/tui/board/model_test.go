@@ -686,7 +686,7 @@ func TestSelectedTaskIsDescribedBesideTheBoard(t *testing.T) {
 
 	view := m.View()
 
-	for _, want := range []string{"high · bug · REX-1", "column", "backlog", "source", "needs you", "Open a listing on a phone.", "ACTIONS", "Move task"} {
+	for _, want := range []string{"high · bug · REX-1", "column", "backlog", "source", "waiting", "Open a listing on a phone.", "ACTIONS", "Move task"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the panel should contain %q, got: %q", want, view)
 		}

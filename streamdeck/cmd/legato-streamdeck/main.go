@@ -284,7 +284,7 @@ func pushTiles(ctx context.Context, deck *opendeck.Client, snap legato.Snapshot,
 			if a.Status == "dead" {
 				img = render.DataURI(render.AgentDead(a.TaskID))
 			} else {
-				img = render.DataURI(render.Agent(a.Activity, a.TaskID, a.WorkingSeconds, a.WaitingSeconds, a.ContextPressure, a.NotifyEnabled))
+				img = render.DataURI(render.Agent(a.State(), a.Lane(), a.TaskID, a.WorkingSeconds, a.WaitingSeconds, a.ContextPressure, a.NotifyEnabled))
 			}
 			_ = deck.SetImage(ctx, c, img)
 		} else {

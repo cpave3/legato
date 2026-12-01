@@ -47,8 +47,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       break
     case "attention_changed":
       exact(queryKeys.attention(baseUrl))
-      // A card says what waits on the operator (needs_you): an item
-      // posted or cleared while its agent idles changes it.
+      // A card says its agent left a note (needs_you).
       prefix([baseUrl, "board"])
       exact(queryKeys.railAttention(baseUrl))
       // A run's review loop waits on the operator or on its agent
@@ -129,8 +128,15 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       break
     case "work_items_changed":
       // The state engine wrote: Mission Control, its count, and the open
-      // page of any item, which shows what other items wait for of it.
+      // page of any item, which shows what other items wait for of it;
+      // and the state beside a card, a task and a run.
       prefix(queryKeys.workItems(baseUrl))
+      prefix([baseUrl, "board"])
+      prefix([baseUrl, "task"])
+      exact(queryKeys.workflowRuns(baseUrl))
+      prefix([baseUrl, "workflow-stats"])
+      prefix([baseUrl, "workflow-runs-of"])
+      prefix([baseUrl, "workflow-run"])
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "usage_changed":

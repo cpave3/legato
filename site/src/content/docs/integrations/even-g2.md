@@ -25,7 +25,7 @@ A Legato's list of agents has two tabs. **Active**, where the app opens, starts 
 
 | Mark | State |
 | --- | --- |
-| `●` | needs you: it is waiting on a permission or a question |
+| `●` | needs you: it waits for you, or left a question, an action or a plan for you |
 | `▲` | error |
 | `▶` | running |
 | `▷` | background: its turn ended, and something it started still runs |

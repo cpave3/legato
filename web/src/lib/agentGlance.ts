@@ -1,4 +1,5 @@
 import type { AgentInfo, BackgroundJob } from "./agentWire"
+import { glanceOrder, glanceSection } from "./agentStage"
 import { apiFetch } from "./api"
 import { legatoEventSummary, parseLegatoMessage } from "./legatoMessage"
 
@@ -122,34 +123,10 @@ export function plainText(markdown: string): string {
     .join("\n")
 }
 
-// What an agent is doing, in the order the ensemble lists agents.
-export type EnsembleSection = "needs-you" | "running" | "background" | "idle"
-
-const sectionOrder: EnsembleSection[] = ["needs-you", "running", "background", "idle"]
-
-// An agent that failed needs the person as much as one that asks, and so
-// does one with an open question or a plan waiting, whatever it is doing:
-// the server's glance says so (a done note does not). The rest follow what
-// the agent is doing.
-export function ensembleSection(agent: Pick<AgentInfo, "activity" | "glance">): EnsembleSection {
-  if (agent.glance === "needs_you") return "needs-you"
-  switch (agent.activity) {
-    case "waiting":
-    case "error":
-      return "needs-you"
-    case "working":
-      return "running"
-    case "background":
-      return "background"
-    default:
-      return "idle"
-  }
-}
-
-// orderForEnsemble lists agents by what they are doing, the ones that need
-// the person first. Within one state they keep the order they came in.
+// orderForEnsemble lists agents by their glance, the ones that need the
+// person first. Within one group they keep the order they came in.
 export function orderForEnsemble(agents: AgentInfo[]): AgentInfo[] {
-  const rank = (agent: AgentInfo) => sectionOrder.indexOf(ensembleSection(agent))
+  const rank = (agent: AgentInfo) => glanceOrder.indexOf(glanceSection(agent))
   return agents
     .map((agent, index) => ({ agent, index }))
     .sort((a, b) => rank(a.agent) - rank(b.agent) || a.index - b.index)
