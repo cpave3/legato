@@ -358,7 +358,7 @@ it("reads an agent's card again when the cards change", async () => {
   expect(reads).toBe(2)
 })
 
-it("reads the board again when Attention changes, so a card says what needs the operator", async () => {
+it("reads the board again when the state engine writes, so a card says what needs the operator", async () => {
   let reads = 0
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input)
@@ -375,7 +375,7 @@ it("reads the board again when Attention changes, so a card says what needs the 
 
   render(<QueryClientProvider client={createQueryClient()}><QuerySyncProvider><BoardTitle /></QuerySyncProvider></QueryClientProvider>)
   await screen.findByText("Before")
-  act(() => { websocket.handler?.({ type: "attention_changed" }) })
+  act(() => { websocket.handler?.({ type: "work_items_changed" }) })
   await screen.findByText("After")
   expect(reads).toBe(2)
 })

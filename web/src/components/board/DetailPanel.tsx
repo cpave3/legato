@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent } from "react"
 import { useModalLayer } from "../ui/useModalLayer"
 
 import { taskPullRequests, type AwayOn, type CardDetail } from "../../lib/board-types"
+import { WorkStrip } from "../WorkLine"
 import { awayLook, kindLabel, purposeLabel, workerHistoryURL } from "../../lib/away"
 import { accountLabel, agentKindLabel } from "../../lib/agentKind"
 import { Button } from "../ui/Button"
@@ -96,6 +97,7 @@ export function DetailPanel({
           </div>
         )}
 
+        <WorkStrip work={card.work} away={away ?? undefined} className="shrink-0 border-b border-zinc-800 px-5 py-2.5 md:px-6" />
         <div data-task-detail-layout className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_18rem] lg:overflow-hidden">
           <main aria-label="Task content" className="px-5 py-5 md:px-6 lg:min-h-0 lg:overflow-y-auto">
             <section aria-labelledby="task-description-heading">

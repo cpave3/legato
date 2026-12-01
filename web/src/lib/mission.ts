@@ -110,14 +110,14 @@ export function stateText(item: Pick<WorkItem, "state" | "pass">): string {
 export const laneWords: Record<string, string> = { needs_you: "Needs you", stalled: "Stalled", blocked: "Blocked", moving: "Moving", done: "Done" }
 
 // itemLastKnown says a row rests on a source past its budget.
-export function itemLastKnown(item: WorkItem): boolean {
+export function itemLastKnown(item: Pick<WorkItem, "decision" | "behind">): boolean {
   return item.decision ? item.decision.last_known === true : item.behind.length > 0
 }
 
 // Where a decision's button goes: outside Legato, or a page of this one. A
 // path in the decision of a card away on a worker is the worker's, not ours,
 // so the button opens the card.
-export function decisionHref(item: WorkItem, decision = item.decision): { external: string } | { path: string } | null {
+export function decisionHref(item: Pick<WorkItem, "task_id" | "decision" | "worker">, decision = item.decision): { external: string } | { path: string } | null {
   const target = decision?.target ?? ""
   if (target.startsWith("/") && !target.startsWith("//")) {
     const here = !item.worker || decision?.kind === "bring_home" || decision?.kind === "away"
@@ -146,7 +146,7 @@ export function sourcesBehind(sources: WorkSource[]): WorkSource[] {
 }
 
 // checkLabel is the button of a row that may need the operator.
-export function checkLabel(item: WorkItem): string {
+export function checkLabel(item: Pick<WorkItem, "decision">): string {
   const pull = /\/pull\/(\d+)/.exec(item.decision?.target ?? "")
   return pull ? `Check #${pull[1]}` : "Check"
 }

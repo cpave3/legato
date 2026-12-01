@@ -1,3 +1,4 @@
+import type { CardWork } from "./card-work-types"
 import type { StoredBackgroundShell } from "./backgroundShells"
 import type { RepositoryCacheStatus } from "./preparingAgents"
 
@@ -66,6 +67,9 @@ export interface WSMessage {
 
 export interface AgentInfo {
   id: number
+  // The state of the work item the agent is tied to, beside its own (glance);
+  // absent for none and from an older server.
+  work?: CardWork
   // The agent's address: its task's ID for the main slot, <task>_<slot>
   // for a named slot (a reviewer). Every agent route and message takes it.
   task_id: string

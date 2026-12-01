@@ -4,7 +4,7 @@ import { useWebSocket } from "../../hooks/useWebSocket"
 import { apiFetch } from "../../lib/api"
 import type { AgentInfo, WSMessage } from "../../lib/agentWire"
 
-const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stage_changed"])
+const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stage_changed", "work_items_changed"])
 
 // Every agent, read when the page opens, when another agent is selected and
 // whenever the server says they changed. onMessage hears every message.

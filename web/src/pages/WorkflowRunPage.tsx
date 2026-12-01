@@ -6,7 +6,7 @@ import { useWorkflowRun } from "../hooks/useWorkflow"
 import { useServer } from "../hooks/useServer"
 import { useNow } from "../hooks/useNow"
 import { anotherReviewPass, resumeWorkflowAgent, stopTaskAgent, workflowStepAction, type ReviewLoopAction, type GateDetails, type MergeWaitDetails, type WorkflowCallDetails, cancelWorkflow, retryWorkflowStep, resumeWorkflowStep, triggerWorkflowStep, promptWorkflowStep, fetchWorkflowArtifact, type ReviewRunDetails, type WorkflowArtifact, type WorkflowAttempt, type WorkflowRunView, type WorkflowStepRun } from "../lib/workflow"
-import { ago, attentionCopy, currentStep, elapsed, runWithAttention, producedValues, runState, runSubject, sourceLabel, stepIntent, stepMark, stepPosition, stepSegments, type StepLike, type Tone } from "../lib/workflowView"
+import { ago, attentionCopy, currentStep, elapsed, producedValues, runState, runSubject, sourceLabel, stepIntent, stepMark, stepPosition, stepSegments, type StepLike, type Tone } from "../lib/workflowView"
 import { WorkflowMarkdownPreview } from "../components/WorkflowMarkdownPreview"
 import { ManualWorkflowStepAction } from "../components/ManualWorkflowStepAction"
 import { workflowArtifactFilename } from "../lib/workflow-artifact"
@@ -32,7 +32,7 @@ import { useApprovals } from "../hooks/useApprovals"
 import { agentLink, graphLink, secretValues, useRunGraphExtras } from "../hooks/useRunGraph"
 import { useQueryClient } from "@tanstack/react-query"
 import { queryKeys } from "../lib/query"
-import { dismissAttentionItem, executeAttentionAction, type AttentionItem } from "../lib/attention"
+import { executeAttentionAction, type AttentionItem } from "../lib/attention"
 import { NeedsYouRow } from "../components/needsYou/NeedsYouRow"
 import { MacroPickerButton } from "../components/macros/MacroPicker"
 import { ApprovalCard } from "../components/approvals/ApprovalTray"
@@ -98,7 +98,7 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
   const steps = view.steps ?? []
   const attempts = view.attempts ?? []
   const artifacts = view.artifacts ?? []
-  const run = runWithAttention(view.run, attempts)
+  const run = view.run
   const state = runState(run)
   // A step is known by its path: a loop's passes have steps of one ID.
   const ofStep = (item: { step_id: string; path?: string }, step: WorkflowStepRun) => stepPathOf(item) === stepPathOf(step)
@@ -153,7 +153,7 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
   // it carries (such as the run of the loop that holds the PR), and Retry,
   // Skip or Stop.
   const paused = at("paused")
-  if (paused) return <PausedNow step={paused} runId={runId} refresh={refresh} secrets={secrets} />
+  if (paused) return <PausedNow view={view} step={paused} runId={runId} refresh={refresh} secrets={secrets} />
   const current = steps.find(step => stepPathOf(step) === run.current_step_id) ?? currentStep(steps.filter(isTopStep))
   if (!current) return null
   if (current.status === "waiting" && current.executor_type === "gate") {
@@ -172,9 +172,9 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
       <Button asChild variant="primary"><Link to={agentLink(attemptAgent(attempt), runId)}>Open agent</Link></Button>
       <Button asChild variant="outline"><Link to={graphLink(attemptAgent(attempt), runId)}>Show on agents graph</Link></Button>
     </> : null
-    if (attempt.needs_attention) {
-      const copy = attentionCopy(attempt.attention_reason ?? "", current.title)
-      return <NowPanel tone="needs" heading={copy.heading}
+    if (attempt.attention_reason) {
+      const copy = attentionCopy(attempt.attention_reason, current.title)
+      return <NowPanel tone={askedTone(view, current, "idle")} heading={copy.heading}
         actions={<>{open}<Button variant="outline" onClick={async () => { await promptWorkflowStep(baseUrl, runId, stepPathOf(current)); await refresh() }}>Prompt to continue</Button></>}>
         <p>{copy.sentence}</p>
       </NowPanel>
@@ -189,7 +189,7 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
     return <MergeWaitNow view={view} step={current} actions={resume} />
   }
   if (current.status === "waiting_manual") {
-    if (stepTrigger(current) === "agent_ended" && !run.needs_attention) {
+    if (stepTrigger(current) === "agent_ended" && !asked(view, current)) {
       return <NowPanel tone="live" heading={`${current.title} starts when the agent ends`}
         actions={<>
           {run.task_id && <Button asChild variant="primary"><Link to={agentLink(run.task_id, runId)}>Open agent</Link></Button>}
@@ -197,12 +197,21 @@ function Now({ view, runId, refresh, now, secrets }: { view: WorkflowRunView; ru
           <ManualWorkflowStepAction step={current} label="End now" onTrigger={async force => { await triggerWorkflowStep(baseUrl, runId, stepPathOf(current), force); await refresh() }} />
         </>} />
     }
-    return <NowPanel tone="needs" heading={`${current.title} waits for you`}
+    return <NowPanel tone={askedTone(view, current, "idle")} heading={`${current.title} waits for you`}
       actions={<><ManualWorkflowStepAction step={current} onTrigger={async force => { await triggerWorkflowStep(baseUrl, runId, stepPathOf(current), force); await refresh() }} />{resume}</>}>
       {stepIntent(current) && <p>{stepIntent(current)}</p>}
     </NowPanel>
   }
   return <NowPanel tone={state.tone} heading={`Running ${current.title}`} actions={view.can_resume_agent ? resume : undefined} />
+}
+
+// asked says a decision of the run is of a step, as the state engine has it.
+function asked(view: WorkflowRunView, step: WorkflowStepRun): boolean {
+  return Boolean(view.work?.decisions?.some(d => d.run?.step === stepPathOf(step)))
+}
+
+function askedTone(view: WorkflowRunView, step: WorkflowStepRun, tone: Tone): Tone {
+  return asked(view, step) ? "needs" : tone
 }
 
 // AgentNow is a step whose agent is at work, or a held one: its signal is in,
@@ -235,10 +244,10 @@ function useStepAction(runId: string, step: string, refresh: () => Promise<void>
 }
 
 // PausedNow is a step that failed under on_failure: pause.
-function PausedNow({ step, runId, refresh, secrets }: { step: WorkflowStepRun; runId: string; refresh: () => Promise<void>; secrets: string[] }) {
+function PausedNow({ view, step, runId, refresh, secrets }: { view: WorkflowRunView; step: WorkflowStepRun; runId: string; refresh: () => Promise<void>; secrets: string[] }) {
   const { act, busy, error } = useStepAction(runId, stepPathOf(step), refresh)
   const internal = step.error_link?.startsWith("/")
-  return <NowPanel tone="needs" heading={`${step.title} failed`}
+  return <NowPanel tone={askedTone(view, step, "error")} heading={`${step.title} failed`}
     actions={<>
       <Button variant="primary" disabled={busy} onClick={() => { void act("retry") }}>Retry</Button>
       <Button variant="outline" disabled={busy} onClick={() => { void act("skip") }}>Skip</Button>
@@ -256,7 +265,7 @@ function GateNow({ view, step, runId, refresh }: { view: WorkflowRunView; step: 
   const { act, busy, error } = useStepAction(runId, stepPathOf(step), refresh)
   const gate = view.details?.[stepPathOf(step)] as GateDetails | undefined
   const options = gate?.options ?? ["Continue", "Stop"]
-  return <NowPanel tone="needs" heading={gate?.title || step.title}
+  return <NowPanel tone={askedTone(view, step, "idle")} heading={gate?.title || step.title}
     actions={options.map((option, i) => <Button key={option} variant={i === 0 ? "primary" : option.toLowerCase() === "stop" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(`choose:${option}`) }}>{option}</Button>)}>
     {gate?.body && <p className="whitespace-pre-wrap">{gate.body}</p>}
     {error && <p role="alert" className="mt-1 text-lw-error">{error}</p>}
@@ -271,7 +280,7 @@ function MergeWaitNow({ view, step, actions }: { view: WorkflowRunView; step: Wo
   if (!wait) return <NowPanel tone="live" heading={step.title} actions={actions} />
   const troubles = wait.status ? pullBlockers(wait.status) : []
   const url = wait.url || `https://github.com/${wait.repo}/pull/${wait.pr_number}`
-  return <NowPanel tone={troubles.length > 0 ? "needs" : "live"} heading={`Waiting for PR #${wait.pr_number} to merge`}
+  return <NowPanel tone={askedTone(view, step, "live")} heading={`Waiting for PR #${wait.pr_number} to merge`}
     actions={<><Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer">Open PR</a></Button>{actions}</>}>
     <p>{wait.repo}{wait.head_branch && <> · <span className="font-lw-mono text-xs">{wait.head_branch}</span></>}</p>
     {wait.status && <p className={cn("mt-1", troubles.length > 0 && "font-medium")}><PullState status={wait.status} /></p>}
@@ -354,8 +363,7 @@ function ReviewLoopNow({ view, step, runId, refresh, now }: { view: WorkflowRunV
   const stuck = details?.phase === "stuck"
   const waiting = !details || details.phase === "waiting_for_author"
   const actions: ReviewLoopAction[] = details?.actions ?? (waiting || stuck ? ["another_pass"] : [])
-  const needs = details?.needs_you || details?.steward?.held || stuck
-  return <NowPanel tone={needs ? "needs" : "live"} heading={details?.summary || step.title}
+  return <NowPanel tone={askedTone(view, step, "live")} heading={details?.summary || step.title}
     actions={actions.length > 0 && <>{actions.map((action, i) => <Button key={action} variant={action === "end" ? "ghost" : i === 0 ? "primary" : "outline"} disabled={busy}
       onClick={() => { if (action === "message") setWriting(!writing); else if (action === "end") void end(); else void act(action) }}>{actionLabels[action] ?? action}</Button>)}</>}>
     {waiting && <p>The next pass starts when the author pushes, or replies to a blocking finding.</p>}
@@ -518,24 +526,20 @@ function CleanupControl({ run, steps, runId, refresh }: { run: RunRowStep; steps
   const step = steps.find(item => stepPathOf(item) === run.step)
   if (!step) return null
   return <div className="mt-1.5 flex flex-wrap items-center gap-2" onClick={event => event.stopPropagation()}>
-    {run.control === "retry"
-      ? <WorkflowStepRetryAction step={step} onRetry={async force => { await retryWorkflowStep(baseUrl, runId, stepPathOf(step), force); await refresh() }} />
-      : <ManualWorkflowStepAction step={step} label={run.label} onTrigger={async force => { await triggerWorkflowStep(baseUrl, runId, stepPathOf(step), force); await refresh() }} />}
+    <ManualWorkflowStepAction step={step} onTrigger={async force => { await triggerWorkflowStep(baseUrl, runId, stepPathOf(step), force); await refresh() }} />
   </div>
 }
 
-// NeedsYouList is everything the run waits on the operator for, drawn with
-// the needs-you rail's own approval card and row, above the graph. A click
-// on a row shows its node.
+// NeedsYouList is the decisions of the work item that are this run's, drawn
+// with the needs-you rail's own approval card and row, above the graph. A
+// click on a row shows its node. A decision has no dismiss.
 function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { rows: RunNeedsYouRow[]; steps: WorkflowStepRun[]; runId: string; refresh: () => Promise<void>; onFocus: (node: string | null) => void; card?: { folded: boolean; onFold: () => void } }) {
   const { baseUrl } = useServer()
   const queryClient = useQueryClient()
   const approvals = useApprovals(false)
   const [pending, setPending] = useState<string | null>(null)
-  const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [error, setError] = useState("")
-  const shown = rows.filter(row => row.kind === "approval" || !hidden.has(row.item.id))
-  if (shown.length === 0) return null
+  if (rows.length === 0) return null
   const act = async (item: AttentionItem, call: () => Promise<unknown>) => {
     setPending(item.id)
     setError("")
@@ -553,9 +557,7 @@ function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { rows: Ru
     const step = row?.kind === "item" ? row.run?.step : undefined
     if (step) {
       const calls: Record<string, () => Promise<unknown>> = {
-        resume_agent: () => resumeWorkflowAgent(baseUrl, runId, text ?? ""),
         start: () => triggerWorkflowStep(baseUrl, runId, step, false),
-        end_now: () => triggerWorkflowStep(baseUrl, runId, step, false),
         prompt: () => promptWorkflowStep(baseUrl, runId, step),
         retry: () => retryWorkflowStep(baseUrl, runId, step, false),
         another_pass: () => anotherReviewPass(baseUrl, runId, step),
@@ -572,12 +574,8 @@ function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { rows: Ru
     const confirmed = action?.requires_confirmation ?? false
     void act(item, () => executeAttentionAction(baseUrl, item.id, actionId, item.source_revision, text === undefined ? { confirmed } : { confirmed, text }))
   }
-  const onDismiss = (item: AttentionItem) => {
-    if (item.producer === "run") { setHidden(current => new Set(current).add(item.id)); return }
-    void act(item, () => dismissAttentionItem(baseUrl, item.id, item.source_revision))
-  }
   const list = <div className={cn("grid gap-2", !card && "md:grid-cols-2")}>
-      {shown.map(row => <div key={row.kind === "approval" ? row.approval.id : row.item.id} data-run-row="" className="cursor-pointer" onClick={event => {
+      {rows.map(row => <div key={row.kind === "approval" ? row.approval.id : row.item.id} data-run-row="" className="cursor-pointer" onClick={event => {
         // A tap on the row shows its step; one on a control in it (a button,
         // a link, Reply…'s field) is that control's alone.
         if ((event.target as Element).closest("button, a, input, textarea, select, label, [role=dialog]")) return
@@ -585,17 +583,17 @@ function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { rows: Ru
       }}>
         {row.kind === "approval"
           ? <ApprovalCard approval={row.approval} focused={false} onDone={async () => { await approvals.refresh(); await refresh() }} />
-          : <NeedsYouRow item={row.item} onAction={onAction} onDismiss={onDismiss} pending={pending === row.item.id} />}
+          : <NeedsYouRow item={row.item} onAction={onAction} pending={pending === row.item.id} />}
         {row.kind === "item" && row.run?.control && <CleanupControl run={row.run} steps={steps} runId={runId} refresh={refresh} />}
       </div>)}
     </div>
   const errorLine = error && <p role="alert" className="mb-2 text-[13px] text-lw-error">{error}</p>
   if (card) return <DockCard label="Needs you" folded={card.folded} onFold={card.onFold}
-    heading={<h2 className={cn(cardTitle, "text-lw-needs")}>Needs you<span className="font-medium text-lw-faint">{shown.length}</span></h2>}>
+    heading={<h2 className={cn(cardTitle, "text-lw-needs")}>Needs you<span className="font-medium text-lw-faint">{rows.length}</span></h2>}>
     <div className="px-3 pb-3">{errorLine}{list}</div>
   </DockCard>
   return <section aria-label="Needs you" className="mt-5">
-    <h2 className="mb-2 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-lw-needs">Needs you<span className="font-medium text-lw-faint">{shown.length}</span></h2>
+    <h2 className="mb-2 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide text-lw-needs">Needs you<span className="font-medium text-lw-faint">{rows.length}</span></h2>
     {errorLine}
     {list}
   </section>
@@ -716,7 +714,7 @@ export function WorkflowRunPage() {
   // Inputs is open by default on a large screen only (LEG-651); Steps
   // starts folded, as the graph already shows them.
   const folds = useCardFolds("legato:run-page:folds", { inputs: !large, steps: true })
-  const { graph, needsYou, extras } = useRunGraphExtras(runId, data, now)
+  const { graph, needsYou, extras } = useRunGraphExtras(data, now)
   const canvas = Boolean(graph) && (!narrow || graphOn)
   const focusNode = (node: string | null) => {
     if (!node) return
@@ -731,7 +729,7 @@ export function WorkflowRunPage() {
   const steps = data.steps ?? []
   const attempts = data.attempts ?? []
   const artifacts = data.artifacts ?? []
-  const run = runWithAttention(data.run, attempts)
+  const run = data.run
   const state = runState(run)
   // The bar and the position count the run's own steps; a loop's passes
   // are under it in the list.
@@ -780,7 +778,7 @@ export function WorkflowRunPage() {
     const cards = <>
       <NowFold.Provider value={nowFold}>{nowPanel}</NowFold.Provider>
       <AuthorLeftRunning key={`author:${baseUrl}:${runId}`} view={data} />
-      <NeedsYouList rows={needsYou.rows} steps={steps} runId={runId} refresh={refresh} onFocus={focusNode} card={{ folded: folds.folded("needs"), onFold: () => folds.toggle("needs") }} />
+      <NeedsYouList rows={needsYou} steps={steps} runId={runId} refresh={refresh} onFocus={focusNode} card={{ folded: folds.folded("needs"), onFold: () => folds.toggle("needs") }} />
       {inputs.length > 0 && <DockCard label="Inputs" folded={folds.folded("inputs")} onFold={() => folds.toggle("inputs")} heading={<h2 className={cardTitle}>Inputs<span className="font-medium text-lw-faint">{inputs.length}</span></h2>}>
         <ValueList secrets={secrets} values={inputs} clamp className="px-4 pb-3" />
       </DockCard>}
@@ -829,7 +827,7 @@ export function WorkflowRunPage() {
       {changed && <div className="mt-4">{changed}</div>}
       {nowPanel}
       <AuthorLeftRunning key={`author:${baseUrl}:${runId}`} view={data} />
-      {graph && <NeedsYouList rows={needsYou.rows} steps={steps} runId={runId} refresh={refresh} onFocus={focusNode} />}
+      {graph && <NeedsYouList rows={needsYou} steps={steps} runId={runId} refresh={refresh} onFocus={focusNode} />}
       {graph && <div className="mt-7 flex justify-end">
         <Button variant="outline" size="sm" aria-pressed={graphOn} onClick={() => setGraphOn(true)}>Graph</Button>
       </div>}

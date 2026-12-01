@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { awayDetail, awayGroups, awayLook, awayStrip, reviewLabel, withAwayLane, workerHistoryURL, workerReach } from "../away"
+import { awayGroups, awayLook, awayStrip, reviewLabel, withAwayLane, workerHistoryURL, workerReach } from "../away"
 import type { AwayOn, BoardCard, BoardColumn, BoardWorker } from "../board-types"
 
 function card(id: string, status: string, away?: Partial<AwayOn>): BoardCard {
@@ -65,7 +65,7 @@ describe("awayLook, live", () => {
     const label = (more: Partial<AwayOn>) => awayLook({ ...away, ...more }).label
     expect(label({ state: "pending", view: "starting" })).toBe("Starting")
     expect(label({ state: "in_progress", activity: "working", view: "working" })).toBe("Running")
-    expect(label({ state: "in_progress", activity: "waiting", view: "needs_you" })).toBe("Needs you")
+    expect(label({ state: "in_progress", activity: "waiting", view: "needs_you" })).toBe("On vm-1")
     expect(label({ state: "in_progress", activity: "idle", view: "idle" })).toBe("Idle")
     expect(label({ state: "in_progress", activity: "ended", view: "ended" })).toBe("Agent ended")
     expect(label({ state: "in_progress", activity: "interrupted", view: "interrupted" })).toBe("Interrupted on worker")
@@ -104,18 +104,13 @@ describe("awayLook, review passes", () => {
     expect(reviewLabel({ ...review, waiting_on: "author_return", comments_open: 0, checks_open: 0 })).toBe("Waiting for the author to come back · 3 blocking")
   })
 
-  it("gives a stuck review's pill its whole reason as a tooltip", () => {
-    const reason = "the review reached its limit of 3 passes with 2 blocking findings open on #200"
-    expect(awayDetail({ ...away, view: "needs_you", review: { pass: 3, phase: "stuck", reason, blocking_open: 2, comments_open: 0, checks_open: 0, skipped_comments: 0 } })).toBe(`Review stuck: ${reason}`)
-  })
-
-  it("shows the review's phase and counts, and why a stuck review needs you", () => {
+  it("shows the review's phase and counts, and where a stuck one is", () => {
     const look = (more: Partial<AwayOn>) => awayLook({ ...away, state: "in_progress", ...more })
     expect(look({ view: "in_review", review: { pass: 2, phase: "reviewing", blocking_open: 0, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("Reviewing · pass 2")
     expect(look({ view: "in_review", review: { pass: 1, phase: "reviewing", waiting_on: "author_working", blocking_open: 0, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("Waiting for the author · working")
     expect(look({ view: "in_review", review: { pass: 1, phase: "reviewing", waiting_on: "github", blocking_open: 0, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("Waiting for GitHub")
     expect(look({ view: "in_review", review: { pass: 2, phase: "waiting_for_author", blocking_open: 3, comments_open: 1, checks_open: 0, skipped_comments: 0 } }).label).toBe("Author fixing · 3 blocking, 1 comment")
-    expect(look({ view: "needs_you", review: { pass: 3, phase: "stuck", reason: "the review reached its limit of 3 passes", blocking_open: 1, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("Review stuck: the review reached its limit of 3 passes")
+    expect(look({ view: "needs_you", review: { pass: 3, phase: "stuck", reason: "the review reached its limit of 3 passes", blocking_open: 1, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("On vm-1")
     expect(awayLook({ ...away, state: "done", view: "done", review: { pass: 2, phase: "clean", blocking_open: 0, comments_open: 0, checks_open: 0, skipped_comments: 0 } }).label).toBe("Done · approved")
     expect(look({ view: "in_review", review: { pass: 1, phase: "clean", blocking_open: 0, comments_open: 0, checks_open: 0, checks_pending: 2, skipped_comments: 0 } }).label).toBe("Approved · waiting for 2 checks")
     expect(awayLook({ ...away, state: "done", view: "done", review: { pass: 1, phase: "clean", blocking_open: 0, comments_open: 0, checks_open: 0, checks_replied: 1, skipped_comments: 0 } }).label).toBe("Done · approved · 1 check answered by reply")
@@ -148,6 +143,7 @@ describe("awayStrip", () => {
 
   it("keeps saying what else the task is doing", () => {
     expect(awayStrip({ ...away, view: "working" }).text).toBe("Running")
-    expect(awayStrip({ ...away, view: "needs_you" }).text).toBe("Needs you")
+    // How the work on it stands is the card's work's to say.
+    expect(awayStrip({ ...away, view: "needs_you" }).text).toBe("On vm-1")
   })
 })

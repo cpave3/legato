@@ -9,8 +9,8 @@ describe("stackSummary", () => {
     expect(s.counts).toBe("2 merged")
     expect(s.layers.map(l => l.kind)).toEqual(["merged", "merged", "ready", "ready", "ready", "ready", "failing", "held", "held", "running", "held", "held", "held"])
     expect(s.barLabel).toBe("2 merged, 4 ready to merge, 1 failing, 1 with checks running, 5 waiting on a layer below")
-    expect(s.needsYou?.layer.pr.pr_number).toBe(200)
-    expect(s.needsYou?.holdsBack).toBe(6)
+    expect(s.holder?.layer.pr.pr_number).toBe(200)
+    expect(s.holder?.holdsBack).toBe(6)
     expect(prRange(s.mergeable)).toBe("#196–#199")
     expect(s.groups).toHaveLength(1)
     expect(s.groups[0]).toMatchObject({ repo: "cpave3/legato", base: "main" })
@@ -37,7 +37,7 @@ describe("stackSummary", () => {
   it("says a stack is all merged", () => {
     const s = stackSummary([pr(1, "merged", "main"), pr(2, "merged", "main")])
     expect(s.allMerged).toBe(true)
-    expect(s.needsYou).toBeUndefined()
+    expect(s.holder).toBeUndefined()
     expect(s.mergeable).toEqual([])
   })
 
@@ -45,25 +45,25 @@ describe("stackSummary", () => {
     const s = stackSummary([pr(1, "draft", "main"), pr(2, "draft", "b1"), pr(3, "draft", "b2")])
     expect(s.counts).toBe("3 drafts")
     expect(s.draftsLine).toBe("Drafts. CI passing on all 3.")
-    expect(s.needsYou).toBeUndefined()
+    expect(s.holder).toBeUndefined()
   })
 
   it("holds back what stands on a layer that waits for review, without needing the operator", () => {
     const s = stackSummary([pr(1, "awaiting", "main"), pr(2, "ready", "b1")])
     expect(s.layers.map(l => l.status.word)).toEqual(["Blocked: needs a required review", "Waits on a layer below"])
     expect(s.mergeable).toEqual([])
-    expect(s.needsYou).toBeUndefined()
+    expect(s.holder).toBeUndefined()
   })
 
   it("falls back to the server's order for PRs with no base yet", () => {
     const s = stackSummary([pr(1, "fail", ""), pr(2, "ready", "")])
     expect(s.layers[1].heldBelow).toBe(true)
-    expect(s.needsYou?.holdsBack).toBe(1)
+    expect(s.holder?.holdsBack).toBe(1)
   })
 
   it("survives bases that form a cycle", () => {
     const s = stackSummary([pr(1, "fail", "b2"), pr(2, "ready", "b1")])
-    expect(s.needsYou?.layer.pr.pr_number).toBe(1)
-    expect(s.needsYou?.holdsBack).toBe(1)
+    expect(s.holder?.layer.pr.pr_number).toBe(1)
+    expect(s.holder?.holdsBack).toBe(1)
   })
 })

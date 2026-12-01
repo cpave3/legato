@@ -8,7 +8,7 @@ import { useModalLayer } from "../ui/useModalLayer"
 import { useWorkflowRun } from "../../hooks/useWorkflow"
 import { useNow } from "../../hooks/useNow"
 import { useRunGraphExtras } from "../../hooks/useRunGraph"
-import { runState, runWithAttention, stepPosition, type StepLike } from "../../lib/workflowView"
+import { runState, stepPosition, type StepLike } from "../../lib/workflowView"
 import { cn } from "../../lib/utils"
 import { LazyWorkflowGraph } from "../workflow-graph/LazyWorkflowGraph"
 import { StatePill } from "../workflow-status/WorkflowRunStatus"
@@ -27,7 +27,7 @@ export interface RunGraphPanelProps {
 export function RunGraphPanel({ runId, title, stepId, phone, onClose }: RunGraphPanelProps) {
   const { data, loading, error } = useWorkflowRun(runId)
   const now = useNow(15_000)
-  const { graph, extras } = useRunGraphExtras(runId, data, now)
+  const { graph, extras } = useRunGraphExtras(data, now)
   const stepNode = stepId ? `step:${stepId}` : null
   const [selected, setSelected] = useState<string | null>(stepNode)
   const [centerOn, setCenterOn] = useState<{ id: string; n: number } | null>(stepNode ? { id: stepNode, n: 1 } : null)
@@ -43,7 +43,7 @@ export function RunGraphPanel({ runId, title, stepId, phone, onClose }: RunGraph
   useModalLayer({ open: phone, onClose, containerRef: sheet })
   useEffect(() => { close.current?.focus() }, [])
 
-  const run = data?.run ? runWithAttention(data.run, data.attempts ?? []) : null
+  const run = data?.run ?? null
   const state = run ? runState(run) : null
   const steps: StepLike[] = (data?.steps ?? []).map((step) => ({ step_id: step.step_id, title: step.title, status: step.status }))
   const position = run ? stepPosition(run, steps) : null

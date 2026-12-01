@@ -43,11 +43,11 @@ export function stepMark(step: StepLike, run: RunLike): { glyph: string; tone: T
     case "cancelled": return { glyph: "–", tone: "idle" }
     case "pending": return { glyph: "○", tone: null }
     case "suspended": return { glyph: "‖", tone: "idle" }
-    // Failed under on_failure: pause, waiting for Retry, Skip or Stop.
-    case "paused": return { glyph: "◆", tone: "needs" }
   }
-  if (step.status === "waiting_manual" && step.trigger === "agent_ended" && !run.needs_attention) return { glyph: "●", tone: "live" }
-  return run.needs_attention || step.status === "waiting_manual" ? { glyph: "◆", tone: "needs" } : { glyph: "●", tone: "live" }
+  // Whether the step it is at needs the operator is the run's to say.
+  if (run.needs_attention) return { glyph: "◆", tone: "needs" }
+  // Failed under on_failure: pause, waiting for Retry, Skip or Stop.
+  return step.status === "paused" ? { glyph: "‖", tone: "error" } : { glyph: "●", tone: "live" }
 }
 
 // One segment per step: finished steps "ok", the step the run is on in the
@@ -272,12 +272,6 @@ export function secretInputNames(definitionJSON: string | undefined): Set<string
   const inputs = parseObject(definitionJSON)?.inputs
   if (!inputs || typeof inputs !== "object") return new Set()
   return new Set(Object.entries(inputs as Record<string, { secret?: unknown }>).filter(([, input]) => input?.secret === true).map(([name]) => name))
-}
-
-// A run as its page should judge it: the run endpoint marks a waiting manual
-// step on the run, but an agent that needs the operator only on its attempt.
-export function runWithAttention<T extends RunLike>(run: T, attempts: { needs_attention?: boolean }[]): T & { needs_attention: boolean } {
-  return { ...run, needs_attention: Boolean(run.needs_attention || attempts.some(attempt => attempt.needs_attention)) }
 }
 
 // One input's value as a line of text: a task as its ID and title, a

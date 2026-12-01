@@ -3,9 +3,8 @@ import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type Reac
 import { Link } from "react-router-dom"
 import { MoreHorizontal } from "lucide-react"
 import type { BoardCard as BoardCardType } from "../../lib/board-types"
-import { agentStripLook, cardSource, formatDuration, isMilestone, slotChipLabel, type NeedsYouStrip, type StripAction } from "../../lib/boardCard"
+import { agentStripLook, cardSource, formatDuration, isMilestone, slotChipLabel } from "../../lib/boardCard"
 import { cardFrame, cardMetaParts, type CardFrame } from "../../lib/boardCardFrame"
-import { openNeedsYou, showApproval } from "../../lib/railState"
 import type { AwayStrip as AwayStripLook } from "../../lib/away"
 import { resumeInterruptedAgent } from "../../lib/interruptedAgents"
 import { useServer } from "../../hooks/useServer"
@@ -14,6 +13,8 @@ import { animatedAgentActivityEnabled } from "../../lib/appearancePreferences"
 import { Mark } from "../PullRequestMarks"
 import { CardPullRequests } from "./PullRequests"
 import { StageTrack } from "../StageTrack"
+import { WorkStrip } from "../WorkLine"
+import { agentToolLabel } from "../../lib/agentKind"
 import { stageLabel } from "../../lib/agentStage"
 import { useReeveName } from "../../lib/reeveName"
 
@@ -67,39 +68,11 @@ function AgentStrip({ card }: { card: BoardCardType }) {
       <span className={cn("flex min-w-0 items-center gap-1.5", look.tone)}><span aria-hidden="true">{look.glyph}</span><span className="shrink-0">{look.label}</span>
         {look.stage && <CardStage stage={card.stage} />}
         {look.reason && <span className="min-w-0 truncate text-lw-text-2">· {look.reason}</span>}
-        {card.slot_agents?.filter(slot => !card.needs_you?.slots?.some(waiting => waiting.slot === slot.slot)).map((slot) => <span key={slot.slot} className="shrink-0 rounded border border-lw-line px-1 text-lw-text-2">{slotChipLabel(slot.slot, slot.state, slot.stage)}</span>)}
+        {card.slot_agents?.map((slot) => <span key={slot.slot} title={slotChipLabel(slot.slot, slot.state, slot.stage)} className="min-w-0 truncate rounded border border-lw-line px-1 text-lw-text-2">{slotChipLabel(slot.slot, slot.state, slot.stage)}</span>)}
       </span>
       {look.time > 0 && <span className="shrink-0 font-lw-mono text-lw-text-2">{formatDuration(look.time)}</span>}
     </div>
   )
-}
-
-// Whether the page is as narrow as a phone, where the needs-you rail is a
-// sheet.
-function phoneWidth(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(max-width: 767px)").matches
-}
-
-// The way to what a strip says waits: the rail on the agent's items, the
-// approval, the plan.
-function StripActionLink({ action }: { action: StripAction }) {
-  const stop = (event: MouseEvent) => event.stopPropagation()
-  switch (action.kind) {
-    case "approval":
-      return <button type="button" onClick={event => { event.stopPropagation(); showApproval(action.approvalId) }} onDoubleClick={stop} className={cn(stripAction, "min-h-11 md:min-h-0")}>{action.label}</button>
-    case "items":
-      // From md up the rail beside the agent lists its items; on a phone,
-      // where going to the agent would close it, the sheet opens here.
-      return <Link to={`/agents?task=${encodeURIComponent(action.taskId)}`} onClick={event => {
-        event.stopPropagation()
-        if (phoneWidth()) event.preventDefault()
-        openNeedsYou()
-      }} onDoubleClick={stop} className={cn(stripAction, "inline-flex min-h-11 items-center md:min-h-0")}>{action.label}</Link>
-    case "plan":
-      return <Link to={`/plans/${encodeURIComponent(action.planId)}`} onClick={stop} onDoubleClick={stop} className={stripAction}>{action.label}</Link>
-    case "resume":
-      return <ResumeButton taskId={action.taskId} label={action.label} />
-  }
 }
 
 // Resumes an interrupted agent as Reload does, where its conversation was.
@@ -114,7 +87,7 @@ function ResumeButton({ taskId, label }: { taskId: string; label: string }) {
   }} onDoubleClick={event => event.stopPropagation()} className={cn(stripAction, "min-h-11 disabled:opacity-50 md:min-h-0")}>{busy ? "Resuming…" : label}</button>
 }
 
-// An away task's strip: its review while one runs, else its away state.
+// An away task's strip: where it is.
 function AwayStripRow({ strip, stage }: { strip: AwayStripLook; stage?: string }) {
   return (
     <div data-testid="away-strip" className={cn(stripRow, "flex-wrap", strip.tint)}>
@@ -127,12 +100,12 @@ function AwayStripRow({ strip, stage }: { strip: AwayStripLook; stage?: string }
   )
 }
 
-// The strip that says why a card needs the operator, with the way there.
-function NeedsYouStripRow({ strip }: { strip: NeedsYouStrip }) {
+// An agent a crash interrupted, with Resume.
+function InterruptedStrip({ taskId, agentKind }: { taskId: string; agentKind: string }) {
   return (
-    <div data-testid="needs-you-strip" className={cn(stripRow, "bg-lw-needs-soft")}>
-      <span className="flex min-w-0 items-start gap-1.5 text-lw-needs"><span aria-hidden="true">{strip.glyph}</span><span className="min-w-0 [overflow-wrap:anywhere]">{strip.text}</span></span>
-      <StripActionLink action={strip.action} />
+    <div data-testid="interrupted-strip" className={cn(stripRow, "bg-lw-idle-soft")}>
+      <span className="flex min-w-0 items-center gap-1.5 text-lw-text-2"><span aria-hidden="true">‖</span><span className="truncate">Interrupted{agentKind && ` · ${agentToolLabel(agentKind, undefined)}`}</span></span>
+      <ResumeButton taskId={taskId} label="Resume" />
     </div>
   )
 }
@@ -150,8 +123,8 @@ function MetaLine({ card, showWorkspace }: { card: BoardCardType; showWorkspace:
 function ReviewStrip({ card }: { card: BoardCardType }) {
   const count = card.review_unreviewed ?? 0
   return (
-    <div data-testid="review-strip" className={cn(stripRow, "bg-lw-needs-soft")}>
-      <span className="flex min-w-0 items-center gap-1.5 text-lw-needs"><span aria-hidden="true">◆</span><span className="truncate">{count} {count === 1 ? "change" : "changes"} to review</span></span>
+    <div data-testid="review-strip" className={cn(stripRow, "bg-lw-idle-soft")}>
+      <span className="flex min-w-0 items-center gap-1.5 text-lw-text-2"><span aria-hidden="true">◇</span><span className="truncate">{count} {count === 1 ? "change" : "changes"} to review</span></span>
       {card.review_tour_id && <Link to={`/review/${encodeURIComponent(card.review_tour_id)}`} onClick={event => event.stopPropagation()} className={stripAction}>Review</Link>}
     </div>
   )
@@ -210,12 +183,13 @@ function CardTitle({ title, selected, done, onOpen }: { title: string; selected:
   )
 }
 
-// The strips at the card's foot, what waits first, then the away task's
-// actions.
+// The strips at the card's foot: the state of its work first, then what its
+// agents do, then where an away task is with its actions.
 function CardStrips({ card, frame, actions }: { card: BoardCardType; frame: CardFrame; actions?: ReactNode }) {
   return <>
-    {frame.needs.map(strip => <NeedsYouStripRow key={strip.text} strip={strip} />)}
+    <WorkStrip work={card.work} away={card.away} className="border-t border-lw-line px-3 py-1.5" />
     {Boolean(card.review_unreviewed) && <ReviewStrip card={card} />}
+    {frame.interrupted && <InterruptedStrip taskId={card.id} agentKind={frame.interrupted.agentKind} />}
     {frame.agentStrip && <AgentStrip card={card} />}
     {frame.away && <AwayStripRow strip={frame.away} stage={card.away?.stage} />}
     {actions && <div onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()} className="flex flex-wrap items-center gap-1 border-t border-lw-line px-3 py-2 empty:hidden">{actions}</div>}
@@ -223,7 +197,8 @@ function CardStrips({ card, frame, actions }: { card: BoardCardType; frame: Card
 }
 
 // The moving light is for an agent at work, unless animation is off; a card
-// that needs the operator has a steady amber edge, one in error a red one.
+// whose work needs the operator has a steady amber edge, one whose work
+// stalled a red one.
 function tracesAgent(card: BoardCardType): boolean {
   return card.agent_active && card.agent_state === "working" && animatedAgentActivityEnabled()
 }

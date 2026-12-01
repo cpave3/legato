@@ -1,3 +1,4 @@
+import type { RunWork } from "./card-work-types"
 import { apiFetch } from "./api"
 import type { PullStatus } from "./pullStatus"
 
@@ -56,9 +57,11 @@ export type ReviewRunDetails = { phase:string; pass:number; summary:string; bloc
   loop_id?:string; outcome?:string; reviewer?:string; reviewer_model?:string; findings?:{total:number;blocking:number;nits:number;open:number}; layers?:ReviewRunLayer[]
   steward?:ReviewStewardView; approval_stands?:string; actions?:ReviewLoopAction[]; author_task?:string; author_left_running?:boolean
   author_away?:ReviewAuthorAway; fixes?:ReviewLoopFix[] }
+// work is the run's work item, with the decisions of it that are this run's:
+// what says whether the run needs the operator (an older server sends none).
 // graph is the workflow graph of the run's own copy of its definition;
 // definition_changed and definition_missing compare that copy with the file.
-export type WorkflowRunView = { run:WorkflowRun; steps:WorkflowStepRun[] | null; attempts:WorkflowAttempt[] | null; artifacts:WorkflowArtifact[] | null; details?:Record<string,unknown> | null; trigger_kind?:string; resume_task_id?:string; resume_agent_state?:"" | "running" | "waiting"; can_resume_agent?:boolean; graph?:WorkflowGraphModel | null; definition_changed?:boolean; definition_missing?:boolean; output_warnings?:string[] | null }
+export type WorkflowRunView = { run:WorkflowRun; steps:WorkflowStepRun[] | null; attempts:WorkflowAttempt[] | null; artifacts:WorkflowArtifact[] | null; details?:Record<string,unknown> | null; trigger_kind?:string; resume_task_id?:string; resume_agent_state?:"" | "running" | "waiting"; can_resume_agent?:boolean; graph?:WorkflowGraphModel | null; definition_changed?:boolean; definition_missing?:boolean; output_warnings?:string[] | null; work?:RunWork }
 
 async function decode<T>(response:Response):Promise<T> { if (!response.ok) throw new Error(await response.text()); return response.json() }
 export const fetchWorkflows=(baseUrl:string)=>apiFetch(baseUrl,"/api/workflows").then(decode<WorkflowDiscovery>)

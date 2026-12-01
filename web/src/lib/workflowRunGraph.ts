@@ -40,26 +40,23 @@ function comparePasses(a: number[], b: number[]): number {
   return 0
 }
 
-// instanceState maps a step instance, its attempts and its executor's
-// details to the state a node shows.
-function instanceState(view: WorkflowRunView, step: WorkflowStepRun | undefined): NodeRunState {
+// askedSteps are the paths of the steps a decision of the run is of, as the
+// state engine has them.
+function askedSteps(view: WorkflowRunView): Set<string> {
+  return new Set((view.work?.decisions ?? []).flatMap(d => d.run?.step ? [d.run.step] : []))
+}
+
+// instanceState maps a step instance to the state a node shows.
+function instanceState(step: WorkflowStepRun | undefined, asked: Set<string>): NodeRunState {
   if (!step) return "waiting"
-  const path = stepPathOf(step)
-  const attempts = (view.attempts ?? []).filter(attempt => stepPathOf(attempt) === path)
-  const latest = attempts[attempts.length - 1]
+  if (asked.has(stepPathOf(step))) return "needs"
   switch (step.status) {
-    case "pending": return "waiting"
-    case "waiting_manual": return "needs"
-    case "failed": return "failed"
+    case "pending": case "waiting_manual": return "waiting"
+    // A paused step failed, and waits for Retry, Skip or Stop.
+    case "failed": case "paused": return "failed"
     case "succeeded": return "done"
     case "skipped": case "cancelled": return "skipped"
     case "suspended": return "suspended"
-    case "paused": return "needs"
-  }
-  if (latest?.status === "waiting_agent" && latest.needs_attention) return "needs"
-  if (step.executor_type === "github.pr.review_passes") {
-    const details = view.details?.[path] as ReviewRunDetails | undefined
-    if (details?.needs_you && (details.phase === "waiting_for_author" || details.phase === "stuck")) return "needs"
   }
   return "running"
 }
@@ -75,6 +72,7 @@ function passState(states: NodeRunState[]): NodeRunState {
 
 export function runNodeExtras(view: WorkflowRunView & { trigger_kind?: string }, graph: WorkflowGraphModel, now: number): Record<string, GraphNodeExtra> {
   const out: Record<string, GraphNodeExtra> = {}
+  const asked = askedSteps(view)
   const started = `trigger:${view.trigger_kind || "manual"}`
   for (const node of graph.nodes) {
     if (node.kind === "trigger") { out[node.id] = { trigger: node.id === started ? "started" : "other" }; continue }
@@ -85,7 +83,7 @@ export function runNodeExtras(view: WorkflowRunView & { trigger_kind?: string },
     const path = step ? stepPathOf(step) : nodePath
     const attempts = (view.attempts ?? []).filter(attempt => stepPathOf(attempt) === path)
     const agent = [...attempts].reverse().find(attempt => attempt.agent_kind)?.agent_kind
-    const extra: GraphNodeExtra = { state: instanceState(view, step), attempts: attempts.length, agent }
+    const extra: GraphNodeExtra = { state: instanceState(step, asked), attempts: attempts.length, agent }
     if (step?.started_at) extra.elapsed = elapsed(step.started_at, step.completed_at ?? now)
     if (step && step.pass != null) extra.pass = `Pass ${step.pass + 1}`
     if (step?.child_run_id && (step.status === "waiting" || step.status === "running")) {
@@ -102,7 +100,7 @@ export function runNodeExtras(view: WorkflowRunView & { trigger_kind?: string },
       const byPass = new Map<number, NodeRunState[]>()
       for (const row of view.steps ?? []) {
         if (row.pass == null || !row.parent_path || row.parent_path !== `${path}/${row.pass}`) continue
-        byPass.set(row.pass, [...(byPass.get(row.pass) ?? []), instanceState(view, row)])
+        byPass.set(row.pass, [...(byPass.get(row.pass) ?? []), instanceState(row, asked)])
       }
       extra.passes = [...byPass.keys()].sort((a, b) => a - b).map(pass => ({ pass, state: passState(byPass.get(pass)!) }))
       const most = node.step.loop?.max

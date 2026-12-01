@@ -42,7 +42,7 @@ describe("AwayLane", () => {
     expect(within(card).getByTestId("card-source").textContent).toContain("local · T-1 → vm-1")
     expect(stripOf("Fix login").textContent).toMatch(/^◌Startingfrom Doing · /)
     expect(stripOf("Find the leak").textContent).toContain("Failed: the clone failed")
-    expect((within(group).getByText("Find the leak").closest("[data-card]") as HTMLElement).dataset.edge).toBe("error")
+    expect((within(group).getByText("Find the leak").closest("[data-card]") as HTMLElement).dataset.edge).toBeUndefined()
 
     // A worker with nothing away still has its group.
     const empty = within(lane).getByRole("group", { name: "vm-2" })
@@ -50,22 +50,22 @@ describe("AwayLane", () => {
   })
 
   it.each([
-    [{ view: "starting" }, "Starting", undefined],
-    [{ view: "working", activity: "working" }, "Running", undefined],
-    [{ view: "needs_you", activity: "waiting" }, "Needs you", "needs"],
-    [{ view: "idle" }, "On vm-1", undefined],
-    [{ view: "ended" }, "Agent ended", undefined],
-    [{ view: "interrupted" }, "Interrupted on worker", "needs"],
-    [{ view: "done", state: "done" }, "Done", undefined],
-    [{ view: "failed", failure: "no sandbox" }, "Failed: no sandbox", "error"],
-    [{ view: "coming_back" }, "Coming back", undefined],
-    [{ view: "unreachable", worker_unreachable_since: "2026-11-05T21:40:00Z" }, /^vm-1 unreachable since /, "error"],
-    [{ view: "lost", lost: "it was deleted" }, "Lost on vm-1: it was deleted", "error"],
-    [{ view: "not_accepted" }, "vm-1 no longer accepts this main", "error"],
-  ])("says the away view %j in the card's words", (more, text, edge) => {
+    [{ view: "starting" }, "Starting"],
+    [{ view: "working", activity: "working" }, "Running"],
+    [{ view: "needs_you", activity: "waiting" }, "On vm-1"],
+    [{ view: "idle" }, "On vm-1"],
+    [{ view: "ended" }, "Agent ended"],
+    [{ view: "interrupted" }, "Interrupted on worker"],
+    [{ view: "done", state: "done" }, "Done"],
+    [{ view: "failed", failure: "no sandbox" }, "Failed: no sandbox"],
+    [{ view: "coming_back" }, "Coming back"],
+    [{ view: "unreachable", worker_unreachable_since: "2026-11-05T21:40:00Z" }, /^vm-1 unreachable since /],
+    [{ view: "lost", lost: "it was deleted" }, "Lost on vm-1: it was deleted"],
+    [{ view: "not_accepted" }, "vm-1 no longer accepts this main"],
+  ])("says the away view %j in the card's words", (more, text) => {
     render(<MemoryRouter><AwayLane workers={[vm1]} cards={[away("T-1", "Fix login", { state: "in_progress", ...more } as Partial<AwayOn>)]} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
     expect(within(stripOf("Fix login")).getByText(text)).toBeTruthy()
-    expect((screen.getByText("Fix login").closest("[data-card]") as HTMLElement).dataset.edge).toBe(edge)
+    expect((screen.getByText("Fix login").closest("[data-card]") as HTMLElement).dataset.edge).toBeUndefined()
   })
 
   it.each([
@@ -81,12 +81,15 @@ describe("AwayLane", () => {
     if (counts) expect(within(strip).getByText(counts)).toBeTruthy()
   })
 
-  it("says a review is done and approved, and a stuck one in full on an amber edge", () => {
+  it("says a review is done and approved, and a stuck one by its work, on an amber edge", () => {
     const { rerender } = render(<MemoryRouter><AwayLane workers={[vm1]} cards={[away("T-1", "Fix login", { state: "done", view: "done", review: review({ phase: "clean" }) })]} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
     expect(within(stripOf("Fix login")).getByText("Review done · approved")).toBeTruthy()
     const reason = "the same finding three passes running, on #211's retry loop"
-    rerender(<MemoryRouter><AwayLane workers={[vm1]} cards={[away("T-1", "Fix login", { state: "in_progress", view: "needs_you", review: review({ pass: 3, phase: "stuck", reason }) })]} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
-    expect(within(stripOf("Fix login")).getByText(`Review stuck after pass 3: ${reason}`)).toBeTruthy()
+    rerender(<MemoryRouter><AwayLane workers={[vm1]} cards={[away("T-1", "Fix login", { state: "in_progress", view: "needs_you", review: review({ pass: 3, phase: "stuck", reason }) })].map(card => ({ ...card, work: { task_id: "T-1", key: "T-1", state: "needs_decision", lane: "needs_you", reason: `The review stopped: ${reason}`, behind: [], as_of: "2026-11-30T05:00:00Z", decision: { id: "stuck_review:rl-1", kind: "stuck_review", verb: "Decide", target: "/workflows/runs/wr-1", reason: "" }, worker: { instance_id: "inst-vm1", name: "vm-1" } } }))} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
+    expect(within(stripOf("Fix login")).getByText("On vm-1")).toBeTruthy()
+    expect(within(screen.getByTestId("work-strip")).getByText(`The review stopped: ${reason}`)).toBeTruthy()
+    // The decision is taken on the worker.
+    expect(screen.getByRole("link", { name: "Decide" }).getAttribute("href")).toMatch(/^https:\/\/vm-1\.lan/)
     expect((screen.getByText("Fix login").closest("[data-card]") as HTMLElement).dataset.edge).toBe("needs")
   })
 
@@ -133,7 +136,7 @@ describe("AwayLane", () => {
     ]
     render(<MemoryRouter><AwayLane workers={[vm1]} cards={[{ ...away("T-1", "Fix login"), pull_requests: prs }]} selectedIndex={-1} isActive={false} onRowClick={() => {}} /></MemoryRouter>)
     expect(screen.getByText("Stack of 2 PRs")).toBeTruthy()
-    expect(screen.getByTestId("stack-needs-you").textContent).toContain("#211CI failing: go")
+    expect(screen.getByTestId("stack-holder").textContent).toContain("#211CI failing: go")
     expect(screen.queryByRole("button", { name: /^Start / })).toBeNull()
   })
 })

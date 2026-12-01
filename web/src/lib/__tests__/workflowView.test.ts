@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ago, attentionCopy, elapsed, inputText, runWithAttention, producedValues, secretInputNames, stepMark, inputsLabel, runState, runSubject, runSummary, sourceLabel, stepIntent, stepPosition, stepSegments, triggerText } from "../workflowView"
+import { ago, attentionCopy, elapsed, inputText, producedValues, secretInputNames, stepMark, inputsLabel, runState, runSubject, runSummary, sourceLabel, stepIntent, stepPosition, stepSegments, triggerText } from "../workflowView"
 
 const step = (step_id: string, title: string, status: string) => ({ step_id, title, status })
 
@@ -184,6 +184,9 @@ describe("stepMark", () => {
     expect(mark("waiting")).toEqual({ glyph: "●", tone: "live" })
     expect(mark("waiting_agent", { needs: true })).toEqual({ glyph: "◆", tone: "needs" })
     expect(mark("waiting_manual", { trigger: "manual", needs: true })).toEqual({ glyph: "◆", tone: "needs" })
+    expect(mark("paused", { needs: true })).toEqual({ glyph: "◆", tone: "needs" })
+    expect(mark("paused")).toEqual({ glyph: "‖", tone: "error" })
+    expect(mark("waiting_manual", { trigger: "manual" })).toEqual({ glyph: "●", tone: "live" })
     expect(mark("waiting_manual", { trigger: "agent_ended" })).toEqual({ glyph: "●", tone: "live" })
   })
 })
@@ -198,14 +201,6 @@ describe("secret inputs", () => {
 
   it("never shows a secret prompt as a run's subject", () => {
     expect(runSubject({ inputs_json: JSON.stringify({ prompt: "token=abc" }), definition_json: definition })).toBe("")
-  })
-})
-
-describe("runWithAttention", () => {
-  it("counts a run as needing the operator when one of its agents does, as the runs list does", () => {
-    expect(runWithAttention({ status: "running" }, [{ needs_attention: true }]).needs_attention).toBe(true)
-    expect(runWithAttention({ status: "running" }, [{}]).needs_attention).toBe(false)
-    expect(runWithAttention({ status: "waiting", needs_attention: true }, []).needs_attention).toBe(true)
   })
 })
 
