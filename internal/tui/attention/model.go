@@ -124,6 +124,16 @@ func (m Model) key(key tea.KeyMsg) (Model, tea.Cmd) {
 	return m.HandleAction(binding.ID)
 }
 
+// promptAgent is the agent here that asks an item's question at its prompt, ""
+// for none. A worker's agent is not here: its question opens as the item says.
+func promptAgent(item service.AttentionItem) string {
+	d := item.Decision
+	if d == nil || item.Producer != service.WorkAttentionProducer || d.Kind != service.WorkDecideQuestion || (item.Work != nil && item.Work.Worker != nil) {
+		return ""
+	}
+	return d.On.TaskID
+}
+
 // HandleAction executes a registry action owned by the attention model.
 func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 	switch action {
@@ -139,8 +149,7 @@ func (m Model) HandleAction(action hotkey.ActionID) (Model, tea.Cmd) {
 		if len(m.items) > 0 {
 			item := m.items[m.cursor]
 			// What an agent asks at its prompt is answered there.
-			if d := item.Decision; d != nil && item.Producer == service.WorkAttentionProducer && d.Kind == service.WorkDecideQuestion && d.On.TaskID != "" {
-				taskID := d.On.TaskID
+			if taskID := promptAgent(item); taskID != "" {
 				return m, func() tea.Msg { return OpenAgentMsg{TaskID: taskID} }
 			}
 			// An agent's item opens the agent: what it asks is answered there.

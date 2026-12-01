@@ -313,6 +313,8 @@ func workItem(kind string, on service.WorkActOn, href string) service.AttentionI
 // Enter opens a decision: the pull request in the browser, the agent that asks
 // here, any other page in the web UI, or says where.
 func TestEnterOpensADecision(t *testing.T) {
+	away := workItem(service.WorkDecideQuestion, service.WorkActOn{TaskID: "worker-task"}, "/board?highlight_task=T-1")
+	away.Work = &service.CardWork{TaskID: "T-1", Worker: &service.WorkItemWorker{}}
 	for _, c := range []struct {
 		name, webURL string
 		item         service.AttentionItem
@@ -323,6 +325,7 @@ func TestEnterOpensADecision(t *testing.T) {
 		{name: "a gate", webURL: "https://desk:3080", item: workItem(service.WorkDecideGate, service.WorkActOn{RunID: "wr-1"}, "/workflows/runs/wr-1"), opens: "https://desk:3080/workflows/runs/wr-1"},
 		{name: "a gate with no web UI", item: workItem(service.WorkDecideGate, service.WorkActOn{}, "/workflows/runs/wr-1"), info: "Open it in the web UI: /workflows/runs/wr-1"},
 		{name: "an agent that asks", item: workItem(service.WorkDecideQuestion, service.WorkActOn{TaskID: "T-1"}, "/agents?task=T-1"), agent: "T-1"},
+		{name: "a worker's agent that asks", webURL: "https://desk:3080", item: away, opens: "https://desk:3080/board?highlight_task=T-1"},
 	} {
 		var opened string
 		m := New(&fakeService{})
