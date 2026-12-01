@@ -2,15 +2,17 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/cpave3/legato/internal/engine/mcpserver"
 	"github.com/cpave3/legato/internal/service"
 )
 
-// blockTools are those of what the agent's card waits for.
+// blockTools are those of what the agent's card waits for. The Reeve has no
+// card: it declares on any, through the API.
 func (m *mcpTools) blockTools() []mcpserver.Tool {
-	if m.opts.Work == nil {
+	if m.opts.Work == nil || m.isReeve() {
 		return nil
 	}
 	return []mcpserver.Tool{m.declareBlock(), m.clearBlock()}
@@ -56,6 +58,44 @@ func (m *mcpTools) clearBlock() mcpserver.Tool {
 			return mcpserver.Result{}, err
 		}
 		return mcpserver.Result{Text: "Your card no longer waits for it."}, nil
+	})
+}
+
+// workTools are the Reeve's of where work stands.
+func (m *mcpTools) workTools() []mcpserver.Tool {
+	if m.opts.Work == nil {
+		return nil
+	}
+	return []mcpserver.Tool{m.workItems()}
+}
+
+// workItems is how the Reeve reads where everything stands: what
+// GET /api/work-items and /api/work-items/{task_id} answer.
+func (m *mcpTools) workItems() mcpserver.Tool {
+	type input struct {
+		Lane string `json:"lane,omitempty" jsonschema:"only the items of one lane: needs, stalled, blocked, moving or done (counts stay of all)"`
+		Task string `json:"task,omitempty" jsonschema:"one work item in full, by its card's ID or its ticket's key: its facts, conditions, decision and history"`
+	}
+	return mcpserver.NewTool(mcpserver.Definition{
+		Name: "work_items", Title: "Read where work stands",
+		Description: "Reads Mission Control's work items: each one's lane, state, the reason and rule for it, what it waits for, its decision or stall and what it unblocks, with as_of (when it was worked out) and the sources that are behind. " +
+			"Answer any question about where work is, what is blocked or what needs the operator from this alone, with the as-of time. Give lane for one lane, or task for one item.",
+		ReadOnly: true,
+	}, func(ctx context.Context, in input) (mcpserver.Result, error) {
+		if err := m.mustBeReeve(ctx); err != nil {
+			return mcpserver.Result{}, err
+		}
+		op, request := "work.list", WorkRequest{Lane: in.Lane}
+		if in.Task != "" {
+			op, request = "work.show", WorkRequest{Card: in.Task}
+		}
+		by := service.WorkCaller{Kind: service.WorkFromReeve, Name: m.opts.TaskID}
+		out, err := WorkCommands[op].Run(ctx, m.opts.Work, by, request)
+		if err != nil {
+			return mcpserver.Result{}, err
+		}
+		raw, err := json.Marshal(out)
+		return mcpserver.Result{Text: string(raw)}, err
 	})
 }
 

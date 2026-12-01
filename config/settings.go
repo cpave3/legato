@@ -317,7 +317,7 @@ var registry = []Setting{
 		return nil
 	}},
 	{Key: "reeve.voice.player", Title: "Voice player", Help: "Plays a line's audio file, named after it.", DefaultLabel: "pw-play, else ffplay", Kind: KindString, Class: ClassRisky, Mode: ModeLive},
-	{Key: "reeve.watch.settle", Title: "Tell the Reeve once an agent is idle for", Help: "How long a watched agent must stay idle, or busy only in the background, before the Reeve is told.", DefaultLabel: "30s", Kind: KindDuration, Class: ClassChange, Mode: ModeLive, Check: notNegativeDuration},
+	{Key: "reeve.watch.settle", Title: "Tell the Reeve once an agent is idle for", Help: "How long a watched agent must stay idle before the Reeve is told, when it asked to hear of that.", DefaultLabel: "30s", Kind: KindDuration, Class: ClassChange, Mode: ModeLive, Check: notNegativeDuration},
 	{Key: "reeve.watch.started", Title: "Watch the agents the Reeve starts", Help: "Watches every agent the Reeve starts or messages, so it hears when one waits, finishes or exits.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 	{Key: "reeve.watch.wake", Title: "Wake the Reeve for its agents", Help: "Starts or resumes a session when a watched agent needs the Reeve. Off, the news waits; on costs tokens while you are away.", Kind: KindBool, Class: ClassChange, Mode: ModeLive},
 

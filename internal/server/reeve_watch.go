@@ -61,7 +61,7 @@ func (s *Server) reeveWatchHandler() http.HandlerFunc {
 			Events []string `json:"events"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.TaskID) == "" {
-			s.writeError(w, http.StatusBadRequest, `give {"task_id": "<task>", "events": [...]} (events optional: all when left out)`)
+			s.writeError(w, http.StatusBadRequest, `give {"task_id": "<task>", "events": [...]} (events optional: the defaults when left out)`)
 			return
 		}
 		// The session that asked: the Reeve's own token names it; the

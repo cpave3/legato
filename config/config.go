@@ -1526,8 +1526,8 @@ type ReeveRule struct {
 	Level   string `yaml:"level"`
 }
 
-// WatchSettle is how long a watched agent must stay idle or in the
-// background before the Reeve is told: 30s when empty or not a duration.
+// WatchSettle is how long a watched agent must stay idle
+// before the Reeve is told: 30s when empty or not a duration.
 func (c ReeveConfig) WatchSettle() time.Duration {
 	if d, err := time.ParseDuration(c.Watch.Settle); err == nil && d > 0 {
 		return d

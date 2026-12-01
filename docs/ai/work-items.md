@@ -1,6 +1,6 @@
 # Work items
 
-Which state each work item is in, worked out in one place from facts with the time they were read (Mission Control, LEG-736; built in LEG-739). Mission Control, the cards, the agent lists, the run page and the counts read it (§ Elsewhere); the disagreement log says where what is left differs.
+Which state each work item is in, worked out in one place from facts with the time they were read (Mission Control, LEG-736; built in LEG-739). Mission Control, the Reeve, `legato work`, the cards, the agent lists, the run page and the counts read it (§ Elsewhere); the disagreement log says where what is left differs.
 
 A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](database.md) § Links). Not a work item: a Reeve session, a run's own task, a swarm part, and an ephemeral task with nothing live.
 
@@ -23,13 +23,13 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | `internal/service/work_containment.go` | Whether a commit contains another, from the repository cache (`running`) |
 | `internal/service/work_engine.go`, `work_engine_times.go` | `WorkEngine`: recompute, sweep, `List`, `Get`, `Facts`, `History`, `Sources`, `Carried`; when each item was read, as computed or heard |
 | `internal/service/worker_work.go` | What a main keeps of the state a worker sends |
-| `internal/service/work_view.go` | `View` and `Show`, what the API serves |
+| `internal/service/work_view.go`, `work_read.go` | `View` and `Show`, what the API serves; who reads how much of it (`Read`, `ReadItem`) |
 | `internal/service/work_lifecycle.go`, `work_explain.go`, `work_item_threads.go`, `internal/engine/store/work_item_page.go` | What one item's page is served besides its state and facts: its stages, its rule and facts in words, its threads |
 | `internal/service/work_disagreements.go` | The disagreement log |
 | `internal/service/work_shown.go`, `internal/server/work_shown.go`, `web/src/lib/cardWork.ts`, `card-work-types.ts` | What other surfaces show of the work (§ Elsewhere) |
 | `internal/engine/store/work_items.go`, `work_disagreements.go`, `work_conditions.go`, `work_condition_facts.go` | The tables, and the bulk reads of facts and conditions |
 | `internal/server/work_items.go`, `work_conditions.go` | The API and the live message |
-| `internal/cli/work.go`, `mcp_work.go`, `cmd/legato/work_cmd.go` | `legato work`, its broker operations, `declare_block` and `clear_block` |
+| `internal/cli/work.go`, `mcp_work.go`, `cmd/legato/work_cmd.go`, `work_read_cmd.go` | `legato work`, its broker operations, `declare_block`, `clear_block` and the Reeve's `work_items` |
 | `cmd/legato/work_links_runtime.go`, `work_items_ipc.go` | `startWork`: links, engine, log, in each process; what they tell each other |
 
 ## Facts
@@ -132,7 +132,7 @@ A pull request is **read once** as it is declared, unless it was read within its
 | --- | --- | --- | --- |
 | `agent` (`declared_by`: its execution) | its own card alone, as the owner rules say now (a link may not be written yet) | what an agent or the steward declared on it | `declare_block`/`clear_block`, `legato work` in a session. Refused: the reviewer and briefer slots, a read-only execution, one that does not run, one tied to no card |
 | `steward` (the loop's ID) | the card of the pull request a check of its loop fails on | what the steward declared | `legato review-pass answer --replied --blocked-by` (below) |
-| `operator`, `reeve` | any card | any | `legato work` on the host, the API. The Reeve's token may not call the API's changes, so what it proposes and the operator approves is recorded as the operator's (its own is LEG-748) |
+| `operator`, `reeve` | any card | any | `legato work` on the host, the API. The Reeve calls the API with its own token, or `legato work` in its shell, without an approval ([The Reeve](reeve.md) § The `legato` tool) |
 
 Refused: what is no condition, a ticket or card Legato does not have, an instance it is not paired with, a pull request that does not exist or closed without merging, `running` of a card outside Legato's own repository (`ErrConditionInvalid`); a caller who may not, a repository Legato does not work in (`ErrConditionNotAllowed`); one met already (`ErrConditionMet`); one that closes a loop, which it names (`ErrConditionCycle`); a card away on a worker (`ErrTaskAway`); no such work item (`store.ErrNotFound`).
 
@@ -203,10 +203,11 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 
 - `GET /api/work-items`: `{as_of, revision, sources: [{name, of?, read_at, behind?}], lanes: {needs_you, stalled, blocked, moving, done}, needs_you: {min, max, certain, items: [task_id], may_need_you: [task_id], next?: {task_id, key, text}}, items, blocked: [{predicate, target, label, of?, unblocks}], untied: [{kind, thread_id, title?, since?}], parked, parked_started, load}`. `items` are those of a lane, so the counts add up to them (`lanes.needs_you` counts those last known too); `parked` counts the parked ones, `parked_started` those of them in a column named Doing or Review, and items done before today are in neither. `untied` is `WorkLinks.Untied`, read then. `load` is `GET /api/agents/load`'s answer ([Web UI](web-ui.md) § Load).
 - An item: `{task_id, key, title?, column?, state, lane?, reason?, rule, pass?, last_progress_at?, slow?: {since, at}, conditions, stall?, decision?, also?, unblocks: {count, items: [{task_id, key, title?, state, lane, direct}]}, behind, worker?: {instance_id, name, as_of?}, revision, as_of}`. `conditions` are those not met, `[{id?, predicate, target, label, source, declared_by?, reason?, on?, answer, last_known?, of?: {task_id, key}}]`, `id` a declared one's, none for an item that is done; `stall` is `{key, rule, since, healing? | nudge?}`; `decision` and `also` as above (§ Decisions). `slow`, of a moving item, is the first of its clocks to be half way to a stall: since when it runs, and when half its threshold is over (`WorkFacts.slow`; none by a source past its budget). `worker` is the worker of a card away on one, `as_of` when it worked the state out, absent from one that sends none.
+- `GET /api/work-items?lane=<lane>`: the same with the `items` of one lane alone (`needs` or `needs_you`, `stalled`, `blocked`, `moving`, `done`); `400` for another.
 - `GET /api/work-items/{task_id}`: the item's fields, its state as it is kept, at its `as_of`; `facts` as they are **now**, read at `facts_read_at`, so they may say what the state does not yet; `sources` (`agents` and `runs` as the state has them, each other as it was last read); and `history` (`[{id, task_id, from_state, to_state, reason, cause, at}]`, newest first, 200 at most). `404` for no item. With them, for its page (below): `state_since`, `repos`, `because`, `why`, `lifecycle`, `prs`, `agents`, `attention`, `cards`.
 - `GET /api/work-items/disagreements[?open=true]`: below.
-- `POST /api/work-items/{task_id}/conditions` `{on, reason}`: `201` with the condition, `{id, task_id, predicate, target, label, source, declared_by, reason, created_at}`. `DELETE /api/work-items/{task_id}/conditions/{id}`, or `…/conditions?on=<condition>`: `{"status": "ok"}`. `task_id` is the card's ID or its ticket's key. Both are `ClassChange`, the operator's: `400` for no condition, `403` not allowed, `404` no item or none that stands, `409` met already, a loop or an away card.
-- `POST /api/work-items/{task_id}/nudge`: `200` `{task_id, act, label, nudges}`; `403` not allowed, `404` no item, `409` nothing to nudge (not stalled, healing, yours to decide), nudged already, or a card away, `502` it failed, or this process cannot make it. `ClassChange`.
+- `POST /api/work-items/{task_id}/conditions` `{on, reason}`: `201` with the condition, `{id, task_id, predicate, target, label, source, declared_by, reason, created_at}`. `DELETE /api/work-items/{task_id}/conditions/{id}`, or `…/conditions?on=<condition>`: `{"status": "ok"}`. `task_id` is the card's ID or its ticket's key. Both are `ClassChange`, the operator's, and the Reeve's own with its token: `400` for no condition, `403` not allowed, `404` no item or none that stands, `409` met already, a loop or an away card.
+- `POST /api/work-items/{task_id}/nudge`: `200` `{task_id, act, label, nudges}`; `403` not allowed, `404` no item, `409` nothing to nudge (not stalled, healing, yours to decide), nudged already, or a card away, `502` it failed, or this process cannot make it. `ClassChange`, and the Reeve's own with its token: one for each stall, a second `403` with the reason.
 - `POST /api/work-items/{task_id}/threads` `{kind, thread_id}`, kind `run`, `loop` or `agent` (its execution): ties a thread tied to no work, or by such a choice before, to the card ([Database](database.md) § Links), `200` `{status}`; `400` another kind, `403` not allowed, `404` no card, or no such thread, `409` a card away. `ClassChange`.
 - `POST /api/work-items/{task_id}/park` `{reason, confirm?}`: `200` `{task_id, key, reason, stops: [{act, id, label}], confirm, parked}`; without `confirm` it only lists. `400` no reason, `403` not allowed, `404` no item, `409` the list changed, or a card away, `502` something could not be stopped. `ClassRisky`.
 - `GET /api/work-items/measures[?days=7]` (90 at most): `{days, since?, entered, decided, parked, without_act, unknown, never_a_row, decide_seconds, left: [line], acts: [{decision, task_id, title?, at}]}`.
@@ -224,6 +225,11 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 - `cards: {task_id: {key, title?}}`: the cards of its loops' pull requests. In `facts`, `Show` alone also fills each pass's `line` (its summary's first line, else why it ended, else its verdict) each layer's `task`, the card its pull request is of, and `approved`, its loop's approval being of the head it is at now; and each brief's `current`, the newest of a loop whose pull requests no newer loop holds (`work_current.go`). The lifecycle counts current briefs alone.
 
 Cost is not here: it is `GET /api/report/usage?task=<key>` ([Token usage](token-usage.md)).
+## Who reads how much
+
+The operator and the Reeve read all of it. **An agent reads its own item in full, and of every other the key, title and state alone** (`WorkBrief`), as `WorkEngine.Read` and `ReadItem` answer it: `{as_of, revision, own?, others: [{key, title, state}]}` for the list, `{key, title, state}` for another's item. Its own is its card by the owner rules, for a reviewer, a briefer and a find-out too (`ReadingAgent`); an agent of no card has none. Who asks is the execution of the broker token (`WorkAsSession`): nothing in a request says it, and only there is an execution of the Reeve's session the Reeve (`ReeveCaller`). An unsandboxed session with no broker is the agent its environment names, never the Reeve.
+
+`legato work list` and `show` ask by `work.list` and `work.show` in a session. On the host they are the operator's: the answer is the running Legato's own API's (with the web token), as of its sweep; with none running, the store's, with `agents` and `runs` behind.
 
 ## Handed-off cards
 
@@ -258,4 +264,4 @@ A disagreement is recorded once: `{id, task_id, surface, item_says (the state), 
 
 ## What later tickets add
 
-The page's actions (LEG-745), Shipping and the Attention stream reading the engine (LEG-747), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).
+The page's actions (LEG-745), Shipping and the Attention stream reading the engine (LEG-747), and retiring what the surfaces work out themselves (LEG-749).

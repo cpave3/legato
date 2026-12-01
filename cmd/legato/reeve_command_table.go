@@ -125,8 +125,10 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"review-pass end":           {"risky", "End a review loop"},
 
 	// Work items.
-	"work block":      {"change", "Declare what a work item waits for"},
-	"work unblock":    {"change", "Clear what a work item was declared to wait for"},
+	"work list":       {"read", "List the work items and where each stands"},
+	"work show":       {"read", "Show a work item: its state, rule, conditions, decision and history"},
+	"work block":      {"never", "Declare what a work item waits for"},
+	"work unblock":    {"never", "Clear what a work item was declared to wait for"},
 	"work conditions": {"read", "List what a work item is declared to wait for"},
 
 	// Workflows.

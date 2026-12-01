@@ -36,8 +36,9 @@ var processWatcher *service.ReeveWatcher
 // the agent service.
 func newReeveWatcher(db *store.Store, reeve *service.ReeveService, agents service.AgentService) *service.ReeveWatcher {
 	opts := service.ReeveWatcherOptions{
-		Store:   db,
-		Deliver: func(ctx context.Context, text string) error { return reeve.Message(ctx, text, "legato") },
+		Store:     db,
+		OnMission: processMission.On,
+		Deliver:   func(ctx context.Context, text string) error { return reeve.Message(ctx, text, "legato") },
 		Settings: func(ctx context.Context) service.ReeveWatchSettings {
 			cfg, err := settingsFor(db).Effective(ctx)
 			if err != nil || cfg == nil {
@@ -123,12 +124,20 @@ func classifyCall(method, path string, body []byte) (string, string) {
 		return "never", "Make a request that does not parse"
 	}
 	info := server.ClassifyCall(req, body)
+	if info.ReeveOwn() {
+		return "never", info.Description + ": you may make this call yourself, with legato_api, and it is recorded as yours"
+	}
 	return string(info.Class), info.Description
 }
 
 // localAPI runs a call against this instance's own web API with the web
 // token: what the person approved, made as the person would make it.
 func localAPI(cfg *config.Config) service.CallRunner {
+	return localAPIWithin(cfg, 64<<10, 2*time.Minute)
+}
+
+// localAPIWithin is localAPI with at most so much of an answer, in so long.
+func localAPIWithin(cfg *config.Config, maxBody int64, timeout time.Duration) service.CallRunner {
 	return func(ctx context.Context, method, path string, body []byte) (int, string, error) {
 		token, err := auth.ReadToken(config.ResolveDataDir(cfg))
 		if err != nil {
@@ -146,7 +155,7 @@ func localAPI(cfg *config.Config) service.CallRunner {
 		if len(body) > 0 {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		client := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+		client := &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 			// A redirect is answered as it is, never followed: the call
 			// fails rather than turning into another request.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -155,7 +164,7 @@ func localAPI(cfg *config.Config) service.CallRunner {
 			return 0, "", err
 		}
 		defer resp.Body.Close()
-		out, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		out, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 		return resp.StatusCode, string(out), nil
 	}
 }

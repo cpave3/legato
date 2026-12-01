@@ -31,9 +31,16 @@ func (s *Server) SetWorkItems(items WorkItems) { s.workItems = items }
 
 // workItemsHandler serves GET /api/work-items: every work item of a lane,
 // the lanes' counts, the threads tied to none, how many are parked and the
-// load, as of when and from which sources.
+// load, as of when and from which sources; with ?lane= the items of that lane
+// alone.
 func (s *Server) workItemsHandler() http.HandlerFunc {
-	return s.workItemsRead(func(r *http.Request) (any, error) { return s.workItems.View(r.Context()) })
+	return s.workItemsRead(func(r *http.Request) (any, error) {
+		view, err := s.workItems.View(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return view.InLane(r.URL.Query().Get("lane"))
+	})
 }
 
 // workItemHandler serves GET /api/work-items/{task_id}: one work item, its
@@ -66,6 +73,8 @@ func (s *Server) workItemsRead(read func(*http.Request) (any, error)) http.Handl
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			s.writeError(w, http.StatusNotFound, "no such work item")
+		case errors.Is(err, service.ErrWorkLane):
+			s.writeError(w, http.StatusBadRequest, err.Error())
 		case err != nil:
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 		default:

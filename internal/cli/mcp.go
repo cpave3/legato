@@ -61,9 +61,10 @@ type MCPOptions struct {
 	// Scope is Legato Scope's pool; the page_pin tools are offered only
 	// with it.
 	Scope MCPScope
-	// Work declares and clears what the session's card waits for; the block
-	// tools are offered only with it.
-	Work WorkConditions
+	// Work declares and clears what the session's card waits for, and is what
+	// the Reeve reads of where work stands; the block tools and work_items
+	// are offered only with it.
+	Work WorkItems
 	// Reeve serves the Reeve's own tools (docs, instance_status, read_logs,
 	// legato_api), offered only to a session of the Reeve.
 	Reeve *MCPReeve
@@ -159,7 +160,7 @@ func MCPToolNames() []string {
 	}
 	// request_access is offered only with credentials and reply_case only
 	// with an integration; they are named always.
-	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak"} {
+	for _, always := range []string{"request_access", "reply_case", "submit_review", "submit_brief", "docs", "instance_status", "read_logs", "legato_api", "watch_agent", "unwatch_agent", "list_watches", "work_items", "propose_changes", "restart_legato", "propose_config_edit", "draft_workflow", "request_secret", "legato", "host_shell", "edit_file", "manage_service", "message_reeve", "speak"} {
 		if !listHasName(names, always) {
 			names = append(names, always)
 		}
@@ -180,7 +181,7 @@ func listHasName(names []string, want string) bool {
 type noScope struct{ MCPScope }
 
 // noWork stands in for the state engine where only tool names are wanted.
-type noWork struct{ WorkConditions }
+type noWork struct{ WorkItems }
 
 // noPeers stands in for the agent service where only tool names are wanted.
 type noPeers struct{}

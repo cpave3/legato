@@ -13,6 +13,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery"
 import { NeedsYouAutoOpen } from "../hooks/useSheetAutoOpen"
 import { AutoRunNotice } from "./AutoRunNotice"
 import { ApprovalNotifier } from "./ApprovalNotifier"
+import { useMissionPresence } from "../hooks/useMissionPresence"
 import { notificationsSupported } from "../lib/approvalNotifications"
 import { AgentSelectionProvider } from "../hooks/useAgentSelection"
 import { useNavigationSummary } from "../hooks/useNavigationSummary"
@@ -53,6 +54,7 @@ export function Layout() {
   // opens.
   const [needsYouOpen, setNeedsYouOpen] = useState(false)
   const location = useLocation()
+  useMissionPresence(location.pathname)
   // Pages lay out by the room they have beside the rail.
   const mainRef = useRef<HTMLElement>(null)
   const mainWidth = useElementWidth(mainRef)

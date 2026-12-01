@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -34,6 +36,19 @@ func (s *Store) ListReeveWatches(ctx context.Context) ([]ReeveWatch, error) {
 	var out []ReeveWatch
 	err := s.db.SelectContext(ctx, &out, `SELECT task_id, reeve_task_id, events, seen, created_at FROM reeve_watches ORDER BY created_at, task_id`)
 	return out, err
+}
+
+// GetReeveWatch is a task's watch; ErrNotFound for none.
+func (s *Store) GetReeveWatch(ctx context.Context, taskID string) (*ReeveWatch, error) {
+	var out ReeveWatch
+	err := s.db.GetContext(ctx, &out, `SELECT task_id, reeve_task_id, events, seen, created_at FROM reeve_watches WHERE task_id = ?`, taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // ReeveWatchEvent is something a watched agent did that the Reeve has not
@@ -107,4 +122,46 @@ func (s *Store) HasReeveWatchEventKind(ctx context.Context, kind string) (bool, 
 	var found bool
 	err := s.db.GetContext(ctx, &found, `SELECT EXISTS(SELECT 1 FROM reeve_watch_events WHERE json_extract(body, '$.kind') = ?)`, kind)
 	return found, err
+}
+
+// ReeveWatchNews is what happened on a watched task: the events to queue, and
+// what the watcher has now seen. Card is the card whose work item the events
+// tell moved to Place, "" when they tell of none.
+type ReeveWatchNews struct {
+	TaskID string
+	Bodies []string
+	Seen   string
+	Card   string
+	Place  string
+}
+
+// QueueReeveWatchNews queues the events and records what was seen, both or
+// neither; nothing for a task no longer watched. Every other watch that saw
+// the same card has then seen it at Place, so none tells of that again.
+func (s *Store) QueueReeveWatchNews(ctx context.Context, news ReeveWatchNews) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE reeve_watches SET seen = ? WHERE task_id = ?`, news.Seen, news.TaskID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	for _, body := range news.Bodies {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO reeve_watch_events (task_id, body) VALUES (?, ?)`, news.TaskID, body); err != nil {
+			return err
+		}
+	}
+	if news.Card != "" {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE reeve_watches SET seen = json_set(seen, '$.work.place', ?)
+			WHERE task_id <> ? AND json_extract(seen, '$.work.card') = ?`, news.Place, news.TaskID, news.Card); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
