@@ -521,3 +521,39 @@ func TestWhatADecisionIsTakenOn(t *testing.T) {
 		})
 	}
 }
+
+// A question the Reeve did not answer in time is the operator's, until it is
+// answered, the agent works again or it asks the operator itself. One the
+// Reeve has is the Reeve's.
+func TestAQuestionTheReeveDidNotAnswer(t *testing.T) {
+	t.Parallel()
+	facts := func(wait, activity, glance string) WorkFacts {
+		agent := workAgent(activity)
+		agent.ExecutionID, agent.Glance = "ex-1", glance
+		return WorkFacts{TaskID: "card", Agents: []WorkAgentFact{agent}, Waits: []WorkWaitFact{{Reason: WorkWaitReeve, Thread: "ex-1", Detail: wait}}}
+	}
+	unanswered := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
+	got := Derive(unanswered, workNow)
+	if got.State != WorkNeedsDecision || got.Rule != WorkRuleAgentAsks || got.Decision == nil || got.Decision.ID != "question:ex-1" ||
+		got.Decision.On.TaskID == "" || !strings.HasSuffix(got.Reason, "asked the Reeve, which has not answered") {
+		t.Fatalf("unanswered: %+v", got)
+	}
+	if got := Derive(facts(ReeveWaitUnanswered, "waiting", GlanceNeedsYou), workNow); got.Decision == nil {
+		t.Errorf("unanswered at its prompt: %+v", got)
+	}
+	asks := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
+	asks.Asks = []WorkAskFact{{ID: "op-1", Kind: WorkAskOperatorItem, Source: "question", ExecutionID: "ex-1"}}
+	if got := Derive(asks, workNow); got.Decision == nil || got.Decision.ID != "question:op-1" || len(got.Also) != 0 {
+		t.Errorf("asked of the operator too: %+v", got)
+	}
+	answered := facts(ReeveWaitUnanswered, "", GlanceNeedsYou)
+	answered.Waits = nil
+	for name, f := range map[string]WorkFacts{
+		"the Reeve has it": facts(ReeveWaitOpen, "", GlanceWorking), "it works again": facts(ReeveWaitUnanswered, "working", GlanceWorking),
+		"a finished report": facts(ReeveWaitUnanswered, "", GlanceFinished), "answered": answered,
+	} {
+		if got := Derive(f, workNow); got.Decision != nil {
+			t.Errorf("%s: %+v", name, got.Decision)
+		}
+	}
+}

@@ -258,7 +258,7 @@ func TestAFailedHandoffAsksForItHomeAndNotifiesThePhoneOnce(t *testing.T) {
 	taskID, _ := awayOn(t, main, worker, paired.InstanceID, "Fix it")
 
 	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
-	if item.Title != "Fix it" || item.Reason != "Away on vm-1: failed" || item.TaskID != taskID || opens(t, item) != "/board?highlight_task="+taskID {
+	if item.Title != "Fix it" || !strings.HasPrefix(item.Reason, "Away on vm-1: failed: ") || !strings.Contains(item.Reason, "repository not found") || item.TaskID != taskID || opens(t, item) != "/board?highlight_task="+taskID {
 		t.Fatalf("failed item %+v", item)
 	}
 	// The board, which it opens, says why.
@@ -270,7 +270,7 @@ func TestAFailedHandoffAsksForItHomeAndNotifiesThePhoneOnce(t *testing.T) {
 	attention.tell(t)
 
 	got := sent(t, 1, attention.phone, other.phone)
-	if !strings.Contains(got[0].title, "Fix it") || !strings.Contains(got[0].message, "failed") || got[0].link != mainAddress+"/mission/"+taskID {
+	if !strings.Contains(got[0].title, "Fix it") || !strings.Contains(got[0].message, "repository not found") || got[0].link != mainAddress+"/mission/"+taskID {
 		t.Fatalf("notification %+v", got[0])
 	}
 
@@ -301,7 +301,7 @@ func TestALostTaskOffersTakeBackAndNotifies(t *testing.T) {
 	worker.Bus.Publish(events.Event{Type: events.EventCardsRefreshed})
 
 	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
-	if item.Title != "Gone" || item.Reason != "Away on vm-1: lost" || item.Decision.Verb != "Take back" || item.TaskID != taskID {
+	if item.Title != "Gone" || !strings.HasPrefix(item.Reason, "Away on vm-1: lost: ") || !strings.Contains(item.Reason, mainAway(t, main, taskID).Lost) || mainAway(t, main, taskID).Lost == "" || item.Decision.Verb != "Take back" || item.TaskID != taskID {
 		t.Fatalf("lost item %+v", item)
 	}
 	attention.tell(t)

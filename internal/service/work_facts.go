@@ -436,7 +436,9 @@ type WorkAwayFact struct {
 	View      string `json:"view,omitempty"`
 	// Ended is done, failed or lost (AwayViewDone and so on), as last known,
 	// whether or not its worker is reached now; "" while the worker has it.
-	Ended  string      `json:"ended,omitempty"`
+	Ended string `json:"ended,omitempty"`
+	// Why is the failure of one it failed, or how one was lost.
+	Why    string      `json:"why,omitempty"`
 	Work   *WorkerWork `json:"work,omitempty"`
 	ReadAt time.Time   `json:"read_at,omitzero"`
 }

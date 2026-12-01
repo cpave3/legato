@@ -368,7 +368,9 @@ func (f *WorkFacts) offerAsks(time.Time) []workOffer {
 // isAnswered says nobody asks what a decision answers any more.
 func isAnswered(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 	asked := slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool { return ask.ID == d.thread() })
-	waits := slices.ContainsFunc(f.Agents, func(agent WorkAgentFact) bool { return agent.ExecutionID == d.thread() && f.asksInTerminal(&agent) })
+	waits := slices.ContainsFunc(f.Agents, func(agent WorkAgentFact) bool {
+		return agent.ExecutionID == d.thread() && (f.asksInTerminal(&agent) || f.unanswered(&agent))
+	})
 	return !asked && !waits
 }
 
@@ -376,12 +378,28 @@ func isAnswered(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 // it asks is not asked of them already, and not of the Reeve.
 func (f *WorkFacts) asksInTerminal(agent *WorkAgentFact) bool {
 	return agent.running() && agent.Activity == "waiting" &&
-		!slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool {
-			return ask.asks() && ask.ExecutionID != "" && ask.ExecutionID == agent.ExecutionID
-		}) &&
-		!slices.ContainsFunc(f.Waits, func(wait WorkWaitFact) bool {
-			return wait.Reason == WorkWaitReeve && wait.Thread == agent.ExecutionID
-		})
+		!f.askedBy(agent) && !slices.ContainsFunc(f.Waits, func(wait WorkWaitFact) bool { return wait.onReeve(agent) })
+}
+
+// askedBy says something an agent asks has a record of its own.
+func (f *WorkFacts) askedBy(agent *WorkAgentFact) bool {
+	return slices.ContainsFunc(f.Asks, func(ask WorkAskFact) bool {
+		return ask.asks() && ask.ExecutionID != "" && ask.ExecutionID == agent.ExecutionID
+	})
+}
+
+// onReeve says an agent waits on the Reeve's answer.
+func (wait *WorkWaitFact) onReeve(agent *WorkAgentFact) bool {
+	return wait.Reason == WorkWaitReeve && wait.Thread == agent.ExecutionID
+}
+
+// unanswered says an agent asked the Reeve, which has not answered in time or
+// cannot: the question is the operator's. Not of one that works again, has
+// finished, or asks the operator itself.
+func (f *WorkFacts) unanswered(agent *WorkAgentFact) bool {
+	stopped := agent.Activity == "" || agent.Activity == "waiting"
+	return agent.running() && stopped && agent.Glance == GlanceNeedsYou && !f.askedBy(agent) &&
+		slices.ContainsFunc(f.Waits, func(wait WorkWaitFact) bool { return wait.onReeve(agent) && wait.Detail == ReeveWaitUnanswered })
 }
 
 // asks says something is asked of the operator, not only said.
@@ -389,13 +407,18 @@ func (ask *WorkAskFact) asks() bool {
 	return ask.Kind == WorkAskApproval || slices.Contains([]string{"question", "action"}, ask.Source)
 }
 
-// offerAgents are the agents that wait at their own prompt.
+// offerAgents are the agents that wait at their own prompt, and those whose
+// question the Reeve did not answer.
 func (f *WorkFacts) offerAgents(time.Time) []workOffer {
 	var out []workOffer
 	for i := range f.Agents {
 		agent := &f.Agents[i]
+		reason := agent.name() + " waits for your answer"
+		if f.unanswered(agent) {
+			reason = agent.name() + " asked the Reeve, which has not answered"
+		}
 		out = append(out, offer(WorkRuleAgentAsks, WorkDecision{ID: WorkDecideQuestion + ":" + agent.ExecutionID, Kind: WorkDecideQuestion, Verb: "Answer",
-			Target: onAgent(agent.TaskID), Reason: agent.name() + " waits for your answer", Since: agent.ActivityAt, ClearedWhen: workClearedAnswered,
+			Target: onAgent(agent.TaskID), Reason: reason, Since: agent.ActivityAt, ClearedWhen: workClearedAnswered,
 			On: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}}))
 	}
 	return out
@@ -847,7 +870,7 @@ func stallMoved(f *WorkFacts, d *WorkDecision, now time.Time) bool {
 func (f *WorkFacts) offerAway(state *WorkState, now time.Time) []workOffer {
 	var out []workOffer
 	home := WorkDecision{ID: WorkDecideBringHome + ":" + f.Away.HandoffID, Kind: WorkDecideBringHome, Verb: "Bring home", Target: onBoard(f.TaskID),
-		Reason: f.Away.saidAs(f.Away.Ended), ClearedWhen: workClearedHome}
+		Reason: f.Away.endedAs(), ClearedWhen: workClearedHome}
 	if f.Away.Ended == AwayViewLost {
 		home.Verb = "Take back"
 	}

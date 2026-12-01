@@ -238,6 +238,15 @@ func (a *WorkAwayFact) saidAs(word string) string {
 	return "Away on " + nameOr(a.Worker, "a worker") + ": " + words(word)
 }
 
+// endedAs is how the worker ended the handoff, and why.
+func (a *WorkAwayFact) endedAs() string {
+	said := a.saidAs(a.Ended)
+	if a.Why != "" {
+		said += ": " + a.Why
+	}
+	return said
+}
+
 // knownWorkState says a state is one of the table's.
 func knownWorkState(state string) bool {
 	return state == WorkParked || workLanes[state] != ""

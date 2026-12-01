@@ -75,7 +75,7 @@ Startup reconciliation remains the safety net. Source events reconcile the relev
 | A pull request only blocked, with nobody on it | Its item's state (building, stalled, blocked); a decision once it can be merged or reviewed |
 | A run's wait for a merge while the merge is not ready | Not a decision until it is; the run's page has its actions (a macro for the agent) |
 | A loop waiting for a person as its author; a held steward; an approval a person dismissed | No decision: the run's page, the card and Shipping say it |
-| A steward that ended idle; an agent in error; interrupted agents; an agent the Reeve never answered | Information: the run's page, the agent lists, the Agents page's Resume |
+| A steward that ended idle; an agent in error; interrupted agents | Information: the run's page, the agent lists, the Agents page's Resume |
 | An ungated brief of a card with nothing live, or done | None: the review queue has it. What is asked (an approval, a question, a plan, a gated brief) is a decision whether or not anything runs |
 | Approve in the list of a plan | Open plan |
 
