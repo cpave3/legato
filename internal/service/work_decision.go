@@ -231,11 +231,17 @@ func (f *WorkFacts) runOf(d *WorkDecision) *WorkDecisionRun {
 		}
 	}
 	for _, agent := range f.Agents {
-		if execution != "" && agent.ExecutionID == execution && agent.RunID != "" {
+		// One kept after its run ended asks of itself.
+		if execution != "" && agent.ExecutionID == execution && f.runsNow(agent.RunID) {
 			return &WorkDecisionRun{ID: agent.RunID}
 		}
 	}
 	return nil
+}
+
+// runsNow says a run of the item is live.
+func (f *WorkFacts) runsNow(id string) bool {
+	return slices.ContainsFunc(f.Runs, func(run WorkRunFact) bool { return run.ID == id && run.Live })
 }
 
 // executionOf is the agent a decision is of, by what it asks, by its plan or

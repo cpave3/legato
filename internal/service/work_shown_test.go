@@ -272,6 +272,17 @@ func TestWhichRunADecisionIsOf(t *testing.T) {
 	if state.Decision == nil || state.Decision.Run != nil {
 		t.Fatalf("an agent of no run: %+v", state.Decision)
 	}
+	kept, ran := workAgent("waiting"), workRun()
+	kept.RunID = ran.ID
+	state = Derive(WorkFacts{TaskID: "card", Agents: []WorkAgentFact{kept}, Runs: []WorkRunFact{ran}}, workNow)
+	if state.Decision == nil || state.Decision.Run == nil || state.Decision.Run.ID != ran.ID {
+		t.Fatalf("an agent of a live run: %+v", state.Decision)
+	}
+	ran.Live, ran.Status = false, "succeeded"
+	state = Derive(WorkFacts{TaskID: "card", Agents: []WorkAgentFact{kept}, Runs: []WorkRunFact{ran}}, workNow)
+	if state.Decision == nil || state.Decision.Run != nil {
+		t.Fatalf("an agent kept after its run: %+v", state.Decision)
+	}
 	paused := workRun(WorkStepFact{Path: "ready", Title: "Mark it ready", Type: "agent.run", Status: "paused", Error: "it failed", StartedAt: workNow.Add(-time.Hour)})
 	if got := (&WorkFacts{Runs: []WorkRunFact{paused}}).runOfStall(&workStalling{thread: "wr-1:ready"}); got == nil || got.Step != "ready" {
 		t.Fatalf("the stall is of %+v", got)
