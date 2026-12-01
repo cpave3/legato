@@ -312,6 +312,40 @@ describe("Decide", () => {
     expect(writes.at(-1)).toEqual(["POST", "/api/workflow-runs/wr-629/steps/watch/action", { action: "message", text: "Use the old API" }])
   })
 
+  it("sends a message once, however slow its endpoint and however it ends", async () => {
+    const action = "/api/workflow-runs/wr-629/steps/watch/action"
+    const serve = apiFetch.getMockImplementation()!
+    let end: (answered: Answer) => void = () => {}
+    apiFetch.mockImplementation((base: string, path: string, init?: RequestInit) => {
+      if (path !== action) return serve(base, path, init)
+      writes.push([init!.method!, path, JSON.parse(init!.body as string)])
+      return new Promise((resolve) => { end = ({ status, body }) => resolve(answer(status, body)) })
+    })
+    const sent = () => writes.filter(([, path]) => path === action).length
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: "Message the author" }))
+    const write = await dialog()
+    fireEvent.change(write.getByLabelText("Message to the author"), { target: { value: "Go on" } })
+    const send = write.getByRole("button", { name: "Send" })
+    fireEvent.click(send)
+    await waitFor(() => expect(sent()).toBe(1))
+    await told()
+    expect(send).toBeDisabled()
+    expect(send).toHaveAttribute("aria-busy", "true")
+    fireEvent.submit(send.closest("form")!)
+    await told()
+    expect([sent(), writes.length]).toEqual([1, 2])
+    end({ status: 409, body: "the author is not an agent" })
+    expect(await write.findByText("the author is not an agent")).toBeInTheDocument()
+    // The press is taken back before it can be sent again.
+    expect(writes.at(-1)).toEqual(["DELETE", "/api/work-items/PROP-629/act/4", undefined])
+    await waitFor(() => expect(send).toBeEnabled())
+    fireEvent.click(send)
+    await waitFor(() => expect(sent()).toBe(2))
+    end({ status: 200, body: { status: "ok" } })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
   it("takes a press back when its endpoint refuses, and says why", async () => {
     answers["/api/workflow-runs/wr-629/steps/watch/action"] = { status: 409, body: "the review is not stuck" }
     open("/mission/PROP-629")

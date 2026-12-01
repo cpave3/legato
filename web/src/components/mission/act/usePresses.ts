@@ -46,24 +46,36 @@ export function usePresses(off: boolean) {
   useEffect(() => { offNow.current = off }, [off])
   const readAgain = () => { void client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) }) }
 
-  const press: Acts["press"] = async (item, decision, how) => {
+  // once runs for a decision alone, busy until all of it is done and said.
+  const once = async <T,>(item: WorkItem, decision: WorkDecision, refusal: T, run: () => Promise<T>): Promise<T> => {
     const key = keyOf(item, decision)
-    if (offNow.current || busy.current.has(key)) return { held: false }
+    if (offNow.current || busy.current.has(key)) return refusal
     busy.current.add(key)
     say(item, decision, { busy: true })
     read(item.task_id)
     try {
-      const acted = await actOn(baseUrl, item, decision, how)
-      say(item, decision, {})
-      return { held: true, waiting: acted?.decision.waiting }
-    } catch (cause) {
-      refused(item, decision, cause)
-      return { held: false }
+      return await run()
     } finally {
       busy.current.delete(key)
       readAgain()
     }
   }
+
+  const send = async (item: WorkItem, decision: WorkDecision, how: Parameters<Acts["press"]>[2]) => {
+    try {
+      const acted = await actOn(baseUrl, item, decision, how)
+      return { held: true, waiting: acted?.decision.waiting }
+    } catch (cause) {
+      refused(item, decision, cause)
+      return { held: false }
+    }
+  }
+
+  const press: Acts["press"] = (item, decision, how) => once(item, decision, { held: false }, async () => {
+    const sent = await send(item, decision, how)
+    if (sent.held) say(item, decision, {})
+    return sent
+  })
 
   // takeBack is of a press whose choice was not made. One that cannot be taken
   // back waits its ten minutes out.
@@ -71,21 +83,20 @@ export function usePresses(off: boolean) {
     if (waiting) await takeBackAct(baseUrl, item.task_id, waiting.id).catch((cause: unknown) => { console.warn("Could not take the press back:", cause) })
   }
 
-  const take: Acts["take"] = async (item, decision, choice, call) => {
-    const { held, waiting } = await press(item, decision, { choice })
+  const take: Acts["take"] = (item, decision, choice, call) => once(item, decision, false, async () => {
+    const { held, waiting } = await send(item, decision, { choice })
     if (!held) return false
     try {
       if (offNow.current) throw new Error("This is off until Legato works out states again.")
       await call()
+      say(item, decision, {})
       return true
     } catch (cause) {
-      say(item, decision, { error: words(cause) })
       await takeBack(item, waiting)
+      say(item, decision, { error: words(cause) })
       return false
-    } finally {
-      readAgain()
     }
-  }
+  })
 
   return { press, take, read, said, moved }
 }
