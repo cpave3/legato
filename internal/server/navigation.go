@@ -52,7 +52,7 @@ type navigationSummary struct {
 	// PeerApprovals counts paired instances' Reeve change sets waiting for
 	// their person, as last heard.
 	PeerApprovals int `json:"peer_approvals"`
-	// Rail counts the items the needs-you rail shows (GET
+	// Rail counts the items the Attention rail shows (GET
 	// /api/attention?view=rail).
 	Rail int `json:"rail"`
 	// Mission counts the rows of Needs you, those sure to and all with those

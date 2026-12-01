@@ -2,7 +2,7 @@ package service
 
 import "github.com/cpave3/legato/config"
 
-// railGroups maps each signal kind to the group of the needs-you rail it is
+// railGroups maps each signal kind to the group of the Attention rail it is
 // switched with (config.RailConfig). A kind not here is Legato's; an FYI
 // kind is never on the rail, whichever group it is in.
 var railGroups = map[string]string{

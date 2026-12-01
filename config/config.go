@@ -327,11 +327,11 @@ type WebConfig struct {
 	// Tint is a colour that tells this Legato from others in the web UI:
 	// one of service.Tints, or none.
 	Tint string `yaml:"tint"`
-	// Rail says which kinds of Attention item the needs-you rail shows.
+	// Rail says which kinds of Attention item the Attention rail shows.
 	Rail RailConfig `yaml:"rail"`
 }
 
-// RailConfig switches each group of Attention items in the needs-you rail,
+// RailConfig switches each group of Attention items in the Attention rail,
 // which shows only items that need the operator or alert them. Unset, every
 // group is shown. The Attention page always lists everything.
 type RailConfig struct {
@@ -354,13 +354,13 @@ type RailConfig struct {
 	// Legato: security incidents, devices reset, a restart rolled back,
 	// handoffs and workers, and any kind with no group of its own.
 	Legato *bool `yaml:"legato"`
-	// Snooze is how long the phone's needs-you sheet stays closed after the
+	// Snooze is how long the phone's Attention sheet stays closed after the
 	// operator closes it, before it opens by itself again (a Go duration;
 	// unset, DefaultRailSnooze). A new item that holds work ends it sooner.
 	Snooze string `yaml:"snooze"`
 }
 
-// DefaultRailSnooze is how long a closed needs-you sheet stays away when
+// DefaultRailSnooze is how long a closed Attention sheet stays away when
 // web.rail.snooze is unset.
 const DefaultRailSnooze = 30 * time.Minute
 

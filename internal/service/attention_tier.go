@@ -1,6 +1,6 @@
 package service
 
-// The tiers of Attention's items (LEG-733): the needs-you rail shows what
+// The tiers of Attention's items (LEG-733): the Attention rail shows what
 // needs the operator and the alerts; the rest is on the Attention page only.
 const (
 	// AttentionTierNeedsYou is an item only the operator can move on.

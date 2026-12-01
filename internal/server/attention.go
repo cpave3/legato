@@ -43,7 +43,7 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 			s.writeAttentionError(w, err)
 			return
 		}
-		// The needs-you rail's view: what needs the operator and alerts, of
+		// The Attention rail's view: what needs the operator and alerts, of
 		// the groups its settings switch on, and how many groups and FYI
 		// items it leaves out, for its footer.
 		if r.URL.Query().Get("view") == "rail" {
@@ -159,7 +159,7 @@ type effectiveSettings interface {
 	Effective(ctx context.Context) (*config.Config, error)
 }
 
-// railConfig is the needs-you rail's switches as they stand now; their
+// railConfig is the Attention rail's switches as they stand now; their
 // defaults without a settings service.
 func (s *Server) railConfig(ctx context.Context) config.RailConfig {
 	if settings, ok := s.settingsRegistry.(effectiveSettings); ok {
@@ -170,7 +170,7 @@ func (s *Server) railConfig(ctx context.Context) config.RailConfig {
 	return config.RailConfig{}
 }
 
-// railCount is how many items the needs-you rail shows.
+// railCount is how many items the Attention rail shows.
 func (s *Server) railCount(ctx context.Context) (int, error) {
 	if s.attention == nil {
 		return 0, nil
