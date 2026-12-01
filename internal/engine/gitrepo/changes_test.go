@@ -226,3 +226,22 @@ func TestChangesListsAtMostMaxChangedFiles(t *testing.T) {
 		t.Errorf("truncated %v, %d uncommitted", got.Truncated, len(got.Uncommitted))
 	}
 }
+
+func TestPlaceOfALinkedWorktreeMustBeNamedBack(t *testing.T) {
+	t.Parallel()
+	dir, _ := changed(t)
+	if got, err := PlaceOf(dir); err != nil || got != (Place{Checkout: dir, GitDir: filepath.Join(dir, ".git")}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	run(t, dir, "worktree", "add", "-q", "-b", "side", linked, "origin/main")
+	if got, err := PlaceOf(linked); err != nil || got != (Place{Checkout: linked, GitDir: filepath.Join(dir, ".git")}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	// Whoever works in it points it at another repository.
+	other, _ := changed(t)
+	putFile(t, linked, ".git", "gitdir: "+filepath.Join(other, ".git")+"\n")
+	if got, err := PlaceOf(linked); err == nil {
+		t.Errorf("another repository's git folder: %+v", got)
+	}
+}

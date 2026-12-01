@@ -530,3 +530,47 @@ func readCounted(root *os.Root, name string) ([]byte, bool) {
 	data, err := io.ReadAll(io.LimitReader(f, maxCountedFile))
 	return data, err == nil
 }
+
+// Place is where a checkout and its git folder are on disk.
+type Place struct {
+	// Checkout is the checkout's top folder.
+	Checkout string
+	// GitDir is the git folder that holds its objects and branches: inside
+	// Checkout, or a linked worktree's main git folder.
+	GitDir string
+}
+
+// PlaceOf finds the checkout holding dir. A linked worktree counts only when
+// the git folder it names names it back, as git keeps them: its .git file
+// can be written by whoever works in it, and could name any repository.
+func PlaceOf(dir string) (Place, error) {
+	checkout, linked, err := findCheckout(dir)
+	if err != nil {
+		return Place{}, err
+	}
+	if !linked {
+		return Place{Checkout: checkout, GitDir: filepath.Join(checkout, ".git")}, nil
+	}
+	dirs, err := openLinked(checkout)
+	if err != nil {
+		return Place{}, err
+	}
+	defer dirs.Close()
+	back, err := readSmall(dirs.gitDir, "gitdir")
+	if err != nil {
+		return Place{}, fmt.Errorf("the git folder %s names does not name it back: %w", checkout, err)
+	}
+	if !samePath(strings.TrimSpace(string(back)), filepath.Join(checkout, ".git")) {
+		return Place{}, fmt.Errorf("the git folder %s names is another checkout's", checkout)
+	}
+	return Place{Checkout: checkout, GitDir: filepath.Clean(dirs.refsPath)}, nil
+}
+
+func samePath(a, b string) bool {
+	if a == b {
+		return true
+	}
+	realA, errA := filepath.EvalSymlinks(a)
+	realB, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && realA == realB
+}

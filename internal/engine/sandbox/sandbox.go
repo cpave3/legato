@@ -1,5 +1,6 @@
 // Package sandbox wraps a command so that it runs with a chosen view of the
-// filesystem: bubblewrap, with the host's network and user, in a fresh PID
+// filesystem: bubblewrap, with the host's network (unless the plan has none)
+// and user, in a fresh PID
 // namespace that ends with the command's parent. What the view holds (the
 // plan) is decided by the caller; this package only renders it.
 package sandbox
@@ -63,6 +64,9 @@ type Plan struct {
 	Setenv     map[string]string
 	Unsetenv   []string
 	Chdir      string
+	// NoNetwork gives the sandbox a network namespace of its own with
+	// nothing in it: no host network, no abstract sockets.
+	NoNetwork bool
 }
 
 // Backend builds a sandbox around a command.
@@ -143,6 +147,9 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 	args := []string{bin,
 		"--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
 		"--proc", "/proc", "--dev", "/dev",
+	}
+	if plan.NoNetwork {
+		args = append(args, "--unshare-net")
 	}
 	if plan.Home != "" {
 		if !filepath.IsAbs(plan.Home) {

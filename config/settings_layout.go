@@ -100,6 +100,7 @@ var settingLayout = map[string]settingPlace{
 	"usage.fallback_profile":      {SectionUsage, "Profiles and rules", ""},
 	"skills.dir":                  {SectionAgents, "Skills", ""},
 	"managed_hooks.dir":           {SectionAgents, "Managed hooks", ""},
+	"plugins.dir":                 {SectionAgents, "Plugins", ""},
 	"engram.":                     {SectionAgents, "Engrams", ""},
 
 	// Repositories.

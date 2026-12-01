@@ -231,6 +231,11 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	// The managed-hooks folder exists before the plan is made, so a wider
 	// writable mount covers it before the operator has put a hook there:
 	// otherwise an agent could make it and plant a hook later agents run.
+	if in.PluginsDir != "" {
+		if err := os.MkdirAll(in.PluginsDir, 0o700); err != nil {
+			return "", nil, fmt.Errorf("prepare the plugins folder %s: %w", in.PluginsDir, err)
+		}
+	}
 	if in.ManagedHooksDir != "" {
 		if err := os.MkdirAll(in.ManagedHooksDir, 0o700); err != nil {
 			return "", nil, fmt.Errorf("prepare the managed-hooks folder %s: %w", in.ManagedHooksDir, err)
