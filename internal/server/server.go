@@ -426,6 +426,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/work-items/measures", s.workMeasuresHandler())
 	mux.HandleFunc("/api/work-items/{task_id}/nudge", s.workNudgeHandler())
 	mux.HandleFunc("/api/work-items/{task_id}/park", s.workParkHandler())
+	mux.HandleFunc("/api/work-items/{task_id}/threads", s.workThreadsHandler())
 	mux.HandleFunc("/api/work-items/{task_id}/conditions", s.workConditionsHandler())
 	mux.HandleFunc("/api/work-items/{task_id}/conditions/{id}", s.workConditionHandler())
 	mux.HandleFunc("/api/agents/{task_id}/image", s.agentImageHandler())

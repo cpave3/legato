@@ -1,0 +1,545 @@
+{
+  "as_of": "2026-11-30T05:21:08Z",
+  "revision": 7,
+  "sources": [
+    {
+      "name": "agents",
+      "read_at": "2026-11-30T05:21:08Z"
+    },
+    {
+      "name": "runs",
+      "read_at": "2026-11-30T05:21:08Z"
+    },
+    {
+      "name": "github",
+      "read_at": "2026-11-30T05:20:28Z"
+    }
+  ],
+  "lanes": {
+    "blocked": 3,
+    "needs_you": 4,
+    "stalled": 2
+  },
+  "needs_you": {
+    "min": 4,
+    "max": 4,
+    "certain": true,
+    "items": [
+      "LEG-731",
+      "PROP-629",
+      "AG-11041",
+      "ATD-6"
+    ],
+    "may_need_you": []
+  },
+  "items": [
+    {
+      "task_id": "AG-11041",
+      "key": "AG-11041",
+      "title": "Recover Cosmos throttling during Rex rate-limit coordination",
+      "state": "needs_review",
+      "lane": "needs_you",
+      "reason": "#2170 waits only for a required review",
+      "rule": "only_review_left",
+      "last_progress_at": "2026-11-27T05:00:00Z",
+      "conditions": [],
+      "decision": {
+        "id": "review:autopilot-dev/autopilot#2170",
+        "kind": "review",
+        "verb": "Review #2170",
+        "target": "https://github.com/autopilot-dev/autopilot/pull/2170",
+        "reason": "#2170 waits only for a required review",
+        "since": "2026-11-27T05:00:00Z",
+        "cleared_when": "reviewed_or_not_needed",
+        "unblocks": {
+          "count": 0,
+          "items": []
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 0,
+        "items": []
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "ATD-6",
+      "key": "ATD-6",
+      "title": "Create the startup-reload bind source on every ./dev up",
+      "state": "needs_review",
+      "lane": "needs_you",
+      "reason": "#2202 waits only for a required review",
+      "rule": "only_review_left",
+      "last_progress_at": "2026-11-30T02:20:00Z",
+      "conditions": [],
+      "decision": {
+        "id": "review:autopilot-dev/autopilot#2202",
+        "kind": "review",
+        "verb": "Review #2202",
+        "target": "https://github.com/autopilot-dev/autopilot/pull/2202",
+        "reason": "#2202 waits only for a required review",
+        "since": "2026-11-30T02:20:00Z",
+        "cleared_when": "reviewed_or_not_needed",
+        "unblocks": {
+          "count": 0,
+          "items": []
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 0,
+        "items": []
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "CE-7",
+      "key": "CE-7",
+      "title": "A Requires judgement section",
+      "state": "stalled_healing",
+      "lane": "stalled",
+      "reason": "Mark the stack ready is paused: GitHub did not answer",
+      "rule": "step_paused",
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [],
+      "stall": {
+        "key": "step_paused|wr-ce7:review/1/ready|",
+        "rule": "step_paused",
+        "since": "2026-11-30T05:18:40Z",
+        "moved_at": "2026-11-30T05:18:40Z",
+        "healing": {
+          "act": "retry_step",
+          "made": 1,
+          "try": 2,
+          "of": 3,
+          "next_at": "2026-11-30T05:22:00Z",
+          "on": {
+            "run_id": "wr-ce7",
+            "step": "review/1/ready"
+          }
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 0,
+        "items": []
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "CE-8",
+      "key": "CE-8",
+      "title": "The Legato hook declares its binary",
+      "state": "blocked",
+      "lane": "blocked",
+      "reason": "Waits for LEG-730 to run here (the hook needs a Legato that knows its declaration)",
+      "rule": "condition",
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [
+        {
+          "id": 2,
+          "predicate": "running",
+          "target": "LEG-730@srv-home",
+          "label": "LEG-730 to run here",
+          "source": "agent",
+          "declared_by": "CE-8",
+          "reason": "the hook needs a Legato that knows its declaration",
+          "answer": "unmet",
+          "of": {
+            "task_id": "LEG-730",
+            "key": "LEG-730"
+          }
+        }
+      ],
+      "behind": [],
+      "unblocks": {
+        "count": 0,
+        "items": []
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "LEG-730",
+      "key": "LEG-730",
+      "title": "Managed hooks declare their dependencies",
+      "state": "blocked",
+      "lane": "blocked",
+      "reason": "Waits for #511 to merge (go fails on a test #511 fixes)",
+      "rule": "condition",
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [
+        {
+          "id": 1,
+          "predicate": "merged",
+          "target": "cpave3/legato#511",
+          "label": "#511 to merge",
+          "source": "steward",
+          "declared_by": "rl-730",
+          "reason": "go fails on a test #511 fixes",
+          "answer": "unmet",
+          "of": {
+            "task_id": "LEG-731",
+            "key": "LEG-731"
+          }
+        }
+      ],
+      "behind": [],
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "CE-8",
+            "key": "CE-8",
+            "title": "The Legato hook declares its binary",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          }
+        ]
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "LEG-731",
+      "key": "LEG-731",
+      "title": "Make the timing-dependent Go tests deterministic",
+      "state": "ready_to_merge",
+      "lane": "needs_you",
+      "reason": "#511 is ready to merge",
+      "rule": "layers_ready",
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [],
+      "decision": {
+        "id": "merge:cpave3/legato#511",
+        "kind": "merge",
+        "verb": "Merge #511",
+        "target": "https://github.com/cpave3/legato/pull/511",
+        "reason": "#511 is ready to merge",
+        "since": "2026-11-30T05:19:00Z",
+        "cleared_when": "merged_or_not_ready",
+        "unblocks": {
+          "count": 2,
+          "items": [
+            {
+              "task_id": "LEG-730",
+              "key": "LEG-730",
+              "title": "Managed hooks declare their dependencies",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            },
+            {
+              "task_id": "CE-8",
+              "key": "CE-8",
+              "title": "The Legato hook declares its binary",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": false
+            }
+          ]
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 2,
+        "items": [
+          {
+            "task_id": "LEG-730",
+            "key": "LEG-730",
+            "title": "Managed hooks declare their dependencies",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          },
+          {
+            "task_id": "CE-8",
+            "key": "CE-8",
+            "title": "The Legato hook declares its binary",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": false
+          }
+        ]
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "PROP-608",
+      "key": "PROP-608",
+      "title": "AG-11027 Proposals review fixes",
+      "state": "blocked",
+      "lane": "blocked",
+      "reason": "Waits for a decision on PROP-629 (#2144, #2145 and 4 more share its review loop)",
+      "rule": "condition",
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [
+        {
+          "predicate": "decided",
+          "target": "PROP-629",
+          "label": "a decision on PROP-629",
+          "source": "shared_loop",
+          "reason": "#2144, #2145 and 4 more share its review loop",
+          "answer": "unmet",
+          "of": {
+            "task_id": "PROP-629",
+            "key": "PROP-629"
+          }
+        }
+      ],
+      "behind": [],
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "PROP-629",
+            "key": "PROP-629",
+            "title": "Advanced editor inspector matches the Sophie prototype",
+            "state": "needs_decision",
+            "lane": "needs_you",
+            "direct": true
+          }
+        ]
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "PROP-629",
+      "key": "PROP-629",
+      "title": "Advanced editor inspector matches the Sophie prototype",
+      "state": "needs_decision",
+      "lane": "needs_you",
+      "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+      "rule": "stuck_loop",
+      "pass": 5,
+      "last_progress_at": "2026-11-30T05:19:00Z",
+      "conditions": [
+        {
+          "predicate": "merged",
+          "target": "autopilot-dev/autopilot#2149",
+          "label": "#2149 to merge",
+          "source": "stack",
+          "reason": "#2203 is stacked on it",
+          "on": "autopilot-dev/autopilot#2203",
+          "answer": "unmet",
+          "of": {
+            "task_id": "PROP-608",
+            "key": "PROP-608"
+          }
+        }
+      ],
+      "decision": {
+        "id": "stuck_review:rl-629",
+        "kind": "stuck_review",
+        "verb": "Decide",
+        "target": "/workflows/runs/wr-629-loop",
+        "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+        "since": "2026-11-30T00:34:00Z",
+        "cleared_when": "review_not_stuck",
+        "choices": [
+          {
+            "id": "another_pass",
+            "label": "Run another pass"
+          },
+          {
+            "id": "message",
+            "label": "Message the author"
+          },
+          {
+            "id": "end",
+            "label": "End the review"
+          }
+        ],
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "PROP-608",
+              "key": "PROP-608",
+              "title": "AG-11027 Proposals review fixes",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            }
+          ]
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "PROP-608",
+            "key": "PROP-608",
+            "title": "AG-11027 Proposals review fixes",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          }
+        ]
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    },
+    {
+      "task_id": "ST-5",
+      "key": "ST-5",
+      "title": "Push each stack's metadata with its branches",
+      "state": "stalled_nudge",
+      "lane": "stalled",
+      "reason": "#21: test failing 43m with no push, and the author isn't at work",
+      "rule": "checks_failing",
+      "last_progress_at": "2026-11-30T04:38:00Z",
+      "conditions": [],
+      "stall": {
+        "key": "checks_failing|rl-st5|#21@51515",
+        "rule": "checks_failing",
+        "since": "2026-11-30T04:38:00Z",
+        "nudge": {
+          "act": "message_author",
+          "label": "Nudge the author",
+          "nudges": 0,
+          "offered": true,
+          "on": {
+            "task_id": "ST-5",
+            "loop_id": "rl-st5"
+          }
+        }
+      },
+      "behind": [],
+      "unblocks": {
+        "count": 0,
+        "items": []
+      },
+      "revision": 0,
+      "as_of": "0001-01-01T00:00:00Z"
+    }
+  ],
+  "blocked": [
+    {
+      "predicate": "merged",
+      "target": "cpave3/legato#511",
+      "label": "#511 to merge",
+      "of": {
+        "task_id": "LEG-731",
+        "key": "LEG-731",
+        "title": "Make the timing-dependent Go tests deterministic",
+        "state": "ready_to_merge",
+        "lane": "needs_you"
+      },
+      "unblocks": {
+        "count": 2,
+        "items": [
+          {
+            "task_id": "LEG-730",
+            "key": "LEG-730",
+            "title": "Managed hooks declare their dependencies",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          },
+          {
+            "task_id": "CE-8",
+            "key": "CE-8",
+            "title": "The Legato hook declares its binary",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": false
+          }
+        ]
+      }
+    },
+    {
+      "predicate": "decided",
+      "target": "PROP-629",
+      "label": "a decision on PROP-629",
+      "of": {
+        "task_id": "PROP-629",
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype",
+        "state": "needs_decision",
+        "lane": "needs_you"
+      },
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "PROP-608",
+            "key": "PROP-608",
+            "title": "AG-11027 Proposals review fixes",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          }
+        ]
+      }
+    },
+    {
+      "predicate": "running",
+      "target": "LEG-730@srv-home",
+      "label": "LEG-730 to run here",
+      "of": {
+        "task_id": "LEG-730",
+        "key": "LEG-730",
+        "title": "Managed hooks declare their dependencies",
+        "state": "blocked",
+        "lane": "blocked"
+      },
+      "unblocks": {
+        "count": 1,
+        "items": [
+          {
+            "task_id": "CE-8",
+            "key": "CE-8",
+            "title": "The Legato hook declares its binary",
+            "state": "blocked",
+            "lane": "blocked",
+            "direct": true
+          }
+        ]
+      }
+    }
+  ],
+  "untied": [
+    {
+      "kind": "pr",
+      "thread_id": "cpave3/legato#505",
+      "title": "Notes"
+    },
+    {
+      "kind": "run",
+      "thread_id": "wr-9",
+      "title": "Sweep",
+      "since": "2026-11-30 03:21:08"
+    }
+  ],
+  "parked": 40,
+  "parked_started": 7,
+  "load": {
+    "working": 5,
+    "background": 0,
+    "starting": 0,
+    "reviewers": {
+      "working": 2,
+      "background": 0
+    },
+    "cpus": 8,
+    "starts": {
+      "last_hour": {
+        "total": 0,
+        "by_kind": null
+      },
+      "last_day": {
+        "total": 0,
+        "by_kind": null
+      }
+    }
+  }
+}

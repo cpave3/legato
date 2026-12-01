@@ -60,8 +60,9 @@ See [Attention and approvals](/legato/using/attention/), [Plans](/legato/using/p
 
 ## The web UI
 
-With `web.enabled: true`, the web UI runs beside the TUI at <http://localhost:3080>. It has the same board, agents, Attention, plans and reviews, and some things the TUI does not have:
+With `web.enabled: true`, the web UI runs beside the TUI at <http://localhost:3080>. It has the same board, agents, plans and reviews, and some things the TUI does not have:
 
+- [Mission Control](/legato/using/mission-control/): where every piece of work is, what is blocked, and what needs you.
 - The conversation of a Claude Code or Codex agent, with its tool calls, in a native panel.
 - The cards, artifacts and videos that agents show with [Legato's tools](/legato/agent-tools/mcp-tools/).
 - Workflows, reports, Legato Learn, the credential audit log and settings.

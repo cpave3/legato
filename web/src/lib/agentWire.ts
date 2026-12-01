@@ -8,7 +8,7 @@ export interface WSMessage {
   type: "agent_output" | "agent_list" | "agents_changed" | "prompt_state" | "error" | "chimera_event" | "chimera_sync_required"
     | "subscribe_agent" | "unsubscribe_agent" | "send_keys" | "resize" | "detect_prompt" | "refresh_pane"
     | "agent_message" | "agent_message_sent" | "agent_interrupt" | "agent_permission" | "agent_question"
-    | "plan_proposed" | "plan_verdict" | "plan_changed" | "swarm_changed" | "cards_changed" | "pr_status_changed" | "review_changed" | "workflow_changed" | "attention_changed" | "approvals_changed"
+    | "plan_proposed" | "plan_verdict" | "plan_changed" | "swarm_changed" | "cards_changed" | "pr_status_changed" | "review_changed" | "workflow_changed" | "attention_changed" | "work_items_changed" | "approvals_changed"
     | "answer_terminal_prompt" | "terminal_prompt_answered"
     | "agent_ui_changed" | "managed_hook_runs" | "agent_context" | "agent_stage_changed" | "pairing_changed" | "repository_cache" | "settings_changed" | "server_theme_changed" | "usage_changed" | "update_changed"
   agent_id?: string

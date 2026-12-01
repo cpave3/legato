@@ -127,6 +127,11 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       // An author agent's state is on the Shipping page.
       exact(queryKeys.shipping(baseUrl))
       break
+    case "work_items_changed":
+      // The state engine wrote: Mission Control and its count.
+      exact(queryKeys.workItems(baseUrl))
+      exact(queryKeys.navigationSummary(baseUrl))
+      break
     case "usage_changed":
       // The process that reads the subscriptions' usage kept a reading.
       exact(queryKeys.subscriptionUsage(baseUrl))

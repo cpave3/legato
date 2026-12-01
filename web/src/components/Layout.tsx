@@ -49,7 +49,8 @@ export function Layout() {
   const tint = settings?.tint
   const sections = useMemo(() => navSections(summary), [summary])
   const [moreOpen, setMoreOpen] = useState(false)
-  // On a phone the needs-you rail is a sheet the tab bar opens.
+  // On a phone the needs-you rail is a sheet that Mission Control's bell
+  // opens.
   const [needsYouOpen, setNeedsYouOpen] = useState(false)
   const location = useLocation()
   // Pages lay out by the room they have beside the rail.
@@ -99,8 +100,7 @@ export function Layout() {
         </MainWidthContext.Provider>
       </main>
       <NeedsYouRail />
-      <MobileTabBar sections={sections} connected={connected} moreOpen={moreOpen} onMore={() => { setNeedsYouOpen(false); setMoreOpen((open) => !open) }}
-        needsYouOpen={needsYouOpen} onNeedsYou={() => { setMoreOpen(false); setNeedsYouOpen((open) => !open) }} />
+      <MobileTabBar sections={sections} connected={connected} moreOpen={moreOpen} onMore={() => { setNeedsYouOpen(false); setMoreOpen((open) => !open) }} />
       {/* On a phone the sheet also opens by itself when something waits,
           and a close keeps it away for web.rail.snooze. */}
       {phone && <NeedsYouAutoOpen open={needsYouOpen} blocked={moreOpen} onOpen={() => setNeedsYouOpen(true)} />}

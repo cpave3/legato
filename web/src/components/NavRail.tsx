@@ -4,7 +4,7 @@ import { Server } from "lucide-react"
 import { cn } from "../lib/utils"
 import { useServerTint, useServerVersion } from "../hooks/useServerTint"
 import { tintColor, tintWash } from "../lib/tints"
-import { badgeText, badgeTone, railOrder, sectionActive, sectionName, type NavSection } from "../lib/navSections"
+import { badgeTone, railOrder, sectionActive, sectionBadge, sectionName, type NavSection } from "../lib/navSections"
 
 // NavIcon draws a section's icon from its path, as the design draws it.
 export function NavIcon({ d, size = 18 }: { d: string; size?: number }) {
@@ -34,7 +34,7 @@ function RailLink({ section }: { section: NavSection }) {
       <span className="text-[10px] leading-3">{section.label}</span>
       {!!section.count && (
         <span aria-hidden="true" className={cn("absolute right-[5px] top-px h-4 min-w-4 rounded-lg px-1 text-center font-lw-mono text-[10px] font-medium leading-4", badgeTone[section.tone ?? "neutral"])}>
-          {badgeText(section.count)}
+          {sectionBadge(section)}
         </span>
       )}
     </Link>

@@ -375,11 +375,14 @@ func readChimeraRecords(ctx context.Context, input io.Reader) <-chan chimeraReco
 	return records
 }
 
-// A short broker outage pauses the same stream; refusals still reach stderr.
+// A short broker outage, or a host that stopped during the call, pauses the
+// same stream; other refusals still reach stderr.
 func retryChimeraReport(ctx context.Context, apply func() error) error {
 	for {
 		err := apply()
-		if !errors.Is(err, broker.ErrUnreachable) {
+		var refusal *broker.Error
+		stopping := errors.As(err, &refusal) && refusal.Code == "host_unavailable"
+		if !stopping && !errors.Is(err, broker.ErrUnreachable) {
 			return err
 		}
 		select {

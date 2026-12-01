@@ -175,19 +175,50 @@ describe("NeedsYouRail", () => {
     expect(screen.getByRole("complementary", { name: "Needs you" })).toBeTruthy()
   })
 
+  it("is folded on Mission Control until it is opened there, whatever the other pages have", async () => {
+    renderRail("/mission")
+    expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+    cleanup()
+    renderRail("/board")
+    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    cleanup()
+
+    renderRail("/mission")
+    fireEvent.click(await screen.findByRole("button", { name: "Open the rail" }))
+    cleanup()
+    resetRailState()
+    renderRail("/mission")
+    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: "Fold the rail" }))
+    cleanup()
+    renderRail("/board")
+    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+  })
+
+  it("opens on Mission Control for an approval it was asked to show, and is folded there the next time", async () => {
+    renderRail("/mission")
+    await screen.findByRole("complementary", { name: "Needs you, folded" })
+    act(() => showApproval("ap-1"))
+    expect(screen.getByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    cleanup()
+    resetRailState()
+    renderRail("/mission")
+    expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+  })
+
   it("says how many kinds its settings hide, and when nothing needs the operator", async () => {
     mockFetchRail.mockResolvedValue({ items: [], hidden: 2, hiddenNames: ["review", "merge"] })
     renderRail()
     expect(await screen.findByText("Nothing needs you")).toBeTruthy()
     expect(screen.getByText("2 kinds hidden here")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention")
+    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention?view=all")
   })
 
   it("says how many items are for information, on the Attention page only", async () => {
     mockFetchRail.mockResolvedValue({ items: [], hidden: 0, fyi: 17, hiddenNames: [] })
     renderRail()
     expect(await screen.findByText("17 for information")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention")
+    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention?view=all")
   })
 
   it("puts an item's primary action first: the brief, the pull request", async () => {

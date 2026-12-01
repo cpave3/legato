@@ -135,7 +135,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/cli.md` | `reference/cli`, `agent-tools/*`, `integrations/staccato`, `integrations/tmux-status` |
 | `docs/ai/tui.md` | `using/board`, `using/agents`, `start/tour` |
 | `docs/ai/agent-states.md` | `agent-tools/claude-code`, `using/board`, `using/agents`, `using/reeve`, `start/tour` |
-| `docs/ai/web-ui.md` | `using/web-ui`, `running/devices`, `security/web-auth` |
+| `docs/ai/web-ui.md` | `using/web-ui`, `using/mission-control`, `running/devices`, `security/web-auth` |
 | `docs/ai/attention.md`, `docs/ai/approvals.md` | `using/attention` |
 | `docs/ai/swarm.md` | `using/swarms` |
 | `docs/ai/learning.md` | `using/learn` |

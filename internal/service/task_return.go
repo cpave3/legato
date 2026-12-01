@@ -340,7 +340,8 @@ func (s *TaskHandoffService) archive(ctx context.Context, client *WorkerClient, 
 		log.Printf("handoff %s: asking %s to archive its card: %v", a.HandoffID, orUnknown(a.WorkerName), err)
 		return err
 	}
-	if err := s.db.ClearArchiveOwed(ctx, a.HandoffID); err != nil {
+	// The worker answered: the connection ending now must not lose that.
+	if err := s.db.ClearArchiveOwed(context.WithoutCancel(ctx), a.HandoffID); err != nil {
 		return err
 	}
 	// The connection to the worker may no longer be needed.

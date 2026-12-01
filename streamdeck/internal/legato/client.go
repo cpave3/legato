@@ -545,7 +545,7 @@ func AttentionDeepLink(baseURL string, nav AttentionNavigation) string {
 	case "task":
 		return baseURL + "/agents?task=" + nav.Target
 	default:
-		return baseURL + "/attention"
+		return baseURL + "/attention?view=all"
 	}
 }
 

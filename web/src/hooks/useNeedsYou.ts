@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { dismissAttentionItem, executeAttentionAction, type AttentionItem } from "../lib/attention"
 import { fetchRailAttention } from "../lib/needsYou"
 import { queryKeys } from "../lib/query"
-import { setRailFolded, useRailState } from "../lib/railState"
+import { unfoldRail, useRailState } from "../lib/railState"
 import { approvalQuestions } from "../lib/questionDrafts"
 import type { Approval } from "../lib/approvals"
 import { useServer } from "./useServer"
@@ -82,7 +82,7 @@ export function useRailApprovals(shown: boolean) {
     }
     const fresh = approvals.some((approval) => !seen.current!.has(approval.id))
     approvals.forEach((approval) => seen.current!.add(approval.id))
-    if (fresh && shown) setRailFolded(false)
+    if (fresh && shown) unfoldRail()
   }, [approvals, shown])
   const listed: Approval[] = shown ? approvals : approvals.filter((approval) => approval.id === wanted)
   return {

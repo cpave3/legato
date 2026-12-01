@@ -123,6 +123,30 @@ func TestTakeBackNotesTheLastReviewHeard(t *testing.T) {
 	}
 }
 
+// unreadReviews are reviews that cannot be read, as when a worker stops.
+type unreadReviews struct{ service.HandoffReviews }
+
+func (unreadReviews) ReadReviewBlock(context.Context, string) (*service.HandoffReviewBlock, error) {
+	return nil, errors.New("database is closed")
+}
+
+// A row whose review cannot be read is not answered: without its review it
+// would have the main forget what it last heard.
+func TestAWorkerSendsNoRowWithoutItsReview(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	r := newReviewed(t, ReviewPassOptions{})
+	r.finish(t)
+	h, err := r.worker.Store.OpenHandoffForTask(ctx, r.card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.worker.Handoffs.SetReviews(unreadReviews{})
+	if pull, err := r.worker.Handoffs.Pull(ctx, h.MainInstanceID); err == nil {
+		t.Fatalf("answered %+v", pull.Handoffs)
+	}
+}
+
 func TestDropStopsTheLoopAndUnpairLeavesTheAuthorRunning(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -320,7 +320,7 @@ export function AttentionPage() {
       <header className="border-b border-zinc-800 px-4 py-4 sm:px-6">
         <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
           <Bell size={20} className="text-amber-400" />
-          Attention dashboard
+          All Attention items
           {items !== null && <span className="text-sm font-normal text-zinc-500">{allItems.length} item{allItems.length === 1 ? "" : "s"}</span>}
         </h1>
         {actionError && <p className="mt-2 text-sm text-red-400" role="alert">{actionError}</p>}

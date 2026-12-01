@@ -72,7 +72,7 @@ describe("AttentionPage", () => {
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
 
-    expect(screen.getByRole("heading", { name: /Attention dashboard/ })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: /All Attention items/ })).toBeTruthy()
     const intervention = screen.getByRole("region", { name: /Needs intervention/ })
     const review = screen.getByRole("region", { name: /Ready for review/ })
     const merge = screen.getByRole("region", { name: /Merge blockers/ })

@@ -62,7 +62,8 @@ type PopupProps = {
   onActive: (index: number) => void
   onChoose: (task: SelectableTask) => void
   showCompleted: boolean
-  onShowCompleted: (show: boolean) => void
+  // Absent where only open tasks may be chosen.
+  onShowCompleted?: (show: boolean) => void
   archiveError: string
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void
   onClose: () => void
@@ -73,7 +74,7 @@ type PopupProps = {
 function TaskPopup({ label, listboxID, listboxRef, groups, orderedTasks, value, activeIndex, onActive, onChoose, showCompleted, onShowCompleted, archiveError, onKeyDown, onClose }: PopupProps) {
   const activeTask = orderedTasks[activeIndex]
   return <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 shadow-xl" onKeyDown={event => { if (event.key === "Escape") onClose() }}>
-    <label className="flex min-h-11 items-center gap-3 border-b border-zinc-800 px-3 text-xs text-zinc-300"><input type="checkbox" checked={showCompleted} onChange={event => onShowCompleted(event.target.checked)} className="size-4"/>Show done and archived tasks</label>
+    {onShowCompleted && <label className="flex min-h-11 items-center gap-3 border-b border-zinc-800 px-3 text-xs text-zinc-300"><input type="checkbox" checked={showCompleted} onChange={event => onShowCompleted(event.target.checked)} className="size-4"/>Show done and archived tasks</label>}
     <div ref={listboxRef} id={listboxID} role="listbox" aria-label={label} aria-activedescendant={activeTask ? `${listboxID}-${activeTask.id}` : undefined} tabIndex={0} onKeyDown={onKeyDown} className="max-h-72 overflow-y-auto p-1 outline-none">
       {groups.map(([workspace, workspaceTasks]) => <div key={workspace} role="group" aria-label={workspace}>
         <div className="sticky top-0 bg-zinc-950 px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500">{workspace}</div>
@@ -88,7 +89,8 @@ function TaskPopup({ label, listboxID, listboxRef, groups, orderedTasks, value, 
   </div>
 }
 
-export function WorkflowTaskInput({ label, required, value, onChange }: { label: string; required?: boolean; value: string; onChange: (value: string) => void }) {
+// openOnly leaves out done and archived tasks.
+export function WorkflowTaskInput({ label, required, value, onChange, openOnly }: { label: string; required?: boolean; value: string; onChange: (value: string) => void; openOnly?: boolean }) {
   const board = useBoard()
   const { baseUrl } = useServer()
   const listboxID = useId()
@@ -137,6 +139,6 @@ export function WorkflowTaskInput({ label, required, value, onChange }: { label:
       <span className={selected ? "min-w-0 truncate text-zinc-100" : "text-zinc-500"}>{shown}</span><ChevronDown className="shrink-0 text-zinc-500" size={16}/>
     </button>
     {open && <TaskPopup label={label} listboxID={listboxID} listboxRef={listboxRef} groups={groups} orderedTasks={orderedTasks} value={value} activeIndex={activeIndex} onActive={setActiveIndex} onChoose={choose}
-      showCompleted={showCompleted} onShowCompleted={setShowCompleted} archiveError={archiveError} onKeyDown={handleListboxKeyDown} onClose={close} />}
+      showCompleted={showCompleted} onShowCompleted={openOnly ? undefined : setShowCompleted} archiveError={archiveError} onKeyDown={handleListboxKeyDown} onClose={close} />}
   </div>
 }

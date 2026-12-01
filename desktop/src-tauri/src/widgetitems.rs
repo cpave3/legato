@@ -55,12 +55,12 @@ pub fn done_body(revision: &str) -> Value {
 }
 
 /// The page of the main window an item opens: its agent, its task on the
-/// board, else the Attention page.
+/// board, else the list of every Attention item.
 pub fn page_for(kind: &str, target: &str) -> (&'static str, (&'static str, String)) {
     match kind {
         "agent" => ("/agents", ("task", target.to_string())),
         "task" => ("/board", ("highlight_task", target.to_string())),
-        _ => ("/attention", ("from", "widget".to_string())),
+        _ => ("/attention", ("view", "all".to_string())),
     }
 }
 
@@ -101,6 +101,6 @@ mod tests {
     fn an_item_opens_its_agent_or_its_task() {
         assert_eq!(page_for("agent", "LEG-363"), ("/agents", ("task", "LEG-363".to_string())));
         assert_eq!(page_for("task", "LEG-1"), ("/board", ("highlight_task", "LEG-1".to_string())));
-        assert_eq!(page_for("settings", "updates").0, "/attention");
+        assert_eq!(page_for("settings", "updates"), ("/attention", ("view", "all".to_string())));
     }
 }

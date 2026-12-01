@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 )
 
@@ -19,6 +20,57 @@ type WorkNeedsYouRows struct {
 	// Items are ranked; MayNeedYou, last known, are not (in order of keys).
 	Items      []string `json:"items"`
 	MayNeedYou []string `json:"may_need_you"`
+	// Next is what likely needs the operator next, nil for nothing that can
+	// be told.
+	Next *WorkNext `json:"next,omitempty"`
+}
+
+// WorkNext is an item that likely needs the operator next, and how: "merge
+// LEG-7, after review pass 2".
+type WorkNext struct {
+	TaskID string `json:"task_id"`
+	Key    string `json:"key"`
+	Text   string `json:"text"`
+}
+
+// nextLikely is what likely needs the operator next: an item that lands,
+// unless GitHub merges it, then one in review, the furthest first, then what
+// has waited longest.
+func nextLikely(items []WorkItem) *WorkNext {
+	var next *WorkItem
+	for i := range items {
+		if item := &items[i]; item.mayComeNext() && (next == nil || compareNext(item, next) < 0) {
+			next = item
+		}
+	}
+	if next == nil {
+		return nil
+	}
+	return &WorkNext{TaskID: next.TaskID, Key: next.Key, Text: "merge " + next.Key + ", " + next.comesAfter()}
+}
+
+func (item *WorkItem) mayComeNext() bool {
+	return item.State == WorkInReview || (item.State == WorkLanding && item.Rule != WorkRuleMergesItself)
+}
+
+func (item *WorkItem) comesAfter() string {
+	switch {
+	case item.State != WorkInReview:
+		return "once it is ready"
+	case item.Pass > 0:
+		return fmt.Sprintf("after review pass %d", item.Pass)
+	}
+	return "after its review"
+}
+
+func compareNext(a, b *WorkItem) int {
+	lands := func(item *WorkItem) int {
+		if item.State == WorkLanding {
+			return 0
+		}
+		return 1
+	}
+	return cmp.Or(cmp.Compare(lands(a), lands(b)), cmp.Compare(b.Pass, a.Pass), a.LastProgressAt.Compare(b.LastProgressAt), cmp.Compare(a.Key, b.Key))
 }
 
 // workDecisionRests are the sources a kind of decision rests on, besides the
@@ -81,6 +133,6 @@ func needsYou(items []WorkItem) WorkNeedsYouRows {
 	for _, item := range may {
 		rows.MayNeedYou = append(rows.MayNeedYou, item.TaskID)
 	}
-	rows.Min, rows.Max = len(sure), len(sure)+len(may)
+	rows.Min, rows.Max, rows.Next = len(sure), len(sure)+len(may), nextLikely(items)
 	return rows
 }

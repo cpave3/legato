@@ -172,7 +172,7 @@ describe("Needs you on a phone: approvals", () => {
   it("says nothing needs the operator while no approval is pending", async () => {
     renderTray()
     expect(await screen.findByText("Nothing needs you")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention")
+    expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention?view=all")
   })
 
   it("shows each pending approval with who asks, what it runs and its options", () => {
