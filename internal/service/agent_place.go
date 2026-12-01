@@ -22,9 +22,12 @@ type agentPlace struct {
 	TaskID string
 }
 
-func agentPlaceOf(ctx context.Context, db *store.Store, taskID string) (agentPlace, error) {
+// agentPlaceOf finds where the agent of an agent ID works: a task's, or a
+// named slot's.
+func agentPlaceOf(ctx context.Context, db *store.Store, agentID string) (agentPlace, error) {
+	taskID, slot := SplitAgentID(agentID)
 	place := agentPlace{TaskID: taskID}
-	session, err := db.GetAgentSessionByTaskID(ctx, taskID)
+	session, err := slotSession(ctx, db, agentID)
 	if errors.Is(err, store.ErrNotFound) {
 		return place, nil
 	}
@@ -39,7 +42,8 @@ func agentPlaceOf(ctx context.Context, db *store.Store, taskID string) (agentPla
 	case !errors.Is(err, store.ErrNotFound):
 		return place, err
 	}
-	if place.Dir == "" {
+	// What the task last recorded is its main slot's.
+	if place.Dir == "" && !IsNamedSlot(slot) {
 		place.Dir, err = recordedWorkingDir(ctx, db, taskID)
 		return place, err
 	}

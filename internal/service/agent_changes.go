@@ -167,8 +167,9 @@ func (s *AgentChangesService) locate(ctx context.Context, taskID string, out *Ag
 	return place, nil
 }
 
-// awayOn is the worker a task is away on, "" when it is here.
-func (s *AgentChangesService) awayOn(ctx context.Context, taskID string) (string, error) {
+// awayOn is the worker an agent's task is away on, "" when it is here.
+func (s *AgentChangesService) awayOn(ctx context.Context, agentID string) (string, error) {
+	taskID, _ := SplitAgentID(agentID)
 	err := RefuseAway(ctx, s.store, taskID)
 	var away *TaskAwayError
 	if errors.As(err, &away) {

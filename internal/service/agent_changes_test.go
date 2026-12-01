@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -114,5 +115,42 @@ func TestAgentChangesSinceTheCommitTheAgentStartedOn(t *testing.T) {
 	}
 	if got.Start != started || got.Base != started || got.Committed.Files != 1 || len(got.Commits) != 1 || got.Commits[0].Subject != "after the start" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// A named slot's agent is asked for by its agent ID, which is no task: its
+// checkout is its own, never its task's author's.
+func TestAgentChangesOfANamedSlotsAgent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newBriefingStore(t)
+	if err := s.CreateTask(ctx, store.Task{ID: "task1", Title: "Login", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	runningAgentIn(t, s, "task1", t.TempDir())
+	dir := changesCheckout(t)
+	id, err := s.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "task1", Slot: SlotReviewer, AgentKind: "claude-code", TmuxSession: AgentTmuxSession("task1", SlotReviewer), Status: "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateExecution(ctx, store.Execution{ID: "ex-reviewer", Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, TaskID: "task1", ExecutionTaskID: "task1", AgentKind: "claude-code", AgentSessionID: &id, WorkingDir: dir, StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	agentID := AgentSlotKey("task1", SlotReviewer)
+	got, err := NewAgentChangesService(s).Changes(ctx, agentID, "")
+	if err != nil || got.Unavailable != nil || got.Branch != "feat/login" || got.TaskID != agentID {
+		t.Errorf("%+v, %v", got, err)
+	}
+	place, err := agentPlaceOf(ctx, s, agentID)
+	if err != nil || place.TaskID != "task1" || place.Dir != dir {
+		t.Errorf("place %+v, %v", place, err)
+	}
+	// Its task away on a worker is away for it too.
+	if err := s.InsertAwayTask(ctx, store.AwayTask{HandoffID: "ho-1", TaskID: "task1", WorkerInstanceID: "srv-1", WorkerTaskID: "w-1",
+		State: store.AwayAway, Purpose: HandoffMakeChange, Kind: "local", CreatedAt: "2026-11-12T00:00:00Z", UpdatedAt: "2026-11-12T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := NewAgentChangesService(s).Changes(ctx, agentID, ""); err != nil || got.Unavailable == nil || got.Unavailable.Reason != ChangesAway {
+		t.Errorf("away: %+v, %v", got, err)
 	}
 }
