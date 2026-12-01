@@ -1,6 +1,6 @@
 //! What agents posted for the person (operator items, `for_operator`) in the
 //! Legato widget's feed (src/voice/Feed.tsx), its second kind of item: each
-//! server's items from its needs-you rail (`PATH`), so the rail's settings
+//! server's items from its Attention rail (`PATH`), so the rail's settings
 //! apply. `app.rs` asks with the approvals (`watch_approvals`), keeps the
 //! list, emits `voice-items` when it changes and keeps the widget shown
 //! while any waits; the widget marks one done with `voice_item_done` and
@@ -10,7 +10,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// The path that lists a server's needs-you rail: Attention as its rail
+/// The path that lists a server's Attention rail: Attention as its rail
 /// settings show it.
 pub const PATH: &str = "/api/attention?view=rail";
 

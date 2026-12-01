@@ -31,7 +31,7 @@ Attention's own items for plans, pull requests, agents and workflows are gone, a
 
 ### Alerts
 
-A security incident, approval devices that were reset, a worker that cannot be reached or no longer accepts your main, a restart that was rolled back, an agent's SSH agent that stopped working, and work that waits and is **tied to no card**: a run at a gate or a paused step, a review that stopped, an agent asking at its prompt, a plan, a brief, or a handoff that ended. Choose its card on Mission Control, and it becomes a decision. You can dismiss an alert.
+A security incident, approval devices that were reset, a worker that cannot be reached or no longer accepts your main, a restart that was rolled back, an agent's SSH agent that stopped working, and work that waits and is **tied to no card**: a run at a gate or a paused step, a review that stopped, an agent asking at its prompt, a plan, a brief, or a handoff that ended. Choose its card on Mission Control, and it becomes a decision. A thread whose card is archived says so, and has no card to choose: open it from the alert. A review's steward that you hold raises nothing. You can dismiss an alert.
 
 ### Everything else
 
@@ -46,10 +46,12 @@ A security incident, approval devices that were reset, a worker that cannot be r
 | Moving settings | Once, after the upgrade: settings set in `config.yaml` that can move into the database, so they can be changed from Settings. **Choose what to move** opens the list. |
 | Engrams | An agent was asked to start as an [engram](/legato/agent-tools/engrams/), and the engram did not boot, so the agent runs as a normal session. The item says why, and goes when the agent ends. For the Reeve, the item is **The Reeve's engram did not boot** and leads to its engram in Settings. |
 | Managed hooks | A [managed hook](/legato/agent-tools/managed-hooks/) could not do its job for an agent: its stop gate gave up after blocking as often as Legato allows, it failed or ran out of time three times in one session, it never answered a stop in time, or it was off at the start because something it requires, or a resource it names, was missing (that item goes once it is there, or the agent ends). The item names the hook and the agent and never says the work is fine; **Open agent** opens it. A dismissed item comes back for a later turn. Items go after seven days. |
-| Updates | A new release of Legato is ready to install, or an install failed. See [Updates](/legato/running/updates/). |
+| Updates | A new release of Legato is ready to install, or an install failed. The TUI's list leaves it out. See [Updates](/legato/running/updates/). |
 | Integrations | In the last 7 days, a request from Argus did not reach an agent, a reply never reached Argus, or Argus refused the connection. |
 | Burnlite access | The [Burnlite connection](/legato/integrations/burnlite/#access-burnlite-granted) reads only: Burnlite granted no `write:tasks`, so workflows cannot write tickets. It leads to **Settings › Board and tickets › Burnlite**, where **Connect again** fixes it. |
 | Agents' items | An agent posted something for you with its [`for_operator` tool](/legato/agent-tools/mcp-tools/): an action only you can do, a question, finished work to look at, or anything else you must see. See [Operator items](#operator-items). |
+
+An agent that asked the Reeve is not your concern while it waits. If the Reeve has not answered 15 minutes after it was told, the question is yours.
 
 Some things are never a decision: a draft pull request; CI that is still running; a pull request that cannot merge yet; an agent that is idle or was interrupted; a run that failed. Where they stand is on Mission Control, the card and the run. A stall becomes a decision only when two nudges did not move it, or nothing can.
 
@@ -104,7 +106,7 @@ You can dismiss an alert, and what is not a decision. Dismissing hides that item
   It asks the Legato that runs. With none running, or in an agent's session, it lists what was last known. You can filter by `--producer`, `--category` and `--urgency`.
 - **[Stream Deck](/legato/integrations/stream-deck/)**: the same count and list.
 
-Every place shows the same items.
+Every place shows the same items in the same order, with two exceptions: paired instances' change sets are only in the web rail, after what is asked here, and updates are not in the TUI.
 
 ## Approvals
 

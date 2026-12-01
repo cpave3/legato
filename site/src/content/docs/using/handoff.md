@@ -177,7 +177,7 @@ What an away task needs is a decision of that work, on [Mission Control](/legato
 | What happened | On Mission Control and in Attention | Phone |
 | --- | --- | --- |
 | A task is **Done** on the worker | **Bring home**, which opens the card with **Return** | No: the worker's own notification says its agent finished |
-| A handoff **Failed** or a task is **Lost on worker** | **Bring home**, which opens the card with **Recall** or **Take back** | Yes |
+| A handoff **Failed** or a task is **Lost on worker** | **Bring home**, which opens the card with **Recall** or **Take back**. It says why: the reason the worker gave, or that the worker no longer has the task | Yes |
 | A review stopped | **Decide**, with the review's reason | Yes |
 | A task's agent asks you something | **Answer**, which opens the card in the Away lane | No: the worker notifies you |
 | A worker **no longer accepts this main** | An alert, one per worker, with **Pair again** | Yes |

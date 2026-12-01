@@ -229,7 +229,7 @@ Each tool compacts itself when its context window is nearly full. To make Legato
 
 When the machine goes down, or tmux is killed, the agents' tmux sessions go with it. When Legato starts again, it keeps each agent that was running and whose session is gone as **Interrupted**, so you can bring it back. Stopping and starting Legato alone, as `legato restart` does, leaves agents running, so they are not marked.
 
-Interrupted agents are listed in their own group: **Interrupted** at the top of the web UI's Agents list, and **INTERRUPTED** in the TUI's agents view. Legato resumes by itself only an agent that an open [workflow](/legato/using/workflows/) step waits on, or that a review loop waits on as its author; any other waits for you. An Attention item says how many there are, with **Resume all**.
+Interrupted agents are listed in their own group: **Interrupted** at the top of the web UI's Agents list, and **INTERRUPTED** in the TUI's agents view. Legato resumes by itself only an agent that an open [workflow](/legato/using/workflows/) step waits on, or that a review loop waits on as its author; any other waits for you. The group has **Resume all**. Nothing is raised in Attention: an interrupted agent is work that stopped, and [Mission Control](/legato/using/mission-control/) says when it needs you.
 
 - **Resume** starts the agent again as it was: the same tool, folder, resources, sandbox choice and [engram](/legato/agent-tools/engrams/). Its conversation resumes, and its first message tells it that it was interrupted, since its last step may not have finished. The web UI shows that message as one from Legato. In the TUI, select it and press `R`.
 - **Resume all** resumes every interrupted agent that can be resumed. In the TUI, press `A`.
