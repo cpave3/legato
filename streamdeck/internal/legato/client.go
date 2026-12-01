@@ -94,6 +94,40 @@ type AttentionItem struct {
 	Urgency        string              `json:"urgency"`
 	Navigation     AttentionNavigation `json:"navigation"`
 	Actions        []AttentionAction   `json:"actions"`
+	// WorkHref is the page of the work item whose decision it is, "" for an
+	// item of none and from an older server.
+	WorkHref string `json:"work_href,omitempty"`
+}
+
+// Page is where an item opens: its work item's page, the page of its first
+// action that names one of Legato's, else its navigation's.
+func (i AttentionItem) Page(baseURL string) string {
+	if i.WorkHref != "" && i.Producer == "work" {
+		return baseURL + i.WorkHref
+	}
+	if i.Producer == "work" {
+		for _, action := range i.Actions {
+			if strings.HasPrefix(action.Href, "/") {
+				return baseURL + action.Href
+			}
+		}
+	}
+	return AttentionDeepLink(baseURL, i.Navigation)
+}
+
+// Icon names the producer whose icon an item has: of a decision of a work
+// item, the one that made that kind of it before.
+func (i AttentionItem) Icon() string {
+	if i.Producer != "work" {
+		return i.Producer
+	}
+	switch i.SignalKind {
+	case "work_plan":
+		return "plans"
+	case "work_brief", "work_review":
+		return "reviews"
+	}
+	return "workflows"
 }
 
 type AttentionNavigation struct {
@@ -107,6 +141,7 @@ type AttentionAction struct {
 	Kind            string `json:"kind"`
 	Intent          string `json:"intent,omitempty"`
 	RequiresConfirm bool   `json:"requires_confirmation,omitempty"`
+	Href            string `json:"href,omitempty"`
 }
 
 // Config holds the connection parameters.
@@ -582,6 +617,8 @@ func AttentionDeepLink(baseURL string, nav AttentionNavigation) string {
 		return baseURL + "/review/" + nav.Target
 	case "workflow_run":
 		return baseURL + "/workflows/runs/" + nav.Target
+	case "work_item":
+		return baseURL + "/mission/" + nav.Target
 	case "task":
 		return baseURL + "/agents?task=" + nav.Target
 	default:
