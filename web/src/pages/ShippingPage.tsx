@@ -146,6 +146,14 @@ function LoopUsage({ usage }: { usage?: UsageRow }) {
   return <p><Link to={usageLink({ loop: usage.key }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>
 }
 
+// StewardLine is the steward, which the phase says already while it watches or
+// is held, and what it last did.
+function StewardLine({ loop, words }: { loop: ShippingLoop; words: string }) {
+  const said = loop.phase === "watching" || loop.phase === "held"
+  const text = [said ? "" : loop.steward?.held ? "Steward held" : "Steward watching", words].filter(Boolean).join(" · ")
+  return text ? <p className="text-xs text-lw-text-2">{text}</p> : null
+}
+
 // StateChip leads a row.
 function StateChip({ loop }: { loop: ShippingLoop }) {
   const look = shippingLook(loop)
@@ -225,8 +233,6 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
   return <li data-place={place} className={cn("@container min-w-0 rounded-lg border border-l-4 border-lw-line bg-lw-surface p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4", active && edges[shippingLook(loop).tone])}>
     <div className="min-w-0">
       <StateChip loop={loop} />
-      {loop.work && <Why work={loop.work} view={work.view} now={now} />}
-      {place === "untied" && <Untied loop={loop} off={work.off} reload={reload} />}
       <div className="mt-1.5">
         {loop.task ? <Link to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
         {loop.work && <Link to={missionPath(loop.work.task_id)} aria-label={`${loop.work.key} on Mission Control`} className="ml-2 font-lw-mono text-xs text-lw-link underline-offset-2 hover:underline">{loop.work.key}</Link>}
@@ -237,6 +243,8 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
           className={cn("font-lw-mono text-lw-link underline", layer.draft && "opacity-80")}>#{layer.number}</a>)}
       </p>
       <p className="mt-0.5 text-xs text-lw-faint">{loop.caller}</p>
+      {loop.work && <Why work={loop.work} view={work.view} now={now} />}
+      {place === "untied" && <Untied loop={loop} off={work.off} reload={reload} />}
     </div>
     <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
       {active && (loop.work || loop.untied) && <p className="text-xs font-medium text-lw-text">{phaseWords(loop)}{loop.head_moved && " · new commits since approval"}</p>}
@@ -245,7 +253,7 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
       {active && ci && <p className={"text-xs text-lw-text-2"}>{ci}</p>}
       {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
       {active && draftProblem && <p className="text-xs text-lw-text">{draftProblem}</p>}
-      {active && loop.steward && <p className="text-xs text-lw-text-2">{loop.steward.held ? "Steward held" : "Steward watching"}{steward && ` · ${steward}`}</p>}
+      {active && loop.steward && <StewardLine loop={loop} words={steward} />}
       {loop.settling && <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>}
       {!active && !loop.settling && when && <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p>}
     </div>
