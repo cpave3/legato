@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -114,6 +115,17 @@ func (e *WorkEngine) prBehind(row store.PRStatusRow) bool {
 // readPR reads a pull request, for so long: what comes later is kept all the
 // same.
 func (e *WorkEngine) readPR(ctx context.Context, target string) error {
+	if err := e.readPRNow(ctx, target); !errors.Is(err, errReadPRLate) {
+		return err
+	}
+	return nil
+}
+
+// errReadPRLate is a read of a pull request that takes too long.
+var errReadPRLate = errors.New("GitHub did not answer in time")
+
+// readPRNow reads a pull request, for so long.
+func (e *WorkEngine) readPRNow(ctx context.Context, target string) error {
 	repo, number, _ := parseWorkPRID(target)
 	wait := e.opts.ReadPRWait
 	if wait == 0 {
@@ -127,7 +139,7 @@ func (e *WorkEngine) readPR(ctx context.Context, target string) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-time.After(wait):
-		return nil
+		return errReadPRLate
 	}
 }
 

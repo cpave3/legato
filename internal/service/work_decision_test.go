@@ -179,6 +179,9 @@ func TestTheChoicesOfADecision(t *testing.T) {
 	if got := choices(WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, agentAuthored, func(l *WorkLoopFact) { l.HandoffID = "h" })}}); got != "another_pass message" {
 		t.Errorf("a handoff's stuck review: %s", got)
 	}
+	if got := choices(WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, agentAuthored, stewarded, func(l *WorkLoopFact) { l.ApprovalStands = true })}}); got != "watch_again message end" {
+		t.Errorf("a steward stuck at its watch: %s", got)
+	}
 	if got := choices(WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Cycle: "x", Conditions: []WorkConditionFact{{ID: 4, Label: "#12 to merge"}, {Label: "worked out"}}}); got != "clear_condition:4" {
 		t.Errorf("a loop: %s", got)
 	}
@@ -491,5 +494,30 @@ func TestTheNextLikelyDecision(t *testing.T) {
 		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
 			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
 		}
+	}
+}
+
+// What a decision's choices, or its one act, are taken on: the step that waits,
+// the request that is asked.
+func TestWhatADecisionIsTakenOn(t *testing.T) {
+	t.Parallel()
+	loop := workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) { l.RunID = "wr-1" })
+	for name, tc := range map[string]struct {
+		facts WorkFacts
+		want  WorkActOn
+	}{
+		"a gate":      {WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "ask", Type: "gate", Status: "waiting"})}}, WorkActOn{RunID: "wr-1", Step: "ask"}},
+		"a loop":      {WorkFacts{Loops: []WorkLoopFact{loop}, Runs: []WorkRunFact{workRun(WorkStepFact{Path: "steward", Type: ReviewWaitStepType, Status: "waiting"})}}, WorkActOn{LoopID: "rl-1", RunID: "wr-1", Step: "steward"}},
+		"one no step": {WorkFacts{Loops: []WorkLoopFact{loop}, Runs: []WorkRunFact{workRun(WorkStepFact{Path: "fix", Type: "agent.run", Status: "waiting"})}}, WorkActOn{LoopID: "rl-1"}},
+		"a question":  {WorkFacts{Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceAgentQuestion, ID: "ap-1"}}, Agents: []WorkAgentFact{workAgent("working")}}, WorkActOn{ID: "ap-1"}},
+		"a merge":     {WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}}, WorkActOn{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := decisions(tc.facts)
+			if len(got) != 1 || got[0].On != tc.want {
+				t.Errorf("%+v, want on %+v", got, tc.want)
+			}
+		})
 	}
 }

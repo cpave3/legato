@@ -19,13 +19,23 @@ The strip at the top counts each lane's rows and leads to it. The badge on **Mis
 
 ## The buttons
 
-**Merge** and **Review** open the pull request on GitHub; Legato never merges. The others open the page where you decide: the plan, the brief, the run, the agent. A row leaves by itself once what it asks for is done. There is nothing to dismiss.
+Every button reads first: Legato checks that the row still holds. If it does not, the row moves and a line above the lanes says why, such as "#511 changed: checks running". If it cannot be checked, the row says that and nothing happens.
+
+- **Merge** and **Review** open the pull request on GitHub. Legato never merges. The row then says **Waiting for GitHub**, and GitHub is read every 15 seconds for 5 minutes. **Open again** takes you back there.
+- **Decide** offers the choices in place: another review pass, a message to the author, ending a review, a gate's options, or what can be done about stalled work. What ends something asks first.
+- **Answer** takes an agent's question in place. An approval that needs a signature opens the tray.
+- **Open plan**, **Open brief** and **Bring home** open the page where you do that.
+- **Check** reads a row that is **Last known**. It moves, or becomes a normal row.
+
+A row never leaves because you pressed something. It leaves when what it asks for is done, and shows on your other devices what was pressed. After 10 minutes without a change it is as it was. There is nothing to dismiss.
+
+**Park…**, on the work's own page and under **Decide**, is the other way out. Give a reason, and Legato lists the runs, reviews, agents and requests it would stop. Confirm the list to stop them. The card stays where it is.
 
 ## One piece of work
 
 A title opens the page of that work: everything tied to it, and why it is where it is. **Open in Mission Control** on a card, and **Mission Control** in an agent's Related work, lead there too.
 
-- **At the top**: its state and for how long, what it unblocks, and as of when. If it needs you, what to decide, the facts behind that, and the choices. Each choice opens the page where you make it. Other things to decide are listed beneath. Work that stalled has **Nudge** here; work that is blocked links to what it waits for.
+- **At the top**: its state and for how long, what it unblocks, and as of when. If it needs you, what to decide, the facts behind that, and the choices. They work as [on the page](#the-buttons), and **Park…** is beside them. Other things to decide are listed beneath. Work that stalled has **Nudge** here; work that is blocked links to what it waits for.
 - **The strip** shows where the work has been and what is ahead: built, each run of review passes, re-entries after an approval, the brief, and the merge. Dashed stages are ahead, with what each waits on.
 - **Review loop** lists each pass with its verdict and one line. **Pull requests and CI** says where each pull request stands, and as of when. A review that also covers another card's pull requests says so.
 - **Links** says what the work frees and what it waits for. **Add a wait** declares one more: a pull request to merge, a ticket to close, or another card's work to run here. **Clear** takes a declared one away. Both show on the other work's page at once.
@@ -38,7 +48,7 @@ On a phone the sections after **Agents** are rows that open.
 
 The header says how many agents work, how much memory is free and the machine's load, when the states were last worked out, and when GitHub was last read.
 
-- **Something is behind**, such as GitHub: a notice says since when. What rests on it is listed apart under **May need you**, with **Last known** and a **Check** button that opens it. The count is then a range, such as **1–4**, and the badge says **1+**.
+- **Something is behind**, such as GitHub: a notice says since when. What rests on it is listed apart under **May need you**, with **Last known** and a **Check** button that reads it now. The count is then a range, such as **1–4**, and the badge says **1+**.
 - **Nothing needs you** is said only when nothing is behind. It also names what likely needs you next.
 - **Legato stopped working out states**: everything shown is as it last was, and the buttons are off. **Try again** asks again.
 

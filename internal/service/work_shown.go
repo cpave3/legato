@@ -254,7 +254,7 @@ func (e *WorkEngine) itemsOf(ctx context.Context, taskIDs []string) (map[string]
 	for _, row := range rows {
 		item := e.served(swept, row)
 		item.Worker = workers[row.TaskID]
-		item.decided()
+		item.decided(nil)
 		out[row.TaskID] = &item
 	}
 	return out, nil

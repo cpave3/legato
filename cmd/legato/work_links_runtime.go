@@ -71,6 +71,7 @@ func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bu
 func (rt *workRuntime) start(bus *events.Bus, owner func() bool) {
 	ctx, links := rt.ctx, rt.links
 	links.Watch(ctx, bus, owner)
+	go whileBrokerOwner(ctx, owner, service.WorkActReadTick, rt.engine.ReadWaiting)
 	go func() {
 		started, begun := context.WithCancel(ctx)
 		whileBrokerOwner(started, owner, brokerOwnerPoll, func(ctx context.Context) {

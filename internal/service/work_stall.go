@@ -429,9 +429,9 @@ func (agent *WorkAgentFact) quietSince(l WorkLimits, now time.Time) workStalling
 // What a decision offers of each thread.
 var (
 	workAgentActions = []WorkAction{{ID: "open_agent", Label: "Open agent"}, {ID: "stop_agent", Label: "Stop agent"}}
-	workStepActions  = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "prompt", Label: "Prompt to continue"}, {ID: "fail", Label: "Fail step"}}
+	workStepActions  = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "prompt", Label: "Prompt to continue"}}
 	workPauseActions = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "retry", Label: "Retry"}, {ID: "skip", Label: "Skip"}, {ID: "stop", Label: "Stop"}}
-	workLoopActions  = []WorkAction{{ID: "open_run", Label: "Open run"}, {ID: "message", Label: "Message the author"}, {ID: "end", Label: "End the review"}}
+	workLoopActions  = []WorkAction{{ID: "open_run", Label: "Open run"}}
 	workPRActions    = []WorkAction{{ID: "open_pr", Label: "Open pull request"}}
 )
 
@@ -561,7 +561,7 @@ func (f *WorkFacts) stalledLoops(now time.Time) []workStalling {
 		}
 		for _, s := range []*workStalling{f.untoldAuthor(loop), f.quietAuthor(loop, now), f.failingChecks(loop, now), loop.slowPass(f.Limits, now), loop.unstartedPass(f.Limits)} {
 			if s != nil {
-				s.thread, s.on.LoopID, s.actions = loop.ID, loop.ID, workLoopActions
+				s.thread, s.on.LoopID, s.actions = loop.ID, loop.ID, append(slices.Clone(workLoopActions), loop.choices()...)
 				out = append(out, *s)
 			}
 		}

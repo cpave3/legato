@@ -6,6 +6,7 @@ import { NudgeButton } from "../Nudge"
 import { panel } from "../look"
 import { Why } from "../parts"
 import { useNudge } from "../useNudge"
+import { ParkButton } from "./DecisionHead"
 import { laneTone } from "./laneTone"
 
 const sentences: Record<string, string> = {
@@ -40,6 +41,7 @@ export function StateHead({ item, off, now }: { item: WorkItemView; off: boolean
         <Healing item={item} now={now} />
         <NudgeButton item={item} now={now} off={off} nudging={nudging} />
         {of.map((card) => <Link key={card.task_id} to={missionPath(card.task_id)} className={link}>Open {card.key}</Link>)}
+        <ParkButton item={item} />
         {rests && <Link to={cardPath(item.task_id)} className={link}>Open card</Link>}
       </div>
     </section>

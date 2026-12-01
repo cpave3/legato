@@ -96,17 +96,19 @@ func (item *WorkItem) restsOnBehind(d *WorkDecision) bool {
 	return slices.ContainsFunc(rests, func(name string) bool { return slices.Contains(item.Behind, name) })
 }
 
-// decided gives an item's decisions what is known only as it is served. The
-// item's own are left as they are kept.
-func (item *WorkItem) decided() {
+// decided gives an item's decisions what is known only as it is served, acts
+// being what was pressed of them. The item's own are left as they are kept.
+func (item *WorkItem) decided(acts workActs) {
 	if item.Decision == nil {
 		return
 	}
 	lead := *item.Decision
 	lead.Unblocks, lead.LastKnown = &item.Unblocks, item.restsOnBehind(&lead)
+	lead.Waiting = acts.waiting(item, &lead)
 	item.Decision, item.Also = &lead, slices.Clone(item.Also)
 	for i := range item.Also {
 		item.Also[i].LastKnown = item.restsOnBehind(&item.Also[i])
+		item.Also[i].Waiting = acts.waiting(item, &item.Also[i])
 	}
 }
 

@@ -185,6 +185,9 @@ type WorkLoopFact struct {
 	ClosedAt    time.Time       `json:"closed_at,omitzero"`
 	Layers      []WorkLayerFact `json:"layers,omitempty"`
 	Passes      []WorkPassFact  `json:"passes,omitempty"`
+	// ApprovalStands says the approval of its clean pass does, stuck since or
+	// not.
+	ApprovalStands bool `json:"approval_stands,omitempty"`
 	// WaitingOn is what it waits on before its next pass
 	// (ReviewWaitingOn...), since WaitingSince. SlotFreeSince is since when a
 	// reviewer slot is free for a pass that waits for one, zero while none is.

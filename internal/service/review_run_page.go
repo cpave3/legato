@@ -80,43 +80,17 @@ func (c *ReviewRunCaller) reconcileDetails(ctx context.Context, d *ReviewRunDeta
 	}
 }
 
-// loopActions are the operator's actions a loop's waiting step takes now:
-// a stuck loop's Another pass (a steward stuck at its watch: Watch again),
-// Message the author and End (a handoff's ends with its handoff); a
-// steward's Stop watching or Watch again, and End; a loop waiting for its
-// author, Another pass and Message the author.
+// loopActions are the operator's actions a loop's waiting step takes now, as
+// the state engine has them (WorkLoopFact.takes).
 func loopActions(rec *store.ReviewLoop, loop *store.HandoffReview, run *reviewRun) []string {
 	if rec.State != store.ReviewLoopOpenState || run == nil {
 		return nil
 	}
-	message := func(actions []string) []string {
-		if run.AuthorTask != "" {
-			return append(actions, ReviewLoopActionMessage)
-		}
-		return actions
+	fact := WorkLoopFact{Phase: loop.Phase, Stewarding: stewarding(rec), Held: rec.Held, Approved: confirmed(loop), ApprovalStands: approvalStands(loop), AuthorTask: run.AuthorTask}
+	if run.handoff {
+		fact.HandoffID = rec.HandoffID
 	}
-	switch {
-	case loop.Phase == ReviewPhaseStuck:
-		actions := []string{ReviewLoopActionAnotherPass}
-		if stewarding(rec) && approvalStands(loop) {
-			actions = []string{ReviewLoopActionWatchAgain}
-		}
-		actions = message(actions)
-		if run.handoff {
-			return actions
-		}
-		return append(actions, ReviewLoopActionEnd)
-	case stewarding(rec) && rec.Held:
-		return []string{ReviewLoopActionWatchAgain, ReviewLoopActionEnd}
-	case stewarding(rec) && confirmed(loop):
-		return []string{ReviewLoopActionStopWatching, ReviewLoopActionEnd}
-	case stewarding(rec):
-		// In a re-entry's review: End ends the steward wherever it is.
-		return []string{ReviewLoopActionEnd}
-	case loop.Phase == ReviewPhaseWaitingForAuthor:
-		return message([]string{ReviewLoopActionAnotherPass})
-	}
-	return nil
+	return fact.takes()
 }
 
 // authorLeftRunning says a loop's author agent still runs after the loop

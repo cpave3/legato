@@ -40,11 +40,16 @@ export interface NeedsYouRowProps {
   item: AttentionItem
   // Runs an execute action, with the operator's text for one that needs it.
   onAction: (item: AttentionItem, actionId: string, text?: string) => void
-  // Without it the item has no Dismiss: a run's decision.
+  // Absent where there is no dismissing: a run's decision, Mission Control.
   onDismiss?: (item: AttentionItem) => void
   // The item is the agent's in view: outlined and labelled "this agent".
   here?: boolean
   pending?: boolean
+}
+
+function Dismiss({ item, pending, onDismiss }: Pick<NeedsYouRowProps, "item" | "pending" | "onDismiss">) {
+  if (!onDismiss) return null
+  return <button type="button" className={quiet} disabled={pending} onClick={() => onDismiss(item)}>Dismiss</button>
 }
 
 // NeedsYouRow draws one item that needs the operator: what kind it is, who
@@ -119,7 +124,7 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
             : <Link key={action.id} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
         })}
         <span className="flex-1" />
-        {onDismiss && <button type="button" className={quiet} disabled={pending} onClick={() => onDismiss(item)}>Dismiss</button>}
+        <Dismiss item={item} pending={pending} onDismiss={onDismiss} />
       </div>
       {reply && replying && (
         <form className="flex items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); send() }}>
