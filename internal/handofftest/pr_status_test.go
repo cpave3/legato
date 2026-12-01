@@ -69,7 +69,7 @@ func TestEveryAPISaysTheSameOfAPullRequest(t *testing.T) {
 		}
 	}
 	same("Shipping", loop.Layers[0].Status)
-	if loop.Ready || !loop.NeedsYou || loop.Checks != service.ShippingChecksPending {
+	if loop.Ready || loop.NeedsYou || loop.Work.State != service.WorkLanding || loop.Checks != service.ShippingChecksPending {
 		t.Errorf("Shipping: ready %v, needs you %v, checks %q", loop.Ready, loop.NeedsYou, loop.Checks)
 	}
 	same("the run page", r.pageDetails(t, view.Run.ID).Layers[0].Status)
