@@ -199,6 +199,24 @@ func TestAStallsDecisionLeavesWithProgress(t *testing.T) {
 	}
 }
 
+// A loop stuck on an author that could not be told is the operator's until it
+// goes on: that the author's session runs says nothing of whether it can be.
+func TestAStuckReviewWaitsUntilTheReconcilerHasItGoOn(t *testing.T) {
+	t.Parallel()
+	f := WorkFacts{TaskID: "card", Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) {
+		l.Reason = reviewAuthorUntold + ofFeedback + " within 10m"
+		l.Author = &WorkAuthorFact{TaskID: "card", State: WorkAgentRunning, Activity: "idle"}
+	})}}
+	d := Derive(f, workNow).Decision
+	if d == nil || d.Kind != WorkDecideStuck {
+		t.Fatalf("the decision is %+v, want the stuck review's", d)
+	}
+	f.Loops[0].Phase = ReviewPhaseWaitingForAuthor
+	if !d.cleared(&f, workNow) {
+		t.Error("it stands after the loop went on")
+	}
+}
+
 // What is never a decision.
 func TestWhatIsNeverADecision(t *testing.T) {
 	t.Parallel()
@@ -213,10 +231,6 @@ func TestWhatIsNeverADecision(t *testing.T) {
 	queued.InMergeQueue = true
 	failing := workPR(PRFailing)
 	failing.MergeState, failing.Failing = "UNSTABLE", []string{"e2e"}
-	untold := func(l *WorkLoopFact) {
-		l.Reason = reviewAuthorUntold + ofFeedback + " within 10m"
-		l.Author = &WorkAuthorFact{TaskID: "card", State: WorkAgentRunning, Activity: "idle"}
-	}
 	waitOn := func(pr string) []WorkConditionFact {
 		return []WorkConditionFact{{Predicate: WorkPredicateMerged, Target: "acme/widget#3", On: pr, Label: "#3 to merge", Known: WorkTargetFact{State: "open"}}}
 	}
@@ -226,7 +240,6 @@ func TestWhatIsNeverADecision(t *testing.T) {
 		"an agent could: it is idle":        {Agents: []WorkAgentFact{workAgent("idle")}, PRs: []WorkPRFact{failing}},
 		"an agent could: it can be resumed": {Agents: []WorkAgentFact{{Status: "interrupted"}}, PRs: []WorkPRFact{failing}},
 		"the steward could":                 {PRs: []WorkPRFact{failing}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}},
-		"the reconciler could":              {Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, untold)}},
 		"a teammate could merge":            {Operator: "cam", PRs: []WorkPRFact{by(workPR(PRReady), "alice")}, Conditions: []WorkConditionFact{{Predicate: WorkPredicateMergedBy, Target: "acme/widget#7", On: "acme/widget#7", Label: "alice to merge #7", Known: WorkTargetFact{State: PRReady}}}},
 		"GitHub merges it: auto-merge":      {PRs: []WorkPRFact{auto}},
 		"GitHub merges it: its merge queue": {PRs: []WorkPRFact{queued}},

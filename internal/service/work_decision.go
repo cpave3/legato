@@ -427,16 +427,13 @@ func (loop *WorkLoopFact) choices() []WorkAction {
 	return out
 }
 
-// reviewUnstuck says a loop is not stuck, or is not the item's, or is stuck
-// only on an author that is back: the reconciler tells it (LEG-732).
+// reviewUnstuck says a loop is not stuck, or is not the item's. One stuck on
+// an author that runs again stays until the reconciler has it go on (LEG-732):
+// an agent that runs may still not be one that can be told.
 func reviewUnstuck(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 	return !slices.ContainsFunc(f.Loops, func(loop WorkLoopFact) bool {
-		return loop.ID == d.thread() && loop.Open && loop.Owner == f.TaskID && loop.Phase == ReviewPhaseStuck && !loop.authorBack()
+		return loop.ID == d.thread() && loop.Open && loop.Owner == f.TaskID && loop.Phase == ReviewPhaseStuck
 	})
-}
-
-func (loop *WorkLoopFact) authorBack() bool {
-	return strings.HasPrefix(loop.Reason, reviewAuthorUntold) && loop.Author != nil && loop.Author.State == WorkAgentRunning
 }
 
 // offerCycle is an item in a loop of conditions, which nothing meets. Its

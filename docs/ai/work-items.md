@@ -74,7 +74,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 | `plan` | Open plan | the plan (a swarm's: its card) | `plan_verdict`: on that revision (`plan:<id>@<revision>`); a new one is a decision of its own |
 | `brief` | Open brief | the brief | `brief_worked_through`: stale, or every thing has an outcome and no gate waits on it. One taken out of the review queue waits only while its gate does |
 | `gate`, `manual_step` | the step's title | its run | `step_settled`: settled, moot, or waiting for its agent |
-| `stuck_review` | Decide: Run another pass (or Watch again), Message the author, End the review | its run | `review_not_stuck`; also once an author that could not be told is back: the reconciler goes on |
+| `stuck_review` | Decide: Run another pass (or Watch again), Message the author, End the review | its run | `review_not_stuck`: an author that runs again is not yet one that can be told, so it stands until the reconciler has the loop go on |
 | `merge` | Merge #12 (despite …) | the pull request | `merged_or_not_ready`: merged, closed, pushed to, or ready no more |
 | `review` | Review #12 | the pull request | `reviewed_or_not_needed`: the operator's approval at this head, a request for changes, or no review is all that is left |
 | `bring_home` | Bring home (Take back, of one the worker lost) | the card | `handoff_closed`; a card away on a worker that is done with it, failed it or lost it, as last known while the worker is not reached |
