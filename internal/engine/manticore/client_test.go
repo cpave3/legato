@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -97,5 +99,40 @@ func TestAnAnswerThatIsNotUsageIsAnError(t *testing.T) {
 
 	if _, err := New(server.URL).Summary(context.Background(), time.Now()); err == nil {
 		t.Fatal("a page that is not JSON should be an error")
+	}
+}
+
+func TestRequestsReturnsEachServedRequestWithItsUpstream(t *testing.T) {
+	page := func(items string) string { return `{"items":[` + items + `],"total":3,"page":1,"pageSize":2}` }
+	var queries []url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		if r.URL.Path != "/api/dashboard/events" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		body := page(`{"modelId":"gpt","upstreamName":"codex","status":"success","promptTokens":118101,"completionTokens":92,"createdAt":"2026-11-30T08:04:08.477Z"},
+			{"modelId":"gpt","upstreamName":"codex","status":"error","promptTokens":1,"completionTokens":0,"createdAt":"2026-11-30T08:04:07Z"}`)
+		if r.URL.Query().Get("page") == "2" {
+			body = page(`{"modelId":"glm-5.3-flash","upstreamName":"synthetic","status":"success","promptTokens":null,"completionTokens":null,"createdAt":"2026-11-30T08:03:47Z"}`)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+
+	from := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
+	got, err := New(server.URL).Requests(context.Background(), from, from.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Request{
+		{At: time.Date(2026, 11, 30, 8, 4, 8, 477_000_000, time.UTC), Model: "gpt", Upstream: "codex", PromptTokens: 118101, CompletionTokens: 92},
+		{At: time.Date(2026, 11, 30, 8, 3, 47, 0, time.UTC), Model: "glm-5.3-flash", Upstream: "synthetic"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("requests = %+v", got)
+	}
+	if len(queries) != 2 || queries[0].Get("startDate") != "2026-11-30T08:00:00Z" || queries[0].Get("endDate") != "2026-11-30T09:00:00Z" {
+		t.Errorf("queries = %v", queries)
 	}
 }

@@ -223,7 +223,7 @@ var routeClassTable = []routeClassEntry{
 	// Attention and report
 	{"GET", "/api/attention", ClassRead, "List what needs attention"},
 	{"GET", "/api/report", ClassRead, "Read the time report"},
-	{"GET", "/api/report/usage", ClassRead, "Read token usage by agent, task, workflow, step, role, model, repo, account or day"},
+	{"GET", "/api/report/usage", ClassRead, "Read token usage by agent, task, workflow, step, role, model, repo, subscription, account or day"},
 	{"POST", "/api/attention/{id}/actions/{action_id}", ClassChange, "Take an attention item's action"},
 	{"POST", "/api/attention/{id}/dismiss", ClassChange, "Dismiss an attention item"},
 

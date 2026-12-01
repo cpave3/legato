@@ -32,13 +32,24 @@ func TestUsageReportCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	cost := int64(1_250_000)
-	if err := db.RecordUsageEvents(ctx, []store.UsageEvent{{ExecutionID: "ex-1", At: now, Tool: "claude-code", Model: "m", RequestID: "a", InputTokens: 500, CacheReadTokens: 1500, CostMicroUSD: &cost}}); err != nil {
+	if err := db.RecordUsageEvents(ctx, []store.UsageEvent{{ExecutionID: "ex-1", At: now, Tool: "claude-code", Model: "claude-opus-5-5", RequestID: "a", InputTokens: 500, CacheReadTokens: 1500, CostMicroUSD: &cost}}); err != nil {
 		t.Fatal(err)
+	}
+	for minute, percent := range []float64{10, 14} {
+		if err := db.RecordUsageMeters(ctx, "claude", now.Add(time.Duration(minute)*time.Minute-30*time.Second), []store.UsageMeterReading{{Meter: "weekly", Percent: percent}}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	db.Close()
 
 	out, code := runCLICaptured(t, "usage", "report", "--group-by", "task", "--task", "LEG-1")
-	if code != 0 || !strings.Contains(out, "2.0k tokens in 1 requests, about $1.25") || !strings.Contains(out, "LEG-1  Fix it") || !strings.Contains(out, "75%") {
+	if code != 0 || !strings.Contains(out, "2.0k tokens in 1 requests: 500 input, 0 output, 1.5k cache read, 0 cache write.") || strings.Contains(out, "$") || !strings.Contains(out, "LEG-1  Fix it") || !strings.Contains(out, "75%") {
+		t.Fatalf("%d:\n%s", code, out)
+	}
+	if !strings.Contains(out, "Used 4.0% of Claude weekly.") || strings.Count(out, "4.0% of Claude weekly") != 2 {
+		t.Fatalf("no share of the window:\n%s", out)
+	}
+	if out, code = runCLICaptured(t, "usage", "report", "--group-by", "task", "--api-equivalent"); code != 0 || !strings.Contains(out, "API-EQUIVALENT") || !strings.Contains(out, "$1.25") {
 		t.Fatalf("%d:\n%s", code, out)
 	}
 	out, code = runCLICaptured(t, "usage", "report", "--group-by", "role", "--json")

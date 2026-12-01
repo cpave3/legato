@@ -9,7 +9,7 @@ vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../lib/api", () => ({ apiFetch: vi.fn() }))
 
 const mockedApiFetch = vi.mocked(apiFetch)
-const answer = (requests: number, rows: unknown[] = []) => ({ ok: true, json: async () => ({ totals: { requests, tokens: 1_200_000, cost_usd: 3.4, unpriced_requests: 1 }, rows }) } as Response)
+const answer = (requests: number, rows: unknown[] = []) => ({ ok: true, json: async () => ({ totals: { requests, tokens: 1_200_000, subscriptions: [{ id: "claude:work", name: "Claude · Work", requests, tokens: 1_000_000, windows: [{ meter: "five_hour", label: "5-hour", percent: 18.2 }, { meter: "weekly", label: "weekly", percent: 3.12 }] }, { id: "", name: "Unknown subscription", requests, tokens: 200_000, windows: [] }] }, rows }) } as Response)
 
 afterEach(() => { cleanup(); mockedApiFetch.mockReset() })
 
@@ -17,7 +17,7 @@ describe("UsageLine", () => {
   it("says what a run used and leads to its steps", async () => {
     mockedApiFetch.mockResolvedValue(answer(9))
     render(<MemoryRouter><UsageLine filter="run" value="wr-1" group="step" /></MemoryRouter>)
-    const link = await screen.findByRole("link", { name: "1.2M tokens · $3.40+" })
+    const link = await screen.findByRole("link", { name: "1.2M tokens, 18% of Claude · Work 5-hour, 3.1% of Claude · Work weekly" })
     expect(link.getAttribute("href")).toBe("/reports/usage?run=wr-1&group=step&range=all")
     expect(mockedApiFetch.mock.calls[0][1]).toBe("/api/report/usage?group_by=step&run=wr-1")
   })

@@ -414,7 +414,7 @@ Read your Claude, Codex and OpenCode Go subscriptions' usage limits and select d
 | `usage.poll_interval` | duration | `5m` | How often each subscription's usage is read. At least `2m`. |
 | `usage.retention.event_days` | number | `90` | How many days each model request of your agents is kept (token usage). After that, only each day's sums are. |
 | `usage.retention.rollup_days` | number | `365` | How many days those daily sums are kept, never fewer than `usage.retention.event_days`. |
-| `usage.prices` | list | the Claude API's list prices | What models' tokens cost, for the estimated cost of token usage: see the price fields below. An entry adds a model, or replaces the default for it. `config.yaml` only. |
+| `usage.prices` | list | the Claude API's list prices | What models' tokens cost, for the API-equivalent cost of token usage: see the price fields below. An entry adds a model, or replaces the default for it. `config.yaml` only. |
 | `usage.fallback_profile` | string | none | A usage profile to use when no rule matches. Empty keeps your usual defaults. Applies without a restart. |
 
 Prices are in US dollars per million tokens. Legato knows the list prices of the current Claude models; a model with no price counts its tokens and has no cost. See [Time and usage](/legato/using/token-usage/).

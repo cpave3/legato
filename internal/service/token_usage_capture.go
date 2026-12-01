@@ -60,6 +60,9 @@ type TokenUsageCaptureOptions struct {
 	// Roots are the Claude Code folders (~/.claude and each account's); a
 	// session file is opened only in one's projects.
 	Roots []string
+	// Upstreams says which upstream served the requests through Manticore;
+	// nil without Manticore.
+	Upstreams UsageUpstreams
 	// EventDays and RollupDays are the retention.
 	EventDays, RollupDays int
 	Now                   func() time.Time
@@ -72,6 +75,11 @@ type TokenUsageCapture struct {
 	passed bool
 	pruned time.Time
 	failed map[string]bool
+	// askedUpstreams is when Manticore was last asked, answeredUpstreams when
+	// it last answered.
+	askedUpstreams    time.Time
+	answeredUpstreams time.Time
+	upstreamsFailed   bool
 }
 
 func NewTokenUsageCapture(opts TokenUsageCaptureOptions) *TokenUsageCapture {
@@ -136,7 +144,7 @@ func (c *TokenUsageCapture) Read(ctx context.Context) error {
 		c.readSubagents(ctx, t, roots)
 	}
 	c.passed = true
-	return c.price(ctx)
+	return errors.Join(c.attribute(ctx), c.price(ctx))
 }
 
 func (c *TokenUsageCapture) readSubagents(ctx context.Context, t store.UsageTranscript, roots []string) {

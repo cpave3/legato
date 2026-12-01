@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -94,6 +95,55 @@ func (c *Client) Hourly(ctx context.Context, since time.Time) ([]Bucket, error) 
 		}
 	}
 	return buckets, nil
+}
+
+// Request is one request an instance served, and the upstream it went to.
+type Request struct {
+	At               time.Time
+	Model            string
+	Upstream         string
+	PromptTokens     int64
+	CompletionTokens int64
+}
+
+const (
+	requestsPage = 200
+	// requestsPages bounds one read: newer requests come first.
+	requestsPages = 50
+)
+
+// Requests returns the requests an instance served in a span of time, newest
+// first, at most 10,000. A count the upstream did not give is 0.
+func (c *Client) Requests(ctx context.Context, from, to time.Time) ([]Request, error) {
+	var out []Request
+	for page, seen := 1, 0; page <= requestsPages; page++ {
+		var body struct {
+			Items []struct {
+				CreatedAt        time.Time `json:"createdAt"`
+				ModelID          string    `json:"modelId"`
+				UpstreamName     string    `json:"upstreamName"`
+				Status           string    `json:"status"`
+				PromptTokens     int64     `json:"promptTokens"`
+				CompletionTokens int64     `json:"completionTokens"`
+			} `json:"items"`
+			Total int `json:"total"`
+		}
+		query := url.Values{"page": {strconv.Itoa(page)}, "pageSize": {strconv.Itoa(requestsPage)}, "sortBy": {"createdAt"}, "sortDir": {"desc"},
+			"startDate": {utc(from)}, "endDate": {utc(to)}}
+		if err := c.get(ctx, "/api/dashboard/events", query, &body); err != nil {
+			return nil, err
+		}
+		for _, item := range body.Items {
+			if item.Status == "success" && item.UpstreamName != "" {
+				out = append(out, Request{At: item.CreatedAt.UTC(), Model: item.ModelID, Upstream: item.UpstreamName,
+					PromptTokens: item.PromptTokens, CompletionTokens: item.CompletionTokens})
+			}
+		}
+		if seen += len(body.Items); len(body.Items) == 0 || seen >= body.Total {
+			break
+		}
+	}
+	return out, nil
 }
 
 // utc writes a time the way Manticore accepts one: in UTC, to the second.

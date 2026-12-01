@@ -70,10 +70,11 @@ func filter(group string, values ...string) func(*UsageQuery) {
 
 func nested(how string) func(*UsageQuery) { return func(q *UsageQuery) { q.Nested = how } }
 
-func costs(rows []UsageRow) string {
+// weights are the rows' usage, in use's weights.
+func weights(rows []UsageRow) string {
 	var parts []string
 	for _, row := range rows {
-		parts = append(parts, fmt.Sprintf("%s=%g", row.Key, row.CostUSD))
+		parts = append(parts, fmt.Sprintf("%s=%d", row.Key, row.Tokens/100))
 	}
 	return strings.Join(parts, " ")
 }
@@ -129,10 +130,10 @@ func TestUsageReportGroupsByEveryCut(t *testing.T) {
 		UsageByLoop:     "rl-1=10 =8",
 	} {
 		report := f.report(group)
-		if got := costs(report.Rows); got != want {
+		if got := weights(report.Rows); got != want {
 			t.Errorf("by %s: %s, want %s", group, got, want)
 		}
-		if report.Totals.CostUSD != 18 || report.Totals.Requests != 5 || report.Totals.Tokens != 1800 {
+		if report.Totals.Tokens != 1800 || report.Totals.Requests != 5 {
 			t.Errorf("by %s: totals %+v", group, report.Totals)
 		}
 	}
@@ -151,7 +152,7 @@ func TestUsageReportFoldsPassesAndRollsNestedRunsUp(t *testing.T) {
 	t.Parallel()
 	f := newUsageReports(t)
 	own := f.report(UsageByStep, nested(UsageNestedOwn))
-	if got := costs(own.Rows); got != "review-loop/review/*/pass=10 deliver/build-macro=7 =1" {
+	if got := weights(own.Rows); got != "review-loop/review/*/pass=10 deliver/build-macro=7 =1" {
 		t.Fatalf("own steps: %s", got)
 	}
 	// The headline's runs are the outermost ones however the rows are read.
@@ -164,10 +165,10 @@ func TestUsageReportFoldsPassesAndRollsNestedRunsUp(t *testing.T) {
 	}
 	// On the parent run's page the review is one step; on the child's own,
 	// its steps.
-	if got := costs(f.report(UsageByStep, filter(UsageByRun, "wr-2")).Rows); got != "deliver/review=10 deliver/build-macro=3" {
+	if got := weights(f.report(UsageByStep, filter(UsageByRun, "wr-2")).Rows); got != "deliver/review=10 deliver/build-macro=3" {
 		t.Fatalf("parent run: %s", got)
 	}
-	if got := costs(f.report(UsageByStep, filter(UsageByRun, "wr-child")).Rows); got != "review-loop/review/*/pass=10" {
+	if got := weights(f.report(UsageByStep, filter(UsageByRun, "wr-child")).Rows); got != "review-loop/review/*/pass=10" {
 		t.Fatalf("child run: %s", got)
 	}
 }
@@ -178,7 +179,7 @@ func TestUsageReportBreaksAStepDownByDefinition(t *testing.T) {
 	t.Parallel()
 	f := newUsageReports(t)
 	row := f.report(UsageByStep, filter(UsageByStep, "deliver/build-macro")).Rows[0]
-	if len(row.Versions) != 2 || row.Versions[0].Label != "v2026-11-30" || row.Versions[0].CostUSD != 3 || row.Versions[1].Label != "v2026-11-29" || row.Versions[1].CostUSD != 4 {
+	if len(row.Versions) != 2 || row.Versions[0].Label != "v2026-11-30" || row.Versions[0].Tokens != 300 || row.Versions[1].Label != "v2026-11-29" || row.Versions[1].Tokens != 400 {
 		t.Fatalf("versions = %+v", row.Versions)
 	}
 	if row.Runs == nil || row.Runs.Runs != 2 {
@@ -207,7 +208,7 @@ func TestUsageReportFilters(t *testing.T) {
 	f := newUsageReports(t)
 	for name, c := range map[string]struct {
 		changes []func(*UsageQuery)
-		want    float64
+		want    int64
 	}{
 		"a task by its key":            {[]func(*UsageQuery){filter(UsageByTask, "LEG-2")}, 13},
 		"a run and what is nested":     {[]func(*UsageQuery){filter(UsageByRun, "wr-2")}, 13},
@@ -220,8 +221,8 @@ func TestUsageReportFilters(t *testing.T) {
 		"a value nothing has":          {[]func(*UsageQuery){filter(UsageByModel, "x")}, 0},
 		"a range that leaves some out": {[]func(*UsageQuery){func(q *UsageQuery) { q.From = reportDay.Add(-time.Hour) }}, 14},
 	} {
-		if got := f.report(UsageByRole, c.changes...).Totals.CostUSD; got != c.want {
-			t.Errorf("%s: $%g, want $%g", name, got, c.want)
+		if got := f.report(UsageByRole, c.changes...).Totals.Tokens / 100; got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
 		}
 	}
 	for name, q := range map[string]UsageQuery{
@@ -251,13 +252,13 @@ func TestUsageReportHeadline(t *testing.T) {
 	}
 	report := f.report(UsageByRole)
 	h := report.Headline
-	if h.MergedPRs != 2 || h.CostPerMergedPR == nil || *h.CostPerMergedPR != 6.5 {
-		t.Errorf("merged: %d, %v; want LEG-2's $13 over its two", h.MergedPRs, h.CostPerMergedPR)
+	if h.MergedPRs != 2 || h.TokensPerMergedPR == nil || *h.TokensPerMergedPR != 650 {
+		t.Errorf("merged: %d, %v; want LEG-2's 1300 tokens over its two", h.MergedPRs, h.TokensPerMergedPR)
 	}
-	if h.Review.CostUSD != 10 || h.Build.CostUSD != 7 || h.Other.CostUSD != 1 {
-		t.Errorf("review %g, build %g, other %g", h.Review.CostUSD, h.Build.CostUSD, h.Other.CostUSD)
+	if h.Review.Tokens != 1000 || h.Build.Tokens != 700 || h.Other.Tokens != 100 {
+		t.Errorf("review %d, build %d, other %d", h.Review.Tokens, h.Build.Tokens, h.Other.Tokens)
 	}
-	if h.Runs.Runs != 2 || h.Runs.MedianUSD != 4 || h.Runs.P90USD != 13 {
+	if h.Runs.Runs != 2 || h.Runs.MedianTokens != 400 || h.Runs.P90Tokens != 1300 {
 		t.Errorf("runs = %+v", h.Runs)
 	}
 	if len(h.TopRuns) != 2 || h.TopRuns[0].RunID != "wr-2" || h.TopRuns[0].Label != "LEG-2" || len(h.TopTasks) != 3 {
@@ -275,13 +276,13 @@ func TestUsageReportReadsFewSpansAsItReadsMany(t *testing.T) {
 	ctx := context.Background()
 	f := newUsageReports(t)
 	all := f.report(UsageByModel, filter(UsageByTask, "t2"), filter(UsageByModel, "claude-opus-5-5"))
-	if all.Totals.CostUSD != 3 {
+	if all.Totals.Tokens != 300 {
 		t.Fatalf("filtered = %+v", all.Totals)
 	}
 	if err := f.db.PruneUsage(ctx, reportDay.AddDate(0, 0, 2), reportDay.AddDate(0, 0, -30)); err != nil {
 		t.Fatal(err)
 	}
-	if rolled := f.report(UsageByModel, filter(UsageByTask, "t2"), filter(UsageByModel, "claude-opus-5-5")); rolled.Totals.CostUSD != 3 {
+	if rolled := f.report(UsageByModel, filter(UsageByTask, "t2"), filter(UsageByModel, "claude-opus-5-5")); rolled.Totals.Tokens != 300 {
 		t.Fatalf("after the rollup = %+v", rolled.Totals)
 	}
 	whole, err := f.db.QueryUsage(ctx, reportDay.AddDate(0, 0, -7), reportDay.AddDate(0, 0, 1))
@@ -330,20 +331,20 @@ func TestUsageReportOfARunInTheMiddleIncludesTheRunsItCalled(t *testing.T) {
 		"wr-b": "deliver/build=10 deliver/review=7",
 		"wr-c": "review-loop/review/*/pass=7",
 	} {
-		if got := costs(f.report(UsageByStep, filter(UsageByRun, run)).Rows); got != want {
+		if got := weights(f.report(UsageByStep, filter(UsageByRun, run)).Rows); got != want {
 			t.Errorf("steps of %s: %s, want %s", run, got, want)
 		}
 	}
-	if got := costs(f.report(UsageByRun, filter(UsageByRun, "wr-b")).Rows); got != "wr-b=17" {
+	if got := weights(f.report(UsageByRun, filter(UsageByRun, "wr-b")).Rows); got != "wr-b=17" {
 		t.Errorf("run wr-b: %s", got)
 	}
-	if got := costs(f.report(UsageByStep, filter(UsageByRun, "wr-b"), nested(UsageNestedOwn)).Rows); got != "deliver/build=10 review-loop/review/*/pass=7" {
+	if got := weights(f.report(UsageByStep, filter(UsageByRun, "wr-b"), nested(UsageNestedOwn)).Rows); got != "deliver/build=10 review-loop/review/*/pass=7" {
 		t.Errorf("wr-b's runs on their own: %s", got)
 	}
-	if got := costs(f.report(UsageByExecution, filter(UsageByRun, "wr-b"), filter(UsageByStep, "deliver/review")).Rows); got != "ex-5=7" {
+	if got := weights(f.report(UsageByExecution, filter(UsageByRun, "wr-b"), filter(UsageByStep, "deliver/review")).Rows); got != "ex-5=7" {
 		t.Errorf("the executions of wr-b's review: %s", got)
 	}
-	if got := costs(f.report(UsageByWorkflow).Rows); got != "outer=18" {
+	if got := weights(f.report(UsageByWorkflow).Rows); got != "outer=18" {
 		t.Errorf("workflows: %s", got)
 	}
 }
@@ -360,8 +361,8 @@ func TestUsageReportRefusesPartOfADayItKeepsOnlyASumOf(t *testing.T) {
 	between := func(from, to time.Time) func(*UsageQuery) {
 		return func(q *UsageQuery) { q.From, q.To = from, to }
 	}
-	if got := f.report(UsageByRole, between(day, noon)).Totals.CostUSD; got != 14 {
-		t.Fatalf("before the prune: $%g", got)
+	if got := f.report(UsageByRole, between(day, noon)).Totals.Tokens; got != 1400 {
+		t.Fatalf("before the prune: $%d", got)
 	}
 	if err := f.db.PruneUsage(ctx, day.AddDate(0, 0, 1), day.AddDate(0, 0, -365)); err != nil {
 		t.Fatal(err)
@@ -376,10 +377,10 @@ func TestUsageReportRefusesPartOfADayItKeepsOnlyASumOf(t *testing.T) {
 			}
 		}
 	}
-	if got := f.report(UsageByRole, between(day, day.AddDate(0, 0, 1))).Totals.CostUSD; got != 14 {
-		t.Errorf("the whole day: $%g", got)
+	if got := f.report(UsageByRole, between(day, day.AddDate(0, 0, 1))).Totals.Tokens; got != 1400 {
+		t.Errorf("the whole day: $%d", got)
 	}
-	if got := f.report(UsageByRole, between(time.Time{}, day.Add(36*time.Hour))).Totals.CostUSD; got != 18 {
-		t.Errorf("everything, to part of a day still kept in full: $%g", got)
+	if got := f.report(UsageByRole, between(time.Time{}, day.Add(36*time.Hour))).Totals.Tokens; got != 1800 {
+		t.Errorf("everything, to part of a day still kept in full: $%d", got)
 	}
 }

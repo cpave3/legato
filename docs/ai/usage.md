@@ -89,6 +89,8 @@ Claude's endpoint is undocumented; Codex's is an app-server call; OpenCode Go's 
   - `AsOf` is the read's time, or the log event's time.
 - `UsageReasonText`, `UsageProviderName` and `UsageMeterLabel` are the TUI's and CLI's words. The web UI keeps its own words in `web/src/lib/usage.ts`.
 
+- **Meter moves:** each reading that succeeds also goes to `RecordUsageMeters`, which keeps how the meters rose for the token usage report's shares ([Token usage](token-usage.md) § Subscription share).
+
 ## Runtime: `cmd/legato/usage_runtime.go`
 
 - `usageReaders` follows `usage.claude.enabled` and `usage.codex.enabled` (both on when unset) and `usage.opencode.enabled` (off when unset). OpenCode Go's reader is built with the key the settings resolved into the process; a config.yaml pin that still names a secret (`legato://`/`op://`) resolves through the sealed store once at wiring, and a secret that cannot be read is no key (`missing_key`), never an error that names it.

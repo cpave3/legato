@@ -1,0 +1,1 @@
+The Usage page (LEG-751) on a scratch Legato with made-up usage and meter readings: `desktop.png` (1280 px) and `mobile-390.png` by step, `desktop-api.png` by model with the API-equivalent column asked for.
