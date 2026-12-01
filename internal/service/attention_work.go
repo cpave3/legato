@@ -117,11 +117,13 @@ func (a *WorkAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, 
 	for i := range items.Items {
 		item := &items.Items[i]
 		d := item.led()
-		if d == nil || d.recorded() || seen[d.ID] {
+		if d == nil || item.recorded(d) {
 			continue
 		}
-		seen[d.ID] = true
-		out = append(out, workAttentionInput(item, d))
+		if in := workAttentionInput(item, d); !seen[in.SourceKey] {
+			seen[in.SourceKey] = true
+			out = append(out, in)
+		}
 	}
 	untied, err := a.untied(ctx)
 	return append(out, untied...), err
@@ -135,13 +137,28 @@ func (item *WorkItem) led() *WorkDecision {
 	return item.Decision
 }
 
-// recorded says a decision is answered at a record of its own: an approval,
-// or an operator item.
-func (d *WorkDecision) recorded() bool { return d.asked() == 0 && d.On.ID != "" }
+// recorded says a decision of the item is answered at a record here: an
+// approval, or an operator item. One of a worker's is on that worker.
+func (item *WorkItem) recorded(d *WorkDecision) bool {
+	return item.Worker == nil && d.asked() == 0 && d.On.ID != ""
+}
+
+// entryKey is the source key of a decision's entry: its ID, with its card's
+// before it when the ID is a worker's own, which may be one here too.
+func (item *WorkItem) entryKey(d *WorkDecision) string {
+	return workEntryKey(item.TaskID, item.Worker != nil, d)
+}
+
+func workEntryKey(taskID string, away bool, d *WorkDecision) string {
+	if !away || d.Kind == WorkDecideBringHome || d.Kind == WorkDecideAway {
+		return d.ID
+	}
+	return "away:" + taskID + ":" + d.ID
+}
 
 func workAttentionInput(item *WorkItem, d *WorkDecision) AttentionInput {
 	return AttentionInput{
-		SignalKind: workDecisionSignal(d.Kind), SourceKey: d.ID, SourceRevision: workAttentionRevision(d),
+		SignalKind: workDecisionSignal(d.Kind), SourceKey: item.entryKey(d), SourceRevision: workAttentionRevision(d),
 		TaskID: item.TaskID, Title: cmp.Or(item.Title, item.Key), Reason: item.why(d), Category: "work", Urgency: "normal",
 		Navigation: AttentionNavigation{Kind: "work_item", Target: item.TaskID},
 		Actions: []AttentionAction{
@@ -177,35 +194,9 @@ func workAttentionRevision(d *WorkDecision) string {
 	return d.Since.UTC().Format(time.RFC3339) + ":" + hex.EncodeToString(sum[:6])
 }
 
-// workRecordIDs are the IDs a decision of an approval's or an operator item's
-// record may have.
-func workRecordIDs(producer, sourceKey string) []string {
-	switch producer {
-	case "approvals":
-		return []string{WorkDecideApproval + ":" + sourceKey, WorkDecideQuestion + ":" + sourceKey}
-	case OperatorItemsAttentionProducer:
-		return []string{WorkDecideQuestion + ":" + sourceKey}
-	case WorkAttentionProducer:
-		return []string{sourceKey}
-	}
-	return nil
-}
-
-// workRecords are the approvals and the operator items that are decisions.
-func workRecords(items []WorkItem) map[string][]string {
-	var ids []string
-	for i := range items {
-		if items[i].Lane != WorkLaneNeedsYou {
-			continue
-		}
-		for _, d := range items[i].decisions() {
-			if d.recorded() {
-				ids = append(ids, d.On.ID)
-			}
-		}
-	}
-	slices.Sort(ids)
-	return map[string][]string{"approvals": ids, OperatorItemsAttentionProducer: ids}
+// hasRecords says a producer's items are records that may be decisions.
+func hasRecords(producer string) bool {
+	return producer == "approvals" || producer == OperatorItemsAttentionProducer
 }
 
 // untiedFailedFor is how long a failed run tied to no work is listed.
@@ -261,10 +252,16 @@ func (a *WorkAttentionAdapter) askingAgents(ctx context.Context, asks []store.Un
 	return out, nil
 }
 
+// untiedKey opens the source keys of untied threads, untiedAgentKey an agent's.
+const (
+	untiedKey      = "untied:"
+	untiedAgentKey = untiedKey + store.WorkLinkAgent + ":"
+)
+
 func untiedInput(ask store.UntiedAsk) AttentionInput {
 	page, label := untiedPage(ask)
 	in := AttentionInput{
-		SignalKind: AttentionSignalWorkUntied, SourceKey: "untied:" + ask.Kind + ":" + ask.ThreadID, SourceRevision: ask.Mark,
+		SignalKind: AttentionSignalWorkUntied, SourceKey: untiedKey + ask.Kind + ":" + ask.ThreadID, SourceRevision: ask.Mark,
 		Title: cmp.Or(ask.Title, ask.ThreadID), Reason: untiedReason(ask) + untiedWhy(ask), Detail: ask.Detail, Category: "work", Urgency: "normal",
 		Navigation: page.navigation, Actions: []AttentionAction{{ID: "open", Label: label, Kind: "navigate", Intent: "primary", Href: page.href}},
 	}

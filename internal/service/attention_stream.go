@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
 	"slices"
 	"time"
 
@@ -39,51 +40,65 @@ type streamDecision struct {
 	decision *WorkDecision
 }
 
-func streamDecisions(items []WorkItem) map[string]streamDecision {
-	out := map[string]streamDecision{}
+// streamWork are the decisions of the work as entries find theirs: by the key
+// of their own, and by the ID of their record.
+type streamWork struct {
+	entries, records map[string]streamDecision
+}
+
+func newStreamWork(items []WorkItem) streamWork {
+	out := streamWork{entries: map[string]streamDecision{}, records: map[string]streamDecision{}}
 	for i := range items {
 		item := &items[i]
-		if item.Lane != WorkLaneNeedsYou || item.Decision == nil {
+		lead := item.led()
+		if lead == nil {
 			continue
 		}
-		if _, taken := out[item.Decision.ID]; !taken {
-			out[item.Decision.ID] = streamDecision{item, item.Decision}
+		if key := item.entryKey(lead); out.entries[key].decision == nil {
+			out.entries[key] = streamDecision{item, lead}
+		}
+		if item.recorded(lead) {
+			out.records[lead.On.ID] = streamDecision{item, lead}
 		}
 		for j := range item.Also {
-			if d := &item.Also[j]; d.recorded() {
-				out[d.ID] = streamDecision{item, d}
+			if d := &item.Also[j]; item.recorded(d) {
+				out.records[d.On.ID] = streamDecision{item, d}
 			}
 		}
 	}
 	return out
 }
 
-// join gives the items their decisions.
-func (s *AttentionService) join(ctx context.Context, items []AttentionItem) {
-	work, err := s.workItems(ctx)
-	if err != nil && ctx.Err() == nil {
-		// The items stand as they were last known, without their work.
-		log.Printf("attention: reading the work: %v", err)
+// of is the decision an entry is, its nil decision for none.
+func (w streamWork) of(producer, sourceKey string) streamDecision {
+	switch {
+	case producer == WorkAttentionProducer:
+		return w.entries[sourceKey]
+	case hasRecords(producer):
+		return w.records[sourceKey]
 	}
-	decisions := streamDecisions(work)
-	for i := range items {
-		items[i].decided(decisions)
-	}
+	return streamDecision{}
 }
 
-func (item *AttentionItem) decided(decisions map[string]streamDecision) {
-	item.NoDismiss = item.Producer == WorkAttentionProducer && isWorkDecision(item.SignalKind)
-	for _, id := range workRecordIDs(item.Producer, item.SourceKey) {
-		of, known := decisions[id]
-		if !known {
-			continue
-		}
-		item.NoDismiss = true
-		item.Decision, item.Work, item.TaskKey, item.WorkHref = of.decision, of.item.shown(), of.item.Key, workItemPath(of.item.TaskID)
-		if item.Producer == WorkAttentionProducer {
-			item.Title, item.Reason = cmp.Or(of.item.Title, of.item.Key), of.item.why(of.decision)
-		}
+// join gives the items their decisions. Work that cannot be read leaves them
+// as they were last known, without.
+func (s *AttentionService) join(ctx context.Context, items []AttentionItem) error {
+	work, err := s.workItems(ctx)
+	decisions := newStreamWork(work)
+	for i := range items {
+		items[i].decided(decisions.of(items[i].Producer, items[i].SourceKey))
+	}
+	return err
+}
+
+func (item *AttentionItem) decided(of streamDecision) {
+	item.NoDismiss = of.decision != nil || (item.Producer == WorkAttentionProducer && isWorkDecision(item.SignalKind))
+	if of.decision == nil {
 		return
+	}
+	item.Decision, item.Work, item.TaskKey, item.WorkHref = of.decision, of.item.shown(), of.item.Key, workItemPath(of.item.TaskID)
+	if item.Producer == WorkAttentionProducer {
+		item.Title, item.Reason = cmp.Or(of.item.Title, of.item.Key), of.item.why(of.decision)
 	}
 }
 
@@ -199,30 +214,30 @@ func (s *AttentionService) refuseDismissal(ctx context.Context, stored *store.At
 	if stored.Producer == WorkAttentionProducer && isWorkDecision(stored.SignalKind) {
 		return ErrAttentionDecision
 	}
-	ids := workRecordIDs(stored.Producer, stored.SourceKey)
-	if len(ids) == 0 {
+	if !hasRecords(stored.Producer) {
 		return nil
 	}
 	work, err := s.workItems(ctx)
 	if err != nil {
 		return err
 	}
-	decisions := streamDecisions(work)
-	if slices.ContainsFunc(ids, func(id string) bool { return decisions[id].decision != nil }) {
+	if newStreamWork(work).of(stored.Producer, stored.SourceKey).decision != nil {
 		return ErrAttentionDecision
 	}
 	return nil
 }
 
-// reopenDecisions opens the approvals and operator items that are decisions
-// and were dismissed: before this Legato (LEG-747), or before they were one.
+// reopenDecisions opens the items that are decisions and were dismissed: before
+// this Legato (LEG-747), or by an older one beside it, or before they were one.
 func (s *AttentionService) reopenDecisions(ctx context.Context) error {
 	work, err := s.workItems(ctx)
 	if err != nil {
 		return err
 	}
-	for producer, ids := range workRecords(work) {
-		reopened, err := s.store.ReopenAttention(ctx, producer, ids)
+	decisions := newStreamWork(work)
+	records := slices.Collect(maps.Keys(decisions.records))
+	for producer, keys := range map[string][]string{WorkAttentionProducer: slices.Collect(maps.Keys(decisions.entries)), "approvals": records, OperatorItemsAttentionProducer: records} {
+		reopened, err := s.store.ReopenAttention(ctx, producer, keys)
 		if err != nil {
 			return err
 		}
@@ -234,11 +249,12 @@ func (s *AttentionService) reopenDecisions(ctx context.Context) error {
 }
 
 // RetiredAttentionProducers made items of the work before the state engine
-// did: they judge nothing any more (LEG-747).
+// did: they judge nothing any more (LEG-747). Nothing of theirs is listed, as no
+// Legato registers them: an older Legato on the database, which no migration stops, may make it still.
 var RetiredAttentionProducers = []string{"workflows", "pull_requests", "agents", "interrupted_agents", "plans"}
 
 // Retire resolves what the retired producers left open or dismissed. It is
-// asked at each start, and finds nothing after the first.
+// asked at each start and sweep: an older Legato may make it again.
 func (s *AttentionService) Retire(ctx context.Context) error {
 	n, err := s.store.RetireAttention(ctx, RetiredAttentionProducers)
 	if n > 0 {

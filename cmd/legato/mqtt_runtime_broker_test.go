@@ -116,7 +116,7 @@ func TestMQTTRuntimeAttentionCLIReconciliationConverges(t *testing.T) {
 	configureReviewCLITest(t, dbPath)
 	bus := events.New()
 	attention := service.NewAttentionService(db, bus)
-	if _, err := attention.Upsert(context.Background(), service.AttentionInput{Producer: "plans", SourceKey: "gone", SourceRevision: "1", SignalKind: service.AttentionSignalPlanDecision, Title: "private stale plan", Reason: "Decision", Category: "plan", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "task", Target: "gone"}}); err != nil {
+	if _, err := attention.Upsert(context.Background(), service.AttentionInput{Producer: service.OperatorItemsAttentionProducer, SourceKey: "gone", SourceRevision: "1", SignalKind: service.AttentionSignalOperatorAction, Title: "private stale request", Reason: "Decision", Category: "plan", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "task", Target: "gone"}}); err != nil {
 		t.Fatal(err)
 	}
 	server, err := ipc.NewServer(filepath.Join(ipc.SocketDir(), "mqtt-cli.sock"), func(msg ipc.Message) {

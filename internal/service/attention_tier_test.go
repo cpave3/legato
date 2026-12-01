@@ -160,7 +160,7 @@ func TestTodaysListClearsItself(t *testing.T) {
 	}
 	stored("usage", AttentionSignalUsageProfileSwitched, "1")
 
-	before, err := attention.List(ctx, AttentionFilter{})
+	before, err := db.ListAttentionItems(ctx, "open", nil)
 	if err != nil || len(before) != 22 {
 		t.Fatalf("%d items stored, %v; want today's 22", len(before), err)
 	}

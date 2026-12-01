@@ -160,10 +160,6 @@ var defaultAttentionSignals = []string{
 	AttentionSignalSettingsRestart,
 	AttentionSignalSettingsMove,
 	AttentionSignalReevePeer,
-	AttentionSignalHandoffDone,
-	AttentionSignalHandoffFailed,
-	AttentionSignalHandoffReviewStuck,
-	AttentionSignalHandoffLost,
 	AttentionSignalWorkerNotAccepting,
 	AttentionSignalWorkerUnreachable,
 	AttentionSignalOperatorAction,
@@ -413,6 +409,9 @@ func (s *AttentionService) StartSweep(ctx context.Context, interval time.Duratio
 }
 
 func (s *AttentionService) sweep(ctx context.Context) {
+	if err := s.Retire(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("attention: %v", err)
+	}
 	for _, name := range s.producerNames() {
 		s.reconcileLogged(ctx, name)
 	}
@@ -580,13 +579,21 @@ func (s *AttentionService) Count(ctx context.Context) (int, error) {
 // List is the open items in the one order of them (attention_stream.go), each
 // with the decision it is.
 func (s *AttentionService) List(ctx context.Context, filter AttentionFilter) ([]AttentionItem, error) {
-	items, err := s.open(ctx)
-	if err != nil {
-		return nil, err
+	items, unread, err := s.listed(ctx)
+	if unread != nil && ctx.Err() == nil {
+		log.Printf("attention: reading the work: %v", unread)
 	}
-	s.join(ctx, items)
+	return slices.DeleteFunc(items, func(item AttentionItem) bool { return !filter.takes(item) }), err
+}
+
+// listed is the list, and why the work it is joined to could not be read.
+func (s *AttentionService) listed(ctx context.Context) (items []AttentionItem, unread, err error) {
+	if items, err = s.open(ctx); err != nil {
+		return nil, nil, err
+	}
+	unread = s.join(ctx, items)
 	order(items)
-	return slices.DeleteFunc(items, func(item AttentionItem) bool { return !filter.takes(item) }), nil
+	return items, unread, nil
 }
 
 // open is every open item, one for each wait.
@@ -597,6 +604,9 @@ func (s *AttentionService) open(ctx context.Context) ([]AttentionItem, error) {
 	}
 	items := make([]AttentionItem, 0, len(stored))
 	for _, candidate := range stored {
+		if slices.Contains(RetiredAttentionProducers, candidate.Producer) && !s.HasProducer(candidate.Producer) {
+			continue
+		}
 		item, err := decodeAttentionItem(candidate)
 		if err != nil {
 			return nil, err

@@ -240,7 +240,7 @@ func (c *workComparison) attention(ctx context.Context) (map[string]workAnswer, 
 		slices.Sort(decisions[id])
 		answer := needsYouAnswer(computed.Item, slices.Compact(decisions[id]))
 		if lead := computed.Item.led(); answer.agrees && lead != nil {
-			answer.agrees = slices.Contains(decisions[id], lead.ID)
+			answer.agrees = slices.Contains(decisions[id], workEntryKey(id, computed.Facts.Away != nil, lead))
 		}
 		answers[id] = answer
 	}
@@ -282,7 +282,7 @@ func (c *workComparison) attentionDecisions(ctx context.Context, open []Attentio
 // an approval, which says so itself, where it is none.
 func (item *WorkItem) recordOf(id string) string {
 	for _, d := range item.decisions() {
-		if d.On.ID == id {
+		if item.recorded(&d) && d.On.ID == id {
 			return d.ID
 		}
 	}

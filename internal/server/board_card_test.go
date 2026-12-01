@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 	"github.com/cpave3/legato/internal/storetest"
 )
@@ -74,7 +75,6 @@ func TestBoardCardsSayWhatNeedsTheOperator(t *testing.T) {
 	producer := &needsYouProducer{items: []service.AttentionInput{
 		{SignalKind: service.AttentionSignalOperatorQuestion, SourceKey: "q1", SourceRevision: "1", TaskID: "t1", Title: "Which?", Reason: "asks", Category: "agent", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "agent", Target: "t1"}},
 		{SignalKind: service.AttentionSignalOperatorAction, SourceKey: "a1", SourceRevision: "1", TaskID: "t1", Title: "Run it", Reason: "asks", Category: "agent", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "agent", Target: "t1"}},
-		{SignalKind: service.AttentionSignalWorkPlan, SourceKey: "plan:plan-1@1", SourceRevision: "1", TaskID: "t3", Title: "Plan", Reason: "decide", Category: "approval", Urgency: "normal", Navigation: service.AttentionNavigation{Kind: "plan", Target: "plan-1"}},
 	}}
 	if err := attention.RegisterProducer(producer); err != nil {
 		t.Fatal(err)
@@ -100,6 +100,17 @@ func TestBoardCardsSayWhatNeedsTheOperator(t *testing.T) {
 	srv := New(svc, nil, nil, ":0")
 	srv.SetAttentionService(attention)
 	srv.SetApprovalService(approvals)
+	if err := db.CreateTask(ctx, store.Task{ID: "t3", Title: "Plan", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().Exec(`INSERT INTO plans (id, task_id, name, title, status, latest_revision) VALUES ('plan-1', 't3', 'p', 'Plan', 'proposed', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	engine := service.NewWorkEngine(db, service.WorkEngineOptions{})
+	links := service.NewWorkLinks(db, nil)
+	links.After = engine.Linked
+	links.SweepNow(ctx)
+	srv.SetWorkItems(engine)
 	w := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/board", nil))
 	var resp BoardResponse

@@ -117,11 +117,11 @@ func (s *Server) boardHandler() http.HandlerFunc {
 			}
 		}
 
-		s.showCardWork(ctx, resp.Columns, allTaskIDs)
+		work := s.showCardWork(ctx, resp.Columns, allTaskIDs)
 
 		// What waits on the operator, by task.
 		if len(allTaskIDs) > 0 {
-			for id, needs := range s.needsYouByTask(ctx, agents) {
+			for id, needs := range s.needsYouByTask(ctx, agents, work) {
 				if r, ok := cardRefs[id]; ok {
 					resp.Columns[r.col].Cards[r.card].NeedsYou = needs
 				}
@@ -1010,11 +1010,12 @@ func (s *Server) taskActivityHandler() http.HandlerFunc {
 }
 
 // needsYouByTask is what waits on the operator for each task, from
-// Attention's open items, the pending approvals, the agents and the
-// interrupted agents; each source left out when its service is missing.
-func (s *Server) needsYouByTask(ctx context.Context, agents []service.AgentSession) map[string]*service.CardNeedsYou {
+// Attention's open items, the cards' work, the pending approvals, the agents and
+// the interrupted agents; each source left out when its service is missing.
+func (s *Server) needsYouByTask(ctx context.Context, agents []service.AgentSession, work map[string]*service.CardWork) map[string]*service.CardNeedsYou {
 	readers := service.NeedsYouReaders{Attention: s.attention, Approvals: s.approvals}
 	readers.Interrupted, _ = s.agents.(service.InterruptedAgents)
 	src, _ := readers.Read(ctx, agents)
+	src.Work = work
 	return service.NeedsYouByTask(src)
 }

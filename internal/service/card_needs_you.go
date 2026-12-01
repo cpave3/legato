@@ -49,7 +49,9 @@ type NeedsYouInterrupted struct {
 // NeedsYouSources is what NeedsYouByTask reads: Attention's open items,
 // the pending approvals, the agent sessions and the interrupted agents.
 type NeedsYouSources struct {
-	Attention   []AttentionItem
+	Attention []AttentionItem
+	// Work is the work of cards, by card: whose plan waits for a verdict.
+	Work        map[string]*CardWork
 	Approvals   []Approval
 	Agents      []AgentSession
 	Interrupted []InterruptedAgent
@@ -102,14 +104,24 @@ var operatorItemKinds = map[string]string{
 	AttentionSignalOperatorOther:    OperatorItemOther,
 }
 
-// planOfDecision is the plan of a decision on one (plan:<id>@<revision>).
-func planOfDecision(id string) string {
-	plan, _, _ := strings.Cut(strings.TrimPrefix(id, WorkDecidePlan+":"), "@")
-	return plan
+// plans are the plans that wait for a verdict here, the one that leads first:
+// not a swarm's, which has no page, nor those of a worker.
+func (w *CardWork) plans() []string {
+	if w == nil || w.Worker != nil || w.Decision == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range append([]CardDecision{*w.Decision}, w.Also...) {
+		thread, ofPlan := strings.CutPrefix(d.ID, WorkDecidePlan+":")
+		if plan, _, _ := strings.Cut(thread, "@"); ofPlan && !strings.HasPrefix(plan, "swarm:") {
+			out = append(out, plan)
+		}
+	}
+	return out
 }
 
 // NeedsYouByTask groups what waits on the operator by task, in one pass
-// over each source: operator items and plans from Attention's open items,
+// over each source: operator items from Attention's open items, plans from the cards' work,
 // approvals from the pending ones (oldest first), named slots that wait
 // (with their own approvals, which the main agent's do not count), how many
 // of several main-slot agents wait, and interrupted agents that can be
@@ -132,14 +144,11 @@ func NeedsYouByTask(src NeedsYouSources) map[string]*CardNeedsYou {
 				e.Items = map[string]int{}
 			}
 			e.Items[kind]++
-			continue
 		}
-		if item.SignalKind == AttentionSignalWorkPlan {
-			e := entry(item.TaskID)
-			if e.Plans == nil {
-				e.Plans = &NeedsYouPlans{PlanID: planOfDecision(item.SourceKey)}
-			}
-			e.Plans.Count++
+	}
+	for taskID, work := range src.Work {
+		if plans := work.plans(); len(plans) > 0 {
+			entry(taskID).Plans = &NeedsYouPlans{Count: len(plans), PlanID: plans[0]}
 		}
 	}
 
