@@ -476,6 +476,7 @@ var agentSessionMigrations = []string{
 	"121_agent_background_shells.sql",
 	"175_agent_sessions_hook_gate.sql",
 	"178_agent_sessions_turn_ended.sql",
+	"20261130T130942_agent_session_progress.sql",
 }
 
 func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (string, error) {

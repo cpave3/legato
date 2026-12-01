@@ -129,6 +129,17 @@ _Avoid_: column, bucket
 Something a work item waits for, worked out from its facts or declared: a pull request to merge, a ticket to close, a decision, an instance to run something, or a required review. It is met, unmet or unknown.
 _Avoid_: dependency, blocker (a ticket's own blockers are one source of conditions)
 
+**Stall**:
+A thread of a work item that made no progress past its threshold. Progress is a push, a step, phase or pass change, a check that finishes, an answer, or a working agent's tool call; working by itself is not.
+_Avoid_: stuck (a review loop's own phase), hung, blocked (waits for a condition)
+
+**Healing**:
+What Legato tries by itself about a stall: the review loop reconciler, a prompt to continue, a resume, a retry of a paused ready step. Each has a bounded number of tries.
+
+**Nudge**:
+The one thing the operator or the Reeve may have done about a stall that nothing heals. Two without progress make the stall the operator's decision.
+_Avoid_: ping, poke
+
 **Declare**:
 To say that a work item waits for something. An agent declares for its own card, the steward for the card of the agent that answers its failing check, the operator for any. Nothing is declared by what a pull request's text says.
 _Avoid_: flag, mark as blocked

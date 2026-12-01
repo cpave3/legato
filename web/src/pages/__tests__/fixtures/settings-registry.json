@@ -700,6 +700,18 @@
       "mode": "live"
     },
     {
+      "key": "work.stall_multiplier",
+      "title": "Call work stalled later",
+      "section": "attention",
+      "group": "Stalled work",
+      "help": "Multiplies every time after which work that makes no progress is stalled: 2 waits twice as long, 0.5 half as long.",
+      "description": "Multiplies every time after which work that makes no progress is stalled: 2 waits twice as long, 0.5 half as long.",
+      "default_label": "1",
+      "kind": "string",
+      "class": "change",
+      "mode": "live"
+    },
+    {
       "key": "web.rail.snooze",
       "title": "After you close it on a phone",
       "section": "attention",

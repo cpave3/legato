@@ -175,6 +175,19 @@ A cancelled worker, or one whose agent died, keeps the stage it reached. While a
 
 `/api/agents` (full and `?view=compact`) gives each agent `stage`, `stage_reason`, `stage_source`, `stage_since` (absent when no stage is recorded) and `glance`; `?stage=` (comma separated) keeps the agents at those stages. `GET /api/agents/{task_id}/stage-history` lists a place's changes, newest first.
 
+## Progress
+
+When an agent last called a tool, for the progress clock ([Work items](work-items.md) § The progress clock): `agent_sessions.last_tool_at`, written at most every 30 seconds, `tool_since` (since when a call runs, the newest; `""` for none), and `activity_at`, when its activity last changed. It is no activity: nothing of an agent's state follows from it.
+
+| Agent tool | A call | A call that runs |
+| --- | --- | --- |
+| Claude Code | `PostToolUse`, the main loop's or a subagent's, and its bridge | its bridge |
+| Codex with its bridge | its bridge | its bridge |
+| Chimera with the mod | each model request it reports (`agent.usage`): its mod names no tool call | not known |
+| Any other | not known: its activity's changes | not known |
+
+A bridge follows calls through the native events it applies (`toolclock.Follow`, `internal/leaf/toolclock`), and reports to the host at most every 30 seconds, always what the last call came to (`BridgeHost.ToolCalls`, broker op `agent.hook` with event `ToolCalls`). Gap: a Claude Code session in its terminal alone (`native_bridge: false`) has no start of a call, and neither has Chimera: their working agents are given 45 minutes in place of 20, so that a long command is no stall.
+
 ## What started an agent
 
 Every start of an agent goes through `agentService.SpawnAgent`, whoever asks,

@@ -47,6 +47,15 @@ const HookTurnEnded = "TurnEnded"
 // the agent's operator items close. It says nothing of the agent's activity.
 const HookOperatorTurn = "OperatorTurn"
 
+// HookToolCalls is not a Claude Code hook either: a bridge sends it when its
+// agent called a tool (the progress clock). It says nothing of the agent's
+// activity.
+const HookToolCalls = "ToolCalls"
+
+func toolCallsHook(at, since time.Time) ClaudeHook {
+	return ClaudeHook{Event: HookToolCalls, ToolAt: at.UTC(), ToolSince: since.UTC()}
+}
+
 // OperatorTurnHook is the report of a user turn whose text was text. Only
 // whether the operator wrote it travels, never the text.
 func OperatorTurnHook(text string) ClaudeHook {
@@ -94,6 +103,10 @@ type ClaudeHook struct {
 	// is, "" for the agent's.
 	Transcript  string `json:"transcript,omitempty"`
 	ManagedHook string `json:"managed_hook,omitempty"`
+	// ToolAt is when a tool was last called (ToolCalls), ToolSince since when
+	// a call runs, zero for none.
+	ToolAt    time.Time `json:"tool_at,omitzero"`
+	ToolSince time.Time `json:"tool_since,omitzero"`
 }
 
 type claudeHookPayload struct {
@@ -345,13 +358,8 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		return fmt.Errorf("execution %q does not own running task session %s", report.ExecutionID, report.TaskID)
 	}
 	hook := cleanHook(report.Hook)
-	if hook.OperatorTurn && (hook.Event == ClaudeUserPromptSubmit || hook.Event == HookOperatorTurn) && hook.AgentID == "" {
-		if _, err := service.CloseOperatorItemsForOperatorTurn(ctx, s, report.TaskID, session.ExecutionID); err != nil {
-			return fmt.Errorf("closing operator items: %w", err)
-		}
-	}
-	if hook.Event == HookOperatorTurn {
-		return nil
+	if told, err := tellBesideActivity(ctx, s, session, report.TaskID, hook, now); err != nil || told {
+		return err
 	}
 	noteClaudeTranscript(ctx, s, report.TaskID, session.ExecutionID, hook, now)
 	if report.ExecutionID != "" {
@@ -514,6 +522,41 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		pushNotifier, osNotifier = nil, nil
 	}
 	return settleActivity(ctx, s, session, report.TaskID, report.ExecutionID, activity, report.WorkingDir, now, pushNotifier, osNotifier)
+}
+
+// tellBesideActivity is what a hook says beside the agent's activity: that
+// the operator spoke, which closes its operator items, and that it called a
+// tool. told is one that says nothing else.
+func tellBesideActivity(ctx context.Context, s *store.Store, session *store.AgentSession, taskID string, hook ClaudeHook, now time.Time) (told bool, err error) {
+	if hook.OperatorTurn && (hook.Event == ClaudeUserPromptSubmit || hook.Event == HookOperatorTurn) && hook.AgentID == "" {
+		if _, err := service.CloseOperatorItemsForOperatorTurn(ctx, s, taskID, session.ExecutionID); err != nil {
+			return false, fmt.Errorf("closing operator items: %w", err)
+		}
+	}
+	if err := noteTools(ctx, s, session, hook, now); err != nil {
+		log.Printf("progress of %s: %v", taskID, err)
+	}
+	return hook.Event == HookOperatorTurn || hook.Event == HookToolCalls, nil
+}
+
+// noteTools keeps that the session called a tool: a PostToolUse hook's, the
+// main loop's or a subagent's, or a bridge's report, which alone knows the
+// calls that run. A time to come is now.
+func noteTools(ctx context.Context, s *store.Store, session *store.AgentSession, hook ClaudeHook, now time.Time) error {
+	switch hook.Event {
+	case ClaudePostToolUse:
+		return s.TouchAgentTool(ctx, session.ID, now)
+	case HookToolCalls:
+		at, since := hook.ToolAt, hook.ToolSince
+		if at.IsZero() || at.After(now) {
+			at = now
+		}
+		if since.After(now) {
+			since = now
+		}
+		return s.RecordAgentTool(ctx, session.ID, at, since)
+	}
+	return nil
 }
 
 // recordClaudeSubagents times the session's subagents, for task time: each

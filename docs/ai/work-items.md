@@ -10,6 +10,9 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | --- | --- |
 | `internal/service/work_facts.go`, `work_facts_read.go` | `WorkFacts`, the sources and budgets; one read of the facts of any number of cards |
 | `internal/service/work_state.go` | `Derive(facts, now)`, the table |
+| `internal/service/work_stall.go` | The progress clock: which thread stalled, what heals it, what a nudge does; pure, as `work_state.go` is |
+| `internal/service/work_clock_read.go`, `work_nudge.go` | The facts of the clock; `Nudge`, `Heal` and `WorkActors`, what is done about a stall |
+| `internal/engine/store/work_stalls.go`, `internal/leaf/toolclock/`, `internal/server/work_nudge.go` | What the clock keeps; the tool calls a bridge reports; the API |
 | `internal/service/work_predicates.go`, `work_conditions_read.go`, `work_cycles.go`, `work_unblocks.go` | Conditions: the predicates; what each item waits for and what is known of it; loops; what waits for an item |
 | `internal/service/work_declare.go`, `work_declare_check.go`, `work_cards.go`, `work_blocked_check.go` | Declaring and clearing conditions, and who may; what may be declared; cards by ID and by a provider's key; the steward's |
 | `internal/service/pr_declared.go` | Reading the pull requests a declaration alone waits for; whose GitHub token Legato reads with |
@@ -38,15 +41,17 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | the worker's | that state's | `worker:<rule>` for a card away on a worker that sends a state this Legato knows; `away`, its summary as a state, for one that does not (§ Handed-off cards) |
 | `done` | Done until local midnight, then none | `prs_ended` every pull request merged or closed; `done_column` none, and the card in Done. Nothing live either way |
 | `parked` | none | `nothing_live` not done, and nothing live |
-| `needs_decision` | Needs you | `question`, `approval`, `agent_asks`, `plan`, `gate`, `manual_step`, `brief`, `stuck_loop`, `cycle`: raw, every open one counts (LEG-742 admits fewer). `brief`: a ready brief with things the operator has not worked through, whether or not a gate waits for that; one taken out of the review queue only while its gate does. `cycle`: "Break the loop: …", an item in a loop of conditions |
+| `needs_decision` | Needs you | `question`, `approval`, `agent_asks`, `plan`, `gate`, `manual_step`, `brief`, `stuck_loop`, `cycle`, `stalled`: raw, every open one counts (LEG-742 admits fewer). `brief`: a ready brief with things the operator has not worked through, whether or not a gate waits for that; one taken out of the review queue only while its gate does. `cycle`: "Break the loop: …", an item in a loop of conditions |
 | `blocked` | Blocked | `condition` it has an unmet condition, none of its open pull requests can land without it, and nothing of it moves: no agent works, no step is under way, no loop reviews. "Waits for #12 to merge (its schema first), and 1 more" |
 | `ready_to_merge` | Needs you | `layers_ready` the verdict of every open pull request that can land is ready, at the head its loop approves when it has one, and no check of it fails, on its base too or not (§ Failing checks) |
 | `needs_review` | Needs you | `only_review_left` the rest that can land wait only for a required review, by their verdicts: branch protection that asks for approvals may block for another reason: raw. A failing check is in the reason |
+| `stalled_nudge` | Stalled | the rule of the stall (§ The progress clock), which nothing heals, or no longer |
+| `stalled_healing` | Stalled | the same, while Legato has a try left |
 | `in_review` | Moving | `loop_open` an open loop that has not approved it; `head_moved` one that approved another head |
 | `landing` | Moving | `approved` its loop, and something takes it on: the steward watches, checks of an open pull request run, or a step marks it ready (running or paused). Not while its steward is held, nor while it waits with nothing to land: that, and one that closed with checks failing and nobody on it, is `building` |
 | `building` | Moving | `agent_running`, `step_running`, `open_thread` |
 
-`stalled_nudge` and `stalled_healing` (LEG-741) are reserved: their lane is served, always empty. Live: an open run, a loop of its own, a handoff, a running agent; an open pull request keeps an item from done and parked.
+Live: an open run, a loop of its own, a handoff, a running agent; an open pull request keeps an item from done and parked.
 
 ### Failing checks
 
@@ -95,6 +100,38 @@ Refused: what is no condition, a ticket or card Legato does not have, an instanc
 
 Declaring publishes `EventWorkConditionsChanged` here and tells the other processes over IPC (`work_conditions_changed`, with the instance ID); the process that computes works the card out again (cause `conditions`).
 
+## The progress clock
+
+A thread that makes no progress past its threshold is a **stall** (LEG-741, `work_stall.go`). Progress is a push, a step, phase or pass change, a check finishing, an answer, or a working agent's tool call; `working` by itself is not. Every clock is a time among the facts, so a restart resets none.
+
+| `rule` | Thread | Clock from | Stalled after | Nudge |
+| --- | --- | --- | --- | --- |
+| `agent_quiet` | a working agent, not a reviewer or briefer | its last tool call, or when it began to work | 20 min; 45 min from the start of a call that runs, when that is later, and for a session whose calls' starts nothing tells (`no_starts`) | tell it |
+| `agent_stopped` | the agent a step waits for: idle, in error, interrupted, gone | since it is | 2 min; 20 min for one that has reported no activity yet | prompt the step; resume the agent |
+| `author_away` | a loop whose author cannot be told | `away_since` | at once | tell it, or resume it |
+| `author_quiet` | a loop's author told of the pass, with answers open, not at work | when it stopped, or the pass ended | 10 min | tell it, or resume it |
+| `pass_slow` | a review pass | its start | `review_passes.pass_timeout` | tell the reviewer |
+| `pass_unstarted` | a pass that nothing holds back: waits for a reviewer while a slot is free, or on `start` | the slot free (the last pass that ended), or `waiting_since` | 5 min | start the pass |
+| `checks_slow` | a check run, while no agent of the item is at work | its start | twice the median of its last 20 runs, at least 20 min | tell the agent |
+| `checks_failing` | an approved layer a steward watches whose checks fail, told of at this head, its author not at work | when it was told (`review_loop_items.told_at`), or the loop confirmed this head when that is later | 30 min | tell the author |
+| `step_paused` | a paused step | when it paused | at once | run it again |
+
+Each threshold is multiplied by `work.stall_multiplier`, read at each recompute; the pass timeout is `review_passes.pass_timeout` (`WorkLimits`). Counts (3 tries, 2 nudges) are not. A card away on a worker has its worker's answer. Only an item's own loops count, not one a steward holds.
+
+**At work**, of a loop's author: it works with a tool call in the last 20 minutes (or a call that runs), it has a background job that wakes it, its stop hooks check, or it waits for the operator. An author at work on failing checks is not stalled by them; it is once it stops.
+
+**Not a stall**: a pass that waits for a taken slot, for its busy author or for GitHub; what is ready; what waits for something: an item whose every pull request is held by a condition has no stall of its agents and authors, whether or not another thread of it moves; an agent that waits for the Reeve or has an open operator item; an `agent.interview` step, one that waits only for its agent to end, or one held for its hooks; a person as author; a commit status (no start is known: `ci/stack` waits for an approval by design); a ready step whose loop is still reviewing. A rule that rests on GitHub (`checks_slow`, `checks_failing`, a paused ready step) makes no stall while `github` is past its budget, and keeps one that stood (`StalledBy`).
+
+**A stall's key** is its rule, its thread and a mark of what would be progress: the attempt of a step, the head of failing checks, the pass and its answers, the last tool call. Tries and nudges are kept by it (`work_stall_acts`, 90 days), so progress starts the count again and a restart does not. Of a step, whose key stays through its attempt, what came before counts no longer once its agent called tools (or a paused step ran) for over 10 minutes after the last act (`moved_at`): an answer to a prompt is no such progress.
+
+**Healing** (`stall.healing`: `act`, `try`, `of`, `next_at`). Legato's own tries are three, spaced evenly over 10 minutes: `prompt_step` (the step's Prompt to continue), `resume_agent` (an interrupted agent that an open step waits on, a main slot's, one in a sweep; any other interrupted agent stays the operator's) and `retry_step` (a ready step GitHub failed, `ready_failed` or no code, neither gated nor held). `reconcile` is LEG-732's: an author that cannot be told or is interrupted, a ready step refused for its heads; it looks each minute, so ten tries are counted from the clock, whatever its own wait does. `WorkEngine.Heal` makes the tries, after each sweep and beside it, in the process that computes. It reads the facts again before each, and keeps the try before it is made; one that fails counts.
+
+**Nudge** (`stall.nudge`: `act`, `label`, `nudges`, `offered`, `again_at`) does that one thing: `POST /api/work-items/{task_id}/nudge`, the operator's or the Reeve's, who has one for each stall, until it makes progress. Facts are read first. A message opens with `[legato nudge]`. It is logged in `work_state_log` (`from` and `to` the same, cause `nudge by operator`) and counted before it is made, whether or not it works; one that this process cannot make (a pass, where the review engine runs elsewhere) is dropped. The same stall offers the next once its threshold passed again (5 minutes at least).
+
+**Decide.** Once the threshold passed after the second nudge without progress, the item is `needs_decision` by `stalled`, its `decision` `{verb: "Decide", actions}` with the thread's own actions. So is, at once, a stall that nothing of these moves: a step whose agent is gone, a paused ready step that is gated or held, a slow check of an item with no agent to tell.
+
+**What the facts rest on.** `agent_sessions.last_tool_at` (at most every 30 s), `tool_since` and `activity_at`: see [Agent states](agent-states.md) § Progress. `review_loops.waiting_on`/`waiting_since` and `author_stopped_*` replace what the review engine kept in memory; a transition never writes them. `check_runs` has the newest 20 runs of each check that passed or failed, recorded with every read of GitHub.
+
 ## Recompute
 
 One process computes, the one that serves the broker, after its links are right (`WorkLinks.After`): the cards an event concerns (250 ms coalesced), and every card in a sweep, at start and each minute. The sweep finds what no event announced, ends Done's day and drops the item of a card that went. A row of `work_items` is written only when the item or the sources behind it changed, and every row of one write has its `revision`; each change of state is a row of `work_state_log` with its cause, kept 90 days ([Database](database.md) § Work items). Other processes serve the rows, and hear of each write and sweep over IPC (`work_items_changed`) as `EventWorkItemsChanged`. An IPC broadcast reaches every Legato of the user, whatever its data folder: the message carries the Legato's instance ID (`service.InstanceID`), and `workItemsHearer` drops another's, as it drops this process's own. `workItemsTeller` sends one message at a time, what is told meanwhile as one (`toldTogether`), each socket waited for 2 seconds (`ipc.BroadcastEach`). A message names 200 items (`WorkItemsNamed`); of more it names none and says `resync`: any may have changed.
@@ -119,10 +156,11 @@ Events name their cards where that is cheap (`events.CardsPayload`): the calls o
 The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest, served by any process from what is kept; `503` without the engine, `405` for another method.
 
 - `GET /api/work-items`: `{as_of, revision, sources: [{name, of?, read_at, behind?}], lanes: {needs_you, stalled, blocked, moving, done}, items, blocked: [{predicate, target, label, of?, unblocks}], untied: [{kind, thread_id, title?, since?}], parked, load}`. `items` are those of a lane, so the counts add up to them; `parked` counts the parked ones, and items done before today are in neither. `untied` is `WorkLinks.Untied`, read then. `load` is `GET /api/agents/load`'s answer ([Web UI](web-ui.md) § Load).
-- An item: `{task_id, key, title?, column?, state, lane?, reason?, rule, pass?, last_progress_at?, conditions, decision?, unblocks: {count, items: [{task_id, key, title?, state, lane, direct}]}, behind, worker?: {instance_id, name, as_of?}, revision, as_of}`. `conditions` are those not met, `[{id?, predicate, target, label, source, declared_by?, reason?, on?, answer, last_known?, of?: {task_id, key}}]`, `id` a declared one's, none for an item that is done; `decision` is absent until LEG-742. `worker` is the worker of a card away on one, `as_of` when it worked the state out, absent from one that sends none.
+- An item: `{task_id, key, title?, column?, state, lane?, reason?, rule, pass?, last_progress_at?, conditions, stall?, decision?, unblocks: {count, items: [{task_id, key, title?, state, lane, direct}]}, behind, worker?: {instance_id, name, as_of?}, revision, as_of}`. `conditions` are those not met, `[{id?, predicate, target, label, source, declared_by?, reason?, on?, answer, last_known?, of?: {task_id, key}}]`, `id` a declared one's, none for an item that is done; `stall` is `{key, rule, since, healing? | nudge?}`; `decision` is a stall's alone until LEG-742. `worker` is the worker of a card away on one, `as_of` when it worked the state out, absent from one that sends none.
 - `GET /api/work-items/{task_id}`: the item's fields, its state as it is kept, at its `as_of`; `facts` as they are **now**, read at `facts_read_at`, so they may say what the state does not yet; `sources` (`agents` and `runs` as the state has them, each other as it was last read); and `history` (`[{id, task_id, from_state, to_state, reason, cause, at}]`, newest first, 200 at most). `404` for no item.
 - `GET /api/work-items/disagreements[?open=true]`: below.
 - `POST /api/work-items/{task_id}/conditions` `{on, reason}`: `201` with the condition, `{id, task_id, predicate, target, label, source, declared_by, reason, created_at}`. `DELETE /api/work-items/{task_id}/conditions/{id}`, or `…/conditions?on=<condition>`: `{"status": "ok"}`. `task_id` is the card's ID or its ticket's key. Both are `ClassChange`, the operator's: `400` for no condition, `403` not allowed, `404` no item or none that stands, `409` met already, a loop or an away card.
+- `POST /api/work-items/{task_id}/nudge`: `200` `{task_id, act, label, nudges}`; `403` not allowed, `404` no item, `409` nothing to nudge (not stalled, healing, yours to decide), nudged already, or a card away, `502` it failed, or this process cannot make it. `ClassChange`.
 - WebSocket `work_items_changed` `{task_ids, revision}`, for each write of this process's engine or another's; `{resync: true, revision}` with no `task_ids` when any may have changed. A sweep that found nothing is not sent: its time is in the next read's `as_of`.
 
 ## Handed-off cards
@@ -148,4 +186,4 @@ A disagreement is recorded once: `{id, task_id, surface, item_says (the state), 
 
 ## What later tickets add
 
-The progress clock and stalls (LEG-741), decisions (LEG-742), the page (LEG-743 to LEG-745), the board, agent lists and TUI reading the engine (LEG-746), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).
+Decisions (LEG-742), the page (LEG-743 to LEG-745), the board, agent lists and TUI reading the engine (LEG-746), the Reeve and the rest of `legato work` (`list`, `show`) on this API (LEG-748), and retiring what the surfaces work out themselves (LEG-749).

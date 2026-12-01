@@ -47,13 +47,13 @@ func ParseCodeContext(raw *string) (*CodeContext, error) {
 
 // PRMeta holds PR tracking metadata stored as JSON in the pr_meta column.
 type PRMeta struct {
-	Repo           string `json:"repo,omitempty"` // owner/repo format
-	Branch         string `json:"branch"`
-	PRNumber       int    `json:"pr_number,omitempty"`
-	PRURL          string `json:"pr_url,omitempty"`
-	State          string `json:"state,omitempty"` // OPEN, MERGED, CLOSED, or ""
-	IsDraft        bool   `json:"is_draft,omitempty"`
-	CommentCount   int    `json:"comment_count,omitempty"`
+	Repo         string `json:"repo,omitempty"` // owner/repo format
+	Branch       string `json:"branch"`
+	PRNumber     int    `json:"pr_number,omitempty"`
+	PRURL        string `json:"pr_url,omitempty"`
+	State        string `json:"state,omitempty"` // OPEN, MERGED, CLOSED, or ""
+	IsDraft      bool   `json:"is_draft,omitempty"`
+	CommentCount int    `json:"comment_count,omitempty"`
 	// Base is the branch the PR merges into: main, or the head of the PR
 	// below it in a stack; "" for a PR fetched before it was kept.
 	Base        string `json:"base,omitempty"`
@@ -501,6 +501,11 @@ type AgentSession struct {
 	// TurnEndedAt is when its turn last ended for good, "" before the
 	// first: a Stop its managed hooks blocked does not end one.
 	TurnEndedAt string `db:"turn_ended_at"`
+	// LastToolAt is its last tool call known, ToolSince since when one runs,
+	// "" for none, and ActivityAt when its activity last changed.
+	LastToolAt string `db:"last_tool_at"`
+	ToolSince  string `db:"tool_since"`
+	ActivityAt string `db:"activity_at"`
 }
 
 // HookSourcePlugin marks a session whose state Legato's Claude Code plugin

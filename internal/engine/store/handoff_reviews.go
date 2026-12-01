@@ -1257,7 +1257,7 @@ func (s *Store) MarkHandoffReviewItemPosted(ctx context.Context, taskID, id stri
 func (s *Store) MarkHandoffReviewItemsDelivered(ctx context.Context, taskID string, ids []string) error {
 	return s.reviewWrite(ctx, taskID, false, func(tx *sqlx.Tx, l *ReviewLoop) error {
 		for _, id := range ids {
-			if _, err := tx.ExecContext(ctx, `UPDATE review_loop_items SET delivered = 1 WHERE loop_id = ? AND id = ?`, l.ID, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE review_loop_items SET told_at = CASE WHEN delivered = 0 THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') ELSE told_at END, delivered = 1 WHERE loop_id = ? AND id = ?`, l.ID, id); err != nil {
 				return err
 			}
 		}

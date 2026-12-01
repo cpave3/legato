@@ -48,6 +48,8 @@ type PRCheck struct {
 	State    string `json:"state"`
 	Required bool   `json:"required,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// StartedAt is when a check run that is pending started.
+	StartedAt *time.Time `json:"started_at,omitempty"`
 }
 
 // PRStatus is a pull request at its current head, as last read.
@@ -105,7 +107,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		if !ok {
 			latest = c
 		}
-		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, Required: slices.Contains(required, c.Name)}
+		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, StartedAt: latest.runningSince(), Required: slices.Contains(required, c.Name)}
 		switch {
 		case cancelled(latest):
 			check.State = CheckCancelled
@@ -115,6 +117,14 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		s.Checks = append(s.Checks, check)
 	}
 	return s
+}
+
+// runningSince is when a check run that is pending started, nil for another.
+func (c WatchCheck) runningSince() *time.Time {
+	if c.State != CheckPending || c.StartedAt.IsZero() {
+		return nil
+	}
+	return &c.StartedAt
 }
 
 // missingChecks are the checks the base's rulesets require that the head

@@ -102,10 +102,21 @@
           "type": "github.pr.ready",
           "status": "paused",
           "error": "GitHub did not answer",
-          "started_at": "2026-11-30T05:01:30Z"
+          "started_at": "2026-11-30T05:01:30Z",
+          "error_code": "ready_failed",
+          "ended_at": "2026-11-30T05:18:40Z"
         }
       ],
       "read_at": "2026-11-30T05:21:08Z"
+    }
+  ],
+  "stall_acts": [
+    {
+      "key": "step_paused|wr-ce7:review/1/ready|",
+      "kind": "try",
+      "act": "retry_step",
+      "by": "legato",
+      "at": "2026-11-30T05:18:40Z"
     }
   ]
 }

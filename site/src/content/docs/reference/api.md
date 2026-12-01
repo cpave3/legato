@@ -495,6 +495,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/work-items` | read | Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources |  |
 | `GET` | `/api/work-items/disagreements` | read | List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true |  |
 | `GET` | `/api/work-items/{task_id}` | read | Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state |  |
+| `POST` | `/api/work-items/{task_id}/nudge` | change | Nudge a stalled work item: tell its agent, prompt its step, resume its agent, start its review pass or run its paused step again, whichever fits |  |
 | `POST` | `/api/work-items/{task_id}/conditions` | change | Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance |  |
 | `DELETE` | `/api/work-items/{task_id}/conditions` | change | Clear what a work item was declared to wait for, by what it waits for (?on=) |  |
 | `DELETE` | `/api/work-items/{task_id}/conditions/{id}` | change | Clear a declared condition of a work item by its number |  |

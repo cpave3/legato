@@ -382,9 +382,9 @@ func TestASourcePastItsBudgetMarksTheItemAndKeepsItsState(t *testing.T) {
 // function of this package that is declared elsewhere.
 func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
 	t.Parallel()
-	callable := []string{"append", "len", "make", "max", "min", "T"}
+	callable := []string{"append", "float64", "int", "len", "make", "max", "min", "T"}
 	files := map[string]*ast.File{}
-	for _, name := range []string{"work_state.go", "work_predicates.go"} {
+	for _, name := range []string{"work_state.go", "work_stall.go", "work_predicates.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -396,7 +396,7 @@ func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
 			}
 		}
 	}
-	local := map[string]bool{"row": true, "name": true, "answer": true}
+	local := map[string]bool{"row": true, "name": true, "answer": true, "of": true}
 	for name, file := range files {
 		for _, imported := range file.Imports {
 			if path, _ := strconv.Unquote(imported.Path.Value); !slices.Contains([]string{"fmt", "slices", "strings", "time"}, path) {
@@ -443,8 +443,8 @@ func TestTheItemsOf30November(t *testing.T) {
 		{"LEG-730", WorkBlocked, WorkRuleCondition, ""},
 		{"CE-8", WorkBlocked, WorkRuleCondition, ""},
 		{"PROP-608", WorkBlocked, WorkRuleCondition, ""},
-		{"CE-7", WorkLanding, WorkRuleApproved, "stalled_healing: its ready step is paused, LEG-741"},
-		{"ST-5", WorkLanding, WorkRuleApproved, "stalled_nudge: failing for 43 minutes, its author idle, LEG-741"},
+		{"CE-7", WorkStalledHealing, WorkRuleStepPaused, ""},
+		{"ST-5", WorkStalledNudge, WorkRuleChecksFailing, ""},
 	} {
 		t.Run(tc.key, func(t *testing.T) {
 			t.Parallel()
@@ -460,6 +460,11 @@ func TestTheItemsOf30November(t *testing.T) {
 				t.Errorf("%s by %s (%s), want %s by %s", got.State, got.Rule, got.Reason, tc.state, tc.rule)
 			}
 			wantPlausible(t, &facts)
+			if tc.key == "CE-7" { // try 2 of 3 at 16:22
+				if h := Derive(facts, workNow).Stall.Healing; h == nil || h.Try != 2 || h.Of != 3 || !h.NextAt.Equal(time.Date(2026, 11, 30, 5, 22, 0, 0, time.UTC)) {
+					t.Errorf("healing %+v", h)
+				}
+			}
 			if behind := behindSources(facts.Sources(workNow, WorkBudgets{})); len(behind) != 0 {
 				t.Errorf("behind %v, want every source in budget", behind)
 			}
