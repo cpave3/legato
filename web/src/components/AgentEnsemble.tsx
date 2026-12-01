@@ -24,6 +24,7 @@ import { cn } from "../lib/utils"
 import { useReeveName } from "../lib/reeveName"
 import { ActivityBar, ContextMeter } from "./AgentMeters"
 import { StageTrack } from "./StageTrack"
+import { WorkLine } from "./WorkLine"
 
 export interface AgentEnsembleProps {
   // The running agents, in any order.
@@ -78,7 +79,9 @@ function rememberedLayout(): EnsembleLayout {
 
 // How an agent's state is written on its tile, and the colors that go with it.
 function stateOf(agent: AgentInfo): { label: string; glyph: string; chip: string; frame: string; ground: string } {
-  switch (agent.activity) {
+  // The glance, which every list groups by, says whether it needs the person.
+  const asks = agent.activity !== "error" && glanceSection(agent) === "needs-you"
+  switch (asks ? "waiting" : agent.activity) {
     case "waiting":
       return { label: "needs you", glyph: "◆", chip: "bg-lw-needs-soft text-lw-needs", frame: "border-[var(--theme-border,#4a3a1a)]", ground: "bg-lw-surface" }
     case "error":
@@ -475,6 +478,7 @@ function StageCard({ agent, context, approval, onDecide, onOpen, onSend, touch =
       className={cn("flex min-w-0 flex-col gap-2 rounded-[10px] border bg-lw-surface px-3 py-2.5", needs ? "border-[var(--theme-border,#4a3a1a)]" : "border-lw-line")}
     >
       <StageCardHeading agent={agent} glance={glance} />
+      <WorkLine work={agent.work} />
       {needs ? <>
         <NeedsBox agent={agent} conversation={conversation} approval={approval} onDecide={onDecide} onOpen={onOpen} touch={touch} />
         {context && <ContextMeter share={context.share} width="w-[60px]" />}
@@ -644,6 +648,7 @@ function AgentTile({ agent, context, onOpen, onSend }: {
         </div>
         <span className="truncate text-[15px] font-semibold">{agent.task_title || agent.task_id}</span>
         <span className="truncate text-xs text-lw-text-2">{meta}</span>
+        <WorkLine work={agent.work} />
         <SubagentsLine jobs={agent.background_jobs} />
       </div>
 

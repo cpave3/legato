@@ -131,7 +131,8 @@ func (s *TaskHandoffService) drop(ctx context.Context, client *WorkerClient, a *
 		log.Printf("handoff %s: asking %s to drop it: %v", a.HandoffID, orUnknown(a.WorkerName), err)
 		return err
 	}
-	if err := s.db.ClearDropOwed(ctx, a.HandoffID); err != nil {
+	// The worker answered: the connection ending now must not lose that.
+	if err := s.db.ClearDropOwed(context.WithoutCancel(ctx), a.HandoffID); err != nil {
 		return err
 	}
 	// The connection to the worker may no longer be needed.

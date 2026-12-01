@@ -31,6 +31,8 @@ export interface GraphRun {
   current_step_id: string
   needs_attention?: boolean
   attention_reason?: string
+  attention_last_known?: boolean
+  waiting_at?: "gate" | "manual" | "paused" | ""
   steps: { step_id: string; title: string; status: string; trigger?: string }[]
   // The review loop's pass, while the run is at its loop.
   pass?: number

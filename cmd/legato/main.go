@@ -1108,7 +1108,7 @@ func runServeCmd(args []string) int {
 	sessionHistory := newSessionHistory(cfg, db)
 	srv.SetReviewAuthors(reviewAuthors(cfg, db))
 	grantWorkflowBranches(workflowSvc, approvalsRT)
-	approvalsRT.compareRuns(workflowSvc)
+	approvalsRT.actOnStalls(db, bus, agentSvc, workflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
 	approvalsRT.captureConversationText(db, bus, agentSvc)
@@ -1125,7 +1125,10 @@ func runServeCmd(args []string) int {
 	approvalsRT.attach(srv)
 	updates := newUpdateService(cfg, db, bus, agentSvc, serveRestarter())
 	serveReviewPrompt := newReviewPrompt(cfg, db, workflowSvc)
-	serveAttention := wireAttention(context.Background(), db, bus, srv, planSvc, reviewSvc, agentSvc, workflowSvc, approvalsRT, updates, mainSide, serveReviewPrompt, triggerCoordinator)
+	serveAttention := wireAttention(context.Background(), db, bus, srv, reviewSvc, agentSvc, approvalsRT, updates, mainSide, serveReviewPrompt, triggerCoordinator)
+	tellCtx, stopTelling := context.WithCancel(context.Background())
+	defer stopTelling()
+	approvalsRT.tellAttention(tellCtx, cfg, db, bus, serveAttention)
 	defer startMQTT(cfg, db, bus, agentSvc, serveAttention, approvalsRT)()
 	defer startChatBots(cfg, db, triggerCoordinator)()
 	srv.SetSettingsService(wireSettings(db, bus, serveAttention))
@@ -1176,9 +1179,9 @@ func runServeCmd(args []string) int {
 	socketPath := ipc.SocketPath()
 	// A newer Legato about to migrate the database asks serve to exit.
 	upgradeExit := onUpgradeExit(dataDir, os.Getpid(), store.SupportedSchema(), serveExitForUpgrade(func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }, &restartRequested))
-	hearWorkItems := workItemsHearer(db, bus)
+	hearWork := workHearer(db, bus)
 	ipcSrv, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWorkItems(msg) {
+		if upgradeExit(msg) || hearWork(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1339,9 +1342,9 @@ func runTUI() int {
 		legatoUpdated.Store(true)
 		legatoUpdatedCh <- struct{}{}
 	})
-	hearWorkItems := workItemsHearer(db, bus)
+	hearWork := workHearer(db, bus)
 	ipcServer, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWorkItems(msg) {
+		if upgradeExit(msg) || hearWork(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1521,7 +1524,7 @@ func runTUI() int {
 	sessionHistory := newSessionHistory(cfg, db)
 	tuiReviewAuthors := reviewAuthors(cfg, db)
 	grantWorkflowBranches(tuiWorkflowSvc, approvalsRT)
-	approvalsRT.compareRuns(tuiWorkflowSvc)
+	approvalsRT.actOnStalls(db, bus, agentSvc, tuiWorkflowSvc)
 	approvalsRT.sweepSessionHistory(sessionHistory)
 	approvalsRT.recoverSessionHistory(sessionHistory, bus)
 	approvalsRT.captureConversationText(db, bus, agentSvc)
@@ -1570,7 +1573,7 @@ func runTUI() int {
 			approvalsRT.attach(webSrv)
 			updates := newUpdateService(cfg, db, bus, agentSvc, tuiRestarter())
 			webReviewPrompt := reviewPrompt
-			webAttention := wireAttention(context.Background(), db, bus, webSrv, planSvc, reviewSvc, agentSvc, tuiWorkflowSvc, approvalsRT, updates, mainSide, webReviewPrompt, triggerCoordinator)
+			webAttention := wireAttention(context.Background(), db, bus, webSrv, reviewSvc, agentSvc, approvalsRT, updates, mainSide, webReviewPrompt, triggerCoordinator)
 			webSrv.SetSettingsService(wireSettings(db, bus, webAttention))
 			webSrv.SetSettingsMover(settingsMover(db), restartAll)
 			webReeve := wireReeve(webSrv, db, agentSvc, bus, approvalsRT.approvals)
@@ -1697,27 +1700,8 @@ func runTUI() int {
 	attentionSvc := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attentionSvc, db)
 	registerUsageAttention(attentionSvc, db)
-	if planSvc != nil {
-		planAdapter := service.NewPlanAttentionAdapter(planSvc)
-		_ = attentionSvc.RegisterProducerWithEvents(planAdapter, events.EventPlanChanged)
-		_ = attentionSvc.RegisterHandler(planAdapter.Producer(), planAdapter)
-	}
-	if reviewSvc != nil {
-		reviewAdapter := service.NewReviewAttentionAdapter(reviewSvc)
-		_ = attentionSvc.RegisterProducerWithEvents(reviewAdapter, events.EventReviewChanged)
-	}
-	prAttentionAdapter := service.NewPRAttentionAdapter(db)
-	_ = attentionSvc.RegisterProducerWithEvents(prAttentionAdapter, events.EventPRStatusUpdated)
-	registerInterruptedAttention(attentionSvc, agentSvc)
-	if agentSvc != nil {
-		agentAttentionAdapter := service.NewAgentAttentionAdapter(agentSvc)
-		_ = attentionSvc.RegisterProducerWithEvents(agentAttentionAdapter, events.EventAgentActivityChanged, events.EventAgentStarted, events.EventAgentDied, events.EventAgentCompleted)
-	}
-	if tuiWorkflowSvc != nil {
-		workflowAdapter := service.NewWorkflowAttentionAdapter(tuiWorkflowSvc)
-		_ = attentionSvc.RegisterProducerWithEvents(workflowAdapter, service.WorkflowAttentionEvents...)
-		_ = attentionSvc.RegisterHandler(workflowAdapter.Producer(), workflowAdapter)
-	}
+	registerReviewAttention(attentionSvc, reviewSvc)
+	approvalsRT.registerWorkAttention(attentionSvc, db)
 	if tuiWorkflowSvc != nil {
 		launcher := service.NewTaskWorkflowLauncher(db, tuiWorkflowSvc, workflowDiscoveryProvider(cfg, db))
 		// Review passes are offered only while a Legato on the data folder
@@ -1748,6 +1732,7 @@ func runTUI() int {
 	// Away tasks and workers that need this main; their actions are the
 	// web UI's.
 	mainSide.registerAttention(attentionSvc, cfg, approvalsRT.serverURL())
+	mustRegister(attentionSvc.Retire(context.Background()))
 	attentionSvc.StartEventReconciliation(context.Background())
 	attentionSvc.StartSweep(context.Background(), service.AttentionSweepInterval)
 	if err := attentionSvc.ReconcileAll(context.Background()); err != nil {
@@ -1758,9 +1743,13 @@ func runTUI() int {
 		log.Printf("attention: startup signal counts: %v", counts)
 	}
 	app.SetAttentionService(attentionSvc)
+	tellCtx, stopTelling := context.WithCancel(context.Background())
+	defer stopTelling()
+	approvalsRT.tellAttention(tellCtx, cfg, db, bus, attentionSvc)
 	defer startMQTT(cfg, db, bus, agentSvc, attentionSvc, approvalsRT)()
 	defer startChatBots(cfg, db, triggerCoordinator)()
 	app.SetApprovalService(approvalsRT.approvals)
+	approvalsRT.showWork(&app)
 	// The TUI cannot draw what agents show through their Legato tools; it
 	// counts it and links to the web UI.
 	app.SetAgentUIService(service.NewAgentUIService(db, bus, service.AgentUIOptions{}), localWebURL(cfg))

@@ -18,15 +18,24 @@ func TestAWorkersStateIsKeptWithinBounds(t *testing.T) {
 	now := time.Date(2026, 11, 30, 6, 0, 0, 0, time.UTC)
 	long := strings.Repeat("\u00e9", 10_000)
 	sent := &WorkerWork{WorkState: WorkState{State: WorkNeedsDecision, Lane: WorkLaneDone, Reason: long, Rule: long, Pass: -3, LastProgressAt: now,
-		Decision: &WorkDecision{ID: long, Kind: long, Verb: long, Target: long}}, Behind: []string{"github", long, "github", "agents"}, AsOf: now}
+		Decision: &WorkDecision{ID: "plan:" + long, Kind: WorkDecidePlan, Verb: long, Target: "/" + long, Reason: long, ClearedWhen: workClearedVerdict,
+			Choices: []WorkAction{{ID: long}}}}, Behind: []string{"github", long, "github", "agents"}, AsOf: now}
 	for range 500 {
 		sent.Conditions = append(sent.Conditions, WorkCondition{Predicate: long, Target: long, Source: long, Reason: long})
 	}
+	// Beside it, only what this Legato could have made, at an address.
+	for _, target := range []string{"/plans/p", "javascript:alert(1)", "//elsewhere", "/\\elsewhere", "http://elsewhere", "https://github.com/a/b/pull/1"} {
+		sent.Also = append(sent.Also, WorkDecision{ID: "plan:p", Kind: WorkDecidePlan, Verb: "Open plan", Target: target, ClearedWhen: workClearedVerdict})
+	}
+	sent.Also = append(sent.Also, WorkDecision{ID: "plan:p", Kind: WorkDecidePlan, Verb: "Open plan", Target: "/plans/p", ClearedWhen: "dismissed"})
 	got := keptWork(sent)
+	if len(got.Also) != 2 || got.Also[0].Target != "/plans/p" || got.Also[1].Target != "https://github.com/a/b/pull/1" || got.Decision == nil || got.Decision.Choices != nil {
+		t.Fatalf("kept %+v beside %+v", got.Also, got.Decision)
+	}
 	if got.State != WorkNeedsDecision || got.Lane != WorkLaneNeedsYou || got.Pass != 0 || len(got.Conditions) != 20 || strings.Join(got.Behind, ",") != "github,agents" {
 		t.Errorf("kept %+v", got)
 	}
-	for _, text := range []string{got.Reason, got.Rule, got.Conditions[0].Predicate, got.Conditions[19].Reason, got.Decision.ID, got.Decision.Target} {
+	for _, text := range []string{got.Reason, got.Rule, got.Conditions[0].Predicate, got.Conditions[19].Reason, got.Decision.ID, got.Decision.Verb, got.Decision.Reason, got.Decision.Target} {
 		if len(text) == 0 || len(text) > 500 || !utf8.ValidString(text) {
 			t.Errorf("a text of %d bytes, valid %v", len(text), utf8.ValidString(text))
 		}

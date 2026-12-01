@@ -31,7 +31,7 @@ describe("MobileAwaySection", () => {
     const group = open([away("T-1", "Sync claims", { view: "needs_you", review: stuck })])
     const card = within(group).getByText("Sync claims").closest("[data-card]") as HTMLElement
     expect(within(card).getByTestId("card-source").textContent).toContain("Burnlite · LEG-390 → vm-1")
-    expect(within(card).getByTestId("away-strip").textContent).toContain("Review stuck after pass 3: same finding three passes")
+    expect(within(card).getByTestId("away-strip").textContent).toContain("On vm-1")
     for (const name of ["Return as is", "Run another pass", "Message the author"]) expect(within(card).getByRole("button", { name })).toBeTruthy()
     expect(within(card).queryByRole("button", { name: "Recall" })).toBeNull()
   })

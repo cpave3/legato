@@ -209,7 +209,7 @@ func TestARunWaitingOnALiveAgentDoesNotNeedAttention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	count, err := f.svc.AttentionCount(ctx)
+	count, err := askingRuns(ctx, f.svc)
 
 	if err != nil || count != 0 {
 		t.Fatalf("attention count = %d, %v; want 0 while the agent runs", count, err)

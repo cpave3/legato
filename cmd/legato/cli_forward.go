@@ -35,7 +35,7 @@ var forwardedCommands = map[string][]string{
 	"learn":       {"*"},
 	"credential":  {"request", "get", "list"},
 	"agent":       {"peers", "message", "broadcast"},
-	"work":        {"block", "unblock", "conditions"},
+	"work":        {"list", "show", "block", "unblock", "conditions"},
 	"workflow":    {"step", "show"},
 	"attention":   {"list"},
 	"resource":    {"list"},

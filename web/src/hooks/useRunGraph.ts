@@ -33,18 +33,12 @@ export function secretValues(view: WorkflowRunView): string[] {
 }
 
 // useRunGraphExtras is the run state of each node of a run's graph, and what
-// of the run needs the operator: an open approval or item of a step's agent
-// makes its step Needs you.
-export function useRunGraphExtras(runId: string, data: WorkflowRunView | null | undefined, now: number) {
+// of the run needs the operator: the decisions of its work item that are its.
+export function useRunGraphExtras(data: WorkflowRunView | null | undefined, now: number) {
   const approvalList = useApprovals(true).data
   const attentionList = useAttention().data
   const graph = data?.graph ?? null
-  const needsYou = useMemo(() => data ? runNeedsYou(data, attentionList ?? [], approvalList, taskId => agentLink(taskId, runId), secretValues(data)) : { rows: [], nodes: new Set<string>() }, [data, attentionList, approvalList, runId])
-  const extras = useMemo((): Record<string, GraphNodeExtra> | undefined => {
-    if (!data || !graph) return undefined
-    const out = runNodeExtras(data, graph, now)
-    for (const node of needsYou.nodes) if (out[node] && (out[node].state === "running" || out[node].state === "waiting")) out[node] = { ...out[node], state: "needs" }
-    return out
-  }, [data, graph, now, needsYou])
+  const needsYou = useMemo(() => data ? runNeedsYou(data, attentionList ?? [], approvalList, secretValues(data)) : [], [data, attentionList, approvalList])
+  const extras = useMemo((): Record<string, GraphNodeExtra> | undefined => data && graph ? runNodeExtras(data, graph, now) : undefined, [data, graph, now])
   return { graph, needsYou, extras }
 }

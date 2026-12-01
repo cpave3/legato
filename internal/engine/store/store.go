@@ -476,6 +476,7 @@ var agentSessionMigrations = []string{
 	"121_agent_background_shells.sql",
 	"175_agent_sessions_hook_gate.sql",
 	"178_agent_sessions_turn_ended.sql",
+	"20261130T130942_agent_session_progress.sql",
 }
 
 func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (string, error) {
@@ -1313,14 +1314,6 @@ func (s *Store) ListPRSyncCandidates(ctx context.Context) ([]Task, error) {
 	var tasks []Task
 	err := s.db.SelectContext(ctx, &tasks,
 		"SELECT * FROM tasks WHERE archived_at IS NULL AND ephemeral = 0 ORDER BY id")
-	return tasks, err
-}
-
-// ListPRTrackedTasks returns all non-archived tasks that have pr_meta set.
-func (s *Store) ListPRTrackedTasks(ctx context.Context) ([]Task, error) {
-	var tasks []Task
-	err := s.db.SelectContext(ctx, &tasks,
-		"SELECT * FROM tasks WHERE pr_meta IS NOT NULL AND archived_at IS NULL ORDER BY id")
 	return tasks, err
 }
 

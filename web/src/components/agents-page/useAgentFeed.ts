@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useServer } from "../../hooks/useServer"
 import { useWebSocket } from "../../hooks/useWebSocket"
 import { apiFetch } from "../../lib/api"
 import type { AgentInfo, WSMessage } from "../../lib/agentWire"
+import { coalesce } from "../../lib/querySync"
 
-const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stage_changed"])
+const CHANGES_AGENTS = new Set<WSMessage["type"]>(["agents_changed", "agent_stage_changed", "work_items_changed"])
 
 // Every agent, read when the page opens, when another agent is selected and
-// whenever the server says they changed. onMessage hears every message.
+// whenever the server says they changed: a burst of that is one read, and an
+// answer older than one already shown is dropped. onMessage hears every message.
 export function useAgentFeed(selectedId: string | null, onMessage: (message: WSMessage) => void) {
   const { subscribe } = useWebSocket()
   const { baseUrl } = useServer()
   const [agents, setAgents] = useState<AgentInfo[]>([])
 
+  // Which read asked last, and which the list shown is from.
+  const asked = useRef(0)
+  const shown = useRef(0)
+
   const fetchAgents = useCallback(async () => {
+    const read = ++asked.current
     try {
       const res = await apiFetch(baseUrl, "/api/agents")
       if (res.status === 401) {
@@ -21,6 +28,8 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
         return
       }
       const data: AgentInfo[] = await res.json()
+      if (read < shown.current) return
+      shown.current = read
       setAgents(data)
     } catch {
       // ignore fetch errors
@@ -29,12 +38,20 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
 
   useEffect(() => {
     fetchAgents()
-    return subscribe((msg: WSMessage) => {
-      if (msg.type === "agent_list" && msg.agents) setAgents(msg.agents)
+    const reread = coalesce(() => void fetchAgents())
+    const unsubscribe = subscribe((msg: WSMessage) => {
+      if (msg.type === "agent_list" && msg.agents) {
+        shown.current = ++asked.current
+        setAgents(msg.agents)
+      }
       // A swarm that changed may have new workers.
-      if (CHANGES_AGENTS.has(msg.type) || (msg.type === "swarm_changed" && msg.parent_task_id)) fetchAgents()
+      if (CHANGES_AGENTS.has(msg.type) || (msg.type === "swarm_changed" && msg.parent_task_id)) reread()
       onMessage(msg)
     })
+    return () => {
+      reread.cancel()
+      unsubscribe?.()
+    }
   }, [fetchAgents, subscribe, selectedId, onMessage])
 
   return { agents, fetchAgents }

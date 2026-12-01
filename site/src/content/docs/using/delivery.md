@@ -133,7 +133,7 @@ Here `max_reentries: 2` needs an instance budget of at least 2. The task input s
 | What you see | What to do |
 | --- | --- |
 | Waiting for the review engine | Check the enabled setting and broker-holder process, not the reviewer's chat. |
-| Waiting for the author / permission / question | Open the author or answer in Needs you. Idle is not an output-bearing step's completion signal. |
+| Waiting for the author / permission / question | Open the author or answer in Attention. Idle is not an output-bearing step's completion signal. |
 | Review stuck | Read the reason. Run another pass extends the current window; it cannot repair missing permissions or a lost author conversation. Message the author or End and take over. |
 | Paused while marking drafts ready | Retry after fixing the refusal, Skip that operation, or Stop. Drafts already marked ready stay ready; there is no rollback. |
 | "Not a draft" on a pull request | Your GitHub App could not turn it into a draft. The loop goes on; fix the App's permission, or treat that pull request's ready state as meaning nothing until it is approved. |

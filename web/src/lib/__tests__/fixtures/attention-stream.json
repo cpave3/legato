@@ -1,0 +1,1554 @@
+{
+  "mission": {
+    "as_of": "2026-11-30T05:21:08Z",
+    "revision": 1,
+    "sources": [
+      {
+        "name": "agents",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "runs",
+        "read_at": "2026-11-30T05:21:08Z"
+      },
+      {
+        "name": "worker",
+        "of": "inst-vm1",
+        "behind": true
+      }
+    ],
+    "lanes": {
+      "blocked": 3,
+      "done": 1,
+      "moving": 3,
+      "needs_you": 8,
+      "stalled": 3
+    },
+    "needs_you": {
+      "min": 8,
+      "max": 8,
+      "certain": false,
+      "items": [
+        "LEG-731",
+        "PROP-629",
+        "AG-11041",
+        "ATD-6",
+        "asks",
+        "away",
+        "gate",
+        "steward"
+      ],
+      "may_need_you": [],
+      "next": {
+        "task_id": "landing",
+        "key": "landing",
+        "text": "merge landing, once it is ready"
+      }
+    },
+    "items": [
+      {
+        "task_id": "AG-11041",
+        "key": "AG-11041",
+        "title": "Recover Cosmos throttling during Rex rate-limit coordination",
+        "state": "needs_review",
+        "lane": "needs_you",
+        "reason": "#2170 waits only for a required review",
+        "rule": "only_review_left",
+        "last_progress_at": "2026-11-27T05:00:00Z",
+        "conditions": [],
+        "decision": {
+          "id": "review:autopilot-dev/autopilot#2170",
+          "kind": "review",
+          "verb": "Review #2170",
+          "target": "https://github.com/autopilot-dev/autopilot/pull/2170",
+          "reason": "#2170 waits only for a required review",
+          "since": "2026-11-27T05:00:00Z",
+          "cleared_when": "reviewed_or_not_needed",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "ATD-6",
+        "key": "ATD-6",
+        "title": "Create the startup-reload bind source on every ./dev up",
+        "state": "needs_review",
+        "lane": "needs_you",
+        "reason": "#2202 waits only for a required review",
+        "rule": "only_review_left",
+        "last_progress_at": "2026-11-30T02:20:00Z",
+        "conditions": [],
+        "decision": {
+          "id": "review:autopilot-dev/autopilot#2202",
+          "kind": "review",
+          "verb": "Review #2202",
+          "target": "https://github.com/autopilot-dev/autopilot/pull/2202",
+          "reason": "#2202 waits only for a required review",
+          "since": "2026-11-30T02:20:00Z",
+          "cleared_when": "reviewed_or_not_needed",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "CE-7",
+        "key": "CE-7",
+        "title": "A Requires judgement section",
+        "state": "stalled_healing",
+        "lane": "stalled",
+        "reason": "Mark the stack ready is paused: GitHub did not answer",
+        "rule": "step_paused",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [],
+        "stall": {
+          "key": "step_paused|wr-ce7:review/1/ready|",
+          "rule": "step_paused",
+          "since": "2026-11-30T05:18:40Z",
+          "moved_at": "2026-11-30T05:18:40Z",
+          "healing": {
+            "act": "retry_step",
+            "made": 1,
+            "try": 2,
+            "of": 3,
+            "next_at": "2026-11-30T05:22:00Z",
+            "on": {
+              "run_id": "wr-ce7",
+              "step": "review/1/ready"
+            }
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "CE-8",
+        "key": "CE-8",
+        "title": "The Legato hook declares its binary",
+        "state": "blocked",
+        "lane": "blocked",
+        "reason": "Waits for LEG-730 to run here (the hook needs a Legato that knows its declaration)",
+        "rule": "condition",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [
+          {
+            "id": 2,
+            "predicate": "running",
+            "target": "LEG-730@srv-home",
+            "label": "LEG-730 to run here",
+            "source": "agent",
+            "declared_by": "CE-8",
+            "reason": "the hook needs a Legato that knows its declaration",
+            "answer": "unmet",
+            "of": {
+              "task_id": "LEG-730",
+              "key": "LEG-730"
+            }
+          }
+        ],
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "LEG-730",
+        "key": "LEG-730",
+        "title": "Managed hooks declare their dependencies",
+        "state": "blocked",
+        "lane": "blocked",
+        "reason": "Waits for #511 to merge (go fails on a test #511 fixes)",
+        "rule": "condition",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [
+          {
+            "id": 1,
+            "predicate": "merged",
+            "target": "cpave3/legato#511",
+            "label": "#511 to merge",
+            "source": "steward",
+            "declared_by": "rl-730",
+            "reason": "go fails on a test #511 fixes",
+            "answer": "unmet",
+            "of": {
+              "task_id": "LEG-731",
+              "key": "LEG-731"
+            }
+          }
+        ],
+        "behind": [],
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "CE-8",
+              "key": "CE-8",
+              "title": "The Legato hook declares its binary",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            }
+          ]
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "LEG-731",
+        "key": "LEG-731",
+        "title": "Make the timing-dependent Go tests deterministic",
+        "state": "ready_to_merge",
+        "lane": "needs_you",
+        "reason": "#511 is ready to merge",
+        "rule": "layers_ready",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [],
+        "decision": {
+          "id": "merge:cpave3/legato#511",
+          "kind": "merge",
+          "verb": "Merge #511",
+          "target": "https://github.com/cpave3/legato/pull/511",
+          "reason": "#511 is ready to merge",
+          "since": "2026-11-30T05:19:00Z",
+          "cleared_when": "merged_or_not_ready",
+          "unblocks": {
+            "count": 2,
+            "items": [
+              {
+                "task_id": "LEG-730",
+                "key": "LEG-730",
+                "title": "Managed hooks declare their dependencies",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": true
+              },
+              {
+                "task_id": "CE-8",
+                "key": "CE-8",
+                "title": "The Legato hook declares its binary",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": false
+              }
+            ]
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 2,
+          "items": [
+            {
+              "task_id": "LEG-730",
+              "key": "LEG-730",
+              "title": "Managed hooks declare their dependencies",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            },
+            {
+              "task_id": "CE-8",
+              "key": "CE-8",
+              "title": "The Legato hook declares its binary",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": false
+            }
+          ]
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "PROP-608",
+        "key": "PROP-608",
+        "title": "AG-11027 Proposals review fixes",
+        "state": "blocked",
+        "lane": "blocked",
+        "reason": "Waits for a decision on PROP-629 (#2144, #2145 and 4 more share its review loop)",
+        "rule": "condition",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [
+          {
+            "predicate": "decided",
+            "target": "PROP-629",
+            "label": "a decision on PROP-629",
+            "source": "shared_loop",
+            "reason": "#2144, #2145 and 4 more share its review loop",
+            "answer": "unmet",
+            "of": {
+              "task_id": "PROP-629",
+              "key": "PROP-629"
+            }
+          }
+        ],
+        "behind": [],
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "PROP-629",
+              "key": "PROP-629",
+              "title": "Advanced editor inspector matches the Sophie prototype",
+              "state": "needs_decision",
+              "lane": "needs_you",
+              "direct": true
+            }
+          ]
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "PROP-629",
+        "key": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+        "rule": "stuck_loop",
+        "pass": 5,
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "conditions": [
+          {
+            "predicate": "merged",
+            "target": "autopilot-dev/autopilot#2149",
+            "label": "#2149 to merge",
+            "source": "stack",
+            "reason": "#2203 is stacked on it",
+            "on": "autopilot-dev/autopilot#2203",
+            "answer": "unmet",
+            "of": {
+              "task_id": "PROP-608",
+              "key": "PROP-608"
+            }
+          }
+        ],
+        "decision": {
+          "id": "stuck_review:rl-629",
+          "kind": "stuck_review",
+          "verb": "Decide",
+          "target": "/workflows/runs/wr-629-loop",
+          "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+          "since": "2026-11-30T00:34:00Z",
+          "cleared_when": "review_not_stuck",
+          "choices": [
+            {
+              "id": "another_pass",
+              "label": "Run another pass"
+            },
+            {
+              "id": "message",
+              "label": "Message the author"
+            },
+            {
+              "id": "end",
+              "label": "End the review"
+            }
+          ],
+          "run": {
+            "id": "wr-629-loop"
+          },
+          "on": {
+            "run_id": "wr-629-loop",
+            "step": "steward/2/watch",
+            "loop_id": "rl-629"
+          },
+          "unblocks": {
+            "count": 1,
+            "items": [
+              {
+                "task_id": "PROP-608",
+                "key": "PROP-608",
+                "title": "AG-11027 Proposals review fixes",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": true
+              }
+            ]
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "PROP-608",
+              "key": "PROP-608",
+              "title": "AG-11027 Proposals review fixes",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            }
+          ]
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "ST-5",
+        "key": "ST-5",
+        "title": "Push each stack's metadata with its branches",
+        "state": "stalled_nudge",
+        "lane": "stalled",
+        "reason": "#21: test failing 43m with no push, and the author isn't at work",
+        "rule": "checks_failing",
+        "last_progress_at": "2026-11-30T04:38:00Z",
+        "conditions": [],
+        "stall": {
+          "key": "checks_failing|rl-st5|#21@51515",
+          "rule": "checks_failing",
+          "since": "2026-11-30T04:38:00Z",
+          "nudge": {
+            "act": "message_author",
+            "label": "Nudge the author",
+            "nudges": 0,
+            "offered": true,
+            "on": {
+              "task_id": "ST-5",
+              "loop_id": "rl-st5"
+            }
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "asks",
+        "key": "asks",
+        "title": "Rotate the key",
+        "column": "Doing",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "Asks you: Which key?",
+        "rule": "question",
+        "conditions": [],
+        "decision": {
+          "id": "question:oi-asks",
+          "kind": "question",
+          "verb": "Answer",
+          "target": "/agents?task=asks",
+          "reason": "Asks you: Which key?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "answered",
+          "run": {
+            "id": "wr-asks",
+            "step": "build"
+          },
+          "on": {
+            "id": "oi-asks"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "away",
+        "key": "away",
+        "title": "Pair by phrase",
+        "column": "Doing",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "The agent asks: which port?",
+        "rule": "worker:question",
+        "conditions": [],
+        "decision": {
+          "id": "question:ap-9",
+          "kind": "question",
+          "verb": "Answer",
+          "target": "/agents?approval=ap-9",
+          "reason": "The agent asks: which port?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "answered",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "worker": {
+          "instance_id": "inst-vm1",
+          "name": "vm-1"
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "building",
+        "key": "building",
+        "title": "Retry the sync",
+        "column": "Doing",
+        "state": "building",
+        "lane": "moving",
+        "reason": "The agent is working",
+        "rule": "agent_running",
+        "last_progress_at": "2026-11-30T05:21:08Z",
+        "slow": {
+          "since": "2026-11-30T05:21:08Z",
+          "at": "2026-11-30T05:31:08Z"
+        },
+        "conditions": [],
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "done",
+        "key": "done",
+        "title": "Trim the log",
+        "column": "Doing",
+        "state": "done",
+        "lane": "done",
+        "reason": "#7 merged",
+        "rule": "prs_ended",
+        "last_progress_at": "2026-11-30T04:21:08Z",
+        "conditions": [],
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "gate",
+        "key": "gate",
+        "title": "Ship the importer",
+        "column": "Doing",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+        "rule": "gate",
+        "conditions": [],
+        "decision": {
+          "id": "gate:wr-gate:choose",
+          "kind": "gate",
+          "verb": "Ship it?",
+          "target": "/workflows/runs/wr-gate",
+          "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "step_settled",
+          "run": {
+            "id": "wr-gate",
+            "step": "choose"
+          },
+          "on": {
+            "run_id": "wr-gate",
+            "step": "choose"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "idle",
+        "key": "idle",
+        "title": "Tidy the docs",
+        "column": "Doing",
+        "state": "stalled_healing",
+        "lane": "stalled",
+        "reason": "Write them's agent is idle, and the step is open",
+        "rule": "agent_stopped",
+        "conditions": [],
+        "stall": {
+          "key": "agent_stopped|wr-idle:build|at-1",
+          "rule": "agent_stopped",
+          "since": "2026-11-30T05:09:08Z",
+          "healing": {
+            "act": "prompt_step",
+            "made": 0,
+            "try": 1,
+            "of": 3,
+            "next_at": "2026-11-30T05:11:08Z",
+            "on": {
+              "task_id": "idle",
+              "run_id": "wr-idle",
+              "step": "build"
+            }
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "landing",
+        "key": "landing",
+        "title": "Name the clone's branch",
+        "column": "Doing",
+        "state": "landing",
+        "lane": "moving",
+        "reason": "Approved · #7: running",
+        "rule": "approved",
+        "last_progress_at": "2026-11-30T04:21:08Z",
+        "conditions": [],
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "reviewed",
+        "key": "reviewed",
+        "title": "Cache the repositories",
+        "column": "Doing",
+        "state": "in_review",
+        "lane": "moving",
+        "reason": "Review pass 2 is under way",
+        "rule": "loop_open",
+        "pass": 2,
+        "conditions": [],
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      {
+        "task_id": "steward",
+        "key": "steward",
+        "title": "Split the settings page",
+        "column": "Doing",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "The review stopped: the steward ran out of re-entries",
+        "rule": "stuck_loop",
+        "pass": 2,
+        "last_progress_at": "2026-11-30T05:09:08Z",
+        "conditions": [],
+        "decision": {
+          "id": "stuck_review:rl-steward",
+          "kind": "stuck_review",
+          "verb": "Decide",
+          "target": "/workflows/runs/wr-steward",
+          "reason": "The review stopped: the steward ran out of re-entries",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "review_not_stuck",
+          "choices": [
+            {
+              "id": "watch_again",
+              "label": "Watch again"
+            },
+            {
+              "id": "end",
+              "label": "End the review"
+            }
+          ],
+          "run": {
+            "id": "wr-steward",
+            "step": "wait"
+          },
+          "on": {
+            "run_id": "wr-steward",
+            "step": "wait",
+            "loop_id": "rl-steward"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "behind": [],
+        "unblocks": {
+          "count": 0,
+          "items": []
+        },
+        "revision": 1,
+        "as_of": "2026-11-30T05:21:08Z"
+      }
+    ],
+    "blocked": [
+      {
+        "predicate": "merged",
+        "target": "cpave3/legato#511",
+        "label": "#511 to merge",
+        "of": {
+          "task_id": "LEG-731",
+          "key": "LEG-731",
+          "title": "Make the timing-dependent Go tests deterministic",
+          "state": "ready_to_merge",
+          "lane": "needs_you"
+        },
+        "unblocks": {
+          "count": 2,
+          "items": [
+            {
+              "task_id": "LEG-730",
+              "key": "LEG-730",
+              "title": "Managed hooks declare their dependencies",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            },
+            {
+              "task_id": "CE-8",
+              "key": "CE-8",
+              "title": "The Legato hook declares its binary",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": false
+            }
+          ]
+        }
+      },
+      {
+        "predicate": "decided",
+        "target": "PROP-629",
+        "label": "a decision on PROP-629",
+        "of": {
+          "task_id": "PROP-629",
+          "key": "PROP-629",
+          "title": "Advanced editor inspector matches the Sophie prototype",
+          "state": "needs_decision",
+          "lane": "needs_you"
+        },
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "PROP-608",
+              "key": "PROP-608",
+              "title": "AG-11027 Proposals review fixes",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            }
+          ]
+        }
+      },
+      {
+        "predicate": "running",
+        "target": "LEG-730@srv-home",
+        "label": "LEG-730 to run here",
+        "of": {
+          "task_id": "LEG-730",
+          "key": "LEG-730",
+          "title": "Managed hooks declare their dependencies",
+          "state": "blocked",
+          "lane": "blocked"
+        },
+        "unblocks": {
+          "count": 1,
+          "items": [
+            {
+              "task_id": "CE-8",
+              "key": "CE-8",
+              "title": "The Legato hook declares its binary",
+              "state": "blocked",
+              "lane": "blocked",
+              "direct": true
+            }
+          ]
+        }
+      }
+    ],
+    "untied": [],
+    "parked": 1,
+    "parked_started": 1
+  },
+  "rail": {
+    "fyi": 1,
+    "hidden_groups": 0,
+    "hidden_names": [],
+    "items": [
+      {
+        "id": "att-oi-asks",
+        "producer": "operator_items",
+        "signal_kind": "operator_question",
+        "source_key": "oi-asks",
+        "source_revision": "1",
+        "task_id": "asks",
+        "title": "Which key?",
+        "reason": "The agent asks you this",
+        "category": "agent",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "agent",
+          "target": "asks"
+        },
+        "actions": [
+          {
+            "id": "open",
+            "label": "Open agent",
+            "kind": "navigate",
+            "intent": "primary"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "questions",
+        "tier": "needs_you",
+        "rank": 1,
+        "no_dismiss": true,
+        "decision": {
+          "id": "question:oi-asks",
+          "kind": "question",
+          "verb": "Answer",
+          "target": "/agents?task=asks",
+          "reason": "Asks you: Which key?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "answered",
+          "run": {
+            "id": "wr-asks",
+            "step": "build"
+          },
+          "on": {
+            "id": "oi-asks"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "asks",
+          "key": "asks",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "reason": "Asks you: Which key?",
+          "decision": {
+            "id": "question:oi-asks",
+            "kind": "question",
+            "verb": "Answer",
+            "target": "/agents?task=asks",
+            "reason": "Asks you: Which key?",
+            "since": "2026-11-30T05:09:08Z",
+            "run": {
+              "id": "wr-asks",
+              "step": "build"
+            },
+            "on": {
+              "id": "oi-asks"
+            }
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "asks",
+        "work_href": "/mission/asks"
+      },
+      {
+        "id": "att-away:away:question:ap-9",
+        "producer": "work",
+        "signal_kind": "work_question",
+        "source_key": "away:away:question:ap-9",
+        "source_revision": "2026-11-30T05:09:08Z:6a0f21da3de5",
+        "task_id": "away",
+        "title": "Pair by phrase",
+        "reason": "The agent asks: which port?",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "away"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Answer",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "/board?highlight_task=away"
+          },
+          {
+            "id": "open",
+            "label": "Open away",
+            "kind": "navigate",
+            "href": "/mission/away"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "agents",
+        "tier": "needs_you",
+        "rank": 2,
+        "no_dismiss": true,
+        "decision": {
+          "id": "question:ap-9",
+          "kind": "question",
+          "verb": "Answer",
+          "target": "/agents?approval=ap-9",
+          "reason": "The agent asks: which port?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "answered",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "away",
+          "key": "away",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "reason": "The agent asks: which port?",
+          "decision": {
+            "id": "question:ap-9",
+            "kind": "question",
+            "verb": "Answer",
+            "target": "/agents?approval=ap-9",
+            "reason": "The agent asks: which port?",
+            "since": "2026-11-30T05:09:08Z"
+          },
+          "behind": [],
+          "worker": {
+            "instance_id": "inst-vm1",
+            "name": "vm-1"
+          },
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "away",
+        "work_href": "/mission/away"
+      },
+      {
+        "id": "att-merge:cpave3/legato#511",
+        "producer": "work",
+        "signal_kind": "work_merge",
+        "source_key": "merge:cpave3/legato#511",
+        "source_revision": "2026-11-30T05:19:00Z:e0416b87af58",
+        "task_id": "LEG-731",
+        "title": "Make the timing-dependent Go tests deterministic",
+        "reason": "#511 is ready to merge",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "LEG-731"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Merge #511",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "https://github.com/cpave3/legato/pull/511"
+          },
+          {
+            "id": "open",
+            "label": "Open LEG-731",
+            "kind": "navigate",
+            "href": "/mission/LEG-731"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "merge",
+        "tier": "needs_you",
+        "rank": 3,
+        "no_dismiss": true,
+        "decision": {
+          "id": "merge:cpave3/legato#511",
+          "kind": "merge",
+          "verb": "Merge #511",
+          "target": "https://github.com/cpave3/legato/pull/511",
+          "reason": "#511 is ready to merge",
+          "since": "2026-11-30T05:19:00Z",
+          "cleared_when": "merged_or_not_ready",
+          "unblocks": {
+            "count": 2,
+            "items": [
+              {
+                "task_id": "LEG-730",
+                "key": "LEG-730",
+                "title": "Managed hooks declare their dependencies",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": true
+              },
+              {
+                "task_id": "CE-8",
+                "key": "CE-8",
+                "title": "The Legato hook declares its binary",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": false
+              }
+            ]
+          }
+        },
+        "work": {
+          "task_id": "LEG-731",
+          "key": "LEG-731",
+          "state": "ready_to_merge",
+          "lane": "needs_you",
+          "reason": "#511 is ready to merge",
+          "last_progress_at": "2026-11-30T05:19:00Z",
+          "decision": {
+            "id": "merge:cpave3/legato#511",
+            "kind": "merge",
+            "verb": "Merge #511",
+            "target": "https://github.com/cpave3/legato/pull/511",
+            "reason": "#511 is ready to merge",
+            "since": "2026-11-30T05:19:00Z"
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "LEG-731",
+        "work_href": "/mission/LEG-731"
+      },
+      {
+        "id": "att-stuck_review:rl-629",
+        "producer": "work",
+        "signal_kind": "work_stuck_review",
+        "source_key": "stuck_review:rl-629",
+        "source_revision": "2026-11-30T00:34:00Z:49b9e6e72a9f",
+        "task_id": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype",
+        "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "PROP-629"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Decide",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "/workflows/runs/wr-629-loop"
+          },
+          {
+            "id": "open",
+            "label": "Open PROP-629",
+            "kind": "navigate",
+            "href": "/mission/PROP-629"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "workflows",
+        "tier": "needs_you",
+        "rank": 4,
+        "no_dismiss": true,
+        "decision": {
+          "id": "stuck_review:rl-629",
+          "kind": "stuck_review",
+          "verb": "Decide",
+          "target": "/workflows/runs/wr-629-loop",
+          "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+          "since": "2026-11-30T00:34:00Z",
+          "cleared_when": "review_not_stuck",
+          "choices": [
+            {
+              "id": "another_pass",
+              "label": "Run another pass"
+            },
+            {
+              "id": "message",
+              "label": "Message the author"
+            },
+            {
+              "id": "end",
+              "label": "End the review"
+            }
+          ],
+          "run": {
+            "id": "wr-629-loop"
+          },
+          "on": {
+            "run_id": "wr-629-loop",
+            "step": "steward/2/watch",
+            "loop_id": "rl-629"
+          },
+          "unblocks": {
+            "count": 1,
+            "items": [
+              {
+                "task_id": "PROP-608",
+                "key": "PROP-608",
+                "title": "AG-11027 Proposals review fixes",
+                "state": "blocked",
+                "lane": "blocked",
+                "direct": true
+              }
+            ]
+          }
+        },
+        "work": {
+          "task_id": "PROP-629",
+          "key": "PROP-629",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+          "pass": 5,
+          "last_progress_at": "2026-11-30T05:19:00Z",
+          "decision": {
+            "id": "stuck_review:rl-629",
+            "kind": "stuck_review",
+            "verb": "Decide",
+            "target": "/workflows/runs/wr-629-loop",
+            "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+            "since": "2026-11-30T00:34:00Z",
+            "choices": [
+              {
+                "id": "another_pass",
+                "label": "Run another pass"
+              },
+              {
+                "id": "message",
+                "label": "Message the author"
+              },
+              {
+                "id": "end",
+                "label": "End the review"
+              }
+            ],
+            "run": {
+              "id": "wr-629-loop"
+            },
+            "on": {
+              "run_id": "wr-629-loop",
+              "step": "steward/2/watch",
+              "loop_id": "rl-629"
+            }
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "PROP-629",
+        "work_href": "/mission/PROP-629"
+      },
+      {
+        "id": "att-review:autopilot-dev/autopilot#2170",
+        "producer": "work",
+        "signal_kind": "work_review",
+        "source_key": "review:autopilot-dev/autopilot#2170",
+        "source_revision": "2026-11-27T05:00:00Z:ca25d5023040",
+        "task_id": "AG-11041",
+        "title": "Recover Cosmos throttling during Rex rate-limit coordination",
+        "reason": "#2170 waits only for a required review",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "AG-11041"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Review #2170",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "https://github.com/autopilot-dev/autopilot/pull/2170"
+          },
+          {
+            "id": "open",
+            "label": "Open AG-11041",
+            "kind": "navigate",
+            "href": "/mission/AG-11041"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "merge",
+        "tier": "needs_you",
+        "rank": 5,
+        "no_dismiss": true,
+        "decision": {
+          "id": "review:autopilot-dev/autopilot#2170",
+          "kind": "review",
+          "verb": "Review #2170",
+          "target": "https://github.com/autopilot-dev/autopilot/pull/2170",
+          "reason": "#2170 waits only for a required review",
+          "since": "2026-11-27T05:00:00Z",
+          "cleared_when": "reviewed_or_not_needed",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "AG-11041",
+          "key": "AG-11041",
+          "state": "needs_review",
+          "lane": "needs_you",
+          "reason": "#2170 waits only for a required review",
+          "last_progress_at": "2026-11-27T05:00:00Z",
+          "decision": {
+            "id": "review:autopilot-dev/autopilot#2170",
+            "kind": "review",
+            "verb": "Review #2170",
+            "target": "https://github.com/autopilot-dev/autopilot/pull/2170",
+            "reason": "#2170 waits only for a required review",
+            "since": "2026-11-27T05:00:00Z"
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "AG-11041",
+        "work_href": "/mission/AG-11041"
+      },
+      {
+        "id": "att-review:autopilot-dev/autopilot#2202",
+        "producer": "work",
+        "signal_kind": "work_review",
+        "source_key": "review:autopilot-dev/autopilot#2202",
+        "source_revision": "2026-11-30T02:20:00Z:7a03933d4034",
+        "task_id": "ATD-6",
+        "title": "Create the startup-reload bind source on every ./dev up",
+        "reason": "#2202 waits only for a required review",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "ATD-6"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Review #2202",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "https://github.com/autopilot-dev/autopilot/pull/2202"
+          },
+          {
+            "id": "open",
+            "label": "Open ATD-6",
+            "kind": "navigate",
+            "href": "/mission/ATD-6"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "merge",
+        "tier": "needs_you",
+        "rank": 6,
+        "no_dismiss": true,
+        "decision": {
+          "id": "review:autopilot-dev/autopilot#2202",
+          "kind": "review",
+          "verb": "Review #2202",
+          "target": "https://github.com/autopilot-dev/autopilot/pull/2202",
+          "reason": "#2202 waits only for a required review",
+          "since": "2026-11-30T02:20:00Z",
+          "cleared_when": "reviewed_or_not_needed",
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "ATD-6",
+          "key": "ATD-6",
+          "state": "needs_review",
+          "lane": "needs_you",
+          "reason": "#2202 waits only for a required review",
+          "last_progress_at": "2026-11-30T02:20:00Z",
+          "decision": {
+            "id": "review:autopilot-dev/autopilot#2202",
+            "kind": "review",
+            "verb": "Review #2202",
+            "target": "https://github.com/autopilot-dev/autopilot/pull/2202",
+            "reason": "#2202 waits only for a required review",
+            "since": "2026-11-30T02:20:00Z"
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "ATD-6",
+        "work_href": "/mission/ATD-6"
+      },
+      {
+        "id": "att-gate:wr-gate:choose",
+        "producer": "work",
+        "signal_kind": "work_gate",
+        "source_key": "gate:wr-gate:choose",
+        "source_revision": "2026-11-30T05:09:08Z:1d395af8efdd",
+        "task_id": "gate",
+        "title": "Ship the importer",
+        "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "gate"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Ship it?",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "/workflows/runs/wr-gate"
+          },
+          {
+            "id": "open",
+            "label": "Open gate",
+            "kind": "navigate",
+            "href": "/mission/gate"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "workflows",
+        "tier": "needs_you",
+        "rank": 7,
+        "no_dismiss": true,
+        "decision": {
+          "id": "gate:wr-gate:choose",
+          "kind": "gate",
+          "verb": "Ship it?",
+          "target": "/workflows/runs/wr-gate",
+          "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "step_settled",
+          "run": {
+            "id": "wr-gate",
+            "step": "choose"
+          },
+          "on": {
+            "run_id": "wr-gate",
+            "step": "choose"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "gate",
+          "key": "gate",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+          "decision": {
+            "id": "gate:wr-gate:choose",
+            "kind": "gate",
+            "verb": "Ship it?",
+            "target": "/workflows/runs/wr-gate",
+            "reason": "Ticket to merged pull request asks you to choose: Ship it?",
+            "since": "2026-11-30T05:09:08Z",
+            "run": {
+              "id": "wr-gate",
+              "step": "choose"
+            },
+            "on": {
+              "run_id": "wr-gate",
+              "step": "choose"
+            }
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "gate",
+        "work_href": "/mission/gate"
+      },
+      {
+        "id": "att-stuck_review:rl-steward",
+        "producer": "work",
+        "signal_kind": "work_stuck_review",
+        "source_key": "stuck_review:rl-steward",
+        "source_revision": "2026-11-30T05:09:08Z:4dbbb8b0bf04",
+        "task_id": "steward",
+        "title": "Split the settings page",
+        "reason": "The review stopped: the steward ran out of re-entries",
+        "category": "work",
+        "urgency": "normal",
+        "navigation": {
+          "kind": "work_item",
+          "target": "steward"
+        },
+        "actions": [
+          {
+            "id": "decide",
+            "label": "Decide",
+            "kind": "navigate",
+            "intent": "primary",
+            "href": "/workflows/runs/wr-steward"
+          },
+          {
+            "id": "open",
+            "label": "Open steward",
+            "kind": "navigate",
+            "href": "/mission/steward"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "workflows",
+        "tier": "needs_you",
+        "rank": 8,
+        "no_dismiss": true,
+        "decision": {
+          "id": "stuck_review:rl-steward",
+          "kind": "stuck_review",
+          "verb": "Decide",
+          "target": "/workflows/runs/wr-steward",
+          "reason": "The review stopped: the steward ran out of re-entries",
+          "since": "2026-11-30T05:09:08Z",
+          "cleared_when": "review_not_stuck",
+          "choices": [
+            {
+              "id": "watch_again",
+              "label": "Watch again"
+            },
+            {
+              "id": "end",
+              "label": "End the review"
+            }
+          ],
+          "run": {
+            "id": "wr-steward",
+            "step": "wait"
+          },
+          "on": {
+            "run_id": "wr-steward",
+            "step": "wait",
+            "loop_id": "rl-steward"
+          },
+          "unblocks": {
+            "count": 0,
+            "items": []
+          }
+        },
+        "work": {
+          "task_id": "steward",
+          "key": "steward",
+          "state": "needs_decision",
+          "lane": "needs_you",
+          "reason": "The review stopped: the steward ran out of re-entries",
+          "pass": 2,
+          "last_progress_at": "2026-11-30T05:09:08Z",
+          "decision": {
+            "id": "stuck_review:rl-steward",
+            "kind": "stuck_review",
+            "verb": "Decide",
+            "target": "/workflows/runs/wr-steward",
+            "reason": "The review stopped: the steward ran out of re-entries",
+            "since": "2026-11-30T05:09:08Z",
+            "choices": [
+              {
+                "id": "watch_again",
+                "label": "Watch again"
+              },
+              {
+                "id": "end",
+                "label": "End the review"
+              }
+            ],
+            "run": {
+              "id": "wr-steward",
+              "step": "wait"
+            },
+            "on": {
+              "run_id": "wr-steward",
+              "step": "wait",
+              "loop_id": "rl-steward"
+            }
+          },
+          "behind": [],
+          "as_of": "2026-11-30T05:21:08Z"
+        },
+        "task_key": "steward",
+        "work_href": "/mission/steward"
+      },
+      {
+        "id": "att-restart-1",
+        "producer": "restart",
+        "signal_kind": "restart_rolled_back",
+        "source_key": "restart-1",
+        "source_revision": "1",
+        "title": "A restart was rolled back",
+        "reason": "Legato was not healthy within 30 seconds",
+        "category": "maintenance",
+        "urgency": "high",
+        "navigation": {
+          "kind": "settings",
+          "target": "updates"
+        },
+        "actions": [
+          {
+            "id": "open",
+            "label": "Open",
+            "kind": "navigate",
+            "intent": "primary"
+          }
+        ],
+        "status": "open",
+        "created_at": "2026-11-30T05:50:00Z",
+        "updated_at": "2026-11-30T05:50:00Z",
+        "rail_group": "legato",
+        "tier": "alert",
+        "rank": 9
+      }
+    ],
+    "snooze_seconds": 0,
+    "total": 9
+  }
+}

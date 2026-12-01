@@ -1352,18 +1352,28 @@ func (a *agentService) stopAgent(ctx context.Context, taskID string, announce bo
 func (a *agentService) stopAgentInSlot(ctx context.Context, taskID, slot string, announce bool) error {
 	session, err := a.store.GetAgentSessionInSlot(ctx, taskID, slot)
 	if err != nil {
-		// No running session — delete dead records, and with them what
-		// waited on one: a step must not wait on a session that is gone.
-		if announce && !isWorkflowStop(ctx) {
-			if latest, err := a.store.LatestAgentSessionInSlot(ctx, taskID, slot); err == nil && latest.Status == "dead" {
-				if err := a.settleWaitingAttempts(ctx, *latest, "dead", WorkflowAgentStoppedReason); err != nil {
-					return err
-				}
+		return a.clearStopped(ctx, taskID, slot, announce)
+	}
+	return a.stopSession(ctx, session, announce)
+}
+
+// clearStopped clears what a slot with no running agent kept of one.
+func (a *agentService) clearStopped(ctx context.Context, taskID, slot string, announce bool) error {
+	// No running session — delete dead records, and with them what
+	// waited on one: a step must not wait on a session that is gone.
+	if announce && !isWorkflowStop(ctx) {
+		if latest, err := a.store.LatestAgentSessionInSlot(ctx, taskID, slot); err == nil && latest.Status == "dead" {
+			if err := a.settleWaitingAttempts(ctx, *latest, "dead", WorkflowAgentStoppedReason); err != nil {
+				return err
 			}
 		}
-		return a.store.DeleteDeadAgentSessionsInSlot(ctx, taskID, slot)
 	}
+	return a.store.DeleteDeadAgentSessionsInSlot(ctx, taskID, slot)
+}
 
+// stopSession stops a running agent.
+func (a *agentService) stopSession(ctx context.Context, session *store.AgentSession, announce bool) error {
+	taskID, slot := session.TaskID, session.Slot
 	// Until the pane has stopped, its session stays running: a pane that
 	// cannot be stopped keeps its execution and its sandbox's scratch.
 	if err := a.tmux.Kill(session.TmuxSession); err != nil {

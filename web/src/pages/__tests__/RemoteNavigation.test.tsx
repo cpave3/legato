@@ -3,7 +3,7 @@ import { Outlet } from "react-router-dom"
 import { afterEach, expect, it, vi } from "vitest"
 import App from "../../App"
 
-vi.mock("../../components/Layout", () => ({ Layout: () => <Outlet /> }))
+vi.mock("../../components/shell/Layout", () => ({ Layout: () => <Outlet /> }))
 vi.mock("../../hooks/useSettings", () => ({
   useSettings: () => ({ isSuccess: true }),
   SettingsRequestError: class extends Error {},

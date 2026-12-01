@@ -109,7 +109,11 @@ func startLink(t *testing.T, s *store.Store, opts cli.ChimeraLinkOptions) *linkR
 	opts.RebindInterval = rebindTestInterval
 	run := &linkRun{w: w, done: make(chan error, 1)}
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { run.done <- cli.RunChimeraLink(ctx, s, opts) }()
+	go func() {
+		run.done <- cli.RunChimeraLink(ctx, s, opts)
+		// A test that read the error leaves the cleanup nothing to wait for.
+		close(run.done)
+	}()
 	t.Cleanup(func() {
 		cancel()
 		_ = w.Close()
@@ -376,4 +380,47 @@ func TestAMessageSentWhileTheBindingIsLostReachesTheSameSession(t *testing.T) {
 	if terminal.typed() != 0 {
 		t.Fatal("the message or permission was typed into the terminal")
 	}
+}
+
+// A host that stops while it answers refuses the call as host_unavailable:
+// that is an outage too, and does not end the link.
+func TestChimeraLinkSurvivesAHostThatStopsDuringACall(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	seedChimeraLinkAgent(t, s)
+	const token = "lgb_chimera_stopping"
+	if err := s.SetExecutionBrokerToken(context.Background(), "native-link-task", service.HashBrokerToken(token)); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("", "clb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "b.sock")
+	answer := cli.NewBrokerHandler(s, cli.BrokerDeps{})
+	var stopping sync.Map
+	srv, err := broker.Listen(socket, func(ctx context.Context, req broker.Request) (any, error) {
+		out, err := answer(ctx, req)
+		if _, refused := stopping.LoadOrStore(req.Op, true); !refused && (req.Op == "agent.hook" || req.Op == "endpoint.bind") {
+			return nil, &broker.Error{Code: "host_unavailable", Message: "Legato host is stopping"}
+		}
+		return out, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	f := newFakeChimera(t, "conversation")
+	link := startLink(t, s, cli.ChimeraLinkOptions{ExecutionID: "native-link-task", Host: cli.BrokerBridgeHost(socket, token)})
+	link.write(t, f.start(1))
+	waitFor(t, "binding", func() bool { id, _, _ := linkBinding(t, s); return id == f.sessionID })
+	stays(t, "the link", func() bool {
+		select {
+		case err := <-link.done:
+			t.Fatalf("link ended: %v", err)
+		default:
+		}
+		return true
+	})
 }

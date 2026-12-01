@@ -48,6 +48,8 @@ type PRCheck struct {
 	State    string `json:"state"`
 	Required bool   `json:"required,omitempty"`
 	URL      string `json:"url,omitempty"`
+	// StartedAt is when a check run that is pending started.
+	StartedAt *time.Time `json:"started_at,omitempty"`
 }
 
 // PRStatus is a pull request at its current head, as last read.
@@ -77,6 +79,12 @@ type PRStatus struct {
 	ApprovedBy  []string  `json:"approved_by,omitempty"`
 	MergeCommit string    `json:"merge_commit,omitempty"`
 	Checks      []PRCheck `json:"checks,omitempty"`
+	// AutoMerge says auto-merge is on, and InMergeQueue that it is in its
+	// base's merge queue: GitHub merges it by itself.
+	AutoMerge    bool `json:"auto_merge,omitempty"`
+	InMergeQueue bool `json:"in_merge_queue,omitempty"`
+	// MergedAt is when it merged, "" until it has.
+	MergedAt string `json:"merged_at,omitempty"`
 	// Rechecking says GitHub works out again whether a pull request that
 	// conflicted at this head still does: the conflict stands meanwhile.
 	Rechecking bool `json:"rechecking,omitempty"`
@@ -92,7 +100,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 	s := PRStatus{Repo: repo, Number: w.Number, Title: w.Title, URL: w.URL, Author: w.Author, State: w.State, Draft: w.Draft, Head: w.HeadSHA,
 		HeadBranch: w.HeadBranch, BaseBranch: w.BaseBranch, Mergeable: w.Mergeable, MergeState: w.MergeState,
 		ReviewDecision: w.ReviewDecision, RequiredApprovals: w.RequiredApprovals, ChecksUnread: w.ChecksTruncated, ReadAt: at,
-		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA), ApprovedBy: w.ApprovedBy, MergeCommit: w.MergeCommit}
+		Approved: len(w.Approvals) > 0, ApprovedAtHead: slices.Contains(w.Approvals, w.HeadSHA), ApprovedBy: w.ApprovedBy, MergeCommit: w.MergeCommit, AutoMerge: w.AutoMerge, InMergeQueue: w.InMergeQueue, MergedAt: w.MergedAt}
 	required := append(explicitChecks(w.Checks, nil), w.RequiredChecks...)
 	onBase := func(name string) bool { return failingOnBase(w.BaseHistory, name) }
 	var names []string
@@ -105,7 +113,7 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		if !ok {
 			latest = c
 		}
-		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, Required: slices.Contains(required, c.Name)}
+		check := PRCheck{Name: c.Name, State: latest.State, URL: latest.URL, StartedAt: latest.runningSince(), Required: slices.Contains(required, c.Name)}
 		switch {
 		case cancelled(latest):
 			check.State = CheckCancelled
@@ -115,6 +123,14 @@ func newPRStatus(repo string, w PRWatch, at time.Time) PRStatus {
 		s.Checks = append(s.Checks, check)
 	}
 	return s
+}
+
+// runningSince is when a check run that is pending started, nil for another.
+func (c WatchCheck) runningSince() *time.Time {
+	if c.State != CheckPending || c.StartedAt.IsZero() {
+		return nil
+	}
+	return &c.StartedAt
 }
 
 // missingChecks are the checks the base's rulesets require that the head

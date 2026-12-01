@@ -2,15 +2,14 @@ package server
 
 import (
 	"context"
+	"log"
 	"net/http"
+
+	"github.com/cpave3/legato/internal/service"
 )
 
 type queueCounter interface {
 	QueueCount(context.Context) (int, error)
-}
-
-type workflowAttentionCounter interface {
-	AttentionCount(context.Context) (int, error)
 }
 
 type attentionCounter interface {
@@ -41,19 +40,62 @@ func (s *Server) pendingApprovals(ctx context.Context) (int, error) {
 }
 
 type navigationSummary struct {
-	Attention         int `json:"attention"`
-	Review            int `json:"review"`
-	Plans             int `json:"plans"`
+	Attention int `json:"attention"`
+	Review    int `json:"review"`
+	Plans     int `json:"plans"`
+	// WorkflowAttention counts the runs a decision of a work item is of.
 	WorkflowAttention int `json:"workflow_attention"`
-	Agents            int `json:"agents"`
-	Learning          int `json:"learning"`
-	Approvals         int `json:"approvals"`
+	// Agents counts the agents whose glance is Working or Needs you.
+	Agents    int `json:"agents"`
+	Learning  int `json:"learning"`
+	Approvals int `json:"approvals"`
 	// PeerApprovals counts paired instances' Reeve change sets waiting for
 	// their person, as last heard.
 	PeerApprovals int `json:"peer_approvals"`
-	// Rail counts the items the needs-you rail shows (GET
+	// Rail counts the items the Attention rail shows (GET
 	// /api/attention?view=rail).
 	Rail int `json:"rail"`
+	// Mission counts the rows of Needs you, those sure to and all with those
+	// last known, and Lanes the work items of each lane; absent without the
+	// state engine.
+	Mission *service.WorkNeedsYouCount `json:"mission,omitempty"`
+	Lanes   map[string]int             `json:"lanes,omitempty"`
+}
+
+// addWork adds the counts of the work; none without the state engine, or
+// while it cannot be read: the rest of the counts stand.
+func (n *navigationSummary) addWork(ctx context.Context, items WorkItems) {
+	if items == nil {
+		return
+	}
+	counts, err := items.WorkCounts(ctx)
+	if err != nil {
+		log.Printf("navigation summary: work items: %v", err)
+		return
+	}
+	n.Mission, n.Lanes, n.WorkflowAttention = &counts.NeedsYou, counts.Lanes, counts.Runs
+}
+
+// countedAgents are the agents as they are recorded, which a count needs no
+// tmux for; as they are listed, from a service that keeps no record.
+func (s *Server) countedAgents(ctx context.Context) ([]service.AgentSession, error) {
+	if stored, ok := s.agents.(interface {
+		StoredAgents(context.Context) ([]service.AgentSession, error)
+	}); ok {
+		return stored.StoredAgents(ctx)
+	}
+	return s.agents.ListAgents(ctx)
+}
+
+// busyAgents is how many running agents work or need the operator.
+func busyAgents(agents []service.AgentSession) int {
+	n := 0
+	for _, agent := range agents {
+		if glance := agent.Glance(); glance == service.GlanceWorking || glance == service.GlanceNeedsYou {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Server) navigationSummaryHandler() http.HandlerFunc {
@@ -77,11 +119,6 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusServiceUnavailable, "plan count not available")
 			return
 		}
-		workflows, ok := s.workflows.(workflowAttentionCounter)
-		if !ok {
-			s.writeError(w, http.StatusServiceUnavailable, "workflow count not available")
-			return
-		}
 		attention, ok := any(s.attention).(attentionCounter)
 		if !ok {
 			s.writeError(w, http.StatusServiceUnavailable, "attention count not available")
@@ -98,20 +135,16 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		if summary.WorkflowAttention, err = workflows.AttentionCount(r.Context()); err != nil {
-			s.writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
 		if summary.Attention, err = attention.Count(r.Context()); err != nil {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		working, waiting, agentErrors, _, err := s.agents.GetAgentSummary(r.Context(), "")
+		agents, err := s.countedAgents(r.Context())
 		if err != nil {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		summary.Agents = working + waiting + agentErrors
+		summary.Agents = busyAgents(agents)
 		if summary.Learning, err = s.learningCandidates(r.Context()); err != nil {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -125,6 +158,7 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		summary.addWork(r.Context(), s.workItems)
 		s.writeJSON(w, http.StatusOK, summary)
 	}
 }

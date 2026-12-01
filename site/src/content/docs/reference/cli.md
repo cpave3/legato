@@ -231,7 +231,7 @@ Legato posts each answer on the pull request.
 
 Outside any session, on the machine Legato runs on, you can read, answer and steer any open review loop by its ID (`rl-` and twelve hex digits; the run page, Attention and a refused start name it). `--loop` is refused inside an agent session.
 
-- `legato review-pass list [--json]`: every review loop, as the [Shipping](/legato/using/review-passes/#every-review-loop-at-once-shipping) page lists it: the open ones, those approved and waiting for the merge, and those that ended in the last 7 days, each with its phase, pull requests, checks, steward, author and loop ID.
+- `legato review-pass list [--json]`: every review loop, as the [Shipping](/legato/using/review-passes/#every-review-loop-at-once-shipping) page lists it: the open ones, those approved and waiting for the merge, and those that ended in the last 7 days, each with its phase, the state of its work (as last known), pull requests, checks, steward, author and loop ID.
 - `legato review-pass feedback --loop <loop-id> [--json]` and `legato review-pass answer <item-id> … --loop <loop-id>`: as above, for that loop. `--task <task-id>` (the loop of that task) still works in place of `--loop`.
 - `legato review-pass another-pass --loop <loop-id>`: **Another pass**. A stuck loop runs one more pass, past its limit or after a failed one; a workflow run's loop that waits for its author starts its next pass now. Anything else is refused (`loop_not_stuck`). The Legato that runs the review engine starts the pass on its next tick, within 15 seconds.
 - `legato review-pass message --loop <loop-id> --text <text>` (or `--file <path|->`): **Message the author**. Your words reach the author's agent as its next message, opening with `[legato review pass] From the operator:`. A person author reads GitHub instead, and an author agent that is not running is refused: start it first.
@@ -246,7 +246,14 @@ Moving the task to Done is refused while a blocking finding or a comment is unan
 
 ## Work items
 
-A work item is a card and everything tied to it: its agents, runs, reviews and pull requests. These commands say what one waits for. Legato also works out much of this itself, from a ticket's blockers and from stacked pull requests; declare only what it cannot know, such as two pull requests that must merge in order.
+A work item is a card and everything tied to it: its agents, runs, reviews and pull requests. These commands say where work stands, and what it waits for.
+
+- `legato work list [--lane <lane>] [--json]`: the work items by lane, each with its state and reason, and as of when. The lanes are `needs`, `stalled`, `blocked`, `moving` and `done`.
+- `legato work show [task] [--json]`: one work item: its state and the rule for it, what it waits for, your decision on it, and its changes of state.
+
+On the machine Legato runs on they read everything, from the running Legato; when none runs, what was last kept, marked as behind. Inside an agent's session they go through the running Legato, and an agent reads its own work in full and other work only by key, title and state. With `--json`, the data is what [`GET /api/work-items`](/legato/reference/api/) answers.
+
+The others say what a card waits for. Legato also works out much of this itself, from a ticket's blockers and from stacked pull requests; declare only what it cannot know, such as two pull requests that must merge in order.
 
 - `legato work block [task] --on <condition> --reason <text> [--json]`: the card waits for something.
 - `legato work unblock [task] --on <condition> [--json]`, or `--id <number>`: it no longer does.
@@ -265,11 +272,11 @@ legato work block LEG-731 --on merged:acme/widget#12 --reason "needs its schema 
 legato work unblock LEG-731 --on merged:acme/widget#12
 ```
 
-While a card waits, and nothing of it can move without what it waits for, it is blocked. No screen shows that yet; [`GET /api/work-items`](/legato/reference/api/) does. A condition ends by itself once it comes true. Legato refuses one that is met already, that names a ticket it does not have or a pull request GitHub does not have, or that would close a loop in which each thing needs the next; it then says the loop. Declaring one that stands already changes nothing, except that yours takes over an agent's: the reason becomes yours, and the agent can no longer clear it.
+While a card waits, and nothing of it can move without what it waits for, it is blocked. [Mission Control](/legato/using/mission-control/) shows that. A condition ends by itself once it comes true. Legato refuses one that is met already, that names a ticket it does not have or a pull request GitHub does not have, or that would close a loop in which each thing needs the next; it then says the loop. Declaring one that stands already changes nothing, except that yours takes over an agent's: the reason becomes yours, and the agent can no longer clear it.
 
 On the machine Legato runs on, the commands are yours and take any card. Inside an agent's session they are the agent's: it may leave the task out, and acts on its own card alone. It may clear what an agent or its review loop's steward declared, and not what you declared. It names pull requests only of repositories Legato works in (yours may be of any). A reviewer, and an agent that may only look, declares nothing.
 
-With `--json`, a refusal's code is `forbidden` (exit 4), `condition_invalid` (exit 2), `condition_met`, `condition_cycle` or `task_away` (exit 1), or `not_found` (exit 3).
+With `--json`, a refusal's code is `forbidden` (exit 4), `condition_invalid` or `lane_invalid` (exit 2), `condition_met`, `condition_cycle` or `task_away` (exit 1), or `not_found` (exit 3).
 
 ## Swarms
 

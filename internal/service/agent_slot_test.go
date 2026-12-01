@@ -214,6 +214,39 @@ func TestKillingAnAgentInANamedSlotLeavesTheMainSlotRunning(t *testing.T) {
 	}
 }
 
+// A stop of one execution leaves another that was started in its slot.
+func TestStoppingAnExecutionLeavesTheOneThatReplacedIt(t *testing.T) {
+	f := newSlotFixture(t)
+	ctx := context.Background()
+	createTask(t, f.store, "task-s")
+	started := func() string {
+		t.Helper()
+		if err := f.svc.SpawnAgent(ctx, "task-s", 0, 0, AgentSpawnOptions{AgentKind: "claude-code"}); err != nil {
+			t.Fatal(err)
+		}
+		session, err := f.store.GetAgentSessionInSlot(ctx, "task-s", store.SlotMain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session.ExecutionID
+	}
+	stop := f.svc.(ExecutionStopper).KillExecutionInSlot
+	listed := started()
+	if err := f.svc.KillAgent(ctx, "task-s"); err != nil {
+		t.Fatal(err)
+	}
+	replaced := started()
+	if err := stop(ctx, "task-s", store.SlotMain, listed); !errors.Is(err, ErrAgentReplaced) || !f.tmux.sessionAlive("legato-task-s") {
+		t.Fatalf("the agent in its place: %v, alive %v", err, f.tmux.sessionAlive("legato-task-s"))
+	}
+	if err := stop(ctx, "task-s", store.SlotMain, replaced); err != nil || f.tmux.sessionAlive("legato-task-s") {
+		t.Fatalf("the execution itself: %v, alive %v", err, f.tmux.sessionAlive("legato-task-s"))
+	}
+	if err := stop(ctx, "task-s", store.SlotMain, replaced); err != nil {
+		t.Fatalf("one that ended: %v", err)
+	}
+}
+
 type recordingStopper struct{ stopped []string }
 
 func (r *recordingStopper) StopTaskAgents(_ context.Context, taskID string) error {

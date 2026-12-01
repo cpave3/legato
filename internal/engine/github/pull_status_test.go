@@ -86,6 +86,30 @@ func TestPullsAreReadWithoutTheBasesRulesWhenGitHubRefusesThem(t *testing.T) {
 	}
 }
 
+// One that may not read whether GitHub merges a pull request by itself, or a
+// GitHub without the field, keeps the base's rules.
+func TestPullsAreReadWithoutWhatMergesThemWhenGitHubRefusesIt(t *testing.T) {
+	t.Parallel()
+	const whole = `{"data":{"repository":{"p0":{"number":7,"state":"OPEN","autoMergeRequest":{"enabledAt":"2026-11-30T05:00:00Z"},"mergeQueueEntry":null,"baseRef":{"rules":{"nodes":[{"type":"PULL_REQUEST"}]}}}}}}`
+	for name, refusal := range map[string]string{
+		"granted": "", "refused": "Resource not accessible by integration", "no such field": "Field 'mergeQueueEntry' doesn't exist on type 'PullRequest'",
+	} {
+		client := pullServer(t, func(query string, _ map[string]any) string {
+			if refusal != "" && strings.Contains(query, "mergeQueueEntry") {
+				return `{"data":{"repository":{"p0":null}},"errors":[{"message":"` + refusal + `"}]}`
+			}
+			if !strings.Contains(query, "mergeQueueEntry") {
+				return strings.Replace(whole, `"autoMergeRequest":{"enabledAt":"2026-11-30T05:00:00Z"},"mergeQueueEntry":null,`, "", 1)
+			}
+			return whole
+		})
+		pulls, err := client.ReadPulls("acme", "widget", []int{7})
+		if err != nil || len(pulls) != 1 || len(pulls[0].BaseRef.Rules.Nodes) != 1 || (pulls[0].AutoMerge != nil) != (refusal == "") || pulls[0].MergeQueueEntry != nil {
+			t.Errorf("%s: %+v, %v", name, pulls, err)
+		}
+	}
+}
+
 func TestAPullGitHubDoesNotHaveIsAnError(t *testing.T) {
 	t.Parallel()
 	client := pullServer(t, func(string, map[string]any) string { return `{"data":{"repository":{"p0":null}}}` })
@@ -156,17 +180,17 @@ func TestReadOnlyTransportAllowsOnlyThePullStatusRead(t *testing.T) {
 	for name, refused := range map[string][2]string{
 		"mutation":                {"/graphql", body(`mutation { mergePullRequest(input: {}) { clientMutationId } }`)},
 		"another query":           {"/graphql", body(`query { viewer { login } }`)},
-		"a read and one":          {"/graphql", body(pullsQuery(1, true) + ` mutation m { x }`)},
-		"another path":            {"/user/repos", body(pullsQuery(1, true))},
-		"extra field":             {"/graphql", fmt.Sprintf(`{"query":%q,"operationName":"x"}`, pullsQuery(1, true))},
-		"a second case":           {"/graphql", fmt.Sprintf(`{"query":"mutation { x }","Query":%q,"variables":{}}`, pullsQuery(1, true))},
+		"a read and one":          {"/graphql", body(pullsQuery(1, asksAll) + ` mutation m { x }`)},
+		"another path":            {"/user/repos", body(pullsQuery(1, asksAll))},
+		"extra field":             {"/graphql", fmt.Sprintf(`{"query":%q,"operationName":"x"}`, pullsQuery(1, asksAll))},
+		"a second case":           {"/graphql", fmt.Sprintf(`{"query":"mutation { x }","Query":%q,"variables":{}}`, pullsQuery(1, asksAll))},
 		"not JSON":                {"/graphql", "query"},
-		"a variable not declared": {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":1,"extra":"x"}}`},
-		"a variable missing":      {"/graphql", `{"query":` + quoted(pullsQuery(2, true)) + `,"variables":{"owner":"a","name":"b","n0":1}}`},
-		"a number as text":        {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":"1"}}`},
-		"an object as a name":     {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":{"x":1},"name":"b","n0":1}}`},
-		"a number below one":      {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":{"owner":"a","name":"b","n0":0}}`},
-		"no variables":            {"/graphql", `{"query":` + quoted(pullsQuery(1, true)) + `,"variables":null}`},
+		"a variable not declared": {"/graphql", `{"query":` + quoted(pullsQuery(1, asksAll)) + `,"variables":{"owner":"a","name":"b","n0":1,"extra":"x"}}`},
+		"a variable missing":      {"/graphql", `{"query":` + quoted(pullsQuery(2, asksAll)) + `,"variables":{"owner":"a","name":"b","n0":1}}`},
+		"a number as text":        {"/graphql", `{"query":` + quoted(pullsQuery(1, asksAll)) + `,"variables":{"owner":"a","name":"b","n0":"1"}}`},
+		"an object as a name":     {"/graphql", `{"query":` + quoted(pullsQuery(1, asksAll)) + `,"variables":{"owner":{"x":1},"name":"b","n0":1}}`},
+		"a number below one":      {"/graphql", `{"query":` + quoted(pullsQuery(1, asksAll)) + `,"variables":{"owner":"a","name":"b","n0":0}}`},
+		"no variables":            {"/graphql", `{"query":` + quoted(pullsQuery(1, asksAll)) + `,"variables":null}`},
 	} {
 		if err := send(refused[0], refused[1]); !errors.Is(err, ErrReadOnlyViolation) {
 			t.Errorf("%s: error %v", name, err)
@@ -175,7 +199,7 @@ func TestReadOnlyTransportAllowsOnlyThePullStatusRead(t *testing.T) {
 	if len(underlying.methods) != 0 {
 		t.Fatalf("refused requests reached the network: %v", underlying.methods)
 	}
-	for _, query := range []string{pullsQuery(1, true), pullsQuery(maxPullsPerRead, false), pullChecksQuery} {
+	for _, query := range []string{pullsQuery(1, asksAll), pullsQuery(maxPullsPerRead, asksLeast), pullChecksQuery} {
 		if err := send("/graphql", body(query)); err != nil {
 			t.Errorf("the status read was refused: %v", err)
 		}

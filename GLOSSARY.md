@@ -99,9 +99,17 @@ _Avoid_: progress, phase, status
 The group every list of agents sorts an agent into: Needs you, Your turn (idle mid-work, nothing blocking), Working, or Finished. It is worked out on the server from the agent's activity, open operator items, pending plans and stage.
 _Avoid_: section, bucket
 
-**Needs-you rail**:
-The column on the right of every web page that shows Attention, filtered by the rail settings, with approvals first.
-_Avoid_: sidebar, inbox, tray
+**Attention**:
+What Legato lists for the operator in one order: what agents ask now, the work's decisions, alerts, then the rest. A decision there is the one on Mission Control: made in either place, it is gone from both.
+_Avoid_: inbox, notifications
+
+**Attention rail**:
+The column on the right of every web page that shows Attention, filtered by the rail settings: what agents ask now first, then decisions, then alerts. Only Mission Control says Needs you of work.
+_Avoid_: needs-you rail, sidebar, inbox, tray
+
+**Alert**:
+An Attention item of no work item that the operator must know of at once: a security incident, a worker that cannot be reached, a restart rolled back, a thread that waits and is tied to no card. It can be dismissed; a decision cannot.
+_Avoid_: warning, decision
 
 **Managed hook**:
 A hook the operator keeps in Legato's managed-hooks folder, which Legato gives to the agents it starts, translated for each agent tool, on unless something turns it off (a setting, a spawn, a workflow or its step, a handoff). It is never a repository's own hook, nor one in the operator's agent-tool settings.
@@ -128,6 +136,32 @@ _Avoid_: column, bucket
 **Condition**:
 Something a work item waits for, worked out from its facts or declared: a pull request to merge, a ticket to close, a decision, an instance to run something, or a required review. It is met, unmet or unknown.
 _Avoid_: dependency, blocker (a ticket's own blockers are one source of conditions)
+
+**Stall**:
+A thread of a work item that made no progress past its threshold. Progress is a push, a step, phase or pass change, a check that finishes, an answer, or a working agent's tool call; working by itself is not.
+_Avoid_: stuck (a review loop's own phase), hung, blocked (waits for a condition)
+
+**Healing**:
+What Legato tries by itself about a stall: the review loop reconciler, a prompt to continue, a resume, a retry of a paused ready step. Each has a bounded number of tries.
+
+**Nudge**:
+The one thing the operator or the Reeve may have done about a stall that nothing heals. Two without progress make the stall the operator's decision.
+_Avoid_: ping, poke
+
+**Decision**:
+An act of a work item that only the operator can take, with one button, and a check that clears it. Nothing else puts a work item in Needs you; one leads, and the item's others are beside it.
+_Avoid_: alert, task, to-do, attention item
+
+**Last known**:
+Said of a decision or condition that rests on a source past its budget: as it was when last read.
+
+**Act**:
+To press a decision's button. What the decision rests on is read again first, and one that no longer holds is refused with the state the work item is in. What was pressed then waits for the truth: the row leaves only when that changes.
+_Avoid_: submit, resolve, dismiss
+
+**Park**:
+To take a work item out of Needs you without deciding: the operator stops everything of it that runs, with a reason, and its card stays where it is. It lasts until work on it begins again.
+_Avoid_: dismiss, snooze, archive
 
 **Declare**:
 To say that a work item waits for something. An agent declares for its own card, the steward for the card of the agent that answers its failing check, the operator for any. Nothing is declared by what a pull request's text says.

@@ -2449,18 +2449,58 @@ func TestAnAttentionItemOpensItsAgent(t *testing.T) {
 	}
 }
 
-// An Attention change reloads the board in front, so a card's steward
-// chip (held, stuck) follows its Attention item (spec LEG-559 story 22).
-func TestAnAttentionChangeReloadsTheBoardInFront(t *testing.T) {
-	app := newTestApp()
-	_, cmd := updateApp(app, attentionUpdateMsg{})
-	loaded := false
-	for _, msg := range messagesOf(cmd) {
-		if _, ok := msg.(board.DataLoadedMsg); ok {
-			loaded = true
+// fakeWork is a state engine with one item, and counts what is read of it.
+type fakeWork struct {
+	service.WorkReader
+	work  *service.CardWork
+	reads *int
+}
+
+func (f fakeWork) CardWork(_ context.Context, ids []string) (map[string]*service.CardWork, error) {
+	*f.reads++
+	return map[string]*service.CardWork{ids[0]: f.work}, nil
+}
+
+func (f fakeWork) AgentWork(_ context.Context, ids []string) (map[string]*service.CardWork, error) {
+	*f.reads++
+	return map[string]*service.CardWork{"ex-1": f.work}, nil
+}
+
+// The board reads the work of all its cards at once, and the agents' of all
+// of theirs; a change of it is shown without loading the board again, in an
+// open detail view too.
+func TestTheWorkIsOnTheCardsTheDetailAndTheAgents(t *testing.T) {
+	app, reads := newTestApp(), 0
+	work := &service.CardWork{State: service.WorkNeedsDecision, Lane: service.WorkLaneNeedsYou, Reason: "Asks you: Which key?", Decision: &service.CardDecision{Verb: "Answer"}}
+	app.agentSvc = &fakeAgentService{agents: []service.AgentSession{{TaskID: "REX-1", ExecutionID: "ex-1", Status: "running", Activity: "working"}}}
+	app.SetWork(fakeWork{work: work, reads: &reads})
+	loaded, _ := app.Update(app.board.Init()())
+	app = loaded.(App)
+	if card := app.board.SelectedCard(); card == nil || card.Work != work || reads != 2 {
+		t.Fatalf("card = %+v after %d reads", card, reads)
+	}
+	app.width, app.height = 140, 40
+	opened, _ := app.Update(board.OpenDetailMsg{CardKey: "REX-1"})
+	app = opened.(App)
+	for _, want := range []string{"Asks you: Which key?", "Answer"} {
+		if view := app.detail.View(); !strings.Contains(view, want) {
+			t.Errorf("the detail does not say %q: %q", want, view)
 		}
 	}
-	if !loaded {
-		t.Fatal("an Attention change did not reload the board")
+	// What is last known says so, with nothing to act on but to look.
+	*work = service.CardWork{State: service.WorkNeedsDecision, Lane: service.WorkLaneNeedsYou, Reason: "#12 is ready", Decision: &service.CardDecision{Verb: "Merge #12", LastKnown: true}}
+	known, _ := updateApp(app, workUpdateMsg{})
+	known, _ = updateApp(known, board.OpenDetailMsg{CardKey: "REX-1"})
+	known.agentView.SetSize(140, 40)
+	for name, view := range map[string]string{"detail": known.detail.View(), "agents": known.agentView.View()} {
+		if !strings.Contains(view, "Last known · Needs you") || strings.Contains(view, "Merge #12") {
+			t.Errorf("the %s say it for sure: %q", name, view)
+		}
+	}
+	*work = service.CardWork{State: service.WorkBuilding, Lane: service.WorkLaneMoving, Reason: "The agent works"}
+	changed, _ := updateApp(app, workUpdateMsg{})
+	changed.agentView.SetSize(140, 40)
+	if view := changed.agentView.View(); !strings.Contains(view, "Building · The agent works") {
+		t.Errorf("the agent's row does not say it: %q", view)
 	}
 }

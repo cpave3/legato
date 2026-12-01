@@ -105,7 +105,7 @@ The worker runs the review as a run of the built-in `review-loop` workflow, whic
 
 Every check on the pull requests counts. A failing one goes to the agent like a review comment, unless the base branch fails it too (then it is only noted), with its summary and a link; the agent fixes it on a new commit or replies. Reviews do not wait for the checks; only the task's done does.
 
-The panel links to Legato's latest review of each pull request. When the review is stuck, the card, its panel and its Attention item offer **Return as is**, **Run another pass** (one more pass past the limit, or another try), **Message the author** (your words reach the agent on the worker, marked as from you) and **Recall** (on the card, in its menu). They are offered only while the worker can be reached: an unreachable worker's task offers only **Take back**.
+The panel links to Legato's latest review of each pull request. When the review is stuck, the card and its panel offer **Return as is**, **Run another pass** (one more pass past the limit, or another try), **Message the author** (your words reach the agent on the worker, marked as from you) and **Recall** (on the card, in its menu). They are offered only while the worker can be reached: an unreachable worker's task offers only **Take back**.
 
 When you hand off a task to such a worker, the Hand off form has a **Review passes** section: turn them off for this task, or choose another reviewer, tier or model, skill, or number of passes. It starts at the worker's own settings, and the worker refuses a choice it cannot meet before it takes the task. While a review runs, **Return** is not offered: recall the task to bring it back now. A stuck review can be returned as it is.
 
@@ -115,7 +115,7 @@ Your main follows an away task's pull requests itself, with its own GitHub acces
 
 The task panel lists each pull request in stack order: its number (which opens it on GitHub), whether it is a draft or ready for review, its checks and its review. A branch whose pull request your main has not found yet says "no PR yet".
 
-Attention treats them as it treats any pull request: a draft raises nothing, and a pull request marked ready that failed CI or has changes requested is a merge blocker. Its **Open task** selects the task in the Away lane.
+A pull request of an away task is a decision on [Mission Control](/legato/using/mission-control/) and in Attention when only you can move it on, such as one that is ready to merge, as any other is.
 
 When the task comes back, its pull requests stay as they are: your main already tracks them.
 
@@ -172,20 +172,20 @@ Settings › Connections › Workers shows when each worker was last pulled. On 
 
 ## Attention and notifications
 
-Your main raises [Attention](/legato/using/attention/) only when a task needs something that only your main can do, and notifies your phone only about what the worker cannot tell you itself:
+What an away task needs is a decision of that work, on [Mission Control](/legato/using/mission-control/) and in [Attention](/legato/using/attention/), as for any card. Your phone hears from your main only about what the worker cannot tell you itself:
 
-| What happened | Attention item | Section | Actions | Phone |
-| --- | --- | --- | --- | --- |
-| A task is **Done** on the worker | "Fix it is done on vm-1", one per task | Ready for review | **Return**, **Open on vm-1** | No: the worker's own notification says its agent finished |
-| A handoff **Failed** | "Handing Fix it to vm-1 failed", with the reason | Needs intervention | **Recall**, **Open on vm-1** | Yes |
-| A task is **Lost on worker** | "Fix it is lost on vm-1" | Needs intervention | **Take back**, after you confirm | Yes |
-| A worker **no longer accepts this main** | "vm-1 no longer accepts this main", one per worker | Needs intervention | **Pair again**, which opens Settings › Connections › Workers | Yes |
-| A worker has been **unreachable for 15 minutes** | "vm-1 unreachable since 21:40, 2 away tasks", one per worker | Needs intervention | **Open Settings › Connections › Workers** | Yes, once for each outage |
-| A task's agent **needs you** | None: the lane's pill only | | | No: the worker notifies you |
+| What happened | On Mission Control and in Attention | Phone |
+| --- | --- | --- |
+| A task is **Done** on the worker | **Bring home**, which opens the card with **Return** | No: the worker's own notification says its agent finished |
+| A handoff **Failed** or a task is **Lost on worker** | **Bring home**, which opens the card with **Recall** or **Take back**. It says why: the reason the worker gave, or that the worker no longer has the task | Yes |
+| A review stopped | **Decide**, with the review's reason | Yes |
+| A task's agent asks you something | **Answer**, which opens the card in the Away lane | No: the worker notifies you |
+| A worker **no longer accepts this main** | An alert, one per worker, with **Pair again** | Yes |
+| A worker has been **unreachable for 15 minutes** | An alert, one per worker: "vm-1 unreachable since 21:40, 2 away tasks" | Yes, once for each outage |
 
-Each item about a task also has **Open task**, which selects it in the Away lane. An item goes away by itself when its state is gone (the worker shows the task working again, or answers again) or when the task comes back: returned, recalled or taken back. Dismissing an item hides it in that state only; if the state changes and comes back, so does the item.
+A decision goes by itself when it is no longer true, or when the task comes back: returned, recalled or taken back. It cannot be dismissed. An alert can, and goes when the worker answers again.
 
-The TUI lists these items under `I`, and `legato attention list` lists them too, but return, recall and take back are done in the web UI. The phone notifications go through ntfy (see [Notifications](/legato/integrations/notifications/#away-tasks)); tapping one opens the task, or Settings › Connections › Workers, in your browser. To turn them off, set `notifications.handoff: false`. When the TUI and `legato serve` run on one database, your phone hears of each state once.
+The TUI lists them under `I`, and `legato attention list` lists them too, but return, recall and take back are done in the web UI. The phone notifications go through ntfy (see [Notifications](/legato/integrations/notifications/#away-tasks)); tapping one opens the task, or Settings › Connections › Workers, in your browser. To turn them off, set `notifications.handoff: false`. When the TUI and `legato serve` run on one database, your phone hears of each state once.
 
 ## While a task is away
 

@@ -17,12 +17,12 @@ The board opens first. Each column is a stage of work, and each card is a task.
 - Press `n` to make a task, `m` to move the selected one to another column, and `/` to search.
 - Press `w` to show one [workspace](/legato/using/board/), or all of them.
 
-A card shows where its task comes from (Jira, GitHub or local), its linked pull request, and, at its foot, its agent:
+A card shows where its task comes from (Jira, GitHub or local), its linked pull request, and, at its foot, where its work stands (`Needs you`, `Building`, `Review pass 2`; see [Board](/legato/using/board/)) and its agent:
 
 | On the card | Meaning |
 | --- | --- |
 | running (green) | The agent is working. |
-| needs you (amber) | The agent waits for you to allow something or to answer a question. |
+| waiting | The agent waits for you to allow something or to answer a question. |
 | background (cyan) | The turn ended, but something it started still runs and will wake it. |
 | idle | The agent's session is alive, and nothing will wake it but a message. |
 
@@ -51,7 +51,7 @@ Press `A` to open the agents view. Agents that need you come first, then running
 
 These views collect what agents give you to decide:
 
-- `I` opens **Attention**: everything that needs you, in one list. `Enter` does the item's main action.
+- `I` opens **Attention**: what agents ask, the decisions of your work and alerts, in one list. `Enter` does the item's main action.
 - `P` opens **plans** that agents submitted. Read one, answer its questions, and approve it, or ask for changes.
 - `V` opens **review tours** of changes that agents made.
 - `!` answers pending **approvals** from any view.
@@ -60,8 +60,9 @@ See [Attention and approvals](/legato/using/attention/), [Plans](/legato/using/p
 
 ## The web UI
 
-With `web.enabled: true`, the web UI runs beside the TUI at <http://localhost:3080>. It has the same board, agents, Attention, plans and reviews, and some things the TUI does not have:
+With `web.enabled: true`, the web UI runs beside the TUI at <http://localhost:3080>. It has the same board, agents, plans and reviews, and some things the TUI does not have:
 
+- [Mission Control](/legato/using/mission-control/): where every piece of work is, what is blocked, and what needs you.
 - The conversation of a Claude Code or Codex agent, with its tool calls, in a native panel.
 - The cards, artifacts and videos that agents show with [Legato's tools](/legato/agent-tools/mcp-tools/).
 - Workflows, reports, Legato Learn, the credential audit log and settings.

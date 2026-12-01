@@ -153,7 +153,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/agents/{task_id}/dismiss", ClassChange, "Dismiss an interrupted agent"},
 	{"GET", "/api/review-engine", ClassRead, "Say whether a Legato on this data folder runs the review engine, and why not"},
 	{"GET", "/api/review-loops", ClassRead, "Find the review loop that holds a pull request (?repo=owner/name&pr=N), whichever caller opened it: {loop: {...}}, or {loop: null, agent_author} (true only when Legato's author App opened it)"},
-	{"GET", "/api/shipping", ClassRead, "List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, pull requests, CI, steward, author and actions"},
+	{"GET", "/api/shipping", ClassRead, "List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, the state of its work item (or that it is tied to none), pull requests, CI, steward, author and actions"},
 	{"POST", "/api/shipping/refresh", ClassRead, "Read GitHub again now for every pull request the Shipping page lists as active, then list the loops as GET /api/shipping does, with when GitHub was read and what refused the read; at most one read every 10 seconds"},
 	{"GET", "/api/macros", ClassRead, "List the macros"},
 	{"PUT", "/api/macros/{name}", ClassChange, "Save a macro: a new one, an edit, or an edit of a built-in; {\"favorite\": true} alone stars it"},
@@ -207,12 +207,18 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/plans/{plan_id}/reopen", ClassChange, "Reopen a plan"},
 
 	// Work items
-	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources"},
+	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason, rule and decision, the rows of Needs you as they are ranked and those last known, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources; with ?lane= (needs, stalled, blocked, moving or done) the items of that lane alone"},
 	{"GET", "/api/work-items/disagreements", ClassRead, "List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true"},
-	{"GET", "/api/work-items/{task_id}", ClassRead, "Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state"},
-	{"POST", "/api/work-items/{task_id}/conditions", ClassChange, "Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance"},
-	{"DELETE", "/api/work-items/{task_id}/conditions", ClassChange, "Clear what a work item was declared to wait for, by what it waits for (?on=)"},
-	{"DELETE", "/api/work-items/{task_id}/conditions/{id}", ClassChange, "Clear a declared condition of a work item by its number"},
+	{"GET", "/api/work-items/measures", ClassRead, "Measure how well Needs you did over the last ?days=7: the decisions that entered, and left by the operator's act, by parking, without, or unknown; the operator's acts that never were a decision; and the median from decidable to decided"},
+	{"GET", "/api/work-items/{task_id}", ClassRead, "Read one work item: its state, reason and rule, the facts they rest on, its sources and changes of state, and its stages and threads"},
+	{"POST", "/api/work-items/{task_id}/nudge", ClassChange, "Nudge a stalled work item: tell its agent, prompt its step, resume its agent, start its review pass or run its paused step again, whichever fits; the Reeve makes it itself, once for each stall"},
+	{"POST", "/api/work-items/{task_id}/act", ClassNever, "Act on a work item's decision: {decision, revision, verb?, choice?, check?} reads what it rests on again, answers 409 with the item as it is when it no longer holds, and shows it as waiting until the truth changes; with check it only reads"},
+	{"DELETE", "/api/work-items/{task_id}/act/{id}", ClassNever, "Take back an act on a work item's decision whose choice could not be made"},
+	{"POST", "/api/work-items/{task_id}/park", ClassRisky, "Park a work item: {reason} lists the runs, review loops, agents and requests that stops and the word that confirms it; {reason, confirm} stops them, and the card stays where it is"},
+	{"POST", "/api/work-items/{task_id}/threads", ClassChange, "Tie a live thread that is tied to no work to a card: {kind, thread_id}, kind run, loop or agent"},
+	{"POST", "/api/work-items/{task_id}/conditions", ClassChange, "Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance; the Reeve makes it itself, recorded as its own"},
+	{"DELETE", "/api/work-items/{task_id}/conditions", ClassChange, "Clear what a work item was declared to wait for, by what it waits for (?on=); the Reeve makes it itself"},
+	{"DELETE", "/api/work-items/{task_id}/conditions/{id}", ClassChange, "Clear a declared condition of a work item by its number; the Reeve makes it itself"},
 
 	// Attention and report
 	{"GET", "/api/attention", ClassRead, "List what needs attention"},
@@ -418,7 +424,7 @@ var routeClassTable = []routeClassEntry{
 	{"DELETE", "/api/reeve/engram/memories/{id}", ClassRisky, "Delete one of the Reeve's memories for good"},
 	{"DELETE", "/api/reeve/engram/threads/{id}", ClassRisky, "Close one of the Reeve's open threads"},
 	{"GET", "/api/reeve/watches", ClassRead, "List the agents the Reeve watches"},
-	{"POST", "/api/reeve/watches", ClassRead, "Watch an agent: the Reeve is told when it waits, goes idle, adds a note, opens a pull request or exits"},
+	{"POST", "/api/reeve/watches", ClassRead, "Watch an agent: the Reeve is told when its work item enters or leaves Needs you or Stalled, and when it waits, errors, adds a note or exits; events may ask for idle and stage too"},
 	{"DELETE", "/api/reeve/watches/{task_id}", ClassRead, "Stop watching an agent"},
 	{"POST", "/api/config/import", ClassRisky, "Import settings from a file, as a change set"},
 	// Reeve to Reeve.

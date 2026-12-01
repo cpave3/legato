@@ -3,9 +3,8 @@ import { prStatus, type PRStatus } from "./prStatus"
 import { oldestRead, pullStatus } from "./pullStatus"
 
 // What a board card shows of a stack of pull requests: a bar with a
-// segment per layer, the layer that needs the operator with what it holds
-// back, the run that can merge now, and the layers grouped by repository
-// for the open list. See docs/ai/web-ui.md § Per-card indicators.
+// segment per layer, the run that can merge now, and the layers grouped by
+// repository for the open list. See docs/ai/web-ui.md § Per-card indicators.
 
 // How a layer is drawn in the bar and on the rail.
 export type SegmentKind = "merged" | "ready" | "held" | "failing" | "running" | "draft" | "waiting" | "closed"
@@ -38,9 +37,9 @@ export interface StackSummary {
   merged: number
   closed: number
   allMerged: boolean
-  // The lowest layer that needs the operator, and how many open layers
+  // The lowest layer whose verdict is an error, and how many open layers
   // above it it holds back.
-  needsYou?: { layer: StackLayer; holdsBack: number }
+  holder?: { layer: StackLayer; holdsBack: number }
   // The open layers from the bottom that can merge now, up to the first
   // that cannot.
   mergeable: PRMetaView[]
@@ -156,8 +155,8 @@ export function stackSummary(prs: PRMetaView[]): StackSummary {
     return n > 0 ? word(n) : ""
   }).filter(Boolean).join(", ")
 
-  let needsYou: StackSummary["needsYou"]
-  const first = layers.find(l => l.status.needsYou)
+  let holder: StackSummary["holder"]
+  const first = layers.find(l => open(l.pr) && l.status.tone === "error")
   if (first) {
     // The layers built on it, each once: cached bases can form a cycle.
     const seen = new Set<string>([key(first.pr)])
@@ -165,7 +164,7 @@ export function stackSummary(prs: PRMetaView[]): StackSummary {
       seen.add(key(child))
       return [child, ...above(child)]
     })
-    needsYou = { layer: first, holdsBack: above(first.pr).filter(open).length }
+    holder = { layer: first, holdsBack: above(first.pr).filter(open).length }
   }
 
   const mergeable: PRMetaView[] = []
@@ -183,7 +182,7 @@ export function stackSummary(prs: PRMetaView[]): StackSummary {
     draftsLine = failing > 0 ? `Drafts. CI failing on ${failing}.` : passing === openLayers.length ? `Drafts. CI passing on all ${passing}.` : "Drafts."
   }
 
-  return { layers, groups, title, counts, barLabel, merged, closed, allMerged: merged === prs.length, needsYou, mergeable, draftsLine, readAt: oldestRead(openLayers.map(l => pullStatus(l.pr))) }
+  return { layers, groups, title, counts, barLabel, merged, closed, allMerged: merged === prs.length, holder, mergeable, draftsLine, readAt: oldestRead(openLayers.map(l => pullStatus(l.pr))) }
 }
 
 // "#196–#199", or "#196" for one.

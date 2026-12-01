@@ -56,7 +56,7 @@ func TestTheAgentGraphGivesEachAgentsPlaceInItsWorkflowRuns(t *testing.T) {
 		Agents: map[string]service.AgentGraphPlace{"LEG-1": {Workflows: []service.AgentWorkflowPlace{{RunID: "wr-1", StepID: "review", Role: service.AgentRoleAuthor}}}},
 		Links:  []service.AgentLink{},
 		Runs: map[string]service.AgentGraphRun{"wr-1": {ID: "wr-1", WorkflowName: "flow", WorkflowTitle: "LEG-1 one-off", Status: "running",
-			CurrentStepID: "review", NeedsAttention: true, AttentionReason: "agent idle before step completion", Pass: 2, CreatedAt: "2026-11-24 04:00:00",
+			CurrentStepID: "review", Pass: 2, CreatedAt: "2026-11-24 04:00:00",
 			Steps: []store.WorkflowStepSummary{{StepID: "implement", Title: "Implement", Status: "succeeded"}, {StepID: "review", Title: "Review", Status: "waiting"}}}},
 	}})
 
@@ -75,7 +75,7 @@ func TestTheAgentGraphGivesEachAgentsPlaceInItsWorkflowRuns(t *testing.T) {
 	}
 	run := body.Runs["wr-1"]
 	if run["workflow_title"] != "LEG-1 one-off" || run["status"] != "running" || run["current_step_id"] != "review" ||
-		run["needs_attention"] != true || run["pass"] != float64(2) {
+		run["needs_attention"] != nil || run["pass"] != float64(2) {
 		t.Errorf("wr-1 = %v", run)
 	}
 	steps, _ := run["steps"].([]any)

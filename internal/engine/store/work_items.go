@@ -37,6 +37,11 @@ type WorkStateChange struct {
 	Reason    string `db:"reason" json:"reason"`
 	Cause     string `db:"cause" json:"cause"`
 	At        string `db:"at" json:"at"`
+	// Decision is the decision a line is of, "" for a change of state; Event
+	// what became of it, and Since since when it could be decided.
+	Decision string `db:"decision" json:"decision,omitempty"`
+	Event    string `db:"event" json:"event,omitempty"`
+	Since    string `db:"since" json:"since,omitempty"`
 }
 
 // WorkItemsWrite is the rows that changed, the items that are gone, the
@@ -48,6 +53,11 @@ type WorkItemsWrite struct {
 	// Met are the declared conditions that came true, at MetAt.
 	Met   []int64
 	MetAt time.Time
+	// Unparked are the items that work began on again.
+	Unparked []string
+	// Acted are the presses (work_acts) whose decision ended, or that waited
+	// long enough.
+	Acted []int64
 }
 
 const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json FROM work_items`
@@ -128,13 +138,13 @@ func (s *Store) ApplyWorkItems(ctx context.Context, write WorkItemsWrite) (int64
 	return revision, err
 }
 
-const insertWorkStateLog = `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at)
-	VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at)`
+const insertWorkStateLog = `INSERT INTO work_state_log (task_id, from_state, to_state, reason, cause, at, decision, event, since)
+	VALUES (:task_id, :from_state, :to_state, :reason, :cause, :at, :decision, :event, :since)`
 
 // applyBesideWorkItems makes the parts of a write that are no rows of
 // work_items; none writes nothing.
 func (s *Store) applyBesideWorkItems(ctx context.Context, write WorkItemsWrite) error {
-	if len(write.Log)+len(write.Met) == 0 {
+	if len(write.Log)+len(write.Met)+len(write.Unparked)+len(write.Acted) == 0 {
 		return nil
 	}
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error { return besideWorkItems(ctx, tx, write) })
@@ -143,6 +153,16 @@ func (s *Store) applyBesideWorkItems(ctx context.Context, write WorkItemsWrite) 
 func besideWorkItems(ctx context.Context, tx *sqlx.Tx, write WorkItemsWrite) error {
 	if err := meetWorkConditions(ctx, tx, write.Met, write.MetAt); err != nil {
 		return err
+	}
+	for _, id := range write.Unparked {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_parks WHERE task_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range write.Acted {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_acts WHERE id = ?`, id); err != nil {
+			return err
+		}
 	}
 	return insertWork(ctx, tx, insertWorkStateLog, write.Log)
 }
@@ -156,18 +176,19 @@ func insertWork[T any](ctx context.Context, tx *sqlx.Tx, query string, rows []T)
 	return nil
 }
 
-// ListWorkStateLog is an item's changes of state, newest first.
+// ListWorkStateLog is an item's changes of state, newest first, without the
+// lines that are of a decision.
 func (s *Store) ListWorkStateLog(ctx context.Context, taskID string, limit int) ([]WorkStateChange, error) {
 	changes := []WorkStateChange{}
-	err := s.db.SelectContext(ctx, &changes, `SELECT id, task_id, from_state, to_state, reason, cause, at FROM work_state_log
-		WHERE task_id = ? ORDER BY id DESC LIMIT ?`, taskID, limit)
+	err := s.db.SelectContext(ctx, &changes, `SELECT id, task_id, from_state, to_state, reason, cause, at, decision, event, since FROM work_state_log
+		WHERE task_id = ? AND decision = '' ORDER BY id DESC LIMIT ?`, taskID, limit)
 	return changes, err
 }
 
 // PruneWorkStateLog drops the changes logged, and the conditions cleared,
 // before a time.
 func (s *Store) PruneWorkStateLog(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?1; DELETE FROM work_conditions WHERE cleared_at <> '' AND cleared_at < ?1`, before.UTC().Format(time.RFC3339))
+	_, err := s.db.ExecContext(ctx, `DELETE FROM work_state_log WHERE at < ?1; DELETE FROM work_conditions WHERE cleared_at <> '' AND cleared_at < ?1; DELETE FROM work_stall_acts WHERE at < ?1`, before.UTC().Format(time.RFC3339))
 	return err
 }
 

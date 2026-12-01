@@ -117,9 +117,11 @@ func (s *Server) boardHandler() http.HandlerFunc {
 			}
 		}
 
+		work := s.showCardWork(ctx, resp.Columns, allTaskIDs)
+
 		// What waits on the operator, by task.
 		if len(allTaskIDs) > 0 {
-			for id, needs := range s.needsYouByTask(ctx, agents) {
+			for id, needs := range s.needsYouByTask(ctx, agents, work) {
 				if r, ok := cardRefs[id]; ok {
 					resp.Columns[r.col].Cards[r.card].NeedsYou = needs
 				}
@@ -309,10 +311,12 @@ func (s *Server) taskHandler() http.HandlerFunc {
 				return
 			}
 			if r.URL.Query().Get("view") == "summary" {
-				s.writeJSON(w, http.StatusOK, taskSummary(detail))
+				s.writeJSON(w, http.StatusOK, taskSummary(detail, s.cardWork(r.Context(), detail.ID)[detail.ID]))
 				return
 			}
-			s.writeJSON(w, http.StatusOK, cardDetailToResponse(detail))
+			resp := cardDetailToResponse(detail)
+			resp.Work = s.cardWork(r.Context(), detail.ID)[detail.ID]
+			s.writeJSON(w, http.StatusOK, resp)
 
 		case http.MethodPatch:
 			body, err := io.ReadAll(r.Body)
@@ -1006,11 +1010,12 @@ func (s *Server) taskActivityHandler() http.HandlerFunc {
 }
 
 // needsYouByTask is what waits on the operator for each task, from
-// Attention's open items, the pending approvals, the agents and the
-// interrupted agents; each source left out when its service is missing.
-func (s *Server) needsYouByTask(ctx context.Context, agents []service.AgentSession) map[string]*service.CardNeedsYou {
+// Attention's open items, the cards' work, the pending approvals, the agents and
+// the interrupted agents; each source left out when its service is missing.
+func (s *Server) needsYouByTask(ctx context.Context, agents []service.AgentSession, work map[string]*service.CardWork) map[string]*service.CardNeedsYou {
 	readers := service.NeedsYouReaders{Attention: s.attention, Approvals: s.approvals}
 	readers.Interrupted, _ = s.agents.(service.InterruptedAgents)
 	src, _ := readers.Read(ctx, agents)
+	src.Work = work
 	return service.NeedsYouByTask(src)
 }

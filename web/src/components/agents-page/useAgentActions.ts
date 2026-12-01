@@ -4,6 +4,7 @@ import { useToast } from "../../hooks/useToast"
 import { apiFetch, toggleAgentNotify } from "../../lib/api"
 import type { AgentInfo } from "../../lib/agentWire"
 import { hostNetworkSwitchLabel, reloadAgent, sandboxSwitchLabel, setAgentHostNetwork, switchAgentSandbox, type SandboxSwitch } from "../../lib/agentReload"
+import { killQuestion } from "../../lib/killQuestion"
 import { useConfirm, type ConfirmOptions } from "../ui/useConfirm"
 
 // What is asked before an agent is reloaded: nothing, unless it is at work,
@@ -28,16 +29,6 @@ function hostNetworkQuestion(title: string, on: boolean): ConfirmOptions {
       : "The agent is reloaded, and its containers are removed: it starts them again without the host network.",
     confirmLabel: "Reload",
     destructive: on,
-  }
-}
-
-function killQuestion(role?: string): ConfirmOptions {
-  const swarm = role === "conductor"
-  return {
-    title: swarm ? "Cancel swarm" : "Kill agent",
-    message: swarm ? "Cancel this swarm? This kills the conductor and all workers." : "Kill this agent session?",
-    confirmLabel: swarm ? "Cancel swarm" : "Kill agent",
-    destructive: true,
   }
 }
 

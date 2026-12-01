@@ -381,6 +381,7 @@ func (m Model) panelTask(card CardData, width int) []string {
 		row("workspace", colored(color, card.WorkspaceName))
 	}
 	row("source", sourceLabel(card, m.icons))
+	lines = append(lines, workRows(card, width, m.icons)...)
 	if card.Away != nil {
 		row("away on", colored(theme.TextPrimary, AwayWorker(card.Away))+" "+colored(theme.TextSecondary, AwayState(card.Away)))
 		if card.Away.Failure != "" {

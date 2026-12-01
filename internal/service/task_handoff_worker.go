@@ -611,8 +611,8 @@ func (s *HandoffWorkerService) SetReviews(reviews HandoffReviews) {
 type HandoffReviews interface {
 	// DoneAllowed says whether a handoff whose card is in Done is done.
 	DoneAllowed(ctx context.Context, h *store.Handoff) bool
-	// ReviewBlock is the review a summary row carries; nil for none.
-	ReviewBlock(ctx context.Context, taskID string) *HandoffReviewBlock
+	// ReadReviewBlock is the review a summary row carries; nil for none.
+	ReadReviewBlock(ctx context.Context, taskID string) (*HandoffReviewBlock, error)
 	// ReviewNote sums the passes and open items up for a Return or Recall.
 	ReviewNote(ctx context.Context, taskID string) string
 	// StopReview ends the review of a handoff that ended (Return or

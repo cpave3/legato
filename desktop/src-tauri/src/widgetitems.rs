@@ -1,6 +1,6 @@
 //! What agents posted for the person (operator items, `for_operator`) in the
 //! Legato widget's feed (src/voice/Feed.tsx), its second kind of item: each
-//! server's items from its needs-you rail (`PATH`), so the rail's settings
+//! server's items from its Attention rail (`PATH`), so the rail's settings
 //! apply. `app.rs` asks with the approvals (`watch_approvals`), keeps the
 //! list, emits `voice-items` when it changes and keeps the widget shown
 //! while any waits; the widget marks one done with `voice_item_done` and
@@ -10,7 +10,7 @@
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// The path that lists a server's needs-you rail: Attention as its rail
+/// The path that lists a server's Attention rail: Attention as its rail
 /// settings show it.
 pub const PATH: &str = "/api/attention?view=rail";
 
@@ -55,12 +55,12 @@ pub fn done_body(revision: &str) -> Value {
 }
 
 /// The page of the main window an item opens: its agent, its task on the
-/// board, else the Attention page.
+/// board, else the list of every Attention item.
 pub fn page_for(kind: &str, target: &str) -> (&'static str, (&'static str, String)) {
     match kind {
         "agent" => ("/agents", ("task", target.to_string())),
         "task" => ("/board", ("highlight_task", target.to_string())),
-        _ => ("/attention", ("from", "widget".to_string())),
+        _ => ("/attention", ("view", "all".to_string())),
     }
 }
 
@@ -101,6 +101,6 @@ mod tests {
     fn an_item_opens_its_agent_or_its_task() {
         assert_eq!(page_for("agent", "LEG-363"), ("/agents", ("task", "LEG-363".to_string())));
         assert_eq!(page_for("task", "LEG-1"), ("/board", ("highlight_task", "LEG-1".to_string())));
-        assert_eq!(page_for("settings", "updates").0, "/attention");
+        assert_eq!(page_for("settings", "updates"), ("/attention", ("view", "all".to_string())));
     }
 }

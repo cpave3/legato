@@ -13,11 +13,18 @@ import (
 // WorkItems serves what the state engine keeps, and takes what work items are
 // declared to wait for (service.WorkEngine).
 type WorkItems interface {
+	service.WorkReader
 	View(ctx context.Context) (service.WorkView, error)
 	Show(ctx context.Context, taskID string) (*service.WorkItemView, error)
 	Disagreements(ctx context.Context, open bool) ([]store.WorkDisagreement, error)
 	DeclareCondition(ctx context.Context, by service.WorkCaller, taskID, on, reason string) (*service.DeclaredCondition, error)
 	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
+	ChooseCard(ctx context.Context, by service.WorkCaller, taskID, kind, threadID string) error
+	Nudge(ctx context.Context, by service.WorkCaller, taskID string) (*service.WorkNudged, error)
+	Act(ctx context.Context, by service.WorkCaller, taskID string, act service.WorkAct) (*service.WorkActed, error)
+	Unact(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
+	Park(ctx context.Context, by service.WorkCaller, taskID, reason, confirm string) (*service.WorkPark, error)
+	Measures(ctx context.Context, days int) (*service.WorkMeasures, error)
 	ClearConditionOn(ctx context.Context, by service.WorkCaller, taskID, on string) error
 }
 
@@ -26,9 +33,16 @@ func (s *Server) SetWorkItems(items WorkItems) { s.workItems = items }
 
 // workItemsHandler serves GET /api/work-items: every work item of a lane,
 // the lanes' counts, the threads tied to none, how many are parked and the
-// load, as of when and from which sources.
+// load, as of when and from which sources; with ?lane= the items of that lane
+// alone.
 func (s *Server) workItemsHandler() http.HandlerFunc {
-	return s.workItemsRead(func(r *http.Request) (any, error) { return s.workItems.View(r.Context()) })
+	return s.workItemsRead(func(r *http.Request) (any, error) {
+		view, err := s.workItems.View(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		return view.InLane(r.URL.Query().Get("lane"))
+	})
 }
 
 // workItemHandler serves GET /api/work-items/{task_id}: one work item, its
@@ -61,6 +75,8 @@ func (s *Server) workItemsRead(read func(*http.Request) (any, error)) http.Handl
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			s.writeError(w, http.StatusNotFound, "no such work item")
+		case errors.Is(err, service.ErrWorkLane):
+			s.writeError(w, http.StatusBadRequest, err.Error())
 		case err != nil:
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 		default:

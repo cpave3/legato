@@ -235,20 +235,14 @@ type ReviewPassService struct {
 	// is never taken for one that died.
 	briefMu sync.Mutex
 
-	// waitMu guards waiting and lastErr: what each ready loop waits on,
-	// and the last GitHub error each logged. In memory: a restart learns
-	// both again on the next tick.
+	// waitMu guards lastErr: the last GitHub error each loop logged. In
+	// memory: a restart learns it again on the next tick.
 	waitMu  sync.Mutex
-	waiting map[string]string
 	lastErr map[string]string
 
 	// schemaOnce logs, once, that the tick stopped on a schema newer than
 	// this binary knows.
 	schemaOnce sync.Once
-
-	// authorStops is when each run loop's agent author was first seen
-	// stopped, for the author-mode wait's quiet time. In memory.
-	authorStops runAuthorStops
 
 	// The steward's watch (review_watch.go): when each loop's is due,
 	// one tick's watch at a time, and each loop's last read. In memory.
@@ -287,24 +281,20 @@ const (
 	ReviewWaitingOnStart = "start"
 )
 
-// setWaiting records what a loop waits on; "" clears it.
+// setWaiting records what a loop waits on, with since when: kept on the
+// loop, so that a restart resets no clock; "" clears it.
 func (s *ReviewPassService) setWaiting(taskID, on string) {
-	s.waitMu.Lock()
-	defer s.waitMu.Unlock()
-	if s.waiting == nil {
-		s.waiting = map[string]string{}
+	if err := s.db.SetReviewLoopWaiting(context.Background(), taskID, on, s.opts.Now()); err != nil {
+		log.Printf("review passes: %s: keeping what it waits on: %v", taskID, err)
 	}
-	if on == "" {
-		delete(s.waiting, taskID)
-		return
-	}
-	s.waiting[taskID] = on
 }
 
 func (s *ReviewPassService) waitingOn(taskID string) string {
-	s.waitMu.Lock()
-	defer s.waitMu.Unlock()
-	return s.waiting[taskID]
+	on, err := s.db.ReviewLoopWaiting(context.Background(), taskID)
+	if err != nil {
+		log.Printf("review passes: %s: what it waits on: %v", taskID, err)
+	}
+	return on
 }
 
 // logGitHubError logs a loop's GitHub error once, until it changes or

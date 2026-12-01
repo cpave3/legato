@@ -236,3 +236,68 @@ func TestAHandedOffCardsLoopIsMadeWhileItsAgentAuthorsARunsLoop(t *testing.T) {
 		t.Fatalf("loop = %+v, %v", loop, err)
 	}
 }
+
+// A handoff whose main turned its review passes off never reviews, so the
+// loop that remembers it does not hold the card's agent: a run's
+// agent-authored loop opens beside it, and that one holds the agent.
+func TestAPassesOffHandoffLoopDoesNotHoldItsAuthor(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	handedOffCard(t, s, "card")
+	passesOffLoop(t, s, "card")
+	opensBesidePassesOff(t, s, "card")
+}
+
+// A loop left open with passes off by an older Legato stops holding its
+// author with the migration alone: no row changes.
+func TestAnOlderLegatosPassesOffLoopStopsHoldingItsAuthor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "before-passes-off.db")
+	older, err := NewBefore(path, "_review_loop_author_passes_off.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handedOffCard(t, older, "card")
+	passesOffLoop(t, older, "card")
+	if err := older.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	opensBesidePassesOff(t, s, "card")
+}
+
+// passesOffLoop is the open loop of a handed-off card whose main turned
+// review passes off.
+func passesOffLoop(t *testing.T, s *Store, card string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := s.SaveHandoffReview(ctx, HandoffReview{TaskID: card, Settings: `{"enabled":false}`, UpdatedAt: loopAt}); err != nil {
+		t.Fatal(err)
+	}
+	loop, err := s.CurrentReviewLoop(ctx, card)
+	if err != nil || loop == nil || !loop.PassesOff || !loop.AgentAuthor || loop.AuthorTask != card || loop.State != ReviewLoopOpenState {
+		t.Fatalf("loop = %+v, %v; want it open, authored by the card's agent, passes off", loop, err)
+	}
+}
+
+// opensBesidePassesOff opens one agent-authored run loop by the card's
+// agent, and holds that a second is refused naming the first.
+func opensBesidePassesOff(t *testing.T, s *Store, card string) {
+	t.Helper()
+	first := runLoop(t, s, "run-1", "acme/widget", 12)
+	first.Loop.AgentAuthor, first.Loop.AuthorTask = true, card
+	held := mustOpen(t, s, first)
+	if !held.AgentAuthor {
+		t.Fatalf("loop = %+v; want it agent-authored", held)
+	}
+	second := runLoop(t, s, "run-2", "acme/widget", 13)
+	second.Loop.AgentAuthor, second.Loop.AuthorTask = true, card
+	_, _, err := s.OpenReviewLoop(context.Background(), second)
+	var conflict *ReviewLoopConflictError
+	if !errors.Is(err, ErrAuthorLoopActive) || !errors.As(err, &conflict) || conflict.LoopID != held.ID {
+		t.Fatalf("a second run by the card: %v; want it refused naming %s", err, held.ID)
+	}
+}

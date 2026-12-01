@@ -72,6 +72,21 @@ func TestWorkItemsAreServedByLane(t *testing.T) {
 	}
 }
 
+// ?lane= keeps the items of one lane; the counts stay of all.
+func TestWorkItemsOfOneLane(t *testing.T) {
+	t.Parallel()
+	srv, _ := workItemsServer(t)
+	for lane, want := range map[string]int{"": 1, "done": 1, "needs": 0, "needs_you": 0} {
+		var view service.WorkView
+		if status := serveJSON(t, srv, http.MethodGet, "/api/work-items?lane="+lane, "", &view); status != http.StatusOK || len(view.Items) != want || view.Items == nil || view.Lanes["done"] != 1 {
+			t.Errorf("%q: %d, %d items, lanes %v", lane, status, len(view.Items), view.Lanes)
+		}
+	}
+	if status := serveJSON(t, srv, http.MethodGet, "/api/work-items?lane=queued", "", nil); status != http.StatusBadRequest {
+		t.Errorf("a lane there is not: %d", status)
+	}
+}
+
 func TestOneWorkItemIsServedWithItsFacts(t *testing.T) {
 	t.Parallel()
 	srv, _ := workItemsServer(t)

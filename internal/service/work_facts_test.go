@@ -101,7 +101,7 @@ func TestFactsCopyEveryThreadOfTheCard(t *testing.T) {
 	if len(got.Agents) != 1 || got.Agents[0].Activity != store.ActivityWorking || got.Agents[0].Glance != GlanceNeedsYou {
 		t.Errorf("agents %+v, want one whose glance the plan and the item decide", got.Agents)
 	}
-	if len(got.Plans) != 1 || len(got.Asks) != 2 || len(got.Briefs) != 1 || !got.Briefs[0].HoldsGate || len(got.Queue) != 1 {
+	if len(got.Plans) != 1 || got.Plans[0].ExecutionID != "ex-1" || len(got.Asks) != 2 || len(got.Briefs) != 1 || !got.Briefs[0].HoldsGate || len(got.Queue) != 1 {
 		t.Errorf("plans %+v, asks %+v, briefs %+v, queue %+v", got.Plans, got.Asks, got.Briefs, got.Queue)
 	}
 	waits := map[string]time.Time{}
@@ -155,12 +155,14 @@ func TestFactsOfALoopsApproval(t *testing.T) {
 	for _, tc := range []struct {
 		name, set string
 		approved  bool
+		stands    bool
 	}{
-		{"confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, true},
-		{"clean, not confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirm_clean = 1`, false},
-		{"sent back by a push", `phase = 'ready', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, false},
-		{"closed approved", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'approved', closed_at = '2026-11-30T05:30:00Z'`, true},
-		{"cancelled after", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'cancelled', closed_at = '2026-11-30T05:30:00Z'`, false},
+		{"stuck after", `phase = 'stuck', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, false, true},
+		{"confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, true, true},
+		{"clean, not confirmed", `phase = 'clean', pass = 2, clean_pass = 2, confirm_clean = 1`, false, false},
+		{"sent back by a push", `phase = 'ready', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z'`, false, false},
+		{"closed approved", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'approved', closed_at = '2026-11-30T05:30:00Z'`, true, true},
+		{"cancelled after", `phase = 'clean', pass = 2, clean_pass = 2, confirmed_at = '2026-11-30T05:00:00Z', state = 'closed', outcome = 'cancelled', closed_at = '2026-11-30T05:30:00Z'`, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -169,8 +171,8 @@ func TestFactsOfALoopsApproval(t *testing.T) {
 			f.run("wr-1", "card", "")
 			f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
 			f.exec(`UPDATE review_loops SET ` + tc.set)
-			if got := f.read("card"); len(got.Loops) != 1 || got.Loops[0].Approved != tc.approved {
-				t.Errorf("loops %+v, want approved %v", got.Loops, tc.approved)
+			if got := f.read("card"); len(got.Loops) != 1 || got.Loops[0].Approved != tc.approved || got.Loops[0].ApprovalStands != tc.stands {
+				t.Errorf("loops %+v, want approved %v, its approval standing %v", got.Loops, tc.approved, tc.stands)
 			}
 		})
 	}

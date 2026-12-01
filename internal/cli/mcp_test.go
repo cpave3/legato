@@ -506,7 +506,7 @@ func TestMCPToolNamesListsEveryToolTheServerOffers(t *testing.T) {
 	}
 	// The Reeve's tools are offered only to the Reeve's session.
 	reeveTask, reeveExecution := seedReeve(t, s)
-	reeve := connectMCP(t, cli.MCPOptions{Store: s, TaskID: reeveTask, ExecutionID: reeveExecution, Reeve: everyReeveTool()})
+	reeve := connectMCP(t, cli.MCPOptions{Store: s, TaskID: reeveTask, ExecutionID: reeveExecution, Reeve: everyReeveTool(), Work: workOf(t, s)})
 	if listed, err = reeve.ListTools(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}

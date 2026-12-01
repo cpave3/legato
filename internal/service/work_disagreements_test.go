@@ -69,21 +69,21 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	f.run("wr-1", "card", "")
 	f.compare()
 	f.wantState("card", WorkNeedsDecision)
-	f.wantOpen("card", map[string]string{WorkSurfaceCard: "nothing", WorkSurfaceAttention: "nothing"})
+	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "nothing"})
 	first := f.all()
-	if len(first) != 2 || first[0].ItemSays != WorkNeedsDecision || first[0].Rule != WorkRulePlan || first[0].At != f.now.Format(time.RFC3339) || first[0].Revision != f.list().Items[0].Revision {
+	if len(first) != 1 || first[0].ItemSays != WorkNeedsDecision || first[0].Rule != WorkRulePlan || first[0].At != f.now.Format(time.RFC3339) || first[0].Revision != f.list().Items[0].Revision {
 		t.Fatalf("logged %+v", first)
 	}
 	f.compare()
-	if again := f.all(); len(again) != 2 {
+	if again := f.all(); len(again) != 1 {
 		t.Fatalf("logged again: %+v", again)
 	}
 
-	// Attention catches up, and the board card with it.
+	// Attention catches up.
 	attention := NewAttentionService(f.db, nil)
 	raise := func() {
-		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalPlanDecision, Producer: "plans", SourceKey: "pl-1", SourceRevision: "1",
-			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "plan", Urgency: "normal", Navigation: AttentionNavigation{Kind: "plan", Target: "pl-1"}})
+		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalWorkPlan, Producer: WorkAttentionProducer, SourceKey: "plan:pl-1", SourceRevision: "1",
+			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "work", Urgency: "normal", Navigation: AttentionNavigation{Kind: "work_item", Target: "card"}})
 		f.ok(err)
 	}
 	raise()
@@ -96,43 +96,20 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	}
 
 	// It returns: a new row. An answer changes: another.
-	f.ok(attention.Resolve(ctx, "plans", "pl-1"))
+	f.ok(attention.Resolve(ctx, WorkAttentionProducer, "plan:pl-1"))
 	f.compare()
-	if rows := f.all(); len(rows) != 4 {
+	if rows := f.all(); len(rows) != 2 {
 		t.Fatalf("returned: %+v", rows)
 	}
 	f.exec(`UPDATE plans SET status = 'approved'`)
 	raise()
 	f.compare()
 	f.wantState("card", WorkBuilding)
-	f.wantOpen("card", map[string]string{WorkSurfaceCard: "needs you: plan", WorkSurfaceAttention: "needs you: plan_decision"})
-	if rows := f.all(); len(rows) != 6 || rows[0].ItemSays != WorkBuilding {
+	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "needs you: plan:pl-1"})
+	if rows := f.all(); len(rows) != 3 || rows[0].ItemSays != WorkBuilding {
 		t.Fatalf("changed: %+v", rows)
 	}
 	f.wantOpen("quiet", nil)
-}
-
-// What the board card says is its needs-you block, and its agent's waiting.
-func TestTheCardsOwnNeedsYouIsCompared(t *testing.T) {
-	t.Parallel()
-	f := newDisagreeFixture(t)
-	f.task("card", "asks")
-	f.session(store.Execution{ID: "ex-1", ExecutionTaskID: "card"}, store.ActivityWaiting)
-	f.session(store.Execution{ID: "ex-2", ExecutionTaskID: "asks"}, store.ActivityWorking)
-	f.exec(`INSERT INTO operator_items (id, task_id, attribution_task_id, execution_id, kind, title) VALUES ('oi-1', 'asks', 'asks', 'ex-2', 'action', 'Rotate the key')`)
-	f.compare()
-	// The waiting agent: the engine and the card both say needs you, and
-	// Attention was told nothing.
-	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "nothing"})
-	// An action is no decision to the engine; the card's agent shows as
-	// waiting at once, and its item once Attention has it.
-	f.wantState("asks", WorkBuilding)
-	f.wantOpen("asks", map[string]string{WorkSurfaceCard: "needs you: agent"})
-	_, err := NewAttentionService(f.db, nil).Upsert(context.Background(), AttentionInput{SignalKind: AttentionSignalOperatorAction, Producer: "operator", SourceKey: "oi-1",
-		SourceRevision: "1", TaskID: "asks", Title: "Rotate the key", Reason: "Only you can", Category: "agent", Urgency: "normal", Navigation: AttentionNavigation{Kind: "agent", Target: "asks"}})
-	f.ok(err)
-	f.compare()
-	f.wantOpen("asks", map[string]string{WorkSurfaceCard: "needs you: action, agent", WorkSurfaceAttention: "needs you: operator_action"})
 }
 
 type fakeShipping struct {
@@ -144,52 +121,40 @@ func (s fakeShipping) ShippingOf(context.Context, []string) ([]ShippingLoop, err
 	return s.loops, s.err
 }
 
-// Runs and Shipping are asked of their own threads only, and only once this
-// process has them.
-func TestRunsAndShippingAreCompared(t *testing.T) {
+// Shipping is asked of its own loops only, and only once this process has it.
+func TestShippingIsCompared(t *testing.T) {
 	t.Parallel()
 	f := newDisagreeFixture(t)
 	f.task("card")
 	f.run("wr-1", "card", "")
-	f.exec(`UPDATE workflow_runs SET status = 'waiting'`)
-	f.exec(`UPDATE workflow_steps SET status = 'waiting_manual'`)
-	f.compare()
-	f.wantState("card", WorkNeedsDecision)
-	attention := map[string]string{WorkSurfaceCard: "nothing", WorkSurfaceAttention: "nothing"}
-	f.wantOpen("card", attention)
-	// The run says so too.
-	f.log.UseRuns(&WorkflowService{store: f.db})
-	f.compare()
-	f.wantOpen("card", attention)
-	// One that does not.
-	f.log.UseRuns(quietRuns{})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceCard: "nothing", WorkSurfaceAttention: "nothing", WorkSurfaceRun: "nothing"})
-
 	f.exec(`UPDATE workflow_runs SET status = 'running'`)
 	f.exec(`UPDATE workflow_steps SET status = 'running'`)
 	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingReviewing}}})
-	f.compare()
+	says := func(l ShippingLoop, state, lane string) {
+		l.LoopID = loop
+		if state != "" {
+			l.Work = &CardWork{TaskID: "card", State: state, Lane: lane}
+		}
+		f.log.UseShipping(fakeShipping{loops: []ShippingLoop{l}})
+		f.compare()
+	}
+	says(ShippingLoop{Phase: ShippingReviewing}, WorkInReview, WorkLaneMoving)
 	f.wantOpen("card", nil)
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingHeld, NeedsYou: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs you: held"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingWatching, Ready: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching"})
+	says(ShippingLoop{Phase: ShippingHeld, NeedsYou: true}, WorkNeedsDecision, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs_decision: held"})
+	says(ShippingLoop{Phase: ShippingWatching, Ready: true}, WorkReadyToMerge, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready_to_merge: watching"})
+	// The state alone is not all a row says.
+	says(ShippingLoop{Phase: ShippingReviewing, NeedsYou: true}, WorkInReview, WorkLaneMoving)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "in_review: reviewing"})
+	says(ShippingLoop{Phase: ShippingReviewing}, "", "")
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing"})
 
 	// A surface that fails leaves what it said, and stops no other.
 	f.log.UseShipping(fakeShipping{err: errors.New("the database is locked")})
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES ('pl-1', 'card', 'The plan', 'proposed')`)
 	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching", WorkSurfaceCard: "nothing", WorkSurfaceAttention: "nothing"})
-}
-
-type quietRuns struct{}
-
-func (quietRuns) RunsNeedingAttention(context.Context, []string) (map[string]bool, error) {
-	return nil, nil
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing", WorkSurfaceAttention: "nothing"})
 }
 
 // The disagreements of an item that goes are resolved; those are kept 30
@@ -201,11 +166,11 @@ func TestDisagreementsOfAnItemThatGoesAreResolvedAndKept30Days(t *testing.T) {
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES ('pl-1', 'card', 'The plan', 'proposed')`)
 	f.run("wr-1", "card", "")
 	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceCard: "nothing", WorkSurfaceAttention: "nothing"})
+	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "nothing"})
 	f.exec(`UPDATE tasks SET archived_at = datetime('now') WHERE id = 'card'`)
 	f.compare()
 	f.wantOpen("card", nil)
-	if rows := f.all(); len(rows) != 2 {
+	if rows := f.all(); len(rows) != 1 {
 		t.Errorf("kept %+v", rows)
 	}
 	f.now = f.now.Add(30 * 24 * time.Hour)
@@ -228,7 +193,7 @@ func TestTheComparisonWaitsForTheRecomputesOfAMoment(t *testing.T) {
 	f.run("wr-1", "card", "")
 	f.sweepAll()
 	f.sweepAll()
-	f.eventually("no disagreement was logged", func() bool { return len(f.all()) == 2 })
+	f.eventually("no disagreement was logged", func() bool { return len(f.all()) == 1 })
 }
 
 // ShippingOf gives the loops asked for as the Shipping page lists them.

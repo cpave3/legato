@@ -27,7 +27,7 @@ export const queryKeys = {
   planQueue: (baseUrl: string) => [baseUrl, "plan-queue"] as const,
   plan: (baseUrl: string, planId: string) => [baseUrl, "plan", planId] as const,
   attention: (baseUrl: string) => [baseUrl, "attention"] as const,
-  // The needs-you rail's view of Attention (GET /api/attention?view=rail).
+  // The rail's view of Attention (GET /api/attention?view=rail).
   railAttention: (baseUrl: string) => [baseUrl, "attention", "rail"] as const,
   approvals: (baseUrl: string) => [baseUrl, "approvals"] as const,
   peerApprovals: (baseUrl: string) => [baseUrl, "peer-approvals"] as const,
@@ -42,6 +42,11 @@ export const queryKeys = {
   // workflow_changed through the prefix.
   workflowRunsOf: (baseUrl: string, name: string) => [baseUrl, "workflow-runs-of", name] as const,
   workflowRun: (baseUrl: string, runId: string) => [baseUrl, "workflow-run", runId] as const,
+  // Every work item, on Mission Control (GET /api/work-items).
+  // It is the prefix of each one's.
+  workItems: (baseUrl: string) => [baseUrl, "work-items"] as const,
+  // One work item, on its page (GET /api/work-items/{task_id}).
+  workItem: (baseUrl: string, taskId: string) => [baseUrl, "work-items", taskId] as const,
   // Every review loop on the Shipping page (GET /api/shipping).
   shipping: (baseUrl: string) => [baseUrl, "shipping"] as const,
   agentUIItems: (baseUrl: string, taskId: string) => [baseUrl, "agent-ui-items", taskId] as const,
@@ -60,6 +65,13 @@ export const queryKeys = {
   repositoryCache: (baseUrl: string) => [baseUrl, "repository-cache"] as const,
   reviewBriefing: (baseUrl: string, taskId: string) => [baseUrl, "review-briefing", taskId] as const,
   reviewBriefingPage: (baseUrl: string, taskId: string, path: string, version: string) => [baseUrl, "review-briefing-page", taskId, path, version] as const,
+}
+
+// readWorkAgain reads again every place a decision shows: Mission Control and
+// an item's page, Shipping, Attention and its rail, and the counts.
+export async function readWorkAgain(client: QueryClient, baseUrl: string) {
+  const { workItems, shipping, attention, navigationSummary } = queryKeys
+  await Promise.all([workItems, shipping, attention, navigationSummary].map((key) => client.invalidateQueries({ queryKey: key(baseUrl) })))
 }
 
 export function createQueryClient() {

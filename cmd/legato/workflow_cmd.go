@@ -82,6 +82,8 @@ func runWorkflowCmd(args []string) int {
 	ctx := context.Background()
 	repositories := workflowRepositoriesFor(cfg, db)()
 	verb := args[0]
+	// A command hears no sweep of the engine: what it says is last known.
+	work := service.NewWorkEngine(db, service.WorkEngineOptions{})
 	fail := func(err error) int {
 		return renderCommandError("workflow."+verb, workflowCommandError(err), flagPresent(flags, "json"))
 	}
@@ -96,14 +98,14 @@ func runWorkflowCmd(args []string) int {
 		}
 	case "runs":
 		limit, _ := strconv.Atoi(flags["limit"])
-		if err := cli.WorkflowRuns(ctx, svc, flags["status"], limit, os.Stdout); err != nil {
+		if err := cli.WorkflowRuns(ctx, svc, work, flags["status"], limit, os.Stdout); err != nil {
 			return fail(err)
 		}
 	case "show":
 		if len(positional) != 1 {
 			return fail(fmt.Errorf("usage: legato workflow show <run-id>"))
 		}
-		if err := cli.WorkflowShow(ctx, svc, positional[0], os.Stdout); err != nil {
+		if err := cli.WorkflowShow(ctx, svc, work, positional[0], os.Stdout); err != nil {
 			return fail(err)
 		}
 	case "run":

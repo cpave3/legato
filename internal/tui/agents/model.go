@@ -53,7 +53,9 @@ type DurationData struct {
 
 // Model is the agent view Bubbletea model.
 type Model struct {
-	agents            []service.AgentSession
+	agents []service.AgentSession
+	// work is the state of each agent's work item, by execution.
+	work              map[string]*service.CardWork
 	durations         map[string]DurationData
 	timelines         map[string][]string
 	notifyStates      map[string]bool  // taskID -> notify enabled
@@ -323,6 +325,12 @@ func sortAgentsForGrouping(agents []service.AgentSession) []service.AgentSession
 	out = append(out, ungrouped...)
 	return out
 }
+
+// SetWork sets the state of each agent's work item, by execution.
+func (m *Model) SetWork(work map[string]*service.CardWork) { m.work = work }
+
+// AgentList are the agents listed, whatever the filter.
+func (m Model) AgentList() []service.AgentSession { return m.all }
 
 // SetDurations updates the working/waiting durations for agent tasks.
 func (m *Model) SetDurations(durations map[string]DurationData) {

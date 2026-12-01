@@ -81,7 +81,7 @@ The terminal and the panel show the same conversation, and either can drive it. 
 
 ### Approvals and questions
 
-When Codex asks to run a command or change files, Legato raises an approval: in the web UI's tray, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. Codex's own dialog stays open in the terminal. The first answer, from either side, settles it.
+When Codex asks to run a command or change files, Legato raises an approval: in the web UI's rail, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. Codex's own dialog stays open in the terminal. The first answer, from either side, settles it.
 
 A command approval offers the choices Codex gives: **Allow once**, **Allow for this session**, and **Allow, and don't ask again for commands that start with …**. If you deny with a note, Legato sends the note as your next message.
 

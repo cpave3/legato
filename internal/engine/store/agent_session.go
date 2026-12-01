@@ -219,17 +219,26 @@ func (s *Store) UpdateAgentSessionSwarmRole(ctx context.Context, taskID, role, p
 	return nil
 }
 
+// activityChanged keeps when a session's activity last changed, for the
+// progress clock (LEG-741); its variables are the activity and activityNow.
+const activityChanged = `activity_at = CASE WHEN activity IS NOT ? THEN ? ELSE activity_at END`
+
+func activityNow() string { return time.Now().UTC().Format(time.RFC3339) }
+
 // UpdateAgentActivity sets legacy activity unless a plugin/mod owns the session.
 func (s *Store) UpdateAgentActivity(ctx context.Context, taskID string, activity string) error {
-	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?
-		WHERE task_id = ? AND slot = 'main' AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, taskID))
+	return s.setLegacyActivity(ctx, activity, `task_id = ? AND slot = 'main'`, taskID)
 }
 
 // UpdateAgentActivityForSession sets legacy activity unless a plugin/mod owns it.
 func (s *Store) UpdateAgentActivityForSession(ctx context.Context, id int, activity string) error {
+	return s.setLegacyActivity(ctx, activity, `id = ?`, id)
+}
+
+func (s *Store) setLegacyActivity(ctx context.Context, activity, where string, of any) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ? WHERE id = ? AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, id))
+		UPDATE agent_sessions SET activity = ?, `+activityChanged+`
+		WHERE `+where+` AND status = 'running' AND hook_source NOT IN ('mod', 'plugin')`, activity, activity, activityNow(), of))
 }
 
 // GetAgentActivityCounts returns the count of running agent sessions grouped by activity state.
@@ -433,17 +442,42 @@ func (s *Store) EndInterruptedAgentSession(ctx context.Context, taskID, slot str
 // to leave the mark as it is).
 func (s *Store) SetAgentHookState(ctx context.Context, id int, activity string, jobs BackgroundJobs, source string) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?, background_jobs = ?,
+		UPDATE agent_sessions SET activity = ?, `+activityChanged+`, background_jobs = ?,
 			turn_ended_at = CASE WHEN activity IN ('working', 'waiting') AND ? NOT IN ('working', 'waiting') THEN ? ELSE turn_ended_at END,
 			hook_source = CASE WHEN ? = '' THEN hook_source ELSE ? END
 		WHERE id = ? AND status = 'running' AND (hook_source <> 'mod' OR ? = 'mod')`,
-		activity, jobs, activity, time.Now().UTC().Format(pendingStopTime), source, source, id, source))
+		activity, activity, activityNow(), jobs, activity, time.Now().UTC().Format(pendingStopTime), source, source, id, source))
 }
 
 // SetChimeraHookState atomically saves activity, active jobs, child lifecycle
 // evidence and background shells from the same ordered mod record.
 func (s *Store) SetChimeraHookState(ctx context.Context, id int, activity string, jobs BackgroundJobs, children string, shells BackgroundShells) error {
 	return agentStateResult(s.db.ExecContext(ctx, `
-		UPDATE agent_sessions SET activity = ?, background_jobs = ?, chimera_subagents = ?, background_shells = ?, hook_source = 'mod'
-		WHERE id = ? AND status = 'running'`, activity, jobs, children, shells, id))
+		UPDATE agent_sessions SET activity = ?, `+activityChanged+`, background_jobs = ?, chimera_subagents = ?, background_shells = ?, hook_source = 'mod'
+		WHERE id = ? AND status = 'running'`, activity, activity, activityNow(), jobs, children, shells, id))
+}
+
+// agentToolEvery is how often a session's tool calls are written, at most.
+const agentToolEvery = 30 * time.Second
+
+// RecordAgentTool keeps that a running session called a tool at at, and since
+// when one runs (zero for none), for the progress clock (LEG-741). The call's
+// time is written at most every 30 seconds; a start or an end always.
+func (s *Store) RecordAgentTool(ctx context.Context, sessionID int, at, since time.Time) error {
+	running := ""
+	if !since.IsZero() {
+		running = since.UTC().Format(time.RFC3339)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET last_tool_at = MAX(last_tool_at, ?1), tool_since = ?2
+		WHERE id = ?3 AND status = 'running' AND (tool_since <> ?2 OR last_tool_at < ?4)`,
+		at.UTC().Format(time.RFC3339), running, sessionID, at.Add(-agentToolEvery).UTC().Format(time.RFC3339))
+	return err
+}
+
+// TouchAgentTool is RecordAgentTool of a caller that does not know which calls
+// run.
+func (s *Store) TouchAgentTool(ctx context.Context, sessionID int, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE agent_sessions SET last_tool_at = ?1 WHERE id = ?2 AND status = 'running' AND last_tool_at < ?3`,
+		at.UTC().Format(time.RFC3339), sessionID, at.Add(-agentToolEvery).UTC().Format(time.RFC3339))
+	return err
 }

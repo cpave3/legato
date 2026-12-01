@@ -53,8 +53,8 @@ func readWorkConditions(ctx context.Context, db *store.Store, opts WorkEngineOpt
 		}
 	}
 	for _, step := range []func(context.Context) error{
-		r.fromTickets, r.fromStacks, r.fromLoops, r.fromReviews, r.fromWaits, r.fromDeclared,
-		r.readPRTargets, r.readCardTargets, r.readMerges, r.readStates, r.readTicketTimes, r.know,
+		r.readOperator, r.fromTickets, r.fromStacks, r.fromLoops, r.fromReviews, r.fromMerges, r.fromWaits, r.fromDeclared,
+		r.readPRTargets, r.readCardTargets, r.readMerges, r.readStates, r.readTicketTimes, r.know, r.readFrees,
 	} {
 		if err := step(ctx); err != nil {
 			return nil, err
@@ -226,12 +226,12 @@ func sharedWords(prs []*WorkPRFact) string {
 // fromReviews adds the required reviews that are all a merge waits for where
 // the operator has given theirs at this head, or opened the pull request and
 // so cannot. Who the operator is on GitHub may not be known: then none.
-func (r *workConditionReader) fromReviews(ctx context.Context) error {
-	operator, err := r.db.GetInstanceValue(ctx, operatorLoginKey)
-	if err != nil || operator == "" {
-		return err
-	}
+func (r *workConditionReader) fromReviews(context.Context) error {
 	for _, id := range r.ids {
+		operator := r.facts[id].Operator
+		if operator == "" {
+			continue
+		}
 		owed := r.reviewsOwed(id)
 		for _, pr := range r.facts[id].openPRs() {
 			if reason := pr.operatorDone(operator); reason != "" {
@@ -462,6 +462,9 @@ func (r *workConditionReader) know(ctx context.Context) error {
 			}
 		case WorkPredicateReviewedBy:
 			c.Label = "a required review of " + shortPR(c.Target)
+		case WorkPredicateMergedBy:
+			c.Label = c.Reason + " to merge " + shortPR(c.Target)
+			c.Reason = ""
 		case WorkPredicateWaits:
 			c.Label = workWaitLabels[c.Target]
 		}

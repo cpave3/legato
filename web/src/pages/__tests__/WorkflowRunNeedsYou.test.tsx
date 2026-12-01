@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { createQueryClient, queryKeys } from "../../lib/query"
@@ -10,12 +10,12 @@ import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
 
 mockReactFlow()
 
-const calls = vi.hoisted(() => ({ stepAction: vi.fn(), fetchRun: vi.fn(), trigger: vi.fn(), prompt: vi.fn(), retry: vi.fn(), another: vi.fn(), resume: vi.fn(), macros: vi.fn(), approvals: vi.fn(), decide: vi.fn(), attention: vi.fn(), execute: vi.fn(), dismiss: vi.fn() }))
+const calls = vi.hoisted(() => ({ stepAction: vi.fn(), fetchRun: vi.fn(), trigger: vi.fn(), prompt: vi.fn(), retry: vi.fn(), another: vi.fn(), resume: vi.fn(), macros: vi.fn(), approvals: vi.fn(), decide: vi.fn(), attention: vi.fn(), execute: vi.fn() }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../lib/workflow", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/workflow")>()), fetchWorkflowRun: calls.fetchRun, triggerWorkflowStep: calls.trigger, promptWorkflowStep: calls.prompt, retryWorkflowStep: calls.retry, anotherReviewPass: calls.another, resumeWorkflowAgent: calls.resume, workflowStepAction: calls.stepAction }))
 vi.mock("../../lib/macros", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/macros")>()), fetchMacroList: calls.macros }))
 vi.mock("../../lib/approvals", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/approvals")>()), fetchPendingApprovals: calls.approvals, decideApproval: calls.decide }))
-vi.mock("../../lib/attention", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/attention")>()), fetchAttention: calls.attention, executeAttentionAction: calls.execute, dismissAttentionItem: calls.dismiss }))
+vi.mock("../../lib/attention", async importOriginal => ({ ...(await importOriginal<typeof import("../../lib/attention")>()), fetchAttention: calls.attention, executeAttentionAction: calls.execute }))
 
 const def = (id: string, title: string, type: string, trigger = "automatic") => ({ id, title, type, trigger, with: {} })
 const steps = [def("investigate", "Investigate", "agent.run"), def("gate", "Approve the plan", "task.note", "manual"), def("end", "End the review", "agent.stop", "agent_ended"), def("review", "Review in passes", "github.pr.review_passes"), def("move", "Move to Ready", "task.move"), def("merged", "Wait for the merge", "github.pr.wait")]
@@ -48,194 +48,187 @@ beforeEach(() => {
   for (const fn of Object.values(calls)) fn.mockReset()
   calls.approvals.mockResolvedValue([])
   calls.attention.mockResolvedValue([])
-  for (const fn of [calls.trigger, calls.prompt, calls.retry, calls.another, calls.resume, calls.decide, calls.execute, calls.dismiss, calls.stepAction]) fn.mockResolvedValue({})
+  for (const fn of [calls.trigger, calls.prompt, calls.retry, calls.another, calls.resume, calls.decide, calls.execute, calls.stepAction]) fn.mockResolvedValue({})
   calls.macros.mockResolvedValue({ macros: [{ name: "Rebase and repush", keys: "Rebase.\n", applies_to: "task", favorite: true }, { name: "Plan", keys: "Plan.\n" }, { name: "Review", keys: "Review.\n", applies_to: "pr" }], suggested: { task: "Plan", my_pr: "Address feedback", others_pr: "Review" }, tiers: {} })
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener: () => {}, removeEventListener: () => {} }))
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
+const decided = (kind: string, thread: string, extra = {}) => ({ work: { decisions: [{ id: `${kind}:${thread}`, kind, verb: "Decide", target: "/workflows/runs/wr-1", reason: `Asks about ${thread}`, since: "2026-11-21T10:00:00Z", ...extra }] } })
+const at = (step: string) => ({ run: { id: "wr-1", step } })
+const needsYou = async () => within(await screen.findByRole("region", { name: "Needs you" }))
+
 describe("a run's Needs you list", () => {
   it("offers Start for a step waiting for the operator", async () => {
-    show(view([stepRun("gate", "task.note", "waiting_manual")], { attempts: [] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Approve the plan waits for you" })
+    show(view([stepRun("gate", "task.note", "waiting_manual")], { attempts: [], ...decided("manual_step", "wr-1:gate", at("gate")) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about wr-1:gate" })
     fireEvent.click(within(row).getByRole("button", { name: "Start" }))
     await waitFor(() => expect(calls.trigger).toHaveBeenCalledWith("", "wr-1", "gate", false))
-  })
-
-  it("offers Retry, Skip and Stop for a step paused after a failure, with its link", async () => {
-    show(view([stepRun("move", "task.move", "paused", { error: "another loop holds it", error_link: "/workflows/runs/wr-9" })], { attempts: [] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Move to Ready failed" })
-    expect(row.textContent).toContain("/workflows/runs/wr-9")
-    fireEvent.click(within(row).getByRole("button", { name: "Skip" }))
-    await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "move", "skip"))
+    expect(within(row).queryByRole("button", { name: "Dismiss" })).toBeNull()
   })
 
   it("offers a gate's options", async () => {
-    show(view([stepRun("move", "gate", "waiting")], { attempts: [], details: { move: { title: "Ship it?", options: ["Ship", "Stop"] } } }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Ship it?" })
+    show(view([stepRun("move", "gate", "waiting")], { attempts: [], details: { move: { title: "Ship it?", options: ["Ship", "Stop"] } }, ...decided("gate", "wr-1:move", at("move")) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Ship it?" })
     fireEvent.click(within(row).getByRole("button", { name: "Ship" }))
     await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "move", "choose:Ship"))
   })
 
-  it("lists no failure the run went on from (on_failure: continue)", async () => {
-    show(view([stepRun("move", "task.move", "failed", { error: "no column" }), stepRun("gate", "task.note", "waiting_manual")], { attempts: [], run: { ...view([]).run, status: "waiting", current_step_id: "gate" } }))
-    const region = await screen.findByRole("region", { name: "Needs you" })
-    await within(region).findByRole("article", { name: "Approve the plan waits for you" })
-    expect(within(region).queryByRole("article", { name: "Move to Ready failed" })).toBeNull()
+  it("offers what a stall is decided by, at its step", async () => {
+    show(view([stepRun("move", "task.move", "paused", { error: "another loop holds it" })], { attempts: [], ...decided("stall", "step_paused|wr-1:move|", { ...at("move"), reason: "Move to Ready is paused: another loop holds it",
+      choices: [{ id: "open_run", label: "Open run" }, { id: "retry", label: "Retry" }, { id: "skip", label: "Skip" }, { id: "stop", label: "Stop" }] }) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Move to Ready is paused: another loop holds it" })
+    expect(within(row).getAllByRole("button").map(button => button.textContent)).toEqual(["Retry", "Skip", "Stop"])
+    fireEvent.click(within(row).getByRole("button", { name: "Skip" }))
+    await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "move", "skip"))
+    expect(await screen.findByRole("button", { name: "Step: Move to Ready, Needs you" })).toBeTruthy()
   })
 
-  it("offers End now for a step that waits for its agent to end", async () => {
-    show(view([stepRun("end", "agent.stop", "waiting_manual")], { attempts: [] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "End the review starts when the agent ends" })
-    fireEvent.click(within(row).getByRole("button", { name: "End now" }))
-    await waitFor(() => expect(calls.trigger).toHaveBeenCalledWith("", "wr-1", "end", false))
-  })
-
-  it("offers Open agent and Prompt to continue for a stalled agent", async () => {
-    show(view([stepRun("investigate", "agent.run", "running")]))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Investigate: the agent stopped" })
-    expect(within(row).getByRole("link", { name: "Open agent" }).getAttribute("href")).toContain("task=task-1")
-    fireEvent.click(within(row).getByRole("button", { name: "Prompt to continue" }))
-    await waitFor(() => expect(calls.prompt).toHaveBeenCalledWith("", "wr-1", "investigate"))
-  })
-
-  it("lists a review loop waiting on an author that needs the operator", async () => {
-    show(view([stepRun("review", "github.pr.review_passes", "waiting")], { attempts: [], details: { review: { phase: "waiting_for_author", pass: 2, summary: "Waiting for author · 3 blocking", blocking_open: 3, needs_you: true, reviews: [] } } }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Review in passes waits on its author" })
+  it("takes another pass of the old inline review step by its own route", async () => {
+    show(view([stepRun("review", "github.pr.review_passes", "waiting")], { attempts: [], details: { review: { phase: "stuck", pass: 2, summary: "Stuck", blocking_open: 3, reviews: [] } }, ...decided("stuck_review", "rl-1", at("review")) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about rl-1" })
     fireEvent.click(within(row).getByRole("button", { name: "Run another pass" }))
     await waitFor(() => expect(calls.another).toHaveBeenCalledWith("", "wr-1", "review"))
   })
 
-  // LEG-543: the wait is the agent's while its agent author fixes the findings.
-  it("does not list a review loop whose agent author is fixing the findings", async () => {
-    show(view([stepRun("review", "github.pr.review_passes", "waiting")], { attempts: [], details: { review: { phase: "waiting_for_author", pass: 1, summary: "Author fixing · 2 blocking", blocking_open: 2, needs_you: false, reviews: [] } } }))
-    expect(await screen.findByRole("button", { name: "Step: Review in passes, Running" })).toBeTruthy()
-    expect(screen.queryByRole("article", { name: "Review in passes waits on its author" })).toBeNull()
+  // What the page worked out itself before LEG-746: none of it says needs you
+  // without a decision, and each keeps its control in the Now panel.
+  it.each([
+    ["an idle agent", [stepRun("investigate", "agent.run", "running")], [attempt], {}, "Prompt to continue"],
+    ["a paused step", [stepRun("move", "task.move", "paused", { error: "no" })], [], {}, "Skip"],
+    ["a failed step", [stepRun("move", "task.move", "failed", { error: "no" })], [], {}, "Retry step"],
+    ["a manual step", [stepRun("gate", "task.note", "waiting_manual")], [], {}, "Run step"],
+    ["a loop that waits for its author", [stepRun("review", "github.pr.review_passes", "waiting")], [], { review: { phase: "waiting_for_author", pass: 2, summary: "Waiting", blocking_open: 3, needs_you: true, reviews: [] } }, "Run another pass"],
+  ])("does not list %s the engine has no decision of", async (_, steps, attempts, details, control) => {
+    show(view(steps, { attempts: attempts.map(each => ({ ...each, needs_attention: undefined })), details }))
+    const now = await screen.findByRole("region", { name: "Now" })
+    expect(await within(now).findByRole("button", { name: control })).toBeTruthy()
+    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Step: .*, Needs you$/ })).toBeNull()
   })
 
-  it("offers Retry for a failed step", async () => {
-    show(view([stepRun("move", "task.move", "failed", { error: "no column Ready" })], { attempts: [] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Move to Ready failed" })
-    expect(row.textContent).toContain("no column Ready")
-    fireEvent.click(within(row).getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(calls.retry).toHaveBeenCalledWith("", "wr-1", "move", false))
-  })
-
-  it("approves and denies the approvals of the run's agents, and ignores other agents'", async () => {
-    calls.approvals.mockResolvedValue([approval("ap-1", "task-1"), approval("ap-2", "task-1"), approval("ap-9", "task-other")])
-    show(view([stepRun("investigate", "agent.run", "running")], { attempts: [{ ...attempt, needs_attention: false }] }))
-    const region = await screen.findByRole("region", { name: "Needs you" })
-    await within(region).findByText("Run git push (ap-1)")
-    expect(within(region).queryByText("Run git push (ap-9)")).toBeNull()
+  it("draws an approval it decides as its card, and ignores the others", async () => {
+    calls.approvals.mockResolvedValue([approval("ap-1", "task-1"), approval("ap-2", "task-1")])
+    show(view([stepRun("investigate", "agent.run", "running")], decided("approval", "ap-1", { ...at("investigate"), target: "/agents?approval=ap-1" })))
+    const region = await needsYou()
+    const row = (await region.findByText("Run git push (ap-1)")).closest("[data-run-row]") as HTMLElement
+    expect(region.queryByText("Run git push (ap-2)")).toBeNull()
     expect(await screen.findByRole("button", { name: "Step: Investigate, Needs you" })).toBeTruthy()
-    const first = within(region).getByText("Run git push (ap-1)").closest("[data-run-row]") as HTMLElement
-    fireEvent.click(within(first).getByRole("button", { name: "Allow" }))
+    fireEvent.click(within(row).getByRole("button", { name: "Allow" }))
     await waitFor(() => expect(calls.decide).toHaveBeenCalledWith("", "ap-1", { decision: "allow", option: "allow" }))
-    const second = within(region).getByText("Run git push (ap-2)").closest("[data-run-row]") as HTMLElement
-    fireEvent.click(within(second).getByRole("button", { name: "Deny…" }))
-    fireEvent.click(within(second).getByRole("button", { name: "Deny" }))
-    await waitFor(() => expect(calls.decide).toHaveBeenCalledWith("", "ap-2", { decision: "deny", feedback: "" }))
   })
 
-  it("shows the run's agents' operator items with their actions, and no one else's", async () => {
-    calls.attention.mockResolvedValue([item("at-1", "task-1"), item("at-9", "task-other"), { ...item("at-wf", "task-1", "workflows"), source_key: "wr-1:investigate" }])
-    show(view([stepRun("investigate", "agent.run", "running")], { attempts: [{ ...attempt, needs_attention: false }] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Item at-1" })
+  it("draws an agent's item it decides with its actions, and no other", async () => {
+    calls.attention.mockResolvedValue([item("at-1", "task-1"), item("at-9", "task-1")])
+    show(view([stepRun("investigate", "agent.run", "running")], decided("question", "at-1", { ...at("investigate"), target: "/agents?task=task-1" })))
+    const row = await (await needsYou()).findByRole("article", { name: "Item at-1" })
     expect(screen.queryByRole("article", { name: "Item at-9" })).toBeNull()
-    expect(screen.queryByRole("article", { name: "Item at-wf" })).toBeNull()
     fireEvent.click(within(row).getByRole("button", { name: "Done" }))
     await waitFor(() => expect(calls.execute).toHaveBeenCalledWith("", "at-1", "done", "r1", { confirmed: false }))
   })
 
-  it("hides the run's secret values in a row's reason", async () => {
-    show(view([stepRun("move", "task.move", "failed", { error: "token hunter2 was refused" })], { attempts: [], run: { ...view([]).run, status: "failed", definition_json: JSON.stringify({ inputs: { token: { type: "string", secret: true } } }), inputs_json: JSON.stringify({ token: "hunter2" }) } }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Move to Ready failed" })
-    expect(row.textContent).toContain("token ••••••")
-    expect(row.textContent).not.toContain("hunter2")
+  it("draws what an agent asks at its prompt as its own row, once, where Attention lists it too", async () => {
+    calls.attention.mockResolvedValue([{ ...item("att-q", "task-1", "work"), signal_kind: "work_question", source_key: "question:ex-1", title: "The card", no_dismiss: true }])
+    show(view([stepRun("investigate", "agent.run", "running")], decided("question", "ex-1", { ...at("investigate"), verb: "Answer", target: "/agents?task=task-1" })))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about ex-1" })
+    expect(within(row).getByRole("link", { name: "Answer" }).getAttribute("href")).toBe("/agents?task=task-1")
+    expect((await needsYou()).getAllByRole("article")).toHaveLength(1)
+  })
+
+  // The workflows producer has an item of its own for the same step, under the
+  // thread of the decision (wr-1:<path>): the run's row is the one drawn.
+  const ofProducer = (step: string, title: string, actions: unknown[]) => ({ ...item("wi-1", "task-1", "workflows"), source_key: `wr-1:${step}`, title, actions: [{ id: "open", label: "Open run", kind: "navigate" }, ...actions] })
+  const trigger = { id: "trigger", label: "Trigger", kind: "execute", requires_confirmation: true, intent: "primary" }
+
+  it("draws a manual step's own row where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("gate", "The run", [trigger])])
+    show(view([stepRun("gate", "task.note", "waiting_manual")], { attempts: [], ...decided("manual_step", "wr-1:gate", at("gate")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about wr-1:gate" })
+    expect(within(row).getAllByRole("button").map(button => button.textContent)).toEqual(["Start"])
+  })
+
+  it("draws a worktree removal's own control where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("move", "The run", [trigger])])
+    show(view([stepRun("move", "worktree.remove", "waiting_manual", { resolved_inputs_json: JSON.stringify({ expected_path: "/w/legato-12" }) })], { attempts: [], ...decided("manual_step", "wr-1:move", at("move")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const region = await needsYou()
+    await region.findByRole("button", { name: "Remove worktree" })
+    expect(region.queryByRole("button", { name: "Trigger" })).toBeNull()
+  })
+
+  it("draws a gate's question where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("move", "Move", [{ id: "choose:Ship", label: "Ship", kind: "execute" }])])
+    show(view([stepRun("move", "gate", "waiting")], { attempts: [], details: { move: { title: "Ship it?", body: "Two layers wait", options: ["Ship", "Stop"] } }, ...decided("gate", "wr-1:move", at("move")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Ship it?" })
+    expect(within(row).getByText("Two layers wait")).toBeTruthy()
+    fireEvent.click(within(row).getByRole("button", { name: "Ship" }))
+    await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "move", "choose:Ship"))
+  })
+
+  it("says a decision is last known, and offers none of its controls", async () => {
+    show(view([stepRun("move", "task.move", "paused", { error: "no" })], { attempts: [], ...decided("stall", "x", { ...at("move"), last_known: true, choices: [{ id: "retry", label: "Retry" }] }) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about x" })
+    expect(within(row).getByText("Last known")).toBeTruthy()
+    expect(within(row).queryByRole("button")).toBeNull()
+  })
+
+  it("has a last known decision of elsewhere checked, not taken", async () => {
+    show(view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [], ...decided("merge", "acme/widget#12", { ...at("merged"), verb: "Merge #12", target: "https://github.com/acme/widget/pull/12", last_known: true }) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about acme/widget#12" })
+    expect(within(row).getByRole("link", { name: /Check #12/ }).getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
+    expect(within(row).queryByText(/Merge #12/)).toBeNull()
   })
 
   it.each([
-    ["waiting_manual", "Remove worktree", "Remove worktree?", "Remove worktree", calls.trigger],
-    ["failed", "Retry step", "Retry worktree removal?", "Retry removal", calls.retry],
-  ])("asks before removing a worktree from a %s cleanup step, with its path and force", async (status, button, heading, confirm, call) => {
-    show(view([stepRun("move", "worktree.remove", status, { resolved_inputs_json: JSON.stringify({ expected_path: "/w/legato-12" }) })], { attempts: [] }))
-    const region = await screen.findByRole("region", { name: "Needs you" })
-    fireEvent.click(within(region).getByRole("button", { name: button }))
-    expect(call).not.toHaveBeenCalled()
-    const dialog = screen.getByRole("heading", { name: heading }).closest("[role=dialog]") as HTMLElement ?? document.body
+    ["merge", "acme/widget#12", "Merge #12", "https://github.com/acme/widget/pull/12"],
+    ["brief", "rb-1", "Open brief", "/review/brief/rl-1"],
+    ["plan", "pl-1@2", "Open plan", "/plans/pl-1"],
+    ["question", "ex-1", "Answer", "/agents?task=card"],
+  ])("opens a %s where the engine says", async (kind, thread, verb, target) => {
+    show(view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [], ...decided(kind, thread, { verb, target, ...at("merged") }) }))
+    const row = await (await needsYou()).findByRole("article", { name: `Asks about ${thread}` })
+    expect(within(row).getByRole("link", { name: new RegExp(verb) }).getAttribute("href")).toBe(target)
+  })
+
+  it("hides the run's secret values in a row", async () => {
+    show(view([stepRun("move", "task.move", "paused")], { attempts: [], run: { ...view([]).run, definition_json: JSON.stringify({ inputs: { token: { type: "string", secret: true } } }), inputs_json: JSON.stringify({ token: "hunter2" }) },
+      ...decided("stall", "x", { ...at("move"), reason: "token hunter2 was refused" }) }))
+    const region = await needsYou()
+    await region.findByRole("article", { name: "token •••••• was refused" })
+    expect(screen.getByRole("region", { name: "Needs you" }).textContent).not.toContain("hunter2")
+  })
+
+  it("asks before removing a worktree from a manual cleanup step, with its path and force", async () => {
+    show(view([stepRun("move", "worktree.remove", "waiting_manual", { resolved_inputs_json: JSON.stringify({ expected_path: "/w/legato-12" }) })], { attempts: [], ...decided("manual_step", "wr-1:move", at("move")) }))
+    fireEvent.click((await needsYou()).getByRole("button", { name: "Remove worktree" }))
+    expect(calls.trigger).not.toHaveBeenCalled()
+    const dialog = screen.getByRole("heading", { name: "Remove worktree?" }).closest("[role=dialog]") as HTMLElement ?? document.body
     expect(dialog.textContent).toContain("/w/legato-12")
     fireEvent.click(within(dialog).getByRole("checkbox"))
-    fireEvent.click(within(dialog).getAllByRole("button", { name: confirm }).at(-1)!)
-    await waitFor(() => expect(call).toHaveBeenCalledWith("", "wr-1", "move", true))
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Remove worktree" }).at(-1)!)
+    await waitFor(() => expect(calls.trigger).toHaveBeenCalledWith("", "wr-1", "move", true))
   })
 
   it("selects a row's node when the row is clicked", async () => {
-    show(view([stepRun("move", "task.move", "failed", { error: "boom" })], { attempts: [] }))
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Move to Ready failed" })
-    fireEvent.click(within(row).getByText("boom"))
-    const panel = await screen.findByRole("complementary", { name: "Move to Ready" })
-    expect(panel).toBeTruthy()
-    expect((await screen.findByRole("button", { name: "Step: Move to Ready, Failed" })).className).toContain("selected")
+    show(view([stepRun("move", "task.move", "paused", { error: "boom" })], { attempts: [], ...decided("stall", "x", at("move")) }))
+    fireEvent.click(await (await needsYou()).findByText("Asks about x"))
+    expect(await screen.findByRole("complementary", { name: "Move to Ready" })).toBeTruthy()
+    expect((await screen.findByRole("button", { name: "Step: Move to Ready, Needs you" })).className).toContain("selected")
   })
 
-  it("is not shown when nothing needs the operator", async () => {
+  it("is not shown for a server that sends no work", async () => {
     show(view([stepRun("move", "task.move", "running")], { attempts: [] }))
     await screen.findByRole("button", { name: "Step: Move to Ready, Running" })
     expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull()
   })
 
-  it("adds and removes an approval's row as approvals change", async () => {
-    const client = show(view([stepRun("investigate", "agent.run", "running")], { attempts: [{ ...attempt, needs_attention: false }] }))
-    await screen.findByRole("button", { name: "Step: Investigate, Running" })
-    expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull()
-    calls.approvals.mockResolvedValue([approval("ap-1", "task-1")])
-    await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.approvals("") }) })
-    expect(await within(await screen.findByRole("region", { name: "Needs you" })).findByText("Run git push (ap-1)")).toBeTruthy()
-    calls.approvals.mockResolvedValue([])
-    await act(async () => { await client.invalidateQueries({ queryKey: queryKeys.approvals("") }) })
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Needs you" })).toBeNull())
-  })
-
   // LEG-614: a run waiting for its card's pull request to merge.
-  const mergeAttempt = { id: "wa-9", run_id: "wr-1", step_id: "merged", attempt_number: 1, executor_type: "github.pr.wait", task_id: "wf-task", status: "waiting", needs_attention: true, attention_reason: "Conflicts · CI failing: go", started_at: "2026-11-21T10:00:00Z" }
+  const mergeAttempt = { id: "wa-9", run_id: "wr-1", step_id: "merged", attempt_number: 1, executor_type: "github.pr.wait", task_id: "wf-task", status: "waiting", attention_reason: "Conflicts · CI failing: go", started_at: "2026-11-21T10:00:00Z" }
   const mergeDetails = (agent = "") => ({ merged: { repo: "acme/widget", pr_number: 12, url: "https://github.com/acme/widget/pull/12", head_branch: "legato/leg-7", base_branch: "main", status: pull(["conflicts", "failing"]), task_id: "card0001", task_title: "Fix the login", agent, notify: true } })
   const mergeView = (agent = "") => view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [mergeAttempt], details: mergeDetails(agent), resume_task_id: "card0001", resume_agent_state: agent || undefined, can_resume_agent: agent !== "waiting" })
-
-  it("asks the operator to review and merge a waiting PR, and resumes the card's agent with a macro", async () => {
-    const data = mergeView()
-    data.run.status = "running"
-    data.run.current_step_id = "merged"
-    show(data)
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "Review and merge PR #12" })
-    expect(row.textContent).toContain("Conflicts")
-    expect(within(row).getByRole("link", { name: /Open PR/ }).getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
-    fireEvent.click(within(row).getByRole("button", { name: "Resume agent…" }))
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Rebase and repush/ }))
-    await waitFor(() => expect(calls.resume).toHaveBeenCalledWith("", "wr-1", "Rebase and repush"))
-  })
-
-  // Review brief 2/3: a loop gated at merge names what its brief asks.
-  it("names what the review brief asks of a waiting PR, with Open brief", async () => {
-    const data = view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [mergeAttempt],
-      details: { merged: { ...mergeDetails().merged, brief_id: "rb-1", brief_count: 3, brief_title: "PR #12: 3 things need you", brief_url: "/review/rt-1#brief" } }, resume_task_id: "card0001", can_resume_agent: true })
-    data.run.status = "running"
-    data.run.current_step_id = "merged"
-    show(data)
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "PR #12: 3 things need you" })
-    expect(within(row).getByRole("link", { name: /Open brief/ }).getAttribute("href")).toBe("/review/rt-1#brief")
-  })
-
-  // Review brief 2/3: the human gate holds the loop until the brief is worked through.
-  it("shows the human gate with what the brief asks, and Open brief", async () => {
-    const gateAttempt = { id: "wa-7", run_id: "wr-1", step_id: "gate", attempt_number: 1, executor_type: "github.pr.review.wait", task_id: "wf-task", status: "waiting", needs_attention: true,
-      attention_signal: "workflow_review_brief", attention_reason: "PR #12: 2 things need you. Acknowledge or flag each item of the review brief", started_at: "2026-11-21T10:00:00Z" }
-    const data = view([stepRun("gate", "github.pr.review.wait", "waiting")], { attempts: [gateAttempt], details: { gate: { brief_id: "rb-1", pending: 2, title: "PR #12: 2 things need you", url: "/review/rt-1#brief" } } })
-    data.run.status = "running"
-    data.run.current_step_id = "gate"
-    show(data)
-    const row = await within(await screen.findByRole("region", { name: "Needs you" })).findByRole("article", { name: "PR #12: 2 things need you" })
-    expect(within(row).getByRole("link", { name: /Open brief/ }).getAttribute("href")).toBe("/review/rt-1#brief")
-  })
 
   it("says where the merge stands and offers Resume agent on the run page", async () => {
     const data = mergeView()

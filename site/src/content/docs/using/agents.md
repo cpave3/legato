@@ -107,6 +107,8 @@ In the web UI's Agents list, agents are grouped so you see at a glance which nee
 - **Working**: working, or waiting on work it started. An agent that asked [the Reeve](/legato/using/reeve/) a question and ended its turn is here too, as **◈ Waiting on the Reeve** (or on its name, when you named it) with how long it has waited. It does not need you while it waits. If the Reeve has not answered 15 minutes after it was told of the question (an hour after the agent asked, if the Reeve was too busy to be told), or no Reeve is running to answer, it moves to **Needs you** and says how long it has waited, such as "Waiting on the Reeve for 20 min". The wait ends when the Reeve answers or you write to the agent.
 - **Finished**: its stage is Finished. A done note it left marks it unread, with a blue edge.
 
+A row also says the state of the work the agent belongs to, as its card does: `◆ Needs you · Asks you: Which key?`, `▸ Review pass 2`. It can differ from the agent's own group: an agent can be working on something that needs you.
+
 Each row has a stage line: the stage's **track**, five small bars lit up to the stage (one for Exploring, up to all five, in blue, for Finished), with the stage's name and why. Blue is kept for finished work: an agent working in the background is green, as a working one is. Under **Finished**, a row gives only why it finished, such as `PR #212 merged · a note for you`, since its group already says Finished. **Stage ▾** in the header filters the list by stage: it lists every stage with how many agents are at it, and while a filter is on it shows that stage, with ✕ to clear it, and the header says `Agents 1 of 3`. The Reeve is left out of every count. Your choice is kept in this browser and in the address (`?stage=reviewing`), so a link opens the same filter. While a filter is on, a notice says how many agents need you outside it, so a filter never hides urgent work. The chat header shows the stage too; click it for the agent's stage history. On a phone, the agent picker at the top reads the agent's group, stage and time, such as `Needs you · Implementing · 42m`, with the stage's track before its name, and its list has the same groups, with the same **Stage** menu beside the Reeve at its top.
 
 ## The agents view
@@ -227,7 +229,7 @@ Each tool compacts itself when its context window is nearly full. To make Legato
 
 When the machine goes down, or tmux is killed, the agents' tmux sessions go with it. When Legato starts again, it keeps each agent that was running and whose session is gone as **Interrupted**, so you can bring it back. Stopping and starting Legato alone, as `legato restart` does, leaves agents running, so they are not marked.
 
-Interrupted agents are listed in their own group: **Interrupted** at the top of the web UI's Agents list, and **INTERRUPTED** in the TUI's agents view. Legato does not resume them by itself. An Attention item says how many there are, with **Resume all**.
+Interrupted agents are listed in their own group: **Interrupted** at the top of the web UI's Agents list, and **INTERRUPTED** in the TUI's agents view. Legato resumes by itself only an agent that an open [workflow](/legato/using/workflows/) step waits on, or that a review loop waits on as its author; any other waits for you. The group has **Resume all**. Nothing is raised in Attention: an interrupted agent is work that stopped, and [Mission Control](/legato/using/mission-control/) says when it needs you.
 
 - **Resume** starts the agent again as it was: the same tool, folder, resources, sandbox choice and [engram](/legato/agent-tools/engrams/). Its conversation resumes, and its first message tells it that it was interrupted, since its last step may not have finished. The web UI shows that message as one from Legato. In the TUI, select it and press `R`.
 - **Resume all** resumes every interrupted agent that can be resumed. In the TUI, press `A`.
@@ -283,7 +285,7 @@ Each macro has:
 | --- | --- | --- | --- |
 | **Name** | Required | What menus, `legato macro run` and a workflow's `with.macro` call it. | none |
 | **Message** | Required | The text the agent gets, as written. Run on a task or a pull request, it comes below the task's key and title (and the pull request's link). | none |
-| **Offer it on** | Optional | Which menus list it. Tasks: a card's menu and the spawn dialog. Pull requests: a card's menu, under each pull request, and the button of a pull request that needs you. **Resume agent…** on a pull request waiting to merge lists both. The Agents page and the TUI picker list every macro. | Tasks and pull requests |
+| **Offer it on** | Optional | Which menus list it. Tasks: a card's menu and the spawn dialog. Pull requests: a card's menu, under each pull request. **Resume agent…** on a pull request waiting to merge lists both. The Agents page and the TUI picker list every macro. | Tasks and pull requests |
 | **Agent to start** | Optional | The agent (Claude Code, Codex or Chimera) started when the task has no agent running. Ignored when one is running. | Your default agent |
 | **Model tier** | Optional | One of that agent's [tiers](/legato/reference/configuration/#adapters), usually choosing its model. Used only when the macro starts the agent. Offered only for an agent that has tiers. | None |
 
@@ -306,7 +308,7 @@ Legato sends the message exactly as written: it does not expand environment vari
 
 Where to run one:
 
-- On the board: a card's menu (the task's macros, then each open pull request's), and the button on a pull request that needs you. See [Board](/legato/using/board/).
+- On the board: a card's menu (the task's macros, then each open pull request's). See [Board](/legato/using/board/).
 - In the spawn dialog, under **Start with macro**: it fills the first message, and the agent and model tier when the macro sets them.
 - On the Agents page, press `M`, then `1` to `9` for the first nine macros listed (your favourites first). Click a later macro, or **Show all**, to reach the rest. The keys do nothing while you type in a field.
 - In the TUI, press `m` in the agents view, or `c` on a card and choose **Macros ›**.

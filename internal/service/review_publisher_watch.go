@@ -52,6 +52,11 @@ type PRWatch struct {
 	// MergeCommit what merged it.
 	ApprovedBy  []string
 	MergeCommit string
+	// AutoMerge says auto-merge is on, InMergeQueue that it is in the merge
+	// queue of its base; MergesRead that the credential may read that.
+	AutoMerge, InMergeQueue, MergesRead bool
+	// MergedAt is when it merged, "" until it has.
+	MergedAt string
 	// Approvals are the heads of each reviewer's standing approval;
 	// RequiredApprovals how many the base's rulesets ask for, and
 	// RequiredChecks the checks they require (0 and none when they ask for
@@ -80,6 +85,9 @@ type WatchCheck struct {
 	// SuiteID is the check run's check suite: one to a workflow run, kept by
 	// its re-runs, and larger for a newer run. 0 for a status.
 	SuiteID int64
+	// StartedAt and CompletedAt are a check run's, zero before it did either.
+	StartedAt   time.Time
+	CompletedAt time.Time
 	// description is a commit status's description, as REST reads it.
 	description string
 }
@@ -208,6 +216,8 @@ func watchOf(pull github.Pull) PRWatch {
 	if pull.MergeCommit != nil {
 		w.MergeCommit = pull.MergeCommit.Oid
 	}
+	w.AutoMerge, w.InMergeQueue, w.MergesRead = pull.AutoMerge != nil, pull.MergeQueueEntry != nil, pull.MergesRead
+	w.MergedAt = strValue(pull.MergedAt)
 	readApprovals(&w, pull)
 	readBase(&w, pull)
 	if len(pull.Commits.Nodes) == 0 {
@@ -283,6 +293,7 @@ func toWatchCheck(c github.PullCheck) (WatchCheck, bool) {
 	switch c.Typename {
 	case "CheckRun":
 		check.Name, check.URL, check.RunID, check.State = c.Name, c.DetailsURL, c.DatabaseID, CheckPending
+		check.StartedAt, check.CompletedAt = c.StartedAt, c.CompletedAt
 		if c.CheckSuite != nil {
 			check.SuiteID = c.CheckSuite.DatabaseID
 		}

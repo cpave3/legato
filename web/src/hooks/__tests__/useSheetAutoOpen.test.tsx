@@ -187,6 +187,15 @@ describe("useSheetAutoOpen", () => {
     expect(sheet()).toBeNull()
   })
 
+  it("opens by itself on Mission Control for an approval alone, which the page does not hold", async () => {
+    railView.current.items = [item("g1", "workflow_manual_gate"), item("q1", "operator_question")]
+    page({ path: "/mission" })
+    await settle()
+    expect(sheet()).toBeNull()
+    await arrive(...railView.current.items as AttentionItem[], item("ap1", "approval"))
+    await waitFor(() => expect(sheet()).toBeTruthy())
+  })
+
   it("does not open by itself in focus mode", async () => {
     setFocusMode(true)
     railView.current.items = [item("q1", "operator_question")]

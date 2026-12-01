@@ -123,6 +123,7 @@ func RunCodexBridge(ctx context.Context, s *store.Store, opts CodexBridgeOptions
 				log.Printf("codex bridge: the end of a %s turn was not reported: %v", status, err)
 			}
 		},
+		OnTools: reportToolCalls(runCtx, host, "codex"),
 		// The operator's own message closes what the agent posted for them.
 		OnUserMessage: func(text string) {
 			reportCtx, stop := context.WithTimeout(context.WithoutCancel(runCtx), 10*time.Second)

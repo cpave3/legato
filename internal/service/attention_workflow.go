@@ -159,6 +159,9 @@ func stoppedStepState(run store.WorkflowRun, step store.WorkflowStep) (workflowA
 		state.kind, state.revision = "manual", fmt.Sprintf("manual:%s:%s", step.Path, step.Status)
 		state.reason = "Manual action required: " + step.Title
 		state.action = AttentionAction{ID: "trigger", Label: "Trigger", Kind: "execute", RequiresConfirm: true}
+		if step.ExecutorType == "worktree.remove" {
+			state.action.Confirmation = "Remove the worktree? It is not removed by force."
+		}
 	case WorkflowStepPaused:
 		state.kind, state.revision = "paused", fmt.Sprintf("paused:%s:%d", step.Path, step.LatestAttempt)
 		state.reason = pausedReason(step)
@@ -368,7 +371,9 @@ func (a *WorkflowAttentionAdapter) Execute(ctx context.Context, request Attentio
 	}
 	switch request.ActionID {
 	case "trigger":
-		_, err := a.workflows.TriggerStep(ctx, runID, stepID, request.Confirmed)
+		// Never by force, which only the run's own control offers: confirmed
+		// says no more than that the operator meant the press.
+		_, err := a.workflows.TriggerStep(ctx, runID, stepID, false)
 		return err
 	case "retry":
 		_, err := a.workflows.Retry(ctx, runID, stepID, false)

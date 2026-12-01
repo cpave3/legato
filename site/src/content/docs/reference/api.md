@@ -44,7 +44,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Stop an agent | `POST /api/agents/kill` | `{"task_id": "<id>"}` |
 | Restart an agent, keeping its conversation | `POST /api/agents/<id>/restart` |  |
 | List what needs attention | `GET /api/attention` |  |
-| List what the needs-you rail shows, by its settings | `GET /api/attention?view=rail` |  |
+| List what the Attention rail shows, by its settings | `GET /api/attention?view=rail` |  |
 | Dismiss an attention item, as you saw it (`source_revision` from the list) | `POST /api/attention/<id>/dismiss` | `{"expected_revision": "<source_revision>"}` |
 | Change a setting | `PUT /api/config/settings/<key>` | `{"value": …}` |
 | List the workers this Legato hands tasks to | `GET /api/settings/workers` |  |
@@ -203,7 +203,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/reeve/engram/memories/{id}` | risky | Delete one of the Reeve's memories for good |  |
 | `DELETE` | `/api/reeve/engram/threads/{id}` | risky | Close one of the Reeve's open threads |  |
 | `GET` | `/api/reeve/watches` | read | List the agents the Reeve watches |  |
-| `POST` | `/api/reeve/watches` | read | Watch an agent: the Reeve is told when it waits, goes idle, adds a note, opens a pull request or exits |  |
+| `POST` | `/api/reeve/watches` | read | Watch an agent: the Reeve is told when its work item enters or leaves Needs you or Stalled, and when it waits, errors, adds a note or exits; events may ask for idle and stage too |  |
 | `DELETE` | `/api/reeve/watches/{task_id}` | read | Stop watching an agent |  |
 | `POST` | `/api/integrations/reeve/messages` | change | Message this instance's Reeve, as another instance's |  |
 | `GET` | `/api/integrations/reeve/approvals` | read | List this instance's Reeve change sets waiting for its person, for a paired instance |  |
@@ -490,14 +490,20 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/sessions/{id}` | read | Show a conversation of the session history with its runs |  |
 | `POST` | `/api/sessions/{id}/restore` | change | Restore a conversation of the session history (start it again as it last ran), or start a new one in its place with a hand-over |  |
 | `DELETE` | `/api/sessions/{id}` | change | Forget a conversation: remove it from the session history (the tool's transcript stays) |  |
-| `GET` | `/api/shipping` | read | List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, pull requests, CI, steward, author and actions |  |
+| `GET` | `/api/shipping` | read | List every review loop Ship looks after, whichever caller opened it: the open loops, those approved and waiting for the merge, and those ended in the last 7 days, each with its phase, the state of its work item (or that it is tied to none), pull requests, CI, steward, author and actions |  |
 | `POST` | `/api/shipping/refresh` | read | Read GitHub again now for every pull request the Shipping page lists as active, then list the loops as GET /api/shipping does, with when GitHub was read and what refused the read; at most one read every 10 seconds |  |
-| `GET` | `/api/work-items` | read | Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason and rule, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources |  |
+| `GET` | `/api/work-items` | read | Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason, rule and decision, the rows of Needs you as they are ranked and those last known, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources; with ?lane= (needs, stalled, blocked, moving or done) the items of that lane alone |  |
 | `GET` | `/api/work-items/disagreements` | read | List where the board card, Attention, a run or Shipping says otherwise than a work item's state, newest first; only those that stand with ?open=true |  |
-| `GET` | `/api/work-items/{task_id}` | read | Read one work item: its state, reason and rule, the facts they rest on, its sources, and its changes of state |  |
-| `POST` | `/api/work-items/{task_id}/conditions` | change | Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance |  |
-| `DELETE` | `/api/work-items/{task_id}/conditions` | change | Clear what a work item was declared to wait for, by what it waits for (?on=) |  |
-| `DELETE` | `/api/work-items/{task_id}/conditions/{id}` | change | Clear a declared condition of a work item by its number |  |
+| `GET` | `/api/work-items/measures` | read | Measure how well Needs you did over the last ?days=7: the decisions that entered, and left by the operator's act, by parking, without, or unknown; the operator's acts that never were a decision; and the median from decidable to decided |  |
+| `GET` | `/api/work-items/{task_id}` | read | Read one work item: its state, reason and rule, the facts they rest on, its sources and changes of state, and its stages and threads |  |
+| `POST` | `/api/work-items/{task_id}/nudge` | change | Nudge a stalled work item: tell its agent, prompt its step, resume its agent, start its review pass or run its paused step again, whichever fits; the Reeve makes it itself, once for each stall |  |
+| `POST` | `/api/work-items/{task_id}/act` | never | Act on a work item's decision: {decision, revision, verb?, choice?, check?} reads what it rests on again, answers 409 with the item as it is when it no longer holds, and shows it as waiting until the truth changes; with check it only reads |  |
+| `DELETE` | `/api/work-items/{task_id}/act/{id}` | never | Take back an act on a work item's decision whose choice could not be made |  |
+| `POST` | `/api/work-items/{task_id}/park` | risky | Park a work item: {reason} lists the runs, review loops, agents and requests that stops and the word that confirms it; {reason, confirm} stops them, and the card stays where it is |  |
+| `POST` | `/api/work-items/{task_id}/threads` | change | Tie a live thread that is tied to no work to a card: {kind, thread_id}, kind run, loop or agent |  |
+| `POST` | `/api/work-items/{task_id}/conditions` | change | Declare what a work item waits for: {on, reason}, on being merged:owner/name#12, closed:KEY or running:KEY@instance; the Reeve makes it itself, recorded as its own |  |
+| `DELETE` | `/api/work-items/{task_id}/conditions` | change | Clear what a work item was declared to wait for, by what it waits for (?on=); the Reeve makes it itself |  |
+| `DELETE` | `/api/work-items/{task_id}/conditions/{id}` | change | Clear a declared condition of a work item by its number; the Reeve makes it itself |  |
 | `GET` | `/ws` | never | Open the live connection that can type into agents |  |
 | `GET` | `/` | read | Load the web UI |  |
 

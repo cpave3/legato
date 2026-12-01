@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"time"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/ipc"
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -43,36 +46,7 @@ func runAttentionCmd(args []string) int {
 	}
 	_, jsonMode := flags["json"]
 
-	bus := events.New()
-	changes, unsubscribe := bus.SubscribeInvalidations(events.EventAttentionChanged)
-	defer unsubscribe()
-	defer func() {
-		select {
-		case <-changes:
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			ipc.BroadcastContext(ctx, ipc.Message{Type: "mqtt_changed"})
-		default:
-		}
-	}()
-	attention := service.NewAttentionService(db, bus)
-	// Register producers so the CLI can reconcile without a running server.
-	planSvc := service.NewPlanService(db, nil, nil)
-	_ = attention.RegisterProducerWithEvents(service.NewPlanAttentionAdapter(planSvc))
-	// Away tasks and workers, read from the database (the 15 minutes of an
-	// unreachable worker too); the running Legato notifies the phone.
-	_ = attention.RegisterProducer(service.NewHandoffAttentionAdapter(db, service.HandoffAttentionOptions{}))
-	// What agents posted for the operator, read from the database.
-	_ = attention.RegisterProducer(service.NewOperatorItemsAttentionAdapter(db))
-	if err := attention.ReconcileAll(context.Background()); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		return 1
-	}
-	items, err := attention.List(context.Background(), service.AttentionFilter{
-		Producer: flags["producer"],
-		Category: flags["category"],
-		Urgency:  flags["urgency"],
-	})
+	items, err := attentionItems(context.Background(), cfg, db, service.AttentionFilter{Producer: flags["producer"], Category: flags["category"], Urgency: flags["urgency"]})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 1
@@ -92,6 +66,9 @@ func runAttentionCmd(args []string) int {
 	fmt.Printf("%d item%s need attention:\n\n", len(items), plural(len(items)))
 	for _, item := range items {
 		fmt.Printf("  %s — %s [%s/%s] %s\n", item.Title, item.Reason, item.Producer, item.Urgency, relativeAge(item.UpdatedAt))
+		if d := item.Decision; d != nil {
+			fmt.Printf("    %s: %s%s\n", item.TaskKey, d.Verb, map[bool]string{true: " (last known)"}[d.LastKnown])
+		}
 		for _, action := range item.Actions {
 			if action.Kind == "execute" {
 				fmt.Printf("    action: %s\n", action.Label)
@@ -99,6 +76,70 @@ func runAttentionCmd(args []string) int {
 		}
 	}
 	return 0
+}
+
+// attentionItems is the list as the running Legato has it, as its web UI does;
+// with none running, or in an agent's session, as this process reads it from
+// the database.
+func attentionItems(ctx context.Context, cfg *config.Config, db *store.Store, filter service.AttentionFilter) ([]service.AttentionItem, error) {
+	if !inAgentSession() {
+		if items, ok := servedAttention(ctx, localAPIWithin(cfg, workAnswerMax, workAnswerWait), filter); ok {
+			return items, nil
+		}
+	}
+	bus := events.New()
+	changes, unsubscribe := bus.SubscribeInvalidations(events.EventAttentionChanged)
+	defer unsubscribe()
+	defer func() {
+		select {
+		case <-changes:
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			ipc.BroadcastContext(ctx, ipc.Message{Type: "mqtt_changed"})
+		default:
+		}
+	}()
+	attention := service.NewAttentionService(db, bus)
+	if err := attention.Retire(ctx); err != nil {
+		return nil, err
+	}
+	// What the database alone says: the work as the running Legato last left
+	// it, a main's workers (the running Legato notifies the phone), and what
+	// agents ask.
+	work := newWorkConditions(cfg, db, nil, nil)
+	attention.SetWork(work)
+	decided := service.NewWorkAttentionAdapter(work, db)
+	decided.ReeveWakes = cfg.Reeve.Watch.Wake
+	for _, producer := range []service.AttentionProducer{
+		decided,
+		service.NewHandoffAttentionAdapter(db, service.HandoffAttentionOptions{}),
+		service.NewOperatorItemsAttentionAdapter(db),
+		service.NewApprovalAttentionAdapter(service.NewApprovalService(db, service.ApprovalServiceOptions{})),
+	} {
+		if err := attention.RegisterProducer(producer); err != nil {
+			return nil, err
+		}
+	}
+	if err := attention.ReconcileAll(ctx); err != nil {
+		return nil, err
+	}
+	return attention.List(ctx, filter)
+}
+
+// servedAttention is what the running Legato's API lists; false for none.
+func servedAttention(ctx context.Context, get service.CallRunner, filter service.AttentionFilter) ([]service.AttentionItem, bool) {
+	query := url.Values{"producer": {filter.Producer}, "category": {filter.Category}, "urgency": {filter.Urgency}}
+	status, body, err := get(ctx, http.MethodGet, "/api/attention?"+query.Encode(), nil)
+	if err != nil || status != http.StatusOK {
+		return nil, false
+	}
+	var list struct {
+		Items []service.AttentionItem `json:"items"`
+	}
+	if json.Unmarshal([]byte(body), &list) != nil {
+		return nil, false
+	}
+	return list.Items, true
 }
 
 func plural(n int) string {

@@ -152,30 +152,25 @@ func TestEnterOnAnArgusCaseOpensItInTheBrowser(t *testing.T) {
 	}
 }
 
-func TestTheTUIListsAnAwayTasksItemsButRefersTheirActionsToTheWebUI(t *testing.T) {
-	svc := &fakeService{items: []service.AttentionItem{{
-		ID: "att-1", Title: "Fix it is done on vm-1", Reason: "Return it", Producer: service.HandoffAttentionProducer,
-		SignalKind: service.AttentionSignalHandoffDone, SourceRevision: "done", Urgency: "normal",
-		Navigation: service.AttentionNavigation{Kind: "task", Target: "abc"},
-		Actions: []service.AttentionAction{
-			{ID: "return", Label: "Return", Kind: "execute"},
-			{ID: "open", Label: "Open task", Kind: "navigate"},
-		},
-	}}}
-	m := New(svc)
-	m, _ = m.Update(queueMsg{items: svc.items})
-	if !contains(m.View(), "Fix it is done on vm-1") {
-		t.Fatalf("view = %q", m.View())
-	}
-	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
-	if cmd != nil {
-		m, _ = m.Update(cmd())
-	}
-	if svc.calls != 0 {
-		t.Fatalf("the TUI returned an away task: %d calls", svc.calls)
-	}
-	if !contains(m.View(), "Return, recall and take back from the web UI") {
-		t.Fatalf("view = %q", m.View())
+// A card away on a worker, and a worker, are seen to in the web UI: Enter opens
+// the page there and takes nothing back.
+func TestTheTUIOpensWhatAWorkerNeedsInTheWebUI(t *testing.T) {
+	home := workItem(service.WorkDecideBringHome, service.WorkActOn{}, "/board?highlight_task=T-1")
+	worker := service.AttentionItem{ID: "att-1", Title: "vm-1 no longer accepts this main", Producer: service.HandoffAttentionProducer, SignalKind: service.AttentionSignalWorkerNotAccepting,
+		Navigation: service.AttentionNavigation{Kind: "settings", Target: "workers"}, Actions: []service.AttentionAction{{ID: "pair", Label: "Pair again", Kind: "navigate", Intent: "primary"}}}
+	for page, item := range map[string]service.AttentionItem{"/board?highlight_task=T-1": home, "/settings#workers": worker} {
+		svc := &fakeService{}
+		var opened string
+		m := New(svc)
+		m.openURL = func(url string) error { opened = url; return nil }
+		m.SetWebURL("https://desk:3080")
+		m, _ = m.Update(queueMsg{items: []service.AttentionItem{item}})
+		if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter}); cmd != nil {
+			cmd()
+		}
+		if opened != "https://desk:3080"+page || svc.calls != 0 {
+			t.Errorf("opened %q with %d calls, want %s", opened, svc.calls, page)
+		}
 	}
 }
 
@@ -302,5 +297,70 @@ func TestEnterOnAWaitingMergeOpensThePRAndNeverResumes(t *testing.T) {
 	}
 	if svc.calls != 0 {
 		t.Fatalf("x ran an action that needs a macro picked: %+v", svc.last)
+	}
+}
+
+// workItem is a decision of a work item, as the work producer has it.
+func workItem(kind string, on service.WorkActOn, href string) service.AttentionItem {
+	return service.AttentionItem{
+		ID: "att-work", Title: "Ship it", Reason: "#7 is ready to merge", Producer: service.WorkAttentionProducer, SignalKind: "work_" + kind, SourceRevision: "1", TaskID: "T-1", Urgency: "normal",
+		NoDismiss: true, TaskKey: "LEG-1", WorkHref: "/mission/T-1", Decision: &service.WorkDecision{ID: kind + ":x", Kind: kind, Verb: "Merge #7", On: on},
+		Navigation: service.AttentionNavigation{Kind: "work_item", Target: "T-1"},
+		Actions:    []service.AttentionAction{{ID: "decide", Label: "Merge #7", Kind: "navigate", Intent: "primary", Href: href}, {ID: "open", Label: "Open LEG-1", Kind: "navigate", Href: "/mission/T-1"}},
+	}
+}
+
+// Enter opens a decision: the pull request in the browser, the agent that asks
+// here, any other page in the web UI, or says where.
+func TestEnterOpensADecision(t *testing.T) {
+	away := workItem(service.WorkDecideQuestion, service.WorkActOn{TaskID: "worker-task"}, "/board?highlight_task=T-1")
+	away.Work = &service.CardWork{TaskID: "T-1", Worker: &service.WorkItemWorker{}}
+	for _, c := range []struct {
+		name, webURL string
+		item         service.AttentionItem
+		opens, info  string
+		agent        string
+	}{
+		{name: "a merge", item: workItem(service.WorkDecideMerge, service.WorkActOn{}, "https://github.com/a/b/pull/7"), opens: "https://github.com/a/b/pull/7"},
+		{name: "a gate", webURL: "https://desk:3080", item: workItem(service.WorkDecideGate, service.WorkActOn{RunID: "wr-1"}, "/workflows/runs/wr-1"), opens: "https://desk:3080/workflows/runs/wr-1"},
+		{name: "a gate with no web UI", item: workItem(service.WorkDecideGate, service.WorkActOn{}, "/workflows/runs/wr-1"), info: "Open it in the web UI: /workflows/runs/wr-1"},
+		{name: "an agent that asks", item: workItem(service.WorkDecideQuestion, service.WorkActOn{TaskID: "T-1"}, "/agents?task=T-1"), agent: "T-1"},
+		{name: "a worker's agent that asks", webURL: "https://desk:3080", item: away, opens: "https://desk:3080/board?highlight_task=T-1"},
+	} {
+		var opened string
+		m := New(&fakeService{})
+		m.openURL = func(url string) error { opened = url; return nil }
+		m.SetWebURL(c.webURL)
+		m, _ = m.Update(queueMsg{items: []service.AttentionItem{c.item}})
+		m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		agent := ""
+		if cmd != nil {
+			if msg, ok := cmd().(OpenAgentMsg); ok {
+				agent = msg.TaskID
+			}
+		}
+		if opened != c.opens || agent != c.agent || m.info != c.info {
+			t.Errorf("%s: opened %q, agent %q, said %q", c.name, opened, agent, m.info)
+		}
+	}
+}
+
+// A decision says its verb, whether it is last known, and has no Dismiss.
+func TestADecisionIsNotDismissedHere(t *testing.T) {
+	svc := &fakeService{}
+	m := New(svc)
+	item := workItem(service.WorkDecideMerge, service.WorkActOn{}, "https://github.com/a/b/pull/7")
+	m, _ = m.Update(queueMsg{items: []service.AttentionItem{item}})
+	if view := m.View(); !contains(view, "[LEG-1 · Merge #7]") {
+		t.Errorf("view %q", view)
+	}
+	m, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("d")})
+	if cmd != nil || svc.calls != 0 || !contains(m.View(), "cannot be dismissed") {
+		t.Errorf("D: %v, %d calls, %q", cmd != nil, svc.calls, m.View())
+	}
+	item.Decision.LastKnown = true
+	m, _ = m.Update(queueMsg{items: []service.AttentionItem{item}})
+	if view := m.View(); !contains(view, "last known") {
+		t.Errorf("view %q", view)
 	}
 }

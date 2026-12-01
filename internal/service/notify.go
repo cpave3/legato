@@ -58,24 +58,22 @@ func (n *ntfyNotifier) Configured() bool { return true }
 // Notify sends the notification synchronously.
 // Callers that need fire-and-forget should wrap the call in a goroutine.
 func (n *ntfyNotifier) Notify(title, message string) error {
-	n.doNotify(title, message, "")
-	return nil
+	return n.doNotify(title, message, "")
 }
 
 // NotifyLink sends a notification that opens link when clicked.
 func (n *ntfyNotifier) NotifyLink(title, message, link string) error {
-	n.doNotify(title, message, link)
-	return nil
+	return n.doNotify(title, message, link)
 }
 
-func (n *ntfyNotifier) doNotify(title, message, link string) {
+func (n *ntfyNotifier) doNotify(title, message, link string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	endpoint := fmt.Sprintf("%s/%s", n.url, n.topic)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader([]byte(message)))
 	if err != nil {
-		return
+		return err
 	}
 	req.Header.Set("Title", title)
 	req.Header.Set("Priority", "default")
@@ -88,9 +86,13 @@ func (n *ntfyNotifier) doNotify(title, message, link string) {
 
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return
+		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("the ntfy server answered %d", resp.StatusCode)
+	}
+	return nil
 }
 
 // CanNotify checks whether enough time has passed since the last

@@ -20,10 +20,10 @@ import (
 
 // The surfaces (work_disagreements.surface).
 const (
-	// WorkSurfaceCard is the board card's needs-you (CardNeedsYou, or its
-	// agent's own waiting), WorkSurfaceAttention Attention's open needs-you
-	// items, WorkSurfaceRun a run's NeedsAttention, and WorkSurfaceShipping
-	// what judgeShipping says of a loop.
+	// WorkSurfaceCard is the board card's work, WorkSurfaceRun a run page's
+	// decisions (LEG-746) and WorkSurfaceShipping the state Shipping shows of a
+	// loop (LEG-747), each read from the engine; WorkSurfaceAttention
+	// Attention's open needs-you items.
 	WorkSurfaceCard      = "card"
 	WorkSurfaceAttention = "attention"
 	WorkSurfaceRun       = "run"
@@ -43,12 +43,6 @@ const (
 // workSaysNothing is a surface that says nothing waits for the operator.
 const workSaysNothing = "nothing"
 
-// WorkRunSurface says which of some runs need the operator
-// (WorkflowService).
-type WorkRunSurface interface {
-	RunsNeedingAttention(ctx context.Context, ids []string) (map[string]bool, error)
-}
-
 // WorkShippingSurface is some loops as the Shipping page lists them
 // (ReviewRunCaller).
 type WorkShippingSurface interface {
@@ -62,9 +56,11 @@ type WorkDisagreements struct {
 	delay time.Duration
 	wake  chan struct{}
 
+	// work reads what the cards and the run pages show.
+	work WorkReader
+
 	mu       sync.Mutex
 	pending  map[string]WorkComputed
-	runs     WorkRunSurface
 	shipping WorkShippingSurface
 }
 
@@ -74,18 +70,11 @@ func NewWorkDisagreements(db *store.Store, now func() time.Time) *WorkDisagreeme
 	if now == nil {
 		now = time.Now
 	}
-	return &WorkDisagreements{db: db, now: now, delay: workCompareDelay, wake: make(chan struct{}, 1), pending: map[string]WorkComputed{}}
+	return &WorkDisagreements{db: db, now: now, delay: workCompareDelay, wake: make(chan struct{}, 1), work: NewWorkEngine(db, WorkEngineOptions{Now: now}), pending: map[string]WorkComputed{}}
 }
 
-// UseRuns and UseShipping give the surfaces this process has; without one
-// its answers are left as they are.
-func (d *WorkDisagreements) UseRuns(runs WorkRunSurface) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.runs = runs
-}
-
-// UseShipping: see UseRuns.
+// UseShipping gives the Shipping page's list; without it its answers are left
+// as they are.
 func (d *WorkDisagreements) UseShipping(shipping WorkShippingSurface) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -128,7 +117,7 @@ func (d *WorkDisagreements) compareNow(ctx context.Context) {
 	c := &workComparison{log: d, now: d.now()}
 	d.mu.Lock()
 	c.items, d.pending = d.pending, map[string]WorkComputed{}
-	c.runs, c.shipping = d.runs, d.shipping
+	c.shipping = d.shipping
 	d.mu.Unlock()
 	if err := c.run(ctx); err != nil && ctx.Err() == nil {
 		log.Printf("work disagreements: %v", err)
@@ -147,11 +136,7 @@ type workComparison struct {
 	log      *WorkDisagreements
 	now      time.Time
 	items    map[string]WorkComputed
-	runs     WorkRunSurface
 	shipping WorkShippingSurface
-
-	// sources are the board's, read once: the cards' and Attention's.
-	sources func() (NeedsYouSources, error)
 
 	open     map[[2]string]store.WorkDisagreement
 	resolved []int64
@@ -163,7 +148,6 @@ func (c *workComparison) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	c.sources = sync.OnceValues(func() (NeedsYouSources, error) { return c.needsYouSources(ctx) })
 	c.open = map[[2]string]store.WorkDisagreement{}
 	for _, row := range rows {
 		c.open[[2]string{row.TaskID, row.Surface}] = row
@@ -218,109 +202,102 @@ func needsYouAnswer(item WorkItem, why []string) workAnswer {
 	return workAnswer{says: says, agrees: (len(why) > 0) == (item.Lane == WorkLaneNeedsYou)}
 }
 
-// cards is what the board's cards say. An ephemeral task has none, and a
-// card away on a worker says what the worker's summary does.
-func (c *workComparison) cards(context.Context) (map[string]workAnswer, error) {
-	src, err := c.sources()
+// cards is what the board's cards show: the kept work of each. An ephemeral
+// task has no card.
+func (c *workComparison) cards(ctx context.Context) (map[string]workAnswer, error) {
+	work, err := c.log.work.CardWork(ctx, slices.Collect(maps.Keys(c.items)))
 	if err != nil {
 		return nil, err
 	}
-	needs, agents := NeedsYouByTask(src), SummarizeRelatedAgents(src.Agents)
 	answers := map[string]workAnswer{}
 	for id, computed := range c.items {
-		why := cardWhy(needs[id])
-		if agents[id].MainState == store.ActivityWaiting {
-			why = append(why, "agent")
+		if computed.Facts.Card.Ephemeral {
+			continue
 		}
-		if away := computed.Facts.Away; away != nil && away.View == AwayViewNeedsYou {
-			why = append(why, "worker")
+		var why []string
+		if shown := work[id]; shown != nil && shown.Lane == WorkLaneNeedsYou {
+			why = append(why, shown.State)
 		}
-		if !computed.Facts.Card.Ephemeral {
-			answers[id] = needsYouAnswer(computed.Item, why)
-		}
+		answers[id] = needsYouAnswer(computed.Item, why)
 	}
 	return answers, nil
 }
 
-// needsYouSources are the board's (NeedsYouReaders), without what says
-// nothing of the operator (an interrupted agent).
-func (c *workComparison) needsYouSources(ctx context.Context) (NeedsYouSources, error) {
-	sessions, err := c.log.db.ListAgentSessions(ctx)
-	if err != nil {
-		return NeedsYouSources{}, err
-	}
-	var agents []AgentSession
-	for _, s := range sessions {
-		agents = append(agents, AgentSession{TaskID: s.TaskID, CardTaskID: s.TaskID, ExecutionID: s.ExecutionID,
-			AttributionTaskID: firstNonEmpty(s.AttributionTaskID, s.TaskID), Slot: s.Slot, AgentKind: s.AgentKind, Status: s.Status,
-			Activity: s.Activity, OpenItems: s.OpenItems, OpenDoneItems: s.OpenDoneItems})
-	}
-	return NeedsYouReaders{Attention: NewAttentionService(c.log.db, nil), Approvals: NewApprovalService(c.log.db, ApprovalServiceOptions{})}.Read(ctx, agents)
-}
-
-// cardWhy is why a card's needs-you block says it needs the operator.
-func cardWhy(needs *CardNeedsYou) []string {
-	if needs == nil {
-		return nil
-	}
-	var why []string
-	if needs.Approvals != nil {
-		why = append(why, "approval")
-	}
-	why = append(why, slices.Sorted(maps.Keys(needs.Items))...)
-	if needs.Plans != nil {
-		why = append(why, "plan")
-	}
-	for _, slot := range needs.Slots {
-		why = append(why, slot.Slot)
-	}
-	if needs.WaitingAgents > 0 {
-		why = append(why, "one of its agents")
-	}
-	return why
-}
-
-// attention is what Attention's open items say: those of the needs-you tier,
-// by the work item they are tied to.
+// attention is what Attention's open items say: the decisions they are of each
+// item. One that is of none (an alert, a trigger, a teammate's review) says
+// nothing of it.
 func (c *workComparison) attention(ctx context.Context) (map[string]workAnswer, error) {
-	src, err := c.sources()
+	open, err := NewAttentionService(c.log.db, nil).List(ctx, AttentionFilter{})
 	if err != nil {
 		return nil, err
 	}
-	signals := map[string]string{}
-	for _, item := range src.Attention {
-		if item.Tier == AttentionTierNeedsYou {
-			signals[item.ID] = item.SignalKind
-		}
-	}
-	links, err := c.log.db.ListWorkLinksOf(ctx, store.WorkLinkAttention, slices.Collect(maps.Keys(signals)))
+	decisions, err := c.attentionDecisions(ctx, open)
 	if err != nil {
 		return nil, err
-	}
-	why := map[string][]string{}
-	for _, link := range links {
-		why[link.TaskID] = append(why[link.TaskID], signals[link.ThreadID])
 	}
 	answers := map[string]workAnswer{}
 	for id, computed := range c.items {
-		slices.Sort(why[id])
-		answers[id] = needsYouAnswer(computed.Item, slices.Compact(why[id]))
+		slices.Sort(decisions[id])
+		answer := needsYouAnswer(computed.Item, slices.Compact(decisions[id]))
+		if lead := computed.Item.led(); answer.agrees && lead != nil {
+			answer.agrees = slices.Contains(decisions[id], workEntryKey(id, computed.Facts.Away != nil, lead))
+		}
+		answers[id] = answer
 	}
 	return answers, nil
 }
 
-// runAnswers is what the items' live runs say of themselves. A run speaks of
-// its own steps alone: nothing from it denies a question or a ready pull
-// request.
-func (c *workComparison) runAnswers(ctx context.Context) (map[string]workAnswer, error) {
-	if c.runs == nil {
-		return nil, nil
+// attentionRecords are the threads of the records that may be decisions, by
+// producer.
+var attentionRecords = map[string]string{"approvals": store.WorkLinkApproval, OperatorItemsAttentionProducer: store.WorkLinkOperatorItem}
+
+// attentionDecisions are the IDs of the decisions that open items are, by work
+// item.
+func (c *workComparison) attentionDecisions(ctx context.Context, open []AttentionItem) (map[string][]string, error) {
+	decisions, records := map[string][]string{}, map[string][]string{}
+	for _, item := range open {
+		kind := attentionRecords[item.Producer]
+		switch {
+		case item.Producer == WorkAttentionProducer && isWorkDecision(item.SignalKind):
+			decisions[item.TaskID] = append(decisions[item.TaskID], item.SourceKey)
+		case kind != "" && item.asksNow():
+			records[kind] = append(records[kind], item.SourceKey)
+		}
 	}
+	for kind, ids := range records {
+		links, err := c.log.db.ListWorkLinksOf(ctx, kind, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, link := range links {
+			if computed, ok := c.items[link.TaskID]; ok {
+				decisions[link.TaskID] = append(decisions[link.TaskID], computed.Item.recordOf(link.ThreadID))
+			}
+		}
+	}
+	return decisions, nil
+}
+
+// recordOf is the decision of an item that a record is, by the record's ID: as
+// an approval, which says so itself, where it is none.
+func (item *WorkItem) recordOf(id string) string {
+	for _, d := range item.decisions() {
+		if item.recorded(&d) && d.On.ID == id {
+			return d.ID
+		}
+	}
+	return id
+}
+
+// runAnswers is what the pages of the items' live runs show: the decisions
+// that are theirs. A run speaks of itself alone: nothing from it denies a
+// question or a ready pull request.
+func (c *workComparison) runAnswers(ctx context.Context) (map[string]workAnswer, error) {
 	var ids []string
 	for _, computed := range c.items {
 		ids = append(ids, liveRuns(computed.Facts)...)
 	}
-	asking, err := c.runs.RunsNeedingAttention(ctx, ids)
+	shown, err := c.log.work.RunWork(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +307,7 @@ func (c *workComparison) runAnswers(ctx context.Context) (map[string]workAnswer,
 		if len(runs) == 0 {
 			continue
 		}
-		answer := needsYouAnswer(computed.Item, slices.DeleteFunc(runs, func(run string) bool { return !asking[run] }))
+		answer := needsYouAnswer(computed.Item, slices.DeleteFunc(runs, func(run string) bool { return shown[run] == nil || len(shown[run].Decisions) == 0 }))
 		ofStep := computed.Item.Rule == WorkRuleGate || computed.Item.Rule == WorkRuleManualStep
 		answer.agrees = answer.agrees || (answer.says == workSaysNothing && !ofStep)
 		answers[id] = answer
@@ -388,35 +365,35 @@ func (c *workComparison) shownLoops() map[string]string {
 	return owners
 }
 
+// shippingAnswer is the state the rows show of an item, with their phases: the
+// item's, on each, for one that is shown at all.
 func shippingAnswer(item WorkItem, loops []ShippingLoop) workAnswer {
-	ready, needsYou, phases := true, false, []string{}
-	for _, loop := range loops {
-		ready, needsYou = ready && loop.Ready, needsYou || loop.NeedsYou
-		phases = append(phases, loop.Phase)
+	answer := workAnswer{agrees: true}
+	var says []string
+	for i := range loops {
+		state := loops[i].shownState()
+		says = append(says, nameOr(state, workSaysNothing)+": "+loops[i].Phase)
+		answer.agrees = answer.agrees && loops[i].agrees(item, state)
 	}
-	says := strings.Join(phases, ", ")
-	switch {
-	case needsYou:
-		says = "needs you: " + says
-	case ready:
-		says = "ready: " + says
-	}
-	return workAnswer{says: says, agrees: shippingAgrees(item, ready, needsYou)}
+	answer.says = strings.Join(says, ", ")
+	return answer
 }
 
-// shippingAgrees: an item whose state is of its review or its merge needs
-// Shipping's word for it; of anything else Shipping knows nothing. What
-// Shipping says is the operator's must be so.
-func shippingAgrees(item WorkItem, ready, needsYou bool) bool {
-	switch {
-	case item.State == WorkReadyToMerge:
-		return ready
-	case item.State == WorkNeedsReview || item.Rule == WorkRuleStuckLoop:
-		return needsYou
-	case ready || needsYou:
-		return item.Lane == WorkLaneNeedsYou
+// shownState is the state a loop's row shows, "" for none.
+func (l *ShippingLoop) shownState() string {
+	if l.Work == nil {
+		return ""
 	}
-	return true
+	return l.Work.State
+}
+
+// agrees says a row, which shows a state, says what the item is.
+func (l *ShippingLoop) agrees(item WorkItem, state string) bool {
+	ready := item.State == WorkReadyToMerge
+	if item.State == WorkParked {
+		state = nameOr(state, WorkParked)
+	}
+	return state == item.State && l.Ready == ready && l.NeedsYou == (item.Lane == WorkLaneNeedsYou && !ready)
 }
 
 // Disagreements lists the newest first, only those that stand for open.

@@ -4,7 +4,6 @@ import {
   GLANCE_ENTRIES,
   backgroundSummary,
   contextShare,
-  ensembleSection,
   glanceItems,
   orderForEnsemble,
   plainText,
@@ -120,28 +119,15 @@ describe("what a tile shows of a conversation", () => {
 })
 
 describe("the ensemble's order", () => {
-  it("puts the agents that need the person first, then the ones at work", () => {
+  it("puts the agents that need the person first, then those whose turn it is and the ones at work", () => {
     const agents = [agent("idle-1", ""), agent("busy-1", "working"), agent("ask-1", "waiting"), agent("back-1", "background"), agent("fail-1", "error")]
 
-    expect(orderForEnsemble(agents).map((a) => a.task_id)).toEqual(["ask-1", "fail-1", "busy-1", "back-1", "idle-1"])
-    expect(ensembleSection(agent("fail-1", "error"))).toBe("needs-you")
+    expect(orderForEnsemble(agents).map((a) => a.task_id)).toEqual(["ask-1", "fail-1", "idle-1", "busy-1", "back-1"])
   })
 
-  it("leaves whether open operator items need the person to the server", () => {
-    const asking = { ...agent("idle-1", ""), open_items: 2 }
-
-    // Only the server knows a done note from a question.
-    expect(ensembleSection(asking)).toBe("idle")
-    expect(ensembleSection({ ...asking, glance: "needs_you", activity: "working" })).toBe("needs-you")
-  })
-
-  it("takes needs-you from the server's glance when it has one", () => {
-    const finished = { ...agent("done-1", ""), open_items: 1, stage: "finished", glance: "finished" }
-    const planWaiting = { ...agent("plan-1", ""), stage: "planning", glance: "needs_you" }
-
-    expect(ensembleSection(finished)).toBe("idle")
-    expect(ensembleSection(planWaiting)).toBe("needs-you")
-    expect(ensembleSection({ ...agent("run-1", "working"), glance: "working" })).toBe("running")
+  it("is the server's glance, whatever the agent is doing", () => {
+    const agents = [{ ...agent("done-1", ""), open_items: 1, glance: "finished" }, { ...agent("run-1", "working"), glance: "working" }, { ...agent("asks-1", "working"), glance: "needs_you" }, { ...agent("turn-1", ""), open_items: 2, glance: "your_turn" }]
+    expect(orderForEnsemble(agents).map((a) => a.task_id)).toEqual(["asks-1", "turn-1", "run-1", "done-1"])
   })
 
   it("keeps the order agents came in within one state", () => {

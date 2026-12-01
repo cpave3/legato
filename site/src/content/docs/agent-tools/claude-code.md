@@ -89,7 +89,7 @@ The terminal stays live beside the panel. Anything you do in the terminal shows 
 
 ### Permissions, plans and questions
 
-When Claude Code asks for a permission, Legato raises it as an approval: in the web UI's tray, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. Claude Code's own dialog stays open in the terminal. The first answer, from either side, settles it.
+When Claude Code asks for a permission, Legato raises it as an approval: in the web UI's rail, in [Attention](/legato/using/attention/), in the TUI (press `!`), and on your phone. Claude Code's own dialog stays open in the terminal. The first answer, from either side, settles it.
 
 - **Permissions.** Allow, deny with a note for the agent, or take Claude Code's "don't ask again" choice when it offers one. Legato saves that choice where the terminal would.
 - **Plans.** A plan from plan mode shows as Markdown. You approve it and pick how edits go afterwards: accept edits without asking, or ask before each edit.

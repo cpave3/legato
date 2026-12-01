@@ -105,6 +105,20 @@ type Model struct {
 	// away is the handoff of a task that is away on a worker: the view
 	// says where it is and refuses to change it.
 	away *service.AwayTask
+	// work is the state of the task's work, nil for none.
+	work *service.CardWork
+}
+
+// SetWork sets the state of the task's work, nil for none.
+func (m *Model) SetWork(work *service.CardWork) { m.work = work }
+
+// workText is the state of the task's work, and what the operator can do; ""
+// for none.
+func (m Model) workText() (state, verb string) {
+	if m.work == nil || m.work.Lane == "" {
+		return "", ""
+	}
+	return board.WorkLine(m.work), board.WorkVerb(m.work)
 }
 
 // SetAway marks the task as away on a worker, or not when away is nil.
@@ -690,6 +704,9 @@ func (m Model) renderHeader() string {
 	}
 
 	addMeta("Status", m.card.Status)
+	state, verb := m.workText()
+	addMeta("Work", state)
+	addMeta("You can", verb)
 	if m.away != nil {
 		addMeta("Away on", board.AwayWorker(m.away))
 		addMeta("Handoff", board.AwayState(m.away))

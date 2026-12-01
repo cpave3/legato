@@ -24,8 +24,9 @@ const verdict2202 = "Checks running (Native Playwright E2E) · Blocked: needs a 
 
 // One fixture, every surface in the service: the board's list, the task
 // panel (detail, its single PR field, its branches), the context an agent
-// reads, Attention, a run waiting for the merge and the Reeve's watch say
-// the same of one pull request, read once from GitHub by PR tracking.
+// reads, Attention and a run waiting for the merge say the same of one pull
+// request, read once from GitHub by PR tracking. The Reeve's watch says
+// nothing of one: its work item is told of (LEG-748).
 func TestEverySurfaceSaysTheSameOfAPullRequest(t *testing.T) {
 	t.Parallel()
 	gh := &mockGitHub{
@@ -63,18 +64,16 @@ func TestEverySurfaceSaysTheSameOfAPullRequest(t *testing.T) {
 	if card.PullRequests[0].CheckStatus != "pending" {
 		t.Errorf("check_status %q", card.PullRequests[0].CheckStatus)
 	}
-	items, err := NewPRAttentionAdapter(db).Snapshot(ctx)
-	if err != nil || len(items) != 1 || items[0].Reason != verdict2202 {
-		t.Errorf("Attention says %+v, %v", items, err)
+	if item, err := workOn(t, db).Show(ctx, "task-1"); err != nil || len(item.PRs) != 1 {
+		t.Errorf("Mission Control has %+v, %v", item, err)
+	} else {
+		same("Mission Control", item.PRs[0].Status)
 	}
 	status := prStatuses(ctx, db, "Acme/Widget", []int{2202})[2202]
 	view := status.View()
 	same("a loop's layer", runLayer("acme/widget", store.ReviewLoopPR{Number: 2202}, &status).Status)
 	if reason := (MergeWait{Number: 2202, Status: &view}).Reason(); reason != verdict2202 {
 		t.Errorf("a run waiting for the merge says %q", reason)
-	}
-	if got := prState(watchedPR{status: status}); got != "open, needs a required review, checks running" {
-		t.Errorf("the Reeve's watch says %q", got)
 	}
 }
 

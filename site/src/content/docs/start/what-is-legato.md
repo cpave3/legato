@@ -14,7 +14,7 @@ Legato runs on your machine. It is one binary with a terminal UI (the TUI), a we
 When several agents work at once, the work is easy to lose: which terminal has the agent that asked a question, which branch belongs to which ticket, what an agent changed while you were away. Legato puts the work in one place:
 
 - Every agent is attached to a task, and its card shows its state.
-- Everything that needs you is in one queue, [Attention](/legato/using/attention/).
+- What needs you is ranked on [Mission Control](/legato/using/mission-control/), and beside every page in [Attention](/legato/using/attention/).
 - You can answer agents from the terminal, the browser or your phone.
 
 ## The parts
@@ -31,7 +31,7 @@ With the **native bridge**, Legato also talks to Claude Code and Codex directly.
 
 ### Attention and approvals
 
-**Attention** is the one queue of things that need you: a plan to approve, a review to read, a failed workflow, a pull request with a failed check, an update. An **approval** is a request from an agent that waits for your decision, such as a permission, a question or the use of a credential. See [Attention and approvals](/legato/using/attention/).
+**Attention** is the one list of what agents ask, the decisions of your work (a plan to approve, a pull request to merge, a review that stopped) and alerts. An **approval** is a request from an agent that waits for your decision, such as a permission, a question or the use of a credential. See [Attention and approvals](/legato/using/attention/).
 
 ### Plans and reviews
 

@@ -1,3 +1,4 @@
+import type { CardWork } from "./card-work-types"
 import type { PullStatus } from "./pullStatus"
 export interface BoardResponse {
   columns: BoardColumn[]
@@ -82,23 +83,20 @@ export interface BoardCard {
   handoff_from?: HandoffFrom
   // On a main: the worker this task is away on.
   away?: AwayOn
-  // What waits on the operator for the task; absent when nothing is open.
+  // The state of the card's work, a worker's of one away on it, which its
+  // strip and edge show; absent for a parked card and from an older server.
+  work?: CardWork
+  // What the card's agents do, as facts: how many of several work, and one
+  // that a crash interrupted. What needs the operator is work's to say.
   needs_you?: CardNeedsYou
 }
 
-// What waits on the operator for a task: the agent's open operator items
-// by kind, pending approvals (the first one's ID and short label), plans
-// waiting for a decision.
+// What a card's agents do beside the main one's state.
 export interface CardNeedsYou {
-  items?: Partial<Record<"question" | "action" | "done" | "other", number>>
-  approvals?: { count: number; id: string; label: string }
-  plans?: { count: number; plan_id: string }
-  // Named slots (a reviewer) whose agent waits, with what it asks.
-  slots?: { slot: string; label?: string; approval_id?: string }[]
-  // Of several main agents, how many wait and how many work.
-  waiting_agents?: number
+  // The done notes its agent left.
+  items?: { done?: number }
+  // Of several main agents, how many work.
   working_agents?: number
-  agents?: number
   // An agent a crash interrupted that can be resumed.
   interrupted?: { agent_kind?: string; resumable: boolean }
 }
@@ -220,6 +218,8 @@ export interface CardDetail {
   remote_id: string
   remote_meta: Record<string, string>
   workspace_id: number | null
+  // The state of the task's work; absent for a parked one.
+  work?: CardWork
   // The first pull request in stack order, or how discovery last ended.
   pr_meta: PRMetaView | null
   // Every pull request of the task, in stack order.

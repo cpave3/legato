@@ -29,7 +29,7 @@ export const otherGroup = "Other settings"
 
 export const settingsSections: SettingsSection[] = [
   { id: "appearance", title: "Appearance", nav: "You", groups: ["This browser", "This Legato", "TUI"], terms: "theme terminal colours motion glitch animation tint tui icons activity" },
-  { id: "attention", title: "Attention", nav: "You", groups: ["Needs-you rail", "Notify me", "What notifies"], terms: "notifications rail needs you ntfy push desktop phone approvals handoff" },
+  { id: "attention", title: "Attention", nav: "You", groups: ["Attention rail", "Stalled work", "Notify me", "What notifies"], terms: "stalled notifications rail needs you ntfy push desktop phone approvals handoff" },
   { id: "input", title: "Input and terminal", nav: "You", groups: ["This browser", "Dictation", "TUI and tmux"], terms: "keyboard switch key prompt detection voice dictation whisper microphone editor vim tmux" },
   { id: "agents", title: "Agents", nav: "Agents", groups: ["Defaults", "Claude Code, Codex and Chimera", "What agents get", "Skills", "Managed hooks", "Resources", "Engrams", "Session history"], terms: "agent tools adapters models tiers groups mcp tools skills managed hooks resources engrams session history conversations" },
   { id: "usage", title: "Usage", nav: "Agents", groups: ["Subscription usage", "Accounts", "Profiles and rules"], terms: "usage subscription accounts profiles rules fallback pin Claude Codex limits" },
@@ -61,7 +61,7 @@ export const settingsCards: (Place & { id: string; title: string; terms: string;
   { id: "app-appearance", title: "App and terminal theme", section: "appearance", group: "This browser", terms: "app terminal theme colours motion glitch animation", scope: "This browser" },
   { id: "tint", title: "Tint", section: "appearance", group: "This Legato", terms: "colour color identity" },
   { id: "server-theme", title: "Theme for devices that follow this Legato", section: "appearance", group: "This Legato", terms: "server appearance preferred default theme follow server" },
-  { id: "needs-you-rail", title: "Needs-you rail", section: "attention", group: "Needs-you rail", terms: "rail attention" },
+  { id: "needs-you-rail", title: "Attention rail", section: "attention", group: "Attention rail", terms: "rail attention needs you" },
   { id: "browser-notifications", title: "In this browser", section: "attention", group: "Notify me", terms: "push approvals alert browser notifications", scope: "This browser" },
   { id: "ntfy", title: "On your phone, by ntfy", section: "attention", group: "Notify me", terms: "ntfy push phone topic server token", after: true },
   { id: "keyboard", title: "Keyboard and prompt detection", section: "input", group: "This browser", terms: "switch modifier shortcuts approval terminal", scope: "This browser" },
@@ -172,10 +172,15 @@ export function listPlace(key: string): Place {
   return listPlaces[key] ?? { section: "system", group: otherGroup }
 }
 
+// Groups the server still names as they were.
+const renamed: Record<string, string> = { "Needs-you rail": "Attention rail" }
+// The fragments of links from before.
+const renamedSlugs: Record<string, string> = { "needs-you-rail": "Attention rail" }
+
 // Where a registry setting lives: the API's place, or System's other
 // settings for a section this web UI does not know.
 export function settingPlace(setting: { section?: string; group?: string }): Place {
-  if (setting.section && findSection(setting.section)) return { section: setting.section, group: setting.group || otherGroup }
+  if (setting.section && findSection(setting.section)) return { section: setting.section, group: renamed[setting.group ?? ""] ?? (setting.group || otherGroup) }
   return { section: "system", group: otherGroup }
 }
 
@@ -188,7 +193,7 @@ export function hasOwnCard(key: string): boolean {
 // What a group's heading says when its changes apply, where the mode alone
 // does not say it all.
 export const groupApplies: Record<string, string> = {
-  "attention/Needs-you rail": "Applies now · every device",
+  "attention/Attention rail": "Applies now · every device",
 }
 
 // The old category IDs and other fragments links still use, and the home
@@ -220,7 +225,7 @@ export function settingsDestination(fragment: string, registry: { key: string; s
   const section = findSection(head)
   if (section) {
     const wanted = rest.join("/")
-    const group = section.groups.find((g) => slug(g) === wanted || g === wanted) ?? (wanted === slug(leadGroup) ? leadGroup : "")
+    const group = renamedSlugs[wanted] ?? section.groups.find((g) => slug(g) === wanted || g === wanted) ?? (wanted === slug(leadGroup) ? leadGroup : "")
     return { section: section.id, group, element: group ? groupElementId(section.id, group) : undefined }
   }
   if (fragment.startsWith("setting-")) {

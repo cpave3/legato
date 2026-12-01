@@ -25,8 +25,11 @@ export function legatoHref(navigation: { kind: string; target: string }): string
     case "task":
       // The board picks the task out wherever it is, the Away lane too.
       return `/board?highlight_task=${encodeURIComponent(navigation.target)}`
+    case "work_item":
+      // A work item's own page.
+      return `/mission/${encodeURIComponent(navigation.target)}`
     case "approval":
-      return `/attention?approval=${encodeURIComponent(navigation.target)}`
+      return `/mission?approval=${encodeURIComponent(navigation.target)}`
     case "settings":
       return `/settings#${encodeURIComponent(navigation.target)}`
     case "agent":

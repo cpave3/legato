@@ -115,7 +115,7 @@ func approvalActions(approval Approval) []AttentionAction {
 				actions = append(actions, AttentionAction{ID: "answer:" + strconv.Itoa(i), Label: option.Label, Kind: "execute"})
 			}
 		}
-		actions = append(actions, AttentionAction{ID: "dismiss", Label: "Dismiss", Kind: "execute"})
+		actions = append(actions, AttentionAction{ID: "dismiss", Label: "Don't answer", Kind: "execute"})
 	}
 	if len(actions) > 0 {
 		actions[0].Intent = "primary"

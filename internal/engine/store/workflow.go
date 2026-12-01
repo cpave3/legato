@@ -22,8 +22,25 @@ const workflowRunSelect = `SELECT id, workflow_name, workflow_title, definition_
 	COALESCE(trigger_request_id, '') AS trigger_request_id,
 	COALESCE(parent_run_id, '') AS parent_run_id, parent_step_path, COALESCE(parent_attempt, 0) AS parent_attempt,
 	outputs_json, schema_version,
-	COALESCE((SELECT title FROM tasks WHERE tasks.id = workflow_runs.related_task_id), '') AS related_task_title
+	COALESCE((SELECT title FROM tasks WHERE tasks.id = workflow_runs.related_task_id), '') AS related_task_title,
+	` + workflowWaitingAt + ` AS waiting_at
 	FROM workflow_runs`
+
+// workflowWaitingAt is at what a run of workflow_runs waits for someone to act
+// (WorkflowWaitsAt…), "" for nothing.
+const workflowWaitingAt = `COALESCE((SELECT CASE
+		WHEN s.status = 'paused' THEN 'paused'
+		WHEN s.status = 'waiting' AND s.executor_type = 'gate' THEN 'gate'
+		WHEN s.status = 'waiting_manual' AND (NOT json_valid(s.definition_json)
+			OR COALESCE(json_extract(s.definition_json, '$.start'), json_extract(s.definition_json, '$.trigger'), '') <> 'agent_ended') THEN 'manual'
+		END FROM workflow_steps s WHERE s.run_id = workflow_runs.id AND s.path = workflow_runs.current_step_id), '')`
+
+// At what a run waits for someone to act (WorkflowRun.WaitingAt).
+const (
+	WorkflowWaitsAtGate       = "gate"
+	WorkflowWaitsAtManualStep = "manual"
+	WorkflowWaitsPaused       = "paused"
+)
 
 // workflowStepColumns are the columns of a step as WorkflowStep reads them.
 const workflowStepColumns = `run_id, path, parent_path, step_id, pass, step_order, title, executor_type,
@@ -72,6 +89,13 @@ type WorkflowRun struct {
 	CompletedAt     *string `db:"completed_at" json:"completed_at,omitempty"`
 	NeedsAttention  bool    `db:"-" json:"needs_attention,omitempty"`
 	AttentionReason string  `db:"-" json:"attention_reason,omitempty"`
+	// AttentionLastKnown says it needed the operator when last known: what
+	// says so rests on a source past its budget.
+	AttentionLastKnown bool `db:"-" json:"attention_last_known,omitempty"`
+	// WaitingAt is what the step the run is at waits at (WorkflowWaits...),
+	// "" for none: the step's own status, which does not say whether the run
+	// needs the operator.
+	WaitingAt string `db:"waiting_at" json:"waiting_at,omitempty"`
 	// OutputWarning says, quietly, that an agent step of the run finished
 	// with no output (LEG-532); the service fills it.
 	OutputWarning string `db:"-" json:"output_warning,omitempty"`

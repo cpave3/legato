@@ -1,3 +1,4 @@
+import { missionBadge } from "./mission"
 import type { NavigationSummary } from "./navigationSummary"
 
 // The tone of a count: agents at work, something that waits on the person,
@@ -11,6 +12,8 @@ export interface NavSection {
   // The icon's SVG path, drawn on a 24 by 24 grid as the design draws it.
   icon: string
   count?: number
+  // What the badge says in place of the count, such as "1+".
+  badge?: string
   tone?: NavTone
   // What the count is of, for the link's name: "Plans: 8 to decide".
   noun?: string
@@ -19,7 +22,8 @@ export interface NavSection {
 }
 
 export const navIcons = {
-  attention: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
+  mission: "M12 2v4M12 18v4M2 12h4M18 12h4M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10z",
+  bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
   ensemble: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   agents: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
   board: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z",
@@ -34,7 +38,6 @@ export const navIcons = {
   audit: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
   settings: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
   more: "M5 12h.01M12 12h.01M19 12h.01",
-  needsYou: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
 }
 
 export const ENSEMBLE_PATH = "/agents?view=ensemble"
@@ -42,9 +45,7 @@ export const ENSEMBLE_PATH = "/agents?view=ensemble"
 // navSections is every section of the app, in the rail's order and groups.
 export function navSections(summary: Partial<NavigationSummary> = {}): Record<string, NavSection> {
   return {
-    attention: { key: "attention", label: "Attention", to: "/attention", icon: navIcons.attention, count: summary.attention, tone: "needs", noun: "items" },
-    // The phone's tab for the needs-you rail, which opens it as a sheet.
-    needsYou: { key: "needsYou", label: "Needs you", to: "/attention", icon: navIcons.needsYou, count: (summary.rail ?? 0) + (summary.peer_approvals ?? 0), tone: "needs", noun: "waiting" },
+    mission: { key: "mission", label: "Mission", to: "/mission", icon: navIcons.mission, count: summary.mission?.max, badge: missionBadge(summary.mission), tone: "needs", noun: "need you" },
     ensemble: { key: "ensemble", label: "Ensemble", to: ENSEMBLE_PATH, icon: navIcons.ensemble, count: summary.agents, tone: "live", noun: "non-idle" },
     agents: { key: "agents", label: "Agents", to: "/agents", icon: navIcons.agents, separated: true },
     board: { key: "board", label: "Board", to: "/board", icon: navIcons.board },
@@ -62,11 +63,11 @@ export function navSections(summary: Partial<NavigationSummary> = {}): Record<st
 }
 
 // The rail's sections, top to bottom; Settings stands apart at the foot.
-export const railOrder = ["attention", "agents", "ensemble", "board", "review", "shipping", "plans", "workflows", "macros", "learning", "reports", "remote", "audit"]
+export const railOrder = ["mission", "agents", "ensemble", "board", "review", "shipping", "plans", "workflows", "macros", "learning", "reports", "remote", "audit"]
 
 // sectionName is a section's accessible name, with its count when it has one.
-export function sectionName(section: Pick<NavSection, "label" | "count" | "noun">): string {
-  return section.count ? `${section.label}: ${section.count} ${section.noun}` : section.label
+export function sectionName(section: Pick<NavSection, "label" | "count" | "badge" | "noun">): string {
+  return section.count ? `${section.label}: ${section.badge ?? section.count} ${section.noun}` : section.label
 }
 
 export const badgeTone: Record<NavTone, string> = {
@@ -74,6 +75,10 @@ export const badgeTone: Record<NavTone, string> = {
   needs: "bg-lw-needs-soft text-lw-needs",
   error: "bg-lw-error-soft text-lw-error",
   neutral: "bg-lw-line text-[var(--theme-muted,#b4b3bd)]",
+}
+
+export function sectionBadge(section: Pick<NavSection, "count" | "badge">): string {
+  return section.badge ?? badgeText(section.count ?? 0)
 }
 
 export function badgeText(count: number): string {

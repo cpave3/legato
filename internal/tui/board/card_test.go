@@ -275,8 +275,8 @@ func TestCardWithWaitingAgentState(t *testing.T) {
 		WaitingDuration: 2*time.Hour + 15*time.Minute,
 	}
 	out := RenderCard(card, 30, false, "Doing", testIcons)
-	if !strings.Contains(out, "needs you") {
-		t.Error("card with waiting agent should say it needs the person")
+	if !strings.Contains(out, "waiting") {
+		t.Error("card with waiting agent should say it waits")
 	}
 	if !strings.Contains(out, "2h 15m") {
 		t.Errorf("card should contain '2h 15m', got: %q", out)
@@ -504,38 +504,8 @@ func TestACardShowsAChipForEachRunningNamedSlot(t *testing.T) {
 	}
 	// A reviewer alone still shows.
 	card = CardData{Key: "task1", Title: "Test task", AgentActive: true, SlotAgents: []service.SlotAgentSummary{{Slot: "reviewer", State: "waiting"}}}
-	if out := RenderCard(card, 50, false, "Doing", testIcons); !strings.Contains(out, "reviewer · needs you") {
+	if out := RenderCard(card, 50, false, "Doing", testIcons); !strings.Contains(out, "reviewer · waiting") {
 		t.Fatalf("card = %q; want the reviewer's chip", out)
-	}
-}
-
-// A card whose pull requests a steward watches has a chip for it, and a
-// stuck steward makes the strip need you (spec LEG-559 story 22).
-func TestACardShowsItsStewardOnTheStrip(t *testing.T) {
-	card := CardData{Key: "task1", Title: "Test task", AgentActive: true, AgentState: "working", Steward: service.CardStewardHeld}
-	if out := RenderCard(card, 60, false, "Doing", testIcons); !strings.Contains(out, "running") || !strings.Contains(out, "steward · held") {
-		t.Fatalf("card = %q; want the author's state and a steward chip", out)
-	}
-	card = CardData{Key: "task1", Title: "Test task", Steward: service.CardStewardStuck}
-	strip, ok := stripFor(card, testIcons)
-	if !ok || strip.state != "waiting" || !strings.Contains(strip.text, "steward · stuck") {
-		t.Fatalf("strip = %+v, %v; want a stuck steward that needs you", strip, ok)
-	}
-	card = CardData{Key: "task1", Title: "Test task", Steward: service.CardStewarding}
-	if strip, ok := stripFor(card, testIcons); !ok || !strings.Contains(strip.text, "stewarding") {
-		t.Fatalf("strip = %+v, %v", strip, ok)
-	}
-}
-
-func TestAnAwayCardInReviewShowsTheReviewPhase(t *testing.T) {
-	away := &service.AwayTask{WorkerName: "vm-1", State: "in_progress", View: service.AwayViewInReview,
-		Review: &service.HandoffReviewBlock{Pass: 2, Phase: service.ReviewPhaseWaitingForAuthor, BlockingOpen: 3, CommentsOpen: 1}}
-	if got := AwayState(away); got != "Author fixing · 3 blocking, 1 comment" {
-		t.Fatalf("away state %q", got)
-	}
-	away.Review = &service.HandoffReviewBlock{Pass: 2, Phase: service.ReviewPhaseStuck, Reason: "the reviewer ran past 45m0s"}
-	if got := AwayState(away); got != "Review stuck: the reviewer ran past 45m0s" {
-		t.Fatalf("away state %q", got)
 	}
 }
 

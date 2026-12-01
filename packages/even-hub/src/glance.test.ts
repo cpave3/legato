@@ -43,6 +43,29 @@ describe("glance", () => {
     expect(screen.items.map((i) => i.open ?? i.go)).toEqual([undefined, "ASK-1", "ERR-1", "RUN-1", "BG-1", "idle"])
   })
 
+  it("sorts agents by the group Legato put them in, whatever they do", () => {
+    const grouped = [
+      agent({ task_id: "PLAN-1", activity: "", glance: "needs_you" }),
+      agent({ task_id: "ASK-1", activity: "working", glance: "needs_you", started_at: at(1) }),
+      agent({ task_id: "ERR-1", activity: "error", glance: "needs_you" }),
+      agent({ task_id: "REEVE-1", activity: "", glance: "working" }),
+      agent({ task_id: "BG-1", activity: "background", glance: "working" }),
+      agent({ task_id: "TURN-1", activity: "", glance: "your_turn" }),
+      agent({ task_id: "DONE-1", activity: "", glance: "finished" }),
+    ]
+    const screen = glance(grouped, { tab: "active" })
+
+    expect(texts(screen.items)).toEqual([
+      "◆ Reeve  asleep",
+      "● needs you  PLAN-1",
+      "● needs you  ASK-1",
+      "▲ error  ERR-1",
+      "▶ running  REEVE-1",
+      "▷ background  BG-1",
+      "Idle agents (2) →",
+    ])
+  })
+
   it("lists the idle agents on the idle tab, oldest first, then the way back", () => {
     const screen = glance(mixed, { tab: "idle" })
 

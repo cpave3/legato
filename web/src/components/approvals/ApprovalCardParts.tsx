@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ChangeSetCard } from "./ChangeSetCard"
 import { SecretRequestForm } from "./SecretRequestForm"
@@ -11,22 +12,26 @@ import type { Device } from "../../lib/devices"
 import type { ApprovalDecisionState } from "./useApprovalCard"
 import { choiceSize, choiceTone, primaryChoice } from "./choiceStyles"
 
-// The kind of approval, whether the agent waits, who asks, and the title.
-export function ApprovalHeader({ approval }: { approval: Approval }) {
+// The kind of approval and whether the agent waits, or the head given, then
+// the title, and who asks.
+export function ApprovalHeader({ approval, head }: { approval: Approval; head?: ReactNode }) {
   const asker = approvalAsker(approval)
+  const under = head ? [approvalKind(approval), asker].filter(Boolean).join(" · ") : asker
   return (
     <>
       <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-lw-needs md:text-[11px]">
-        <span>{approvalKind(approval)}</span>
-        {approval.blocking && <span className="text-lw-faint">· waiting</span>}
+        {head ? <div className="min-w-0 font-normal normal-case tracking-normal">{head}</div> : <>
+          <span>{approvalKind(approval)}</span>
+          {approval.blocking && <span className="text-lw-faint">· waiting</span>}
+        </>}
         {approval.task_id && (
-          <Link to={`/agents?task=${encodeURIComponent(approval.task_id)}`} className="-my-2 ml-auto flex min-h-11 items-center px-1 text-sm normal-case tracking-normal text-lw-link hover:underline md:my-0 md:min-h-0 md:px-0 md:text-[11px]">
+          <Link to={`/agents?task=${encodeURIComponent(approval.task_id)}`} className="-my-2 ml-auto flex shrink-0 min-h-11 items-center px-1 text-sm normal-case tracking-normal text-lw-link hover:underline md:my-0 md:min-h-0 md:px-0 md:text-[11px]">
             Open agent
           </Link>
         )}
       </div>
       <h3 className="mt-1 break-words text-lg font-semibold leading-snug md:text-sm">{approval.title}</h3>
-      {asker && <p className="text-sm text-lw-text-2 md:text-xs">{asker}</p>}
+      {under && <p className="text-sm text-lw-text-2 md:text-xs">{under}</p>}
     </>
   )
 }

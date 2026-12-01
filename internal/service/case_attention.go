@@ -167,19 +167,12 @@ func (s *CaseAttentionService) Sync(ctx context.Context, integration string, key
 	return n, s.reconcile(ctx)
 }
 
-// reconcile brings Attention up to date: Argus's items, and the PR items
-// that leave out what an Argus case already says.
+// reconcile brings Attention's items of Argus up to date.
 func (s *CaseAttentionService) reconcile(ctx context.Context) error {
 	if s.opts.Attention == nil {
 		return nil
 	}
-	if err := s.opts.Attention.Reconcile(ctx, caseAttentionProducer); err != nil {
-		return err
-	}
-	if s.opts.Attention.HasProducer(prAttentionProducer) {
-		return s.opts.Attention.Reconcile(ctx, prAttentionProducer)
-	}
-	return nil
+	return s.opts.Attention.Reconcile(ctx, caseAttentionProducer)
 }
 
 func (s *CaseAttentionService) validate(key string, p *CasePush) error {

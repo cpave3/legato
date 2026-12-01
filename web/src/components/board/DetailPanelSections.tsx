@@ -1,7 +1,9 @@
 import type { ComponentProps, ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { ChevronRight, X } from "lucide-react"
 
 import type { CardDetail, PRMetaView } from "../../lib/board-types"
+import { missionPath } from "../../lib/mission"
 import { pullStatus } from "../../lib/pullStatus"
 import { PullState } from "../PullState"
 import { handedOffFrom, providerLabel } from "../../lib/providers"
@@ -128,6 +130,7 @@ export function PropertiesSection({ card, pullRequests }: { card: CardDetail; pu
   return (
     <section aria-labelledby="task-properties-heading">
       <h3 id="task-properties-heading" className={sectionHeadingClass}>Properties</h3>
+      <Link to={missionPath(card.id)} className="mt-1 inline-flex min-h-9 items-center text-xs text-lw-link underline-offset-2 hover:underline max-md:min-h-11">Open in Mission Control</Link>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-1">
         <RemoteProperties provider={card.provider} meta={card.remote_meta ?? {}} />
         {card.worktree && <><Property label="Worktree" wide>{card.worktree.path}</Property><Property label="Branch">{card.worktree.branch}</Property></>}

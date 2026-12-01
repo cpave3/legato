@@ -349,10 +349,11 @@ The web UI and its API. The TUI starts it beside itself when `web.enabled` is on
 | `web.tls.key` | path | none | *File-only.* The private key of `web.tls.cert`. |
 | `web.tls.hostname` | string | none | *File-only.* Another host name for the certificate Legato makes, such as `mybox.local`. It already covers `localhost` and this machine's addresses. |
 | `web.tint` | string | none | A colour that tells this Legato from others in the web UI: `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple` or `pink`. Usually set in Settings › Appearance › Tint. |
-| `web.rail.actions`, `web.rail.questions` | bool | `true` | Whether the needs-you rail shows what agents [ask of you](/legato/using/attention/#operator-items): actions only you can do, and questions. Usually set in Settings › Needs-you rail. The Attention page always lists everything. |
-| `web.rail.approvals`, `web.rail.agents`, `web.rail.workflows`, `web.rail.plans`, `web.rail.legato` | bool | `true` | Whether the rail shows approvals (and paired instances' change sets), agents waiting for you, workflow gates, paused steps, briefs and stuck loops, plans to decide, and Legato's own items (security incidents, a restart rolled back, handoffs and workers that need you). |
-| `web.rail.review`, `web.rail.merge` | bool | `true` | Whether the rail shows work ready for review (review tours, handoffs done) and merge blockers (pull requests only you can move on, Argus's cases that need you). |
-| `web.rail.snooze` | duration | `30m` | On a phone, how long the Needs you sheet stays closed after you close it, before it opens by itself again. A new approval, question, plan or gate opens it sooner. It must be longer than `0s`. Usually set in Settings › Needs-you rail › On a phone. |
+| `web.rail.actions`, `web.rail.questions` | bool | `true` | Whether the Attention rail shows what agents [ask of you](/legato/using/attention/#operator-items): actions only you can do, and questions. Usually set in Settings › Attention rail. Mission Control and the list of every item have them all the same. |
+| `web.rail.approvals`, `web.rail.agents`, `web.rail.workflows`, `web.rail.plans`, `web.rail.legato` | bool | `true` | Whether the rail shows approvals (and paired instances' change sets), what agents ask at their own prompt, workflow gates and manual steps, briefs, reviews that stopped, stalls, triggers and work tied to no card, plans to decide, and Legato's own alerts (security incidents, a restart rolled back, workers that cannot be reached or refuse this Legato). |
+| `web.rail.review`, `web.rail.merge` | bool | `true` | Whether the rail shows cards a worker is done with, and pull requests to merge or to review with Argus's cases that need you. |
+| `web.rail.snooze` | duration | `30m` | On a phone, how long the Attention sheet stays closed after you close it, before it opens by itself again. A new approval, question, plan, gate or review that stopped opens it sooner. It must be longer than `0s`. Usually set in Settings › Attention rail › On a phone. |
+| `work.stall_multiplier` | number from 0.1 to 100, as text | `1` | Multiplies every time after which work that makes no progress counts as stalled: `2` waits twice as long, `0.5` half as long. Applies at once. The times it multiplies: a working agent with no tool call for 20 minutes (45 while one call runs, and for Chimera), a workflow step's idle agent for 2, a review's author who was told and isn't at work for 10, a free reviewer slot for 5, a check that runs twice as long as usual and at least 20, failing checks with no push for 30, and a review pass past `review_passes.pass_timeout`. |
 | `web.discovery` | bool | `true` | Announces the server on the local network (mDNS), so the Legato phone app finds it. See [Devices](/legato/running/devices/). |
 | `web.public_url` | URL | the first local address Legato announces | *File-only.* The address a phone uses to reach this server, put in the links of approval notifications. It must be an `http` or `https` address. |
 
@@ -386,7 +387,7 @@ The Reeve's defaults, read when a session starts. Usually set in Settings › Re
 | `reeve.voice.follow_up` | duration | `6s` | How long the voice listens for your reply after the Reeve has spoken. `0s` for a single turn. |
 | `reeve.voice.quiet_hours` | string | none | Hours when no line plays on this machine's speakers, as `22:00-07:00` in its local time; the Reeve replies in writing instead. A reply to something you said to it still plays on your device. |
 | `reeve.voice.partials` | bool | `true` | Shows the words so far while you speak, by transcribing about once a second. Turn it off when Whisper runs on a CPU or is shared with Home Assistant. |
-| `reeve.watch.settle` | duration | `30s` | How long an agent the Reeve watches must stay idle, or busy only in the background, before the Reeve is told, so brief pauses do not wake it. See [Watching agents](/legato/using/reeve/#watching-agents). |
+| `reeve.watch.settle` | duration | `30s` | How long an agent must stay idle before a Reeve that asked to hear of it is told, so brief pauses do not wake it. See [Watching agents](/legato/using/reeve/#watching-agents). |
 | `reeve.watch.started` | bool | `true` | Watches every agent the Reeve starts or messages. |
 | `reeve.watch.wake` | bool | `false` | When a watched agent needs the Reeve and no session is running, starts or resumes one to tell it. Off, the news waits for the next session. On costs tokens while you are away. |
 
@@ -499,10 +500,10 @@ Push notifications through ntfy, and desktop notifications. See [Notifications](
 | `notifications.ntfy.token` | string | none | An access token for a protected topic. |
 | `notifications.approvals` | bool | `true` | Sends a notification for each new approval request. Tapping it opens the request in the Legato app. |
 | `notifications.usage` | bool | `true` | Sends a notification when the active usage profile changes. Applies without a restart. |
-| `notifications.handoff` | bool | `true` | On a main instance, sends a notification when an away task fails or is lost on its worker, and when a worker no longer accepts this main or has been unreachable for 15 minutes. See [Hand off tasks](/legato/using/handoff/#attention-and-notifications). |
+| `notifications.handoff` | bool | `true` | On a main instance, sends a notification when an away task fails or is lost on its worker, when an away task's review stopped, and when a worker no longer accepts this main or has been unreachable for 15 minutes. See [Hand off tasks](/legato/using/handoff/#attention-and-notifications). |
 | `notifications.os.enabled` | bool | `false` | Shows desktop notifications too, through `notify-send` on Linux and `osascript` on macOS. |
 
-With a topic set, Legato notifies you when an agent finishes, when it needs you, and when every worker of a swarm is idle. Turn notifications off for one agent with `n` in the TUI or the bell in the web UI.
+With a topic set, Legato notifies you when an agent finishes, when it needs you, and when every worker of a swarm is idle. Turn notifications on or off for one agent with `n` in the TUI or the bell in the web UI; with them on, you also hear of that card's decisions and alerts. See [Notifications](/legato/integrations/notifications/).
 
 ## Repositories
 

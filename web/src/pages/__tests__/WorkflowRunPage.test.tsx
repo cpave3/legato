@@ -113,11 +113,11 @@ describe("WorkflowRunPage", () => {
     expect(within(now()).getByText("Write the plan is done · the agent works on")).toBeTruthy()
   })
 
-  it("puts an idle agent in front of the operator with a way to nudge it", () => {
-    // As the run endpoint sends it: the attention is on the attempt, not the run.
-    show({ run: { ...run, status: "running", current_step_id: "plan" }, steps: [stepRun("plan", 0, "Write the plan", "agent.run", "waiting_agent")], attempts: [agentAttempt({ needs_attention: true, attention_reason: "agent idle before step completion", agent_activity: "idle" })], artifacts: [] })
-    expect(document.body.textContent).toContain("Needs you")
-    expect(document.body.textContent).not.toContain("Running")
+  it("says an agent went idle, with a way to nudge it", () => {
+    // An idle agent is a fact of the attempt: whether it needs the operator is
+    // the engine's to say, and the run's own state stays Running.
+    show({ run: { ...run, status: "running", current_step_id: "plan" }, steps: [stepRun("plan", 0, "Write the plan", "agent.run", "waiting_agent")], attempts: [agentAttempt({ attention_reason: "agent idle before step completion", agent_activity: "idle" })], artifacts: [] })
+    expect(document.body.textContent).not.toContain("Needs you")
     expect(within(now()).getByText("The agent went idle before finishing “Write the plan”")).toBeTruthy()
     expect(within(now()).getByRole("link", { name: "Open agent" })).toBeTruthy()
     promptStep.mockResolvedValue({})

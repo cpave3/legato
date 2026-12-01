@@ -12,9 +12,12 @@ export interface NavigationSummary {
   approvals?: number
   // Paired instances' Reeve change sets waiting for their person.
   peer_approvals?: number
-  // What the needs-you rail shows (its view of Attention); absent from an
+  // What the Attention rail shows (its view of Attention); absent from an
   // older server.
   rail?: number
+  // The rows of Needs you on Mission Control: those sure to need the
+  // operator, and all with those last known. Absent from an older server.
+  mission?: { min: number; max: number }
 }
 
 export async function fetchNavigationSummary(baseUrl: string): Promise<NavigationSummary> {

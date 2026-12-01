@@ -2,7 +2,7 @@ import { lazy } from "react"
 import { render, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
-import { Layout } from "../Layout"
+import { Layout } from "../shell/Layout"
 
 vi.mock("../../hooks/useNavigationSummary", () => ({ useNavigationSummary: () => ({ data: { agents: 0, attention: 0, review: 0, plans: 0, workflow_attention: 0 } }) }))
 vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => ({ connected: true }) }))
@@ -12,7 +12,7 @@ vi.mock("../../hooks/useReview", () => ({ useReviewQueue: () => ({ data: [] }) }
 vi.mock("../../hooks/usePlan", () => ({ usePlanQueue: () => ({ data: [] }) }))
 vi.mock("../../hooks/useAttention", () => ({ useAttention: () => ({ data: [] }) }))
 vi.mock("../../hooks/useWorkflow", () => ({ useWorkflowRuns: () => ({ data: [] }) }))
-vi.mock("../needsYou/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
+vi.mock("../attention/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
 vi.mock("../PlanApprovalModal", () => ({ PlanApprovalModal: () => null }))
 vi.mock("../OfflineDialog", () => ({ OfflineDialog: () => null }))
 vi.mock("../../hooks/useAgentSelection", () => ({ AgentSelectionProvider: ({ children }: { children: React.ReactNode }) => children }))

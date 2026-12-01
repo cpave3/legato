@@ -23,6 +23,7 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	numbers := make([]int, 0, len(reads))
 	for _, read := range reads {
 		numbers = append(numbers, read.Number)
+		recordCheckRuns(ctx, db, repo, read)
 	}
 	before := prStatuses(ctx, db, repo, numbers)
 	for _, read := range reads {
@@ -34,6 +35,7 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 		if status.Author == "" {
 			status.Author = before[read.Number].Author
 		}
+		status.keepMerges(before[read.Number], read.MergesRead)
 		raw, err := json.Marshal(status)
 		if err != nil {
 			continue
@@ -49,6 +51,41 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	if changed {
 		publishPRStatuses(bus, at, prRefs(repo, numbers...))
 	}
+}
+
+// keepMerges keeps whether GitHub merges a pull request by itself, as it was
+// last known, where a read did not say, and once it merged: a queue and
+// auto-merge are gone by then.
+func (s *PRStatus) keepMerges(before PRStatus, read bool) {
+	if !read || s.State == PRMerged {
+		s.AutoMerge, s.InMergeQueue = s.AutoMerge || before.AutoMerge, s.InMergeQueue || before.InMergeQueue
+	}
+}
+
+// recordCheckRuns keeps how long a read's check runs took.
+func recordCheckRuns(ctx context.Context, db *store.Store, repo string, read PRWatch) {
+	if err := db.RecordCheckRuns(ctx, checkRuns(repo, read.Checks)); err != nil {
+		log.Printf("pull requests: the check runs of %s#%d: %v", repo, read.Number, err)
+	}
+}
+
+// checkRuns are the check runs that completed, with how long each took; not
+// one that was skipped or cancelled, which says nothing of that.
+func checkRuns(repo string, checks []WatchCheck) []store.CheckRun {
+	var out []store.CheckRun
+	for _, c := range checks {
+		if !c.ranFor() {
+			continue
+		}
+		out = append(out, store.CheckRun{Repo: repo, Name: c.Name, RunID: c.RunID, Seconds: int64(c.CompletedAt.Sub(c.StartedAt).Seconds()), CompletedAt: c.CompletedAt.UTC().Format(time.RFC3339)})
+	}
+	return out
+}
+
+// ranFor says a check is a run that ended by itself, with how long it took.
+func (c WatchCheck) ranFor() bool {
+	ended := c.Conclusion == "SUCCESS" || c.Conclusion == "FAILURE"
+	return ended && c.RunID != 0 && !c.StartedAt.IsZero() && !c.CompletedAt.Before(c.StartedAt)
 }
 
 // keptStatus is a kept read.
@@ -182,12 +219,12 @@ var verdictTones = map[string]string{
 	PRCancelled: "needs", PRRunning: "needs", PRNeedsReview: "needs", PRBehind: "needs", PRBlocked: "needs",
 }
 
+func verdictTone(state string) string { return firstNonEmpty(verdictTones[state], "muted") }
+
 // View is a status as every API reports it.
 func (s PRStatus) View() PRStatusView {
 	view := PRStatusView{PRVerdict: s.Verdict()}
-	if view.Tone = verdictTones[view.State]; view.Tone == "" {
-		view.Tone = "muted"
-	}
+	view.Tone = verdictTone(view.State)
 	if s.ReadAt.IsZero() {
 		return view
 	}

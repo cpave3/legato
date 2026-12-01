@@ -11,6 +11,7 @@ import { isAgentToolInForeground } from "../lib/agentKind";
 import { agentSections, formatAgentTime, sectionLabels, stateSeconds, type AgentListSection } from "../lib/agentList";
 import { agentGroupLayout, type AgentGroupBlock } from "../lib/agentGroups";
 import { filterByStage, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage";
+import { WorkLine } from "./WorkLine";
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
 import { SubagentsLine } from "./SubagentTree";
 import { StageMenu } from "./StageMenu";
@@ -501,6 +502,7 @@ function AgentEntry({
         )}
         {/* Under Finished the group names the stage: a row gives only why. */}
         {finished ? <FinishedReason agent={agent} unread={unread} /> : <StageLine agent={agent} />}
+        <WorkLine work={agent.work} />
         <NeedsYouLine agent={agent} />
         <ReeveWaitLine agent={agent} />
         <HookGateLine agent={agent} />

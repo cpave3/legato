@@ -47,7 +47,8 @@ var (
 	// (review_loop_active).
 	ErrReviewLoopActive = errors.New("another review loop holds this pull request")
 	// ErrAuthorLoopActive is an author task whose agent already authors an
-	// open loop (author_loop_active).
+	// open loop that reviews (author_loop_active): one with its passes off
+	// does not count.
 	ErrAuthorLoopActive = errors.New("this task's agent already authors an open review loop")
 	// ErrRunLoopActive is a workflow run that already has an open loop.
 	ErrRunLoopActive = errors.New("this workflow run already has an open review loop")
@@ -123,7 +124,7 @@ type ReviewLoop struct {
 	Outcome     string `db:"outcome"`
 	Reason      string `db:"reason"`
 	// The settings. PassesOff is a handoff whose main turned its review
-	// passes off.
+	// passes off: its loop only remembers so, and does not hold its author.
 	PassesOff    bool `db:"passes_off"`
 	MaxPasses    int  `db:"max_passes"`
 	MaxReentries int  `db:"max_reentries"`
@@ -173,12 +174,22 @@ type ReviewLoop struct {
 	// why it last did, while the loop waits for the author to come back;
 	// StuckFrom the phase a loop stuck on that went stuck in (migration
 	// review_loop_reconcile). A change of phase clears them (clearAuthorAway).
-	AwaySince      string `db:"away_since"`
-	AwayWhy        string `db:"away_why"`
-	StuckFrom      string `db:"stuck_from"`
-	ChecksPolledAt string `db:"checks_polled_at"`
-	ChecksHeads    string `db:"checks_heads"`
-	ChecksPending  int    `db:"checks_pending"`
+	AwaySince string `db:"away_since"`
+	AwayWhy   string `db:"away_why"`
+	StuckFrom string `db:"stuck_from"`
+	// WaitingOn is what a loop waits on before its next pass, since
+	// WaitingSince; AuthorStoppedAt when its agent author was first seen
+	// stopped, at an activity mark, told once it said so (LEG-741). A
+	// transition never writes them: SetReviewLoopWaiting and
+	// SetReviewLoopAuthorStop do.
+	WaitingOn         string `db:"waiting_on"`
+	WaitingSince      string `db:"waiting_since"`
+	AuthorStoppedAt   string `db:"author_stopped_at"`
+	AuthorStoppedMark int64  `db:"author_stopped_mark"`
+	AuthorStoppedTold bool   `db:"author_stopped_told"`
+	ChecksPolledAt    string `db:"checks_polled_at"`
+	ChecksHeads       string `db:"checks_heads"`
+	ChecksPending     int    `db:"checks_pending"`
 	// MarkerKey keys the markers of what the loop leaves on GitHub: the
 	// loop ID, so two loops on one task never share one, or the old task
 	// ID of a converted loop, whose earlier posts are found by it. Pin refs
@@ -357,7 +368,9 @@ type ReviewLoopItem struct {
 	Posted       bool   `db:"posted" json:"posted,omitempty"`
 	Closed       bool   `db:"closed" json:"-"`
 	Delivered    bool   `db:"delivered" json:"-"`
-	CreatedAt    string `db:"created_at" json:"-"`
+	// ToldAt is when the author was told of it, "" before; no upsert writes it.
+	ToldAt    string `db:"told_at" json:"-"`
+	CreatedAt string `db:"created_at" json:"-"`
 }
 
 // ReviewLoopOpen is a loop to open with its pull requests, bottom first.
@@ -470,9 +483,9 @@ func openReviewLoopTx(ctx context.Context, tx *sqlx.Tx, open ReviewLoopOpen) (*R
 			return nil, false, err
 		}
 	}
-	if l.AgentAuthor && l.AuthorTask != "" {
+	if l.AgentAuthor && l.AuthorTask != "" && !l.PassesOff {
 		var other string
-		err := tx.GetContext(ctx, &other, `SELECT id FROM review_loops WHERE author_task = ? AND agent_author = 1 AND state = 'open'`, l.AuthorTask)
+		err := tx.GetContext(ctx, &other, `SELECT id FROM review_loops WHERE author_task = ? AND agent_author = 1 AND state = 'open' AND passes_off = 0`, l.AuthorTask)
 		switch {
 		case err == nil && open.YieldAuthor:
 			l.AgentAuthor = false
@@ -997,7 +1010,7 @@ func (s *Store) MarkReviewLoopItemPosted(ctx context.Context, loopID, id string)
 func (s *Store) MarkReviewLoopItemsDelivered(ctx context.Context, loopID string, ids []string) error {
 	return withTxDB(ctx, s, func(exec func(string, ...any) error) error {
 		for _, id := range ids {
-			if err := exec(`UPDATE review_loop_items SET delivered = 1 WHERE loop_id = ? AND id = ?`, loopID, id); err != nil {
+			if err := exec(`UPDATE review_loop_items SET told_at = CASE WHEN delivered = 0 THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') ELSE told_at END, delivered = 1 WHERE loop_id = ? AND id = ?`, loopID, id); err != nil {
 				return err
 			}
 		}

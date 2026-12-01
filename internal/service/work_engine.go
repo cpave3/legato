@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
@@ -112,6 +113,19 @@ type WorkEngineOptions struct {
 	// one that is declared, ReadPRWait at most. Nil reads nothing.
 	ReadPR     func(ctx context.Context, repo string, number int) error
 	ReadPRWait time.Duration
+	// ReadPRAgain is how long until a pull request is read again of which
+	// GitHub is still working out whether it merges (actReadAgain).
+	ReadPRAgain time.Duration
+	// StallMultiplier is work.stall_multiplier, read on each recompute;
+	// PassTimeout and ReviewSlots are review_passes.pass_timeout and
+	// max_concurrent. The zero value of each is the design's: 1, 45 minutes,
+	// and no slot known to be free.
+	StallMultiplier func(context.Context) float64
+	PassTimeout     time.Duration
+	ReviewSlots     int
+	// AppLogins are the configured logins of Legato's GitHub Apps
+	// (github.app_logins), besides those learned.
+	AppLogins []string
 	// Repositories are the configured ones, and OwnRepo is Legato's own
 	// (owner/name), whose pull requests alone running can be told of.
 	Repositories []string
@@ -141,7 +155,20 @@ type WorkEngine struct {
 	// workerLogged is the last change logged of each card away on a worker.
 	workerLogged map[string]workerChange
 
+	// actors do what is done about stalls, nil for nobody; healing keeps one
+	// sweep's tries at a time.
+	actorsMu sync.Mutex
+	actors   WorkActors
+	healing  sync.Mutex
+
 	times workTimes
+
+	// computes says this process computes (ComputeWhile).
+	computes atomic.Pointer[func() bool]
+
+	// actReads are the pull requests that waited presses had read, and when
+	// each is due again.
+	actReads map[string]time.Time
 }
 
 // NewWorkEngine is the engine on db.
@@ -222,6 +249,33 @@ func (e *WorkEngine) recompute(ctx context.Context, cards, prs []string, causes 
 	return c.run(ctx, false)
 }
 
+// ComputeWhile says when this process is the one that computes: never, for an
+// engine that is not told.
+func (e *WorkEngine) ComputeWhile(owner func() bool) { e.computes.Store(&owner) }
+
+// WorkOutRead works out again some cards, and those of pull requests, that
+// were just read: at once in the process that computes, which another tells.
+func (e *WorkEngine) WorkOutRead(ctx context.Context, cards, prs []string) error {
+	links, err := e.db.ListWorkLinksOf(ctx, store.WorkLinkPR, prs)
+	if err != nil {
+		return err
+	}
+	all := slices.Clone(cards)
+	for _, link := range links {
+		all = append(all, link.TaskID)
+	}
+	all = slices.DeleteFunc(all, func(id string) bool { return id == "" })
+	slices.Sort(all)
+	all = slices.Compact(all)
+	if owner := e.computes.Load(); owner != nil && (*owner)() {
+		return e.recompute(ctx, all, prs, []string{"refresh"})
+	}
+	for _, id := range all {
+		e.conditionsChanged(id)
+	}
+	return nil
+}
+
 // withWaiting are some cards with those that wait for something of theirs,
 // or of the pull requests, and those that wait for these in turn, sorted; and
 // with the cards beside them, which may come to wait.
@@ -278,6 +332,11 @@ type workCompute struct {
 
 	computed []WorkComputed
 	write    store.WorkItemsWrite
+	// acts are what was pressed of decisions, listed before the facts were
+	// read, so that none pressed since is dropped by older facts; acted the
+	// cards of those that this drops.
+	acts  []store.WorkActRow
+	acted []string
 }
 
 func (e *WorkEngine) compute(causes []string) *workCompute {
@@ -314,6 +373,7 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 		}
 	}
 	c.dropGone()
+	c.dropActed()
 	revision, err := c.engine.db.ApplyWorkItems(ctx, c.write)
 	if err != nil {
 		return err
@@ -335,6 +395,10 @@ func (c *workCompute) run(ctx context.Context, sweep bool) error {
 
 // read reads the cards' facts, with what each waits for.
 func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
+	var err error
+	if c.acts, err = c.engine.db.ListWorkActs(ctx); err != nil {
+		return nil, err
+	}
 	facts, unread, err := readWorkFacts(ctx, c.engine.db, c.now, c.engine.opts.ReeveWakes, c.cards)
 	if err != nil {
 		return nil, err
@@ -348,8 +412,10 @@ func (c *workCompute) read(ctx context.Context) (map[string]*WorkFacts, error) {
 			return opts.Contained(repo, commit, other)
 		}
 	}
-	c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before)
-	return facts, err
+	if c.write.Met, err = readWorkConditions(ctx, c.engine.db, opts, c.now, facts, c.before); err != nil {
+		return nil, err
+	}
+	return facts, c.engine.setClock(ctx, facts, c.before, c.now)
 }
 
 // derive works out one item, and writes it when it differs from its row. An
@@ -372,6 +438,10 @@ func (c *workCompute) derive(ctx context.Context, f *WorkFacts) {
 		c.write.Changed = append(c.write.Changed, row)
 	}
 	c.logDerived(ctx, f, before.State, row)
+	c.logDecisions(ctx, f, before, state)
+	if f.begunSincePark() {
+		c.write.Unparked = append(c.write.Unparked, f.TaskID)
+	}
 	c.computed = append(c.computed, done)
 }
 
@@ -389,6 +459,9 @@ func (c *workCompute) dropGone() {
 				from = last.state
 			}
 			c.log(id, from, "", "")
+			for _, d := range loggedDecisions(workOfRow(row).WorkState) {
+				c.logDecision(id, "", d, store.WorkDecisionDecided) // its card was archived or deleted
+			}
 			c.workerLogged[id] = workerChange{}
 		}
 	}
@@ -457,6 +530,7 @@ func (c *workCompute) log(id, from, to, reason string) {
 // tell says what a write changed, and that a sweep ended.
 func (c *workCompute) tell(revision int64, sweep bool) {
 	p := events.WorkItemsChangedPayload{TaskIDs: slices.Clone(c.write.Gone), Revision: revision, AsOf: c.now.UTC(), Sweep: sweep, Unread: slices.Sorted(maps.Keys(c.unread))}
+	p.TaskIDs = append(p.TaskIDs, c.acted...)
 	for _, row := range c.write.Changed {
 		p.TaskIDs = append(p.TaskIDs, row.TaskID)
 	}
@@ -464,12 +538,17 @@ func (c *workCompute) tell(revision int64, sweep bool) {
 		return
 	}
 	slices.Sort(p.TaskIDs)
-	p = LimitWorkItems(p)
-	if c.engine.opts.Bus != nil {
-		c.engine.opts.Bus.Publish(events.Event{Type: events.EventWorkItemsChanged, At: c.now, Payload: p})
+	p.TaskIDs = slices.Compact(p.TaskIDs)
+	c.engine.publish(LimitWorkItems(p))
+}
+
+// publish says it here, and to the other processes.
+func (e *WorkEngine) publish(p events.WorkItemsChangedPayload) {
+	if e.opts.Bus != nil {
+		e.opts.Bus.Publish(events.Event{Type: events.EventWorkItemsChanged, At: e.opts.Now(), Payload: p})
 	}
-	if c.engine.opts.Tell != nil {
-		c.engine.opts.Tell(p)
+	if e.opts.Tell != nil {
+		e.opts.Tell(p)
 	}
 }
 
@@ -530,7 +609,14 @@ func (e *WorkEngine) List(ctx context.Context) (WorkItems, error) {
 		item.Worker = workers[row.TaskID]
 		out.Items = append(out.Items, item)
 	}
+	acts, err := e.acts(ctx)
+	if err != nil {
+		return WorkItems{}, err
+	}
 	addUnblocks(out.Items)
+	for i := range out.Items {
+		out.Items[i].decided(acts)
+	}
 	return out, nil
 }
 
@@ -567,9 +653,20 @@ func (e *WorkEngine) Get(ctx context.Context, taskID string) (*WorkItem, error) 
 		return nil, err
 	}
 	item.Worker = workers[taskID]
+	return item, e.join(ctx, item)
+}
+
+// join gives one item what is joined as it is served: what waits for it, and
+// what was pressed of its decisions.
+func (e *WorkEngine) join(ctx context.Context, item *WorkItem) error {
 	waiting, err := e.waiting(ctx)
-	item.Unblocks = waiting.unblocked(taskID)
-	return item, err
+	if err != nil {
+		return err
+	}
+	item.Unblocks = waiting.unblocked(item.TaskID)
+	acts, err := e.acts(ctx)
+	item.decided(acts)
+	return err
 }
 
 // waiting is which items wait for what, as they are kept.
@@ -633,8 +730,11 @@ func (e *WorkEngine) Facts(ctx context.Context, taskID string) (*WorkFacts, erro
 	for _, row := range rows {
 		before[row.TaskID] = row
 	}
-	_, err = readWorkConditions(ctx, e.db, e.opts, e.opts.Now(), facts, before)
-	return facts[taskID], err
+	now := e.opts.Now()
+	if _, err = readWorkConditions(ctx, e.db, e.opts, now, facts, before); err != nil {
+		return nil, err
+	}
+	return facts[taskID], e.setClock(ctx, facts, before, now)
 }
 
 // History is a work item's changes of state, newest first.
@@ -690,7 +790,9 @@ func (e *WorkEngine) workerSources(ctx context.Context, now time.Time) ([]WorkSo
 	var out []WorkSource
 	for _, w := range workers {
 		if slices.ContainsFunc(away, func(a store.AwayTask) bool { return a.WorkerInstanceID == w.InstanceID }) {
-			out = append(out, e.opts.Budgets.source(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now))
+			source := e.opts.Budgets.source(WorkSourceWorker, w.InstanceID, storeTime(strValue(w.LastPullAt)), now)
+			source.Behind = source.Behind || w.UnreachableSince != nil || w.RefusedAt != nil
+			out = append(out, source)
 		}
 	}
 	return out, nil

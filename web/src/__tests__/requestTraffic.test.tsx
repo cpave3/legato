@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import { useQuery, QueryClientProvider } from "@tanstack/react-query"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { Layout } from "../components/Layout"
+import { Layout } from "../components/shell/Layout"
 import { QuerySyncProvider } from "../components/QuerySyncProvider"
 import { PlanQueuePage } from "../pages/PlanQueuePage"
 import App from "../App"
@@ -75,7 +75,7 @@ describe("web request traffic", () => {
       if (path === "/api/navigation-summary") return response({ attention: 0, review: 0, plans: 0, workflow_attention: 0, agents: 0 })
       if (path === "/api/board") return response({ columns: [], workspaces: [] })
       if (path === "/api/workflows") return response({ definitions: [], errors: [], repositories: [] })
-      // The needs-you rail, on every page.
+      // The Attention rail, on every page.
       if (path === "/api/attention") return response({ items: [], total: 0, hidden_groups: 0 })
       throw new Error(`unexpected request: ${path}`)
     }))
@@ -302,7 +302,7 @@ describe("web request traffic", () => {
     expect(counts.get("/api/navigation-summary")).toBe(1)
     expect(counts.has("/api/review/queue")).toBe(false)
     expect(counts.has("/api/workflow-runs")).toBe(false)
-    // The needs-you rail's view, once: plans' own changes do not ask again.
+    // The Attention rail's view, once: plans' own changes do not ask again.
     expect(counts.get("/api/attention")).toBe(1)
     expect(counts.has("/api/agents")).toBe(false)
 
@@ -358,7 +358,7 @@ it("reads an agent's card again when the cards change", async () => {
   expect(reads).toBe(2)
 })
 
-it("reads the board again when Attention changes, so a card says what needs the operator", async () => {
+it("reads the board again when the state engine writes, so a card says what needs the operator", async () => {
   let reads = 0
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
     const path = requestPath(input)
@@ -375,7 +375,7 @@ it("reads the board again when Attention changes, so a card says what needs the 
 
   render(<QueryClientProvider client={createQueryClient()}><QuerySyncProvider><BoardTitle /></QuerySyncProvider></QueryClientProvider>)
   await screen.findByText("Before")
-  act(() => { websocket.handler?.({ type: "attention_changed" }) })
+  act(() => { websocket.handler?.({ type: "work_items_changed" }) })
   await screen.findByText("After")
   expect(reads).toBe(2)
 })

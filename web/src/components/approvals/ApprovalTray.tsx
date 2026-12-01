@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useModalLayer } from "../ui/useModalLayer"
 import { useApprovals } from "../../hooks/useApprovals"
@@ -115,7 +115,7 @@ export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
   )
 }
 
-export function ApprovalCard({ approval, focused, onDone }: { approval: Approval; focused: boolean; onDone: () => Promise<void> }) {
+export function ApprovalCard({ approval, focused, head, onDone }: { approval: Approval; focused: boolean; head?: ReactNode; onDone: () => Promise<void> }) {
   const { baseUrl } = useServer()
   const decision = useApprovalDecision(baseUrl, approval, onDone)
   const { denying, setDenying, note, setNote, noteRef, denyRef } = useDenyNote()
@@ -132,7 +132,7 @@ export function ApprovalCard({ approval, focused, onDone }: { approval: Approval
       data-focused={focused ? "true" : undefined}
       className={`rounded-xl border bg-lw-raised p-4 md:rounded-lg md:p-3 ${focused ? "border-lw-accent ring-1 ring-lw-accent-ring" : "border-lw-line"}`}
     >
-      <ApprovalHeader approval={approval} />
+      <ApprovalHeader approval={approval} head={head} />
       <SourceBody approval={approval} baseUrl={baseUrl} onDone={onDone} />
 
       {questions.length > 0 ? (

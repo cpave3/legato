@@ -2,15 +2,15 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
 import { ChevronRight, X } from "lucide-react"
 import { cn } from "../lib/utils"
-import { badgeText, badgeTone, navIcons, sectionActive, sectionName, type NavSection } from "../lib/navSections"
+import { badgeTone, navIcons, sectionActive, sectionBadge, sectionName, type NavSection } from "../lib/navSections"
 import { animatedAgentActivityEnabled, setAnimatedAgentActivityEnabled } from "../lib/appearancePreferences"
 import { NavIcon } from "./NavRail"
 import { useModalLayer } from "./ui/useModalLayer"
 
-function Badge({ count, tone, className }: { count: number; tone: NavSection["tone"]; className?: string }) {
+function Badge({ section, className }: { section: Pick<NavSection, "count" | "badge" | "tone">; className?: string }) {
   return (
-    <span aria-hidden="true" className={cn("h-4 min-w-4 rounded-lg px-1 text-center font-lw-mono text-[10px] leading-4", badgeTone[tone ?? "neutral"], className)}>
-      {badgeText(count)}
+    <span aria-hidden="true" className={cn("h-4 min-w-4 rounded-lg px-1 text-center font-lw-mono text-[10px] leading-4", badgeTone[section.tone ?? "neutral"], className)}>
+      {sectionBadge(section)}
     </span>
   )
 }
@@ -21,47 +21,39 @@ const tabClass = (active: boolean) => cn(
 )
 
 // MobileTabBar is the bar along the foot of a phone: the four sections used
-// most, and More for the rest.
-export function MobileTabBar({ sections, connected, moreOpen, onMore, needsYouOpen, onNeedsYou }: {
+// most, Mission first, and More for the rest.
+export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
   sections: Record<string, NavSection>
   connected: boolean
   moreOpen: boolean
   onMore: () => void
-  needsYouOpen: boolean
-  onNeedsYou: () => void
 }) {
   const { pathname, search } = useLocation()
   // On a phone the agent list and the ensemble are one tab, with the
   // ensemble's grid and its count.
   const agents: NavSection = { ...sections.agents, icon: navIcons.ensemble, count: sections.ensemble.count, tone: "live", noun: sections.ensemble.noun }
-  const tabs = [sections.board, agents, sections.review]
-  const needsYou = sections.needsYou
+  const tabs = [sections.mission, sections.board, agents, sections.review]
   const rest = [sections.plans, sections.learning, sections.workflows]
   const restCount = rest.reduce((sum, section) => sum + (section.count ?? 0), 0)
-  const restActive = moreOpen || [...rest, sections.attention, sections.shipping, sections.macros, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
+  const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
 
   return (
     <nav aria-label="Primary navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--theme-border,#222228)] bg-lw-rail px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 font-lw md:hidden">
       <span role="status" aria-label="Connection" className={cn("absolute right-2 bottom-full rounded-t px-2 text-[10px] bg-lw-rail", connected ? "text-lw-faint" : "text-lw-error")}>{connected ? "sync" : "offline"}</span>
-      <button type="button" onClick={onNeedsYou} aria-label={needsYou.count ? `Needs you: ${needsYou.count} waiting` : "Needs you"} aria-expanded={needsYouOpen}
-        className={cn(tabClass(needsYouOpen), needsYou.count ? "text-lw-needs" : "")}>
-        <NavIcon d={needsYou.icon} size={22} />
-        <span className="whitespace-nowrap">{needsYou.count ? `Needs you · ${badgeText(needsYou.count)}` : "Needs you"}</span>
-      </button>
       {tabs.map((section) => {
         const active = section.key === "agents" ? pathname.startsWith("/agents") : sectionActive(section, pathname, search)
         return (
           <Link key={section.key} to={section.to} aria-label={sectionName(section)} aria-current={active ? "page" : undefined} className={tabClass(active)}>
             <NavIcon d={section.icon} size={22} />
             <span>{section.label}</span>
-            {!!section.count && <Badge count={section.count} tone={section.tone} className="absolute left-1/2 top-0 ml-1.5" />}
+            {!!section.count && <Badge section={section} className="absolute left-1/2 top-0 ml-1.5" />}
           </Link>
         )
       })}
       <button type="button" onClick={onMore} aria-label={restCount ? `More: ${restCount} waiting` : "More"} aria-expanded={moreOpen} className={tabClass(restActive)}>
         <NavIcon d={navIcons.more} size={22} />
         <span>More</span>
-        {restCount > 0 && <Badge count={restCount} tone="neutral" className="absolute left-1/2 top-0 ml-1.5" />}
+        {restCount > 0 && <Badge section={{ count: restCount, tone: "neutral" }} className="absolute left-1/2 top-0 ml-1.5" />}
       </button>
     </nav>
   )
@@ -84,7 +76,7 @@ function SectionRow({ section, label, onClick }: { section: NavSection; label?: 
     <Link to={section.to} onClick={onClick} aria-label={sectionName({ ...section, label: label ?? section.label })} aria-current={sectionActive(section, pathname, search) ? "page" : undefined} className={row}>
       <span>{label ?? section.label}</span>
       <span className="flex items-center gap-2">
-        {!!section.count && <Badge count={section.count} tone={section.tone} />}
+        {!!section.count && <Badge section={section} />}
         <ChevronRight size={16} aria-hidden="true" className="text-lw-faint" />
       </span>
     </Link>
@@ -186,7 +178,6 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
             )}
           </div>
           <Group label="Queues">
-            <SectionRow section={sections.attention} onClick={onClose} />
             <SectionRow section={sections.shipping} onClick={onClose} />
             <SectionRow section={sections.plans} />
             <SectionRow section={sections.learning} />

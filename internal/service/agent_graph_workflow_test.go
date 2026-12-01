@@ -296,9 +296,10 @@ func TestARunWithNoRunningAgentIsLeftOut(t *testing.T) {
 	}
 }
 
-func TestAnAgentInTwoRunsListsTheOneThatNeedsYouFirst(t *testing.T) {
+func TestAnAgentInTwoRunsListsTheNewerFirst(t *testing.T) {
 	f := newWorkflowGraphFixture(t)
-	// wr-a's agent.run step is LEG-4's; LEG-4 is idle, so wr-a needs you.
+	// wr-a's agent.run step is LEG-4's. Which of them needs the operator is the
+	// state engine's answer, and the server's order by it.
 	f.workflowRun(t, "wr-a", "running", "implement", "",
 		graphStep{"implement", "agent.run", "automatic", ""})
 	f.agentStep(t, "wr-a", "implement", "LEG-4")
@@ -308,13 +309,13 @@ func TestAnAgentInTwoRunsListsTheOneThatNeedsYouFirst(t *testing.T) {
 
 	graph := f.read(t)
 	want := []AgentWorkflowPlace{
-		{RunID: "wr-a", StepID: "implement", Role: AgentRoleAgent},
 		{RunID: "wr-b", StepID: "after", Role: AgentRoleAwaited},
+		{RunID: "wr-a", StepID: "implement", Role: AgentRoleAgent},
 	}
 	if got := workflowsOf(t, graph, "LEG-4"); !reflect.DeepEqual(got, want) {
 		t.Errorf("LEG-4's workflows = %+v, want %+v", got, want)
 	}
-	if !graph.Runs["wr-a"].NeedsAttention || graph.Runs["wr-b"].NeedsAttention {
-		t.Errorf("runs = %+v, want only wr-a needing you", graph.Runs)
+	if graph.Runs["wr-a"].NeedsAttention || graph.Runs["wr-b"].NeedsAttention {
+		t.Errorf("runs = %+v, want none that says it needs you", graph.Runs)
 	}
 }

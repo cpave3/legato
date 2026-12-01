@@ -12,19 +12,20 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/engine/version"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/tui"
 )
 
 // brokerOwnerPoll is how soon a process that has just taken the broker's
 // socket starts what it owes.
 const brokerOwnerPoll = time.Second
 
-// workRuntime is the state engine of one process, and the log of where other
-// surfaces disagree with it.
+// workRuntime is the state engine of one process.
 type workRuntime struct {
-	engine        *service.WorkEngine
-	contains      *service.CommitContainment
-	disagreements *service.WorkDisagreements
-	stop          func()
+	links    *service.WorkLinks
+	engine   *service.WorkEngine
+	contains *service.CommitContainment
+	ctx      context.Context
+	stop     func()
 }
 
 // startWork keeps the links of every thread to its work item, and the state
@@ -32,13 +33,21 @@ type workRuntime struct {
 // start and every WorkLinkSweepEvery, and what an event names as it happens.
 // The engine serves what is kept in any process.
 func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(context.Context, ipc.Message)) *workRuntime {
+	rt := newWorkRuntime(ctx, cfg, db, bus, send)
+	rt.start(bus, owner)
+	return rt
+}
+
+// newWorkRuntime is the engine as the broker's tools and the API read it,
+// which computes nothing until it is started.
+func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, send func(context.Context, ipc.Message)) *workRuntime {
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
 	disagreements := service.NewWorkDisagreements(db, nil)
-	// Shipping's list only reads, so any process has it; the runs come with
-	// the workflow service (compareRuns).
+	// Shipping's list only reads, so any process has it.
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
-	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
+	shipping := service.NewReviewRunCaller(reviews, service.ReviewRunOptions{})
+	disagreements.UseShipping(shipping)
 	go disagreements.Run(ctx)
 	contains := commitContainment(cfg)
 	opts := workOptions(cfg, db, bus)
@@ -46,11 +55,26 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	opts.Tell, opts.Declared, opts.ReeveWakes = workItemsTeller(ctx, db, send), tellConditions(ctx, db, send), cfg.Reeve.Watch.Wake
 	opts.Untied, opts.Load, opts.Compare = links.Untied, service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, disagreements.Compare
 	engine := service.NewWorkEngine(db, opts)
-	links.After = engine.Linked
+	shipping.SetWork(engine)
+	links.After = func(ctx context.Context, l service.WorkLinked) {
+		engine.Linked(ctx, l)
+		if l.All {
+			// Beside the sweep: a resume takes its time.
+			go engine.Heal(ctx)
+		}
+	}
 	if bus != nil {
 		engine.Watch(ctx, bus)
 	}
+	return &workRuntime{links: links, engine: engine, contains: contains, ctx: ctx, stop: cancel}
+}
+
+// start computes while this process serves the broker.
+func (rt *workRuntime) start(bus *events.Bus, owner func() bool) {
+	ctx, links := rt.ctx, rt.links
+	rt.engine.ComputeWhile(owner)
 	links.Watch(ctx, bus, owner)
+	go whileBrokerOwner(ctx, owner, service.WorkActReadTick, rt.engine.ReadWaiting)
 	go func() {
 		started, begun := context.WithCancel(ctx)
 		whileBrokerOwner(started, owner, brokerOwnerPoll, func(ctx context.Context) {
@@ -60,7 +84,6 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return &workRuntime{engine: engine, contains: contains, disagreements: disagreements, stop: cancel}
 }
 
 // newWorkConditions is the state engine as what declares and clears
@@ -74,7 +97,8 @@ func newWorkConditions(cfg *config.Config, db *store.Store, bus *events.Bus, dec
 
 // workOptions are what every state engine of a configuration is made with.
 func workOptions(cfg *config.Config, db *store.Store, bus *events.Bus) service.WorkEngineOptions {
-	opts := service.WorkEngineOptions{Bus: bus, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus)}
+	opts := service.WorkEngineOptions{Bus: bus, AppLogins: cfg.GitHub.AppLogins, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus),
+		StallMultiplier: stallMultiplier(db), PassTimeout: cfg.ReviewPasses.PassTimeoutDuration(), ReviewSlots: reviewSlots(cfg)}
 	for _, r := range cfg.Repositories {
 		if r.Repo != "" {
 			opts.Repositories = append(opts.Repositories, r.Repo)
@@ -134,9 +158,9 @@ func (rt *approvalRuntime) carryWork(handoffs *service.HandoffWorkerService) {
 	}
 }
 
-// compareRuns holds the work items against what their runs say as well.
-func (rt *approvalRuntime) compareRuns(workflows *service.WorkflowService) {
-	if rt.disagreements != nil && workflows != nil {
-		rt.disagreements.UseRuns(workflows)
+// showWork has the TUI show the work as the state engine has it.
+func (rt *approvalRuntime) showWork(app *tui.App) {
+	if rt != nil && rt.work != nil {
+		app.SetWork(rt.work)
 	}
 }

@@ -1,16 +1,24 @@
 import { useEffect, useState } from "react"
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
-import { Layout } from "./components/Layout"
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom"
+import { Layout } from "./components/shell/Layout"
 import { TokenPrompt } from "./components/TokenPrompt"
 import { AgentsPage } from "./pages/Agents"
 import { BoardPage } from "./pages/Board"
 import {
-  AttentionPage, AuditPage, LearningDetailPage, LearningsPage, MacrosPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage, UsagePage,
+  AttentionPage, AuditPage, LearningDetailPage, LearningsPage, MacrosPage, MissionControlPage, MissionItemPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage, UsagePage,
   ReviewBriefPage, ReviewQueuePage, ReviewTourPage, SessionHistoryPage, SettingsPage, ShippingPage, WorkflowEditPage,
   WorkflowPage, WorkflowRunPage, WorkflowsPage,
 } from "./pages/lazyPages"
 import { clearToken } from "./lib/auth"
 import { SettingsRequestError, useSettings } from "./hooks/useSettings"
+
+// AttentionRoute is the list of every Attention item (?view=all); Mission
+// Control took the place of the dashboard that was at the bare address.
+export function AttentionRoute() {
+  const { search } = useLocation()
+  if (new URLSearchParams(search).get("view") === "all") return <AttentionPage />
+  return <Navigate to={{ pathname: "/mission", search }} replace />
+}
 
 export default function App() {
   const [authState, setAuthState] = useState<"checking" | "ok" | "needs_token">("checking")
@@ -68,7 +76,9 @@ export default function App() {
           <Route path="/workflows/new" element={<WorkflowEditPage mode="new" />} />
           <Route path="/workflows/:name" element={<WorkflowPage />} />
           <Route path="/workflows/:name/edit" element={<WorkflowEditPage mode="edit" />} />
-          <Route path="/attention" element={<AttentionPage />} />
+          <Route path="/mission" element={<MissionControlPage />} />
+          <Route path="/mission/:taskId" element={<MissionItemPage />} />
+          <Route path="/attention" element={<AttentionRoute />} />
           <Route path="/learning" element={<LearningsPage />} />
           <Route path="/learning/:learningId" element={<LearningDetailPage />} />
           <Route path="/reports" element={<ReportsPage />} />

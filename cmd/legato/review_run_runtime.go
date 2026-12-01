@@ -33,6 +33,9 @@ func attachReviewRuns(deps integrationDeps, reviews *service.ReviewPassService) 
 		SummaryDir: filepath.Join(workflowArtifactRoot(deps.cfg), "review-summaries"),
 	})
 	caller.SetWorkflows(deps.workflows)
+	if deps.approvals != nil && deps.approvals.work != nil {
+		caller.SetWork(deps.approvals.work)
+	}
 	step.Attach(caller)
 	if steps := service.ReviewLoopStepsOf(deps.workflows.Executor(service.ReviewOpenStepType)); steps != nil {
 		steps.Attach(caller)

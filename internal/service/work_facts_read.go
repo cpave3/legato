@@ -44,6 +44,8 @@ type workFactsReader struct {
 	loops  map[string]*store.ReviewLoop
 	owners map[string]string
 	layers map[string][]store.ReviewLoopPR
+	// sessions are the agents that run or are interrupted.
+	sessions workSessions
 }
 
 // readWorkFacts reads the facts of the given cards, by ID. A card that is
@@ -52,7 +54,7 @@ type workFactsReader struct {
 func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bool, ids []string) (facts map[string]*WorkFacts, unread map[string]error, err error) {
 	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, unread: map[string]error{}, threads: map[string]map[string]string{}, owners: map[string]string{}, loops: map[string]*store.ReviewLoop{}}
 	for _, step := range []func(context.Context, []string) error{
-		r.readCards, r.readThreads, r.readPRs, r.readLoops, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms,
+		r.readCards, r.readThreads, r.readSessions, r.readPRs, r.readLoops, r.readLoopAuthors, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms, r.readStallActs, r.readParks,
 	} {
 		if err := step(ctx, ids); err != nil {
 			return nil, nil, err
@@ -145,8 +147,11 @@ func (r *workFactsReader) readPRs(ctx context.Context, _ []string) error {
 	for _, named := range prs {
 		numbers[named[0].Repo] = append(numbers[named[0].Repo], named[0].Number)
 	}
-	rows := map[string]map[int]store.PRStatusRow{}
+	rows, taken := map[string]map[int]store.PRStatusRow{}, map[string]map[string][]int64{}
 	for repo, of := range numbers {
+		if taken[repo], err = r.db.CheckRunSeconds(ctx, repo); err != nil {
+			return err
+		}
 		if rows[repo], err = r.db.PRStatuses(ctx, repo, of); err != nil {
 			return err
 		}
@@ -154,7 +159,7 @@ func (r *workFactsReader) readPRs(ctx context.Context, _ []string) error {
 	for _, id := range slices.Sorted(maps.Keys(prs)) {
 		if f := r.card(store.WorkLinkPR, id); f != nil {
 			named := prs[id]
-			f.PRs = append(f.PRs, prFact(named, rows[named[0].Repo][named[0].Number]))
+			f.PRs = append(f.PRs, prFact(named, rows[named[0].Repo][named[0].Number], taken[named[0].Repo]))
 		}
 	}
 	return nil
@@ -162,7 +167,7 @@ func (r *workFactsReader) readPRs(ctx context.Context, _ []string) error {
 
 // prFact is a pull request as the cache has it, else as the places that
 // name it do, not read yet.
-func prFact(places []store.WorkPR, row store.PRStatusRow) WorkPRFact {
+func prFact(places []store.WorkPR, row store.PRStatusRow, taken map[string][]int64) WorkPRFact {
 	status, read := keptStatus(row)
 	if !read {
 		status = PRStatus{Repo: places[0].Repo, Number: places[0].Number, Title: workPRTitle(places)}
@@ -172,8 +177,8 @@ func prFact(places []store.WorkPR, row store.PRStatusRow) WorkPRFact {
 	}
 	return WorkPRFact{Repo: status.Repo, Number: status.Number, Title: status.Title, URL: status.URL, State: status.State, Draft: status.Draft,
 		Head: status.Head, HeadBranch: status.HeadBranch, BaseBranch: status.BaseBranch, Verdict: status.Verdict(), Stale: status.Stale,
-		Failing: status.named(CheckFailing, false), FailingOnBase: status.named(CheckFailingOnBase, false), MergeState: status.MergeState,
-		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
+		Failing: status.named(CheckFailing, false), FailingOnBase: status.named(CheckFailingOnBase, false), MergeState: status.MergeState, Running: runningChecks(status, taken),
+		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, AutoMerge: status.AutoMerge, InMergeQueue: status.InMergeQueue, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
 }
 
 // loopIDs are the cards' loops, and those that hold their pull requests:
@@ -268,12 +273,16 @@ func (r *workFactsReader) addLoop(rec *store.ReviewLoop, passes []WorkPassFact) 
 func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
 	// As confirmed has it: at its clean pass, confirmed at GitHub's heads, and
 	// not sent back to review since.
-	approved := rec.Phase == ReviewPhaseClean && !rec.ConfirmClean && approvedAtConfirm(rec)
+	stands := (rec.Phase == ReviewPhaseClean || rec.Phase == ReviewPhaseStuck) && !rec.ConfirmClean && approvedAtConfirm(rec)
 	fact := WorkLoopFact{ID: rec.ID, Owner: r.owners[rec.ID], Repo: rec.Repo, Open: rec.State == store.ReviewLoopOpenState, Phase: rec.Phase,
-		Outcome: rec.Outcome, Reason: rec.Reason, Approved: approved, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
+		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
 		RunID: rec.RunID, HandoffID: rec.HandoffID, Pass: rec.Pass, MaxPasses: rec.MaxPasses, Stewarding: stewarding(rec), Held: rec.Held,
 		LastWake: rec.LastWake, HumanGate: humanGate(rec), AuthorAway: rec.AwayWhy, LastWakeAt: storeTime(rec.LastWakeAt),
 		CreatedAt: storeTime(rec.CreatedAt), ConfirmedAt: storeTime(rec.ConfirmedAt), ClosedAt: storeTime(rec.ClosedAt), ReadAt: r.now}
+	fact.WaitingOn, fact.WaitingSince, fact.AwaySince, fact.DeliveredPass = rec.WaitingOn, storeTime(rec.WaitingSince), storeTime(rec.AwaySince), rec.DeliveredPass
+	if rec.Phase == ReviewPhaseWaitingForReviewer {
+		fact.WaitingOn, fact.WaitingSince = ReviewWaitingOnReviewerSlot, storeTime(rec.QueuedAt)
+	}
 	if rec.AwaySince != "" && fact.AuthorAway == "" {
 		fact.AuthorAway = "it could not be told"
 	}
@@ -342,11 +351,30 @@ func (r *workFactsReader) liveSteps(ctx context.Context, runID string) ([]WorkSt
 		if slices.Contains(settledSteps, step.Status) {
 			continue
 		}
-		out = append(out, WorkStepFact{Path: step.Path, Title: step.Title, Type: step.ExecutorType, Status: step.Status, Mode: reviewWaitMode(step), Error: step.Error, Moot: step.Moot,
+		fact := WorkStepFact{Path: step.Path, Title: step.Title, Type: step.ExecutorType, Status: step.Status, Mode: reviewWaitMode(step), Error: step.Error, Moot: step.Moot,
 			WaitsForAgent: step.Status == "waiting_manual" && waitsForAgentToEnd(view.Run) && workflows.taskHasRunningAgent(ctx, view.Run.TaskID),
-			StartedAt:     storeTime(strValue(step.StartedAt)), EndedAt: storeTime(strValue(step.CompletedAt))})
+			StartedAt:     storeTime(strValue(step.StartedAt)), EndedAt: storeTime(strValue(step.CompletedAt)),
+			ErrorCode: step.ErrorCode, EndsOnEnd: endsOnEnd(step), OnLoop: step.Status == WorkflowStepWaiting && reviewWaitingSteps[step.ExecutorType]}
+		fact.PR = waitedMerge(view, step)
+		if (step.Status == "waiting_agent" || step.Status == "suspended") && workflowAgentStep(step.ExecutorType) {
+			r.stepAgent(view, &fact)
+		}
+		out = append(out, fact)
 	}
 	return out, nil
+}
+
+// waitedMerge is the pull request a step waits to merge, "" for another step.
+func waitedMerge(view *store.WorkflowRunView, step store.WorkflowStep) string {
+	if step.ExecutorType != PRWaitStepType || step.Status != WorkflowStepWaiting {
+		return ""
+	}
+	with, _ := stepWith(view, step.Path)
+	target, err := prWaitTarget(with)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s#%d", target.repo, target.number)
 }
 
 // addStepWaits adds what a run's steps wait for: their service (not the
@@ -367,16 +395,8 @@ func (r *workFactsReader) addStepWaits(f *WorkFacts, run *WorkRunFact, holds []s
 }
 
 func (r *workFactsReader) readAgents(ctx context.Context, _ []string) error {
-	sessions, err := r.db.ListAgentSessions(ctx)
-	if err != nil {
-		return err
-	}
-	interrupted, err := r.db.ListInterruptedAgentSessions(ctx)
-	if err != nil {
-		return err
-	}
 	reachable := sync.OnceValue(func() bool { return reeveReachableIn(ctx, r.db, r.wakes) })
-	for _, s := range append(sessions, interrupted...) {
+	for _, s := range r.sessions.all {
 		f := r.card(store.WorkLinkAgent, s.ExecutionID)
 		if f == nil {
 			continue
@@ -385,6 +405,7 @@ func (r *workFactsReader) readAgents(ctx context.Context, _ []string) error {
 		fact := WorkAgentFact{ExecutionID: s.ExecutionID, TaskID: s.TaskID, Slot: s.Slot, Kind: s.AgentKind, Status: s.Status, Activity: s.Activity,
 			Stage: s.WorkStage, StageReason: s.WorkStageReason, StageSince: storeTime(s.WorkStageSince), StartKind: s.StartKind,
 			RunID: s.WorkflowRunID, StartedAt: storeTime(s.StartedAt), ReadAt: r.now,
+			ActivityAt: storeTime(s.ActivityAt), WorkToolFact: toolFact(s),
 			Glance: Glance(GlanceInput{Status: s.Status, Activity: s.Activity, NeedsItems: s.OpenItems - s.OpenDoneItems,
 				PlanPending: s.PlanPending, Stage: s.WorkStage, ReeveWait: wait})}
 		f.Agents = append(f.Agents, fact)
@@ -402,13 +423,13 @@ func (r *workFactsReader) readPlans(ctx context.Context, _ []string) error {
 	}
 	for _, p := range plans {
 		if f := r.card(store.WorkLinkPlan, p.ID); f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
+			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, ExecutionID: r.sessions.main[p.TaskID].ExecutionID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
 		}
 	}
 	pending, err := r.db.ListAllPendingPlans(ctx)
 	for _, p := range pending {
 		if f := r.facts[p.ParentTaskID]; f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, Title: f.Card.Title, Status: "proposed", Swarm: true,
+			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, ExecutionID: r.sessions.main[p.ParentTaskID].ExecutionID, Title: f.Card.Title, Status: "proposed", Swarm: true,
 				UpdatedAt: storeTime(p.CreatedAt), ReadAt: r.now})
 		}
 	}
@@ -529,10 +550,34 @@ func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 		if f := r.facts[a.TaskID]; f != nil {
 			view := awayTaskFromRow(a)
 			f.Away = &WorkAwayFact{HandoffID: a.HandoffID, Worker: firstNonEmpty(a.WorkerName, a.WorkerInstanceID), WorkerID: a.WorkerInstanceID,
-				State: a.State, View: view.View, Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
+				State: a.State, View: view.View, Ended: awayEnded(view), Why: awayWhy(view), Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
 	return err
+}
+
+// awayEnded is how a worker ended a handoff, "" while it has it.
+func awayEnded(a AwayTask) string {
+	switch {
+	case a.LostAt != "":
+		return AwayViewLost
+	case a.State == store.HandoffFailed:
+		return AwayViewFailed
+	case a.State == store.HandoffDone:
+		return AwayViewDone
+	}
+	return ""
+}
+
+// awayWhy is why a worker failed a handoff, or how it was lost.
+func awayWhy(a AwayTask) string {
+	switch awayEnded(a) {
+	case AwayViewLost:
+		return cutBytes(plainText(a.Lost), keptWorkText)
+	case AwayViewFailed:
+		return cutBytes(plainText(a.Failure), keptWorkText)
+	}
+	return ""
 }
 
 // readHandoffs reads the cards a main handed to this worker.
@@ -560,6 +605,17 @@ func (r *workFactsReader) readSwarms(ctx context.Context, _ []string) error {
 			reason = WorkWaitSwarmStep
 		}
 		r.wait(r.facts[d.ParentTaskID], reason, d.SubtaskID, d.Title, d.Since)
+	}
+	return err
+}
+
+// readParks reads the cards the operator parked.
+func (r *workFactsReader) readParks(ctx context.Context, _ []string) error {
+	parks, err := r.db.ListWorkParks(ctx, slices.Sorted(maps.Keys(r.facts)))
+	for _, park := range parks {
+		if park.Complete {
+			r.facts[park.TaskID].Park = &WorkParkFact{Reason: park.Reason, At: storeTime(park.ParkedAt), PRs: splitList(park.PRs)}
+		}
 	}
 	return err
 }

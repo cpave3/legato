@@ -13,19 +13,19 @@ To start the web server, see [Web server](/legato/running/web-server/). To run i
 
 On a wide screen, a rail on the left holds every page. A count beside a page says how many things there wait on you, or how many agents are at work. At the foot are **Settings**, the server switcher when you use more than one Legato, and the connection state (`sync`, or a red `offline`).
 
-On the right of every page is the **Needs you** rail: what needs you now, from agents and from Legato, newest first. Each item says what kind it is (Action, Question, Done, Approval, Failed…), which task or run it comes from and when, what is needed, and what it blocks. A command or slash command has **Copy**, a link has its address to open, and the item's actions are buttons: **Done**, an answer to a question, **Reply…**, **Dismiss**. The rail pushes the page aside rather than covering it. Fold it with the arrow in its header to a thin strip with the count and one icon per item; hover over an icon to read the item. It stays folded in that browser. The header's sliders open [what the rail shows](/legato/using/attention/#the-needs-you-rail), and when some kinds are switched off its foot says how many, with a link to the Attention page, which always lists everything. On an agent's page, that agent's items are marked **this agent**, and the message box says your next message closes them.
+On the right of every page is **Attention**: what agents ask now, then the decisions of your work as [Mission Control](/legato/using/mission-control/) ranks them, then alerts. Each entry says what kind it is (Approval, Question, Merge, Plan, Alert…), which work it is of and since when, and what is needed. The title of a decision opens its work's page. A command or slash command has **Copy**, a link has its address to open, and the item's actions are buttons: **Merge #12**, **Done**, an answer to a question, **Reply…**. An alert has **Dismiss**; a decision has none. The rail pushes the page aside rather than covering it. Fold it with the arrow in its header to a thin strip with the count and one icon per item; hover over an icon to read the item. It stays folded in that browser; [Mission Control](/legato/using/mission-control/) keeps a fold of its own. The header's sliders open [what the rail shows](/legato/using/attention/#the-rail), and when some kinds are switched off its foot says how many, with a link to the list of every Attention item. On an agent's page, that agent's items are marked **this agent**, and the message box says your next message closes them.
 
 When something Legato needs is missing on the machine it runs on, such as tmux or your default agent tool, a red strip at the top of every page names it with the fix. Fix it there, then press **Check again**. It shows the same required checks as [`legato doctor`](/legato/reference/cli/#running-legato), and only once you are signed in.
 
 While Legato is not fully set up, a **Setup n/N** chip at the top right counts what is done: the checks passing, a default agent tool chosen, a repository added, and a device paired. A ticket tracker is listed too, but it is optional and not counted. Press the chip to see the list, with a way to each item in Settings. **Hide the checklist** hides it on every device. It comes back if a required check fails later. Under the list, **More setup** has a card for each optional feature: the sandbox, credentials, workers, review passes, swarms, Learn, the Reeve and workflow templates. Each card says whether the feature is on, off, or needs something, such as bubblewrap. **Set up** takes you to its place, and **Docs** to its page here.
 
-An empty page offers the next step. An empty board offers **New task** and **Import**. With no agents, the Agents page offers **Start an agent**. With no workflows, the Workflows page links to how to write one. When nothing needs you but setup is not finished, the Attention page says so and opens the setup checklist, so a quiet list is not mistaken for all clear.
+An empty page offers the next step. An empty board offers **New task** and **Import**. With no agents, the Agents page offers **Start an agent**. With no workflows, the Workflows page links to how to write one. When nothing waits but setup is not finished, the list of every Attention item says so and opens the setup checklist, so a quiet list is not mistaken for all clear.
 
-On a phone, a tab bar along the bottom holds **Needs you**, **Board**, **Agents**, **Review** and **More**. **Needs you · N** opens the rail's list as a sheet: the same items and actions, approvals first, with focus mode for agents' questions and **Close**; its foot links to the Attention page. A link to an approval, or a notification, opens the sheet on it. The sheet also opens by itself when something waits, and once you close it, it stays closed for a while; see [the needs-you rail](/legato/using/attention/#the-needs-you-rail). **More** opens the other pages, Attention among them, the server in use, and a few settings.
+On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**, **Review** and **More**. The bell on Mission opens the rail's list as a sheet: the same entries and actions, with focus mode for agents' questions and **Close**; its foot links to the list of every Attention item. A link to an approval, or a notification, opens the sheet on it. The sheet also opens by itself when something waits, and once you close it, it stays closed for a while; see [the rail](/legato/using/attention/#the-rail). **More** opens the other pages, the server in use, and a few settings.
 
 | Page | What it is for |
 | --- | --- |
-| **Attention** | Everything that needs you, in one list. See [Attention and approvals](/legato/using/attention/). |
+| **Mission** | Where every piece of work is, what is blocked, and what needs you. See [Mission Control](/legato/using/mission-control/). |
 | **Agents** | The agent list and one agent's conversation or terminal. |
 | **Ensemble** | Every running agent at once, as tiles. |
 | **Board** | The kanban board. See [Board and tasks](/legato/using/board/). |
@@ -163,13 +163,13 @@ Select any agent of a [swarm](/legato/using/swarms/) and the page shows the swar
 
 ## Attention, plans, reviews and workflows
 
-- **Attention** groups what needs you under **Needs intervention**, **Ready for review** and **Merge blockers**. See [Attention and approvals](/legato/using/attention/).
+- **Attention** (**All in Attention** at the foot of the rail) lists every item, in the rail's order, with what is for information last. See [Attention and approvals](/legato/using/attention/).
 - **Plans** is the queue of plans waiting for your decision; open one to read it, comment, answer its questions and approve it. See [Plans](/legato/using/plans/).
-- **Shipping** lists every review loop of pull requests, whichever workflow or handoff started it, ready to merge first: each row leads with its status (ready to merge, needs you, agent working, in review), then its checks and its steward. **Refresh** reads GitHub again. See [Review passes](/legato/using/review-passes/#every-review-loop-at-once-shipping).
+- **Shipping** lists every review loop of pull requests, whichever workflow or handoff started it, ready to merge first: each row leads with the state of its work and the button for what only you can do, as on Mission Control, then its checks and its steward. **Refresh** reads GitHub again. See [Review passes](/legato/using/review-passes/#every-review-loop-at-once-shipping).
 - **Review** is the queue of review tours; open one to step through the changes and ask the agent about them. See [Reviews](/legato/using/reviews/).
 - **Flows** shows workflow runs, those that need you first, and the workflows you can run. Select a workflow's title to see it drawn as a graph of its steps; on a phone the graph runs top to bottom, a run keeps its list of steps with a **Graph** button, and a step's details open in a sheet from the bottom. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui).
 
-Requests from agents that wait for you (permissions, questions, credentials) appear in a tray at the bottom right of every page. See [Approvals](/legato/using/attention/#approvals).
+Requests from agents that wait for you (permissions, questions, credentials) are in the rail on the right of every page, the **Attention** sheet on a phone. See [Approvals](/legato/using/attention/#approvals).
 
 ## Reports, learning and audit
 
@@ -187,7 +187,7 @@ Settings is split into sections, grouped by what you are doing. On a wide screen
 
 | Group | Sections |
 | --- | --- |
-| You | **Appearance** (app and terminal theme, motion, this Legato's theme and tint, the TUI's theme and icons), **Attention** (the needs-you rail, notifications in this browser, on the desktop and by ntfy, and what notifies), **Input and terminal** (the switch key, prompt detection, dictation, the TUI's editor and keys, tmux options) |
+| You | **Appearance** (app and terminal theme, motion, this Legato's theme and tint, the TUI's theme and icons), **Attention** (what the rail shows, notifications in this browser, on the desktop and by ntfy, and what notifies), **Input and terminal** (the switch key, prompt detection, dictation, the TUI's editor and keys, tmux options) |
 | Agents | **Agents** (defaults, Claude Code, Codex and Chimera, what agents get, [skills](/legato/agent-tools/skills/), [managed hooks](/legato/agent-tools/managed-hooks/), resources, engrams), **Repositories** (repositories, directory presets, guidance, fresh clones, worktrees), **Sandbox**, and **Macros**, which opens its own page |
 | Features | **Reeve**, **Swarms**, **Review passes**, **Learn**: each feature's own switch comes first |
 | Services | **Board and tickets** (workspaces, columns, Jira, Burnlite), **Integrations** (GitHub, Argus, MCP servers, Home Assistant, Manticore) |

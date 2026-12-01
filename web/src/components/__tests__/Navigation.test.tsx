@@ -1,12 +1,14 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router-dom"
+import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { Layout } from "../Layout"
+import { Layout } from "../shell/Layout"
+import { openNeedsYou } from "../../lib/railState"
 
 const { state } = vi.hoisted(() => ({
   state: {
-    summary: { agents: 0, attention: 0, review: 0, plans: 0, workflow_attention: 0, learning: 0 } as Record<string, number>,
+    summary: { agents: 0, attention: 0, review: 0, plans: 0, workflow_attention: 0, learning: 0 } as Record<string, unknown>,
     connected: true,
     lost: false,
     servers: [] as { name: string; url: string }[],
@@ -21,8 +23,8 @@ vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: undefine
 vi.mock("../../hooks/useServer", () => ({
   useServer: () => ({ servers: state.servers, activeServerName: "Local", baseUrl: "", setActiveServer: state.setActiveServer }),
 }))
-vi.mock("../needsYou/NeedsYouSheet", () => ({ NeedsYouSheet: ({ onClose }: { onClose: () => void }) => <div role="dialog" aria-label="Needs you"><button onClick={onClose}>Close</button></div> }))
-vi.mock("../needsYou/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
+vi.mock("../attention/NeedsYouSheet", () => ({ NeedsYouSheet: ({ onClose }: { onClose: () => void }) => <div role="dialog" aria-label="Attention"><button onClick={onClose}>Close</button></div> }))
+vi.mock("../attention/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
 vi.mock("../PlanApprovalModal", () => ({ PlanApprovalModal: () => null }))
 vi.mock("../OfflineDialog", () => ({ OfflineDialog: () => null }))
 vi.mock("../approvals/ApprovalTray", () => ({ ApprovalTray: () => <section aria-label="Approvals" />, ApprovalFocus: () => null, useApprovalLink: () => {} }))
@@ -64,7 +66,7 @@ describe("the rail", () => {
     renderAt("/board")
 
     const names = within(rail()).getAllByRole("link").map((link) => link.textContent)
-    expect(names).toEqual(["Attention", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Flows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
+    expect(names).toEqual(["Mission", "Agents", "Ensemble", "Board", "Review", "Shipping", "Plans", "Flows", "Macros", "Learning", "Reports", "Remote", "Audit", "Settings"])
     expect(within(rail()).getAllByRole("separator")).toHaveLength(3)
     expect(within(rail()).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page")
   })
@@ -80,14 +82,34 @@ describe("the rail", () => {
   })
 
   it("counts what waits in each section", () => {
-    state.summary = { agents: 0, attention: 24, review: 1, plans: 8, workflow_attention: 3, learning: 5 }
+    state.summary = { agents: 0, attention: 24, review: 1, plans: 8, workflow_attention: 3, learning: 5, mission: { min: 4, max: 4 } }
     renderAt("/board")
 
-    expect(within(rail()).getByRole("link", { name: "Attention: 24 items" })).toBeTruthy()
+    const mission = within(rail()).getByRole("link", { name: "Mission: 4 need you" })
+    expect(mission.getAttribute("href")).toBe("/mission")
+    expect(within(mission).getByText("4")).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Review: 1 to review" })).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Plans: 8 to decide" })).toBeTruthy()
     expect(within(rail()).getByRole("link", { name: "Flows: 3 need attention" })).toBeTruthy()
     expect(within(within(rail()).getByRole("link", { name: "Learning: 5 to decide" })).getByText("5")).toBeTruthy()
+  })
+
+  it.each([
+    [{ min: 1, max: 4 }, "Mission: 1+ need you", "1+"],
+    [{ min: 0, max: 2 }, "Mission: 0+ need you", "0+"],
+    [{ min: 0, max: 0 }, "Mission", ""],
+    [undefined, "Mission", ""],
+  ])("counts Needs you on Mission as a range while some are last known", (mission, name, badge) => {
+    state.summary = { ...state.summary, mission }
+    renderAt("/board")
+    expect(within(rail()).getByRole("link", { name }).textContent).toBe(`Mission${badge}`)
+  })
+
+  it("has no slot or count for the list of every Attention item", () => {
+    state.summary = { ...state.summary, attention: 24 }
+    renderAt("/attention?view=all")
+    expect(within(rail()).queryByRole("link", { name: /Attention/ })).toBeNull()
+    expect(within(rail()).queryByText("24")).toBeNull()
   })
 
   it("says whether the page is in touch with Legato", () => {
@@ -110,24 +132,15 @@ describe("the rail", () => {
 })
 
 describe("the phone's tab bar", () => {
-  it("keeps five tabs, Needs you first with what the rail counts, and what More holds counted on it", () => {
-    state.summary = { agents: 2, attention: 10, review: 1, plans: 8, workflow_attention: 0, learning: 3, rail: 4, peer_approvals: 1 }
-    renderAt("/board")
+  it("keeps five tabs, Mission first with its count, and what More holds counted on it", () => {
+    state.summary = { agents: 2, attention: 10, review: 1, plans: 8, workflow_attention: 0, learning: 3, rail: 4, peer_approvals: 1, mission: { min: 1, max: 3 } }
+    renderAt("/mission")
 
     const names = within(tabs()).getAllByRole("link").map((link) => link.getAttribute("aria-label"))
-    expect(names).toEqual(["Board", "Agents: 2 non-idle", "Review: 1 to review"])
-    const needsYou = within(tabs()).getByRole("button", { name: "Needs you: 5 waiting" })
-    expect(needsYou.textContent).toContain("Needs you · 5")
+    expect(names).toEqual(["Mission: 1+ need you", "Board", "Agents: 2 non-idle", "Review: 1 to review"])
+    expect(within(tabs()).getByRole("link", { name: /Mission/ }).getAttribute("aria-current")).toBe("page")
     expect(within(tabs()).getByRole("button", { name: "More: 11 waiting" })).toBeTruthy()
-  })
-
-  it("opens the Needs you sheet from its tab, and closes it", () => {
-    renderAt("/board")
-    fireEvent.click(within(tabs()).getByRole("button", { name: /Needs you/ }))
-    const sheet = screen.getByRole("dialog", { name: "Needs you" })
-    expect(within(tabs()).getByRole("button", { name: /Needs you/ }).getAttribute("aria-expanded")).toBe("true")
-    fireEvent.click(within(sheet).getByRole("button", { name: "Close" }))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(within(tabs()).queryByRole("button", { name: /Needs you/ })).toBeNull()
   })
 })
 
@@ -140,7 +153,7 @@ describe("the More sheet", () => {
     const sheet = screen.getByRole("dialog", { name: "More" })
 
     const queues = within(sheet).getByRole("group", { name: "Queues" })
-    expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Attention", "Shipping", "Plans8", "Learning2"])
+    expect(within(queues).getAllByRole("link").map((link) => link.textContent)).toEqual(["Shipping", "Plans8", "Learning2"])
     const tools = within(sheet).getByRole("group", { name: "Tools" })
     expect(within(tools).getAllByRole("link").map((link) => link.textContent)).toEqual(["Workflows", "Macros", "Reports", "Remote", "Audit log"])
     expect(within(sheet).getByRole("link", { name: "Pair with QR code" }).getAttribute("href")).toBe("/settings?pair=qr")
@@ -176,9 +189,9 @@ describe("the More sheet", () => {
 })
 
 
-describe("the needs-you sheet by itself", () => {
+describe("the Attention sheet by itself", () => {
   const waiting = { id: "a1", producer: "agents", signal_kind: "agent_waiting", source_key: "ex-1", source_revision: "1", title: "Waiting", reason: "", category: "agent", urgency: "normal", task_id: "task-9" }
-  function at(width: number) {
+  function at(width: number, page = <h1>Page</h1>) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(max-width: 767px)" && width < 768, media: query,
       addEventListener: () => {}, removeEventListener: () => {},
@@ -188,7 +201,7 @@ describe("the needs-you sheet by itself", () => {
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={["/board"]}>
-          <Routes><Route element={<Layout />}><Route path="*" element={<h1>Page</h1>} /></Route></Routes>
+          <Routes><Route element={<Layout />}><Route path="*" element={page} /></Route></Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     )
@@ -197,16 +210,42 @@ describe("the needs-you sheet by itself", () => {
 
   it("opens on a phone when something waits, and a close keeps it away", async () => {
     at(390)
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Needs you" })).getByRole("button", { name: "Close" }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Attention" })).getByRole("button", { name: "Close" }))
     cleanup()
     at(390)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
+  })
+
+  it("closes on any navigation, the same page with another search included, but not on one a page makes of its own", async () => {
+    const taken = vi.fn<(navigate: NavigateFunction) => void>()
+    function Page() {
+      const navigate = useNavigate()
+      useEffect(() => taken(navigate), [navigate])
+      return <h1>Page</h1>
+    }
+    const go: NavigateFunction = ((to: string, options?: object) => taken.mock.lastCall![0](to, options)) as NavigateFunction
+    at(390, <Page />)
+    const open = () => screen.queryByRole("dialog", { name: "Attention" })
+    const reopen = async () => { act(() => openNeedsYou()); await waitFor(() => expect(open()).not.toBeNull()) }
+    await waitFor(() => expect(open()).not.toBeNull())
+    // A page that keeps its filter in the address.
+    await act(async () => { await go("/board?filter=x", { replace: true }) })
+    expect(open()).not.toBeNull()
+    await act(async () => { await go("/board?highlight_task=T-1") })
+    await waitFor(() => expect(open()).toBeNull())
+    await reopen()
+    // A link to where the page is already.
+    await act(async () => { await go("/board?highlight_task=T-1", { replace: true }) })
+    await waitFor(() => expect(open()).toBeNull())
+    // A link to an approval opens it, and its address is put right after.
+    await act(async () => { await go("/board?approval=ap-1") })
+    await waitFor(() => expect(open()).not.toBeNull())
   })
 
   it("never opens by itself on a wider screen", async () => {
     at(1280)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
   })
 })

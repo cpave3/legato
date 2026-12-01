@@ -23,6 +23,10 @@ describe("background", () => {
     expect(getTextWidth(page.counts)).toBeGreaterThan(COUNTS_TEXT_WIDTH - 2 * getTextWidth(" "))
   })
 
+  it("counts by the group Legato put an agent in", () => {
+    expect(background([agent("", { glance: "needs_you" }), agent("working", { glance: "needs_you" }), agent("", { glance: "working" }), agent("", { glance: "finished" })])).toMatchObject({ alert: "● 2" })
+  })
+
   it("leaves out what has none, and the bright side empty when no one needs the operator", () => {
     const page = background([agent("working"), agent("working"), agent("dead", { status: "dead" })])
 

@@ -36,6 +36,48 @@ type WorkFacts struct {
 	// is in, "" for none.
 	Conditions []WorkConditionFact `json:"conditions,omitempty"`
 	Cycle      string              `json:"cycle,omitempty"`
+	// StallActs are what was done about its stalls, oldest first; StalledBy
+	// the stall it was kept with, "" for none; Behind the names of the sources
+	// past their budgets. Limits are the configured thresholds.
+	StallActs []WorkStallActFact `json:"stall_acts,omitempty"`
+	StalledBy string             `json:"stalled_by,omitempty"`
+	Behind    []string           `json:"behind,omitempty"`
+	Limits    WorkLimits         `json:"limits,omitzero"`
+	// Operator is the operator's login on GitHub, "" while it is not known;
+	// Open the decisions the item had when it was last worked out; Frees how
+	// many items wait for it; Park that the operator parked it, nil for not.
+	Operator string         `json:"operator,omitempty"`
+	Open     []WorkOpenFact `json:"open,omitempty"`
+	Frees    int            `json:"frees,omitempty"`
+	Park     *WorkParkFact  `json:"park,omitempty"`
+}
+
+// WorkParkFact is that the operator parked the item: why, and when.
+type WorkParkFact struct {
+	Reason string    `json:"reason"`
+	At     time.Time `json:"at"`
+	// PRs are its open pull requests then, each at its head.
+	PRs []string `json:"prs,omitempty"`
+}
+
+// WorkLimits are the thresholds that are configured: what every threshold is
+// multiplied by (work.stall_multiplier, 1 for 0) and the review pass timeout
+// (45 minutes for 0).
+type WorkLimits struct {
+	Multiplier  float64       `json:"multiplier,omitempty"`
+	PassTimeout time.Duration `json:"pass_timeout,omitempty"`
+}
+
+// WorkStallActFact is something done about a stall (store.WorkStallTry,
+// store.WorkStallNudge).
+type WorkStallActFact struct {
+	Key  string    `json:"key"`
+	Kind string    `json:"kind"`
+	Act  string    `json:"act,omitempty"`
+	By   string    `json:"by,omitempty"`
+	At   time.Time `json:"at"`
+	// MovedAt is when the stall's thread had last moved then.
+	MovedAt time.Time `json:"moved_at,omitzero"`
 }
 
 // WorkCardFact is the card itself.
@@ -85,14 +127,31 @@ type WorkPRFact struct {
 	Failing       []string `json:"failing,omitempty"`
 	FailingOnBase []string `json:"failing_on_base,omitempty"`
 	MergeState    string   `json:"merge_state,omitempty"`
+	// Running are the check runs of its head under way.
+	Running []WorkCheckFact `json:"running,omitempty"`
 	// Author opened it, and ApprovedBy are whose approval stands at the
 	// head.
 	Author     string   `json:"author,omitempty"`
 	ApprovedBy []string `json:"approved_by,omitempty"`
+	// ByApp says one of Legato's GitHub Apps opened it. AutoMerge and
+	// InMergeQueue say GitHub merges it by itself.
+	ByApp        bool `json:"by_app,omitempty"`
+	AutoMerge    bool `json:"auto_merge,omitempty"`
+	InMergeQueue bool `json:"in_merge_queue,omitempty"`
+	// Frees is how many items wait for its merge.
+	Frees int `json:"frees,omitempty"`
 	// ReadAt is when GitHub was read, zero before it was; ChangedAt when a
 	// read last differed.
 	ReadAt    time.Time `json:"read_at,omitzero"`
 	ChangedAt time.Time `json:"changed_at,omitzero"`
+}
+
+// WorkCheckFact is a check run under way. Usual is the median of what its
+// last runs took, 0 when that is not known.
+type WorkCheckFact struct {
+	Name      string        `json:"name"`
+	StartedAt time.Time     `json:"started_at"`
+	Usual     time.Duration `json:"usual,omitempty"`
 }
 
 // WorkLoopFact is a review loop of the item, or one that reviews its pull
@@ -126,7 +185,62 @@ type WorkLoopFact struct {
 	ClosedAt    time.Time       `json:"closed_at,omitzero"`
 	Layers      []WorkLayerFact `json:"layers,omitempty"`
 	Passes      []WorkPassFact  `json:"passes,omitempty"`
-	ReadAt      time.Time       `json:"read_at"`
+	// ApprovalStands says the approval of its clean pass does, stuck since or
+	// not.
+	ApprovalStands bool `json:"approval_stands,omitempty"`
+	// WaitingOn is what it waits on before its next pass
+	// (ReviewWaitingOn...), since WaitingSince. SlotFreeSince is since when a
+	// reviewer slot is free for a pass that waits for one, zero while none is.
+	WaitingOn     string    `json:"waiting_on,omitempty"`
+	WaitingSince  time.Time `json:"waiting_since,omitzero"`
+	SlotFreeSince time.Time `json:"slot_free_since,omitzero"`
+	// AwaySince is since when its author could not be told. DeliveredPass is
+	// the last pass it was told of; of the items it must answer, Answered are
+	// and OpenAnswers are not. Told are the failing checks it was told of.
+	AwaySince     time.Time       `json:"away_since,omitzero"`
+	DeliveredPass int             `json:"delivered_pass,omitempty"`
+	Answered      int             `json:"answered,omitempty"`
+	OpenAnswers   int             `json:"open_answers,omitempty"`
+	Told          []WorkToldFact  `json:"told,omitempty"`
+	Author        *WorkAuthorFact `json:"author,omitempty"`
+	ReadAt        time.Time       `json:"read_at"`
+}
+
+// WorkToldFact is a failing check of a pull request, at a head, that the
+// loop's author was told of, since when it stood.
+type WorkToldFact struct {
+	PR    int       `json:"pr"`
+	Head  string    `json:"head"`
+	Since time.Time `json:"since"`
+}
+
+// What an agent that something waits on is.
+const (
+	WorkAgentRunning     = "running"
+	WorkAgentInterrupted = "interrupted"
+	WorkAgentGone        = "gone"
+)
+
+// WorkToolFact is what an agent's tool calls say of its progress: the last
+// known, since when one runs, and what its held stop waits on. NoStarts says
+// nothing tells since when a call runs.
+type WorkToolFact struct {
+	LastToolAt time.Time `json:"last_tool_at,omitzero"`
+	ToolSince  time.Time `json:"tool_since,omitzero"`
+	Gate       string    `json:"gate,omitempty"`
+	NoStarts   bool      `json:"no_starts,omitempty"`
+}
+
+// WorkAuthorFact is the agent author of a loop; nil for a person. Waits says
+// it waits for the Reeve or the operator.
+type WorkAuthorFact struct {
+	TaskID      string    `json:"task_id"`
+	ExecutionID string    `json:"execution_id,omitempty"`
+	State       string    `json:"state"`
+	Activity    string    `json:"activity,omitempty"`
+	ActivityAt  time.Time `json:"activity_at,omitzero"`
+	WorkToolFact
+	Waits bool `json:"waits,omitempty"`
 }
 
 // WorkLayerFact is a pull request of a loop, as the loop's record has it.
@@ -137,14 +251,20 @@ type WorkLayerFact struct {
 	CleanHead  string `json:"clean_head,omitempty"`
 	PinnedHead string `json:"pinned_head,omitempty"`
 	AuthorTask string `json:"author_task,omitempty"`
+	// Task is the card the pull request is of, and Approved that CleanHead is
+	// the head it is at; both read for one item's page alone (Show).
+	Task     string `json:"task,omitempty"`
+	Approved bool   `json:"approved,omitempty"`
 }
 
-// WorkPassFact is a pass of a loop.
+// WorkPassFact is a pass of a loop. Line is what it said in one line, read
+// for one item's page alone (Show).
 type WorkPassFact struct {
 	Pass      int       `json:"pass"`
 	State     string    `json:"state"`
 	Verdict   string    `json:"verdict,omitempty"`
 	Reason    string    `json:"reason,omitempty"`
+	Line      string    `json:"line,omitempty"`
 	StartedAt time.Time `json:"started_at,omitzero"`
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 }
@@ -179,10 +299,35 @@ type WorkStepFact struct {
 	Error string `json:"error,omitempty"`
 	// Moot says the step's pull request no longer needs it (LEG-733);
 	// WaitsForAgent that a manual step waits for a running agent to end.
-	Moot          bool      `json:"moot,omitempty"`
-	WaitsForAgent bool      `json:"waits_for_agent,omitempty"`
-	StartedAt     time.Time `json:"started_at,omitzero"`
-	EndedAt       time.Time `json:"ended_at,omitzero"`
+	Moot          bool   `json:"moot,omitempty"`
+	WaitsForAgent bool   `json:"waits_for_agent,omitempty"`
+	ErrorCode     string `json:"error_code,omitempty"`
+	// Attempt is the attempt a step that waits for its agent is at, Agent
+	// that agent; EndsOnEnd says it waits only for the agent to end.
+	Attempt   string             `json:"attempt,omitempty"`
+	Agent     *WorkStepAgentFact `json:"agent,omitempty"`
+	EndsOnEnd bool               `json:"ends_on_end,omitempty"`
+	// PR is the pull request a step waits to merge (owner/name#12); OnLoop
+	// says it waits on its run's review loop.
+	PR        string    `json:"pr,omitempty"`
+	OnLoop    bool      `json:"on_loop,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	EndedAt   time.Time `json:"ended_at,omitzero"`
+}
+
+// WorkStepAgentFact is the agent a step waits for, in a state
+// (WorkAgent...), doing what it does since Since.
+type WorkStepAgentFact struct {
+	TaskID      string    `json:"task_id"`
+	Slot        string    `json:"slot,omitempty"`
+	ExecutionID string    `json:"execution_id,omitempty"`
+	State       string    `json:"state"`
+	Activity    string    `json:"activity,omitempty"`
+	Since       time.Time `json:"since,omitzero"`
+	// Unreported says it has reported no activity yet; LastToolAt is its last
+	// tool call known.
+	Unreported bool      `json:"unreported,omitempty"`
+	LastToolAt time.Time `json:"last_tool_at,omitzero"`
 }
 
 // WorkAgentFact is an agent of the item, running or interrupted.
@@ -197,22 +342,27 @@ type WorkAgentFact struct {
 	Stage       string    `json:"stage,omitempty"`
 	StageReason string    `json:"stage_reason,omitempty"`
 	StageSince  time.Time `json:"stage_since,omitzero"`
-	StartKind   string    `json:"start_kind,omitempty"`
-	RunID       string    `json:"run_id,omitempty"`
-	StartedAt   time.Time `json:"started_at,omitzero"`
-	ReadAt      time.Time `json:"read_at"`
+	// ActivityAt is when its activity last changed.
+	ActivityAt time.Time `json:"activity_at,omitzero"`
+	WorkToolFact
+	StartKind string    `json:"start_kind,omitempty"`
+	RunID     string    `json:"run_id,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
+	ReadAt    time.Time `json:"read_at"`
 }
 
 // WorkPlanFact is a plan of the item's card, a swarm's pending one among
-// them (Swarm).
+// them (Swarm). ExecutionID is the agent that waits for its verdict: its
+// task's own, in the main slot, as plan_pending has it.
 type WorkPlanFact struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title,omitempty"`
-	Status    string    `json:"status"`
-	Revision  int       `json:"revision,omitempty"`
-	Swarm     bool      `json:"swarm,omitempty"`
-	UpdatedAt time.Time `json:"updated_at,omitzero"`
-	ReadAt    time.Time `json:"read_at"`
+	ID          string    `json:"id"`
+	ExecutionID string    `json:"execution_id,omitempty"`
+	Title       string    `json:"title,omitempty"`
+	Status      string    `json:"status"`
+	Revision    int       `json:"revision,omitempty"`
+	Swarm       bool      `json:"swarm,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at,omitzero"`
+	ReadAt      time.Time `json:"read_at"`
 }
 
 // WorkBriefFact is a review brief. Pending counts its items that the
@@ -221,15 +371,18 @@ type WorkPlanFact struct {
 // or a step of its run that waits for the brief. Dismissed says the operator
 // took it out of the review queue.
 type WorkBriefFact struct {
-	ID        string    `json:"id"`
-	LoopID    string    `json:"loop_id"`
-	Revision  int       `json:"revision"`
-	State     string    `json:"state"`
-	Pending   int       `json:"pending,omitempty"`
-	HoldsGate bool      `json:"holds_gate,omitempty"`
-	Dismissed bool      `json:"dismissed,omitempty"`
-	EndedAt   time.Time `json:"ended_at,omitzero"`
-	ReadAt    time.Time `json:"read_at"`
+	ID        string `json:"id"`
+	LoopID    string `json:"loop_id"`
+	Revision  int    `json:"revision"`
+	State     string `json:"state"`
+	Pending   int    `json:"pending,omitempty"`
+	HoldsGate bool   `json:"holds_gate,omitempty"`
+	Dismissed bool   `json:"dismissed,omitempty"`
+	// Current says nothing replaced it: the newest of its loop, whose pull
+	// requests no newer loop holds; for one item\'s page alone (Show).
+	Current bool      `json:"current,omitempty"`
+	EndedAt time.Time `json:"ended_at,omitzero"`
+	ReadAt  time.Time `json:"read_at"`
 }
 
 // WorkQueueFact is an entry of the review queue: a ready tour with chapters
@@ -276,13 +429,18 @@ type WorkerWork struct {
 // from a worker that sends none, or has lost the card. ReadAt is when the
 // worker was last heard.
 type WorkAwayFact struct {
-	HandoffID string      `json:"handoff_id"`
-	Worker    string      `json:"worker,omitempty"`
-	WorkerID  string      `json:"worker_id"`
-	State     string      `json:"state"`
-	View      string      `json:"view,omitempty"`
-	Work      *WorkerWork `json:"work,omitempty"`
-	ReadAt    time.Time   `json:"read_at,omitzero"`
+	HandoffID string `json:"handoff_id"`
+	Worker    string `json:"worker,omitempty"`
+	WorkerID  string `json:"worker_id"`
+	State     string `json:"state"`
+	View      string `json:"view,omitempty"`
+	// Ended is done, failed or lost (AwayViewDone and so on), as last known,
+	// whether or not its worker is reached now; "" while the worker has it.
+	Ended string `json:"ended,omitempty"`
+	// Why is the failure of one it failed, or how one was lost.
+	Why    string      `json:"why,omitempty"`
+	Work   *WorkerWork `json:"work,omitempty"`
+	ReadAt time.Time   `json:"read_at,omitzero"`
 }
 
 // WorkHandFact is a card handed to this worker, whose handoff is open.
@@ -457,11 +615,11 @@ func (f *WorkFacts) outside(now time.Time, b WorkBudgets) []WorkSource {
 	return out
 }
 
-// source is the worker the card is away on, behind as well while the state
-// it derived rests on a source behind there.
+// source is the worker the card is away on, behind as well while it is not
+// reached, or the state it derived rests on a source behind there.
 func (a *WorkAwayFact) source(now time.Time, b WorkBudgets) WorkSource {
 	worker := b.source(WorkSourceWorker, a.WorkerID, a.ReadAt, now)
-	worker.Behind = worker.Behind || (a.Work != nil && len(a.Work.Behind) > 0)
+	worker.Behind = worker.Behind || a.View == AwayViewUnreachable || a.View == AwayViewNotAccepted || (a.Work != nil && len(a.Work.Behind) > 0)
 	return worker
 }
 

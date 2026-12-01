@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ago, attentionCopy, elapsed, inputText, runWithAttention, producedValues, secretInputNames, stepMark, inputsLabel, runState, runSubject, runSummary, sourceLabel, stepIntent, stepPosition, stepSegments, triggerText } from "../workflowView"
+import { ago, attentionCopy, elapsed, inputText, producedValues, secretInputNames, stepMark, inputsLabel, runState, runSubject, runSummary, sourceLabel, stepIntent, stepPosition, stepSegments, triggerText } from "../workflowView"
 
 const step = (step_id: string, title: string, status: string) => ({ step_id, title, status })
 
@@ -17,6 +17,26 @@ describe("runState", () => {
     expect(runState({ status: "suspended" })).toEqual({ tone: "idle", label: "Suspended" })
     expect(stepMark({ step_id: "build", title: "Build", status: "suspended" }, { status: "suspended" })).toEqual({ glyph: "‖", tone: "idle" })
     expect(runSummary({ status: "suspended", steps: [step("read", "Read", "succeeded"), step("build", "Build the stack", "suspended")] })).toEqual({ text: "“Build the stack” is suspended: Legato stopped while its agent was working. Resume it to go on." })
+  })
+
+  it("says a run may need the operator when that is last known, in no needs tone", () => {
+    const known = { status: "waiting", needs_attention: true, attention_last_known: true, attention_reason: "It asks" }
+    expect(runState(known)).toEqual({ tone: "idle", label: "May need you" })
+    expect(stepMark(step("a", "A", "waiting"), known).tone).toBe("idle")
+    expect(runSummary(known)).toEqual({ text: "It asks" })
+  })
+
+  it.each([
+    ["gate", "waiting", "Waiting at a gate", "“Ask” is waiting"],
+    ["manual", "waiting_manual", "Waiting at a manual step", "“Ask” waits to be started"],
+    ["paused", "paused", "Paused", "“Ask” is paused on a failure"],
+  ] as const)("names what a run no decision is of waits at: %s", (waiting_at, status, label, text) => {
+    const run = { status: "waiting", waiting_at, steps: [step("ask", "Ask", status)] }
+    expect(runState(run)).toEqual({ tone: "idle", label })
+    expect(runSummary(run)).toEqual({ text })
+    expect(stepMark(run.steps[0], run).tone).not.toBe("live")
+    expect(runState({ ...run, needs_attention: true }).label).toBe("Needs you")
+    expect(runState({ ...run, status: "succeeded" }).label).toBe("Done")
   })
 
   it("counts a run waiting for its agent to end as running, not as waiting on the operator", () => {
@@ -184,6 +204,9 @@ describe("stepMark", () => {
     expect(mark("waiting")).toEqual({ glyph: "●", tone: "live" })
     expect(mark("waiting_agent", { needs: true })).toEqual({ glyph: "◆", tone: "needs" })
     expect(mark("waiting_manual", { trigger: "manual", needs: true })).toEqual({ glyph: "◆", tone: "needs" })
+    expect(mark("paused", { needs: true })).toEqual({ glyph: "◆", tone: "needs" })
+    expect(mark("paused")).toEqual({ glyph: "‖", tone: "error" })
+    expect(mark("waiting_manual", { trigger: "manual" })).toEqual({ glyph: "●", tone: "live" })
     expect(mark("waiting_manual", { trigger: "agent_ended" })).toEqual({ glyph: "●", tone: "live" })
   })
 })
@@ -198,14 +221,6 @@ describe("secret inputs", () => {
 
   it("never shows a secret prompt as a run's subject", () => {
     expect(runSubject({ inputs_json: JSON.stringify({ prompt: "token=abc" }), definition_json: definition })).toBe("")
-  })
-})
-
-describe("runWithAttention", () => {
-  it("counts a run as needing the operator when one of its agents does, as the runs list does", () => {
-    expect(runWithAttention({ status: "running" }, [{ needs_attention: true }]).needs_attention).toBe(true)
-    expect(runWithAttention({ status: "running" }, [{}]).needs_attention).toBe(false)
-    expect(runWithAttention({ status: "waiting", needs_attention: true }, []).needs_attention).toBe(true)
   })
 })
 

@@ -379,6 +379,8 @@ func (m Model) renderTile(a service.AgentSession, selected bool, width, height i
 	if stage := stageLine(service.AgentSession{Stage: a.Stage}); stage != "" {
 		parts = append([]string{stage}, parts...)
 	}
+	// The work item's state, beside the agent's own.
+	parts = append(m.workWords(a), parts...)
 	task := strings.Join(parts, " · ")
 	if task == "" {
 		task = "no task"

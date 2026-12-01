@@ -1,0 +1,422 @@
+{
+  "loops": [
+    {
+      "loop_id": "rl-11041",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-11041",
+      "run_id": "wr-of-rl-11041",
+      "link": "/workflows/runs/wr-of-rl-11041",
+      "task": {
+        "id": "AG-11041",
+        "title": "Recover Cosmos throttling during Rex rate-limit coordination"
+      },
+      "repo": "autopilot-dev/autopilot",
+      "layers": [
+        {
+          "number": 2170,
+          "url": "https://github.com/autopilot-dev/autopilot/pull/2170",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "review",
+            "label": "Blocked: needs a required review",
+            "reasons": [
+              {
+                "kind": "review",
+                "text": "Blocked: needs a required review"
+              }
+            ],
+            "tone": "needs",
+            "review_decision": "REVIEW_REQUIRED",
+            "merge_state": "BLOCKED",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          }
+        }
+      ],
+      "phase": "approved",
+      "summary": "Approved",
+      "pass": 1,
+      "max_passes": 5,
+      "work": {
+        "task_id": "AG-11041",
+        "key": "AG-11041",
+        "state": "needs_review",
+        "lane": "needs_you",
+        "reason": "#2170 waits only for a required review",
+        "last_progress_at": "2026-11-27T05:00:00Z",
+        "decision": {
+          "id": "review:autopilot-dev/autopilot#2170",
+          "kind": "review",
+          "verb": "Review #2170",
+          "target": "https://github.com/autopilot-dev/autopilot/pull/2170",
+          "reason": "#2170 waits only for a required review",
+          "since": "2026-11-27T05:00:00Z"
+        },
+        "behind": [],
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      "ready": false,
+      "needs_you": true,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    },
+    {
+      "loop_id": "rl-5",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-5",
+      "run_id": "wr-of-rl-5",
+      "link": "/workflows/runs/wr-of-rl-5",
+      "task": {
+        "id": "ST-5",
+        "title": "Push each stack's metadata with its branches"
+      },
+      "repo": "cpave3/staccato",
+      "layers": [
+        {
+          "number": 21,
+          "url": "https://github.com/cpave3/staccato/pull/21",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "failing",
+            "label": "CI failing: test",
+            "reasons": [
+              {
+                "kind": "failing",
+                "text": "CI failing: test"
+              }
+            ],
+            "tone": "error",
+            "checks": "failing",
+            "failing": [
+              "test"
+            ],
+            "merge_state": "CLEAN",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          },
+          "failing_checks": [
+            "test"
+          ]
+        }
+      ],
+      "phase": "changes_requested",
+      "summary": "Waiting for author",
+      "pass": 2,
+      "max_passes": 5,
+      "checks": "failing",
+      "work": {
+        "task_id": "ST-5",
+        "key": "ST-5",
+        "state": "stalled_nudge",
+        "lane": "stalled",
+        "reason": "#21: test failing 43m with no push, and the author isn't at work",
+        "last_progress_at": "2026-11-30T04:38:00Z",
+        "behind": [],
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      "ready": false,
+      "needs_you": false,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    },
+    {
+      "loop_id": "rl-608",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-608",
+      "run_id": "wr-of-rl-608",
+      "link": "/workflows/runs/wr-of-rl-608",
+      "task": {
+        "id": "PROP-608",
+        "title": "AG-11027 Proposals review fixes"
+      },
+      "repo": "autopilot-dev/autopilot",
+      "layers": [
+        {
+          "number": 2144,
+          "url": "https://github.com/autopilot-dev/autopilot/pull/2144",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "running",
+            "label": "Checks running (E2E)",
+            "reasons": [
+              {
+                "kind": "running",
+                "text": "Checks running (E2E)"
+              }
+            ],
+            "tone": "needs",
+            "checks": "pending",
+            "pending": [
+              "E2E"
+            ],
+            "merge_state": "CLEAN",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          }
+        }
+      ],
+      "phase": "reviewing",
+      "summary": "Reviewing · pass 2",
+      "pass": 2,
+      "max_passes": 5,
+      "checks": "pending",
+      "work": {
+        "task_id": "PROP-608",
+        "key": "PROP-608",
+        "state": "blocked",
+        "lane": "blocked",
+        "reason": "Waits for a decision on PROP-629 (#2144, #2145 and 4 more share its review loop)",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "behind": [],
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      "ready": false,
+      "needs_you": false,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    },
+    {
+      "loop_id": "rl-629",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-629",
+      "run_id": "wr-of-rl-629",
+      "link": "/workflows/runs/wr-of-rl-629",
+      "task": {
+        "id": "PROP-629",
+        "title": "Advanced editor inspector matches the Sophie prototype"
+      },
+      "repo": "autopilot-dev/autopilot",
+      "layers": [
+        {
+          "number": 2203,
+          "url": "https://github.com/autopilot-dev/autopilot/pull/2203",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "running",
+            "label": "Checks running (E2E)",
+            "reasons": [
+              {
+                "kind": "running",
+                "text": "Checks running (E2E)"
+              }
+            ],
+            "tone": "needs",
+            "checks": "pending",
+            "pending": [
+              "E2E"
+            ],
+            "merge_state": "CLEAN",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          }
+        }
+      ],
+      "phase": "stuck",
+      "summary": "Stuck: ",
+      "pass": 2,
+      "max_passes": 5,
+      "checks": "pending",
+      "work": {
+        "task_id": "PROP-629",
+        "key": "PROP-629",
+        "state": "needs_decision",
+        "lane": "needs_you",
+        "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+        "pass": 5,
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "decision": {
+          "id": "stuck_review:rl-629",
+          "kind": "stuck_review",
+          "verb": "Decide",
+          "target": "/workflows/runs/wr-629-loop",
+          "reason": "The review stopped: passes 4 and 5 each found new blockers in the fixes",
+          "since": "2026-11-30T00:34:00Z",
+          "choices": [
+            {
+              "id": "another_pass",
+              "label": "Run another pass"
+            },
+            {
+              "id": "message",
+              "label": "Message the author"
+            },
+            {
+              "id": "end",
+              "label": "End the review"
+            }
+          ],
+          "run": {
+            "id": "wr-629-loop"
+          },
+          "on": {
+            "run_id": "wr-629-loop",
+            "step": "steward/2/watch",
+            "loop_id": "rl-629"
+          }
+        },
+        "behind": [],
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      "ready": false,
+      "needs_you": true,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    },
+    {
+      "loop_id": "rl-731",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-731",
+      "run_id": "wr-of-rl-731",
+      "link": "/workflows/runs/wr-of-rl-731",
+      "task": {
+        "id": "LEG-731",
+        "title": "Make the timing-dependent Go tests deterministic"
+      },
+      "repo": "cpave3/legato",
+      "layers": [
+        {
+          "number": 511,
+          "url": "https://github.com/cpave3/legato/pull/511",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "ready",
+            "label": "Ready to merge",
+            "tone": "live",
+            "merge_state": "CLEAN",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          }
+        }
+      ],
+      "phase": "approved",
+      "summary": "Approved",
+      "pass": 1,
+      "max_passes": 5,
+      "work": {
+        "task_id": "LEG-731",
+        "key": "LEG-731",
+        "state": "ready_to_merge",
+        "lane": "needs_you",
+        "reason": "#511 is ready to merge",
+        "last_progress_at": "2026-11-30T05:19:00Z",
+        "decision": {
+          "id": "merge:cpave3/legato#511",
+          "kind": "merge",
+          "verb": "Merge #511",
+          "target": "https://github.com/cpave3/legato/pull/511",
+          "reason": "#511 is ready to merge",
+          "since": "2026-11-30T05:19:00Z"
+        },
+        "behind": [],
+        "as_of": "2026-11-30T05:21:08Z"
+      },
+      "ready": true,
+      "needs_you": false,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    },
+    {
+      "loop_id": "rl-untied",
+      "kind": "run",
+      "caller": "flow",
+      "caller_title": "Flow wr-of-rl-untied",
+      "run_id": "wr-of-rl-untied",
+      "link": "/workflows/runs/wr-of-rl-untied",
+      "repo": "cpave3/legato",
+      "layers": [
+        {
+          "number": 505,
+          "url": "https://github.com/cpave3/legato/pull/505",
+          "state": "open",
+          "draft": false,
+          "status": {
+            "state": "running",
+            "label": "Checks running (E2E)",
+            "reasons": [
+              {
+                "kind": "running",
+                "text": "Checks running (E2E)"
+              }
+            ],
+            "tone": "needs",
+            "checks": "pending",
+            "pending": [
+              "E2E"
+            ],
+            "merge_state": "CLEAN",
+            "head": "sha",
+            "read_at": "2026-11-30T05:20:28Z"
+          }
+        }
+      ],
+      "phase": "reviewing",
+      "summary": "Reviewing · pass 2",
+      "pass": 2,
+      "max_passes": 5,
+      "checks": "pending",
+      "ready": false,
+      "needs_you": false,
+      "untied": true,
+      "read_at": "2026-11-30T05:20:28Z",
+      "findings": {
+        "total": 0,
+        "blocking": 0,
+        "nits": 0,
+        "open": 0
+      },
+      "reviewer": "codex",
+      "open": true,
+      "updated_at": "2026-11-30T05:20:00Z"
+    }
+  ]
+}

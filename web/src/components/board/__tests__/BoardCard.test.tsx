@@ -4,7 +4,9 @@ import userEvent from "@testing-library/user-event"
 import { MemoryRouter } from "react-router-dom"
 import { BoardCard } from "../BoardCard"
 import type { BoardCard as BoardCardType, PRMetaView } from "../../../lib/board-types"
-import { getRailStateForTests as railState } from "../../../lib/railState"
+import type { CardWork } from "../../../lib/card-work-types"
+import { stateText } from "../../../lib/mission"
+import surfaces from "../../../lib/__tests__/fixtures/work-surfaces.json"
 import { leg386, pr as stackPR } from "../../../lib/__tests__/fixtures/prStacks"
 import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 
@@ -95,60 +97,70 @@ describe("BoardCard", () => {
   })
 
   it.each([
-    ["waiting", "Needs you", "2m"],
+    ["waiting", "Waiting", "2m"],
     ["error", "Error", ""],
     ["background", "Working · background", ""],
     ["mixed", "Agents disagree", ""],
-    ["", "Your turn", "1h 3m"],
+    ["", "Idle", "1h 3m"],
   ])("says what an agent in state %j is doing", (state, label, time) => {
     renderCard(makeCard({ agent_state: state }))
     expect(within(strip()).getByText(label)).toBeTruthy()
-    expect(within(strip()).queryByText(/Running|Idle/)).toBeNull()
+    expect(within(strip()).queryByText(/Running|Needs you/)).toBeNull()
     if (time) expect(within(strip()).getByText(time)).toBeTruthy()
   })
 
-  it("says why a card needs you: the agent's open items, with the way to them", () => {
-    renderCard(makeCard({ agent_state: "", needs_you: { items: { question: 1, action: 1 } } }))
-    const needs = screen.getByTestId("needs-you-strip")
-    expect(within(needs).getByText("Needs you · 1 question, 1 action")).toBeTruthy()
-    expect(within(needs).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/agents?task=T-1")
-    expect(screen.queryByTestId("agent-strip")).toBeNull()
-  })
-
-  it("says an approval waits, and answers it in the rail", () => {
-    renderCard(makeCard({ agent_state: "waiting", needs_you: { approvals: { count: 1, id: "ap-1", label: "permission to run a command" }, items: { question: 2 } } }))
-    const needs = screen.getByTestId("needs-you-strip")
-    expect(within(needs).getByText("Needs you · permission to run a command")).toBeTruthy()
-    fireEvent.click(within(needs).getByRole("button", { name: "Answer" }))
-    expect(railState().wanted).toBe("ap-1")
-    expect(screen.queryByTestId("agent-strip")).toBeNull()
-  })
-
-  it("says a plan waits for approval, with a link to it", () => {
-    renderCard(makeCard({ agent_state: "", needs_you: { plans: { count: 1, plan_id: "plan-9" } } }))
-    const needs = screen.getByTestId("needs-you-strip")
-    expect(within(needs).getByText("Plan to approve")).toBeTruthy()
-    expect(within(needs).getByRole("link", { name: "Review plan" }).getAttribute("href")).toBe("/plans/plan-9")
-  })
-
-  it("says a reviewer needs you above the main agent's own running strip", () => {
-    const { container } = renderCard(makeCard({ agent_state: "working", agent_engram: "hestia", slot_agents: [{ slot: "reviewer", state: "waiting" }], needs_you: { slots: [{ slot: "reviewer", label: "question", approval_id: "ap-r" }] } }))
-    const strips = Array.from(container.querySelectorAll("[data-testid$='-strip']"))
-    expect(strips.map(strip => strip.getAttribute("data-testid"))).toEqual(["needs-you-strip", "agent-strip"])
-    expect(within(strips[0] as HTMLElement).getByText("Reviewer needs you · question")).toBeTruthy()
-    fireEvent.click(within(strips[0] as HTMLElement).getByRole("button", { name: "Answer" }))
-    expect(railState().wanted).toBe("ap-r")
+  // The fixture items every surface is drawn from, as the API serves them.
+  it.each(Object.entries(surfaces.cards))("says the state and the reason of %s as the engine has them", (id, work) => {
+    const { container } = renderCard(makeCard({ id, work: work as CardWork }))
+    const shown = within(screen.getByTestId("work-strip"))
+    expect(shown.getByText(stateText(work as CardWork))).toBeTruthy()
+    expect(shown.getByText(work.reason)).toBeTruthy()
+    // Its agent's own activity stays.
     expect(within(strip()).getByText("Working")).toBeTruthy()
-    expect(strip().getAttribute("title")).toBe("Claude Code · hestia")
-    expect(within(strip()).getByText("1h 1m")).toBeTruthy()
-    expect(within(strip()).queryByText(/reviewer/)).toBeNull()
+    const order = Array.from(container.querySelectorAll("[data-testid$='-strip']")).map(each => each.getAttribute("data-testid"))
+    expect(order).toEqual(["work-strip", "agent-strip"])
+    const decision = (work as CardWork).decision
+    expect(shown.queryAllByRole("link").map(link => link.textContent)).toEqual(decision ? [decision.verb] : [])
   })
 
-  it("says one of two agents needs you above the one that runs", () => {
-    renderCard(makeCard({ agent_state: "mixed", agent_kind: "codex", needs_you: { agents: 2, waiting_agents: 1, working_agents: 1 } }))
-    const needs = screen.getByTestId("needs-you-strip")
-    expect(within(needs).getByText("1 of 2 agents needs you")).toBeTruthy()
-    expect(within(needs).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/agents?task=T-1")
+  it("shows a stuck steward, which no field of the card named", () => {
+    renderCard(makeCard({ work: surfaces.cards.steward as CardWork }))
+    const work = screen.getByTestId("work-strip")
+    expect(work.dataset.lane).toBe("needs_you")
+    expect(work.textContent).toContain("The review stopped: the steward ran out of re-entries")
+    expect(within(work).getByRole("link", { name: "Decide" }).getAttribute("href")).toBe("/workflows/runs/wr-steward")
+    expect((screen.getByText("Test title").closest("[data-card]") as HTMLElement).dataset.edge).toBe("needs")
+  })
+
+  it("opens a pull request's decision on GitHub, and one that may not stand to check it", () => {
+    const work = surfaces.cards["LEG-731"] as CardWork
+    renderCard(makeCard({ work }))
+    const merge = screen.getByRole("link", { name: "Merge #511" })
+    expect([merge.getAttribute("href"), merge.getAttribute("target")]).toEqual(["https://github.com/cpave3/legato/pull/511", "_blank"])
+    cleanup()
+    renderCard(makeCard({ work: { ...work, behind: ["github"], decision: { ...work.decision!, last_known: true } } }))
+    expect(screen.getByRole("link", { name: "Check #511" })).toBeTruthy()
+    expect(screen.getByTestId("work-strip").textContent).toContain("last known")
+  })
+
+  it("shows no strip for a parked card, one done before today, or an older server's, whatever the older fields say", () => {
+    const needs_you = { items: { question: 1 }, approvals: { count: 1, id: "a", label: "x" }, plans: { count: 1, plan_id: "p" }, slots: [{ slot: "reviewer" }] } as BoardCardType["needs_you"]
+    const done = { ...surfaces.cards.done, lane: undefined } as unknown as CardWork
+    for (const more of [{ needs_you }, { glance: "needs_you", agent_state: "waiting" }, { work: done }]) {
+      renderCard(makeCard(more))
+      expect(screen.queryByTestId("work-strip")).toBeNull()
+      expect(document.body.textContent).not.toContain("Needs you")
+      cleanup()
+    }
+  })
+
+  it("leaves a slot's agent on its chip, doing what it does", () => {
+    renderCard(makeCard({ agent_state: "working", slot_agents: [{ slot: "reviewer", state: "waiting" }] }))
+    expect(within(strip()).getByText("reviewer ◇ waiting")).toBeTruthy()
+  })
+
+  it("counts those that work of several agents", () => {
+    renderCard(makeCard({ agent_state: "mixed", agent_kind: "codex", needs_you: { working_agents: 1 } }))
     expect(within(strip()).getByText("1 working")).toBeTruthy()
     expect(strip().getAttribute("title")).toBe("Codex")
     expect(screen.queryByText("Agents disagree")).toBeNull()
@@ -158,7 +170,7 @@ describe("BoardCard", () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ task_id: "T-1", resumed: true })))
     vi.stubGlobal("fetch", fetch)
     renderCard(makeCard({ agent_active: false, agent_state: "", needs_you: { interrupted: { agent_kind: "claude-code", resumable: true } } }))
-    const needs = screen.getByTestId("needs-you-strip")
+    const needs = screen.getByTestId("interrupted-strip")
     expect(within(needs).getByText("Interrupted · Claude Code")).toBeTruthy()
     fireEvent.click(within(needs).getByRole("button", { name: "Resume" }))
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
@@ -168,10 +180,10 @@ describe("BoardCard", () => {
     vi.unstubAllGlobals()
   })
 
-  it("draws what waits on you above what runs", () => {
-    const { container } = renderCard(makeCard({ needs_you: { items: { question: 1 } }, review_ready: true, review_unreviewed: 4, review_tour_id: "tour-1" }))
+  it("draws the state of the work above what runs", () => {
+    const { container } = renderCard(makeCard({ work: surfaces.cards.asks as CardWork, review_ready: true, review_unreviewed: 4, review_tour_id: "tour-1" }))
     const strips = Array.from(container.querySelectorAll("[data-testid$='-strip']")).map(strip => strip.getAttribute("data-testid"))
-    expect(strips).toEqual(["needs-you-strip", "review-strip", "agent-strip"])
+    expect(strips).toEqual(["work-strip", "review-strip", "agent-strip"])
     expect(within(screen.getByTestId("review-strip")).getByRole("link", { name: "Review" }).getAttribute("href")).toBe("/review/tour-1")
   })
 
@@ -220,15 +232,15 @@ describe("BoardCard", () => {
     expect(screen.getByRole("link", { name: "#42" }).className).toContain("line-through")
   })
 
-  it("puts a PR that needs the operator in a box on its wash", () => {
+  it("says a failing PR in one line, and claims nothing", () => {
     renderCard(makeCard({ pull_requests: [pr(200, { status: pull("failing"), comment_count: 6 })] }))
     const line = screen.getByLabelText("Pull request #200")
-    expect(line.getAttribute("data-needs-you")).toBe("error")
-    expect(line.textContent).toContain("CI failing: go · 6 comments")
+    expect(line.textContent).toContain("CI failing: go·6 comments")
+    expect(screen.queryByRole("button", { name: /^Start / })).toBeNull()
     expect(line.textContent).toMatch(/as of /)
   })
 
-  it("folds a stack: its counts, a bar bottom first, the layer that needs you and the run that can merge", () => {
+  it("folds a stack: its counts, a bar bottom first, the layer that holds the rest and the run that can merge", () => {
     renderCard(makeCard({ pull_requests: leg386() }))
     const stack = screen.getByTestId("pr-stack")
     expect(within(stack).getByText("Stack of 13 PRs")).toBeTruthy()
@@ -236,9 +248,7 @@ describe("BoardCard", () => {
     const bar = within(stack).getByRole("img")
     expect(bar.getAttribute("aria-label")).toBe("2 merged, 4 ready to merge, 1 failing, 1 with checks running, 5 waiting on a layer below")
     expect(Array.from(bar.children).map(seg => seg.getAttribute("data-segment"))).toEqual(["merged", "merged", "ready", "ready", "ready", "ready", "failing", "held", "held", "running", "held", "held", "held"])
-    const needs = within(stack).getByTestId("stack-needs-you")
-    expect(needs.textContent).toContain("#200CI failing: go · 6 comments")
-    expect(needs.textContent).toContain("Holds back 6 above it")
+    expect(within(stack).getByTestId("stack-holder").textContent).toBe("#200CI failing: go·holds back 6 above it")
     expect(stack.textContent).toContain("#196–#199 ready to merge, bottom first")
     expect(screen.queryAllByLabelText(/^Pull request #/)).toEqual([])
   })
@@ -255,7 +265,7 @@ describe("BoardCard", () => {
     expect(rows.slice(0, 7).some(row => row.hasAttribute("data-held"))).toBe(false)
     expect(within(rows[2]).getByRole("link", { name: "#196" }).getAttribute("href")).toContain("/pull/196")
     expect(screen.getByText("cpave3/legato · main")).toBeTruthy()
-    expect(screen.getByTestId("stack-needs-you").textContent).toContain("#200 holds back 6")
+    expect(screen.queryByTestId("stack-holder")).toBeNull()
     cleanup()
     renderCard(makeCard({ id: "T-open", pull_requests: leg386() }))
     expect(screen.getByRole("button", { name: "Show less" }).getAttribute("aria-expanded")).toBe("true")
@@ -350,12 +360,13 @@ describe("BoardCard", () => {
   })
 
   it.each([
-    [{ agent_state: "waiting" }, "needs", "border-lw-needs"],
-    [{ agent_state: "", needs_you: { plans: { count: 1, plan_id: "p" } } }, "needs", "border-lw-needs"],
-    [{ agent_active: false, agent_state: "", needs_you: { interrupted: { resumable: true } } }, "needs", "border-lw-needs"],
-    [{ agent_state: "error" }, "error", "border-lw-error"],
-    [{ agent_state: "working" }, undefined, "border-lw-line"],
-  ])("gives a card %j a steady edge for what it needs", (overrides, edge, border) => {
+    [{ work: surfaces.cards.asks }, "needs", "border-lw-needs"],
+    [{ work: surfaces.cards["ST-5"] }, "error", "border-lw-error"],
+    [{ work: surfaces.cards["CE-7"] }, undefined, "border-lw-line"],
+    [{ work: surfaces.cards.building }, undefined, "border-lw-line"],
+    [{ agent_state: "waiting" }, undefined, "border-lw-line"],
+    [{ agent_state: "error" }, undefined, "border-lw-line"],
+  ])("gives a card its work's steady edge: case %#", (overrides, edge, border) => {
     renderCard(makeCard(overrides as Partial<BoardCardType>))
     const root = screen.getByText("Test title").closest("[data-card]") as HTMLElement
     expect(root.dataset.edge).toBe(edge)

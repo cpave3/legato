@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/cpave3/legato/internal/service"
+	"github.com/cpave3/legato/internal/tui/board"
 	"github.com/cpave3/legato/internal/tui/theme"
 )
 
@@ -87,6 +88,30 @@ func stageLine(a service.AgentSession) string {
 		line += " · " + a.StageReason
 	}
 	return line
+}
+
+// workLine is the state of the agent's work item, beside its own, cut to
+// width: "◆ Needs you · Asks you: Which key?". "" for an agent with
+// none.
+func (m Model) workLine(a service.AgentSession, width int) string {
+	work := m.work[a.ExecutionID]
+	if work == nil || work.Lane == "" {
+		return ""
+	}
+	look := board.WorkLook(work, m.icons)
+	return colored(theme.StateColor(look.State), look.Mark) + " " + colored(theme.TextSecondary, truncateID(board.WorkLine(work), width-2))
+}
+
+// workWords is the state of the agent's work item in words, none without one.
+func (m Model) workWords(a service.AgentSession) []string {
+	work := m.work[a.ExecutionID]
+	if work == nil || work.Lane == "" {
+		return nil
+	}
+	if work.LastKnown() {
+		return []string{"Last known", work.StateWords()}
+	}
+	return []string{work.StateWords()}
 }
 
 // stateOf names what an agent is doing, in the theme's words.
@@ -430,6 +455,10 @@ func (m Model) renderSidebarEntry(a service.AgentSession, selected bool, width i
 			stageColor = theme.Cyan
 		}
 		lines = append(lines, "  "+colored(stageColor, truncateID(stage, text-2)))
+	}
+
+	if work := m.workLine(a, text-2); work != "" {
+		lines = append(lines, "  "+work)
 	}
 
 	switch {

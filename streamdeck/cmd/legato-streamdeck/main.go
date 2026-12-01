@@ -220,18 +220,18 @@ func (st *pluginState) handleKeyAction(ctx context.Context, e opendeck.Event, sn
 					log.Printf("[legato-streamdeck] execute action %s: %v", safeAction.ID, err)
 					_ = st.deck.ShowAlert(ctx, e.Context)
 					// Fall back to browser
-					_ = openStreamDeckBrowser(legato.AttentionDeepLink(st.baseURL, item.Navigation))
+					_ = openStreamDeckBrowser(item.Page(st.baseURL))
 				} else {
 					log.Printf("[legato-streamdeck] executed action %s on %s", safeAction.ID, item.ID)
 					_ = st.deck.ShowOK(ctx, e.Context)
 				}
 			} else {
 				// No safe action — open browser even on hold
-				_ = openStreamDeckBrowser(legato.AttentionDeepLink(st.baseURL, item.Navigation))
+				_ = openStreamDeckBrowser(item.Page(st.baseURL))
 			}
 		} else {
 			// Short press: open browser
-			_ = openStreamDeckBrowser(legato.AttentionDeepLink(st.baseURL, item.Navigation))
+			_ = openStreamDeckBrowser(item.Page(st.baseURL))
 		}
 	}
 }
@@ -284,7 +284,7 @@ func pushTiles(ctx context.Context, deck *opendeck.Client, snap legato.Snapshot,
 			if a.Status == "dead" {
 				img = render.DataURI(render.AgentDead(a.TaskID))
 			} else {
-				img = render.DataURI(render.Agent(a.Activity, a.TaskID, a.WorkingSeconds, a.WaitingSeconds, a.ContextPressure, a.NotifyEnabled))
+				img = render.DataURI(render.Agent(a.State(), a.Lane(), a.TaskID, a.WorkingSeconds, a.WaitingSeconds, a.ContextPressure, a.NotifyEnabled))
 			}
 			_ = deck.SetImage(ctx, c, img)
 		} else {
@@ -299,7 +299,7 @@ func pushTiles(ctx context.Context, deck *opendeck.Client, snap legato.Snapshot,
 		}
 		if i < len(snap.Attention) {
 			item := snap.Attention[i]
-			img := render.DataURI(render.Attention(item.Producer, item.Urgency, item.Navigation.Target, i, len(snap.Attention)))
+			img := render.DataURI(render.Attention(item.Icon(), item.Urgency, item.Navigation.Target, i, len(snap.Attention)))
 			_ = deck.SetImage(ctx, c, img)
 		} else {
 			_ = deck.SetImage(ctx, c, render.DataURI(render.EmptyAttention()))

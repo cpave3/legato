@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router-dom"
 import { X } from "lucide-react"
 import type { BoardCard, CardDetail, PRMetaView } from "../../lib/board-types"
+import { missionPath } from "../../lib/mission"
 import { pullStatus } from "../../lib/pullStatus"
 import { PullState } from "../PullState"
 import { MarkdownBody } from "../MarkdownBody"
@@ -8,6 +10,7 @@ import { agentStripLook, formatDuration, priorityTone } from "../../lib/boardCar
 import { TaskAgentAction } from "./TaskAgentAction"
 import { providerLabel } from "../../lib/providers"
 import { cardSource } from "../../lib/boardCard"
+import { WorkStrip } from "../WorkLine"
 import { awayLook, awayTime, kindLabel, purposeLabel, workerHistoryURL } from "../../lib/away"
 import { AwayPullRequests } from "./AwayPullRequests"
 import { cn } from "../../lib/utils"
@@ -152,6 +155,7 @@ function PanelActions({ card, ready, onOpenDetails, onMove, onOpenURL, onHandOff
         {here && onHandOff && <button type="button" onClick={onHandOff} className={secondaryButton}>Hand off…</button>}
         <OpenPageButton card={card} ready={ready} onOpenURL={onOpenURL} />
       </div>
+      <Link to={missionPath(card.id)} className="w-fit text-[13px] text-lw-link underline-offset-2 hover:underline">Open in Mission Control</Link>
     </div>
   )
 }
@@ -170,6 +174,7 @@ export function BoardTaskPanel({ card, column, detail, onClose, onOpenDetails, o
         <h2 className="m-0 text-base font-semibold leading-[22px]">{card.title}</h2>
       </div>
 
+      <WorkStrip work={card.work} away={card.away} className="border-b border-[var(--theme-border,#222228)] px-[18px] py-2.5" />
       {card.away && <AwayProperties card={card} actions={awayActions} />}
       <TaskProperties card={card} column={column} ready={ready} />
       <div className="min-h-0 flex-1 overflow-y-auto px-[18px] py-3.5 text-lw-text-2">

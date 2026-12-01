@@ -61,14 +61,15 @@ If `base_topic` is empty, Legato uses `legato/<persistent-instance-id>`. The def
 | Entity | Meaning |
 | --- | --- |
 | Agents running | All sessions with status `running`, regardless of activity. |
-| Agents working | Running sessions with activity `working`. |
-| Agents waiting | Running sessions with activity `waiting`. |
-| Agents idle | Running sessions with empty activity. |
-| Agents background | Running sessions with activity `background`. |
-| Agents error | Running sessions with activity `error`. |
+| Agents working | Running agents that work, or wait on the Reeve's answer. |
+| Agents waiting | Running agents that need you: waiting, or with a question, an action or a plan for you, or whose question the Reeve has not answered. |
+| Agents idle | Running agents whose turn it is to hear from you, and finished ones. |
+| Agents background | Running agents that wait on work they started. |
+| Agents error | Running agents that stopped on an error. |
 | Needs attention | On when the default-policy Attention list has open items. |
 | Attention items | The number of open default-policy Attention items. |
-| Agent waiting on you | On when an included running agent waits for input. |
+| Agent waiting on you | On when **Agents waiting** is above 0. |
+| Work that needs you, Work stalled, Work blocked, Work moving, Work done today | How many pieces of work are in each lane of [Mission Control](/legato/using/mission-control/), those last known among them. |
 | Pending approvals | All pending approvals, including questions and credential requests. |
 
 Agent counts include named slots, swarm agents, and workflow agents. They exclude the Reeve unless `include_reeve` is true. Stopped, dead, and interrupted sessions do not count. Idle does not mean completed. Attention and approvals remain instance-wide, including Reeve items. Their counts can differ from agent counts.

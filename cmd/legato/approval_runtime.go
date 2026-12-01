@@ -45,10 +45,11 @@ type approvalRuntime struct {
 	scope *service.ScopeService
 	// work is the state engine, which serves every work item's state.
 	work *service.WorkEngine
+	// missionViewed hears whether a page of the web server is on Mission
+	// Control.
+	missionViewed func(on bool)
 	// contains says what this Legato's and its workers' commits contain.
 	contains *service.CommitContainment
-	// disagreements logs where other surfaces disagree with it.
-	disagreements *service.WorkDisagreements
 	// mcp is the operator's MCP connections and the broker that calls
 	// them for agents; nil without a credential broker.
 	mcp *mcpBrokerRuntime
@@ -101,18 +102,20 @@ func startApprovals(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	if rt.scope != nil {
 		scope = rt.scope
 	}
-	conditions := newWorkConditions(cfg, db, bus, tellConditions(ctx, db, broadcastWorkItems))
-	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope, conditions)
+	// Which work item each run, loop, pull request and agent belongs to, and
+	// what state each work item is in: what the API serves, agents read and
+	// declare over the broker, and the Reeve's work_items answers.
+	work := newWorkRuntime(ctx, cfg, db, bus, broadcastWorkItems)
+	deps := hostBrokerDeps(cfg, db, agents, rt.credentials, rt.caseReplies, rt.reviewPasses, rt.mcp.upstream(), scope, work.engine)
 	broker := startBrokerHost(ctx, db, ipc.SocketDir(), brokerHostOptions{Deps: deps})
 	stops = append(stops, broker.Stop)
 	rt.brokerOwner = broker.Owner
 	if rt.mcp != nil {
 		go rt.mcp.sweep(ctx, broker.Owner, db)
 	}
-	// Which work item each run, loop, pull request and agent belongs to, and
-	// what state each work item is in.
-	work := startWork(ctx, cfg, db, bus, broker.Owner, broadcastWorkItems)
-	rt.work, rt.contains, rt.disagreements = work.engine, work.contains, work.disagreements
+	work.start(bus, broker.Owner)
+	rt.missionViewed = missionTeller(ctx, db, processMission, service.MissionPresenceEvery, broadcastWorkItems)
+	rt.work, rt.contains = work.engine, work.contains
 	stops = append(stops, work.stop)
 	if agents != nil {
 		go whileBrokerOwner(ctx, broker.Owner, 2*time.Second, func(ctx context.Context) {
@@ -261,6 +264,7 @@ func (rt *approvalRuntime) attach(srv *server.Server) {
 	if rt.work != nil {
 		srv.SetWorkItems(rt.work)
 		srv.StartWorkItemEvents()
+		srv.SetMissionViewers(rt.missionViewed)
 	}
 }
 
