@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react"
 
 // MainWidthContext is the width of the layout's main area: the window less
-// the navigation and the needs-you rail. Pages lay out by it, not by the
+// the navigation and the Attention rail. Pages lay out by it, not by the
 // window. Undefined outside the layout.
 export const MainWidthContext = createContext<number | undefined>(undefined)
 

@@ -17,15 +17,15 @@ const fromAgents: RailSwitch[] = [
 
 const fromLegato: RailSwitch[] = [
   { group: "approvals", title: "Approvals", description: "Requests that hold an agent mid-turn, and paired instances' change sets.", icon: ShieldCheck },
-  { group: "agents", title: "Agents", description: "Agents waiting for you.", icon: Bot },
-  { group: "workflows", title: "Workflows", description: "Gates, paused steps, review briefs, stuck review loops and triggers.", icon: Workflow },
+  { group: "agents", title: "Agents", description: "Agents that ask you at their own prompt, and cards away that ask you.", icon: Bot },
+  { group: "workflows", title: "Workflows", description: "Gates and manual steps, review briefs, reviews that stopped, stalls, triggers, and work tied to no card.", icon: Workflow },
   { group: "plans", title: "Plans", description: "Plans waiting for your decision.", icon: ListChecks },
-  { group: "review", title: "Ready for review", description: "Review tours ready and handoffs done.", icon: GitPullRequest },
-  { group: "merge", title: "Merge blockers", description: "Pull requests only you can move on, and Argus's cases that need you.", icon: GitMerge },
-  { group: "legato", title: "Legato", description: "Security incidents, a restart rolled back, and handoffs and workers that need you.", icon: Settings2 },
+  { group: "review", title: "Ready for review", description: "Cards a worker is done with, to bring home.", icon: GitPullRequest },
+  { group: "merge", title: "Merge blockers", description: "Pull requests to merge or to review, and Argus's cases that need you.", icon: GitMerge },
+  { group: "legato", title: "Legato", description: "Security incidents, a restart rolled back, and workers that cannot be reached or refuse this Legato.", icon: Settings2 },
 ]
 
-// RailSettings switches what the needs-you rail shows, one switch per kind
+// RailSettings switches what the Attention rail shows, one switch per kind
 // of item (the web.rail.* settings, kept by Legato so every client agrees).
 export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings: ConfigSetting[] }) {
   const queryClient = useQueryClient()
@@ -71,22 +71,22 @@ export function RailSettings({ baseUrl, settings }: { baseUrl: string; settings:
   const snooze = settings.find((s) => s.key === "web.rail.snooze")
   return (
     <div id="needs-you-rail" className="flex flex-col gap-3">
-      <p className="text-[13px] text-lw-text-2">What the rail on the right of every page shows. It shows only what needs you, and alerts: approvals first, then the rest, newest first. The Attention page always lists everything.</p>
+      <p className="text-[13px] text-lw-text-2">What Attention, the rail on the right of every page, shows: what agents ask now first, then the decisions of your work as Mission Control ranks them, then alerts. A kind switched off here is off the rail only: Mission Control and the list of every item still have it.</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {switches("From agents", fromAgents)}
         {switches("From Legato", fromLegato)}
       </div>
       <section role="group" aria-label="On a phone" className="flex flex-col gap-2">
         <h4 className="font-lw-mono text-[10.5px] uppercase tracking-wider text-lw-text-2">On a phone</h4>
-        <p className="text-[13px] text-lw-text-2">The rail is a sheet that opens by itself when something waits. It never opens while you type, in focus mode or on the Attention page.</p>
+        <p className="text-[13px] text-lw-text-2">The rail is a sheet that opens by itself when something waits. It never opens while you type, in focus mode or on the list of every item.</p>
         {snooze && <SettingsRows><RegistrySettingRow setting={snooze} baseUrl={baseUrl} /></SettingsRows>}
         <p className="text-[13px] text-lw-text-2">These two apply to this device only, and each phone or browser keeps its own:</p>
         <SettingsRows>
           <SettingsRow icon={Eye} title="For the agent in view" browser
-            description="An approval, question, plan or gate from the agent whose page you have open opens the sheet too."
+            description="An approval, question, plan, gate or stopped review from the agent whose page you have open opens the sheet too."
             control={<Toggle label="For the agent in view" on={autoOpen.agentInView} onChange={() => flipDevice("agentInView")} />} />
           <SettingsRow icon={BellRing} title="For items that don't hold work" browser
-            description="A waiting agent, a pull request to review and the like open the sheet. Off, only approvals, questions, plans and gates do."
+            description="A pull request to merge or to review, an alert and the like open the sheet. Off, only approvals, questions, plans, gates and stopped reviews do."
             control={<Toggle label="For items that don't hold work" on={autoOpen.everything} onChange={() => flipDevice("everything")} />} />
         </SettingsRows>
       </section>

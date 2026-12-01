@@ -1,7 +1,7 @@
 import type { AttentionItem } from "./attention"
-import { needsYouKind } from "./needsYou"
+import { needsYouKind, type NeedsYouKind } from "./needsYou"
 
-// The phone's needs-you sheet opens by itself when something waits. Once
+// The phone's Attention sheet opens by itself when something waits. Once
 // the operator closes it, it stays away for the snooze (web.rail.snooze),
 // unless an item that holds work arrives first. The snooze is kept in this
 // browser for each server, as when it ends and what the rail held at the
@@ -72,11 +72,12 @@ export function clearSnooze(baseUrl: string) {
 }
 
 // holdsWork says whether an item stops work until the operator decides:
-// an approval, a question, a plan or a gate. Only a new one of these ends
-// a snooze early.
-export function holdsWork(item: Pick<AttentionItem, "signal_kind">): boolean {
-  const kind = needsYouKind(item)
-  return kind === "approval" || kind === "question" || kind === "plan" || kind === "gate"
+// an approval, a question, a plan, a gate or a review that stopped. Only a new
+// one of these ends a snooze early.
+const holds: NeedsYouKind[] = ["approval", "question", "plan", "gate", "stopped"]
+
+export function holdsWork(item: Pick<AttentionItem, "signal_kind" | "tier">): boolean {
+  return holds.includes(needsYouKind(item))
 }
 
 // snoozeOver says whether the sheet may open by itself: no snooze, its time

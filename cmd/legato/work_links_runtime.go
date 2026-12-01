@@ -46,7 +46,8 @@ func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	disagreements := service.NewWorkDisagreements(db, nil)
 	// Shipping's list only reads, so any process has it.
 	reviews := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
-	disagreements.UseShipping(service.NewReviewRunCaller(reviews, service.ReviewRunOptions{}))
+	shipping := service.NewReviewRunCaller(reviews, service.ReviewRunOptions{})
+	disagreements.UseShipping(shipping)
 	go disagreements.Run(ctx)
 	contains := commitContainment(cfg)
 	opts := workOptions(cfg, db, bus)
@@ -54,6 +55,7 @@ func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bu
 	opts.Tell, opts.Declared, opts.ReeveWakes = workItemsTeller(ctx, db, send), tellConditions(ctx, db, send), cfg.Reeve.Watch.Wake
 	opts.Untied, opts.Load, opts.Compare = links.Untied, service.NewAgentLoadService(service.AgentLoadOptions{Store: db}).Load, disagreements.Compare
 	engine := service.NewWorkEngine(db, opts)
+	shipping.SetWork(engine)
 	links.After = func(ctx context.Context, l service.WorkLinked) {
 		engine.Linked(ctx, l)
 		if l.All {
@@ -70,6 +72,7 @@ func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bu
 // start computes while this process serves the broker.
 func (rt *workRuntime) start(bus *events.Bus, owner func() bool) {
 	ctx, links := rt.ctx, rt.links
+	rt.engine.ComputeWhile(owner)
 	links.Watch(ctx, bus, owner)
 	go whileBrokerOwner(ctx, owner, service.WorkActReadTick, rt.engine.ReadWaiting)
 	go func() {

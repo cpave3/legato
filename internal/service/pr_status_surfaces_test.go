@@ -64,9 +64,10 @@ func TestEverySurfaceSaysTheSameOfAPullRequest(t *testing.T) {
 	if card.PullRequests[0].CheckStatus != "pending" {
 		t.Errorf("check_status %q", card.PullRequests[0].CheckStatus)
 	}
-	items, err := NewPRAttentionAdapter(db).Snapshot(ctx)
-	if err != nil || len(items) != 1 || items[0].Reason != verdict2202 {
-		t.Errorf("Attention says %+v, %v", items, err)
+	if item, err := workOn(t, db).Show(ctx, "task-1"); err != nil || len(item.PRs) != 1 {
+		t.Errorf("Mission Control has %+v, %v", item, err)
+	} else {
+		same("Mission Control", item.PRs[0].Status)
 	}
 	status := prStatuses(ctx, db, "Acme/Widget", []int{2202})[2202]
 	view := status.View()

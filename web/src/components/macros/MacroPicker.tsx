@@ -86,7 +86,7 @@ export function MacroPickerList<T extends PickerMacro>({ macros, targets, sugges
 }
 
 // MacroPickerButton is a button that opens the picker in a menu and gives
-// the macro chosen: Resume agent on a waiting merge, from its needs-you row,
+// the macro chosen: Resume agent on a waiting merge, from its row in Attention,
 // the Attention page and the run page (LEG-614). The macros are read each
 // time it opens: they change without a restart.
 export function MacroPickerButton({ label, onPick, targets, suggested, disabled, className }: {

@@ -60,17 +60,18 @@ export function More({ fold }: { fold: { id: string; open: boolean; rest: number
 
 // KeepPlace keeps keyboard focus and the scroll position as rows move: a
 // moved node loses its focus, and an item that changes lanes is drawn anew.
-// What can be focused in a row says which it is (data-keep).
+// What can be focused in a row says which it is (data-keep); the box has the
+// focus of what is gone.
 export class KeepPlace extends Component<{ className?: string; children: ReactNode }> {
   private box = createRef<HTMLDivElement>()
 
   getSnapshotBeforeUpdate() {
     const held = document.activeElement
     const inside = held instanceof HTMLElement && held !== this.box.current && this.box.current?.contains(held)
-    return { keep: inside ? held.dataset.keep : undefined, top: this.box.current?.scrollTop ?? 0 }
+    return { inside, keep: inside ? held.dataset.keep : undefined, top: this.box.current?.scrollTop ?? 0 }
   }
 
-  componentDidUpdate(_props: unknown, _state: unknown, was: { keep?: string; top: number }) {
+  componentDidUpdate(_props: unknown, _state: unknown, was: { inside?: boolean; keep?: string; top: number }) {
     const box = this.box.current
     if (!box) return
     if (was.keep && document.activeElement?.getAttribute("data-keep") !== was.keep) {
@@ -80,7 +81,7 @@ export class KeepPlace extends Component<{ className?: string; children: ReactNo
       const again = named(was.keep) ?? named(`title:${id}`)
       // A row past its list's fold is not drawn: the page has the focus then.
       ;(again ?? box).focus({ preventScroll: true })
-    }
+    } else if (was.inside && document.activeElement === document.body) box.focus({ preventScroll: true })
     if (box.scrollTop !== was.top) box.scrollTop = was.top
   }
 

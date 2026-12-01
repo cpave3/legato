@@ -1,10 +1,10 @@
 import {
-  AlertTriangle, Bell, CheckCircle, CircleHelp, DoorOpen, GitMerge, GitPullRequest,
-  Hourglass, ListChecks, MessageSquare, ShieldCheck, SquareTerminal, XOctagon, type LucideIcon,
+  AlertTriangle, Bell, CheckCircle, CircleHelp, CirclePause, DoorOpen, FileText, GitMerge, GitPullRequest,
+  Hourglass, House, Server, TimerOff, ListChecks, MessageSquare, ShieldCheck, SquareTerminal, XOctagon, type LucideIcon,
 } from "lucide-react"
 import type { NeedsYouKind, NeedsYouTone } from "./needsYou"
 
-// Each kind of needs-you item has its own icon, so colour is never the only
+// Each kind of Attention item has its own icon, so colour is never the only
 // cue, and each tone its colours.
 export const kindIcons: Record<NeedsYouKind, LucideIcon> = {
   approval: ShieldCheck,
@@ -20,6 +20,12 @@ export const kindIcons: Record<NeedsYouKind, LucideIcon> = {
   review: GitPullRequest,
   merge: GitMerge,
   legato: Bell,
+  brief: FileText,
+  stopped: CirclePause,
+  stalled: TimerOff,
+  home: House,
+  away: Server,
+  alert: AlertTriangle,
 }
 
 export const toneClass: Record<NeedsYouTone, string> = {
@@ -30,3 +36,5 @@ export const toneClass: Record<NeedsYouTone, string> = {
   plain: "bg-lw-idle-soft text-lw-text-2",
 }
 
+// An entry's card; marked is the one in view.
+export const entryCard = (marked: boolean) => `flex flex-col gap-2 rounded-[10px] border p-3 ${marked ? "border-lw-accent-ring bg-lw-accent-soft/40" : "border-lw-line bg-lw-surface"}`

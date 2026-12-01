@@ -12,23 +12,25 @@ import { useActs } from "./useActs"
 interface Look { variant: "primary" | "outline"; className: string }
 
 // place is where it is: a row of Needs you, the head of an item's page with a
-// decision's choices beside each other, or a line under it.
-type Place = "row" | "head" | "also"
+// decision's choices beside each other, a line under it, or an entry of the
+// Attention stream.
+type Place = "row" | "head" | "also" | "stream"
 
-const looks: Record<Place, string> = { row: "w-full min-h-11 text-[13px] @xl:min-h-9 @xl:px-3", head: "min-h-11 @max-xl:w-full", also: "min-h-11" }
+const looks: Record<Place, string> = { row: "w-full min-h-11 text-[13px] @xl:min-h-9 @xl:px-3", head: "min-h-11 @max-xl:w-full", also: "min-h-11", stream: "min-h-11 px-3 text-[13px] md:min-h-8 md:text-xs" }
 
 const holds = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60"
 
 const plain = (event: MouseEvent) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
-export function DecisionAction({ item, decision, place }: { item: WorkItem; decision: WorkDecision; place: Place }) {
+// keep names it among the rows of a place, where several are of one item.
+export function DecisionAction({ item, decision, place, keep }: { item: WorkItem; decision: WorkDecision; place: Place; keep?: string }) {
   const acts = useActs()
   const { busy, moved } = acts.said(item, decision)
-  const row = place === "row"
+  const row = place === "row" || place === "stream"
   const props: ButtonProps = {
     item, decision, off: acts.off || busy === true || moved !== undefined,
     look: { variant: place === "also" || decision.last_known ? "outline" : "primary", className: cn(looks[place], holds) },
-    keep: row ? `act:${item.task_id}` : `act:${decision.id}`,
+    keep: `act:${keep ?? (row ? item.task_id : decision.id)}`,
     named: (label) => row ? `${label}: ${item.key}` : label,
   }
   if (decision.last_known) return <Check {...props} />
@@ -72,7 +74,7 @@ function GitHubLink({ item, decision, look, keep, off, named }: ButtonProps) {
   )
 }
 
-const link = "inline-flex min-h-11 items-center self-center text-[13px] text-lw-link underline-offset-2 hover:underline @xl:min-h-7"
+const link = "inline-flex min-h-11 items-center self-center text-[13px] text-lw-link underline-offset-2 hover:underline @xl:min-h-7 md:min-h-7"
 
 // Watching is a press that waits for GitHub, with the way back there.
 function Watching({ item, decision, look, keep, named }: ButtonProps) {
@@ -81,7 +83,7 @@ function Watching({ item, decision, look, keep, named }: ButtonProps) {
   return (
     <div className="flex flex-col @max-xl:w-full">
       <Button {...look} data-keep={keep} aria-label={named("Waiting for GitHub")} aria-disabled disabled={acts.off}>Waiting for GitHub</Button>
-      {!acts.off && href && "external" in href && <a data-keep={`again:${decision.id}`} href={href.external} target="_blank" rel="noopener noreferrer" className={link} onClick={() => { void acts.press(item, decision) }}>Open #{pullNumber(decision)} again</a>}
+      {!acts.off && href && "external" in href && <a data-keep={keep.replace("act:", "again:")} href={href.external} target="_blank" rel="noopener noreferrer" className={link} onClick={() => { void acts.press(item, decision) }}>Open #{pullNumber(decision)} again</a>}
     </div>
   )
 }

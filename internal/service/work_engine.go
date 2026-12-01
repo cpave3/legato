@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
@@ -162,6 +163,9 @@ type WorkEngine struct {
 
 	times workTimes
 
+	// computes says this process computes (ComputeWhile).
+	computes atomic.Pointer[func() bool]
+
 	// actReads are the pull requests that waited presses had read, and when
 	// each is due again.
 	actReads map[string]time.Time
@@ -243,6 +247,33 @@ func (e *WorkEngine) recompute(ctx context.Context, cards, prs []string, causes 
 	}
 	c.addRows(rows)
 	return c.run(ctx, false)
+}
+
+// ComputeWhile says when this process is the one that computes: never, for an
+// engine that is not told.
+func (e *WorkEngine) ComputeWhile(owner func() bool) { e.computes.Store(&owner) }
+
+// WorkOutRead works out again some cards, and those of pull requests, that
+// were just read: at once in the process that computes, which another tells.
+func (e *WorkEngine) WorkOutRead(ctx context.Context, cards, prs []string) error {
+	links, err := e.db.ListWorkLinksOf(ctx, store.WorkLinkPR, prs)
+	if err != nil {
+		return err
+	}
+	all := slices.Clone(cards)
+	for _, link := range links {
+		all = append(all, link.TaskID)
+	}
+	all = slices.DeleteFunc(all, func(id string) bool { return id == "" })
+	slices.Sort(all)
+	all = slices.Compact(all)
+	if owner := e.computes.Load(); owner != nil && (*owner)() {
+		return e.recompute(ctx, all, prs, []string{"refresh"})
+	}
+	for _, id := range all {
+		e.conditionsChanged(id)
+	}
+	return nil
 }
 
 // withWaiting are some cards with those that wait for something of theirs,

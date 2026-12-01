@@ -1,6 +1,6 @@
 package service
 
-// The tiers of Attention's items (LEG-733): the needs-you rail shows what
+// The tiers of Attention's items (LEG-733): the Attention rail shows what
 // needs the operator and the alerts; the rest is on the Attention page only.
 const (
 	// AttentionTierNeedsYou is an item only the operator can move on.
@@ -11,45 +11,42 @@ const (
 	AttentionTierFYI = "fyi"
 )
 
-// attentionTiers are the signals that are not FYI. Agents' passing states
-// (idle or ended before a step is done, interrupted) are, and so are runs
-// that ended, what Legato did, and what a restart or an update can fix.
+// attentionTiers are the signals that are not FYI: a decision of the work, as
+// every decision is the operator's; what is asked with no work item to ask it
+// of; and the alerts. What Legato did, and what a restart or an update can fix,
+// is FYI, and so are the kinds that are made no more (LEG-747).
 var attentionTiers = map[string]string{
-	AttentionSignalApproval:     AttentionTierNeedsYou,
-	AttentionSignalPlanDecision: AttentionTierNeedsYou,
-	AttentionSignalReviewReady:  AttentionTierNeedsYou,
-	AttentionSignalReevePeer:    AttentionTierNeedsYou,
+	AttentionSignalWorkQuestion:  AttentionTierNeedsYou,
+	AttentionSignalWorkApproval:  AttentionTierNeedsYou,
+	AttentionSignalWorkPlan:      AttentionTierNeedsYou,
+	AttentionSignalWorkBrief:     AttentionTierNeedsYou,
+	AttentionSignalWorkGate:      AttentionTierNeedsYou,
+	AttentionSignalWorkManual:    AttentionTierNeedsYou,
+	AttentionSignalWorkStuck:     AttentionTierNeedsYou,
+	AttentionSignalWorkMerge:     AttentionTierNeedsYou,
+	AttentionSignalWorkReview:    AttentionTierNeedsYou,
+	AttentionSignalWorkBringHome: AttentionTierNeedsYou,
+	AttentionSignalWorkStall:     AttentionTierNeedsYou,
+	AttentionSignalWorkCycle:     AttentionTierNeedsYou,
+	AttentionSignalWorkAway:      AttentionTierNeedsYou,
 
-	AttentionSignalOperatorAction:    AttentionTierNeedsYou,
-	AttentionSignalOperatorQuestion:  AttentionTierNeedsYou,
-	AttentionSignalAgentWaiting:      AttentionTierNeedsYou,
-	AttentionSignalWorkflowAgentAsks: AttentionTierNeedsYou,
+	AttentionSignalApproval:         AttentionTierNeedsYou,
+	AttentionSignalOperatorAction:   AttentionTierNeedsYou,
+	AttentionSignalOperatorQuestion: AttentionTierNeedsYou,
+	AttentionSignalReevePeer:        AttentionTierNeedsYou,
+	AttentionSignalArgusNeedsYou:    AttentionTierNeedsYou,
 
-	AttentionSignalWorkflowManualGate:          AttentionTierNeedsYou,
-	AttentionSignalWorkflowGate:                AttentionTierNeedsYou,
-	AttentionSignalWorkflowPaused:              AttentionTierNeedsYou,
-	AttentionSignalWorkflowReviewBrief:         AttentionTierNeedsYou,
-	AttentionSignalWorkflowReviewStuck:         AttentionTierNeedsYou,
-	AttentionSignalWorkflowReviewAuthor:        AttentionTierNeedsYou,
-	AttentionSignalWorkflowReviewSteward:       AttentionTierNeedsYou,
-	AttentionSignalWorkflowMergeWaiting:        AttentionTierNeedsYou,
 	AttentionSignalWorkflowTriggerInput:        AttentionTierNeedsYou,
 	AttentionSignalWorkflowTriggerConfirmation: AttentionTierNeedsYou,
 	AttentionSignalWorkflowTriggerLoopStop:     AttentionTierNeedsYou,
 
-	AttentionSignalPRNeedsYou:    AttentionTierNeedsYou,
-	AttentionSignalArgusNeedsYou: AttentionTierNeedsYou,
-
-	AttentionSignalHandoffDone:        AttentionTierNeedsYou,
-	AttentionSignalHandoffFailed:      AttentionTierNeedsYou,
-	AttentionSignalHandoffLost:        AttentionTierNeedsYou,
-	AttentionSignalHandoffReviewStuck: AttentionTierNeedsYou,
-	AttentionSignalWorkerNotAccepting: AttentionTierNeedsYou,
-
+	AttentionSignalWorkUntied:             AttentionTierAlert,
 	AttentionSignalNativeSecurityIncident: AttentionTierAlert,
 	AttentionSignalDevicesReset:           AttentionTierAlert,
 	AttentionSignalWorkerUnreachable:      AttentionTierAlert,
+	AttentionSignalWorkerNotAccepting:     AttentionTierAlert,
 	AttentionSignalRestartRolledBack:      AttentionTierAlert,
+	AttentionSignalSSHAgentUnserved:       AttentionTierAlert,
 }
 
 // AttentionTierOf is the tier of a signal kind: FYI for one given none.

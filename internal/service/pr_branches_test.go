@@ -513,7 +513,7 @@ func TestASinglePRTaskFromBeforeKeepsItsPR(t *testing.T) {
 	}
 }
 
-func TestMergeBlockersAreRaisedForEachReadyPRWithABlocker(t *testing.T) {
+func TestEachPROfAStackSaysWhatBlocksIt(t *testing.T) {
 	t.Parallel()
 	gh := newFakeGitHub(t)
 	gh.set("acme/widget",
@@ -533,20 +533,23 @@ func TestMergeBlockersAreRaisedForEachReadyPRWithABlocker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	items, err := NewPRAttentionAdapter(s).Snapshot(ctx)
+	card, err := NewBoardService(s, nil).GetCard(ctx, "task-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]string{}
-	for _, item := range items {
-		got[item.SourceKey] = item.Title + " / " + item.Reason
+	got := map[int]string{}
+	for _, pr := range card.PullRequests {
+		if blockers := pr.Status.Blockers(); len(blockers) > 0 && !pr.IsDraft {
+			got[pr.PRNumber] = pr.Status.Text()
+		}
 	}
-	want := map[string]string{
-		"task-1:61": "PR #61 · Test task task-1 / CI failing: go",
-		"task-1:62": "PR #62 · Test task task-1 / Changes requested",
-	}
+	want := map[int]string{61: "CI failing: go", 62: "Changes requested"}
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("items = %v, want %v", got, want)
+		t.Fatalf("blocked = %v, want %v", got, want)
+	}
+	// None of it is the operator's: the stream has no entry.
+	if items := reconciled(t, streamOf(t, s, workOn(t, s))); len(items) != 0 {
+		t.Fatalf("the stream has %q", saidOf(items))
 	}
 }
 

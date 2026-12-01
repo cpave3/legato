@@ -2,7 +2,7 @@ import { sourceNotice } from "../../lib/mission"
 import type { WorkSource } from "../../lib/workItems"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/Button"
-import type { Retry } from "./useAnswered"
+import type { Retry } from "../../hooks/useAnswered"
 
 const notice = "m-0 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border px-3.5 py-2.5 text-[13px] text-lw-text"
 

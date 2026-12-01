@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -20,6 +21,7 @@ import (
 // refreshShipping is POST /api/shipping/refresh on the worker's web server.
 func (r reviewRun) refreshShipping(t *testing.T) service.ShippingRefresh {
 	t.Helper()
+	r.workOut(t)
 	resp := r.worker.Do(http.MethodPost, "/api/shipping/refresh", r.worker.WebToken(), "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("POST /api/shipping/refresh: %d", resp.StatusCode)
@@ -146,20 +148,32 @@ func TestShippingRefreshReadsGitHubAtMostOnceInItsGap(t *testing.T) {
 func TestShippingRefreshKeepsAWaitingLoopsChecksAndHeadTrue(t *testing.T) {
 	t.Parallel()
 	r := waitingForMerge(t)
-	if layers, _ := r.worker.Store.ListReviewLoopPRs(context.Background(), oneShippingLoop(t, r.shipping(t)).LoopID); layers[0].CleanHead != "bbb222" {
+	ctx := context.Background()
+	loop := oneShippingLoop(t, r.shipping(t))
+	if layers, _ := r.worker.Store.ListReviewLoopPRs(ctx, loop.LoopID); layers[0].CleanHead != "bbb222" {
 		t.Fatalf("clean head %q", layers[0].CleanHead)
+	}
+	// No card tracks its pull request: it says so, until its card is chosen.
+	if !loop.Untied || loop.Work != nil || loop.NeedsYou || loop.Ready {
+		t.Fatalf("untied: %+v", loop)
+	}
+	if err := r.worker.Store.CreateTask(ctx, store.Task{ID: "board-9", Title: "Ship it", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.NewWorkEngine(r.worker.Store, service.WorkEngineOptions{}).ChooseCard(ctx, service.WorkCaller{Kind: service.WorkFromOperator}, "board-9", store.WorkLinkLoop, loop.LoopID); err != nil {
+		t.Fatal(err)
 	}
 
 	r.worker.ReviewGitHub.SetChecks("bbb222", service.CheckResult{Name: "go", State: service.CheckPending})
 	got := oneShippingLoop(t, r.refreshShipping(t).ShippingView)
-	if got.Phase != service.ShippingWaitingForMerge || got.Checks != service.ShippingChecksPending || got.HeadMoved || got.NeedsYou {
+	if got.Phase != service.ShippingWaitingForMerge || got.Checks != service.ShippingChecksPending || got.HeadMoved || got.NeedsYou || got.Ready || got.Work.State != service.WorkLanding {
 		t.Fatalf("checks running: phase %q, checks %q, head moved %v, needs you %v", got.Phase, got.Checks, got.HeadMoved, got.NeedsYou)
 	}
 
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
 	r.worker.Clock.Advance(service.ShippingRefreshGap)
 	got = oneShippingLoop(t, r.refreshShipping(t).ShippingView)
-	if got.Checks != service.ShippingChecksFailing || !slices.Equal(got.Layers[0].FailingChecks, []string{"go"}) || !got.NeedsYou {
+	if got.Checks != service.ShippingChecksFailing || !slices.Equal(got.Layers[0].FailingChecks, []string{"go"}) || !got.NeedsYou || got.Work.Decision.Verb != "Merge #12 despite go failing" {
 		t.Fatalf("checks failing: checks %q, layer %+v, needs you %v", got.Checks, got.Layers[0], got.NeedsYou)
 	}
 	// The list says the same without another read.
@@ -171,7 +185,7 @@ func TestShippingRefreshKeepsAWaitingLoopsChecksAndHeadTrue(t *testing.T) {
 	r.worker.ReviewGitHub.SetChecks("ccc333", service.CheckResult{Name: "go", State: service.CheckPassing})
 	r.worker.Clock.Advance(service.ShippingRefreshGap)
 	got = oneShippingLoop(t, r.refreshShipping(t).ShippingView)
-	if !got.HeadMoved || !got.NeedsYou || got.Checks != service.ShippingChecksPassing {
-		t.Fatalf("pushed: head moved %v, needs you %v, checks %q", got.HeadMoved, got.NeedsYou, got.Checks)
+	if !got.HeadMoved || got.NeedsYou || got.Ready || got.Work.State != service.WorkBuilding || got.Checks != service.ShippingChecksPassing {
+		t.Fatalf("pushed: head moved %v, needs you %v, checks %q, work %+v", got.HeadMoved, got.NeedsYou, got.Checks, got.Work)
 	}
 }

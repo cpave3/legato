@@ -28,6 +28,8 @@ type CardWork struct {
 	// Decision is the one thing the operator decides, of an item in Needs
 	// you.
 	Decision *CardDecision `json:"decision,omitempty"`
+	// Also are its other decisions. A review loop has those of its own alone.
+	Also []CardDecision `json:"also,omitempty"`
 	// Behind are the sources it rests on past their budgets.
 	Behind []string `json:"behind"`
 	// Worker is the worker whose state this is, of a card away on one.
@@ -46,6 +48,10 @@ type CardDecision struct {
 	Choices   []WorkAction     `json:"choices,omitempty"`
 	Run       *WorkDecisionRun `json:"run,omitempty"`
 	LastKnown bool             `json:"last_known,omitempty"`
+	// On is what its choices, or its one act, are taken on, and Waiting what
+	// was pressed of it that the truth has not caught up with.
+	On      WorkActOn    `json:"on,omitzero"`
+	Waiting *WorkWaiting `json:"waiting,omitempty"`
 }
 
 // RunWork is what a run's page shows of the work: the item it is tied to, and
@@ -250,11 +256,15 @@ func (e *WorkEngine) itemsOf(ctx context.Context, taskIDs []string) (map[string]
 	if err != nil {
 		return nil, err
 	}
+	acts, err := e.acts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]*WorkItem, len(rows))
 	for _, row := range rows {
 		item := e.served(swept, row)
 		item.Worker = workers[row.TaskID]
-		item.decided(nil)
+		item.decided(acts)
 		out[row.TaskID] = &item
 	}
 	return out, nil
@@ -270,6 +280,9 @@ func (item *WorkItem) shown() *CardWork {
 	if item.Decision != nil {
 		d := shownDecision(item.Decision)
 		work.Decision = &d
+		for i := range item.Also {
+			work.Also = append(work.Also, shownDecision(&item.Also[i]))
+		}
 	}
 	return work
 }
@@ -283,7 +296,7 @@ func (item *WorkItem) decisions() []WorkDecision {
 }
 
 func shownDecision(d *WorkDecision) CardDecision {
-	return CardDecision{ID: d.ID, Kind: d.Kind, Verb: d.Verb, Target: d.Target, Reason: d.Reason, Since: d.Since, Choices: d.Choices, Run: d.Run, LastKnown: d.LastKnown}
+	return CardDecision{ID: d.ID, Kind: d.Kind, Verb: d.Verb, Target: d.Target, Reason: d.Reason, Since: d.Since, Choices: d.Choices, Run: d.Run, LastKnown: d.LastKnown, On: d.On, Waiting: d.Waiting}
 }
 
 // workStateWords are a state's words on every surface.

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -19,7 +21,6 @@ func TestNeedsYouByTask(t *testing.T) {
 		{SignalKind: AttentionSignalOperatorQuestion, TaskID: "t1"},
 		{SignalKind: AttentionSignalOperatorDone, TaskID: "t2"},
 		{SignalKind: AttentionSignalOperatorOther, TaskID: "t2"},
-		{SignalKind: AttentionSignalPlanDecision, TaskID: "t3", Navigation: AttentionNavigation{Kind: "plan", Target: "plan-9"}},
 		// Not the card's: no task, or a signal the strip does not say.
 		{SignalKind: AttentionSignalOperatorQuestion},
 		{SignalKind: AttentionSignalPRMergeBlocked, TaskID: "t5"},
@@ -37,7 +38,6 @@ func TestNeedsYouByTask(t *testing.T) {
 	want := map[string]*CardNeedsYou{
 		"t1": {Items: map[string]int{"question": 2, "action": 1}},
 		"t2": {Items: map[string]int{"done": 1, "other": 1}},
-		"t3": {Plans: &NeedsYouPlans{Count: 1, PlanID: "plan-9"}},
 		"t4": {Approvals: &NeedsYouApprovals{Count: 2, ID: "ap-1", Label: "permission to run a command"}},
 		"t6": {Approvals: &NeedsYouApprovals{Count: 1, ID: "ap-3", Label: "Which database?"}},
 		"t7": {Approvals: &NeedsYouApprovals{Count: 1, ID: "ap-4", Label: "permission to use Edit"}},
@@ -95,5 +95,37 @@ func TestNeedsYouSaysWhichAgentWaits(t *testing.T) {
 	}
 	if n := got["t5"]; n != nil {
 		t.Fatalf("t5 = %+v", n)
+	}
+}
+
+// A card's plans are its decisions, the leading one or beside it: not a
+// swarm's, which has no page, nor those of a card away on a worker.
+func TestAPlanOfTheWorkNeedsYou(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	f.task("lead", "also", "swarm", "away", "decided")
+	for _, card := range []string{"lead", "also", "decided"} {
+		f.exec(`INSERT INTO plans (id, task_id, name, title, status, latest_revision) VALUES (?, ?, 'p', 'The plan', 'proposed', 2)`, "pl-"+card, card)
+	}
+	f.exec(`UPDATE plans SET status = 'approved' WHERE task_id = 'decided'`)
+	f.exec(`INSERT INTO operator_items (id, task_id, attribution_task_id, execution_id, kind, title) VALUES ('op-1', 'also', 'also', 'ex-1', 'question', 'Which?')`)
+	f.ok(f.db.InsertPendingPlan(ctx, "swarm", "/tmp/plan.yaml", "/tmp/reply.sock"))
+	f.away("away", "hf-1", `{"state":"in_progress","work":{"state":"needs_decision","lane":"needs_you","rule":"plan","reason":"its plan","as_of":"2026-11-30T06:00:00Z","conditions":[],
+		"decision":{"id":"plan:pl-9@1","kind":"plan","verb":"Open plan","target":"/plans/pl-9","since":"2026-11-30T05:00:00Z","cleared_when":"plan_verdict"}}}`)
+	f.sweepAll()
+	work, err := f.engine.CardWork(ctx, []string{"lead", "also", "swarm", "away", "decided"})
+	f.ok(err)
+	for _, card := range []string{"lead", "also", "swarm", "away"} {
+		if work[card] == nil || work[card].Decision == nil {
+			t.Fatalf("%s has no decision: %+v", card, work[card])
+		}
+	}
+	got := map[string]string{}
+	for card, needs := range NeedsYouByTask(NeedsYouSources{Work: work}) {
+		got[card] = fmt.Sprintf("%d %s", needs.Plans.Count, needs.Plans.PlanID)
+	}
+	if want := map[string]string{"lead": "1 pl-lead", "also": "1 pl-also"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("plans %v, want %v", got, want)
 	}
 }

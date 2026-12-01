@@ -99,9 +99,17 @@ _Avoid_: progress, phase, status
 The group every list of agents sorts an agent into: Needs you, Your turn (idle mid-work, nothing blocking), Working, or Finished. It is worked out on the server from the agent's activity, open operator items, pending plans and stage.
 _Avoid_: section, bucket
 
-**Needs-you rail**:
-The column on the right of every web page that shows Attention, filtered by the rail settings, with approvals first.
-_Avoid_: sidebar, inbox, tray
+**Attention**:
+What Legato lists for the operator in one order: what agents ask now, the work's decisions, alerts, then the rest. A decision there is the one on Mission Control: made in either place, it is gone from both.
+_Avoid_: inbox, notifications
+
+**Attention rail**:
+The column on the right of every web page that shows Attention, filtered by the rail settings: what agents ask now first, then decisions, then alerts. Only Mission Control says Needs you of work.
+_Avoid_: needs-you rail, sidebar, inbox, tray
+
+**Alert**:
+An Attention item of no work item that the operator must know of at once: a security incident, a worker that cannot be reached, a restart rolled back, a thread that waits and is tied to no card. It can be dismissed; a decision cannot.
+_Avoid_: warning, decision
 
 **Managed hook**:
 A hook the operator keeps in Legato's managed-hooks folder, which Legato gives to the agents it starts, translated for each agent tool, on unless something turns it off (a setting, a spawn, a workflow or its step, a handoff). It is never a repository's own hook, nor one in the operator's agent-tool settings.

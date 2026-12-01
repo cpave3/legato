@@ -528,7 +528,7 @@ function CleanupControl({ run, steps, runId, refresh }: { run: RunRowStep; steps
 }
 
 // NeedsYouList is the decisions of the work item that are this run's, drawn
-// with the needs-you rail's own approval card and row, above the graph. A
+// with the Attention rail's own approval card and row, above the graph. A
 // click on a row shows its node. A decision has no dismiss.
 function NeedsYouList({ rows, steps, runId, refresh, onFocus, card }: { rows: RunNeedsYouRow[]; steps: WorkflowStepRun[]; runId: string; refresh: () => Promise<void>; onFocus: (node: string | null) => void; card?: { folded: boolean; onFold: () => void } }) {
   const { baseUrl } = useServer()

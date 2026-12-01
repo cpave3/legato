@@ -46,6 +46,29 @@ describe("AwayRowActions", () => {
     expect(screen.getByRole("button", { name: /Message the author/ })).toBeTruthy()
   })
 
+  // What the Attention item of a stuck review offered is taken here (LEG-747).
+  it("returns a stuck review as it is, and asks before recalling it", async () => {
+    render(<AwayRowActions baseUrl="" card={away("T-1", { state: "in_progress", view: "needs_you", review: stuckReview })} />)
+    fireEvent.click(screen.getByRole("button", { name: "Recall" }))
+    expect(posts).toEqual([])
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Return as is" }))
+    await waitFor(() => expect(posts).toEqual(["/api/tasks/T-1/return"]))
+  })
+
+  it("messages a stuck review's author only with words, and runs another pass", async () => {
+    answer = () => json({ status: "ok" })
+    render(<AwayRowActions baseUrl="" card={away("T-1", { state: "in_progress", view: "needs_you", review: stuckReview })} />)
+    fireEvent.click(screen.getByRole("button", { name: "Message the author" }))
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Look again" } })
+    fireEvent.click(screen.getByRole("button", { name: "Send" }))
+    await waitFor(() => expect(posts).toEqual(["/api/tasks/T-1/away/review/message"]))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    fireEvent.click(screen.getByRole("button", { name: "Run another pass" }))
+    await waitFor(() => expect(posts).toEqual(["/api/tasks/T-1/away/review/message", "/api/tasks/T-1/away/review/another-pass"]))
+  })
+
   it.each(["unreachable", "lost", "not_accepted"])("offers no stuck review actions when the task is %s", (view) => {
     render(<AwayRowActions baseUrl="" card={away("T-1", { state: "in_progress", view, review: stuckReview })} />)
     expect(screen.queryByRole("button", { name: "Run another pass" })).toBeNull()

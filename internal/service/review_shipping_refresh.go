@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,8 +20,9 @@ import (
 // never for a loop waiting at a gate. RefreshShipping reads GitHub now for
 // every pull request the page lists as active, as the reviewer App, in one
 // read per loop (ReviewWatchSession.Watch, the one read of LEG-725), keeps
-// what it found where every surface reads it and on the loops' records, and
-// asks the loops and the waits to catch up.
+// what it found where every surface reads it and on the loops' records,
+// asks the loops and the waits to catch up, and has the work items it read
+// worked out again.
 
 // ShippingRefreshGap is the least time between two reads of GitHub for the
 // page: a second press, or a second phone, within it gets the last read.
@@ -104,7 +107,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	}
 	var active []ShippingLoop
 	for _, loop := range view.Loops {
-		if (loop.Open || loop.Phase == ShippingWaitingForMerge) && len(loop.Layers) > 0 {
+		if loop.active() && len(loop.Layers) > 0 {
 			active = append(active, loop)
 		}
 	}
@@ -160,6 +163,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 	}
 	c.catchUp(ctx, hosts, read)
+	c.workOutRead(ctx, active, read)
 	return errs, nil
 }
 
@@ -176,6 +180,30 @@ func (c *ReviewRunCaller) catchUp(ctx context.Context, hosts []string, read []ev
 	publishPRStatuses(c.engine.opts.Bus, c.engine.opts.Now(), read)
 	for _, host := range hosts {
 		c.Changed(host)
+	}
+}
+
+// workOutRead has the items the read was of worked out again: the loops', and
+// those of their pull requests.
+func (c *ReviewRunCaller) workOutRead(ctx context.Context, loops []ShippingLoop, read []events.PRRef) {
+	work, ok := c.workReader().(interface {
+		WorkOutRead(ctx context.Context, cards, prs []string) error
+	})
+	if !ok || len(read) == 0 {
+		return
+	}
+	prs := map[string]bool{}
+	for _, pr := range read {
+		prs[WorkPRID(pr.Repo, pr.Number)] = true
+	}
+	var cards []string
+	for _, loop := range loops {
+		if loop.Task != nil && slices.ContainsFunc(loop.Layers, func(l ShippingLayer) bool { return prs[WorkPRID(loop.Repo, l.Number)] }) {
+			cards = append(cards, loop.Task.ID)
+		}
+	}
+	if err := work.WorkOutRead(ctx, cards, slices.Sorted(maps.Keys(prs))); err != nil {
+		log.Printf("shipping: working out the items that were read: %v", err)
 	}
 }
 

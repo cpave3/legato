@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 
-// When the phone's needs-you sheet opens by itself, as this browser chose
-// for each server (Settings › Needs-you rail › On a phone). It is a choice
+// When the phone's Attention sheet opens by itself, as this browser chose
+// for each server (Settings › Attention rail › On a phone). It is a choice
 // of the device, not of Legato: another phone keeps its own.
 export type AutoOpen = {
   // Approvals, questions, plans and gates about the agent whose page is

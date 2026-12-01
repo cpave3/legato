@@ -107,6 +107,9 @@ type ReviewRunCaller struct {
 	briefDefault func() bool
 	// refresh is the Shipping page's last read of GitHub (RefreshShipping).
 	refresh shippingRefreshState
+	// work is what the Shipping page reads the items' states from (SetWork).
+	workMu sync.Mutex
+	work   WorkReader
 }
 
 // NewReviewRunCaller registers the run caller with the engine. It is also the

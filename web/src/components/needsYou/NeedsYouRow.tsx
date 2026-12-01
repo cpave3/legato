@@ -1,14 +1,15 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { Copy, ExternalLink } from "lucide-react"
-import { kindIcons, toneClass } from "../../lib/needsYouIcons"
+import { entryCard, kindIcons, toneClass } from "../../lib/needsYouIcons"
 import type { AttentionAction, AttentionItem } from "../../lib/attention"
+import { entryActions } from "../../lib/attentionDecision"
 import { externalHref, legatoHref } from "../../lib/navigation"
 import { MacroPickerButton } from "../macros/MacroPicker"
 import { itemHow, needsYouKind, needsYouKinds, shortAge } from "../../lib/needsYou"
 
 // The kind of an item: its word and its own icon, on its tone.
-export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind"> }) {
+export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "tier"> }) {
   const kind = needsYouKind(item)
   const Icon = kindIcons[kind]
   const { word, tone } = needsYouKinds[kind]
@@ -19,10 +20,26 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind"> }) 
   )
 }
 
-const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50"
+// EntryHead leads an entry: its kind, whose it is, with that work's own page,
+// and what is said of when.
+export function EntryHead({ item, here, when }: { item: Pick<AttentionItem, "signal_kind" | "tier" | "task_id" | "task_key" | "work_href">; here?: boolean; when: ReactNode }) {
+  const key = item.task_key ?? item.task_id
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-lw-text-2">
+      <KindTag item={item} />
+      {key && (item.work_href
+        ? <Link to={item.work_href} className="break-all font-lw-mono text-lw-text no-underline hover:underline">{key}</Link>
+        : <span className="break-all font-lw-mono text-lw-text">{key}</span>)}
+      {here && <span className="text-lw-accent-text">· this agent</span>}
+      {when}
+    </div>
+  )
+}
+
+const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50 aria-disabled:opacity-50"
 export const button = `${buttonShape} border-lw-line-strong/40 bg-lw-raised text-lw-text hover:bg-lw-selected`
 const primaryButton = `${buttonShape} border-lw-accent bg-lw-accent text-[var(--theme-canvas,#fff)] hover:brightness-110`
-export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50"
+export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50 aria-disabled:opacity-50"
 
 function hrefOf(action: AttentionAction, item: AttentionItem): { path: string } | { external: string } | null {
   if (action.href) {
@@ -48,19 +65,19 @@ export interface NeedsYouRowProps {
 }
 
 function Dismiss({ item, pending, onDismiss }: Pick<NeedsYouRowProps, "item" | "pending" | "onDismiss">) {
-  if (!onDismiss) return null
-  return <button type="button" className={quiet} disabled={pending} onClick={() => onDismiss(item)}>Dismiss</button>
+  if (!onDismiss || item.no_dismiss) return null
+  return <button type="button" data-keep={`dismiss:${item.id}`} className={quiet} aria-disabled={pending || undefined} onClick={() => { if (!pending) onDismiss(item) }}>Dismiss</button>
 }
 
-// NeedsYouRow draws one item that needs the operator: what kind it is, who
+// NeedsYouRow draws one item of Attention: what kind it is, who
 // posted it and when, what is needed, what it blocks, how to do it, and its
-// actions. The rail, the phone sheet and a run's Needs you list share it.
+// actions. The rail, the phone's sheet and a run's Needs you list share it.
 export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsYouRowProps) {
   const [replying, setReplying] = useState(false)
   const [text, setText] = useState("")
   const [copied, setCopied] = useState(false)
   const { copy, link } = itemHow(item)
-  const actions = item.actions ?? []
+  const actions = entryActions(item)
   const executes = actions.filter((action) => action.kind === "execute" && !action.requires_text && !action.picks)
   // An action that runs with a macro the operator picks (Resume agent).
   const picks = actions.filter((action) => action.kind === "execute" && action.picks === "macro")
@@ -76,13 +93,8 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
   }
   return (
     <article aria-label={item.title} data-here={here ? "true" : undefined}
-      className={`flex flex-col gap-2 rounded-[10px] border p-3 ${here ? "border-lw-accent-ring bg-lw-accent-soft/40" : "border-lw-line bg-lw-surface"}`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-lw-text-2">
-        <KindTag item={item} />
-        {item.task_id && <span className="font-lw-mono text-lw-text">{item.task_id}</span>}
-        {here && <span className="text-lw-accent-text">· this agent</span>}
-        <span>· {shortAge(item.updated_at)}</span>
-      </div>
+      className={entryCard(here === true)}>
+      <EntryHead item={item} here={here} when={<span>· {shortAge(item.decision?.since ?? item.updated_at)}</span>} />
       <p className="m-0 text-[13px] font-semibold leading-snug text-lw-text">{item.title}</p>
       {item.reason && <p className="m-0 text-xs leading-snug text-lw-text-2">{item.reason}</p>}
       {copy?.text && (
@@ -102,9 +114,10 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         {executes.map((action) => (
-          <button key={action.id} type="button" disabled={pending}
+          <button key={action.id} type="button" data-keep={`do:${item.id}/${action.id}`} aria-disabled={pending || undefined}
             className={action.intent === "primary" ? primaryButton : button}
             onClick={() => {
+              if (pending) return
               if (action.confirmation && !window.confirm(action.confirmation)) return
               onAction(item, action.id)
             }}>
@@ -120,8 +133,8 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
           const target = hrefOf(action, item)
           if (!target) return null
           return "external" in target
-            ? <a key={action.id} href={target.external} target="_blank" rel="noopener noreferrer" className={action.intent === "primary" ? primaryButton : button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
-            : <Link key={action.id} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
+            ? <a key={action.id} data-keep={`do:${item.id}/${action.id}`} href={target.external} target="_blank" rel="noopener noreferrer" className={action.intent === "primary" ? primaryButton : button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
+            : <Link key={action.id} data-keep={`do:${item.id}/${action.id}`} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
         })}
         <span className="flex-1" />
         <Dismiss item={item} pending={pending} onDismiss={onDismiss} />

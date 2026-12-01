@@ -32,7 +32,7 @@ func (m *mcpTools) forOperator() mcpserver.Tool {
 	return mcpserver.NewTool(mcpserver.Definition{
 		Name:  "for_operator",
 		Title: "Put something in the operator's rail",
-		Description: "Puts an item in the operator's needs-you rail, which is in view on every page of Legato, and shows you as needing them while it is open. " +
+		Description: "Puts an item in the operator's Attention rail, which is in view on every page of Legato, and shows you as needing them while it is open. " +
 			"Use it only for something the operator must see or act on: a command only they can run, a slash command they must type to you, a test in a browser, a pull request to approve or merge, a question you asked in plain words, finished work they should look at. " +
 			"Never use it for progress, for a summary of what you are doing, or for anything that does not matter to them. " +
 			"When your agent tool has its own question tool and you are mid-turn, ask with that instead, and never post a question you are also asking with your agent tool's own question tool: Legato already puts that one in the rail, so posting it here shows the operator the same question twice. " +

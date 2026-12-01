@@ -1,6 +1,10 @@
 import { apiFetch } from "./api"
 import type { ReviewAuthorAway, ReviewLoopAction, ReviewLoopFix, ReviewRunLayer, ReviewStewardView } from "./workflow"
-import { layerStatus, pullBlockers, pullText } from "./pullStatus"
+import { layerStatus, pullText } from "./pullStatus"
+import type { CardWork } from "./card-work-types"
+import { workLook, type WorkLook } from "./cardWork"
+import { stateText } from "./mission"
+import type { UntiedThread } from "./workItems"
 import { ago } from "./workflowView"
 
 // The Shipping page's list (GET /api/shipping, LEG-706): every review loop
@@ -28,8 +32,15 @@ export type ShippingLoop = {
   pass: number
   max_passes: number
   checks?: "passing" | "failing" | "pending"
-  // GitHub would let every open layer merge now, at the approved head.
+  // The state of the work item it belongs to (LEG-747), with the decision
+  // that leads it; also are the loop's own others. None for one that ended,
+  // while no state is known, and of an older server.
+  work?: CardWork
+  // The item is ready to merge, or needs the operator otherwise.
   ready: boolean
+  needs_you: boolean
+  // Tied to no work item.
+  untied?: boolean
   // When the open layers were all last read from GitHub.
   read_at?: string
   findings?: { total: number; blocking: number; nits: number; open: number }
@@ -41,7 +52,6 @@ export type ShippingLoop = {
   reviewer?: string
   reviewer_model?: string
   actions?: ReviewLoopAction[]
-  needs_you: boolean
   open: boolean
   outcome?: string
   // GitHub's last read found every layer merged or closed before the loop
@@ -68,26 +78,6 @@ export const refreshShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/ship
   return response.json() as Promise<ShippingRefresh>
 })
 
-// A loop's status on the page, in the order the page lists them:
-//   ready     the server says GitHub would let it merge now, at the approved
-//             head: waiting only for the operator to merge it;
-//   needs     needs the operator, but not to merge: held, stuck, failing or
-//             blocked after approval, an author waiting on them;
-//   agent     the author agent is at work: fixing findings, rebasing,
-//             answering the steward;
-//   review    a review pass runs or is due;
-//   approved  approved, but not ready yet: what it waits for is its layers'
-//             verdicts (the steward or the author sees to it);
-//   ended     closed, or merged or closed on GitHub.
-export type ShippingStatus = "ready" | "needs" | "agent" | "review" | "approved" | "ended"
-
-export const shippingStatusOrder: ShippingStatus[] = ["ready", "needs", "agent", "review", "approved", "ended"]
-
-// The phases whose next move is the author agent's.
-const agentPhases = new Set<ShippingPhase>(["changes_requested", "author_away", "authoring"])
-
-const approvedPhases = new Set<ShippingPhase>(["approved", "watching", "waiting_for_merge"])
-
 function isActive(loop: ShippingLoop): boolean {
   return loop.open || loop.phase === "waiting_for_merge"
 }
@@ -100,69 +90,52 @@ function layerText(loop: ShippingLoop, layer: ShippingLayer): string {
   return loop.layers.length > 1 ? `#${layer.number} ${pullText(layerStatus(layer))}` : pullText(layerStatus(layer))
 }
 
-// notReady is the first open layer that cannot merge yet, "" when none.
-function notReady(loop: ShippingLoop): string {
-  const layer = openLayers(loop).find(l => layerStatus(l).state !== "ready")
-  return layer ? layerText(loop, layer) : ""
-}
+// Where a row is listed: by the state of its work item, as the server has it.
+const places = ["ready", "needs_you", "untied", "stalled", "moving", "blocked", "", "ended"] as const
+export type ShippingPlace = (typeof places)[number]
 
-// blockedBy is what the operator should see to first: an open layer's
-// blocker, "" when none stands.
-function blockedBy(loop: ShippingLoop): string {
-  for (const layer of openLayers(loop)) {
-    const blocker = pullBlockers(layerStatus(layer))[0]
-    if (blocker) return loop.layers.length > 1 ? `#${layer.number} ${blocker}` : blocker
-  }
-  return ""
-}
-
-export function shippingStatus(loop: ShippingLoop): ShippingStatus {
+export function shippingPlace(loop: ShippingLoop): ShippingPlace {
   if (!isActive(loop)) return "ended"
-  if (loop.needs_you || loop.author?.state === "waiting") return "needs"
-  const authorBusy = loop.author?.state === "working" || loop.author?.state === "background"
-  if (agentPhases.has(loop.phase)) return "agent"
-  // A pass under way is the reviewer's, whatever the author does meanwhile.
-  if (loop.phase === "reviewing") return "review"
-  if (authorBusy) return "agent"
-  return loop.ready ? "ready" : "approved"
+  if (loop.ready) return "ready"
+  if (loop.untied) return "untied"
+  return places.find(place => place === loop.work?.lane) ?? ""
 }
 
-// statusLabel is the status in a few words, its detail after a dot.
-export function statusLabel(loop: ShippingLoop): string {
-  const status = shippingStatus(loop)
-  switch (status) {
-    case "ready": return "Ready to merge"
-    case "needs":
-      if (loop.phase === "held") return "Needs you · steward held"
-      if (loop.phase === "stuck") return `Needs you · ${phaseWords(loop).replace(/^Stuck/, "stuck")}`
-      if (loop.author?.state === "waiting") return "Needs you · author waiting for you"
-      if (loop.head_moved) return "Needs you · new commits since approval"
-      if (approvedPhases.has(loop.phase) && blockedBy(loop)) return `Needs you · ${blockedBy(loop)}`
-      return "Needs you"
-    case "agent": return loop.phase === "author_away" ? phaseWords(loop) : loop.findings?.open ? `Agent working · ${loop.findings.open} to fix` : "Agent working"
-    case "review": return loop.max_passes > 0 ? `In review · pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `In review · pass ${Math.max(loop.pass, 1)}`
-    case "approved": return `Approved · ${loop.head_moved ? "new commits since approval" : notReady(loop) || "not ready yet"}`
-    case "ended": return outcomeWord(loop.outcome)
-  }
+// shippingLook is a row's glyph and tone: its item's lane's, as everywhere.
+export function shippingLook(loop: ShippingLoop): Pick<WorkLook, "glyph" | "tone"> {
+  if (!isActive(loop)) return { glyph: "■", tone: "plain" }
+  return loop.work ? workLook(loop.work) : { glyph: "○", tone: "plain" }
 }
 
-// sortShipping lists loops by status, ready to merge first; within a
-// status, as the server listed them.
+// shippingWords leads a row: the state of its work item, that it is tied to
+// none, or, of a server that knows no state, its phase.
+export function shippingWords(loop: ShippingLoop): string {
+  if (!isActive(loop)) return outcomeWord(loop.outcome)
+  if (loop.untied) return "Not tied to any work"
+  return loop.work ? stateText(loop.work) : phaseWords(loop)
+}
+
+// loopThread is a loop as what is tied to a card.
+export function loopThread(loop: ShippingLoop): UntiedThread {
+  return { kind: "loop", thread_id: loop.loop_id, title: `${loop.repo} ${loop.layers.map(layer => `#${layer.number}`).join(", ")}` }
+}
+
+// sortShipping lists loops by place, ready to merge first; within one, as the
+// server listed them.
 export function sortShipping(loops: ShippingLoop[]): ShippingLoop[] {
-  const rank = (loop: ShippingLoop) => shippingStatusOrder.indexOf(shippingStatus(loop))
+  const rank = (loop: ShippingLoop) => places.indexOf(shippingPlace(loop))
   return loops.map((loop, i) => ({ loop, i })).sort((a, b) => rank(a.loop) - rank(b.loop) || a.i - b.i).map(({ loop }) => loop)
 }
 
 export type ShippingFilter = "ready" | "needs" | "active" | "ended"
 
-// inFilter says whether a loop is shown under a filter: Ready to merge,
-// Needs you (held, stuck, failing after approval, an author waiting on the
-// operator), Active (open, or approved and waiting for the merge), Recently
+// inFilter says whether a loop is shown under a filter: Ready to merge, Needs
+// you (its work item is in Mission Control's Needs you, a merge too), Active (open, or approved and waiting for the merge), Recently
 // ended (a loop GitHub says merged or closed among them).
 export function inFilter(loop: ShippingLoop, filter: ShippingFilter): boolean {
   switch (filter) {
-    case "ready": return shippingStatus(loop) === "ready"
-    case "needs": return shippingStatus(loop) === "needs"
+    case "ready": return loop.ready
+    case "needs": return loop.needs_you || loop.ready
     case "active": return isActive(loop)
     case "ended": return !isActive(loop)
   }
@@ -225,11 +198,6 @@ export function phaseWords(loop: ShippingLoop): string {
 // what is worth knowing besides.
 export function ciWords(loop: ShippingLoop): string {
   return openLayers(loop).map(layer => [layerText(loop, layer), ...(layerStatus(layer).notes ?? [])].join(" · ")).join(" · ")
-}
-
-// ciTrouble says a layer has something that stands until someone acts.
-export function ciTrouble(loop: ShippingLoop): boolean {
-  return openLayers(loop).some(layer => pullBlockers(layerStatus(layer)).length > 0)
 }
 
 const wakeWords: Record<string, string> = {

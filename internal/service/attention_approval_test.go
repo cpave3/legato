@@ -68,7 +68,7 @@ func TestAQuestionWithOneChoiceGetsAnActionPerOption(t *testing.T) {
 	for _, a := range items[0].Actions {
 		labels = append(labels, a.Label)
 	}
-	if len(labels) != 3 || labels[0] != "SQLite" || labels[1] != "Postgres" || labels[2] != "Dismiss" {
+	if len(labels) != 3 || labels[0] != "SQLite" || labels[1] != "Postgres" || labels[2] != "Don't answer" {
 		t.Fatalf("actions = %v", labels)
 	}
 	if err := adapter.Execute(ctx, AttentionActionRequest{SourceKey: approval.ID, ActionID: items[0].Actions[1].ID}); err != nil {

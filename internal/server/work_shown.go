@@ -32,13 +32,14 @@ func (s *Server) cardWork(ctx context.Context, taskIDs ...string) map[string]*se
 }
 
 // showCardWork puts the work on the cards of a board: one read for all.
-func (s *Server) showCardWork(ctx context.Context, columns []ColumnResponse, taskIDs []string) {
+func (s *Server) showCardWork(ctx context.Context, columns []ColumnResponse, taskIDs []string) map[string]*service.CardWork {
 	work := s.cardWork(ctx, taskIDs...)
 	for _, column := range columns {
 		for i := range column.Cards {
 			column.Cards[i].Work = work[column.Cards[i].ID]
 		}
 	}
+	return work
 }
 
 // agentWork is the work of the item each agent is tied to, by execution.

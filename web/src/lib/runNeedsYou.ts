@@ -1,6 +1,6 @@
 // What a workflow run waits on the operator for: the decisions of its work
 // item that are this run's, as the state engine has them (view.work), drawn
-// as the needs-you rail's items. Nothing here says whether the run needs the
+// as the Attention rail's items. Nothing here says whether the run needs the
 // operator; it finds each decision's step and the page's own controls for it.
 import type { Approval } from "./approvals"
 import type { AttentionAction, AttentionItem } from "./attention"
@@ -134,7 +134,9 @@ function rowOf(view: WorkflowRunView, d: CardDecision, hide: (text: string) => s
 }
 
 // The kinds that are asked of the operator by an approval or an agent's item,
-// whose thread is that one's. Any other's thread can be another item's key:
+// whose thread is that one's. What an agent asks at its prompt has neither: its
+// Attention item is the work's (its source key this decision's ID), and the
+// row is the run's. Any other's thread can be another item's key:
 // the workflows producer's of a step is a gate's and a manual step's.
 const askedKinds = new Set(["question", "approval"])
 
@@ -152,7 +154,7 @@ export function runNeedsYou(view: WorkflowRunView, attention: AttentionItem[], a
     if (d.last_known || !askedKinds.has(d.kind)) return row
     const approval = approvals.find(each => each.id === thread(d))
     if (approval) return { kind: "approval", approval, node: row.node }
-    const item = attention.find(each => each.status === "open" && !["approvals", "workflows"].includes(each.producer) && each.source_key === thread(d))
+    const item = attention.find(each => each.status === "open" && !["approvals", "workflows", "work"].includes(each.producer) && each.source_key === thread(d))
     return item ? { kind: "item", item, node: row.node } : row
   })
 }

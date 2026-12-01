@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 )
@@ -21,6 +22,23 @@ func NewOSNotifier() Notifier {
 }
 
 func (o *osNotifier) Configured() bool { return true }
+
+// CanShow says there is a desktop here to show on: not for the service of a
+// machine nobody is logged in to.
+func (o *osNotifier) CanShow() bool {
+	if runtime.GOOS == "darwin" {
+		return true
+	}
+	if _, err := exec.LookPath("notify-send"); err != nil {
+		return false
+	}
+	for _, session := range []string{"DBUS_SESSION_BUS_ADDRESS", "WAYLAND_DISPLAY", "DISPLAY"} {
+		if os.Getenv(session) != "" {
+			return true
+		}
+	}
+	return false
+}
 
 func (o *osNotifier) CanNotify(_ string) bool { return true }
 

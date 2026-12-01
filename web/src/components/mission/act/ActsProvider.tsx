@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { useNavigate } from "react-router-dom"
 import { useServer } from "../../../hooks/useServer"
 import { decisionHref } from "../../../lib/mission"
@@ -48,7 +49,8 @@ function useDecide(press: Acts["press"], setOpen: (open: Open) => void): Acts["d
 }
 
 // ActsProvider gives the buttons below it what they act through, and draws
-// what they open. items are those of the page, as they were last read.
+// what they open, over the page: the stream is in a sheet of its own on a
+// phone. items are those of the page, as they were last read.
 export function ActsProvider({ items, off, children }: { items: WorkItem[]; off: boolean; children: ReactNode }) {
   const presses = usePresses(off)
   const [open, setOpen] = useState<Open | null>(null)
@@ -60,7 +62,7 @@ export function ActsProvider({ items, off, children }: { items: WorkItem[]; off:
     <ActsContext value={{ off, press, take, choose, decide, park, said }}>
       {presses.moved.map((moved) => <MovedOn key={moved.taskId} moved={moved} onClose={() => presses.read(moved.taskId)} />)}
       {children}
-      {open && <Opened open={open} items={items} off={off} onClose={() => setOpen(null)} />}
+      {open && createPortal(<Opened open={open} items={items} off={off} onClose={() => setOpen(null)} />, document.body)}
     </ActsContext>
   )
 }

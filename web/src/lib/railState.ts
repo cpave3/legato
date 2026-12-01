@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { readRailFolded, writeRailFolded, type RailPage } from "./needsYou"
 
-// The needs-you rail's state that other parts of the page follow: whether
+// The Attention rail's state that other parts of the page follow: whether
 // it is folded (kept in this browser), and the approval the page was asked
 // to show (?approval=, a notification), which the rail or the phone's tray
 // opens on.
@@ -51,7 +51,7 @@ export function showApproval(id: string) {
   set({ wanted: id, opens: state.opens + 1 })
 }
 
-// openNeedsYou shows what waits on the operator: the rail unfolded from md
+// openNeedsYou shows Attention: the rail unfolded from md
 // up, the sheet opened on a phone.
 export function openNeedsYou() {
   unfoldRail()

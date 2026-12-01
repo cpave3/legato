@@ -127,7 +127,7 @@ A card with several pull requests lists each by number with its own state, in st
 
 The task detail view shows the repository and branch, and says when Legato found no match, found more than one, or could not reach GitHub. `legato task show <task-id> --format json` lists the task's branches under `tracked_branches` and its pull requests under `pull_requests`, both in stack order.
 
-Each pull request that is not a draft and is still open appears in [Attention](/legato/using/attention/) under **Merge blockers** when something stands in its way until someone acts: CI fails, it needs a required review, a reviewer asked for changes, it conflicts with its base or is behind it, a required check was cancelled, or branch protection blocks it. A stack with two such pull requests has two items.
+A pull request that only you can move on is a decision on [Mission Control](/legato/using/mission-control/) and in [Attention](/legato/using/attention/): **Merge** once it is ready, **Review** when only a required review is left. Each pull request says everywhere why it cannot merge yet (failing CI, changes requested, a conflict, behind its base); that alone is not a decision.
 
 ## Agents and GitHub
 

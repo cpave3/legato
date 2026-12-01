@@ -51,7 +51,7 @@ Press `A` to open the agents view. Agents that need you come first, then running
 
 These views collect what agents give you to decide:
 
-- `I` opens **Attention**: everything that needs you, in one list. `Enter` does the item's main action.
+- `I` opens **Attention**: what agents ask, the decisions of your work and alerts, in one list. `Enter` does the item's main action.
 - `P` opens **plans** that agents submitted. Read one, answer its questions, and approve it, or ask for changes.
 - `V` opens **review tours** of changes that agents made.
 - `!` answers pending **approvals** from any view.

@@ -373,7 +373,7 @@ func TestAttentionAPIDismissTakesTheRevisionTheListGives(t *testing.T) {
 	srv := New(nil, nil, nil, "")
 	srv.SetAttentionService(attention)
 	item, err := attention.Upsert(context.Background(), service.AttentionInput{
-		Producer: "workflows", SignalKind: service.AttentionSignalWorkflowFailed, SourceKey: "wr-1:ready", SourceRevision: "paused:ready:1",
+		Producer: "workflow_triggers", SignalKind: service.AttentionSignalWorkflowTriggerFailed, SourceKey: "wr-1:ready", SourceRevision: "paused:ready:1",
 		Title: "Review loop", Reason: "Step failed", Category: "workflow", Urgency: "high", Navigation: service.AttentionNavigation{Kind: "workflow_run", Target: "wr-1"},
 	})
 	if err != nil {

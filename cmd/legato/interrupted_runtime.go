@@ -5,7 +5,6 @@ import (
 	"log"
 	"time"
 
-	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -47,21 +46,4 @@ func addInterruptedResumeRoute(agents service.AgentService, route service.Interr
 	if svc, ok := agents.(interruptedAgentService); ok {
 		svc.AddInterruptedResumeRoute(route)
 	}
-}
-
-// registerInterruptedAttention shows the interrupted agents in Attention,
-// reconciled each time they change.
-func registerInterruptedAttention(attention *service.AttentionService, agents service.AgentService) {
-	svc, ok := agents.(interruptedAgentService)
-	if !ok {
-		return
-	}
-	adapter := service.NewInterruptedAttentionAdapter(svc)
-	mustRegister(attention.RegisterProducerWithEvents(adapter, events.EventAgentStarted, events.EventAgentDied))
-	mustRegister(attention.RegisterHandler(adapter.Producer(), adapter))
-	svc.AddInterruptedListener(func() {
-		if err := attention.Reconcile(context.Background(), adapter.Producer()); err != nil {
-			log.Printf("attention: %v", err)
-		}
-	})
 }

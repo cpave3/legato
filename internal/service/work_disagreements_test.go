@@ -82,8 +82,8 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	// Attention catches up.
 	attention := NewAttentionService(f.db, nil)
 	raise := func() {
-		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalPlanDecision, Producer: "plans", SourceKey: "pl-1", SourceRevision: "1",
-			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "plan", Urgency: "normal", Navigation: AttentionNavigation{Kind: "plan", Target: "pl-1"}})
+		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: AttentionSignalWorkPlan, Producer: WorkAttentionProducer, SourceKey: "plan:pl-1", SourceRevision: "1",
+			TaskID: "card", Title: "The plan", Reason: "Decide it", Category: "work", Urgency: "normal", Navigation: AttentionNavigation{Kind: "work_item", Target: "card"}})
 		f.ok(err)
 	}
 	raise()
@@ -96,7 +96,7 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	}
 
 	// It returns: a new row. An answer changes: another.
-	f.ok(attention.Resolve(ctx, "plans", "pl-1"))
+	f.ok(attention.Resolve(ctx, WorkAttentionProducer, "plan:pl-1"))
 	f.compare()
 	if rows := f.all(); len(rows) != 2 {
 		t.Fatalf("returned: %+v", rows)
@@ -105,7 +105,7 @@ func TestADisagreementIsLoggedOnce(t *testing.T) {
 	raise()
 	f.compare()
 	f.wantState("card", WorkBuilding)
-	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "needs you: plan_decision"})
+	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "needs you: plan:pl-1"})
 	if rows := f.all(); len(rows) != 3 || rows[0].ItemSays != WorkBuilding {
 		t.Fatalf("changed: %+v", rows)
 	}
@@ -130,21 +130,31 @@ func TestShippingIsCompared(t *testing.T) {
 	f.exec(`UPDATE workflow_runs SET status = 'running'`)
 	f.exec(`UPDATE workflow_steps SET status = 'running'`)
 	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingReviewing}}})
-	f.compare()
+	says := func(l ShippingLoop, state, lane string) {
+		l.LoopID = loop
+		if state != "" {
+			l.Work = &CardWork{TaskID: "card", State: state, Lane: lane}
+		}
+		f.log.UseShipping(fakeShipping{loops: []ShippingLoop{l}})
+		f.compare()
+	}
+	says(ShippingLoop{Phase: ShippingReviewing}, WorkInReview, WorkLaneMoving)
 	f.wantOpen("card", nil)
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingHeld, NeedsYou: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs you: held"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingWatching, Ready: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching"})
+	says(ShippingLoop{Phase: ShippingHeld, NeedsYou: true}, WorkNeedsDecision, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs_decision: held"})
+	says(ShippingLoop{Phase: ShippingWatching, Ready: true}, WorkReadyToMerge, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready_to_merge: watching"})
+	// The state alone is not all a row says.
+	says(ShippingLoop{Phase: ShippingReviewing, NeedsYou: true}, WorkInReview, WorkLaneMoving)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "in_review: reviewing"})
+	says(ShippingLoop{Phase: ShippingReviewing}, "", "")
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing"})
 
 	// A surface that fails leaves what it said, and stops no other.
 	f.log.UseShipping(fakeShipping{err: errors.New("the database is locked")})
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES ('pl-1', 'card', 'The plan', 'proposed')`)
 	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching", WorkSurfaceAttention: "nothing"})
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing", WorkSurfaceAttention: "nothing"})
 }
 
 // The disagreements of an item that goes are resolved; those are kept 30

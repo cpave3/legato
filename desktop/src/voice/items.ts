@@ -1,6 +1,6 @@
 // Operator items, the second kind of item in the Legato widget's feed
 // (Feed.tsx): what agents posted for the person with for_operator, from
-// each server's needs-you rail (GET /api/attention?view=rail, so the rail's
+// each server's Attention rail (GET /api/attention?view=rail, so the rail's
 // settings apply), as Rust lists them (voice_items, the voice-items event;
 // src-tauri/src/widgetitems.rs).
 

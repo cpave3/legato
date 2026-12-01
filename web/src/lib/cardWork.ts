@@ -1,5 +1,6 @@
 import { agoText, age, itemLastKnown, stateText } from "./mission"
 import type { CardWork } from "./card-work-types"
+import type { WorkItem } from "./workItems"
 
 // The state of a work item as the surfaces beside Mission Control show it
 // (LEG-746): the `work` of a card, a task, an agent and a run, in the words
@@ -44,6 +45,11 @@ export function workWords(work: Pick<CardWork, "state" | "pass" | "reason">): { 
   const state = stateText(work)
   const reason = work.reason ?? ""
   return reason.startsWith(state) ? { state: reason, why: "" } : { state, why: reason }
+}
+
+// actedItem is the work as what acts on a decision takes its item.
+export function actedItem(work: CardWork): WorkItem {
+  return { ...work, lane: work.lane ?? "needs_you", rule: "", unblocks: { count: 0, items: [] } }
 }
 
 // workText is the state and why, in a line.

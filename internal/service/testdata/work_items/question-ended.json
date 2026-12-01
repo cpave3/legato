@@ -1,0 +1,22 @@
+{
+  "task_id": "question-ended",
+  "read_at": "2026-11-30T05:21:08Z",
+  "card": {
+    "key": "question-ended",
+    "title": "Rotate the key",
+    "column": "Doing",
+    "entered_at": "2026-11-29T22:50:00Z",
+    "read_at": "2026-11-30T05:21:08Z"
+  },
+  "asks": [
+    {
+      "id": "op-ended",
+      "kind": "operator_item",
+      "source": "question",
+      "title": "Which key?",
+      "execution_id": "ex-gone",
+      "created_at": "2026-11-30T04:20:00Z",
+      "read_at": "2026-11-30T05:21:08Z"
+    }
+  ]
+}

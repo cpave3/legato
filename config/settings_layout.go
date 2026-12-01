@@ -72,7 +72,7 @@ var settingLayout = map[string]settingPlace{
 	"icons":                   {SectionAppearance, "TUI", ""},
 
 	// Attention.
-	"web.rail.":               {SectionAttention, "Needs-you rail", ""},
+	"web.rail.":               {SectionAttention, "Attention rail", ""},
 	"work.stall_multiplier":   {SectionAttention, "Stalled work", ""},
 	"notifications.os.":       {SectionAttention, "Notify me", ""},
 	"notifications.ntfy.":     {SectionAttention, "Notify me", ""},

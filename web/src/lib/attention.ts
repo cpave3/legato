@@ -1,4 +1,6 @@
 import { apiFetch } from "./api"
+import type { CardWork } from "./card-work-types"
+import type { WorkDecision, WorkUnblocks } from "./workItems"
 
 // An action may say what to ask before it runs (confirmation), and a
 // navigate action may go somewhere of its own (href): an http(s) address
@@ -23,6 +25,16 @@ export type AttentionItem = {
   status: string
   // needs_you, alert or fyi; absent from an older server.
   tier?: "needs_you" | "alert" | "fyi"
+  // Its place in the one order, from 1; absent from an older server.
+  rank?: number
+  // A decision goes once it is made; absent for what can be dismissed.
+  no_dismiss?: boolean
+  // What makes it a decision of a work item: the decision, its item's state,
+  // key and page.
+  decision?: WorkDecision & { unblocks?: WorkUnblocks }
+  work?: CardWork
+  task_key?: string
+  work_href?: string
   created_at: string
   updated_at: string
 }

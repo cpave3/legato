@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+
+	"github.com/jmoiron/sqlx"
 )
 
 func (s *Store) UpsertAttentionItem(ctx context.Context, item AttentionItem) (*AttentionItem, bool, error) {
@@ -37,6 +39,8 @@ func (s *Store) UpsertAttentionItem(ctx context.Context, item AttentionItem) (*A
 				 AND attention_items.dismissed_revision = excluded.source_revision
 				THEN attention_items.dismissed_revision ELSE '' END,
 			resolved_at = NULL,
+			-- One that went and is true again opened anew.
+			created_at = CASE WHEN attention_items.status = 'resolved' THEN datetime('now') ELSE attention_items.created_at END,
 			updated_at = datetime('now')
 		WHERE attention_items.source_revision != excluded.source_revision
 			OR attention_items.task_id IS NOT excluded.task_id
@@ -82,15 +86,6 @@ func (s *Store) GetAttentionItemBySource(ctx context.Context, producer, sourceKe
 		return nil, err
 	}
 	return &item, nil
-}
-
-func (s *Store) CountAttentionItems(ctx context.Context, status string, signalKinds []string) (int, error) {
-	var count int
-	query, args := attentionItemsQuery("SELECT COUNT(*) FROM attention_items", status, signalKinds)
-	if err := s.db.GetContext(ctx, &count, query, args...); err != nil {
-		return 0, err
-	}
-	return count, nil
 }
 
 func (s *Store) ListAttentionItems(ctx context.Context, status string, signalKinds []string) ([]AttentionItem, error) {
@@ -198,4 +193,40 @@ func expectOneRow(result sql.Result) error {
 		return ErrConflict
 	}
 	return nil
+}
+
+// RetireAttention resolves every item of producers that make none any more,
+// dismissed ones too, and forgets what was dismissed. It says how many.
+func (s *Store) RetireAttention(ctx context.Context, producers []string) (int64, error) {
+	if len(producers) == 0 {
+		return 0, nil
+	}
+	query, args, err := sqlx.In(`UPDATE attention_items SET status = 'resolved', dismissed_revision = '', resolved_at = datetime('now'), updated_at = datetime('now')
+		WHERE status <> 'resolved' AND producer IN (?)`, producers)
+	if err != nil {
+		return 0, err
+	}
+	result, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+// ReopenAttention opens the dismissed items of a producer that have one of
+// the source keys. It says how many.
+func (s *Store) ReopenAttention(ctx context.Context, producer string, sourceKeys []string) (int64, error) {
+	if len(sourceKeys) == 0 {
+		return 0, nil
+	}
+	query, args, err := sqlx.In(`UPDATE attention_items SET status = 'open', dismissed_revision = '', updated_at = datetime('now')
+		WHERE status = 'dismissed' AND producer = ? AND source_key IN (?)`, producer, sourceKeys)
+	if err != nil {
+		return 0, err
+	}
+	result, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

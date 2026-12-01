@@ -230,7 +230,7 @@ func TestThe25ItemsOfAttentionAddNoRow(t *testing.T) {
 	attention := NewAttentionService(f.db, nil)
 	signals := []string{AttentionSignalWorkflowReviewStuck, AttentionSignalAgentWaiting, AttentionSignalPRNeedsYou, AttentionSignalWorkflowPaused, AttentionSignalWorkflowManualGate, AttentionSignalOperatorDone}
 	for i := range 25 {
-		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: signals[i%len(signals)], Producer: "workflows", SourceKey: fmt.Sprint(i), SourceRevision: "1", TaskID: cards[i%len(cards)],
+		_, err := attention.Upsert(ctx, AttentionInput{SignalKind: signals[i%len(signals)], Producer: "elsewhere", SourceKey: fmt.Sprint(i), SourceRevision: "1", TaskID: cards[i%len(cards)],
 			Title: "Usage", Reason: "For information", Category: "agent", Urgency: "normal", Navigation: AttentionNavigation{Kind: "task", Target: cards[i%len(cards)]}})
 		f.ok(err)
 	}

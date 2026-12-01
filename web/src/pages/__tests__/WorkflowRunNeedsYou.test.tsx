@@ -127,6 +127,15 @@ describe("a run's Needs you list", () => {
     await waitFor(() => expect(calls.execute).toHaveBeenCalledWith("", "at-1", "done", "r1", { confirmed: false }))
   })
 
+  it("draws what an agent asks at its prompt as its own row, once, where Attention lists it too", async () => {
+    calls.attention.mockResolvedValue([{ ...item("att-q", "task-1", "work"), signal_kind: "work_question", source_key: "question:ex-1", title: "The card", no_dismiss: true }])
+    show(view([stepRun("investigate", "agent.run", "running")], decided("question", "ex-1", { ...at("investigate"), verb: "Answer", target: "/agents?task=task-1" })))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about ex-1" })
+    expect(within(row).getByRole("link", { name: "Answer" }).getAttribute("href")).toBe("/agents?task=task-1")
+    expect((await needsYou()).getAllByRole("article")).toHaveLength(1)
+  })
+
   // The workflows producer has an item of its own for the same step, under the
   // thread of the decision (wr-1:<path>): the run's row is the one drawn.
   const ofProducer = (step: string, title: string, actions: unknown[]) => ({ ...item("wi-1", "task-1", "workflows"), source_key: `wr-1:${step}`, title, actions: [{ id: "open", label: "Open run", kind: "navigate" }, ...actions] })

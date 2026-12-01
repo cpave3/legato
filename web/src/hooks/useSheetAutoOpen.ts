@@ -71,7 +71,7 @@ function opensFor(item: AttentionItem, { mission, inView, choice }: Looking): bo
   return inView === null || itemAgent(item) !== inView || (held && choice.agentInView)
 }
 
-// useSheetAutoOpen opens the phone's needs-you sheet by itself when an item
+// useSheetAutoOpen opens the phone's Attention sheet by itself when an item
 // waits, and keeps it away for the snooze once the operator closes it: any
 // close, from the sheet, the tab or a link in it. A new approval, question,
 // plan or gate ends the snooze early. It does not open while the operator

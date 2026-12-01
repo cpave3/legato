@@ -249,6 +249,7 @@ describe("SettingsPage layout", () => {
     ["credentials", "security", "credentials"],
     ["resources", "agents", "list-resources"],
     ["needs-you-rail", "attention", "needs-you-rail"],
+    ["attention/needs-you-rail", "attention", "attention--attention-rail"],
     ["job-clones", "repositories", "job-clones"],
     ["directory-presets", "repositories", "directory-presets"],
     ["updates", "system", "updates"],
@@ -613,11 +614,11 @@ describe("SettingsPage layout", () => {
     serveRegistry({ "notifications.ntfy.topic": { value: "legato-abc", source: "database" } })
     renderPage("/settings#attention")
     await loaded()
-    expect(screen.getByTestId("attention--needs-you-rail-applies")).toHaveTextContent("Applies now · every device")
-    const rail = within(screen.getByRole("region", { name: "Needs-you rail" }))
+    expect(screen.getByTestId("attention--attention-rail-applies")).toHaveTextContent("Applies now · every device")
+    const rail = within(screen.getByRole("region", { name: "Attention rail" }))
     expect(rail.getByRole("group", { name: "From agents" })).toBeTruthy()
     expect(rail.getByRole("group", { name: "From Legato" })).toBeTruthy()
-    expect(rail.getByText(/The Attention page always lists everything/)).toBeTruthy()
+    expect(rail.getByText(/Mission Control and the list of every item still have it/)).toBeTruthy()
     const notify = within(screen.getByRole("region", { name: "Notify me" }))
     expect(notify.getByRole("button", { name: "On this computer's desktop" })).toBeTruthy()
     const ntfy = within(notify.getByRole("region", { name: "On your phone, by ntfy" }))

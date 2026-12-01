@@ -157,6 +157,14 @@ describe("page 1 of the design", () => {
     }
   })
 
+  it("chooses no card for a thread whose card is archived", async () => {
+    open({ ...main, untied: main.untied.map((thread, i) => i ? thread : { ...thread, archived: true }) })
+    const [archived, other] = within(await screen.findByRole("region", { name: "Not tied to any work" })).getAllByRole("listitem")
+    expect(archived).toHaveTextContent("its card is archived")
+    expect(within(archived).queryByRole("button")).toBeNull()
+    expect(within(other).getByRole("button", { name: /Choose a card/ })).toBeInTheDocument()
+  })
+
   it("ties nothing from a dialog opened before the states stopped, until they are worked out again", async () => {
     open(main)
     const untied = within(await screen.findByRole("region", { name: "Not tied to any work" }))

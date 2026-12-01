@@ -550,7 +550,7 @@ func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 		if f := r.facts[a.TaskID]; f != nil {
 			view := awayTaskFromRow(a)
 			f.Away = &WorkAwayFact{HandoffID: a.HandoffID, Worker: firstNonEmpty(a.WorkerName, a.WorkerInstanceID), WorkerID: a.WorkerInstanceID,
-				State: a.State, View: view.View, Ended: awayEnded(view), Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
+				State: a.State, View: view.View, Ended: awayEnded(view), Why: awayWhy(view), Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
 	return err
@@ -565,6 +565,17 @@ func awayEnded(a AwayTask) string {
 		return AwayViewFailed
 	case a.State == store.HandoffDone:
 		return AwayViewDone
+	}
+	return ""
+}
+
+// awayWhy is why a worker failed a handoff, or how it was lost.
+func awayWhy(a AwayTask) string {
+	switch awayEnded(a) {
+	case AwayViewLost:
+		return cutBytes(plainText(a.Lost), keptWorkText)
+	case AwayViewFailed:
+		return cutBytes(plainText(a.Failure), keptWorkText)
 	}
 	return ""
 }

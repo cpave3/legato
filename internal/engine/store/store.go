@@ -1317,14 +1317,6 @@ func (s *Store) ListPRSyncCandidates(ctx context.Context) ([]Task, error) {
 	return tasks, err
 }
 
-// ListPRTrackedTasks returns all non-archived tasks that have pr_meta set.
-func (s *Store) ListPRTrackedTasks(ctx context.Context) ([]Task, error) {
-	var tasks []Task
-	err := s.db.SelectContext(ctx, &tasks,
-		"SELECT * FROM tasks WHERE pr_meta IS NOT NULL AND archived_at IS NULL ORDER BY id")
-	return tasks, err
-}
-
 // ArchiveTasksByStatus archives all non-archived tasks with the given status,
 // except those away on a worker.
 func (s *Store) ArchiveTasksByStatus(ctx context.Context, status string) (int64, error) {

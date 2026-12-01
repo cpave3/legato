@@ -313,8 +313,14 @@ func (p *MQTTPublisher) countWork(ctx context.Context, counts map[string]int) er
 
 func mqttSafeSignal(kind string) (string, string) {
 	switch kind {
-	case AttentionSignalAgentWaiting:
+	case AttentionSignalAgentWaiting, AttentionSignalWorkQuestion, AttentionSignalWorkApproval:
 		return kind, "Agent needs input"
+	case AttentionSignalWorkPlan:
+		return kind, "Plan decision pending"
+	case AttentionSignalWorkMerge:
+		return kind, "Pull request ready to merge"
+	case AttentionSignalWorkReview:
+		return kind, "Pull request needs your review"
 	case AttentionSignalAgentError:
 		return kind, "Agent error"
 	case AttentionSignalApproval:

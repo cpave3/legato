@@ -1,12 +1,18 @@
 import { Link, useNavigate } from "react-router-dom"
-import { AlertTriangle, Bell, Check, CheckCircle, ChevronRight, ExternalLink, GitPullRequest, ScanEye, type LucideIcon } from "lucide-react"
+import { AlertTriangle, Bell, Check, CheckCircle, ChevronRight, CircleHelp, ExternalLink, Info, ListChecks, type LucideIcon } from "lucide-react"
 import { useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useAttention } from "../hooks/useAttention"
 import { useServer } from "../hooks/useServer"
 import { useSettings } from "../hooks/useSettings"
 import { SetupChecklistButton } from "../components/SetupChip"
 import { executeAttentionAction, dismissAttentionItem, type AttentionAction, type AttentionItem } from "../lib/attention"
 import { MacroPickerButton } from "../components/macros/MacroPicker"
+import { attentionSection, needsYouKind, needsYouKinds, served, shortAge, type AttentionSection } from "../lib/needsYou"
+import { readWorkAgain } from "../lib/query"
+import { DecisionActs, DecisionBody, type Seen } from "../components/attention/DecisionRow"
+import { Chip } from "../components/mission/parts"
+import { decisionOf, entryActions } from "../lib/attentionDecision"
 import { externalHref, legatoHref } from "../lib/navigation"
 import { LoadingState } from "../components/ui/LoadingState"
 import { InlineNotice } from "../components/ui/InlineNotice"
@@ -15,33 +21,14 @@ import { MarkdownBody } from "../components/MarkdownBody"
 import { AskReeve } from "../components/AskReeve"
 import { reeveBrief } from "../lib/reeve"
 
-function formatRelativeTime(iso: string): string {
-  const date = new Date(iso)
-  const now = new Date()
-  const diffMins = Math.floor((now.getTime() - date.getTime()) / 60000)
-  if (diffMins < 1) return "just now"
-  if (diffMins < 60) return `${diffMins}m ago`
-  const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  return `${Math.floor(diffHours / 24)}d ago`
-}
-
 function navigationPath(item: AttentionItem): string | null {
   return legatoHref(item.navigation)
 }
-
-// The signals that block a pull request's merge: Legato's own, and a CI
-// case Argus follows.
-const mergeSignals = new Set(["pr_merge_blocked", "pr_needs_you", "argus_case"])
 
 // An integration's name as the label of a link to its own page.
 function producerLabel(producer: string): string {
   return producer.charAt(0).toUpperCase() + producer.slice(1)
 }
-
-// The signals of work ready for the person to look at and bring home: a
-// review tour, and a task done on a worker.
-const reviewSignals = new Set(["review_ready", "handoff_done", "prs_unreviewed"])
 
 // Where a navigate action with an address of its own goes: outside Legato
 // (in a new tab), or a path of this web UI.
@@ -74,52 +61,18 @@ function AttentionDetail({ detail }: { detail: string }) {
   )
 }
 
-type AttentionSection = {
-  id: "intervention" | "review" | "merge"
-  title: string
-  description?: string
-  emptyLabel: string
-  icon: LucideIcon
-  matches: (item: AttentionItem) => boolean
-}
-
-const sections: AttentionSection[] = [
-  {
-    id: "intervention",
-    title: "Needs intervention",
-    description: "Decisions, failed work, and agents waiting for you",
-    emptyLabel: "No interventions needed",
-    icon: AlertTriangle,
-    matches: (item) => !reviewSignals.has(item.signal_kind) && !mergeSignals.has(item.signal_kind),
-  },
-  {
-    id: "review",
-    title: "Ready for review",
-    description: "Agent work handed over for review, and tasks done on a worker",
-    emptyLabel: "No work is ready for review",
-    icon: ScanEye,
-    matches: (item) => reviewSignals.has(item.signal_kind),
-  },
-  {
-    id: "merge",
-    title: "Merge blockers",
-    emptyLabel: "No known merge blockers",
-    icon: GitPullRequest,
-    matches: (item) => mergeSignals.has(item.signal_kind),
-  },
+// The parts of the list, in the order served; one with nothing is not drawn.
+const sections: { id: AttentionSection; title: string; description: string; icon: LucideIcon }[] = [
+  { id: "asked", title: "Asked now", description: "What an agent waits for your word on", icon: CircleHelp },
+  { id: "decisions", title: "Decisions", description: "Your work's, as Mission Control ranks them", icon: ListChecks },
+  { id: "alerts", title: "Alerts", description: "What to know of at once", icon: AlertTriangle },
+  { id: "rest", title: "Also waiting", description: "Triggers, and what other services ask", icon: Bell },
+  { id: "fyi", title: "For information", description: "Only in this list", icon: Info },
 ]
-
-const urgencyOrder = ["critical", "high", "normal", "low"]
-
-function sortedItems(items: AttentionItem[]): AttentionItem[] {
-  return [...items].sort((a, b) => {
-    const urgency = urgencyOrder.indexOf(a.urgency) - urgencyOrder.indexOf(b.urgency)
-    return urgency !== 0 ? urgency : b.updated_at.localeCompare(a.updated_at)
-  })
-}
 
 type AttentionCardProps = {
   item: AttentionItem
+  seen: Seen
   pending: boolean
   onAction: (item: AttentionItem, actionId: string, confirmed: boolean, text?: string) => void
   onDismiss: (item: AttentionItem) => void
@@ -178,9 +131,11 @@ function ReplyBox({ action, pending, onSend }: { action: AttentionAction; pendin
   )
 }
 
-function AttentionCard({ item, pending, onAction, onDismiss }: AttentionCardProps) {
+function AttentionCard({ item, seen, pending, onAction, onDismiss }: AttentionCardProps) {
   const navPath = navigationPath(item)
   const external = externalHref(item.navigation)
+  const decision = decisionOf(item)
+  const actions = decision ? [] : entryActions(item)
   const urgent = item.urgency === "high" || item.urgency === "critical"
 
   return (
@@ -188,27 +143,31 @@ function AttentionCard({ item, pending, onAction, onDismiss }: AttentionCardProp
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-medium text-zinc-100">{item.title}</h3>
-            <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-400">{item.producer}</span>
-            <span className={`rounded px-1.5 py-0.5 text-xs ${urgent ? "bg-red-500/20 text-red-400" : "bg-zinc-800 text-zinc-500"}`}>{item.urgency}</span>
-            <span className="text-xs text-zinc-600">{formatRelativeTime(item.updated_at)}</span>
+            {item.tier && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300">{needsYouKinds[needsYouKind(item)].word}</span>}
+            {item.work_href && <span className="font-lw-mono text-xs text-zinc-400">{item.task_key}</span>}
+            <h3 className="min-w-0 break-words font-medium text-zinc-100">{item.work_href ? <Link data-keep={`title:${item.work?.task_id}`} to={item.work_href} className="no-underline hover:underline">{item.title}</Link> : item.title}</h3>
+            {item.producer !== "work" && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-400">{item.producer}</span>}
+            {urgent && <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-xs text-red-400">{item.urgency}</span>}
+            {decision?.decision.last_known ? <Chip>Last known</Chip> : <span className="text-xs text-zinc-500">{shortAge(item.decision?.since ?? item.updated_at)}</span>}
           </div>
-          <p className="mt-1 text-sm text-zinc-300">{item.reason}</p>
+          {decision
+            ? <div className="mt-1.5 flex flex-col gap-2"><DecisionBody item={item} seen={seen} /></div>
+            : <p className="mt-1 break-words text-sm text-zinc-300">{item.reason}</p>}
           {item.detail && <AttentionDetail detail={item.detail} />}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-          {(item.actions ?? []).filter((action) => action.kind === "copy").map((action) => (
+        <div className="flex flex-wrap items-center gap-2 sm:max-w-[55%] sm:shrink-0 sm:justify-end">
+          {actions.filter((action) => action.kind === "copy").map((action) => (
             <CopyButton key={action.id} action={action} />
           ))}
-          {(item.actions ?? []).filter((action) => action.kind === "execute" && action.requires_text).map((action) => (
+          {actions.filter((action) => action.kind === "execute" && action.requires_text).map((action) => (
             <ReplyBox key={action.id} action={action} pending={pending} onSend={(text) => onAction(item, action.id, action.requires_confirmation ?? false, text)} />
           ))}
-          {(item.actions ?? []).filter((action) => action.kind === "execute" && action.picks === "macro").map((action) => (
+          {actions.filter((action) => action.kind === "execute" && action.picks === "macro").map((action) => (
             <MacroPickerButton key={action.id} label={action.label} disabled={pending} targets={["task", "pr"]}
               className="min-h-11 rounded-lg bg-indigo-500 px-3 text-sm font-medium text-[var(--theme-canvas,#fff)] hover:bg-indigo-400 disabled:opacity-50"
               onPick={(macro) => onAction(item, action.id, action.requires_confirmation ?? false, macro.name)} />
           ))}
-          {(item.actions ?? []).filter((action) => action.kind === "execute" && !action.requires_text && !action.picks).map((action) => (
+          {actions.filter((action) => action.kind === "execute" && !action.requires_text && !action.picks).map((action) => (
             <button
               key={action.id}
               type="button"
@@ -229,15 +188,15 @@ function AttentionCard({ item, pending, onAction, onDismiss }: AttentionCardProp
               error: item.reason,
             })} />
           )}
-          <button
+          {!item.no_dismiss && <button
             type="button"
             disabled={pending}
             onClick={() => onDismiss(item)}
             className="min-h-11 rounded-lg px-3 text-sm text-zinc-500 hover:bg-zinc-800 hover:text-zinc-300 disabled:opacity-50"
           >
             Dismiss
-          </button>
-          {(item.actions ?? []).filter((action) => action.kind === "navigate").map((action) => {
+          </button>}
+          {actions.filter((action) => action.kind === "navigate").map((action) => {
             const own = actionHref(action)
             if (own && "external" in own) {
               return (
@@ -277,13 +236,14 @@ export function AttentionPage() {
   const [actionError, setActionError] = useState<string | null>(null)
   const [pending, setPending] = useState<string | null>(null)
   const navigate = useNavigate()
+  const client = useQueryClient()
 
   async function handleAction(item: AttentionItem, actionId: string, confirmed: boolean, text?: string) {
     setPending(item.id)
     setActionError(null)
     try {
       await executeAttentionAction(baseUrl, item.id, actionId, item.source_revision, text === undefined ? { confirmed } : { confirmed, text })
-      await refresh()
+      await readWorkAgain(client, baseUrl)
     } catch (cause) {
       // What it would start is going already (a review loop on the pull
       // request): open that instead.
@@ -303,7 +263,7 @@ export function AttentionPage() {
     setActionError(null)
     try {
       await dismissAttentionItem(baseUrl, item.id, item.source_revision)
-      await refresh()
+      await readWorkAgain(client, baseUrl)
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -313,7 +273,7 @@ export function AttentionPage() {
 
   if (loading) return <LoadingState label="Loading attention…" />
 
-  const allItems = items ?? []
+  const allItems = served(items ?? [])
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
@@ -330,11 +290,11 @@ export function AttentionPage() {
           <Button variant="outline" onClick={() => void refresh()}>Retry</Button>
         </InlineNotice>}
       </header>
-      {items !== null && <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      {items !== null && <main className="flex min-h-0 flex-1 flex-col"><DecisionActs items={allItems} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">{(seen) => <>
         {!error && allItems.length === 0 && !setupIncomplete && (
           <div className="mb-6 flex flex-col items-center gap-3 rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-4 py-8 text-center">
             <CheckCircle size={42} className="text-emerald-500" />
-            <p className="text-lg text-zinc-200">Nothing needs your attention right now</p>
+            <p className="text-lg text-zinc-200">Nothing waits for you</p>
           </div>
         )}
         {!error && allItems.length === 0 && setupIncomplete && (
@@ -344,45 +304,28 @@ export function AttentionPage() {
             <SetupChecklistButton baseUrl={baseUrl} label="Open the setup checklist" />
           </div>
         )}
-        <div className="space-y-8">
-          {sections.map((section) => {
-            const sectionItems = sortedItems(allItems.filter(section.matches))
-            const Icon = section.icon
-            return (
-              <section key={section.id} aria-labelledby={`attention-${section.id}`}>
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 id={`attention-${section.id}`} className="flex items-center gap-2 font-semibold text-zinc-200">
-                      <Icon size={18} className="text-zinc-400" />
-                      {section.title}
-                      <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-normal text-zinc-400">{sectionItems.length}</span>
+        <div className="mt-2 space-y-8">
+            {sections.map(({ id, title, description, icon: Icon }) => {
+              const listed = allItems.filter((item) => attentionSection(item) === id)
+              if (listed.length === 0) return null
+              return (
+                <section key={id} aria-labelledby={`attention-${id}`}>
+                  <div className="mb-3">
+                    <h2 id={`attention-${id}`} className="flex items-center gap-2 font-semibold text-zinc-200">
+                      <Icon size={18} className="text-zinc-400" aria-hidden="true" />
+                      {title}
+                      <span className="rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-normal text-zinc-400">{listed.length}</span>
                     </h2>
-                    {section.description && <p className="mt-1 text-xs text-zinc-600">{section.description}</p>}
+                    <p className="mt-1 text-xs text-zinc-500">{description}</p>
                   </div>
-                </div>
-                {sectionItems.length === 0 ? (
-                  <div className="flex items-center gap-2 rounded-lg border border-dashed border-zinc-800 px-4 py-3 text-sm text-zinc-600">
-                    <CheckCircle size={16} className="text-emerald-700" />
-                    {section.emptyLabel}
-                  </div>
-                ) : (
                   <ul className="space-y-3">
-                    {sectionItems.map((item) => (
-                      <AttentionCard
-                        key={item.id}
-                        item={item}
-                        pending={pending === item.id}
-                        onAction={handleAction}
-                        onDismiss={handleDismiss}
-                      />
-                    ))}
+                    {listed.map((item) => <AttentionCard key={item.id} item={item} seen={seen} pending={pending === item.id} onAction={handleAction} onDismiss={handleDismiss} />)}
                   </ul>
-                )}
-              </section>
-            )
-          })}
+                </section>
+              )
+            })}
         </div>
-      </main>}
+      </>}</DecisionActs></main>}
     </div>
   )
 }

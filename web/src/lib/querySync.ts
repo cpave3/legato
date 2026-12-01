@@ -131,6 +131,10 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       // page of any item, which shows what other items wait for of it;
       // and the state beside a card, a task and a run.
       prefix(queryKeys.workItems(baseUrl))
+      // Attention's decisions are of them, as they are now.
+      exact(queryKeys.attention(baseUrl))
+      exact(queryKeys.railAttention(baseUrl))
+      exact(queryKeys.shipping(baseUrl))
       prefix([baseUrl, "board"])
       prefix([baseUrl, "task"])
       exact(queryKeys.workflowRuns(baseUrl))

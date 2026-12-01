@@ -2,11 +2,13 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useServer } from "../../hooks/useServer"
 import { approvalAsker, dismissApproval, type Approval } from "../../lib/approvals"
+import type { AttentionItem } from "../../lib/attention"
 import { setFocusMode } from "../../lib/focusMode"
 import { shortAge } from "../../lib/needsYou"
+import { entryCard } from "../../lib/needsYouIcons"
 import { approvalQuestions, recommended } from "../../lib/questionDrafts"
 import { useApprovalDecision, useScrollIntoViewWhen } from "../approvals/useApprovalCard"
-import { button, KindTag, quiet } from "./NeedsYouRow"
+import { button, EntryHead, quiet } from "./NeedsYouRow"
 
 export interface QuestionRowProps {
   approval: Approval
@@ -15,15 +17,17 @@ export interface QuestionRowProps {
   here?: boolean
   // The approval the page was asked to show (?approval=).
   focused?: boolean
+  // Its entry in the list, with the work it is a decision of.
+  of?: AttentionItem
 }
 
 // QuestionRow is an agent's question (its tool's own question prompt) in the
-// needs-you rail, drawn as compact as an operator item: one button for each
+// rail, drawn as compact as an operator item: one button for each
 // option of a single question, Reply… for an answer in the operator's own
 // words, Open agent, and Focus, which opens focus mode at this question.
 // Several questions, or one with several choices, are answered in focus
 // mode (Answer…).
-export function QuestionRow({ approval, onDone, here, focused = false }: QuestionRowProps) {
+export function QuestionRow({ approval, onDone, here = false, focused = false, of }: QuestionRowProps) {
   const { baseUrl } = useServer()
   const { busy, error, run, decide } = useApprovalDecision(baseUrl, approval, onDone)
   const ref = useScrollIntoViewWhen(focused)
@@ -46,13 +50,8 @@ export function QuestionRow({ approval, onDone, here, focused = false }: Questio
   const shown = single && single.question !== approval.title ? single.question : ""
   return (
     <article ref={ref} aria-label={approval.title} data-here={here ? "true" : undefined} data-focused={focused ? "true" : undefined}
-      className={`flex flex-col gap-2 rounded-[10px] border p-3 ${here || focused ? "border-lw-accent-ring bg-lw-accent-soft/40" : "border-lw-line bg-lw-surface"}`}>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-lw-text-2">
-        <KindTag item={{ signal_kind: "operator_question" }} />
-        {approval.task_id && <span className="font-lw-mono text-lw-text">{approval.task_id}</span>}
-        {here && <span className="text-lw-accent-text">· this agent</span>}
-        <span>· {shortAge(approval.created_at)}</span>
-      </div>
+      className={entryCard(here || focused)}>
+      <EntryHead item={{ signal_kind: "operator_question", task_id: approval.task_id, task_key: of?.task_key, work_href: of?.work_href }} here={here} when={<span>· {shortAge(approval.created_at)}</span>} />
       <p className="m-0 break-words text-[13px] font-semibold leading-snug text-lw-text">{approval.title}</p>
       {shown && <p className="m-0 break-words text-xs leading-snug text-lw-text">{shown}</p>}
       {asker && <p className="m-0 text-xs leading-snug text-lw-text-2">{asker} asks</p>}
@@ -75,7 +74,7 @@ export function QuestionRow({ approval, onDone, here, focused = false }: Questio
         {approval.task_id && <Link to={`/agents?task=${encodeURIComponent(approval.task_id)}`} className={button}>Open agent</Link>}
         <button type="button" className={button} title="Answer in focus mode, starting here" onClick={focus}>Focus</button>
         <span className="flex-1" />
-        <button type="button" className={quiet} disabled={busy} onClick={() => void run(() => dismissApproval(baseUrl, approval.id))}>Dismiss</button>
+        <button type="button" className={quiet} disabled={busy} onClick={() => void run(() => dismissApproval(baseUrl, approval.id))}>{of?.no_dismiss ? "Don't answer" : "Dismiss"}</button>
       </div>
       {replying && (
         <form className="flex items-center gap-1.5" onSubmit={(event) => { event.preventDefault(); void send() }}>

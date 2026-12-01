@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { dismissAttentionItem, executeAttentionAction, type AttentionItem } from "../lib/attention"
-import { fetchRailAttention } from "../lib/needsYou"
-import { queryKeys } from "../lib/query"
+import { fetchRailAttention, streamRows } from "../lib/needsYou"
+import { queryKeys, readWorkAgain } from "../lib/query"
 import { unfoldRail, useRailState } from "../lib/railState"
 import { approvalQuestions } from "../lib/questionDrafts"
 import type { Approval } from "../lib/approvals"
@@ -22,8 +22,7 @@ export function useRailItems() {
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState("")
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.attention(baseUrl) })
-    await queryClient.invalidateQueries({ queryKey: queryKeys.navigationSummary(baseUrl) })
+    await readWorkAgain(queryClient, baseUrl)
   }
   const run = async (item: AttentionItem, act: () => Promise<void>) => {
     setPending(item.id)
@@ -38,9 +37,7 @@ export function useRailItems() {
     }
   }
   return {
-    // The approvals producer's items are drawn from the approvals API
-    // instead, with every control the tray had.
-    items: (items.data?.items ?? []).filter((item) => item.producer !== "approvals"),
+    items: items.data?.items ?? [],
     hidden: items.data?.hidden ?? 0,
     fyi: items.data?.fyi ?? 0,
     approvalsShown: !(items.data?.hiddenNames ?? []).includes("approvals"),
@@ -85,12 +82,20 @@ export function useRailApprovals(shown: boolean) {
     if (fresh && shown) unfoldRail()
   }, [approvals, shown])
   const listed: Approval[] = shown ? approvals : approvals.filter((approval) => approval.id === wanted)
+  const { baseUrl } = useServer()
+  const client = useQueryClient()
   return {
     approvals: listed,
     peers: shown ? peers : [],
     asking: approvals.some((approval) => approvalQuestions(approval).length > 0),
     wanted,
-    refresh,
+    refresh: async () => { await Promise.all([refresh(), readWorkAgain(client, baseUrl)]) },
   }
 }
 
+// useStream is what the stream lists, with how many entries it has.
+export function useStream() {
+  const list = useRailItems()
+  const approvals = useRailApprovals(list.approvalsShown)
+  return { list, approvals, count: streamRows(list.items, approvals.approvals, approvals.peers).length }
+}

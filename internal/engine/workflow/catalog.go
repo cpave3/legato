@@ -805,8 +805,8 @@ var catalog = []ExecutorSpec{
 			{Name: "repo", Kind: KindRepository, Label: "Repository", Description: "GitHub repository (owner/name)", Required: true, Essential: true, Order: 1},
 			{Name: "pr_number", Kind: KindInteger, Label: "Pull request number", Description: "The pull request's number", Required: true, Essential: true, Order: 2},
 			{Name: "until", Kind: KindString, Label: "Wait until it is", Description: "merged: the step completes when the pull request merges, and fails when it closes without merging; closed: it completes when the pull request merges or closes", Default: "merged", Enum: []string{"merged", "closed"}, Checked: true, Invalid: "must be merged or closed", Order: 3},
-			{Name: "task", Kind: KindTaskOrID, Label: "The card", Description: "The task, or a task ID, whose pull request it is: its needs-you item is on that card, and Resume agent starts that card's agent. The run's task input when empty", Order: 4},
-			{Name: "notify", Kind: KindBoolean, Label: "Ask me to review and merge", Description: "While it waits, a needs-you item asks the operator to review and merge the pull request, and says when it conflicts or CI fails", Default: true, Literal: true, Checked: true, Invalid: "must be true or false", Order: 5},
+			{Name: "task", Kind: KindTaskOrID, Label: "The card", Description: "The task, or a task ID, whose pull request it is: the run's page asks for that card, and Resume agent starts that card's agent. The run's task input when empty", Order: 4},
+			{Name: "notify", Kind: KindBoolean, Label: "Ask me to review and merge", Description: "While it waits, the run's page asks the operator to review and merge the pull request, and says when it conflicts or CI fails. Mission Control and Attention ask once only the operator can move it on, whatever this is", Default: true, Literal: true, Checked: true, Invalid: "must be true or false", Order: 5},
 		},
 		Summary: []string{"repo"},
 		Outputs: []OutputSpec{
@@ -819,9 +819,9 @@ var catalog = []ExecutorSpec{
 	workflowRunSpec,
 	{
 		Type: GateStepType, Group: "Control", Title: "Ask the operator",
-		Description: "Hold the run until the operator chooses one of the options, from a needs-you item or the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
+		Description: "Hold the run until the operator chooses one of the options, on Mission Control, in Attention or on the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
 		With: []Field{
-			{Name: "title", Kind: KindString, Label: "Question", Description: "What the operator is asked, the needs-you item's title", Required: true, Essential: true, Order: 1},
+			{Name: "title", Kind: KindString, Label: "Question", Description: "What the operator is asked", Required: true, Essential: true, Order: 1},
 			{Name: "body", Kind: KindText, Label: "Details", Description: "More for the operator to read before choosing: Markdown", Essential: true, Order: 2},
 			{Name: "body_path", Kind: KindPath, Label: "Details from a file", Description: "A file whose Markdown is the details: an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}; at most 64 KiB is read", Order: 3},
 			{Name: "options", Kind: KindJSON, Label: "Options", Description: "The choices, a list of names; Continue and Stop when empty. Stop, in any case, ends the run as stopped", Order: 4,

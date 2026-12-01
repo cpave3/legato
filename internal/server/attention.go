@@ -43,7 +43,7 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 			s.writeAttentionError(w, err)
 			return
 		}
-		// The needs-you rail's view: what needs the operator and alerts, of
+		// The Attention rail's view: what needs the operator and alerts, of
 		// the groups its settings switch on, and how many groups and FYI
 		// items it leaves out, for its footer.
 		if r.URL.Query().Get("view") == "rail" {
@@ -60,11 +60,7 @@ func (s *Server) attentionHandler() http.HandlerFunc {
 					fyi++
 				}
 			}
-			items, err = s.railView(r.Context(), items, rail)
-			if err != nil {
-				s.writeAttentionError(w, err)
-				return
-			}
+			items = service.RailView(items, rail)
 			s.writeJSON(w, http.StatusOK, struct {
 				Items       []service.AttentionItem `json:"items"`
 				Total       int                     `json:"total"`
@@ -150,7 +146,7 @@ func (s *Server) writeAttentionError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.writeError(w, http.StatusNotFound, "attention item not found")
-	case errors.Is(err, service.ErrAttentionConflict):
+	case errors.Is(err, service.ErrAttentionConflict), errors.Is(err, service.ErrAttentionDecision):
 		s.writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.writeError(w, http.StatusBadRequest, err.Error())
@@ -163,7 +159,7 @@ type effectiveSettings interface {
 	Effective(ctx context.Context) (*config.Config, error)
 }
 
-// railConfig is the needs-you rail's switches as they stand now; their
+// railConfig is the Attention rail's switches as they stand now; their
 // defaults without a settings service.
 func (s *Server) railConfig(ctx context.Context) config.RailConfig {
 	if settings, ok := s.settingsRegistry.(effectiveSettings); ok {
@@ -174,7 +170,7 @@ func (s *Server) railConfig(ctx context.Context) config.RailConfig {
 	return config.RailConfig{}
 }
 
-// railCount is how many items the needs-you rail shows.
+// railCount is how many items the Attention rail shows.
 func (s *Server) railCount(ctx context.Context) (int, error) {
 	if s.attention == nil {
 		return 0, nil
@@ -183,16 +179,5 @@ func (s *Server) railCount(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	items, err = s.railView(ctx, items, s.railConfig(ctx))
-	return len(items), err
-}
-
-// railView is the rail's items: by its settings, and one item for one wait
-// (service.RailAsks).
-func (s *Server) railView(ctx context.Context, items []service.AttentionItem, rail config.RailConfig) ([]service.AttentionItem, error) {
-	asks, err := s.attention.RailAsks(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return service.RailView(items, rail, asks), nil
+	return len(service.RailView(items, s.railConfig(ctx))), nil
 }

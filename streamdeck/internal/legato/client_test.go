@@ -271,6 +271,7 @@ func TestAttentionDeepLink(t *testing.T) {
 		{"plan", "pl-123", "http://localhost:3080/plans/pl-123"},
 		{"review", "rt-456", "http://localhost:3080/review/rt-456"},
 		{"workflow_run", "wr-789", "http://localhost:3080/workflows/runs/wr-789"},
+		{"work_item", "t-001", "http://localhost:3080/mission/t-001"},
 		{"task", "t-001", "http://localhost:3080/agents?task=t-001"},
 		{"unknown", "x", "http://localhost:3080/attention?view=all"},
 	}
@@ -278,6 +279,32 @@ func TestAttentionDeepLink(t *testing.T) {
 		got := AttentionDeepLink("http://localhost:3080", AttentionNavigation{Kind: tt.kind, Target: tt.target})
 		if got != tt.want {
 			t.Errorf("AttentionDeepLink(%q,%q) = %q, want %q", tt.kind, tt.target, got, tt.want)
+		}
+	}
+}
+
+// A decision of a work item opens the item's page, what is tied to no card the
+// page its action names, and any other item its navigation's; its icon is the
+// one its kind had.
+func TestWhereAnItemOpens(t *testing.T) {
+	href := func(to string) []AttentionAction { return []AttentionAction{{ID: "open", Kind: "navigate", Href: to}} }
+	for _, c := range []struct {
+		item       AttentionItem
+		page, icon string
+	}{
+		{AttentionItem{Producer: "work", SignalKind: "work_merge", WorkHref: "/mission/t-1", Actions: href("https://github.com/a/b/pull/1")}, "/mission/t-1", "workflows"},
+		{AttentionItem{Producer: "work", SignalKind: "work_plan", WorkHref: "/mission/t-1"}, "/mission/t-1", "plans"},
+		{AttentionItem{Producer: "work", SignalKind: "work_brief", WorkHref: "/mission/t-1"}, "/mission/t-1", "reviews"},
+		{AttentionItem{Producer: "work", SignalKind: "work_untied", Actions: href("/review/brief/rl-1")}, "/review/brief/rl-1", "workflows"},
+		{AttentionItem{Producer: "work", SignalKind: "work_gate", Navigation: AttentionNavigation{Kind: "work_item", Target: "t-2"}}, "/mission/t-2", "workflows"},
+		{AttentionItem{Producer: "approvals", SignalKind: "approval", WorkHref: "/mission/t-1", Navigation: AttentionNavigation{Kind: "approval", Target: "ap-1"}}, "/attention?view=all", "approvals"},
+		{AttentionItem{Producer: "plans", SignalKind: "plan_decision", Navigation: AttentionNavigation{Kind: "plan", Target: "pl-1"}}, "/plans/pl-1", "plans"},
+	} {
+		if got := c.item.Page("http://desk"); got != "http://desk"+c.page {
+			t.Errorf("%s opens %s, want %s", c.item.SignalKind, got, c.page)
+		}
+		if got := c.item.Icon(); got != c.icon {
+			t.Errorf("%s has the icon of %s, want %s", c.item.SignalKind, got, c.icon)
 		}
 	}
 }

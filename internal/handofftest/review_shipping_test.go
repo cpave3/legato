@@ -19,6 +19,7 @@ import (
 // shipping is GET /api/shipping on the worker's web server.
 func (r reviewRun) shipping(t *testing.T) service.ShippingView {
 	t.Helper()
+	r.workOut(t)
 	resp := r.worker.Do(http.MethodGet, "/api/shipping", r.worker.WebToken(), "")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /api/shipping: %d", resp.StatusCode)
@@ -28,6 +29,22 @@ func (r reviewRun) shipping(t *testing.T) service.ShippingView {
 		t.Fatal(err)
 	}
 	return view
+}
+
+// workOut has Shipping read the state engine, which works out every item now,
+// as the process that serves the broker does on each change.
+func (r reviewRun) workOut(t *testing.T) *service.WorkEngine {
+	t.Helper()
+	engine := service.NewWorkEngine(r.worker.Store, service.WorkEngineOptions{Now: r.worker.Clock.Now})
+	engine.ComputeWhile(func() bool { return true })
+	if _, err := service.NewWorkLinks(r.worker.Store, nil).Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	r.runs.Caller.SetWork(engine)
+	return engine
 }
 
 // shippingLoop is the one loop the list holds.
@@ -74,13 +91,14 @@ func TestShippingListsAStewardedLoopWithItsLayerAuthorReviewerAndActions(t *test
 		t.Fatalf("actions %v on step %q", got.Actions, got.Step)
 	}
 
-	// The row's step takes its actions: Stop watching holds the steward.
+	// The row's step takes its actions: Stop watching holds the steward. Its
+	// card's pull request may merge all the same, which is all it asks.
 	if _, err := r.runs.Workflows.StepAction(context.Background(), got.RunID, got.Step, "stop_watching", ""); err != nil {
 		t.Fatalf("stop watching on %s: %v", got.Step, err)
 	}
 	held := oneShippingLoop(t, r.shipping(t))
-	if held.Phase != service.ShippingHeld || !held.NeedsYou || !slices.Equal(held.Actions, []string{"watch_again", "end"}) {
-		t.Fatalf("held: phase %q, needs you %v, actions %v", held.Phase, held.NeedsYou, held.Actions)
+	if held.Phase != service.ShippingHeld || held.NeedsYou || !held.Ready || held.Work.Decision.ID != "merge:acme/widget#12" || !slices.Equal(held.Actions, []string{"watch_again", "end"}) {
+		t.Fatalf("held: phase %q, needs you %v, work %+v, actions %v", held.Phase, held.NeedsYou, held.Work, held.Actions)
 	}
 }
 
@@ -142,7 +160,9 @@ func TestShippingFollowsALoopFromReviewingToChangesRequestedToStuck(t *testing.T
 	}
 }
 
-func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
+// A check that fails while a steward watches is the steward's to route: said,
+// and no merge, but nothing of the operator's.
+func TestShippingSaysAFailingCheckAfterApprovalAndNeedsNoOne(t *testing.T) {
 	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
@@ -156,8 +176,8 @@ func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
 	r.worker.ReviewGitHub.SetMergeable(12, "MERGEABLE", "BEHIND")
 	r.watchTick()
 	got := oneShippingLoop(t, r.shipping(t))
-	if got.Phase != service.ShippingWatching || got.Checks != service.ShippingChecksFailing || !got.NeedsYou {
-		t.Fatalf("phase %q, checks %q, needs you %v", got.Phase, got.Checks, got.NeedsYou)
+	if got.Phase != service.ShippingWatching || got.Checks != service.ShippingChecksFailing || got.NeedsYou || got.Ready || got.Work.State != service.WorkLanding || got.Work.Reason != "Approved · #12: CI failing: go" {
+		t.Fatalf("phase %q, checks %q, needs you %v, work %+v", got.Phase, got.Checks, got.NeedsYou, got.Work)
 	}
 	if layer := got.Layers[0]; !slices.Equal(layer.FailingChecks, []string{"go"}) || !layer.Status.Has(service.PRBehind) {
 		t.Fatalf("layer %+v", layer)
@@ -168,8 +188,9 @@ func TestShippingSaysAFailingCheckAfterApprovalNeedsYou(t *testing.T) {
 }
 
 // A check failing on the pull request and on its base too is not the
-// pull request's: the page notes it and says the checks pass; once the base
-// is green again it is the author's (LEG-711).
+// pull request's: the page notes it and says the checks pass, and its item
+// asks whether to merge despite it; once the base is green again it is the
+// author's (LEG-711).
 func TestShippingNotesACheckFailingOnTheBaseToo(t *testing.T) {
 	t.Parallel()
 	r := newReviewRun(t, ReviewPassOptions{})
@@ -180,8 +201,8 @@ func TestShippingNotesACheckFailingOnTheBaseToo(t *testing.T) {
 	r.worker.ReviewGitHub.SetChecks("bbb222", failingGo)
 	r.watchTick()
 	got := oneShippingLoop(t, r.shipping(t))
-	if got.Checks != service.ShippingChecksPassing || got.NeedsYou {
-		t.Fatalf("checks %q, needs you %v", got.Checks, got.NeedsYou)
+	if got.Checks != service.ShippingChecksPassing || !got.NeedsYou || got.Ready || got.Work.Decision.Verb != "Merge #12 despite go failing" {
+		t.Fatalf("checks %q, needs you %v, work %+v", got.Checks, got.NeedsYou, got.Work)
 	}
 	if layer := got.Layers[0]; len(layer.FailingChecks) != 0 || !slices.Equal(layer.ChecksOnBase, []string{"go"}) {
 		t.Fatalf("layer %+v", layer)
@@ -193,8 +214,8 @@ func TestShippingNotesACheckFailingOnTheBaseToo(t *testing.T) {
 	r.worker.ReviewGitHub.SetBaseChecks("main", service.CheckResult{Name: "go", State: service.CheckPassing})
 	r.watchTick()
 	got = oneShippingLoop(t, r.shipping(t))
-	if got.Checks != service.ShippingChecksFailing || !got.NeedsYou {
-		t.Fatalf("base green: checks %q, needs you %v", got.Checks, got.NeedsYou)
+	if got.Checks != service.ShippingChecksFailing || got.NeedsYou || got.Ready || got.Work.State != service.WorkLanding {
+		t.Fatalf("base green: checks %q, needs you %v, work %+v", got.Checks, got.NeedsYou, got.Work)
 	}
 	if layer := got.Layers[0]; !slices.Equal(layer.FailingChecks, []string{"go"}) || len(layer.ChecksOnBase) != 0 {
 		t.Fatalf("base green: layer %+v", layer)

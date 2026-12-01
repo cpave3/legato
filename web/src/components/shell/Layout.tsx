@@ -1,37 +1,52 @@
 import { Suspense, useState, useEffect, useMemo, useRef } from "react"
-import { Outlet, useLocation } from "react-router-dom"
-import { useWebSocket } from "../hooks/useWebSocket"
-import { useServer } from "../hooks/useServer"
-import { PlanApprovalModal } from "./PlanApprovalModal"
-import { OfflineDialog } from "./OfflineDialog"
-import { ApprovalFocus } from "./approvals/ApprovalTray"
-import { FocusNoticeProvider, FocusStandby } from "./FocusNotice"
-import { useApprovalLink } from "../hooks/useApprovalLink"
-import { NeedsYouSheet } from "./needsYou/NeedsYouSheet"
-import { useRailState } from "../lib/railState"
-import { useMediaQuery } from "../hooks/useMediaQuery"
-import { NeedsYouAutoOpen } from "../hooks/useSheetAutoOpen"
-import { AutoRunNotice } from "./AutoRunNotice"
-import { ApprovalNotifier } from "./ApprovalNotifier"
-import { useMissionPresence } from "../hooks/useMissionPresence"
-import { notificationsSupported } from "../lib/approvalNotifications"
-import { AgentSelectionProvider } from "../hooks/useAgentSelection"
-import { useNavigationSummary } from "../hooks/useNavigationSummary"
-import { navSections } from "../lib/navSections"
-import { NavRail } from "./NavRail"
-import { MobileTabBar, MoreSheet } from "./MobileNav"
-import { TintBand } from "./TintBand"
-import { useSettings } from "../hooks/useSettings"
-import { UpdateNotice } from "./UpdateNotice"
-import { DoctorBanner } from "./DoctorBanner"
-import { SetupChip } from "./SetupChip"
-import { VoiceLauncher } from "../voice/VoiceLauncher"
-import { ReeveNameContext } from "../lib/reeveName"
-import { NeedsYouRail } from "./needsYou/NeedsYouRail"
-import { useFocusMode } from "../lib/focusMode"
-import { LoadingState } from "./ui/LoadingState"
-import { MainWidthContext } from "../hooks/useMainWidth"
-import { useElementWidth } from "../hooks/useElementWidth"
+import { Outlet, useLocation, useNavigationType } from "react-router-dom"
+import { useWebSocket } from "../../hooks/useWebSocket"
+import { useServer } from "../../hooks/useServer"
+import { PlanApprovalModal } from "../PlanApprovalModal"
+import { OfflineDialog } from "../OfflineDialog"
+import { ApprovalFocus } from "../approvals/ApprovalTray"
+import { FocusNoticeProvider, FocusStandby } from "../FocusNotice"
+import { useApprovalLink } from "../../hooks/useApprovalLink"
+import { NeedsYouSheet } from "../attention/NeedsYouSheet"
+import { useRailState } from "../../lib/railState"
+import { useMediaQuery } from "../../hooks/useMediaQuery"
+import { NeedsYouAutoOpen } from "../../hooks/useSheetAutoOpen"
+import { AutoRunNotice } from "../AutoRunNotice"
+import { ApprovalNotifier } from "../ApprovalNotifier"
+import { useMissionPresence } from "../../hooks/useMissionPresence"
+import { notificationsSupported } from "../../lib/approvalNotifications"
+import { AgentSelectionProvider } from "../../hooks/useAgentSelection"
+import { useNavigationSummary } from "../../hooks/useNavigationSummary"
+import { navSections } from "../../lib/navSections"
+import { NavRail } from "../NavRail"
+import { MobileTabBar, MoreSheet } from "../MobileNav"
+import { TintBand } from "../TintBand"
+import { useSettings } from "../../hooks/useSettings"
+import { UpdateNotice } from "../UpdateNotice"
+import { DoctorBanner } from "../DoctorBanner"
+import { SetupChip } from "../SetupChip"
+import { VoiceLauncher } from "../../voice/VoiceLauncher"
+import { ReeveNameContext } from "../../lib/reeveName"
+import { NeedsYouRail } from "../attention/NeedsYouRail"
+import { useFocusMode } from "../../lib/focusMode"
+import { LoadingState } from "../ui/LoadingState"
+import { MainWidthContext } from "../../hooks/useMainWidth"
+import { useElementWidth } from "../../hooks/useElementWidth"
+
+// useLeft is told of each navigation, to the page in view too. An address a page
+// puts right itself (its filter, an approval it took) is none; a link to where
+// the page is already is one.
+function useLeft(left: () => void) {
+  const { key, pathname, search } = useLocation()
+  const replaced = useNavigationType() === "REPLACE"
+  const was = useRef({ key, pathname, search })
+  useEffect(() => {
+    const { key: last, pathname: path, search: query } = was.current
+    was.current = { key, pathname, search }
+    if (last === key || (replaced && path === pathname && query !== search)) return
+    left()
+  })
+}
 
 export function Layout() {
   const { connected: open, lost, updateRequired, retryUpdate } = useWebSocket()
@@ -50,7 +65,7 @@ export function Layout() {
   const tint = settings?.tint
   const sections = useMemo(() => navSections(summary), [summary])
   const [moreOpen, setMoreOpen] = useState(false)
-  // On a phone the needs-you rail is a sheet that Mission Control's bell
+  // On a phone the Attention rail is a sheet that Mission Control's bell
   // opens.
   const [needsYouOpen, setNeedsYouOpen] = useState(false)
   const location = useLocation()
@@ -59,7 +74,7 @@ export function Layout() {
   const mainRef = useRef<HTMLElement>(null)
   const mainWidth = useElementWidth(mainRef)
 
-  useEffect(() => { setMoreOpen(false); setNeedsYouOpen(false) }, [location.pathname])
+  useLeft(() => { setMoreOpen(false); setNeedsYouOpen(false) })
   // ?approval= or a notification opens the sheet on a phone, as the rail
   // opens on it from md up.
   const phone = useMediaQuery("(max-width: 767px)")
