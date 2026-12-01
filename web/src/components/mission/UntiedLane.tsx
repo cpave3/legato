@@ -14,14 +14,15 @@ import { More, Section } from "./parts"
 const kinds: Record<string, string> = { run: "Run", loop: "Review loop", agent: "Agent", pr: "Pull request" }
 const threadName = (thread: UntiedThread) => `${kinds[thread.kind] ?? thread.kind} ${thread.thread_id}`
 
-// ChooseCard ties a thread to the card chosen.
-function ChooseCard({ thread, onClose }: { thread: UntiedThread; onClose: () => void }) {
+// ChooseCard ties a thread to the card chosen; off, while open, holds it.
+function ChooseCard({ thread, off, onClose }: { thread: UntiedThread; off: boolean; onClose: () => void }) {
   const { baseUrl } = useServer()
   const client = useQueryClient()
   const [task, setTask] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   async function tie() {
+    if (off) return
     setBusy(true)
     setError("")
     try {
@@ -40,11 +41,12 @@ function ChooseCard({ thread, onClose }: { thread: UntiedThread; onClose: () => 
         <DialogBody className="overflow-visible">
           <p className="m-0 break-words text-sm text-lw-text-2">{threadName(thread)}{thread.title && ` · ${thread.title}`}</p>
           <WorkflowTaskInput label="Card" required openOnly value={task} onChange={setTask} />
+          {off && <InlineNotice>Tying is off until Legato works out states again.</InlineNotice>}
           {error && <InlineNotice variant="error">{error}</InlineNotice>}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!task || busy} aria-busy={busy} onClick={() => { void tie() }}>Tie to this card</Button>
+          <Button disabled={!task || busy || off} aria-busy={busy} onClick={() => { void tie() }}>Tie to this card</Button>
         </DialogFooter>
       </DialogPanel>
     </Dialog>
@@ -70,7 +72,7 @@ export function UntiedLane({ threads, now, off }: { threads: UntiedThread[]; now
         </ul>
         <More fold={fold.more} />
       </div>
-      {chosen && <ChooseCard thread={chosen} onClose={() => setChosen(null)} />}
+      {chosen && <ChooseCard thread={chosen} off={off} onClose={() => setChosen(null)} />}
     </Section>
   )
 }

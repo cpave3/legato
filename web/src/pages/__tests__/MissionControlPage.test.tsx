@@ -156,6 +156,24 @@ describe("page 1 of the design", () => {
     }
   })
 
+  it("ties nothing from a dialog opened before the states stopped, until they are worked out again", async () => {
+    open(main)
+    const untied = within(await screen.findByRole("region", { name: "Not tied to any work" }))
+    fireEvent.click(untied.getByRole("button", { name: "Choose a card for Run wr-9" }))
+    const dialog = within(screen.getByRole("dialog", { name: "Choose a card" }))
+    fireEvent.change(dialog.getByLabelText("Card"), { target: { value: "LEG-1" } })
+    const tie = dialog.getByRole("button", { name: "Tie to this card" })
+    expect(tie).toBeEnabled()
+    await serve({ ...main, as_of: ago(11), sources: main.sources.map((source) => ({ ...source, behind: true })) })
+    await waitFor(() => expect(tie).toBeDisabled())
+    expect(dialog.getByText(/off until/)).toBeInTheDocument()
+    fireEvent.click(tie)
+    expect(posts()).toHaveLength(0)
+    await serve(main)
+    await waitFor(() => expect(tie).toBeEnabled())
+    expect(dialog.getByLabelText("Card")).toHaveValue("LEG-1")
+  })
+
   it("says the load, as of when, and when GitHub was read", async () => {
     open(main)
     expect(await screen.findByText(/agents working/)).toHaveTextContent("5 agents working, 2 of them reviewers")
