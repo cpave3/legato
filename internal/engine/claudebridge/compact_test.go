@@ -2,7 +2,9 @@ package claudebridge
 
 import (
 	"net/http"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestCompactAsksTheModForTheSessionsOwnCompaction(t *testing.T) {
@@ -101,6 +103,54 @@ func TestASessionDescribedAgainIsNotCompacting(t *testing.T) {
 
 	h.mod(hello(nil))
 
+	if code, _ := h.post("/v1/sessions/task-1/compact", nil); code != http.StatusAccepted {
+		t.Fatalf("POST compact = %d", code)
+	}
+}
+
+// A message Legato submitted runs before a compaction asked for after it,
+// though its turn has not started yet.
+func TestCompactIsRefusedWhileASubmittedMessagesTurnHasNotStarted(t *testing.T) {
+	for name, freed := range map[string][]map[string]any{
+		"its turn ended":       {{"type": "turn_start", "turnId": "turn-1"}, {"type": "turn_complete", "turnId": "turn-1"}},
+		"it was not taken":     {{"type": "message_failed", "text": "/handoff", "error": "dropped"}},
+		"the session is fresh": {{"type": "reset", "sessionId": "claude-2"}},
+		"the mod reloaded":     {hello(nil)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.mod(hello(nil))
+			if code, _ := h.post("/v1/sessions/task-1/messages", map[string]any{"content": "/handoff"}); code != http.StatusAccepted {
+				t.Fatalf("POST messages = %d", code)
+			}
+			if code, _ := h.post("/v1/sessions/task-1/compact", nil); code != http.StatusConflict {
+				t.Fatalf("POST compact = %d, want 409", code)
+			}
+
+			h.mod(freed...)
+
+			if code, _ := h.post("/v1/sessions/task-1/compact", nil); code != http.StatusAccepted {
+				t.Fatalf("POST compact once %s = %d", name, code)
+			}
+		})
+	}
+}
+
+// A command that starts no turn does not keep the session from compacting.
+func TestASubmittedMessageThatStartsNoTurnStopsHoldingACompaction(t *testing.T) {
+	var now atomic.Int64
+	h := newHarness(t)
+	h.bridge.now = func() time.Time { return time.UnixMilli(now.Load()) }
+	h.mod(hello(nil))
+	if code, _ := h.post("/v1/sessions/task-1/messages", map[string]any{"content": "/context"}); code != http.StatusAccepted {
+		t.Fatalf("POST messages = %d", code)
+	}
+
+	now.Store((submitStartLimit - time.Second).Milliseconds())
+	if code, _ := h.post("/v1/sessions/task-1/compact", nil); code != http.StatusConflict {
+		t.Fatalf("POST compact = %d, want 409", code)
+	}
+	now.Store(submitStartLimit.Milliseconds())
 	if code, _ := h.post("/v1/sessions/task-1/compact", nil); code != http.StatusAccepted {
 		t.Fatalf("POST compact = %d", code)
 	}

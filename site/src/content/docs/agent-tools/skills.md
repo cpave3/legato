@@ -60,6 +60,8 @@ The Reeve can turn a skill on or off too: it proposes the change, and you approv
 | Chimera | Yes, as a mod named `legato-skills` | `<name>` |
 | Codex | Not yet | – |
 
+**From a workflow.** An `agent.message` step with `skill:` runs one of these skills on an agent, with its slash command. See [Running a skill on an agent](/legato/using/workflows/#running-a-skill-on-an-agent).
+
 **When a skill of the same name is in your own folders.** Claude Code offers both: your own `release-notes` and `legato-skills:release-notes`. Chimera keeps one: a skill in the project's or your own `.chimera/skills` wins over Legato's, and Legato's wins over one in `.claude/skills` and over Chimera's built-in skills.
 
 **Codex** reads skills only from its own home folder, and Legato does not write there, so Codex agents do not get Legato's skills yet.

@@ -36,7 +36,8 @@ var waitSteps = map[string]bool{"agent.run": true, "agent.message": true, "agent
 // EffectiveWaitFor is what a step waits for: its wait_for, else its
 // default. agent.run waits for complete, or for ended on a task with no
 // declared outputs; agent.message waits for complete when it declares
-// outputs and for nothing otherwise; agent.stop stops at once (none).
+// outputs or runs a skill, so a step after it never overtakes the skill, and
+// for nothing otherwise; agent.stop stops at once (none).
 // Other steps take no wait_for: nil.
 func EffectiveWaitFor(step Step) []string {
 	if len(step.WaitFor) > 0 {
@@ -49,7 +50,7 @@ func EffectiveWaitFor(step Step) []string {
 		}
 		return []string{SignalComplete}
 	case "agent.message":
-		if len(step.Outputs) > 0 {
+		if len(step.Outputs) > 0 || step.With["skill"] != nil {
 			return []string{SignalComplete}
 		}
 		return []string{SignalNone}

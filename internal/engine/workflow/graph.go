@@ -557,7 +557,7 @@ func stepKey(step Step) GraphKey {
 	}
 	switch step.Type {
 	case "agent.run", "agent.dispatch", "agent.message", "agent.interview", HandoffAgentStepType:
-		return first("macro", "prompt")
+		return first("macro", "skill", "prompt")
 	case "agent.compact":
 		return first("instructions")
 	case "task.move":

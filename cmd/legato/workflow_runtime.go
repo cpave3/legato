@@ -111,6 +111,9 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	agentMessage := service.NewAgentMessageExecutor(runner, db)
 	agentMessage.SetMacros(macros)
 	agentMessage.SetBinaryPath(binary)
+	if skills, ok := agentSvc.(service.WorkflowSkillAgents); ok {
+		agentMessage.SetSkills(skills, skillService(cfg, db))
+	}
 	chatBots := chatBotsFor(cfg, db)
 	executors := []service.WorkflowExecutor{
 		agentRun,

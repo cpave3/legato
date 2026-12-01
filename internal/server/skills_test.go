@@ -109,3 +109,42 @@ func TestTurningASkillOnOrOffIsAChangeTheReeveMustPropose(t *testing.T) {
 		}
 	}
 }
+
+// A workflow that runs a skill agents are not given is told so where the
+// file names it (LEG-752).
+func TestTheEditorNamesASkillAWorkflowRunsThatAgentsAreNotGiven(t *testing.T) {
+	t.Parallel()
+	srv, dir := skillsServer(t)
+	dropSkill(t, dir, "handoff", "---\nname: handoff\ndescription: Hands off.\n---\n")
+	dropSkill(t, dir, "tdd", "---\nname: tdd\ndescription: Tests first.\n---\n")
+	var body map[string]any
+	if status := serveJSON(t, srv, http.MethodPut, "/api/settings/skills/tdd", `{"enabled":false}`, &body); status != http.StatusOK {
+		t.Fatalf("PUT = %d %v", status, body)
+	}
+	for skill, want := range map[string]string{"handoff": "", "tdd": `skill "tdd" is off (Settings › Agents › Skills)`, "gone": `no skill named "gone" on this Legato (Settings › Agents › Skills)`} {
+		f := &filesFixture{s: srv}
+		code, out := f.call(t, http.MethodPost, "/api/workflow-files/check", map[string]string{"yaml": `schema_version: 2
+name: tidy
+title: Tidy
+description: Runs a skill.
+inputs:
+  task: {type: task, required: true}
+steps:
+  - {id: s, title: S, type: agent.message, with: {task: "${{ workflow.inputs.task }}", skill: ` + skill + `}}
+`})
+		diagnostics, _ := out["diagnostics"].([]any)
+		if want == "" {
+			if code != http.StatusOK || len(diagnostics) != 0 {
+				t.Errorf("%s: %d %v", skill, code, out)
+			}
+			continue
+		}
+		if code != http.StatusOK || len(diagnostics) != 1 {
+			t.Errorf("%s: %d %v", skill, code, out)
+			continue
+		}
+		if got := diagnostics[0].(map[string]any); got["message"] != want || got["severity"] != "error" || got["path"] != "steps[0].with.skill" {
+			t.Errorf("%s: %v", skill, got)
+		}
+	}
+}

@@ -177,31 +177,31 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	if err != nil || attempt == nil {
 		return err
 	}
-	signals := waitSignals(step)
-	place := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
-	if slices.Contains(signals, workflowengine.SignalNone) {
+	// A skill its agent's turn still holds back: no signal counts yet.
+	unsent, err := s.store.UnsentWorkflowSkill(ctx, attempt.ID)
+	if err != nil {
+		return err
+	}
+	if unsent == nil && slices.Contains(waitSignals(step), workflowengine.SignalNone) {
 		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalNone)
 	}
 	// A resume that continued the attempt (a workflow's own agent) names
 	// its new session on the attempt: the wait follows it.
-	if attempt.AgentSessionID != nil && (step.WaitSessionID == nil || *attempt.AgentSessionID != *step.WaitSessionID) {
+	if attempt.AgentSessionID != nil {
 		step.WaitSessionID = attempt.AgentSessionID
 	}
 	live, ended, err := s.waitedAgent(ctx, step)
 	if err != nil {
 		return err
 	}
-	bound := place
-	if live != nil && (step.WaitSessionID == nil || *step.WaitSessionID != live.ID || SessionPlace(*live) != place) {
-		// The agent came back (a resume), or the place has a new one: the
-		// wait is the place's, so it follows.
-		bound = SessionPlace(*live)
-		if err := s.store.BindWorkflowWait(ctx, step.RunID, step.Path, attempt.ID, bound, live.ID); err != nil {
-			return err
-		}
-		step.WaitTaskID, step.WaitSlot, step.WaitExecutionID, step.WaitSessionID = bound.TaskID, bound.Slot, bound.PlaceExecutionID, &live.ID
-		attempt.AgentSessionID = &live.ID
+	place := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
+	if err := s.rebindWait(ctx, &step, attempt, live); err != nil {
+		return err
 	}
+	if unsent != nil {
+		return s.awaitSkill(ctx, step, *attempt, *unsent, live, ended)
+	}
+	bound := store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}
 	if event, err := s.finishedEvent(ctx, step, place, bound); err != nil {
 		return err
 	} else if event != nil {
@@ -210,21 +210,47 @@ func (s *WorkflowService) checkAgentWait(ctx context.Context, step store.Workflo
 	if !ended {
 		return nil
 	}
-	if slices.Contains(signals, workflowengine.SignalEnded) {
-		return s.resolveAgentWait(ctx, step, *attempt, workflowengine.SignalEnded)
+	return s.resolveEnded(ctx, step, *attempt)
+}
+
+// rebindWait ties a wait to the agent it watches now: one that came back (a
+// resume), or the place's new one. The wait is the place's, so it follows.
+func (s *WorkflowService) rebindWait(ctx context.Context, step *store.WorkflowStep, attempt *store.WorkflowStepAttempt, live *store.AgentSession) error {
+	if live == nil {
+		return nil
+	}
+	place := SessionPlace(*live)
+	if step.WaitSessionID != nil && *step.WaitSessionID == live.ID && place == (store.WorkStagePlace{TaskID: step.WaitTaskID, Slot: step.WaitSlot, PlaceExecutionID: step.WaitExecutionID}) {
+		return nil
+	}
+	if err := s.store.BindWorkflowWait(ctx, step.RunID, step.Path, attempt.ID, place, live.ID); err != nil {
+		return err
+	}
+	step.WaitTaskID, step.WaitSlot, step.WaitExecutionID, step.WaitSessionID = place.TaskID, place.Slot, place.PlaceExecutionID, &live.ID
+	attempt.AgentSessionID = &live.ID
+	return nil
+}
+
+// resolveEnded ends a step whose agent ended for good.
+func (s *WorkflowService) resolveEnded(ctx context.Context, step store.WorkflowStep, attempt store.WorkflowStepAttempt) error {
+	if slices.Contains(waitSignals(step), workflowengine.SignalEnded) {
+		return s.resolveAgentWait(ctx, step, attempt, workflowengine.SignalEnded)
 	}
 	if !plainAgentWait(step) {
 		// A workflow's own agent that went without completing keeps the
 		// old rules: the step needs the operator (Show).
 		return nil
 	}
-	if err := s.failRecorded(ctx, step.RunID, step.Path, attempt.ID, errors.New("the agent ended before the step completed")); err != nil {
-		if errors.Is(err, store.ErrWorkflowStateConflict) {
-			return nil
-		}
-		return err
+	return s.failWaited(ctx, step, attempt, errors.New("the agent ended before the step completed"))
+}
+
+// failWaited fails a waiting step, unless another host ended it first.
+func (s *WorkflowService) failWaited(ctx context.Context, step store.WorkflowStep, attempt store.WorkflowStepAttempt, failure error) error {
+	err := s.failRecorded(ctx, step.RunID, step.Path, attempt.ID, failure)
+	if errors.Is(err, store.ErrWorkflowStateConflict) {
+		return nil
 	}
-	return nil
+	return err
 }
 
 // finishedEvent is the first Finished of the places above a step's

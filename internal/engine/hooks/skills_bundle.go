@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // SkillsBundleName names the plugin (Claude Code) and the mod (Chimera) that
@@ -48,6 +49,21 @@ func (a *ChimeraAdapter) SkillsBundle(root string, env map[string]string) (strin
 	}
 	appendPathList(env, "CHIMERA_MOD_DIRS", mod)
 	return makeSkillsDir(mod)
+}
+
+// SkillCommand runs a skill of the plugin, which Claude Code namespaces.
+func (a *ClaudeCodeAdapter) SkillCommand(name, args string) string {
+	return slashCommand(SkillsBundleName+":"+name, args)
+}
+
+// SkillCommand runs a skill of the mod, which Chimera calls by its plain
+// name.
+func (a *ChimeraAdapter) SkillCommand(name, args string) string {
+	return slashCommand(name, args)
+}
+
+func slashCommand(name, args string) string {
+	return strings.TrimSpace("/" + name + " " + strings.TrimSpace(args))
 }
 
 func writeManifest(path string, manifest map[string]any) error {

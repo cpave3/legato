@@ -157,7 +157,7 @@ Version 1 executes steps in declaration order and supports these executors. Lega
     with:
       agent: {from: implement}
   ```
-- `agent.message`: send a prompt or a macro to a running agent: the one an earlier step used, `agent: {from: <step>}`, or a task's own agent, `task: …`. A prompt reaches the agent opening with `[legato workflow]`, so it reads as Legato's; a macro is sent as your own words, as when you send it yourself. The step does not wait for the agent unless it says `wait_for` or declares outputs (see [What ends an agent step](#what-ends-an-agent-step)), and fails when the agent is not running. Its outputs are those Legato fills on every agent step, `task` and `session_id` among them.
+- `agent.message`: send a prompt, a macro or a skill to a running agent: the one an earlier step used, `agent: {from: <step>}`, or a task's own agent, `task: …`. A prompt reaches the agent opening with `[legato workflow]`, so it reads as Legato's; a macro is sent as your own words, as when you send it yourself, and so is a skill's command (see [Running a skill on an agent](#running-a-skill-on-an-agent)). The step does not wait for the agent unless it says `wait_for`, declares outputs or runs a skill (see [What ends an agent step](#what-ends-an-agent-step)), and fails when the agent is not running. Its outputs are those Legato fills on every agent step, `task` and `session_id` among them.
 
   ```yaml
   - id: push
@@ -1079,9 +1079,9 @@ Legato writes version 2: the bundled templates, a new workflow in the web UI, an
 | `complete` | The agent runs `legato workflow step complete` with every output the step declares. |
 | `finished` | The agent's stage becomes Finished after the step began: it reports it (`report_stage`, a done note), or you set it. Each report counts, so the same agent can end two steps one after the other. |
 | `ended` | The agent's session ends: you close it, or it exits. An interrupted agent has not ended: the step waits until it is resumed, and goes on with the resumed agent. |
-| `none` | The prompt was delivered. |
+| `none` | The prompt, or the skill's command, was delivered. |
 
-Without `wait_for`, a step that declares outputs waits for `complete`. Otherwise `agent.run` waits for `complete`, or for `ended` with `on:` a task; `agent.message` does not wait (`none`); and `agent.stop` stops the agent at once. A step that declares outputs must wait for `complete`, which is how the agent gives them. `agent.stop` with `wait_for: [ended]` waits for you to close the agent, then goes on. `none` on a workflow's own agent needs `keep: true`, or the agent would be stopped as soon as it starts. The step's contract tells the agent which signals end it. A step on a task's agent that is not waiting for `ended` fails when that agent ends, so **Retry step** can start it again.
+Without `wait_for`, a step that declares outputs waits for `complete`. Otherwise `agent.run` waits for `complete`, or for `ended` with `on:` a task; `agent.message` waits for `complete` when it runs a skill, and otherwise does not wait (`none`); and `agent.stop` stops the agent at once. A step that declares outputs must wait for `complete`, which is how the agent gives them. `agent.stop` with `wait_for: [ended]` waits for you to close the agent, then goes on. `none` on a workflow's own agent needs `keep: true`, or the agent would be stopped as soon as it starts. The step's contract tells the agent which signals end it. A step on a task's agent that is not waiting for `ended` fails when that agent ends, so **Retry step** can start it again.
 
 Before a step that waits for `finished` sends its prompt, Legato puts the agent back to Implementing, so a Finished from an earlier step never ends it. Legato finds every wait again from its database when it starts and every 30 seconds, so a restart or a missed event loses nothing.
 
@@ -1114,6 +1114,46 @@ steps:
 `timeout:` is a duration such as `30m` or `12h`, counted from when the step starts, including any time Legato is not running. A step that runs out fails with "timed out after …": a workflow's own agent is stopped, a task's own agent is left running.
 
 When an agent step ends, Legato fills these outputs beside the ones the step declares (a declared output of the same name wins): `signal` (what ended it), `stage` and `stage_reason`, `last_message` (the agent's last message, at most 4 KiB, empty when Legato cannot read its conversation), `session_id`, `task`, `working_dir`, `clone_id` (0 outside a job clone), `branch` (the branch its folder has checked out), `top_branch` (the top of the clone's Staccato stack, or `branch`), `stack` (`[{name, parent, state, head_sha}]`, bottom first) and `prs` (`[{repo, number, url, state, draft, branch}]`, the pull requests of the clone's branches, looked up on GitHub then; only those branches are looked up, never the task's pull requests from earlier work). Legato tries a GitHub server error or timeout again twice, a few seconds apart; a GitHub error that remains then fails the step with error code `outputs_unavailable`, rather than give a later step stale pull requests, and its `on_failure` decides what follows (in a loop's pass, the loop's `on_failure` when the step has none); **Retry step** runs it again. This holds for a step the agent completes too, except the run's last step, whose completion has already ended the run: no step reads its `prs`, so they are left out.
+
+### Running a skill on an agent
+
+`agent.message` with `skill:` runs one of your [managed skills](/legato/agent-tools/skills/) on a running agent the way you would from its message box: Legato sends the slash command and nothing else. Claude Code gets `/legato-skills:<name> <args>` and Chimera `/<name> <args>`, so a skill that only you may start (`disable-model-invocation: true`) runs too. `args:` is what follows the command.
+
+- **When it is sent.** A slash command runs only as a message of its own, between turns. Legato looks every few seconds and sends it once the agent is idle, so a step right after one the agent completed from inside its turn waits for that turn to end. It survives a restart of Legato. If Legato stops in the moment between sending the command and recording it, the command is sent again.
+- **What ends the step.** The step waits for `complete`, with or without declared outputs, so the step after it never overtakes the skill. `wait_for` changes it. `wait_for: [none]` ends the step once the command is delivered, before the skill has run.
+- **Outputs.** The skill does not need to know of the workflow. After the command, Legato sends the step's contract as a second message that opens with `[legato workflow]`, and the agent completes the step with the declared outputs, such as the path of the file the skill wrote.
+- **Which skills.** The workflow page and its editor show an error, naming the skill, when it is not in your skills folder, not usable or off, and a run that names it is refused. A skill named by an earlier step's output is checked when its step runs. An agent has the skills that were on when it started: the step fails for one it lacks, and reloading the agent gives it to it. `legato workflow validate` does not check skills, since it does not read Settings.
+- **Codex** takes no skills, so the step fails on a Codex agent.
+
+Compaction is a step of its own, `agent.compact`, and a skill step knows nothing of it. Put one after the other and the agent is compacted once it stops after the skill, whatever the skill's step waits for. This loop hands off and compacts between the slices of a stack, as a milestone-to-stack workflow does:
+
+```yaml
+- id: build
+  title: Start the agent
+  type: agent.run
+  with: {on: "${{ workflow.inputs.task }}", prompt: "Read the milestone's tickets, then complete the step with the slices in order."}
+  outputs:
+    slices: {type: json}
+- id: each
+  title: Build each slice
+  loop: {over: "${{ steps.build.outputs.slices }}", max: 20}
+  steps:
+    - id: slice
+      title: Build the slice
+      type: agent.message
+      with: {agent: {from: build}, prompt: "Build ${{ loop.item }} and commit it."}
+      wait_for: [complete]
+    - id: handoff
+      title: Hand off
+      type: agent.message
+      with: {agent: {from: build}, skill: handoff, args: "the slice after ${{ loop.item }}"}
+      outputs:
+        path: {type: string}
+    - id: compact
+      title: Compact
+      type: agent.compact
+      with: {task: "${{ steps.handoff.outputs.task }}", instructions: "Keep the handoff document's path, ${{ steps.handoff.outputs.path }}, and what is committed"}
+```
 
 ### Clones and branches
 

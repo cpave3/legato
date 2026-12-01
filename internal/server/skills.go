@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 	"github.com/cpave3/legato/internal/service"
 )
 
@@ -14,11 +15,21 @@ type SkillService interface {
 	Dir() string
 	List(ctx context.Context) ([]service.Skill, error)
 	SetEnabled(ctx context.Context, name string, enabled bool) error
+	SkillProblem(ctx context.Context, name string) string
 }
 
 // SetSkillService serves /api/settings/skills.
 func (s *Server) SetSkillService(svc SkillService) {
 	s.skills = svc
+}
+
+// skillDiagnostics are the problems with the skills a workflow's steps run,
+// on this Legato; none without skills.
+func (s *Server) skillDiagnostics(ctx context.Context, data []byte, definition *workflowengine.Definition) []workflowengine.Diagnostic {
+	if s.skills == nil {
+		return nil
+	}
+	return workflowengine.SkillDiagnostics(data, definition, func(name string) string { return s.skills.SkillProblem(ctx, name) })
 }
 
 // skillsHandler serves GET /api/settings/skills: the skills folder and every

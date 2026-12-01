@@ -93,6 +93,7 @@ func (s *Server) definitionWithGraph(ctx context.Context, definition *workflowen
 			}
 			out.Warnings = append(out.Warnings, s.reviewLoopDiagnostics(data, parsed)...)
 			out.Warnings = append(out.Warnings, s.managedHookDiagnostics(ctx, data, parsed)...)
+			out.Warnings = append(out.Warnings, s.skillDiagnostics(ctx, data, parsed)...)
 		}
 	}
 	return out
