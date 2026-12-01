@@ -46,7 +46,7 @@ actions:
 - Writable: an empty home and `/tmp`, of the run alone, removed when it ends (`plugin-<id>` in the sandbox scratch folder; what a crash left is removed after an hour).
 - No network (`sandbox.Plan.NoNetwork`, `--unshare-net`): nothing but a loopback of its own.
 - No broker, SSH agent, Docker socket, credential channel, agent tool state or toolchain mount, and none of Legato's environment: `PATH`, `LANG`, then `HOME`, `TMPDIR`, `GIT_OPTIONAL_LOCKS=0`, `LEGATO_SANDBOXED=1`, `LEGATO_PLUGIN_DIR`, `LEGATO_PLUGIN_WORK_TREE` and `LEGATO_PLUGIN_PATH_<NAME>`.
-- Everything `forbidden` for an agent is refused or hidden; a work tree that is, or holds, the home folder is refused.
+- Everything `forbidden` for an agent is refused or hidden, and so is every agent tool's state, with its logins (`PluginSandbox.agentState`: `agentState` of every tool, the configured Claude accounts, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, each where its links lead): a required path inside one refuses the run, one above it is shown with it covered. A work tree, plugin folder or required path that is, or holds, the home folder is refused (`ErrPluginPaths`, `409`). It is a list of known places: a credential kept elsewhere in a path a plugin requires can be read, so Settings shows what each plugin requires.
 - A secret file inside the work tree itself can be read. With no network its only way out is the action's output, to a page with no network.
 
 **What it gets**: the working folder is the work tree; stdin is `{"version": 1, "plugin", "action", "args", "context"}`, `context` being what the page gets. **What comes back** (`PluginRun`): `{action, exit_code, stdout, stderr, truncated, timed_out, duration_ms}`, stdout cut at 4 MiB and stderr at 64 KiB (the rest is read and dropped, `truncated`), `exit_code` -1 with `timed_out`. A failing exit is an answer, not an error.
@@ -73,7 +73,7 @@ CodeEval's quick analysis (`codeeval analyze --checks quick`) runs under this sa
 
 A call that fails rejects with the server's words. The press rule is the page's own frame's (`navigator.userActivation`), so it stops a plugin from running by mistake at opening; it is not a guard against a hostile plugin, whose reach is what the sandbox and the frame leave it.
 
-**The context** (`service.PluginContext`): `{version, plugin, task: {id, title}, agent: {id, execution_id, tool, role}, repository, work_tree, branch, head, base, start, pull_request, changes}`. `task` is the card the agent's work concerns, `repository` the job clone's `owner/name` (else the card's), `changes` what `GET /api/agents/{task_id}/changes` answers (see [Web UI](web-ui.md), **An agent's changes**), `unavailable` included. `work_tree` is empty where there is none, and then no action runs (`ErrPluginNoWorkTree`, `409`).
+**The context** (`service.PluginContext`): `{version, plugin, task: {id, title}, agent: {id, execution_id, tool, role}, repository, work_tree, branch, head, base, start, pull_request, changes}`. `agent.id` is the agent ID (a named slot's is `<task>_<slot>`), `task` the card the agent's work concerns, `repository` the job clone's `owner/name` (else the card's), `changes` what `GET /api/agents/{task_id}/changes` answers (see [Web UI](web-ui.md), **An agent's changes**), `unavailable` included. `work_tree` is empty where there is none, and then no action runs (`ErrPluginNoWorkTree`, `409`).
 
 ## Values
 

@@ -49,6 +49,9 @@ const (
 type PluginSandbox struct {
 	Backend sandbox.Backend
 	Base    SandboxPlanInput
+	// AgentState are the agent tools' state folders beyond the usual ones
+	// in the home folder: configured accounts, CLAUDE_CONFIG_DIR, CODEX_HOME.
+	AgentState []string
 }
 
 // PluginRun is how an action went.
@@ -143,6 +146,21 @@ func (s *PluginService) checkRun(ctx context.Context, name, actionName string, a
 	return p.plugin, values, s.sandbox.available()
 }
 
+// agentState is every agent tool's state, where it really is: a dotfiles
+// manager links ~/.claude elsewhere.
+func (s PluginSandbox) agentState() []string {
+	var paths []string
+	for _, state := range agentState {
+		for _, rel := range state {
+			paths = append(paths, HostFS{}.Real(filepath.Join(s.Base.Home, rel)))
+		}
+	}
+	for _, path := range s.AgentState {
+		paths = append(paths, HostFS{}.Real(path))
+	}
+	return paths
+}
+
 // available says why actions cannot run, nil when they can.
 func (s PluginSandbox) available() error {
 	if s.Backend == nil {
@@ -171,7 +189,7 @@ func (s *PluginService) runIn(ctx context.Context, workTree string, p plugins.Pl
 	}()
 	plan, err := actionPlan(in, p)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrPluginNoWorkTree, err)
+		return nil, fmt.Errorf("%w: %w", ErrPluginPaths, err)
 	}
 	action := p.Actions[actionName]
 	argv, err := s.sandbox.Backend.Wrap(plan, actionCommand(action))
@@ -204,7 +222,7 @@ func (s *PluginService) actionInput(ctx context.Context, workTree string) (Sandb
 	in := SandboxPlanInput{
 		Home: base.Home, DataDir: base.DataDir, ConfigPath: base.ConfigPath, RuntimeDir: base.RuntimeDir, ScratchDir: base.ScratchDir,
 		SkillsDir: base.SkillsDir, ManagedHooksDir: base.ManagedHooksDir, PluginsDir: s.dir,
-		ProtectedClaudeAccounts: base.ProtectedClaudeAccounts, FS: base.FS,
+		AgentState: s.sandbox.agentState(), FS: base.FS,
 		ExecutionID: id, WorkDir: place.Checkout, GitCommonDir: place.GitDir, ReadOnlyCheckout: true, Action: true,
 	}
 	clone, err := s.jobClone(ctx, place.Checkout)
@@ -222,12 +240,17 @@ func (s *PluginService) actionInput(ctx context.Context, workTree string) (Sandb
 
 // actionPlan is an action's sandbox.
 func actionPlan(in SandboxPlanInput, p plugins.Plugin) (sandbox.Plan, error) {
+	home := HostFS{}.Real(in.Home)
+	shown := []string{in.WorkDir, p.Path}
 	for _, required := range p.Requires.Paths {
 		in.Extra = append(in.Extra, SandboxPath{Path: HostFS{}.Real(required.Path), Access: "read"})
+		shown = append(shown, required.Path)
 	}
-	// A work tree that holds the home folder holds every secret in it.
-	if within(HostFS{}.Real(in.Home), HostFS{}.Real(in.WorkDir)) {
-		return sandbox.Plan{}, fmt.Errorf("the work tree %s holds the home folder", in.WorkDir)
+	// A folder that holds the home folder holds every secret in it.
+	for _, path := range shown {
+		if within(home, HostFS{}.Real(path)) {
+			return sandbox.Plan{}, fmt.Errorf("%s holds the home folder", path)
+		}
 	}
 	plan, err := BuildSandboxPlan(in)
 	if err != nil {

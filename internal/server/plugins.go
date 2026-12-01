@@ -80,6 +80,7 @@ func pluginStatus(err error) int {
 		{service.ErrPluginArgs, http.StatusBadRequest}, {service.ErrPluginValue, http.StatusBadRequest}, {service.ErrBadChangesFrom, http.StatusBadRequest},
 		{errPluginBody, http.StatusBadRequest},
 		{service.ErrPluginBusy, http.StatusConflict}, {service.ErrPluginNoWorkTree, http.StatusConflict}, {service.ErrPluginRequires, http.StatusConflict},
+		{service.ErrPluginPaths, http.StatusConflict},
 		{service.ErrPluginSandbox, http.StatusServiceUnavailable},
 	} {
 		if errors.Is(err, known.err) {

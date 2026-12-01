@@ -201,7 +201,7 @@ func TestAnActionsSandboxHasNoWorkTreeThatHoldsTheHome(t *testing.T) {
 	gitIn(t, f.home, "init", "-q", "-b", "main")
 	gitIn(t, f.home, "commit", "-q", "--allow-empty", "-m", "first")
 	runningAgentIn(t, f.db, "atHome", f.home)
-	if _, err := f.svc.Run(context.Background(), "report", "atHome", "run", nil); !errors.Is(err, ErrPluginNoWorkTree) {
+	if _, err := f.svc.Run(context.Background(), "report", "atHome", "run", nil); !errors.Is(err, ErrPluginPaths) {
 		t.Errorf("a work tree that is the home: %v", err)
 	}
 }
@@ -302,5 +302,100 @@ func TestAPluginRunsOneActionAtATimeForATask(t *testing.T) {
 	done()
 	if _, ok := runs.start("a"); !ok {
 		t.Error("it did not start once the first was done")
+	}
+}
+
+// A named slot's agent has the plugin's context and values of its card, and
+// its own work tree.
+func TestAPluginOfANamedSlotsAgent(t *testing.T) {
+	t.Parallel()
+	f := newPluginFixture(t, withBwrap(t), "git log --format=%s -1")
+	ctx := context.Background()
+	if err := f.db.CreateTask(ctx, store.Task{ID: "task2", Title: "Review", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := f.db.InsertAgentSessionReturningID(ctx, store.AgentSession{TaskID: "task2", Slot: SlotReviewer, AgentKind: "codex", TmuxSession: AgentTmuxSession("task2", SlotReviewer), Status: "running"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.CreateExecution(ctx, store.Execution{ID: "ex-r", Kind: store.ExecutionInteractive, Status: store.ExecutionRunning, TaskID: "task2", ExecutionTaskID: "task2", AgentKind: "codex", AgentSessionID: &id, WorkingDir: f.checkout, StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	agent := AgentSlotKey("task2", SlotReviewer)
+	if got, err := f.svc.Context(ctx, "report", agent, ""); err != nil || got.Task != (PluginTask{ID: "task2", Title: "Review"}) || got.WorkTree != f.checkout || got.Agent.ID != agent {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if got, err := f.svc.Run(ctx, "report", agent, "run", nil); err != nil || strings.TrimSpace(got.Stdout) != "first" {
+		t.Errorf("%+v, %v", got, err)
+	}
+	if _, err := f.svc.PutValue(ctx, "report", agent, "k", json.RawMessage("1")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.db.PluginValue(ctx, "report", "task2", "k"); err != nil || got.Value != "1" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
+// What a plugin requires can never be, hold or lead to an agent tool's state
+// or the home folder.
+func TestAnActionNeverSeesAgentState(t *testing.T) {
+	t.Parallel()
+	backend := withBwrap(t)
+	for _, tc := range []struct {
+		name, required string
+		// secret is where the credential is, in the home folder.
+		secret string
+		setup  func(t *testing.T, f pluginFixture)
+		// refused: the run is, else the secret is covered.
+		refused bool
+	}{
+		{"Claude's folder", ".claude", ".claude/.credentials.json", nil, true},
+		{"a file in it", ".claude/.credentials.json", ".claude/.credentials.json", nil, true},
+		{"Codex's folder", ".codex", ".codex/auth.json", nil, true},
+		{"Chimera's configuration", ".config/chimera", ".config/chimera/auth.json", nil, true},
+		{"a folder above one", ".config", ".config/chimera/auth.json", nil, false},
+		{"the home folder", "", ".claude/.credentials.json", nil, true},
+		{"a configured account", "accounts/work", "accounts/work/.credentials.json", func(_ *testing.T, f pluginFixture) {
+			f.svc.sandbox.AgentState = []string{filepath.Join(f.home, "accounts", "work")}
+		}, true},
+		{"what a link of the state leads to", "dotfiles/claude", "dotfiles/claude/.credentials.json", func(t *testing.T, f pluginFixture) {
+			if err := os.Symlink(filepath.Join(f.home, "dotfiles", "claude"), filepath.Join(f.home, ".claude")); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"a folder above what a link leads to", "dotfiles", "dotfiles/claude/.credentials.json", func(t *testing.T, f pluginFixture) {
+			if err := os.Symlink(filepath.Join(f.home, "dotfiles", "claude"), filepath.Join(f.home, ".claude")); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPluginFixture(t, backend, `find "$LEGATO_PLUGIN_PATH_TOOL" -type f -exec cat {} + 2>/dev/null; echo ran`)
+			secret := filepath.Join(f.home, tc.secret)
+			if err := os.MkdirAll(filepath.Dir(secret), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(secret, []byte("TOKEN"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.setup != nil {
+				tc.setup(t, f)
+			}
+			manifest := strings.Replace(pluginManifest, "TOOL", filepath.Join(f.home, tc.required), 1)
+			if err := os.WriteFile(filepath.Join(f.plugins, "report", "PLUGIN.yaml"), []byte(manifest), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			got, err := f.svc.Run(context.Background(), "report", "task1", "run", nil)
+			if tc.refused {
+				if !errors.Is(err, ErrPluginPaths) {
+					t.Fatalf("it ran: %+v, %v", got, err)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(got.Stdout, "ran") || strings.Contains(got.Stdout, "TOKEN") {
+				t.Errorf("%+v, %v", got, err)
+			}
+		})
 	}
 }

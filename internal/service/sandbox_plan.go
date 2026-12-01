@@ -128,8 +128,11 @@ type SandboxPlanInput struct {
 	// Action is the sandbox of a plugin's action: no network, and nothing of
 	// Legato's data folder but RepoCache, the cached repository a job
 	// clone borrows objects from.
-	Action               bool
-	RepoCache            string
+	Action    bool
+	RepoCache string
+	// AgentState are the agent tools' state folders, with their logins,
+	// where they really are: an action sees none, whatever it requires.
+	AgentState           []string
 	GitIdentity          [2]string
 	DefaultMounts        bool
 	Extra                []SandboxPath // agents.sandbox.mounts and resources
@@ -336,6 +339,7 @@ func forbidden(in SandboxPlanInput) []string {
 		"/var/run/docker.sock", "/run/docker.sock", "/run/podman",
 	}
 	paths = append(paths, in.ProtectedClaudeAccounts...)
+	paths = append(paths, in.AgentState...)
 	// Every execution's /tmp and home: a sandbox sees its own only where
 	// they are bound, never through the scratch folder.
 	if root := scratchFor(in).Root; root != "" {

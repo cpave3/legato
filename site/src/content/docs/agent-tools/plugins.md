@@ -89,7 +89,8 @@ An action runs in a sandbox of its own, in the agent's work tree. It reads its a
 
 - It can read the work tree, the plugin's folder and what the plugin requires. It can't change them.
 - It can write only to an empty home folder and `/tmp`, which go when it ends.
-- It has no network, and none of your credentials, keys or environment.
+- It has no network, and none of your environment. Your keys, Legato's own state and your agent tools' logins (such as `~/.claude`) are never shown, even when a plugin requires them.
+- It can read every file in the paths its plugin requires. Check them in Settings before you add a plugin.
 - A secret file inside the work tree itself can be read, but the action has no way to send it anywhere except to its own page, which has no network either.
 
 Actions need [bubblewrap](https://github.com/containers/bubblewrap) (`bwrap`). Without it they are refused, never run outside the sandbox. Closing the window stops an action that still runs.

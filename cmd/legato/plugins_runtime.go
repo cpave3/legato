@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 
 	"github.com/cpave3/legato/config"
 	"github.com/cpave3/legato/internal/engine/ipc"
@@ -27,8 +28,17 @@ func wirePlugins(srv *server.Server, cfg *config.Config, db *store.Store) {
 // the sandbox: an action never runs outside it.
 func pluginSandbox(cfg *config.Config) service.PluginSandbox {
 	home, _ := os.UserHomeDir()
+	state := []string{}
+	for _, account := range cfg.ClaudeAccounts {
+		state = append(state, account.ConfigDir)
+	}
+	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
+		if dir := os.Getenv(name); filepath.IsAbs(dir) {
+			state = append(state, dir)
+		}
+	}
 	return service.PluginSandbox{
-		Backend: sandbox.Bwrap{},
+		Backend: sandbox.Bwrap{}, AgentState: state,
 		Base: service.SandboxPlanInput{
 			Home: home, RuntimeDir: ipc.SocketDir(), ScratchDir: config.ResolveSandboxScratchDir(cfg),
 			DataDir: config.ResolveDataDir(cfg), ConfigPath: config.ResolveConfigPath(),

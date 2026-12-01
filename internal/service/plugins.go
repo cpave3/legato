@@ -34,6 +34,9 @@ var (
 	ErrPluginNoWorkTree = errors.New("the agent has no work tree here that a plugin can run in")
 	// ErrPluginRequires: something the plugin requires is missing.
 	ErrPluginRequires = errors.New("something the plugin requires is missing")
+	// ErrPluginPaths: the work tree, or a path the plugin requires, is one
+	// an action may not be shown.
+	ErrPluginPaths = errors.New("an action may not be shown this")
 	// ErrPluginSandbox: the sandbox actions run in is not available; they
 	// are never run outside it.
 	ErrPluginSandbox = errors.New("plugin actions run only in Legato's sandbox, which is not available here")
