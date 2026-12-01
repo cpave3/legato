@@ -80,7 +80,7 @@ func newWorkConditions(cfg *config.Config, db *store.Store, bus *events.Bus, dec
 
 // workOptions are what every state engine of a configuration is made with.
 func workOptions(cfg *config.Config, db *store.Store, bus *events.Bus) service.WorkEngineOptions {
-	opts := service.WorkEngineOptions{Bus: bus, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus),
+	opts := service.WorkEngineOptions{Bus: bus, AppLogins: cfg.GitHub.AppLogins, Budgets: workBudgets(cfg), Commit: version.Commit(), OwnRepo: releaseRepo, ReadPR: pullRequestReader(cfg, db, bus),
 		StallMultiplier: stallMultiplier(db), PassTimeout: cfg.ReviewPasses.PassTimeoutDuration(), ReviewSlots: reviewSlots(cfg)}
 	for _, r := range cfg.Repositories {
 		if r.Repo != "" {

@@ -388,6 +388,8 @@ Migration `20261130T105303_work_conditions.sql` (LEG-740) adds `work_conditions`
 
 Migration `20261130T125103_work_stalls.sql` (LEG-741) adds `work_stall_acts` (`task_id`, `stall_key`, `kind` `try` or `nudge`, `act`, `done_by`, `detail`, `moved_at`, `at`), what was done about a stall, kept 90 days; `review_loop_items.told_at`, when the author was told of an item; `check_runs` (`repo`, `name`, `run_id`, `seconds`, `completed_at`), the newest 20 runs of each check; and on `review_loops` `waiting_on`, `waiting_since`, `author_stopped_at`, `author_stopped_mark` and `author_stopped_told`, which a transition never writes (`SetReviewLoopWaiting`, `SetReviewLoopAuthorStop`). `20261130T130942_agent_session_progress.sql` adds `last_tool_at`, `tool_since` and `activity_at` to `agent_sessions` (`RecordAgentTool`; every write of `activity` keeps `activity_at`). See [Work items](work-items.md) § The progress clock.
 
+Migration `20261130T213025_work_decisions.sql` (LEG-742) adds `decision`, `event` (`entered`, `decided`, `parked`, `left`, `unknown`) and `since` to `work_state_log`: a line that is of a decision, not of a change of state; and `work_parks` (`task_id`, `reason`, `parked_by`, `parked_at`, `prs`, `decisions`, `complete`), the items the operator parked, until work on one begins again. See [Work items](work-items.md) § Decisions.
+
 ## Token usage
 
 Migration `20261130T050228_token_usage.sql` (LEG-734) adds `usage_events` (one model request, unique on `(tool, request_id)`), `usage_spans` (what an execution's requests are for, from a time on), `usage_rollups` (daily sums past retention), `usage_transcripts`, `usage_transcript_runs` and `usage_pruned`. None has a foreign key: usage outlives tasks, runs and executions. See [Token usage](token-usage.md).

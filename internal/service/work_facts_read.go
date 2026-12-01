@@ -54,7 +54,7 @@ type workFactsReader struct {
 func readWorkFacts(ctx context.Context, db *store.Store, now time.Time, wakes bool, ids []string) (facts map[string]*WorkFacts, unread map[string]error, err error) {
 	r := &workFactsReader{db: db, now: now.UTC(), wakes: wakes, facts: map[string]*WorkFacts{}, unread: map[string]error{}, threads: map[string]map[string]string{}, owners: map[string]string{}, loops: map[string]*store.ReviewLoop{}}
 	for _, step := range []func(context.Context, []string) error{
-		r.readCards, r.readThreads, r.readSessions, r.readPRs, r.readLoops, r.readLoopAuthors, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms, r.readStallActs,
+		r.readCards, r.readThreads, r.readSessions, r.readPRs, r.readLoops, r.readLoopAuthors, r.readRuns, r.readAgents, r.readPlans, r.readBriefs, r.readTours, r.readAsks, r.readAway, r.readHandoffs, r.readSwarms, r.readStallActs, r.readParks,
 	} {
 		if err := step(ctx, ids); err != nil {
 			return nil, nil, err
@@ -178,7 +178,7 @@ func prFact(places []store.WorkPR, row store.PRStatusRow, taken map[string][]int
 	return WorkPRFact{Repo: status.Repo, Number: status.Number, Title: status.Title, URL: status.URL, State: status.State, Draft: status.Draft,
 		Head: status.Head, HeadBranch: status.HeadBranch, BaseBranch: status.BaseBranch, Verdict: status.Verdict(), Stale: status.Stale,
 		Failing: status.named(CheckFailing, false), FailingOnBase: status.named(CheckFailingOnBase, false), MergeState: status.MergeState, Running: runningChecks(status, taken),
-		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
+		RequiredApprovals: status.RequiredApprovals, ApprovedAtHead: status.ApprovedAtHead, AutoMerge: status.AutoMerge, InMergeQueue: status.InMergeQueue, Author: status.Author, ApprovedBy: status.ApprovedBy, ReadAt: status.ReadAt.UTC(), ChangedAt: storeTime(row.ChangedAt)}
 }
 
 // loopIDs are the cards' loops, and those that hold their pull requests:
@@ -536,10 +536,23 @@ func (r *workFactsReader) readAway(ctx context.Context, ids []string) error {
 		if f := r.facts[a.TaskID]; f != nil {
 			view := awayTaskFromRow(a)
 			f.Away = &WorkAwayFact{HandoffID: a.HandoffID, Worker: firstNonEmpty(a.WorkerName, a.WorkerInstanceID), WorkerID: a.WorkerInstanceID,
-				State: a.State, View: view.View, Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
+				State: a.State, View: view.View, Ended: awayEnded(view), Work: view.Work, ReadAt: heard[a.WorkerInstanceID]}
 		}
 	}
 	return err
+}
+
+// awayEnded is how a worker ended a handoff, "" while it has it.
+func awayEnded(a AwayTask) string {
+	switch {
+	case a.LostAt != "":
+		return AwayViewLost
+	case a.State == store.HandoffFailed:
+		return AwayViewFailed
+	case a.State == store.HandoffDone:
+		return AwayViewDone
+	}
+	return ""
 }
 
 // readHandoffs reads the cards a main handed to this worker.
@@ -567,6 +580,17 @@ func (r *workFactsReader) readSwarms(ctx context.Context, _ []string) error {
 			reason = WorkWaitSwarmStep
 		}
 		r.wait(r.facts[d.ParentTaskID], reason, d.SubtaskID, d.Title, d.Since)
+	}
+	return err
+}
+
+// readParks reads the cards the operator parked.
+func (r *workFactsReader) readParks(ctx context.Context, _ []string) error {
+	parks, err := r.db.ListWorkParks(ctx, slices.Sorted(maps.Keys(r.facts)))
+	for _, park := range parks {
+		if park.Complete {
+			r.facts[park.TaskID].Park = &WorkParkFact{Reason: park.Reason, At: storeTime(park.ParkedAt), PRs: splitList(park.PRs)}
+		}
 	}
 	return err
 }

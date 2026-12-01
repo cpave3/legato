@@ -60,8 +60,16 @@ const (
 	WorkRuleStuckLoop   = "stuck_loop"
 	// WorkRuleCycle is an item in a loop of conditions, each of which needs
 	// the next.
-	WorkRuleCycle          = "cycle"
-	WorkRuleCondition      = "condition"
+	WorkRuleCycle     = "cycle"
+	WorkRuleCondition = "condition"
+	// WorkRuleMergeDespite is a merge the operator alone can make, despite
+	// checks that fail; WorkRuleBringHome a handoff to bring home;
+	// WorkRuleParked an item they parked, WorkRuleMergesItself one GitHub
+	// merges.
+	WorkRuleMergeDespite   = "merge_despite"
+	WorkRuleBringHome      = "bring_home"
+	WorkRuleParked         = "parked_by_operator"
+	WorkRuleMergesItself   = "merges_itself"
 	WorkRuleLayersReady    = "layers_ready"
 	WorkRuleOnlyReviewLeft = "only_review_left"
 	WorkRuleHeadMoved      = "head_moved"
@@ -95,8 +103,10 @@ type WorkState struct {
 	// Stall is what stalled, of a stalled item and one a stall's decision is
 	// of.
 	Stall *WorkStall `json:"stall,omitempty"`
-	// Decision is the one thing the operator decides (LEG-742).
-	Decision *WorkDecision `json:"decision,omitempty"`
+	// Decision is the one thing the operator decides, of an item in Needs
+	// you, and Also what else they have to (work_decision.go).
+	Decision *WorkDecision  `json:"decision,omitempty"`
+	Also     []WorkDecision `json:"also,omitempty"`
 }
 
 // WorkCondition is something an item waits for: a predicate over a target,
@@ -128,19 +138,9 @@ type WorkConditionOf struct {
 	Key    string `json:"key"`
 }
 
-// WorkDecision is the act only the operator can take. LEG-742 makes them.
-type WorkDecision struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
-	Verb   string `json:"verb"`
-	Target string `json:"target"`
-	// Actions are the thread's own, of a stall that two nudges did not move.
-	Actions []WorkAction `json:"actions,omitempty"`
-}
-
 // workTable is the table, first match wins.
 var workTable = []func(*WorkFacts, time.Time) *WorkState{
-	workAway, workDone, workParked, workNeedsDecision, workBlocked, workReadyToMerge, workNeedsReview,
+	workAway, workDone, workParkedByOperator, workParked, workNeedsYou, workBlocked,
 	workStalledNudge, workStalledHealing, workInReview, workLanding, workBuilding,
 }
 
@@ -176,6 +176,15 @@ var workAwayViews = map[string]string{
 	AwayViewNeedsYou: WorkNeedsDecision, AwayViewInReview: WorkInReview, AwayViewDone: WorkDone,
 }
 
+// state is the state of a card away on a worker: what the worker derived,
+// else what its summary is.
+func (a *WorkAwayFact) state() string {
+	if a.Work != nil && knownWorkState(a.Work.State) {
+		return a.Work.State
+	}
+	return nameOr(workAwayViews[nameOr(a.View, a.State)], WorkBuilding)
+}
+
 // workAway is a card away on a worker: the state its worker derived, never
 // derived again here, in that state's lane; from a worker that sends none
 // this Legato knows, its summary. Either way done leaves its lane when the
@@ -196,6 +205,10 @@ func workAway(f *WorkFacts, now time.Time) *WorkState {
 	if state.State == WorkDone && (at.Before(workDay(now)) || at.After(now.Add(workClockAhead))) {
 		state.Lane = ""
 	}
+	if led := f.led(f.offerAway(state, now)); led != nil {
+		return led
+	}
+	state.Decision, state.Also = nil, nil
 	return state
 }
 
@@ -205,7 +218,11 @@ const workClockAhead = 5 * time.Minute
 // said is the state a worker's summary is.
 func (a *WorkAwayFact) said() *WorkState {
 	word := nameOr(a.View, a.State)
-	return inWorkState(nameOr(workAwayViews[word], WorkBuilding), WorkRuleAway, "Away on %s: %s", nameOr(a.Worker, "a worker"), words(word))
+	return inWorkState(nameOr(workAwayViews[word], WorkBuilding), WorkRuleAway, "%s", a.saidAs(word))
+}
+
+func (a *WorkAwayFact) saidAs(word string) string {
+	return "Away on " + nameOr(a.Worker, "a worker") + ": " + words(word)
 }
 
 // knownWorkState says a state is one of the table's.
@@ -248,103 +265,6 @@ func workParked(f *WorkFacts, _ time.Time) *WorkState {
 	return inWorkState(WorkParked, WorkRuleNothingLive, "Nothing of it is running")
 }
 
-// workNeedsDecision is an item with something only the operator can decide,
-// raw: every open one counts (LEG-742 admits fewer).
-func workNeedsDecision(f *WorkFacts, now time.Time) *WorkState {
-	for _, row := range []func(*WorkFacts) *WorkState{decideAsk, decideAgent, decidePlan, decideStep, decideBrief, decideLoop, decideCycle} {
-		if state := row(f); state != nil {
-			return state
-		}
-	}
-	return decideStall(f, now)
-}
-
-func decideAsk(f *WorkFacts) *WorkState {
-	for _, ask := range f.Asks {
-		switch {
-		case ask.Kind == WorkAskOperatorItem && ask.Source == "question":
-			return inWorkState(WorkNeedsDecision, WorkRuleQuestion, "Asks you: %s", ask.Title)
-		case ask.Kind == WorkAskApproval && ask.Source == ApprovalSourceAgentQuestion:
-			return inWorkState(WorkNeedsDecision, WorkRuleQuestion, "The agent asks: %s", ask.Title)
-		case ask.Kind == WorkAskApproval:
-			return inWorkState(WorkNeedsDecision, WorkRuleApproval, "Waits for your approval: %s", ask.Title)
-		}
-	}
-	return nil
-}
-
-func decideAgent(f *WorkFacts) *WorkState {
-	for i := range f.Agents {
-		if agent := &f.Agents[i]; agent.running() && agent.Activity == "waiting" {
-			return inWorkState(WorkNeedsDecision, WorkRuleAgentAsks, "%s waits for your answer", agent.name())
-		}
-	}
-	return nil
-}
-
-func decidePlan(f *WorkFacts) *WorkState {
-	for _, plan := range f.Plans {
-		if plan.Status == "proposed" {
-			return inWorkState(WorkNeedsDecision, WorkRulePlan, "The plan %q waits for your verdict", plan.Title)
-		}
-	}
-	return nil
-}
-
-// decideStep is a gate, or a manual step that does not wait for its agent.
-func decideStep(f *WorkFacts) *WorkState {
-	for _, run := range f.Runs {
-		for _, step := range run.Steps {
-			switch {
-			case !run.Live || step.Moot:
-			case step.Type == "gate" && step.Status == "waiting":
-				return inWorkState(WorkNeedsDecision, WorkRuleGate, "%s asks you to choose: %s", run.name(), step.name())
-			case step.Status == "waiting_manual" && !step.WaitsForAgent:
-				return inWorkState(WorkNeedsDecision, WorkRuleManualStep, "%s waits for you to start %s", run.name(), step.name())
-			}
-		}
-	}
-	return nil
-}
-
-// decideBrief is a brief with things the operator has not worked through,
-// whether or not its loop's gate waits for that. One taken out of the review
-// queue waits only where the gate does.
-func decideBrief(f *WorkFacts) *WorkState {
-	for _, brief := range f.Briefs {
-		things := counted(brief.Pending, "thing")
-		switch {
-		case brief.HoldsGate:
-			return inWorkState(WorkNeedsDecision, WorkRuleBrief, "The review waits for you to work through its brief: %s", things)
-		case brief.State == BriefReady && brief.Pending > 0 && !brief.Dismissed:
-			return inWorkState(WorkNeedsDecision, WorkRuleBrief, "The review brief has %s for you", things)
-		}
-	}
-	return nil
-}
-
-// decideLoop is the item's own review loop, stopped until the operator
-// chooses.
-func decideLoop(f *WorkFacts) *WorkState {
-	for i := range f.Loops {
-		loop := &f.Loops[i]
-		if loop.Open && loop.Owner == f.TaskID && loop.Phase == ReviewPhaseStuck {
-			state := inWorkState(WorkNeedsDecision, WorkRuleStuckLoop, "The review stopped: %s", nameOr(loop.Reason, "choose how it goes on"))
-			state.Pass = loop.passAt()
-			return state
-		}
-	}
-	return nil
-}
-
-// decideCycle is an item in a loop of conditions, which nothing meets.
-func decideCycle(f *WorkFacts) *WorkState {
-	if f.Cycle == "" {
-		return nil
-	}
-	return inWorkState(WorkNeedsDecision, WorkRuleCycle, "Break the loop: %s", f.Cycle)
-}
-
 // workBlocked is an item that waits for something, with no thread that can
 // move without it.
 func workBlocked(f *WorkFacts, _ time.Time) *WorkState {
@@ -365,7 +285,7 @@ func workBlocked(f *WorkFacts, _ time.Time) *WorkState {
 // workReadyToMerge is an item whose every open pull request that can land is
 // ready, at the head its review loop approves when it has one, with no check
 // that fails, be it on its base too: which of those to merge past is the
-// operator's to say (LEG-742).
+// operator's to say (mergeableDespite).
 func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
 	open := f.landable()
 	for _, pr := range open {
@@ -381,8 +301,8 @@ func workReadyToMerge(f *WorkFacts, _ time.Time) *WorkState {
 
 // workNeedsReview is an item whose open pull requests that can land wait for
 // a required review and nothing else, at the head its review loop approves when it has
-// one. Raw: whether the operator gave that review, or can, is not known
-// (LEG-742).
+// one. Whether the operator can give it is the decision's to say
+// (offerReviewing).
 func workNeedsReview(f *WorkFacts, _ time.Time) *WorkState {
 	open := f.landable()
 	var waits []*WorkPRFact
@@ -496,7 +416,10 @@ func (f *WorkFacts) reviewState(loop *WorkLoopFact) *WorkState {
 // workLanding is an item whose review approved it and that is on its way to
 // its merge: the steward watches, checks run, or it is being marked ready.
 // One whose steward is held, or that waits for something, is not.
-func workLanding(f *WorkFacts, _ time.Time) *WorkState {
+func workLanding(f *WorkFacts, now time.Time) *WorkState {
+	if state := f.mergedByGitHub(now); state != nil {
+		return state
+	}
 	if f.allHeld() || !f.approved() || !f.landing() {
 		return nil
 	}
@@ -511,6 +434,19 @@ func workLanding(f *WorkFacts, _ time.Time) *WorkState {
 	}
 	reason = append(reason, f.mergeableBut()...)
 	return inWorkState(WorkLanding, WorkRuleApproved, "%s", strings.Join(reason, " · "))
+}
+
+// mergedByGitHub is an item that is ready and that GitHub merges by itself.
+func (f *WorkFacts) mergedByGitHub(now time.Time) *WorkState {
+	if workReadyToMerge(f, now) == nil {
+		return nil
+	}
+	for _, pr := range f.landable() {
+		if why := pr.mergesItself(); why != "" {
+			return inWorkState(WorkLanding, WorkRuleMergesItself, "%s merges by itself: %s", pr.name(), why)
+		}
+	}
+	return nil
 }
 
 // approved says the item's own open loop approved it, or every open pull

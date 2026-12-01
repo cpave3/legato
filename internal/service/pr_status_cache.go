@@ -35,6 +35,7 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 		if status.Author == "" {
 			status.Author = before[read.Number].Author
 		}
+		status.keepMerges(before[read.Number], read.MergesRead)
 		raw, err := json.Marshal(status)
 		if err != nil {
 			continue
@@ -49,6 +50,15 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	}
 	if changed {
 		publishPRStatuses(bus, at, prRefs(repo, numbers...))
+	}
+}
+
+// keepMerges keeps whether GitHub merges a pull request by itself, as it was
+// last known, where a read did not say, and once it merged: a queue and
+// auto-merge are gone by then.
+func (s *PRStatus) keepMerges(before PRStatus, read bool) {
+	if !read || s.State == PRMerged {
+		s.AutoMerge, s.InMergeQueue = s.AutoMerge || before.AutoMerge, s.InMergeQueue || before.InMergeQueue
 	}
 }
 

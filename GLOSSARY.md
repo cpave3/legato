@@ -140,6 +140,17 @@ What Legato tries by itself about a stall: the review loop reconciler, a prompt 
 The one thing the operator or the Reeve may have done about a stall that nothing heals. Two without progress make the stall the operator's decision.
 _Avoid_: ping, poke
 
+**Decision**:
+An act of a work item that only the operator can take, with one button, and a check that clears it. Nothing else puts a work item in Needs you; one leads, and the item's others are beside it.
+_Avoid_: alert, task, to-do, attention item
+
+**Last known**:
+Said of a decision or condition that rests on a source past its budget: as it was when last read.
+
+**Park**:
+To take a work item out of Needs you without deciding: the operator stops everything of it that runs, with a reason, and its card stays where it is. It lasts until work on it begins again.
+_Avoid_: dismiss, snooze, archive
+
 **Declare**:
 To say that a work item waits for something. An agent declares for its own card, the steward for the card of the agent that answers its failing check, the operator for any. Nothing is declared by what a pull request's text says.
 _Avoid_: flag, mark as blocked

@@ -6,7 +6,7 @@ import (
 )
 
 // Downstream (LEG-740): what waits for an item, by the unmet conditions of
-// the others, worked out as the items are served. A decision's (LEG-742) is
+// the others, worked out as the items are served. A decision's is
 // its item's.
 
 // WorkUnblocks are the distinct items in flight that wait for something,

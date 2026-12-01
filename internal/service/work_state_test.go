@@ -83,6 +83,8 @@ func TestDeriveTable(t *testing.T) {
 	twoReasons.Verdict.Reasons = append(twoReasons.Verdict.Reasons, PRReason{Kind: PRBehind})
 	second := workPR(PRRunning)
 	second.Number = 8
+	forReview := workPR(PRNeedsReview)
+	forReview.Number = 9
 	ended := func(at time.Time) WorkPRFact {
 		pr := workPR(PRMerged)
 		pr.ChangedAt = at
@@ -103,24 +105,24 @@ func TestDeriveTable(t *testing.T) {
 		{"nothing at all", WorkFacts{}, WorkParked, WorkRuleNothingLive},
 		{"an ended run", WorkFacts{Runs: []WorkRunFact{{ID: "wr-1", Status: "failed"}}}, WorkParked, WorkRuleNothingLive},
 		{"an interrupted agent", WorkFacts{Agents: []WorkAgentFact{{Status: "interrupted"}}}, WorkParked, WorkRuleNothingLive},
-		{"a plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkParked, WorkRuleNothingLive},
+		{"a plan with nothing live", WorkFacts{Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkParked, WorkRuleNothingLive},
 
-		{"an operator item's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskOperatorItem, Source: "question"}}}, WorkNeedsDecision, WorkRuleQuestion},
-		{"a done note", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskOperatorItem, Source: "done"}}}, WorkBuilding, WorkRuleAgentRunning},
-		{"an agent's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceAgentQuestion}}}, WorkNeedsDecision, WorkRuleQuestion},
-		{"a permission", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceCredential}}}, WorkNeedsDecision, WorkRuleApproval},
+		{"an operator item's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "question"}}}, WorkNeedsDecision, WorkRuleQuestion},
+		{"a done note", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskOperatorItem, Source: "done"}}}, WorkBuilding, WorkRuleAgentRunning},
+		{"an agent's question", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskApproval, Source: ApprovalSourceAgentQuestion}}}, WorkNeedsDecision, WorkRuleQuestion},
+		{"a permission", WorkFacts{Agents: []WorkAgentFact{workAgent("working")}, Asks: []WorkAskFact{{ID: "a-1", Kind: WorkAskApproval, Source: ApprovalSourceCredential}}}, WorkNeedsDecision, WorkRuleApproval},
 		{"a terminal that asks", WorkFacts{Agents: []WorkAgentFact{workAgent("waiting")}}, WorkNeedsDecision, WorkRuleAgentAsks},
-		{"a plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkNeedsDecision, WorkRulePlan},
-		{"an approved plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{Status: "approved"}}}, WorkBuilding, WorkRuleAgentRunning},
+		{"a plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkNeedsDecision, WorkRulePlan},
+		{"an approved plan", WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Plans: []WorkPlanFact{{ID: "p-1", Status: "approved"}}}, WorkBuilding, WorkRuleAgentRunning},
 		{"a gate", WorkFacts{Runs: []WorkRunFact{workRun(workStep("gate", "waiting"))}}, WorkNeedsDecision, WorkRuleGate},
 		{"a manual step", WorkFacts{Runs: []WorkRunFact{workRun(workStep("task.note", "waiting_manual"))}}, WorkNeedsDecision, WorkRuleManualStep},
 		{"a manual step that waits for its agent", WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "step", Status: "waiting_manual", WaitsForAgent: true})}}, WorkBuilding, WorkRuleStepRunning},
 		{"a brief that holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{brief}}, WorkNeedsDecision, WorkRuleBrief},
-		{"a brief that holds no gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2}}}, WorkNeedsDecision, WorkRuleBrief},
-		{"a brief with nothing left", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefReady}}}, WorkLanding, WorkRuleApproved},
-		{"a brief being written", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefBriefing, Pending: 2}}}, WorkLanding, WorkRuleApproved},
-		{"a brief taken out of the queue", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2, Dismissed: true}}}, WorkLanding, WorkRuleApproved},
-		{"a brief taken out that still holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{State: BriefReady, Pending: 2, Dismissed: true, HoldsGate: true}}}, WorkNeedsDecision, WorkRuleBrief},
+		{"a brief that holds no gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefReady, Pending: 2}}}, WorkNeedsDecision, WorkRuleBrief},
+		{"a brief with nothing left", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefReady}}}, WorkLanding, WorkRuleApproved},
+		{"a brief being written", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefBriefing, Pending: 2}}}, WorkLanding, WorkRuleApproved},
+		{"a brief taken out of the queue", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}, Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefReady, Pending: 2, Dismissed: true}}}, WorkLanding, WorkRuleApproved},
+		{"a brief taken out that still holds its gate", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{ID: "rb-1", State: BriefReady, Pending: 2, Dismissed: true, HoldsGate: true}}}, WorkNeedsDecision, WorkRuleBrief},
 		{"a stuck loop", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck)}}, WorkNeedsDecision, WorkRuleStuckLoop},
 		{"another card's stuck loop", WorkFacts{PRs: []WorkPRFact{workPR(PRRunning)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) { l.Owner = "other" })}}, WorkInReview, WorkRuleLoopOpen},
 
@@ -132,16 +134,16 @@ func TestDeriveTable(t *testing.T) {
 		{"ready past the approved head", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"))}}, WorkInReview, WorkRuleHeadMoved},
 		{"ready past the head a closed loop approved", WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt("sha-0"), closedAs(ReviewOutcomeApproved))}}, WorkBuilding, WorkRuleOpenThread},
 		{"pushed to since it was ready", WorkFacts{PRs: []WorkPRFact{stale}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}}, WorkInReview, WorkRuleHeadMoved},
-		{"ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
-		{"one of two ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), failingToo(workPR(PRReady))}}, WorkBuilding, WorkRuleOpenThread},
-		{"ready but for a check, approved, its steward watching", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkLanding, WorkRuleApproved},
+		{"ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}}, WorkNeedsDecision, WorkRuleMergeDespite},
+		{"one of two ready but for a check its base fails too", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), failingToo(workPR(PRReady))}}, WorkNeedsDecision, WorkRuleMergeDespite},
+		{"ready but for a check, approved, its steward watching", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}}, WorkNeedsDecision, WorkRuleMergeDespite},
 		{"ready but for a check, in review", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Loops: []WorkLoopFact{workLoop(ReviewPhaseReviewing)}}, WorkInReview, WorkRuleLoopOpen},
-		{"ready but for a check, its agent idle", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Agents: []WorkAgentFact{workAgent("idle")}}, WorkBuilding, WorkRuleAgentRunning},
+		{"ready but for a check, its agent idle", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRReady))}, Agents: []WorkAgentFact{workAgent("idle")}}, WorkNeedsDecision, WorkRuleMergeDespite},
 		{"a review and a check its base fails too", WorkFacts{PRs: []WorkPRFact{failingToo(workPR(PRNeedsReview))}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
 		{"one of two ready", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), second}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"only a review", WorkFacts{PRs: []WorkPRFact{workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
-		{"one ready, one for review", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), workPR(PRNeedsReview)}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
+		{"one ready, one for review", WorkFacts{PRs: []WorkPRFact{workPR(PRReady), forReview}}, WorkNeedsReview, WorkRuleOnlyReviewLeft},
 		{"blocked by protection", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 0)}}, WorkBuilding, WorkRuleOpenThread},
 		{"blocked by protection that asks for approvals too", WorkFacts{PRs: []WorkPRFact{withApprovals(PRBlocked, 1)}}, WorkBuilding, WorkRuleOpenThread},
 		{"a review and behind", WorkFacts{PRs: []WorkPRFact{twoReasons}}, WorkBuilding, WorkRuleOpenThread},
@@ -174,7 +176,7 @@ func TestDeriveTable(t *testing.T) {
 		{"handed to this worker", WorkFacts{Handoff: &WorkHandFact{State: "pending"}}, WorkBuilding, WorkRuleOpenThread},
 
 		{"away, its worker of a state this Legato does not know", WorkFacts{Away: &WorkAwayFact{Worker: "box", View: AwayViewWorking, Work: &WorkerWork{WorkState: WorkState{State: "shipping", Rule: "x"}}}}, WorkBuilding, WorkRuleAway},
-		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{Work: &WorkerWork{WorkState: WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}}, Plans: []WorkPlanFact{{Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
+		{"away, its worker's word", WorkFacts{Away: &WorkAwayFact{HandoffID: "h-1", Work: &WorkerWork{WorkState: WorkState{State: WorkReadyToMerge, Rule: WorkRuleLayersReady}}}, Plans: []WorkPlanFact{{ID: "p-1", Status: "proposed"}}}, WorkReadyToMerge, WorkRuleOfWorker + WorkRuleLayersReady},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -186,8 +188,8 @@ func TestDeriveTable(t *testing.T) {
 			if got.Reason == "" && tc.facts.Away == nil {
 				t.Error("no reason")
 			}
-			if len(got.Conditions) != 0 || got.Decision != nil {
-				t.Errorf("conditions %v, decision %v; want none yet", got.Conditions, got.Decision)
+			if len(got.Conditions) != 0 || (got.Decision != nil) != (got.Lane == WorkLaneNeedsYou) {
+				t.Errorf("conditions %v, decision %v in %s", got.Conditions, got.Decision, got.Lane)
 			}
 		})
 	}
@@ -208,10 +210,10 @@ func TestACheckThatFailsOrRunsHoldsTheMerge(t *testing.T) {
 	}{
 		{"all pass", []PRCheck{check("go", CheckPassing)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
 		{"one was cancelled", []PRCheck{check("docs", CheckCancelled)}, nil, PRReady, WorkReadyToMerge, "#7 is ready to merge"},
-		{"one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase), check("go", CheckPassing)}, nil, PRReady, WorkBuilding, "#7 is mergeable, but e2e failing (also failing on main)"},
-		{"two do, on a base that is not known", []PRCheck{check("e2e", CheckFailingOnBase), check("lint", CheckFailingOnBase)}, func(s *PRStatus) { s.BaseBranch = "" }, PRReady, WorkBuilding, "#7 is mergeable, but e2e, lint failing (also failing on its base)"},
-		{"one that is not required fails", []PRCheck{check("e2e", CheckFailing)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing"},
-		{"one fails, another on the base too", []PRCheck{check("e2e", CheckFailing), check("lint", CheckFailingOnBase)}, nil, PRFailing, WorkBuilding, "#7 is mergeable, but e2e failing, lint failing (also failing on main)"},
+		{"one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase), check("go", CheckPassing)}, nil, PRReady, WorkNeedsDecision, "#7 is mergeable, but e2e failing (also failing on main)"},
+		{"two do, on a base that is not known", []PRCheck{check("e2e", CheckFailingOnBase), check("lint", CheckFailingOnBase)}, func(s *PRStatus) { s.BaseBranch = "" }, PRReady, WorkNeedsDecision, "#7 is mergeable, but e2e, lint failing (also failing on its base)"},
+		{"one that is not required fails", []PRCheck{check("e2e", CheckFailing)}, nil, PRFailing, WorkNeedsDecision, "#7 is mergeable, but e2e failing"},
+		{"one fails, another on the base too", []PRCheck{check("e2e", CheckFailing), check("lint", CheckFailingOnBase)}, nil, PRFailing, WorkNeedsDecision, "#7 is mergeable, but e2e failing, lint failing (also failing on main)"},
 		{"one that is required fails", []PRCheck{{Name: "go", State: CheckFailing, Required: true}}, func(s *PRStatus) { s.MergeState = "BLOCKED" }, PRFailing, WorkBuilding, "#7 is open: CI failing: go"},
 		{"one that is not required runs", []PRCheck{check("e2e", CheckPending)}, nil, PRRunning, WorkBuilding, "#7 is open: Checks running (e2e)"},
 		{"a review is left, and one fails on the base too", []PRCheck{check("e2e", CheckFailingOnBase)}, func(s *PRStatus) { s.ReviewDecision, s.MergeState = "REVIEW_REQUIRED", "BLOCKED" }, PRNeedsReview, WorkNeedsReview, "#7 waits for a required review · #7: e2e failing (also failing on main)"},
@@ -238,11 +240,12 @@ func TestACheckThatFailsOrRunsHoldsTheMerge(t *testing.T) {
 			}
 		})
 	}
-	// What else goes on is said first.
-	at := failingToo(workPR(PRReady))
+	// What else goes on is said first, while someone is on it.
+	at, own := failingToo(workPR(PRReady)), workPR(PRFailing)
+	own.MergeState, own.Failing = "UNSTABLE", []string{"e2e"}
 	for want, f := range map[string]WorkFacts{
-		"The agent is idle · #7 is mergeable, but e2e failing (also failing on main)": {PRs: []WorkPRFact{at}, Agents: []WorkAgentFact{workAgent("idle")}},
-		"Approved · #7 is mergeable, but e2e failing (also failing on main)":          {PRs: []WorkPRFact{at}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}},
+		"The agent is working · #7 is mergeable, but e2e failing (also failing on main)": {PRs: []WorkPRFact{at}, Agents: []WorkAgentFact{workAgent("working")}},
+		"Approved · #7 is mergeable, but e2e failing":                                    {PRs: []WorkPRFact{own}, Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead), stewarded)}},
 	} {
 		f.TaskID = "card"
 		if got := Derive(f, workNow); got.Reason != want {
@@ -256,14 +259,22 @@ func TestACheckThatFailsOrRunsHoldsTheMerge(t *testing.T) {
 func TestAnOlderWorkersWordIsAState(t *testing.T) {
 	t.Parallel()
 	for view, want := range map[string]string{
-		AwayViewNeedsYou: WorkNeedsDecision, AwayViewInReview: WorkInReview, AwayViewDone: WorkDone,
+		AwayViewNeedsYou: WorkNeedsDecision, AwayViewInReview: WorkInReview,
 		AwayViewStarting: WorkBuilding, AwayViewWorking: WorkBuilding, AwayViewIdle: WorkBuilding, AwayViewEnded: WorkBuilding,
-		AwayViewInterrupted: WorkBuilding, AwayViewComingBack: WorkBuilding, AwayViewFailed: WorkBuilding, AwayViewLost: WorkBuilding,
+		AwayViewInterrupted: WorkBuilding, AwayViewComingBack: WorkBuilding,
 		AwayViewUnreachable: WorkBuilding, AwayViewNotAccepted: WorkBuilding,
 	} {
-		got := Derive(WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: workNow.Add(-time.Hour)}, Away: &WorkAwayFact{Worker: "box", View: view}}, workNow)
+		got := Derive(WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: workNow.Add(-time.Hour)}, Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view}}, workNow)
 		if reason := "Away on box: " + words(view); got.State != want || got.Lane != workLanes[want] || got.Rule != WorkRuleAway || got.Reason != reason {
 			t.Errorf("%s: %s in %q by %s (%s), want %s by away (%s)", view, got.State, got.Lane, got.Rule, got.Reason, want, reason)
+		}
+	}
+	// What the worker is done with, failed or lost is the operator's to bring
+	// home.
+	for view, verb := range map[string]string{AwayViewDone: "Bring home", AwayViewFailed: "Bring home", AwayViewLost: "Take back"} {
+		got := Derive(WorkFacts{TaskID: "card", Away: &WorkAwayFact{HandoffID: "h-1", Worker: "box", View: view, Ended: view}}, workNow)
+		if reason := "Away on box: " + words(view); got.State != WorkNeedsDecision || got.Rule != WorkRuleBringHome || got.Reason != reason || got.Decision.Verb != verb {
+			t.Errorf("%s: %s by %s (%s), %+v", view, got.State, got.Rule, got.Reason, got.Decision)
 		}
 	}
 	if got := Derive(WorkFacts{Away: &WorkAwayFact{State: "sending"}}, workNow); got.State != WorkBuilding || got.Reason != "Away on a worker: sending" {
@@ -294,11 +305,6 @@ func TestAWorkersStateIsInItsOwnLane(t *testing.T) {
 		if got.State != tc.state || got.Lane != tc.lane {
 			t.Errorf("%s: %s in %q, want %q", tc.name, got.State, got.Lane, tc.lane)
 		}
-	}
-	// The same of a worker that only said done: by the card's own progress.
-	old := WorkFacts{TaskID: "card", Card: WorkCardFact{EnteredAt: ended}, Away: &WorkAwayFact{View: AwayViewDone}}
-	if on, after := Derive(old, time.Date(2026, 11, 30, 23, 59, 59, 0, brisbane)), Derive(old, time.Date(2026, 12, 1, 0, 0, 0, 0, brisbane)); on.Lane != WorkLaneDone || after.Lane != "" {
-		t.Errorf("said done: in %q on the day, %q after", on.Lane, after.Lane)
 	}
 }
 
@@ -384,7 +390,7 @@ func TestDeriveReadsNoStoreAndNoClock(t *testing.T) {
 	t.Parallel()
 	callable := []string{"append", "float64", "int", "len", "make", "max", "min", "T"}
 	files := map[string]*ast.File{}
-	for _, name := range []string{"work_state.go", "work_stall.go", "work_predicates.go"} {
+	for _, name := range []string{"work_state.go", "work_stall.go", "work_predicates.go", "work_decision.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
 		if err != nil {
 			t.Fatal(err)

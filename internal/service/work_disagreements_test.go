@@ -124,15 +124,15 @@ func TestTheCardsOwnNeedsYouIsCompared(t *testing.T) {
 	// The waiting agent: the engine and the card both say needs you, and
 	// Attention was told nothing.
 	f.wantOpen("card", map[string]string{WorkSurfaceAttention: "nothing"})
-	// An action is no decision to the engine; the card's agent shows as
-	// waiting at once, and its item once Attention has it.
-	f.wantState("asks", WorkBuilding)
-	f.wantOpen("asks", map[string]string{WorkSurfaceCard: "needs you: agent"})
+	// An action is a decision; the card's agent shows as waiting at once, and
+	// its item once Attention has it.
+	f.wantState("asks", WorkNeedsDecision)
+	f.wantOpen("asks", map[string]string{WorkSurfaceAttention: "nothing"})
 	_, err := NewAttentionService(f.db, nil).Upsert(context.Background(), AttentionInput{SignalKind: AttentionSignalOperatorAction, Producer: "operator", SourceKey: "oi-1",
 		SourceRevision: "1", TaskID: "asks", Title: "Rotate the key", Reason: "Only you can", Category: "agent", Urgency: "normal", Navigation: AttentionNavigation{Kind: "agent", Target: "asks"}})
 	f.ok(err)
 	f.compare()
-	f.wantOpen("asks", map[string]string{WorkSurfaceCard: "needs you: action, agent", WorkSurfaceAttention: "needs you: operator_action"})
+	f.wantOpen("asks", nil)
 }
 
 type fakeShipping struct {
