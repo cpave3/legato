@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,5 +168,55 @@ func TestATaskActivityMarkMovesWhenItWorksAgain(t *testing.T) {
 	record("", 4*time.Minute)
 	if again := mark(); again == idle {
 		t.Fatalf("a second turn left the mark at %d", again)
+	}
+}
+
+// What happened on a task no longer watched is not queued, and a place told
+// of a card is told by every watch of that card.
+func TestWatchNewsIsOfAWatchAndItsCard(t *testing.T) {
+	t.Parallel()
+	s, err := New(testStorePath(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	for task, seen := range map[string]string{"T-2": `{"work":{"card":"T-1"},"state":"idle"}`, "T-3": `{"work":{"card":"T-3"}}`} {
+		if err := s.WatchForReeve(ctx, ReeveWatch{TaskID: task, Seen: seen}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	news := ReeveWatchNews{TaskID: "T-1", Bodies: []string{`{"n":1}`}, Seen: `{"work":{"card":"T-1","place":"needs_you"}}`, Card: "T-1", Place: "needs_you"}
+	if err := s.QueueReeveWatchNews(ctx, news); err != nil {
+		t.Fatal(err)
+	}
+	seen := func(task string) string {
+		t.Helper()
+		watch, err := s.GetReeveWatch(ctx, task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return watch.Seen
+	}
+	if queued, _ := s.ListReeveWatchEvents(ctx, 10); len(queued) != 0 || strings.Contains(seen("T-2"), "needs_you") {
+		t.Fatalf("of no watch: %+v, %s", queued, seen("T-2"))
+	}
+	if err := s.WatchForReeve(ctx, ReeveWatch{TaskID: "T-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.QueueReeveWatchNews(ctx, news); err != nil {
+		t.Fatal(err)
+	}
+	if queued, _ := s.ListReeveWatchEvents(ctx, 10); len(queued) != 1 || seen("T-1") != news.Seen {
+		t.Fatalf("queued %+v, seen %s", queued, seen("T-1"))
+	}
+	if got := seen("T-2"); got != `{"work":{"card":"T-1","place":"needs_you"},"state":"idle"}` {
+		t.Errorf("the other watch of the card: %s", got)
+	}
+	if got := seen("T-3"); got != `{"work":{"card":"T-3"}}` {
+		t.Errorf("a watch of another: %s", got)
+	}
+	if _, err := s.GetReeveWatch(ctx, "T-9"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("no watch: %v", err)
 	}
 }

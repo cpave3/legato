@@ -41,7 +41,7 @@ While it runs, it has tools of its own:
 - **docs**: Legato's user manual, these pages, built into Legato. Its search puts first the pages with your words together on a line, so "move a card" or "stop an agent" finds the [API reference](/legato/reference/api/).
 - **instance_status**: a fresh snapshot of the instance.
 - **read_logs**: the recent lines of Legato's [log file](/legato/running/agent-server/#the-log-file).
-- **legato_api**: any of Legato's API calls, listed on the [API reference](/legato/reference/api/); a change becomes a change set for you to approve. Every `GET` reads without asking, except the few that page marks otherwise, and a route Legato does not serve answers 404 at once. To check on a task or an agent it reads them in brief (`?view=summary`, `?view=compact`), which keeps its conversation short. It reads a task's notes in full with `GET /api/tasks/<id>/notes`, and its plans with `GET /api/tasks/<id>/plans` and `GET /api/plans/<plan-id>`.
+- **legato_api**: any of Legato's API calls, listed on the [API reference](/legato/reference/api/); a change becomes a change set for you to approve, except the nudges and conditions it makes itself ([Where everything is](#where-everything-is)). Every `GET` reads without asking, except the few that page marks otherwise, and a route Legato does not serve answers 404 at once. To check on a task or an agent it reads them in brief (`?view=summary`, `?view=compact`), which keeps its conversation short. It reads a task's notes in full with `GET /api/tasks/<id>/notes`, and its plans with `GET /api/tasks/<id>/plans` and `GET /api/plans/<plan-id>`.
 - **legato**: a `legato` command on the machine, for what only the command line does (integration tokens, connecting Argus, `columns sync`, `hooks install`). A command that only reads runs at once; one that changes something is a change set. The tool lists its reads apart from its changes, and refuses `legato task note` when the note would be only a word such as `list`, pointing to `legato task notes`, which reads. Some commands it never runs, such as those that hand out secrets or reset your devices; when it asks for one, it is told what to use instead.
 
 ## Its memory
@@ -105,16 +105,16 @@ A watched agent wakes the Reeve with a `[legato agent]` message in its conversat
 
 - has its work enter or leave **Needs you** on [Mission Control](/legato/using/mission-control/), or **Stalled** where it waits for a nudge;
 - waits for you: a question, a permission prompt or a plan;
-- stops with an error, or exits. The Reeve keeps watching the agent's work until that is done;
+- stops with an error, or exits. The Reeve keeps watching the agent's work, and nothing else of it, until that is done;
 - adds a note to its task;
 - reaches the stage **Finished**, so "tell me when it's done" means the work is done, not that the agent went quiet;
-- [posts something for you](/legato/using/attention/#operator-items), such as a command only you can run. The Reeve tells you, by voice when it speaks.
+- [posts something for you](/legato/using/attention/#operator-items), such as a command only you can run. The Reeve tells you, by voice when it speaks, unless you have Mission Control in front of you.
 
 Work that starts moving, is blocked or is done doesn't wake it, nor does a pull request that opens: Mission Control shows those. The Reeve can ask to hear of an agent that goes idle (for 30 seconds) or moves to another [stage](/legato/using/agents/#stages) when its next step waits for that.
 
 The Reeve posts in your rail the same way when it waits on you, so what it needs stays in view after its turn ends.
 
-The message has the agent's last words, which often say what it waits on ("waiting for the build"), and whether anything it started still runs. For a Claude Code agent it names each job, such as `bash "npm run build"` or `subagent "Explore: find the callers"`. An idle agent has nothing that will wake it but a message. The Reeve then reads the task's notes and decides: leave the agent alone, message it, tell you, or stop it and start the next task, still one change at a time for you to approve. It never answers a permission prompt: it tells you what the agent asks.
+The message has the agent's last words, which often say what it waits on ("waiting for the build"), and whether anything it started still runs. For a Claude Code agent it names each job, such as `bash "npm run build"` or `subagent "Explore: find the callers"`. An idle agent has nothing that will wake it but a message. The Reeve then reads the task's notes and decides: leave the agent alone, message it, tell you, or stop it and start the next task, still one change at a time for you to approve. It never answers a permission prompt: it tells you what the agent asks, unless you have Mission Control in front of you.
 
 An agent can also write to the Reeve itself with its `message_reeve` tool, to report what it finished or ask a question, whether or not it is watched. Its message arrives the same way, and wakes a suspended Reeve. An agent that asked and ended its turn shows as **Waiting on the Reeve** on its card, in the agents list and on the graph, until the Reeve answers it or you write to it. The Reeve hears the message between its turns, so while it is busy with you the agent keeps waiting on it. If the Reeve has not answered 15 minutes after it was told, or the message has not reached it within an hour, or no Reeve is running and none will start for it (`reeve.watch.wake` is off), the agent moves to **Needs you** and says how long it has waited, such as "Waiting on the Reeve for 20 min", so a question does not sit unseen.
 

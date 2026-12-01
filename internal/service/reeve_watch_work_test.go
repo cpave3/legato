@@ -98,7 +98,7 @@ func TestAWorkItemThatLeavesIsTold(t *testing.T) {
 // as it is delivered: only otherwise does the Reeve speak of it.
 func TestTheReeveIsToldWhetherTheOperatorSeesIt(t *testing.T) {
 	t.Parallel()
-	for on, says := range map[bool]string{true: "The operator is on Mission Control and sees it there: say nothing of it.", false: "The operator is not on Mission Control: tell them in one line, with the item's link."} {
+	for on, says := range map[bool]string{true: "The operator is on Mission Control and sees there what needs them: say nothing of it.", false: "The operator is not on Mission Control: tell them in one line, with the item's link."} {
 		f := newWatchFixture(t)
 		f.watch.opts.OnMission = func() bool { return on }
 		f.watchAll(t, f.task, WatchWork)
@@ -287,5 +287,187 @@ func TestTheRolePromptReadsTheEngineAndReportsNoProgress(t *testing.T) {
 		if !strings.Contains(prompt, "work_items") {
 			t.Errorf("a spoken question is not answered from the tool: %s", prompt)
 		}
+	}
+}
+
+// twoOfOneCard is a fixture whose T-1 and T-2 both work on the card T-1.
+func twoOfOneCard(t *testing.T) *watchFixture {
+	t.Helper()
+	f := newWatchFixture(t)
+	f.addAgent(t, "T-2", "Its other agent")
+	if _, err := f.db.DB().Exec(`UPDATE executions SET task_id = 'T-1' WHERE id = 'ex-T-2'`); err != nil {
+		t.Fatal(err)
+	}
+	f.itemIs(t, f.task, WorkBuilding)
+	f.watchAll(t, f.task, WatchWork, WatchWaiting)
+	f.watchAll(t, "T-2", WatchWork, WatchWaiting)
+	return f
+}
+
+// Nor twice when the item moves between the looks of one check, or Legato
+// ends between them.
+func TestAnItemOfTwoWatchedAgentsIsToldOnceAcrossChecks(t *testing.T) {
+	t.Parallel()
+	conversation := func(f *watchFixture, of string, does func()) {
+		f.activity(t, of, store.ActivityWaiting)
+		f.watch.opts.Conversation = func(_ context.Context, taskID string) (*ConversationTail, error) {
+			if taskID == of {
+				does()
+			}
+			return nil, ErrNoNativeEndpoint
+		}
+	}
+	once := func(f *watchFixture) {
+		t.Helper()
+		if got := strings.Join(f.settle(t), ""); strings.Count(got, "entered Needs you") != 1 {
+			t.Errorf("told: %q", got)
+		}
+	}
+	f := twoOfOneCard(t)
+	conversation(f, "T-1", func() { f.itemIs(t, f.task, WorkReadyToMerge) })
+	once(f)
+
+	f = twoOfOneCard(t)
+	f.itemIs(t, f.task, WorkReadyToMerge)
+	conversation(f, "T-2", func() { panic("Legato ends") })
+	func() {
+		defer func() { _ = recover() }()
+		f.after(t, ReeveWatchCheckEvery)
+		t.Error("it did not end")
+	}()
+	f.watch = f.newWatcher()
+	once(f)
+}
+
+// An agent that moves to a card another watch tells of brings no news of it.
+func TestAnAgentThatJoinsAWatchedCardIsNoNews(t *testing.T) {
+	t.Parallel()
+	f := newWatchFixture(t)
+	f.addAgent(t, "T-2", "Another")
+	f.watchAll(t, f.task, WatchWork)
+	f.watchAll(t, "T-2", WatchWork)
+	f.itemIs(t, f.task, WorkReadyToMerge)
+	mustContain(t, strings.Join(f.settle(t), ""), "entered Needs you")
+	if _, err := f.db.DB().Exec(`UPDATE executions SET task_id = 'T-1' WHERE id = 'ex-T-2'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.settle(t); len(got) != 0 {
+		t.Errorf("told again: %q", got)
+	}
+}
+
+// The call to act is of where an item is as the message is delivered.
+func TestATransitionThatPassedCallsForNothing(t *testing.T) {
+	t.Parallel()
+	f := newWatchFixture(t)
+	f.watchAll(t, f.task, WatchWork)
+	f.activity(t, f.reeve, store.ActivityWorking) // in a turn: nothing is delivered
+	f.itemIs(t, f.task, WorkReadyToMerge, func(item *WorkItem) { item.Decision = &WorkDecision{Verb: "Merge"} })
+	f.settle(t)
+	f.itemIs(t, f.task, WorkStalledNudge, func(item *WorkItem) { item.Stall = &WorkStall{Nudge: &WorkNudge{Label: "Tell the agent"}} })
+	f.settle(t)
+	f.itemGone(t, f.task)
+	f.settle(t)
+	f.activity(t, f.reeve, "")
+	got := strings.Join(f.settle(t), "")
+	mustContain(t, got, "entered Needs you, and has left since", "waits for a nudge, and has left since", "left Stalled")
+	for _, call := range []string{"Merge", "Tell the agent", "/nudge", "Mission Control"} {
+		if strings.Contains(got, call) {
+			t.Errorf("calls for %q still:\n%s", call, got)
+		}
+	}
+}
+
+// Whatever concerns the operator is spoken of, or not, by one rule.
+func TestOneRuleSaysWhetherToSpeakToTheOperator(t *testing.T) {
+	t.Parallel()
+	asks := WatchEvent{TaskID: "T-1", Kind: WatchWaiting, To: WatchWaiting, Asks: "permission to use Bash: rm x"}
+	for name, events := range map[string][]WatchEvent{
+		"a question":             {asks},
+		"an item for them":       {{TaskID: "T-1", Kind: WatchOperatorItem, Detail: "action: Run it"}},
+		"a question on its card": {asks, {TaskID: "T-1", Kind: WatchWork, To: WorkLaneNeedsYou, State: WorkNeedsDecision}},
+	} {
+		on, off := WatchMessage(events, true), WatchMessage(events, false)
+		if !strings.Contains(on, "say nothing of it") || strings.Contains(on, "tell the operator") || strings.Contains(on, "tell them") {
+			t.Errorf("%s, on Mission Control:\n%s", name, on)
+		}
+		if strings.Contains(off, "say nothing") || strings.Count(off, "tell them in one line") != 1 {
+			t.Errorf("%s, elsewhere:\n%s", name, off)
+		}
+		if strings.Contains(name, "question") {
+			mustContain(t, on, "Never answer a permission prompt yourself")
+			mustContain(t, off, "Never answer a permission prompt yourself: tell the operator what it asks.")
+		}
+	}
+	for _, e := range []WatchEvent{{Kind: WatchNote}, {Kind: WatchWaiting, To: WatchWaiting, Asks: waitsOnReeve}, {Kind: WatchWork, From: WorkLaneNeedsYou}} {
+		if got := WatchMessage([]WatchEvent{e}, true); strings.Contains(got, "Mission Control") {
+			t.Errorf("none of the operator's: %s", got)
+		}
+	}
+}
+
+// What an older Legato queued and this one no longer tells of.
+func TestEventsQueuedByAnOlderLegato(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newWatchFixture(t)
+	queue := func(body string) {
+		t.Helper()
+		if err := f.db.QueueReeveWatchEvent(ctx, f.task, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue(`{"task_id":"T-1","title":"One","kind":"background","from":"running","to":"background","at":"2026-11-12T08:00:00Z"}`)
+	if got := f.settle(t); len(got) != 0 {
+		t.Errorf("told: %q", got)
+	}
+	queue(`{"task_id":"T-1","title":"One","kind":"background","from":"running","to":"background","at":"2026-11-12T08:00:00Z"}`)
+	queue(`{"task_id":"T-1","title":"One","kind":"pr","detail":"opened pull request #7 (o/r): open","at":"2026-11-12T08:00:00Z"}`)
+	got := strings.Join(f.settle(t), "")
+	mustContain(t, got, "An agent you watch:", "- T-1 (One) opened pull request #7 (o/r): open\n")
+	if strings.Contains(got, "→") {
+		t.Errorf("an event with nothing to say:\n%s", got)
+	}
+	if left, _ := f.db.ListReeveWatchEvents(ctx, 10); len(left) != 0 {
+		t.Errorf("kept: %+v", left)
+	}
+}
+
+// A watch kept only for its work item tells of nothing else.
+func TestAnExitedAgentsWatchTellsOnlyOfItsWork(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newWatchFixture(t)
+	f.itemIs(t, f.task, WorkInReview)
+	f.watchAll(t, f.task)
+	if err := f.db.UpdateAgentSessionStatus(ctx, f.task, "dead"); err != nil {
+		t.Fatal(err)
+	}
+	f.settle(t)
+	if _, err := AddTaskNote(ctx, f.db, f.task, "A note after it", "agent"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PostOperatorItem(ctx, f.db, OperatorItemInput{TaskID: f.task, ExecutionID: "ex-T-1", Kind: OperatorItemAction, Title: "Run it"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.settle(t); len(got) != 0 {
+		t.Errorf("told: %q", got)
+	}
+	f.itemIs(t, f.task, WorkReadyToMerge)
+	mustContain(t, strings.Join(f.settle(t), ""), "entered Needs you")
+}
+
+// Defaults are for a watch that asked for nothing.
+func TestAWatchOfRetiredEventsAloneTellsOfNone(t *testing.T) {
+	t.Parallel()
+	if got := splitEvents("background"); got == nil || len(got) != 0 {
+		t.Errorf("a kept one: %v", got)
+	}
+	f := newWatchFixture(t)
+	if err := f.watch.Watch(context.Background(), f.reeve, f.task, []string{"background"}); err == nil || !strings.Contains(err.Error(), "watch any of work") {
+		t.Errorf("asked for now: %v", err)
+	}
+	if watches, _ := f.db.ListReeveWatches(context.Background()); len(watches) != 0 {
+		t.Errorf("watched: %+v", watches)
 	}
 }

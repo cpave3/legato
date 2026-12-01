@@ -114,7 +114,11 @@ var (
 // retiredWatchEvents are events of watches made before LEG-748, and what a
 // watch that names one is told instead: a pull request by its work item, and
 // nothing of background work, which is work.
-var retiredWatchEvents = map[string]string{"pr": WatchWork, "background": ""}
+var retiredWatchEvents = map[string]string{formerWatchPR: WatchWork, "background": ""}
+
+// formerWatchPR is the kind of a pull request's event queued before LEG-748,
+// its Detail what happened.
+const formerWatchPR = "pr"
 
 // formerWatchDefaults is the events of a watch kept from before LEG-748 that
 // asked for none.
@@ -218,6 +222,8 @@ type WatchEvent struct {
 	Key   string `json:"key,omitempty"`
 	State string `json:"state,omitempty"`
 	Act   string `json:"act,omitempty"`
+	// passed says, as it is told, that the item is in To no longer.
+	passed bool
 	// ExecutionID is the execution of an agent's own message, whose wait
 	// on the Reeve is told when the message is.
 	ExecutionID string `json:"execution_id,omitempty"`
@@ -235,8 +241,12 @@ type ReeveWatchInfo struct {
 }
 
 // parseWatchEvents checks events and gives them in their canonical order;
-// none is ReeveWatchDefaults.
+// none is ReeveWatchDefaults. Only retired ones that nothing replaced are no
+// events.
 func parseWatchEvents(events []string) ([]string, error) {
+	if len(events) == 0 {
+		return slices.Clone(ReeveWatchDefaults), nil
+	}
 	asked := map[string]bool{}
 	for _, e := range events {
 		e = strings.ToLower(strings.TrimSpace(e))
@@ -249,11 +259,7 @@ func parseWatchEvents(events []string) ([]string, error) {
 		}
 		asked[e] = e != ""
 	}
-	out := slices.DeleteFunc(slices.Clone(ReeveWatchEvents), func(e string) bool { return !asked[e] })
-	if len(out) == 0 {
-		return slices.Clone(ReeveWatchDefaults), nil
-	}
-	return out, nil
+	return slices.DeleteFunc(slices.Clone(ReeveWatchEvents), func(e string) bool { return !asked[e] }), nil
 }
 
 // splitEvents are the events of a kept watch.
@@ -269,12 +275,16 @@ func splitEvents(raw string) []string {
 }
 
 // Watch starts telling the Reeve what the agent of taskID does from now
-// on, for the events asked (all when none). reeveTaskID is the session
-// that asked. Watching again replaces the events and keeps what was seen.
+// on, for the events asked (ReeveWatchDefaults when none). reeveTaskID is the
+// session that asked. Watching again replaces the events and keeps what was
+// seen.
 func (w *ReeveWatcher) Watch(ctx context.Context, reeveTaskID, taskID string, events []string) error {
 	asked, err := parseWatchEvents(events)
 	if err != nil {
 		return err
+	}
+	if len(asked) == 0 {
+		return fmt.Errorf("%s is told no more: watch any of %s", strings.Join(events, ", "), strings.Join(ReeveWatchEvents, ", "))
 	}
 	if taskID == "" || taskID == reeveTaskID || IsReeveTask(ctx, w.opts.Store, taskID) {
 		return fmt.Errorf("the Reeve watches agents, not itself")
@@ -438,10 +448,8 @@ func (w *ReeveWatcher) Check(ctx context.Context) int {
 	if err != nil {
 		log.Printf("reeve: listing watches: %v", err)
 	}
-	// Two agents of one card tell of it once.
-	told := map[string]bool{}
 	for _, watch := range watches {
-		w.checkOne(ctx, watch, settings, told)
+		w.checkOne(ctx, watch.TaskID, settings)
 	}
 	return w.deliver(ctx, settings)
 }
@@ -458,7 +466,16 @@ func (w *ReeveWatcher) checkWaits(ctx context.Context) {
 	w.waitsAt = now
 }
 
-func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, settings ReeveWatchSettings, told map[string]bool) {
+// checkOne looks at one watch, as it is now: another of its card may have
+// told of the item a moment ago, or the Reeve stopped watching.
+func (w *ReeveWatcher) checkOne(ctx context.Context, taskID string, settings ReeveWatchSettings) {
+	watch, err := w.opts.Store.GetReeveWatch(ctx, taskID)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			log.Printf("reeve: reading the watch of %s: %v", taskID, err)
+		}
+		return
+	}
 	var before watchSeen
 	_ = json.Unmarshal([]byte(watch.Seen), &before)
 	events, ended, now := w.news(ctx, watch.TaskID, before, settings.Settle)
@@ -470,7 +487,7 @@ func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, set
 	over := ended && (now.State != WatchExited || workOver(asked, now.item, now.unread))
 	tell := []WatchEvent{}
 	for _, e := range events {
-		if !tells(asked, e, told) {
+		if !tells(asked, e) {
 			continue
 		}
 		if e.Kind != WatchWork {
@@ -489,19 +506,9 @@ func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, set
 }
 
 // tells says a watch is told of an event: one it asked for, an operator item
-// and the work finishing whatever it asked, and a work item's once.
-func tells(asked map[string]bool, e WatchEvent, told map[string]bool) bool {
-	switch {
-	case e.Kind == WatchOperatorItem, e.Kind == WatchStage && e.To == store.WorkStageFinished:
-		return true
-	case !asked[e.Kind]:
-		return false
-	case e.Kind == WatchWork:
-		again := told[e.TaskID]
-		told[e.TaskID] = true
-		return !again
-	}
-	return true
+// and the work finishing whatever it asked.
+func tells(asked map[string]bool, e WatchEvent) bool {
+	return asked[e.Kind] || e.Kind == WatchOperatorItem || e.Kind == WatchStage && e.To == store.WorkStageFinished
 }
 
 // news is what happened on a task since before: the events, whether the
@@ -514,7 +521,7 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 		before.State, before.StateSince = watchStarting, before.Since
 	}
 	events := append(w.newNotes(ctx, taskID, before.Notes, at), w.newItems(ctx, taskID, before.Items, at)...)
-	if e := workNews(before.Work, now.Work, now.item, at); e != nil {
+	if e := workNews(w.workBefore(ctx, taskID, before.Work, now.Work), now.Work, now.item, at); e != nil {
 		events = append(events, *e)
 	}
 
@@ -537,7 +544,7 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 		if before.State == WatchExited {
 			// Told already: only its work item is watched still.
 			now.State = WatchExited
-			return events, true, now
+			return slices.DeleteFunc(events, func(e WatchEvent) bool { return e.Kind != WatchWork }), true, now
 		}
 		if before.State == watchStarting {
 			// Not started yet: wait for it a while, then let it go.
@@ -678,7 +685,7 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 	events := make([]WatchEvent, 0, len(queued))
 	for _, q := range queued {
 		var e WatchEvent
-		if json.Unmarshal([]byte(q.Body), &e) == nil {
+		if json.Unmarshal([]byte(q.Body), &e) == nil && toldWatchKind(e.Kind) {
 			events = append(events, e)
 		}
 	}
@@ -694,17 +701,26 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 	if !w.reeveCanHear(ctx, settings, urgent) {
 		return 0
 	}
+	sent := 0
 	if len(events) > 0 {
+		w.markPassed(ctx, events)
 		if err := w.opts.Deliver(ctx, WatchMessage(events, w.opts.OnMission())); err != nil {
 			log.Printf("reeve: telling it what its agents did: %v", err)
 			return 0
 		}
 		w.markTold(ctx, events)
+		sent = 1
 	}
 	if err := w.opts.Store.DeleteReeveWatchEventsThrough(ctx, queued[len(queued)-1].ID); err != nil {
 		log.Printf("reeve: clearing what it was told: %v", err)
 	}
-	return 1
+	return sent
+}
+
+// toldWatchKind says the Reeve is told of events of this kind; an older
+// Legato may have queued others.
+func toldWatchKind(kind string) bool {
+	return slices.Contains(ReeveWatchEvents, kind) || kind == WatchAgentMessage || kind == WatchOperatorItem || kind == formerWatchPR
 }
 
 // markTold records that the Reeve was told the questions in events: the
@@ -774,16 +790,40 @@ func watchAdvice(events []WatchEvent, onMission bool) string {
 	if any(func(e WatchEvent) bool { return e.Kind != WatchWork }) {
 		said = append(said, "Read the task's notes before you decide; then propose one step at a time.")
 	}
-	if work := workAdvice(events, onMission); work != "" {
-		said = append(said, work)
+	if any(func(e WatchEvent) bool { return e.entered(WorkStalledNudge) }) {
+		said = append(said, "You may nudge a stalled item once without asking: POST /api/work-items/<task>/nudge with legato_api.")
+	}
+	if any(WatchEvent.concernsOperator) {
+		said = append(said, presenceAdvice(events, onMission))
 	}
 	if any(func(e WatchEvent) bool { return e.Kind == WatchAgentMessage }) {
 		said = append(said, "Answer an agent's message by messaging it (legato agent message <task>), in a change set like any other.")
 	}
 	if any(WatchEvent.asksOperator) {
-		said = append(said, "Never answer a permission prompt yourself: tell the operator what it asks.")
+		never := "Never answer a permission prompt yourself."
+		if !onMission {
+			never = "Never answer a permission prompt yourself: tell the operator what it asks."
+		}
+		said = append(said, never)
 	}
 	return strings.Join(said, " ")
+}
+
+// presenceAdvice is whether to speak to the operator of what concerns them.
+func presenceAdvice(events []WatchEvent, onMission bool) string {
+	switch {
+	case onMission:
+		return "The operator is on Mission Control and sees there what needs them: say nothing of it."
+	case slices.ContainsFunc(events, func(e WatchEvent) bool { return e.entered(WorkLaneNeedsYou) }):
+		return "The operator is not on Mission Control: tell them in one line, with the item's link."
+	}
+	return "The operator is not on Mission Control: tell them in one line."
+}
+
+// concernsOperator says an event needs the operator: their decision, their
+// answer, or what an agent posted for them.
+func (e WatchEvent) concernsOperator() bool {
+	return e.entered(WorkLaneNeedsYou) || e.asksOperator() || e.Kind == WatchOperatorItem
 }
 
 func (e WatchEvent) asksOperator() bool { return e.To == WatchWaiting && e.Asks != waitsOnReeve }
@@ -805,6 +845,8 @@ func (e WatchEvent) text() string {
 		return fmt.Sprintf("- %s added a note: %q\n", name, e.Detail)
 	case WatchOperatorItem:
 		return fmt.Sprintf("- %s has something for the operator: %s\n", name, e.Detail)
+	case formerWatchPR:
+		return fmt.Sprintf("- %s %s\n", name, oneLine(e.Detail))
 	case WatchStage:
 		return e.stageText(name)
 	}

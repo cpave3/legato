@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -141,6 +140,9 @@ func workLine(e WatchEvent) string {
 		name += " (" + oneLine(e.Title) + ")"
 	}
 	said := workMoved(e)
+	if e.passed {
+		said, e.Act = said+", and has left since", ""
+	}
 	if e.Act != "" {
 		said += ": " + oneLine(e.Act)
 	}
@@ -163,23 +165,42 @@ func workMoved(e WatchEvent) string {
 	return "left " + workPlaceNames[e.From]
 }
 
-// workAdvice is what the Reeve does about the items it was told of.
-func workAdvice(events []WatchEvent, onMission bool) string {
-	entered := func(place string) bool {
-		return slices.ContainsFunc(events, func(e WatchEvent) bool { return e.Kind == WatchWork && e.To == place })
+// entered says its item went to place, and is there still.
+func (e WatchEvent) entered(place string) bool {
+	return e.Kind == WatchWork && e.To == place && !e.passed
+}
+
+// markPassed marks the events of items that have left again the place they
+// entered, so nothing is asked about them. One that cannot be read stands.
+func (w *ReeveWatcher) markPassed(ctx context.Context, events []WatchEvent) {
+	for i := range events {
+		e := &events[i]
+		if e.Kind != WatchWork || e.To == "" {
+			continue
+		}
+		item, err := w.watchedItem(ctx, e.TaskID)
+		e.passed = err == nil && workPlace(item) != e.To
 	}
-	var said []string
-	if entered(WorkStalledNudge) {
-		said = append(said, "You may nudge a stalled item once without asking: POST /api/work-items/<task>/nudge with legato_api.")
+}
+
+// workBefore is the item as a watch last saw it. One whose agent came to
+// another card has seen that where the other watches told it is.
+func (w *ReeveWatcher) workBefore(ctx context.Context, taskID string, before, now *watchWork) *watchWork {
+	if before == nil || now == nil || before.Card == now.Card {
+		return before
 	}
-	if entered(WorkLaneNeedsYou) {
-		if onMission {
-			said = append(said, "The operator is on Mission Control and sees it there: say nothing of it.")
-		} else {
-			said = append(said, "The operator is not on Mission Control: tell them in one line, with the item's link.")
+	watches, err := w.opts.Store.ListReeveWatches(ctx)
+	if err != nil {
+		return before
+	}
+	for _, watch := range watches {
+		var seen watchSeen
+		if watch.TaskID != taskID && slices.Contains(splitEvents(watch.Events), WatchWork) &&
+			json.Unmarshal([]byte(watch.Seen), &seen) == nil && seen.Work != nil && seen.Work.Card == now.Card {
+			return seen.Work
 		}
 	}
-	return strings.Join(said, " ")
+	return before
 }
 
 // queue queues what happened and keeps what was seen, both or neither, so a
@@ -189,15 +210,18 @@ func (w *ReeveWatcher) queue(ctx context.Context, taskID string, events []WatchE
 	if err != nil {
 		return err
 	}
-	bodies := make([]string, len(events))
-	for i, e := range events {
+	news := store.ReeveWatchNews{TaskID: taskID, Seen: string(raw)}
+	for _, e := range events {
 		body, err := json.Marshal(e)
 		if err != nil {
 			return err
 		}
-		bodies[i] = string(body)
+		news.Bodies = append(news.Bodies, string(body))
+		if e.Kind == WatchWork {
+			news.Card, news.Place = e.TaskID, e.To
+		}
 	}
-	return w.opts.Store.QueueReeveWatchNews(ctx, taskID, bodies, string(raw))
+	return w.opts.Store.QueueReeveWatchNews(ctx, news)
 }
 
 // glanceCause is what of a running agent's glance says it needs somebody:

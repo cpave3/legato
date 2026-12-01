@@ -3,6 +3,10 @@ import { pageInFront } from "../lib/pageInFront"
 import { onShellLeave, onShellReturn } from "../lib/mobileShell"
 import { useWebSocket } from "./useWebSocket"
 
+// How often the page says it again while it holds: the server forgets one it
+// has not heard from for 45 s, as when a connection died without a word.
+const AGAIN_MS = 15_000
+
 // useMissionPresence tells the server while the operator is on Mission
 // Control, or on one work item of it, with the page in front: then the Reeve
 // says nothing of what they see there. The server forgets it when the
@@ -31,7 +35,12 @@ export function useMissionPresence(pathname: string): void {
   const here = mission && inFront
   useEffect(() => {
     if (!connected || !here) return
-    send({ type: "viewing", kind: "mission" })
-    return () => { send({ type: "viewing", kind: "" }) }
+    const say = () => { send({ type: "viewing", kind: "mission" }) }
+    say()
+    const again = window.setInterval(say, AGAIN_MS)
+    return () => {
+      window.clearInterval(again)
+      send({ type: "viewing", kind: "" })
+    }
   }, [connected, connectionGeneration, here, send])
 }

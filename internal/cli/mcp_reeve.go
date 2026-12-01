@@ -250,7 +250,7 @@ type reeveAPIInput struct {
 func (m *mcpTools) reeveAPI() mcpserver.Tool {
 	return mcpserver.NewTool(mcpserver.Definition{
 		Name: "legato_api", Title: "Call Legato's API",
-		Description: "Calls a route of this Legato's API with your own token and returns its status and body. Read routes answer at once; a change or risky route answers 403 needs_approval, and a route you may never call answers 403 never.",
+		Description: "Calls a route of this Legato's API with your own token and returns its status and body. Read routes answer at once, and so do the changes you make yourself with no approval: POST /api/work-items/<task>/nudge, and POST and DELETE /api/work-items/<task>/conditions. Any other change or risky route becomes a change set of one, and a route you may never call answers 403 never.",
 	}, func(ctx context.Context, in reeveAPIInput) (mcpserver.Result, error) {
 		if err := m.mustBeReeve(ctx); err != nil {
 			return mcpserver.Result{}, err

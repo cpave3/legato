@@ -181,16 +181,16 @@ func (c *wsClient) send(msg WSMessage) {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*wsClient]struct{}
-	// mission are the clients on Mission Control, and viewed hears when
-	// there comes to be any, or none.
-	mission map[*wsClient]struct{}
+	// mission are the clients on Mission Control, each with what forgets it,
+	// and viewed hears when there comes to be any, or none.
+	mission map[*wsClient]*time.Timer
 	viewed  func(on bool)
 }
 
 func newHub() *Hub {
 	return &Hub{
 		clients: make(map[*wsClient]struct{}),
-		mission: make(map[*wsClient]struct{}),
+		mission: make(map[*wsClient]*time.Timer),
 	}
 }
 

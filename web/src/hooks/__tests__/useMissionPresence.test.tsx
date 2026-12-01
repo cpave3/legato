@@ -47,3 +47,17 @@ it("says it again on a new connection", () => {
   rerender()
   expect(said()).toEqual(["mission"])
 })
+
+it("says it again while it holds, so a connection that died is forgotten", () => {
+  vi.useFakeTimers()
+  try {
+    const { unmount } = renderHook(() => useMissionPresence("/mission"))
+    vi.advanceTimersByTime(30_000)
+    expect(said()).toEqual(["mission", "mission", "mission"])
+    unmount()
+    vi.advanceTimersByTime(60_000)
+    expect(said()).toEqual(["mission", "mission", "mission", ""])
+  } finally {
+    vi.useRealTimers()
+  }
+})
