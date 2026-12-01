@@ -73,7 +73,7 @@ describe("Shipping and Mission Control", () => {
         expect(onMission).toContain(why)
         const name = `${item.decision!.verb}: ${item.key}${/^Merge|^Review/.test(item.decision!.verb) ? ", in a new tab" : ""}`
         expect(buttons).toContain(name)
-        expect(within(row).getByLabelText(name)).toBeInTheDocument()
+        expect(await within(row).findByLabelText(name)).toBeInTheDocument()
       }
     }
     // LEG-731, PROP-629 and AG-11041 need the operator on both.
@@ -84,7 +84,7 @@ describe("Shipping and Mission Control", () => {
   it("acts by the same press, and the row waits for the truth", async () => {
     open()
     const row = await rowOf("#511")
-    const merge = within(row).getByRole("link", { name: /^Merge #511/ })
+    const merge = await within(row).findByRole("link", { name: /^Merge #511/ })
     expect(merge).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
     await waitFor(() => expect(merge).not.toHaveAttribute("aria-disabled"))
     decide("LEG-731", { waiting: { id: 4, since: "2026-11-30T05:21:08Z", until: "2026-11-30T05:31:08Z", text: "Opened on GitHub. This row leaves when GitHub says #511 is merged." } })
@@ -112,6 +112,33 @@ describe("Shipping and Mission Control", () => {
     expect(within(dialog).queryByText("This no longer waits for you.")).toBeNull()
   })
 
+  it("keeps the focus on the loop that was pressed, of two with one item", async () => {
+    const lead = loops.find((each) => each.loop_id === "rl-731")!
+    loops = [lead, { ...lead, loop_id: "rl-other", layers: [{ ...lead.layers[0], number: 520 }] }]
+    open()
+    const merge = () => within(screen.getByRole("link", { name: "#520" }).closest("li")!).getByLabelText(/LEG-731/, { selector: "[data-keep^='act:']" })
+    await rowOf("#520")
+    await waitFor(() => expect(merge()).not.toHaveAttribute("aria-disabled"))
+    merge().focus()
+    decide("LEG-731", { waiting: { id: 4, since: "", until: "", text: "Opened on GitHub." } })
+    fireEvent.click(merge())
+    expect(await screen.findAllByText("Opened on GitHub.")).toHaveLength(2)
+    expect(merge()).toHaveFocus()
+    loops = [...loops].reverse()
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+    await waitFor(() => expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("#520"))
+    expect(merge()).toHaveFocus()
+  })
+
+  it("asks nothing of the work, and says nothing is wrong, where a server knows no states", async () => {
+    loops = loops.map((each) => ({ ...each, work: undefined, untied: undefined }))
+    apiFetch.mockImplementation((_: string, path: string) => Promise.resolve(path === "/api/shipping" ? json({ loops }) : path === "/api/work-items" ? new Response("not_found", { status: 404 }) : json({})))
+    open()
+    await rowOf("#511")
+    expect(screen.queryByText(/did not say where work stands/)).toBeNull()
+    expect(apiFetch.mock.calls.map(([, path]) => path as string)).not.toContain("/api/work-items")
+  })
+
   it("is off while Legato works out no states, dialogs included", async () => {
     open()
     const button = within(await rowOf("#2203")).getByRole("button", { name: "Decide: PROP-629" })
@@ -133,7 +160,7 @@ describe("Shipping and Mission Control", () => {
     open()
     const row = await rowOf("#511")
     expect(row).toHaveTextContent("Last known")
-    expect(row).toHaveTextContent("04:57: #511 is ready to merge")
+    await waitFor(() => expect(row).toHaveTextContent("04:57: #511 is ready to merge"))
     expect(within(row).getByRole("button", { name: "Check #511: LEG-731" })).toBeInTheDocument()
     expect(within(row).queryByRole("link", { name: /^Merge/ })).toBeNull()
   })

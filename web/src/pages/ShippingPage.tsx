@@ -18,7 +18,7 @@ import { ago } from "../lib/workflowView"
 import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../components/mission/act/DecisionAction"
 import { Stopped } from "../components/mission/Notices"
-import { Chip } from "../components/mission/parts"
+import { Chip, KeepPlace } from "../components/mission/parts"
 import { ChooseCard } from "../components/mission/UntiedLane"
 import { Button } from "../components/ui/Button"
 import { ReconcileNotes } from "../components/ReviewLoopFacts"
@@ -57,10 +57,10 @@ export function ShippingPage() {
   const loops = sortShipping(shipping.data?.loops ?? [])
   const shown = loops.filter(loop => inFilter(loop, filter))
   const anyOpen = loops.some(loop => inFilter(loop, "active"))
-  const work = useWorkNow(now, "The states below are")
+  const work = useWorkNow(now, "The states below are", loops.some(loop => loop.work || loop.untied))
   const usage = useLoopUsage(shown.map(loop => loop.loop_id))
   const updated = updatedWords(shipping.updatedAt, now)
-  return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
+  return <main className="flex min-h-0 flex-1 flex-col font-lw text-lw-text"><KeepPlace className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6 md:py-6">
     <div className="mx-auto w-full min-w-0 max-w-5xl">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold">Shipping</h1>
@@ -97,7 +97,7 @@ export function ShippingPage() {
       </ActsProvider>
       {loops.length > 0 && shown.length === 0 && (filter === "needs" || filter === "ended" || (filter === "ready" && anyOpen)) && <p className="mt-6 text-sm text-lw-text-2">{emptyWords[filter]}</p>}
     </div>
-  </main>
+  </KeepPlace></main>
 }
 
 function Late({ work, loops }: { work: WorkNow; loops: ShippingLoop[] }) {
@@ -157,15 +157,15 @@ function Why({ work, view, now }: { work: CardWork; view?: WorkView; now: number
 
 // Decisions are the buttons of the item's decision, and of the loop's own
 // others.
-function Decisions({ work }: { work: CardWork }) {
+function Decisions({ work, keep }: { work: CardWork; keep: string }) {
   const item = actedItem(work)
   if (!item.decision) return null
   return <div className="mt-2 flex flex-col gap-2">
-    <DecisionAction item={item} decision={item.decision} place="row" />
+    <DecisionAction item={item} decision={item.decision} place="row" keep={keep} />
     {item.also?.map(decision => <div key={decision.id} className="flex flex-col gap-1">
       <p className="m-0 break-words">Also: {decision.reason}</p>
       <ActSaid item={item} decision={decision} />
-      <DecisionAction item={item} decision={decision} place="also" />
+      <DecisionAction item={item} decision={decision} place="also" keep={`${keep}/${decision.id}`} />
     </div>)}
   </div>
 }
@@ -239,7 +239,7 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
     <div className="min-w-0">
       <StateChip loop={loop} />
       <div className="mt-1.5">
-        {loop.task ? <Link to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
+        {loop.task ? <Link data-keep={`title:${loop.loop_id}`} to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
         {loop.work && <Link to={missionPath(loop.work.task_id)} aria-label={`${loop.work.key} on Mission Control`} className="ml-2 font-lw-mono text-xs text-lw-link underline-offset-2 hover:underline">{loop.work.key}</Link>}
       </div>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-lw-text-2">
@@ -256,7 +256,7 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
       {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
       {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
       <LoopUsage usage={usage} />
-      {loop.work && <Decisions work={loop.work} />}
+      {loop.work && <Decisions work={loop.work} keep={loop.loop_id} />}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
         {active && actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>
