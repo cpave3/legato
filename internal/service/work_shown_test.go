@@ -257,17 +257,14 @@ func TestWhichRunADecisionIsOf(t *testing.T) {
 	if state.Decision == nil || state.Decision.Run == nil || *state.Decision.Run != (WorkDecisionRun{ID: "wr-1", Step: "review"}) {
 		t.Fatalf("the brief is of %+v", state.Decision)
 	}
-	author, reviewer := workAgent("idle"), workAgent("idle")
-	author.ExecutionID, author.TaskID = "ex-author", "own-wr-1"
-	reviewer.ExecutionID, reviewer.TaskID, reviewer.Slot = "ex-reviewer", "own-wr-1", SlotReviewer
 	builds := workRun(WorkStepFact{Path: "build", Type: "agent.run", Status: "waiting_agent", Agent: &WorkStepAgentFact{TaskID: "own-wr-1", ExecutionID: "ex-author", State: WorkAgentRunning, Activity: "idle"}})
-	plan := WorkPlanFact{ID: "pl-1", TaskID: "own-wr-1", Title: "Do it", Status: "proposed", Revision: 2}
-	facts := WorkFacts{TaskID: "card", Runs: []WorkRunFact{builds}, Agents: []WorkAgentFact{reviewer, author}, Plans: []WorkPlanFact{plan}}
+	plan := WorkPlanFact{ID: "pl-1", ExecutionID: "ex-author", Title: "Do it", Status: "proposed", Revision: 2}
+	facts := WorkFacts{TaskID: "card", Runs: []WorkRunFact{builds}, Plans: []WorkPlanFact{plan}}
 	state = Derive(facts, workNow)
 	if state.Decision == nil || state.Decision.Kind != WorkDecidePlan || state.Decision.Run == nil || *state.Decision.Run != (WorkDecisionRun{ID: "wr-1", Step: "build"}) {
 		t.Fatalf("the plan is of %+v", state.Decision)
 	}
-	facts.Plans[0].TaskID = "another"
+	facts.Plans[0].ExecutionID = "ex-another"
 	if state = Derive(facts, workNow); state.Decision == nil || state.Decision.Run != nil {
 		t.Fatalf("a plan of an agent of no run: %+v", state.Decision)
 	}

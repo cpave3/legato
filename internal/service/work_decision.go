@@ -253,18 +253,7 @@ func (f *WorkFacts) executionOf(d *WorkDecision) string {
 	}
 	for _, plan := range f.Plans {
 		if d.Kind == WorkDecidePlan && plan.thread() == d.thread() {
-			return f.plannerOf(&plan)
-		}
-	}
-	return ""
-}
-
-// plannerOf is the agent that waits for a plan's verdict: its task's own, not
-// one in a named slot (as plan_pending has it).
-func (f *WorkFacts) plannerOf(plan *WorkPlanFact) string {
-	for _, agent := range f.Agents {
-		if plan.TaskID != "" && agent.TaskID == plan.TaskID && !IsNamedSlot(agent.Slot) {
-			return agent.ExecutionID
+			return plan.ExecutionID
 		}
 	}
 	return ""

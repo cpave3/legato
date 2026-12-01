@@ -423,13 +423,13 @@ func (r *workFactsReader) readPlans(ctx context.Context, _ []string) error {
 	}
 	for _, p := range plans {
 		if f := r.card(store.WorkLinkPlan, p.ID); f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, TaskID: p.TaskID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
+			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, ExecutionID: r.sessions.main[p.TaskID].ExecutionID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
 		}
 	}
 	pending, err := r.db.ListAllPendingPlans(ctx)
 	for _, p := range pending {
 		if f := r.facts[p.ParentTaskID]; f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, TaskID: p.ParentTaskID, Title: f.Card.Title, Status: "proposed", Swarm: true,
+			f.Plans = append(f.Plans, WorkPlanFact{ID: "swarm:" + p.ParentTaskID, ExecutionID: r.sessions.main[p.ParentTaskID].ExecutionID, Title: f.Card.Title, Status: "proposed", Swarm: true,
 				UpdatedAt: storeTime(p.CreatedAt), ReadAt: r.now})
 		}
 	}
