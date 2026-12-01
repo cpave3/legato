@@ -122,9 +122,9 @@ func TestTheMainTracksAnAwayTasksPRsFromTheBranchesItsWorkerPushes(t *testing.T)
 	}
 
 	// Drafts raise nothing in Attention.
-	prAttention := service.NewPRAttentionAdapter(main.Store)
-	if items, err := prAttention.Snapshot(ctx); err != nil || len(items) != 0 {
-		t.Fatalf("attention for drafts: %+v, %v", items, err)
+	attention := attentionOf(t, main)
+	if items := attention.handoffItems(t); len(items) != 0 {
+		t.Fatalf("attention for drafts: %+v", items)
 	}
 
 	// From then on the main's normal polling follows them, away or not: the
@@ -138,13 +138,14 @@ func TestTheMainTracksAnAwayTasksPRsFromTheBranchesItsWorkerPushes(t *testing.T)
 	if got, want := trackedPRs(t, main, taskID), []string{base + "-api (api) #7 draft pass", base + "-ui (api) #8 fail CHANGES_REQUESTED"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("after a poll\n got %q\nwant %q", got, want)
 	}
-	items, err := prAttention.Snapshot(ctx)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("attention: %+v, %v", items, err)
+	// The card says what blocks it; its worker is on it, so nothing is the
+	// operator's here.
+	detail, err = main.Board.GetCard(ctx, taskID)
+	if err != nil || len(detail.PullRequests) != 2 || len(detail.PullRequests[1].Status.Blockers()) != 2 {
+		t.Fatalf("blockers of #8: %+v, %v", detail, err)
 	}
-	if item := items[0]; item.TaskID != taskID || item.SignalKind != service.AttentionSignalPRMergeBlocked ||
-		item.Navigation != (service.AttentionNavigation{Kind: "task", Target: taskID}) || !strings.Contains(item.Title, "#8") {
-		t.Fatalf("merge blocker %+v", item)
+	if items := attention.handoffItems(t); len(items) != 0 {
+		t.Fatalf("attention: %+v", items)
 	}
 
 	// Return will hand the main the same branches again: nothing changes.

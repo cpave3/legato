@@ -14,9 +14,10 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
-// Attention on the main for its away tasks (LEG-30): only what needs an
-// action only the main can take, and a phone notification only for what
-// the worker cannot report itself.
+// Attention on the main for its away tasks (LEG-30, LEG-747): the work's
+// decisions, which only the main can take (Bring home, Take back), and its
+// workers', and a phone notification only for what the worker cannot report
+// itself.
 
 // phone is a notifier that keeps what it was asked to send.
 type phone struct {
@@ -62,13 +63,14 @@ func sent(t *testing.T, n int, phones ...*phone) []notice {
 	return got
 }
 
-// mainAttention is a main's Attention with the handoff producer, as a
-// running main has it: reconciled on the board's events, sending phone
-// notifications to the returned phone.
+// mainAttention is a main's Attention with its workers and the work, as a
+// running main has it, sending phone notifications to the returned phone.
 type mainAttention struct {
 	*service.AttentionService
-	adapter *service.HandoffAttentionAdapter
-	phone   *phone
+	phone  *phone
+	main   *Main
+	links  *service.WorkLinks
+	teller *service.AttentionTeller
 }
 
 const mainAddress = "https://main.example:3080"
@@ -76,33 +78,61 @@ const mainAddress = "https://main.example:3080"
 func attentionOf(t *testing.T, main *Main) *mainAttention {
 	t.Helper()
 	p := &phone{}
+	address := func() string { return mainAddress }
 	adapter := service.NewHandoffAttentionAdapter(main.Store, service.HandoffAttentionOptions{
-		Handoffs: main.Handoffs, Now: main.Clock.Now, Location: time.UTC,
-		Notifier: p, ServerURL: func() string { return mainAddress },
+		Now: main.Clock.Now, Location: time.UTC, Notifier: p, ServerURL: address,
 	})
 	attention := service.NewAttentionService(main.Store, main.Bus)
 	if err := adapter.Register(attention); err != nil {
 		t.Fatal(err)
 	}
+	engine := service.NewWorkEngine(main.Store, service.WorkEngineOptions{Now: main.Clock.Now})
+	links := service.NewWorkLinks(main.Store, nil)
+	links.After = engine.Linked
+	attention.SetWork(engine)
+	if err := attention.RegisterProducer(service.NewWorkAttentionAdapter(engine, main.Store)); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(attention.StartEventReconciliation(context.Background()))
-	return &mainAttention{AttentionService: attention, adapter: adapter, phone: p}
+	teller := service.NewAttentionTeller(main.Store, attention, service.AttentionTellerOptions{Ntfy: p, Handoff: true, ServerURL: address, Now: main.Clock.Now})
+	a := &mainAttention{AttentionService: attention, phone: p, main: main, links: links, teller: teller}
+	// What stands as a main starts is not told of.
+	a.tell(t)
+	return a
 }
 
-// handoffItems reconciles the handoff producer and lists its items.
+// tell works the work out, and tells of what appeared.
+func (a *mainAttention) tell(t *testing.T) {
+	t.Helper()
+	a.links.SweepNow(context.Background())
+	if err := a.teller.Tell(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// handoffItems are the items of the main's workers, and of its away tasks, as
+// the work is now.
 func (a *mainAttention) handoffItems(t *testing.T) []service.AttentionItem {
 	t.Helper()
 	ctx := context.Background()
-	if err := a.Reconcile(ctx, service.HandoffAttentionProducer); err != nil {
+	a.links.SweepNow(ctx)
+	if err := a.ReconcileAll(ctx); err != nil {
 		t.Fatal(err)
 	}
-	items, err := a.List(ctx, service.AttentionFilter{Producer: service.HandoffAttentionProducer})
+	items, err := a.List(ctx, service.AttentionFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return items
 }
 
-// eventuallyItem waits for the handoff producer's one item of a signal.
+// opens is where an item's decision is taken.
+func opens(t *testing.T, item service.AttentionItem) string {
+	t.Helper()
+	return action(t, item, "decide").Href
+}
+
+// eventuallyItem waits for the one item of a signal.
 func (a *mainAttention) eventuallyItem(t *testing.T, signal string) service.AttentionItem {
 	t.Helper()
 	var found service.AttentionItem
@@ -129,7 +159,7 @@ func action(t *testing.T, item service.AttentionItem, id string) service.Attenti
 	return service.AttentionAction{}
 }
 
-func TestADoneAwayTaskAsksToBeReturnedAndNeedsYouRaisesNothing(t *testing.T) {
+func TestADoneAwayTaskAsksToBeBroughtHomeAndNeedsYouIsTheWorkersToTell(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
@@ -140,41 +170,35 @@ func TestADoneAwayTaskAsksToBeReturnedAndNeedsYouRaisesNothing(t *testing.T) {
 	taskID, away := awayOn(t, main, worker, paired.InstanceID, "Fix it")
 
 	// The agent asks the person something: the worker notifies for it, and
-	// the main shows only the lane's pill.
+	// the main says where, with nothing of its own to take.
 	if err := worker.Agents.SetAgentActivity(ctx, away.WorkerTaskID, "waiting", ""); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "needs you", func() bool { return mainAway(t, main, taskID).View == service.AwayViewNeedsYou })
-	if items := attention.handoffItems(t); len(items) != 0 {
+	if items := attention.handoffItems(t); len(items) != 1 || items[0].SignalKind != service.AttentionSignalWorkAway || items[0].Decision.Verb != "Open on vm-1" {
 		t.Fatalf("items for a task that needs you: %+v", items)
 	}
 
 	if err := worker.Board.MoveCard(ctx, away.WorkerTaskID, "Done"); err != nil {
 		t.Fatal(err)
 	}
-	item := attention.eventuallyItem(t, service.AttentionSignalHandoffDone)
-	workerURL := mainAway(t, main, taskID).WorkerURL
-	if item.Title != "Fix it is done on vm-1" || item.TaskID != taskID || item.Urgency != "normal" ||
-		item.Navigation.Kind != "task" || item.Navigation.Target != taskID {
+	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
+	if item.Title != "Fix it" || item.Reason != "Away on vm-1: done" || item.TaskID != taskID || item.Decision.Verb != "Bring home" ||
+		item.Navigation.Kind != "work_item" || item.Navigation.Target != taskID || opens(t, item) != "/board?highlight_task="+taskID {
 		t.Fatalf("done item %+v", item)
 	}
-	if a := action(t, item, "return"); a.Kind != "execute" {
-		t.Fatalf("return %+v", a)
-	}
-	if a := action(t, item, "open_worker"); a.Kind != "navigate" || a.Href != workerURL || workerURL == "" {
-		t.Fatalf("open on worker %+v, want %s", a, workerURL)
-	}
-	if a := action(t, item, "open"); a.Kind != "navigate" {
-		t.Fatalf("open %+v", a)
+	if items := attention.handoffItems(t); len(items) != 1 {
+		t.Fatalf("items of one task: %+v", items)
 	}
 	// The worker's agent-finished notification covers it.
+	attention.tell(t)
 	time.Sleep(30 * time.Millisecond)
 	if got := attention.phone.notices(); len(got) != 0 {
 		t.Fatalf("notified of a done task: %+v", got)
 	}
 
 	// Return brings it home, and the item goes.
-	if err := attention.Execute(ctx, item.ID, service.AttentionActionRequest{ActionID: "return", ExpectedRevision: item.SourceRevision}); err != nil {
+	if _, err := main.Handoffs.Return(ctx, taskID); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := main.Handoffs.Away(ctx, taskID); err != nil || got != nil {
@@ -185,7 +209,7 @@ func TestADoneAwayTaskAsksToBeReturnedAndNeedsYouRaisesNothing(t *testing.T) {
 	}
 }
 
-func TestDismissingADoneItemHidesOnlyThatState(t *testing.T) {
+func TestADoneItemIsNotDismissedAndGoesWithItsState(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
@@ -197,12 +221,12 @@ func TestDismissingADoneItemHidesOnlyThatState(t *testing.T) {
 	if err := worker.Board.MoveCard(ctx, away.WorkerTaskID, "Done"); err != nil {
 		t.Fatal(err)
 	}
-	item := attention.eventuallyItem(t, service.AttentionSignalHandoffDone)
-	if err := attention.Dismiss(ctx, item.ID, item.SourceRevision); err != nil {
-		t.Fatal(err)
+	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
+	if err := attention.Dismiss(ctx, item.ID, item.SourceRevision); !errors.Is(err, service.ErrAttentionDecision) {
+		t.Fatalf("dismissed a decision: %v", err)
 	}
-	if items := attention.handoffItems(t); len(items) != 0 {
-		t.Fatalf("a dismissed item is back: %+v", items)
+	if items := attention.handoffItems(t); len(items) != 1 {
+		t.Fatalf("a decision went when it was dismissed: %+v", items)
 	}
 
 	// The person moves it back to work on the worker: the item resolves.
@@ -217,41 +241,40 @@ func TestDismissingADoneItemHidesOnlyThatState(t *testing.T) {
 	if err := worker.Board.MoveCard(ctx, away.WorkerTaskID, "Done"); err != nil {
 		t.Fatal(err)
 	}
-	attention.eventuallyItem(t, service.AttentionSignalHandoffDone)
+	attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
 }
 
-func TestAFailedHandoffRaisesRecallAndNotifiesThePhoneOnce(t *testing.T) {
+func TestAFailedHandoffAsksForItHomeAndNotifiesThePhoneOnce(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
 	main := liveMain(t, worker)
 	paired := Pair(t, main, worker)
 	attention := attentionOf(t, main)
-	// The TUI and legato serve on one database each run the producer.
+	// The TUI and legato serve on one database each tell.
 	other := attentionOf(t, main)
 	main.StartConnections()
 	worker.Repos.Fail("acme/widget", errors.New("cloning acme/widget: repository not found"))
 	taskID, _ := awayOn(t, main, worker, paired.InstanceID, "Fix it")
 
-	item := attention.eventuallyItem(t, service.AttentionSignalHandoffFailed)
-	if item.Title != "Handing Fix it to vm-1 failed" || !strings.Contains(item.Reason, "repository not found") ||
-		item.Urgency != "high" || item.TaskID != taskID {
+	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
+	if item.Title != "Fix it" || item.Reason != "Away on vm-1: failed" || item.TaskID != taskID || opens(t, item) != "/board?highlight_task="+taskID {
 		t.Fatalf("failed item %+v", item)
 	}
-	if a := action(t, item, "recall"); a.Kind != "execute" {
-		t.Fatalf("recall %+v", a)
+	// The board, which it opens, says why.
+	if failure := mainAway(t, main, taskID).Failure; !strings.Contains(failure, "repository not found") {
+		t.Fatalf("failure %q", failure)
 	}
-	action(t, item, "open_worker")
-	other.handoffItems(t)
-	attention.handoffItems(t)
+	attention.tell(t)
+	other.tell(t)
+	attention.tell(t)
 
 	got := sent(t, 1, attention.phone, other.phone)
-	if !strings.Contains(got[0].title, "Fix it") || !strings.Contains(got[0].message, "repository not found") ||
-		got[0].link != mainAddress+"/board?highlight_task="+taskID {
+	if !strings.Contains(got[0].title, "Fix it") || !strings.Contains(got[0].message, "failed") || got[0].link != mainAddress+"/mission/"+taskID {
 		t.Fatalf("notification %+v", got[0])
 	}
 
-	if err := attention.Execute(ctx, item.ID, service.AttentionActionRequest{ActionID: "recall", ExpectedRevision: item.SourceRevision}); err != nil {
+	if _, err := main.Handoffs.Recall(ctx, taskID); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := main.Handoffs.Away(ctx, taskID); err != nil || got != nil {
@@ -262,7 +285,7 @@ func TestAFailedHandoffRaisesRecallAndNotifiesThePhoneOnce(t *testing.T) {
 	}
 }
 
-func TestALostTaskOffersTakeBackAfterAConfirmAndNotifies(t *testing.T) {
+func TestALostTaskOffersTakeBackAndNotifies(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
@@ -277,23 +300,25 @@ func TestALostTaskOffersTakeBackAfterAConfirmAndNotifies(t *testing.T) {
 	}
 	worker.Bus.Publish(events.Event{Type: events.EventCardsRefreshed})
 
-	item := attention.eventuallyItem(t, service.AttentionSignalHandoffLost)
-	if item.Title != "Gone is lost on vm-1" || item.Urgency != "high" || item.TaskID != taskID {
+	item := attention.eventuallyItem(t, service.AttentionSignalWorkBringHome)
+	if item.Title != "Gone" || item.Reason != "Away on vm-1: lost" || item.Decision.Verb != "Take back" || item.TaskID != taskID {
 		t.Fatalf("lost item %+v", item)
 	}
-	takeBack := action(t, item, "take_back")
-	if takeBack.Kind != "execute" || !takeBack.RequiresConfirm || takeBack.Confirmation == "" {
-		t.Fatalf("take back %+v", takeBack)
-	}
-	if got := sent(t, 1, attention.phone); !strings.Contains(got[0].title, "Gone") {
+	attention.tell(t)
+	if got := sent(t, 1, attention.phone); !strings.Contains(got[0].title, "Take back · Gone") {
 		t.Fatalf("notifications %+v", got)
 	}
 
-	// Never without the person's confirmation.
-	if err := attention.Execute(ctx, item.ID, service.AttentionActionRequest{ActionID: "take_back", ExpectedRevision: item.SourceRevision}); err == nil {
-		t.Fatal("took a task back unconfirmed")
+	// It is taken on the board, which asks first: never from the item.
+	for _, a := range item.Actions {
+		if a.Kind != "navigate" {
+			t.Fatalf("the item takes it back itself: %+v", a)
+		}
 	}
-	if err := attention.Execute(ctx, item.ID, service.AttentionActionRequest{ActionID: "take_back", ExpectedRevision: item.SourceRevision, Confirmed: true}); err != nil {
+	if opens(t, item) != "/board?highlight_task="+taskID {
+		t.Fatalf("opens %s", opens(t, item))
+	}
+	if _, err := main.Handoffs.TakeBack(ctx, taskID); err != nil {
 		t.Fatal(err)
 	}
 	homeWithoutResults(t, main, taskID, "Ready")
@@ -378,7 +403,7 @@ func TestAWorkerThatNoLongerAcceptsTheMainAsksToPairAgain(t *testing.T) {
 		t.Fatalf("pair again %+v", a)
 	}
 	// One item for the worker, none for each task.
-	if items := attention.handoffItems(t); len(items) != 1 {
+	if items := attention.handoffItems(t); len(items) != 1 || items[0].Tier != service.AttentionTierAlert {
 		t.Fatalf("items %+v", items)
 	}
 	if got := sent(t, 1, attention.phone); !strings.Contains(got[0].title, "vm-1") {

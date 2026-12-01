@@ -33,7 +33,7 @@ func (r reviewRun) shipping(t *testing.T) service.ShippingView {
 
 // workOut has Shipping read the state engine, which works out every item now,
 // as the process that serves the broker does on each change.
-func (r reviewRun) workOut(t *testing.T) {
+func (r reviewRun) workOut(t *testing.T) *service.WorkEngine {
 	t.Helper()
 	engine := service.NewWorkEngine(r.worker.Store, service.WorkEngineOptions{Now: r.worker.Clock.Now})
 	engine.ComputeWhile(func() bool { return true })
@@ -44,6 +44,7 @@ func (r reviewRun) workOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.runs.Caller.SetWork(engine)
+	return engine
 }
 
 // shippingLoop is the one loop the list holds.

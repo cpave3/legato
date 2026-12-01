@@ -105,9 +105,10 @@ func TestAHeldStewardSaysItsApprovalStandsAndOffersWatchAgain(t *testing.T) {
 		!strings.Contains(item.Reason, "held") {
 		t.Fatalf("item = %+v", item)
 	}
-	// Held is the operator's to lift: the rail shows it, with Watch again.
-	if primary, ok := service.PrimaryAction(item.Actions); !ok || primary.ID != "watch_again" || service.AttentionTierOf(item.SignalKind) != service.AttentionTierNeedsYou {
-		t.Fatalf("a held steward's tier %q, primary %+v", service.AttentionTierOf(item.SignalKind), primary)
+	// Held is the operator's to lift: the run offers Watch again. They held it,
+	// so it is no decision (LEG-747).
+	if primary, ok := service.PrimaryAction(item.Actions); !ok || primary.ID != "watch_again" {
+		t.Fatalf("a held steward's primary %+v", primary)
 	}
 	if got := actionIDs(item); got != "open,watch_again,end" {
 		t.Fatalf("actions = %s", got)

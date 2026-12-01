@@ -11,7 +11,7 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
-func TestAStuckReviewRaisesAnItemWhoseAnotherPassRunsIt(t *testing.T) {
+func TestAStuckReviewAsksAndAnotherPassRunsIt(t *testing.T) {
 	t.Parallel()
 	r := newReviewed(t, ReviewPassOptions{})
 	attention := attentionOf(t, r.main)
@@ -21,18 +21,29 @@ func TestAStuckReviewRaisesAnItemWhoseAnotherPassRunsIt(t *testing.T) {
 	r.worker.Clock.Advance(46 * time.Minute)
 	r.tick()
 
-	item := attention.eventuallyItem(t, service.AttentionSignalHandoffReviewStuck)
-	if !strings.Contains(item.Reason, "ran past") || item.TaskID != r.taskID {
+	// A worker that sends no state of its own: the main says where it asks,
+	// and its row on the board, which that opens, why.
+	item := attention.eventuallyItem(t, service.AttentionSignalWorkAway)
+	if item.TaskID != r.taskID || opens(t, item) != "/board?highlight_task="+r.taskID {
 		t.Fatalf("item %+v", item)
 	}
-	for _, id := range []string{"return", "another_pass", "message", "recall"} {
-		action(t, item, id)
-	}
-	if !action(t, item, "message").RequiresText {
-		t.Fatal("Message the author asks for no text")
+	if review := r.away(t).Review; !strings.Contains(review.Reason, "ran past") {
+		t.Fatalf("review %+v", review)
 	}
 
-	if err := attention.Execute(ctx, item.ID, service.AttentionActionRequest{ActionID: "another_pass", ExpectedRevision: item.SourceRevision}); err != nil {
+	// Message the author needs its text, and Recall brings it home: below and
+	// in review_ways_out_test.go, as Return as is.
+	if err := r.main.Handoffs.MessageAuthor(ctx, r.taskID, " "); err == nil {
+		t.Fatal("Message the author takes no text")
+	}
+	if err := r.main.Handoffs.MessageAuthor(ctx, r.taskID, "Look at the second finding"); err != nil {
+		t.Fatal(err)
+	}
+	if typed := r.worker.typedTo("legato-" + r.card); !strings.Contains(typed, "Look at the second finding") {
+		t.Fatalf("typed to the author: %q", typed)
+	}
+
+	if err := r.main.Handoffs.AnotherPass(ctx, r.taskID); err != nil {
 		t.Fatal(err)
 	}
 	r.tick()
@@ -47,7 +58,7 @@ func TestAStuckReviewRaisesAnItemWhoseAnotherPassRunsIt(t *testing.T) {
 	}
 	eventually(t, "the item goes", func() bool {
 		for _, i := range attention.handoffItems(t) {
-			if i.SignalKind == service.AttentionSignalHandoffReviewStuck {
+			if i.SignalKind == service.AttentionSignalWorkAway {
 				return false
 			}
 		}
@@ -211,5 +222,28 @@ func TestAWorkerWithoutReviewPassesTakesNoOverride(t *testing.T) {
 	if _, err := main.Handoffs.HandOff(ctx, service.TaskHandoffRequest{TaskID: taskID, Worker: paired.InstanceID, Purpose: service.HandoffMakeChange,
 		Repo: "acme/widget", AgentKind: "claude-code", Review: &service.ReviewPassOverride{Enabled: &off}}); err != nil {
 		t.Fatalf("review passes off to a worker without them: %v", err)
+	}
+}
+
+func TestAStuckReviewIsRecalled(t *testing.T) {
+	t.Parallel()
+	r := newReviewed(t, ReviewPassOptions{})
+	attention := attentionOf(t, r.main)
+	r.main.StartConnections()
+	ctx := context.Background()
+	r.finish(t)
+	r.worker.Clock.Advance(46 * time.Minute)
+	r.tick()
+	attention.eventuallyItem(t, service.AttentionSignalWorkAway)
+
+	back, err := r.main.Handoffs.Recall(ctx, r.taskID)
+	if err != nil || !back.Recalled {
+		t.Fatalf("recalled %+v, %v", back, err)
+	}
+	if _, err := r.worker.Store.GetAgentSessionByTaskID(ctx, r.card); err == nil {
+		t.Fatal("the author still runs after a recall")
+	}
+	if items := attention.handoffItems(t); len(items) != 0 {
+		t.Fatalf("items once recalled: %+v", items)
 	}
 }

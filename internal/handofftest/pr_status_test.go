@@ -45,7 +45,7 @@ func (r reviewRun) get(t *testing.T, path string, out any) {
 }
 
 // The board card, the task panel, the Reeve's summary, the Shipping page,
-// the run page and Attention say the same of one pull request after one
+// the run page and Mission Control say the same of one pull request after one
 // read: #2202's, checks running and blocked by a required review, never CI
 // failing nor ready to merge.
 func TestEveryAPISaysTheSameOfAPullRequest(t *testing.T) {
@@ -116,9 +116,23 @@ func TestEveryAPISaysTheSameOfAPullRequest(t *testing.T) {
 	} else {
 		t.Errorf("the review brief has %+v", got)
 	}
-	items, err := service.NewPRAttentionAdapter(r.worker.Store).Snapshot(context.Background())
-	if err != nil || len(items) != 1 || items[0].Reason != want {
-		t.Errorf("Attention: %+v, %v", items, err)
+	engine := r.workOut(t)
+	item, err := engine.Show(context.Background(), "board-1")
+	if err != nil || len(item.PRs) != 1 {
+		t.Fatalf("Mission Control has %+v, %v", item, err)
+	}
+	same("Mission Control", item.PRs[0].Status)
+	// Nothing of it is the operator's, so the stream has no entry of it.
+	attention := service.NewAttentionService(r.worker.Store, nil)
+	attention.SetWork(engine)
+	if err := attention.RegisterProducer(service.NewWorkAttentionAdapter(engine, r.worker.Store)); err != nil {
+		t.Fatal(err)
+	}
+	if err := attention.ReconcileAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if items, err := attention.List(context.Background(), service.AttentionFilter{TaskID: "board-1"}); err != nil || len(items) != 0 {
+		t.Errorf("the stream: %+v, %v", items, err)
 	}
 }
 
