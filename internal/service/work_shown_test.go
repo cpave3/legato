@@ -51,6 +51,7 @@ func surfaceFacts() map[string]WorkFacts {
 		"steward": with(card("steward", "Split the settings page"), func(f *WorkFacts) {
 			loop := workLoop(ReviewPhaseStuck, approvedAt(workHead), stewarded)
 			loop.ID, loop.Owner, loop.RunID, loop.Reason = "rl-steward", "steward", "wr-steward", "the steward ran out of re-entries"
+			loop.ApprovalStands = true
 			loop.Passes = []WorkPassFact{{Pass: 2, EndedAt: at}}
 			run, _ := inRun("wr-steward", WorkAgentFact{}, WorkStepFact{Path: "wait", Title: "Wait for the merge", Type: "github.pr.review.wait", Status: "waiting", OnLoop: true})
 			f.Loops, f.Runs, f.PRs = []WorkLoopFact{loop}, []WorkRunFact{run}, []WorkPRFact{workPR(PRRunning)}
