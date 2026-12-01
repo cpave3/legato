@@ -759,6 +759,14 @@ Where Legato finds the managed hooks it gives agents. See [Managed hooks](/legat
 | --- | --- | --- | --- |
 | `managed_hooks.dir` | string | `~/.legato/managed-hooks` | The managed-hooks folder: one folder per hook, each with a `HOOK.yaml`. An absolute path or one that starts with `~/`. Takes effect at the next restart. |
 
+## Plugins
+
+Where Legato finds its plugins. See [Plugins](/legato/agent-tools/plugins/).
+
+| Setting | Type | Default | What it does |
+| --- | --- | --- | --- |
+| `plugins.dir` | string | `~/.legato/plugins` | The plugins folder: one folder per plugin, each with a `PLUGIN.yaml`. An absolute path or one that starts with `~/`. Takes effect at the next restart. |
+
 ## Manticore
 
 Reports the tokens each Claude Code session uses to a Manticore instance, and shows today's total in the TUI. Set both settings or neither. See [Manticore](/legato/integrations/manticore/).

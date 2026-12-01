@@ -247,7 +247,7 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
           {/* On a phone More actions asks; this keeps the dialog and any error. */}
           {asking && phone && <AskReeve brief={askReeve} hidden ref={setAsker} />}
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:ml-auto">
           {!phone && asking && <AskReeve brief={askReeve} />}
           {!phone && subagents && subagents.total > 0 && <SubagentSwitch {...subagents} />}
           {!phone && panels && <SidePanelSwitch {...panels} />}
