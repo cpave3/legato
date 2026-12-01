@@ -100,6 +100,15 @@ describe("an item with a decision", () => {
     expect(stages[2]).toHaveAttribute("aria-current", "step")
   })
 
+  it("names an open loop for what it is, before those that ended", async () => {
+    const item = of("PROP-629")
+    const [loop] = item.facts!.loops!
+    open("PROP-629", { ...item, facts: { ...item.facts!, loops: [{ ...loop, id: "older" }, { ...loop, id: "newer" }, { ...loop, id: "ended", open: false, outcome: "approved" }] } })
+    await screen.findAllByRole("region", { name: "Review loop" })
+    const titles = screen.getAllByRole("region", { name: /review loop$/i }).map((each) => each.querySelector("h2")!.textContent)
+    expect(titles).toEqual(["Review loop", "Review loop", "Earlier review loop"])
+  })
+
   it("has every thread of it", async () => {
     open("PROP-629", of("PROP-629"))
     expect((await screen.findByRole("region", { name: "Pull requests and CI" })).textContent).toContain("GitHub read 42s ago")

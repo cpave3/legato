@@ -243,6 +243,8 @@ func (l *lifecycle) merge(before WorkStage) WorkStage {
 	switch {
 	case len(l.f.PRs) > 0 && len(l.f.openPRs()) == 0:
 		stage.Status, stage.Detail, stage.At = WorkStageDone, l.f.endings(), l.f.endedAt()
+	case l.operatorsMerge(before):
+		stage.Status, stage.Detail = WorkStageNow, l.state.Decision.Reason
 	case len(l.f.waits()) > 0:
 		stage.Detail = l.f.waits()[0].inFull()
 	case l.state.State == WorkReadyToMerge, l.state.Rule == WorkRuleMergesItself:
@@ -253,6 +255,19 @@ func (l *lifecycle) merge(before WorkStage) WorkStage {
 		stage.Detail = "after the " + l.lastBefore()
 	}
 	return stage
+}
+
+// operatorsMerge says the decision that leads is to merge, or to give the
+// review the merge waits for and no stage before it is at.
+func (l *lifecycle) operatorsMerge(before WorkStage) bool {
+	switch d := l.state.Decision; {
+	case d == nil:
+		return false
+	case d.Kind == WorkDecideReview:
+		return len(l.loops) > 0 || before.Status != WorkStageNow
+	default:
+		return d.Kind == WorkDecideMerge
+	}
 }
 
 // lastBefore is the stage the merge comes after.

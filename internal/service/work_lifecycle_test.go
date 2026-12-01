@@ -123,6 +123,16 @@ func TestTheLifecycleByState(t *testing.T) {
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready now 2 of the brief to work through@01:40", "Merge ahead after the brief and ready"}},
 		"ready to merge": {WorkFacts{PRs: []WorkPRFact{open}, Loops: []WorkLoopFact{loop(clean)}},
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready done", "Merge now #12 is ready to merge"}},
+		"the operator's to merge despite checks that fail on its base": {WorkFacts{PRs: []WorkPRFact{func() WorkPRFact {
+			pr := open
+			pr.FailingOnBase = []string{"e2e"}
+			return pr
+		}()}, Loops: []WorkLoopFact{loop(clean)}}, []string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready done", "Merge now #12 is mergeable, but e2e failing (also failing on its base)"}},
+		"the operator's to review after its loop": {WorkFacts{PRs: []WorkPRFact{func() WorkPRFact {
+			pr := open
+			pr.RequiredApprovals, pr.Verdict = 1, PRVerdict{State: PRNeedsReview, Label: "Blocked: needs a required review", Reasons: []PRReason{{Kind: PRNeedsReview}}}
+			return pr
+		}()}, Loops: []WorkLoopFact{loop(clean)}}, []string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Brief and ready done", "Merge now #12 waits only for a required review"}},
 		"pushed to since its approval": {WorkFacts{PRs: []WorkPRFact{draft}, Loops: []WorkLoopFact{loop(func(l *WorkLoopFact) { clean(l); l.Layers[0].CleanHead = "older" })}},
 			[]string{"Built done #12@01:00", "Review pass 1 done approved@01:30", "Re-entry now #12 was pushed to since the review approved it", "Brief and ready ahead after an approval", "Merge ahead after the brief and ready"}},
 		"approved and ready, with checks failing": {WorkFacts{PRs: []WorkPRFact{func() WorkPRFact {

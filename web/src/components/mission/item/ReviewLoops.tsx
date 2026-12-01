@@ -35,14 +35,15 @@ function loopAside(loop: WorkLoop): string {
   return loop.open ? passes : `${passes} · ${(loop.outcome || "ended").replaceAll("_", " ")}`
 }
 
-// ReviewLoops are an item's reviews, each with its passes, the newest first.
+// ReviewLoops are an item's reviews, each with its passes: those open first, then the
+// newest.
 export function ReviewLoops({ item, now }: { item: WorkItemView; now: number }) {
-  const loops = [...item.facts?.loops ?? []].reverse()
+  const loops = [...item.facts?.loops ?? []].reverse().sort((a, b) => Number(b.open) - Number(a.open))
   return loops.map((loop, i) => {
     const shared = sharers(loop, item)
     const passes = [...loop.passes ?? []].reverse()
     return (
-      <MainSection key={loop.id} id={`loop-${loop.id}`} title={i === 0 ? "Review loop" : "Earlier review loop"} aside={<>
+      <MainSection key={loop.id} id={`loop-${loop.id}`} title={loop.open || i === 0 ? "Review loop" : "Earlier review loop"} aside={<>
         {loopAside(loop)}
         {shared.map((card) => <span key={card}> · shared with <CardLink taskId={card} card={item.cards[card]} /></span>)}
         {loop.run_id && <> · <Link to={`/workflows/runs/${encodeURIComponent(loop.run_id)}`} className={textLink}>Open run</Link></>}
