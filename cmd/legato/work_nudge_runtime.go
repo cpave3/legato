@@ -69,9 +69,9 @@ func agentActors(agents service.AgentService) service.WorkActors {
 			return messenger.QueueMessage(service.WithAgentSlot(ctx, on.Slot), on.TaskID, text)
 		}
 	}
-	if slots, ok := agents.(service.SlotAgents); ok {
+	if slots, ok := agents.(service.ExecutionStopper); ok {
 		actors[service.WorkActStopAgent] = func(ctx context.Context, on service.WorkActOn, _ string) error {
-			return slots.KillAgentInSlot(ctx, on.TaskID, nameOrMain(on.Slot))
+			return slots.KillExecutionInSlot(ctx, on.TaskID, nameOrMain(on.Slot), on.ID)
 		}
 	}
 	if interrupted, ok := agents.(service.InterruptedAgents); ok {

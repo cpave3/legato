@@ -19,7 +19,7 @@ func newParkFixture(t *testing.T) (*engineFixture, *actorLog, map[string]string)
 	acts := WorkActors{}
 	for act, id := range map[string]func(WorkActOn) string{
 		WorkActCancelRun: func(on WorkActOn) string { return on.RunID }, WorkActEndLoop: func(on WorkActOn) string { return on.LoopID },
-		WorkActStopAgent:     func(on WorkActOn) string { return on.TaskID + " " + on.Slot },
+		WorkActStopAgent:     func(on WorkActOn) string { return on.TaskID + " " + on.Slot + " " + on.ID },
 		WorkActCloseApproval: func(on WorkActOn) string { return on.ID }, WorkActCloseItem: func(on WorkActOn) string { return on.ID },
 		WorkActRejectPlan: func(on WorkActOn) string { return on.ID }, WorkActCloseBrief: func(on WorkActOn) string { return on.ID },
 	} {
@@ -75,7 +75,7 @@ func TestParkStopsWhatItListed(t *testing.T) {
 	}
 	parked, err := f.engine.Park(ctx, operator, "card", "Not now", listed.Confirm)
 	f.ok(err)
-	did.want(t, "cancel_run wr-card", "cancel_run wr-child-card", "end_loop " + loops["card"], "stop_agent card main", "close_approval ap-card", "close_item op-card", "reject_plan pl-card", "close_brief rb-card")
+	did.want(t, "cancel_run wr-card", "cancel_run wr-child-card", "end_loop " + loops["card"], "stop_agent card main ex-card", "close_approval ap-card", "close_item op-card", "reject_plan pl-card", "close_brief rb-card")
 	if !parked.Parked {
 		t.Error("not parked")
 	}

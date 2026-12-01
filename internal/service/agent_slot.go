@@ -112,6 +112,29 @@ func (a *agentService) KillAgentInSlot(ctx context.Context, taskID, slot string)
 	return a.stopAgentInSlot(ctx, taskID, slot, true)
 }
 
+// ErrAgentReplaced is a slot whose agent is not the one that was to be stopped.
+var ErrAgentReplaced = errors.New("another agent was started in its place")
+
+// ExecutionStopper stops one execution of a slot (Park).
+type ExecutionStopper interface {
+	KillExecutionInSlot(ctx context.Context, taskID, slot, executionID string) error
+}
+
+// KillExecutionInSlot stops the agent of a slot if it is that execution, and
+// refuses another (ErrAgentReplaced). One that ended is none to stop.
+func (a *agentService) KillExecutionInSlot(ctx context.Context, taskID, slot, executionID string) error {
+	session, err := a.store.GetAgentSessionInSlot(ctx, taskID, slot)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return a.clearStopped(ctx, taskID, slot, true)
+	case err != nil:
+		return err
+	case session.ExecutionID != executionID:
+		return fmt.Errorf("%w: %s", ErrAgentReplaced, AgentSlotKey(taskID, slot))
+	}
+	return a.stopSession(ctx, session, true)
+}
+
 func (a *agentService) GetAgentSessionInSlot(ctx context.Context, taskID, slot string) (*store.AgentSession, error) {
 	return a.store.GetAgentSessionInSlot(ctx, taskID, slot)
 }

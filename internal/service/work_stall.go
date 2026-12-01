@@ -125,7 +125,8 @@ type WorkActOn struct {
 	RunID  string `json:"run_id,omitempty"`
 	Step   string `json:"step,omitempty"`
 	LoopID string `json:"loop_id,omitempty"`
-	// ID is of an approval, an operator item or a plan.
+	// ID is of an approval, an operator item or a plan, or the execution of an
+	// agent to stop.
 	ID string `json:"id,omitempty"`
 }
 

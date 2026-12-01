@@ -133,7 +133,7 @@ func (f *WorkFacts) parkWorkers() []WorkParkStop {
 	for i := range f.Agents {
 		if agent := &f.Agents[i]; agent.running() {
 			stops = append(stops, WorkParkStop{Act: WorkActStopAgent, ID: agent.ExecutionID, Label: fmt.Sprintf("Stop %s (%s)", lowerFirst(agent.name()), agent.TaskID),
-				on: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}})
+				on: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot, ID: agent.ExecutionID}})
 		}
 	}
 	return stops
