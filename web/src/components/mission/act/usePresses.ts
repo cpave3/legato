@@ -44,7 +44,10 @@ export function usePresses(off: boolean) {
   const busy = useRef(new Set<string>())
   const offNow = useRef(off)
   useEffect(() => { offNow.current = off }, [off])
-  const readAgain = () => { void client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) }) }
+  const readAgain = () => {
+    void client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })
+    void client.invalidateQueries({ queryKey: queryKeys.shipping(baseUrl) })
+  }
 
   // once runs for a decision alone, busy until all of it is done and said.
   const once = async <T,>(item: WorkItem, decision: WorkDecision, refusal: T, run: () => Promise<T>): Promise<T> => {

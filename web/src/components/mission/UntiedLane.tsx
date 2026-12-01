@@ -15,7 +15,7 @@ const kinds: Record<string, string> = { run: "Run", loop: "Review loop", agent: 
 const threadName = (thread: UntiedThread) => `${kinds[thread.kind] ?? thread.kind} ${thread.thread_id}`
 
 // ChooseCard ties a thread to the card chosen; off, while open, holds it.
-function ChooseCard({ thread, off, onClose }: { thread: UntiedThread; off: boolean; onClose: () => void }) {
+export function ChooseCard({ thread, off, onClose }: { thread: UntiedThread; off: boolean; onClose: () => void }) {
   const { baseUrl } = useServer()
   const client = useQueryClient()
   const [task, setTask] = useState("")

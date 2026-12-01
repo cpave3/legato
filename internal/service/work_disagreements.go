@@ -20,10 +20,10 @@ import (
 
 // The surfaces (work_disagreements.surface).
 const (
-	// WorkSurfaceCard is the board card's work and WorkSurfaceRun a run page's
-	// decisions, both read from the engine (LEG-746);
-	// WorkSurfaceAttention Attention's open needs-you items, and
-	// WorkSurfaceShipping what judgeShipping says of a loop.
+	// WorkSurfaceCard is the board card's work, WorkSurfaceRun a run page's
+	// decisions (LEG-746) and WorkSurfaceShipping the state Shipping shows of a
+	// loop (LEG-747), each read from the engine; WorkSurfaceAttention
+	// Attention's open needs-you items.
 	WorkSurfaceCard      = "card"
 	WorkSurfaceAttention = "attention"
 	WorkSurfaceRun       = "run"
@@ -328,35 +328,35 @@ func (c *workComparison) shownLoops() map[string]string {
 	return owners
 }
 
+// shippingAnswer is the state the rows show of an item, with their phases: the
+// item's, on each, for one that is shown at all.
 func shippingAnswer(item WorkItem, loops []ShippingLoop) workAnswer {
-	ready, needsYou, phases := true, false, []string{}
-	for _, loop := range loops {
-		ready, needsYou = ready && loop.Ready, needsYou || loop.NeedsYou
-		phases = append(phases, loop.Phase)
+	answer := workAnswer{agrees: true}
+	var says []string
+	for i := range loops {
+		state := loops[i].shownState()
+		says = append(says, nameOr(state, workSaysNothing)+": "+loops[i].Phase)
+		answer.agrees = answer.agrees && loops[i].agrees(item, state)
 	}
-	says := strings.Join(phases, ", ")
-	switch {
-	case needsYou:
-		says = "needs you: " + says
-	case ready:
-		says = "ready: " + says
-	}
-	return workAnswer{says: says, agrees: shippingAgrees(item, ready, needsYou)}
+	answer.says = strings.Join(says, ", ")
+	return answer
 }
 
-// shippingAgrees: an item whose state is of its review or its merge needs
-// Shipping's word for it; of anything else Shipping knows nothing. What
-// Shipping says is the operator's must be so.
-func shippingAgrees(item WorkItem, ready, needsYou bool) bool {
-	switch {
-	case item.State == WorkReadyToMerge:
-		return ready
-	case item.State == WorkNeedsReview || item.Rule == WorkRuleStuckLoop:
-		return needsYou
-	case ready || needsYou:
-		return item.Lane == WorkLaneNeedsYou
+// shownState is the state a loop's row shows, "" for none.
+func (l *ShippingLoop) shownState() string {
+	if l.Work == nil {
+		return ""
 	}
-	return true
+	return l.Work.State
+}
+
+// agrees says a row, which shows a state, says what the item is.
+func (l *ShippingLoop) agrees(item WorkItem, state string) bool {
+	ready := item.State == WorkReadyToMerge
+	if item.State == WorkParked {
+		state = nameOr(state, WorkParked)
+	}
+	return state == item.State && l.Ready == ready && l.NeedsYou == (item.Lane == WorkLaneNeedsYou && !ready)
 }
 
 // Disagreements lists the newest first, only those that stand for open.

@@ -2,6 +2,8 @@
 // (service.CardWork, service.RunWork): what cardWork.ts draws. The fields are
 // named as a work item's (workItems.ts).
 
+import type { WorkActOn, WorkWaiting } from "./workItems"
+
 export interface CardDecision {
   id: string
   kind: string
@@ -13,6 +15,9 @@ export interface CardDecision {
   choices?: { id: string; label: string }[]
   // The run it is of, and that run's step.
   run?: { id: string; step?: string }
+  // What its choices, or its one act, are taken on, and what was pressed of it.
+  on?: WorkActOn
+  waiting?: WorkWaiting
 }
 
 export interface CardWork {
@@ -25,6 +30,8 @@ export interface CardWork {
   pass?: number
   last_progress_at?: string
   decision?: CardDecision
+  // Its other decisions; a review loop's are its own.
+  also?: CardDecision[]
   behind: string[]
   worker?: { instance_id: string; name: string; as_of?: string }
   as_of: string

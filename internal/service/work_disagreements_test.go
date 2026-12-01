@@ -130,21 +130,31 @@ func TestShippingIsCompared(t *testing.T) {
 	f.exec(`UPDATE workflow_runs SET status = 'running'`)
 	f.exec(`UPDATE workflow_steps SET status = 'running'`)
 	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card"}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingReviewing}}})
-	f.compare()
+	says := func(l ShippingLoop, state, lane string) {
+		l.LoopID = loop
+		if state != "" {
+			l.Work = &CardWork{TaskID: "card", State: state, Lane: lane}
+		}
+		f.log.UseShipping(fakeShipping{loops: []ShippingLoop{l}})
+		f.compare()
+	}
+	says(ShippingLoop{Phase: ShippingReviewing}, WorkInReview, WorkLaneMoving)
 	f.wantOpen("card", nil)
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingHeld, NeedsYou: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs you: held"})
-	f.log.UseShipping(fakeShipping{loops: []ShippingLoop{{LoopID: loop, Phase: ShippingWatching, Ready: true}}})
-	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching"})
+	says(ShippingLoop{Phase: ShippingHeld, NeedsYou: true}, WorkNeedsDecision, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "needs_decision: held"})
+	says(ShippingLoop{Phase: ShippingWatching, Ready: true}, WorkReadyToMerge, WorkLaneNeedsYou)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready_to_merge: watching"})
+	// The state alone is not all a row says.
+	says(ShippingLoop{Phase: ShippingReviewing, NeedsYou: true}, WorkInReview, WorkLaneMoving)
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "in_review: reviewing"})
+	says(ShippingLoop{Phase: ShippingReviewing}, "", "")
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing"})
 
 	// A surface that fails leaves what it said, and stops no other.
 	f.log.UseShipping(fakeShipping{err: errors.New("the database is locked")})
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES ('pl-1', 'card', 'The plan', 'proposed')`)
 	f.compare()
-	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "ready: watching", WorkSurfaceAttention: "nothing"})
+	f.wantOpen("card", map[string]string{WorkSurfaceShipping: "nothing: reviewing", WorkSurfaceAttention: "nothing"})
 }
 
 // The disagreements of an item that goes are resolved; those are kept 30

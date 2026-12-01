@@ -13,15 +13,16 @@ import { renderWithQueryClient } from "../../test/renderWithQueryClient"
 // leaves the active list as soon as the read comes back.
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
-vi.mock("../../lib/api", () => ({ apiFetch }))
+vi.mock("../../lib/api", async (original) => ({ ...await original<object>(), apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 
 const waiting: ShippingLoop = {
   loop_id: "rl-1", kind: "child_run", caller: "ship-it", run_id: "wr-1", link: "/workflows/runs/wr-1", task: { id: "LEG-7", title: "Fix login" }, repo: "acme/widget",
   layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, status: pull("ready") }],
   phase: "waiting_for_merge", summary: "Approved · waiting for the merge", pass: 1, max_passes: 5, needs_you: false, open: false, outcome: "approved", ready: true, read_at: "2026-11-30T02:00:00Z",
+  work: { task_id: "LEG-7", key: "LEG-7", state: "ready_to_merge", lane: "needs_you", reason: "#12 is ready to merge", behind: [], as_of: "2026-11-30T02:00:00Z" },
 }
-const merged: ShippingLoop = { ...waiting, phase: "ended", outcome: "merged", settling: true, summary: "Merged",
+const merged: ShippingLoop = { ...waiting, work: undefined, ready: false, phase: "ended", outcome: "merged", settling: true, summary: "Merged",
   layers: [{ ...waiting.layers[0], state: "merged" }] }
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
@@ -39,6 +40,7 @@ describe("Refresh on the Shipping page", () => {
         if (github === merged) await new Promise<void>(resolve => { release = resolve })
         return json({ loops, refreshed_at: new Date().toISOString() })
       }
+      if (path === "/api/work-items") return json({ items: [], sources: [], needs_you: { items: [], may_need_you: [] } })
       throw new Error(`unexpected ${path}`)
     })
     renderWithQueryClient(<MemoryRouter><ShippingPage /></MemoryRouter>)
@@ -47,7 +49,7 @@ describe("Refresh on the Shipping page", () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("", "/api/shipping/refresh", { method: "POST" }))
     await screen.findByRole("button", { name: "Refresh" })
     const row = await screen.findByRole("listitem")
-    expect(row).toHaveAttribute("data-status", "ready")
+    expect(row).toHaveAttribute("data-place", "ready")
     expect(row).toHaveTextContent("Ready to merge")
 
     // Merged on GitHub; Refresh shows it is working until the read is back.
@@ -64,13 +66,14 @@ describe("Refresh on the Shipping page", () => {
     expect(screen.getByText("No review loops are open.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Recently ended 1" }))
     const ended = screen.getByRole("listitem")
-    expect(ended).toHaveAttribute("data-status", "ended")
+    expect(ended).toHaveAttribute("data-place", "ended")
     expect(within(ended).getByText("Merged on GitHub · Legato is catching up")).toBeInTheDocument()
   })
 
   it("says when the refresh itself failed", async () => {
     apiFetch.mockImplementation(async (_base: string, path: string) => {
       if (path === "/api/shipping") return json({ loops: [waiting] })
+      if (path === "/api/work-items") return json({ items: [], sources: [], needs_you: { items: [], may_need_you: [] } })
       return new Response("database is locked", { status: 500 })
     })
     renderWithQueryClient(<MemoryRouter><ShippingPage /></MemoryRouter>)

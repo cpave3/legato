@@ -18,8 +18,9 @@ import (
 // never for a loop waiting at a gate. RefreshShipping reads GitHub now for
 // every pull request the page lists as active, as the reviewer App, in one
 // read per loop (ReviewWatchSession.Watch, the one read of LEG-725), keeps
-// what it found where every surface reads it and on the loops' records, and
-// asks the loops and the waits to catch up.
+// what it found where every surface reads it and on the loops' records,
+// asks the loops and the waits to catch up, and has the work items it read
+// worked out again.
 
 // ShippingRefreshGap is the least time between two reads of GitHub for the
 // page: a second press, or a second phone, within it gets the last read.
@@ -104,7 +105,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	}
 	var active []ShippingLoop
 	for _, loop := range view.Loops {
-		if (loop.Open || loop.Phase == ShippingWaitingForMerge) && len(loop.Layers) > 0 {
+		if loop.active() && len(loop.Layers) > 0 {
 			active = append(active, loop)
 		}
 	}
@@ -118,7 +119,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 	db := c.engine.db
 	refused := map[string]bool{}
 	var errs []ShippingRefreshError
-	var hosts []string
+	var hosts, cards []string
 	var read []events.PRRef
 	for _, loop := range active {
 		if refused[loop.Repo] {
@@ -139,6 +140,9 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 		recordPRStatuses(ctx, db, nil, loop.Repo, at, layers)
 		read = append(read, prRefs(loop.Repo, numbers...)...)
+		if loop.Task != nil {
+			cards = append(cards, loop.Task.ID)
+		}
 		if loop.Open {
 			// The check items the heads read now settle close at once.
 			if err := c.engine.settleWatchedChecks(ctx, loop.LoopID, layers); err != nil {
@@ -160,7 +164,7 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 	}
 	c.catchUp(ctx, hosts, read)
-	return errs, nil
+	return errs, c.workOutRead(ctx, cards, read)
 }
 
 // catchUp wakes what waits on the pull requests just read: the pull request
@@ -177,6 +181,22 @@ func (c *ReviewRunCaller) catchUp(ctx context.Context, hosts []string, read []ev
 	for _, host := range hosts {
 		c.Changed(host)
 	}
+}
+
+// workOutRead has the items the read was of worked out again: the loops', and
+// those of their pull requests.
+func (c *ReviewRunCaller) workOutRead(ctx context.Context, cards []string, read []events.PRRef) error {
+	work, ok := c.workReader().(interface {
+		WorkOutRead(ctx context.Context, cards, prs []string) error
+	})
+	if !ok || len(read) == 0 {
+		return nil
+	}
+	prs := make([]string, 0, len(read))
+	for _, pr := range read {
+		prs = append(prs, WorkPRID(pr.Repo, pr.Number))
+	}
+	return work.WorkOutRead(ctx, cards, prs)
 }
 
 // shippingRefreshError is a loop's failed read, as the page says it. A

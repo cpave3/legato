@@ -353,7 +353,8 @@ func (o *workOwners) loopByID(ctx context.Context, id string) workOwner {
 
 // pr is a pull request's owner, from every place that names it: its layer's
 // author in an open loop, else the card that tracks its branch, else owner
-// lookup, else its open loop's owner. A closed loop ties nothing to itself.
+// lookup, else the owner of its loop, open or approved with a caller that
+// waits for the merge. Any other closed loop ties nothing to itself.
 func (o *workOwners) pr(ctx context.Context, places []store.WorkPR) workOwner {
 	for _, rule := range []func(context.Context, []store.WorkPR) workOwner{o.prLayer, o.prBranch, o.prLookup, o.prLoop} {
 		if owner := rule(ctx, places); owner.Task != "" {
@@ -383,9 +384,10 @@ func (o *workOwners) prLookup(ctx context.Context, places []store.WorkPR) workOw
 	return o.firstNamed(ctx, WorkViaLookup, o.lookup(ctx, places))
 }
 
-// prLoop is its open loop's owner.
+// prLoop is the owner of its open loop, else of one that a caller waits for.
 func (o *workOwners) prLoop(ctx context.Context, places []store.WorkPR) workOwner {
-	for _, place := range openLoopPlaces(places) {
+	awaited := slices.DeleteFunc(slices.Clone(places), func(place store.WorkPR) bool { return !place.LoopAwaited })
+	for _, place := range append(openLoopPlaces(places), awaited...) {
 		if owner := o.loopByID(ctx, place.LoopID); owner.Task != "" {
 			owner.Via = WorkViaLoop
 			return owner

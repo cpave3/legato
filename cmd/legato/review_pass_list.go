@@ -24,11 +24,29 @@ func runReviewPassListContract(args []string) int {
 	}
 	defer db.Close()
 	engine := service.NewReviewPassService(db, service.ReviewPassOptions{Config: reviewPassConfig(cfg)})
-	view, err := service.NewReviewRunCaller(engine, service.ReviewRunOptions{}).Shipping(context.Background())
+	caller := service.NewReviewRunCaller(engine, service.ReviewRunOptions{})
+	// A command hears no sweep of the state engine: what it says is last known.
+	caller.SetWork(service.NewWorkEngine(db, service.WorkEngineOptions{}))
+	view, err := caller.Shipping(context.Background())
 	if err != nil {
 		return renderCommandError(command, &commandError{Code: "review_loops_unreadable", Message: err.Error(), Exit: exitInternal}, jsonMode)
 	}
 	return writeCommandSuccess(command, view, shippingText(view), jsonMode)
+}
+
+// workSuffix is the state of a loop's work item, and that it is last known.
+func workSuffix(loop service.ShippingLoop) string {
+	switch {
+	case loop.Untied:
+		return ", not tied to any work"
+	case loop.Work == nil:
+		return ""
+	}
+	words := ", " + strings.ToLower(loop.Work.StateWords())
+	if loop.Work.LastKnown() {
+		words += " (last known)"
+	}
+	return words
 }
 
 // shippingText is one line per loop: its phase, its pull requests, its task
@@ -47,9 +65,7 @@ func shippingText(view service.ShippingView) string {
 		if loop.Outcome != "" && phase == service.ShippingEnded {
 			phase += " (" + loop.Outcome + ")"
 		}
-		if loop.NeedsYou {
-			phase += ", needs you"
-		}
+		phase += workSuffix(loop)
 		task := ""
 		if loop.Task != nil {
 			task = loop.Task.ID

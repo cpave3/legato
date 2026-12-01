@@ -125,6 +125,11 @@
         ],
         "run": {
           "id": "wr-629-loop"
+        },
+        "on": {
+          "run_id": "wr-629-loop",
+          "step": "steward/2/watch",
+          "loop_id": "rl-629"
         }
       },
       "behind": [],
@@ -156,6 +161,9 @@
         "run": {
           "id": "wr-asks",
           "step": "build"
+        },
+        "on": {
+          "id": "oi-asks"
         }
       },
       "behind": [],
@@ -217,6 +225,10 @@
         "since": "2026-11-30T05:09:08Z",
         "run": {
           "id": "wr-gate",
+          "step": "choose"
+        },
+        "on": {
+          "run_id": "wr-gate",
           "step": "choose"
         }
       },
@@ -280,6 +292,11 @@
         "run": {
           "id": "wr-steward",
           "step": "wait"
+        },
+        "on": {
+          "run_id": "wr-steward",
+          "step": "wait",
+          "loop_id": "rl-steward"
         }
       },
       "behind": [],
@@ -303,6 +320,9 @@
         "run": {
           "id": "wr-asks",
           "step": "build"
+        },
+        "on": {
+          "id": "oi-asks"
         }
       },
       "behind": [],
@@ -361,6 +381,11 @@
           ],
           "run": {
             "id": "wr-629-loop"
+          },
+          "on": {
+            "run_id": "wr-629-loop",
+            "step": "steward/2/watch",
+            "loop_id": "rl-629"
           }
         },
         "behind": [],
@@ -390,6 +415,11 @@
           ],
           "run": {
             "id": "wr-629-loop"
+          },
+          "on": {
+            "run_id": "wr-629-loop",
+            "step": "steward/2/watch",
+            "loop_id": "rl-629"
           }
         }
       ]
@@ -411,6 +441,9 @@
           "run": {
             "id": "wr-asks",
             "step": "build"
+          },
+          "on": {
+            "id": "oi-asks"
           }
         },
         "behind": [],
@@ -427,6 +460,9 @@
           "run": {
             "id": "wr-asks",
             "step": "build"
+          },
+          "on": {
+            "id": "oi-asks"
           }
         }
       ]
@@ -448,6 +484,10 @@
           "run": {
             "id": "wr-gate",
             "step": "choose"
+          },
+          "on": {
+            "run_id": "wr-gate",
+            "step": "choose"
           }
         },
         "behind": [],
@@ -463,6 +503,10 @@
           "since": "2026-11-30T05:09:08Z",
           "run": {
             "id": "wr-gate",
+            "step": "choose"
+          },
+          "on": {
+            "run_id": "wr-gate",
             "step": "choose"
           }
         }
@@ -509,6 +553,11 @@
           "run": {
             "id": "wr-steward",
             "step": "wait"
+          },
+          "on": {
+            "run_id": "wr-steward",
+            "step": "wait",
+            "loop_id": "rl-steward"
           }
         },
         "behind": [],
@@ -535,6 +584,11 @@
           "run": {
             "id": "wr-steward",
             "step": "wait"
+          },
+          "on": {
+            "run_id": "wr-steward",
+            "step": "wait",
+            "loop_id": "rl-steward"
           }
         }
       ]

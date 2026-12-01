@@ -13,11 +13,12 @@ import (
 )
 
 // The Shipping page (LEG-706): every review loop Legato looks after, whichever
-// caller opened it, with where it stands as the run page says it
+// caller opened it, with its phase as the run page says it
 // (ReviewRunCaller.details), its layers' CI and mergeability, the steward's
 // last wake, the author agent and the reviewer, and the actions the loop's
-// waiting step takes now. It reads only, so any process with the run caller
-// answers. Served by GET /api/shipping and `legato review-pass list`.
+// waiting step takes now. Whether it needs the operator, or is ready, is its
+// work item's state (LEG-747), as the state engine keeps it: the page works
+// out none. It reads only, so any process with the run caller answers. Served by GET /api/shipping and `legato review-pass list`.
 
 // The phases of a loop on the Shipping page.
 const (
@@ -98,11 +99,19 @@ type ShippingLoop struct {
 	// Checks is the open layers' checks together, ShippingChecks*; "" before
 	// they were read.
 	Checks string `json:"checks,omitempty"`
-	// Ready says GitHub would let every open layer merge now
-	// (PRReady), at the head the review approved, with nothing for the
-	// operator to do first. ReadAt is when the open layers were last all
-	// read (RFC 3339), "" while one was not.
-	Ready    bool                 `json:"ready"`
+	// Work is the state of the work item the loop belongs to, with the
+	// decision that leads it: the item's, whichever thread it is of. Also are
+	// its other decisions, the loop's own alone. None for one that ended, and
+	// while no state is known.
+	Work *CardWork `json:"work,omitempty"`
+	// Ready says the item is ready to merge, and NeedsYou that it needs the
+	// operator otherwise; as last known where Work says so. Untied says the
+	// loop is tied to no work item, which claims neither.
+	Ready    bool `json:"ready"`
+	NeedsYou bool `json:"needs_you"`
+	Untied   bool `json:"untied,omitempty"`
+	// ReadAt is when the open layers were last all read (RFC 3339), "" while
+	// one was not.
 	ReadAt   string               `json:"read_at,omitempty"`
 	Findings *ReviewFindingCounts `json:"findings,omitempty"`
 	// Steward is the steward while it watches: held, its last wake and
@@ -118,8 +127,7 @@ type ShippingLoop struct {
 	ReviewerModel  string                `json:"reviewer_model,omitempty"`
 	// Actions are what the waiting step takes now, by the step action route:
 	// another_pass, message, stop_watching, watch_again, end.
-	Actions  []string `json:"actions,omitempty"`
-	NeedsYou bool     `json:"needs_you"`
+	Actions []string `json:"actions,omitempty"`
 	// Open says the loop is listed as active: its record is open, or it
 	// waits for the merge. False once GitHub says every layer merged or
 	// closed (Settling), before the loop itself catches up.
@@ -213,7 +221,7 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 	// The loops GitHub just said merged or closed head the ended ones.
 	ended = append(settling, ended...)
 	view.Loops = append(append(view.Loops, waiting...), ended...)
-	return view, nil
+	return view, c.showWork(ctx, view.Loops)
 }
 
 // ShippingOf are the given loops as Shipping lists them, oldest first.
@@ -226,7 +234,68 @@ func (c *ReviewRunCaller) ShippingOf(ctx context.Context, loopIDs []string) ([]S
 	for i := range recs {
 		loops = append(loops, c.shippingLoop(ctx, &recs[i]))
 	}
-	return loops, nil
+	return loops, c.showWork(ctx, loops)
+}
+
+// active says the page lists the loop as open, or waiting for the merge.
+func (l *ShippingLoop) active() bool { return l.Open || l.Phase == ShippingWaitingForMerge }
+
+// SetWork gives the page the work items' states. Without it no loop claims
+// one.
+func (c *ReviewRunCaller) SetWork(work WorkReader) {
+	c.workMu.Lock()
+	defer c.workMu.Unlock()
+	c.work = work
+}
+
+func (c *ReviewRunCaller) workReader() WorkReader {
+	c.workMu.Lock()
+	defer c.workMu.Unlock()
+	return c.work
+}
+
+// showWork gives the active loops their items' states, in one read.
+func (c *ReviewRunCaller) showWork(ctx context.Context, loops []ShippingLoop) error {
+	var cards []string
+	for i := range loops {
+		loop := &loops[i]
+		loop.Untied = loop.active() && loop.Task == nil
+		if loop.active() && loop.Task != nil && !slices.Contains(cards, loop.Task.ID) {
+			cards = append(cards, loop.Task.ID)
+		}
+	}
+	reader := c.workReader()
+	if reader == nil || len(cards) == 0 {
+		return nil
+	}
+	work, err := reader.CardWork(ctx, cards)
+	if err != nil {
+		return err
+	}
+	for i := range loops {
+		if loop := &loops[i]; loop.active() && loop.Task != nil && work[loop.Task.ID] != nil {
+			loop.show(*work[loop.Task.ID])
+		}
+	}
+	return nil
+}
+
+// show gives a loop its item's state, and of the item's other decisions the
+// loop's own.
+func (l *ShippingLoop) show(work CardWork) {
+	work.Also = slices.DeleteFunc(slices.Clone(work.Also), func(d CardDecision) bool { return !l.owns(&d) })
+	l.Work, l.Ready = &work, work.State == WorkReadyToMerge
+	l.NeedsYou = work.Lane == WorkLaneNeedsYou && !l.Ready
+}
+
+// owns says a decision is of the loop, its run, or one of its pull requests.
+func (l *ShippingLoop) owns(d *CardDecision) bool {
+	if d.On.LoopID == l.LoopID || (d.Run != nil && d.Run.ID == l.RunID) || d.ID == d.Kind+":"+l.LoopID {
+		return true
+	}
+	return slices.ContainsFunc(l.Layers, func(layer ShippingLayer) bool {
+		return d.ID == d.Kind+":"+WorkPRID(l.Repo, layer.Number)
+	})
 }
 
 // shippingLoop is one loop record as the Shipping page shows it.
@@ -261,7 +330,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		d = ReviewRunDetails{Phase: ReviewPhaseEnded}
 	}
 	loop.Summary, loop.Reason, loop.Findings, loop.Steward = d.Summary, d.Reason, d.Findings, d.Steward
-	loop.ApprovalStands, loop.Actions, loop.NeedsYou = d.ApprovalStands, d.Actions, d.NeedsYou
+	loop.ApprovalStands, loop.Actions = d.ApprovalStands, d.Actions
 	loop.AuthorAway, loop.Fixes = d.AuthorAway, d.Fixes
 	loop.Reviewer, loop.ReviewerModel = rec.Reviewer, rec.ReviewerModel
 	if rec.ReviewerTier != "" {
@@ -292,9 +361,9 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Phase, loop.Open, loop.Settling, loop.Step, loop.Outcome = ShippingEnded, false, true, "", outcome
 	}
 	if !loop.Open {
-		loop.Summary, loop.Actions, loop.NeedsYou, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, false, nil
+		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
 	}
-	judgeShipping(&loop, moved)
+	loop.HeadMoved = moved && (loop.Phase == ShippingApproved || loop.Phase == ShippingWatching || loop.Phase == ShippingWaitingForMerge)
 	return loop
 }
 
@@ -330,37 +399,6 @@ func (c *ReviewRunCaller) shippingLayers(ctx context.Context, rec *store.ReviewL
 		loop.Checks = ShippingChecksPending // it waits for a re-run
 	}
 	return moved
-}
-
-// judgeShipping says whether a loop needs the operator, and whether it is
-// ready to merge, from its phase and where its open layers stand.
-func judgeShipping(loop *ShippingLoop, moved bool) {
-	approved := loop.Phase == ShippingApproved || loop.Phase == ShippingWatching || loop.Phase == ShippingWaitingForMerge
-	if loop.Phase == ShippingStuck || loop.Phase == ShippingHeld {
-		loop.NeedsYou = true
-	}
-	if !approved {
-		return
-	}
-	loop.HeadMoved = moved
-	ready, open := true, 0
-	for _, layer := range loop.Layers {
-		if layer.State != "" && layer.State != "open" {
-			continue
-		}
-		open++
-		ready = ready && layer.Status.State == PRReady
-		for _, blocker := range layer.Status.Blockers() {
-			// The steward sees to a conflict or a base that moved on; what
-			// branch protection asks, and checks failing after approval,
-			// are the operator's, and all of it with no steward.
-			steward := loop.Phase == ShippingWatching && (blocker.Kind == PRConflicts || blocker.Kind == PRBehind || blocker.Kind == PRChangesRequested)
-			loop.NeedsYou = loop.NeedsYou || !steward
-		}
-	}
-	// A steward re-enters review on a push by itself.
-	loop.NeedsYou = loop.NeedsYou || (moved && loop.Phase != ShippingWatching)
-	loop.Ready = ready && open > 0 && !moved && !loop.NeedsYou
 }
 
 // runLayer is a loop's pull request as its record keeps it, and where it

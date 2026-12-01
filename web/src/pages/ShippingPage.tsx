@@ -7,23 +7,35 @@ import { useLoopUsage } from "../hooks/useTokenUsage"
 import { usageLink, usageWords, type UsageRow } from "../lib/tokenUsage"
 import { useNow } from "../hooks/useNow"
 import { workflowStepAction, type ReviewLoopAction } from "../lib/workflow"
-import { authorState, ciTrouble, ciWords, draftProblemWords, inFilter, refreshErrorWords, shippingStatus, sortShipping, statusLabel, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop, type ShippingStatus } from "../lib/shipping"
+import { useWorkItems } from "../hooks/useWorkItems"
+import { actedItem } from "../lib/cardWork"
+import type { CardWork } from "../lib/card-work-types"
+import { clock, engineLate, itemLastKnown, knownAt, missionPath } from "../lib/mission"
+import type { WorkItem, WorkView } from "../lib/workItems"
+import { authorState, ciWords, draftProblemWords, inFilter, loopThread, phaseWords, refreshErrorWords, shippingLook, shippingPlace, shippingWords, sortShipping, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop } from "../lib/shipping"
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
 import { ago } from "../lib/workflowView"
+import { ActsProvider } from "../components/mission/act/ActsProvider"
+import { ActSaid, DecisionAction } from "../components/mission/act/DecisionAction"
+import { Stopped } from "../components/mission/Notices"
+import { Chip } from "../components/mission/parts"
+import { ChooseCard } from "../components/mission/UntiedLane"
+import { useAnswered, type Retry } from "../components/mission/useAnswered"
 import { Button } from "../components/ui/Button"
 import { ReconcileNotes } from "../components/ReviewLoopFacts"
 import { AsOf } from "../components/PullState"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useConfirm } from "../components/ui/useConfirm"
+import type { Tone } from "../components/mission/look"
 import { cn } from "../lib/utils"
 
 // The Shipping page (LEG-706, LEG-714): every review loop Legato looks
-// after, whichever caller opened it, each led by its status (ready to
-// merge, needs you, agent working, in review, approved but not ready,
-// ended), with its pull requests' CI and mergeability, the steward, the
-// author and the reviewer, and the actions its waiting step takes.
-// Refresh reads GitHub again for the listed pull requests. See
-// docs/ai/web-ui.md § Shipping.
+// after, whichever caller opened it, each led by the state of its work item as
+// the state engine has it, with that item's decision (LEG-747), and then the
+// loop's own: its phase, its pull requests' CI and mergeability, the steward,
+// the author and the reviewer, and the actions its waiting step takes. The
+// page works out no state. Refresh reads GitHub again for the listed pull
+// requests. See docs/ai/web-ui.md § Shipping.
 
 const filters: { value: ShippingFilter; label: string }[] = [
   { value: "ready", label: "Ready to merge" },
@@ -32,18 +44,8 @@ const filters: { value: ShippingFilter; label: string }[] = [
   { value: "ended", label: "Recently ended" },
 ]
 
-// Each status's glyph and tones, in the board's vocabulary: needs you is
-// amber ◆; ready to merge is green ✓ and the only tinted row; the author
-// at work is the accent ●; a review under way blue ◎; approved but not
-// ready, and ended, neutral.
-const looks: Record<ShippingStatus, { glyph: string; chip: string; row: string }> = {
-  ready: { glyph: "✓", chip: "bg-lw-live text-lw-ground", row: "border-lw-live bg-lw-live-soft border-l-4" },
-  needs: { glyph: "◆", chip: "bg-lw-needs-soft text-lw-needs", row: "border-lw-needs border-l-4" },
-  agent: { glyph: "●", chip: "bg-lw-accent-soft text-lw-accent-text", row: "border-lw-line border-l-4 border-l-lw-accent" },
-  review: { glyph: "◎", chip: "bg-lw-done-soft text-lw-done", row: "border-lw-line border-l-4 border-l-lw-done" },
-  approved: { glyph: "○", chip: "bg-lw-idle-soft text-lw-text-2", row: "border-lw-line border-l-4 border-l-lw-line-strong" },
-  ended: { glyph: "■", chip: "bg-lw-idle-soft text-lw-text-2", row: "border-lw-line" },
-}
+// The edge of a row, in its lane's tone.
+const edges: Record<Tone, string> = { needs: "border-l-lw-needs", error: "border-l-lw-error", live: "border-l-lw-live", done: "border-l-lw-done", plain: "border-l-lw-line-strong" }
 
 // The actions a row offers: those of the run page but Message the author,
 // which needs the run page's message box.
@@ -56,6 +58,7 @@ export function ShippingPage() {
   const loops = sortShipping(shipping.data?.loops ?? [])
   const shown = loops.filter(loop => inFilter(loop, filter))
   const anyOpen = loops.some(loop => inFilter(loop, "active"))
+  const work = useWork(now)
   const usage = useLoopUsage(shown.map(loop => loop.loop_id))
   const updated = updatedWords(shipping.updatedAt, now)
   return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
@@ -82,17 +85,49 @@ export function ShippingPage() {
           const count = loops.filter(loop => inFilter(loop, item.value)).length
           return <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)}
             className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[13px]", filter === item.value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
-            {item.label} <span className={cn("font-lw-mono text-xs", count > 0 && item.value === "needs" && "text-lw-needs", count > 0 && item.value === "ready" && "font-semibold text-lw-live")}>{count}</span>
+            {item.label} <span className={cn("font-lw-mono text-xs", count > 0 && (item.value === "needs" || item.value === "ready") && "text-lw-needs")}>{count}</span>
           </button>
         })}
       </div>}
       {!shipping.loading && !shipping.error && !anyOpen && (filter === "active" || filter === "ready") && <p className="mt-6 text-sm text-lw-text-2">No review loops are open.</p>}
-      {shown.length > 0 && <ul aria-label="Review loops" className="mt-4 flex flex-col gap-3">
-        {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} usage={usage[loop.loop_id]} now={now} reload={shipping.reload} />)}
-      </ul>}
+      {work.late && loops.length > 0 && <div className="mt-3"><Stopped {...work.late} {...work.retry} /></div>}
+      <ActsProvider items={acted(loops, work.view)} off={work.off}>
+        {shown.length > 0 && <ul aria-label="Review loops" className="mt-4 flex flex-col gap-3">
+          {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} usage={usage[loop.loop_id]} now={now} reload={shipping.reload} work={work} />)}
+        </ul>}
+      </ActsProvider>
       {loops.length > 0 && shown.length === 0 && (filter === "needs" || filter === "ended" || (filter === "ready" && anyOpen)) && <p className="mt-6 text-sm text-lw-text-2">{emptyWords[filter]}</p>}
     </div>
   </main>
+}
+
+interface Work {
+  view?: WorkView
+  // Nothing acts: no states are worked out, or none were read yet.
+  off: boolean
+  late: { title: string; detail: string } | null
+  retry: Retry
+}
+
+// useWork is whether the states shown are current, as Mission Control has it.
+function useWork(now: number): Work {
+  const query = useWorkItems()
+  const { retry, unanswered } = useAnswered(query, now)
+  const view = query.data
+  if (!view) return { view, off: true, retry, late: query.isError ? { title: "Legato did not say where work stands.", detail: query.error.message } : null }
+  const late = unanswered || engineLate(view.sources)
+  const from = clock(view.as_of, now)
+  return { view, off: late, retry, late: late ? {
+    title: unanswered ? "Legato is not answering." : `Legato stopped working out states at ${from}.`,
+    detail: `The states below are from ${from}. Their buttons are off until it answers.`,
+  } : null }
+}
+
+// acted are the items of the rows, as the rows have them; a dialog finds its
+// decision there.
+function acted(loops: ShippingLoop[], view?: WorkView): WorkItem[] {
+  const rows = loops.flatMap(loop => loop.work ? [actedItem(loop.work)] : [])
+  return rows.map(row => ({ ...view?.items.find(item => item.task_id === row.task_id), ...row, also: rows.filter(each => each.task_id === row.task_id).flatMap(each => each.also ?? []) }))
 }
 
 const emptyWords: Record<ShippingFilter, string> = {
@@ -111,14 +146,60 @@ function LoopUsage({ usage }: { usage?: UsageRow }) {
   return <p><Link to={usageLink({ loop: usage.key }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>
 }
 
-function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void> }) {
+// StateChip leads a row.
+function StateChip({ loop }: { loop: ShippingLoop }) {
+  const look = shippingLook(loop)
+  return <p className="m-0 flex max-w-full flex-wrap items-center gap-1.5">
+    <Chip tone={look.tone}><span aria-hidden="true" className="mr-1.5">{look.glyph}</span>{shippingWords(loop)}</Chip>
+    {loop.work && itemLastKnown(loop.work) && <Chip>Last known</Chip>}
+  </p>
+}
+
+// Why is the item's reason, as of when it is known, and how a press went.
+function Why({ work, view, now }: { work: CardWork; view?: WorkView; now: number }) {
+  const item = actedItem(work)
+  const at = itemLastKnown(work) ? `At ${clock(knownAt(item, view?.sources ?? []), now)}: ` : ""
+  const why = work.decision?.reason || work.reason
+  return <>
+    {why && !work.decision?.waiting && <p className="m-0 mt-1 break-words text-[13px] text-lw-text">{at}{why}</p>}
+    {item.decision && <ActSaid item={item} decision={item.decision} />}
+  </>
+}
+
+// Decisions are the buttons of the item's decision, and of the loop's own
+// others.
+function Decisions({ work }: { work: CardWork }) {
+  const item = actedItem(work)
+  if (!item.decision) return null
+  return <div className="mt-2 flex flex-col gap-2">
+    <DecisionAction item={item} decision={item.decision} place="row" />
+    {item.also?.map(decision => <div key={decision.id} className="flex flex-col gap-1">
+      <p className="m-0 break-words">Also: {decision.reason}</p>
+      <ActSaid item={item} decision={decision} />
+      <DecisionAction item={item} decision={decision} place="also" />
+    </div>)}
+  </div>
+}
+
+// Untied says a loop is tied to no work, which nothing is known of, and has
+// its card chosen.
+function Untied({ loop, off, reload }: { loop: ShippingLoop; off: boolean; reload: () => Promise<void> }) {
+  const [choosing, setChoosing] = useState(false)
+  const thread = loopThread(loop)
+  return <>
+    <p className="m-0 mt-1 text-[13px] text-lw-text-2">Legato says whether it needs you once it has a card.</p>
+    <Button variant="outline" size="sm" className="mt-2 max-md:min-h-11" disabled={off} aria-label={`Choose a card for ${thread.title}`} onClick={() => setChoosing(true)}>Choose a card</Button>
+    {choosing && <ChooseCard thread={thread} off={off} onClose={() => { setChoosing(false); void reload() }} />}
+  </>
+}
+
+function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void>; work: Work }) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const status = shippingStatus(loop)
-  const look = looks[status]
-  const active = status !== "ended"
+  const place = shippingPlace(loop)
+  const active = place !== "ended"
   const actions = loop.run_id && loop.step ? (loop.actions ?? []).filter(action => rowActions.includes(action)) : []
   const ci = ciWords(loop)
   const draftProblem = draftProblemWords(loop)
@@ -141,14 +222,14 @@ function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?:
   }
 
   const when = loop.closed_at ? ago(loop.closed_at, now) : ""
-  return <li data-status={status} className={cn("min-w-0 rounded-lg border p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4",
-    status === "ready" ? look.row : cn("bg-lw-surface", look.row))}>
+  return <li data-place={place} className={cn("@container min-w-0 rounded-lg border border-l-4 border-lw-line bg-lw-surface p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4", active && edges[shippingLook(loop).tone])}>
     <div className="min-w-0">
-      <p className={cn("inline-flex max-w-full items-baseline gap-1.5 rounded-xl px-2.5 py-0.5 text-xs font-semibold", look.chip)}>
-        <span aria-hidden="true">{look.glyph}</span><span className="min-w-0 break-words">{statusLabel(loop)}</span>
-      </p>
+      <StateChip loop={loop} />
+      {loop.work && <Why work={loop.work} view={work.view} now={now} />}
+      {place === "untied" && <Untied loop={loop} off={work.off} reload={reload} />}
       <div className="mt-1.5">
         {loop.task ? <Link to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
+        {loop.work && <Link to={missionPath(loop.work.task_id)} aria-label={`${loop.work.key} on Mission Control`} className="ml-2 font-lw-mono text-xs text-lw-link underline-offset-2 hover:underline">{loop.work.key}</Link>}
       </div>
       <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-lw-text-2">
         <span className="break-all font-lw-mono">{loop.repo}</span>
@@ -158,11 +239,12 @@ function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?:
       <p className="mt-0.5 text-xs text-lw-faint">{loop.caller}</p>
     </div>
     <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
+      {active && (loop.work || loop.untied) && <p className="text-xs font-medium text-lw-text">{phaseWords(loop)}{loop.head_moved && " · new commits since approval"}</p>}
       {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
       {active && <div className="text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>}
-      {active && ci && <p className={cn("text-xs", ciTrouble(loop) ? "text-lw-needs" : "text-lw-text-2")}>{ci}</p>}
+      {active && ci && <p className={"text-xs text-lw-text-2"}>{ci}</p>}
       {active && <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>}
-      {active && draftProblem && <p className="text-xs text-lw-needs">{draftProblem}</p>}
+      {active && draftProblem && <p className="text-xs text-lw-text">{draftProblem}</p>}
       {active && loop.steward && <p className="text-xs text-lw-text-2">{loop.steward.held ? "Steward held" : "Steward watching"}{steward && ` · ${steward}`}</p>}
       {loop.settling && <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>}
       {!active && !loop.settling && when && <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p>}
@@ -171,6 +253,7 @@ function ShippingRow({ loop, usage, now, reload }: { loop: ShippingLoop; usage?:
       {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
       {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
       <LoopUsage usage={usage} />
+      {loop.work && <Decisions work={loop.work} />}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
         {active && actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>

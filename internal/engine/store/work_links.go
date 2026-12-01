@@ -327,16 +327,19 @@ func (s *Store) WorkLoopIDsNaming(ctx context.Context, taskIDs, runIDs []string)
 // case. Author and State are that place's word, "" for none; an archived
 // task's says who opened it, and owns nothing (Archived).
 type WorkPR struct {
-	Repo       string `db:"repo"`
-	Number     int    `db:"number"`
-	Branch     string `db:"branch"`
-	Author     string `db:"author"`
-	State      string `db:"state"`
-	LoopID     string `db:"loop_id"`
-	LoopOpen   bool   `db:"loop_open"`
-	AuthorTask string `db:"author_task"`
-	TaskID     string `db:"task_id"`
-	Archived   bool   `db:"archived"`
+	Repo     string `db:"repo"`
+	Number   int    `db:"number"`
+	Branch   string `db:"branch"`
+	Author   string `db:"author"`
+	State    string `db:"state"`
+	LoopID   string `db:"loop_id"`
+	LoopOpen bool   `db:"loop_open"`
+	// LoopAwaited says its loop closed approved and its run, or one above it,
+	// goes on: a caller that waits for the merge.
+	LoopAwaited bool   `db:"loop_awaited"`
+	AuthorTask  string `db:"author_task"`
+	TaskID      string `db:"task_id"`
+	Archived    bool   `db:"archived"`
 	// Tracked says a task's tracked branch names it, not its single field.
 	Tracked bool `db:"tracked"`
 	// Cached says the state is the cache's: GitHub's newest word.
@@ -354,25 +357,32 @@ type workPRPlace struct {
 	of string
 }
 
+// runsUnderLive are the runs that go on, and every run they called.
+const runsUnderLive = `(WITH RECURSIVE live(id) AS (
+			SELECT id FROM workflow_runs WHERE status NOT IN ` + endedRunStatuses + `
+			UNION SELECT r.id FROM workflow_runs r JOIN live ON r.parent_run_id = live.id
+		) SELECT id FROM live)`
+
 var workPRPlaces = []workPRPlace{
 	{rows: `SELECT lower(l.repo) AS repo, p.number, p.branch, p.author, lower(p.state) AS state, p.loop_id, l.state = 'open' AS loop_open,
+			l.state = 'closed' AND l.outcome = 'approved' AND l.run_id IN ` + runsUnderLive + ` AS loop_awaited,
 			p.author_task, '' AS task_id, 0 AS archived, 0 AS tracked, 0 AS cached, p.title
 			FROM review_loop_prs p JOIN review_loops l ON l.id = p.loop_id`,
 		names: `1`,
 		of:    `lower(l.repo) = ? AND p.number IN (?)`},
 	{rows: `SELECT lower(b.repo), json_extract(b.pr, '$.pr_number'), b.branch, COALESCE(json_extract(b.pr, '$.author'), ''),
-			lower(COALESCE(json_extract(b.pr, '$.state'), '')), '', 0, '', b.task_id, t.archived_at IS NOT NULL, 1, 0, ''
+			lower(COALESCE(json_extract(b.pr, '$.state'), '')), '', 0, 0, '', b.task_id, t.archived_at IS NOT NULL, 1, 0, ''
 			FROM task_branches b JOIN tasks t ON t.id = b.task_id`,
 		names: `CASE WHEN json_valid(b.pr) THEN COALESCE(json_extract(b.pr, '$.pr_number'), 0) ELSE 0 END > 0`,
 		of:    `lower(b.repo) = ? AND CASE WHEN json_valid(b.pr) THEN json_extract(b.pr, '$.pr_number') IN (?) ELSE 0 END`},
 	{rows: `SELECT lower(json_extract(t.pr_meta, '$.repo')), json_extract(t.pr_meta, '$.pr_number'), COALESCE(json_extract(t.pr_meta, '$.branch'), ''),
-			COALESCE(json_extract(t.pr_meta, '$.author'), ''), lower(COALESCE(json_extract(t.pr_meta, '$.state'), '')), '', 0, '', t.id, t.archived_at IS NOT NULL, 0, 0, ''
+			COALESCE(json_extract(t.pr_meta, '$.author'), ''), lower(COALESCE(json_extract(t.pr_meta, '$.state'), '')), '', 0, 0, '', t.id, t.archived_at IS NOT NULL, 0, 0, ''
 			FROM tasks t`,
 		names: `CASE WHEN json_valid(t.pr_meta) THEN json_extract(t.pr_meta, '$.pr_number') > 0 AND COALESCE(json_extract(t.pr_meta, '$.repo'), '') <> '' ELSE 0 END`,
 		// Few tasks have one: the rest are passed over without reading JSON.
 		of: `t.pr_meta IS NOT NULL AND CASE WHEN json_valid(t.pr_meta)
 			THEN lower(json_extract(t.pr_meta, '$.repo')) = ? AND json_extract(t.pr_meta, '$.pr_number') IN (?) ELSE 0 END`},
-	{rows: `SELECT c.repo, c.number, c.branch, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.author'), '') ELSE '' END, c.state, '', 0, '', '', 0, 0, 1, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.title'), '') ELSE '' END FROM pr_status c`,
+	{rows: `SELECT c.repo, c.number, c.branch, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.author'), '') ELSE '' END, c.state, '', 0, 0, '', '', 0, 0, 1, CASE WHEN json_valid(c.status) THEN COALESCE(json_extract(c.status, '$.title'), '') ELSE '' END FROM pr_status c`,
 		names: `1`,
 		of:    `c.repo = ? AND c.number IN (?)`},
 }
