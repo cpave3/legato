@@ -20,7 +20,7 @@ func (s *Store) CreateExecution(ctx context.Context, execution Execution) error 
 	if execution.ID == "" || execution.StartedAt.IsZero() {
 		return errors.New("execution id and start time are required")
 	}
-	// label and start_kind are named only when set: tests build executions
+	// label, start_kind and start_head are named only when set: tests build executions
 	// on databases from before their migrations.
 	columns, marks, late := "", "", []any{}
 	if execution.Label != "" {
@@ -28,6 +28,9 @@ func (s *Store) CreateExecution(ctx context.Context, execution Execution) error 
 	}
 	if execution.StartKind != "" {
 		columns, marks, late = columns+", start_kind", marks+", ?", append(late, execution.StartKind)
+	}
+	if execution.StartHead != "" {
+		columns, marks, late = columns+", start_head", marks+", ?", append(late, execution.StartHead)
 	}
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO executions (
@@ -79,7 +82,7 @@ func (s *Store) GetExecution(ctx context.Context, id string) (*Execution, error)
 			COALESCE(swarm_id, '') AS swarm_id,
 			COALESCE(swarm_subtask_id, '') AS swarm_subtask_id,
 			agent_session_id, agent_kind, role, working_dir, provider_session_id,
-			subagent_telemetry, started_at, ended_at
+			subagent_telemetry, start_head, started_at, ended_at
 		FROM executions WHERE id = ?`, id); err != nil {
 		if err == sql.ErrNoRows {
 			return nil, ErrNotFound

@@ -97,6 +97,7 @@ type Server struct {
 	agentStudio              AgentStudioService
 	agentStudioNotifier      AgentStudioNotifier
 	reviewBriefings          ReviewBriefingService
+	agentChanges             AgentChangesService
 	reviewBriefingDomains    []string
 	report                   service.ReportService
 	reflectionWorkflows      ReflectionWorkflowService
@@ -434,6 +435,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/scope/pins/{id}/withdraw", s.scopeWithdrawHandler())
 	mux.HandleFunc("/api/scope/pins/{id}/screenshot", s.scopeScreenshotHandler())
 	mux.HandleFunc("/api/ui-items/{id}/studio/{rest...}", s.agentStudioHandler())
+	mux.HandleFunc("/api/agents/{task_id}/changes", s.agentChangesHandler())
 	mux.HandleFunc("/api/agents/{task_id}/review-briefing", s.reviewBriefingHandler())
 	mux.HandleFunc("/api/agents/{task_id}/review-briefing/page", s.reviewBriefingPageHandler())
 	// Outside /api/ on purpose: see agentUIImageHandler for why it asks for

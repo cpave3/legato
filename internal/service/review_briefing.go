@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/cpave3/legato/internal/engine/reviewbriefing"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -51,38 +50,14 @@ func (s *ReviewBriefingService) Page(ctx context.Context, taskID, path string) (
 	return reviewbriefing.Render(ctx, index, path)
 }
 
-// checkout is the directory the agent works in: where its execution
-// started, else the directory the task last recorded.
+// checkout is the directory the agent works in.
 func (s *ReviewBriefingService) checkout(ctx context.Context, taskID string) (string, error) {
-	session, err := s.store.GetAgentSessionByTaskID(ctx, taskID)
-	if errors.Is(err, store.ErrNotFound) {
-		return "", ErrNoReviewBriefing
-	}
+	place, err := agentPlaceOf(ctx, s.store, taskID)
 	if err != nil {
 		return "", err
 	}
-	if session.ExecutionID != "" {
-		execution, err := s.store.GetExecution(ctx, session.ExecutionID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return "", err
-		}
-		if execution != nil && execution.WorkingDir != "" {
-			return execution.WorkingDir, nil
-		}
-	}
-	task, err := s.store.GetTask(ctx, taskID)
-	if errors.Is(err, store.ErrNotFound) {
+	if place.Dir == "" {
 		return "", ErrNoReviewBriefing
 	}
-	if err != nil {
-		return "", err
-	}
-	codeContext, err := store.ParseCodeContext(task.CodeContext)
-	if err != nil {
-		return "", fmt.Errorf("parsing task code context: %w", err)
-	}
-	if codeContext == nil || codeContext.WorkingDir == "" {
-		return "", ErrNoReviewBriefing
-	}
-	return codeContext.WorkingDir, nil
+	return place.Dir, nil
 }
