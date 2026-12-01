@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useServer } from "../../../hooks/useServer"
-import { queryKeys } from "../../../lib/query"
+import { readWorkAgain } from "../../../lib/query"
 import { parkWorkItem, type WorkPark } from "../../../lib/workActs"
 import { WorkItemsError, type WorkItem } from "../../../lib/workItems"
 import { Button } from "../../ui/Button"
@@ -107,7 +107,7 @@ function usePark(taskId: string, off: boolean, onClose: () => void) {
     }),
     confirm: (park: WorkPark) => call(async () => {
       if (await parkAsListed(baseUrl, taskId, reason.trim(), park)) {
-        await client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })
+        await readWorkAgain(client, baseUrl)
         return onClose()
       }
       setChanged(true)

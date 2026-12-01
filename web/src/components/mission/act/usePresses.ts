@@ -1,38 +1,40 @@
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useServer } from "../../../hooks/useServer"
+import { usePressStore, type Press } from "../../../lib/presses"
 import { readWorkAgain } from "../../../lib/query"
 import { actOn, takeBackAct } from "../../../lib/workActs"
 import { WorkItemsError, type WorkDecision, type WorkItem, type WorkWaiting } from "../../../lib/workItems"
 import type { Acts } from "./useActs"
 
-// How a decision's last press went; moved until its item, as of asOf, is read
-// again.
-type Said = ReturnType<Acts["said"]> & { asOf?: string }
-
 // What changed as a decision was pressed, until the operator has read it.
 export interface Moved { taskId: string; key: string; text: string }
 
-const keyOf = (item: WorkItem, decision: WorkDecision) => `${item.task_id} ${decision.id}`
 const words = (cause: unknown) => cause instanceof Error ? cause.message : String(cause)
 const noLonger = (cause: unknown) => cause instanceof WorkItemsError && cause.status === 409 && cause.item !== undefined
 
-// useSaid keeps how presses went, and what changed under them.
+// useSaid is how presses went, wherever they were made, and what changed under
+// those made here.
 function useSaid() {
-  const [all, setAll] = useState<Record<string, Said>>({})
+  const { baseUrl } = useServer()
+  const store = usePressStore(useQueryClient())
   const [moved, setMoved] = useState<Moved[]>([])
-  const say = (item: WorkItem, decision: WorkDecision, said: Said) => setAll((was) => ({ ...was, [keyOf(item, decision)]: said }))
+  const keyOf = (item: WorkItem, decision: WorkDecision) => `${baseUrl} ${item.task_id} ${decision.id}`
+  const say = (item: WorkItem, decision: WorkDecision, said: Press) => store.say(keyOf(item, decision), said)
   const read = (taskId: string) => setMoved((was) => was.filter((each) => each.taskId !== taskId))
   const refused = (item: WorkItem, decision: WorkDecision, cause: unknown) => {
     if (!noLonger(cause)) return say(item, decision, { error: words(cause) })
     say(item, decision, { moved: words(cause), asOf: item.as_of })
     setMoved((was) => [...was, { taskId: item.task_id, key: item.key, text: words(cause) }])
   }
+  // moved is said until its item is read again.
   const said: Acts["said"] = (item, decision) => {
-    const { moved: why, asOf, ...rest } = all[keyOf(item, decision)] ?? {}
+    const { moved: why, asOf, ...rest } = store.get(keyOf(item, decision))
     return { ...rest, moved: asOf === item.as_of ? why : undefined }
   }
-  return { say, refused, read, said, moved }
+  const begin = (item: WorkItem, decision: WorkDecision) => store.begin(keyOf(item, decision))
+  const end = (item: WorkItem, decision: WorkDecision) => store.end(keyOf(item, decision))
+  return { say, refused, read, said, moved, begin, end }
 }
 
 // usePresses presses decisions, each once at a time, and says how it went. A
@@ -40,25 +42,19 @@ function useSaid() {
 export function usePresses(off: boolean) {
   const { baseUrl } = useServer()
   const client = useQueryClient()
-  const { say, refused, read, said, moved } = useSaid()
-  const busy = useRef(new Set<string>())
+  const { say, refused, read, said, moved, begin, end } = useSaid()
   const offNow = useRef(off)
   useEffect(() => { offNow.current = off }, [off])
-  const readAgain = () => {
-    void readWorkAgain(client, baseUrl)
-  }
+  const readAgain = () => { void readWorkAgain(client, baseUrl) }
 
   // once runs for a decision alone, busy until all of it is done and said.
   const once = async <T,>(item: WorkItem, decision: WorkDecision, refusal: T, run: () => Promise<T>): Promise<T> => {
-    const key = keyOf(item, decision)
-    if (offNow.current || busy.current.has(key)) return refusal
-    busy.current.add(key)
-    say(item, decision, { busy: true })
+    if (offNow.current || !begin(item, decision)) return refusal
     read(item.task_id)
     try {
       return await run()
     } finally {
-      busy.current.delete(key)
+      end(item, decision)
       readAgain()
     }
   }
