@@ -160,8 +160,8 @@ func (r storeRuns) ListRuns(ctx context.Context, filter store.WorkflowRunFilter)
 type AgentGraphOptions struct {
 	Store  *store.Store
 	Agents AgentGraphAgents
-	// Runs lists the workflow runs agents work for; the store's runs,
-	// without what needs the operator, when nil.
+	// Runs lists the workflow runs agents work for; the store's runs
+	// when nil.
 	Runs AgentGraphRuns
 	// Inspector reads a checkout's repository; nil leaves only job
 	// clones' and worktree folders' names.
