@@ -164,7 +164,10 @@ func (c *ReviewRunCaller) readShippingPRs(ctx context.Context) ([]ShippingRefres
 		}
 	}
 	c.catchUp(ctx, hosts, read)
-	return errs, c.workOutRead(ctx, cards, read)
+	if err := c.workOutRead(ctx, cards, read); err != nil {
+		log.Printf("shipping: working out the items that were read: %v", err)
+	}
+	return errs, nil
 }
 
 // catchUp wakes what waits on the pull requests just read: the pull request

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
+	"github.com/cpave3/legato/internal/service"
 )
 
 // `legato review-pass list` prints the Shipping page's list (LEG-706):
@@ -52,5 +53,44 @@ func TestReviewPassListSaysWhatTheAuthorsAgentIsDoing(t *testing.T) {
 	out, code := runCLICaptured(t, "review-pass", "list", "--json")
 	if code != 0 || !strings.Contains(out, `"author":{"task":"author-1","title":"Greeting","state":"working"}`) {
 		t.Fatalf("list --json: exit %d, out %s", code, out)
+	}
+}
+
+// A loop's state is its work item's as the engine keeps it, last known, since
+// a command hears no engine.
+func TestReviewPassListSaysTheStateOfTheLoopsItem(t *testing.T) {
+	_, db := reviewPassStore(t)
+	outsideASession(t)
+	stewardedLoop(t, db) // host-1's
+	ctx := context.Background()
+	if out, code := runCLICaptured(t, "review-pass", "list"); code != 0 || strings.Contains(out, "watching,") {
+		t.Fatalf("no state known: exit %d, out %s", code, out)
+	}
+	if _, err := service.NewWorkLinks(db, nil).Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	engine := service.NewWorkEngine(db, service.WorkEngineOptions{})
+	if err := engine.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	item, err := engine.Get(ctx, "host-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, code := runCLICaptured(t, "review-pass", "list")
+	if words := (&service.CardWork{State: item.State, Pass: item.Pass}).StateWords(); code != 0 || !strings.Contains(out, "watching, "+strings.ToLower(words)+" (last known)") {
+		t.Fatalf("exit %d, out %s, want %s", code, out, words)
+	}
+	out, code = runCLICaptured(t, "review-pass", "list", "--json")
+	if code != 0 || !strings.Contains(out, `"work":{"task_id":"host-1"`) || !strings.Contains(out, `"needs_you":false`) {
+		t.Fatalf("list --json: exit %d, out %s", code, out)
+	}
+}
+
+func TestShippingTextSaysALoopIsTiedToNoWork(t *testing.T) {
+	t.Parallel()
+	text := shippingText(service.ShippingView{Loops: []service.ShippingLoop{{LoopID: "rl-1", Phase: service.ShippingStuck, Untied: true}}})
+	if !strings.Contains(text, "stuck, not tied to any work") {
+		t.Fatal(text)
 	}
 }
