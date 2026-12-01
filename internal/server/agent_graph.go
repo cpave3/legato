@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"net/http"
@@ -49,12 +50,26 @@ func (s *Server) showGraphRuns(ctx context.Context, graph service.AgentGraph) se
 	runs := make(map[string]service.AgentGraphRun, len(graph.Runs))
 	work := s.runWork(ctx, slices.Collect(maps.Keys(graph.Runs))...)
 	for id, run := range graph.Runs {
-		run.NeedsAttention, run.AttentionReason = false, ""
-		if shown := work[id]; shown != nil && len(shown.Decisions) > 0 {
-			run.NeedsAttention, run.AttentionReason = true, shown.Decisions[0].Reason
-		}
+		run.NeedsAttention, run.AttentionReason, run.AttentionLastKnown = work[id].NeedsYou()
 		runs[id] = run
 	}
 	graph.Runs = runs
+	for _, place := range graph.Agents {
+		slices.SortStableFunc(place.Workflows, func(a, b service.AgentWorkflowPlace) int {
+			return cmp.Compare(askRank(runs[a.RunID]), askRank(runs[b.RunID]))
+		})
+	}
 	return graph
+}
+
+// askRank puts a run that needs the operator for sure first, then one that
+// may; the rest stand as they are, the newest first.
+func askRank(run service.AgentGraphRun) int {
+	switch {
+	case !run.NeedsAttention:
+		return 2
+	case run.AttentionLastKnown:
+		return 1
+	}
+	return 0
 }

@@ -79,6 +79,21 @@ describe("workflow runs", () => {
     }
   })
 
+  it("finds a run that waits at a gate and is tied to no card by its own status", () => {
+    runs.push({ ...base, id: "wr-ask", workflow_name: "ship-task", workflow_title: "Ship it", status: "waiting", current_step_id: "ask", waiting_at: "gate", created_at: "2026-07-28T07:00:00Z", steps: [{ step_id: "ask", title: "Ship?", status: "waiting" }] })
+    try {
+      render(<MemoryRouter><WorkflowsPage /></MemoryRouter>)
+      const chips = within(screen.getByRole("group", { name: "Status" }))
+      expect(chips.getByRole("button", { name: "Running 1" })).toBeTruthy()
+      expect(chips.getByRole("button", { name: "Needs you 1" })).toBeTruthy()
+      fireEvent.click(chips.getByRole("button", { name: "Waiting 1" }))
+      const rows = screen.getAllByRole("listitem").map(row => row.textContent)
+      expect(rows).toEqual([expect.stringContaining("Waiting at a gate")])
+    } finally {
+      runs.pop()
+    }
+  })
+
   it("filters the runs by how they stand and by workflow", () => {
     render(<MemoryRouter><WorkflowsPage /></MemoryRouter>)
     const chips = screen.getByRole("group", { name: "Status" })

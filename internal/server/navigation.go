@@ -76,6 +76,17 @@ func (n *navigationSummary) addWork(ctx context.Context, items WorkItems) {
 	n.Mission, n.Lanes, n.WorkflowAttention = &counts.NeedsYou, counts.Lanes, counts.Runs
 }
 
+// countedAgents are the agents as they are recorded, which a count needs no
+// tmux for; as they are listed, from a service that keeps no record.
+func (s *Server) countedAgents(ctx context.Context) ([]service.AgentSession, error) {
+	if stored, ok := s.agents.(interface {
+		StoredAgents(context.Context) ([]service.AgentSession, error)
+	}); ok {
+		return stored.StoredAgents(ctx)
+	}
+	return s.agents.ListAgents(ctx)
+}
+
 // busyAgents is how many running agents work or need the operator.
 func busyAgents(agents []service.AgentSession) int {
 	n := 0
@@ -128,7 +139,7 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		agents, err := s.agents.ListAgents(r.Context())
+		agents, err := s.countedAgents(r.Context())
 		if err != nil {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return

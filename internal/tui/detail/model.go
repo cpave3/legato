@@ -118,10 +118,7 @@ func (m Model) workText() (state, verb string) {
 	if m.work == nil || m.work.Lane == "" {
 		return "", ""
 	}
-	if m.work.Decision != nil {
-		verb = m.work.Decision.Verb
-	}
-	return board.WorkText(m.work), verb
+	return board.WorkLine(m.work), board.WorkVerb(m.work)
 }
 
 // SetAway marks the task as away on a worker, or not when away is nil.

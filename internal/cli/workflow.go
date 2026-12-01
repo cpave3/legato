@@ -28,20 +28,51 @@ func WorkflowRun(ctx context.Context, svc *service.WorkflowService, definition *
 	broadcastWorkflowChanged(view.Run.ID, view.Run.CurrentStepID, "started")
 	return json.NewEncoder(w).Encode(view)
 }
-func WorkflowRuns(ctx context.Context, svc *service.WorkflowService, status string, limit int, w io.Writer) error {
+
+// WorkflowWork reads whether runs need the operator (service.WorkEngine).
+type WorkflowWork interface {
+	RunWork(ctx context.Context, runIDs []string) (map[string]*service.RunWork, error)
+}
+
+// WorkflowRuns prints the runs. Which of them need the operator is the state
+// engine's to say; none do where it cannot be read.
+func WorkflowRuns(ctx context.Context, svc *service.WorkflowService, work WorkflowWork, status string, limit int, w io.Writer) error {
 	runs, err := svc.ListRuns(ctx, store.WorkflowRunFilter{Status: status, Limit: limit})
 	if err != nil {
 		return err
 	}
+	ids := make([]string, len(runs))
+	for i := range runs {
+		ids[i] = runs[i].ID
+	}
+	shown := workflowWork(ctx, work, ids...)
+	for i := range runs {
+		shown[runs[i].ID].ShowRun(&runs[i])
+	}
 	return json.NewEncoder(w).Encode(runs)
 }
-func WorkflowShow(ctx context.Context, svc *service.WorkflowService, runID string, w io.Writer) error {
+
+// WorkflowShow prints a run, as WorkflowRuns has it.
+func WorkflowShow(ctx context.Context, svc *service.WorkflowService, work WorkflowWork, runID string, w io.Writer) error {
 	view, err := svc.Show(ctx, runID)
 	if err != nil {
 		return err
 	}
+	workflowWork(ctx, work, runID)[runID].ShowView(view)
 	return json.NewEncoder(w).Encode(view)
 }
+
+func workflowWork(ctx context.Context, work WorkflowWork, runIDs ...string) map[string]*service.RunWork {
+	if len(runIDs) == 0 {
+		return nil
+	}
+	shown, err := work.RunWork(ctx, runIDs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "legato: which runs need you could not be read: %v\n", err)
+	}
+	return shown
+}
+
 // WorkflowStepHeldNotice tells an agent that its step is held.
 const WorkflowStepHeldNotice = "legato: the outputs are recorded. The step goes on once your turn ends and the managed hooks that check it let it: end your turn now. If a hook sends you back, fix what it reports, push it, and end your turn again; complete the step again only when an output's value changes."
 

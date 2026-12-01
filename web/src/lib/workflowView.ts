@@ -4,7 +4,15 @@
 export type Tone = "live" | "needs" | "done" | "error" | "idle"
 export type Segment = Tone | "ok" | "empty"
 
-export interface RunLike { status: string; needs_attention?: boolean }
+export interface RunLike {
+  status: string
+  needs_attention?: boolean
+  // It needed the operator when last known.
+  attention_last_known?: boolean
+  // What the step it is at waits at: that step's own status, which does not
+  // say whether the run needs the operator.
+  waiting_at?: "gate" | "manual" | "paused" | ""
+}
 export interface StepLike { step_id: string; title: string; status: string; trigger?: string }
 
 const finished = new Set(["succeeded", "skipped"])
@@ -20,8 +28,18 @@ export function runState(run: RunLike): { tone: Tone; label: string } {
     // the operator to resume it, so the run itself does not need you.
     case "suspended": return { tone: "idle", label: "Suspended" }
   }
-  if (run.needs_attention) return { tone: "needs", label: "Needs you" }
+  if (run.needs_attention) return run.attention_last_known ? { tone: "idle", label: "May need you" } : { tone: "needs", label: "Needs you" }
+  if (run.waiting_at) return { tone: "idle", label: waitingLabels[run.waiting_at] ?? "Waiting" }
   return { tone: "live", label: "Running" }
+}
+
+// What a run no decision is of is at, such as one tied to no card.
+const waitingLabels: Partial<Record<string, string>> = { gate: "Waiting at a gate", manual: "Waiting at a manual step", paused: "Paused" }
+
+// runWaits says a run waits at a step for someone to act, and that the state
+// engine has no decision of it.
+export function runWaits(run: RunLike): boolean {
+  return Boolean(run.waiting_at) && !run.needs_attention && ["running", "waiting"].includes(run.status)
 }
 
 function currentIndex(steps: StepLike[]): number {
@@ -45,9 +63,10 @@ export function stepMark(step: StepLike, run: RunLike): { glyph: string; tone: T
     case "suspended": return { glyph: "‖", tone: "idle" }
   }
   // Whether the step it is at needs the operator is the run's to say.
-  if (run.needs_attention) return { glyph: "◆", tone: "needs" }
+  if (run.needs_attention) return run.attention_last_known ? { glyph: "◇", tone: "idle" } : { glyph: "◆", tone: "needs" }
   // Failed under on_failure: pause, waiting for Retry, Skip or Stop.
-  return step.status === "paused" ? { glyph: "‖", tone: "error" } : { glyph: "●", tone: "live" }
+  if (step.status === "paused") return { glyph: "‖", tone: "error" }
+  return run.waiting_at ? { glyph: "◇", tone: "idle" } : { glyph: "●", tone: "live" }
 }
 
 // One segment per step: finished steps "ok", the step the run is on in the
@@ -126,12 +145,14 @@ export function runSummary(run: RunSummaryInput): { text: string; tone?: Tone } 
       return { text: `“${suspended?.title ?? "The step"}” is suspended: Legato stopped while its agent was working. Resume it to go on.` }
     }
   }
-  if (run.needs_attention) return { text: attentionCopy(run.attention_reason ?? "", current?.title ?? "").sentence, tone: "needs" }
+  if (run.needs_attention) return { text: attentionCopy(run.attention_reason ?? "", current?.title ?? "").sentence, tone: run.attention_last_known ? undefined : "needs" }
   if (!current) return { text: "" }
   if (current.status === "waiting_agent") return { text: `An agent is working on “${current.title}”` }
   // A step that waits on its own service, such as a review loop.
   if (current.status === "waiting") return { text: `“${current.title}” is waiting` }
   if (current.status === "waiting_manual" && current.trigger === "agent_ended") return { text: `“${current.title}” starts when the agent ends` }
+  if (current.status === "waiting_manual") return { text: `“${current.title}” waits to be started` }
+  if (current.status === "paused") return { text: `“${current.title}” is paused on a failure` }
   return { text: `Running “${current.title}”` }
 }
 

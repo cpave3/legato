@@ -47,6 +47,41 @@ describe("a review loop's decision", () => {
   })
 })
 
+// A stall of a review loop is decided by what its step takes now, which the
+// server says: never by the choices of the decision, which name what it may
+// not take.
+describe("a stall of a review loop", () => {
+  const choices = [{ id: "open_run", label: "Open run" }, { id: "message", label: "Message the author" }, { id: "end", label: "End the review" }]
+  const stalled = (actions: string[] | undefined, type = "github.pr.review.pass") => only(run({ decisions: [decision({ id: "stall:pass_slow|rl-1|", run: { id: "wr-1", step: "pass" }, choices })] },
+    [step("pass", "waiting", { executor_type: type })], { pass: { phase: "waiting_for_author", pass: 1, summary: "", blocking_open: 1, reviews: null, loop_id: "rl-1", actions } }))
+
+  it("offers what the step takes, through its action route", () => {
+    const row = stalled(["another_pass", "message"])
+    expect(row.run).toEqual({ step: "pass", stepActions: true })
+    expect((row.item.actions ?? []).map(action => [action.label, action.intent, action.requires_text])).toEqual([["Run another pass", "primary", undefined], ["Message the author", undefined, true]])
+  })
+
+  it("asks before End, in a steward's words only for a steward's", () => {
+    expect(stalled(["end"]).item.actions?.[0].confirmation).toContain("as stuck")
+  })
+
+  it("offers what a paused step takes, when its step is paused instead", () => {
+    const row = only(run({ decisions: [decision({ run: { id: "wr-1", step: "pass" }, choices: [{ id: "retry", label: "Retry" }] })] }, [step("pass", "paused", { executor_type: "github.pr.review.pass" })]))
+    expect(row.run).toEqual({ step: "pass" })
+    expect((row.item.actions ?? []).map(action => action.id)).toEqual(["retry"])
+  })
+
+  it("offers nothing while the step takes nothing", () => {
+    expect(stalled(undefined).item.actions).toEqual([])
+  })
+
+  it("takes another pass of the old inline step by its own route, and nothing else", () => {
+    const row = stalled(["another_pass", "message"], "github.pr.review_passes")
+    expect(row.run).toEqual({ step: "pass" })
+    expect((row.item.actions ?? []).map(action => action.id)).toEqual(["another_pass"])
+  })
+})
+
 // The fixture items every surface is drawn from: a run shows the decisions of
 // its item that are its, with the reason the card shows, and no other.
 it.each(Object.entries(surfaces.runs))("shows of %s what the engine serves", (_, work) => {

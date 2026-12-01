@@ -64,7 +64,7 @@ func (s *Server) showRuns(ctx context.Context, runs ...*store.WorkflowRun) {
 	}
 	work := s.runWork(ctx, ids...)
 	for _, run := range runs {
-		showRun(run, work[run.ID])
+		work[run.ID].ShowRun(run)
 	}
 }
 
@@ -77,37 +77,10 @@ func listedRuns(runs []store.WorkflowRun) []*store.WorkflowRun {
 	return out
 }
 
-func showRun(run *store.WorkflowRun, work *service.RunWork) {
-	run.NeedsAttention, run.AttentionReason = false, ""
-	if work != nil && len(work.Decisions) > 0 {
-		run.NeedsAttention, run.AttentionReason = true, work.Decisions[0].Reason
-	}
-}
-
-// showRunView is showRuns of one run, with its attempts: the newest of each
-// step a decision is of asks. An attempt keeps why its agent stopped.
-func showRunView(view *store.WorkflowRunView, work *service.RunWork) {
-	if view == nil {
-		return
-	}
-	showRun(&view.Run, work)
-	steps := map[string]bool{}
-	if work != nil {
-		for _, d := range work.Decisions {
-			steps[d.Run.Step] = d.Run.Step != ""
-		}
-	}
-	for i := len(view.Attempts) - 1; i >= 0; i-- {
-		attempt := &view.Attempts[i]
-		attempt.NeedsAttention = steps[attempt.Path]
-		delete(steps, attempt.Path)
-	}
-}
-
 // shownRun is a run as an answer gives it.
 func (s *Server) shownRun(ctx context.Context, view *store.WorkflowRunView) *store.WorkflowRunView {
 	if view != nil {
-		showRunView(view, s.runWork(ctx, view.Run.ID)[view.Run.ID])
+		s.runWork(ctx, view.Run.ID)[view.Run.ID].ShowView(view)
 	}
 	return view
 }

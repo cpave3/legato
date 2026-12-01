@@ -72,6 +72,29 @@ func TestNavigationSummaryCountsTheWork(t *testing.T) {
 	}
 }
 
+type storedAgents struct {
+	service.AgentService
+	stored []service.AgentSession
+}
+
+func (a storedAgents) StoredAgents(context.Context) ([]service.AgentSession, error) {
+	return a.stored, nil
+}
+
+func (a storedAgents) ListAgents(context.Context) ([]service.AgentSession, error) {
+	return nil, errors.New("asked tmux")
+}
+
+// The counts, which every push reads again, are of the agents as recorded:
+// no tmux is asked.
+func TestNavigationSummaryCountsTheRecordedAgents(t *testing.T) {
+	t.Parallel()
+	s := New(nil, storedAgents{stored: []service.AgentSession{{TaskID: "a"}}}, nil, ":0")
+	if got, err := s.countedAgents(t.Context()); err != nil || len(got) != 1 {
+		t.Errorf("%+v, %v", got, err)
+	}
+}
+
 // The agents counted are those whose glance is Working or Needs you.
 func TestNavigationSummaryCountsAgentsByTheirGlance(t *testing.T) {
 	t.Parallel()

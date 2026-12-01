@@ -6,6 +6,8 @@ import type { Approval } from "./approvals"
 import type { AttentionAction, AttentionItem } from "./attention"
 import type { CardDecision } from "./card-work-types"
 import type { GateDetails, ReviewRunDetails, WorkflowRunView, WorkflowStepRun } from "./workflow"
+import { checkLabel } from "./mission"
+import { reviewLoopActionLabels, reviewLoopSteps } from "./reviewLoopActions"
 import { stepPathOf } from "./workflowRunTree"
 import { templatePath } from "./workflowRunGraph"
 
@@ -49,7 +51,11 @@ const signals: Record<string, string> = {
   merge: "workflow_merge_waiting", review: "workflow_merge_waiting", plan: "plan_decision", approval: "approval",
 }
 
-// What of a stall's choices the page can do at its step.
+// The old inline review step.
+const inlineReview = "github.pr.review_passes"
+
+// What of a stall's choices the page can do at its step: a step has no route
+// to fail it.
 const stallActions = new Set(["prompt", "retry", "skip", "stop"])
 
 interface Offer {
@@ -71,25 +77,43 @@ const offerings: Record<string, Offering | undefined> = {
     return cleanup ? { run: { step: stepPathOf(step), control: "trigger" }, actions: [] } : { run: { step: stepPathOf(step) }, actions: [execute("start", "Start", "primary")] }
   },
   stuck_review: (view, d, step) => {
-    const path = stepPathOf(step)
-    // The old inline step takes another pass alone, by its own route.
-    if (step.executor_type === "github.pr.review_passes") return { run: { step: path }, actions: [execute("another_pass", "Run another pass", "primary")] }
-    const steward = Boolean((view.details?.[path] as ReviewRunDetails | undefined)?.steward)
-    return { run: { step: path, stepActions: true }, actions: (d.choices ?? []).map((choice, i) => reviewLoopAction(choice.id, choice.label, steward, i === 0)) }
+    const takes = loopDetails(view, step)?.actions
+    const inline = step.executor_type === inlineReview
+    const choices = inline ? [{ id: "another_pass", label: reviewLoopActionLabels.another_pass }] : d.choices ?? []
+    return loopOffer(view, step, choices.filter(choice => !takes || takes.some(id => id === choice.id)))
   },
-  stall: (_view, d, step) => {
+  stall: (view, d, step) => {
+    // What a step waiting on its review loop takes now is the server's to say.
+    if (step.status === "waiting" && reviewLoopSteps.has(step.executor_type)) return loopOffer(view, step, (loopDetails(view, step)?.actions ?? []).map(id => ({ id, label: reviewLoopActionLabels[id] ?? id })))
     const choices = (d.choices ?? []).filter(choice => stallActions.has(choice.id))
     return choices.length === 0 ? null : { run: { step: stepPathOf(step) }, actions: choices.map((choice, i) => execute(choice.id as RunActionId, choice.label, i === 0 ? "primary" : undefined)) }
   },
 }
 
+function loopDetails(view: WorkflowRunView, step: WorkflowStepRun): ReviewRunDetails | undefined {
+  return view.details?.[stepPathOf(step)] as ReviewRunDetails | undefined
+}
+
+// loopOffer is some actions of a step that waits on its review loop. The old
+// inline step takes another pass alone, by its own route.
+function loopOffer(view: WorkflowRunView, step: WorkflowStepRun, choices: { id: string; label: string }[]): Offer {
+  const path = stepPathOf(step)
+  if (step.executor_type === inlineReview) {
+    return { run: { step: path }, actions: choices.filter(choice => choice.id === "another_pass").map(choice => execute("another_pass", choice.label, "primary")) }
+  }
+  const steward = Boolean(loopDetails(view, step)?.steward)
+  return { run: { step: path, stepActions: true }, actions: choices.map((choice, i) => reviewLoopAction(choice.id, choice.label, steward, i === 0)) }
+}
+
 // offerOf is the page's controls for a decision; one it has none for opens
-// where the engine says, unless that is this page.
+// where the engine says, unless that is this page. One that is last known is
+// only checked, never taken here.
 function offerOf(view: WorkflowRunView, d: CardDecision, step: WorkflowStepRun | undefined): Offer {
-  const offer = step && offerings[d.kind]?.(view, d, step)
+  const offer = !d.last_known && step && offerings[d.kind]?.(view, d, step)
   if (offer) return offer
   const here = d.target === `/workflows/runs/${view.run.id}`
-  return { actions: here ? [] : [{ id: "open", label: d.verb, kind: "navigate", href: d.target, intent: "primary" }] }
+  const open = d.last_known ? { label: checkLabel({ decision: d }) } : { label: d.verb, intent: "primary" }
+  return { actions: here ? [] : [{ id: "open", kind: "navigate", href: d.target, ...open }] }
 }
 
 // gateOf is what a gate's step asks, nothing of another decision.
@@ -104,10 +128,15 @@ function rowOf(view: WorkflowRunView, d: CardDecision, hide: (text: string) => s
   const at = d.since ?? view.run.created_at
   return { kind: "item", node: step ? topNode(stepPathOf(step)) : null, run, item: {
     id: `run:${view.run.id}:${d.id}`, producer: "run", signal_kind: signals[d.kind] ?? "operator_question", source_key: d.id, source_revision: "",
-    task_id: view.work?.item?.task_id, title: hide(gate.title || d.reason || d.verb), reason: hide(gate.body ?? ""), category: "workflow", urgency: "normal",
+    task_id: view.work?.item?.task_id, title: hide(gate.title || d.reason || d.verb), reason: hide([d.last_known ? "Last known" : "", gate.body ?? ""].filter(Boolean).join(" · ")), category: "workflow", urgency: "normal",
     navigation: { kind: "workflow_run", target: view.run.id }, actions, status: "open", created_at: at, updated_at: at,
   } }
 }
+
+// The kinds that are asked of the operator by an approval or an agent's item,
+// whose thread is that one's. Any other's thread can be another item's key:
+// the workflows producer's of a step is a gate's and a manual step's.
+const askedKinds = new Set(["question", "approval"])
 
 // thread is what a decision is of: its ID without its kind.
 const thread = (d: CardDecision) => d.id.slice(d.kind.length + 1)
@@ -120,9 +149,10 @@ export function runNeedsYou(view: WorkflowRunView, attention: AttentionItem[], a
   const hide = (text: string) => secrets.reduce((current, secret) => current.split(secret).join("••••••"), text)
   return (view.work?.decisions ?? []).map(d => {
     const row = rowOf(view, d, hide)
+    if (!askedKinds.has(d.kind)) return row
     const approval = approvals.find(each => each.id === thread(d))
     if (approval) return { kind: "approval", approval, node: row.node }
-    const item = attention.find(each => each.status === "open" && each.producer !== "approvals" && each.source_key === thread(d))
+    const item = attention.find(each => each.status === "open" && !["approvals", "workflows"].includes(each.producer) && each.source_key === thread(d))
     return item ? { kind: "item", item, node: row.node } : row
   })
 }

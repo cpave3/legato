@@ -41,15 +41,17 @@ function comparePasses(a: number[], b: number[]): number {
 }
 
 // askedSteps are the paths of the steps a decision of the run is of, as the
-// state engine has them.
+// state engine has them, for sure and not as last known.
 function askedSteps(view: WorkflowRunView): Set<string> {
-  return new Set((view.work?.decisions ?? []).flatMap(d => d.run?.step ? [d.run.step] : []))
+  return new Set((view.work?.decisions ?? []).flatMap(d => d.run?.step && !d.last_known ? [d.run.step] : []))
 }
 
 // instanceState maps a step instance to the state a node shows.
 function instanceState(step: WorkflowStepRun | undefined, asked: Set<string>): NodeRunState {
   if (!step) return "waiting"
   if (asked.has(stepPathOf(step))) return "needs"
+  // A gate nothing asks of the operator, as in a run tied to no card.
+  if (step.executor_type === "gate" && step.status === "waiting") return "waiting"
   switch (step.status) {
     case "pending": case "waiting_manual": return "waiting"
     // A paused step failed, and waits for Retry, Skip or Stop.

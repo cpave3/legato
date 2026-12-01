@@ -99,7 +99,7 @@ func (m Model) workLine(a service.AgentSession, width int) string {
 		return ""
 	}
 	look := board.WorkLook(work, m.icons)
-	return colored(theme.StateColor(look.State), look.Mark) + " " + colored(theme.TextSecondary, truncateID(board.WorkText(work), width-2))
+	return colored(theme.StateColor(look.State), look.Mark) + " " + colored(theme.TextSecondary, truncateID(board.WorkLine(work), width-2))
 }
 
 // workWords is the state of the agent's work item in words, none without one.
@@ -107,6 +107,9 @@ func (m Model) workWords(a service.AgentSession) []string {
 	work := m.work[a.ExecutionID]
 	if work == nil || work.Lane == "" {
 		return nil
+	}
+	if work.LastKnown() {
+		return []string{"Last known", work.StateWords()}
 	}
 	return []string{work.StateWords()}
 }

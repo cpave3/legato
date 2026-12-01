@@ -2487,6 +2487,16 @@ func TestTheWorkIsOnTheCardsTheDetailAndTheAgents(t *testing.T) {
 			t.Errorf("the detail does not say %q: %q", want, view)
 		}
 	}
+	// What is last known says so, with nothing to act on but to look.
+	*work = service.CardWork{State: service.WorkNeedsDecision, Lane: service.WorkLaneNeedsYou, Reason: "#12 is ready", Decision: &service.CardDecision{Verb: "Merge #12", LastKnown: true}}
+	known, _ := updateApp(app, workUpdateMsg{})
+	known, _ = updateApp(known, board.OpenDetailMsg{CardKey: "REX-1"})
+	known.agentView.SetSize(140, 40)
+	for name, view := range map[string]string{"detail": known.detail.View(), "agents": known.agentView.View()} {
+		if !strings.Contains(view, "Last known · Needs you") || strings.Contains(view, "Merge #12") {
+			t.Errorf("the %s say it for sure: %q", name, view)
+		}
+	}
 	*work = service.CardWork{State: service.WorkBuilding, Lane: service.WorkLaneMoving, Reason: "The agent works"}
 	changed, _ := updateApp(app, workUpdateMsg{})
 	changed.agentView.SetSize(140, 40)

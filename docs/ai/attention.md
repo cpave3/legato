@@ -122,7 +122,7 @@ Failures use high urgency; blocking decisions and waiting states use normal urge
 
 **Tiers (LEG-733).** Every item has a `tier` from its signal kind (`AttentionTierOf`, `internal/service/attention_tier.go`, one table; a kind with none is FYI):
 
-- `needs_you`: only the operator can move it on. Approvals, plans, review tours, review briefs, gates and manual steps, an agent or a workflow's agent asking, operator actions and questions, paused steps, stuck review loops, those whose author will not move and those whose steward is held or lost its approval, waits for a merge, `pr_needs_you`, `argus_needs_you`, triggers that ask or were stopped, a Reeve that wants to talk, handoffs done, failed, lost or stuck, a worker to pair again.
+- `needs_you`: only the operator can move it on. Approvals, plans, review tours, review briefs, gates and manual steps, an agent or a workflow's agent asking, operator actions and questions, paused steps, stuck review loops, those whose author will not move and those whose steward is held or lost its approval, waits for a merge, `pr_needs_you`, `argus_needs_you`, triggers that ask or were stopped, a Reeve that wants to talk, handoffs done, failed, lost or stuck, a worker to pair again. A manual step's **Trigger** must be confirmed and is never forced; a worktree removal's asks first, and removing by force is the run page's alone.
 - `alert`: security incidents, devices reset, a worker unreachable, a restart rolled back.
 - `fyi`: everything else, in the list of every item only (`/attention?view=all`). Agents' passing states (idle or ended before a step is done, in error, interrupted), failed runs, hooks, updates, settings, usage profile switches, finished work and other notes.
 

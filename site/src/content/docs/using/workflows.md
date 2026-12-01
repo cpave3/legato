@@ -295,7 +295,7 @@ Workflow definitions do not support `notify_on_complete`. Successful runs remain
 
 ### Runs and workflows in the web UI
 
-**Flows** opens on **Runs**, with the number of runs that need you on its tab. The runs that need you come first, under **Needs you**, then the runs in progress, then the finished runs under the day they started (**Today**, **Yesterday**, then the date), newest first. Each run says its state (**Running**, **Needs you**, **Done**, **Failed**, **Stopped**, **Suspended** or **Cancelled**), the task it is for, what it is doing in a sentence, a bar with one segment per step that shows how far through it is and where it stopped, and how long it has run or ran. The chips above the list show only the runs that need you, those running, failed or done, each with its count, and **Any workflow** narrows the list to one workflow's runs. A run that a `workflow.run` step started sits folded under its parent's run (**1 run inside**, with how many failed) instead of in the list on its own, and its own runs under it. The chips and **Any workflow** count and find those runs too: a run under another that needs you puts its parent under **Needs you**, opened to it.
+**Flows** opens on **Runs**, with the number of runs that need you on its tab. The runs that need you come first, under **Needs you**, then the runs in progress, then the finished runs under the day they started (**Today**, **Yesterday**, then the date), newest first. Each run says its state (**Running**, **Needs you**, **Done**, **Failed**, **Stopped**, **Suspended** or **Cancelled**; **May need you** for one that did when last known; **Waiting at a gate**, **Waiting at a manual step** or **Paused** for one that waits there and is tied to no card), the task it is for, what it is doing in a sentence, a bar with one segment per step that shows how far through it is and where it stopped, and how long it has run or ran. The chips above the list show only the runs that need you, those waiting at such a step, those running, failed or done, each with its count, and **Any workflow** narrows the list to one workflow's runs. A run that a `workflow.run` step started sits folded under its parent's run (**1 run inside**, with how many failed) instead of in the list on its own, and its own runs under it. The chips and **Any workflow** count and find those runs too: a run under another that needs you puts its parent under **Needs you**, opened to it.
 
 A run's page says the same in its header, with the run's ID and file, and under it, in the **Now** card, what you can do now:
 
@@ -313,10 +313,10 @@ A run's page says the same in its header, with the run's ID and file, and under 
 - a step that waits for you: **Start**, and a gate: its options
 - a permission request or question from one of the run's agents: its choices (**Allow once**…) and **Deny…**, or the agent's own item with its actions
 - a stuck review loop: **Run another pass** (or **Watch again**), **Message the author**, **End the review**
-- a stall that two nudges did not move: **Prompt to continue**, or **Retry**, **Skip** and **Stop** of a paused step
+- a stall that two nudges did not move: **Prompt to continue**, or **Retry**, **Skip** and **Stop** of a paused step; of a review loop, what its step takes then
 - a pull request the run waits to merge, a plan or a review brief: a link to it
 
-An agent that has only just gone idle, or a step that just paused, is not there yet: Legato tries by itself first. **Now** always has the step's own controls. A run that is tied to no card needs you on Mission Control, under **Not tied to any work**.
+A row marked **Last known** rests on something that could not be read lately: it has no buttons but **Check**, which opens it. An agent that has only just gone idle, or a step that just paused, is not there yet: Legato tries by itself first. **Now** always has the step's own controls. A run that is tied to no card needs you on Mission Control, under **Not tied to any work**.
 
 Click a row to centre the graph on its step and select it. The list is hidden when nothing waits on you, and keeps up as that changes.
 

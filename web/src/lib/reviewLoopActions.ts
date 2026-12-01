@@ -11,6 +11,10 @@ export const reviewLoopActionLabels: Record<ReviewLoopAction, string> = {
   end: "End",
 }
 
+// The steps that wait on their review loop: the old inline step, which runs on
+// in an old copy, and those of review-loop (LEG-594).
+export const reviewLoopSteps = new Set(["github.pr.review_passes", "github.pr.review.pass", "github.pr.review.wait", "github.pr.review.confirm"])
+
 // endConfirmation is End's question: a steward's, or a stuck loop's.
 export function endConfirmation(steward: boolean): { title: string; message: string; confirmLabel: string; destructive: boolean } {
   return steward

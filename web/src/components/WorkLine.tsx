@@ -4,7 +4,7 @@ import type { AwayOn } from "../lib/board-types"
 import type { CardWork } from "../lib/card-work-types"
 import { useNow } from "../hooks/useNow"
 import { shownWork, workLook, workText, workWhen, workWords, type WorkTone } from "../lib/cardWork"
-import { checkLabel, decisionHref, stateText } from "../lib/mission"
+import { checkLabel, decisionHref, itemLastKnown, stateText } from "../lib/mission"
 import { cn } from "../lib/utils"
 
 const tints: Record<WorkTone, string> = { needs: "bg-lw-needs-soft", error: "bg-lw-error-soft", live: "bg-lw-live-soft", done: "bg-lw-done-soft", plain: "bg-lw-idle-soft" }
@@ -17,10 +17,12 @@ export function WorkLine({ work, className }: { work?: CardWork; className?: str
   if (!shown) return null
   const look = workLook(shown)
   const words = workWords(shown)
+  const known = itemLastKnown(shown)
   return (
-    <span data-testid="work-line" data-lane={shown.lane} title={workText(shown)} className={cn("flex min-w-0 items-center gap-1.5 text-[11px] leading-4", className)}>
+    <span data-testid="work-line" data-lane={shown.lane} title={known ? `Last known · ${workText(shown)}` : workText(shown)} className={cn("flex min-w-0 items-center gap-1.5 text-[11px] leading-4", className)}>
       <span aria-hidden="true" className={cn("shrink-0", inks[look.tone])}>{look.glyph}</span>
-      <span className={cn(words.why ? "shrink-0" : "min-w-0 truncate", inks[look.tone])}>{words.state}</span>
+      <span className={cn(words.why || known ? "shrink-0" : "min-w-0 truncate", inks[look.tone])}>{words.state}</span>
+      {known && <span className="shrink-0 text-lw-text-2">· last known</span>}
       {words.why && <span className="min-w-0 truncate text-lw-text-2">· {words.why}</span>}
     </span>
   )

@@ -42,7 +42,7 @@ import { ValueList } from "../components/workflow-canvas/ValueList"
 import { useCardFolds, useLargeScreen } from "../components/workflow-canvas/useCardFolds"
 import { CanvasHeader, WorkflowCanvas } from "../components/workflow-canvas/WorkflowCanvas"
 import { ReviewLoopFacts } from "../components/ReviewLoopFacts"
-import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
+import { endConfirmation, reviewLoopActionLabels, reviewLoopSteps } from "../lib/reviewLoopActions"
 
 function parseJSON(raw: string | undefined): unknown {
   try { return JSON.parse(raw ?? "") } catch { return raw }
@@ -210,8 +210,9 @@ function asked(view: WorkflowRunView, step: WorkflowStepRun): boolean {
   return Boolean(view.work?.decisions?.some(d => d.run?.step === stepPathOf(step)))
 }
 
+// askedTone is a step's tone while it asks, for sure and not as last known.
 function askedTone(view: WorkflowRunView, step: WorkflowStepRun, tone: Tone): Tone {
-  return asked(view, step) ? "needs" : tone
+  return view.work?.decisions?.some(d => d.run?.step === stepPathOf(step) && !d.last_known) ? "needs" : tone
 }
 
 // AgentNow is a step whose agent is at work, or a held one: its signal is in,
@@ -320,10 +321,6 @@ function ResumeAgentControls({ view, runId, refresh }: { view: WorkflowRunView; 
     {error && <span role="alert" className="text-xs text-lw-error">{error}</span>}
   </>
 }
-
-// The step types whose waiting step is a review loop: the inline step of an
-// old copy, and the steps of review-loop that wait on their loop (LEG-594).
-const reviewLoopSteps = new Set(["github.pr.review_passes", "github.pr.review.pass", "github.pr.review.wait", "github.pr.review.confirm"])
 
 const actionLabels = reviewLoopActionLabels
 

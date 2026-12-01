@@ -83,6 +83,27 @@ func WorkText(work *service.CardWork) string {
 	return words + " · " + work.Reason
 }
 
+// WorkLine is WorkText where nothing beside it says that a source it rests on
+// is behind.
+func WorkLine(work *service.CardWork) string {
+	if work.LastKnown() {
+		return "Last known · " + WorkText(work)
+	}
+	return WorkText(work)
+}
+
+// WorkVerb is what the operator can do, "" for nothing: to look, where it is
+// only last known.
+func WorkVerb(work *service.CardWork) string {
+	switch {
+	case work.Decision == nil:
+		return ""
+	case work.Decision.LastKnown:
+		return "Check"
+	}
+	return work.Decision.Verb
+}
+
 // workRight is since when the operator can decide, else when the work last
 // moved; and that it is last known while a source it rests on is behind.
 func workRight(work *service.CardWork) string {
@@ -112,8 +133,8 @@ func workRows(card CardData, width int, icons theme.Icons) []string {
 	for _, line := range strings.Split(ansi.Wrap(card.Work.Reason, width, ""), "\n") {
 		lines = append(lines, colored(theme.TextSecondary, line))
 	}
-	if card.Work.Decision != nil {
-		lines = append(lines, theme.Spread(colored(theme.TextSecondary, "you can"), colored(theme.Amber, card.Work.Decision.Verb), width))
+	if verb := WorkVerb(card.Work); verb != "" {
+		lines = append(lines, theme.Spread(colored(theme.TextSecondary, "you can"), colored(theme.Amber, verb), width))
 	}
 	return lines
 }

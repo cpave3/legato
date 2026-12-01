@@ -55,6 +55,54 @@ type RunWork struct {
 	Decisions []CardDecision `json:"decisions"`
 }
 
+// NeedsYou says whether a decision of its item is the run's, and why: one
+// that is sure before one that is last known, which lastKnown says it is.
+func (w *RunWork) NeedsYou() (needs bool, reason string, lastKnown bool) {
+	if w == nil || len(w.Decisions) == 0 {
+		return false, "", false
+	}
+	lead := w.Decisions[0]
+	if i := slices.IndexFunc(w.Decisions, func(d CardDecision) bool { return !d.LastKnown }); i >= 0 {
+		lead = w.Decisions[i]
+	}
+	return true, lead.Reason, lead.LastKnown
+}
+
+// ShowRun has a run say whether it needs the operator by its decisions: what
+// its own steps wait for says nothing of that. Nil is a run of none.
+func (w *RunWork) ShowRun(run *store.WorkflowRun) {
+	run.NeedsAttention, run.AttentionReason, run.AttentionLastKnown = w.NeedsYou()
+}
+
+// ShowView is ShowRun of a run with its attempts: the newest of each step a
+// sure decision is of asks. An attempt keeps why its agent stopped.
+func (w *RunWork) ShowView(view *store.WorkflowRunView) {
+	if view == nil {
+		return
+	}
+	w.ShowRun(&view.Run)
+	steps := w.askedSteps()
+	for i := len(view.Attempts) - 1; i >= 0; i-- {
+		attempt := &view.Attempts[i]
+		attempt.NeedsAttention = steps[attempt.Path]
+		delete(steps, attempt.Path)
+	}
+}
+
+// askedSteps are the paths of the steps a sure decision is of.
+func (w *RunWork) askedSteps() map[string]bool {
+	steps := map[string]bool{}
+	if w == nil {
+		return steps
+	}
+	for _, d := range w.Decisions {
+		if d.Run != nil && d.Run.Step != "" && !d.LastKnown {
+			steps[d.Run.Step] = true
+		}
+	}
+	return steps
+}
+
 // WorkCounts is how many items each lane has, 0 for none, and the rows of
 // Needs you as Mission Control counts them.
 type WorkCounts struct {

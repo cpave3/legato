@@ -27,3 +27,8 @@ func StoredAgents(ctx context.Context, db *store.Store, reeveWakes bool) ([]Agen
 	}
 	return out, nil
 }
+
+// StoredAgents are the agents as they are recorded, asking no tmux.
+func (a *agentService) StoredAgents(ctx context.Context) ([]AgentSession, error) {
+	return StoredAgents(ctx, a.store, a.reeveWakes)
+}

@@ -34,7 +34,7 @@ legato workflow validate <name-or-file> --json
 legato workflow upgrade <file> [--stdout] [--json]
 legato workflow run <name> --input key=value --json
 legato workflow runs [--status running] [--limit 20] --json
-legato workflow show <run-id> --json
+legato workflow show <run-id> --json   # needs_attention in both is the state engine's (work-items.md § Elsewhere)
 legato workflow trigger <run-id> <step-id> --json
 legato workflow retry <run-id> <step-id> --json
 legato workflow cancel <run-id> --json

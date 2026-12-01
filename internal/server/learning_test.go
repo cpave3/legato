@@ -25,6 +25,7 @@ type recordingReflectionWorkflow struct {
 	runID, stepID, attemptID string
 	values                   map[string]string
 	err                      error
+	view                     store.WorkflowRunView
 }
 
 func (f *recordingReflectionWorkflow) Complete(_ context.Context, runID, stepID, attemptID string, values, _ map[string]string) (*store.WorkflowRunView, error) {
@@ -32,7 +33,7 @@ func (f *recordingReflectionWorkflow) Complete(_ context.Context, runID, stepID,
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &store.WorkflowRunView{}, nil
+	return &f.view, nil
 }
 
 func newLearningAPITestServer(t *testing.T) (*Server, *service.LearningService, *store.Store) {
@@ -223,11 +224,15 @@ func TestLearningAPIReflectionManifestValidationAndAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow := &recordingReflectionWorkflow{}
+	// The run it answers with needs the operator by the engine alone.
+	workflow := &recordingReflectionWorkflow{view: store.WorkflowRunView{Run: store.WorkflowRun{ID: "run-1", NeedsAttention: true}}}
 	srv.SetReflectionWorkflowService(workflow)
 	submit := learningRequest(t, srv, http.MethodPost, "/api/learning-reflections/"+reflection.ID+"/submit", map[string]any{"schema_version": 1, "observations": []map[string]any{{"kind": "fact", "content": "A durable fact"}}})
 	if submit.Code != http.StatusOK {
 		t.Fatalf("reflection status=%d body=%s", submit.Code, submit.Body.String())
+	}
+	if strings.Contains(submit.Body.String(), `"needs_attention":true`) {
+		t.Errorf("the run says it needs the operator: %s", submit.Body.String())
 	}
 	if workflow.runID != "run-1" || workflow.stepID != "step-1" || workflow.attemptID != "attempt-1" {
 		t.Fatalf("workflow completion did not use exact reflection attempt: %+v", workflow)

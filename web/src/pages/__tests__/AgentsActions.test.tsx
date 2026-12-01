@@ -418,6 +418,16 @@ describe("What the server says", () => {
     await waitFor(() => expect(requests("/api/agents").length).toBe(2))
   })
 
+  it("reads the agents once for a burst of the engine's writes", async () => {
+    open()
+    await screen.findByRole("button", { name: /TASK-1/ })
+    const burst = { type: "work_items_changed" } as Partial<WSMessage>
+    for (let i = 0; i < 5; i++) say(burst)
+    await waitFor(() => expect(requests("/api/agents").length).toBe(2))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(requests("/api/agents").length).toBe(2)
+  })
+
   it("streams the selected agent's terminal, and stops when another is picked", async () => {
     await openSelected("TASK-1")
     await waitFor(() => expect(mockSend).toHaveBeenCalledWith({ type: "subscribe_agent", agent_id: "TASK-1" }))

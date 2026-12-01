@@ -36,6 +36,12 @@ describe("the line beside an agent", () => {
     expect(screen.getByTestId("work-line").textContent).toBe("▸Review pass 2 is running")
   })
 
+  it("says in a line that what it says is last known", () => {
+    render(<WorkLine work={{ ...cards.reviewed, behind: ["github"] }} />)
+    expect(screen.getByTestId("work-line").textContent).toContain("last known")
+    expect(screen.getByTestId("work-line").title).toContain("Last known")
+  })
+
   it("is nothing for an agent of no item, a parked one's, or an older server's", () => {
     render(<WorkLine work={undefined} />)
     expect(screen.queryByTestId("work-line")).toBeNull()

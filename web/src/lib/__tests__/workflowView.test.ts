@@ -19,6 +19,26 @@ describe("runState", () => {
     expect(runSummary({ status: "suspended", steps: [step("read", "Read", "succeeded"), step("build", "Build the stack", "suspended")] })).toEqual({ text: "“Build the stack” is suspended: Legato stopped while its agent was working. Resume it to go on." })
   })
 
+  it("says a run may need the operator when that is last known, in no needs tone", () => {
+    const known = { status: "waiting", needs_attention: true, attention_last_known: true, attention_reason: "It asks" }
+    expect(runState(known)).toEqual({ tone: "idle", label: "May need you" })
+    expect(stepMark(step("a", "A", "waiting"), known).tone).toBe("idle")
+    expect(runSummary(known)).toEqual({ text: "It asks" })
+  })
+
+  it.each([
+    ["gate", "waiting", "Waiting at a gate", "“Ask” is waiting"],
+    ["manual", "waiting_manual", "Waiting at a manual step", "“Ask” waits to be started"],
+    ["paused", "paused", "Paused", "“Ask” is paused on a failure"],
+  ] as const)("names what a run no decision is of waits at: %s", (waiting_at, status, label, text) => {
+    const run = { status: "waiting", waiting_at, steps: [step("ask", "Ask", status)] }
+    expect(runState(run)).toEqual({ tone: "idle", label })
+    expect(runSummary(run)).toEqual({ text })
+    expect(stepMark(run.steps[0], run).tone).not.toBe("live")
+    expect(runState({ ...run, needs_attention: true }).label).toBe("Needs you")
+    expect(runState({ ...run, status: "succeeded" }).label).toBe("Done")
+  })
+
   it("counts a run waiting for its agent to end as running, not as waiting on the operator", () => {
     expect(runState({ status: "waiting" })).toEqual({ tone: "live", label: "Running" })
   })

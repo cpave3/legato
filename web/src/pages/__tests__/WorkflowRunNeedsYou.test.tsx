@@ -127,6 +127,52 @@ describe("a run's Needs you list", () => {
     await waitFor(() => expect(calls.execute).toHaveBeenCalledWith("", "at-1", "done", "r1", { confirmed: false }))
   })
 
+  // The workflows producer has an item of its own for the same step, under the
+  // thread of the decision (wr-1:<path>): the run's row is the one drawn.
+  const ofProducer = (step: string, title: string, actions: unknown[]) => ({ ...item("wi-1", "task-1", "workflows"), source_key: `wr-1:${step}`, title, actions: [{ id: "open", label: "Open run", kind: "navigate" }, ...actions] })
+  const trigger = { id: "trigger", label: "Trigger", kind: "execute", requires_confirmation: true, intent: "primary" }
+
+  it("draws a manual step's own row where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("gate", "The run", [trigger])])
+    show(view([stepRun("gate", "task.note", "waiting_manual")], { attempts: [], ...decided("manual_step", "wr-1:gate", at("gate")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about wr-1:gate" })
+    expect(within(row).getAllByRole("button").map(button => button.textContent)).toEqual(["Start"])
+  })
+
+  it("draws a worktree removal's own control where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("move", "The run", [trigger])])
+    show(view([stepRun("move", "worktree.remove", "waiting_manual", { resolved_inputs_json: JSON.stringify({ expected_path: "/w/legato-12" }) })], { attempts: [], ...decided("manual_step", "wr-1:move", at("move")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const region = await needsYou()
+    await region.findByRole("button", { name: "Remove worktree" })
+    expect(region.queryByRole("button", { name: "Trigger" })).toBeNull()
+  })
+
+  it("draws a gate's question where its Attention item is open too", async () => {
+    calls.attention.mockResolvedValue([ofProducer("move", "Move", [{ id: "choose:Ship", label: "Ship", kind: "execute" }])])
+    show(view([stepRun("move", "gate", "waiting")], { attempts: [], details: { move: { title: "Ship it?", body: "Two layers wait", options: ["Ship", "Stop"] } }, ...decided("gate", "wr-1:move", at("move")) }))
+    await waitFor(() => expect(calls.attention).toHaveBeenCalled())
+    const row = await (await needsYou()).findByRole("article", { name: "Ship it?" })
+    expect(within(row).getByText("Two layers wait")).toBeTruthy()
+    fireEvent.click(within(row).getByRole("button", { name: "Ship" }))
+    await waitFor(() => expect(calls.stepAction).toHaveBeenCalledWith("", "wr-1", "move", "choose:Ship"))
+  })
+
+  it("says a decision is last known, and offers none of its controls", async () => {
+    show(view([stepRun("move", "task.move", "paused", { error: "no" })], { attempts: [], ...decided("stall", "x", { ...at("move"), last_known: true, choices: [{ id: "retry", label: "Retry" }] }) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about x" })
+    expect(within(row).getByText("Last known")).toBeTruthy()
+    expect(within(row).queryByRole("button")).toBeNull()
+  })
+
+  it("has a last known decision of elsewhere checked, not taken", async () => {
+    show(view([stepRun("merged", "github.pr.wait", "waiting")], { attempts: [], ...decided("merge", "acme/widget#12", { ...at("merged"), verb: "Merge #12", target: "https://github.com/acme/widget/pull/12", last_known: true }) }))
+    const row = await (await needsYou()).findByRole("article", { name: "Asks about acme/widget#12" })
+    expect(within(row).getByRole("link", { name: /Check #12/ }).getAttribute("href")).toBe("https://github.com/acme/widget/pull/12")
+    expect(within(row).queryByText(/Merge #12/)).toBeNull()
+  })
+
   it.each([
     ["merge", "acme/widget#12", "Merge #12", "https://github.com/acme/widget/pull/12"],
     ["brief", "rb-1", "Open brief", "/review/brief/rl-1"],

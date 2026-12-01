@@ -117,7 +117,7 @@ func (s *Server) runWithGraph(ctx context.Context, view *store.WorkflowRunView) 
 		return out
 	}
 	out.Work = s.runWork(ctx, view.Run.ID)[view.Run.ID]
-	showRunView(view, out.Work)
+	out.Work.ShowView(view)
 	var copy workflowengine.Definition
 	parsed := json.Unmarshal([]byte(view.Run.DefinitionJSON), &copy) == nil && len(copy.Steps) > 0
 	if parsed {

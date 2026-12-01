@@ -161,7 +161,49 @@ func TestRunsNeedTheOperatorByTheirDecisions(t *testing.T) {
 	if !graph.Runs["wr-gate"].NeedsAttention || graph.Runs["wr-idle"].NeedsAttention {
 		t.Errorf("graph %+v", graph.Runs)
 	}
+	// What is last known is said to be, and the newest of a run's attempts
+	// asks nothing by it; a decision that is sure leads one that is not.
+	known := func(id string) service.CardDecision {
+		return service.CardDecision{Reason: id, LastKnown: true, Run: &service.WorkDecisionRun{Step: "build"}}
+	}
+	work.Runs["wr-known"] = &service.RunWork{Decisions: []service.CardDecision{known("maybe")}}
+	work.Runs["wr-both"] = &service.RunWork{Decisions: []service.CardDecision{known("maybe"), {Reason: "for sure", Run: &service.WorkDecisionRun{Step: "land"}}}}
+	for id, want := range map[string]store.WorkflowRun{
+		"wr-known": {NeedsAttention: true, AttentionReason: "maybe", AttentionLastKnown: true}, "wr-both": {NeedsAttention: true, AttentionReason: "for sure"},
+	} {
+		view := srv.shownRun(t.Context(), &store.WorkflowRunView{Run: store.WorkflowRun{ID: id}, Attempts: []store.WorkflowStepAttempt{{Path: "build", NeedsAttention: true}, {Path: "land"}}})
+		if run := view.Run; run.NeedsAttention != want.NeedsAttention || run.AttentionReason != want.AttentionReason || run.AttentionLastKnown != want.AttentionLastKnown || view.Attempts[0].NeedsAttention || view.Attempts[1].NeedsAttention != (id == "wr-both") {
+			t.Errorf("%s: %+v", id, view)
+		}
+	}
+	if known := srv.showGraphRuns(t.Context(), service.AgentGraph{Runs: map[string]service.AgentGraphRun{"wr-known": {}}}).Runs["wr-known"]; !known.NeedsAttention || !known.AttentionLastKnown {
+		t.Errorf("graph %+v", known)
+	}
 	if srv.shownRun(t.Context(), nil) != nil {
 		t.Error("a run of nothing")
+	}
+}
+
+// An agent's runs on the graph are ordered by what the engine says of them,
+// not by what their steps wait for: one that needs the operator for sure,
+// then one that may, then the newest.
+func TestTheGraphOrdersAnAgentsRunsByWhatTheyShow(t *testing.T) {
+	t.Parallel()
+	work := newSurfaceWork(t)
+	work.Runs = map[string]*service.RunWork{
+		"old":   {Decisions: []service.CardDecision{{Reason: "asks"}}},
+		"known": {Decisions: []service.CardDecision{{Reason: "asked", LastKnown: true}}},
+	}
+	srv := New(workBoard(), nil, nil, ":0")
+	srv.SetWorkItems(work)
+	places := []service.AgentWorkflowPlace{{RunID: "new"}, {RunID: "mid"}, {RunID: "known"}, {RunID: "old"}}
+	graph := srv.showGraphRuns(t.Context(), service.AgentGraph{Agents: map[string]service.AgentGraphPlace{"a": {Workflows: places}},
+		Runs: map[string]service.AgentGraphRun{"new": {}, "mid": {NeedsAttention: true}, "known": {}, "old": {}}})
+	var got []string
+	for _, place := range graph.Agents["a"].Workflows {
+		got = append(got, place.RunID)
+	}
+	if want := []string{"old", "known", "new", "mid"}; !slices.Equal(got, want) {
+		t.Errorf("order %v, want %v", got, want)
 	}
 }

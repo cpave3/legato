@@ -466,7 +466,7 @@ func (s *Server) learningReflectionSubmitHandler() http.HandlerFunc {
 		s.writeJSON(w, http.StatusOK, struct {
 			Submission *service.ReflectionSubmission `json:"submission"`
 			Workflow   *store.WorkflowRunView        `json:"workflow"`
-		}{Submission: submission, Workflow: workflow})
+		}{Submission: submission, Workflow: s.shownRun(r.Context(), workflow)})
 	}
 }
 
