@@ -24,12 +24,17 @@ import (
 
 // Agent represents a running agent session from GET /api/agents.
 type Agent struct {
-	ID                 int     `json:"id"`
-	TaskID             string  `json:"task_id"`
-	Title              string  `json:"task_title"`
-	AgentKind          string  `json:"agent_kind"`
-	Status             string  `json:"status"`
-	Activity           string  `json:"activity"` // "working", "waiting", "error", or "" (idle)
+	ID        int    `json:"id"`
+	TaskID    string `json:"task_id"`
+	Title     string `json:"task_title"`
+	AgentKind string `json:"agent_kind"`
+	Status    string `json:"status"`
+	Activity  string `json:"activity"` // "working", "waiting", "error", or "" (idle)
+	// Glance is the group every list of Legato sorts the agent into
+	// (needs_you, your_turn, working, finished); "" from an older Legato.
+	Glance string `json:"glance,omitempty"`
+	// Work is the state of the work item the agent is tied to, nil for none.
+	Work               *Work   `json:"work,omitempty"`
 	Role               string  `json:"role,omitempty"`
 	ParentTaskID       string  `json:"parent_task_id,omitempty"`
 	SubtaskID          string  `json:"subtask_id,omitempty"`
@@ -40,6 +45,41 @@ type Agent struct {
 
 	// Context pressure (0-1), fetched from chimera snapshot. -1 = unknown.
 	ContextPressure float64 `json:"-"`
+}
+
+// Work is a work item's state, as Legato's state engine has it.
+type Work struct {
+	State string `json:"state"`
+	Lane  string `json:"lane"`
+}
+
+// State is the agent's own state by its glance, and by what it does where that
+// tells more: "waiting" for one that needs the operator, "error", "working",
+// "background", or "". An older Legato sends no glance.
+func (a Agent) State() string {
+	switch a.Glance {
+	case "needs_you":
+		if a.Activity == "error" {
+			return "error"
+		}
+		return "waiting"
+	case "working":
+		if a.Activity == "background" {
+			return "background"
+		}
+		return "working"
+	case "":
+		return a.Activity
+	}
+	return ""
+}
+
+// Lane is the lane of the agent's work item, "" for none.
+func (a Agent) Lane() string {
+	if a.Work == nil {
+		return ""
+	}
+	return a.Work.Lane
 }
 
 // AttentionItem represents an actionable item from GET /api/attention.
@@ -358,7 +398,7 @@ func (c *Client) runWithWS(ctx context.Context, token string) {
 			continue
 		}
 		switch msg.Type {
-		case "agents_changed", "attention_changed", "cards_changed":
+		case "agents_changed", "agent_stage_changed", "attention_changed", "cards_changed", "work_items_changed":
 			if err := c.refreshState(ctx, token); err != nil {
 				log.Printf("legato: refresh on event failed: %v", err)
 			} else {

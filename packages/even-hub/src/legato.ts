@@ -11,6 +11,9 @@ export type Agent = {
   slot?: string
   group?: string
   reeve?: boolean
+  // The agent's group as every list of Legato sorts it (needs_you, your_turn,
+  // working, finished); absent from an older Legato.
+  glance?: string
 }
 
 // The end of a native agent's conversation, as GET

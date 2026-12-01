@@ -71,6 +71,10 @@ func pressureColor(pressure float64) string {
 	}
 }
 
+// laneColors are the lanes of an agent's work item, as Mission Control has
+// them.
+var laneColors = map[string]string{"needs_you": Amber, "stalled": Red, "blocked": Gray, "moving": Green}
+
 // Agent renders a rectangular tile for an agent.
 //
 // Layout (144×144):
@@ -78,11 +82,12 @@ func pressureColor(pressure float64) string {
 // - Middle (y=30-110): context pressure bar — fills left-to-right, colored by pressure
 // - Bottom (y=126): last 4 chars of task ID in monospace
 // - Top-right corner: purple dot if notify enabled
-func Agent(activity, taskID string, workingSeconds, waitingSeconds, contextPressure float64, notifyEnabled bool) string {
+// - Bottom edge: the lane of its work item — amber needs you, red stalled, gray blocked, green moving; none otherwise
+func Agent(activity, lane, taskID string, workingSeconds, waitingSeconds, contextPressure float64, notifyEnabled bool) string {
 	// State color — working is always green regardless of elapsed time
 	var stateColor string
 	switch activity {
-	case "working":
+	case "working", "background":
 		stateColor = Green
 	case "waiting":
 		stateColor = Amber
@@ -124,8 +129,14 @@ func Agent(activity, taskID string, workingSeconds, waitingSeconds, contextPress
 		notifyDot = `<circle cx="128" cy="22" r="8" fill="#a855f7"/>`
 	}
 
+	var laneBar string
+	if color := laneColors[lane]; color != "" {
+		laneBar = fmt.Sprintf(`<rect x="12" y="136" width="120" height="4" rx="2" fill="%s" data-lane="%s"/>`, color, lane)
+	}
+
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">
   <rect width="%d" height="%d" rx="12" fill="%s"/>
+  %s
   %s
   %s
   %s
@@ -134,6 +145,7 @@ func Agent(activity, taskID string, workingSeconds, waitingSeconds, contextPress
 		tileSize, tileSize, tileSize, tileSize,
 		tileSize, tileSize, bgColor,
 		stateBar,
+		laneBar,
 		pressureBar,
 		notifyDot,
 		idBar)

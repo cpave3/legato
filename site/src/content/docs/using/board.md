@@ -48,43 +48,48 @@ A card shows, from the top:
 - In the TUI, the priority mark (`▲` high, `▼` low, `·` none), the task's key, and where the task comes from: `local`, or a ticket provider such as `◈ jira`. On the web board, the source by name and the ticket's key, such as **Burnlite · LEG-386** or **Jira · AG-7467**; a task a main instance handed to this worker adds the main, **Burnlite · LEG-374 ← erebus**. A task made from a Burnlite milestone has a **Milestone** tag.
 - The title. On a phone it stops at three lines.
 - The ticket type, the workspace (in the All view), the swarm's progress and the review mark. For a Burnlite task, also what blocks it (**Blocked by LEG-370**, in red), its milestone and its labels.
-- On the web board, a line for each pull request, from the bottom of the stack: its number, which opens it on GitHub, where it stands on GitHub, and when Legato read that, such as `#191 Checks running (E2E) · Blocked: needs a required review · as of 2 min ago`. It is the same on every page; [GitHub](/legato/integrations/github/#what-the-card-shows) lists what it can say. **Waits on a layer below** is one that is ready itself, above a layer that is not. On someone else's pull request, **Your review** says it waits for your review. While a review loop's [steward](/legato/using/review-passes/#after-approval-the-steward) looks after the pull request, a chip says **stewarding**, or **held** once you stopped it watching; a stack carries the chip beside its head. A stack of two or more pull requests folds to a few lines:
+- On the web board, a line for each pull request, from the bottom of the stack: its number, which opens it on GitHub, where it stands on GitHub, and when Legato read that, such as `#191 Checks running (E2E) · Blocked: needs a required review · as of 2 min ago`. It is the same on every page; [GitHub](/legato/integrations/github/#what-the-card-shows) lists what it can say. **Waits on a layer below** is one that is ready itself, above a layer that is not. While a review loop's [steward](/legato/using/review-passes/#after-approval-the-steward) looks after the pull request, a chip says **stewarding**, or **held** once you stopped it watching; a stack carries the chip beside its head. A stack of two or more pull requests folds to a few lines:
   - a head, such as **Stack of 13 PRs** with **2 merged** (or **5 PRs in 2 repos**);
   - a bar with a segment for each pull request, from the bottom: blue for merged, green for ready to merge, a green outline for approved but waiting on a layer below, red for failing, amber stripes for checks running, a dashed outline for a draft, a plain outline for one that is blocked or not read yet;
-  - the lowest pull request that needs you, such as **#200 CI failing: go · 6 comments**, with how many above it it holds back and its button;
+  - the lowest pull request that cannot go on, such as **#200 CI failing: go · holds back 6 above it**;
   - the pull requests you can merge now, from the bottom: **#196–#199 ready to merge, bottom first**;
   - **Show all 13**, which lists the stack from the bottom under its repository and base branch, on a rail that is dashed above a failing layer. A pull request that shares its base with another (a fork) is indented under it, and each repository is a group of its own. The card remembers that it is open until you reload the page.
 
   A stack that is all merged is one line: **Stack of 10 PRs, all merged**. In the TUI the card names each with its state: `#11 ✗ CI failing: go · #12 Draft`.
 - A warning when Legato could not send a change to the ticket provider (`⚠ sync failed` in the web UI).
-- An agent strip at the foot, when an agent works on the task.
+- The state of the work at the foot, and under it an agent strip, when an agent works on the task.
 
 The agent strip shows the agent's state and how long it has been in it:
 
 | State | Meaning |
 | --- | --- |
 | running | The agent is working. |
-| needs you | The agent waits for you: a permission, a question, a plan to approve, or something it [posted for you](/legato/using/attention/#operator-items), such as a command to run, while that stays open. |
+| waiting | The agent waits: a permission, a question, or something it [posted for you](/legato/using/attention/#operator-items), such as a command to run, while that stays open. |
 | background | The agent's turn ended, but something it started still runs and will wake it: a shell, a Monitor, a subagent or a scheduled prompt. |
 | idle | The agent is alive, and nothing will wake it but a message. |
 | error | The agent stopped on an error. |
 | mixed (TUI), Agents disagree (web) | The task's agents are in different states. |
 
-`ready for review` replaces `idle` when the agent marked its review tour ready. On the web board the strip leads with what the agent needs from you: `● Working`, `◇ Your turn`, `◆ Needs you` or `✓ Finished`. An agent that asked the Reeve and waits for its answer shows `◈ Waiting on the Reeve` with the time it has waited, in the Reeve's violet; if the Reeve has not answered 15 minutes after it was told of the question, or no Reeve is running to answer, the card says `◆ Needs you · Waiting on the Reeve for 20 min`. While the Reeve is busy with you and has not been told yet, the agent keeps waiting on the Reeve (for up to an hour). Then come the agent's [stage](/legato/using/agents/#stages), with its track, and why, such as `● Working · ▮▮▮ Implementing · review pass 2`, so a finished agent shows on a card still in Doing (`✓ Finished · PR #212 merged · a note for you`); a stage never moves the card. When Legato runs a second agent on the task, such as a reviewer, the strip adds a chip that says what it is doing: `reviewer ● working`, `reviewer ◆ needs you` or `reviewer ✓ done`. A card handed off to a worker shows the worker agent's stage too: beside a review pass, only its track. In the TUI the strip says `needs you` when either agent waits for you, and a card whose pull requests a review loop's [steward](/legato/using/review-passes/#after-approval-the-steward) looks after adds a chip: `stewarding`, `steward · held`, or `steward · stuck`, which needs you (see [Attention](/legato/using/attention/)); on the web board a waiting reviewer has a strip of its own above the main agent's. A card with no live agent shows the time agents spent on it. The web UI names the agent tool when you hover over the strip, and in the task panel, and draws a moving light round the edge of a card while its agent works. You can turn that light off in **Settings › Appearance**. A card that needs you has a steady amber edge instead, and one whose agent stopped on an error a red one. A card a link points you to has a ring in the theme's focus colour, in every theme and on a phone. Cards in Done are not faded: their title is in a quieter ink.
+`ready for review` replaces `idle` when the agent marked its review tour ready. On the web board the strip leads with what the agent does: `● Working`, `◇ Waiting`, `◇ Your turn` or `✓ Finished`. An agent that asked the Reeve and waits for its answer shows `◈ Waiting on the Reeve` with the time it has waited, in the Reeve's violet; if the Reeve has not answered 15 minutes after it was told of the question, or no Reeve is running to answer, the strip says for how long: `◈ Waiting on the Reeve for 20 min`. While the Reeve is busy with you and has not been told yet, the agent keeps waiting on the Reeve (for up to an hour). Then come the agent's [stage](/legato/using/agents/#stages), with its track, and why, such as `● Working · ▮▮▮ Implementing · review pass 2`, so a finished agent shows on a card still in Doing (`✓ Finished · PR #212 merged · a note for you`); a stage never moves the card. When Legato runs a second agent on the task, such as a reviewer, the strip adds a chip that says what it is doing: `reviewer ● working`, `reviewer ◇ waiting` or `reviewer ✓ done`. A card handed off to a worker shows the worker agent's stage too: beside a review pass, only its track. The strip says what the agents do; whether the card needs you is the state above it. A card with no live agent shows the time agents spent on it. The web UI names the agent tool when you hover over the strip, and in the task panel, and draws a moving light round the edge of a card while its agent works. You can turn that light off in **Settings › Appearance**. A card whose work needs you has a steady amber edge instead, and one whose work stalled and needs a nudge a red one. A card a link points you to has a ring in the theme's focus colour, in every theme and on a phone. Cards in Done are not faded: their title is in a quieter ink.
 
-On the web board, a card that needs you says why, in a strip of its own above the agent's, with the way there:
+Above the agent strip, a card says **where its work stands**, in the words of [Mission Control](/legato/using/mission-control/), which works it out from everything of the card: its runs, review loops, pull requests, agents, plans and questions.
+
+| State | What it means |
+| --- | --- |
+| **◆ Needs you**, **Ready to merge**, **Needs your review** | Something only you can do. On the web, its one button opens it: **Answer**, **Open plan**, **Merge #12**, **Decide**. |
+| **⚠ Needs a nudge**, **↻ Healing itself** | Nothing moved for too long; Legato may be trying something by itself. |
+| **⊘ Blocked** | It waits for something else, which the line names. |
+| **▸ Building**, **Review pass 2**, **Landing** | It moves. |
+| **✓ Done** | Done today. |
+
+Under the state is why, and on its right since when you can decide, or when the work last moved. **last known** means that something it rests on, such as GitHub, has not been read lately; its button then says **Check #12**. A card with nothing under way has no state, and one away on a worker has the worker's. What you decide for a card on a worker opens there.
 
 | Strip | Its action |
 | --- | --- |
-| **Needs you · 1 question, 1 action**: things the agent [posted for you](/legato/using/attention/#operator-items) | **Open** goes to the agent, with the Needs you rail open; on a phone it opens the Needs you sheet |
-| **Needs you · permission to run a command**, or the agent's question | **Answer** opens the approval in the Needs you rail (on a phone, the tray) |
-| **Plan to approve** | **Review plan** opens the plan |
-| **4 changes to review** | **Review** opens the review tour |
-| **Reviewer needs you · question**: a second agent, such as a reviewer, waits | **Answer** opens what it asks, or **Open** goes to it; the main agent's own strip stays below |
-| **1 of 2 agents needs you** | **Open** goes to the agents; the strip below says how many run |
-| **Interrupted · Claude Code**: the agent stopped when Legato or the machine did | **Resume** starts it again where its conversation was |
+| **◇ 4 changes to review** | **Review** opens the review tour |
+| **‖ Interrupted · Claude Code**: the agent stopped when Legato or the machine did | **Resume** starts it again where its conversation was |
 
-What waits on you is drawn above what runs. While the agent itself only waits or idles, the needs-you strip takes the place of its own; a running agent keeps its strip below. The agent strip has its time on the right, and an idle agent's strip names its tool and the time agents spent on the task. The card changes as soon as an item is posted or cleared, even while the agent idles.
+The agent strip has its time on the right. The card changes as soon as its state does, even while the agent idles.
 
 To link a pull request to a task, press `p`. Legato also finds pull requests by itself; see [GitHub](/legato/integrations/github/).
 
@@ -127,7 +132,7 @@ A task from a ticket tracker also has **Open in Burnlite** or **Open in Jira** i
 
 In the TUI, press `c` on a card and choose **Macros ›**: the task's macros come first, then each open pull request's, labelled with its number.
 
-A pull request that needs you has one button on the card, in a box on the colour of its state. A press starts the suggested macro on that pull request: **Address feedback** on your own pull request (one Legato found from the task's branch) when CI fails or a reviewer asked for changes, **Review** on someone else's (one you linked by its number) while it waits for your review. A pull request that needs nothing from you, such as a green one, a draft or a merged one, has no button; its macros are in the card's menu. The message adds the pull request's `owner/repo#number` and its link.
+The message a pull request's macro sends adds its `owner/repo#number` and its link.
 
 A card with an open pull request offers a review of it, one item for each pull request: in the web board's `⋯` or right-click menu, and in the TUI under `c` › Workflows. **Review passes · #N · agent** starts a [review loop](/legato/using/review-passes/#an-agent-as-the-author) on that pull request with the card's own agent as the author, so the agent fixes what the reviewer finds. **Review passes · #N · person** starts one on a pull request a person opened: its findings are left for its author on GitHub. The item says agent only when Legato's author App opened the pull request, so a coworker's pull request is never handed to an agent. When the card has several open pull requests in one repository (a stack, in the order the card tracks them), the first item is **Review passes · stack #137–#141**: one loop over every open pull request of the stack, started on the bottom one, an agent's only when every one is; each item below it then reviews that pull request alone. The review runs the built-in `review-loop` workflow, which every Legato has.
 

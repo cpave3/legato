@@ -329,3 +329,28 @@ func waitFor(t *testing.T, timeout time.Duration, cond func() bool) {
 func writeTestToken(path, token string) error {
 	return os.WriteFile(path, []byte(token+"\n"), 0o600)
 }
+
+// An agent's tile follows its glance, as every list does, and its work item's
+// lane; an older Legato sends neither.
+func TestAgentState(t *testing.T) {
+	var agents []Agent
+	if err := json.Unmarshal([]byte(`[
+		{"activity":"","glance":"needs_you","work":{"state":"needs_decision","lane":"needs_you"}},
+		{"activity":"error","glance":"needs_you"},
+		{"activity":"","glance":"working"},
+		{"activity":"background","glance":"working"},
+		{"activity":"","glance":"your_turn"},
+		{"activity":"","glance":"finished"},
+		{"activity":"waiting"}
+	]`), &agents); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"waiting", "error", "working", "background", "", "", "waiting"} {
+		if got := agents[i].State(); got != want {
+			t.Errorf("agent %d is %q, want %q", i, got, want)
+		}
+	}
+	if agents[0].Lane() != "needs_you" || agents[1].Lane() != "" {
+		t.Errorf("lanes %q, %q", agents[0].Lane(), agents[1].Lane())
+	}
+}

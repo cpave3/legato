@@ -17,12 +17,12 @@ The board opens first. Each column is a stage of work, and each card is a task.
 - Press `n` to make a task, `m` to move the selected one to another column, and `/` to search.
 - Press `w` to show one [workspace](/legato/using/board/), or all of them.
 
-A card shows where its task comes from (Jira, GitHub or local), its linked pull request, and, at its foot, its agent:
+A card shows where its task comes from (Jira, GitHub or local), its linked pull request, and, at its foot, where its work stands (`Needs you`, `Building`, `Review pass 2`; see [Board](/legato/using/board/)) and its agent:
 
 | On the card | Meaning |
 | --- | --- |
 | running (green) | The agent is working. |
-| needs you (amber) | The agent waits for you to allow something or to answer a question. |
+| waiting | The agent waits for you to allow something or to answer a question. |
 | background (cyan) | The turn ended, but something it started still runs and will wake it. |
 | idle | The agent's session is alive, and nothing will wake it but a message. |
 

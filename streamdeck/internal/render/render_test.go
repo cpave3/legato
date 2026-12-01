@@ -6,77 +6,77 @@ import (
 )
 
 func TestAgentWorkingGreen(t *testing.T) {
-	svg := Agent("working", "5hptcdnx", 0, 0, 0.3, false)
+	svg := Agent("working", "", "5hptcdnx", 0, 0, 0.3, false)
 	if !strings.Contains(svg, `fill="#22c55e"`) {
 		t.Error("working agent should always be green")
 	}
 }
 
 func TestAgentError(t *testing.T) {
-	svg := Agent("error", "AG-ERROR", 0, 0, -1, false)
+	svg := Agent("error", "", "AG-ERROR", 0, 0, -1, false)
 	if !strings.Contains(svg, `fill="`+Red+`"`) {
 		t.Error("error agent should use red state bar")
 	}
 }
 
 func TestAgentWaiting(t *testing.T) {
-	svg := Agent("waiting", "AG-9632", 0, 60, -1, false)
+	svg := Agent("waiting", "", "AG-9632", 0, 60, -1, false)
 	if !strings.Contains(svg, `fill="#f59e0b"`) {
 		t.Error("waiting agent should be amber")
 	}
 }
 
 func TestAgentIdle(t *testing.T) {
-	svg := Agent("", "AG-9632", 0, 0, -1, false)
+	svg := Agent("", "", "AG-9632", 0, 0, -1, false)
 	if !strings.Contains(svg, `fill="#52525b"`) {
 		t.Error("idle agent should be gray")
 	}
 }
 
 func TestAgentShowsID(t *testing.T) {
-	svg := Agent("working", "5hptcdnx", 0, 0, 0.3, false)
+	svg := Agent("working", "", "5hptcdnx", 0, 0, 0.3, false)
 	if !strings.Contains(svg, "cdnx") {
 		t.Error("agent tile should show last 4 chars of task ID")
 	}
 }
 
 func TestAgentNotifyDot(t *testing.T) {
-	svg := Agent("working", "AG-9632", 0, 0, 0.3, true)
+	svg := Agent("working", "", "AG-9632", 0, 0, 0.3, true)
 	if !strings.Contains(svg, `#a855f7`) {
 		t.Error("agent with notify enabled should have purple dot")
 	}
 }
 
 func TestAgentNoNotifyDot(t *testing.T) {
-	svg := Agent("working", "AG-9632", 0, 0, 0.3, false)
+	svg := Agent("working", "", "AG-9632", 0, 0, 0.3, false)
 	if strings.Contains(svg, "#a855f7") {
 		t.Error("agent with notify disabled should not have purple dot")
 	}
 }
 
 func TestAgentContextPressureGreen(t *testing.T) {
-	svg := Agent("working", "AG-9632", 0, 0, 0.2, false)
+	svg := Agent("working", "", "AG-9632", 0, 0, 0.2, false)
 	if !strings.Contains(svg, `fill="#22c55e"`) {
 		t.Error("low context pressure should show green bar")
 	}
 }
 
 func TestAgentContextPressureAmber(t *testing.T) {
-	svg := Agent("working", "AG-9632", 0, 0, 0.6, false)
+	svg := Agent("working", "", "AG-9632", 0, 0, 0.6, false)
 	if !strings.Contains(svg, `fill="#f59e0b"`) {
 		t.Error("medium context pressure should show amber bar")
 	}
 }
 
 func TestAgentContextPressureRed(t *testing.T) {
-	svg := Agent("working", "AG-9632", 0, 0, 0.9, false)
+	svg := Agent("working", "", "AG-9632", 0, 0, 0.9, false)
 	if !strings.Contains(svg, `fill="#ef4444"`) {
 		t.Error("high context pressure should show red bar")
 	}
 }
 
 func TestAgentContextPressureUnknown(t *testing.T) {
-	svg := Agent("", "AG-9632", 0, 0, -1, false)
+	svg := Agent("", "", "AG-9632", 0, 0, -1, false)
 	if !strings.Contains(svg, "stroke-dasharray") {
 		t.Error("unknown context pressure should show dashed bar")
 	}
@@ -230,6 +230,20 @@ func TestPressureColor(t *testing.T) {
 		got := pressureColor(tt.pressure)
 		if got != tt.want {
 			t.Errorf("pressureColor(%.2f) = %q, want %q", tt.pressure, got, tt.want)
+		}
+	}
+}
+
+// The lane of the agent's work item is a bar of its own; no lane, none.
+func TestAgentLane(t *testing.T) {
+	for lane, color := range map[string]string{"needs_you": Amber, "stalled": Red, "blocked": Gray, "moving": Green} {
+		if svg := Agent("working", lane, "AG-9632", 0, 0, -1, false); !strings.Contains(svg, `fill="`+color+`" data-lane="`+lane+`"`) {
+			t.Errorf("%s has no bar of its color: %s", lane, svg)
+		}
+	}
+	for _, lane := range []string{"", "done", "a lane to come"} {
+		if svg := Agent("working", lane, "AG-9632", 0, 0, -1, false); strings.Contains(svg, "data-lane") {
+			t.Errorf("%q has a bar", lane)
 		}
 	}
 }
