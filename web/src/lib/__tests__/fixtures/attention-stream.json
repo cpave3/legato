@@ -894,10 +894,10 @@
         "work_href": "/mission/asks"
       },
       {
-        "id": "att-question:ap-9",
+        "id": "att-away:away:question:ap-9",
         "producer": "work",
         "signal_kind": "work_question",
-        "source_key": "question:ap-9",
+        "source_key": "away:away:question:ap-9",
         "source_revision": "2026-11-30T05:09:08Z:6a0f21da3de5",
         "task_id": "away",
         "title": "Pair by phrase",

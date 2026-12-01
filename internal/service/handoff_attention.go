@@ -195,7 +195,11 @@ func (a *HandoffAttentionAdapter) notify(ctx context.Context, notices []handoffN
 			continue
 		}
 		if claimed {
-			go notifyLink(a.opts.Notifier, n.title, n.message, pageAddress(a.opts.ServerURL, n.path))
+			go func() {
+				if err := notifyLink(a.opts.Notifier, n.title, n.message, pageAddress(a.opts.ServerURL, n.path)); err != nil {
+					log.Printf("attention: a handoff notification: %v", err)
+				}
+			}()
 		}
 	}
 }
@@ -214,10 +218,9 @@ func pageAddress(serverURL func() string, path string) string {
 }
 
 // notifyLink sends a notification that opens link, where the notifier can.
-func notifyLink(notifier Notifier, title, message, link string) {
+func notifyLink(notifier Notifier, title, message, link string) error {
 	if linker, ok := notifier.(LinkNotifier); ok {
-		_ = linker.NotifyLink(title, message, link)
-		return
+		return linker.NotifyLink(title, message, link)
 	}
-	_ = notifier.Notify(title, message)
+	return notifier.Notify(title, message)
 }

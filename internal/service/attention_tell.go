@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log"
 	"strings"
 	"time"
@@ -16,9 +17,31 @@ import (
 // restart, and wherever else it shows. An approval, a question and what an
 // agent asks at its prompt are told by their own paths alone.
 
-// attentionTellMark says that what stood before Legato told of decisions was
-// taken as told.
-const attentionTellMark = "attention:told-from-here"
+const (
+	// attentionTellMark says that what stood before Legato told of decisions
+	// was taken as told.
+	attentionTellMark = "attention:told-from-here"
+	// attentionTellTries is how often one is sent on a channel that fails.
+	attentionTellTries = 3
+	// attentionTellLate is how long before a teller started what nobody told a
+	// channel of may have appeared: what is older is taken as told, so that a
+	// channel that comes back, or is new, is not told of all that stands.
+	attentionTellLate = time.Hour
+	// attentionToldKept is how long what was told is kept once it is no longer
+	// open, and attentionToldPrune how often older is dropped.
+	attentionToldKept  = 30 * 24 * time.Hour
+	attentionToldPrune = time.Hour
+)
+
+// The channels, each told of an item once.
+const (
+	tellPhone   = "phone"
+	tellDesktop = "desktop"
+)
+
+// desktopShower is a notifier that may have no desktop to show on, as the
+// service of a machine nobody is logged in to.
+type desktopShower interface{ CanShow() bool }
 
 // AttentionTellerOptions configure a teller.
 type AttentionTellerOptions struct {
@@ -41,15 +64,16 @@ type AttentionTeller struct {
 	db        *store.Store
 	attention *AttentionService
 	opts      AttentionTellerOptions
-	// failed is the last failure logged.
-	failed string
+	// failed is the last failure logged, pruned when what was told was.
+	failed          string
+	started, pruned time.Time
 }
 
 func NewAttentionTeller(db *store.Store, attention *AttentionService, opts AttentionTellerOptions) *AttentionTeller {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	return &AttentionTeller{db: db, attention: attention, opts: opts}
+	return &AttentionTeller{db: db, attention: attention, opts: opts, started: opts.Now()}
 }
 
 // Run tells as Attention and the work change, and each interval, until ctx is
@@ -81,7 +105,8 @@ func (t *AttentionTeller) logged(ctx context.Context, err error) {
 	t.failed = failed
 }
 
-// Tell tells of what appeared since.
+// Tell tells of what appeared since. Work that cannot be read is nothing to go
+// by: not to tell of, nor to take as told.
 func (t *AttentionTeller) Tell(ctx context.Context) error {
 	if t.opts.Ready != nil && !t.opts.Ready() {
 		return nil
@@ -92,68 +117,134 @@ func (t *AttentionTeller) Tell(ctx context.Context) error {
 			return err
 		}
 	}
-	items, err := t.attention.List(ctx, AttentionFilter{})
+	items, unread, err := t.attention.listed(ctx)
+	if err := errors.Join(err, unread); err != nil {
+		return err
+	}
+	if first, err := t.db.BaselineNotices(ctx, attentionTellMark, channelNotices(items), t.at()); err != nil || first {
+		return err
+	}
+	var failed []error
+	for i := range items {
+		failed = append(failed, t.tell(ctx, &items[i]))
+	}
+	return errors.Join(append(failed, t.prune(ctx, items))...)
+}
+
+func (t *AttentionTeller) at() string { return t.opts.Now().UTC().Format(time.RFC3339) }
+
+// channelNotices names what is told of items, on each channel.
+func channelNotices(items []AttentionItem) []string {
+	var out []string
+	for i := range items {
+		if notice := noticeOf(&items[i]); notice != "" {
+			out = append(out, notice+"#"+tellPhone, notice+"#"+tellDesktop)
+		}
+	}
+	return out
+}
+
+// noticeOf names what is told of an item, "" for nothing: of an alert by when
+// it was listed too, as one that went and is true again is another.
+func noticeOf(item *AttentionItem) string {
+	switch {
+	case item.asksNow() || strings.HasPrefix(item.SourceKey, untiedAgentKey):
+		return "" // its own path tells of it
+	case item.Tier == AttentionTierAlert && item.Producer != HandoffAttentionProducer && item.SignalKind != AttentionSignalDevicesReset:
+		return "alert:" + item.Producer + ":" + item.SourceKey + "@" + item.SourceRevision + "@" + item.CreatedAt
+	case item.Producer != WorkAttentionProducer || item.Decision == nil:
+		return ""
+	}
+	return "work:" + item.SourceKey + "@" + item.Decision.Since.UTC().Format(time.RFC3339)
+}
+
+// tellPart is one channel's part of telling: nobody is told by a nil notifier,
+// whose switch is off, and not later either.
+type tellPart struct {
+	channel string
+	to      Notifier
+}
+
+// tell tells of an item what each channel was not told of it. One that is last
+// known is not told of until it is read.
+func (t *AttentionTeller) tell(ctx context.Context, item *AttentionItem) error {
+	notice := noticeOf(item)
+	if notice == "" || (item.Decision != nil && item.Decision.LastKnown) {
+		return nil
+	}
+	parts, err := t.parts(ctx, item)
 	if err != nil {
 		return err
 	}
-	told := map[string]*AttentionItem{}
-	var keys []string
-	for i := range items {
-		if key := noticeOf(&items[i]); key != "" {
-			told[key], keys = &items[i], append(keys, key)
-		}
-	}
-	at := t.opts.Now().UTC().Format(time.RFC3339)
-	if first, err := t.db.BaselineNotices(ctx, attentionTellMark, keys, at); err != nil || first {
-		return err
-	}
-	for _, key := range keys {
-		claimed, err := t.db.ClaimNotice(ctx, key, at)
+	for _, part := range parts {
+		claim := notice + "#" + part.channel
+		claimed, err := t.db.ClaimNotice(ctx, claim, t.at())
 		if err != nil {
 			return err
 		}
-		if !claimed {
-			continue
-		}
-		if err := t.tell(ctx, told[key]); err != nil {
-			return err
+		if claimed && part.to != nil {
+			go t.send(context.WithoutCancel(ctx), claim, part.to, item)
 		}
 	}
 	return nil
 }
 
-// noticeOf names what is told of an item, "" for nothing. Each is told of once
-// at most: one that nobody is told of, as its switch is off, is not told of
-// when that is turned on.
-func noticeOf(item *AttentionItem) string {
-	switch {
-	case item.Tier == AttentionTierAlert && item.Producer != HandoffAttentionProducer && item.SignalKind != AttentionSignalDevicesReset:
-		return "alert:" + item.Producer + ":" + item.SourceKey + "@" + item.SourceRevision
-	case item.Producer != WorkAttentionProducer || item.Decision == nil || item.Decision.LastKnown || item.asksNow():
-		return ""
+// parts are who is told of an item, by the switches as they stand: of a card
+// away on a worker the phone alone, with Handoff; of any other the desktop, and
+// the phone where the card's bell is on. What has no card has no bell. A channel
+// that this process does not have, or cannot show on, is another's to take.
+func (t *AttentionTeller) parts(ctx context.Context, item *AttentionItem) ([]tellPart, error) {
+	phone, err := t.phoneTold(ctx, item)
+	if err != nil {
+		return nil, err
 	}
-	return "work:" + item.Decision.ID + "@" + item.Decision.Since.UTC().Format(time.RFC3339)
+	late := t.started.Sub(appeared(item)) >= attentionTellLate
+	var parts []tellPart
+	for _, channel := range []struct {
+		name string
+		to   Notifier
+		told bool
+	}{{tellPhone, t.opts.Ntfy, phone}, {tellDesktop, t.opts.Desktop, item.Work == nil || item.Work.Worker == nil}} {
+		if !canTell(channel.to) {
+			continue
+		}
+		part := tellPart{channel: channel.name}
+		if channel.told && !late {
+			part.to = channel.to
+		}
+		parts = append(parts, part)
+	}
+	return parts, nil
 }
 
-// tellers are what tells of an item, by the switches as they stand: of a card
-// away on a worker the phone alone, with Handoff; of any other the desktop,
-// and the phone where the card's bell is on. What has no card has no bell.
-func (t *AttentionTeller) tellers(ctx context.Context, item *AttentionItem) ([]Notifier, error) {
+// appeared is when an item did: when it was listed, or its decision could be
+// made since.
+func appeared(item *AttentionItem) time.Time {
+	at := storeTime(item.CreatedAt)
+	if item.Decision != nil && item.Decision.Since.After(at) {
+		return item.Decision.Since
+	}
+	return at
+}
+
+// canTell says a notifier is configured, and has where to show.
+func canTell(to Notifier) bool {
+	if to == nil || !to.Configured() {
+		return false
+	}
+	shower, ok := to.(desktopShower)
+	return !ok || shower.CanShow()
+}
+
+// phoneTold says the phone is told of an item.
+func (t *AttentionTeller) phoneTold(ctx context.Context, item *AttentionItem) (bool, error) {
 	if item.Work != nil && item.Work.Worker != nil {
-		tells, err := t.tellsOfAway(ctx, item.Decision)
-		if err != nil || !tells {
-			return nil, err
-		}
-		return []Notifier{t.opts.Ntfy}, nil
+		return t.tellsOfAway(ctx, item.Decision)
 	}
 	if item.TaskID == "" {
-		return []Notifier{t.opts.Desktop}, nil
+		return false, nil
 	}
-	bell, err := t.db.GetTaskNotifyEnabled(ctx, item.TaskID)
-	if err != nil || !bell {
-		return []Notifier{t.opts.Desktop}, err
-	}
-	return []Notifier{t.opts.Ntfy, t.opts.Desktop}, nil
+	return t.db.GetTaskNotifyEnabled(ctx, item.TaskID)
 }
 
 // tellsOfAway says the main tells of a decision of a card away on a worker:
@@ -177,20 +268,37 @@ func (t *AttentionTeller) tellsOfAway(ctx context.Context, d *WorkDecision) (boo
 	return awayEnded(away) != AwayViewDone, nil
 }
 
-// tell sends it, in the background.
-func (t *AttentionTeller) tell(ctx context.Context, item *AttentionItem) error {
-	tellers, err := t.tellers(ctx, item)
-	title, message := item.Title, item.Reason
+// send tells of an item on a channel. One that fails is not told: what was
+// claimed of it is let go, to be tried again, a few times in all.
+func (t *AttentionTeller) send(ctx context.Context, claim string, to Notifier, item *AttentionItem) {
+	title := item.Title
 	if item.Decision != nil {
 		title = item.Decision.Verb + " · " + item.Title
 	}
-	link := pageAddress(t.opts.ServerURL, t.page(item))
-	for _, notifier := range tellers {
-		if notifier != nil && notifier.Configured() {
-			go notifyLink(notifier, title, message, link)
+	err := notifyLink(to, title, item.Reason, pageAddress(t.opts.ServerURL, t.page(item)))
+	if err == nil {
+		return
+	}
+	log.Printf("attention: telling of %s: %v", claim, err)
+	if err := t.db.ReleaseNotice(ctx, claim, attentionTellTries, t.at()); err != nil {
+		log.Printf("attention: %v", err)
+	}
+}
+
+// prune drops what was told of what is no longer open, once it is old.
+func (t *AttentionTeller) prune(ctx context.Context, items []AttentionItem) error {
+	now := t.opts.Now()
+	if now.Sub(t.pruned) < attentionToldPrune {
+		return nil
+	}
+	t.pruned = now
+	open := append(channelNotices(items), attentionTellMark)
+	for _, item := range items {
+		if item.Producer == HandoffAttentionProducer {
+			open = append(open, item.SourceKey+"@"+item.SourceRevision)
 		}
 	}
-	return err
+	return t.db.PruneNotices(ctx, open, now.Add(-attentionToldKept))
 }
 
 // page is the page a notification opens.

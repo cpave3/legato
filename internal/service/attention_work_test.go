@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -91,6 +92,14 @@ func saidOf(items []AttentionItem) []string {
 	return out
 }
 
+// away puts a card away on the worker vm-1, which last sent summary.
+func (f *streamFixture) away(card, handoff, summary string) {
+	f.t.Helper()
+	f.exec(`INSERT OR IGNORE INTO workers (instance_id, address, name, main_name, token_secret, paired_at, last_pull_at) VALUES ('inst-vm1', 'https://vm-1', 'vm-1', 'desk', 's', '2026-11-30T05:00:00Z', '2026-11-30T06:00:00Z')`)
+	f.exec(`INSERT INTO away_tasks (handoff_id, task_id, worker_instance_id, state, purpose, kind, repo, branch, left_column, last_summary, created_at, updated_at)
+		VALUES (?, ?, 'inst-vm1', 'away', 'make-change', 'new-branch', 'acme/widget', 'b', 'Doing', ?, '2026-11-30T05:00:00Z', '2026-11-30T05:00:00Z')`, handoff, card, summary)
+}
+
 func (f *streamFixture) plan(id, card string) {
 	f.t.Helper()
 	f.exec(`INSERT INTO plans (id, task_id, title, status) VALUES (?, ?, 'The plan', 'proposed')`, id, card)
@@ -143,7 +152,7 @@ func TestTheStreamSaysWhatMissionControlSays(t *testing.T) {
 		if got.Work.State != item.State || got.Work.Reason != item.Reason || got.Work.Lane != item.Lane || got.Decision == nil || got.Decision.ID != item.Decision.ID || got.Decision.Verb != item.Decision.Verb {
 			t.Errorf("%s: the stream says %+v %+v, Mission Control %s: %s", id, got.Work, got.Decision, item.State, item.Reason)
 		}
-		if got.Producer == WorkAttentionProducer && (got.Reason != item.why(item.Decision) || got.SourceKey != item.Decision.ID || got.WorkHref != "/mission/"+id) {
+		if got.Producer == WorkAttentionProducer && (got.Reason != item.why(item.Decision) || got.SourceKey != workEntryKey(id, id == "away", item.Decision) || got.WorkHref != "/mission/"+id) {
 			t.Errorf("%s's entry %+v", id, got)
 		}
 		if !got.NoDismiss || got.Tier != AttentionTierNeedsYou || got.TaskKey != item.Key {
@@ -219,6 +228,43 @@ func TestAQuestionHasOneEntry(t *testing.T) {
 	f.exec(`UPDATE operator_items SET status = 'closed'`)
 	f.exec(`UPDATE agent_sessions SET activity = 'working'`)
 	f.wantStream("work_merge merge:acme/widget#7")
+}
+
+// An away card's decision is its worker's: one whose ID is a decision's here
+// too, or an approval's, is an entry of its own, joined to its own card.
+func TestAWorkersDecisionIsNeverOneHere(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	f.task("here", "there", "asks", "afar")
+	f.opened("here", 7, "feat-7", "main")
+	f.session(store.Execution{ID: "ex-1", TaskID: "asks", ExecutionTaskID: "asks"}, store.ActivityWorking)
+	f.approval(store.Approval{ID: "ap-1", Source: ApprovalSourceAgentPermission, SourceKey: "ex-1/1", TaskID: "asks", ExecutionID: "ex-1", Status: store.ApprovalPending})
+	asked := func(state, decision string) string {
+		return `{"state":"in_progress","work":{"state":"` + state + `","lane":"needs_you","rule":"x","reason":"there","as_of":"2026-11-30T06:00:00Z","conditions":[],"decision":` + decision + `}}`
+	}
+	f.away("there", "hf-1", asked("ready_to_merge", `{"id":"merge:acme/widget#7","kind":"merge","verb":"Merge #7","target":"https://github.com/acme/widget/pull/7","since":"2026-11-30T05:00:00Z","cleared_when":"merged_or_not_ready"}`))
+	f.away("afar", "hf-2", asked("needs_decision", `{"id":"approval:ap-1","kind":"approval","verb":"Answer","target":"/agents?approval=ap-1","since":"2026-11-30T05:00:00Z","cleared_when":"decided","on":{"id":"ap-1"}}`))
+	of := map[string]string{}
+	for _, item := range f.stream() {
+		if item.Work == nil || item.Decision == nil {
+			t.Fatalf("%s is joined to nothing: %+v", item.SourceKey, item)
+		}
+		of[item.Producer+" "+item.SourceKey] = item.Work.TaskID + " " + item.Decision.ID
+	}
+	want := map[string]string{
+		"work merge:acme/widget#7": "here merge:acme/widget#7", "work away:there:merge:acme/widget#7": "there merge:acme/widget#7",
+		"approvals ap-1": "asks approval:ap-1", "work away:afar:approval:ap-1": "afar approval:ap-1",
+	}
+	if !maps.Equal(of, want) {
+		t.Errorf("entries %v, want %v", of, want)
+	}
+	// Decided here, the worker's stays.
+	_, err := f.db.CloseApproval(ctx, "ap-1", store.ApprovalClose{Status: store.ApprovalApproved})
+	f.ok(err)
+	if got := saidOf(f.stream()); !slices.Contains(got, "work_approval away:afar:approval:ap-1") || len(got) != 3 {
+		t.Errorf("once decided: %q", got)
+	}
 }
 
 // What the stream asks first: an ask frees what waits for its item, and one of
@@ -408,6 +454,23 @@ func TestTheUpgradeOfEachRetiredProducer(t *testing.T) {
 	// Asked again at each start, it changes nothing.
 	f.ok(f.attention.Retire(ctx))
 	f.wantStream(want...)
+
+	// An older Legato on the database makes its items again, and dismisses a
+	// decision: nothing of the former is listed nor counted, the latter is back,
+	// and the sweep resolves what it made.
+	f.exec(`UPDATE attention_items SET status = 'open', resolved_at = NULL WHERE producer IN ('workflows', 'plans', 'agents', 'pull_requests', 'interrupted_agents', 'handoff')`)
+	f.exec(`UPDATE attention_items SET status = 'dismissed', dismissed_revision = source_revision WHERE source_key = 'gate:wr-1:work'`)
+	items, err := f.attention.List(ctx, AttentionFilter{})
+	f.ok(err)
+	if n, err := f.attention.Count(ctx); err != nil || n != len(items) || len(items) != 2 {
+		t.Errorf("beside an older Legato: %d counted, %q", n, saidOf(items))
+	}
+	f.attention.sweep(ctx)
+	f.wantStream(want...)
+	f.ok(f.db.DB().Get(&left, `SELECT COUNT(*) FROM attention_items WHERE status <> 'resolved' AND producer NOT IN ('work', 'approvals')`))
+	if left != 1 {
+		t.Errorf("%d items stand after the sweep", left)
+	}
 }
 
 // Work that cannot be read is no empty snapshot: the items stay.
@@ -730,11 +793,229 @@ func TestEachDecisionIsToldOfOnce(t *testing.T) {
 	told()
 }
 
+// tellers are who is told of an item.
+func (f *engineFixture) tellers(opts AttentionTellerOptions, item *AttentionItem) (out []Notifier) {
+	f.t.Helper()
+	opts.Now = func() time.Time { return f.now }
+	item.CreatedAt = f.now.Format(time.RFC3339)
+	parts, err := NewAttentionTeller(f.db, NewAttentionService(f.db, nil), opts).parts(context.Background(), item)
+	f.ok(err)
+	for _, part := range parts {
+		if part.to != nil {
+			out = append(out, part.to)
+		}
+	}
+	return out
+}
+
+// headless is a desktop of a machine nobody is logged in to, broken a notifier
+// that fails.
+type headless struct{ told }
+
+func (headless) CanShow() bool { return false }
+
+type broken struct {
+	told
+	tries chan string
+}
+
+func (n broken) NotifyLink(title, _, _ string) error {
+	n.tries <- title
+	return errors.New("no route to host")
+}
+
+func (f *streamFixture) notices(like string) (out []string) {
+	f.t.Helper()
+	f.ok(f.db.DB().Select(&out, `SELECT notice FROM handoff_notices WHERE notice LIKE ? ORDER BY notice`, like))
+	return out
+}
+
+// Two processes that tell at once tell once; each takes the channels it has: a
+// headless one leaves the desktop to the other.
+func TestTwoProcessesTellOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	f.task("bell")
+	f.ok(f.db.UpdateTaskNotifyEnabled(ctx, "bell", true))
+	phone, desktop := told{make(chan string, 40)}, told{make(chan string, 40)}
+	serve := AttentionTellerOptions{Ntfy: phone, Desktop: headless{desktop}, Now: func() time.Time { return f.now }}
+	tui := AttentionTellerOptions{Ntfy: phone, Desktop: desktop, Now: serve.Now}
+	f.sweepAll()
+	f.ok(NewAttentionTeller(f.db, f.attention, serve).Tell(ctx))
+	for i := range 4 {
+		card := fmt.Sprintf("card-%d", i)
+		f.task(card)
+		f.ok(f.db.UpdateTaskNotifyEnabled(ctx, card, true))
+		f.opened(card, 20+i, fmt.Sprintf("feat-%d", i), "main")
+	}
+	f.sweepAll()
+	reconciled(t, f.attention)
+	f.ok(NewAttentionTeller(f.db, f.attention, serve).Tell(ctx))
+	var all sync.WaitGroup
+	start := make(chan struct{})
+	for i := range 8 {
+		opts := []AttentionTellerOptions{serve, tui}[i%2]
+		teller := NewAttentionTeller(f.db, streamOf(t, f.db, f.engine), opts)
+		all.Go(func() {
+			<-start
+			if err := teller.Tell(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	close(start)
+	all.Wait()
+	time.Sleep(100 * time.Millisecond)
+	if len(phone.sent) != 4 || len(desktop.sent) != 4 {
+		t.Errorf("the phone was told %d times, the desktop %d, want 4 of each", len(phone.sent), len(desktop.sent))
+	}
+}
+
+// What cannot be sent is let go and tried again, three times in all; where who
+// is told cannot be worked out, nothing is claimed.
+func TestAFailedSendIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	desktop := broken{told{make(chan string, 1)}, make(chan string, 20)}
+	teller := NewAttentionTeller(f.db, f.attention, AttentionTellerOptions{Desktop: desktop, Ntfy: desktop, Handoff: true, Now: func() time.Time { return f.now }})
+	f.sweepAll()
+	f.ok(teller.Tell(ctx))
+	f.task("card")
+	f.opened("card", 7, "feat-7", "main")
+	f.sweepAll()
+	for i := range 5 {
+		f.ok(teller.Tell(ctx))
+		if i < attentionTellTries {
+			<-desktop.tries
+		}
+		f.eventually("the try was not kept", func() bool { return len(f.notices("work:%desktop!%")) == min(i+1, attentionTellTries) })
+	}
+	if len(desktop.tries) != 0 {
+		t.Errorf("tried %d times more", len(desktop.tries))
+	}
+	if got := f.notices("work:%#desktop"); len(got) != 1 {
+		t.Errorf("given up, kept %q", got)
+	}
+	// The bell cannot be read: an error, and no claim of it.
+	f.task("other")
+	f.opened("other", 8, "feat-8", "main")
+	f.exec(`ALTER TABLE task_prefs RENAME TO task_prefs_gone`)
+	f.sweepAll()
+	if err := teller.Tell(ctx); err == nil {
+		t.Error("told although who is told cannot be read")
+	}
+	if got := f.notices("work:merge:acme/widget#8%"); len(got) != 0 {
+		t.Errorf("claimed %q", got)
+	}
+}
+
+// What stands at the upgrade is taken as told when it is last known too, and
+// not at all while the work cannot be read.
+func TestTheBaselineOfWhatIsTold(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	desktop := told{make(chan string, 5)}
+	opts := AttentionTellerOptions{Desktop: desktop, Now: func() time.Time { return f.now }}
+	f.task("card")
+	f.opened("card", 7, "feat-7", "main")
+	f.exec(`UPDATE pr_status SET read_at = '2026-11-29T00:00:00Z'`)
+	if items := f.stream(); len(items) != 1 || !items[0].Decision.LastKnown {
+		t.Fatalf("stream %+v", items)
+	}
+	unread := NewAttentionService(f.db, nil)
+	unread.SetWork(failingWork{})
+	if err := NewAttentionTeller(f.db, unread, opts).Tell(ctx); err == nil || len(f.notices("%")) != 0 {
+		t.Errorf("with no work read: %v, kept %q", err, f.notices("%"))
+	}
+	teller := NewAttentionTeller(f.db, f.attention, opts)
+	f.ok(teller.Tell(ctx))
+	f.status(7, "open", "sha-7", f.now, func(s *PRStatus) { s.HeadBranch, s.BaseBranch = "feat-7", "main" })
+	if items := f.stream(); items[0].Decision.LastKnown {
+		t.Fatalf("read again: %+v", items[0].Decision)
+	}
+	f.ok(teller.Tell(ctx))
+	time.Sleep(30 * time.Millisecond)
+	if len(desktop.sent) != 0 {
+		t.Errorf("told of what stood at the upgrade: %q", <-desktop.sent)
+	}
+}
+
+// An alert that went and is true again is told of again, at the same revision.
+// An untied agent at its prompt is told of by its own path alone.
+func TestAnAlertThatRecursIsToldOfAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	desktop := told{make(chan string, 5)}
+	teller := NewAttentionTeller(f.db, f.attention, AttentionTellerOptions{Desktop: desktop, Now: func() time.Time { return f.now }})
+	f.sweepAll()
+	f.ok(teller.Tell(ctx))
+	raise := func() {
+		t.Helper()
+		_, err := f.attention.Upsert(ctx, AttentionInput{Producer: "credential_channels", SignalKind: AttentionSignalSSHAgentUnserved, SourceKey: "ssh-socket:ex-1", SourceRevision: "listen", Title: "Reload the agent", Reason: "Its SSH agent stopped",
+			Category: "agent", Urgency: "high", Navigation: AttentionNavigation{Kind: "agent", Target: "card"}, Actions: openPrimary})
+		f.ok(err)
+		f.ok(teller.Tell(ctx))
+		f.ok(teller.Tell(ctx))
+	}
+	for i := range 2 {
+		// Listed again at another second.
+		time.Sleep(time.Duration(i) * 1100 * time.Millisecond)
+		raise()
+		select {
+		case <-desktop.sent:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("time %d was not told of", i+1)
+		}
+		f.ok(f.attention.Resolve(ctx, "credential_channels", "ssh-socket:ex-1"))
+	}
+	f.run("wr-agent", "", "")
+	f.session(store.Execution{ID: "ex-1", ExecutionTaskID: "own-wr-agent", Kind: store.ExecutionWorkflowAgent}, store.ActivityWaiting)
+	f.wantStream("work_untied untied:agent:ex-1")
+	f.ok(teller.Tell(ctx))
+	time.Sleep(30 * time.Millisecond)
+	if len(desktop.sent) != 0 {
+		t.Errorf("told twice: %q", <-desktop.sent)
+	}
+}
+
+// What was told is dropped once it is old and no longer open; the mark, and
+// what is still open, stay.
+func TestWhatWasToldIsPruned(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newStreamFixture(t)
+	f.task("card")
+	f.plan("pl-1", "card")
+	f.sweepAll()
+	f.ok(NewAttentionTeller(f.db, f.attention, AttentionTellerOptions{Now: func() time.Time { return f.now }}).Tell(ctx))
+	for _, notice := range []string{"hf-1@lost:x", "work:merge:gone@x#phone", "work:merge:gone@x#phone!1", "worker:w:unreachable@y"} {
+		_, err := f.db.ClaimNotice(ctx, notice, f.now.Format(time.RFC3339))
+		f.ok(err)
+	}
+	f.exec(`INSERT INTO attention_items (id, producer, source_key, source_revision, title, reason, category, urgency, signal_kind, navigation_json, actions_json, status)
+		VALUES ('att-w', 'handoff', 'worker:w:unreachable', 'y', 'vm-1', 'why', 'handoff', 'high', 'worker_unreachable', '{}', '[]', 'open')`)
+	told := func(after time.Duration) int {
+		f.now = f.now.Add(after)
+		f.sweepAll()
+		f.ok(NewAttentionTeller(f.db, f.attention, AttentionTellerOptions{Now: func() time.Time { return f.now }}).Tell(ctx))
+		return len(f.notices("%"))
+	}
+	if n := told(29 * 24 * time.Hour); n != 7 {
+		t.Errorf("after 29 days %d are kept: %q", n, f.notices("%"))
+	}
+	if n := told(2 * 24 * time.Hour); n != 4 || len(f.notices(attentionTellMark)) != 1 || len(f.notices("worker:%")) != 1 || len(f.notices("work:plan:pl-1%")) != 2 {
+		t.Errorf("after 31 days %d are kept: %q", n, f.notices("%"))
+	}
+}
+
 // Of a card away on a worker, the main tells what the worker cannot, and a
 // review that stopped, with notifications.handoff on.
 func TestWhatAMainTellsOfItsAwayCards(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	f := newEngineFixture(t)
 	f.exec(`INSERT INTO workers (instance_id, address, name, main_name, token_secret, paired_at) VALUES ('inst-vm1', 'https://vm-1', 'vm-1', 'desk', 's', '2026-11-30T05:00:00Z')`)
 	item := func(kind, thread string) *AttentionItem {
@@ -758,8 +1039,7 @@ func TestWhatAMainTellsOfItsAwayCards(t *testing.T) {
 	} {
 		for _, on := range []bool{true, false} {
 			phone, desktop := told{make(chan string, 1)}, told{make(chan string, 1)}
-			tellers, err := NewAttentionTeller(f.db, NewAttentionService(f.db, nil), AttentionTellerOptions{Handoff: on, Ntfy: phone, Desktop: desktop}).tellers(ctx, c.item)
-			f.ok(err)
+			tellers := f.tellers(AttentionTellerOptions{Handoff: on, Ntfy: phone, Desktop: desktop}, c.item)
 			if want := c.want && on; want && !slices.Equal(tellers, []Notifier{phone}) || !want && len(tellers) > 0 {
 				t.Errorf("%s, handoff %v: told with %v", c.item.Decision.ID, on, tellers)
 			}
@@ -785,8 +1065,7 @@ func TestTheBellDecidesWhatThePhoneIsTold(t *testing.T) {
 			{Producer: WorkAttentionProducer, SignalKind: AttentionSignalWorkMerge, TaskID: c.task, Decision: &WorkDecision{ID: "merge:x", Kind: WorkDecideMerge}, Work: &CardWork{}},
 			{Producer: "credential_channels", SignalKind: AttentionSignalSSHAgentUnserved, TaskID: c.task, Tier: AttentionTierAlert},
 		} {
-			tellers, err := NewAttentionTeller(f.db, NewAttentionService(f.db, nil), AttentionTellerOptions{Ntfy: phone, Desktop: desktop, Handoff: true}).tellers(ctx, item)
-			f.ok(err)
+			tellers := f.tellers(AttentionTellerOptions{Ntfy: phone, Desktop: desktop, Handoff: true}, item)
 			if slices.Contains(tellers, Notifier(phone)) != c.phone || slices.Contains(tellers, Notifier(desktop)) != c.screen {
 				t.Errorf("%s of %q is told with %v", item.SignalKind, c.task, tellers)
 			}

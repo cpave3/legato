@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -45,4 +48,46 @@ func (s *Store) BaselineNotices(ctx context.Context, mark string, notices []stri
 		return nil
 	})
 	return first && err == nil, err
+}
+
+// ReleaseNotice lets go of a notice that could not be sent, so that it is
+// claimed again, unless it was tried as often as tries.
+func (s *Store) ReleaseNotice(ctx context.Context, notice string, tries int, at string) error {
+	return withTx(ctx, s.db, func(tx *sqlx.Tx) error {
+		var tried int
+		if err := tx.GetContext(ctx, &tried, `SELECT COUNT(*) FROM handoff_notices WHERE substr(notice, 1, length(?1) + 1) = ?1 || '!'`, notice); err != nil {
+			return err
+		}
+		tried++
+		if _, err := tx.ExecContext(ctx, `INSERT INTO handoff_notices (notice, sent_at) VALUES (? || '!' || ?, ?) ON CONFLICT(notice) DO NOTHING`, notice, tried, at); err != nil {
+			return err
+		}
+		if tried >= tries {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM handoff_notices WHERE notice = ?`, notice)
+		return err
+	})
+}
+
+// PruneNotices drops the notices recorded before a time but those of open, and
+// how often each of those was tried.
+func (s *Store) PruneNotices(ctx context.Context, open []string, before time.Time) error {
+	var old []string
+	if err := s.db.SelectContext(ctx, &old, `SELECT notice FROM handoff_notices WHERE datetime(sent_at) < datetime(?)`, before.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	for _, notice := range old {
+		of := notice
+		if i := strings.LastIndex(notice, "!"); i >= 0 {
+			of = notice[:i]
+		}
+		if slices.Contains(open, notice) || slices.Contains(open, of) {
+			continue
+		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM handoff_notices WHERE notice = ?`, notice); err != nil {
+			return err
+		}
+	}
+	return nil
 }

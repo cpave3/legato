@@ -39,6 +39,8 @@ func (s *Store) UpsertAttentionItem(ctx context.Context, item AttentionItem) (*A
 				 AND attention_items.dismissed_revision = excluded.source_revision
 				THEN attention_items.dismissed_revision ELSE '' END,
 			resolved_at = NULL,
+			-- One that went and is true again opened anew.
+			created_at = CASE WHEN attention_items.status = 'resolved' THEN datetime('now') ELSE attention_items.created_at END,
 			updated_at = datetime('now')
 		WHERE attention_items.source_revision != excluded.source_revision
 			OR attention_items.task_id IS NOT excluded.task_id

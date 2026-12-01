@@ -57,7 +57,7 @@ Startup reconciliation remains the safety net. Source events reconcile the relev
 
 `WorkAttentionAdapter` (`internal/service/attention_work.go`, producer `work`, LEG-747) lists the decision that leads each work item of Needs you, as `WorkEngine.List` serves what is kept, in any process. It derives nothing. One item each:
 
-- **Source key** the decision's ID (`merge:acme/widget#12`), so acting or clearing on Mission Control or in the list clears both: they are one record. **Task** the work item's card. **Revision** `since` and a hash of the verb, target, reason and choices. **Signal** `work_<kind>` (`workDecisionSignal`; a kind this Legato does not know, from a newer worker, is `work_away`). Title the card's, reason what the row says.
+- **Source key** the decision's ID (`merge:acme/widget#12`), or `away:<card>:<its ID>` of a worker's (`entryKey`), whose ID may be one here too; an approval or operator item is never a worker's decision. So acting or clearing on Mission Control or in the list clears both: they are one record. **Task** the work item's card. **Revision** `since` and a hash of the verb, target, reason and choices. **Signal** `work_<kind>` (`workDecisionSignal`; a kind this Legato does not know, from a newer worker, is `work_away`). Title the card's, reason what the row says.
 - Its actions navigate: `decide` (primary, labelled with the verb, to its target; to the card's row in the Away lane for a page of the worker's, as Mission Control opens it) and `open` (the item's page, `/mission/<task>`). There is no handler: a decision is acted on by `WorkEngine.Act` and its thread's endpoints, as Mission Control does.
 - A question or an approval whose record is a pending approval or an open operator item (`recorded`: its `on.id`) **is that record's item**: the `work` producer has none. A question at an agent's own prompt, which has no record, and any decision of a card away on a worker, are the `work` producer's.
 - One item for each work item, as Mission Control has one row: its other decisions are in `also`, but for those that are records, whose items stay.
@@ -67,7 +67,7 @@ Startup reconciliation remains the safety net. Source events reconcile the relev
 
 **No Dismiss.** `AttentionService.Dismiss` refuses a `work` decision, and an approval or operator item that is a decision now (`ErrAttentionDecision`, `409`): it goes once it is made or no longer needed, or with Park. One dismissed before it was a decision is opened again as the `work` producer reconciles (`reopenDecisions`).
 
-**Retired.** `workflows`, `pull_requests`, `agents`, `interrupted_agents` and `plans` make no items (`RetiredAttentionProducers`), and `handoff` and `reviews` none of the work. `AttentionService.Retire` resolves what they left, dismissed or not, at each start; after the first it finds nothing. Their signal kinds stay known, FYI, with their rail groups. `WorkflowAttentionAdapter` is kept, registered nowhere, as what tests read a step's need with (LEG-749).
+**Retired.** `workflows`, `pull_requests`, `agents`, `interrupted_agents` and `plans` make no items (`RetiredAttentionProducers`), and `handoff` and `reviews` none of the work. `AttentionService.Retire` resolves what they left, dismissed or not, at each start and sweep. No migration stops an older Legato on the database, which may make them again: nothing of those producers, nor of `handoff`'s retired kinds, is listed or counted, and a decision it dismisses is opened again. Their signal kinds stay known, FYI, with their rail groups. `WorkflowAttentionAdapter` is kept, registered nowhere, as what tests read a step's need with (LEG-749).
 
 | Retired case | Now |
 | --- | --- |
@@ -154,7 +154,11 @@ Answering or dismissing an `agent_question` approval closes the execution's open
 
 ## Telling the operator
 
-`AttentionTeller` (`attention_tell.go`; `approvalRuntime.tellAttention`, in `legato serve` and the TUI) tells of each decision and each alert as it appears, once: the verb and title, the reason, and a link to the item's page. What was told is kept in `handoff_notices` (`ClaimNotice`): `work:<decision id>@<since>` and `alert:<producer>:<source key>@<revision>`. So two processes, a restart and another surface never tell twice, and a decision that went and is true again later is told again. It is claimed whoever is told, so turning a switch on tells of nothing that already stood.
+`AttentionTeller` (`attention_tell.go`; `approvalRuntime.tellAttention`, in `legato serve` and the TUI) tells of each decision and each alert as it appears, once: the verb and title, the reason, and a link to the item's page. What was told is kept in `handoff_notices`, for each channel (`#phone`, `#desktop`): `work:<source key>@<since>` and `alert:<producer>:<source key>@<revision>@<when it was listed>` (an item that went and is listed again has a new `created_at`). So two processes, a restart and another surface never tell twice, and a decision or an alert that went and is true again later is told again.
+
+- A process claims (`ClaimNotice`) only the channels it has: a Legato with no desktop (`osNotifier.CanShow`) leaves that part to another. Who is told is worked out before anything is claimed. A channel whose switch is off for the item is claimed for nobody, so turning it on later tells of nothing that stood; what no process could tell, and appeared over an hour before this one started (`attentionTellLate`), is taken as told.
+- A send that fails lets its claim go (`ReleaseNotice`) and is tried again at the next look, three times in all.
+- What was told of what is no longer open is dropped after 30 days (`PruneNotices`); the mark is kept.
 
 No setting says "tell me of decisions", so each switch keeps what it meant, read as it is told (the bell) or at a start (the settings):
 
@@ -167,9 +171,9 @@ No setting says "tell me of decisions", so each switch keeps what it meant, read
 | `notifications.usage` (on) | ntfy and desktop of profile switches | The same |
 | A topic alone | Approvals, handoffs, profile switches, a devices reset | The same: nothing of the work without a bell, and no alert that has no card |
 
-- Not told here: approvals, questions and operator items, which their own paths tell of; a devices reset and a worker's alerts, which theirs do (`legato device reset`, § Handoff); a decision that is last known, until it is read.
+- Not told here: approvals, questions and operator items, and an untied agent at its prompt, which their own paths tell of; a devices reset and a worker's alerts, which theirs do (`legato device reset`, § Handoff); a decision that is last known, until it is read.
 - Of a card away on a worker: `bring_home` of one failed or lost, and a review that stopped (from an older worker, by its row), with `notifications.handoff` on. A card that is done, and what its agent asks, are the worker's to tell of.
-- Nothing is told before this Legato knows of a sweep. The first time, what stands is taken as told (`BaselineNotices`, under the notice `attention:told-from-here`): the upgrade tells of nothing that was open.
+- Nothing is told before this Legato knows of a sweep. The first time, what stands, last known too, is taken as told (`BaselineNotices`, under the notice `attention:told-from-here`): the upgrade tells of nothing that was open. While the work cannot be read, nothing is told, nor taken as told.
 
 ## HTTP API and events
 
