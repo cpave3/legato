@@ -23,13 +23,17 @@ const workflowRunSelect = `SELECT id, workflow_name, workflow_title, definition_
 	COALESCE(parent_run_id, '') AS parent_run_id, parent_step_path, COALESCE(parent_attempt, 0) AS parent_attempt,
 	outputs_json, schema_version,
 	COALESCE((SELECT title FROM tasks WHERE tasks.id = workflow_runs.related_task_id), '') AS related_task_title,
-	COALESCE((SELECT CASE
+	` + workflowWaitingAt + ` AS waiting_at
+	FROM workflow_runs`
+
+// workflowWaitingAt is at what a run of workflow_runs waits for someone to act
+// (WorkflowWaitsAt…), "" for nothing.
+const workflowWaitingAt = `COALESCE((SELECT CASE
 		WHEN s.status = 'paused' THEN 'paused'
 		WHEN s.status = 'waiting' AND s.executor_type = 'gate' THEN 'gate'
 		WHEN s.status = 'waiting_manual' AND (NOT json_valid(s.definition_json)
 			OR COALESCE(json_extract(s.definition_json, '$.start'), json_extract(s.definition_json, '$.trigger'), '') <> 'agent_ended') THEN 'manual'
-		END FROM workflow_steps s WHERE s.run_id = workflow_runs.id AND s.path = workflow_runs.current_step_id), '') AS waiting_at
-	FROM workflow_runs`
+		END FROM workflow_steps s WHERE s.run_id = workflow_runs.id AND s.path = workflow_runs.current_step_id), '')`
 
 // At what a run waits for someone to act (WorkflowRun.WaitingAt).
 const (

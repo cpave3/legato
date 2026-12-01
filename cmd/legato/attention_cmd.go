@@ -108,8 +108,10 @@ func attentionItems(ctx context.Context, cfg *config.Config, db *store.Store, fi
 	// agents ask.
 	work := newWorkConditions(cfg, db, nil, nil)
 	attention.SetWork(work)
+	decided := service.NewWorkAttentionAdapter(work, db)
+	decided.ReeveWakes = cfg.Reeve.Watch.Wake
 	for _, producer := range []service.AttentionProducer{
-		service.NewWorkAttentionAdapter(work, db),
+		decided,
 		service.NewHandoffAttentionAdapter(db, service.HandoffAttentionOptions{}),
 		service.NewOperatorItemsAttentionAdapter(db),
 		service.NewApprovalAttentionAdapter(service.NewApprovalService(db, service.ApprovalServiceOptions{})),

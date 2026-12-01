@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
@@ -87,8 +88,11 @@ type AttentionWork interface {
 type WorkAttentionAdapter struct {
 	work AttentionWork
 	db   *store.Store
-	// Now is the clock of how long a failed run is listed.
-	Now func() time.Time
+	// Now is the clock: of how long a failed run is listed, and of how long
+	// the Reeve has to answer. ReeveWakes says a message starts the Reeve
+	// (reeve.watch.wake).
+	Now        func() time.Time
+	ReeveWakes bool
 }
 
 func NewWorkAttentionAdapter(work AttentionWork, db *store.Store) *WorkAttentionAdapter {
@@ -214,9 +218,45 @@ func (a *WorkAttentionAdapter) untied(ctx context.Context) ([]AttentionInput, er
 	if err != nil {
 		return nil, err
 	}
+	agents, err := a.askingAgents(ctx, asks)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]AttentionInput, 0, len(asks))
 	for _, ask := range asks {
+		if ask.Kind == store.WorkLinkAgent {
+			if ask.Detail = agents[ask.ThreadID]; ask.Detail == "" {
+				continue
+			}
+		}
 		out = append(out, untiedInput(ask))
+	}
+	return out, nil
+}
+
+// askingAgents are the untied agents that wait for the operator, by execution,
+// and what they wait for: an answer at their prompt, or one the Reeve did not
+// give. One the Reeve still has is the Reeve's.
+func (a *WorkAttentionAdapter) askingAgents(ctx context.Context, asks []store.UntiedAsk) (map[string]string, error) {
+	if !slices.ContainsFunc(asks, func(ask store.UntiedAsk) bool { return ask.Kind == store.WorkLinkAgent }) {
+		return nil, nil
+	}
+	sessions, err := a.db.ListAgentSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reachable := sync.OnceValue(func() bool { return reeveReachableIn(ctx, a.db, a.ReeveWakes) })
+	out := map[string]string{}
+	for _, s := range sessions {
+		_, wait := sessionReeveWait(s, reachable, a.Now())
+		stopped := s.Activity == "" || s.Activity == store.ActivityWaiting
+		switch glance := Glance(GlanceInput{Status: s.Status, Activity: s.Activity, Stage: s.WorkStage, ReeveWait: wait}); {
+		case glance != GlanceNeedsYou || !stopped || wait == ReeveWaitOpen:
+		case wait == ReeveWaitUnanswered:
+			out[s.ExecutionID] = "The agent asked the Reeve, which has not answered"
+		default:
+			out[s.ExecutionID] = "The agent waits for your answer"
+		}
 	}
 	return out, nil
 }
@@ -231,7 +271,7 @@ func untiedInput(ask store.UntiedAsk) AttentionInput {
 	if ask.At == store.UntiedRunFailed {
 		in.SignalKind = AttentionSignalWorkflowFailed
 	}
-	if ask.At != store.UntiedRunFailed && ask.At != store.UntiedLoopStuck && ask.At != store.UntiedLoopHeld {
+	if ask.At != store.UntiedRunFailed && ask.At != store.UntiedLoopStuck {
 		in.Detail = ""
 	}
 	return in
@@ -283,10 +323,8 @@ func untiedReason(ask store.UntiedAsk) string {
 		return "The run failed"
 	case store.UntiedLoopStuck:
 		return "The review stopped"
-	case store.UntiedLoopHeld:
-		return "The review's steward is held"
 	case store.UntiedAgentAsks:
-		return "The agent waits for your answer"
+		return ask.Detail
 	case store.UntiedPlan:
 		return "The plan waits for your verdict"
 	case store.UntiedBrief:

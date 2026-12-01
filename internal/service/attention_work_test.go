@@ -483,7 +483,6 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 		"untied:run:wr-paused": {"The run is paused at a step that failed", "/workflows/runs/wr-paused"},
 		"untied:run:wr-failed": {"The run failed", "/workflows/runs/wr-failed"},
 		"untied:loop:" + stuck: {"The review stopped", "/workflows/runs/wr-loop"},
-		"untied:loop:" + held:  {"The review's steward is held", "/workflows/runs/wr-held"},
 		"untied:brief:rb-1":    {"The review brief has things for you", "/review/brief/" + held},
 		"untied:agent:ex-1":    {"The agent waits for your answer", "/agents?task=own-wr-works"},
 		"untied:plan:pl-1":     {"The plan waits for your verdict", "/plans/pl-1"},
@@ -501,7 +500,8 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 			t.Errorf("%s is %s, %s", key, item.Tier, item.SignalKind)
 		}
 	}
-	if len(items) != 9 {
+	// A steward the operator held waits for nobody, as a tied one's.
+	if len(items) != 8 {
 		t.Errorf("listed %q", saidOf(items))
 	}
 	// Tied to a card, each is that card's.
@@ -512,6 +512,60 @@ func TestUntiedThreadsThatWait(t *testing.T) {
 			t.Errorf("still listed: %+v", item)
 		}
 	}
+}
+
+// An untied agent's question is the Reeve's while it can answer, and then the
+// operator's, as a tied one's is. A loop of neither an author nor a card that
+// stopped says so; the same loop tied to its author is that card's decision.
+func TestUntiedQuestionsAndLoops(t *testing.T) {
+	t.Parallel()
+	f := newStreamFixture(t)
+	f.task("card")
+	f.run("wr-agent", "", "")
+	f.session(store.Execution{ID: "ex-1", ExecutionTaskID: "own-wr-agent", Kind: store.ExecutionWorkflowAgent}, "")
+	f.session(store.Execution{ID: "ex-2", TaskID: "card", ExecutionTaskID: "card"}, "")
+	f.exec(`INSERT INTO reeve_waits (execution_id, task_id, since, told_at) VALUES ('ex-1', 'own-wr-agent', '2026-11-30T05:55:00Z', '2026-11-30T05:55:00Z'), ('ex-2', 'card', '2026-11-30T05:55:00Z', '2026-11-30T05:55:00Z')`)
+	adapter := NewWorkAttentionAdapter(f.engine, f.db)
+	adapter.Now, adapter.ReeveWakes = func() time.Time { return f.now }, true
+	f.engine.opts.ReeveWakes = true
+	entries := func() (out []string) {
+		t.Helper()
+		f.sweepAll()
+		inputs, err := adapter.Snapshot(context.Background())
+		f.ok(err)
+		for _, in := range inputs {
+			out = append(out, in.SourceKey+": "+in.Reason)
+		}
+		return out
+	}
+	if got := entries(); len(got) != 0 {
+		t.Errorf("the Reeve has them: %q", got)
+	}
+	f.now = f.now.Add(ReeveAnswerWait)
+	got := entries()
+	if len(got) != 2 || !strings.HasPrefix(got[0], "question:ex-2: ") || !strings.HasSuffix(got[0], "asked the Reeve, which has not answered") ||
+		got[1] != "untied:agent:ex-1: The agent asked the Reeve, which has not answered; it is tied to no card" {
+		t.Errorf("unanswered: %q", got)
+	}
+	f.exec(`UPDATE reeve_waits SET cleared_at = '2026-11-30T06:20:00Z'`)
+
+	f.run("wr-loop", "", "")
+	f.run("wr-author", "", "")
+	for number, loop := range map[int]store.ReviewLoop{7: {RunID: "wr-loop", HostTask: "own-wr-loop"}, 8: {RunID: "wr-author", HostTask: "own-wr-author", AuthorTask: "card"}} {
+		id := f.loop(loop, store.ReviewLoopPR{Number: number, AuthorTask: loop.AuthorTask})
+		f.exec(`UPDATE review_loops SET phase = 'stuck', reason = 'pass 3 did not converge' WHERE id = ?`, id)
+	}
+	got = entries()
+	if len(got) != 2 || got[0] != "stuck_review:"+loopOf(t, f, "wr-author")+": The review stopped: pass 3 did not converge" ||
+		got[1] != "untied:loop:"+loopOf(t, f, "wr-loop")+": The review stopped; it is tied to no card" {
+		t.Errorf("loops: %q", got)
+	}
+}
+
+func loopOf(t *testing.T, f *streamFixture, run string) (id string) {
+	t.Helper()
+	f.ok(f.db.DB().Get(&id, `SELECT id FROM review_loops WHERE run_id = ?`, run))
+	return id
 }
 
 // A handoff of no card is untied too, once its worker is done with it.

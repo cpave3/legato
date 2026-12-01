@@ -81,7 +81,9 @@ func (rt *approvalRuntime) registerWorkAttention(attention *service.AttentionSer
 		return
 	}
 	attention.SetWork(rt.work)
-	mustRegister(attention.RegisterProducerWithEvents(service.NewWorkAttentionAdapter(rt.work, db), service.WorkAttentionEvents...))
+	adapter := service.NewWorkAttentionAdapter(rt.work, db)
+	adapter.ReeveWakes = rt.config().Reeve.Watch.Wake
+	mustRegister(attention.RegisterProducerWithEvents(adapter, service.WorkAttentionEvents...))
 }
 
 // attentionTellEvery is how often a process looks for what to tell of, besides
