@@ -42,7 +42,7 @@ Agent notifications are off for each task until you turn them on:
 
 Both appear only when an ntfy topic is set. With notifications on, you get one when the task's agent goes from working to waiting or idle, and one when it has an error. Legato sends at most one notification for a task every five minutes.
 
-The same switch tells you of the task's [decisions and alerts](/legato/using/attention/), such as a pull request that is ready to merge, a plan, a gate, or a review that stopped. Each is told once, as it appears, whichever page shows it and however often Legato restarts. Tapping it opens the work's page. A decision that rests on something Legato has not read lately is told once it is read. A topic alone tells you of none of them. A notification that could not be sent is tried again a few times, then given up.
+The same switch tells you of the task's [decisions and alerts](/legato/using/attention/), such as a pull request that is ready to merge, a plan, a gate, or a review that stopped. Each is told once, as it appears, whichever page shows it and however often Legato restarts. Tapping it opens the work's page. A decision that rests on something Legato has not read lately is told once it is read. A topic alone tells you of none of them, and an alert of no task, such as a restart that was rolled back, is told on the desktop only. A notification that could not be sent is tried again, three times in all. Turning the switch on tells you of nothing that was already there. Setting a topic, or turning desktop notifications on, tells you of nothing that appeared more than an hour before the restart.
 
 What an agent asks is told as the agent's own waiting, or as an [approval](#approvals), and not again as a decision.
 
