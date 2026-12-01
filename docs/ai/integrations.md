@@ -406,7 +406,7 @@ Argus pushes one Attention item per open case (`service.CaseAttentionService`, t
 
 The producer `argus` (category `argus`) shows the open rows. At each reconcile it runs owner lookup on the target and puts the item on the best task and its workspace, so an item attaches when a task later takes on the PR. With no target or no match, the item has no task. It reconciles after every push, on `EventPRStatusUpdated` and `EventCardsRefreshed`, and at startup. It is registered without `integrations.argus` too, and then shows nothing, so removing Argus resolves its items. Revoking the token does not.
 
-Its navigation is `{kind: "external", target: link}`, and it has no actions: proposals are accepted in Argus. The web dashboard puts `argus_case` in Merge blockers and `argus_needs_you` in Needs intervention, with "Open in Argus" (a new tab) and, for an item on a task, "Open task". The TUI's Enter opens the link in the browser.
+Its navigation is `{kind: "external", target: link}`, and it has no actions: proposals are accepted in Argus. The list of every item puts `argus_needs_you` in Also waiting (it is in the rail too) and `argus_case` in For information, with "Open in Argus" (a new tab) and, for an item on a task, "Open task". The TUI's Enter opens the link in the browser.
 
 While an open case targets a tracked PR (same repository and number), the `pull_requests` producer leaves "CI failing" out of that PR's item, and raises none when that was its only reason. Its revision gains `:argus`. When the case closes, the PR's own item comes back.
 
@@ -450,7 +450,7 @@ Argus trusts Legato's self-signed CA through `NODE_EXTRA_CA_CERTS=<data_dir>/cer
 | `internal/engine/store/integration_tokens.go`, `delegations.go`, `case_replies.go`, migration `076_integrations.sql` | Tokens, delegations and messages, the connection, the outbox, `executions.read_only` |
 | `internal/engine/store/integration_attention.go`, migration `077_integration_attention.sql` | Argus's cases for Attention |
 | `internal/engine/oauthclient` | Discovery, registration, PKCE with a loopback listener or a pasted address, exchange, refresh. Knows nothing of Legato |
-| `internal/service/integration_tokens.go`, `owner_lookup.go`, `delegations.go`, `delegations_approval.go`, `case_replies.go`, `integration_connect.go`, `attention_integrations.go`, `case_attention.go` | The services; `attention_pr.go` leaves out what a case says |
+| `internal/service/integration_tokens.go`, `owner_lookup.go`, `delegations.go`, `delegations_approval.go`, `case_replies.go`, `integration_connect.go`, `attention_integrations.go`, `case_attention.go` | The services |
 | `internal/server/integrations.go` | Scoped-token middleware, the routes, error codes, the settings overview |
 | `internal/service/integration_overview.go`, `web/src/components/IntegrationsSettings.tsx` | What Settings shows of integrations |
 | `internal/cli/mcp_reply.go` | `reply_case` |

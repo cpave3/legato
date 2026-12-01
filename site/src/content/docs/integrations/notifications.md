@@ -42,6 +42,10 @@ Agent notifications are off for each task until you turn them on:
 
 Both appear only when an ntfy topic is set. With notifications on, you get one when the task's agent goes from working to waiting or idle, and one when it has an error. Legato sends at most one notification for a task every five minutes.
 
+The same switch tells you of the task's [decisions and alerts](/legato/using/attention/), such as a pull request that is ready to merge, a plan, a gate, or a review that stopped. Each is told once, as it appears, whichever page shows it and however often Legato restarts. Tapping it opens the work's page. A decision that rests on something Legato has not read lately is told once it is read. A topic alone tells you of none of them.
+
+What an agent asks is told as the agent's own waiting, or as an [approval](#approvals), and not again as a decision.
+
 ### Approvals
 
 When an agent asks for an approval, such as permission to run a command or to use a credential, Legato sends one ntfy notification. It names the task and the agent tool, never the command. Approval notifications don't depend on the per-task switch. To turn them off, set `notifications.approvals: false`.
@@ -56,7 +60,7 @@ Set `web.public_url` if your phone reaches Legato by another address. See [Devic
 
 ### Away tasks
 
-On a main instance that [hands tasks off](/legato/using/handoff/), Legato sends one ntfy notification when an away task fails or is lost on its worker, when a worker no longer accepts your main, and when a worker that holds your tasks has been unreachable for 15 minutes (once for each outage). Tapping it opens the task, or Settings › Connections › Workers, in your browser. A task done on the worker, or one whose agent asks you something, sends nothing from your main: the worker's own notifications cover those. To turn them off, set `notifications.handoff: false`.
+On a main instance that [hands tasks off](/legato/using/handoff/), Legato sends one ntfy notification when an away task fails or is lost on its worker, when its review stopped, when a worker no longer accepts your main, and when a worker that holds your tasks has been unreachable for 15 minutes (once for each outage). Tapping it opens the task, or Settings › Connections › Workers, in your browser. A task done on the worker, or one whose agent asks you something, sends nothing from your main: the worker's own notifications cover those. To turn them off, set `notifications.handoff: false`.
 
 ### Usage profiles
 
@@ -64,8 +68,8 @@ Each [usage profile](/legato/using/usage/) switch sends one notification through
 
 ## Desktop notifications
 
-Set `notifications.os.enabled: true` to show a desktop notification each time any agent starts waiting, goes idle or has an error. Desktop notifications don't use the per-task switch. Legato uses `notify-send` on Linux and `osascript` on macOS, and shows nothing on other systems.
+Set `notifications.os.enabled: true` to show a desktop notification each time any agent starts waiting, goes idle or has an error, and once for each decision and alert, except of cards away on a worker. Desktop notifications don't use the per-task switch. Legato uses `notify-send` on Linux and `osascript` on macOS, and shows nothing on other systems.
 
 ## Browser notifications for approvals
 
-The web UI shows a browser notification for each approval that arrives while its tab is not in front. Clicking it brings the tab forward with the approval open. This needs a secure page (HTTPS or `localhost`), and the Legato app on a phone uses ntfy instead. To turn it off for one browser, go to **Settings › Security** and clear **Notify me of approvals**.
+The web UI shows a browser notification for each approval that arrives while its tab is not in front. Clicking it brings the tab forward with the approval open. This needs a secure page (HTTPS or `localhost`), and the Legato app on a phone uses ntfy instead. To turn it off for one browser, clear **Notify me of approvals** in **Settings › Attention › Notify me › In this browser**.

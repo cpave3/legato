@@ -1,43 +1,57 @@
 ---
 title: Attention and approvals
-description: The one queue of things that need you, and the requests from agents that wait for your decision.
+description: What agents ask, the decisions of your work and alerts in one list, and the requests from agents that wait for your decision.
 sidebar:
   order: 40
 ---
 
-Attention is one queue of everything that needs you right now: a plan to decide, a review to read, a pull request that cannot merge, an agent waiting for you, a workflow that failed. Approvals are the requests from agents that wait for your answer, such as "may I run this command?". Approvals appear in Attention too, at the top of the needs-you rail on every page of the web UI, and on your phone, so you can answer from wherever you are.
+Attention is one list of what Legato has for you: what an agent waits for your word on now, the decisions of your work, and alerts. Approvals are the requests from agents that wait for your answer, such as "may I run this command?". Attention is the rail on the right of every page of the web UI, and you can answer from wherever you are.
 
 ## Attention
 
-Attention lists only what you can act on. Each item comes from the part of Legato that owns it, and goes away by itself when that part no longer needs you. The full history of plans, reviews and workflows stays on their own pages.
+**Needs you** on [Mission Control](/legato/using/mission-control/) is the one place that says what your work needs from you. Attention lists the same decisions, beside what agents ask and alerts. A decision in Attention and its row on Mission Control are one thing: decide it in either place, and it leaves both.
 
-| Source | When it needs you |
+Attention has one order, the same everywhere:
+
+1. **Asked now**: approvals, questions and actions an agent waits on.
+2. **Decisions** of your work, as Mission Control ranks them: what frees most first, then the oldest. Those that are **Last known** come after.
+3. **Alerts**: what to know of at once.
+4. The rest that waits for you: workflow triggers, Argus, a Reeve that wants to talk.
+5. **For information**: everything else, in the list of every item only.
+
+### Decisions
+
+Each piece of work has one entry, its leading decision: an agent's question, a plan, a review brief, a gate or a manual step, a review that stopped, a pull request to merge or to review, a card to bring home from a worker, work that stalled, or pieces of work that wait for each other. Its title opens [that work's page](/legato/using/mission-control/#one-piece-of-work), and its button does what the button on Mission Control does: it reads first, and says what it waits for after you press it. While Legato works out no states, the buttons are off.
+
+A decision has no **Dismiss**. It goes when it is made or no longer needed, or when you **Park** the work. A question you don't want to answer has **Don't answer**.
+
+:::note[After the upgrade to this version]
+Attention's own items for plans, pull requests, agents and workflows are gone, and decisions took their place. A decision you had dismissed comes back if it is still true.
+:::
+
+### Alerts
+
+A security incident, approval devices that were reset, a worker that cannot be reached or no longer accepts your main, a restart that was rolled back, an agent's SSH agent that stopped working, and work that waits and is **tied to no card**: a run at a gate or a paused step, a review that stopped, an agent asking at its prompt, a plan, a brief, or a handoff that ended. Choose its card on Mission Control, and it becomes a decision. You can dismiss an alert.
+
+### Everything else
+
+| Source | What it lists |
 | --- | --- |
-| Plans | A plan an agent proposed waits for your decision. See [Plans](/legato/using/plans/). |
-| Reviews | A review tour is marked ready and still has changes you have not reviewed. See [Reviews](/legato/using/reviews/). |
-| Pull requests | An open, non-draft pull request linked to a task cannot merge until someone acts: it needs a required review, has changes requested, failed CI, conflicts with its base or is behind it, had a required check cancelled, or is blocked by branch protection. Each pull request of a stack has its own item. |
-| Agents | An agent you started by hand waits for you or stopped on an error. Agents that a swarm or a workflow runs are left to those. |
+| Reviews | A review tour marked ready that still has changes you have not reviewed. For information. See [Reviews](/legato/using/reviews/). |
 | Pull requests not reviewed | A task you worked on here (not handed off) reached Done or the Review column with open pull requests, and no review loop reviews them. A pull request that a review loop is working on, or that Legato's latest review approved at its current head, is left out. **Start review passes** starts one [review loop](/legato/using/review-passes/#an-agent-as-the-author) on the whole stack, with Legato's built-in `review-loop` workflow. The task's agent is the author, asked to fix what the loop finds, only when Legato's author App opened the pull requests (as it does for an agent working through Legato); a pull request you or a coworker opened is reviewed as a person's. When some of the stack is approved already, it reviews the bottom pull request that is not, alone, and the item comes back for the rest when that loop ends. When a review loop has started on one of the pull requests since the item appeared, whatever started it, the button opens that loop instead of starting another. With review passes off, the item says so. Dismiss it and it comes back when someone pushes to one of them. |
-| Interrupted agents | Agents were running when Legato stopped, and their tmux sessions were gone when it started again: the machine or tmux went down. **Resume all** resumes those that can be; **Show them** opens the Agents page. See [interrupted agents](/legato/using/agents/#after-a-crash-interrupted-agents). |
-| Workflows | A step waits for you to go on, a [gate step](/legato/using/workflows/#asking-you-the-gate-step) asks you to choose (a button for each option), a workflow agent waits for input, a step failed, or one paused after a failure (**Retry**, **Skip** or **Stop**, with the link its error carries), or a run's [review loop](/legato/using/review-passes/#review-any-pull-request) is stuck: **Run another pass**, or **End** it as stuck so the run goes on (in the TUI, Enter and `x`). A review loop also shows here when it waits on an author who will not move it alone: a person, or an agent author that waits for you or has stopped with findings unanswered. An agent author at work on the findings raises nothing. A review loop's [steward](/legato/using/review-passes/#after-approval-the-steward) shows here when it is stuck (past its re-entries: **Watch again** allows one more; or its author agent cannot be resumed, and the item says what waits for it), when you stopped it watching (**Watch again**), and when someone dismissed legato-reviews' approval on GitHub without a push: Legato does not approve the pull request again by itself, and the next push goes back to review. Stuck and held items say whether legato-reviews' approval still stands, and at which commit (`legato-reviews' approval at 3f9c2a1 still stands`). **End** ends the steward, and the run goes on. A steward that ended after seven quiet days leaves a notice for a week. A run waiting for its pull request to merge asks you to **Review and merge PR #n**, on its card, with **Open PR** and **Resume agent…** (pick a macro to start the card's agent with, or to send to it while it runs), and says where the pull request stands. See [Workflows](/legato/using/workflows/). |
 | Workflow triggers | A trigger needs input or confirmation, failed, or was stopped to prevent a loop (**Run anyway**, **Pause trigger**). |
-| Approvals | An agent's request waits for your answer. See [Approvals](#approvals). |
-| Devices | Someone ran `legato device reset`. |
-| Argus | [Argus](/legato/integrations/argus/) has an open case on one of your pull requests. |
+| Argus | [Argus](/legato/integrations/argus/) has an open case on one of your pull requests. It waits for you when the case needs you; otherwise it is for information. |
 | Usage profiles | Defaults switched to another [usage profile](/legato/using/usage/#profiles-and-rules), including a switch back. This is information, not a change to running agents. **Open Usage** shows why; the pin action opens the controls to keep a profile. |
 | Settings | You changed settings that take effect only when Legato restarts. **Restart Legato** restarts it. |
 | Moving settings | Once, after the upgrade: settings set in `config.yaml` that can move into the database, so they can be changed from Settings. **Choose what to move** opens the list. |
 | Engrams | An agent was asked to start as an [engram](/legato/agent-tools/engrams/), and the engram did not boot, so the agent runs as a normal session. The item says why, and goes when the agent ends. For the Reeve, the item is **The Reeve's engram did not boot** and leads to its engram in Settings. |
 | Managed hooks | A [managed hook](/legato/agent-tools/managed-hooks/) could not do its job for an agent: its stop gate gave up after blocking as often as Legato allows, it failed or ran out of time three times in one session, it never answered a stop in time, or it was off at the start because something it requires, or a resource it names, was missing (that item goes once it is there, or the agent ends). The item names the hook and the agent and never says the work is fine; **Open agent** opens it. A dismissed item comes back for a later turn. Items go after seven days. |
-| SSH agents | After a restart, Legato could not serve a running agent's [SSH agent socket](/legato/security/credential-broker/#ssh-keys) again, so the agent's `ssh` logins fail. Reload the agent: **Open agent** leads to it. The item goes when the agent ends. |
-| Restarts | A restart of Legato failed (its configuration did not load, or it was not answering in time) and was rolled back to the configuration from before. See [Updates](/legato/running/updates/#restarting-legato-yourself). |
 | Updates | A new release of Legato is ready to install, or an install failed. See [Updates](/legato/running/updates/). |
 | Integrations | In the last 7 days, a request from Argus did not reach an agent, a reply never reached Argus, or Argus refused the connection. |
 | Burnlite access | The [Burnlite connection](/legato/integrations/burnlite/#access-burnlite-granted) reads only: Burnlite granted no `write:tasks`, so workflows cannot write tickets. It leads to **Settings › Board and tickets › Burnlite**, where **Connect again** fixes it. |
 | Agents' items | An agent posted something for you with its [`for_operator` tool](/legato/agent-tools/mcp-tools/): an action only you can do, a question, finished work to look at, or anything else you must see. See [Operator items](#operator-items). |
-| Handoff | On a main instance: a task [away on a worker](/legato/using/handoff/) is done there (Ready for review, with **Return**), failed (with **Recall**) or was lost (with **Take back**); its review passes are stuck (with **Return as is**, **Run another pass**, **Message the author** and **Recall**); a worker no longer accepts your main (**Pair again**) or has been unreachable for 15 minutes. A task whose agent needs you raises nothing on your main: the worker tells you. See [Attention and notifications](/legato/using/handoff/#attention-and-notifications). |
 
-Some things never raise Attention: a draft, closed or merged pull request; CI that is still running; a comment count; an idle agent; a workflow that succeeded; and Learning's records.
+Some things are never a decision: a draft pull request; CI that is still running; a pull request that cannot merge yet; an agent that is idle or was interrupted; a run that failed. Where they stand is on Mission Control, the card and the run. A stall becomes a decision only when two nudges did not move it, or nothing can.
 
 ### Operator items
 
@@ -51,40 +65,35 @@ An agent that posts the same title again updates its item, which comes back if y
 - when the agent clears them because they no longer apply.
 - when the agent ends. An agent [interrupted](/legato/using/agents/#after-a-crash-interrupted-agents) by a crash keeps them until you resume it or dismiss it.
 
-### The needs-you rail
+### The rail
 
-In the web UI, the column on the right of every page shows only what needs you, and alerts:
+In the web UI, **Attention** is the column on the right of every page, in the order above. What is for information is only in the list of every item, which **All in Attention** at the foot of the rail opens; the foot says how many there are. Each entry has a main action that resolves it, such as **Merge #12**, **Open brief** or **Allow once**, and goes by itself once it is no longer true, for example when its pull request merges.
 
-- **Needs you**: approvals, questions, plans, review briefs and tours, workflow gates and paused steps, stuck review loops, pull requests only you can move on, and tasks to bring home from a worker.
-- **Alerts**: a security incident, approval devices reset, a worker that cannot be reached, a restart that was rolled back.
+Settings › Attention › **Attention rail** has a switch for each kind of item, under **From agents** (actions, questions) and **From Legato** (approvals, agents, workflows, plans, ready for review, merge blockers, Legato's own). All are on at first. A decision of a kind that is off is off the rail only: Mission Control still has it. The settings are kept by Legato, so every browser shows the same rail. The same section holds how you are notified: in this browser, on this computer's desktop, and on your phone by ntfy, and **What notifies** (approvals, handoffs, usage profile switches). See [Web UI](/legato/using/web-ui/#getting-around).
 
-Everything else is for information and is only in the list of every item, which **All in Attention** at the foot of the rail opens: an agent idle before its step is done, agents a crash interrupted, a run that failed, updates, managed hooks, usage profile switches, finished work. The foot of the rail says how many there are. Each item in the rail has a main action that resolves it, such as **Open brief**, **Review PR** or **Run another pass**, and goes by itself once it is no longer true, for example when its pull request merges.
-
-Settings › Attention › **Needs-you rail** has a switch for each kind of item, under **From agents** (actions, questions) and **From Legato** (approvals, agents, workflows, plans, ready for review, merge blockers, Legato's own). All are on at first. The settings are kept by Legato, so every browser shows the same rail. The same section holds how you are notified: in this browser, on this computer's desktop, and on your phone by ntfy, and **What notifies** (approvals, handoffs, usage profile switches). See [Web UI](/legato/using/web-ui/#getting-around).
-
-On a phone, the rail is the **Needs you** sheet above the tab bar. When something waits, the sheet opens by itself. When you close it, it stays closed for 30 minutes on that device, also after a reload. The bell on [Mission Control](/legato/using/mission-control/) opens it at any time. A new approval, question, plan or workflow gate opens it again sooner. A new waiting agent or a pull request to review does not. The sheet does not open by itself while you type in a text box, in focus mode, on the list of every Attention item, or over another sheet. On Mission Control, which lists what needs you itself, only an approval opens it. For the agent whose page you have open, only an approval, question, plan or gate opens it; the agent's page still shows its own card for the request, and answering in either place clears both. Change the 30 minutes in Settings › Attention › Needs-you rail › **On a phone** (`web.rail.snooze`).
+On a phone, the rail is the **Attention** sheet above the tab bar. When something waits, the sheet opens by itself. When you close it, it stays closed for 30 minutes on that device, also after a reload. The bell on [Mission Control](/legato/using/mission-control/) opens it at any time. A new approval, question, plan, workflow gate or review that stopped opens it again sooner. A pull request to merge or to review, or an alert, does not. The sheet does not open by itself while you type in a text box, in focus mode, on the list of every Attention item, or over another sheet. On Mission Control, which lists what needs you itself, only an approval opens it. For the agent whose page you have open, only an approval, question, plan, gate or stopped review opens it; the agent's page still shows its own card for the request, and answering in either place clears both. Change the 30 minutes in Settings › Attention › Attention rail › **On a phone** (`web.rail.snooze`).
 
 Two more switches there apply to this device only; each phone or browser keeps its own, and both are on by default:
 
-- **For the agent in view**: an approval, question, plan or gate from the agent whose page you have open opens the sheet. Turn it off to leave that agent to its page.
-- **For items that don't hold work**: a waiting agent, a pull request to review and the like open the sheet. Turn it off and only approvals, questions, plans and gates do.
+- **For the agent in view**: an approval, question, plan, gate or stopped review from the agent whose page you have open opens the sheet. Turn it off to leave that agent to its page.
+- **For items that don't hold work**: a pull request to merge or to review, an alert and the like open the sheet. Turn it off and only approvals, questions, plans, gates and stopped reviews do.
 
 If the browser will not store them, they stay on.
 
 ### Acting on an item
 
-Most items have a main action, such as approving a plan, allowing an agent's request, returning a task from a worker, or opening the review. An action that cannot be undone, such as taking a task back without its results, asks you to confirm first. Others take you to the page where you act. An item about a task, such as a pull request that cannot merge, opens the board with that task selected, in the Away lane when the task is [away on a worker](/legato/using/handoff/#pull-requests-while-away).
+Most items have a main action, such as allowing an agent's request, merging a pull request, or opening a plan. An action that cannot be undone, such as ending a review, asks you to confirm first. Others take you to the page where you act. What is asked or decided on a card [away on a worker](/legato/using/handoff/) opens the card in the Away lane, or its worker.
 
 In the web UI each item also has **Ask the Reeve**, which starts the [Reeve](/legato/using/reeve/) with what the item is about, so it can find out what is wrong.
 
-An action that ends in **…**, such as **Resume agent…** on a waiting merge, opens a list to pick from: the macros for tasks and for pull requests, your favourites first, and **Show all** for the rest. The pick runs the action.
+An action that ends in **…** and needs a macro opens a list to pick from: the macros for tasks and for pull requests, your favourites first, and **Show all** for the rest. The pick runs the action.
 
-You can also dismiss an item. Dismissing hides that item as it is now. If its source changes (the pull request fails CI again, the agent asks something new), the item comes back.
+You can dismiss an alert, and what is not a decision. Dismissing hides that item as it is now. If its source changes, the item comes back.
 
 ### Where you see it
 
-- **Web UI**: the list of every item, which **All in Attention** at the foot of the needs-you rail opens, in three sections: **Needs intervention**, **Ready for review** and **Merge blockers**.
-- **TUI**: press `I` on the board. `j` and `k` select an item, `enter` runs its main action, and `d` dismisses it. On an item an agent posted for you, `enter` opens the agent and `x` marks it done; `c` copies an item's command. On a waiting merge, `enter` opens the pull request in the browser: **Resume agent…** is the web UI's. The TUI lists the items of away tasks and workers but does not run their actions: return, recall and take back from the web UI.
+- **Web UI**: the list of every item, which **All in Attention** at the foot of the rail opens, in the order above, in sections: **Asked now**, **Decisions**, **Alerts**, **Also waiting** and **For information**. A section with nothing is not shown.
+- **TUI**: press `I` on the board. `j` and `k` select an item, `enter` runs its main action, and `d` dismisses it. On a decision, `enter` opens its pull request in the browser, its agent, or its page in the web UI; `d` says it cannot be dismissed. On an item an agent posted for you, `enter` opens the agent and `x` marks it done; `c` copies an item's command. On a worker's alert, `enter` opens **Settings › Workers** in the web UI. Return, recall and take back from the web UI.
 - **Command line**:
 
   ```bash
@@ -92,7 +101,7 @@ You can also dismiss an item. Dismissing hides that item as it is now. If its so
   legato attention list --urgency high --json
   ```
 
-  You can filter by `--producer`, `--category` and `--urgency`.
+  It asks the Legato that runs. With none running, or in an agent's session, it lists what was last known. You can filter by `--producer`, `--category` and `--urgency`.
 - **[Stream Deck](/legato/integrations/stream-deck/)**: the same count and list.
 
 Every place shows the same items.
@@ -113,9 +122,9 @@ Legato raises approvals for agents it talks to natively: Claude Code and Codex t
 
 A task's board card says what of this waits on it: its agent's open items (**Needs you · 1 question, 1 action**), an approval (**Needs you · permission to run a command**, with **Answer**) or a plan to approve. See [Board](/legato/using/board/#cards).
 
-While approvals wait, they come first in the **Needs you** rail on the right of every page, as cards. Each says which agent asks, what it would do, and its options. **Deny** takes a note for the agent.
+While approvals wait, they are among the first in the **Attention** rail on the right of every page, as cards. Each says which agent asks, what it would do, and its options. **Deny** takes a note for the agent.
 
-A question from an agent's own question prompt is one compact row: a button for each answer, **Reply…** for an answer of your own, **Open agent**, and **Focus**, which opens [focus mode](#focus-mode) at that question. When the agent asks several questions at once, or lets you choose more than one answer, **Answer…** opens focus mode at them. While the agent waits on a question or an approval, the rail does not also show it as **Waiting**, and does not repeat a question the agent also posted for you; the Attention page still lists them. Answering the question closes the agent's other items, as a message to it does. A new approval opens the rail if you had folded it. On a phone the rail is the **Needs you** sheet above the tab bar.
+A question from an agent's own question prompt is one compact row: a button for each answer, **Reply…** for an answer of your own, **Open agent**, and **Focus**, which opens [focus mode](#focus-mode) at that question. When the agent asks several questions at once, or lets you choose more than one answer, **Answer…** opens focus mode at them. One wait is one entry: a question the agent also posted for you is not repeated. Answering the question closes the agent's other items, as a message to it does. A new approval opens the rail if you had folded it. On a phone the rail is the **Attention** sheet above the tab bar.
 
 The rail also lists the [Reeve](/legato/using/reeve/)'s change sets that wait on instances this one is paired with, marked with the instance. They are decided there, with a device enrolled there: **◈ Approve on legato-1** opens that instance's page on the change set, and **Open legato-1 ↗** opens its page.
 

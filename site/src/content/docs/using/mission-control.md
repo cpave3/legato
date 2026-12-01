@@ -27,7 +27,7 @@ Every button reads first: Legato checks that the row still holds. If it does not
 - **Open plan**, **Open brief** and **Bring home** open the page where you do that.
 - **Check** reads a row that is **Last known**. It moves, or becomes a normal row.
 
-A row never leaves because you pressed something. It leaves when what it asks for is done, and shows on your other devices what was pressed. After 10 minutes without a change it is as it was. There is nothing to dismiss.
+A row never leaves because you pressed something. It leaves when what it asks for is done, and shows on your other devices what was pressed. After 10 minutes without a change it is as it was. There is nothing to dismiss. The same decisions are in [Attention](/legato/using/attention/#decisions), the rail on the right: what you do in one place shows in the other.
 
 **Park…**, on the work's own page and under **Decide**, is the other way out. Give a reason, and Legato lists the runs, reviews, agents and requests it would stop. Confirm the list to stop them. The card stays where it is.
 
@@ -54,12 +54,12 @@ The header says how many agents work, how much memory is free and the machine's 
 
 ## Not tied to any work
 
-A run, review loop, agent or pull request that Legato cannot tie to a card is listed under **Not tied to any work**. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins. An agent that is restarted needs its card chosen again.
+A run, review loop, agent or pull request that Legato cannot tie to a card is listed under **Not tied to any work**. **Choose a card** ties it to one. If Legato later finds another card for it, that card wins. An agent that is restarted needs its card chosen again. One whose card is archived says so, and none is chosen for it. What waits for you among them is an alert in Attention.
 
 At the foot, a link to the board counts the cards in Doing or Review with nothing running.
 
 ## On a phone
 
-**Mission** is the first tab. The bell in its header opens the [needs-you sheet](/legato/using/attention/#the-needs-you-rail). While you are on this page, only an approval opens the sheet by itself.
+**Mission** is the first tab. The bell in its header opens the [Attention sheet](/legato/using/attention/#the-rail). While you are on this page, only an approval opens the sheet by itself.
 
 On a wide screen the rail on the right is folded on this page until you open it, and Legato remembers that for this page alone.

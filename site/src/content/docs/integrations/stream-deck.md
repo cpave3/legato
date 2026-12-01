@@ -14,7 +14,7 @@ The Stream Deck plugin puts Legato on the keys of a Stream Deck. One key shows e
 ## What the keys show
 
 - **Agent tiles** show the task's title, in green while the agent works, amber while it needs you, red on an error and grey while it is idle, as every list of agents sorts them. A bar along the foot has the colour of where its work stands on [Mission Control](/legato/using/mission-control/): amber needs you, red stalled, grey blocked, green moving. A press opens the agent at `/agents?task=<task-id>` in your browser.
-- **Attention tiles** show one Attention item each: plans to approve, reviews an agent marked ready, pull requests that can't merge, agents waiting or in error, and workflows that need input. A press opens the item in your browser. When the item's main action is safe to run without asking, such as starting a workflow step, the press runs it instead. A press never approves a plan or marks a review done.
+- **Attention tiles** show one Attention item each, in [Attention's order](/legato/using/attention/#attention): what agents ask now, the decisions of your work, alerts, then the rest. A press opens the item in your browser; a decision opens its work's page. When the item's main action is safe to run without asking, such as starting a workflow step, the press runs it instead. A press never approves a plan or marks a review done.
 
 Each profile has 15 tiles. Agents and items past the fifteenth are not shown.
 

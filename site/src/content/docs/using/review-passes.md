@@ -136,7 +136,7 @@ A review is stuck when:
 - GitHub refused a post;
 - GitHub did not confirm a post after ten tries or an hour. The reason names the pull requests.
 
-A stuck review is in [Attention](/legato/using/attention/), and the row, its panel and the Attention item offer:
+A stuck review is a decision in [Attention](/legato/using/attention/) and on Mission Control, and the row and its panel offer:
 
 - **Run another pass**: one more pass past the limit (only this once: the limit itself stays as it was), or another try after a reviewer failed. When GitHub did not confirm a post, it tries that post again instead (finding it on GitHub if it landed), and starts no new pass.
 - **Message the author**: your words reach the author on the worker, marked as from you. Use it to settle a dispute ("the reviewer is right, bound the retries") or to unblock it.
@@ -187,7 +187,7 @@ After a pass with findings, the run waits for the branch's owner, with no time l
 
 Each later pass reviews only what changed since the last one posted, and rules on every earlier blocking finding. A loop that reaches its maximum passes, or whose passes keep finding new blocking problems in the fixes, is **stuck**. A pull request that is merged or closed ends the run with outcome `closed`.
 
-A stuck loop raises one item in [Attention](/legato/using/attention/) on its run, with the reason. A post GitHub did not confirm after ten tries or an hour is stuck too, naming the pull requests. **Run another pass** reviews again, past the limit (or, for a post GitHub did not confirm, tries that post again); **End** ends the loop with outcome `stuck`, and the built-in run goes on to its close step. Both are also on the run's page (Run another pass) and in the TUI's Attention list (Enter, and `x` for End).
+A stuck loop is a decision of its card, on [Mission Control](/legato/using/mission-control/) and in [Attention](/legato/using/attention/), with the reason. A post GitHub did not confirm after ten tries or an hour is stuck too, naming the pull requests. **Run another pass** reviews again, past the limit (or, for a post GitHub did not confirm, tries that post again); **End** ends the loop with outcome `stuck`, and the built-in run goes on to its close step. Both are also on the run's page (Run another pass) and in the TUI's Attention list (Enter, and `x` for End).
 
 ### How it ends
 

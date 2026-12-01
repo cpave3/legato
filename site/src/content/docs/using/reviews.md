@@ -65,7 +65,7 @@ Agents learn these commands from `legato help` and `legato review --help`. A ski
 When the agent marks a tour ready:
 
 - the board card's agent strip shows **ready for review** while the agent is idle;
-- the tour appears under **Ready for review** in [Attention](/legato/using/attention/);
+- the tour is listed for information in [Attention](/legato/using/attention/)'s list of every item;
 - it appears in the review queue.
 
 ## Reading a tour in the web UI

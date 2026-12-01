@@ -121,8 +121,6 @@ legato integration disconnect argus   # forget the connection and its token
 
 ## Cases in Attention
 
-Argus puts one Attention item for each open case. Legato attaches the item to the task that owns the case's pull request, and moves it when a task takes the pull request later. The web dashboard puts plain cases under **Merge blockers** and cases that need you under **Needs intervention**, with **Open in Argus**. In the TUI, `enter` opens the case in your browser. You act on a case in Argus, not in Legato.
-
-While an open case covers a pull request, Legato leaves "CI failing" out of that pull request's own Attention item, so you don't see the same problem twice.
+Argus puts one Attention item for each open case. Legato attaches the item to the task that owns the case's pull request, and moves it when a task takes the pull request later. A case that needs you is in the Attention rail; a plain case is for information, in the list of every item. Both have **Open in Argus**. In the TUI, `enter` opens the case in your browser. You act on a case in Argus, not in Legato.
 
 The **Integrations** section of the web UI's Settings shows the Argus connection and the tokens. You make and revoke tokens, and connect, with the commands on this page.
