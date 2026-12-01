@@ -179,6 +179,9 @@ func TestTheChoicesOfADecision(t *testing.T) {
 	if got := choices(WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, agentAuthored, func(l *WorkLoopFact) { l.HandoffID = "h" })}}); got != "another_pass message" {
 		t.Errorf("a handoff's stuck review: %s", got)
 	}
+	if got := choices(WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseStuck, agentAuthored, stewarded, func(l *WorkLoopFact) { l.ApprovalStands = true })}}); got != "watch_again message end" {
+		t.Errorf("a steward stuck at its watch: %s", got)
+	}
 	if got := choices(WorkFacts{Agents: []WorkAgentFact{workAgent("idle")}, Cycle: "x", Conditions: []WorkConditionFact{{ID: 4, Label: "#12 to merge"}, {Label: "worked out"}}}); got != "clear_condition:4" {
 		t.Errorf("a loop: %s", got)
 	}

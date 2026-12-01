@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -496,3 +497,48 @@ func TestAMovingItemSaysWhenItIsSlow(t *testing.T) {
 		t.Error("slow by checks that were not read on time")
 	}
 }
+
+// A stalled loop offers what its thread takes now, and no more: what its run
+// page offers.
+func TestTheChoicesOfAStalledLoop(t *testing.T) {
+	t.Parallel()
+	began := workNow.Add(-24 * time.Hour)
+	nudged := func(f WorkFacts) WorkFacts {
+		f.Loops[0].RunID, f.Loops[0].HandoffID = "wr-1", ""
+		for range workNudges {
+			s := f.stalls(workNow)[0]
+			f.StallActs = append(f.StallActs, WorkStallActFact{Key: s.key(), Kind: workActNudge, At: workNow.Add(-12 * time.Hour)})
+		}
+		return f
+	}
+	agent := func(f WorkFacts) WorkFacts { f.Loops[0].AuthorTask = "card"; return f }
+	for name, tc := range map[string]struct {
+		facts WorkFacts
+		want  string
+	}{
+		"with an agent":                 {agent(toldLoop(began)), "open_run another_pass message"},
+		"with a person":                 {toldLoop(began), "open_run another_pass"},
+		"in a pass":                     {agent(slowPass(began)), "open_run"},
+		"waiting for a pass":            {agent(dueStart(began)), "open_run"},
+		"a steward that watches":        {agent(failingChecks(began)), "open_run stop_watching end"},
+		"a steward's pass after a push": {agent(stewardedLoop(slowPass(began))), "open_run end"},
+		"a steward's author, in a pass": {agent(stewardedLoop(toldLoop(began))), "open_run end"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := Derive(nudged(tc.facts), workNow)
+			if got.Decision == nil || got.Decision.Kind != WorkDecideStall {
+				t.Fatalf("%s by %s, %+v", got.State, got.Rule, got.Decision)
+			}
+			var ids []string
+			for _, c := range got.Decision.Choices {
+				ids = append(ids, c.ID)
+			}
+			if strings.Join(ids, " ") != tc.want {
+				t.Errorf("%v, want %s", ids, tc.want)
+			}
+		})
+	}
+}
+
+func stewardedLoop(f WorkFacts) WorkFacts { stewarded(&f.Loops[0]); return f }

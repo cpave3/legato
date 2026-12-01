@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -474,3 +475,118 @@ func TestAPressWritesNothingToGitHub(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// settling says GitHub works out whether a pull request merges, as it does of
+// every other one once one merged.
+func settling(branch string) func(*PRStatus) {
+	return func(s *PRStatus) {
+		s.HeadBranch, s.BaseBranch = branch, "main"
+		s.Mergeable, s.MergeState = githubMergeUnknown, githubMergeUnknown
+	}
+}
+
+// One merge of an item's has GitHub work out the others again: what was
+// pressed of those waits on, and is read until it is known.
+func TestAMergeWaitsWhileAnotherSettlesIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newActFixture(t)
+	f.task("card")
+	for number, branch := range map[int]string{7: "feat-7", 8: "feat-8", 9: "feat-9"} {
+		f.opened("card", number, branch, "main")
+	}
+	f.sweepAll()
+	for _, id := range []string{mergeSeven, "merge:acme/widget#8", "merge:acme/widget#9"} {
+		_, err := f.press("card", WorkAct{Decision: id})
+		f.ok(err)
+	}
+	f.status(7, "merged", "sha-7", f.now.Add(time.Second))
+	f.status(8, "open", "sha-8", f.now.Add(time.Second), settling("feat-8"))
+	f.linked("card")
+	if item := f.item("card"); item.Decision != nil || f.kept() != 2 {
+		t.Fatalf("while it settles: %+v, %d kept, want #8's and #9's", item.Decision, f.kept())
+	}
+	// Read again while GitHub works it out.
+	asked := 0
+	f.github[8] = func() {
+		f.status(8, "open", "sha-8", f.now.Add(time.Duration(2+asked)*time.Second), func(s *PRStatus) {
+			s.HeadBranch, s.BaseBranch = "feat-8", "main"
+			if asked++; asked == 1 {
+				settling("feat-8")(s)
+			}
+		})
+	}
+	f.now = f.now.Add(workActReadEvery)
+	f.engine.ReadWaiting(ctx)
+	if asked != 2 {
+		t.Errorf("asked %d times", asked)
+	}
+	f.linked("card")
+	if item := f.item("card"); item.State != WorkReadyToMerge || item.Decision.Waiting == nil || item.Also[0].Waiting == nil {
+		t.Errorf("settled: %s, %+v", item.State, item.Decision)
+	}
+	// Settled the other way, it ends; ten minutes end one that never settles.
+	f.status(9, "open", "sha-9", f.now.Add(10*time.Second), settling("feat-9"))
+	f.status(8, "open", "sha-8b", f.now.Add(10*time.Second), func(s *PRStatus) {
+		s.HeadBranch, s.BaseBranch, s.Checks = "feat-8", "main", []PRCheck{{Name: "go", State: CheckPending}}
+	})
+	f.linked("card")
+	if f.kept() != 1 {
+		t.Errorf("%d kept, want #9's alone", f.kept())
+	}
+	f.now = f.now.Add(workActWaits)
+	f.linked("card")
+	if f.kept() != 0 {
+		t.Errorf("%d kept after 10 minutes", f.kept())
+	}
+}
+
+// A card away on a worker is read by its worker.
+func TestAnAwayCardsPullRequestsAreNotRead(t *testing.T) {
+	t.Parallel()
+	f := newActFixture(t)
+	f.task("card")
+	f.opened("card", 7, "feat-7", "main")
+	f.sweepAll()
+	_, err := f.press("card", WorkAct{Decision: mergeSeven})
+	f.ok(err)
+	f.reads()
+	f.exec(`INSERT INTO away_tasks (handoff_id, task_id, worker_instance_id, state, purpose, kind, repo, branch, left_column, created_at, updated_at)
+		VALUES ('h-1', 'card', 'w-1', 'away', 'make_change', 'new_branch', 'acme/widget', 'b', 'Doing', ?, ?)`, f.now.Format(time.RFC3339), f.now.Format(time.RFC3339))
+	f.now = f.now.Add(time.Minute)
+	f.engine.ReadWaiting(context.Background())
+	if got := f.reads(); len(got) != 0 {
+		t.Errorf("read %v", got)
+	}
+}
+
+// A last-known row of many pull requests is checked too, so many at a time.
+func TestALongStackIsChecked(t *testing.T) {
+	t.Parallel()
+	f := newActFixture(t)
+	f.task("card")
+	const layers = 2*workActReads + 3
+	branch := func(number int) string { return fmt.Sprintf("feat-%d", number) }
+	for number := 1; number <= layers; number++ {
+		f.opened("card", number, branch(number), "main")
+	}
+	f.sweepAll()
+	f.now = f.now.Add(time.Hour)
+	f.sweepAll()
+	asking, most := 0, 0
+	f.engine.opts.ReadPR = func(_ context.Context, _ string, number int) error {
+		f.mu.Lock()
+		f.read, asking = append(f.read, number), asking+1
+		most = max(most, asking)
+		f.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		defer func() { f.mu.Lock(); asking--; f.mu.Unlock() }()
+		f.status(number, "open", "sha", f.now, func(s *PRStatus) { s.HeadBranch, s.BaseBranch = branch(number), "main" })
+		return nil
+	}
+	acted, err := f.press("card", WorkAct{Decision: f.item("card").Decision.ID, Check: true})
+	f.ok(err)
+	if acted.Decision.LastKnown || len(f.reads()) != layers || most > workActReads {
+		t.Errorf("checked: %+v, %d at once", acted.Decision, most)
+	}
+}

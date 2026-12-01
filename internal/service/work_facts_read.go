@@ -273,9 +273,9 @@ func (r *workFactsReader) addLoop(rec *store.ReviewLoop, passes []WorkPassFact) 
 func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
 	// As confirmed has it: at its clean pass, confirmed at GitHub's heads, and
 	// not sent back to review since.
-	approved := rec.Phase == ReviewPhaseClean && !rec.ConfirmClean && approvedAtConfirm(rec)
+	stands := (rec.Phase == ReviewPhaseClean || rec.Phase == ReviewPhaseStuck) && !rec.ConfirmClean && approvedAtConfirm(rec)
 	fact := WorkLoopFact{ID: rec.ID, Owner: r.owners[rec.ID], Repo: rec.Repo, Open: rec.State == store.ReviewLoopOpenState, Phase: rec.Phase,
-		Outcome: rec.Outcome, Reason: rec.Reason, Approved: approved, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
+		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
 		RunID: rec.RunID, HandoffID: rec.HandoffID, Pass: rec.Pass, MaxPasses: rec.MaxPasses, Stewarding: stewarding(rec), Held: rec.Held,
 		LastWake: rec.LastWake, HumanGate: humanGate(rec), AuthorAway: rec.AwayWhy, LastWakeAt: storeTime(rec.LastWakeAt),
 		CreatedAt: storeTime(rec.CreatedAt), ConfirmedAt: storeTime(rec.ConfirmedAt), ClosedAt: storeTime(rec.ClosedAt), ReadAt: r.now}

@@ -541,20 +541,56 @@ func (loop *WorkLoopFact) stoppedAt() time.Time {
 	return at
 }
 
-// choices are the acts of a stuck loop, as its run page has them
-// (loopActions).
+// workLoopActs are a loop's acts in words.
+var workLoopActs = map[string]string{
+	ReviewLoopActionAnotherPass: "Run another pass", ReviewLoopActionMessage: "Message the author", ReviewLoopActionEnd: "End the review",
+	ReviewLoopActionStopWatching: "Stop watching", ReviewLoopActionWatchAgain: "Watch again",
+}
+
+// choices are the acts a loop takes now, with their words.
 func (loop *WorkLoopFact) choices() []WorkAction {
-	out := []WorkAction{{ID: "another_pass", Label: "Run another pass"}}
-	if loop.Approved && loop.Stewarding {
-		out = []WorkAction{{ID: "watch_again", Label: "Watch again"}}
-	}
-	if loop.AuthorTask != "" {
-		out = append(out, WorkAction{ID: "message", Label: "Message the author"})
-	}
-	if loop.HandoffID == "" {
-		out = append(out, WorkAction{ID: "end", Label: "End the review"})
+	var out []WorkAction
+	for _, id := range loop.takes() {
+		out = append(out, WorkAction{ID: id, Label: workLoopActs[id]})
 	}
 	return out
+}
+
+// takes are the operator's actions a loop takes now, on its run's page
+// (loopActions) and here: a stuck loop's Another pass (a steward stuck at its
+// watch: Watch again), Message the author and End (a handoff's ends with its
+// handoff); a steward's Stop watching or Watch again, and End; a loop waiting
+// for its author, Another pass and Message the author.
+func (loop *WorkLoopFact) takes() []string {
+	switch {
+	case loop.Phase == ReviewPhaseStuck && loop.Stewarding && loop.ApprovalStands:
+		return loop.takesOf(ReviewLoopActionWatchAgain, ReviewLoopActionEnd)
+	case loop.Phase == ReviewPhaseStuck:
+		return loop.takesOf(ReviewLoopActionAnotherPass, ReviewLoopActionEnd)
+	case loop.Stewarding && loop.Held:
+		return []string{ReviewLoopActionWatchAgain, ReviewLoopActionEnd}
+	case loop.Stewarding && loop.Approved:
+		return []string{ReviewLoopActionStopWatching, ReviewLoopActionEnd}
+	case loop.Stewarding:
+		// In a re-entry's review: End ends the steward wherever it is.
+		return []string{ReviewLoopActionEnd}
+	case loop.Phase == ReviewPhaseWaitingForAuthor:
+		return loop.takesOf(ReviewLoopActionAnotherPass)
+	}
+	return nil
+}
+
+// takesOf are a loop's first action, Message the author when that is an agent,
+// and the rest, but End when its handoff ends it.
+func (loop *WorkLoopFact) takesOf(first string, rest ...string) []string {
+	out := []string{first}
+	if loop.AuthorTask != "" {
+		out = append(out, ReviewLoopActionMessage)
+	}
+	if loop.HandoffID != "" {
+		return out
+	}
+	return append(out, rest...)
 }
 
 // reviewUnstuck says a loop is not stuck, or is not the item's. One stuck on

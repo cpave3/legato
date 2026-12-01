@@ -33,7 +33,7 @@ const (
 	workActReadFailed = time.Minute
 	// WorkActReadTick is how often it is looked for what is due (ReadWaiting).
 	WorkActReadTick = 5 * time.Second
-	// workActReads is how many pull requests one press reads at most.
+	// workActReads is how many pull requests one press reads at a time.
 	workActReads = 10
 	// workActReadWait is how long a press waits for GitHub in all.
 	workActReadWait = 15 * time.Second
@@ -259,24 +259,33 @@ func (e *WorkEngine) readDecided(ctx context.Context, f *WorkFacts, d *WorkDecis
 	if e.opts.ReadPR == nil {
 		return fmt.Errorf("GitHub %w: this Legato process does not read it", ErrActSource)
 	}
-	read := e.toRead(f, d)
-	if len(read) > workActReads {
-		return fmt.Errorf("GitHub %w: %d of its pull requests are to be read again", ErrActSource, len(read))
-	}
 	ctx, cancel := context.WithTimeout(ctx, workActReadWait)
 	defer cancel()
-	failed := make(chan error, len(read))
-	for _, target := range read {
-		go func() { failed <- e.readSettled(ctx, target) }()
-	}
-	var err error
-	for range read {
-		err = errors.Join(err, <-failed)
-	}
-	if err != nil {
+	if err := e.readAll(ctx, e.toRead(f, d)); err != nil {
 		return fmt.Errorf("GitHub %w: %w", ErrActSource, err)
 	}
 	return nil
+}
+
+// readAll reads pull requests, workActReads at a time.
+func (e *WorkEngine) readAll(ctx context.Context, targets []string) error {
+	slots, failed := make(chan struct{}, workActReads), make(chan error, len(targets))
+	for _, target := range targets {
+		go func() {
+			select {
+			case slots <- struct{}{}:
+				failed <- e.readSettled(ctx, target)
+				<-slots
+			case <-ctx.Done():
+				failed <- ctx.Err()
+			}
+		}()
+	}
+	var err error
+	for range targets {
+		err = errors.Join(err, <-failed)
+	}
+	return err
 }
 
 // toRead are the open pull requests a press of a decision reads.
@@ -435,27 +444,46 @@ func (d *WorkDecision) waitsFor(row store.WorkActRow) string {
 // dropActed drops the presses whose decision ended, as these facts have it,
 // and those that waited long enough.
 func (c *workCompute) dropActed() {
-	states := map[string]*WorkState{}
+	computed := map[string]*WorkComputed{}
 	for i := range c.computed {
-		states[c.computed[i].Item.TaskID] = &c.computed[i].Item.WorkState
+		computed[c.computed[i].Item.TaskID] = &c.computed[i]
 	}
 	for _, row := range c.acts {
-		state := states[row.TaskID]
-		ended := (state != nil && state.decision(row.Decision) == nil) || slices.Contains(c.write.Gone, row.TaskID)
+		done := computed[row.TaskID]
+		ended := (done != nil && done.ended(row)) || slices.Contains(c.write.Gone, row.TaskID)
 		if ended || !actWaits(row, c.now, workActWaits) {
 			c.write.Acted, c.acted = append(c.write.Acted, row.ID), append(c.acted, row.TaskID)
 		}
 	}
 }
 
+// ended says the decision of a press is gone, and not only until GitHub has
+// worked out whether the item's pull requests merge, which it does of each
+// again whenever another merges.
+func (done *WorkComputed) ended(row store.WorkActRow) bool {
+	d := WorkDecision{ID: row.Decision, Kind: row.Kind}
+	return done.Item.decision(d.ID) == nil && !(d.opensGitHub() && done.Facts.settling(d.thread()))
+}
+
+// settling says a pull request waits for GitHub alone, which still works one
+// of the item's out.
+func (f *WorkFacts) settling(id string) bool {
+	pr := f.prNamed(id)
+	if pr == nil || !pr.open() || !slices.Contains([]string{PRUnknown, PRReady, PRNeedsReview, PRFailing}, pr.Verdict.State) {
+		return false
+	}
+	return slices.ContainsFunc(f.openPRs(), func(pr *WorkPRFact) bool { return pr.Verdict.State == PRUnknown || pr.MergeState == githubMergeUnknown })
+}
+
 // ReadWaiting reads the pull requests that were opened to be merged or
-// reviewed, each every 15 seconds for 5 minutes, while the decision stands.
-// One process's alone, WorkActReadTick apart.
+// reviewed, each every 15 seconds for 5 minutes, while the press waits: not
+// those of cards away, which their workers read. One process's alone,
+// WorkActReadTick apart.
 func (e *WorkEngine) ReadWaiting(ctx context.Context) {
 	if e.opts.ReadPR == nil {
 		return
 	}
-	rows, err := e.db.ListWorkActs(ctx)
+	rows, err := e.actsHere(ctx)
 	if err != nil {
 		log.Printf("work items: the pull requests that were opened: %v", err)
 		return
@@ -471,6 +499,18 @@ func (e *WorkEngine) ReadWaiting(ctx context.Context) {
 		}
 	}
 	e.actReads = due
+}
+
+// actsHere are the presses that are kept, of cards that are not away.
+func (e *WorkEngine) actsHere(ctx context.Context) ([]store.WorkActRow, error) {
+	rows, err := e.db.ListWorkActs(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	away, err := e.db.ListAwayTasks(ctx)
+	return slices.DeleteFunc(rows, func(row store.WorkActRow) bool {
+		return slices.ContainsFunc(away, func(a store.AwayTask) bool { return a.TaskID == row.TaskID })
+	}), err
 }
 
 // openedPRs are the pull requests that were opened within workActReadFor, and
@@ -489,7 +529,7 @@ func openedPRs(rows []store.WorkActRow, now time.Time) map[string]time.Time {
 // readOpened reads a pull request that was opened, and says how long until it
 // is due again.
 func (e *WorkEngine) readOpened(ctx context.Context, target string) time.Duration {
-	if err := e.readPRNow(ctx, target); err != nil {
+	if err := e.readSettled(ctx, target); err != nil {
 		log.Printf("work items: reading %s, which was opened: %v", target, err)
 		return workActReadFailed
 	}
