@@ -128,13 +128,13 @@ func (s *HandoffWorkerService) Pull(ctx context.Context, mainInstanceID string) 
 func (s *HandoffWorkerService) allSummaries(ctx context.Context, mainInstanceID string) ([]HandoffSummary, error) {
 	rows, unread, err := s.summaries(ctx, mainInstanceID)
 	for id, cause := range unread {
-		return nil, fmt.Errorf("handoff %s: reading its card's state: %w", id, cause)
+		return nil, fmt.Errorf("handoff %s: %w", id, cause)
 	}
 	return rows, err
 }
 
-// summaries are a main's rows, and the handoffs whose card's state could not
-// be read, by ID with why: those have no row now, and are not gone.
+// summaries are a main's rows, and the handoffs whose card's state or review
+// could not be read, by ID with why: those have no row now, and are not gone.
 func (s *HandoffWorkerService) summaries(ctx context.Context, mainInstanceID string) (rows []HandoffSummary, unread map[string]error, err error) {
 	open, err := s.db.ListOpenHandoffs(ctx)
 	if err != nil {
@@ -147,10 +147,18 @@ func (s *HandoffWorkerService) summaries(ctx context.Context, mainInstanceID str
 		}
 		work, err := s.carriedWork(ctx, h.TaskID)
 		if err != nil {
-			unread[h.HandoffID] = err
+			unread[h.HandoffID] = fmt.Errorf("reading its card's state: %w", err)
 			continue
 		}
 		row := s.summary(ctx, h)
+		if s.opts.Reviews != nil {
+			// A row without its review would have the main forget what it
+			// last heard of it.
+			if row.Review, err = s.opts.Reviews.ReadReviewBlock(ctx, h.TaskID); err != nil {
+				unread[h.HandoffID] = fmt.Errorf("reading its review: %w", err)
+				continue
+			}
+		}
 		row.Work = work
 		rows = append(rows, row)
 	}
@@ -159,7 +167,7 @@ func (s *HandoffWorkerService) summaries(ctx context.Context, mainInstanceID str
 
 // summary is a handoff's row: its state, its card's column and title, its
 // agent's activity, the branches pushed for it and the path that opens the
-// card on this worker's web UI; not its card's work.
+// card on this worker's web UI; not its card's work or review.
 func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) HandoffSummary {
 	row := HandoffSummary{HandoffID: h.HandoffID, WorkerTaskID: h.TaskID, State: h.State, Failure: h.Failure,
 		URL: "/board?highlight_task=" + url.QueryEscape(h.TaskID)}
@@ -185,9 +193,6 @@ func (s *HandoffWorkerService) summary(ctx context.Context, h store.Handoff) Han
 	}
 	if task != nil {
 		row.Branches = s.pushedBranches(ctx, h, task)
-	}
-	if s.opts.Reviews != nil {
-		row.Review = s.opts.Reviews.ReviewBlock(ctx, h.TaskID)
 	}
 	if stage, err := s.db.GetWorkStage(ctx, TaskPlace(h.TaskID, "")); err == nil && stage != nil {
 		row.Stage, row.StageReason = stage.Stage, stage.Reason

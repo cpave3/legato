@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"strings"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // ReviewLoopBlock is a review loop in brief, as a handoff's summary row and a
@@ -120,10 +122,21 @@ func (b *ReviewLoopBlock) openCounts() string {
 // ReviewBlock is a card's review as its summary row says it; nil when it
 // has none (yet, or no pull request to review).
 func (s *ReviewPassService) ReviewBlock(ctx context.Context, taskID string) *ReviewLoopBlock {
+	block, _ := s.ReadReviewBlock(ctx, taskID)
+	return block
+}
+
+// ReadReviewBlock is ReviewBlock, telling a review that could not be read
+// from none.
+func (s *ReviewPassService) ReadReviewBlock(ctx context.Context, taskID string) (*ReviewLoopBlock, error) {
 	loop, err := s.db.GetHandoffReview(ctx, taskID)
 	if err != nil || loop == nil {
-		return nil
+		return nil, err
 	}
+	return s.reviewBlock(ctx, taskID, loop), nil
+}
+
+func (s *ReviewPassService) reviewBlock(ctx context.Context, taskID string, loop *store.HandoffReview) *ReviewLoopBlock {
 	block := &ReviewLoopBlock{Pass: loop.Pass, Phase: loop.Phase, Reason: loop.Reason}
 	switch loop.Phase {
 	case ReviewPhaseAuthor, ReviewPhaseSkipped:

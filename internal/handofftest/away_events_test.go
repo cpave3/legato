@@ -21,13 +21,7 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
 	told := func(what string) {
 		t.Helper()
-		n := 0
-		eventually(t, "word of "+what, func() bool { n += len(refreshed); return len(refreshed) > 0 })
-		for len(refreshed) > 0 {
-			if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
-				t.Errorf("%s was told as %+v, want of the card", what, p)
-			}
-		}
+		eventually(t, "word of "+what, func() bool { return toldOf(t, refreshed, taskID) > 0 })
 	}
 	unreachable(t, main, worker, paired.InstanceID, taskID)
 	told("the worker unreachable")
@@ -65,10 +59,25 @@ func TestAnOwedArchiveIsToldOfItsCard(t *testing.T) {
 		owes, err := main.Handoffs.Owes(ctx, paired.InstanceID)
 		return err == nil && !owes
 	})
-	eventually(t, "word of the return and the archive", func() bool { return len(refreshed) >= 2 })
+	told := 0
+	eventually(t, "word of the return and the archive", func() bool { told += toldOf(t, refreshed, taskID); return told >= 2 })
+}
+
+// toldOf reads what was told, and says how many told of the card. One that
+// names no card is the worker heard again with none of its cards left away,
+// which can come at any time after it is back; one of another card is wrong.
+func toldOf(t *testing.T, refreshed <-chan events.Event, taskID string) int {
+	t.Helper()
+	of := 0
 	for len(refreshed) > 0 {
-		if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
+		p, _ := (<-refreshed).Payload.(events.CardsPayload)
+		switch {
+		case len(p.TaskIDs) == 0:
+		case len(p.TaskIDs) == 1 && p.TaskIDs[0] == taskID:
+			of++
+		default:
 			t.Errorf("told as %+v, want of the card", p)
 		}
 	}
+	return of
 }
