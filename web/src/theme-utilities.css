@@ -35,8 +35,7 @@
 :root[data-theme]:not([data-theme="legato"]) .text-emerald-200,
 :root[data-theme]:not([data-theme="legato"]) .text-emerald-300,
 :root[data-theme]:not([data-theme="legato"]) .text-emerald-400,
-:root[data-theme]:not([data-theme="legato"]) .text-emerald-500,
-:root[data-theme]:not([data-theme="legato"]) .text-emerald-700 { color: var(--theme-success); }
+:root[data-theme]:not([data-theme="legato"]) .text-emerald-500 { color: var(--theme-success); }
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/20,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/30,
