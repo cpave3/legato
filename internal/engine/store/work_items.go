@@ -55,6 +55,9 @@ type WorkItemsWrite struct {
 	MetAt time.Time
 	// Unparked are the items that work began on again.
 	Unparked []string
+	// Acted are the presses (work_acts) whose decision ended, or that waited
+	// long enough.
+	Acted []int64
 }
 
 const workItemSelect = `SELECT task_id, state, lane, reason, rule, result_json, revision, last_progress_at, as_of, sources_json FROM work_items`
@@ -141,7 +144,7 @@ const insertWorkStateLog = `INSERT INTO work_state_log (task_id, from_state, to_
 // applyBesideWorkItems makes the parts of a write that are no rows of
 // work_items; none writes nothing.
 func (s *Store) applyBesideWorkItems(ctx context.Context, write WorkItemsWrite) error {
-	if len(write.Log)+len(write.Met)+len(write.Unparked) == 0 {
+	if len(write.Log)+len(write.Met)+len(write.Unparked)+len(write.Acted) == 0 {
 		return nil
 	}
 	return withTx(ctx, s.db, func(tx *sqlx.Tx) error { return besideWorkItems(ctx, tx, write) })
@@ -153,6 +156,11 @@ func besideWorkItems(ctx context.Context, tx *sqlx.Tx, write WorkItemsWrite) err
 	}
 	for _, id := range write.Unparked {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM work_parks WHERE task_id = ?`, id); err != nil {
+			return err
+		}
+	}
+	for _, id := range write.Acted {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM work_acts WHERE id = ?`, id); err != nil {
 			return err
 		}
 	}

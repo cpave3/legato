@@ -493,3 +493,28 @@ func TestTheNextLikelyDecision(t *testing.T) {
 		}
 	}
 }
+
+// What a decision's choices, or its one act, are taken on: the step that waits,
+// the request that is asked.
+func TestWhatADecisionIsTakenOn(t *testing.T) {
+	t.Parallel()
+	loop := workLoop(ReviewPhaseStuck, func(l *WorkLoopFact) { l.RunID = "wr-1" })
+	for name, tc := range map[string]struct {
+		facts WorkFacts
+		want  WorkActOn
+	}{
+		"a gate":      {WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "ask", Type: "gate", Status: "waiting"})}}, WorkActOn{RunID: "wr-1", Step: "ask"}},
+		"a loop":      {WorkFacts{Loops: []WorkLoopFact{loop}, Runs: []WorkRunFact{workRun(WorkStepFact{Path: "steward", Type: ReviewWaitStepType, Status: "waiting"})}}, WorkActOn{LoopID: "rl-1", RunID: "wr-1", Step: "steward"}},
+		"one no step": {WorkFacts{Loops: []WorkLoopFact{loop}, Runs: []WorkRunFact{workRun(WorkStepFact{Path: "fix", Type: "agent.run", Status: "waiting"})}}, WorkActOn{LoopID: "rl-1"}},
+		"a question":  {WorkFacts{Asks: []WorkAskFact{{Kind: WorkAskApproval, Source: ApprovalSourceAgentQuestion, ID: "ap-1"}}, Agents: []WorkAgentFact{workAgent("working")}}, WorkActOn{ID: "ap-1"}},
+		"a merge":     {WorkFacts{PRs: []WorkPRFact{workPR(PRReady)}}, WorkActOn{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := decisions(tc.facts)
+			if len(got) != 1 || got[0].On != tc.want {
+				t.Errorf("%+v, want on %+v", got, tc.want)
+			}
+		})
+	}
+}

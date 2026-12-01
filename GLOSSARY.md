@@ -147,6 +147,10 @@ _Avoid_: alert, task, to-do, attention item
 **Last known**:
 Said of a decision or condition that rests on a source past its budget: as it was when last read.
 
+**Act**:
+To press a decision's button. What the decision rests on is read again first, and one that no longer holds is refused with the state the work item is in. What was pressed then waits for the truth: the row leaves only when that changes.
+_Avoid_: submit, resolve, dismiss
+
 **Park**:
 To take a work item out of Needs you without deciding: the operator stops everything of it that runs, with a reason, and its card stays where it is. It lasts until work on it begins again.
 _Avoid_: dismiss, snooze, archive

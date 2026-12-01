@@ -21,6 +21,8 @@ type WorkItems interface {
 	ClearCondition(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
 	ChooseCard(ctx context.Context, by service.WorkCaller, taskID, kind, threadID string) error
 	Nudge(ctx context.Context, by service.WorkCaller, taskID string) (*service.WorkNudged, error)
+	Act(ctx context.Context, by service.WorkCaller, taskID string, act service.WorkAct) (*service.WorkActed, error)
+	Unact(ctx context.Context, by service.WorkCaller, taskID string, id int64) error
 	Park(ctx context.Context, by service.WorkCaller, taskID, reason, confirm string) (*service.WorkPark, error)
 	Measures(ctx context.Context, days int) (*service.WorkMeasures, error)
 	ClearConditionOn(ctx context.Context, by service.WorkCaller, taskID, on string) error

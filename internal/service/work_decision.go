@@ -68,12 +68,18 @@ type WorkDecision struct {
 	// Run is the live run it is of, and that run's step: the run's page shows
 	// it. Nil for one that is no run's.
 	Run *WorkDecisionRun `json:"run,omitempty"`
+	// On is what its choices, or its one act, are taken on: a step of a run, a
+	// review loop, an agent, a request. Zero where it is only opened.
+	On WorkActOn `json:"on,omitzero"`
 	// GitHub says it rests on what GitHub was read to say.
 	GitHub bool `json:"github,omitempty"`
 	// Unblocks are what waits for its item, as it is served; LastKnown says
 	// it rests on a source past its budget.
 	Unblocks  *WorkUnblocks `json:"unblocks,omitempty"`
 	LastKnown bool          `json:"last_known,omitempty"`
+	// Waiting is what the operator pressed of it that the truth has not caught
+	// up with, as it is served.
+	Waiting *WorkWaiting `json:"waiting,omitempty"`
 }
 
 // WorkDecisionRun names a run, and a step of it by its path ("" for none
@@ -336,7 +342,7 @@ func (pr *WorkPRFact) address() string {
 func (f *WorkFacts) offerAsks(time.Time) []workOffer {
 	var out []workOffer
 	for _, ask := range f.Asks {
-		d := WorkDecision{Verb: "Answer", Since: ask.CreatedAt, Target: "/agents?approval=" + ask.ID, ClearedWhen: workClearedAnswered}
+		d := WorkDecision{Verb: "Answer", Since: ask.CreatedAt, Target: "/agents?approval=" + ask.ID, ClearedWhen: workClearedAnswered, On: WorkActOn{ID: ask.ID}}
 		switch {
 		case ask.Kind == WorkAskOperatorItem && ask.Source == "question":
 			d.Kind, d.Reason, d.Target = WorkDecideQuestion, "Asks you: "+ask.Title, onAgent(f.TaskID)
@@ -389,7 +395,8 @@ func (f *WorkFacts) offerAgents(time.Time) []workOffer {
 	for i := range f.Agents {
 		agent := &f.Agents[i]
 		out = append(out, offer(WorkRuleAgentAsks, WorkDecision{ID: WorkDecideQuestion + ":" + agent.ExecutionID, Kind: WorkDecideQuestion, Verb: "Answer",
-			Target: onAgent(agent.TaskID), Reason: agent.name() + " waits for your answer", Since: agent.ActivityAt, ClearedWhen: workClearedAnswered}))
+			Target: onAgent(agent.TaskID), Reason: agent.name() + " waits for your answer", Since: agent.ActivityAt, ClearedWhen: workClearedAnswered,
+			On: WorkActOn{TaskID: agent.TaskID, Slot: agent.Slot}}))
 	}
 	return out
 }
@@ -428,7 +435,7 @@ func (f *WorkFacts) offerSteps(time.Time) []workOffer {
 		for j := range run.Steps {
 			step := &run.Steps[j]
 			d := WorkDecision{Kind: WorkDecideManualStep, Verb: step.name(), Target: onRun(run.ID), Since: step.StartedAt, ClearedWhen: workClearedSettled,
-				Reason: run.name() + " waits for you to start " + step.name()}
+				On: WorkActOn{RunID: run.ID, Step: step.Path}, Reason: run.name() + " waits for you to start " + step.name()}
 			rule := WorkRuleManualStep
 			if step.Type == "gate" {
 				d.Kind, rule = WorkDecideGate, WorkRuleGate
@@ -501,11 +508,26 @@ func (f *WorkFacts) offerReviews(time.Time) []workOffer {
 			target = onRun(loop.RunID)
 		}
 		o := offer(WorkRuleStuckLoop, WorkDecision{ID: WorkDecideStuck + ":" + loop.ID, Kind: WorkDecideStuck, Verb: "Decide", Target: target,
-			Reason: "The review stopped: " + nameOr(loop.Reason, "choose how it goes on"), Since: loop.stoppedAt(), ClearedWhen: workClearedUnstuck, Choices: loop.choices(), Run: f.runOfLoop(loop.ID)})
+			Reason: "The review stopped: " + nameOr(loop.Reason, "choose how it goes on"), Since: loop.stoppedAt(), ClearedWhen: workClearedUnstuck, Choices: loop.choices(), On: f.loopOn(loop), Run: f.runOfLoop(loop.ID)})
 		o.state.Pass = loop.passAt()
 		out = append(out, o)
 	}
 	return out
+}
+
+// loopOn is what a loop's acts are taken on: the step of its run that waits
+// for it, none while no step does.
+func (f *WorkFacts) loopOn(loop *WorkLoopFact) WorkActOn {
+	on := WorkActOn{LoopID: loop.ID}
+	for i := range f.Runs {
+		for j := range f.Runs[i].Steps {
+			step := &f.Runs[i].Steps[j]
+			if loop.RunID != "" && f.Runs[i].ID == loop.RunID && step.Status == "waiting" && reviewWaitingSteps[step.Type] {
+				on.RunID, on.Step = loop.RunID, step.Path
+			}
+		}
+	}
+	return on
 }
 
 // stoppedAt is when a loop's last pass ended.
@@ -713,8 +735,18 @@ func (f *WorkFacts) offerStalls(now time.Time) []workOffer {
 		return nil
 	}
 	d := WorkDecision{ID: WorkDecideStall + ":" + state.Stall.Key, Kind: WorkDecideStall, Verb: "Decide", Target: f.stallTarget(s), Reason: state.Reason,
-		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions, GitHub: s.github, Run: f.runOfStall(s)}
+		Since: s.since.Add(s.after), ClearedWhen: workClearedProgress, Choices: s.actions, GitHub: s.github, On: f.stallOn(s), Run: f.runOfStall(s)}
 	return []workOffer{{decision: d, state: state}}
+}
+
+// stallOn is what the acts of a stall's thread are taken on.
+func (f *WorkFacts) stallOn(s *workStalling) WorkActOn {
+	for i := range f.Loops {
+		if f.Loops[i].ID == s.on.LoopID && s.on.LoopID != "" {
+			return f.loopOn(&f.Loops[i])
+		}
+	}
+	return s.on
 }
 
 // runOfStall is the run a stall is of, nil for none.
@@ -732,15 +764,14 @@ func (f *WorkFacts) runOfStall(s *workStalling) *WorkDecisionRun {
 
 // stallTarget is where the thread of a stall opens.
 func (f *WorkFacts) stallTarget(s *workStalling) string {
-	for i := range f.Runs {
-		if strings.HasPrefix(s.thread, f.Runs[i].ID) {
-			return onRun(f.Runs[i].ID)
-		}
+	if pr := slices.IndexFunc(f.PRs, func(pr WorkPRFact) bool { return s.rule == WorkRuleChecksSlow && pr.open() && pr.name() == s.thread }); pr >= 0 {
+		return f.PRs[pr].address()
 	}
-	for i := range f.Loops {
-		if f.Loops[i].ID == s.thread && f.Loops[i].RunID != "" {
-			return onRun(f.Loops[i].RunID)
-		}
+	if run := slices.IndexFunc(f.Runs, func(run WorkRunFact) bool { return strings.HasPrefix(s.thread, run.ID) }); run >= 0 {
+		return onRun(f.Runs[run].ID)
+	}
+	if loop := slices.IndexFunc(f.Loops, func(loop WorkLoopFact) bool { return loop.ID == s.thread && loop.RunID != "" }); loop >= 0 {
+		return onRun(f.Loops[loop].RunID)
 	}
 	if s.on.RunID != "" {
 		return onRun(s.on.RunID)

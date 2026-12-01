@@ -64,7 +64,7 @@ func itemView(t *testing.T, item WorkItem, sources []WorkSource) *WorkItemView {
 	t.Helper()
 	facts := factsFixture(t, item.Key)
 	item.Column, item.AsOf = facts.Card.Column, workNow
-	item.decided()
+	item.decided(nil)
 	view := &WorkItemView{WorkItem: item, Facts: facts, FactsReadAt: &facts.ReadAt, Sources: sources, History: []store.WorkStateChange{}, WorkItemThreads: WorkItemThreads{PRs: facts.itemPRs(), Agents: []WorkItemAgent{}, Attention: []WorkItemAttention{}, Cards: map[string]WorkItemCard{}}}
 	lines := []string{"Seven PRs read. Four blockers on #2203.", "Four fixed. One new: quote ownership.", "Approved #2203 at 2ec787d.", "First read of #2204: blockers in range submission.", "The range fix stands. New blockers in #2204's in-flight figures."}
 	for i := range facts.Loops {
@@ -108,7 +108,7 @@ func missionView(items []WorkItem, sources []WorkSource) WorkView {
 		Untied: []UntiedThread{{Kind: "pr", ThreadID: "cpave3/legato#505", Title: "Notes"}, {Kind: "run", ThreadID: "wr-9", Title: "Sweep", Since: "2026-11-30 03:21:08"}},
 		Load:   &AgentLoad{AgentLoadCount: AgentLoadCount{Working: 5}, Reviewers: AgentLoadCount{Working: 2}, CPUs: 8}}
 	for i := range items {
-		items[i].decided()
+		items[i].decided(nil)
 		view.Lanes[items[i].Lane]++
 	}
 	return view

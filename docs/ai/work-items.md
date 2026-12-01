@@ -14,6 +14,7 @@ A **work item** is a card (`tasks.id`) and every thread tied to it ([Database](d
 | `internal/service/work_decision_read.go`, `work_needs_you.go` | What decisions need besides the facts; the rows of Needs you as they are served |
 | `internal/service/work_decision_log.go`, `work_measures.go`, `internal/engine/store/work_decisions.go` | The decisions in the log of states, the measures, and what is kept |
 | `internal/service/work_park.go`, `internal/server/work_park.go`, `cmd/legato/work_nudge_runtime.go` | Park, its API, and what stops each thing |
+| `internal/service/work_act.go`, `internal/engine/store/work_acts.go`, `internal/server/work_act.go` | Acting on a decision: what a press reads first, what is kept of it, the reads while it waits, the API |
 | `internal/service/work_stall.go` | The progress clock: which thread stalled, what heals it, what a nudge does; pure, as `work_state.go` is |
 | `internal/service/work_clock_read.go`, `work_nudge.go` | The facts of the clock; `Nudge`, `Heal` and `WorkActors`, what is done about a stall |
 | `internal/engine/store/work_stalls.go`, `internal/leaf/toolclock/`, `internal/server/work_nudge.go` | What the clock keeps; the tool calls a bridge reports; the API |
@@ -67,7 +68,7 @@ Known gap: a check that GitHub has not created yet (an E2E workflow that starts 
 
 ## Decisions
 
-A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act only the operator can take, with one button. `{id, kind, verb, target, reason, since, cleared_when, choices?, run?, unblocks?, last_known?}`: `id` is its kind and its thread (`merge:acme/widget#12`) and stays while it stands, `verb` is the button's words, `target` where it opens (a path of the web UI, or a pull request's address), `since` since when it can be decided (kept from when it was first seen, with the item's row), `cleared_when` the named predicate over the facts that clears it, `run` the live run it is of with that run's step (`{id, step?}`, `runOf`: the step itself, the one whose agent asks or waits for its plan's verdict, the one that waits for that merge, or the loop's run). `newWorkDecision` refuses one without a thread, a verb, a target, or a predicate it knows, so one with no way out cannot be made. Each is **offered** from the facts and stands until its predicate holds (`offers`, `admit`): there is no dismiss and no snooze.
+A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act only the operator can take, with one button. `{id, kind, verb, target, reason, since, cleared_when, choices?, on?, run?, unblocks?, last_known?, waiting?}`: `id` is its kind and its thread (`merge:acme/widget#12`) and stays while it stands, `verb` is the button's words, `target` where it opens (a path of the web UI, or a pull request's address), `since` since when it can be decided (kept from when it was first seen, with the item's row), `cleared_when` the named predicate over the facts that clears it, `on` what its choices, or its one act, are taken on (`{task_id?, slot?, run_id?, step?, loop_id?, id?}`: a step of a run, a loop, an agent, a request; of a loop the step of its run that waits for it, none while no step does), `waiting` what was pressed of it (§ Acting), `run` the live run it is of with that run's step (`{id, step?}`, `runOf`: the step itself, the one whose agent asks or waits for its plan's verdict, the one that waits for that merge, or the loop's run). `newWorkDecision` refuses one without a thread, a verb, a target, or a predicate it knows, so one with no way out cannot be made. Each is **offered** from the facts and stands until its predicate holds (`offers`, `admit`): there is no dismiss and no snooze.
 
 | `kind` | Verb | Opens | Cleared (`cleared_when`) |
 | --- | --- | --- | --- |
@@ -93,6 +94,20 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 **Rank, and last known** (`needsYou`). Rows are ranked by how many items wait for theirs (`unblocks`), then by `since`, then by key. A decision that rests on a source past its budget (a merge or review, and a stall that rests on it: `github`; a card away: `worker`, behind too while it is not reached; every one: `agents` and `runs`) is `last_known`: in `may_need_you`, unranked. The count is a range, `min` sure and `max` with those. `certain` says no source is behind: only with that, and `max` 0, does nothing need the operator. `next` is then what likely will (`nextLikely`): an item that lands, unless GitHub merges it, else the one furthest through review. The navigation summary's `mission` is `{min, max}`.
 
 **Away.** A main has the decisions of the worker's state as the worker sent them: only those it could have made itself, at an https address or a path of the worker's web UI, without their choices.
+
+### Acting
+
+`WorkEngine.Act` (LEG-745) is a press of a decision's button, the operator's alone: `POST /api/work-items/{task_id}/act`. It **reads first**: the facts, and of a decision that rests on GitHub its pull request and those of its item that are behind (all open ones of a stall; 10 at most, 15 s in all; asked up to twice more, 1.5 s apart, while GitHub works out whether it merges), through `ReadPR`, the read-only client. Then it judges as ever:
+
+- It **no longer holds**: a `*WorkActMoved`, with why (`movedOn`: what became of the pull request, else the item's reason) and the item as it is now. So is a merge whose `verb` differs from the one pressed: it names other failing checks. The card is worked out again whatever was found.
+- A **source fails**, or is still behind once read (a worker that is not heard, an engine that missed its sweep): `ErrActSource`. Nothing is taken at its word.
+- It **holds**: with `check`, nothing is kept. A merge, a review, or a `choice` it offers is kept in `work_acts` (one per card and decision, a later press in place of an earlier one, each with an ID of its own) and served as `decision.waiting` `{id, since, until, text, choice?}`, by any process, so another device and a reload show it. The item's `revision` as the caller has it is not compared: another revision of the same decision is accepted.
+
+Legato does nothing on GitHub: Merge and Review are done there. What is done in Legato is done by the endpoints its thread has, with their guards: the client acts with the `choice` first, then calls the endpoint, and takes the press back (`Unact`, by its ID, so that a later press of another device stands) when that refuses. The address that opens is the decision's `target`; no request names one.
+
+**Waiting moves nothing.** A row leaves by its predicate alone. The wait ends with its decision, in the recompute that finds it gone (presses are listed before the facts are read, so older facts never drop a later press), or after 10 minutes (`workActWaits`), when the row is as it was; a press again waits from then on. A press and its end are told as `EventWorkItemsChanged`, at no new revision and no new time. The process that computes reads each pull request that was opened every 15 s for 5 minutes (`ReadWaiting`; a minute after a read that failed), and then as any other.
+
+A card away on a worker has its worker's decisions: they hold as the worker last said, while it is heard; the main reads no pull request for them.
 
 ### Park
 
@@ -209,6 +224,7 @@ The reads are `ClassRead`, so the Reeve may call them, authenticated as the rest
 - `POST /api/work-items/{task_id}/conditions` `{on, reason}`: `201` with the condition, `{id, task_id, predicate, target, label, source, declared_by, reason, created_at}`. `DELETE /api/work-items/{task_id}/conditions/{id}`, or `…/conditions?on=<condition>`: `{"status": "ok"}`. `task_id` is the card's ID or its ticket's key. Both are `ClassChange`, the operator's, and the Reeve's own with its token: `400` for no condition, `403` not allowed, `404` no item or none that stands, `409` met already, a loop or an away card.
 - `POST /api/work-items/{task_id}/nudge`: `200` `{task_id, act, label, nudges}`; `403` not allowed, `404` no item, `409` nothing to nudge (not stalled, healing, yours to decide), nudged already, or a card away, `502` it failed, or this process cannot make it. `ClassChange`, and the Reeve's own with its token: one for each stall, a second `403` with the reason.
 - `POST /api/work-items/{task_id}/threads` `{kind, thread_id}`, kind `run`, `loop` or `agent` (its execution): ties a thread tied to no work, or by such a choice before, to the card ([Database](database.md) § Links), `200` `{status}`; `400` another kind, `403` not allowed, `404` no card, or no such thread, `409` a card away. `ClassChange`.
+- `POST /api/work-items/{task_id}/act` `{decision, revision, verb?, choice?, check?}`: `200` `{task_id, decision, item}`, the decision with its `waiting`; `409` `{error, item}` it no longer holds, with the item as it is; `502` what it rests on cannot be read; `400` no decision, or no such choice, `403` not the operator, `404` no item. `DELETE …/act/{id}` takes that press back. Both are `ClassNever`: the Reeve acts by the calls of its own, and no change set may press.
 - `POST /api/work-items/{task_id}/park` `{reason, confirm?}`: `200` `{task_id, key, reason, stops: [{act, id, label}], confirm, parked}`; without `confirm` it only lists. `400` no reason, `403` not allowed, `404` no item, `409` the list changed, or a card away, `502` something could not be stopped. `ClassRisky`.
 - `GET /api/work-items/measures[?days=7]` (90 at most): `{days, since?, entered, decided, parked, without_act, unknown, never_a_row, decide_seconds, left: [line], acts: [{decision, task_id, title?, at}]}`.
 - WebSocket `work_items_changed` `{task_ids, revision}`, for each write of this process's engine or another's; `{resync: true, revision}` with no `task_ids` when any may have changed. A sweep that found nothing is not sent: its time is in the next read's `as_of`.
@@ -264,4 +280,4 @@ A disagreement is recorded once: `{id, task_id, surface, item_says (the state), 
 
 ## What later tickets add
 
-The page's actions (LEG-745), Shipping and the Attention stream reading the engine (LEG-747), and retiring what the surfaces work out themselves (LEG-749).
+Shipping and the Attention stream reading the engine (LEG-747), and retiring what the surfaces work out themselves (LEG-749).

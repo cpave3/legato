@@ -360,6 +360,11 @@
         "run": {
           "id": "wr-629-loop"
         },
+        "on": {
+          "run_id": "wr-629-loop",
+          "step": "steward/2/watch",
+          "loop_id": "rl-629"
+        },
         "unblocks": {
           "count": 1,
           "items": [
