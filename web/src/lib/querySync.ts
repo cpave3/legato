@@ -128,8 +128,9 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       exact(queryKeys.shipping(baseUrl))
       break
     case "work_items_changed":
-      // The state engine wrote: Mission Control and its count.
-      exact(queryKeys.workItems(baseUrl))
+      // The state engine wrote: Mission Control, its count, and the open
+      // page of any item, which shows what other items wait for of it.
+      prefix(queryKeys.workItems(baseUrl))
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "usage_changed":

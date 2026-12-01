@@ -2,9 +2,9 @@ import { Component, createRef, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { ChevronDown } from "lucide-react"
 import { cn } from "../../lib/utils"
-import { cardPath } from "../../lib/mission"
+import { missionPath } from "../../lib/mission"
 import type { WorkItem } from "../../lib/workItems"
-import { ink, type Tone } from "./look"
+import { ink, panel, type Tone } from "./look"
 
 // What Mission Control's lanes are made of.
 
@@ -30,12 +30,12 @@ export function Section({ id, title, tone = "plain", aside, children }: { id: st
   )
 }
 
-// ItemTitle is an item's key and title, which open its card.
+// ItemTitle is an item's key and title, which open its page.
 export function ItemTitle({ item, className }: { item: Pick<WorkItem, "task_id" | "key" | "title" | "worker">; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5", className)}>
       <span className="shrink-0 font-lw-mono text-xs font-medium text-lw-text-2">{item.key}</span>
-      <Link data-keep={`title:${item.task_id}`} to={cardPath(item.task_id)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{item.title || item.key}</Link>
+      <Link data-keep={`title:${item.task_id}`} to={missionPath(item.task_id)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{item.title || item.key}</Link>
       {item.worker && <span className="shrink-0 text-xs text-lw-text-2">on {item.worker.name}</span>}
     </div>
   )
@@ -87,4 +87,17 @@ export class KeepPlace extends Component<{ className?: string; children: ReactNo
   render() {
     return <div ref={this.box} tabIndex={-1} className={cn("outline-none", this.props.className)}>{this.props.children}</div>
   }
+}
+
+// RowsSkeleton stands where rows will be.
+export function RowsSkeleton() {
+  return (
+    <div aria-hidden="true" data-testid="mission-skeleton" className={panel}>
+      {["w-2/5", "w-1/3", "w-1/2"].map((width) => (
+        <div key={width} className="flex flex-col gap-2 border-t border-lw-line px-4 py-3.5 first:border-t-0">
+          <div className={cn("h-3 rounded bg-lw-raised", width)} /><div className="h-3 w-2/3 rounded bg-lw-raised" />
+        </div>
+      ))}
+    </div>
+  )
 }

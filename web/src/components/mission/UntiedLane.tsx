@@ -27,7 +27,7 @@ function ChooseCard({ thread, off, onClose }: { thread: UntiedThread; off: boole
     setError("")
     try {
       await tieThread(baseUrl, thread, task)
-      await client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl), exact: true })
+      await client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))

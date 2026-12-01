@@ -5,6 +5,7 @@ import { cn } from "../lib/utils"
 import { taskPullRequests, type CardDetail } from "../lib/board-types"
 import { pullStatus } from "../lib/pullStatus"
 import type { RelatedWorkItem } from "../lib/task-activity"
+import { missionPath } from "../lib/mission"
 import type { LegatoNavigationKind } from "../lib/navigation"
 import { relatedStatusChip, relatedStatusLabel, relatedStatusNote, relatedStatusText, splitRelated } from "../lib/relatedWork"
 import { PullState } from "./PullState"
@@ -132,6 +133,10 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
                 {card?.status && <span className="text-lw-link">{card.status}</span>}
               </span>
               {card && <span className="truncate">{card.title}</span>}
+            </Link>
+            <Link to={missionPath(cardId)} className={row}>
+              <span className={rowHead}><span>Mission Control</span></span>
+              <span className="truncate">Where this work stands</span>
             </Link>
             {prs.map(pr => (
               <a key={`${pr.repo}#${pr.pr_number}`} href={pr.pr_url} target="_blank" rel="noreferrer" className={row}>

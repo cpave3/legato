@@ -1,52 +1,14 @@
-import { useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertTriangle, RefreshCw } from "lucide-react"
-import { useQueryClient } from "@tanstack/react-query"
 import { age, clock, itemLastKnown, laneWords, stateText, type MissionGroup } from "../../lib/mission"
-import { nudgeWorkItem, type WorkItem } from "../../lib/workItems"
-import { queryKeys } from "../../lib/query"
-import { useServer } from "../../hooks/useServer"
+import type { WorkItem } from "../../lib/workItems"
 import { cn } from "../../lib/utils"
-import { Button } from "../ui/Button"
+import { NudgeButton } from "./Nudge"
+import { useNudge } from "./useNudge"
 import { panel, useFold, type Tone } from "./look"
 import { Chip, ItemTitle, More, Section, Why } from "./parts"
 
 const rowLook = "flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-lw-line px-4 py-3 first:border-t-0"
-
-// useNudge nudges an item, and says whether it does now and what failed.
-function useNudge(taskId: string) {
-  const { baseUrl } = useServer()
-  const client = useQueryClient()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  async function run() {
-    setBusy(true)
-    setError("")
-    try {
-      await nudgeWorkItem(baseUrl, taskId)
-      await client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl), exact: true })
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, error, run: () => { void run() } }
-}
-
-function NudgeButton({ item, now, off, nudging }: { item: WorkItem; now: number; off: boolean; nudging: ReturnType<typeof useNudge> }) {
-  const nudge = item.stall?.nudge
-  if (!nudge) return null
-  // Not disabled, which would drop the keyboard's focus.
-  const held = off || nudging.busy || !nudge.offered
-  return (
-    <>
-      {!nudge.offered && <span>Nudged{nudge.again_at && `, again at ${clock(nudge.again_at, now)}`}</span>}
-      <Button variant="outline" size="sm" data-keep={`act:${item.task_id}`} className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50 max-md:min-h-11" title={nudge.label} aria-label={`Nudge ${item.key}: ${nudge.label}`}
-        aria-disabled={held} aria-busy={nudging.busy} onClick={() => { if (!held) nudging.run() }}>{nudging.busy ? "Nudging" : "Nudge"}</Button>
-    </>
-  )
-}
 
 function StalledIcon({ healing }: { healing: boolean }) {
   return healing

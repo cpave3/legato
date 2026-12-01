@@ -1,9 +1,14 @@
 import { describe, expect, it, afterEach, vi } from "vitest"
-import { render, screen, cleanup, fireEvent, within } from "@testing-library/react"
+import { render as renderPlain, screen, cleanup, fireEvent, within } from "@testing-library/react"
+import type { ReactElement } from "react"
+import { MemoryRouter } from "react-router-dom"
 import userEvent from "@testing-library/user-event"
 import { DetailPanel } from "../DetailPanel"
 import type { CardDetail, PRMetaView } from "../../../lib/board-types"
 import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
+
+// The panel has links to other pages.
+const render = (ui: ReactElement) => renderPlain(ui, { wrapper: MemoryRouter })
 vi.mock("../TaskAgentAction",()=>({TaskAgentAction:({ taskId, worktreePath, rememberedWorkingDir, resumableAgentKinds }: { taskId: string; worktreePath?: string; rememberedWorkingDir?: string; resumableAgentKinds?: string[] })=> <button data-task-primary-action data-task-id={taskId} data-worktree-path={worktreePath} data-remembered-working-dir={rememberedWorkingDir} data-resumable-agent-kinds={JSON.stringify(resumableAgentKinds)} className="min-h-9 w-full" type="button">Open agent</button>}))
 vi.mock("../TaskActivityTabs",()=>({TaskActivityTabs:()=>null}))
 vi.mock("../EarlierSessions",()=>({EarlierSessions:()=>null}))
@@ -257,6 +262,7 @@ describe("DetailPanel", () => {
   it("renders title", () => {
     render(<DetailPanel card={makeCard()} onClose={() => {}} onEditTitle={() => {}} onEditDescription={() => {}} onMove={() => {}} onDelete={() => {}} onLinkPR={() => {}} onCopyDescription={() => {}} onCopyFull={() => {}} onOpenURL={() => {}} onCancelSwarm={() => {}} />)
     expect(screen.getByText("Test title")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Open in Mission Control" }).getAttribute("href")).toBe(`/mission/${makeCard().id}`)
   })
 
   it("shows edit buttons for local task", () => {

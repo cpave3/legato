@@ -50,11 +50,11 @@ export function buildMission(view: WorkView): Mission {
   const stalled = lane("stalled").sort((a, b) => Number(!a.stall?.nudge) - Number(!b.stall?.nudge) || a.key.localeCompare(b.key))
   const moving = lane("moving").sort(newest)
   const done = lane("done").sort(newest)
-  const late = view.sources.some((source) => own.includes(source.name) && source.behind)
+  const late = engineLate(view.sources)
   return {
     asOf: view.as_of, needs, may, stalled, moving, done, late,
     groups: blockedGroups(lane("blocked"), view.blocked),
-    behind: view.sources.filter((source) => source.behind && !own.includes(source.name)),
+    behind: sourcesBehind(view.sources),
     clear: view.needs_you.certain && needs.length + may.length === 0,
     counts: {
       needs_you: may.length ? `${needs.length}–${needs.length + may.length}` : `${needs.length}${view.needs_you.certain ? "" : "+"}`,
@@ -117,10 +117,10 @@ export function itemLastKnown(item: WorkItem): boolean {
 // Where a decision's button goes: outside Legato, or a page of this one. A
 // path in the decision of a card away on a worker is the worker's, not ours,
 // so the button opens the card.
-export function decisionHref(item: WorkItem): { external: string } | { path: string } | null {
-  const target = item.decision?.target ?? ""
+export function decisionHref(item: WorkItem, decision = item.decision): { external: string } | { path: string } | null {
+  const target = decision?.target ?? ""
   if (target.startsWith("/") && !target.startsWith("//")) {
-    const here = !item.worker || item.decision?.kind === "bring_home" || item.decision?.kind === "away"
+    const here = !item.worker || decision?.kind === "bring_home" || decision?.kind === "away"
     return { path: here ? target : cardPath(item.task_id) }
   }
   return target.startsWith("https://") && URL.canParse(target) ? { external: new URL(target).href } : null
@@ -128,6 +128,21 @@ export function decisionHref(item: WorkItem): { external: string } | { path: str
 
 export function cardPath(taskId: string): string {
   return `/board?highlight_task=${encodeURIComponent(taskId)}`
+}
+
+// missionPath is an item's own page.
+export function missionPath(taskId: string): string {
+  return `/mission/${encodeURIComponent(taskId)}`
+}
+
+// engineLate says the engine missed its sweep: nothing it says is current.
+export function engineLate(sources: WorkSource[]): boolean {
+  return sources.some((source) => own.includes(source.name) && source.behind)
+}
+
+// The sources past their budgets, but for the engine's own.
+export function sourcesBehind(sources: WorkSource[]): WorkSource[] {
+  return sources.filter((source) => source.behind && !own.includes(source.name))
 }
 
 // checkLabel is the button of a row that may need the operator.
