@@ -170,12 +170,10 @@ func (s *PluginService) SetEnabled(ctx context.Context, name string, enabled boo
 	if err != nil {
 		return err
 	}
-	for _, plugin := range list {
-		if plugin.Name == name && plugin.Err == "" {
-			return s.store.SetPluginEnabled(ctx, name, enabled)
-		}
+	if !slices.ContainsFunc(list, func(p PluginListing) bool { return p.Name == name && p.Err == "" }) {
+		return ErrPluginNotFound
 	}
-	return ErrPluginNotFound
+	return s.store.SetPluginEnabled(ctx, name, enabled)
 }
 
 // ForAgents is every plugin an agent's view offers: those on and usable.
@@ -245,31 +243,48 @@ func (s *PluginService) context(ctx context.Context, name, taskID string, from C
 	}
 	out := &PluginContext{Version: PluginContextVersion, Plugin: name, Task: PluginTask{ID: place.TaskID}, Agent: PluginAgent{ID: taskID},
 		Branch: changes.Branch, Head: changes.Head, Base: changes.Base, Start: changes.Start, PullRequest: changes.PullRequest, Changes: changes}
-	if task, err := s.store.GetTask(ctx, place.TaskID); err == nil {
-		out.Task.Title = task.Title
-		if codeContext, err := store.ParseCodeContext(task.CodeContext); err == nil && codeContext != nil {
-			out.Repository = codeContext.Repo
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
 	if e := place.Execution; e != nil {
 		out.Agent.ExecutionID, out.Agent.Tool, out.Agent.Role = e.ID, e.AgentKind, e.Role
+	}
+	if err := s.describeTask(ctx, out); err != nil {
+		return nil, err
 	}
 	if changes.Unavailable != nil && changes.Unavailable.Reason == ChangesAway {
 		return out, nil
 	}
-	if at, err := gitrepo.PlaceOf(place.Dir); place.Dir != "" && err == nil {
-		out.WorkTree = at.Checkout
-		clone, err := s.jobClone(ctx, at.Checkout)
-		if err != nil {
-			return nil, err
-		}
-		if clone != nil {
-			out.Repository = clone.Repo
-		}
+	return out, s.describeWorkTree(ctx, out, place.Dir)
+}
+
+// describeTask fills in the task's title, and its repository as the card
+// records it.
+func (s *PluginService) describeTask(ctx context.Context, out *PluginContext) error {
+	task, err := s.store.GetTask(ctx, out.Task.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
 	}
-	return out, nil
+	if err != nil {
+		return err
+	}
+	out.Task.Title = task.Title
+	if codeContext, err := store.ParseCodeContext(task.CodeContext); err == nil && codeContext != nil {
+		out.Repository = codeContext.Repo
+	}
+	return nil
+}
+
+// describeWorkTree fills in the work tree holding dir, and a job clone's
+// repository. A folder in no checkout has none.
+func (s *PluginService) describeWorkTree(ctx context.Context, out *PluginContext, dir string) error {
+	at, err := gitrepo.PlaceOf(dir)
+	if dir == "" || err != nil {
+		return nil
+	}
+	out.WorkTree = at.Checkout
+	clone, err := s.jobClone(ctx, at.Checkout)
+	if clone != nil {
+		out.Repository = clone.Repo
+	}
+	return err
 }
 
 // jobClone is the live job clone at a checkout, nil for any other checkout.

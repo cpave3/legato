@@ -3,6 +3,7 @@ import { buildSandboxDocument, proposedMessageText, type ItemImage } from "../li
 import { canPlayVideo, withoutVideos } from "../lib/agentVideo"
 import { appTheme, subscribeTheme } from "../lib/appTheme"
 import { cn } from "../lib/utils"
+import { webLink } from "../lib/webLink"
 import { ImageLightbox, type LightboxImage } from "./ImageLightbox"
 
 interface SandboxedHtmlProps {
@@ -34,16 +35,6 @@ interface SandboxedHtmlProps {
 
 const MIN_HEIGHT = 32
 const DEFAULT_MAX_HEIGHT = 480
-
-function webLink(value: unknown): string | null {
-  if (typeof value !== "string") return null
-  try {
-    const url = new URL(value)
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null
-  } catch {
-    return null
-  }
-}
 
 const NO_IMAGES: ItemImage[] = []
 const MAX_IMAGE_TEXT = 300

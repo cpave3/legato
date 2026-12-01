@@ -169,17 +169,7 @@ var (
 // hook is listed with its Err; files, and folders whose names start with a
 // dot, are not listed. A dir that does not exist holds no hooks. Scan fails
 // only when dir cannot be read.
-func Scan(dir string) ([]Hook, error) {
-	names, err := subfolders.List(dir)
-	if err != nil {
-		return nil, err
-	}
-	list := make([]Hook, 0, len(names))
-	for _, name := range names {
-		list = append(list, read(dir, name))
-	}
-	return list, nil
-}
+func Scan(dir string) ([]Hook, error) { return subfolders.Scan(dir, read) }
 
 // read reads the hook of a name in dir, the managed-hooks folder.
 func read(dir, name string) Hook {

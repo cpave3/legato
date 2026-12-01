@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, type RefObject } from "react"
 import { useServer } from "../hooks/useServer"
 import { answerPlugin, buildPluginDocument, fetchPluginPage, type AgentPlugin } from "../lib/plugins"
 import { queryKeys } from "../lib/query"
+import { webLink } from "../lib/webLink"
 import { Dialog, DialogClose, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
 import { LoadingState } from "./ui/LoadingState"
 
@@ -14,65 +15,66 @@ interface PluginModalProps {
   onClose: () => void
 }
 
-function webLink(value: unknown): string | null {
-  if (typeof value !== "string") return null
-  try {
-    const url = new URL(value)
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null
-  } catch {
-    return null
-  }
+interface PageRequest {
+  id: number
+  method: string
+  params: Record<string, unknown>
 }
 
-// PluginFrame draws a plugin's page and answers what it asks. The frame may
-// run scripts and nothing else: it has an origin of its own and no network
-// (see buildPluginDocument), so all it can reach is what is answered here,
-// and only messages from its own window count. Closing it stops an action
-// that still runs.
-function PluginFrame({ agentId, plugin, html, onClose }: { agentId: string; plugin: AgentPlugin; html: string; onClose: () => void }) {
+// A request of a plugin's page; null for any other message.
+function pageRequest(data: unknown): PageRequest | null {
+  const { jsonrpc, id, method, params } = (data ?? {}) as Record<string, unknown>
+  if (jsonrpc !== "2.0" || typeof id !== "number" || typeof method !== "string") return null
+  return { id, method, params: params && typeof params === "object" ? params as Record<string, unknown> : {} }
+}
+
+// The person decides, and sees where the link really goes.
+function openLink(url: string | null, label: string) {
+  if (url && window.confirm(`Open this link from the plugin ${label}?\n\n${url}`)) window.open(url, "_blank", "noopener,noreferrer")
+  return null
+}
+
+const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
+
+// usePageAnswers answers what a plugin's page asks, from its own frame's
+// window only. Closing it stops an action that still runs.
+function usePageAnswers(frameRef: RefObject<HTMLIFrameElement | null>, agentId: string, plugin: AgentPlugin, onClose: () => void) {
   const { baseUrl } = useServer()
-  const frameRef = useRef<HTMLIFrameElement>(null)
-  const document = useMemo(() => buildPluginDocument(html), [html])
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
   })
-
+  const { name, label } = plugin
   useEffect(() => {
     const open = new AbortController()
-    async function answer(method: string, params: Record<string, unknown>): Promise<unknown> {
-      if (method === "close") {
-        close.current()
-        return null
-      }
-      if (method === "open-link") {
-        const url = webLink(params.url)
-        if (url && window.confirm(`Open this link from the plugin ${plugin.label}?\n\n${url}`)) window.open(url, "_blank", "noopener,noreferrer")
-        return null
-      }
-      return answerPlugin(baseUrl, agentId, plugin.name, method, params, open.signal)
+    async function answer({ method, params }: PageRequest): Promise<unknown> {
+      if (method === "close") return close.current()
+      if (method === "open-link") return openLink(webLink(params.url), label)
+      return answerPlugin(baseUrl, agentId, name, method, params, open.signal)
     }
     function onMessage(event: MessageEvent) {
       const frame = frameRef.current?.contentWindow
-      if (!frame || event.source !== frame) return
-      const data = event.data as { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown } | null
-      if (!data || data.jsonrpc !== "2.0" || typeof data.id !== "number" || typeof data.method !== "string") return
-      const { id, method } = data
-      const params = data.params && typeof data.params === "object" ? data.params as Record<string, unknown> : {}
+      const request = pageRequest(event.data)
+      if (!frame || event.source !== frame || !request) return
       // The frame's origin is its own and has no name to address.
-      const reply = (body: object) => { if (!open.signal.aborted) frame.postMessage({ jsonrpc: "2.0", id, ...body }, "*") }
-      answer(method, params).then(
-        (result) => reply({ result }),
-        (reason: unknown) => reply({ error: { message: reason instanceof Error ? reason.message : String(reason) } }),
-      )
+      const reply = (body: object) => { if (!open.signal.aborted) frame.postMessage({ jsonrpc: "2.0", id: request.id, ...body }, "*") }
+      answer(request).then((result) => reply({ result }), (reason: unknown) => reply({ error: { message: messageOf(reason) } }))
     }
     window.addEventListener("message", onMessage)
     return () => {
       window.removeEventListener("message", onMessage)
       open.abort()
     }
-  }, [agentId, baseUrl, plugin.label, plugin.name])
+  }, [agentId, baseUrl, frameRef, label, name])
+}
 
+// PluginFrame draws a plugin's page. The frame may run scripts and nothing
+// else: it has an origin of its own and no network (see buildPluginDocument),
+// so all it can reach is what usePageAnswers answers.
+function PluginFrame({ agentId, plugin, html, onClose }: { agentId: string; plugin: AgentPlugin; html: string; onClose: () => void }) {
+  const frameRef = useRef<HTMLIFrameElement>(null)
+  const document = useMemo(() => buildPluginDocument(html), [html])
+  usePageAnswers(frameRef, agentId, plugin, onClose)
   return (
     <iframe ref={frameRef} title={`Plugin: ${plugin.label}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={document}
       className="block min-h-0 w-full flex-1 border-0 bg-lw-ground" />

@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 )
 
@@ -37,7 +37,7 @@ var (
 
 func args(raw map[string]rawArg) (map[string]Arg, error) {
 	out := make(map[string]Arg, len(raw))
-	for _, name := range sortedKeys(raw) {
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		r := raw[name]
 		if !argName.MatchString(name) {
 			return nil, fmt.Errorf("args: the name %q must be lowercase letters, digits and underscores", name)
@@ -62,7 +62,7 @@ var ErrBadArgs = errors.New("the action does not take these arguments")
 // argument left out or null is not in them.
 func (a Action) Check(given map[string]json.RawMessage) (map[string]any, error) {
 	values := map[string]any{}
-	for _, name := range sortedKeys(given) {
+	for _, name := range slices.Sorted(maps.Keys(given)) {
 		arg, ok := a.Args[name]
 		if !ok {
 			return nil, fmt.Errorf("%w: it has no argument %q", ErrBadArgs, name)
@@ -76,7 +76,7 @@ func (a Action) Check(given map[string]json.RawMessage) (map[string]any, error) 
 		}
 		values[name] = value
 	}
-	for _, name := range sortedKeys(a.Args) {
+	for _, name := range slices.Sorted(maps.Keys(a.Args)) {
 		if _, ok := values[name]; !ok && a.Args[name].Required {
 			return nil, fmt.Errorf("%w: %s is required", ErrBadArgs, name)
 		}
@@ -105,13 +105,4 @@ func (a Arg) value(raw json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("is longer than %d bytes", maxStringArg)
 	}
 	return s, nil
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }

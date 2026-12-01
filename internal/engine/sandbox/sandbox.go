@@ -144,13 +144,7 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{bin,
-		"--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
-		"--proc", "/proc", "--dev", "/dev",
-	}
-	if plan.NoNetwork {
-		args = append(args, "--unshare-net")
-	}
+	args := append([]string{bin}, namespaces(plan)...)
 	if plan.Home != "" {
 		if !filepath.IsAbs(plan.Home) {
 			return nil, fmt.Errorf("home %q is not absolute", plan.Home)
@@ -214,6 +208,16 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 		args = append(args, "--chdir", plan.Chdir)
 	}
 	return append(append(args, "--"), command...), nil
+}
+
+// namespaces are the options every sandbox starts with.
+func namespaces(plan Plan) []string {
+	args := []string{"--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
+		"--proc", "/proc", "--dev", "/dev"}
+	if plan.NoNetwork {
+		args = append(args, "--unshare-net")
+	}
+	return args
 }
 
 func bindFlag(flag string, optional bool) string {

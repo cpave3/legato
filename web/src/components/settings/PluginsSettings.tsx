@@ -1,9 +1,25 @@
 import { useCallback } from "react"
 import { Puzzle } from "lucide-react"
 import { SettingsCard } from "./SettingsUI"
+import { HostRequirements } from "./HostRequirements"
 import { FolderItemRow } from "./FolderItemRow"
 import { listPlugins, setPluginEnabled, type Plugin } from "../../lib/plugins"
 import { useFolderToggles } from "./useFolderToggles"
+
+function actionsInWords({ actions }: Plugin): string {
+  if (actions.length === 0) return "no actions"
+  return `actions: ${actions.map((action) => `${action.name} (${action.timeout} s)`).join(", ")}`
+}
+
+function PluginRow({ plugin, busy, onToggle }: { plugin: Plugin; busy: boolean; onToggle: () => void }) {
+  return (
+    <FolderItemRow name={plugin.name} error={plugin.error} path={plugin.path} enabled={plugin.enabled} busy={busy} onToggle={onToggle} toggleLabel={`Use ${plugin.name}`}>
+      <p className="mt-0.5 text-xs text-lw-text-2">{plugin.description}</p>
+      <p className="mt-0.5 text-xs text-lw-faint">Adds the button {plugin.label} · {actionsInWords(plugin)}</p>
+      <HostRequirements of={plugin.name} requirements={plugin.requirements} missing="Its actions do not run until what is missing is there." />
+    </FolderItemRow>
+  )
+}
 
 // PluginsSettings lists the plugins in Legato's plugins folder and turns each
 // on or off. Plugins are added, changed and removed in the folder itself.
@@ -27,27 +43,7 @@ export function PluginsSettings({ baseUrl }: { baseUrl: string }) {
         )}
         {list && list.items.length > 0 && (
           <ul className="divide-y divide-lw-line overflow-hidden rounded-lg border border-lw-line">
-            {list.items.map((plugin) => (
-              <FolderItemRow key={plugin.name} name={plugin.name} error={plugin.error} path={plugin.path} enabled={plugin.enabled}
-                busy={busy === plugin.name} onToggle={() => void toggle(plugin.name, !plugin.enabled)} toggleLabel={`Use ${plugin.name}`}>
-                <p className="mt-0.5 text-xs text-lw-text-2">{plugin.description}</p>
-                <p className="mt-0.5 text-xs text-lw-faint">
-                  Adds the button {plugin.label} · {plugin.actions.length === 0 ? "no actions" : `actions: ${plugin.actions.map((action) => `${action.name} (${action.timeout} s)`).join(", ")}`}
-                </p>
-                {plugin.requirements.length > 0 && (
-                  <ul aria-label={`What ${plugin.name} requires`} className="mt-1 flex flex-col gap-0.5 text-xs">
-                    {plugin.requirements.map((need) => (
-                      <li key={`${need.kind}:${need.name}`} className="flex flex-wrap items-baseline gap-x-1.5 text-lw-faint">
-                        <span>Requires {need.kind}</span>
-                        <span className="min-w-0 break-all font-lw-mono text-lw-text-2">{need.path ?? need.name}</span>
-                        <span className={need.met ? "text-lw-faint" : "text-lw-error"}>{need.met ? "found" : "missing"}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {plugin.requirements.some((need) => !need.met) && <p className="mt-0.5 text-xs text-lw-error">Its actions do not run until what is missing is there.</p>}
-              </FolderItemRow>
-            ))}
+            {list.items.map((plugin) => <PluginRow key={plugin.name} plugin={plugin} busy={busy === plugin.name} onToggle={() => void toggle(plugin.name, !plugin.enabled)} />)}
           </ul>
         )}
       </div>

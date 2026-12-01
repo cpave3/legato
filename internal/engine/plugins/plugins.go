@@ -11,12 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 
@@ -67,14 +67,7 @@ type Plugin struct {
 }
 
 // ActionNames are the plugin's actions, sorted.
-func (p Plugin) ActionNames() []string {
-	names := make([]string, 0, len(p.Actions))
-	for name := range p.Actions {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
-}
+func (p Plugin) ActionNames() []string { return slices.Sorted(maps.Keys(p.Actions)) }
 
 // Button opens a plugin's page in a modal.
 type Button struct {
@@ -102,17 +95,7 @@ var commandName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.+-]*$`)
 // Scan lists the plugins in dir, sorted by name. A folder that is not a
 // usable plugin is listed with its Err; files, and folders whose names start
 // with a dot, are not listed. A dir that does not exist holds no plugins.
-func Scan(dir string) ([]Plugin, error) {
-	names, err := subfolders.List(dir)
-	if err != nil {
-		return nil, err
-	}
-	list := make([]Plugin, 0, len(names))
-	for _, name := range names {
-		list = append(list, read(dir, name))
-	}
-	return list, nil
-}
+func Scan(dir string) ([]Plugin, error) { return subfolders.Scan(dir, read) }
 
 func read(dir, name string) Plugin {
 	folder := filepath.Join(dir, name)
@@ -223,13 +206,8 @@ func button(adds rawAdds) (Button, error) {
 }
 
 func actions(raw map[string]rawAction) (map[string]Action, error) {
-	names := make([]string, 0, len(raw))
-	for name := range raw {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	out := make(map[string]Action, len(raw))
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
 		if len(name) > maxNameLength || !namePattern.MatchString(name) {
 			return nil, fmt.Errorf("actions: the name %q must be lowercase letters, digits and hyphens", name)
 		}

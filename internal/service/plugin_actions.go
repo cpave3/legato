@@ -99,33 +99,15 @@ func (r *pluginRuns) start(key string) (done func(), ok bool) {
 // Run runs a plugin's action in an agent's work tree and waits for it; it
 // stops when ctx ends.
 func (s *PluginService) Run(ctx context.Context, name, taskID, actionName string, args map[string]json.RawMessage) (*PluginRun, error) {
-	p, err := s.usable(ctx, name)
+	p, values, err := s.checkRun(ctx, name, actionName, args)
 	if err != nil {
 		return nil, err
-	}
-	action, ok := p.plugin.Actions[actionName]
-	if !ok {
-		return nil, ErrPluginAction
-	}
-	values, err := action.Check(args)
-	if err != nil {
-		return nil, err
-	}
-	if missing := p.missing(); len(missing) > 0 {
-		return nil, fmt.Errorf("%w: %s", ErrPluginRequires, strings.Join(missing, ", "))
-	}
-	if s.sandbox.Backend == nil {
-		return nil, ErrPluginSandbox
-	}
-	if err := s.sandbox.Backend.Available(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrPluginSandbox, err)
 	}
 	done, ok := s.running.start(name + "\x00" + taskID)
 	if !ok {
 		return nil, ErrPluginBusy
 	}
 	defer done()
-
 	pluginContext, err := s.context(ctx, name, taskID, ChangesFromBase)
 	if err != nil {
 		return nil, err
@@ -137,7 +119,44 @@ func (s *PluginService) Run(ctx context.Context, name, taskID, actionName string
 	if err != nil {
 		return nil, err
 	}
-	in, err := s.actionInput(ctx, pluginContext.WorkTree)
+	return s.runIn(ctx, pluginContext.WorkTree, p, actionName, input)
+}
+
+// checkRun checks that an action can run with args, and returns their
+// values.
+func (s *PluginService) checkRun(ctx context.Context, name, actionName string, args map[string]json.RawMessage) (plugins.Plugin, map[string]any, error) {
+	p, err := s.usable(ctx, name)
+	if err != nil {
+		return plugins.Plugin{}, nil, err
+	}
+	action, ok := p.plugin.Actions[actionName]
+	if !ok {
+		return plugins.Plugin{}, nil, ErrPluginAction
+	}
+	values, err := action.Check(args)
+	if err != nil {
+		return plugins.Plugin{}, nil, err
+	}
+	if missing := p.missing(); len(missing) > 0 {
+		return plugins.Plugin{}, nil, fmt.Errorf("%w: %s", ErrPluginRequires, strings.Join(missing, ", "))
+	}
+	return p.plugin, values, s.sandbox.available()
+}
+
+// available says why actions cannot run, nil when they can.
+func (s PluginSandbox) available() error {
+	if s.Backend == nil {
+		return ErrPluginSandbox
+	}
+	if err := s.Backend.Available(); err != nil {
+		return fmt.Errorf("%w: %w", ErrPluginSandbox, err)
+	}
+	return nil
+}
+
+// runIn runs an action in its sandbox over a work tree.
+func (s *PluginService) runIn(ctx context.Context, workTree string, p plugins.Plugin, actionName string, input []byte) (*PluginRun, error) {
+	in, err := s.actionInput(ctx, workTree)
 	if err != nil {
 		return nil, err
 	}
@@ -147,13 +166,14 @@ func (s *PluginService) Run(ctx context.Context, name, taskID, actionName string
 	}
 	defer func() {
 		if err := scratch.Remove(in.ExecutionID); err != nil {
-			log.Printf("plugins: removing the scratch folder of %s: %v", name, err)
+			log.Printf("plugins: removing the scratch folder of %s: %v", p.Name, err)
 		}
 	}()
-	plan, err := actionPlan(in, p.plugin)
+	plan, err := actionPlan(in, p)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrPluginNoWorkTree, err)
 	}
+	action := p.Actions[actionName]
 	argv, err := s.sandbox.Backend.Wrap(plan, actionCommand(action))
 	if err != nil {
 		return nil, err

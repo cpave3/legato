@@ -124,7 +124,7 @@ type SandboxPlanInput struct {
 	// git folder beneath a throwaway layer instead (a reviewer's): builds
 	// and tests can write, and none of it reaches the host. Only for a
 	// backend with overlays.
-	ThrowawayCheckout    bool
+	ThrowawayCheckout bool
 	// Action is the sandbox of a plugin's action: no network, and nothing of
 	// Legato's data folder but RepoCache, the cached repository a job
 	// clone borrows objects from.
@@ -611,19 +611,13 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		}
 		add(path, sandbox.ReadOnly)
 	}
-	if in.Action {
-		plan.NoNetwork = true
-		if in.RepoCache != "" {
-			add(in.RepoCache, sandbox.ReadOnly)
-		}
-	} else if in.DataDir != "" {
-		add(filepath.Join(in.DataDir, "claude-mod"), sandbox.ReadOnly)
-		add(filepath.Join(in.DataDir, "chimera-mod"), sandbox.ReadOnly)
+	plan.NoNetwork = in.Action
+	for _, path := range dataFolderMounts(in) {
+		add(path, sandbox.ReadOnly)
+	}
+	if !in.Action && in.DataDir != "" {
 		if err := repositoryCacheMount(in, add); err != nil {
 			return sandbox.Plan{}, err
-		}
-		if in.AgentKind == "claude-code" {
-			add(claudeToolDir(in), sandbox.ReadOnly)
 		}
 	}
 	for _, extra := range in.Extra {
@@ -643,7 +637,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	// A linked worktree's files often link into its main checkout (an
 	// untracked settings file), so the main checkout is seen read-only,
 	// mounted first so the worktree and the main .git stay writable on top.
-	if main := mainCheckout(in.GitCommonDir); main != "" && !in.Action && !within(in.GitCommonDir, in.WorkDir) && check(main) == nil {
+	if main := mainCheckout(in); main != "" && !within(in.GitCommonDir, in.WorkDir) && check(main) == nil {
 		add(main, sandbox.ReadOnly)
 	}
 	checkout := sandbox.ReadWrite
@@ -980,9 +974,27 @@ func binds(kind sandbox.Kind) bool {
 	return kind == sandbox.ReadOnly || kind == sandbox.ReadWrite || kind == sandbox.Overlay
 }
 
-func mainCheckout(gitCommonDir string) string {
-	if gitCommonDir == "" || filepath.Base(gitCommonDir) != ".git" {
+func mainCheckout(in SandboxPlanInput) string {
+	if in.Action || in.GitCommonDir == "" || filepath.Base(in.GitCommonDir) != ".git" {
 		return ""
 	}
-	return filepath.Dir(gitCommonDir)
+	return filepath.Dir(in.GitCommonDir)
+}
+
+// dataFolderMounts are the parts of Legato's data folder a sandbox sees: of
+// an action's, the one cached repository its job clone borrows from.
+func dataFolderMounts(in SandboxPlanInput) []string {
+	if in.Action {
+		return []string{in.RepoCache}
+	}
+	if in.DataDir == "" {
+		return nil
+	}
+	// The repository cache is repositoryCacheMount's: a blind session sees
+	// only its own repository there.
+	paths := []string{filepath.Join(in.DataDir, "claude-mod"), filepath.Join(in.DataDir, "chimera-mod")}
+	if in.AgentKind == "claude-code" {
+		paths = append(paths, claudeToolDir(in))
+	}
+	return paths
 }

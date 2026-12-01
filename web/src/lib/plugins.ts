@@ -1,6 +1,5 @@
 import { contentPolicy, themeStyle, withLead } from "./agentUi"
 import { apiFetch, ok } from "./api"
-import type { ChangesFrom } from "./agentChanges"
 import { listFolderItems, setFolderItemEnabled } from "./folderItems"
 import type { ManagedHookRequirement } from "./managedHooks"
 
@@ -55,36 +54,40 @@ export async function fetchPluginPage(baseUrl: string, taskId: string, name: str
 
 const asText = (value: unknown) => (typeof value === "string" ? value : "")
 
+interface PageCall {
+  params: Record<string, unknown>
+  // Fetches a path below the plugin's own.
+  fetch: (path: string, init?: RequestInit) => Promise<Response>
+}
+
+const sent = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+const valuePath = ({ params }: PageCall) => `/values/${encodeURIComponent(asText(params.key))}`
+const read = async (response: Promise<Response>) => (await ok(await response)).json()
+
+// What a plugin's page may ask for, by method.
+const answers: Record<string, (call: PageCall) => Promise<unknown>> = {
+  "context": ({ params, fetch }) => read(fetch(`/context?from=${params.from === "start" ? "start" : "base"}`)),
+  "run": ({ params, fetch }) => read(fetch(`/actions/${encodeURIComponent(asText(params.action))}`, sent("POST", { args: params.args ?? {} }))),
+  "values.list": async ({ fetch }) => (await read(fetch("/values"))).values,
+  "values.get": async (call) => {
+    const response = await call.fetch(valuePath(call))
+    if (response.status === 404) return null
+    const { value, updated_at } = await (await ok(response)).json()
+    return { value, updated_at }
+  },
+  "values.set": async (call) => ({ updated_at: (await read(call.fetch(valuePath(call), sent("PUT", call.params.value ?? null)))).updated_at }),
+  "values.remove": async (call) => {
+    await read(call.fetch(valuePath(call), { method: "DELETE" }))
+    return null
+  },
+}
+
 // answerPlugin answers one request of a plugin's page. signal ends when the
 // modal closes, which stops an action that still runs.
 export async function answerPlugin(baseUrl: string, taskId: string, name: string, method: string, params: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
+  if (!Object.hasOwn(answers, method)) throw new Error(`legato has no ${method}`)
   const base = `${agentPath(taskId)}/${encodeURIComponent(name)}`
-  const call = async (path: string, init?: RequestInit) => (await ok(await apiFetch(baseUrl, base + path, { ...init, signal }))).json()
-  const value = () => `/values/${encodeURIComponent(asText(params.key))}`
-  switch (method) {
-    case "context": {
-      const from: ChangesFrom = params.from === "start" ? "start" : "base"
-      return call(`/context?from=${from}`)
-    }
-    case "run":
-      return call(`/actions/${encodeURIComponent(asText(params.action))}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ args: params.args ?? {} }) })
-    case "values.list":
-      return (await call("/values")).values
-    case "values.get": {
-      const response = await apiFetch(baseUrl, base + value(), { signal })
-      if (response.status === 404) return null
-      const kept = await (await ok(response)).json()
-      return { value: kept.value, updated_at: kept.updated_at }
-    }
-    case "values.set": {
-      const kept = await call(value(), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params.value ?? null) })
-      return { updated_at: kept.updated_at }
-    }
-    case "values.remove":
-      await call(value(), { method: "DELETE" })
-      return null
-  }
-  throw new Error(`legato has no ${method}`)
+  return answers[method]({ params, fetch: (path, init) => apiFetch(baseUrl, base + path, { ...init, signal }) })
 }
 
 // The script a plugin's page starts with: window.legato, its API. run asks
