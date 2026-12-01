@@ -15,3 +15,8 @@ export function DialogNotices({ item, decision, gone, off }: Omit<DecisionDialog
     <Notices off={off} error={error ?? ""} />
   </>
 }
+
+// ReadFailed says what a dialog asks about could not be read.
+export function ReadFailed({ error }: { error: Error }) {
+  return <p role="alert" className="m-0 text-sm text-lw-error">{error.message}</p>
+}

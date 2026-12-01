@@ -21,7 +21,7 @@ The strip at the top counts each lane's rows and leads to it. The badge on **Mis
 
 Every button reads first: Legato checks that the row still holds. If it does not, the row moves and a line above the lanes says why, such as "#511 changed: checks running". If it cannot be checked, the row says that and nothing happens.
 
-- **Merge** and **Review** open the pull request on GitHub. Legato never merges. The row then says **Waiting for GitHub**, and GitHub is read every 15 seconds for 5 minutes. **Open again** takes you back there. If your browser refuses the tab, the row has a link to it.
+- **Merge** and **Review** open the pull request on GitHub. Legato never merges. The row then says **Waiting for GitHub**, and GitHub is read every 15 seconds for 5 minutes. **Open again** takes you back there.
 - **Decide** offers the choices in place: another review pass, a message to the author, ending a review, a gate's options, or what can be done about stalled work. What ends something asks first.
 - **Answer** takes an agent's question in place. An approval that needs a signature opens the tray.
 - **Open plan**, **Open brief** and **Bring home** open the page where you do that.

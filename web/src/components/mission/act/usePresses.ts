@@ -87,6 +87,5 @@ export function usePresses(off: boolean) {
     }
   }
 
-  const refuse: Acts["refuse"] = (item, decision) => say(item, decision, { refused: true })
-  return { press, take, refuse, read, said, moved }
+  return { press, take, read, said, moved }
 }

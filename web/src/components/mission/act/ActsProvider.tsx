@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import { useServer } from "../../../hooks/useServer"
 import { decisionHref } from "../../../lib/mission"
-import { choiceWay, decisionWay, openTab, sendChoice } from "../../../lib/workActs"
+import { choiceWay, decisionWay, sendChoice } from "../../../lib/workActs"
 import type { WorkChoice, WorkDecision, WorkItem } from "../../../lib/workItems"
 import { Button } from "../../ui/Button"
 import { AnswerDialog } from "./AnswerDialog"
@@ -14,22 +14,19 @@ import { ActsContext, type Acts } from "./useActs"
 import { usePresses, type Moved } from "./usePresses"
 
 // What is open: of an item, or of one decision of it.
-type OfItem = { item: WorkItem } & ({ what: "park" } | { what: "clear"; condition: { id: number; label: string } })
-type OfDecision = { item: WorkItem; decision: WorkDecision } & ({ what: "decide" | "answer" } | { what: "choice"; choice: WorkChoice })
-type Open = OfItem | OfDecision
+type OfDecision = { item: WorkItem; decision: WorkDecision } & ({ what: "decide" | "answer" } | { what: "choice"; choice: WorkChoice } | { what: "clear"; condition: { id: number; label: string } })
+type Open = { item: WorkItem; what: "park" } | OfDecision
 
-// useChoose takes a choice, by what it is taken by.
-function useChoose(off: boolean, take: Acts["take"], setOpen: (open: Open | null) => void): Acts["choose"] {
+// useChoose takes a choice, by what it is taken by; one that opens a page is
+// a link of its own.
+function useChoose(off: boolean, { press, take }: Pick<Acts, "press" | "take">, setOpen: (open: Open | null) => void): Acts["choose"] {
   const { baseUrl } = useServer()
-  const navigate = useNavigate()
   return (item, decision, choice) => {
     if (off) return
     const how = choiceWay(item, decision, choice)
     const label = (id: number) => item.conditions?.find((each) => each.id === id)?.label ?? "it"
     switch (how.way) {
-      case "external": return void openTab(how.href)
-      case "open": return void navigate(how.path)
-      case "clear": return setOpen({ item, what: "clear", condition: { id: how.id, label: label(how.id) } })
+      case "clear": return void press(item, decision, { check: true }).then(({ held }) => { if (held) setOpen({ item, decision, what: "clear", condition: { id: how.id, label: label(how.id) } }) })
       case "ask": return setOpen({ item, decision, what: "choice", choice })
       case "now": void take(item, decision, choice.id, () => sendChoice(baseUrl, decision, choice.id)).then((taken) => { if (taken) setOpen(null) })
     }
@@ -55,12 +52,12 @@ function useDecide(press: Acts["press"], setOpen: (open: Open) => void): Acts["d
 export function ActsProvider({ items, off, children }: { items: WorkItem[]; off: boolean; children: ReactNode }) {
   const presses = usePresses(off)
   const [open, setOpen] = useState<Open | null>(null)
-  const { press, take, said, refuse } = presses
-  const choose = useChoose(off, take, setOpen)
+  const { press, take, said } = presses
+  const choose = useChoose(off, presses, setOpen)
   const decide = useDecide(press, setOpen)
   const park: Acts["park"] = (item) => { if (!off) setOpen({ item, what: "park" }) }
   return (
-    <ActsContext value={{ off, press, take, choose, decide, park, refuse, said }}>
+    <ActsContext value={{ off, press, take, choose, decide, park, said }}>
       {presses.moved.map((moved) => <MovedOn key={moved.taskId} moved={moved} onClose={() => presses.read(moved.taskId)} />)}
       {children}
       {open && <Opened open={open} items={items} off={off} onClose={() => setOpen(null)} />}
@@ -84,7 +81,6 @@ type OpenedProps<T> = { open: T; items: WorkItem[]; off: boolean; onClose: () =>
 function Opened({ open, items, off, onClose }: OpenedProps<Open>) {
   const item = items.find((each) => each.task_id === open.item.task_id) ?? open.item
   if (open.what === "park") return <ParkDialog item={item} off={off} onClose={onClose} />
-  if (open.what === "clear") return <ClearDialog item={item} condition={open.condition} off={off} onClose={onClose} />
   return <OpenedDecision open={open} items={items} off={off} onClose={onClose} />
 }
 
@@ -93,6 +89,7 @@ function OpenedDecision({ open, items, off, onClose }: OpenedProps<OfDecision>) 
   const item = items.find((each) => each.task_id === open.item.task_id)
   const found = [item?.decision, ...(item?.also ?? [])].find((each) => each?.id === open.decision.id)
   const shared = { item: item ?? open.item, decision: found ?? open.decision, gone: !found, off, onClose }
+  if (open.what === "clear") return <ClearDialog {...shared} condition={open.condition} />
   if (open.what === "choice") return <ChoiceDialog {...shared} choice={open.choice} />
   return open.what === "answer" ? <AnswerDialog {...shared} /> : <DecideDialog {...shared} />
 }

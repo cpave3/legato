@@ -161,9 +161,10 @@ describe("an item with a decision", () => {
   it("clears a declared wait for a choice of a loop of conditions", async () => {
     open("CE-8", of("CE-8", { state: "needs_decision", lane: "needs_you", conditions: [{ id: 9, predicate: "closed", target: "X", label: "X to close", source: "operator" }],
       decision: { id: "cycle:CE-8", kind: "cycle", verb: "Break the loop", target: "/board?highlight_task=CE-8", reason: "Break the loop: A, B", choices: [{ id: "clear_condition:9", label: "Stop waiting for X to close" }] } }))
+    onWrite = () => ({ status: 200, body: { decision: {} } })
     fireEvent.click(await screen.findByRole("button", { name: "Stop waiting for X to close" }))
-    fireEvent.click(screen.getByRole("button", { name: "Clear it" }))
-    await waitFor(() => expect(writes).toEqual([["DELETE", "/api/work-items/CE-8/conditions/9", undefined]]))
+    fireEvent.click(await screen.findByRole("button", { name: "Clear it" }))
+    await waitFor(() => expect(writes).toEqual([["POST", "/api/work-items/CE-8/act", expect.objectContaining({ decision: "cycle:CE-8", check: true })], ["DELETE", "/api/work-items/CE-8/conditions/9", undefined]]))
   })
 })
 

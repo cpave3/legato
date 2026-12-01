@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useServer } from "../../../hooks/useServer"
-import { apiFetch } from "../../../lib/api"
+import { apiFetch, ok } from "../../../lib/api"
 import { killQuestion } from "../../../lib/killQuestion"
 import { endConfirmation } from "../../../lib/reviewLoopActions"
 import { sendChoice } from "../../../lib/workActs"
@@ -11,7 +11,7 @@ import { Button } from "../../ui/Button"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../../ui/Dialog"
 import { WorkflowStepRetryAction } from "../../WorkflowStepRetryAction"
 import { retryWorkflowStep } from "../../../lib/workflow"
-import { DialogNotices, type DecisionDialogProps } from "./parts"
+import { DialogNotices, ReadFailed, type DecisionDialogProps } from "./parts"
 import { useActs } from "./useActs"
 import { useDecisionRun } from "./useDecisionRun"
 
@@ -19,20 +19,20 @@ import { useDecisionRun } from "./useDecisionRun"
 
 type Question = ReturnType<typeof endConfirmation>
 
-// useQuestion is a choice's question, null until what it depends on is read.
-function useQuestion(decision: WorkDecision, choice: string): Question | null {
+// useQuestion is a choice's question, none until what it depends on is read,
+// or why that could not be.
+function useQuestion(decision: WorkDecision, choice: string): { question?: Question; error?: Error | null } {
   const { baseUrl } = useServer()
   const run = useDecisionRun(decision, choice === "end")
   const task = decision.on?.task_id ?? ""
   const agents = useQuery({
     queryKey: [baseUrl, "agents", "of", task],
-    queryFn: async () => (await apiFetch(baseUrl, `/api/agents?task=${encodeURIComponent(task)}`)).json() as Promise<{ task_id: string; role?: string }[]>,
+    queryFn: async () => (await ok(await apiFetch(baseUrl, `/api/agents?task=${encodeURIComponent(task)}`))).json() as Promise<{ task_id: string; role?: string }[]>,
     enabled: choice === "stop_agent",
   })
-  if (choice === "stop") return { title: "Stop the run?", message: "The run ends at this step.", confirmLabel: "Stop", destructive: true }
-  if (choice === "stop_agent") return agents.data ? killQuestion(agents.data.find?.((agent) => agent.task_id === task)?.role) : null
-  if (!run.data) return null
-  return endConfirmation(Boolean((run.data.details?.[decision.on?.step ?? ""] as ReviewRunDetails | undefined)?.steward))
+  if (choice === "stop") return { question: { title: "Stop the run?", message: "The run ends at this step.", confirmLabel: "Stop", destructive: true } }
+  if (choice === "stop_agent") return { error: agents.error, question: agents.data && killQuestion(agents.data.find((agent) => agent.task_id === task)?.role) }
+  return { error: run.error, question: run.data && endConfirmation(Boolean((run.data.details?.[decision.on?.step ?? ""] as ReviewRunDetails | undefined)?.steward)) }
 }
 
 export function ChoiceDialog({ choice, ...props }: DecisionDialogProps & { choice: WorkChoice }) {
@@ -58,11 +58,11 @@ function useTake({ item, decision, choice, onClose }: Props) {
 
 function Ask(props: Props) {
   const { busy, take } = useTake(props)
-  const question = useQuestion(props.decision, props.choice.id)
+  const { question, error } = useQuestion(props.decision, props.choice.id)
   return <>
     <DialogHeader><DialogTitle>{question?.title ?? props.choice.label}</DialogTitle><DialogClose /></DialogHeader>
     <DialogBody className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-lw-text-2">{question?.message ?? "Reading it…"}</p>
+      {question || !error ? <p className="m-0 text-sm text-lw-text-2">{question?.message ?? "Reading it…"}</p> : <ReadFailed error={error} />}
       <DialogNotices {...props} />
     </DialogBody>
     <DialogFooter>
@@ -101,14 +101,14 @@ function Retry(props: Props) {
   const { item, decision, choice, off, gone, onClose } = props
   const { baseUrl } = useServer()
   const acts = useActs()
-  const { step } = useDecisionRun(decision)
+  const { step, data, error } = useDecisionRun(decision)
   const again = async (force: boolean) => {
     if (await acts.take(item, decision, choice.id, () => retryWorkflowStep(baseUrl, decision.on?.run_id ?? "", decision.on?.step ?? "", force))) onClose()
   }
   return <>
     <DialogHeader><DialogTitle>{choice.label}</DialogTitle><DialogClose /></DialogHeader>
     <DialogBody className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-lw-text-2">{step?.title ?? "Reading the run…"}</p>
+      {data || !error ? <p className="m-0 text-sm text-lw-text-2">{step?.title ?? (data ? "The run has no such step now." : "Reading the run…")}</p> : <ReadFailed error={error} />}
       {step?.error && <p className="m-0 whitespace-pre-wrap break-words font-lw-mono text-xs text-lw-danger">{step.error}</p>}
       <DialogNotices {...props} />
     </DialogBody>

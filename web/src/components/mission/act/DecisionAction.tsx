@@ -1,7 +1,7 @@
-import type { MouseEvent, ReactNode } from "react"
+import type { MouseEvent } from "react"
 import { Link } from "react-router-dom"
 import { checkLabel, decisionHref } from "../../../lib/mission"
-import { choiceWay, decisionWay, openTab, pullNumber } from "../../../lib/workActs"
+import { choiceWay, decisionWay, pullNumber } from "../../../lib/workActs"
 import type { WorkChoice, WorkDecision, WorkItem } from "../../../lib/workItems"
 import { cn } from "../../../lib/utils"
 import { Button } from "../../ui/Button"
@@ -54,8 +54,8 @@ function Check({ item, decision, look, keep, off, named }: ButtonProps) {
   return <Button {...look} data-keep={keep} aria-label={named(label)} aria-busy={busy} aria-disabled={off} disabled={acts.off} onClick={() => { if (!off) void acts.press(item, decision, { check: true }) }}>{busy ? "Reading" : label}</Button>
 }
 
-// GitHubLink opens the pull request in the click itself, which no popup
-// blocker eats, and checks it beside.
+// GitHubLink is a link to the pull request, which the browser opens, or the
+// desktop app, as any other: a click checks it beside.
 function GitHubLink({ item, decision, look, keep, off, named }: ButtonProps) {
   const acts = useActs()
   const href = decisionHref(item, decision)
@@ -63,11 +63,6 @@ function GitHubLink({ item, decision, look, keep, off, named }: ButtonProps) {
   const open = (event: MouseEvent) => {
     // Still a link, which keeps the keyboard's focus.
     if (off) return event.preventDefault()
-    // Any other click is the browser's to open.
-    if (plain(event)) {
-      event.preventDefault()
-      if (!openTab(href.external)) return acts.refuse(item, decision)
-    }
     void acts.press(item, decision)
   }
   return (
@@ -86,16 +81,9 @@ function Watching({ item, decision, look, keep, named }: ButtonProps) {
   return (
     <div className="flex flex-col @max-xl:w-full">
       <Button {...look} data-keep={keep} aria-label={named("Waiting for GitHub")} aria-disabled disabled={acts.off}>Waiting for GitHub</Button>
-      {!acts.off && href && "external" in href && <OpenAgain item={item} decision={decision} href={href.external}>Open #{pullNumber(decision)} again</OpenAgain>}
+      {!acts.off && href && "external" in href && <a data-keep={`again:${decision.id}`} href={href.external} target="_blank" rel="noopener noreferrer" className={link} onClick={() => { void acts.press(item, decision) }}>Open #{pullNumber(decision)} again</a>}
     </div>
   )
-}
-
-// OpenAgain is a link of the browser's own, which opens where a tab was
-// refused too.
-function OpenAgain({ item, decision, href, children }: { item: WorkItem; decision: WorkDecision; href: string; children: ReactNode }) {
-  const acts = useActs()
-  return <a data-keep={`again:${decision.id}`} href={href} target="_blank" rel="noopener noreferrer" className={link} onClick={() => { void acts.press(item, decision) }}>{children}</a>
 }
 
 // InPlace opens the choices, or the answer, once what it rests on was read.
@@ -149,14 +137,5 @@ export function ActSaid({ item, decision }: { item: WorkItem; decision: WorkDeci
     {reading && <p role="status" className={cn(said, "text-lw-text-2")}>Reading #{pullNumber(decision)} on GitHub…</p>}
     {moved && <p className={cn(said, "text-lw-text")}>{moved}</p>}
     {error && <p role="alert" className={cn(said, "text-lw-error")}>{error}</p>}
-    <TabRefused item={item} decision={decision} />
   </>
-}
-
-// TabRefused says the browser opened no tab, and leads there.
-function TabRefused({ item, decision }: { item: WorkItem; decision: WorkDecision }) {
-  const acts = useActs()
-  const href = decisionHref(item, decision)
-  if (acts.off || !acts.said(item, decision).refused || !href || !("external" in href)) return null
-  return <p role="alert" className={cn(said, "text-lw-text")}>Your browser did not open GitHub. <OpenAgain item={item} decision={decision} href={href.external}>Open #{pullNumber(decision)}</OpenAgain></p>
 }

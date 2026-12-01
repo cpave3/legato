@@ -81,7 +81,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 | `merge` | Merge #12 (despite …) | the pull request | `merged_or_not_ready`: merged, closed, pushed to, or ready no more |
 | `review` | Review #12 | the pull request | `reviewed_or_not_needed`: the operator's approval at this head, a request for changes, or no review is all that is left |
 | `bring_home` | Bring home (Take back, of one the worker lost) | the card | `handoff_closed`; a card away on a worker that is done with it, failed it or lost it, as last known while the worker is not reached |
-| `stall` | Decide: the thread's own actions | the stall's run, agent or card | `progress`: the stall is the operator's no more |
+| `stall` | Decide: the thread's own actions; a review loop's are those it takes now (`WorkLoopFact.takes`, its run page's too) | the stall's run, agent or card | `progress`: the stall is the operator's no more |
 | `cycle` | Break the loop: the declared conditions, to clear | the card | `loop_broken` |
 | `away` | Open on vm-1 | the card | `worker_moved_on`; a worker that asks for the operator with no decision this Legato can read (an older one) |
 
@@ -97,7 +97,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 
 ### Acting
 
-`WorkEngine.Act` (LEG-745) is a press of a decision's button, the operator's alone: `POST /api/work-items/{task_id}/act`. It **reads first**: the facts, and of a decision that rests on GitHub its pull request and those of its item that are behind (all open ones of a stall; 10 at most, 15 s in all; asked up to twice more, 1.5 s apart, while GitHub works out whether it merges), through `ReadPR`, the read-only client. Then it judges as ever:
+`WorkEngine.Act` (LEG-745) is a press of a decision's button, the operator's alone: `POST /api/work-items/{task_id}/act`. It **reads first**: the facts, and of a decision that rests on GitHub its pull request and those of its item that are behind (all open ones of a stall; 10 at a time, 15 s in all; asked up to twice more, 1.5 s apart, while GitHub works out whether it merges), through `ReadPR`, the read-only client. Then it judges as ever:
 
 - It **no longer holds**: a `*WorkActMoved`, with why (`movedOn`: what became of the pull request, else the item's reason) and the item as it is now. So is a merge whose `verb` differs from the one pressed: it names other failing checks. The card is worked out again whatever was found.
 - A **source fails**, or is still behind once read (a worker that is not heard, an engine that missed its sweep): `ErrActSource`. Nothing is taken at its word.
@@ -105,7 +105,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 
 Legato does nothing on GitHub: Merge and Review are done there. What is done in Legato is done by the endpoints its thread has, with their guards: the client acts with the `choice` first, then calls the endpoint, and takes the press back (`Unact`, by its ID, so that a later press of another device stands) when that refuses. The address that opens is the decision's `target`; no request names one.
 
-**Waiting moves nothing.** A row leaves by its predicate alone. The wait ends with its decision, in the recompute that finds it gone (presses are listed before the facts are read, so older facts never drop a later press), or after 10 minutes (`workActWaits`), when the row is as it was; a press again waits from then on. A press and its end are told as `EventWorkItemsChanged`, at no new revision and no new time. The process that computes reads each pull request that was opened every 15 s for 5 minutes (`ReadWaiting`; a minute after a read that failed), and then as any other.
+**Waiting moves nothing.** A row leaves by its predicate alone. The wait ends with its decision, in the recompute that finds it gone (presses are listed before the facts are read, so older facts never drop a later press); not while its pull request is open and waits for GitHub alone, which works every open one out again when another merges (`settling`); or after 10 minutes (`workActWaits`), when the row is as it was; a press again waits from then on. A press and its end are told as `EventWorkItemsChanged`, at no new revision and no new time. The process that computes reads each pull request that was opened every 15 s for 5 minutes (`ReadWaiting`; again at once while GitHub works it out, as a press does; a minute after a read that failed; none of a card away), and then as any other.
 
 A card away on a worker has its worker's decisions: they hold as the worker last said, while it is heard; the main reads no pull request for them.
 

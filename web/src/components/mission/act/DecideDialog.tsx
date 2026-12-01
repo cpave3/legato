@@ -5,7 +5,7 @@ import { ManualWorkflowStepAction } from "../../ManualWorkflowStepAction"
 import { Button } from "../../ui/Button"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../../ui/Dialog"
 import { DecisionChoices } from "./DecisionAction"
-import { DialogNotices, type DecisionDialogProps } from "./parts"
+import { DialogNotices, ReadFailed, type DecisionDialogProps } from "./parts"
 import { useActs } from "./useActs"
 import { useDecisionRun } from "./useDecisionRun"
 
@@ -44,7 +44,7 @@ function StepChoices(props: DecisionDialogProps) {
   const { baseUrl } = useServer()
   const acts = useActs()
   const run = useDecisionRun(decision)
-  if (run.error) return <p role="alert" className="m-0 text-sm text-lw-error">{run.error.message}</p>
+  if (run.error) return <ReadFailed error={run.error} />
   if (!run.step) return <p className="m-0 text-sm text-lw-text-2">{run.data ? "The run has no such step now." : "Reading the run…"}</p>
   const take: StepProps["take"] = async (choice, call) => {
     if (await acts.take(item, decision, choice, () => call(baseUrl, decision.on?.run_id ?? "", decision.on?.step ?? ""))) onClose()

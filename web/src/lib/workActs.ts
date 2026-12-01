@@ -69,7 +69,7 @@ function wayHere({ kind, choices = [], on = {} }: WorkDecision): DecisionWay {
 export type ChoiceWay = { way: "open"; path: string } | { way: "external"; href: string } | { way: "clear"; id: number } | { way: "ask" } | { way: "now" }
 
 const asks = ["message", "end", "stop", "stop_agent", "retry"]
-const onStep = ["another_pass", "watch_again", "message", "end", "skip", "stop", "prompt", "retry"]
+const onStep = ["another_pass", "watch_again", "stop_watching", "message", "end", "skip", "stop", "prompt", "retry"]
 
 export function choiceWay(item: WorkItem, decision: WorkDecision, choice: WorkChoice): ChoiceWay {
   const clears = /^clear_condition:(\d+)$/.exec(choice.id)
@@ -95,13 +95,4 @@ export function sendChoice(baseUrl: string, decision: WorkDecision, choice: stri
   if (choice === "stop_agent") return stopTaskAgent(baseUrl, on.task_id ?? "")
   if (choice === "prompt") return promptWorkflowStep(baseUrl, on.run_id ?? "", on.step ?? "")
   return workflowStepAction(baseUrl, on.run_id ?? "", on.step ?? "", choice, text)
-}
-
-// openTab opens an address in a tab of its own, which knows nothing of this
-// page; false when the browser refused it.
-export function openTab(href: string): boolean {
-  const tab = window.open(href, "_blank")
-  if (!tab) return false
-  tab.opener = null
-  return true
 }

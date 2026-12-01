@@ -13,7 +13,7 @@ import type { WorkItemView } from "../../lib/workItem"
 import type { WorkDecision, WorkItem, WorkView } from "../../lib/workItems"
 
 const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }))
-vi.mock("../../lib/api", () => ({ apiFetch }))
+vi.mock("../../lib/api", async (original) => ({ ...await original<object>(), apiFetch }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 vi.mock("../../hooks/useNavigationSummary", () => ({ useNavigationSummary: () => ({}) }))
 
@@ -113,17 +113,36 @@ afterEach(() => {
 })
 
 describe("Merge", () => {
-  const tab = { opener: {} as unknown }
-  beforeEach(() => { tab.opener = {} })
+  let opened: ReturnType<typeof vi.spyOn>
+  // What a click on a link asked of the browser: to go there itself, or
+  // nothing.
+  let followed: string[]
+  const follow = (event: MouseEvent) => {
+    const link = (event.target as Element).closest("a")
+    if (link?.target !== "_blank") return
+    if (!event.defaultPrevented) followed.push(link.href)
+    event.preventDefault()
+  }
+  const there = "https://github.com/cpave3/legato/pull/511"
+  beforeEach(() => {
+    opened = vi.spyOn(window, "open")
+    followed = []
+    window.addEventListener("click", follow)
+  })
+  // No popup, which a blocker refuses and the desktop app opens for it.
+  afterEach(() => {
+    window.removeEventListener("click", follow)
+    expect(opened).not.toHaveBeenCalled()
+  })
 
-  it("opens GitHub in the click, reads beside it, and waits until GitHub says it merged", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(tab as Window)
+  it("is a link to GitHub, reads beside it, and waits until GitHub says it merged", async () => {
     open()
     const row = await rowOf(LEG731)
-    fireEvent.click(within(row).getByRole("link", { name: /^Merge #511: LEG-731/ }))
+    const merge = within(row).getByRole("link", { name: /^Merge #511: LEG-731/ })
+    expect(merge).toHaveAttribute("rel", "noopener noreferrer")
+    fireEvent.click(merge)
     // In the click itself, before anything is answered.
-    expect(opened.mock.calls).toEqual([["https://github.com/cpave3/legato/pull/511", "_blank"]])
-    expect(tab.opener).toBeNull()
+    expect(followed).toEqual([there])
     await waitFor(() => expect(writes).toEqual([["POST", "/api/work-items/LEG-731/act", { decision: "merge:cpave3/legato#511", revision: itemOf(LEG731).revision, verb: "Merge #511" }]]))
     expect(await within(row).findByText(waiting.text)).toBeInTheDocument()
     expect(within(row).getByRole("button", { name: "Waiting for GitHub: LEG-731" })).toHaveAttribute("aria-disabled", "true")
@@ -132,7 +151,7 @@ describe("Merge", () => {
     fireEvent.click(within(row).getByRole("button", { name: /^Waiting/ }))
     expect(writes).toHaveLength(1)
     const again = within(row).getByRole("link", { name: "Open #511 again" })
-    expect(again).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
+    expect(again).toHaveAttribute("href", there)
     expect(again).toHaveAttribute("rel", "noopener noreferrer")
     // Merged: it leaves by what the engine says alone.
     leaves(LEG731, { state: "done", lane: "done", reason: "#511 merged" })
@@ -142,7 +161,6 @@ describe("Merge", () => {
   })
 
   it("is as it was once it waited long enough, the press unmade", async () => {
-    vi.spyOn(window, "open").mockReturnValue(tab as Window)
     open()
     const row = await rowOf(LEG731)
     fireEvent.click(within(row).getByRole("link", { name: /^Merge #511/ }))
@@ -154,7 +172,6 @@ describe("Merge", () => {
   })
 
   it("says why, and what it is now, when it no longer holds", async () => {
-    vi.spyOn(window, "open").mockReturnValue(tab as Window)
     answers["/api/work-items/LEG-731/act"] = { status: 409, body: { error: "#511 changed: checks running (go)", item: { ...itemOf(LEG731), state: "building", lane: "moving", decision: undefined } } }
     open()
     const row = await rowOf(LEG731)
@@ -174,7 +191,6 @@ describe("Merge", () => {
   })
 
   it("says so when the check fails, and does not wait", async () => {
-    vi.spyOn(window, "open").mockReturnValue(tab as Window)
     answers["/api/work-items/LEG-731/act"] = { status: 502, body: { error: "GitHub could not be read: unavailable" } }
     open()
     const row = await rowOf(LEG731)
@@ -187,45 +203,25 @@ describe("Merge", () => {
     expect(within(row).queryByRole("alert")).toBeNull()
   })
 
-  it("leads there when the browser refuses the tab, and waits for nothing until then", async () => {
-    vi.spyOn(window, "open").mockReturnValue(null)
-    open()
-    const row = await rowOf(LEG731)
-    fireEvent.click(within(row).getByRole("link", { name: /^Merge #511/ }))
-    expect(within(row).getByRole("alert")).toHaveTextContent("Your browser did not open GitHub. Open #511")
-    expect(writes).toEqual([])
-    const there = within(row).getByRole("link", { name: "Open #511" })
-    expect(there).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
-    expect(there).toHaveAttribute("target", "_blank")
-    there.addEventListener("click", (event) => event.preventDefault())
-    fireEvent.click(there)
-    expect(await within(row).findByText(waiting.text)).toBeInTheDocument()
-    expect(within(row).queryByRole("alert")).toBeNull()
-  })
-
   it("is the browser's own link to a click that asks for that", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(tab as Window)
     open()
     const merge = within(await rowOf(LEG731)).getByRole("link", { name: /^Merge #511/ })
-    merge.addEventListener("click", (event) => { expect(event.defaultPrevented).toBe(false); event.preventDefault() })
     fireEvent.click(merge, { ctrlKey: true })
-    expect(opened).not.toHaveBeenCalled()
+    expect(followed).toEqual([there])
     await waitFor(() => expect(writes).toHaveLength(1))
   })
 
   it("is pressed once while it is read", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(tab as Window)
     open()
     const merge = within(await rowOf(LEG731)).getByRole("link", { name: /^Merge #511/ })
     fireEvent.click(merge)
     fireEvent.click(merge)
     await screen.findByText(waiting.text)
-    expect(opened).toHaveBeenCalledTimes(1)
+    expect(followed).toEqual([there])
     expect(writes).toHaveLength(1)
   })
 
   it("is shown as waiting to another client, on the page and on the item's own, and after a reload", async () => {
-    vi.spyOn(window, "open").mockReturnValue(tab as Window)
     const first = open()
     const second = open(`/mission/${LEG731}`)
     const merge = await within(second.container).findByRole("link", { name: "Merge #511, in a new tab" })
@@ -240,23 +236,21 @@ describe("Merge", () => {
   })
 
   it("opens nothing but what the engine gave, and nothing that is no https address", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(tab as Window)
     decide(LEG731, { target: "javascript:alert(1)" })
     open()
     const row = await rowOf(LEG731)
     expect(within(row).queryByRole("link", { name: /^Merge/ })).toBeNull()
     fireEvent.click(within(row).getByRole("button", { name: /^Merge #511/ }))
-    expect(opened).not.toHaveBeenCalled()
+    expect(followed).toEqual([])
   })
 
   it("still opens GitHub from a server that has no act", async () => {
-    const opened = vi.spyOn(window, "open").mockReturnValue(tab as Window)
     answers["/api/work-items/LEG-731/act"] = { status: 404, body: { error: "not_found" } }
     open()
     const row = await rowOf(LEG731)
     fireEvent.click(within(row).getByRole("link", { name: /^Merge #511/ }))
     await waitFor(() => expect(writes).toHaveLength(1))
-    expect(opened).toHaveBeenCalledTimes(1)
+    expect(followed).toEqual([there])
     expect(within(row).queryByRole("alert")).toBeNull()
   })
 })
@@ -387,6 +381,58 @@ describe("Decide", () => {
     await waitFor(() => expect(writes.at(-1)).toEqual(["POST", "/api/agents/kill", { task_id: "PROP-629" }]))
   })
 
+  it("says when what it asks about can't be read, and makes nothing of it", async () => {
+    gets = {}
+    decide("PROP-629", { id: "stall:agent_quiet|ex|m", kind: "stall", on: { task_id: "PROP-629", slot: "main" }, choices: [{ id: "stop_agent", label: "Stop agent" }] })
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: "Stop agent" }))
+    expect(await (await dialog()).findByRole("alert")).toHaveTextContent("none")
+    expect((await dialog()).getByRole("button", { name: "Stop agent" })).toBeDisabled()
+    cleanup()
+    decide("PROP-629", { on: stuck, choices: [{ id: "end", label: "End the review" }, { id: "retry", label: "Retry" }] })
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: "End the review" }))
+    expect(await (await dialog()).findByRole("alert")).toHaveTextContent("none")
+    fireEvent.click((await dialog()).getByRole("button", { name: "Cancel" }))
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+    expect(await (await dialog()).findByRole("alert")).toHaveTextContent("none")
+    cleanup()
+    gets["/api/workflow-runs/wr-629"] = { run: { id: "wr-629" }, steps: [], attempts: [] }
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }))
+    expect(await (await dialog()).findByText("The run has no such step now.")).toBeInTheDocument()
+    expect((await dialog()).queryByRole("button", { name: /Retry/ })).toBeNull()
+  })
+
+  it("holds a steward's watch where it stands", async () => {
+    decide("PROP-629", { id: "stall:checks_failing|rl|m", kind: "stall", on: stuck, choices: [{ id: "stop_watching", label: "Stop watching" }] })
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: "Stop watching" }))
+    await waitFor(() => expect(writes.at(-1)).toEqual(["POST", "/api/workflow-runs/wr-629/steps/watch/action", { action: "stop_watching" }]))
+  })
+
+  it("reads before it clears a wait, and not once the loop is broken", async () => {
+    const clear = { id: "clear_condition:4", label: "Stop waiting for #12 to merge" }
+    decide("PROP-629", { id: "cycle:PROP-629", kind: "cycle", on: undefined, choices: [clear] })
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: clear.label }))
+    const asked = await dialog()
+    expect(writes).toEqual([["POST", "/api/work-items/PROP-629/act", expect.objectContaining({ decision: "cycle:PROP-629", check: true })]])
+    expect(asked.getByRole("button", { name: "Clear it" })).toBeEnabled()
+    leaves("PROP-629", { state: "building", lane: "moving" })
+    await told()
+    expect(asked.getByText("This no longer waits for you.")).toBeInTheDocument()
+    expect(asked.getByRole("button", { name: "Clear it" })).toBeDisabled()
+    cleanup()
+    view = structuredClone(main)
+    decide("PROP-629", { id: "cycle:PROP-629", kind: "cycle", on: undefined, choices: [clear] })
+    answers["/api/work-items/PROP-629/act"] = { status: 409, body: { error: "No longer: building", item: itemOf("PROP-629") } }
+    open("/mission/PROP-629")
+    fireEvent.click(await screen.findByRole("button", { name: clear.label }))
+    expect((await screen.findAllByText("No longer: building")).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+
   it("leads to another slot's agent, which a stop by task would not stop", async () => {
     decide("PROP-629", { id: "stall:agent_quiet|ex|m", kind: "stall", target: "/agents?task=PROP-629", on: { task_id: "PROP-629", slot: "triage" }, choices: [{ id: "stop_agent", label: "Stop agent" }] })
     open("/mission/PROP-629")
@@ -470,13 +516,31 @@ describe("Park", () => {
     fireEvent.click(shown.getByRole("button", { name: "Show what it stops" }))
     const list = await shown.findByRole("list", { name: "What parking stops" })
     expect(within(list).getAllByRole("listitem").map((each) => each.textContent)).toEqual(["Cancel the run Review loop", "Stop the agent (PROP-629)"])
-    // It changed meanwhile: listed again, and nothing was stopped.
+    // Pressing again where the list was asked for, or Enter, only lists again.
+    const parks = () => writes.filter(([, , body]) => (body as { confirm?: string }).confirm !== undefined)
+    const submit = shown.getByRole("button", { name: "List again" })
+    expect(submit).toHaveAttribute("type", "submit")
+    expect(shown.getByRole("button", { name: "Park PROP-629" })).toHaveAttribute("type", "button")
+    expect(list.closest("[tabindex]")).toHaveFocus()
+    fireEvent.click(submit)
+    fireEvent.submit(shown.getByLabelText("Why").closest("form")!)
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(parks()).toEqual([])
+    // It changed meanwhile: listed again, nothing stopped, and the next press
+    // stops nothing either.
     const more = [...stops, { act: "end_loop", id: "rl-2", label: "End the review of #9" }]
     answers["POST /api/work-items/PROP-629/park"] = ({ confirm }) => confirm === undefined ? { status: 200, body: { key: "PROP-629", stops: more, confirm: "w2", parked: false } }
       : confirm === "w2" ? { status: 200, body: { key: "PROP-629", stops: more, confirm, parked: true } } : { status: 409, body: { error: "what parking stops has changed" } }
+    shown.getByRole("button", { name: "Park PROP-629" }).focus()
     fireEvent.click(shown.getByRole("button", { name: "Park PROP-629" }))
     expect(await shown.findByText("End the review of #9")).toBeInTheDocument()
     expect(shown.getByText(/changed meanwhile/)).toBeInTheDocument()
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(shown.getByRole("button", { name: "Park PROP-629" })).toBeDisabled()
+    expect(shown.getByRole("list", { name: "What parking stops" }).closest("[tabindex]")).toHaveFocus()
+    fireEvent.click(submit)
+    await waitFor(() => expect(shown.getByRole("button", { name: "Park PROP-629" })).toBeEnabled())
+    expect(shown.queryByText(/changed meanwhile/)).toBeNull()
     late()
     await told()
     expect(shown.getByRole("button", { name: "Park PROP-629" })).toBeDisabled()

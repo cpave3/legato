@@ -16,11 +16,9 @@ export interface Acts {
   // decide opens where a decision is taken in place, once it was read.
   decide: (item: WorkItem, decision: WorkDecision) => void
   park: (item: WorkItem) => void
-  // refuse says the browser did not open a decision's tab.
-  refuse: (item: WorkItem, decision: WorkDecision) => void
-  // said is how a decision's last press went: busy, why it failed, that the
-  // tab was refused, or why it no longer holds, until it is read again.
-  said: (item: WorkItem, decision: WorkDecision) => { busy?: boolean; error?: string; refused?: boolean; moved?: string }
+  // said is how a decision's last press went: busy, why it failed, or why it
+  // no longer holds, until it is read again.
+  said: (item: WorkItem, decision: WorkDecision) => { busy?: boolean; error?: string; moved?: string }
 }
 
 export const ActsContext = createContext<Acts | null>(null)
