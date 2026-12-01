@@ -8,12 +8,13 @@ import { useServer } from "./useServer"
 const WORK_ITEMS_EVERY = 30_000
 
 // useWorkItems is every work item (GET /api/work-items). work_items_changed
-// reads it again (querySync).
-export function useWorkItems() {
+// reads it again (querySync). enabled false asks nothing.
+export function useWorkItems(enabled = true) {
   const { baseUrl } = useServer()
   return useQuery<WorkView, Error>({
     queryKey: queryKeys.workItems(baseUrl),
     queryFn: () => fetchWorkItems(baseUrl),
+    enabled,
     refetchInterval: WORK_ITEMS_EVERY,
     // What was kept from before, or while the tab was hidden, is old.
     refetchOnMount: "always",

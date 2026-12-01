@@ -2,7 +2,10 @@
 // (service.CardWork, service.RunWork): what cardWork.ts draws. The fields are
 // named as a work item's (workItems.ts).
 
-import type { WorkActOn, WorkWaiting } from "./workItems"
+// A step of a run, a review loop, an agent, or the request id.
+export interface WorkActOn { task_id?: string; slot?: string; run_id?: string; step?: string; loop_id?: string; id?: string }
+
+export interface WorkWaiting { id: number; since: string; until: string; text: string; choice?: string }
 
 export interface CardDecision {
   id: string

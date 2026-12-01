@@ -7,10 +7,10 @@ import { useLoopUsage } from "../hooks/useTokenUsage"
 import { usageLink, usageWords, type UsageRow } from "../lib/tokenUsage"
 import { useNow } from "../hooks/useNow"
 import { workflowStepAction, type ReviewLoopAction } from "../lib/workflow"
-import { useWorkItems } from "../hooks/useWorkItems"
+import { useWorkNow, type WorkNow } from "../hooks/useWorkNow"
 import { actedItem } from "../lib/cardWork"
 import type { CardWork } from "../lib/card-work-types"
-import { clock, engineLate, itemLastKnown, knownAt, missionPath } from "../lib/mission"
+import { clock, itemLastKnown, knownAt, missionPath } from "../lib/mission"
 import type { WorkItem, WorkView } from "../lib/workItems"
 import { authorState, ciWords, draftProblemWords, inFilter, loopThread, phaseWords, refreshErrorWords, shippingLook, shippingPlace, shippingWords, sortShipping, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop } from "../lib/shipping"
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
@@ -20,7 +20,6 @@ import { ActSaid, DecisionAction } from "../components/mission/act/DecisionActio
 import { Stopped } from "../components/mission/Notices"
 import { Chip } from "../components/mission/parts"
 import { ChooseCard } from "../components/mission/UntiedLane"
-import { useAnswered, type Retry } from "../components/mission/useAnswered"
 import { Button } from "../components/ui/Button"
 import { ReconcileNotes } from "../components/ReviewLoopFacts"
 import { AsOf } from "../components/PullState"
@@ -58,7 +57,7 @@ export function ShippingPage() {
   const loops = sortShipping(shipping.data?.loops ?? [])
   const shown = loops.filter(loop => inFilter(loop, filter))
   const anyOpen = loops.some(loop => inFilter(loop, "active"))
-  const work = useWork(now)
+  const work = useWorkNow(now, "The states below are")
   const usage = useLoopUsage(shown.map(loop => loop.loop_id))
   const updated = updatedWords(shipping.updatedAt, now)
   return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
@@ -101,29 +100,7 @@ export function ShippingPage() {
   </main>
 }
 
-interface Work {
-  view?: WorkView
-  // Nothing acts: no states are worked out, or none were read yet.
-  off: boolean
-  late: { title: string; detail: string } | null
-  retry: Retry
-}
-
-// useWork is whether the states shown are current, as Mission Control has it.
-function useWork(now: number): Work {
-  const query = useWorkItems()
-  const { retry, unanswered } = useAnswered(query, now)
-  const view = query.data
-  if (!view) return { view, off: true, retry, late: query.isError ? { title: "Legato did not say where work stands.", detail: query.error.message } : null }
-  const late = unanswered || engineLate(view.sources)
-  const from = clock(view.as_of, now)
-  return { view, off: late, retry, late: late ? {
-    title: unanswered ? "Legato is not answering." : `Legato stopped working out states at ${from}.`,
-    detail: `The states below are from ${from}. Their buttons are off until it answers.`,
-  } : null }
-}
-
-function Late({ work, loops }: { work: Work; loops: ShippingLoop[] }) {
+function Late({ work, loops }: { work: WorkNow; loops: ShippingLoop[] }) {
   return work.late && loops.length > 0 ? <div className="mt-3"><Stopped {...work.late} {...work.retry} /></div> : null
 }
 
@@ -233,7 +210,7 @@ function Ended({ loop, now }: { loop: ShippingLoop; now: number }) {
   return when ? <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p> : null
 }
 
-function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void>; work: Work }) {
+function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void>; work: WorkNow }) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)

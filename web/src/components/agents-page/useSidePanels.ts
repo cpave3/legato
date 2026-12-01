@@ -62,7 +62,7 @@ export function useSidePanels({ selectedId, agent, swarmInView, related, link }:
 }) {
   // The artifact panel needs room beside the conversation (and beside the
   // swarm event log, when there is one), in the width left beside the
-  // navigation and the needs-you rail. Without it, it is a full-screen sheet,
+  // navigation and the Attention rail. Without it, it is a full-screen sheet,
   // as on a phone.
   const sheet = useMainWidth() < (swarmInView ? 1436 : 1036)
   const artifacts = useArtifactPanel(selectedId, !sheet)

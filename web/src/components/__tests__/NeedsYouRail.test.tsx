@@ -39,7 +39,7 @@ vi.mock("../../lib/needsYou", async (importOriginal) => ({
   fetchRailAttention: (...a: unknown[]) => mockFetchRail(...a),
 }))
 
-import { NeedsYouRail } from "../needsYou/NeedsYouRail"
+import { NeedsYouRail } from "../attention/NeedsYouRail"
 import { resetRailState, showApproval } from "../../lib/railState"
 import { getFocusMode, getFocusStart, setFocusMode } from "../../lib/focusMode"
 
@@ -100,7 +100,7 @@ function renderRail(path = "/board") {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><NeedsYouRail /></MemoryRouter></QueryClientProvider>)
 }
 
-describe("NeedsYouRail", () => {
+describe("the Attention rail", () => {
   afterEach(() => cleanup())
   beforeEach(() => {
     vi.clearAllMocks()
@@ -119,7 +119,7 @@ describe("NeedsYouRail", () => {
 
   it("shows each item with its kind, who posted it, what is needed and what it blocks", async () => {
     renderRail()
-    const rail = screen.getByRole("complementary", { name: "Needs you" })
+    const rail = screen.getByRole("complementary", { name: "Attention" })
     const action = await within(rail).findByRole("article", { name: "Type /to-tickets in LEG-363's session" })
     expect(within(action).getByText("Action")).toBeTruthy()
     expect(within(action).getByText("LEG-363")).toBeTruthy()
@@ -159,8 +159,8 @@ describe("NeedsYouRail", () => {
     renderRail()
     await screen.findByRole("article", { name: /to-tickets/ })
     fireEvent.click(screen.getByRole("button", { name: "Fold the rail" }))
-    const strip = screen.getByRole("complementary", { name: "Needs you, folded" })
-    expect(within(strip).getByLabelText("2 need you")).toBeTruthy()
+    const strip = screen.getByRole("complementary", { name: "Attention, folded" })
+    expect(within(strip).getByLabelText("2 in Attention")).toBeTruthy()
     const icon = within(strip).getByRole("button", { name: "Action: Type /to-tickets in LEG-363's session" })
     fireEvent.mouseEnter(icon)
     const tip = within(strip).getByRole("tooltip")
@@ -170,17 +170,17 @@ describe("NeedsYouRail", () => {
     // A reload reads the fold from this browser's storage.
     resetRailState()
     renderRail()
-    expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention, folded" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Open the rail" }))
-    expect(screen.getByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    expect(screen.getByRole("complementary", { name: "Attention" })).toBeTruthy()
   })
 
   it("is folded on Mission Control until it is opened there, whatever the other pages have", async () => {
     renderRail("/mission")
-    expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention, folded" })).toBeTruthy()
     cleanup()
     renderRail("/board")
-    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention" })).toBeTruthy()
     cleanup()
 
     renderRail("/mission")
@@ -188,28 +188,28 @@ describe("NeedsYouRail", () => {
     cleanup()
     resetRailState()
     renderRail("/mission")
-    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Fold the rail" }))
     cleanup()
     renderRail("/board")
-    expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention" })).toBeTruthy()
   })
 
   it("opens on Mission Control for an approval it was asked to show, and is folded there the next time", async () => {
     renderRail("/mission")
-    await screen.findByRole("complementary", { name: "Needs you, folded" })
+    await screen.findByRole("complementary", { name: "Attention, folded" })
     act(() => showApproval("ap-1"))
-    expect(screen.getByRole("complementary", { name: "Needs you" })).toBeTruthy()
+    expect(screen.getByRole("complementary", { name: "Attention" })).toBeTruthy()
     cleanup()
     resetRailState()
     renderRail("/mission")
-    expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+    expect(await screen.findByRole("complementary", { name: "Attention, folded" })).toBeTruthy()
   })
 
   it("says how many kinds its settings hide, and when nothing needs the operator", async () => {
     mockFetchRail.mockResolvedValue({ items: [], hidden: 2, hiddenNames: ["review", "merge"] })
     renderRail()
-    expect(await screen.findByText("Nothing needs you")).toBeTruthy()
+    expect(await screen.findByText("Nothing waits here")).toBeTruthy()
     expect(screen.getByText("2 kinds hidden here")).toBeTruthy()
     expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention?view=all")
   })
@@ -251,7 +251,7 @@ describe("NeedsYouRail", () => {
     await screen.findByRole("article", { name: /to-tickets/ })
     mockFetchRail.mockResolvedValue({ items: [], hidden: 0, hiddenNames: [] })
     await client.invalidateQueries({ queryKey: ["http://legato", "attention"] })
-    expect(await screen.findByText("Nothing needs you")).toBeTruthy()
+    expect(await screen.findByText("Nothing waits here")).toBeTruthy()
   })
 
   describe("approvals", () => {
@@ -259,7 +259,7 @@ describe("NeedsYouRail", () => {
       mockApprovals = [permission()]
       mockFetchRail.mockResolvedValue({ items: [item({ id: "att-ap", producer: "approvals", signal_kind: "approval", title: "Run a command" }), item()], hidden: 0, hiddenNames: [] })
       renderRail()
-      const rail = screen.getByRole("complementary", { name: "Needs you" })
+      const rail = screen.getByRole("complementary", { name: "Attention" })
       await within(rail).findByRole("article", { name: /to-tickets/ })
       const articles = within(rail).getAllByRole("article")
       expect(articles[0].textContent).toContain("Run a command")
@@ -396,11 +396,11 @@ describe("NeedsYouRail", () => {
       const view = renderRail()
       await screen.findByRole("article", { name: /to-tickets/ })
       fireEvent.click(screen.getByRole("button", { name: "Fold the rail" }))
-      expect(screen.getByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+      expect(screen.getByRole("complementary", { name: "Attention, folded" })).toBeTruthy()
       // approvals_changed refetches the approvals, and one is new.
       mockApprovals = [permission()]
       view.rerender(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/board"]}><NeedsYouRail /></MemoryRouter></QueryClientProvider>)
-      expect(await screen.findByRole("complementary", { name: "Needs you" })).toBeTruthy()
+      expect(await screen.findByRole("complementary", { name: "Attention" })).toBeTruthy()
       expect(screen.getByText("Run a command")).toBeTruthy()
     })
 
@@ -410,9 +410,9 @@ describe("NeedsYouRail", () => {
       window.localStorage.setItem("legato:rail-folded", "1")
       resetRailState()
       renderRail()
-      expect(await screen.findByRole("complementary", { name: "Needs you, folded" })).toBeTruthy()
+      expect(await screen.findByRole("complementary", { name: "Attention, folded" })).toBeTruthy()
       act(() => showApproval("ap-33333333"))
-      const rail = await screen.findByRole("complementary", { name: "Needs you" })
+      const rail = await screen.findByRole("complementary", { name: "Attention" })
       const card = (await within(rail).findByText("Push the branch")).closest("article")!
       expect(card.getAttribute("data-focused")).toBe("true")
       expect(within(rail).queryByText("Run a command")).toBeNull()

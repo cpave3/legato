@@ -660,8 +660,8 @@
       "title": "Workflows",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Workflow gates, paused steps, review briefs, stuck review loops and triggers.",
-      "description": "Workflow gates, paused steps, review briefs, stuck review loops and triggers.",
+      "help": "Workflow gates and manual steps, review briefs, reviews that stopped, stalls, triggers, and work tied to no card.",
+      "description": "Workflow gates and manual steps, review briefs, reviews that stopped, stalls, triggers, and work tied to no card.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -682,8 +682,8 @@
       "title": "Ready for review",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Review tours ready and handoffs done.",
-      "description": "Review tours ready and handoffs done.",
+      "help": "Cards a worker is done with, to bring home.",
+      "description": "Cards a worker is done with, to bring home.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -693,8 +693,8 @@
       "title": "Merge blockers",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Pull requests only you can move on, and Argus's cases that need you.",
-      "description": "Pull requests only you can move on, and Argus's cases that need you.",
+      "help": "Pull requests to merge or to review, and Argus's cases that need you.",
+      "description": "Pull requests to merge or to review, and Argus's cases that need you.",
       "kind": "bool",
       "class": "change",
       "mode": "live"
@@ -728,8 +728,8 @@
       "title": "Legato",
       "section": "attention",
       "group": "Needs-you rail",
-      "help": "Security incidents, a restart rolled back, and handoffs and workers that need you.",
-      "description": "Security incidents, a restart rolled back, and handoffs and workers that need you.",
+      "help": "Security incidents, a restart rolled back, and workers that cannot be reached or refuse this Legato.",
+      "description": "Security incidents, a restart rolled back, and workers that cannot be reached or refuse this Legato.",
       "kind": "bool",
       "class": "change",
       "mode": "live"

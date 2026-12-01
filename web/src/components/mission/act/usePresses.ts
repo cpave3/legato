@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useServer } from "../../../hooks/useServer"
-import { queryKeys } from "../../../lib/query"
+import { readWorkAgain } from "../../../lib/query"
 import { actOn, takeBackAct } from "../../../lib/workActs"
 import { WorkItemsError, type WorkDecision, type WorkItem, type WorkWaiting } from "../../../lib/workItems"
 import type { Acts } from "./useActs"
@@ -45,8 +45,7 @@ export function usePresses(off: boolean) {
   const offNow = useRef(off)
   useEffect(() => { offNow.current = off }, [off])
   const readAgain = () => {
-    void client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })
-    void client.invalidateQueries({ queryKey: queryKeys.shipping(baseUrl) })
+    void readWorkAgain(client, baseUrl)
   }
 
   // once runs for a decision alone, busy until all of it is done and said.

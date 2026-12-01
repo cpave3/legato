@@ -43,14 +43,14 @@ vi.mock("../../lib/approvals", async (importOriginal) => {
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ApprovalFocus } from "../approvals/ApprovalTray"
-import { NeedsYouSheet } from "../needsYou/NeedsYouSheet"
+import { NeedsYouSheet } from "../attention/NeedsYouSheet"
 import { useApprovalLink } from "../../hooks/useApprovalLink"
 import { resetRailState } from "../../lib/railState"
 
 const mockCloseSheet = vi.fn()
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-// What the layout mounts on a phone with the Needs you sheet open: the
+// What the layout mounts on a phone with the Attention sheet open: the
 // sheet, focus mode, and the reader of ?approval=.
 function TrayHarness() {
   useApprovalLink()
@@ -108,7 +108,7 @@ function renderTray(path = "/board") {
   return render(<MemoryRouter initialEntries={[path]}><TrayHarness /><Where /></MemoryRouter>)
 }
 
-describe("Needs you on a phone: approvals", () => {
+describe("Attention on a phone: approvals", () => {
   afterEach(() => { cleanup(); setFocusMode(false) })
   beforeEach(() => {
     resetRailState()
@@ -127,7 +127,7 @@ describe("Needs you on a phone: approvals", () => {
     })]
     setFocusMode(focus)
     renderTray()
-    const surface = focus ? screen.getByRole("dialog", { name: "Focus mode" }) : screen.getByRole("dialog", { name: "Needs you" })
+    const surface = focus ? screen.getByRole("dialog", { name: "Focus mode" }) : screen.getByRole("dialog", { name: "Attention" })
     // In the sheet the question's row answers with the option's button.
     fireEvent.click(within(surface).getByRole("button", { name: "vitest" }))
     if (focus) fireEvent.click(within(surface).getByRole("button", { name: "Send answer" }))
@@ -143,7 +143,7 @@ describe("Needs you on a phone: approvals", () => {
     })]
     setFocusMode(focus)
     renderTray()
-    const surface = focus ? screen.getByRole("dialog", { name: "Focus mode" }) : screen.getByRole("dialog", { name: "Needs you" })
+    const surface = focus ? screen.getByRole("dialog", { name: "Focus mode" }) : screen.getByRole("dialog", { name: "Attention" })
     if (!focus) fireEvent.click(within(surface).getByRole("button", { name: "Reply…" }))
     fireEvent.change(within(surface).getByRole("textbox", { name: focus ? "Or answer in your own words" : "Reply" }), { target: { value: "use bun test" } })
     fireEvent.click(within(surface).getByRole("button", { name: focus ? "Send answer" : "Send" }))
@@ -160,7 +160,7 @@ describe("Needs you on a phone: approvals", () => {
     })]
     renderTray()
 
-    const tray = screen.getByRole("dialog", { name: "Needs you" })
+    const tray = screen.getByRole("dialog", { name: "Attention" })
     expect(within(tray).getByText("Broader scope")).toBeTruthy()
     expect(within(tray).getByText("github://acme/app/refs/heads/legato/attention-*")).toBeTruthy()
     expect(within(tray).getByText("“Split the refactor into three PRs”")).toBeTruthy()
@@ -171,7 +171,7 @@ describe("Needs you on a phone: approvals", () => {
 
   it("says nothing needs the operator while no approval is pending", async () => {
     renderTray()
-    expect(await screen.findByText("Nothing needs you")).toBeTruthy()
+    expect(await screen.findByText("Nothing waits here")).toBeTruthy()
     expect(screen.getByRole("link", { name: "All in Attention" }).getAttribute("href")).toBe("/attention?view=all")
   })
 
@@ -179,10 +179,10 @@ describe("Needs you on a phone: approvals", () => {
     mockData = [permission()]
     renderTray()
 
-    const tray = screen.getByRole("dialog", { name: "Needs you" })
-    expect(within(tray).getByLabelText("1 needs you")).toBeTruthy()
+    const tray = screen.getByRole("dialog", { name: "Attention" })
+    expect(within(tray).getByLabelText("1 in Attention")).toBeTruthy()
     expect(within(tray).getByText("Run a command")).toBeTruthy()
-    expect(within(tray).getByText("Fix attention sort · claude-code")).toBeTruthy()
+    expect(within(tray).getByText("Permission · Fix attention sort · claude-code")).toBeTruthy()
     expect(within(tray).getByText("go test ./...")).toBeTruthy()
     expect(within(tray).getByRole("button", { name: "Allow once" })).toBeTruthy()
     expect(within(tray).getByRole("button", { name: "Allow, and don't ask again" })).toBeTruthy()
@@ -252,7 +252,7 @@ describe("Needs you on a phone: approvals", () => {
   it("closes", () => {
     mockData = [permission(), question()]
     renderTray()
-    expect(screen.getByLabelText("2 need you")).toBeTruthy()
+    expect(screen.getByLabelText("2 in Attention")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Close" }))
     expect(mockCloseSheet).toHaveBeenCalled()
   })
@@ -441,7 +441,7 @@ describe("Needs you on a phone: approvals", () => {
       renderTray()
       press(openFocus(), "Escape")
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Focus mode" })).toBeNull())
-      expect(screen.getByRole("dialog", { name: "Needs you" })).toBeTruthy()
+      expect(screen.getByRole("dialog", { name: "Attention" })).toBeTruthy()
       expect(screen.queryByText(/Focus is on/)).toBeNull()
     })
 
@@ -481,7 +481,7 @@ describe("Needs you on a phone: approvals", () => {
       mockData = [permission()]
       view.rerender(<MemoryRouter initialEntries={["/board"]}><TrayHarness /><Where /></MemoryRouter>)
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "Focus mode" })).toBeNull())
-      const tray = screen.getByRole("dialog", { name: "Needs you" })
+      const tray = screen.getByRole("dialog", { name: "Attention" })
       expect(within(tray).getByText("Focus is on")).toBeTruthy()
       expect(screen.queryByText(/It opens again when a question comes in/)).toBeNull()
       fireEvent.click(within(tray).getByRole("button", { name: "Leave focus" }))
@@ -496,7 +496,7 @@ describe("Needs you on a phone: approvals", () => {
   })
 })
 
-describe("Needs you on a phone: paired instances", () => {
+describe("Attention on a phone: paired instances", () => {
   beforeEach(() => { mockData = []; mockPeerData = [] })
   afterEach(() => { cleanup(); mockPeerData = [] })
 
@@ -512,7 +512,7 @@ describe("Needs you on a phone: paired instances", () => {
     expect(card.textContent).toContain("Restart after the Jira token change")
     expect(within(card).getByRole("link", { name: "◈ Approve on legato-1" }).getAttribute("href")).toBe("https://legato-1.lan:3080/?approval=ap-99")
     expect(within(card).getByRole("link", { name: "Open legato-1 ↗" }).getAttribute("href")).toBe("https://legato-1.lan:3080/")
-    expect(screen.getByLabelText("1 needs you")).toBeTruthy()
+    expect(screen.getByLabelText("1 in Attention")).toBeTruthy()
   })
 
   it("says Approve on without the mark when the change set needs no signature", async () => {
@@ -522,7 +522,7 @@ describe("Needs you on a phone: paired instances", () => {
   })
 })
 
-describe("Needs you on a phone: what agents posted", () => {
+describe("Attention on a phone: what agents posted", () => {
   afterEach(() => { cleanup(); railView.current = { items: [], hidden: 0, hiddenNames: [] } })
 
   it("lists approvals first, then agents' items, and runs an item's action", async () => {
@@ -536,7 +536,7 @@ describe("Needs you on a phone: what agents posted", () => {
       status: "open", created_at: "2026-11-20T08:00:00Z", updated_at: "2026-11-20T08:00:00Z",
     }], hidden: 0, hiddenNames: [] }
     renderTray()
-    const sheet = screen.getByRole("dialog", { name: "Needs you" })
+    const sheet = screen.getByRole("dialog", { name: "Attention" })
     const item = await within(sheet).findByRole("article", { name: "Type /to-tickets" })
     const articles = within(sheet).getAllByRole("article")
     expect(articles[0].textContent).toContain("Run a command")

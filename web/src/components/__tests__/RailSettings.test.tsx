@@ -48,7 +48,7 @@ describe("RailSettings", () => {
     // Finished work and the like are FYI: the rail never shows them.
     expect(screen.queryByRole("button", { name: "Finished work" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Anything else" })).toBeNull()
-    expect(screen.getByText(/The Attention page always lists everything/)).toBeTruthy()
+    expect(screen.getByText(/Mission Control and the list of every item still have it/)).toBeTruthy()
   })
 
   it("saves a change", async () => {

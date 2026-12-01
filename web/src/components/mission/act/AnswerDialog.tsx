@@ -4,7 +4,7 @@ import { useApprovals } from "../../../hooks/useApprovals"
 import { useAttention } from "../../../hooks/useAttention"
 import { useServer } from "../../../hooks/useServer"
 import { executeAttentionAction, type AttentionItem } from "../../../lib/attention"
-import { queryKeys } from "../../../lib/query"
+import { readWorkAgain } from "../../../lib/query"
 import { showApproval } from "../../../lib/railState"
 import { ApprovalCard } from "../../approvals/ApprovalTray"
 import { NeedsYouRow } from "../../needsYou/NeedsYouRow"
@@ -40,7 +40,7 @@ export function AnswerDialog(props: DecisionDialogProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signed])
   const done = async () => {
-    await Promise.all([asked.refresh(), client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })])
+    await Promise.all([asked.refresh(), readWorkAgain(client, baseUrl)])
     onClose()
   }
   if (signed) return null

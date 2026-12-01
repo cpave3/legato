@@ -1,5 +1,8 @@
 import { apiFetch } from "./api"
 import { linkPR } from "./board"
+import type { WorkActOn, WorkWaiting } from "./card-work-types"
+
+export type { WorkActOn, WorkWaiting }
 
 // Work items as the state engine serves them (GET /api/work-items): the page
 // draws what it says and works out no state. See docs/ai/work-items.md § API.
@@ -23,11 +26,6 @@ export interface WorkDecision {
 }
 
 export interface WorkChoice { id: string; label: string }
-
-// A step of a run, a review loop, an agent, or the request id.
-export interface WorkActOn { task_id?: string; slot?: string; run_id?: string; step?: string; loop_id?: string; id?: string }
-
-export interface WorkWaiting { id: number; since: string; until: string; text: string; choice?: string }
 
 // Something an item waits for; id a declared one's.
 export interface WorkCondition {
@@ -111,6 +109,8 @@ export interface UntiedThread {
   thread_id: string
   title?: string
   since?: string
+  // Its card is archived, so no card is chosen for it.
+  archived?: boolean
 }
 
 export interface WorkLoad {

@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { Layout } from "../Layout"
+import { Layout } from "../shell/Layout"
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -21,8 +21,8 @@ vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: undefine
 vi.mock("../../hooks/useServer", () => ({
   useServer: () => ({ servers: state.servers, activeServerName: "Local", baseUrl: "", setActiveServer: state.setActiveServer }),
 }))
-vi.mock("../needsYou/NeedsYouSheet", () => ({ NeedsYouSheet: ({ onClose }: { onClose: () => void }) => <div role="dialog" aria-label="Needs you"><button onClick={onClose}>Close</button></div> }))
-vi.mock("../needsYou/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
+vi.mock("../attention/NeedsYouSheet", () => ({ NeedsYouSheet: ({ onClose }: { onClose: () => void }) => <div role="dialog" aria-label="Attention"><button onClick={onClose}>Close</button></div> }))
+vi.mock("../attention/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
 vi.mock("../PlanApprovalModal", () => ({ PlanApprovalModal: () => null }))
 vi.mock("../OfflineDialog", () => ({ OfflineDialog: () => null }))
 vi.mock("../approvals/ApprovalTray", () => ({ ApprovalTray: () => <section aria-label="Approvals" />, ApprovalFocus: () => null, useApprovalLink: () => {} }))
@@ -208,16 +208,16 @@ describe("the needs-you sheet by itself", () => {
 
   it("opens on a phone when something waits, and a close keeps it away", async () => {
     at(390)
-    fireEvent.click(within(await screen.findByRole("dialog", { name: "Needs you" })).getByRole("button", { name: "Close" }))
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Attention" })).getByRole("button", { name: "Close" }))
     cleanup()
     at(390)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
   })
 
   it("never opens by itself on a wider screen", async () => {
     at(1280)
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByRole("dialog", { name: "Needs you" })).toBeNull()
+    expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
   })
 })

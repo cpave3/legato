@@ -1,10 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { render, screen, waitFor, fireEvent, cleanup, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import type { ReactNode } from "react"
+import { MemoryRouter as Router, Route, Routes } from "react-router-dom"
 
 const mockExecute = vi.fn().mockResolvedValue(undefined)
 const mockDismiss = vi.fn().mockResolvedValue(undefined)
 const mockRefresh = vi.fn().mockResolvedValue(undefined)
+const client = new QueryClient()
+const reads = vi.spyOn(client, "invalidateQueries")
+function MemoryRouter({ children, initialEntries }: { children: ReactNode; initialEntries?: string[] }) {
+  return <QueryClientProvider client={client}><Router initialEntries={initialEntries}>{children}</Router></QueryClientProvider>
+}
 let mockData: unknown[] = []
 let mockLoading = false
 let mockError: string | null = null
@@ -53,49 +60,28 @@ describe("AttentionPage", () => {
     mockSetupIncomplete = false
   })
 
-  it("groups intervention, review, and PR items into a single dashboard", async () => {
+  it("puts each tier in its part, and draws no part with nothing in it", async () => {
     mockData = [
-      item(),
-      item({
-        id: "att-review", producer: "reviews", signal_kind: "review_ready",
-        title: "Review dashboard", reason: "Ready for your review",
-        navigation: { kind: "review", target: "rt-1" },
-        actions: [{ id: "open", label: "Open review", kind: "navigate" }],
-      }),
-      item({
-        id: "att-pr", producer: "pull_requests", signal_kind: "pr_merge_blocked",
-        title: "PR #42 · Provider sync", reason: "Changes requested · CI failing",
-        navigation: { kind: "task", target: "task-1" },
-        actions: [{ id: "open", label: "Open task", kind: "navigate" }],
-      }),
+      item({ tier: "needs_you" }),
+      item({ id: "att-alert", producer: "restart", signal_kind: "restart_rolled_back", tier: "alert", title: "A restart was rolled back", actions: [] }),
+      item({ id: "att-review", producer: "reviews", signal_kind: "review_ready", tier: "fyi", title: "Review dashboard", reason: "Ready for your review", navigation: { kind: "review", target: "rt-1" }, actions: [{ id: "open", label: "Open review", kind: "navigate" }] }),
     ]
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
 
     expect(screen.getByRole("heading", { name: /All Attention items/ })).toBeTruthy()
-    const intervention = screen.getByRole("region", { name: /Needs intervention/ })
-    const review = screen.getByRole("region", { name: /Ready for review/ })
-    const merge = screen.getByRole("region", { name: /Merge blockers/ })
-    expect(within(intervention).getByText("Add search")).toBeTruthy()
-    expect(within(review).getByText("Review dashboard")).toBeTruthy()
-    expect(within(merge).getByText("PR #42 · Provider sync")).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: /Also waiting/ })).getByText("Add search")).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: /Alerts/ })).getByText("A restart was rolled back")).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: /For information/ })).getByText("Review dashboard")).toBeTruthy()
+    expect(screen.queryByRole("region", { name: /Asked now|Decisions/ })).toBeNull()
     expect(screen.getByText("3 items")).toBeTruthy()
   })
 
-  it("keeps empty sections visible while another section has work", async () => {
-    const { AttentionPage } = await import("../AttentionPage")
-    render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    expect(screen.getByText("No work is ready for review")).toBeTruthy()
-    expect(screen.getByText("No known merge blockers")).toBeTruthy()
-    expect(screen.queryByText("Nothing needs your attention right now")).toBeNull()
-  })
-
-  it("puts unknown allowed signals in needs intervention", async () => {
+  it("lists a signal it does not know", async () => {
     mockData = [item({ signal_kind: "future_signal", title: "Future work" })]
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    const intervention = screen.getByRole("region", { name: /Needs intervention/ })
-    expect(within(intervention).getByText("Future work")).toBeTruthy()
+    expect(within(screen.getByRole("region", { name: /Also waiting/ })).getByText("Future work")).toBeTruthy()
   })
 
   it("renders an item whose actions are missing", async () => {
@@ -143,7 +129,7 @@ describe("AttentionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Approve plan" }))
     await waitFor(() => {
       expect(mockExecute).toHaveBeenCalledWith("", "att-plan", "approve", "1", { confirmed: true })
-      expect(mockRefresh).toHaveBeenCalled()
+      expect(reads).toHaveBeenCalledWith({ queryKey: ["", "attention"] })
     })
   })
 
@@ -153,7 +139,7 @@ describe("AttentionPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }))
     await waitFor(() => {
       expect(mockDismiss).toHaveBeenCalledWith("", "att-plan", "1")
-      expect(mockRefresh).toHaveBeenCalled()
+      expect(reads).toHaveBeenCalledWith({ queryKey: ["", "attention"] })
     })
   })
 
@@ -171,38 +157,36 @@ describe("AttentionPage", () => {
     mockSetupIncomplete = true
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    expect(screen.queryByText("Nothing needs your attention right now")).toBeNull()
+    expect(screen.queryByText("Nothing waits for you")).toBeNull()
     expect(screen.getByRole("status").textContent).toMatch(/Setup is not finished/)
     expect(screen.getByRole("button", { name: "Open the setup checklist" })).toBeTruthy()
   })
 
-  it("shows the global and section all-clear states when empty", async () => {
+  it("says that nothing waits when empty", async () => {
     mockData = []
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    expect(screen.getByText("Nothing needs your attention right now")).toBeTruthy()
-    expect(screen.getByText("No interventions needed")).toBeTruthy()
-    expect(screen.getByText("No work is ready for review")).toBeTruthy()
-    expect(screen.getByText("No known merge blockers")).toBeTruthy()
+    expect(screen.getByText("Nothing waits for you")).toBeTruthy()
+    expect(screen.queryByRole("region")).toBeNull()
   })
 
   it("shows Argus's cases with a link to the case and to the task that owns it", async () => {
     mockData = [
       item({
-        id: "att-case", producer: "argus", signal_kind: "argus_case", category: "argus",
+        id: "att-case", producer: "argus", signal_kind: "argus_case", tier: "fyi", category: "argus",
         title: "CI failing: acme/widget#12", reason: "real failure", task_id: "task-1",
         navigation: { kind: "external", target: "https://argus.lan/cases/1" }, actions: [],
       }),
       item({
-        id: "att-needs", producer: "argus", signal_kind: "argus_needs_you", category: "argus",
+        id: "att-needs", producer: "argus", signal_kind: "argus_needs_you", tier: "needs_you", category: "argus",
         title: "Rerun proposed", reason: "waiting for you",
         navigation: { kind: "external", target: "https://argus.lan/cases/2" }, actions: [],
       }),
     ]
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    const merge = screen.getByRole("region", { name: /Merge blockers/ })
-    const intervention = screen.getByRole("region", { name: /Needs intervention/ })
+    const merge = screen.getByRole("region", { name: /For information/ })
+    const intervention = screen.getByRole("region", { name: /Also waiting/ })
     expect(within(intervention).getByText("Rerun proposed")).toBeTruthy()
     const card = within(merge).getByText("CI failing: acme/widget#12").closest("li") as HTMLElement
     const open = within(card).getByRole("link", { name: /Open in Argus/ })
@@ -214,10 +198,10 @@ describe("AttentionPage", () => {
     expect(within(unattached).queryByRole("link", { name: /Open task/ })).toBeNull()
   })
 
-  it("puts a task done on a worker in Ready for review, with Return, Open on worker and the away task", async () => {
+  it("shows a task done on a worker with Return, Open on worker and the away task", async () => {
     mockData = [
       item({
-        id: "att-done", producer: "handoff", signal_kind: "handoff_done", category: "handoff", urgency: "normal",
+        id: "att-done", producer: "handoff", signal_kind: "handoff_done", tier: "fyi", category: "handoff", urgency: "normal",
         title: "Fix it is done on vm-1", reason: "Return it", task_id: "task-1", source_revision: "done",
         navigation: { kind: "task", target: "task-1" },
         actions: [
@@ -227,7 +211,7 @@ describe("AttentionPage", () => {
         ],
       }),
       item({
-        id: "att-down", producer: "handoff", signal_kind: "worker_unreachable", category: "handoff",
+        id: "att-down", producer: "handoff", signal_kind: "worker_unreachable", tier: "alert", category: "handoff",
         title: "vm-1 unreachable since 21:40, 2 away tasks", reason: "Legato keeps trying",
         navigation: { kind: "settings", target: "workers" },
         actions: [{ id: "open", label: "Open Settings › Workers", kind: "navigate", intent: "primary" }],
@@ -235,7 +219,7 @@ describe("AttentionPage", () => {
     ]
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    const review = screen.getByRole("region", { name: /Ready for review/ })
+    const review = screen.getByRole("region", { name: /For information/ })
     const card = within(review).getByText("Fix it is done on vm-1").closest("li") as HTMLElement
     const worker = within(card).getByRole("link", { name: /Open on vm-1/ })
     expect(worker.getAttribute("href")).toBe("https://vm-1.lan:3080/board?highlight_task=w-1")
@@ -244,28 +228,27 @@ describe("AttentionPage", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Return" }))
     await waitFor(() => expect(mockExecute).toHaveBeenCalledWith("", "att-done", "return", "done", { confirmed: false }))
 
-    const intervention = screen.getByRole("region", { name: /Needs intervention/ })
+    const intervention = screen.getByRole("region", { name: /Alerts/ })
     const down = within(intervention).getByText(/vm-1 unreachable since/).closest("li") as HTMLElement
     expect(within(down).getByRole("link", { name: /Open Settings › Workers/ }).getAttribute("href")).toBe("/settings#workers")
   })
 
-  it("puts local work whose pull requests nobody reviews in Ready for review", async () => {
+  it("lists local work whose pull requests nobody reviews for information", async () => {
     mockData = [item({
-      id: "att-prompt", producer: "review_prompt", signal_kind: "prs_unreviewed", category: "review", urgency: "normal",
+      id: "att-prompt", producer: "review_prompt", signal_kind: "prs_unreviewed", tier: "fyi", category: "review", urgency: "normal",
       title: "local-1 has 2 open PRs not reviewed", reason: "Its work is done, and no review loop reviews its pull requests", task_id: "local-1",
       source_revision: "acme/widget#31:sha31", navigation: { kind: "task", target: "local-1" },
       actions: [{ id: "start_review", label: "Start review passes", kind: "execute", intent: "primary" }],
     })]
     const { AttentionPage } = await import("../AttentionPage")
     render(<MemoryRouter><AttentionPage /></MemoryRouter>)
-    const review = screen.getByRole("region", { name: /Ready for review/ })
+    const review = screen.getByRole("region", { name: /For information/ })
     expect(within(review).getByText("local-1 has 2 open PRs not reviewed")).toBeTruthy()
-    expect(within(screen.getByRole("region", { name: /Needs intervention/ })).queryByText("local-1 has 2 open PRs not reviewed")).toBeNull()
   })
 
   it("opens the review loop that holds a pull request instead of starting another", async () => {
     mockData = [item({
-      id: "att-prompt", producer: "review_prompt", signal_kind: "prs_unreviewed", category: "review", urgency: "normal",
+      id: "att-prompt", producer: "review_prompt", signal_kind: "prs_unreviewed", tier: "fyi", category: "review", urgency: "normal",
       title: "local-1 has 2 open PRs not reviewed", reason: "Its work is done, and no review loop reviews its pull requests", task_id: "local-1",
       source_revision: "acme/widget#31:sha31", navigation: { kind: "task", target: "local-1" },
       actions: [{ id: "start_review", label: "Start review passes", kind: "execute", intent: "primary" }],

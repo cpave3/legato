@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { age } from "../../lib/mission"
-import { queryKeys } from "../../lib/query"
+import { readWorkAgain } from "../../lib/query"
 import { tieThread, type UntiedThread } from "../../lib/workItems"
 import { useServer } from "../../hooks/useServer"
 import { Button } from "../ui/Button"
@@ -27,7 +27,7 @@ export function ChooseCard({ thread, off, onClose }: { thread: UntiedThread; off
     setError("")
     try {
       await tieThread(baseUrl, thread, task)
-      await client.invalidateQueries({ queryKey: queryKeys.workItems(baseUrl) })
+      await readWorkAgain(client, baseUrl)
       onClose()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -65,8 +65,8 @@ export function UntiedLane({ threads, now, off }: { threads: UntiedThread[]; now
           {fold.shown.map((thread) => (
             <li key={`${thread.kind}:${thread.thread_id}`} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-lw-line px-4 py-3 first:border-t-0">
               <span className="w-24 shrink-0 text-lw-text-2">{kinds[thread.kind] ?? thread.kind}</span>
-              <span className="min-w-0 flex-[1_1_10rem] break-words"><span className="font-lw-mono text-xs">{thread.thread_id}</span>{thread.title && ` ${thread.title}`}{thread.since && <span className="text-lw-text-2"> · {age(thread.since, now)}</span>}</span>
-              <Button variant="outline" size="sm" className="max-md:min-h-11" data-keep={`tie:${thread.kind}:${thread.thread_id}`} disabled={off} aria-label={`Choose a card for ${threadName(thread)}`} onClick={() => setChosen(thread)}>Choose a card</Button>
+              <span className="min-w-0 flex-[1_1_10rem] break-words"><span className="font-lw-mono text-xs">{thread.thread_id}</span>{thread.title && ` ${thread.title}`}{thread.archived && <span className="text-lw-text-2"> · its card is archived</span>}{thread.since && <span className="text-lw-text-2"> · {age(thread.since, now)}</span>}</span>
+              {!thread.archived && <Button variant="outline" size="sm" className="max-md:min-h-11" data-keep={`tie:${thread.kind}:${thread.thread_id}`} disabled={off} aria-label={`Choose a card for ${threadName(thread)}`} onClick={() => setChosen(thread)}>Choose a card</Button>}
             </li>
           ))}
         </ul>

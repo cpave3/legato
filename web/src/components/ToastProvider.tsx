@@ -27,7 +27,7 @@ function useToastProvider() {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const value = useToastProvider()
-  // From md up the toasts sit left of the needs-you rail.
+  // From md up the toasts sit left of the Attention rail.
   const rail = useRailState()
   return (
     <ToastContext.Provider value={value}>
