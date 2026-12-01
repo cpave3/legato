@@ -9,7 +9,7 @@ import { useAgentInView, useStream } from "../../hooks/useNeedsYou"
 import { kindIcons, toneClass } from "../../lib/needsYouIcons"
 import { approvalQuestions } from "../../lib/questionDrafts"
 import { FocusButton } from "../approvals/ApprovalTray"
-import { Empty, Stream } from "./Stream"
+import { Stream } from "./Stream"
 
 const iconButton = "inline-flex h-7 w-7 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"
 
@@ -101,11 +101,7 @@ function Open({ list, approvals, count }: ReturnType<typeof useStream>) {
         <button type="button" className={iconButton} aria-label="Fold the rail" onClick={() => setRailFolded(true)}><ChevronRight size={16} aria-hidden="true" /></button>
       </div>
       {list.error && <p role="alert" className="mx-3 mt-2 text-xs text-lw-error">{list.error}</p>}
-      {list.loaded && count === 0
-        ? <div className="flex flex-1 flex-col items-center justify-center gap-3 px-8 text-center">
-            <Empty><p className="m-0 text-[12.5px] leading-normal text-lw-text-2">What agents ask, the decisions of your work and alerts appear here when they come.</p></Empty>
-          </div>
-        : <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto p-3"><Stream list={list} approvals={approvals} /></div>}
+      <Stream list={list} approvals={approvals} empty={<p className="m-0 text-[12.5px] leading-normal text-lw-text-2">What agents ask, the decisions of your work and alerts appear here when they come.</p>} />
       <RailFooter hidden={list.hidden} fyi={list.fyi} />
     </aside>
   )

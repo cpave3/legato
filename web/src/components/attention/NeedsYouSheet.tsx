@@ -5,7 +5,7 @@ import { useModalLayer } from "../ui/useModalLayer"
 import { setFocusMode, useFocusMode } from "../../lib/focusMode"
 import { counted, railLeavesOut } from "../../lib/needsYou"
 import { FocusButton } from "../approvals/ApprovalTray"
-import { Empty, Stream } from "./Stream"
+import { Stream } from "./Stream"
 import { useStream } from "../../hooks/useNeedsYou"
 
 // NeedsYouSheet is the Attention rail on a phone: the same list, in a sheet over the page that Mission Control's bell opens.
@@ -37,10 +37,7 @@ export function NeedsYouSheet({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full text-lw-text-2 hover:text-lw-text"><X size={20} /></button>
         </div>
         {list.error && <p role="alert" className="mx-4 mb-2 text-xs text-lw-error">{list.error}</p>}
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
-          <Stream list={list} approvals={approvals} />
-          {list.loaded && count === 0 && <div className="flex flex-col items-center gap-2 py-10 text-center"><Empty /></div>}
-        </div>
+        <Stream list={list} approvals={approvals} />
         <div className="flex gap-1.5 border-t border-lw-line px-4 py-3 text-xs text-lw-text-2">
           {left && <><span>{left}</span><span>·</span></>}
           <Link to="/attention?view=all" onClick={onClose} className="text-lw-link hover:underline">All in Attention</Link>

@@ -36,10 +36,10 @@ export function EntryHead({ item, here, when }: { item: Pick<AttentionItem, "sig
   )
 }
 
-const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50"
+const buttonShape = "inline-flex min-h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium disabled:opacity-50 aria-disabled:opacity-50"
 export const button = `${buttonShape} border-lw-line-strong/40 bg-lw-raised text-lw-text hover:bg-lw-selected`
 const primaryButton = `${buttonShape} border-lw-accent bg-lw-accent text-[var(--theme-canvas,#fff)] hover:brightness-110`
-export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50"
+export const quiet = "inline-flex min-h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-lw-text-2 hover:text-lw-text disabled:opacity-50 aria-disabled:opacity-50"
 
 function hrefOf(action: AttentionAction, item: AttentionItem): { path: string } | { external: string } | null {
   if (action.href) {
@@ -66,7 +66,7 @@ export interface NeedsYouRowProps {
 
 function Dismiss({ item, pending, onDismiss }: Pick<NeedsYouRowProps, "item" | "pending" | "onDismiss">) {
   if (!onDismiss || item.no_dismiss) return null
-  return <button type="button" className={quiet} disabled={pending} onClick={() => onDismiss(item)}>Dismiss</button>
+  return <button type="button" data-keep={`dismiss:${item.id}`} className={quiet} aria-disabled={pending || undefined} onClick={() => { if (!pending) onDismiss(item) }}>Dismiss</button>
 }
 
 // NeedsYouRow draws one item of Attention: what kind it is, who
@@ -114,9 +114,10 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         {executes.map((action) => (
-          <button key={action.id} type="button" disabled={pending}
+          <button key={action.id} type="button" data-keep={`do:${item.id}/${action.id}`} aria-disabled={pending || undefined}
             className={action.intent === "primary" ? primaryButton : button}
             onClick={() => {
+              if (pending) return
               if (action.confirmation && !window.confirm(action.confirmation)) return
               onAction(item, action.id)
             }}>
@@ -132,8 +133,8 @@ export function NeedsYouRow({ item, onAction, onDismiss, here, pending }: NeedsY
           const target = hrefOf(action, item)
           if (!target) return null
           return "external" in target
-            ? <a key={action.id} href={target.external} target="_blank" rel="noopener noreferrer" className={action.intent === "primary" ? primaryButton : button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
-            : <Link key={action.id} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
+            ? <a key={action.id} data-keep={`do:${item.id}/${action.id}`} href={target.external} target="_blank" rel="noopener noreferrer" className={action.intent === "primary" ? primaryButton : button}>{action.label} <ExternalLink size={12} aria-hidden="true" /></a>
+            : <Link key={action.id} data-keep={`do:${item.id}/${action.id}`} to={target.path} className={action.intent === "primary" ? primaryButton : button}>{action.label}</Link>
         })}
         <span className="flex-1" />
         <Dismiss item={item} pending={pending} onDismiss={onDismiss} />

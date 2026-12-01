@@ -10,7 +10,7 @@ import { useNow } from "../../hooks/useNow"
 import { useWorkNow } from "../../hooks/useWorkNow"
 import { ActsProvider } from "../mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../mission/act/DecisionAction"
-import { Chip } from "../mission/parts"
+import { Chip, KeepPlace } from "../mission/parts"
 import { EntryHead } from "../needsYou/NeedsYouRow"
 
 // The work's decisions in Attention: each is made as on Mission Control, and
@@ -20,16 +20,17 @@ import { EntryHead } from "../needsYou/NeedsYouRow"
 export interface Seen { sources: WorkSource[]; now: number }
 
 // DecisionActs is what the decisions of some items act through.
-export function DecisionActs({ items, children }: { items: AttentionItem[]; children: (seen: Seen) => ReactNode }) {
+// It scrolls them, and keeps the focus and the place as they move.
+export function DecisionActs({ items, className, children }: { items: AttentionItem[]; className?: string; children: (seen: Seen) => ReactNode }) {
   const decisions = items.flatMap((item) => decisionOf(item) ?? [])
   const now = useNow(10_000)
   const work = useWorkNow(now, "The decisions below are", decisions.length > 0)
   const acted = decisions.map(({ item }) => ({ ...work.view?.items.find((each) => each.task_id === item.task_id), ...item }))
   return (
-    <ActsProvider items={acted} off={work.off}>
+    <KeepPlace className={className}><ActsProvider items={acted} off={work.off}>
       {work.late && decisions.length > 0 && <p role="status" className="m-0 rounded-lg border border-lw-needs/50 bg-lw-needs-soft px-3 py-2 text-xs leading-snug text-lw-text"><b className="font-semibold">{work.late.title}</b> {work.late.detail}</p>}
       {children({ sources: work.view?.sources ?? [], now })}
-    </ActsProvider>
+    </ActsProvider></KeepPlace>
   )
 }
 
@@ -62,7 +63,7 @@ export function DecisionRow({ item, seen, here }: { item: AttentionItem; seen: S
   return (
     <article aria-label={item.title} data-here={here ? "true" : undefined} className={entryCard(here === true)}>
       <EntryHead item={item} here={here} when={when} />
-      <Link to={item.work_href ?? ""} className="m-0 break-words text-[13px] font-semibold leading-snug text-lw-text no-underline hover:underline">{item.title}</Link>
+      <Link data-keep={`title:${item.work?.task_id}`} to={item.work_href ?? ""} className="m-0 break-words text-[13px] font-semibold leading-snug text-lw-text no-underline hover:underline">{item.title}</Link>
       <DecisionBody item={item} seen={seen} />
     </article>
   )

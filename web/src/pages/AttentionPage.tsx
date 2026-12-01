@@ -145,10 +145,10 @@ function AttentionCard({ item, seen, pending, onAction, onDismiss }: AttentionCa
           <div className="flex flex-wrap items-center gap-2">
             {item.tier && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-300">{needsYouKinds[needsYouKind(item)].word}</span>}
             {item.work_href && <span className="font-lw-mono text-xs text-zinc-400">{item.task_key}</span>}
-            <h3 className="min-w-0 break-words font-medium text-zinc-100">{item.work_href ? <Link to={item.work_href} className="no-underline hover:underline">{item.title}</Link> : item.title}</h3>
+            <h3 className="min-w-0 break-words font-medium text-zinc-100">{item.work_href ? <Link data-keep={`title:${item.work?.task_id}`} to={item.work_href} className="no-underline hover:underline">{item.title}</Link> : item.title}</h3>
             {item.producer !== "work" && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-zinc-400">{item.producer}</span>}
             {urgent && <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-xs text-red-400">{item.urgency}</span>}
-            {item.decision?.last_known ? <Chip>Last known</Chip> : <span className="text-xs text-zinc-500">{shortAge(item.decision?.since ?? item.updated_at)}</span>}
+            {decision?.decision.last_known ? <Chip>Last known</Chip> : <span className="text-xs text-zinc-500">{shortAge(item.decision?.since ?? item.updated_at)}</span>}
           </div>
           {decision
             ? <div className="mt-1.5 flex flex-col gap-2"><DecisionBody item={item} seen={seen} /></div>
@@ -290,7 +290,7 @@ export function AttentionPage() {
           <Button variant="outline" onClick={() => void refresh()}>Retry</Button>
         </InlineNotice>}
       </header>
-      {items !== null && <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      {items !== null && <main className="flex min-h-0 flex-1 flex-col"><DecisionActs items={allItems} className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">{(seen) => <>
         {!error && allItems.length === 0 && !setupIncomplete && (
           <div className="mb-6 flex flex-col items-center gap-3 rounded-xl border border-emerald-900/60 bg-emerald-950/20 px-4 py-8 text-center">
             <CheckCircle size={42} className="text-emerald-500" />
@@ -304,8 +304,7 @@ export function AttentionPage() {
             <SetupChecklistButton baseUrl={baseUrl} label="Open the setup checklist" />
           </div>
         )}
-        <DecisionActs items={allItems}>
-          {(seen) => <div className="mt-2 space-y-8">
+        <div className="mt-2 space-y-8">
             {sections.map(({ id, title, description, icon: Icon }) => {
               const listed = allItems.filter((item) => attentionSection(item) === id)
               if (listed.length === 0) return null
@@ -325,9 +324,8 @@ export function AttentionPage() {
                 </section>
               )
             })}
-          </div>}
-        </DecisionActs>
-      </main>}
+        </div>
+      </>}</DecisionActs></main>}
     </div>
   )
 }

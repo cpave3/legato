@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { QueryClientProvider } from "@tanstack/react-query"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import stream from "../../lib/__tests__/fixtures/attention-stream.json"
@@ -8,6 +9,7 @@ import { stateText } from "../../lib/mission"
 import type { WorkDecision, WorkView } from "../../lib/workItems"
 import { AttentionPage } from "../../pages/AttentionPage"
 import { MissionControlPage } from "../../pages/MissionControlPage"
+import { createQueryClient } from "../../lib/query"
 import { resetRailState } from "../../lib/railState"
 import { renderWithQueryClient } from "../../test/renderWithQueryClient"
 import { NeedsYouRail } from "../attention/NeedsYouRail"
@@ -27,7 +29,7 @@ vi.mock("../../hooks/useAgentSelection", () => ({ useAgentSelection: () => ({ se
 let view: WorkView
 let items: AttentionItem[]
 let writes: { path: string; body?: Record<string, unknown> }[]
-let acted: (id: string) => Response
+let acted: (id: string) => Response | Promise<Response>
 let reads: string[]
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })
@@ -44,6 +46,7 @@ beforeEach(() => {
   apiFetch.mockImplementation((_: string, path: string, init?: RequestInit) => {
     if (init?.method) {
       writes.push({ path, body: init.body ? JSON.parse(init.body as string) as Record<string, unknown> : undefined })
+      if (path.endsWith("/park")) return Promise.resolve(json({ key: "PROP-629", stops: [], confirm: "w1", parked: writes.at(-1)?.body?.confirm === "w1" }))
       const of = /^\/api\/work-items\/([^/]+)\/act$/.exec(path)
       return Promise.resolve(of ? acted(of[1]) : json({}))
     }
@@ -58,7 +61,11 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); apiFetch.mockReset(); vi.restoreAllMocks() })
 
-const openRail = (path = "/board") => renderWithQueryClient(<MemoryRouter initialEntries={[path]}><NeedsYouRail /></MemoryRouter>)
+function openRail(path = "/board") {
+  const client = createQueryClient()
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><NeedsYouRail /></MemoryRouter></QueryClientProvider>)
+  return client
+}
 const rail = () => screen.getByRole("complementary", { name: "Attention" })
 const entries = async () => { await screen.findByRole("article", { name: items[0].title }); return within(rail()).getAllByRole("article") }
 const entry = async (key: string) => { const all = await entries(); return all.find((each) => within(each).queryByText(key))! }
@@ -178,6 +185,103 @@ describe("the stream", () => {
     expect(within(dialog).getByRole("button", { name: "Run another pass" })).toBeInTheDocument()
   })
 
+  it("says why the last entry's press was refused, once the entry is gone", async () => {
+    items = items.filter((each) => each.task_id === "LEG-731")
+    openRail()
+    await ready("Merge #511: LEG-731, in a new tab")
+    acted = () => { items = []; return json({ error: "#511 merged", item: view.items.find((each) => each.task_id === "LEG-731") }, 409) }
+    fireEvent.click(screen.getByLabelText("Merge #511: LEG-731, in a new tab"))
+    expect(await within(rail()).findByText("Nothing waits here")).toBeInTheDocument()
+    expect(within(rail()).getByText("#511 merged").closest("[role=status]")).toHaveTextContent("LEG-731")
+  })
+
+  it("keeps a dialog, and what was typed, when the last entry goes", async () => {
+    items = items.filter((each) => each.task_id === "PROP-629")
+    const client = openRail()
+    await ready("Decide: PROP-629")
+    fireEvent.click(screen.getByLabelText("Decide: PROP-629"))
+    fireEvent.click(await screen.findByRole("button", { name: "Message the author" }))
+    const box = await screen.findByRole("textbox")
+    fireEvent.change(box, { target: { value: "Keep the old name" } })
+    items = []
+    await client.invalidateQueries()
+    expect(await within(rail()).findByText("Nothing waits here")).toBeInTheDocument()
+    expect(screen.getByRole("textbox")).toHaveValue("Keep the old name")
+    expect(screen.getByText("This no longer waits for you.")).toBeInTheDocument()
+  })
+
+  it("parking from the rail reads both places again", async () => {
+    openRail()
+    await ready("Decide: PROP-629")
+    fireEvent.click(screen.getByLabelText("Decide: PROP-629"))
+    fireEvent.click(await screen.findByRole("button", { name: "Park…" }))
+    const dialog = within(await screen.findByRole("dialog", { name: "Park PROP-629" }))
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Not now" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Show what it stops" }))
+    reads = []
+    fireEvent.click(await dialog.findByRole("button", { name: "Park PROP-629" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(reads).toEqual(expect.arrayContaining(["/api/work-items", "/api/attention?view=rail"]))
+  })
+
+  const inRail = (name: string) => within(rail()).getByLabelText(name)
+
+  it("shares a press with the page beside it, and posts no choice twice", async () => {
+    renderWithQueryClient(<MemoryRouter initialEntries={["/board"]}><MissionControlPage /><NeedsYouRail /></MemoryRouter>)
+    await entries()
+    const mission = within(screen.getByRole("region", { name: "Needs you" }))
+    await waitFor(() => expect(inRail("Decide: PROP-629")).toBeEnabled())
+    const { promise: held, resolve: answer } = Promise.withResolvers<Response>()
+    const pass = async (button: HTMLElement) => { fireEvent.click(button); return within(await screen.findByRole("dialog", { name: "PROP-629: Decide" })).findByRole("button", { name: "Run another pass" }) }
+    const first = await pass(mission.getByLabelText("Decide: PROP-629"))
+    const second = await pass(inRail("Decide: PROP-629"))
+    writes = []
+    acted = () => held
+    fireEvent.click(first)
+    await waitFor(() => expect(inRail("Decide: PROP-629")).toHaveAttribute("aria-disabled", "true"))
+    fireEvent.click(second)
+    fireEvent.click(inRail("Decide: PROP-629"))
+    answer(json({ error: "GitHub did not answer" }, 502))
+    expect(await within(await entry("PROP-629")).findByText("GitHub did not answer")).toBeInTheDocument()
+    expect(mission.getByText("GitHub did not answer")).toBeInTheDocument()
+    expect(writes.filter(({ path }) => path.includes("PROP-629")).map(({ body }) => body?.choice)).toEqual(["another_pass"])
+  })
+
+  it("keeps the focus on what is pressed, and as entries are ranked again", async () => {
+    const client = openRail()
+    await entries()
+    await ready("Merge #511: LEG-731, in a new tab")
+    const merge = inRail("Merge #511: LEG-731, in a new tab")
+    merge.focus()
+    acted = () => {
+      decide("LEG-731", { waiting: { id: 1, since: "", until: "", text: "Opened on GitHub." } })
+      return json({ decision: {}, item: {} })
+    }
+    fireEvent.click(merge)
+    await within(rail()).findByText("Opened on GitHub.")
+    expect(inRail("Waiting for GitHub: LEG-731")).toHaveFocus()
+    items = [items[0], items[1], ...items.slice(3, 8), items[2], items[8]]
+    await client.invalidateQueries()
+    await waitFor(() => expect(within(rail()).getAllByRole("article")[2]).toHaveAccessibleName(items[2].title))
+    expect(inRail("Waiting for GitHub: LEG-731")).toHaveFocus()
+    items = items.filter((each) => each.task_id !== "LEG-731")
+    await client.invalidateQueries()
+    await waitFor(() => expect(within(rail()).queryByText("LEG-731")).toBeNull())
+    expect(rail()).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it("keeps the focus in the rail when an item that was done leaves", async () => {
+    items[0].actions = [{ id: "done", label: "Done", kind: "execute" }]
+    const client = openRail()
+    const done = within((await entries())[0]).getByRole("button", { name: "Done" })
+    done.focus()
+    items = items.slice(1)
+    fireEvent.click(done)
+    await waitFor(() => expect(within(rail()).queryByText("Which key?")).toBeNull())
+    expect(rail()).toContainElement(document.activeElement as HTMLElement)
+    void client
+  })
+
   it("opens the item's page for a decision whose work could not be read", async () => {
     items = items.map((each) => each.producer === "work" ? { ...each, decision: undefined, work: undefined, work_href: undefined, task_key: undefined } : each)
     openRail()
@@ -202,6 +306,18 @@ describe("the stream", () => {
     await screen.findByRole("complementary", { name: "Attention, folded" })
     expect(await screen.findByRole("button", { name: "Merge: Make the timing-dependent Go tests deterministic" })).toBeInTheDocument()
     expect(reads).not.toContain("/api/work-items")
+  })
+
+  it("keeps the focus on a press in the sheet", async () => {
+    renderWithQueryClient(<MemoryRouter><NeedsYouSheet onClose={() => {}} /></MemoryRouter>)
+    await screen.findByRole("article", { name: items[0].title })
+    await ready("Merge #511: LEG-731, in a new tab")
+    const merge = screen.getByLabelText("Merge #511: LEG-731, in a new tab")
+    merge.focus()
+    acted = () => { decide("LEG-731", { waiting: { id: 1, since: "", until: "", text: "Opened on GitHub." } }); return json({ decision: {}, item: {} }) }
+    fireEvent.click(merge)
+    await screen.findByText("Opened on GitHub.")
+    expect(screen.getByLabelText("Waiting for GitHub: LEG-731")).toHaveFocus()
   })
 
   it("is the same list in a phone's sheet, whose dialogs close before it", async () => {
@@ -243,6 +359,20 @@ describe("the list of every item", () => {
     await ready("Merge #511: LEG-731, in a new tab")
     fireEvent.click(within(row).getByLabelText("Merge #511: LEG-731, in a new tab"))
     await waitFor(() => expect(writes[0]?.path).toBe("/api/work-items/LEG-731/act"))
+  })
+
+  it("says nothing is last known of what an agent asks itself, and keeps the focus on a press", async () => {
+    items[0].decision = { ...items[0].decision!, last_known: true }
+    openAll()
+    const asked = (await screen.findByRole("heading", { name: "Which key?" })).closest("li")!
+    expect(within(asked).queryByText("Last known")).toBeNull()
+    await ready("Merge #511: LEG-731, in a new tab")
+    const merge = screen.getByLabelText("Merge #511: LEG-731, in a new tab")
+    merge.focus()
+    acted = () => { decide("LEG-731", { waiting: { id: 1, since: "", until: "", text: "Opened on GitHub." } }); return json({ decision: {}, item: {} }) }
+    fireEvent.click(merge)
+    await screen.findByText("Opened on GitHub.")
+    expect(screen.getByLabelText("Waiting for GitHub: LEG-731")).toHaveFocus()
   })
 
   it("says a question is not answered rather than dismissed, where it is a decision", async () => {
