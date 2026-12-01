@@ -3121,7 +3121,7 @@
           }
         }
       ],
-      "description": "Hold the run until the operator chooses one of the options, from a needs-you item or the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
+      "description": "Hold the run until the operator chooses one of the options, on Mission Control, in Attention or on the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
       "properties": {
         "body": {
           "description": "More for the operator to read before choosing: Markdown",
@@ -3157,7 +3157,7 @@
           }
         },
         "title": {
-          "description": "What the operator is asked, the needs-you item's title",
+          "description": "What the operator is asked",
           "type": "string",
           "x-legato": {
             "context": "with",
@@ -4181,7 +4181,7 @@
       "properties": {
         "notify": {
           "default": true,
-          "description": "While it waits, a needs-you item asks the operator to review and merge the pull request, and says when it conflicts or CI fails",
+          "description": "While it waits, the run's page asks the operator to review and merge the pull request, and says when it conflicts or CI fails. Mission Control and Attention ask once only the operator can move it on, whatever this is",
           "type": "boolean",
           "x-legato": {
             "expressions": false,
@@ -4223,7 +4223,7 @@
           }
         },
         "task": {
-          "description": "The task, or a task ID, whose pull request it is: its needs-you item is on that card, and Resume agent starts that card's agent. The run's task input when empty",
+          "description": "The task, or a task ID, whose pull request it is: the run's page asks for that card, and Resume agent starts that card's agent. The run's task input when empty",
           "type": "string",
           "x-legato": {
             "context": "with",
@@ -6963,7 +6963,7 @@
         "type": "workflow.run"
       },
       {
-        "description": "Hold the run until the operator chooses one of the options, from a needs-you item or the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
+        "description": "Hold the run until the operator chooses one of the options, on Mission Control, in Attention or on the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
         "group": "Control",
         "outputs": [
           {
