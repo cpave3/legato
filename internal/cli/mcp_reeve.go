@@ -101,6 +101,7 @@ func (m *mcpTools) reeveSession() bool {
 
 func (m *mcpTools) reeveTools() []mcpserver.Tool {
 	tools := []mcpserver.Tool{m.reeveDocs(), m.reeveStatus(), m.reeveLogs(), m.reeveAPI(), m.watchAgent(), m.unwatchAgent(), m.listWatches()}
+	tools = append(tools, m.workTools()...)
 	if m.opts.Reeve.ChangeSets != nil {
 		tools = append(tools, m.proposeChanges(), m.restartLegato(), m.proposeConfigEdit(), m.draftWorkflow())
 	}
@@ -313,7 +314,7 @@ func (m *mcpTools) callAPI(ctx context.Context, method, path string, raw json.Ra
 
 type watchAgentInput struct {
 	TaskID string   `json:"task_id" jsonschema:"the task whose agent to watch"`
-	Events []string `json:"events,omitempty" jsonschema:"what to be told of: waiting (a question or permission prompt), idle, background (only background work runs), error, exited, note (a task note added), pr (a pull request opened or changed), stage (its stage moved; finished is told whatever you ask); all when left out"`
+	Events []string `json:"events,omitempty" jsonschema:"what to be told of: work (its work item enters or leaves Needs you, or Stalled waiting for a nudge), waiting (it waits for the operator, or for you), error, exited, note (a task note added): those five when left out. Ask for idle (it ended its turn) or stage (its stage moved) only when your next step waits for that. An agent reaching finished is told whatever you ask"`
 }
 
 type unwatchAgentInput struct {
@@ -323,7 +324,7 @@ type unwatchAgentInput struct {
 func (m *mcpTools) watchAgent() mcpserver.Tool {
 	return mcpserver.NewTool(mcpserver.Definition{
 		Name: "watch_agent", Title: "Watch an agent",
-		Description: "Be told when an agent waits for the operator, goes idle, works only in the background, errors, exits, adds a task note or has a pull request opened or changed. A [legato agent] message arrives between your turns with what changed and the agent's last message; do not poll it. Watching asks no approval, outlives a restart, and ends when the agent exits. Agents you start or message through a change set are watched already, while reeve.watch.started is on.",
+		Description: "Be told when an agent's work item enters or leaves Needs you, or stalls and waits for a nudge, and when the agent waits for the operator, errors, exits or adds a task note. A [legato agent] message arrives between your turns with what changed; do not poll it. Progress is not told: work_items has it. Watching asks no approval, outlives a restart, and ends when the agent has exited and its work item is done, parked or gone. Agents you start or message through a change set are watched already, while reeve.watch.started is on.",
 	}, func(ctx context.Context, in watchAgentInput) (mcpserver.Result, error) {
 		if err := m.mustBeReeve(ctx); err != nil {
 			return mcpserver.Result{}, err

@@ -108,3 +108,22 @@ func (s *Store) HasReeveWatchEventKind(ctx context.Context, kind string) (bool, 
 	err := s.db.GetContext(ctx, &found, `SELECT EXISTS(SELECT 1 FROM reeve_watch_events WHERE json_extract(body, '$.kind') = ?)`, kind)
 	return found, err
 }
+
+// QueueReeveWatchNews queues what happened on a watched task and records what
+// the watcher saw, both or neither.
+func (s *Store) QueueReeveWatchNews(ctx context.Context, taskID string, bodies []string, seen string) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, body := range bodies {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO reeve_watch_events (task_id, body) VALUES (?, ?)`, taskID, body); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE reeve_watches SET seen = ? WHERE task_id = ?`, seen, taskID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

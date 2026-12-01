@@ -99,14 +99,7 @@ func (e *WorkEngine) refuseLooker(ctx context.Context, executionID string) error
 
 // runningSlot is the slot of a running execution's agent.
 func (e *WorkEngine) runningSlot(ctx context.Context, executionID string) (string, error) {
-	execution, err := e.db.GetExecution(ctx, executionID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && (execution.Status != store.ExecutionRunning || execution.AgentSessionID == nil)) {
-		return "", fmt.Errorf("%w: no running agent has the execution %q", ErrConditionNotAllowed, executionID)
-	}
-	if err != nil {
-		return "", err
-	}
-	session, err := e.db.GetAgentSessionByID(ctx, *execution.AgentSessionID)
+	session, err := e.runningSession(ctx, executionID)
 	if err != nil {
 		return "", err
 	}

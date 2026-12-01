@@ -56,9 +56,9 @@ func (s *Server) registerReeveRoutes(mux *routeMux) {
 	mux.HandleFunc("DELETE /api/reeve/engram/threads/{id}", s.reeveEngramRemoveHandler(ReeveEngramKeeper.CloseThread))
 }
 
-// serveReeveToken lets a Reeve API token reach the read routes only: a
-// change goes to the person as a change set, and never routes are refused
-// whatever is approved.
+// serveReeveToken lets a Reeve API token reach the read routes, and the few
+// changes that are its own (reeveOwnCalls): any other change goes to the
+// person as a change set, and never routes are refused whatever is approved.
 func (s *Server) serveReeveToken(w http.ResponseWriter, r *http.Request, next http.Handler, token string) {
 	if s.reeve == nil {
 		writeIntegrationError(w, http.StatusUnauthorized, "unauthorized", "unknown Reeve token")
@@ -69,10 +69,10 @@ func (s *Server) serveReeveToken(w http.ResponseWriter, r *http.Request, next ht
 		writeIntegrationError(w, http.StatusUnauthorized, "unauthorized", "unknown or revoked Reeve token")
 		return
 	}
-	switch info := ClassifyRequest(r); info.Class {
-	case ClassRead:
+	switch info := ClassifyRequest(r); {
+	case info.Class == ClassRead, info.ReeveOwn():
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), reeveKey{}, id)))
-	case ClassNever:
+	case info.Class == ClassNever:
 		writeIntegrationError(w, http.StatusForbidden, "never", "the Reeve may never "+lowerFirst(info.Description))
 	default:
 		writeIntegrationError(w, http.StatusForbidden, "needs_approval", info.Description+" is a "+string(info.Class)+" call: propose it as a change set for the operator to approve")

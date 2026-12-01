@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"strings"
+
+	"github.com/cpave3/legato/internal/service"
 )
 
 type commandHandler func([]string) int
@@ -441,7 +443,12 @@ func commandTree() *commandDef {
 
 	const waitsFor = "What it waits for: merged:owner/name#12, closed:KEY, or running:KEY@instance (a worker's name or ID; here, or no instance, for this Legato)"
 	workTask := optionalArg("task", "A card's ID or its ticket's key; an agent's own card in a session, which it may leave out")
-	work := group("work", "Say what a work item waits for: any card on the host, your own in a session", []string{"legato work block LEG-731 --on merged:acme/widget#12 --reason \"its schema first\""},
+	work := group("work", "Where work stands, and what it waits for: any card on the host, your own in a session", []string{"legato work list --lane needs", "legato work block LEG-731 --on merged:acme/widget#12 --reason \"its schema first\""},
+		leaf("list", "List the work items by lane, with each one's state and reason; in a session, others by key, title and state", runWorkListContract, nil,
+			[]commandFlag{valueFlag("lane", strings.Join(service.WorkLaneNames(), "|"), "Only the items of this lane"), jsonFlag},
+			"legato work list", "legato work list --lane needs --json"),
+		leaf("show", "Show one work item: its state and rule, conditions, decision and history; in a session, another's key, title and state", runWorkShowContract, []argumentDef{workTask}, []commandFlag{jsonFlag},
+			"legato work show LEG-731", "legato work show --json"),
 		leaf("block", "Declare that a card waits for a pull request to merge, a ticket to close, or an instance to run something", runWorkBlockContract, []argumentDef{workTask},
 			[]commandFlag{valueFlag("on", "condition", waitsFor), valueFlag("reason", "text", "Why, in a sentence"), jsonFlag},
 			"legato work block LEG-731 --on merged:acme/widget#12 --reason \"its schema first\"", "legato work block --on closed:LEG-730 --reason \"uses its API\" --json", "legato work block CE-8 --on running:LEG-730@vm-1 --reason \"tests against it\""),

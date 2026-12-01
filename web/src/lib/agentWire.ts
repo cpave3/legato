@@ -7,7 +7,7 @@ import type { RepositoryCacheStatus } from "./preparingAgents"
 // shows. Types only, so lib and hooks alike can name them.
 export interface WSMessage {
   type: "agent_output" | "agent_list" | "agents_changed" | "prompt_state" | "error" | "chimera_event" | "chimera_sync_required"
-    | "subscribe_agent" | "unsubscribe_agent" | "send_keys" | "resize" | "detect_prompt" | "refresh_pane"
+    | "subscribe_agent" | "unsubscribe_agent" | "send_keys" | "resize" | "viewing" | "detect_prompt" | "refresh_pane"
     | "agent_message" | "agent_message_sent" | "agent_interrupt" | "agent_permission" | "agent_question"
     | "plan_proposed" | "plan_verdict" | "plan_changed" | "swarm_changed" | "cards_changed" | "pr_status_changed" | "review_changed" | "workflow_changed" | "attention_changed" | "work_items_changed" | "approvals_changed"
     | "answer_terminal_prompt" | "terminal_prompt_answered"

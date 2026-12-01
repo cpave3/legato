@@ -21,8 +21,10 @@ const brokerOwnerPoll = time.Second
 
 // workRuntime is the state engine of one process.
 type workRuntime struct {
+	links    *service.WorkLinks
 	engine   *service.WorkEngine
 	contains *service.CommitContainment
+	ctx      context.Context
 	stop     func()
 }
 
@@ -31,6 +33,14 @@ type workRuntime struct {
 // start and every WorkLinkSweepEvery, and what an event names as it happens.
 // The engine serves what is kept in any process.
 func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, owner func() bool, send func(context.Context, ipc.Message)) *workRuntime {
+	rt := newWorkRuntime(ctx, cfg, db, bus, send)
+	rt.start(bus, owner)
+	return rt
+}
+
+// newWorkRuntime is the engine as the broker's tools and the API read it,
+// which computes nothing until it is started.
+func newWorkRuntime(ctx context.Context, cfg *config.Config, db *store.Store, bus *events.Bus, send func(context.Context, ipc.Message)) *workRuntime {
 	ctx, cancel := context.WithCancel(ctx)
 	links := service.NewWorkLinks(db, cfg.GitHub.AppLogins)
 	disagreements := service.NewWorkDisagreements(db, nil)
@@ -54,6 +64,12 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 	if bus != nil {
 		engine.Watch(ctx, bus)
 	}
+	return &workRuntime{links: links, engine: engine, contains: contains, ctx: ctx, stop: cancel}
+}
+
+// start computes while this process serves the broker.
+func (rt *workRuntime) start(bus *events.Bus, owner func() bool) {
+	ctx, links := rt.ctx, rt.links
 	links.Watch(ctx, bus, owner)
 	go func() {
 		started, begun := context.WithCancel(ctx)
@@ -64,7 +80,6 @@ func startWork(ctx context.Context, cfg *config.Config, db *store.Store, bus *ev
 		begun()
 		whileBrokerOwner(ctx, owner, service.WorkLinkSweepEvery, links.SweepNow)
 	}()
-	return &workRuntime{engine: engine, contains: contains, stop: cancel}
 }
 
 // newWorkConditions is the state engine as what declares and clears

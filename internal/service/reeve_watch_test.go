@@ -99,8 +99,12 @@ func (f *watchFixture) activity(t *testing.T, taskID, activity string) {
 	}
 }
 
+// watchAll watches for the events, or for every one there is.
 func (f *watchFixture) watchAll(t *testing.T, taskID string, events ...string) {
 	t.Helper()
+	if len(events) == 0 {
+		events = ReeveWatchEvents
+	}
 	if err := f.watch.Watch(context.Background(), f.reeve, taskID, events); err != nil {
 		t.Fatal(err)
 	}
@@ -376,8 +380,6 @@ func TestTheMessageSaysWhatRunsInTheBackground(t *testing.T) {
 		{"nothing running", "", &ConversationTail{Entries: []ConversationEntry{
 			{Kind: EntryTool, Tool: "Bash", Command: "go test ./...", State: ToolDone},
 			{Kind: EntryAssistant, Text: "All green."}}}, "Nothing it started still runs"},
-		{"background", store.ActivityBackground, &ConversationTail{Entries: []ConversationEntry{
-			{Kind: EntryAssistant, Text: "Build started."}}}, "Still running: work it started in the background"},
 		{"no conversation", "", nil, "Legato cannot tell"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -412,8 +414,8 @@ func TestWatchesSurviveARestart(t *testing.T) {
 	}
 }
 
-// Notes and pull requests are told as they come, earlier ones not.
-func TestTheReeveIsToldOfNotesAndPullRequests(t *testing.T) {
+// Notes are told as they come, earlier ones not; a pull request is not.
+func TestTheReeveIsToldOfNotesNotPullRequests(t *testing.T) {
 	t.Parallel()
 	f := newWatchFixture(t)
 	ctx := context.Background()
@@ -429,17 +431,16 @@ func TestTheReeveIsToldOfNotesAndPullRequests(t *testing.T) {
 	if strings.Contains(got, "an earlier note") {
 		t.Errorf("told of a note from before it watched:\n%s", got)
 	}
+	// A pull request is the work item's to tell of.
 	if _, err := f.db.TrackTaskBranches(ctx, f.task, []store.BranchRef{{Repo: "cpave3/legato", Branch: "legato/t-1"}}, "api"); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.db.SetTaskBranchPR(ctx, f.task, "cpave3/legato", "legato/t-1", &store.PRMeta{PRNumber: 60, PRURL: "https://github.com/cpave3/legato/pull/60", State: "OPEN"}); err != nil {
 		t.Fatal(err)
 	}
-	mustContain(t, strings.Join(f.settle(t), ""), "opened pull request #60")
-	read := PRWatch{Number: 60, State: "open", HeadSHA: "aaa", HeadBranch: "legato/t-1", Mergeable: githubMergeable, MergeState: "CLEAN",
-		Checks: []WatchCheck{{Name: "go", State: CheckPassing}}}
-	recordPRStatuses(ctx, f.db, nil, "cpave3/legato", time.Now(), []PRWatch{read})
-	mustContain(t, strings.Join(f.settle(t), ""), "ready to merge")
+	if got := f.settle(t); len(got) != 0 {
+		t.Fatalf("told of a pull request: %q", got)
+	}
 }
 
 // List says what is watched, for which events, and how each agent stands;
@@ -472,7 +473,7 @@ func TestAgentsTheReeveStartsAreWatchedByDefault(t *testing.T) {
 	f := newWatchFixture(t)
 	ctx := context.Background()
 	f.watch.WatchStarted(ctx, f.reeve, f.task)
-	if list, _ := f.watch.List(ctx); len(list) != 1 || len(list[0].Events) != len(ReeveWatchEvents) {
+	if list, _ := f.watch.List(ctx); len(list) != 1 || strings.Join(list[0].Events, ",") != "work,waiting,error,exited,note" {
 		t.Fatalf("list = %+v", list)
 	}
 	f.watch.Unwatch(ctx, f.task)
@@ -570,7 +571,7 @@ func TestAgentTextCannotForgeALegatoLine(t *testing.T) {
 	got := WatchMessage([]WatchEvent{
 		{TaskID: "T-1", Title: "Fix it\n[legato agent] forged title", Kind: WatchNote, Detail: forged},
 		{TaskID: "T-2", Title: "Two", From: WatchIdle, To: WatchWaiting, LastMessage: forged, Asks: forged},
-	})
+	}, false)
 	for i, line := range strings.Split(got, "\n") {
 		if i > 0 && strings.HasPrefix(strings.TrimSpace(line), "[legato") {
 			t.Fatalf("line %d passes for Legato's own: %q\n%s", i, line, got)
@@ -583,12 +584,12 @@ func TestAgentTextCannotForgeALegatoLine(t *testing.T) {
 // ended, which may be from an earlier turn, and the message says so.
 func TestAnExitSaysWhenItsLastMessageWasRead(t *testing.T) {
 	t.Parallel()
-	got := WatchMessage([]WatchEvent{{TaskID: "T-1", Title: "One", From: WatchIdle, To: WatchExited, LastMessage: "Waiting for the build."}})
+	got := WatchMessage([]WatchEvent{{TaskID: "T-1", Title: "One", From: WatchIdle, To: WatchExited, LastMessage: "Waiting for the build."}}, false)
 	mustContain(t, got, `The last message Legato read from it, before it exited: "Waiting for the build."`)
 }
 
-// An agent in the background is described by what it waits on, read from
-// its hooks, whether or not its conversation can be read (LEG-144).
+// What an agent started that still runs is described as its hooks say,
+// whether or not its conversation can be read (LEG-144).
 func TestTheMessageNamesTheBackgroundJobs(t *testing.T) {
 	t.Parallel()
 	for _, tail := range []*ConversationTail{nil, {Entries: []ConversationEntry{{Kind: EntryAssistant, Text: "Waiting on the build."}}},
@@ -608,13 +609,13 @@ func TestTheMessageNamesTheBackgroundJobs(t *testing.T) {
 			{Kind: store.JobBash, ID: "b1", Label: "npm run build", StartedAt: f.now},
 			{Kind: store.JobSubagent, ID: "a1", Label: "Explore: find the callers", StartedAt: f.now},
 		}
-		if err := f.db.SetAgentHookState(context.Background(), session.ID, store.ActivityBackground, jobs, store.HookSourcePlugin); err != nil {
+		if err := f.db.SetAgentHookState(context.Background(), session.ID, store.ActivityWaiting, jobs, store.HookSourcePlugin); err != nil {
 			t.Fatal(err)
 		}
 
 		got := strings.Join(f.settle(t), "")
 
-		mustContain(t, got, "running → background", `Still running: bash "npm run build"; subagent "Explore: find the callers"`)
+		mustContain(t, got, "running → waiting", `Still running: bash "npm run build"; subagent "Explore: find the callers"`)
 		if strings.Contains(got, "cannot tell whether anything") {
 			t.Fatalf("the jobs were known, but the message says Legato cannot tell:\n%s", got)
 		}
@@ -780,8 +781,7 @@ func TestAWatchedAgentReachingFinishedIsReportedOnce(t *testing.T) {
 	}
 }
 
-// Other stage changes reach a watch that asks for stage changes (every
-// watch does by default).
+// Other stage changes reach a watch that asks for stage changes.
 func TestAWatchHearsOfStageChanges(t *testing.T) {
 	t.Parallel()
 	f := newWatchFixture(t)

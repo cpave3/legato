@@ -194,3 +194,126 @@ func TestDeclareBlockIsOfTheAgentsOwnCard(t *testing.T) {
 		t.Error("the guidance does not say when to declare")
 	}
 }
+
+// Over the broker an agent reads its own work item in full, a reviewer's
+// too, and of every other the key, title and state alone, whatever it asks or
+// says it is; the Reeve, by its own token, reads what the API serves.
+func TestASessionReadsWorkOverTheBroker(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	seedColumns(t, s)
+	execution := seedMCPAgent(t, s, "task1")
+	reviewer := seedReviewer(t, s, "task1")
+	seedMCPAgent(t, s, "task2")
+	reeve, reeveExecution := seedReeve(t, s)
+	for id, token := range map[string]string{execution: "lgb_own", reviewer: "lgb_reviewer", reeveExecution: "lgb_reeve"} {
+		if err := s.SetExecutionBrokerToken(ctx, id, service.HashBrokerToken(token)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	work := workOf(t, s)
+	if err := work.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h := cli.NewBrokerHandler(s, cli.BrokerDeps{Ops: cli.WorkBrokerOps(work)})
+	read := func(token, op string, args map[string]any) string {
+		t.Helper()
+		out, err := call(h, token, op, args)
+		if err != nil {
+			t.Fatalf("%s %v: %v", op, args, err)
+		}
+		raw, _ := json.Marshal(out)
+		return string(raw)
+	}
+	other := read("lgb_own", "work.show", map[string]any{"card": "task2"})
+	var fields map[string]string
+	if json.Unmarshal([]byte(other), &fields) != nil || len(fields) != 3 || fields["key"] != "task2" || fields["title"] == "" || fields["state"] == "" {
+		t.Errorf("another's: %s", other)
+	}
+	for _, args := range []map[string]any{{"card": "task2", "by": "reeve"}, {"card": "task2", "kind": "operator", "caller": map[string]string{"Kind": "reeve"}}} {
+		if got := read("lgb_own", "work.show", args); got != other {
+			t.Errorf("%v: %s", args, got)
+		}
+	}
+	if _, err := call(h, "lgb_own", "work.show", map[string]any{"card": "task2", "execution_id": reeveExecution}); code(err) != "forbidden" {
+		t.Errorf("as the Reeve's execution: %v", err)
+	}
+	for _, token := range []string{"lgb_own", "lgb_reviewer"} {
+		if own := read(token, "work.show", map[string]any{}); !strings.Contains(own, `"facts":{`) || !strings.Contains(own, `"task_id":"task1"`) {
+			t.Errorf("%s: its own: %s", token, own)
+		}
+		list := read(token, "work.list", map[string]any{})
+		if !strings.Contains(list, `"own":{"task_id":"task1"`) || !strings.Contains(list, `"others":[`+other+`]`) {
+			t.Errorf("%s: the list: %s", token, list)
+		}
+	}
+	view, _ := work.View(ctx)
+	raw, _ := json.Marshal(view)
+	if got := read("lgb_reeve", "work.list", map[string]any{}); got != string(raw) {
+		t.Errorf("the Reeve's list %s, want %s", got, raw)
+	}
+	if got := read("lgb_reeve", "work.show", map[string]any{"card": "task2"}); !strings.Contains(got, `"facts":{`) {
+		t.Errorf("the Reeve's item: %s", got)
+	}
+	if _, err := call(h, "lgb_own", "work.list", map[string]any{"lane": "queued"}); code(err) != "lane_invalid" {
+		t.Errorf("a lane there is not: %v", err)
+	}
+	if _, err := call(h, "lgb_own", "work.show", map[string]any{"card": "none"}); code(err) != "not_found" {
+		t.Errorf("none: %v", err)
+	}
+
+	// What the Reeve declares and clears is its own.
+	if _, err := call(h, "lgb_reeve", "work.block", map[string]any{"card": "task2", "on": "closed:task1", "reason": "its API"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := standing(t, s, "task2"); got != "reeve closed:task1" {
+		t.Errorf("stands: %s", got)
+	}
+	if rows, _ := s.ListWorkConditions(ctx, []string{"task2"}); rows[0].DeclaredBy != reeve {
+		t.Errorf("declared by %s, want %s", rows[0].DeclaredBy, reeve)
+	}
+	if _, err := call(h, "lgb_reeve", "work.unblock", map[string]any{"card": "task2", "on": "closed:task1"}); err != nil || standing(t, s, "task2") != "" {
+		t.Errorf("clearing: %v", err)
+	}
+}
+
+// work_items answers what the API serves, to the Reeve alone, which has no
+// card to declare on.
+func TestTheReeveReadsWorkItems(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newTestStore(t)
+	seedColumns(t, s)
+	agent := seedMCPAgent(t, s, "task1")
+	reeve, execution := seedReeve(t, s)
+	work := workOf(t, s)
+	if err := work.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	opts := cli.MCPOptions{Store: s, TaskID: reeve, ExecutionID: execution, Work: work, Reeve: &cli.MCPReeve{}}
+	session := connectMCP(t, opts)
+	if names := reeveToolNames(t, session); !names["work_items"] || names["declare_block"] || names["clear_block"] {
+		t.Errorf("the Reeve's tools: %v", names)
+	}
+	view, err := work.View(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, _ := view.InLane("needs")
+	for args, want := range map[string]service.WorkView{`{}`: view, `{"lane":"moving"}`: view, `{"lane":"needs"}`: none} {
+		var in map[string]any
+		_ = json.Unmarshal([]byte(args), &in)
+		raw, _ := json.Marshal(want)
+		if result := callMCP(t, session, "work_items", in); result.IsError || mcpText(result) != string(raw) {
+			t.Errorf("%s: %s, want %s", args, mcpText(result), raw)
+		}
+	}
+	if result := callMCP(t, session, "work_items", map[string]any{"task": "task1"}); result.IsError || !strings.Contains(mcpText(result), `"facts":{`) || !strings.Contains(mcpText(result), `"as_of":`) {
+		t.Errorf("one: %s", mcpText(result))
+	}
+	opts.TaskID, opts.ExecutionID = "task1", agent
+	if names := reeveToolNames(t, connectMCP(t, opts)); names["work_items"] || !names["declare_block"] {
+		t.Errorf("an agent's tools: %v", names)
+	}
+}

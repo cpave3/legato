@@ -1176,9 +1176,9 @@ func runServeCmd(args []string) int {
 	socketPath := ipc.SocketPath()
 	// A newer Legato about to migrate the database asks serve to exit.
 	upgradeExit := onUpgradeExit(dataDir, os.Getpid(), store.SupportedSchema(), serveExitForUpgrade(func() { _ = syscall.Kill(os.Getpid(), syscall.SIGTERM) }, &restartRequested))
-	hearWorkItems := workItemsHearer(db, bus)
+	hearWork := workHearer(db, bus)
 	ipcSrv, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWorkItems(msg) {
+		if upgradeExit(msg) || hearWork(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {
@@ -1339,9 +1339,9 @@ func runTUI() int {
 		legatoUpdated.Store(true)
 		legatoUpdatedCh <- struct{}{}
 	})
-	hearWorkItems := workItemsHearer(db, bus)
+	hearWork := workHearer(db, bus)
 	ipcServer, ipcErr := ipc.NewServer(socketPath, func(msg ipc.Message) {
-		if upgradeExit(msg) || hearWorkItems(msg) {
+		if upgradeExit(msg) || hearWork(msg) {
 			return
 		}
 		if isRestartFor(msg, config.ResolveConfigPath()) {

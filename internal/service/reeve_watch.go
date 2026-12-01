@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,10 +14,10 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// ReeveWatcher tells the Reeve what the agents it watches do: when one
-// waits for the operator, goes idle, works only in the background, errors
-// or exits, adds a note, or has a pull request opened or changed
-// (docs/ai/reeve.md § Watching agents). Watches and the events not told yet
+// ReeveWatcher tells the Reeve what the agents it watches do: when one's
+// work item enters or leaves Needs you or Stalled, and when one waits for
+// the operator, errors, exits or adds a note (docs/ai/reeve.md § Watching
+// agents). Watches and the events not told yet
 // are kept in the database, so a restart of Legato or of the Reeve loses
 // nothing. Check runs in the process that serves the broker.
 type ReeveWatcher struct {
@@ -30,8 +30,8 @@ type ReeveWatcher struct {
 
 // ReeveWatchSettings are the reeve.watch.* settings, read at each check.
 type ReeveWatchSettings struct {
-	// Settle is how long an agent must stay idle or in the background
-	// before the Reeve is told (30 s when zero).
+	// Settle is how long an agent must stay idle before the Reeve is told
+	// (30 s when zero).
 	Settle time.Duration
 	// Wake starts or resumes the Reeve to tell it, when no session is
 	// running; off, events wait for the next session.
@@ -55,6 +55,8 @@ type ReeveWatcherOptions struct {
 	Conversation func(ctx context.Context, taskID string) (*ConversationTail, error)
 	Settings     func(ctx context.Context) ReeveWatchSettings
 	Now          func() time.Time
+	// OnMission says the operator is on Mission Control now; nil is never.
+	OnMission func() bool
 	// WaitsDue is called when an agent's wait on the Reeve goes unanswered
 	// between two checks (NotifyReeveWaitChanged when nil).
 	WaitsDue func()
@@ -68,6 +70,9 @@ func NewReeveWatcher(opts ReeveWatcherOptions) *ReeveWatcher {
 	if opts.Settings == nil {
 		opts.Settings = func(context.Context) ReeveWatchSettings { return ReeveWatchSettings{Started: true} }
 	}
+	if opts.OnMission == nil {
+		opts.OnMission = func() bool { return false }
+	}
 	if opts.WaitsDue == nil {
 		opts.WaitsDue = func() { NotifyReeveWaitChanged("") }
 	}
@@ -76,13 +81,15 @@ func NewReeveWatcher(opts ReeveWatcherOptions) *ReeveWatcher {
 
 // The events a watch can ask for.
 const (
-	WatchWaiting    = "waiting"
-	WatchIdle       = "idle"
-	WatchBackground = "background"
-	WatchError      = "error"
-	WatchExited     = "exited"
-	WatchNote       = "note"
-	WatchPR         = "pr"
+	// WatchWork is a change of its work item's place (reeve_watch_work.go).
+	WatchWork    = "work"
+	WatchWaiting = "waiting"
+	WatchError   = "error"
+	WatchExited  = "exited"
+	WatchNote    = "note"
+	// WatchIdle is an agent that ended its turn, asked for by a Reeve whose
+	// next step waits for that.
+	WatchIdle = "idle"
 	// WatchStage is a change in the agent's stage (docs/ai/agent-states.md
 	// § Stages). Finished is told to every watch, whatever it asked for.
 	WatchStage = "stage"
@@ -97,8 +104,21 @@ const WatchAgentMessage = "message"
 // on the operator, whom the Reeve can tell.
 const WatchOperatorItem = "operator_item"
 
-// ReeveWatchEvents are every event, the default of a watch.
-var ReeveWatchEvents = []string{WatchWaiting, WatchIdle, WatchBackground, WatchError, WatchExited, WatchNote, WatchPR, WatchStage}
+// ReeveWatchEvents are every event a watch can ask for, and
+// ReeveWatchDefaults those of one that asks for none: not progress.
+var (
+	ReeveWatchEvents   = []string{WatchWork, WatchWaiting, WatchError, WatchExited, WatchNote, WatchIdle, WatchStage}
+	ReeveWatchDefaults = ReeveWatchEvents[:5:5]
+)
+
+// retiredWatchEvents are events of watches made before LEG-748, and what a
+// watch that names one is told instead: a pull request by its work item, and
+// nothing of background work, which is work.
+var retiredWatchEvents = map[string]string{"pr": WatchWork, "background": ""}
+
+// formerWatchDefaults is the events of a watch kept from before LEG-748 that
+// asked for none.
+const formerWatchDefaults = "waiting,idle,background,error,exited,note,pr,stage"
 
 // The states a watched agent is seen in. "running" is the activity
 // "working"; "starting" an agent not seen running yet.
@@ -111,9 +131,8 @@ const (
 	// ReeveWatchCheckEvery is how often the process that serves the
 	// broker checks the watched agents.
 	ReeveWatchCheckEvery = 5 * time.Second
-	// ReeveWatchSettleDefault is how long an agent must stay idle or in the
-	// background before the Reeve is told, when reeve.watch.settle is
-	// empty.
+	// ReeveWatchSettleDefault is how long an agent must stay idle before the
+	// Reeve is told, when reeve.watch.settle is empty.
 	ReeveWatchSettleDefault = 30 * time.Second
 	// reeveWatchBatch is how long the first event waits for others, so
 	// events close together go as one message.
@@ -137,9 +156,10 @@ type watchSeen struct {
 	// do not come in the order they were made.
 	Notes []string `json:"notes"`
 	// Items are the IDs of the agent's open operator items seen.
-	Items     []string          `json:"items,omitempty"`
-	PRs       map[string]string `json:"prs"`
-	CheckedAt time.Time         `json:"checked_at"`
+	Items     []string  `json:"items,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+	// Work is its work item, nil before the first look.
+	Work *watchWork `json:"work,omitempty"`
 	// State is the agent's state (watchStarting, watchRunning, or a
 	// watch event) since StateSince; Prev the one before it, which lasted
 	// PrevFor. Told is true once the Reeve was told of State (or it
@@ -162,6 +182,13 @@ type watchSeen struct {
 	// stage was read at, "" for the task's main slot. It is kept because
 	// a finished step's session is gone by the next look.
 	StageExecution string `json:"stage_execution,omitempty"`
+
+	// Cause is why the agent waits (glanceCause).
+	Cause string `json:"cause,omitempty"`
+
+	// item is the work item as it is now; unread, it could not be read.
+	item   *WorkItem
+	unread bool
 }
 
 // WatchEvent is one thing a watched agent did, queued for the Reeve.
@@ -182,8 +209,15 @@ type WatchEvent struct {
 	NothingRunning bool   `json:"nothing_running,omitempty"`
 	// Asks is the question or permission the agent waits on.
 	Asks string `json:"asks,omitempty"`
-	// Detail is a note's text, or what changed of a pull request.
+	// Detail is a note's text, or why a work item is where it is.
 	Detail string `json:"detail,omitempty"`
+	// Watched says the watch of an agent that exited goes on, for its work
+	// item.
+	Watched bool `json:"watched,omitempty"`
+	// For a work item: its ticket's key, its state, and what is to be done.
+	Key   string `json:"key,omitempty"`
+	State string `json:"state,omitempty"`
+	Act   string `json:"act,omitempty"`
 	// ExecutionID is the execution of an agent's own message, whose wait
 	// on the Reeve is told when the message is.
 	ExecutionID string `json:"execution_id,omitempty"`
@@ -201,37 +235,37 @@ type ReeveWatchInfo struct {
 }
 
 // parseWatchEvents checks events and gives them in their canonical order;
-// none is all of them.
+// none is ReeveWatchDefaults.
 func parseWatchEvents(events []string) ([]string, error) {
-	if len(events) == 0 {
-		return append([]string(nil), ReeveWatchEvents...), nil
-	}
 	asked := map[string]bool{}
 	for _, e := range events {
 		e = strings.ToLower(strings.TrimSpace(e))
-		known := false
-		for _, k := range ReeveWatchEvents {
-			known = known || k == e
+		instead, retired := retiredWatchEvents[e]
+		if retired {
+			e = instead
 		}
-		if !known {
+		if !retired && !slices.Contains(ReeveWatchEvents, e) {
 			return nil, fmt.Errorf("unknown event %q: watch any of %s", e, strings.Join(ReeveWatchEvents, ", "))
 		}
-		asked[e] = true
+		asked[e] = e != ""
 	}
-	var out []string
-	for _, k := range ReeveWatchEvents {
-		if asked[k] {
-			out = append(out, k)
-		}
+	out := slices.DeleteFunc(slices.Clone(ReeveWatchEvents), func(e string) bool { return !asked[e] })
+	if len(out) == 0 {
+		return slices.Clone(ReeveWatchDefaults), nil
 	}
 	return out, nil
 }
 
+// splitEvents are the events of a kept watch.
 func splitEvents(raw string) []string {
-	if raw == "" {
-		return append([]string(nil), ReeveWatchEvents...)
+	if raw == "" || raw == formerWatchDefaults {
+		return slices.Clone(ReeveWatchDefaults)
 	}
-	return strings.Split(raw, ",")
+	events, err := parseWatchEvents(strings.Split(raw, ","))
+	if err != nil {
+		return slices.Clone(ReeveWatchDefaults)
+	}
+	return events
 }
 
 // Watch starts telling the Reeve what the agent of taskID does from now
@@ -251,7 +285,7 @@ func (w *ReeveWatcher) Watch(ctx context.Context, reeveTaskID, taskID string, ev
 		}
 		return err
 	}
-	seen := w.look(ctx, taskID)
+	seen := w.look(ctx, taskID, nil)
 	seen.Since = seen.CheckedAt
 	seen.StateSince = seen.CheckedAt
 	seen.Told = true // what it is doing now is not news
@@ -259,7 +293,7 @@ func (w *ReeveWatcher) Watch(ctx context.Context, reeveTaskID, taskID string, ev
 	return w.opts.Store.WatchForReeve(ctx, store.ReeveWatch{TaskID: taskID, ReeveTaskID: reeveTaskID, Events: strings.Join(asked, ","), Seen: string(raw)})
 }
 
-// WatchStarted watches, for every event, an agent a change set of the
+// WatchStarted watches, for the default events, an agent a change set of the
 // Reeve started or messaged, while reeve.watch.started is on. An agent
 // already watched keeps its events.
 func (w *ReeveWatcher) WatchStarted(ctx context.Context, reeveTaskID, taskID string) {
@@ -316,8 +350,8 @@ func (w *ReeveWatcher) title(ctx context.Context, taskID string) string {
 }
 
 // look is what there is to see of a task now, but its state's history.
-func (w *ReeveWatcher) look(ctx context.Context, taskID string) watchSeen {
-	seen := watchSeen{PRs: map[string]string{}, CheckedAt: w.opts.Now(), State: watchStarting}
+func (w *ReeveWatcher) look(ctx context.Context, taskID string, before *watchWork) watchSeen {
+	seen := watchSeen{CheckedAt: w.opts.Now(), State: watchStarting}
 	if notes, err := w.opts.Store.ListTaskNotes(ctx, taskID); err == nil {
 		for _, n := range notes {
 			seen.Notes = append(seen.Notes, n.ID)
@@ -328,11 +362,9 @@ func (w *ReeveWatcher) look(ctx context.Context, taskID string) watchSeen {
 			seen.Items = append(seen.Items, item.ID)
 		}
 	}
-	for key, pr := range w.pullRequests(ctx, taskID) {
-		seen.PRs[key] = prState(pr)
-	}
-	if state, ok := w.agentState(ctx, taskID); ok {
-		seen.State = state
+	w.lookWork(ctx, taskID, before, &seen)
+	if state, cause, ok := w.agentState(ctx, taskID); ok {
+		seen.State, seen.Cause = state, cause
 	}
 	place := w.stagePlace(ctx, taskID)
 	seen.StageExecution = place.PlaceExecutionID
@@ -355,23 +387,28 @@ func (w *ReeveWatcher) stagePlace(ctx context.Context, taskID string) WorkStageP
 	return TaskPlace(taskID, "")
 }
 
-// agentState is the state of a task's running agent; false when none runs.
-func (w *ReeveWatcher) agentState(ctx context.Context, taskID string) (string, bool) {
+// agentState is the state of a task's running agent, as its glance has it,
+// and why it waits; false when none runs.
+func (w *ReeveWatcher) agentState(ctx context.Context, taskID string) (state, cause string, running bool) {
 	a, err := w.opts.Store.LatestAgentSessionForTask(ctx, taskID)
-	if err != nil || a == nil || a.Status != "running" {
-		return "", false
+	if err != nil || a == nil {
+		return "", "", false
 	}
-	switch a.Activity {
-	case store.ActivityWorking:
-		return watchRunning, true
-	case store.ActivityWaiting:
-		return WatchWaiting, true
-	case store.ActivityError:
-		return WatchError, true
-	case store.ActivityBackground:
-		return WatchBackground, true
+	_, wait := sessionReeveWait(*a, func() bool { return reeveReachableIn(ctx, w.opts.Store, w.opts.Settings(ctx).Wake) }, w.opts.Now())
+	glance := Glance(GlanceInput{Status: a.Status, Activity: a.Activity, NeedsItems: a.OpenItems - a.OpenDoneItems, PlanPending: a.PlanPending, Stage: a.WorkStage, ReeveWait: wait})
+	switch glance {
+	case GlanceEnded:
+		return "", "", false
+	case GlanceWorking:
+		return watchRunning, "", true
+	case GlanceNeedsYou:
+		cause = glanceCause(*a, wait)
+		if cause == glanceAsks && a.Activity == store.ActivityError {
+			return WatchError, cause, true
+		}
+		return WatchWaiting, cause, true
 	}
-	return WatchIdle, true
+	return WatchIdle, "", true
 }
 
 // backgroundJobs names what a task's running agent started that still runs
@@ -388,46 +425,6 @@ func (w *ReeveWatcher) backgroundJobs(ctx context.Context, taskID string) string
 	return clipRunes(strings.Join(names, "; "), 300)
 }
 
-func (w *ReeveWatcher) pullRequests(ctx context.Context, taskID string) map[string]watchedPR {
-	out := map[string]watchedPR{}
-	branches, err := w.opts.Store.ListTaskBranches(ctx, taskID)
-	if err != nil {
-		return out
-	}
-	for _, b := range branches {
-		if b.PR != nil && b.PR.PRNumber > 0 {
-			out[fmt.Sprintf("%s#%d", b.Repo, b.PR.PRNumber)] = watchedPR{PRMeta: *b.PR, status: trackedStatus(b.PR, b.Status)}
-		}
-	}
-	return out
-}
-
-// watchedPR is a pull request of a watched task, and where it stands.
-type watchedPR struct {
-	store.PRMeta
-	status PRStatus
-}
-
-// prState is what of a pull request the Reeve is told when it changes: its
-// state, what blocks it and whether it is ready, not each check that ends.
-func prState(pr watchedPR) string {
-	verdict := pr.status.Verdict()
-	parts := []string{pr.status.State}
-	if pr.status.Draft {
-		parts = append(parts, "draft")
-	}
-	for _, blocker := range verdict.Blockers() {
-		parts = append(parts, blockerWords[blocker.Kind])
-	}
-	switch {
-	case verdict.State == PRReady:
-		parts = append(parts, "ready to merge")
-	case verdict.Has(PRRunning):
-		parts = append(parts, "checks running")
-	}
-	return strings.Join(parts, ", ")
-}
-
 // Check looks at every watched agent, queues what the Reeve has not been
 // told, and tells it when it is between turns (or, with Wake on, when no
 // session runs). It returns how many messages it sent.
@@ -441,8 +438,10 @@ func (w *ReeveWatcher) Check(ctx context.Context) int {
 	if err != nil {
 		log.Printf("reeve: listing watches: %v", err)
 	}
+	// Two agents of one card tell of it once.
+	told := map[string]bool{}
 	for _, watch := range watches {
-		w.checkOne(ctx, watch, settings)
+		w.checkOne(ctx, watch, settings, told)
 	}
 	return w.deliver(ctx, settings)
 }
@@ -459,7 +458,7 @@ func (w *ReeveWatcher) checkWaits(ctx context.Context) {
 	w.waitsAt = now
 }
 
-func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, settings ReeveWatchSettings) {
+func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, settings ReeveWatchSettings, told map[string]bool) {
 	var before watchSeen
 	_ = json.Unmarshal([]byte(watch.Seen), &before)
 	events, ended, now := w.news(ctx, watch.TaskID, before, settings.Settle)
@@ -468,82 +467,55 @@ func (w *ReeveWatcher) checkOne(ctx context.Context, watch store.ReeveWatch, set
 		asked[e] = true
 	}
 	title := w.title(ctx, watch.TaskID)
+	over := ended && (now.State != WatchExited || workOver(asked, now.item, now.unread))
+	tell := []WatchEvent{}
 	for _, e := range events {
-		// An operator item and the work finishing reach every watch.
-		finished := e.Kind == WatchStage && e.To == store.WorkStageFinished
-		if !asked[e.Kind] && e.Kind != WatchOperatorItem && !finished {
+		if !tells(asked, e, told) {
 			continue
 		}
-		e.Title = title
-		raw, _ := json.Marshal(e)
-		if err := w.opts.Store.QueueReeveWatchEvent(ctx, watch.TaskID, string(raw)); err != nil {
-			log.Printf("reeve: queueing what %s did: %v", watch.TaskID, err)
-			return // seen is not moved on, so the next check finds it again
+		if e.Kind != WatchWork {
+			e.Title = title
 		}
+		e.Watched = e.Kind == WatchExited && !over
+		tell = append(tell, e)
 	}
-	if ended {
+	if err := w.queue(ctx, watch.TaskID, tell, now); err != nil {
+		log.Printf("reeve: queueing what %s did: %v", watch.TaskID, err)
+		return // seen is not moved on, so the next check finds it again
+	}
+	if over {
 		_ = w.opts.Store.DeleteReeveWatch(ctx, watch.TaskID)
-		return
 	}
-	raw, _ := json.Marshal(now)
-	if err := w.opts.Store.SetReeveWatchSeen(ctx, watch.TaskID, string(raw)); err != nil {
-		log.Printf("reeve: watching %s: %v", watch.TaskID, err)
+}
+
+// tells says a watch is told of an event: one it asked for, an operator item
+// and the work finishing whatever it asked, and a work item's once.
+func tells(asked map[string]bool, e WatchEvent, told map[string]bool) bool {
+	switch {
+	case e.Kind == WatchOperatorItem, e.Kind == WatchStage && e.To == store.WorkStageFinished:
+		return true
+	case !asked[e.Kind]:
+		return false
+	case e.Kind == WatchWork:
+		again := told[e.TaskID]
+		told[e.TaskID] = true
+		return !again
 	}
+	return true
 }
 
 // news is what happened on a task since before: the events, whether the
 // watch is over, and what is seen now.
 func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen, settle time.Duration) ([]WatchEvent, bool, watchSeen) {
-	now := w.look(ctx, taskID)
+	now := w.look(ctx, taskID, before.Work)
 	at := now.CheckedAt
 	now.Since, now.LastMessage = before.Since, before.LastMessage
 	if before.State == "" {
 		before.State, before.StateSince = watchStarting, before.Since
 	}
-	var events []WatchEvent
-
-	if notes, err := w.opts.Store.ListTaskNotes(ctx, taskID); err == nil {
-		known := map[string]bool{}
-		for _, id := range before.Notes {
-			known[id] = true
-		}
-		for _, n := range notes {
-			if !known[n.ID] {
-				events = append(events, WatchEvent{TaskID: taskID, Kind: WatchNote, At: at, Detail: clipRunes(strings.TrimSpace(n.Body), reeveWatchLastMessage)})
-			}
-		}
-	}
-	if items, err := w.opts.Store.ListTaskOperatorItems(ctx, taskID); err == nil {
-		known := map[string]bool{}
-		for _, id := range before.Items {
-			known[id] = true
-		}
-		for _, item := range items {
-			if known[item.ID] {
-				continue
-			}
-			detail := item.Kind + ": " + item.Title
-			if item.Why != "" {
-				detail += " (" + item.Why + ")"
-			}
-			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchOperatorItem, At: at, Detail: clipRunes(oneLine(detail), reeveWatchLastMessage)})
-		}
-	}
-	prs := w.pullRequests(ctx, taskID)
-	keys := make([]string, 0, len(prs))
-	for key := range prs {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		pr, state := prs[key], now.PRs[key]
-		old, had := before.PRs[key]
-		switch {
-		case !had:
-			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchPR, At: at, Detail: fmt.Sprintf("opened pull request #%d (%s): %s", pr.PRNumber, firstNonEmpty(pr.PRURL, key), state)})
-		case old != state:
-			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchPR, At: at, Detail: fmt.Sprintf("pull request #%d is now %s (was %s)", pr.PRNumber, state, old)})
-		}
+	events := append(w.newNotes(ctx, taskID, before.Notes, at), w.newItems(ctx, taskID, before.Items, at)...)
+	if e := workNews(before.Work, now.Work, now.item, at); e != nil {
+		events = append(events, *e)
 	}
 
 	// Its stage: told when it moved since the last look.
@@ -561,16 +533,23 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 
 	// Its state: carried over unless it changed.
 	now.StateSince, now.Prev, now.PrevFor, now.Told = before.StateSince, before.Prev, before.PrevFor, before.Told
-	if _, running := w.agentState(ctx, taskID); !running {
+	if now.State == watchStarting {
+		if before.State == WatchExited {
+			// Told already: only its work item is watched still.
+			now.State = WatchExited
+			return events, true, now
+		}
 		if before.State == watchStarting {
 			// Not started yet: wait for it a while, then let it go.
 			now.State = watchStarting
 			return events, at.Sub(before.Since) > reeveWatchStartWait, now
 		}
+		now.State, now.StateSince, now.Prev, now.PrevFor, now.Told = WatchExited, at, before.State, at.Sub(before.StateSince), true
 		e := WatchEvent{TaskID: taskID, Kind: WatchExited, At: at, From: before.State, To: WatchExited, For: at.Sub(before.StateSince), LastMessage: before.LastMessage}
 		return append(events, e), true, now
 	}
-	changed := now.State != before.State
+	// A waiting agent that now waits for something else is a change too.
+	changed := now.State != before.State || before.Cause != "" && now.Cause != before.Cause
 	if !changed && now.State != watchRunning && !before.CheckedAt.IsZero() {
 		// A turn shorter than a check: it worked, and is back where it was.
 		if worked, _ := w.opts.Store.TaskWorkedSince(ctx, taskID, before.CheckedAt); worked {
@@ -581,14 +560,13 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 	if changed {
 		now.Prev, now.PrevFor, now.StateSince, now.Told = before.State, at.Sub(before.StateSince), at, now.State == watchRunning
 	}
-	if now.Told {
+	if now.Told || now.State == WatchIdle && at.Sub(now.StateSince) < settle {
 		return events, false, now
 	}
-	switch now.State {
-	case WatchIdle, WatchBackground:
-		if at.Sub(now.StateSince) < settle {
-			return events, false, now
-		}
+	if now.Cause == glanceItem {
+		// The item it posted is told of itself.
+		now.Told = true
+		return events, false, now
 	}
 	e := WatchEvent{TaskID: taskID, Kind: now.State, At: at, From: now.Prev, To: now.State, For: now.PrevFor}
 	w.describe(ctx, &e, &now)
@@ -596,17 +574,53 @@ func (w *ReeveWatcher) news(ctx context.Context, taskID string, before watchSeen
 	return append(events, e), false, now
 }
 
+// newNotes are the task's notes that are not known.
+func (w *ReeveWatcher) newNotes(ctx context.Context, taskID string, known []string, at time.Time) []WatchEvent {
+	notes, err := w.opts.Store.ListTaskNotes(ctx, taskID)
+	if err != nil {
+		return nil
+	}
+	var events []WatchEvent
+	for _, n := range notes {
+		if !slices.Contains(known, n.ID) {
+			events = append(events, WatchEvent{TaskID: taskID, Kind: WatchNote, At: at, Detail: clipRunes(strings.TrimSpace(n.Body), reeveWatchLastMessage)})
+		}
+	}
+	return events
+}
+
+// newItems are its open operator items that are not known.
+func (w *ReeveWatcher) newItems(ctx context.Context, taskID string, known []string, at time.Time) []WatchEvent {
+	items, err := w.opts.Store.ListTaskOperatorItems(ctx, taskID)
+	if err != nil {
+		return nil
+	}
+	var events []WatchEvent
+	for _, item := range items {
+		if slices.Contains(known, item.ID) {
+			continue
+		}
+		detail := item.Kind + ": " + item.Title
+		if item.Why != "" {
+			detail += " (" + item.Why + ")"
+		}
+		events = append(events, WatchEvent{TaskID: taskID, Kind: WatchOperatorItem, At: at, Detail: clipRunes(oneLine(detail), reeveWatchLastMessage)})
+	}
+	return events
+}
+
 // describe adds to a change of state what the agent's conversation says:
 // its last message, what still runs, and what it asks.
 func (w *ReeveWatcher) describe(ctx context.Context, e *WatchEvent, seen *watchSeen) {
 	// The hooks' list of background jobs is the whole of what still runs;
 	// the conversation is read for it only when they listed none.
-	fromHooks := false
-	if e.To == WatchBackground {
-		e.Running = "work it started in the background"
-		if jobs := w.backgroundJobs(ctx, e.TaskID); jobs != "" {
-			e.Running, fromHooks = jobs, true
-		}
+	e.Running = w.backgroundJobs(ctx, e.TaskID)
+	fromHooks := e.Running != ""
+	switch seen.Cause {
+	case glancePlan:
+		e.Asks = "the verdict on a plan it proposed"
+	case glanceReeve:
+		e.Asks = waitsOnReeve
 	}
 	if w.opts.Conversation == nil {
 		e.LastMessage = seen.LastMessage
@@ -681,7 +695,7 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 		return 0
 	}
 	if len(events) > 0 {
-		if err := w.opts.Deliver(ctx, WatchMessage(events)); err != nil {
+		if err := w.opts.Deliver(ctx, WatchMessage(events, w.opts.OnMission())); err != nil {
 			log.Printf("reeve: telling it what its agents did: %v", err)
 			return 0
 		}
@@ -734,100 +748,129 @@ func (w *ReeveWatcher) reeveCanHear(ctx context.Context, settings ReeveWatchSett
 	return agent.Activity != store.ActivityWorking && agent.Activity != store.ActivityWaiting
 }
 
+// waitsOnReeve is what an agent asks that waits on the Reeve itself.
+const waitsOnReeve = "your answer to what it asked with message_reeve"
+
 // WatchMessage is the message that tells the Reeve what its watched agents
-// did.
-func WatchMessage(events []WatchEvent) string {
+// did. onMission says the operator is on Mission Control.
+func WatchMessage(events []WatchEvent, onMission bool) string {
 	var b strings.Builder
 	if len(events) == 1 {
 		b.WriteString("[legato agent] An agent you watch:\n")
 	} else {
 		fmt.Fprintf(&b, "[legato agent] %d things from agents you watch:\n", len(events))
 	}
-	asks := false
 	for _, e := range events {
-		// What an agent or a ticket wrote (a title, a note, a question) is
-		// quoted or kept to one line, so it never starts a line of its own
-		// and passes for Legato's words.
-		name := e.TaskID
-		if e.Title != "" {
-			name += " (" + oneLine(e.Title) + ")"
-		}
-		switch e.Kind {
-		case WatchAgentMessage:
-			fmt.Fprintf(&b, "- %s sent you a message (message_reeve): %q\n", name, e.Detail)
-			continue
-		case WatchNote:
-			fmt.Fprintf(&b, "- %s added a note: %q\n", name, e.Detail)
-			continue
-		case WatchOperatorItem:
-			// The agent's words, kept to one line.
-			fmt.Fprintf(&b, "- %s has something for the operator: %s\n", name, e.Detail)
-			continue
-		case WatchPR:
-			fmt.Fprintf(&b, "- %s %s\n", name, e.Detail)
-			continue
-		case WatchStage:
-			// "reviewing → finished after 2h 10m: PR #212 merged".
-			fmt.Fprintf(&b, "- %s: stage %s → %s", name, e.From, e.To)
-			if e.For > 0 {
-				fmt.Fprintf(&b, " after %s", e.For.Round(time.Minute))
-			}
-			if e.Detail != "" {
-				fmt.Fprintf(&b, ": %q", e.Detail)
-			}
-			b.WriteString("\n")
-			continue
-		}
-		fmt.Fprintf(&b, "- %s: %s → %s", name, e.From, e.To)
-		if e.For > 0 && e.From != watchStarting {
-			fmt.Fprintf(&b, " after %s %s", e.For.Round(time.Second), e.From)
-		}
-		b.WriteString(".")
-		if e.To == WatchExited {
-			b.WriteString(" Its watch has ended.")
-		}
-		b.WriteString("\n")
-		switch {
-		case e.LastMessage != "" && e.To == WatchExited:
-			// An ended agent's conversation cannot be read: this is the last
-			// message read at an earlier event, perhaps turns ago.
-			fmt.Fprintf(&b, "  The last message Legato read from it, before it exited: %q\n", e.LastMessage)
-		case e.LastMessage != "":
-			fmt.Fprintf(&b, "  Its last message: %q\n", e.LastMessage)
-		case e.To != WatchExited:
-			b.WriteString("  Its last message: Legato cannot read its conversation.\n")
-		}
-		if e.To != WatchExited {
-			switch {
-			case e.Running != "":
-				fmt.Fprintf(&b, "  Still running: %s\n", e.Running)
-			case e.NothingRunning:
-				b.WriteString("  Nothing it started still runs, as far as Legato can see: only a message will wake it.\n")
-			default:
-				b.WriteString("  Legato cannot tell whether anything it started still runs.\n")
-			}
-		}
-		if e.To == WatchWaiting {
-			asks = true
-			if e.Asks != "" {
-				fmt.Fprintf(&b, "  It waits on the operator for %s\n", oneLine(e.Asks))
-			} else {
-				b.WriteString("  It waits on the operator: open the agent to see what it asks.\n")
-			}
-		}
+		b.WriteString(e.text())
 	}
-	b.WriteString("Read the task's notes before you decide; then propose one step at a time.")
-	for _, e := range events {
-		if e.Kind == WatchAgentMessage {
-			b.WriteString(" Answer an agent's message by messaging it (legato agent message <task>), in a change set like any other.")
-			break
-		}
-	}
-	if asks {
-		b.WriteString(" Never answer a permission prompt yourself: tell the operator what it asks.")
-	}
-	b.WriteString("\n")
+	b.WriteString(watchAdvice(events, onMission) + "\n")
 	return b.String()
+}
+
+// watchAdvice is what the Reeve does about what it was told.
+func watchAdvice(events []WatchEvent, onMission bool) string {
+	any := func(is func(WatchEvent) bool) bool { return slices.ContainsFunc(events, is) }
+	var said []string
+	if any(func(e WatchEvent) bool { return e.Kind != WatchWork }) {
+		said = append(said, "Read the task's notes before you decide; then propose one step at a time.")
+	}
+	if work := workAdvice(events, onMission); work != "" {
+		said = append(said, work)
+	}
+	if any(func(e WatchEvent) bool { return e.Kind == WatchAgentMessage }) {
+		said = append(said, "Answer an agent's message by messaging it (legato agent message <task>), in a change set like any other.")
+	}
+	if any(WatchEvent.asksOperator) {
+		said = append(said, "Never answer a permission prompt yourself: tell the operator what it asks.")
+	}
+	return strings.Join(said, " ")
+}
+
+func (e WatchEvent) asksOperator() bool { return e.To == WatchWaiting && e.Asks != waitsOnReeve }
+
+// text tells of one event. What an agent or a ticket wrote (a title, a note,
+// a question) is quoted or kept to one line, so it never starts a line of its
+// own and passes for Legato's words.
+func (e WatchEvent) text() string {
+	name := e.TaskID
+	if e.Title != "" {
+		name += " (" + oneLine(e.Title) + ")"
+	}
+	switch e.Kind {
+	case WatchWork:
+		return workLine(e)
+	case WatchAgentMessage:
+		return fmt.Sprintf("- %s sent you a message (message_reeve): %q\n", name, e.Detail)
+	case WatchNote:
+		return fmt.Sprintf("- %s added a note: %q\n", name, e.Detail)
+	case WatchOperatorItem:
+		return fmt.Sprintf("- %s has something for the operator: %s\n", name, e.Detail)
+	case WatchStage:
+		return e.stageText(name)
+	}
+	moved := fmt.Sprintf("- %s: %s → %s", name, e.From, e.To)
+	if e.For > 0 && e.From != watchStarting {
+		moved += fmt.Sprintf(" after %s %s", e.For.Round(time.Second), e.From)
+	}
+	if e.To == WatchExited {
+		return moved + "." + e.exitText()
+	}
+	return moved + ".\n" + e.lastMessageText() + e.runningText() + e.asksText()
+}
+
+// stageText is "reviewing → finished after 2h10m: PR #212 merged".
+func (e WatchEvent) stageText(name string) string {
+	said := fmt.Sprintf("- %s: stage %s → %s", name, e.From, e.To)
+	if e.For > 0 {
+		said += fmt.Sprintf(" after %s", e.For.Round(time.Minute))
+	}
+	if e.Detail != "" {
+		said += fmt.Sprintf(": %q", e.Detail)
+	}
+	return said + "\n"
+}
+
+func (e WatchEvent) exitText() string {
+	said := " Its watch has ended.\n"
+	if e.Watched {
+		said = " Its work item is watched still.\n"
+	}
+	if e.LastMessage != "" {
+		// An ended agent's conversation cannot be read: this is the last
+		// message read at an earlier event, perhaps turns ago.
+		said += fmt.Sprintf("  The last message Legato read from it, before it exited: %q\n", e.LastMessage)
+	}
+	return said
+}
+
+func (e WatchEvent) lastMessageText() string {
+	if e.LastMessage == "" {
+		return "  Its last message: Legato cannot read its conversation.\n"
+	}
+	return fmt.Sprintf("  Its last message: %q\n", e.LastMessage)
+}
+
+func (e WatchEvent) runningText() string {
+	switch {
+	case e.Running != "":
+		return fmt.Sprintf("  Still running: %s\n", e.Running)
+	case e.NothingRunning:
+		return "  Nothing it started still runs, as far as Legato can see: only a message will wake it.\n"
+	}
+	return "  Legato cannot tell whether anything it started still runs.\n"
+}
+
+// asksText is what a waiting agent waits for, and whom.
+func (e WatchEvent) asksText() string {
+	switch {
+	case e.To != WatchWaiting:
+		return ""
+	case e.Asks == waitsOnReeve:
+		return "  It waits on you for " + e.Asks + "\n"
+	case e.Asks != "":
+		return "  It waits on the operator for " + oneLine(e.Asks) + "\n"
+	}
+	return "  It waits on the operator: open the agent to see what it asks.\n"
 }
 
 // oneLine is s with its line breaks and tabs as spaces.

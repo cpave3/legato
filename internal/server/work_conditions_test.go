@@ -91,9 +91,9 @@ func TestConditionsThatCannotBeDeclaredOrCleared(t *testing.T) {
 	}
 }
 
-// Both are changes: the Reeve's token proposes them. What it may be let do is
-// recorded as the Reeve's.
-func TestConditionsAreChanges(t *testing.T) {
+// Both are changes, and the Reeve's own: its token makes them without an
+// approval, and they are recorded as the Reeve's.
+func TestConditionsAreTheReevesOwnChanges(t *testing.T) {
 	t.Parallel()
 	srv, db := conditionsServer(t)
 	if rec := callAs(srv, "secret", http.MethodPost, "/api/reeve/sessions", `{}`); rec.Code != http.StatusCreated {
@@ -103,21 +103,24 @@ func TestConditionsAreChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range [][2]string{{http.MethodPost, "/api/work-items/t1/conditions"}, {http.MethodDelete, "/api/work-items/t2/conditions/1"}, {http.MethodDelete, "/api/work-items/t2/conditions?on=closed:t1"}} {
-		if info := ClassifyRequest(httptest.NewRequest(call[0], call[1], nil)); info.Class != ClassChange || !info.Known {
-			t.Errorf("%v is %+v, want a change", call, info)
+	for _, call := range [][2]string{{http.MethodPost, "/api/work-items/t1/conditions"}, {http.MethodDelete, "/api/work-items/t2/conditions/1"}, {http.MethodDelete, "/api/work-items/t2/conditions?on=closed:t1"}, {http.MethodPost, "/api/work-items/t1/nudge"}} {
+		if info := ClassifyRequest(httptest.NewRequest(call[0], call[1], nil)); info.Class != ClassChange || !info.ReeveOwn() {
+			t.Errorf("%v is %+v, want a change of the Reeve's own", call, info)
 		}
-		rec := callAs(srv, session.APIToken, call[0], call[1], `{"on": "merged:acme/widget#12", "reason": "x"}`)
+	}
+	rec := callAs(srv, session.APIToken, http.MethodPost, "/api/work-items/t1/conditions", `{"on": "merged:acme/widget#12", "reason": "x", "by": "operator", "source": "operator"}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"source":"reeve","declared_by":"`+session.TaskID+`"`) {
+		t.Errorf("the Reeve's: %d %s", rec.Code, rec.Body)
+	}
+	if rec := callAs(srv, session.APIToken, http.MethodDelete, "/api/work-items/t1/conditions?on=merged:acme/widget%2312", ""); rec.Code != http.StatusOK {
+		t.Errorf("clearing: %d %s", rec.Code, rec.Body)
+	}
+	// Everything else of a work item is the operator's.
+	for _, call := range [][2]string{{http.MethodPost, "/api/work-items/t1/park"}, {http.MethodPost, "/api/work-items/t1/threads"}} {
+		rec := callAs(srv, session.APIToken, call[0], call[1], `{}`)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "needs_approval") {
 			t.Errorf("%v as the Reeve: %d %s", call, rec.Code, rec.Body)
 		}
-	}
-	req := httptest.NewRequest(http.MethodPost, "/api/work-items/t1/conditions", strings.NewReader(`{"on": "merged:acme/widget#12", "reason": "x"}`))
-	req.SetPathValue("task_id", "t1")
-	rec := httptest.NewRecorder()
-	srv.workConditionsHandler()(rec, req.WithContext(context.WithValue(req.Context(), reeveKey{}, service.ReeveIdentity{TaskID: "reeve-1"})))
-	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"source":"reeve","declared_by":"reeve-1"`) {
-		t.Errorf("the Reeve's: %d %s", rec.Code, rec.Body)
 	}
 }
 

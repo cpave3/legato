@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -18,11 +20,20 @@ import (
 // The work commands act for whoever runs them. In an agent session that is
 // the agent of the execution, from its broker token (or, where no broker
 // answers and the store can be reached, its environment), on its own card
-// alone: no flag says who asks. Outside any session it is the operator.
+// alone: no flag says who asks, and it reads of another's only the key, title
+// and state. The Reeve's session is the Reeve by its broker token alone.
+// Outside any session it is the operator.
 
 // declareCallWait is how long a call that declares may take: the host reads
 // what is declared from GitHub.
 const declareCallWait = time.Minute
+
+// workAnswerMax and workAnswerWait bound what a command reads of the running
+// Legato's API.
+const (
+	workAnswerMax  = 32 << 20
+	workAnswerWait = 10 * time.Second
+)
 
 // workCallCtx is the context of a call of the host's broker.
 func workCallCtx(op string) (context.Context, context.CancelFunc) {
@@ -50,14 +61,16 @@ func parseWorkCall(verb string, args []string) (workCall, *commandError) {
 		return c, err
 	}
 	switch cards := c.parsed.Positionals; {
+	case verb == "list" && len(cards) > 0:
+		return c, usageError("unexpected_argument", "work list takes no task: work show does")
 	case len(cards) > 1:
 		return c, usageError("unexpected_argument", "work "+verb+" takes one task")
 	case len(cards) == 1:
 		c.in.Card = strings.TrimSpace(cards[0])
-	case !inAgentSession():
+	case verb != "list" && !inAgentSession():
 		return c, usageError("missing_argument", "outside an agent session, work "+verb+" needs a task")
 	}
-	c.in.On, c.in.Reason = strings.TrimSpace(c.parsed.Values["on"]), c.parsed.Values["reason"]
+	c.in.On, c.in.Reason, c.in.Lane = strings.TrimSpace(c.parsed.Values["on"]), c.parsed.Values["reason"], c.parsed.Values["lane"]
 	return c, nil
 }
 
@@ -99,6 +112,9 @@ func (c workCall) onStore(out any) *commandError {
 	defer db.Close()
 	ctx := context.Background()
 	work := newWorkConditions(cfg, db, nil, workConditionsTeller(ctx, db, broadcastWorkItems))
+	if c.reads() && !inAgentSession() && c.fromServer(ctx, localAPIWithin(cfg, workAnswerMax, workAnswerWait), work, out) {
+		return nil
+	}
 	result, runErr := c.as(ctx, work)
 	if runErr != nil {
 		return workError(cli.WorkErrorCode(runErr), runErr.Error())
@@ -114,12 +130,12 @@ func (c workCall) onStore(out any) *commandError {
 }
 
 // as runs the command as the session's agent, or as the operator outside one.
-func (c workCall) as(ctx context.Context, work cli.WorkConditions) (any, error) {
+func (c workCall) as(ctx context.Context, work cli.WorkItems) (any, error) {
 	command := cli.WorkCommands[c.op]
 	if inAgentSession() {
 		return cli.WorkAsAgent(ctx, work, strings.TrimSpace(os.Getenv("LEGATO_EXECUTION_ID")), command, c.in)
 	}
-	return command(ctx, work, service.OperatorCaller(), c.in)
+	return command.Run(ctx, work, service.OperatorCaller(), c.in)
 }
 
 // workBrokerError is a host's refusal in the command's terms.
@@ -136,7 +152,7 @@ func workBrokerError(err error) *commandError {
 
 // workExits are the exit codes of the refusals that have one of their own.
 var workExits = map[string]int{
-	"forbidden": exitForbidden, "unauthorized": exitForbidden, "not_found": exitNotFound, "condition_invalid": exitUsage, "bad_request": exitUsage,
+	"forbidden": exitForbidden, "unauthorized": exitForbidden, "not_found": exitNotFound, "condition_invalid": exitUsage, "lane_invalid": exitUsage, "bad_request": exitUsage,
 }
 
 func workError(code, message string) *commandError {
@@ -144,6 +160,24 @@ func workError(code, message string) *commandError {
 		code = "internal_error"
 	}
 	return &commandError{Code: code, Message: message, Exit: workExits[code]}
+}
+
+func (c workCall) reads() bool { return cli.WorkCommands[c.op].Reads }
+
+// fromServer reads the operator's answer from the Legato that runs, whose
+// engine knows when each item was last read; false when it gives none, and
+// the store answers, behind.
+func (c workCall) fromServer(ctx context.Context, get service.CallRunner, work *service.WorkEngine, out any) bool {
+	path := "/api/work-items?" + url.Values{"lane": {c.in.Lane}}.Encode()
+	if c.op == "work.show" {
+		id, err := work.WorkItemID(ctx, c.in.Card)
+		if err != nil {
+			return false
+		}
+		path = "/api/work-items/" + url.PathEscape(id)
+	}
+	status, body, err := get(ctx, http.MethodGet, path, nil)
+	return err == nil && status == http.StatusOK && json.Unmarshal([]byte(body), out) == nil
 }
 
 // runWorkBlockContract is `legato work block`.

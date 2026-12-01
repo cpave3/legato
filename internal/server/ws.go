@@ -32,6 +32,9 @@ const (
 	// idle service worker unless a message crosses its socket (Legato
 	// Scope's live pin states). Answered with MsgPong.
 	MsgPing = "ping"
+	// MsgViewing says what the page is in front of (Kind "mission"), ""
+	// for nothing that matters to others (LEG-748).
+	MsgViewing = "viewing"
 )
 
 // WebSocket message types (server → client).
@@ -178,11 +181,16 @@ func (c *wsClient) send(msg WSMessage) {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[*wsClient]struct{}
+	// mission are the clients on Mission Control, and viewed hears when
+	// there comes to be any, or none.
+	mission map[*wsClient]struct{}
+	viewed  func(on bool)
 }
 
 func newHub() *Hub {
 	return &Hub{
 		clients: make(map[*wsClient]struct{}),
+		mission: make(map[*wsClient]struct{}),
 	}
 }
 
@@ -195,6 +203,7 @@ func (h *Hub) add(c *wsClient) {
 func (h *Hub) remove(c *wsClient) {
 	h.mu.Lock()
 	delete(h.clients, c)
+	h.setMission(c, false)
 	h.mu.Unlock()
 }
 
@@ -279,6 +288,8 @@ func (s *Server) handleWSMessage(client *wsClient, msg WSMessage) {
 		s.handleRefreshPane(client, msg)
 	case MsgPlanVerdict:
 		s.handlePlanVerdict(client, msg)
+	case MsgViewing:
+		s.hub.viewing(client, msg.Kind)
 	case MsgPing:
 		client.send(WSMessage{Type: MsgPong})
 	default:

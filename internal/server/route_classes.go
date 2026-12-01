@@ -43,6 +43,20 @@ type RouteInfo struct {
 	Known bool `json:"known"`
 }
 
+// reeveOwnCalls are the changes the Reeve makes with its own token, without
+// an approval, each recorded as its own: the service says which it may make
+// (one nudge for each stall, and what the engine lets it declare and clear).
+var reeveOwnCalls = map[string]bool{
+	"POST /api/work-items/{task_id}/nudge":             true,
+	"POST /api/work-items/{task_id}/conditions":        true,
+	"DELETE /api/work-items/{task_id}/conditions":      true,
+	"DELETE /api/work-items/{task_id}/conditions/{id}": true,
+}
+
+// ReeveOwn says the call is one the Reeve makes itself. It is never part of a
+// change set, which would run it as the operator.
+func (i RouteInfo) ReeveOwn() bool { return i.Known && reeveOwnCalls[i.Method+" "+i.Pattern] }
+
 var (
 	classMuxOnce sync.Once
 	classMux     *http.ServeMux

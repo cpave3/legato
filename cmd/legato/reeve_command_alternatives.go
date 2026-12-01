@@ -12,6 +12,10 @@ var legatoCommandAlternatives = map[string]string{
 	"audit list":      "GET /api/credentials/audit reads the audit log's entries; legato audit verify (read) checks it",
 	"audit show":      "GET /api/credentials/audit reads the audit log's entries; legato audit verify (read) checks it",
 
+	// Conditions: the Reeve's are recorded as its own, not the operator's.
+	"work block":   "declare it yourself, recorded as yours: POST /api/work-items/<task>/conditions {\"on\": …, \"reason\": …} with legato_api, or legato work block in your own shell",
+	"work unblock": "clear it yourself: DELETE /api/work-items/<task>/conditions?on=… with legato_api, or legato work unblock in your own shell",
+
 	// Secrets: the Reeve never holds one.
 	"credential request":   "a credential is for an agent session's own commands, never the Reeve's: name a secret by its reference (legato://<name>) in a setting or a credential, or ask the operator for one with request_secret",
 	"credential get":       "the Reeve never holds a secret: name it by its reference (legato://<name>) in a setting or a credential, or ask the operator for one with request_secret",

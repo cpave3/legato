@@ -103,24 +103,26 @@ The Reeve can look after agents while you are away: start one on a task, hear ba
 
 A watched agent wakes the Reeve with a `[legato agent]` message in its conversation when it:
 
-- waits for you: a question or a permission prompt;
-- has been idle for a while (30 seconds), or busy only with work it left running in the background;
-- stops with an error, or exits;
-- adds a note to its task, or has a pull request opened, or its checks or review change;
-- moves to another [stage](/legato/using/agents/#stages). Reaching **Finished** always wakes it, whatever you asked it to watch for, so "tell me when it's done" means the work is done, not that the agent went quiet;
+- has its work enter or leave **Needs you** on [Mission Control](/legato/using/mission-control/), or **Stalled** where it waits for a nudge;
+- waits for you: a question, a permission prompt or a plan;
+- stops with an error, or exits. The Reeve keeps watching the agent's work until that is done;
+- adds a note to its task;
+- reaches the stage **Finished**, so "tell me when it's done" means the work is done, not that the agent went quiet;
 - [posts something for you](/legato/using/attention/#operator-items), such as a command only you can run. The Reeve tells you, by voice when it speaks.
+
+Work that starts moving, is blocked or is done doesn't wake it, nor does a pull request that opens: Mission Control shows those. The Reeve can ask to hear of an agent that goes idle (for 30 seconds) or moves to another [stage](/legato/using/agents/#stages) when its next step waits for that.
 
 The Reeve posts in your rail the same way when it waits on you, so what it needs stays in view after its turn ends.
 
-The message has the agent's last words, which often say what it waits on ("waiting for the build"), and whether anything it started still runs. For a Claude Code agent in the background it names each job, such as `bash "npm run build"` or `subagent "Explore: find the callers"`, so the Reeve can tell an agent waiting on a build from one that has stalled. An idle agent has nothing that will wake it but a message. The Reeve then reads the task's notes and decides: leave the agent alone, message it, tell you, or stop it and start the next task, still one change at a time for you to approve. It never answers a permission prompt: it tells you what the agent asks.
+The message has the agent's last words, which often say what it waits on ("waiting for the build"), and whether anything it started still runs. For a Claude Code agent it names each job, such as `bash "npm run build"` or `subagent "Explore: find the callers"`. An idle agent has nothing that will wake it but a message. The Reeve then reads the task's notes and decides: leave the agent alone, message it, tell you, or stop it and start the next task, still one change at a time for you to approve. It never answers a permission prompt: it tells you what the agent asks.
 
 An agent can also write to the Reeve itself with its `message_reeve` tool, to report what it finished or ask a question, whether or not it is watched. Its message arrives the same way, and wakes a suspended Reeve. An agent that asked and ended its turn shows as **Waiting on the Reeve** on its card, in the agents list and on the graph, until the Reeve answers it or you write to it. The Reeve hears the message between its turns, so while it is busy with you the agent keeps waiting on it. If the Reeve has not answered 15 minutes after it was told, or the message has not reached it within an hour, or no Reeve is running and none will start for it (`reeve.watch.wake` is off), the agent moves to **Needs you** and says how long it has waited, such as "Waiting on the Reeve for 20 min", so a question does not sit unseen.
 
-A short pause doesn't wake it, and news that comes close together arrives as one message, only between the Reeve's turns. When no Reeve session is running, the news waits for the next one. Turn on `reeve.watch.wake` to have Legato resume or start the Reeve instead, which costs tokens while you are away. Watching asks no approval, and outlasts a restart of Legato or of the Reeve. A watch ends when its agent exits.
+A short pause doesn't wake it, and news that comes close together arrives as one message, only between the Reeve's turns. When no Reeve session is running, the news waits for the next one. Turn on `reeve.watch.wake` to have Legato resume or start the Reeve instead, which costs tokens while you are away. Watching asks no approval, and outlasts a restart of Legato or of the Reeve. A watch ends when its agent has exited and its work is done, parked or gone.
 
 | Setting | What it does |
 | --- | --- |
-| `reeve.watch.settle` | How long an agent must stay idle before the Reeve is told. `30s` by default. |
+| `reeve.watch.settle` | How long an agent must stay idle before a Reeve that asked to hear of it is told. `30s` by default. |
 | `reeve.watch.started` | Watch every agent the Reeve starts or messages. On by default. |
 | `reeve.watch.wake` | Resume or start the Reeve to tell it. Off by default. |
 
@@ -159,6 +161,14 @@ Some calls always wait for you, whatever is set to auto:
 Calls the Reeve may never make (deciding approvals, approval devices, the web token) stay refused.
 
 **Settings › Reeve › Runs without asking** lists what is at auto, with what each lets the Reeve do, and every set that ran without asking. **Ask for everything** puts every level, rule and host operation at auto back to approve at once, with no signature. A value `config.yaml` sets is named there; change it in the file.
+
+## Where everything is
+
+Ask the Reeve "where is everything?", "what's blocked?" or "what needs me?", in writing, by voice or on your glasses. It answers from [Mission Control](/legato/using/mission-control/) and says as of when, and which sources are behind. It doesn't work a state out from chat, GitHub or what an agent is doing.
+
+It doesn't report progress unless you ask. When work needs your decision it says one line with a link to it, and nothing at all while you have Mission Control in front of you.
+
+It may nudge work that stalled, once for each stall, without asking you. If that doesn't move it, the next nudge is yours. It may also declare [what a card waits for](/legato/reference/cli/#work-items) and clear it; both are recorded as the Reeve's.
 
 ## Talking to other instances' Reeves
 
