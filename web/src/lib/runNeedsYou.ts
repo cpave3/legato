@@ -149,7 +149,7 @@ export function runNeedsYou(view: WorkflowRunView, attention: AttentionItem[], a
   const hide = (text: string) => secrets.reduce((current, secret) => current.split(secret).join("••••••"), text)
   return (view.work?.decisions ?? []).map(d => {
     const row = rowOf(view, d, hide)
-    if (!askedKinds.has(d.kind)) return row
+    if (d.last_known || !askedKinds.has(d.kind)) return row
     const approval = approvals.find(each => each.id === thread(d))
     if (approval) return { kind: "approval", approval, node: row.node }
     const item = attention.find(each => each.status === "open" && !["approvals", "workflows"].includes(each.producer) && each.source_key === thread(d))

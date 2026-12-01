@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { runNeedsYou } from "../runNeedsYou"
+import type { Approval } from "../approvals"
+import type { AttentionItem } from "../attention"
 import type { RunWork } from "../card-work-types"
 import type { WorkflowRunView } from "../workflow"
 import surfaces from "./fixtures/work-surfaces.json"
@@ -88,6 +90,19 @@ it.each(Object.entries(surfaces.runs))("shows of %s what the engine serves", (_,
   const of = work as unknown as RunWork
   const rows = runNeedsYou(run(of, []), [], [])
   expect(rows.map(row => row.kind === "item" && row.item.title)).toEqual(of.decisions.map(d => d.reason))
+})
+
+// What is last known is only checked: the request's own controls are not drawn.
+it("draws a request of a decision last known as a row to check it", () => {
+  const approval = { id: "ap-1", status: "pending" } as unknown as Approval
+  const item = { id: "att-1", status: "open", producer: "operator_items", source_key: "oi-1" } as unknown as AttentionItem
+  const asked = (last_known: boolean) => runNeedsYou(run({ decisions: [
+    decision({ id: "approval:ap-1", kind: "approval", verb: "Answer", target: "/approvals/ap-1", last_known }),
+    decision({ id: "question:oi-1", kind: "question", verb: "Answer", target: "/agents?task=card", last_known })] }, []), [item], [approval])
+  expect(asked(false)).toMatchObject([{ kind: "approval", approval }, { kind: "item", item }])
+  const rows = asked(true)
+  expect(rows.map(row => row.kind === "item" && [row.item.producer, row.item.reason, ...(row.item.actions ?? []).map(each => `${each.kind} ${each.href}`)])).toEqual([
+    ["run", "Last known", "navigate /approvals/ap-1"], ["run", "Last known", "navigate /agents?task=card"]])
 })
 
 it("shows nothing of a run whose server sends no work", () => {
