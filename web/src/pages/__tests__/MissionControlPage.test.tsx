@@ -87,7 +87,7 @@ describe("page 1 of the design", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mission Control")
   })
 
-  it("ranks Needs you in an ordered list, each row with one button that only opens where it is decided", async () => {
+  it("ranks Needs you in an ordered list, each row with one button", async () => {
     open(main)
     const rows = within(await screen.findByRole("region", { name: "Needs you" })).getAllByRole("listitem")
     expect(rows).toHaveLength(4)
@@ -98,7 +98,8 @@ describe("page 1 of the design", () => {
     const merge = within(rows[0]).getByRole("link", { name: /^Merge #511: LEG-731/ })
     expect(merge).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
     expect(merge).toHaveAttribute("target", "_blank")
-    expect(within(rows[1]).getByRole("link", { name: "Decide: PROP-629" }).getAttribute("href")).toMatch(/^\/workflows\/runs\//)
+    expect(within(rows[1]).getByRole("button", { name: "Decide: PROP-629" })).toBeEnabled()
+    expect(within(rows[1]).getAllByRole("button")).toHaveLength(1)
     expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/mission/LEG-731")
   })
 
@@ -257,7 +258,7 @@ describe("the states of the page", () => {
     const rows = may.getAllByRole("listitem")
     expect(rows).toHaveLength(3)
     expect(rows[2]).toHaveTextContent(/LEG-731.*At \d\d:57: #511 is ready to merge.*Last known/)
-    expect(within(rows[2]).getByRole("link", { name: /^Check #511: LEG-731/ })).toHaveAttribute("href", "https://github.com/cpave3/legato/pull/511")
+    expect(within(rows[2]).getByRole("button", { name: "Check #511: LEG-731" })).toBeEnabled()
     expect(within(region("Needs you")).getAllByRole("listitem")).toHaveLength(1)
   })
 

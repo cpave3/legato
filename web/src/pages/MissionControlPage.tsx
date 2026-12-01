@@ -1,4 +1,5 @@
 import { Bell } from "lucide-react"
+import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { BlockedLane, DoneLane, MovingLane, Parked, StalledLane } from "../components/mission/Lanes"
 import { NeedsYouLane } from "../components/mission/NeedsYouLane"
 import { Behind, Stopped } from "../components/mission/Notices"
@@ -16,8 +17,8 @@ import type { WorkLane, WorkLoad, WorkView } from "../lib/workItems"
 import { cn } from "../lib/utils"
 
 // Mission Control (LEG-743): every work item by lane, as the state engine
-// has it. It works out no state, and its buttons only navigate, but for
-// Nudge and Choose a card. See docs/ai/web-ui.md § Mission Control.
+// has it. It works out no state, and no button moves a row: each reads what its
+// decision rests on first (act/), and the row leaves as the engine has it. See docs/ai/web-ui.md § Mission Control.
 
 const lanes: { lane: WorkLane; label: string; tone: Tone }[] = [
   { lane: "needs_you", label: "Needs you", tone: "needs" },
@@ -52,7 +53,7 @@ function Known({ view, mission, unanswered, now, retry }: { view: WorkView; miss
         ? <Stopped title={unanswered ? "Legato is not answering." : `Legato stopped working out states at ${from}.`} detail={`What's below is from ${from}. Buttons are off until it answers.`} {...retry} />
         : <Behind sources={mission.behind} names={workerNames(view.items)} now={now} />}
       <LaneStrip mission={mission} />
-      <NeedsYouLane mission={mission} view={view} now={now} />
+      <ActsProvider items={view.items} off={mission.late}><NeedsYouLane mission={mission} view={view} now={now} /></ActsProvider>
       <Rest view={view} mission={mission} now={now} />
       <Parked count={view.parked_started} />
     </Frame>

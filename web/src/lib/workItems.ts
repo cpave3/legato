@@ -15,8 +15,19 @@ export interface WorkDecision {
   since?: string
   last_known?: boolean
   // The acts of one that is more than one.
-  choices?: { id: string; label: string }[]
+  choices?: WorkChoice[]
+  // What they, or its one act, are taken on.
+  on?: WorkActOn
+  // What was pressed of it that the truth has not caught up with.
+  waiting?: WorkWaiting
 }
+
+export interface WorkChoice { id: string; label: string }
+
+// A step of a run, a review loop, an agent, or the request id.
+export interface WorkActOn { task_id?: string; slot?: string; run_id?: string; step?: string; loop_id?: string; id?: string }
+
+export interface WorkWaiting { id: number; since: string; until: string; text: string; choice?: string }
 
 // Something an item waits for; id a declared one's.
 export interface WorkCondition {
@@ -76,6 +87,7 @@ export interface WorkItem {
   // The sources of its facts past their budgets.
   behind: string[]
   worker?: { instance_id: string; name: string; as_of?: string }
+  revision?: number
   as_of: string
 }
 
@@ -125,12 +137,15 @@ export interface WorkView {
   load?: WorkLoad
 }
 
-// WorkItemsError is a refusal, in the server's words.
+// WorkItemsError is a refusal, in the server's words; item is how the item is
+// now, of an act on a decision that no longer holds.
 export class WorkItemsError extends Error {
   status: number
-  constructor(message: string, status: number) {
+  item?: WorkItem
+  constructor(message: string, status: number, item?: WorkItem) {
     super(message)
     this.status = status
+    this.item = item
   }
 }
 
@@ -139,7 +154,8 @@ export async function request(baseUrl: string, path: string, init?: RequestInit)
   const response = await apiFetch(baseUrl, path, init)
   const body: unknown = await response.json().catch((cause: unknown) => ({ error: `The answer could not be read (${response.status}): ${String(cause)}` }))
   if (response.ok) return body
-  throw new WorkItemsError((body as { error?: string }).error ?? `The request failed (${response.status})`, response.status)
+  const refused = body as { error?: string; item?: WorkItem }
+  throw new WorkItemsError(refused.error ?? `The request failed (${response.status})`, response.status, refused.item)
 }
 
 export const fetchWorkItems = (baseUrl: string) => request(baseUrl, "/api/work-items") as Promise<WorkView>

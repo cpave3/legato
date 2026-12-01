@@ -1,5 +1,7 @@
 import { useState } from "react"
 import { Link, useParams } from "react-router-dom"
+import { ActsProvider } from "../components/mission/act/ActsProvider"
+import { ClearDialog } from "../components/mission/act/ClearDialog"
 import { Agents } from "../components/mission/item/Agents"
 import { Attention, Brief, Card, Cost, History, Runs } from "../components/mission/item/Beside"
 import { DecisionHead } from "../components/mission/item/DecisionHead"
@@ -9,7 +11,7 @@ import { Links } from "../components/mission/item/Links"
 import { PullRequests } from "../components/mission/item/PullRequests"
 import { ReviewLoops } from "../components/mission/item/ReviewLoops"
 import { StateHead } from "../components/mission/item/StateHead"
-import { ClearDialog, DeclareDialog } from "../components/mission/item/WaitDialogs"
+import { DeclareDialog } from "../components/mission/item/WaitDialogs"
 import { WhyThisState } from "../components/mission/item/WhyThisState"
 import { Secondaries, textLink } from "../components/mission/item/parts"
 import { Behind, Stopped } from "../components/mission/Notices"
@@ -68,9 +70,10 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
   const onClear = (id: number) => setWaits({ clearing: { id, label: item.conditions?.find((each) => each.id === id)?.label ?? "it" } })
   return (
     <Frame>
+      <ActsProvider items={[item]} off={late}>
       <Head item={item} now={now} />
       <Freshness item={item} late={late} unanswered={unanswered} now={now} retry={retry} />
-      {item.decision ? <DecisionHead item={item} off={late} now={now} onClear={onClear} /> : <StateHead item={item} off={late} now={now} />}
+      {item.decision ? <DecisionHead item={item} now={now} /> : <StateHead item={item} off={late} now={now} />}
       <Lifecycle item={item} now={now} />
       <div className="grid items-start gap-[18px] @4xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-[18px]">
@@ -92,6 +95,7 @@ function Known({ item, unanswered, now, retry }: { item: WorkItemView; unanswere
         </div>
       </div>
       <WaitDialog waits={waits} item={item} off={late} onClose={() => setWaits(null)} />
+      </ActsProvider>
     </Frame>
   )
 }
