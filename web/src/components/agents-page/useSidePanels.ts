@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useAgentChanges } from "../../hooks/useAgentChanges"
 import { useAgentUIItems } from "../../hooks/useAgentUI"
 import { useArtifactPanel } from "../../hooks/useArtifactPanel"
 import { useMainWidth } from "../../hooks/useMainWidth"
@@ -49,8 +50,8 @@ function useArtifactCounts(selectedId: string | null, native: boolean, panelOpen
   }
 }
 
-// The column beside the chat: either the work related to the agent's task or
-// what the agent has shown. The header switches between them.
+// The column beside the chat: the work related to the agent's task, what the
+// agent has shown, or what its work has changed. The header switches between them.
 export function useSidePanels({ selectedId, agent, swarmInView, related, link }: {
   selectedId: string | null
   agent: AgentInfo | undefined
@@ -75,36 +76,37 @@ export function useSidePanels({ selectedId, agent, swarmInView, related, link }:
   }, [artifact, taken, showFor])
 
   const { count, freshPages, studio } = useArtifactCounts(selectedId, Boolean(agent?.has_chimera_endpoint), artifactsOpen)
-  const [relatedOpen, setRelatedOpen] = useState(false)
+  // The panel open beside artifacts, which keep their own state.
+  const [other, setOther] = useState<"related" | "changes" | null>(null)
   useEffect(() => {
-    if (artifactsOpen) setRelatedOpen(false)
+    if (artifactsOpen) setOther(null)
   }, [artifactsOpen])
-  const closeRelated = useCallback(() => setRelatedOpen(false), [])
+  const closeOther = useCallback(() => setOther(null), [])
   const onSelect = useCallback((panel: SidePanel) => {
     if (panel === "artifacts") {
-      setRelatedOpen(false)
+      setOther(null)
       toggleArtifacts()
-    } else if (relatedOpen) {
-      setRelatedOpen(false)
-    } else {
-      closeArtifacts()
-      setRelatedOpen(true)
+      return
     }
-  }, [closeArtifacts, relatedOpen, toggleArtifacts])
+    if (other !== panel) closeArtifacts()
+    setOther(other === panel ? null : panel)
+  }, [closeArtifacts, other, toggleArtifacts])
+  const { changes } = useAgentChanges(selectedId, "base", agent?.activity)
 
   const unseen = selectedId ? artifacts.unseen[selectedId] ?? 0 : 0
   const panels: SidePanelsProps = {
-    open: artifactsOpen ? "artifacts" : relatedOpen ? "related" : null,
+    open: artifactsOpen ? "artifacts" : other,
     // The card itself is always linked, and its pull request when it has one.
     related: {
       count: related.work.length + related.agents.length + 1 + (related.pullRequest ? 1 : 0),
       live: splitRelated(related.work).inProgress.length > 0,
     },
     artifacts: { count, fresh: unseen + freshPages },
+    changes: changes && !changes.unavailable ? changes.totals : null,
     onSelect,
     studio: studio ? { onOpen: () => openItem(studio.id, 0) } : undefined,
   }
-  return { panels, artifacts, sheet, closeRelated }
+  return { panels, artifacts, sheet, closeOther }
 }
 
 export type SidePanels = ReturnType<typeof useSidePanels>
