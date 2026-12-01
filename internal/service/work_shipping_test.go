@@ -284,6 +284,8 @@ func TestShippingAndMissionControlSayTheSame(t *testing.T) {
 			computed = append(computed, WorkComputed{Item: items[l.card], Facts: &WorkFacts{TaskID: l.card, Loops: []WorkLoopFact{{ID: l.id, Owner: l.card, Open: true}}}})
 		}
 	}
+	// The rows are in this order, and the store's own clock may pass a second.
+	f.exec(`UPDATE review_loops SET created_at = '2026-11-30T05:00:00Z'`)
 	rows, err := f.caller.ShippingOf(ctx, ids)
 	f.ok(err)
 	mission := map[string]WorkItem{}
