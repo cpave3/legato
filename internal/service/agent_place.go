@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,37 +31,38 @@ func agentPlaceOf(ctx context.Context, db *store.Store, taskID string) (agentPla
 	if err != nil {
 		return place, err
 	}
-	if session.ExecutionID != "" {
-		execution, err := db.GetExecution(ctx, session.ExecutionID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return place, err
-		}
-		if err == nil {
-			place.Execution = execution
-			if execution.TaskID != "" {
-				place.TaskID = execution.TaskID
-			}
-			if execution.WorkingDir != "" {
-				place.Dir = execution.WorkingDir
-				return place, nil
-			}
-		}
+	execution, err := db.GetExecution(ctx, session.ExecutionID)
+	switch {
+	case err == nil:
+		place.Execution, place.Dir = execution, execution.WorkingDir
+		place.TaskID = cmp.Or(execution.TaskID, taskID)
+	case !errors.Is(err, store.ErrNotFound):
+		return place, err
 	}
+	if place.Dir == "" {
+		place.Dir, err = recordedWorkingDir(ctx, db, taskID)
+		return place, err
+	}
+	return place, nil
+}
+
+// recordedWorkingDir is the directory a task last recorded, "" for none.
+func recordedWorkingDir(ctx context.Context, db *store.Store, taskID string) (string, error) {
 	task, err := db.GetTask(ctx, taskID)
 	if errors.Is(err, store.ErrNotFound) {
-		return place, nil
+		return "", nil
 	}
 	if err != nil {
-		return place, err
+		return "", err
 	}
 	codeContext, err := store.ParseCodeContext(task.CodeContext)
 	if err != nil {
-		return place, fmt.Errorf("parsing task code context: %w", err)
+		return "", fmt.Errorf("parsing task code context: %w", err)
 	}
-	if codeContext != nil {
-		place.Dir = codeContext.WorkingDir
+	if codeContext == nil {
+		return "", nil
 	}
-	return place, nil
+	return codeContext.WorkingDir, nil
 }
 
 // startHead is the commit checked out where an agent starts, read as git's

@@ -117,55 +117,84 @@ func (s *AgentChangesService) Changes(ctx context.Context, taskID string, from C
 	}
 	out := &AgentChanges{TaskID: taskID, From: from, Commits: []ChangesCommit{},
 		Committed: ChangesList{Changes: []ChangesFile{}}, Uncommitted: ChangesList{Changes: []ChangesFile{}}}
-	if err := RefuseAway(ctx, s.store, taskID); err != nil {
-		var away *TaskAwayError
-		if !errors.As(err, &away) {
+	place, err := s.locate(ctx, taskID, out)
+	if err != nil || out.Unavailable != nil {
+		return out, err
+	}
+	commit := ""
+	if from == ChangesFromStart {
+		commit = out.Start
+	}
+	changes, err := s.git.Changes(ctx, place.Dir, commit)
+	if err != nil {
+		if out.Unavailable = unreadable(err, from); out.Unavailable == nil {
 			return nil, err
 		}
-		return out.unavailable(ChangesAway, fmt.Sprintf("The task is away on %s, and its files are there. Open the agent on that Legato to see what it changed.", away.Worker)), nil
+		return out, nil
+	}
+	out.fill(changes)
+	out.PullRequest, err = s.pullRequest(ctx, place.TaskID, out.Branch)
+	return out, err
+}
+
+// locate finds where the agent works and the commit it started on, or says
+// in out why its changes cannot be read.
+func (s *AgentChangesService) locate(ctx context.Context, taskID string, out *AgentChanges) (agentPlace, error) {
+	worker, err := s.awayOn(ctx, taskID)
+	if err != nil {
+		return agentPlace{}, err
+	}
+	if worker != "" {
+		out.unavailable(ChangesAway, fmt.Sprintf("The task is away on %s, and its files are there. Open the agent on that Legato to see what it changed.", worker))
+		return agentPlace{}, nil
 	}
 	place, err := agentPlaceOf(ctx, s.store, taskID)
 	if err != nil {
-		return nil, err
+		return place, err
 	}
 	if place.Execution != nil {
 		out.Start = place.Execution.StartHead
 	}
-	if place.Dir == "" {
-		return out.unavailable(ChangesNoCheckout, "No working directory is recorded for this agent."), nil
-	}
-	if _, err := os.Stat(place.Dir); errors.Is(err, os.ErrNotExist) {
-		return out.unavailable(ChangesNoCheckout, "The agent's working directory is no longer there."), nil
-	}
-	commit := ""
-	if from == ChangesFromStart {
-		if commit = out.Start; commit == "" {
-			return out.unavailable(ChangesNoStart, "Legato did not record the commit this agent started on."), nil
-		}
-	}
-	changes, err := s.git.Changes(ctx, place.Dir, commit)
+	_, missing := os.Stat(place.Dir)
 	switch {
-	case errors.Is(err, gitrepo.ErrNoCheckout):
-		return out.unavailable(ChangesNoCheckout, "The agent does not work in a Git checkout."), nil
-	case errors.Is(err, gitrepo.ErrNoBase):
-		return out.unavailable(ChangesNoBase, "The checkout has no origin/HEAD, main or master to compare with."), nil
-	case errors.Is(err, gitrepo.ErrNoCommit) && from == ChangesFromStart:
-		return out.unavailable(ChangesNoStart, "The commit this agent started on is no longer in the checkout."), nil
-	case errors.Is(err, gitrepo.ErrNoCommit):
-		return out.unavailable(ChangesNoBase, "Nothing is committed in the checkout yet."), nil
-	case err != nil:
-		return nil, err
+	case place.Dir == "":
+		out.unavailable(ChangesNoCheckout, "No working directory is recorded for this agent.")
+	case errors.Is(missing, os.ErrNotExist):
+		out.unavailable(ChangesNoCheckout, "The agent's working directory is no longer there.")
+	case out.From == ChangesFromStart && out.Start == "":
+		out.unavailable(ChangesNoStart, "Legato did not record the commit this agent started on.")
 	}
-	out.fill(changes)
-	if out.PullRequest, err = s.pullRequest(ctx, place.TaskID, out.Branch); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return place, nil
 }
 
-func (c *AgentChanges) unavailable(reason, message string) *AgentChanges {
+// awayOn is the worker a task is away on, "" when it is here.
+func (s *AgentChangesService) awayOn(ctx context.Context, taskID string) (string, error) {
+	err := RefuseAway(ctx, s.store, taskID)
+	var away *TaskAwayError
+	if errors.As(err, &away) {
+		return away.Worker, nil
+	}
+	return "", err
+}
+
+// unreadable is why a checkout's changes cannot be read, nil for an error
+// that says nothing of the checkout.
+func unreadable(err error, from ChangesFrom) *ChangesUnavailable {
+	switch {
+	case errors.Is(err, gitrepo.ErrNoCheckout):
+		return &ChangesUnavailable{ChangesNoCheckout, "The agent does not work in a Git checkout."}
+	case errors.Is(err, gitrepo.ErrNoBase):
+		return &ChangesUnavailable{ChangesNoBase, "The checkout has no origin/HEAD, main or master to compare with."}
+	case errors.Is(err, gitrepo.ErrNoCommit) && from == ChangesFromStart:
+		return &ChangesUnavailable{ChangesNoStart, "The commit this agent started on is no longer in the checkout."}
+	case errors.Is(err, gitrepo.ErrNoCommit):
+		return &ChangesUnavailable{ChangesNoBase, "Nothing is committed in the checkout yet."}
+	}
+	return nil
+}
+
+func (c *AgentChanges) unavailable(reason, message string) {
 	c.Unavailable = &ChangesUnavailable{Reason: reason, Message: message}
-	return c
 }
 
 func (c *AgentChanges) fill(changes gitrepo.Changes) {

@@ -9,8 +9,7 @@ import { AgentSidebar } from "../components/AgentSidebar"
 import { useAgentGroups } from "../components/agent-groups/useAgentGroups"
 import { TerminalPanel } from "../components/TerminalPanel"
 import { NativeAgentPanel } from "../components/NativeAgentPanel"
-import { AgentChangesPanel } from "../components/AgentChangesPanel"
-import { RelatedWorkPanel } from "../components/RelatedWorkPanel"
+import { OtherSidePanel } from "../components/agents-page/OtherSidePanel"
 import type { PromptBarHandle } from "../components/PromptBar"
 import { StartSwarmModal } from "../components/StartSwarmModal"
 import { SpawnEphemeralModal } from "../components/SpawnEphemeralModal"
@@ -402,21 +401,7 @@ export function AgentsPage() {
           mobile={side.sheet}
         />
       )}
-      {selectedId && related.cardId && panels.open === "related" && (
-        <RelatedWorkPanel
-          items={related.work}
-          agents={related.agents}
-          onOpenAgent={handleSelect}
-          card={related.card}
-          cardId={related.cardId}
-          onClose={side.closeOther}
-          mobile={side.sheet}
-        />
-      )}
-
-      {selectedId && panels.open === "changes" && (
-        <AgentChangesPanel key={selectedId} agentId={selectedId} activity={selectedAgent?.activity} onClose={side.closeOther} mobile={side.sheet} />
-      )}
+      <OtherSidePanel agentId={selectedId} agent={selectedAgent} related={related} side={side} onOpenAgent={handleSelect} />
 
       {agentContextMenu && (
         <SidebarContextMenu

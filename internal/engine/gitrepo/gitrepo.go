@@ -457,6 +457,11 @@ func refCommit(gitDir *os.Root, ref string) (commit string, ok bool, err error) 
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", false, err
 	}
+	return packedCommit(gitDir, ref)
+}
+
+// packedCommit is refCommit for a ref kept in packed-refs.
+func packedCommit(gitDir *os.Root, ref string) (commit string, ok bool, err error) {
 	packed, err := readSmall(gitDir, "packed-refs")
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
@@ -465,12 +470,14 @@ func refCommit(gitDir *os.Root, ref string) (commit string, ok bool, err error) 
 		return "", false, err
 	}
 	for _, line := range strings.Split(string(packed), "\n") {
-		if sha, name, found := strings.Cut(line, " "); found && name == ref {
-			if !objectName.MatchString(sha) {
-				return "", true, fmt.Errorf("%s holds no commit", ref)
-			}
-			return sha, true, nil
+		sha, name, found := strings.Cut(line, " ")
+		if !found || name != ref {
+			continue
 		}
+		if !objectName.MatchString(sha) {
+			return "", true, fmt.Errorf("%s holds no commit", ref)
+		}
+		return sha, true, nil
 	}
 	return "", false, nil
 }

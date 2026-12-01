@@ -101,52 +101,71 @@ func (r Runner) Changes(ctx context.Context, dir, from string) (Changes, error) 
 		return Changes{}, err
 	}
 	defer checkout.Close()
-	var out Changes
-	if out.Branch, out.Head, err = headIn(checkout.gitDir, checkout.refs); err != nil {
+	branch, head, err := headIn(checkout.gitDir, checkout.refs)
+	if err != nil {
 		return Changes{}, err
 	}
-	if out.Head == "" {
+	if head == "" {
 		return Changes{}, fmt.Errorf("%w: nothing is committed yet", ErrNoCommit)
 	}
-	scratch, err := r.scratchOf(ctx, checkout, out.Head)
+	scratch, err := r.scratchOf(ctx, checkout, head)
 	if err != nil {
 		return Changes{}, err
 	}
 	defer os.RemoveAll(scratch.dir)
-
-	if from != "" {
-		if !objectName.MatchString(from) || !scratch.has(ctx, from) {
-			return Changes{}, fmt.Errorf("%w: %.40q", ErrNoCommit, from)
-		}
-		out.Base = from
-	} else if out.Base, out.BaseRef, err = scratch.mergeBase(ctx, checkout.refs, out.Head); err != nil {
-		return Changes{}, err
-	}
-	if out.Committed, err = scratch.diff(ctx, out.Base, out.Head); err != nil {
-		return Changes{}, err
-	}
-	if out.Uncommitted, err = scratch.diff(ctx, out.Head); err != nil {
-		return Changes{}, err
-	}
-	untracked, err := scratch.untracked(ctx)
+	base, baseRef, err := scratch.base(ctx, checkout.refs, head, from)
 	if err != nil {
 		return Changes{}, err
 	}
-	out.Uncommitted = append(out.Uncommitted, untracked...)
-	if out.Commits, err = scratch.commits(ctx, out.Base, out.Head); err != nil {
+	out, err := scratch.changes(ctx, base, head)
+	out.Branch, out.BaseRef = branch, baseRef
+	return out, err
+}
+
+// base is the commit to compare head with: from, else where head left its
+// base branch, with that branch's name.
+func (s scratchRepo) base(ctx context.Context, refs *os.Root, head, from string) (commit, name string, err error) {
+	if from == "" {
+		return s.mergeBase(ctx, refs, head)
+	}
+	if !objectName.MatchString(from) || !s.has(ctx, from) {
+		return "", "", fmt.Errorf("%w: %.40q", ErrNoCommit, from)
+	}
+	return from, "", nil
+}
+
+// changes reads what changed from base to head, and from head to the
+// working tree.
+func (s scratchRepo) changes(ctx context.Context, base, head string) (Changes, error) {
+	committed, err := s.diff(ctx, base, head)
+	if err != nil {
 		return Changes{}, err
 	}
-	for _, files := range []*[]ChangedFile{&out.Committed, &out.Uncommitted} {
-		sort.SliceStable(*files, func(i, j int) bool { return (*files)[i].Path < (*files)[j].Path })
-		if len(*files) > MaxChangedFiles {
-			*files, out.Truncated = (*files)[:MaxChangedFiles], true
-		}
+	uncommitted, err := s.diff(ctx, head)
+	if err != nil {
+		return Changes{}, err
 	}
-	if len(out.Commits) > MaxChangeCommits {
-		out.Commits, out.Truncated = out.Commits[:MaxChangeCommits], true
+	untracked, err := s.untracked(ctx)
+	if err != nil {
+		return Changes{}, err
 	}
-	countUntracked(checkout.dir, out.Uncommitted)
+	commits, err := s.commits(ctx, base, head)
+	if err != nil {
+		return Changes{}, err
+	}
+	out := Changes{Head: head, Base: base, Truncated: len(commits) > MaxChangeCommits}
+	out.Commits = commits[:min(len(commits), MaxChangeCommits)]
+	out.Committed = out.list(committed)
+	out.Uncommitted = out.list(append(uncommitted, untracked...))
+	countUntracked(s.checkout, out.Uncommitted)
 	return out, nil
+}
+
+// list sorts files by path and cuts them at MaxChangedFiles, noting it.
+func (c *Changes) list(files []ChangedFile) []ChangedFile {
+	sort.SliceStable(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+	c.Truncated = c.Truncated || len(files) > MaxChangedFiles
+	return files[:min(len(files), MaxChangedFiles)]
 }
 
 // checkoutDirs is a checkout's git folders, opened so that nothing read
@@ -201,32 +220,34 @@ func (r Runner) scratchOf(ctx context.Context, checkout checkoutDirs, head strin
 			os.RemoveAll(dir)
 		}
 	}()
+	if err := r.initScratch(ctx, dir, objects, head); err != nil {
+		return scratchRepo{}, err
+	}
+	// The index, the checkout's own list of ignored files, and where a
+	// shallow clone's history ends.
+	err = errors.Join(
+		copyRegular(checkout.gitDir, "index", filepath.Join(dir, "index")),
+		copyRegular(checkout.refs, "info/exclude", filepath.Join(dir, "info/exclude")),
+		copyRegular(checkout.refs, "shallow", filepath.Join(dir, "shallow")))
+	return scratchRepo{runner: r, dir: dir, checkout: checkout.dir}, err
+}
+
+// initScratch makes an empty git folder at dir, at head, that borrows
+// objects.
+func (r Runner) initScratch(ctx context.Context, dir, objects, head string) error {
 	format := "sha1"
 	if len(head) == 64 {
 		format = "sha256"
 	}
 	if _, err := r.run(ctx, "", nil, "init", "-q", "--bare", "--template=", "--object-format="+format, dir); err != nil {
-		return scratchRepo{}, err
+		return err
 	}
-	for name, text := range map[string]string{"objects/info/alternates": objects + "\n", "HEAD": head + "\n"} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
-			return scratchRepo{}, err
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
-			return scratchRepo{}, err
-		}
+	if err := os.MkdirAll(filepath.Join(dir, "objects", "info"), 0o700); err != nil {
+		return err
 	}
-	// The index, the checkout's own list of ignored files, and where a
-	// shallow clone's history ends.
-	for _, f := range []struct {
-		root *os.Root
-		name string
-	}{{checkout.gitDir, "index"}, {checkout.refs, "info/exclude"}, {checkout.refs, "shallow"}} {
-		if err := copyRegular(f.root, f.name, filepath.Join(dir, f.name)); err != nil {
-			return scratchRepo{}, err
-		}
-	}
-	return scratchRepo{runner: r, dir: dir, checkout: checkout.dir}, nil
+	return errors.Join(
+		os.WriteFile(filepath.Join(dir, "objects", "info", "alternates"), []byte(objects+"\n"), 0o600),
+		os.WriteFile(filepath.Join(dir, "HEAD"), []byte(head+"\n"), 0o600))
 }
 
 // copyRegular copies a regular file out of root; a missing one is none.
@@ -295,26 +316,35 @@ func (s scratchRepo) has(ctx context.Context, commit string) bool {
 
 // mergeBase is where head left its base branch, and that branch's name.
 func (s scratchRepo) mergeBase(ctx context.Context, refs *os.Root, head string) (commit, name string, err error) {
-	candidates := []string{"refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"}
-	if data, err := readSmall(refs, "refs/remotes/origin/HEAD"); err == nil {
-		if ref, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: "); ok && strings.HasPrefix(ref, "refs/remotes/origin/") {
-			candidates = append([]string{ref}, candidates...)
-		}
-	}
-	for _, ref := range candidates {
+	for _, ref := range baseRefs(refs) {
 		tip, ok, err := refCommit(refs, ref)
 		if err != nil || !ok {
 			continue
 		}
-		out, err := s.git(ctx, "merge-base", tip, head)
-		if ctx.Err() != nil {
-			return "", "", ctx.Err()
-		}
-		if base := strings.TrimSpace(out); err == nil && objectName.MatchString(base) {
+		// No common history is git's exit 1: the next branch is tried.
+		out, _ := s.git(ctx, "merge-base", tip, head)
+		if base := strings.TrimSpace(out); objectName.MatchString(base) {
 			return base, strings.TrimPrefix(strings.TrimPrefix(ref, "refs/remotes/"), "refs/heads/"), nil
 		}
 	}
+	if ctx.Err() != nil {
+		return "", "", ctx.Err()
+	}
 	return "", "", ErrNoBase
+}
+
+// baseRefs are the refs that may be a checkout's base branch, best first.
+func baseRefs(refs *os.Root) []string {
+	list := []string{"refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"}
+	data, err := readSmall(refs, "refs/remotes/origin/HEAD")
+	if err != nil {
+		return list
+	}
+	ref, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: ")
+	if !ok || !strings.HasPrefix(ref, "refs/remotes/origin/") {
+		return list
+	}
+	return append([]string{ref}, list...)
 }
 
 // diff lists what changed between two commits, or between one and the
@@ -330,6 +360,9 @@ func (s scratchRepo) diff(ctx context.Context, commits ...string) ([]ChangedFile
 	return parseDiff(out)
 }
 
+// errDiff is git's diff in a shape it does not have.
+var errDiff = errors.New("git's diff could not be read")
+
 // parseDiff reads git's --raw --numstat -z: every file's raw entry, then
 // every file's line counts.
 func parseDiff(out string) ([]ChangedFile, error) {
@@ -344,40 +377,43 @@ func parseDiff(out string) ([]ChangedFile, error) {
 	}
 	var files []ChangedFile
 	at := map[string]int{}
-	for {
-		field, ok := next()
-		if !ok || field == "" {
-			return files, nil
-		}
+	for field, _ := next(); field != ""; field, _ = next() {
 		if strings.HasPrefix(field, ":") {
 			file, ok := rawEntry(field, next)
 			if !ok {
-				return nil, errors.New("git's diff could not be read")
+				return nil, errDiff
 			}
 			at[file.Path] = len(files)
 			files = append(files, file)
 			continue
 		}
-		counts := strings.SplitN(field, "\t", 3)
-		if len(counts) != 3 {
-			return nil, errors.New("git's diff could not be read")
-		}
-		path := counts[2]
-		if path == "" { // a rename: its old and new paths follow
-			_, _ = next()
-			path, _ = next()
-		}
-		i, ok := at[path]
+		counts, path, ok := countEntry(field, next)
 		if !ok {
-			continue
+			return nil, errDiff
 		}
-		if counts[0] == "-" {
-			files[i].Binary = true
-			continue
+		if i, ok := at[path]; ok {
+			files[i].Added, files[i].Removed, files[i].Binary = counts.Added, counts.Removed, counts.Binary
 		}
-		files[i].Added, _ = strconv.Atoi(counts[0])
-		files[i].Removed, _ = strconv.Atoi(counts[1])
 	}
+	return files, nil
+}
+
+// countEntry reads a file's line counts: "-" for both of a binary file.
+func countEntry(field string, next func() (string, bool)) (counts ChangedFile, path string, ok bool) {
+	parts := strings.SplitN(field, "\t", 3)
+	if len(parts) != 3 {
+		return ChangedFile{}, "", false
+	}
+	if path = parts[2]; path == "" { // a rename: its old and new paths follow
+		_, _ = next()
+		path, _ = next()
+	}
+	if parts[0] == "-" {
+		return ChangedFile{Binary: true}, path, true
+	}
+	added, errAdded := strconv.Atoi(parts[0])
+	removed, errRemoved := strconv.Atoi(parts[1])
+	return ChangedFile{Added: added, Removed: removed}, path, errAdded == nil && errRemoved == nil
 }
 
 func rawEntry(field string, next func() (string, bool)) (ChangedFile, bool) {
@@ -443,29 +479,31 @@ func countUntracked(checkout string, files []ChangedFile) {
 		return
 	}
 	defer root.Close()
-	left := int64(maxCountedInAll)
+	left := maxCountedInAll
 	for i := range files {
-		if files[i].Status != FileUntracked || left <= 0 {
-			continue
-		}
-		// A link is listed, not followed.
-		if info, err := root.Lstat(files[i].Path); err != nil || !info.Mode().IsRegular() {
-			continue
-		}
-		data, ok := readCounted(root, files[i].Path)
-		if !ok {
-			continue
-		}
-		left -= int64(len(data))
-		if bytes.IndexByte(data, 0) >= 0 {
-			files[i].Binary = true
-			continue
-		}
-		files[i].Added = bytes.Count(data, []byte("\n"))
-		if len(data) > 0 && data[len(data)-1] != '\n' {
-			files[i].Added++
+		if files[i].Status == FileUntracked && left > 0 {
+			left -= files[i].count(root)
 		}
 	}
+}
+
+// count counts an untracked file's lines, and returns how much it read. A
+// link is listed, not followed.
+func (f *ChangedFile) count(root *os.Root) int {
+	if info, err := root.Lstat(f.Path); err != nil || !info.Mode().IsRegular() {
+		return 0
+	}
+	data, ok := readCounted(root, f.Path)
+	if !ok {
+		return 0
+	}
+	if f.Binary = bytes.IndexByte(data, 0) >= 0; !f.Binary {
+		f.Added = bytes.Count(data, []byte("\n"))
+		if len(data) > 0 && data[len(data)-1] != '\n' {
+			f.Added++
+		}
+	}
+	return len(data)
 }
 
 func readCounted(root *os.Root, name string) ([]byte, bool) {

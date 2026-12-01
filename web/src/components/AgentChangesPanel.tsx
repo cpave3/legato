@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { X } from "lucide-react"
 import { useAgentChanges } from "../hooks/useAgentChanges"
 import { shortCommit, statusMark, type AgentChanges, type ChangedFile, type ChangesFrom, type ChangesList } from "../lib/agentChanges"
@@ -94,22 +94,65 @@ function Changes({ changes }: { changes: AgentChanges }) {
   )
 }
 
+// SidePanelFrame is a column beside an agent's chat, or a full-screen sheet
+// that takes the keyboard.
+function SidePanelFrame({ label, mobile, onClose, children }: { label: string; mobile: boolean; onClose: () => void; children: ReactNode }) {
+  const sheet = useRef<HTMLElement>(null)
+  useEffect(() => {
+    sheet.current?.focus()
+  }, [mobile])
+  if (!mobile) {
+    return (
+      <aside aria-label={label} className="flex w-[26rem] shrink-0 flex-col border-l border-[var(--theme-border,#222228)] bg-[var(--theme-surface,#141417)] font-lw text-[13px] text-lw-text">
+        {children}
+      </aside>
+    )
+  }
+  return (
+    <section
+      ref={sheet}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
+      onKeyDown={(event) => { if (event.key === "Escape") onClose() }}
+      className="fixed inset-0 z-50 flex flex-col bg-lw-ground font-lw text-[13px] text-lw-text outline-none"
+      style={{ maxWidth: "none", maxHeight: "none", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
+    >
+      {children}
+    </section>
+  )
+}
+
+function BasePicker({ from, noStart, onPick }: { from: ChangesFrom; noStart: boolean; onPick: (from: ChangesFrom) => void }) {
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor={id} className="text-xs text-lw-text-2">Compared with</label>
+      <select id={id} value={from} onChange={(event) => onPick(event.target.value as ChangesFrom)}
+        className="h-9 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-[13px] text-lw-text">
+        <option value="base">Where the branch left its base</option>
+        <option value="start" disabled={noStart}>The commit the agent started on{noStart ? " (not recorded)" : ""}</option>
+      </select>
+    </div>
+  )
+}
+
+// What was read, or why it could not be.
+function Reading({ changes, loading, error }: { changes: AgentChanges | null; loading: boolean; error: string | null }) {
+  if (error) return <p role="alert" className="m-0 text-lw-error">Could not read the changes: {error}</p>
+  if (!changes) return loading ? <p className="m-0 text-lw-text-2">Reading…</p> : null
+  if (changes.unavailable) return <p className="m-0 leading-relaxed text-lw-text-2">{changes.unavailable.message}</p>
+  return <Changes changes={changes} />
+}
+
 // AgentChangesPanel is the column beside an agent's chat that shows what its
 // work has changed: the files with their lines, what is not committed yet
 // apart from what is, and the commits.
 export function AgentChangesPanel({ agentId, activity, onClose, mobile }: AgentChangesPanelProps) {
   const [from, setFrom] = useState<ChangesFrom>("base")
   const { changes, loading, error, refresh } = useAgentChanges(agentId, from, activity)
-  const container = useRef<HTMLElement>(null)
-  const pickerId = useId()
-
-  useEffect(() => {
-    if (mobile) container.current?.focus()
-  }, [mobile])
-
-  const noStart = changes !== null && !changes.start
-  const body = (
-    <>
+  return (
+    <SidePanelFrame label="Changes" mobile={mobile} onClose={onClose}>
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--theme-border,#222228)] py-2.5 pl-4 pr-2.5">
         <h2 className="m-0 text-[13px] font-semibold">Changes</h2>
         <div className="flex items-center gap-1.5">
@@ -120,40 +163,9 @@ export function AgentChangesPanel({ agentId, activity, onClose, mobile }: AgentC
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={pickerId} className="text-xs text-lw-text-2">Compared with</label>
-          <select id={pickerId} value={from} onChange={(event) => setFrom(event.target.value as ChangesFrom)}
-            className="h-9 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-[13px] text-lw-text">
-            <option value="base">Where the branch left its base</option>
-            <option value="start" disabled={noStart}>The commit the agent started on{noStart ? " (not recorded)" : ""}</option>
-          </select>
-        </div>
-        {error && <p role="alert" className="m-0 text-lw-error">Could not read the changes: {error}</p>}
-        {!changes && loading && <p className="m-0 text-lw-text-2">Reading…</p>}
-        {changes?.unavailable && <p className="m-0 leading-relaxed text-lw-text-2">{changes.unavailable.message}</p>}
-        {changes && !changes.unavailable && <Changes changes={changes} />}
+        <BasePicker from={from} noStart={changes !== null && !changes.start} onPick={setFrom} />
+        <Reading changes={changes} loading={loading} error={error} />
       </div>
-    </>
-  )
-
-  if (mobile) {
-    return (
-      <section
-        ref={container}
-        role="dialog"
-        aria-label="Changes"
-        tabIndex={-1}
-        onKeyDown={(event) => { if (event.key === "Escape") onClose() }}
-        className="fixed inset-0 z-50 flex flex-col bg-lw-ground font-lw text-[13px] text-lw-text outline-none"
-        style={{ maxWidth: "none", maxHeight: "none", paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
-      >
-        {body}
-      </section>
-    )
-  }
-  return (
-    <aside ref={container} aria-label="Changes" className="flex w-[26rem] shrink-0 flex-col border-l border-[var(--theme-border,#222228)] bg-[var(--theme-surface,#141417)] font-lw text-[13px] text-lw-text">
-      {body}
-    </aside>
+    </SidePanelFrame>
   )
 }

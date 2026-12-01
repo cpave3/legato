@@ -1,4 +1,4 @@
-import { apiFetch } from "./api"
+import { apiFetch, ok } from "./api"
 
 // What an agent's work has changed in its checkout, read by the server each
 // time it is asked (GET /api/agents/{task_id}/changes).
@@ -53,12 +53,7 @@ export interface AgentChanges {
 }
 
 export async function fetchAgentChanges(baseUrl: string, taskId: string, from: ChangesFrom): Promise<AgentChanges> {
-  const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/changes?from=${from}`)
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error ?? `request failed (${response.status})`)
-  }
-  return response.json() as Promise<AgentChanges>
+  return (await ok(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/changes?from=${from}`))).json()
 }
 
 export const shortCommit = (sha: string | undefined) => (sha ?? "").slice(0, 7)
@@ -70,3 +65,6 @@ export const statusMark: Record<ChangedFileStatus, string> = { added: "A", modif
 export function totalsInWords({ files, added, removed }: ChangesTotals): string {
   return `${files} ${files === 1 ? "file" : "files"}, ${added} ${added === 1 ? "line" : "lines"} added, ${removed} removed`
 }
+
+// The totals when they are known: null while they are not, or cannot be read.
+export const knownTotals = (changes: AgentChanges | null): ChangesTotals | null => (changes && !changes.unavailable ? changes.totals : null)
