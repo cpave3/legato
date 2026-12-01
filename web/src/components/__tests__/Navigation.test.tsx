@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from "react-router-dom"
+import { useEffect } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Layout } from "../shell/Layout"
+import { openNeedsYou } from "../../lib/railState"
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -187,9 +189,9 @@ describe("the More sheet", () => {
 })
 
 
-describe("the needs-you sheet by itself", () => {
+describe("the Attention sheet by itself", () => {
   const waiting = { id: "a1", producer: "agents", signal_kind: "agent_waiting", source_key: "ex-1", source_revision: "1", title: "Waiting", reason: "", category: "agent", urgency: "normal", task_id: "task-9" }
-  function at(width: number) {
+  function at(width: number, page = <h1>Page</h1>) {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query === "(max-width: 767px)" && width < 768, media: query,
       addEventListener: () => {}, removeEventListener: () => {},
@@ -199,7 +201,7 @@ describe("the needs-you sheet by itself", () => {
     return render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={["/board"]}>
-          <Routes><Route element={<Layout />}><Route path="*" element={<h1>Page</h1>} /></Route></Routes>
+          <Routes><Route element={<Layout />}><Route path="*" element={page} /></Route></Routes>
         </MemoryRouter>
       </QueryClientProvider>,
     )
@@ -213,6 +215,32 @@ describe("the needs-you sheet by itself", () => {
     at(390)
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(screen.queryByRole("dialog", { name: "Attention" })).toBeNull()
+  })
+
+  it("closes on any navigation, the same page with another search included, but not on one a page makes of its own", async () => {
+    const taken = vi.fn<(navigate: NavigateFunction) => void>()
+    function Page() {
+      const navigate = useNavigate()
+      useEffect(() => taken(navigate), [navigate])
+      return <h1>Page</h1>
+    }
+    const go: NavigateFunction = ((to: string, options?: object) => taken.mock.lastCall![0](to, options)) as NavigateFunction
+    at(390, <Page />)
+    const open = () => screen.queryByRole("dialog", { name: "Attention" })
+    const reopen = async () => { act(() => openNeedsYou()); await waitFor(() => expect(open()).not.toBeNull()) }
+    await waitFor(() => expect(open()).not.toBeNull())
+    // A page that keeps its filter in the address.
+    await act(async () => { await go("/board?filter=x", { replace: true }) })
+    expect(open()).not.toBeNull()
+    await act(async () => { await go("/board?highlight_task=T-1") })
+    await waitFor(() => expect(open()).toBeNull())
+    await reopen()
+    // A link to where the page is already.
+    await act(async () => { await go("/board?highlight_task=T-1", { replace: true }) })
+    await waitFor(() => expect(open()).toBeNull())
+    // A link to an approval opens it, and its address is put right after.
+    await act(async () => { await go("/board?approval=ap-1") })
+    await waitFor(() => expect(open()).not.toBeNull())
   })
 
   it("never opens by itself on a wider screen", async () => {

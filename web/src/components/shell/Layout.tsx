@@ -1,5 +1,5 @@
 import { Suspense, useState, useEffect, useMemo, useRef } from "react"
-import { Outlet, useLocation } from "react-router-dom"
+import { Outlet, useLocation, useNavigationType } from "react-router-dom"
 import { useWebSocket } from "../../hooks/useWebSocket"
 import { useServer } from "../../hooks/useServer"
 import { PlanApprovalModal } from "../PlanApprovalModal"
@@ -33,6 +33,21 @@ import { LoadingState } from "../ui/LoadingState"
 import { MainWidthContext } from "../../hooks/useMainWidth"
 import { useElementWidth } from "../../hooks/useElementWidth"
 
+// useLeft is told of each navigation, to the page in view too. An address a page
+// puts right itself (its filter, an approval it took) is none; a link to where
+// the page is already is one.
+function useLeft(left: () => void) {
+  const { key, pathname, search } = useLocation()
+  const replaced = useNavigationType() === "REPLACE"
+  const was = useRef({ key, pathname, search })
+  useEffect(() => {
+    const { key: last, pathname: path, search: query } = was.current
+    was.current = { key, pathname, search }
+    if (last === key || (replaced && path === pathname && query !== search)) return
+    left()
+  })
+}
+
 export function Layout() {
   const { connected: open, lost, updateRequired, retryUpdate } = useWebSocket()
   // A drop that is still reconnecting is not shown as offline: the page is
@@ -59,7 +74,7 @@ export function Layout() {
   const mainRef = useRef<HTMLElement>(null)
   const mainWidth = useElementWidth(mainRef)
 
-  useEffect(() => { setMoreOpen(false); setNeedsYouOpen(false) }, [location.pathname])
+  useLeft(() => { setMoreOpen(false); setNeedsYouOpen(false) })
   // ?approval= or a notification opens the sheet on a phone, as the rail
   // opens on it from md up.
   const phone = useMediaQuery("(max-width: 767px)")
