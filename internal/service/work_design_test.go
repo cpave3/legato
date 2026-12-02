@@ -26,6 +26,10 @@ func TestAProposedDesignNeedsYou(t *testing.T) {
 		t.Fatalf("decision %+v", d)
 	}
 
+	if signal := workAttentionInput(&item, d).SignalKind; signal != AttentionSignalWorkDesign {
+		t.Fatalf("signal %s", signal)
+	}
+
 	f.now = f.now.Add(5 * time.Minute)
 	f.exec(`UPDATE designs SET status = 'approved', approved_at = ?`, f.now.Format("2006-01-02 15:04:05"))
 	f.linked("card")

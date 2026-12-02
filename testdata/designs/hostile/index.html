@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hostile frame</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #222; background: #fff; }
+  li[data-outcome="blocked"] { color: #0a7a3d; }
+  li[data-outcome="allowed"] { color: #b3261e; font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>Hostile frame</h1>
+<p>Each line is something this frame's code tried. All of them should be blocked.</p>
+<ul id="checks"></ul>
+<script src="probe.js"></script>
+</body>
+</html>

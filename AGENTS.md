@@ -110,6 +110,7 @@ The rest are not imported. Before changing an area, read its doc, and keep it cu
 - `docs/ai/sandbox.md` — bubblewrap sandbox: what agents see and what is hidden
 - `docs/ai/updates.md` — the version, the release workflow, and the self-updater
 - `docs/ai/plans.md` — collaborative plans: storage, revisions, API, image copies
+- `docs/ai/designs.md` — designs: bundles, revisions, the content origin and its security rules, pins, the API, the work engine
 - `docs/ai/reviews.md` — review tours: capture, chapters, passes, plan and review lineage, the queue
 - `docs/ai/review-handoff.md` — review handoff packets: API, storage, freshness, CLI output
 - `docs/ai/scope.md` — Legato Scope: pins on live pages, the pool, origin subscriptions, delivery to agents
@@ -141,6 +142,7 @@ The documentation for people who use Legato is the Starlight site in `site/`, pu
 | `docs/ai/swarm.md` | `using/swarms` |
 | `docs/ai/learning.md` | `using/learn` |
 | `docs/ai/plans.md`, `docs/ai/reviews.md`, `docs/ai/review-handoff.md` | `using/plans`, `using/reviews`, `using/review-handoff` |
+| `docs/ai/designs.md` | `using/designs`, `reference/cli`, `reference/configuration` |
 | `docs/ai/scope.md` | `using/scope`, `agent-tools/mcp-tools`, `browser-extension/README.md` |
 | `docs/ai/workflows.md` | `using/workflows` |
 | `docs/ai/model-settings.md` | `agent-tools/model-settings` |

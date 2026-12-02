@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright (pnpm run test:e2e)
+/test-results/
+/playwright-report/

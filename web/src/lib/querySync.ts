@@ -46,6 +46,10 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       if (message.plan_id) prefix(queryKeys.plan(baseUrl, message.plan_id))
       exact(queryKeys.navigationSummary(baseUrl))
       break
+    case "design_changed":
+      // A design's revision, comment or verdict (LEG-768).
+      if (message.design_id) prefix([baseUrl, "design", message.design_id])
+      break
     case "attention_changed":
       exact(queryKeys.attention(baseUrl))
       // A card says its agent left a note (needs_you).

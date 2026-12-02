@@ -1,5 +1,5 @@
-/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -130,6 +130,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // The browser tests under e2e/ are Playwright's (pnpm run test:e2e).
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     // Tests that render a long table into jsdom take seconds, and more on a
     // shared CI runner or beside another suite; 5s (the default) failed them.
     testTimeout: 20_000,

@@ -17,7 +17,7 @@ func TestTheRailsTiers(t *testing.T) {
 	want := map[string]string{}
 	for tier, signals := range map[string][]string{
 		AttentionTierNeedsYou: {
-			AttentionSignalWorkQuestion, AttentionSignalWorkApproval, AttentionSignalWorkPlan, AttentionSignalWorkBrief, AttentionSignalWorkGate, AttentionSignalWorkManual,
+			AttentionSignalWorkQuestion, AttentionSignalWorkApproval, AttentionSignalWorkPlan, AttentionSignalWorkDesign, AttentionSignalWorkBrief, AttentionSignalWorkGate, AttentionSignalWorkManual,
 			AttentionSignalWorkStuck, AttentionSignalWorkMerge, AttentionSignalWorkReview, AttentionSignalWorkBringHome, AttentionSignalWorkStall, AttentionSignalWorkCycle, AttentionSignalWorkAway,
 			AttentionSignalApproval, AttentionSignalOperatorAction, AttentionSignalOperatorQuestion,
 			AttentionSignalWorkflowTriggerInput, AttentionSignalWorkflowTriggerConfirmation, AttentionSignalWorkflowTriggerLoopStop,

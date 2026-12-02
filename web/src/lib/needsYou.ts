@@ -11,7 +11,7 @@ export type NeedsYouTone = "needs" | "question" | "error" | "done" | "plain"
 // word and icon (lucide names, resolved by the row).
 export type NeedsYouKind =
   | "approval" | "action" | "question" | "done" | "other"
-  | "waiting" | "error" | "failed" | "gate" | "plan" | "review" | "merge" | "legato"
+  | "waiting" | "error" | "failed" | "gate" | "plan" | "design" | "review" | "merge" | "legato"
   | "brief" | "stopped" | "stalled" | "home" | "away" | "alert"
 
 export const needsYouKinds: Record<NeedsYouKind, { word: string; tone: NeedsYouTone }> = {
@@ -25,6 +25,7 @@ export const needsYouKinds: Record<NeedsYouKind, { word: string; tone: NeedsYouT
   failed: { word: "Failed", tone: "error" },
   gate: { word: "Gate", tone: "needs" },
   plan: { word: "Plan", tone: "question" },
+  design: { word: "Design", tone: "question" },
   review: { word: "Review", tone: "done" },
   merge: { word: "Merge", tone: "needs" },
   legato: { word: "Legato", tone: "plain" },
@@ -43,6 +44,7 @@ const signalKinds: Partial<Record<string, NeedsYouKind>> = {
   work_question: "question",
   work_approval: "approval",
   work_plan: "plan",
+  work_design: "design",
   work_brief: "brief",
   work_gate: "gate",
   work_manual_step: "gate",

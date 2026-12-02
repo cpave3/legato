@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "title": "Sidebar navigation",
+  "summary": "A collapsible sidebar for the board: sections with counts on the desktop, a menu that slides in on a phone.",
+  "frames": [
+    { "id": "desktop", "name": "Desktop", "entry": "desktop.html", "width": 1280, "height": 800, "thumbnail": "thumbnail.png" },
+    { "id": "phone", "name": "Phone", "entry": "phone.html", "width": 390, "height": 844 }
+  ]
+}

@@ -3,7 +3,8 @@ import {MemoryRouter} from "react-router-dom"
 import {beforeEach,describe,expect,it,vi} from "vitest"
 import {TaskActivityTabs} from "../TaskActivityTabs"
 
-const {apiFetch,initializeMermaid,renderDiagram,fetchTaskStacks}=vi.hoisted(()=>({apiFetch:vi.fn(),initializeMermaid:vi.fn(),renderDiagram:vi.fn(),fetchTaskStacks:vi.fn()}))
+const {apiFetch,initializeMermaid,renderDiagram,fetchTaskStacks,fetchTaskDesigns}=vi.hoisted(()=>({apiFetch:vi.fn(),initializeMermaid:vi.fn(),renderDiagram:vi.fn(),fetchTaskStacks:vi.fn(),fetchTaskDesigns:vi.fn()}))
+vi.mock("../../../lib/design",async(original)=>({...(await original<typeof import("../../../lib/design")>()),fetchTaskDesigns}))
 vi.mock("../../../lib/task-stacks",async(original)=>({...(await original<typeof import("../../../lib/task-stacks")>()),fetchTaskStacks}))
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderDiagram}}))
 vi.mock("../../../hooks/useServer",()=>({useServer:()=>({baseUrl:""})}))
@@ -11,7 +12,7 @@ vi.mock("../../../lib/api",()=>({apiFetch}))
 vi.mock("../../../lib/task-activity",()=>({fetchTaskActivity:vi.fn().mockResolvedValue({reviews:[{id:"rt-1",name:"Implementation",status:"ready"}],plans:[{id:"pl-1",title:"Build it",status:"approved"}],workflow_runs:[{run:{id:"wr-1",workflow_title:"Triage",status:"succeeded"},artifacts:[{id:"wfa-1",output_key:"triage",original_path:"reports/task-triage.md"},{id:"wfa-2",output_key:"legacy-report"}]}]})}))
 
 describe("TaskActivityTabs",()=>{
-  beforeEach(()=>{cleanup();fetchTaskStacks.mockReset();fetchTaskStacks.mockResolvedValue([]);apiFetch.mockReset();apiFetch.mockResolvedValue(new Response(new Blob(["report"])));renderDiagram.mockReset();vi.stubGlobal("URL",{...URL,createObjectURL:vi.fn(()=>"blob:test"),revokeObjectURL:vi.fn()})})
+  beforeEach(()=>{cleanup();fetchTaskStacks.mockReset();fetchTaskStacks.mockResolvedValue([]);fetchTaskDesigns.mockReset();fetchTaskDesigns.mockResolvedValue({designs:[],content_origin:""});apiFetch.mockReset();apiFetch.mockResolvedValue(new Response(new Blob(["report"])));renderDiagram.mockReset();vi.stubGlobal("URL",{...URL,createObjectURL:vi.fn(()=>"blob:test"),revokeObjectURL:vi.fn()})})
 
   it("renders task notes as semantic Markdown",()=>{
     const body="# Triage\n\n- Inspect `TaskActivityTabs`\n\n| Status | Value |\n| --- | --- |\n| Result | Confirmed |\n\n[Open docs](https://example.com)\n\n```diff\n-raw\n+rendered\n```\n\n<script>alert('x')</script>"
@@ -67,5 +68,24 @@ describe("TaskActivityTabs",()=>{
     render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
     await screen.findByRole("tab",{name:"Reviews (1)"})
     expect(screen.queryByRole("tab",{name:/Stacks/})).toBeNull()
+  })
+
+  it("lists the task's designs with their status, revision, open comments and thumbnail",async()=>{
+    fetchTaskDesigns.mockResolvedValue({content_origin:"http://localhost:39872",designs:[
+      {design_id:"dz-1",task_id:"T-1",name:"sidebar",title:"Sidebar navigation",summary:"",status:"changes_requested",revision:3,frames:2,open_comments:4,thumbnail_url:"/r/dr-3/thumb.png",updated_at:""},
+      {design_id:"dz-2",task_id:"T-1",name:"empty-state",title:"",summary:"",status:"approved",revision:1,frames:1,open_comments:0,updated_at:""},
+    ]})
+    render(<MemoryRouter><TaskActivityTabs taskId="T-1" notes={[]}/></MemoryRouter>)
+    fireEvent.click(await screen.findByRole("tab",{name:"Designs (2)"}))
+    const sidebar=screen.getByRole("link",{name:/Sidebar navigation/})
+    expect(sidebar.getAttribute("href")).toBe("/designs/dz-1")
+    expect(sidebar.textContent).toContain("changes requested")
+    expect(sidebar.textContent).toContain("revision 3")
+    expect(sidebar.textContent).toContain("4 open comments")
+    expect(sidebar.querySelector("img")?.getAttribute("src")).toBe("http://localhost:39872/r/dr-3/thumb.png")
+    const empty=screen.getByRole("link",{name:/empty-state/})
+    expect(empty.getAttribute("href")).toBe("/designs/dz-2")
+    expect(empty.querySelector("img")).toBeNull()
+    expect(fetchTaskDesigns).toHaveBeenCalledWith("","T-1")
   })
 })

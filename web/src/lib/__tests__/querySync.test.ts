@@ -77,6 +77,12 @@ describe("invalidationsFor", () => {
     ])
   })
 
+  it("refreshes every revision of a design's page for a change of that design", () => {
+    expect(keysOf({ type: "design_changed", design_id: "dz-1", task_id: "T-1", revision_id: "dr-1", kind: "comment" })).toEqual([
+      { queryKey: [base, "design", "dz-1"], exact: false },
+    ])
+  })
+
   it("keeps what the other messages refresh", () => {
     expect(keysOf({ type: "plan_changed", plan_id: "p-1" })).toEqual([
       { queryKey: [base, "plan-queue"], exact: true },

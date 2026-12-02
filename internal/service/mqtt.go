@@ -317,6 +317,8 @@ func mqttSafeSignal(kind string) (string, string) {
 		return kind, "Agent needs input"
 	case AttentionSignalWorkPlan:
 		return kind, "Plan decision pending"
+	case AttentionSignalWorkDesign:
+		return kind, "Design decision pending"
 	case AttentionSignalWorkMerge:
 		return kind, "Pull request ready to merge"
 	case AttentionSignalWorkReview:

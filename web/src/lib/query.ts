@@ -26,6 +26,9 @@ export const queryKeys = {
   reviewBriefDiff: (baseUrl: string, loopId: string, briefId: string) => [baseUrl, "review-brief-diff", loopId, briefId] as const,
   planQueue: (baseUrl: string) => [baseUrl, "plan-queue"] as const,
   plan: (baseUrl: string, planId: string) => [baseUrl, "plan", planId] as const,
+  // A design at a revision (0: the latest); every revision's refreshes
+  // through the prefix [baseUrl, "design", designId].
+  design: (baseUrl: string, designId: string, revision = 0) => [baseUrl, "design", designId, revision] as const,
   attention: (baseUrl: string) => [baseUrl, "attention"] as const,
   // The rail's view of Attention (GET /api/attention?view=rail).
   railAttention: (baseUrl: string) => [baseUrl, "attention", "rail"] as const,

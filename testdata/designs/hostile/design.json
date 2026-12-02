@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "title": "Hostile frame",
+  "summary": "A test bundle whose code tries to reach Legato: its API, its page, its cookies and storage. Each attempt writes what happened into the frame, for the browser test of the design canvas (LEG-768).",
+  "frames": [
+    { "id": "probe", "name": "Probe", "entry": "index.html", "width": 800, "height": 600 }
+  ]
+}
