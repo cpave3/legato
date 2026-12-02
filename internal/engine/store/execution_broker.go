@@ -57,3 +57,30 @@ func (s *Store) ExecutionReadOnly(ctx context.Context, executionID string) (bool
 	}
 	return readOnly, err
 }
+
+// SetExecutionBlind marks an execution as blind (LEG-762): it sees only what
+// it was given, and the broker and Legato's MCP server serve it only what
+// its tool and its workflow step need.
+func (s *Store) SetExecutionBlind(ctx context.Context, executionID string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE executions SET blind = 1 WHERE id = ?`, executionID)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ExecutionBlind says whether an execution is blind; false for one this
+// store does not know.
+func (s *Store) ExecutionBlind(ctx context.Context, executionID string) (bool, error) {
+	var blind bool
+	err := s.db.GetContext(ctx, &blind, `SELECT blind FROM executions WHERE id = ?`, executionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return blind, err
+}

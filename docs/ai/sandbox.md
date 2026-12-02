@@ -111,7 +111,19 @@ Not done: registry logins (`~/.docker` stays hidden; public images pull), Chimer
 
 ## What sandboxes share
 
-Each sandbox has its own namespaces, `/tmp`, ssh copies and mounts; nothing is kept from one to the next. What two sandboxes see in common is what both are given from the host: the person's toolchains and caches, the system, and each tool's own state. All Claude Code agents share `~/.claude` read-write (their login, and every project's transcripts), as all Codex agents share `~/.codex`. The sandbox keeps secrets from agents; it does not keep agents of one tool from each other's state.
+Each sandbox has its own namespaces, `/tmp`, ssh copies and mounts; nothing is kept from one to the next. What two sandboxes see in common is what both are given from the host: the person's toolchains and caches, the system, and each tool's own state. All Claude Code agents share `~/.claude` read-write (their login, and every project's transcripts), as all Codex agents share `~/.codex`. The sandbox keeps secrets from agents; it does not keep agents of one tool from each other's state, except a blind session's (see Blind sessions).
+
+## Blind sessions
+
+A blind session (`AgentSpawnOptions.Blind`, LEG-762) sees only what it is given: the goldfish critic of the refine workflow (see [Workflows internals](workflows.md) § Refining an artifact). Its isolation is enforced, never asked of it in a prompt (`internal/service/sandbox_blind.go`):
+
+- **Sandbox forced.** It runs in the sandbox whatever `Unsandboxed` says; where the sandbox is off the spawn is refused (`ErrBlindNeedsSandbox`). A tool Legato has no recipe for is refused too (`ErrBlindUnsupported`): Chimera, whose conversation store is not documented, so Legato cannot hide it.
+- **Its work.** Its working directory (the refine step's scratch folder, holding only the artifact) and nothing else of the operator's: no `agents.sandbox.mounts`, resources, pasted images, skills, managed hooks, credential channels (no proxy, SSH agent, gh or az wrapper, Docker socket), engram, clone or resumed conversation (`checkBlind` refuses each).
+- **Its tool's state** is an allow-list (`blindToolState`) instead of the whole folder: Claude Code's `.credentials.json` (read-write) and `settings.json` (read-only), and its installation; Codex's `auth.json` and `config.toml`. Everything else the tool writes lands in the execution's throwaway home. Claude Code's own project folder (`<config>/projects/<the working folder's name>`, made on the host by `prepareBlind`) is bound back read-write, so its transcript still reaches the token usage capture; it is new and empty, since the working folder is the attempt's. `~/.claude.json` is a copy without `projects` and `githubRepoPaths`, which tell of other work.
+- **The repository** only with the step's `repo_access`: that repository's bare clone in the cache, read-only (`SandboxBlind.Repository`); never the cache of all of them, which every other sandbox sees.
+- **Legato.** Its execution is marked blind and read-only (`executions.blind`). The broker serves it only its tool's hooks and state, its bridge, `mcp.*` and `cli.run` of `workflow step complete|fail` (`refuseBlind`, code `blind_session`); Legato's MCP server offers it only the show tools and `report_stage`, and none of the operator's MCP connections (`MCPSessionBlind`). It is never anyone's peer (`ListRunningExecutionPeers` leaves it out), and its launch prompt is its caller's alone.
+
+`TestInsideABlindSandboxNoOtherConversationCanBeRead` checks the walls with a real `bwrap`.
 
 ## Commands an agent runs
 

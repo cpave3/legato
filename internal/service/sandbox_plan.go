@@ -155,7 +155,10 @@ type SandboxPlanInput struct {
 	// credential's JIRA_API_TOKEN reaches the agent, the operator's own
 	// does not. Only for options read from a file, never a command line.
 	SessionEnv map[string]string
-	FS         FSProbe
+	// Blind, for a blind session (LEG-762), shows it only what it was
+	// given: see sandbox_blind.go. nil for any other session.
+	Blind *SandboxBlind
+	FS    FSProbe
 }
 
 // SandboxEngram is what an engram session needs inside the sandbox: the
@@ -435,6 +438,9 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.FS == nil {
 		in.FS = HostFS{}
 	}
+	if in.Blind != nil && !BlindSupported(in.AgentKind) {
+		return sandbox.Plan{}, fmt.Errorf("%s: %w", orUnknown(in.AgentKind), ErrBlindUnsupported)
+	}
 	for _, path := range chimeraProtectedDirs(in) {
 		if err := checkProtectedDir(in.FS, path); err != nil {
 			return sandbox.Plan{}, err
@@ -478,6 +484,12 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		in.GH.Wrapper, in.GH.Real, in.GH.RealMount = real(in.GH.Wrapper), real(in.GH.Real), real(in.GH.RealMount)
 		in.GH.Overlays = realPaths(in.GH.Overlays, real)
 		in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
+		if in.Blind != nil {
+			blind := *in.Blind
+			blind.ClaudeProject, blind.ClaudeJSONCopy, blind.ClaudeJSONAt = real(blind.ClaudeProject), real(blind.ClaudeJSONCopy), real(blind.ClaudeJSONAt)
+			blind.Repository = real(blind.Repository)
+			in.Blind = &blind
+		}
 		extra := make([]SandboxPath, len(in.Extra))
 		for i, e := range in.Extra {
 			extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
@@ -553,7 +565,13 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		}
 	}
 	statePaths := agentState[in.AgentKind]
-	if usesClaudeAccount(in) {
+	if in.Blind != nil {
+		// Its login and settings only, never the whole of the tool's state.
+		if err := blindStateMounts(in, add, check, &mounts); err != nil {
+			return sandbox.Plan{}, err
+		}
+		statePaths = nil
+	} else if usesClaudeAccount(in) {
 		if err := claudeAccountStateMounts(in, add, check); err != nil {
 			return sandbox.Plan{}, err
 		}
@@ -566,6 +584,9 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		add(path, sandbox.ReadOnly)
 	}
 	for _, path := range in.ToolState {
+		if in.Blind != nil {
+			break
+		}
 		path = filepath.Clean(path)
 		usual := path == in.ClaudeConfigDir
 		for _, rel := range agentState[in.AgentKind] {
@@ -589,12 +610,20 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.DataDir != "" {
 		add(filepath.Join(in.DataDir, "claude-mod"), sandbox.ReadOnly)
 		add(filepath.Join(in.DataDir, "chimera-mod"), sandbox.ReadOnly)
-		add(filepath.Join(in.DataDir, "repos"), sandbox.ReadOnly)
+		if in.Blind == nil {
+			add(filepath.Join(in.DataDir, "repos"), sandbox.ReadOnly)
+		} else if err := blindRepositoryMount(in, add); err != nil {
+			return sandbox.Plan{}, err
+		}
 		if in.AgentKind == "claude-code" {
 			add(claudeToolDir(in), sandbox.ReadOnly)
 		}
 	}
 	for _, extra := range in.Extra {
+		if in.Blind != nil {
+			// Neither the operator's sandbox mounts nor resources.
+			break
+		}
 		path := filepath.Clean(extra.Path)
 		if err := check(path); err != nil {
 			return sandbox.Plan{}, err
@@ -628,7 +657,13 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		}
 		add(in.GitCommonDir, checkout)
 	}
-	for _, p := range []string{in.AgentFilesDir, in.PastedImagesDir, in.CapabilitiesDir, in.CredentialWrapperDir, in.GHConfigDir, in.BinaryPath} {
+	given := []string{in.AgentFilesDir, in.PastedImagesDir, in.CapabilitiesDir, in.CredentialWrapperDir, in.GHConfigDir, in.BinaryPath}
+	if in.Blind != nil {
+		// Its own prompt folder and Legato's binary: not the task's pasted
+		// images, skills, managed hooks or credentials.
+		given = []string{in.AgentFilesDir, in.BinaryPath}
+	}
+	for _, p := range given {
 		if p != "" {
 			add(p, sandbox.ReadOnly)
 		}
@@ -636,10 +671,10 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.BrokerSocket != "" {
 		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.BrokerSocket)})
 	}
-	if in.SSHSocket != "" {
+	if in.SSHSocket != "" && in.Blind == nil {
 		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: sshSocketMount(in)})
 	}
-	if in.DockerSocket != "" {
+	if in.DockerSocket != "" && in.Blind == nil {
 		// The folder, so a socket made again by another serving process is
 		// seen without a reload.
 		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.DockerSocket)})
@@ -649,7 +684,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		SandboxWrapper
 		env string
 	}{{in.GH, "LEGATO_GH_REAL"}, {in.Az, "LEGATO_AZ_REAL"}} {
-		if w.Wrapper == "" || w.Real == "" || w.RealMount == "" || !in.FS.Probe(w.Wrapper).Exists || !in.FS.Probe(w.Real).Exists {
+		if in.Blind != nil || w.Wrapper == "" || w.Real == "" || w.RealMount == "" || !in.FS.Probe(w.Wrapper).Exists || !in.FS.Probe(w.Real).Exists {
 			continue
 		}
 		// The real command first, before its own path is covered by the wrapper.

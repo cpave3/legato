@@ -112,7 +112,7 @@ func (a *agentService) CheckoutOverlayAvailable() bool {
 // in its sandbox, ending in "--". attributionTaskID is the task the agent's
 // execution concerns: a workflow agent's may differ from taskID, and that
 // task's job clone is the agent's to work in too.
-func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTaskID, executionID, agentKind, workDir string, env map[string]string, resources []Resource, readOnly, throwaway, dockerHostNetwork bool, engram SandboxEngram) (string, []string, error) {
+func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTaskID, executionID, agentKind, workDir string, env map[string]string, resources []Resource, readOnly, throwaway, dockerHostNetwork bool, engram SandboxEngram, blind *SandboxBlind) (string, []string, error) {
 	backend := a.sandbox.Backend
 	if err := backend.Available(); err != nil {
 		return "", nil, err
@@ -155,6 +155,13 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	}
 	in.ToolState = toolStateDirs(agentKind, env, in.Home)
 	in = withClaudeAccounts(in, agentKind, env["CLAUDE_CONFIG_DIR"], os.Getenv("CLAUDE_CONFIG_DIR"), a.claudeAccounts)
+	if blind != nil {
+		prepared, err := prepareBlind(in, *blind)
+		if err != nil {
+			return "", nil, fmt.Errorf("a blind agent's sandbox: %w", err)
+		}
+		in.Blind = &prepared
+	}
 	for _, dir := range in.ToolState {
 		// Made when missing, so what the tool writes there lands on the host
 		// and not in the sandbox's empty home.

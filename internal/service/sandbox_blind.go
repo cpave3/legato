@@ -1,0 +1,202 @@
+package service
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/cpave3/legato/internal/engine/sandbox"
+	"github.com/cpave3/legato/internal/engine/transcript"
+)
+
+// A blind session (LEG-762) sees only what it is given: a goldfish critic of
+// the refine workflow, which must judge an artifact with no other context.
+// Its isolation is enforced, never asked of it in a prompt:
+//
+//   - its sandbox is forced, and a spawn without one is refused
+//     (ErrBlindNeedsSandbox);
+//   - its working folder holds only the artifact, and it sees no
+//     resources, sandbox mounts, pasted images, skills or managed hooks;
+//   - of its tool's own state it sees only the login and settings (an
+//     allow-list, blindToolState), and of its transcripts only its own
+//     project folder, so it reads no other session's conversation;
+//   - it sees Legato's repository cache only for the one repository it is
+//     given (repo_access), read-only;
+//   - the broker serves it only what its tool and its workflow step need,
+//     Legato's MCP server offers it only the show tools, and its peers
+//     never see it.
+//
+// A tool with no recipe here is refused (ErrBlindUnsupported): Legato never
+// claims an isolation it does not have.
+
+// ErrBlindNeedsSandbox refuses a blind session where Legato's sandbox is
+// off: its isolation is the sandbox's.
+var ErrBlindNeedsSandbox = errors.New("a blind agent runs only in Legato's sandbox, which is off here (agents.sandbox.enabled)")
+
+// ErrBlindUnsupported refuses a blind session of a tool whose conversations
+// Legato cannot hide from it.
+var ErrBlindUnsupported = errors.New("Legato cannot start this agent tool blind: it does not know where the tool keeps its conversations, so it cannot hide them")
+
+// SandboxBlind is what a blind session's sandbox is given beyond its
+// working folder.
+type SandboxBlind struct {
+	// ClaudeProject is the host folder Claude Code keeps this session's
+	// transcript in (<config>/projects/<the working folder's name>): the one
+	// project folder it sees, read-write, so its transcript still reaches
+	// Legato's token usage capture.
+	ClaudeProject string
+	// ClaudeJSONCopy is a copy of Claude Code's global settings file without
+	// its record of projects, mounted read-write at ClaudeJSONAt.
+	ClaudeJSONCopy string
+	ClaudeJSONAt   string
+	// Repository is the bare clone in Legato's repository cache the session
+	// may read (repo_access), or "".
+	Repository string
+}
+
+type blindEntry struct {
+	rel  string
+	kind sandbox.Kind
+}
+
+// blindToolState is what a blind session sees of its tool's own folder
+// (~/.claude, CLAUDE_CONFIG_DIR, ~/.codex or CODEX_HOME): its login and its
+// settings. Everything else the tool writes lands in the session's own
+// throwaway home. Not its plugins, skills, commands, agents or memory file
+// either: any of them could carry context in.
+var blindToolState = map[string][]blindEntry{
+	"claude-code": {{".credentials.json", sandbox.ReadWrite}, {"settings.json", sandbox.ReadOnly}},
+	"codex":       {{"auth.json", sandbox.ReadWrite}, {"config.toml", sandbox.ReadOnly}},
+}
+
+// blindHomeState is what a blind session sees of its tool elsewhere in the
+// home: its installation.
+var blindHomeState = map[string][]blindEntry{
+	"claude-code": {{".local/share/claude", sandbox.ReadOnly}},
+}
+
+// BlindSupported says whether Legato can start an agent of this tool blind.
+func BlindSupported(agentKind string) bool {
+	_, ok := blindToolState[agentKind]
+	return ok
+}
+
+// blindToolRoot is the folder the tool keeps its state in.
+func blindToolRoot(in SandboxPlanInput) string {
+	switch in.AgentKind {
+	case "claude-code":
+		if usesClaudeAccount(in) {
+			return in.ClaudeConfigDir
+		}
+		return filepath.Join(in.Home, ".claude")
+	case "codex":
+		if len(in.ToolState) > 0 {
+			return in.ToolState[0]
+		}
+		return filepath.Join(in.Home, ".codex")
+	}
+	return ""
+}
+
+// blindStateMounts adds a blind session's tool state in place of the whole
+// of it.
+func blindStateMounts(in SandboxPlanInput, add func(string, sandbox.Kind), check func(string) error, mounts *[]sandbox.Mount) error {
+	root := blindToolRoot(in)
+	if root == "" || !BlindSupported(in.AgentKind) {
+		return fmt.Errorf("%s: %w", orUnknown(in.AgentKind), ErrBlindUnsupported)
+	}
+	root = filepath.Clean(root)
+	for _, entry := range blindToolState[in.AgentKind] {
+		path := filepath.Join(root, entry.rel)
+		if err := check(path); err != nil {
+			return err
+		}
+		add(path, entry.kind)
+	}
+	for _, entry := range blindHomeState[in.AgentKind] {
+		add(filepath.Join(in.Home, entry.rel), entry.kind)
+	}
+	if project := in.Blind.ClaudeProject; project != "" {
+		project = filepath.Clean(project)
+		if in.AgentKind != "claude-code" || !within(project, filepath.Join(root, "projects")) || project == filepath.Join(root, "projects") {
+			return fmt.Errorf("%s is not one of Claude Code's project folders", project)
+		}
+		add(project, sandbox.ReadWrite)
+	}
+	if in.Blind.ClaudeJSONCopy != "" && in.Blind.ClaudeJSONAt != "" {
+		*mounts = append(*mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: in.Blind.ClaudeJSONCopy, Dest: filepath.Clean(in.Blind.ClaudeJSONAt)})
+	}
+	return nil
+}
+
+// blindRepositoryMount adds the one repository of the cache a blind session
+// may read.
+func blindRepositoryMount(in SandboxPlanInput, add func(string, sandbox.Kind)) error {
+	repo := in.Blind.Repository
+	if repo == "" {
+		return nil
+	}
+	repo = filepath.Clean(repo)
+	cache := filepath.Join(in.DataDir, "repos")
+	if in.DataDir == "" || !within(repo, cache) || repo == cache {
+		return fmt.Errorf("%s is not a repository of Legato's repository cache", repo)
+	}
+	add(repo, sandbox.ReadOnly)
+	return nil
+}
+
+// prepareBlind makes, on the host, what a blind session's sandbox mounts:
+// for Claude Code, its own project folder (named for its working folder, so
+// new and empty) and a copy of the global settings file without its record
+// of projects and repositories.
+func prepareBlind(in SandboxPlanInput, blind SandboxBlind) (SandboxBlind, error) {
+	if in.AgentKind != "claude-code" {
+		return blind, nil
+	}
+	root := blindToolRoot(in)
+	blind.ClaudeProject = filepath.Join(root, "projects", transcript.ClaudeProjectFolder(in.WorkDir))
+	if err := os.MkdirAll(blind.ClaudeProject, 0o700); err != nil {
+		return SandboxBlind{}, err
+	}
+	at := filepath.Join(in.Home, ".claude.json")
+	if in.ClaudeConfigExplicit {
+		at = filepath.Join(in.ClaudeConfigDir, ".claude.json")
+	}
+	raw, err := os.ReadFile(at)
+	if errors.Is(err, os.ErrNotExist) {
+		return blind, nil
+	}
+	if err != nil {
+		return SandboxBlind{}, err
+	}
+	stripped, err := stripClaudeJSON(raw)
+	if err != nil {
+		return SandboxBlind{}, fmt.Errorf("reading %s: %w", at, err)
+	}
+	dir := filepath.Join(scratchFor(in).Dir(in.ExecutionID), "blind")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return SandboxBlind{}, err
+	}
+	blind.ClaudeJSONCopy, blind.ClaudeJSONAt = filepath.Join(dir, "claude.json"), at
+	return blind, os.WriteFile(blind.ClaudeJSONCopy, stripped, 0o600)
+}
+
+// claudeJSONContext are the keys of Claude Code's global settings file that
+// tell of other work: each project's record (its last prompts among them)
+// and where each repository is checked out.
+var claudeJSONContext = []string{"projects", "githubRepoPaths"}
+
+// stripClaudeJSON is Claude Code's global settings file without what tells
+// of other work; its login and onboarding stay.
+func stripClaudeJSON(raw []byte) ([]byte, error) {
+	var settings map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &settings); err != nil {
+		return nil, err
+	}
+	for _, key := range claudeJSONContext {
+		delete(settings, key)
+	}
+	return json.Marshal(settings)
+}

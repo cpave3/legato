@@ -51,11 +51,16 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		ManagedHooksOp:          brokerManagedHooks(db, deps),
 		AgentUsageOp:            brokerAgentUsage(db),
 	}
+	// What a blind session may ask (LEG-762): its tool's hooks and state,
+	// its bridge, Legato's MCP server, which offers it only the show tools,
+	// and legato, which runs for it only workflow step (blindCommand).
+	blindAllowed := map[string]bool{"agent.state": true, "agent.hook": true, "agent.session_created": true, "agent.stage": true,
+		AgentUsageOp: true, "mcp.list": true, "mcp.call": true, "cli.run": true}
 	for name, op := range claudeHostOps(db, deps) {
-		ops[name] = op
+		ops[name], blindAllowed[name] = op, true
 	}
 	for name, op := range bridgeOps(db, deps) {
-		ops[name] = op
+		ops[name], blindAllowed[name] = op, true
 	}
 	for name, op := range deps.Ops {
 		ops[name] = op
@@ -96,8 +101,44 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
 		}
+		if err := refuseBlind(ctx, db, execution.ID, req, blindAllowed); err != nil {
+			return nil, err
+		}
 		return op(ctx, caller, req.Args)
 	}
+}
+
+// refuseBlind refuses a blind session (LEG-762) what it may not ask: any
+// operation but those allowed, and any legato command but workflow step
+// complete and fail. A session whose blindness cannot be read is refused.
+func refuseBlind(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool) error {
+	blind, err := db.ExecutionBlind(ctx, executionID)
+	if err != nil {
+		return err
+	}
+	if !blind {
+		return nil
+	}
+	const message = "this agent is blind: it sees only what it was given, and Legato serves it nothing else"
+	if !allowed[req.Op] {
+		return refuse("blind_session", message)
+	}
+	if req.Op == "cli.run" && !blindCommand(req.Args) {
+		return refuse("blind_session", message+"; of legato, it may run only workflow step complete and workflow step fail")
+	}
+	return nil
+}
+
+// blindCommand says whether a forwarded legato command is one a blind
+// session may run: completing or failing its own workflow step.
+func blindCommand(raw json.RawMessage) bool {
+	var in struct {
+		Args []string `json:"args"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil || len(in.Args) < 3 {
+		return false
+	}
+	return in.Args[0] == "workflow" && in.Args[1] == "step" && (in.Args[2] == "complete" || in.Args[2] == "fail")
 }
 
 // brokerAgentState is `legato agent state`. The hooks of `agent stopped`

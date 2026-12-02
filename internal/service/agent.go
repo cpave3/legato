@@ -321,6 +321,19 @@ type AgentSpawnOptions struct {
 	// Usage is what the agent's token usage is for, when its task and
 	// workflow do not say (a review pass); nil for any other.
 	Usage *store.UsageSpan `json:"-"`
+	// Blind starts an agent that sees only what it is given (LEG-762): a
+	// goldfish critic of the refine workflow. It runs in Legato's sandbox
+	// (refused where it is off, ErrBlindNeedsSandbox) with its working
+	// directory as its only work, none of its tool's other conversations,
+	// no resources, skills, managed hooks, credentials or peers, its own
+	// LaunchPrompt alone, and its execution marked blind and read-only, so
+	// the broker and Legato's MCP server serve it only what its tool and
+	// its workflow step need. A tool Legato cannot blind is refused
+	// (ErrBlindUnsupported). See sandbox_blind.go.
+	Blind bool
+	// BlindRepository is the bare clone in Legato's repository cache a
+	// blind agent may read (the refine workflow's repo_access); "" for none.
+	BlindRepository string
 	// Slot is the task's agent slot the agent runs in: "" or "main" for the
 	// main slot, a name such as "reviewer" for a named one, which only
 	// Legato's own services start. Each slot keeps its own tmux session,
