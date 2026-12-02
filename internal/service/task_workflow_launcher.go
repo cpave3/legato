@@ -129,7 +129,9 @@ func (l *TaskWorkflowLauncher) List(ctx context.Context, taskID string) ([]TaskW
 	options := make([]TaskWorkflowOption, 0, len(result.Definitions))
 	for _, definition := range result.Definitions {
 		taskInput, ok := soleTaskInput(definition)
-		if !ok {
+		// A reserved built-in is a step other workflows call (refine,
+		// LEG-762), not a workflow of the card's menu.
+		if !ok || workflowengine.ReservedWorkflowName(definition.Name) {
 			continue
 		}
 		values := workflowPrefillValues(definition, task, taskInput, result.Repositories)

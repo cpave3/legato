@@ -10,7 +10,7 @@ import "strings"
 const ReviewLoopWorkflowName = "review-loop"
 
 // reservedWorkflowNames are the built-ins a file may not name itself.
-var reservedWorkflowNames = map[string]bool{ReviewLoopWorkflowName: true}
+var reservedWorkflowNames = map[string]bool{ReviewLoopWorkflowName: true, RefineWorkflowName: true}
 
 // builtInSourcePrefix marks a definition Legato itself carries.
 const builtInSourcePrefix = "builtin:"

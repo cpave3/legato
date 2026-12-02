@@ -1,0 +1,608 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+)
+
+// The refine steps (LEG-762) refine an artifact, such as a spec, in rounds
+// with a critic until it raises no blocking finding. The built-in refine
+// workflow strings them together (workflowengine.BuiltInRefine):
+//
+//   - refine.open checks the inputs and opens the refinement: its state and
+//     log live in <data_dir>/refine/<id>, which no sandbox sees;
+//   - refine.draft, with author new, starts an agent in the card's author
+//     slot to draft the artifact from the brief, in a folder of its own;
+//   - refine.critique stops the critic slot's agent and starts a fresh one,
+//     never resumed, on a copy of the artifact in its attempt's folder. A
+//     goldfish is a blind session (AgentSpawnOptions.Blind): it sees that
+//     copy and nothing else. It writes findings.json, which the step checks
+//     when the critic completes (WorkflowCompletionChecker);
+//   - refine.answer sends the round's blocking findings to the author's
+//     agent (resumed when it is not running) and checks that each is
+//     answered in the artifact itself, not in a reply;
+//   - refine.close stops the critic, and a new author unless kept, and gives
+//     the outcome and the log.
+
+// RefineFolder is the folder of every refinement's state, in Legato's data
+// folder.
+const RefineFolder = "refine"
+
+// The refine step types, as the catalog names them (workflowengine's
+// Refine*StepType).
+const (
+	refineOpenStep     = "refine.open"
+	refineDraftStep    = "refine.draft"
+	refineCritiqueStep = "refine.critique"
+	refineAnswerStep   = "refine.answer"
+	refineCloseStep    = "refine.close"
+)
+
+// refineMessageTag opens every message Legato sends the author.
+const refineMessageTag = "[legato refine] "
+
+// refineFindingsFile is where a critic writes its findings, in its folder.
+const refineFindingsFile = "findings.json"
+
+// refineMaxRefusals is how many answers outside the artifact are refused
+// back to the author before the round goes stuck.
+const refineMaxRefusals = 2
+
+// refineAgents is what the refine steps need of Legato's agents.
+type refineAgents interface {
+	SpawnWorkflowAgent(ctx context.Context, taskID, name string, opts AgentSpawnOptions) (*store.AgentSession, error)
+	AgentSessionInSlot(ctx context.Context, taskID, slot string) (*store.AgentSession, error)
+	KillAgent(ctx context.Context, agentID string) error
+	PromptAgent(ctx context.Context, agentID, prompt string) error
+	FinishWorkflowAgent(ctx context.Context, attempt store.WorkflowStepAttempt) error
+	// ResumeAgentInSlot brings back the agent of a slot from its saved
+	// conversation; one running already is returned as it is.
+	ResumeAgentInSlot(ctx context.Context, taskID, slot string) (*store.AgentSession, error)
+}
+
+// RefineSteps are the refine step types' executors, which share the
+// refinements' folder.
+type RefineSteps struct {
+	agents     refineAgents
+	dataDir    string
+	binaryPath string
+	repos      RepoCache
+	mu         sync.Mutex
+}
+
+// NewRefineSteps makes the refine steps. dataDir is Legato's data folder;
+// repos, which may be nil, readies a repository's cache for a critic or a
+// new author to read.
+func NewRefineSteps(agents refineAgents, dataDir, binaryPath string, repos RepoCache) *RefineSteps {
+	return &RefineSteps{agents: agents, dataDir: dataDir, binaryPath: binaryPath, repos: repos}
+}
+
+// Executors are the refine step types' executors.
+func (r *RefineSteps) Executors() []WorkflowExecutor {
+	return []WorkflowExecutor{&refineOpen{r}, &refineDraft{r}, &refineCritique{r}, &refineAnswer{r}, &refineClose{r}}
+}
+
+// refineState is a refinement, kept as state.json in its folder.
+type refineState struct {
+	ID          string        `json:"id"`
+	RunID       string        `json:"run_id"`
+	TaskID      string        `json:"task_id"`
+	Artifact    string        `json:"artifact"`
+	Brief       bool          `json:"brief"`
+	Critic      string        `json:"critic"`
+	CriticSlot  string        `json:"critic_slot"`
+	CriticAgent string        `json:"critic_agent,omitempty"`
+	CriticTier  string        `json:"critic_tier,omitempty"`
+	AuthorTask  string        `json:"author_task"`
+	AuthorSlot  string        `json:"author_slot"`
+	NewAuthor   bool          `json:"new_author"`
+	AuthorAgent string        `json:"author_agent,omitempty"`
+	AuthorTier  string        `json:"author_tier,omitempty"`
+	Repo        string        `json:"repo,omitempty"`
+	RepoAccess  bool          `json:"repo_access"`
+	MaxRounds   int           `json:"max_rounds"`
+	KeepAuthor  bool          `json:"keep_author"`
+	Rounds      []refineRound `json:"rounds"`
+}
+
+// refineRound is one critique and, with blocking findings, its answer.
+type refineRound struct {
+	Number          int                `json:"number"`
+	CritiqueAttempt string             `json:"critique_attempt"`
+	ArtifactSHA     string             `json:"artifact_sha"`
+	Findings        []refineFinding    `json:"findings,omitempty"`
+	State           string             `json:"state,omitempty"`
+	Reason          string             `json:"reason,omitempty"`
+	AnswerAttempt   string             `json:"answer_attempt,omitempty"`
+	Refusals        int                `json:"refusals,omitempty"`
+	Resolutions     []refineResolution `json:"resolutions,omitempty"`
+}
+
+// refineFinding is one of a critic's findings.
+type refineFinding struct {
+	ID       string `json:"id"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+	Detail   string `json:"detail,omitempty"`
+	Quote    string `json:"quote,omitempty"`
+}
+
+// refineResolution is how the author resolved a blocking finding: an edit,
+// or a statement in the artifact that it is out of scope; quote is text now
+// in the artifact.
+type refineResolution struct {
+	Finding string `json:"finding"`
+	How     string `json:"how"`
+	Quote   string `json:"quote"`
+}
+
+func (f refineFinding) blocking() bool { return f.Severity == "blocking" }
+
+func (r refineRound) blocking() []refineFinding {
+	var out []refineFinding
+	for _, finding := range r.Findings {
+		if finding.blocking() {
+			out = append(out, finding)
+		}
+	}
+	return out
+}
+
+// dir is a refinement's folder.
+func (r *RefineSteps) dir(id string) string { return filepath.Join(r.dataDir, RefineFolder, id) }
+
+// scratch is a workflow scratch folder: what a sandbox admits as an
+// agent's working directory in the data folder.
+func (r *RefineSteps) scratch(name string) string {
+	return filepath.Join(r.dataDir, WorkflowScratchFolder, name)
+}
+
+// authorFolder is where a new author drafts.
+func (r *RefineSteps) authorFolder(id string) string { return r.scratch(id + "-author") }
+
+func (r *RefineSteps) load(id string) (*refineState, error) {
+	if !scratchName.MatchString(id) {
+		return nil, fmt.Errorf("refinement %q: not a refinement's ID", id)
+	}
+	raw, err := os.ReadFile(filepath.Join(r.dir(id), "state.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("refinement %s: no such refinement", id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var state refineState
+	if err := json.Unmarshal(raw, &state); err != nil {
+		return nil, fmt.Errorf("refinement %s: %w", id, err)
+	}
+	return &state, nil
+}
+
+func (r *RefineSteps) save(state *refineState) error {
+	raw, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := r.dir(state.ID)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, "state.json.tmp")
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, "state.json")); err != nil {
+		return err
+	}
+	return r.writeLog(state)
+}
+
+// update loads a refinement, changes it and saves it, one change at a time.
+func (r *RefineSteps) update(id string, change func(*refineState) error) (*refineState, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	state, err := r.load(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := change(state); err != nil {
+		return state, err
+	}
+	return state, r.save(state)
+}
+
+// refineID is a step's refine input.
+func refineID(step ResolvedWorkflowStep) (string, error) {
+	id, err := workflowString(step.With, "refine", true)
+	return strings.TrimSpace(id), err
+}
+
+// refineRoundNumber is a step's round input (loop.index, from 0) as the
+// round's number, from 1.
+func refineRoundNumber(step ResolvedWorkflowStep) (int, error) {
+	switch n := step.With["round"].(type) {
+	case int:
+		return n + 1, nil
+	case int64:
+		return int(n) + 1, nil
+	case float64:
+		return int(n) + 1, nil
+	}
+	return 0, fmt.Errorf("with round must be the loop's index")
+}
+
+// round is the refinement's round of that number, nil when it has none.
+func (s *refineState) round(number int) *refineRound {
+	for i := range s.Rounds {
+		if s.Rounds[i].Number == number {
+			return &s.Rounds[i]
+		}
+	}
+	return nil
+}
+
+// roundOf is the round an attempt of the critique or the answer is in.
+func (s *refineState) roundOf(attemptID string) *refineRound {
+	for i := range s.Rounds {
+		if s.Rounds[i].CritiqueAttempt == attemptID || s.Rounds[i].AnswerAttempt == attemptID {
+			return &s.Rounds[i]
+		}
+	}
+	return nil
+}
+
+// last is the refinement's newest round, nil before the first critique.
+func (s *refineState) last() *refineRound {
+	if len(s.Rounds) == 0 {
+		return nil
+	}
+	return &s.Rounds[len(s.Rounds)-1]
+}
+
+// open are the blocking findings of the newest round that no answer took.
+func (s *refineState) open() []refineFinding {
+	last := s.last()
+	if last == nil || last.State == workflowengine.RefineStateAnswered || last.State == workflowengine.RefineStateClean {
+		return nil
+	}
+	return last.blocking()
+}
+
+// fileSHA is the SHA-256 of a file's content, "" when it cannot be read.
+func fileSHA(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+// refineOpen opens a refinement.
+type refineOpen struct{ r *RefineSteps }
+
+func (e *refineOpen) Type() string                                            { return refineOpenStep }
+func (e *refineOpen) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
+
+func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
+	r := e.r
+	if r.dataDir == "" {
+		return WorkflowExecutionResult{}, errors.New("refine needs Legato's data folder, which this Legato was not given")
+	}
+	state, brief, err := refineStateOf(step)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	if !scratchName.MatchString(step.AttemptID) {
+		return WorkflowExecutionResult{}, fmt.Errorf("refinement for attempt %q: not a plain name", step.AttemptID)
+	}
+	state.ID, state.RunID = step.AttemptID, step.RunID
+	if err := os.MkdirAll(r.dir(state.ID), 0o700); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	if brief != "" {
+		state.Brief = true
+		if err := os.WriteFile(filepath.Join(r.dir(state.ID), "brief.md"), []byte(brief), 0o600); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+	}
+	if state.NewAuthor {
+		folder := r.authorFolder(state.ID)
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+		if err := os.WriteFile(filepath.Join(folder, "brief.md"), []byte(brief), 0o600); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+		state.Artifact = filepath.Join(folder, "artifact.md")
+	} else if info, err := os.Stat(state.Artifact); err != nil || info.IsDir() {
+		return WorkflowExecutionResult{}, fmt.Errorf("with artifact: %s is not a file Legato can read", state.Artifact)
+	}
+	if err := r.save(state); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
+		"refine_id": state.ID, "new_author": state.NewAuthor, "artifact": state.Artifact, "open_path": filepath.Join(r.dir(state.ID), "open.md"),
+	}}, nil
+}
+
+// refineStateOf reads and checks a refine.open step's inputs, and the brief
+// they give.
+func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
+	task, err := interviewTaskID(step.With["task"])
+	if err != nil || strings.TrimSpace(task) == "" {
+		return nil, "", errors.New("with task must be the card the critic works on")
+	}
+	text := func(name string) string {
+		value, _ := workflowString(step.With, name, false)
+		return strings.TrimSpace(value)
+	}
+	flag := func(name string) bool {
+		value, _ := step.With[name].(bool)
+		return value
+	}
+	state := &refineState{TaskID: strings.TrimSpace(task), Artifact: text("artifact"), Critic: text("critic"), CriticSlot: text("critic_slot"),
+		CriticAgent: text("critic_agent"), CriticTier: text("critic_tier"), AuthorAgent: text("author_agent"), AuthorTier: text("author_tier"),
+		Repo: text("repo"), RepoAccess: flag("repo_access"), KeepAuthor: flag("keep_author"), AuthorSlot: text("author_slot")}
+	if state.Critic == "" {
+		state.Critic = workflowengine.RefineCriticGoldfish
+	}
+	if state.Critic != workflowengine.RefineCriticGoldfish && state.Critic != workflowengine.RefineCriticInformed {
+		return nil, "", fmt.Errorf("with critic must be goldfish or informed, not %q", state.Critic)
+	}
+	if state.CriticSlot == "" {
+		state.CriticSlot = map[string]string{workflowengine.RefineCriticGoldfish: "goldfish", workflowengine.RefineCriticInformed: "critic"}[state.Critic]
+	}
+	if err := refineSlotAllowed(state.CriticSlot); err != nil {
+		return nil, "", fmt.Errorf("with critic_slot: %w", err)
+	}
+	author := text("author")
+	switch {
+	case author == "":
+		return nil, "", errors.New("with author must be new, or the task whose agent wrote the artifact")
+	case author == workflowengine.RefineAuthorNew:
+		state.NewAuthor, state.AuthorTask, state.AuthorSlot = true, state.TaskID, "author"
+		if state.Artifact != "" {
+			return nil, "", errors.New("with author new takes no artifact: the new author writes artifact.md")
+		}
+	default:
+		state.AuthorTask = author
+		if state.AuthorSlot == "" {
+			state.AuthorSlot = store.SlotMain
+		}
+		if state.Artifact == "" {
+			return nil, "", errors.New("with artifact is required: the path of the artifact its author edits")
+		}
+		if !filepath.IsAbs(state.Artifact) {
+			return nil, "", fmt.Errorf("with artifact must be an absolute path, not %q", state.Artifact)
+		}
+	}
+	if IsNamedSlot(state.AuthorSlot) {
+		if err := ValidateAgentSlot(state.AuthorSlot); err != nil {
+			return nil, "", fmt.Errorf("with author_slot: %w", err)
+		}
+	}
+	if state.AuthorTask == state.TaskID && state.AuthorSlot == state.CriticSlot {
+		return nil, "", fmt.Errorf("the critic and the author cannot share the slot %s", state.CriticSlot)
+	}
+	switch rounds := step.With["max_rounds"].(type) {
+	case nil:
+		state.MaxRounds = 3
+	case int:
+		state.MaxRounds = rounds
+	case int64:
+		state.MaxRounds = int(rounds)
+	case float64:
+		state.MaxRounds = int(rounds)
+	}
+	if state.MaxRounds == 0 {
+		state.MaxRounds = 3
+	}
+	if state.MaxRounds < 1 || state.MaxRounds > workflowengine.MaxRefineRounds {
+		return nil, "", fmt.Errorf("with max_rounds must be 1 to %d", workflowengine.MaxRefineRounds)
+	}
+	if state.RepoAccess && state.Repo == "" {
+		return nil, "", errors.New("with repo_access needs repo: the repository the goldfish may read")
+	}
+	brief, err := refineBrief(text("brief"))
+	if err != nil {
+		return nil, "", err
+	}
+	if brief == "" && (state.NewAuthor || state.Critic == workflowengine.RefineCriticInformed) {
+		return nil, "", errors.New("with brief is required: a new author drafts from it, and an informed critic judges against it")
+	}
+	return state, brief, nil
+}
+
+// refineSlotAllowed says whether a critic may run in a card's slot: a named
+// slot that is not the review loop's.
+func refineSlotAllowed(slot string) error {
+	if !IsNamedSlot(slot) {
+		return errors.New("the critic runs in a named slot, never the card's own")
+	}
+	if err := ValidateAgentSlot(slot); err != nil {
+		return err
+	}
+	if slot == SlotReviewer || slot == SlotBriefer || slot == "author" {
+		return fmt.Errorf("the slot %s is taken", slot)
+	}
+	return nil
+}
+
+// refineBrief is a brief given as text, or as the path of a file.
+func refineBrief(brief string) (string, error) {
+	if brief == "" || strings.ContainsAny(brief, "\n") || !filepath.IsAbs(brief) {
+		return brief, nil
+	}
+	raw, err := os.ReadFile(brief)
+	if err != nil {
+		return "", fmt.Errorf("with brief: reading %s: %w", brief, err)
+	}
+	return string(raw), nil
+}
+
+// refineClose ends a refinement.
+type refineClose struct{ r *RefineSteps }
+
+func (e *refineClose) Type() string                                            { return refineCloseStep }
+func (e *refineClose) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
+
+func (e *refineClose) Start(ctx context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
+	r := e.r
+	id, err := refineID(step)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	state, err := r.load(id)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	r.stopSlot(ctx, state.TaskID, state.CriticSlot)
+	if state.NewAuthor && !state.KeepAuthor {
+		r.stopSlot(ctx, state.AuthorTask, state.AuthorSlot)
+	}
+	outcome := workflowengine.RefineStateStuck
+	if last := state.last(); last != nil {
+		switch last.State {
+		case workflowengine.RefineStateClean, workflowengine.RefineStateMaxRounds:
+			outcome = last.State
+		}
+	}
+	// A copy of the artifact as it ended, beside the log: a new author's
+	// folder is a scratch folder, which goes after a week.
+	if raw, err := os.ReadFile(state.Artifact); err == nil {
+		_ = os.WriteFile(filepath.Join(r.dir(id), "final"+filepath.Ext(state.Artifact)), raw, 0o600)
+	}
+	if err := r.writeLog(state); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	open := state.open()
+	if open == nil {
+		open = []refineFinding{}
+	}
+	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
+		"outcome": outcome, "rounds": len(state.Rounds), "artifact": state.Artifact,
+		"findings": refineFindingsLog(state), "open_findings": jsonValue(open), "log_path": filepath.Join(r.dir(id), "log.md"),
+	}}, nil
+}
+
+// stopSlot stops the agent of a slot, when one runs there.
+func (r *RefineSteps) stopSlot(ctx context.Context, taskID, slot string) {
+	if _, err := r.agents.AgentSessionInSlot(ctx, taskID, slot); err != nil {
+		return
+	}
+	if err := r.agents.KillAgent(ctx, AgentSlotKey(taskID, slot)); err != nil {
+		// The next start in the slot fails on it, and says so.
+		log.Printf("refine: stopping the agent in %s's %s slot: %v", taskID, slot, err)
+	}
+}
+
+// jsonValue is a value as a JSON output holds it: maps and lists.
+func jsonValue(value any) any {
+	raw, _ := json.Marshal(value)
+	var out any
+	_ = json.Unmarshal(raw, &out)
+	return out
+}
+
+// refineLogEntry is a finding with its round and how it was resolved.
+type refineLogEntry struct {
+	Round int `json:"round"`
+	refineFinding
+	Resolution *refineResolution `json:"resolution,omitempty"`
+}
+
+// refineFindingsLog is every finding of every round with how it was
+// resolved, as a JSON output holds it.
+func refineFindingsLog(state *refineState) any {
+	entries := []refineLogEntry{}
+	for _, round := range state.Rounds {
+		for _, finding := range round.Findings {
+			entry := refineLogEntry{Round: round.Number, refineFinding: finding}
+			for _, resolution := range round.Resolutions {
+				if resolution.Finding == finding.ID {
+					resolved := resolution
+					entry.Resolution = &resolved
+				}
+			}
+			entries = append(entries, entry)
+		}
+	}
+	return jsonValue(entries)
+}
+
+// writeLog writes the refinement's Markdown log, and the open findings a
+// gate shows.
+func (r *RefineSteps) writeLog(state *refineState) error {
+	var log strings.Builder
+	fmt.Fprintf(&log, "# Refining %s\n\nCritic: %s. Most rounds: %d.\n", filepath.Base(state.Artifact), state.Critic, state.MaxRounds)
+	for _, round := range state.Rounds {
+		fmt.Fprintf(&log, "\n## Round %d: %s\n", round.Number, orDash(round.State))
+		if round.Reason != "" {
+			fmt.Fprintf(&log, "\n%s\n", round.Reason)
+		}
+		if len(round.Findings) == 0 && round.State != "" {
+			log.WriteString("\nNo findings.\n")
+		}
+		for _, finding := range round.Findings {
+			fmt.Fprintf(&log, "\n- **%s** (%s) %s", finding.ID, finding.Severity, finding.Title)
+			if finding.Detail != "" {
+				fmt.Fprintf(&log, ": %s", finding.Detail)
+			}
+			for _, resolution := range round.Resolutions {
+				if resolution.Finding == finding.ID {
+					fmt.Fprintf(&log, "\n  - Resolved (%s): %q", resolution.How, resolution.Quote)
+				}
+			}
+			log.WriteString("\n")
+		}
+	}
+	dir := r.dir(state.ID)
+	if err := os.WriteFile(filepath.Join(dir, "log.md"), []byte(log.String()), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "open.md"), []byte(r.openMarkdown(state)), 0o600)
+}
+
+// openMarkdown is what the operator reads of a refinement that ended with
+// blocking findings open: why, and the findings; "" when it ended clean
+// or is still under way.
+func (r *RefineSteps) openMarkdown(state *refineState) string {
+	last := state.last()
+	if last == nil || (last.State != workflowengine.RefineStateMaxRounds && last.State != workflowengine.RefineStateStuck) {
+		return ""
+	}
+	var open strings.Builder
+	open.WriteString("The critic still has blocking findings of " + state.Artifact + ".\n")
+	if last.Reason != "" {
+		fmt.Fprintf(&open, "\n%s\n", last.Reason)
+	}
+	for _, finding := range state.open() {
+		fmt.Fprintf(&open, "\n- **%s** %s", finding.ID, finding.Title)
+		if finding.Detail != "" {
+			fmt.Fprintf(&open, ": %s", finding.Detail)
+		}
+		open.WriteString("\n")
+	}
+	fmt.Fprintf(&open, "\nAccept the artifact as it stands, or Stop the run. The whole log: %s\n", filepath.Join(r.dir(state.ID), "log.md"))
+	return open.String()
+}
+
+func orDash(text string) string {
+	if text == "" {
+		return "under way"
+	}
+	return text
+}

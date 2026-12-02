@@ -215,9 +215,19 @@ Such an agent is marked unsandboxed, in the web UI and in the TUI's agents view.
 
 To move a running agent, press `U` in the TUI's agents view, or in the web UI choose **Reload without sandbox** (or **Reload in sandbox**) in the agent's **More actions** menu or its right-click menu in the sidebar. Legato restarts it on the other side of the sandbox, resuming its conversation. **Reload agent** keeps whichever side the agent is on. Legato tells the agent that the sandbox was added or removed, and the web UI shows that as a message from Legato.
 
+## Blind agents
+
+A goldfish critic of the [refine workflow](/legato/using/workflows/#refining-an-artifact-refine) runs **blind**: it sees the artifact it is given and nothing else. Legato enforces that, so it never depends on the agent following its prompt:
+
+- It runs only in the sandbox; with the sandbox off, it is refused.
+- Its working folder holds the artifact alone. It gets no resources, `agents.sandbox.mounts`, pasted images, skills, managed hooks or credentials.
+- Of its agent tool's own state it sees only the login and settings, so it cannot read your other conversations. Claude Code and Codex can run blind; Chimera cannot yet.
+- It sees a repository only when the workflow gives it one, read-only.
+- Legato's tools offer it nothing but showing what it made, and it can run no `legato` command but completing its step. Other agents never see it as a peer.
+
 ## Limits
 
-- What two sandboxes share is what both are given from your machine. Claude Code agents on the same account share its configuration and sessions. A named Claude account gets only its selected state; other configured accounts and the default login are hidden, including through parent-directory mounts. Codex agents share `~/.codex`, with each other's sessions in it.
+- What two sandboxes share is what both are given from your machine. Claude Code agents on the same account share its configuration and sessions, except a [blind agent](#blind-agents). A named Claude account gets only its selected state; other configured accounts and the default login are hidden, including through parent-directory mounts. Codex agents share `~/.codex`, with each other's sessions in it.
 - A global hook of your agent tool that runs a program outside the mounts fails on every tool call. Add its folder with `agents.sandbox.mounts`, or remove the hook.
 - Inside Legato's sandbox, Legato drops Chimera's own `--sandbox` flags. Chimera's sandbox is a container, and the container socket it needs would undo Legato's. This is so even with [Docker in the sandbox](#docker-in-the-sandbox) on.
 - With Docker in the sandbox, BuildKit's own settings for a build sent over its session (`docker buildx`, `compose build`) are applied by the Docker daemon, not by Legato. The daemon refuses insecure builds unless you allow them in its configuration; do not.

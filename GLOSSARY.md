@@ -68,6 +68,22 @@ _Avoid_: primary agent, default agent
 A slot other than the main one, such as `reviewer`, or one a workflow's `agent.run` step names, such as `triage`. Only Legato starts agents in one; the person can attach to or stop them.
 _Avoid_: extra slot, side agent
 
+**Blind agent**:
+An agent that sees only what it was given, enforced by Legato's sandbox, the broker and Legato's tools rather than asked of it: none of its tool's other conversations, no resources, credentials or peers. The goldfish critic of the refine workflow is one.
+_Avoid_: isolated agent, sandboxed agent (every sandboxed agent is not blind)
+
+**Refinement**:
+A refine workflow's run over one artifact: rounds of a critic's findings, each blocking or minor, and the author's answers in the artifact, until no blocking finding is left (clean), the last round (max_rounds) or the author cannot answer (stuck).
+_Avoid_: review (that is a pull request's), critique loop
+
+**Goldfish critic**:
+A refinement's critic that sees only the artifact, a fresh blind agent each round, and asks what is unclear, so the artifact ends up standing on its own. The author it questions holds the context: the elephant.
+_Avoid_: blind reviewer, fresh-eyes agent
+
+**Informed critic**:
+A refinement's critic that sees the brief, the artifact and earlier rounds, and judges whether the artifact is correct and complete.
+_Avoid_: reviewer, judge
+
 **Interrupted agent**:
 An agent that was running when Legato last stopped and whose tmux session was gone when it started again, because the machine or tmux went down. It is kept until it is resumed, replaced or dismissed. An agent whose session ends while Legato runs has ended, not been interrupted.
 _Avoid_: crashed agent, lost agent, dead agent

@@ -131,6 +131,9 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 		repoCache = opts.Repos
 	}
 	executors = append(executors, service.NewRepoEnsureExecutor(repoCache))
+	// The refine steps (LEG-762): critics in the card's slots, their state in
+	// the data folder.
+	executors = append(executors, service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache).Executors()...)
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {

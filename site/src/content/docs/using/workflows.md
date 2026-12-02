@@ -1546,6 +1546,47 @@ Only an approval confirmed at the heads makes them ready again: `github.pr.ready
 
 A workflow file may not set the `handoff` input, which only Legato's handoff service sets; the editor marks it, `steward` without `agent_author`, and a `max_reentries` above this Legato's setting as errors.
 
+### Refining an artifact: refine
+
+Every Legato has a second built-in workflow, `refine`, that refines an artifact, such as a spec, in rounds with a critic until the critic raises no blocking finding. Call it with `workflow.run`. A workflow that drafts a spec and then has a goldfish check that an agent could build from it without asking:
+
+```yaml
+- id: draft
+  title: Draft the spec
+  type: agent.run
+  with:
+    task: "${{ workflow.inputs.task }}"
+    keep: true
+    prompt: "Write a spec of this card's work to spec.md in your working folder."
+  outputs:
+    spec: {type: file, path: spec.md}
+- id: refine
+  title: Refine it with a goldfish
+  type: workflow.run
+  with:
+    workflow: refine
+    inputs:
+      task: "${{ workflow.inputs.task }}"
+      artifact: "${{ steps.draft.outputs.working_dir }}/spec.md"
+      author: "${{ steps.draft.outputs.task }}"
+      critic: goldfish
+      max_rounds: 4
+- id: note
+  if: {field: steps.refine.outputs.outcome, in: [max_rounds, stuck]}
+  type: task.note
+  with: {task: "${{ workflow.task }}", body: "The spec still has open findings: ${{ steps.refine.outputs.log_path }}"}
+```
+
+Each round, a critic reads the artifact and lists its findings, each **blocking** or **minor**. With blocking findings, the author answers every one **in the artifact itself**: by editing it, or by stating in it that the matter is out of scope and why. Then the next round starts. Minor findings are logged but never sent back.
+
+- **Two critics.** `critic: goldfish` (the default) sees only the artifact: no brief, no conversation, no earlier rounds, no other conversations of its agent tool, and not the repository unless `repo_access: true` gives it `repo` read-only, as GitHub has it. It asks what is unclear, so the artifact ends up standing on its own. Legato enforces this: the goldfish runs [blind](/legato/security/sandbox/#blind-agents) in its own sandbox, which must be on, and its tool may be Claude Code or Codex (Legato cannot hide Chimera's conversations from it yet, so a Chimera goldfish is refused). `critic: informed` gets the brief, the artifact, the findings of earlier rounds and `repo`, and judges whether the artifact is correct and complete. To have both, call `refine` twice, informed first, then goldfish on its `artifact`.
+- **The author.** `author` is the task whose agent wrote the artifact (`steps.<step>.outputs.task` of an `agent.run` step), in `author_slot` (`main` by default). It is messaged with the findings, tagged `[legato refine]`, and resumed from its saved conversation when it is not running. With `author: new`, `refine` starts an agent in the card's `author` slot that drafts `artifact.md` from the `brief` (text, or a file's path) first; it is stopped when the refinement ends unless `keep_author: true`.
+- **A fresh critic every round.** The critic runs as a named agent slot of `task`'s card (`goldfish` or `critic`, or `critic_slot`), so it shows on the card and its usage is the card's. Each round stops the last critic and starts a new agent, never resuming a conversation. `critic_agent` and `critic_tier` choose its tool and tier; empty, your usage profile does.
+- **Answers in the artifact, checked.** The author completes its step with how it resolved each blocking finding and a quote of the artifact that shows it. Legato refuses the completion back to the author when a finding has no resolution, a quote is not in the artifact, or the artifact did not change though a finding says it was edited. After two refusals the round is **stuck**.
+- **Stopping.** No blocking finding ends the refinement **clean**. At `max_rounds` (3 by default, at most 20) with blocking findings still, the author is not asked again: the outcome is **max_rounds**. An author that cannot be reached, or an artifact unchanged across a round while blocking findings remain, is **stuck**. Either way the run waits at a gate that lists the open findings, **Accept as it stands** or **Stop**.
+
+Its outputs are `outcome` (`clean`, `max_rounds` or `stuck`), `rounds`, `artifact` (its path), `findings` (every finding of every round, with its round and how it was resolved), `open_findings` and `log_path` (a Markdown log of each finding and its resolution, beside a copy of the artifact as it ended). Like `review-loop`, `refine` is reserved, and is built from steps of its own: `refine.open`, `refine.draft`, `refine.critique`, `refine.answer` and `refine.close`.
+
 ## Managed hooks in workflows
 
 A workflow's agents get the [managed hooks](/legato/agent-tools/managed-hooks/) they would get if you started them by hand. A workflow file can leave some out, in either schema version:
