@@ -304,7 +304,9 @@ func (r *RefineSteps) recordCritique(c *refineCritiqueRound) error {
 func (r *RefineSteps) spawnCritics(ctx context.Context, c *refineCritiqueRound) (*store.AgentSession, error) {
 	var first *store.AgentSession
 	for _, lens := range c.state.Lenses {
-		session, err := r.agents.SpawnWorkflowAgent(ctx, c.state.TaskID, criticTitle(c, lens), r.criticOptions(c, lens))
+		opts := r.criticOptions(c, lens)
+		opts.Start = StartWorkflow
+		session, err := r.agents.SpawnWorkflowAgent(ctx, c.state.TaskID, criticTitle(c, lens), opts)
 		if err != nil {
 			r.stopCritics(ctx, c.state)
 			return nil, err
@@ -329,7 +331,8 @@ func criticTitle(c *refineCritiqueRound, lens string) string {
 }
 
 // criticOptions start a lens's critic: fresh, unattended, blind for a
-// goldfish.
+// goldfish. The caller names the start kind, where the start-kind guard
+// reads it.
 func (r *RefineSteps) criticOptions(c *refineCritiqueRound, lens string) AgentSpawnOptions {
 	state, step := c.state, c.step
 	prompt := refineCriticPrompt(refineCriticBrief{
@@ -339,7 +342,7 @@ func (r *RefineSteps) criticOptions(c *refineCritiqueRound, lens string) AgentSp
 	env := workflowEnv(state.TaskID, step)
 	env["LEGATO_REFINE_LENS"] = lens
 	opts := AgentSpawnOptions{
-		Start: StartWorkflow, AgentKind: state.CriticAgent, Tier: state.CriticTier, WorkingDir: r.lensFolder(state, step.AttemptID, lens), Slot: state.lensSlot(lens),
+		AgentKind: state.CriticAgent, Tier: state.CriticTier, WorkingDir: r.lensFolder(state, step.AttemptID, lens), Slot: state.lensSlot(lens),
 		LaunchPrompt: prompt, Prompt: refineMessageTag + "Critique " + c.name + " now, as your instructions say.",
 		SessionPolicy: "new", Unattended: true, Blind: c.goldfish, ExecutionKind: store.ExecutionWorkflowAgent, AttributionTaskID: state.TaskID,
 		WorkflowRunID: step.RunID, WorkflowAttemptID: step.AttemptID, ExtraEnv: env,
