@@ -284,51 +284,72 @@ func checkDesignManifest(m *DesignManifest, files map[string]*DesignBundleFile) 
 	}
 	seen := map[string]bool{}
 	for i := range m.Frames {
-		f := &m.Frames[i]
-		if !designFrameID.MatchString(f.ID) {
-			return bundleErr("frame %d: id %q must be letters, digits, _ or -, at most 64, starting with a letter or digit", i+1, f.ID)
-		}
-		if seen[f.ID] {
-			return bundleErr("frame id %q is used twice", f.ID)
-		}
-		seen[f.ID] = true
-		f.Name = strings.TrimSpace(f.Name)
-		if f.Name == "" {
-			return bundleErr("frame %q: name is required", f.ID)
-		}
-		if utf8.RuneCountInString(f.Name) > designMaxFrameName {
-			return bundleErr("frame %q: name is longer than %d characters", f.ID, designMaxFrameName)
-		}
-		if f.Width < 1 || f.Width > DesignMaxFrameSide || f.Height < 1 || f.Height > DesignMaxFrameSide {
-			return bundleErr("frame %q: width and height must be from 1 to %d", f.ID, DesignMaxFrameSide)
-		}
-		entry, ok := cleanBundleRef(f.Entry)
-		if !ok {
-			return bundleErr("frame %q: entry %q must be a relative path inside the bundle", f.ID, f.Entry)
-		}
-		if ext := strings.ToLower(path.Ext(entry)); ext != ".html" && ext != ".htm" {
-			return bundleErr("frame %q: entry %q must be an HTML file", f.ID, f.Entry)
-		}
-		if files[entry] == nil {
-			return bundleErr("frame %q: entry %q is not a file of the bundle", f.ID, f.Entry)
-		}
-		f.Entry = entry
-		if f.Thumbnail != "" {
-			thumb, ok := cleanBundleRef(f.Thumbnail)
-			if !ok {
-				return bundleErr("frame %q: thumbnail %q must be a relative path inside the bundle", f.ID, f.Thumbnail)
-			}
-			file := files[thumb]
-			if file == nil {
-				return bundleErr("frame %q: thumbnail %q is not a file of the bundle", f.ID, f.Thumbnail)
-			}
-			if !bytes.HasPrefix(file.Content, []byte(designPNGSignature)) {
-				return bundleErr("frame %q: thumbnail %q must be a PNG", f.ID, f.Thumbnail)
-			}
-			f.Thumbnail = thumb
+		if err := checkDesignFrame(i, &m.Frames[i], seen, files); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// checkDesignFrame checks one frame of design.json and normalises its paths.
+func checkDesignFrame(i int, f *DesignFrameSpec, seen map[string]bool, files map[string]*DesignBundleFile) error {
+	if !designFrameID.MatchString(f.ID) {
+		return bundleErr("frame %d: id %q must be letters, digits, _ or -, at most 64, starting with a letter or digit", i+1, f.ID)
+	}
+	if seen[f.ID] {
+		return bundleErr("frame id %q is used twice", f.ID)
+	}
+	seen[f.ID] = true
+	f.Name = strings.TrimSpace(f.Name)
+	if f.Name == "" {
+		return bundleErr("frame %q: name is required", f.ID)
+	}
+	if utf8.RuneCountInString(f.Name) > designMaxFrameName {
+		return bundleErr("frame %q: name is longer than %d characters", f.ID, designMaxFrameName)
+	}
+	if f.Width < 1 || f.Width > DesignMaxFrameSide || f.Height < 1 || f.Height > DesignMaxFrameSide {
+		return bundleErr("frame %q: width and height must be from 1 to %d", f.ID, DesignMaxFrameSide)
+	}
+	entry, err := checkFrameEntry(f, files)
+	if err != nil {
+		return err
+	}
+	f.Entry = entry
+	if f.Thumbnail == "" {
+		return nil
+	}
+	thumb, err := checkFrameThumbnail(f, files)
+	f.Thumbnail = thumb
+	return err
+}
+
+func checkFrameEntry(f *DesignFrameSpec, files map[string]*DesignBundleFile) (string, error) {
+	entry, ok := cleanBundleRef(f.Entry)
+	if !ok {
+		return "", bundleErr("frame %q: entry %q must be a relative path inside the bundle", f.ID, f.Entry)
+	}
+	if ext := strings.ToLower(path.Ext(entry)); ext != ".html" && ext != ".htm" {
+		return "", bundleErr("frame %q: entry %q must be an HTML file", f.ID, f.Entry)
+	}
+	if files[entry] == nil {
+		return "", bundleErr("frame %q: entry %q is not a file of the bundle", f.ID, f.Entry)
+	}
+	return entry, nil
+}
+
+func checkFrameThumbnail(f *DesignFrameSpec, files map[string]*DesignBundleFile) (string, error) {
+	thumb, ok := cleanBundleRef(f.Thumbnail)
+	if !ok {
+		return "", bundleErr("frame %q: thumbnail %q must be a relative path inside the bundle", f.ID, f.Thumbnail)
+	}
+	file := files[thumb]
+	if file == nil {
+		return "", bundleErr("frame %q: thumbnail %q is not a file of the bundle", f.ID, f.Thumbnail)
+	}
+	if !bytes.HasPrefix(file.Content, []byte(designPNGSignature)) {
+		return "", bundleErr("frame %q: thumbnail %q must be a PNG", f.ID, f.Thumbnail)
+	}
+	return thumb, nil
 }
 
 // designContentTypes are the types the content origin serves files as, by

@@ -110,8 +110,6 @@ func DesignContentPath(revisionID, filePath string) string {
 	return "/r/" + revisionID + "/" + strings.Join(segments, "/")
 }
 
-func newDesignID() string { return "dz-" + randomHex(8) }
-
 // newDesignRevisionID is 128 random bits: the content origin serves a
 // revision's files to whoever names it, as an iframe cannot send a token.
 func newDesignRevisionID() string { return "dr-" + randomHex(16) }
@@ -135,7 +133,7 @@ func (d *DesignService) Submit(ctx context.Context, in DesignSubmitInput) (*Desi
 	if err != nil {
 		return nil, err
 	}
-	designID, revision := newDesignID(), 1
+	designID, revision := "dz-"+randomHex(8), 1
 	existing, err := d.store.GetDesignByTaskName(ctx, in.TaskID, in.Name)
 	switch {
 	case err == nil:

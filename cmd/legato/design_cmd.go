@@ -16,13 +16,8 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
-// designFileRoot is where the files of design revisions are kept.
-func designFileRoot(cfg *config.Config) string {
-	return filepath.Join(config.ResolveDataDir(cfg), "design-files")
-}
-
 func newDesignService(cfg *config.Config, db *store.Store, bus *events.Bus) *service.DesignService {
-	return service.NewDesignService(db, service.NewDesignFileStore(designFileRoot(cfg)), bus)
+	return service.NewDesignService(db, service.NewDesignFileStore(filepath.Join(config.ResolveDataDir(cfg), "design-files")), bus)
 }
 
 var designVerbs = []string{"submit", "show", "feedback", "status", "list", "complete", "withdraw"}
@@ -115,95 +110,120 @@ func runDesignCmd(args []string) int {
 		return exitInternal
 	}
 	defer db.Close()
-	svc := newDesignService(cfg, db, nil)
-	ctx := context.Background()
-	fail := func(err error) int {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		if errors.Is(err, store.ErrNotFound) {
-			return exitNotFound
-		}
-		if errors.Is(err, service.ErrDesignBundle) {
-			return exitUsage
-		}
-		return exitInternal
-	}
-	noPositionals := func() bool {
-		if len(parsed.positional) != 0 {
-			fmt.Fprintf(os.Stderr, "usage: legato design %s [--task <id>] [--name <name>] [--json]\n", verb)
-			return false
-		}
-		return true
-	}
-	forRead := func() (*store.Design, error) {
-		d, err := svc.ResolveForRead(ctx, taskID, parsed.name)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, fmt.Errorf("%w: task %s has no design%s", store.ErrNotFound, taskID, designNamed(parsed.name))
-		}
-		return d, err
-	}
-	forChange := func() (*store.Design, error) {
-		d, err := svc.ResolveForChange(ctx, taskID, parsed.name)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, fmt.Errorf("%w: task %s has no design%s", store.ErrNotFound, taskID, designNamed(parsed.name))
-		}
-		return d, err
-	}
+	cmd := designCommand{ctx: context.Background(), db: db, svc: newDesignService(cfg, db, nil), verb: verb, args: parsed, taskID: taskID}
 	switch verb {
 	case "submit":
-		if len(parsed.positional) != 1 {
-			fmt.Fprintln(os.Stderr, "usage: legato design submit <bundle-dir> [--task <id>] [--name <name>] [--json]")
-			return exitUsage
-		}
-		in := service.DesignSubmitInput{TaskID: taskID, Name: parsed.name, BundleDir: parsed.positional[0]}
-		in.AuthorTaskID, in.AuthorSlot = designAuthor(ctx, db, agentTaskID)
-		if err := cli.DesignSubmit(svc, in, parsed.json, os.Stdout); err != nil {
-			return fail(err)
-		}
+		return cmd.submit(agentTaskID)
 	case "show", "feedback", "status":
-		if !noPositionals() {
-			return exitUsage
-		}
-		design, err := forRead()
-		if err != nil {
-			return fail(err)
-		}
-		switch verb {
-		case "show":
-			err = cli.DesignShow(svc, design.ID, parsed.revision, parsed.json, os.Stdout)
-		case "feedback":
-			err = cli.DesignFeedback(svc, design.ID, parsed.json, os.Stdout)
-		default:
-			err = cli.DesignStatus(svc, design.ID, os.Stdout)
-		}
-		if err != nil {
-			return fail(err)
-		}
+		return cmd.read()
 	case "list":
-		if !noPositionals() {
-			return exitUsage
-		}
-		if err := cli.DesignList(svc, taskID, parsed.json, os.Stdout); err != nil {
-			return fail(err)
-		}
+		return cmd.list()
 	case "complete", "withdraw":
-		if !noPositionals() {
-			return exitUsage
-		}
-		design, err := forChange()
-		if err != nil {
-			return fail(err)
-		}
-		if verb == "complete" {
-			err = cli.DesignComplete(svc, design.ID, os.Stdout)
-		} else {
-			err = cli.DesignWithdraw(svc, design.ID, design.TaskID)
-		}
-		if err != nil {
-			return fail(err)
-		}
-	default:
-		fmt.Fprintln(os.Stderr, usage)
+		return cmd.change()
+	}
+	fmt.Fprintln(os.Stderr, usage)
+	return exitUsage
+}
+
+// designCommand is one design verb, its task and flags resolved.
+type designCommand struct {
+	ctx    context.Context
+	db     *store.Store
+	svc    *service.DesignService
+	verb   string
+	args   designArgs
+	taskID string
+}
+
+func (c designCommand) fail(err error) int {
+	fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return exitNotFound
+	case errors.Is(err, service.ErrDesignBundle):
 		return exitUsage
+	}
+	return exitInternal
+}
+
+// noPositionals refuses positionals, which only submit takes.
+func (c designCommand) noPositionals() bool {
+	if len(c.args.positional) == 0 {
+		return true
+	}
+	fmt.Fprintf(os.Stderr, "usage: legato design %s [--task <id>] [--name <name>] [--json]\n", c.verb)
+	return false
+}
+
+// resolve finds the design a command names, saying which task had none.
+func (c designCommand) resolve(find func(context.Context, string, string) (*store.Design, error)) (*store.Design, error) {
+	d, err := find(c.ctx, c.taskID, c.args.name)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, fmt.Errorf("%w: task %s has no design%s", store.ErrNotFound, c.taskID, designNamed(c.args.name))
+	}
+	return d, err
+}
+
+func (c designCommand) submit(agentTaskID string) int {
+	if len(c.args.positional) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: legato design submit <bundle-dir> [--task <id>] [--name <name>] [--json]")
+		return exitUsage
+	}
+	in := service.DesignSubmitInput{TaskID: c.taskID, Name: c.args.name, BundleDir: c.args.positional[0]}
+	in.AuthorTaskID, in.AuthorSlot = designAuthor(c.ctx, c.db, agentTaskID)
+	if err := cli.DesignSubmit(c.svc, in, c.args.json, os.Stdout); err != nil {
+		return c.fail(err)
+	}
+	return 0
+}
+
+func (c designCommand) read() int {
+	if !c.noPositionals() {
+		return exitUsage
+	}
+	design, err := c.resolve(c.svc.ResolveForRead)
+	if err != nil {
+		return c.fail(err)
+	}
+	switch c.verb {
+	case "show":
+		err = cli.DesignShow(c.svc, design.ID, c.args.revision, c.args.json, os.Stdout)
+	case "feedback":
+		err = cli.DesignFeedback(c.svc, design.ID, c.args.json, os.Stdout)
+	default:
+		err = cli.DesignStatus(c.svc, design.ID, os.Stdout)
+	}
+	if err != nil {
+		return c.fail(err)
+	}
+	return 0
+}
+
+func (c designCommand) list() int {
+	if !c.noPositionals() {
+		return exitUsage
+	}
+	if err := cli.DesignList(c.svc, c.taskID, c.args.json, os.Stdout); err != nil {
+		return c.fail(err)
+	}
+	return 0
+}
+
+func (c designCommand) change() int {
+	if !c.noPositionals() {
+		return exitUsage
+	}
+	design, err := c.resolve(c.svc.ResolveForChange)
+	if err != nil {
+		return c.fail(err)
+	}
+	if c.verb == "complete" {
+		err = cli.DesignComplete(c.svc, design.ID, os.Stdout)
+	} else {
+		err = cli.DesignWithdraw(c.svc, design.ID, design.TaskID)
+	}
+	if err != nil {
+		return c.fail(err)
 	}
 	return 0
 }
