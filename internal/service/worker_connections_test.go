@@ -90,3 +90,19 @@ func TestAReachCheckDoesNotMarkAWorkerAPullHeardSinceItLooked(t *testing.T) {
 		t.Fatalf("not marked from its drop: %+v, %v", w, err)
 	}
 }
+
+// A connection may be stopped once a worker's mark is written; what it tells
+// then is still of the cards away on the worker, not of any card.
+func TestTheCardsAwayOnAWorkerAreKnownOnceItsConnectionStopped(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "legato.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	if cards := awayCards(ctx, db, "srv-1"); cards == nil || len(cards) != 0 {
+		t.Fatalf("cards %#v, want none, and known", cards)
+	}
+}

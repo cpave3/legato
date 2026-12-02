@@ -615,10 +615,15 @@ func (c *WorkerConnections) ping(ctx context.Context, id string, conn *websocket
 	}
 }
 
-// awayCards are the cards away on a worker, nil when that is not known.
+// awayCards are the cards away on a worker, empty when there are none and nil
+// when that is not known. They are read even once ctx ends: it is asked after
+// a worker's mark is written, and the connection may be stopped in between.
 func awayCards(ctx context.Context, db *store.Store, id string) []string {
-	away, _ := awayTasksOn(ctx, db, id)
-	var cards []string
+	away, err := awayTasksOn(context.WithoutCancel(ctx), db, id)
+	if err != nil {
+		return nil
+	}
+	cards := make([]string, 0, len(away))
 	for _, a := range away {
 		cards = append(cards, a.TaskID)
 	}
@@ -892,7 +897,7 @@ func classifyWorkerError(err error) error {
 	return err
 }
 
-// publish tells the board of some cards, or of any when it names none.
+// publish tells the board of some cards: none for an empty list, any for nil.
 func (c *WorkerConnections) publish(t events.EventType, taskIDs ...string) {
 	if c.opts.Bus != nil {
 		c.opts.Bus.Publish(cardsChanged(t, taskIDs))

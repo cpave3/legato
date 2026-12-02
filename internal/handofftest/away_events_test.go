@@ -7,6 +7,27 @@ import (
 	"github.com/cpave3/legato/internal/engine/events"
 )
 
+// toldOfCard waits for times events of the card, and fails on one of another
+// card or of any. One of no card may come at any point: the worker heard, once
+// nothing is away on it.
+func toldOfCard(t *testing.T, refreshed <-chan events.Event, taskID, what string, times int) {
+	t.Helper()
+	n := 0
+	eventually(t, "word of "+what, func() bool {
+		for len(refreshed) > 0 {
+			p, ok := (<-refreshed).Payload.(events.CardsPayload)
+			if ok && p.TaskIDs != nil && len(p.TaskIDs) == 0 {
+				continue
+			}
+			if !ok || len(p.TaskIDs) != 1 || p.TaskIDs[0] != taskID {
+				t.Errorf("%s was told as %#v, want of the card", what, p)
+			}
+			n++
+		}
+		return n >= times
+	})
+}
+
 // A worker that goes down and comes back, and the Drop owed it, are told of
 // the cards away on it, not of every card.
 func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
@@ -21,7 +42,7 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
 	told := func(what string) {
 		t.Helper()
-		eventually(t, "word of "+what, func() bool { return toldOf(t, refreshed, taskID) > 0 })
+		toldOfCard(t, refreshed, taskID, what, 1)
 	}
 	unreachable(t, main, worker, paired.InstanceID, taskID)
 	told("the worker unreachable")
@@ -36,6 +57,29 @@ func TestWhatBecomesOfAWorkerIsToldOfItsCards(t *testing.T) {
 		return err == nil && !owes
 	})
 	told("the drop")
+}
+
+// A worker with no card away on it that is heard again is told of as no card,
+// not as any card.
+func TestAWorkerHeardAgainWithNoCardsAwayIsToldOfAsNone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	worker := StartWorker(t, WorkerOptions{Name: "vm-1"})
+	main := liveMain(t, worker)
+	paired := Pair(t, main, worker)
+	main.Workers.MarkUnreachable(ctx, paired.InstanceID)
+	refreshed := main.Bus.Subscribe(events.EventCardsRefreshed)
+	// No connection runs, so this pulls the worker itself and all it
+	// publishes is published when it returns.
+	if err := main.Connections.SyncWorkers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(refreshed) != 1 {
+		t.Fatalf("told %d times, want once", len(refreshed))
+	}
+	if p, ok := (<-refreshed).Payload.(events.CardsPayload); !ok || p.TaskIDs == nil || len(p.TaskIDs) != 0 {
+		t.Errorf("told as %+v, want of no card", p)
+	}
 }
 
 // So is the second step of a return that went unanswered.
@@ -59,25 +103,5 @@ func TestAnOwedArchiveIsToldOfItsCard(t *testing.T) {
 		owes, err := main.Handoffs.Owes(ctx, paired.InstanceID)
 		return err == nil && !owes
 	})
-	told := 0
-	eventually(t, "word of the return and the archive", func() bool { told += toldOf(t, refreshed, taskID); return told >= 2 })
-}
-
-// toldOf reads what was told, and says how many told of the card. One that
-// names no card is the worker heard again with none of its cards left away,
-// which can come at any time after it is back; one of another card is wrong.
-func toldOf(t *testing.T, refreshed <-chan events.Event, taskID string) int {
-	t.Helper()
-	of := 0
-	for len(refreshed) > 0 {
-		p, _ := (<-refreshed).Payload.(events.CardsPayload)
-		switch {
-		case len(p.TaskIDs) == 0:
-		case len(p.TaskIDs) == 1 && p.TaskIDs[0] == taskID:
-			of++
-		default:
-			t.Errorf("told as %+v, want of the card", p)
-		}
-	}
-	return of
+	toldOfCard(t, refreshed, taskID, "the return and the archive", 2)
 }
