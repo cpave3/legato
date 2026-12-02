@@ -61,13 +61,19 @@ func (f restartFixture) reportConversation(t *testing.T, taskID, cwd string) {
 	}
 }
 
+// lastLaunch is the last launch command sent to a task's session. Legato's
+// own messages (a reload note, say) can be sent after it, so they are
+// skipped.
 func (f restartFixture) lastLaunch(t *testing.T, taskID string) string {
 	t.Helper()
 	lines := f.tmux.sentLinesFor("legato-" + taskID)
-	if len(lines) == 0 {
-		t.Fatal("nothing was launched")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if !strings.HasPrefix(lines[i], "[legato ") {
+			return lines[i]
+		}
 	}
-	return lines[len(lines)-1]
+	t.Fatal("nothing was launched")
+	return ""
 }
 
 func TestRestartAgentStartsItAgainResumingItsConversation(t *testing.T) {
