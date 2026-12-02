@@ -213,10 +213,14 @@ steps:
 `
 
 // BuiltInReviewLoop is the built-in review-loop, parsed anew each call.
-func BuiltInReviewLoop() *Definition {
-	definition, err := Parse(builtInSourcePrefix+ReviewLoopWorkflowName, []byte(reviewLoopYAML))
+func BuiltInReviewLoop() *Definition { return parseBuiltIn(ReviewLoopWorkflowName, reviewLoopYAML) }
+
+// parseBuiltIn parses one of Legato's own workflows; one that does not parse
+// is a bug in Legato, which its tests catch.
+func parseBuiltIn(name, text string) *Definition {
+	definition, err := Parse(builtInSourcePrefix+name, []byte(text))
 	if err != nil {
-		panic("built-in review-loop workflow is invalid: " + err.Error())
+		panic("built-in " + name + " workflow is invalid: " + err.Error())
 	}
 	return definition
 }

@@ -54,6 +54,30 @@ type SandboxBlind struct {
 	// Repository is the bare clone in Legato's repository cache the session
 	// may read (repo_access), or "".
 	Repository string
+	// toolRoot is the folder the tool keeps its state in, settled before the
+	// tool's other state folders are dropped from the plan's input.
+	toolRoot string
+}
+
+// withoutWhatBlindDoesNotSee is a blind session's plan input without what
+// it never sees (LEG-762): the operator's mounts and resources, the task's
+// pasted images, skills and managed hooks, credential channels and its
+// tool's other state folders. Any other session's is returned as it is.
+func withoutWhatBlindDoesNotSee(in SandboxPlanInput) (SandboxPlanInput, error) {
+	if in.Blind == nil {
+		return in, nil
+	}
+	if !BlindSupported(in.AgentKind) {
+		return in, fmt.Errorf("%s: %w", orUnknown(in.AgentKind), ErrBlindUnsupported)
+	}
+	blind := *in.Blind
+	blind.toolRoot = blindToolRoot(in)
+	in.Blind = &blind
+	in.Extra, in.ToolState = nil, nil
+	in.PastedImagesDir, in.CapabilitiesDir, in.CredentialWrapperDir, in.GHConfigDir = "", "", "", ""
+	in.SSHSocket, in.DockerSocket = "", ""
+	in.GH, in.Az = SandboxWrapper{}, SandboxWrapper{}
+	return in, nil
 }
 
 type blindEntry struct {
@@ -85,6 +109,9 @@ func BlindSupported(agentKind string) bool {
 
 // blindToolRoot is the folder the tool keeps its state in.
 func blindToolRoot(in SandboxPlanInput) string {
+	if in.Blind != nil && in.Blind.toolRoot != "" {
+		return in.Blind.toolRoot
+	}
 	switch in.AgentKind {
 	case "claude-code":
 		if usesClaudeAccount(in) {

@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -232,33 +233,27 @@ func refineID(step ResolvedWorkflowStep) (string, error) {
 // refineRoundNumber is a step's round input (loop.index, from 0) as the
 // round's number, from 1.
 func refineRoundNumber(step ResolvedWorkflowStep) (int, error) {
-	switch n := step.With["round"].(type) {
-	case int:
-		return n + 1, nil
-	case int64:
-		return int(n) + 1, nil
-	case float64:
-		return int(n) + 1, nil
+	index, ok := wholeNumber(step.With["round"])
+	if !ok {
+		return 0, fmt.Errorf("with round must be the loop's index")
 	}
-	return 0, fmt.Errorf("with round must be the loop's index")
+	return index + 1, nil
 }
 
 // round is the refinement's round of that number, nil when it has none.
 func (s *refineState) round(number int) *refineRound {
-	for i := range s.Rounds {
-		if s.Rounds[i].Number == number {
-			return &s.Rounds[i]
-		}
-	}
-	return nil
+	return s.roundWhere(func(r refineRound) bool { return r.Number == number })
 }
 
 // roundOf is the round an attempt of the critique or the answer is in.
 func (s *refineState) roundOf(attemptID string) *refineRound {
-	for i := range s.Rounds {
-		if s.Rounds[i].CritiqueAttempt == attemptID || s.Rounds[i].AnswerAttempt == attemptID {
-			return &s.Rounds[i]
-		}
+	return s.roundWhere(func(r refineRound) bool { return r.CritiqueAttempt == attemptID || r.AnswerAttempt == attemptID })
+}
+
+// roundWhere is the first round that matches, nil when none does.
+func (s *refineState) roundWhere(match func(refineRound) bool) *refineRound {
+	if i := slices.IndexFunc(s.Rounds, match); i >= 0 {
+		return &s.Rounds[i]
 	}
 	return nil
 }
@@ -356,62 +351,14 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 	state := &refineState{TaskID: strings.TrimSpace(task), Artifact: text("artifact"), Critic: text("critic"), CriticSlot: text("critic_slot"),
 		CriticAgent: text("critic_agent"), CriticTier: text("critic_tier"), AuthorAgent: text("author_agent"), AuthorTier: text("author_tier"),
 		Repo: text("repo"), RepoAccess: flag("repo_access"), KeepAuthor: flag("keep_author"), AuthorSlot: text("author_slot")}
-	if state.Critic == "" {
-		state.Critic = workflowengine.RefineCriticGoldfish
+	if err := state.settleCritic(); err != nil {
+		return nil, "", err
 	}
-	if state.Critic != workflowengine.RefineCriticGoldfish && state.Critic != workflowengine.RefineCriticInformed {
-		return nil, "", fmt.Errorf("with critic must be goldfish or informed, not %q", state.Critic)
+	if err := state.settleAuthor(text("author")); err != nil {
+		return nil, "", err
 	}
-	if state.CriticSlot == "" {
-		state.CriticSlot = map[string]string{workflowengine.RefineCriticGoldfish: "goldfish", workflowengine.RefineCriticInformed: "critic"}[state.Critic]
-	}
-	if err := refineSlotAllowed(state.CriticSlot); err != nil {
-		return nil, "", fmt.Errorf("with critic_slot: %w", err)
-	}
-	author := text("author")
-	switch {
-	case author == "":
-		return nil, "", errors.New("with author must be new, or the task whose agent wrote the artifact")
-	case author == workflowengine.RefineAuthorNew:
-		state.NewAuthor, state.AuthorTask, state.AuthorSlot = true, state.TaskID, "author"
-		if state.Artifact != "" {
-			return nil, "", errors.New("with author new takes no artifact: the new author writes artifact.md")
-		}
-	default:
-		state.AuthorTask = author
-		if state.AuthorSlot == "" {
-			state.AuthorSlot = store.SlotMain
-		}
-		if state.Artifact == "" {
-			return nil, "", errors.New("with artifact is required: the path of the artifact its author edits")
-		}
-		if !filepath.IsAbs(state.Artifact) {
-			return nil, "", fmt.Errorf("with artifact must be an absolute path, not %q", state.Artifact)
-		}
-	}
-	if IsNamedSlot(state.AuthorSlot) {
-		if err := ValidateAgentSlot(state.AuthorSlot); err != nil {
-			return nil, "", fmt.Errorf("with author_slot: %w", err)
-		}
-	}
-	if state.AuthorTask == state.TaskID && state.AuthorSlot == state.CriticSlot {
-		return nil, "", fmt.Errorf("the critic and the author cannot share the slot %s", state.CriticSlot)
-	}
-	switch rounds := step.With["max_rounds"].(type) {
-	case nil:
-		state.MaxRounds = 3
-	case int:
-		state.MaxRounds = rounds
-	case int64:
-		state.MaxRounds = int(rounds)
-	case float64:
-		state.MaxRounds = int(rounds)
-	}
-	if state.MaxRounds == 0 {
-		state.MaxRounds = 3
-	}
-	if state.MaxRounds < 1 || state.MaxRounds > workflowengine.MaxRefineRounds {
-		return nil, "", fmt.Errorf("with max_rounds must be 1 to %d", workflowengine.MaxRefineRounds)
+	if state.MaxRounds, err = refineMaxRounds(step.With["max_rounds"]); err != nil {
+		return nil, "", err
 	}
 	if state.RepoAccess && state.Repo == "" {
 		return nil, "", errors.New("with repo_access needs repo: the repository the goldfish may read")
@@ -424,6 +371,83 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 		return nil, "", errors.New("with brief is required: a new author drafts from it, and an informed critic judges against it")
 	}
 	return state, brief, nil
+}
+
+// settleCritic checks the critic's mode and slot, a slot named for the mode
+// when none is given.
+func (s *refineState) settleCritic() error {
+	slots := map[string]string{workflowengine.RefineCriticGoldfish: "goldfish", workflowengine.RefineCriticInformed: "critic"}
+	if s.Critic == "" {
+		s.Critic = workflowengine.RefineCriticGoldfish
+	}
+	if slots[s.Critic] == "" {
+		return fmt.Errorf("with critic must be goldfish or informed, not %q", s.Critic)
+	}
+	if s.CriticSlot == "" {
+		s.CriticSlot = slots[s.Critic]
+	}
+	if err := refineSlotAllowed(s.CriticSlot); err != nil {
+		return fmt.Errorf("with critic_slot: %w", err)
+	}
+	return nil
+}
+
+// settleAuthor checks the author: new, in the card's author slot with no
+// artifact yet; or a task whose agent wrote the artifact at an absolute
+// path. It never shares the critic's slot.
+func (s *refineState) settleAuthor(author string) error {
+	switch {
+	case author == "":
+		return errors.New("with author must be new, or the task whose agent wrote the artifact")
+	case author == workflowengine.RefineAuthorNew && s.Artifact != "":
+		return errors.New("with author new takes no artifact: the new author writes artifact.md")
+	case author == workflowengine.RefineAuthorNew:
+		s.NewAuthor, s.AuthorTask, s.AuthorSlot = true, s.TaskID, "author"
+	case s.Artifact == "":
+		return errors.New("with artifact is required: the path of the artifact its author edits")
+	case !filepath.IsAbs(s.Artifact):
+		return fmt.Errorf("with artifact must be an absolute path, not %q", s.Artifact)
+	default:
+		s.AuthorTask = author
+	}
+	if s.AuthorSlot == "" {
+		s.AuthorSlot = store.SlotMain
+	}
+	if IsNamedSlot(s.AuthorSlot) {
+		if err := ValidateAgentSlot(s.AuthorSlot); err != nil {
+			return fmt.Errorf("with author_slot: %w", err)
+		}
+	}
+	if s.AuthorTask == s.TaskID && s.AuthorSlot == s.CriticSlot {
+		return fmt.Errorf("the critic and the author cannot share the slot %s", s.CriticSlot)
+	}
+	return nil
+}
+
+// refineMaxRounds is the max_rounds input: 3 when not given or 0, else 1
+// to MaxRefineRounds.
+func refineMaxRounds(value any) (int, error) {
+	rounds, _ := wholeNumber(value)
+	if rounds == 0 {
+		return 3, nil
+	}
+	if rounds < 1 || rounds > workflowengine.MaxRefineRounds {
+		return 0, fmt.Errorf("with max_rounds must be 1 to %d", workflowengine.MaxRefineRounds)
+	}
+	return rounds, nil
+}
+
+// wholeNumber is a resolved input that is a number, as an int.
+func wholeNumber(value any) (int, bool) {
+	switch n := value.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	}
+	return 0, false
 }
 
 // refineSlotAllowed says whether a critic may run in a card's slot: a named

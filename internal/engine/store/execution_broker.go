@@ -36,33 +36,38 @@ func (s *Store) ExecutionByBrokerToken(ctx context.Context, hash string) (*Execu
 // SetExecutionReadOnly marks an execution as one that may look but not
 // change: the credential broker refuses its writes.
 func (s *Store) SetExecutionReadOnly(ctx context.Context, executionID string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE executions SET read_only = 1 WHERE id = ?`, executionID)
-	if err != nil {
-		return err
-	}
-	if n, err := result.RowsAffected(); err != nil {
-		return err
-	} else if n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return s.setExecutionFlag(ctx, executionID, "read_only")
 }
 
 // ExecutionReadOnly says whether an execution may only look.
 func (s *Store) ExecutionReadOnly(ctx context.Context, executionID string) (bool, error) {
-	var readOnly bool
-	err := s.db.GetContext(ctx, &readOnly, `SELECT read_only FROM executions WHERE id = ?`, executionID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return readOnly, err
+	return s.executionFlag(ctx, executionID, "read_only")
 }
 
 // SetExecutionBlind marks an execution as blind (LEG-762): it sees only what
 // it was given, and the broker and Legato's MCP server serve it only what
 // its tool and its workflow step need.
 func (s *Store) SetExecutionBlind(ctx context.Context, executionID string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE executions SET blind = 1 WHERE id = ?`, executionID)
+	return s.setExecutionFlag(ctx, executionID, "blind")
+}
+
+// ExecutionBlind says whether an execution is blind; false for one this
+// store does not know.
+func (s *Store) ExecutionBlind(ctx context.Context, executionID string) (bool, error) {
+	return s.executionFlag(ctx, executionID, "blind")
+}
+
+// executionFlags are the boolean columns of an execution that are set once
+// and never cleared.
+var executionFlags = map[string]bool{"read_only": true, "blind": true}
+
+// setExecutionFlag sets one of an execution's flags; ErrNotFound for an
+// execution this store does not know.
+func (s *Store) setExecutionFlag(ctx context.Context, executionID, column string) error {
+	if !executionFlags[column] {
+		return errors.New("no such execution flag: " + column)
+	}
+	result, err := s.db.ExecContext(ctx, `UPDATE executions SET `+column+` = 1 WHERE id = ?`, executionID)
 	if err != nil {
 		return err
 	}
@@ -74,13 +79,16 @@ func (s *Store) SetExecutionBlind(ctx context.Context, executionID string) error
 	return nil
 }
 
-// ExecutionBlind says whether an execution is blind; false for one this
-// store does not know.
-func (s *Store) ExecutionBlind(ctx context.Context, executionID string) (bool, error) {
-	var blind bool
-	err := s.db.GetContext(ctx, &blind, `SELECT blind FROM executions WHERE id = ?`, executionID)
+// executionFlag reads one of an execution's flags; false for an execution
+// this store does not know.
+func (s *Store) executionFlag(ctx context.Context, executionID, column string) (bool, error) {
+	if !executionFlags[column] {
+		return false, errors.New("no such execution flag: " + column)
+	}
+	var set bool
+	err := s.db.GetContext(ctx, &set, `SELECT `+column+` FROM executions WHERE id = ?`, executionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return blind, err
+	return set, err
 }

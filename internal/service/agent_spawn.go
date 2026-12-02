@@ -498,18 +498,27 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		}
 	}
 	a.spawnUsage(ctx, s.taskID, s.slot, s.profile, opt, s.execution)
-	if opt.ReadOnlyCheckout || opt.Blind {
-		if err := a.store.SetExecutionReadOnly(ctx, s.executionID); err != nil {
-			return fmt.Errorf("marking the execution read-only: %w", err)
-		}
-	}
-	if opt.Blind {
-		if err := a.store.SetExecutionBlind(ctx, s.executionID); err != nil {
-			return fmt.Errorf("marking the execution blind: %w", err)
-		}
+	if err := s.markExecution(ctx); err != nil {
+		return err
 	}
 	s.env["LEGATO_EXECUTION_ID"] = s.executionID
 	s.resetStage(ctx)
+	return nil
+}
+
+// markExecution marks the execution read-only (a checkout that may only be
+// looked at, or a blind agent) and blind.
+func (s *agentSpawn) markExecution(ctx context.Context) error {
+	if s.opt.ReadOnlyCheckout || s.opt.Blind {
+		if err := s.a.store.SetExecutionReadOnly(ctx, s.executionID); err != nil {
+			return fmt.Errorf("marking the execution read-only: %w", err)
+		}
+	}
+	if s.opt.Blind {
+		if err := s.a.store.SetExecutionBlind(ctx, s.executionID); err != nil {
+			return fmt.Errorf("marking the execution blind: %w", err)
+		}
+	}
 	return nil
 }
 
