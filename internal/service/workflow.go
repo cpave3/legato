@@ -711,6 +711,9 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 	if err != nil {
 		return nil, err
 	}
+	if outputs, err = s.checkCompletion(ctx, *attempt, outputs); err != nil {
+		return nil, err
+	}
 	encoded, _ := json.Marshal(outputs)
 	held, err := s.holdCompletion(ctx, *attempt, string(encoded), values, artifacts)
 	if err != nil {
