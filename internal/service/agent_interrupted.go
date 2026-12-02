@@ -242,6 +242,49 @@ func (a *agentService) ResumeInterruptedAgent(ctx context.Context, taskID string
 	if err != nil {
 		return err
 	}
+	return a.startInterrupted(ctx, taskID, session, plan, opt)
+}
+
+// ResumeInterruptedAgentOnAccount resumes an interrupted Claude Code
+// agent's conversation on another Claude account (AccountSwitcher's move,
+// for an agent that is not running); an empty account resumes it as
+// ResumeInterruptedAgent does. A handed-off agent keeps its handoff's
+// account.
+func (a *agentService) ResumeInterruptedAgentOnAccount(ctx context.Context, taskID, account string) error {
+	if account == "" {
+		return a.ResumeInterruptedAgent(ctx, taskID, false)
+	}
+	session, err := a.store.GetInterruptedAgentSession(ctx, taskID)
+	if err != nil {
+		return err
+	}
+	if handedOff := a.handedOffAgents(); handedOff != nil {
+		if main, ok, err := handedOff.HandedOffFrom(ctx, taskID); err != nil || ok {
+			return fmt.Errorf("%w: this agent was handed off from %s; it keeps the account its handoff gave it", ErrAgentNotResumable, main)
+		}
+	}
+	if IsReeveTask(ctx, a.store, taskID) {
+		return fmt.Errorf("%w: the Reeve keeps its own account", ErrAgentNotResumable)
+	}
+	plan := a.planInterruptedResume(ctx, *session)
+	if plan.err != nil {
+		return plan.err
+	}
+	opt, err := plan.startOptions(false)
+	if err != nil {
+		return err
+	}
+	opt.ResumeAccount = account
+	check := opt
+	if err := a.prepareTaskResume(ctx, taskID, &check); err != nil {
+		return fmt.Errorf("%w: %w", ErrAgentNotResumable, err)
+	}
+	return a.startInterrupted(ctx, taskID, session, plan, opt)
+}
+
+// startInterrupted starts an interrupted agent again with opt, in its
+// slot, on its open workflow step when it has one.
+func (a *agentService) startInterrupted(ctx context.Context, taskID string, session *store.AgentSession, plan interruptedResume, opt AgentSpawnOptions) error {
 	opt.Start = StartInterrupted
 	// The repository's own resources are worked out again by the spawn.
 	chosen, _ := a.store.ListChosenExecutionResources(ctx, plan.executionID)

@@ -58,6 +58,9 @@ func (a *agentService) GetTaskResumeSessionInSlot(ctx context.Context, taskID, s
 }
 
 func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
+	if opt.ResumeAccount != "" && opt.SessionPolicy != "resume" {
+		return fmt.Errorf("%w: only a resumed conversation can move to another Claude account", ErrTaskResumeConflict)
+	}
 	if opt.SessionPolicy == "" || opt.SessionPolicy == "error" {
 		return nil
 	}
@@ -70,6 +73,9 @@ func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt
 	}
 	if kind == "" {
 		kind = a.baseDefaultAdapter()
+	}
+	if opt.ResumeAccount != "" && kind != "claude-code" {
+		return fmt.Errorf("%w: only a Claude Code conversation can move to another Claude account", ErrTaskResumeConflict)
 	}
 	adapter := a.resolveAdapter(kind)
 	if adapter == nil || adapter.Name() != kind {
@@ -126,7 +132,11 @@ func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt
 	opt.ResumeSessionID = saved.ID
 	opt.ResumeWorkingDir = saved.CWD
 	opt.ResumeStorageDir = saved.StorageDir
-	if kind == "claude-code" {
+	if kind == "claude-code" && opt.ResumeAccount != "" {
+		if err := a.bindResumeAccountMove(ctx, opt, saved); err != nil {
+			return err
+		}
+	} else if kind == "claude-code" {
 		if err := a.bindResumeAccount(ctx, opt, saved, kind); err != nil {
 			return err
 		}
