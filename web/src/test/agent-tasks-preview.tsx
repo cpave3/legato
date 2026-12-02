@@ -40,7 +40,7 @@ const agents = [
   { ...base, task_id: "LEG-750", task_title: "Fix the tint on the login page", activity: "", started_at: ago(90), stage: "reviewing", stage_reason: "PR #520 open" },
 ] as AgentInfo[]
 
-function Preview() {
+export function Preview() {
   const server = useServerProvider()
   const phone = window.innerWidth <= 768
   const [selected, setSelected] = useState("LEG-742_reviewer")
