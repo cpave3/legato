@@ -27,6 +27,7 @@ const (
 	ChangesNoCheckout = "no_checkout"
 	ChangesNoBase     = "no_base"
 	ChangesNoStart    = "no_start"
+	ChangesTimeLimit  = "time_limit"
 )
 
 // ErrBadChangesFrom is a ChangesFrom that is none of the known ones.
@@ -190,6 +191,8 @@ func unreadable(err error, from ChangesFrom) *ChangesUnavailable {
 		return &ChangesUnavailable{ChangesNoStart, "The commit this agent started on is no longer in the checkout."}
 	case errors.Is(err, gitrepo.ErrNoCommit):
 		return &ChangesUnavailable{ChangesNoBase, "Nothing is committed in the checkout yet."}
+	case errors.Is(err, gitrepo.ErrTimeLimit):
+		return &ChangesUnavailable{ChangesTimeLimit, "Reading the changes took longer than 20 seconds. The checkout may be too large to read here."}
 	}
 	return nil
 }

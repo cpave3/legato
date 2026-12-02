@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // changed is a checkout with an origin whose main has one commit, on a
@@ -188,6 +189,29 @@ func TestChangesOutsideACheckoutAndWithNoBase(t *testing.T) {
 	run(t, dir, "commit", "-q", "-m", "a")
 	if _, err := (Runner{}).Changes(context.Background(), dir, ""); !errors.Is(err, ErrNoBase) {
 		t.Errorf("no base: %v", err)
+	}
+}
+
+// A base branch whose commit git cannot read is a broken repository, not
+// a checkout with no base branch.
+func TestChangesSaysWhenGitCannotReadTheBaseBranch(t *testing.T) {
+	t.Parallel()
+	dir, _ := changed(t)
+	run(t, dir, "update-ref", "-d", "refs/remotes/origin/HEAD")
+	run(t, dir, "pack-refs", "--all", "--prune")
+	putFile(t, filepath.Join(dir, ".git", "refs", "remotes", "origin"), "main", strings.Repeat("b", 40)+"\n")
+	if _, err := (Runner{}).Changes(context.Background(), dir, ""); err == nil || errors.Is(err, ErrNoBase) {
+		t.Errorf("a base branch naming a missing commit: %v", err)
+	}
+}
+
+func TestChangesSaysWhenItRanOutOfTime(t *testing.T) {
+	t.Parallel()
+	dir, _ := changed(t)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	if _, err := (Runner{}).Changes(ctx, dir, ""); !errors.Is(err, ErrTimeLimit) {
+		t.Errorf("out of time: %v", err)
 	}
 }
 

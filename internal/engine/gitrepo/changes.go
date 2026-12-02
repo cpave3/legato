@@ -45,6 +45,8 @@ var (
 	// ErrNoBase: the checkout has no origin/HEAD, main or master that its
 	// HEAD shares history with.
 	ErrNoBase = errors.New("no base branch to compare with")
+	// ErrTimeLimit: reading the changes took longer than its time limit.
+	ErrTimeLimit = errors.New("reading the changes took too long")
 	// ErrNoCommit: the commit to compare is not in the checkout.
 	ErrNoCommit = errors.New("the commit is not in the checkout")
 )
@@ -93,9 +95,14 @@ type Changes struct {
 // fsmonitor). git runs on a scratch folder with no configuration, which
 // borrows the checkout's objects and holds a copy of its index. Nothing in
 // the checkout is written.
-func (r Runner) Changes(ctx context.Context, dir, from string) (Changes, error) {
+func (r Runner) Changes(ctx context.Context, dir, from string) (_ Changes, err error) {
 	ctx, cancel := context.WithTimeout(ctx, changesTimeLimit)
 	defer cancel()
+	defer func() {
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("%w: %w", ErrTimeLimit, err)
+		}
+	}()
 	checkout, err := openCheckout(dir)
 	if err != nil {
 		return Changes{}, err
@@ -322,7 +329,11 @@ func (s scratchRepo) mergeBase(ctx context.Context, refs *os.Root, head string) 
 			continue
 		}
 		// No common history is git's exit 1: the next branch is tried.
-		out, _ := s.git(ctx, "merge-base", tip, head)
+		out, err := s.git(ctx, "merge-base", tip, head)
+		var exit *exec.ExitError
+		if err != nil && !(errors.As(err, &exit) && exit.ExitCode() == 1) {
+			return "", "", err
+		}
 		if base := strings.TrimSpace(out); objectName.MatchString(base) {
 			return base, strings.TrimPrefix(strings.TrimPrefix(ref, "refs/remotes/"), "refs/heads/"), nil
 		}

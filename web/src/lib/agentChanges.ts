@@ -37,7 +37,7 @@ export interface ChangesCommit {
 export interface AgentChanges {
   task_id: string
   from: ChangesFrom
-  // Why there is nothing to show: away, no_checkout, no_base or no_start.
+  // Why there is nothing to show: away, no_checkout, no_base, no_start or time_limit.
   unavailable?: { reason: string; message: string }
   start?: string
   pull_request?: { repo: string; number: number; url?: string; branch?: string }

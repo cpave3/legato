@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"github.com/cpave3/legato/internal/engine/gitrepo"
 	"os"
 	"path/filepath"
 	"testing"
@@ -152,5 +154,13 @@ func TestAgentChangesOfANamedSlotsAgent(t *testing.T) {
 	}
 	if got, err := NewAgentChangesService(s).Changes(ctx, agentID, ""); err != nil || got.Unavailable == nil || got.Unavailable.Reason != ChangesAway {
 		t.Errorf("away: %+v, %v", got, err)
+	}
+}
+
+func TestAgentChangesNamesTheTimeLimit(t *testing.T) {
+	t.Parallel()
+	got := unreadable(fmt.Errorf("git diff: %w", gitrepo.ErrTimeLimit), ChangesFromBase)
+	if got == nil || got.Reason != ChangesTimeLimit || got.Message == "" {
+		t.Errorf("%+v", got)
 	}
 }
