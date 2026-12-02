@@ -28,6 +28,14 @@ type AccountSwitcher interface {
 
 var _ AccountSwitcher = (*agentService)(nil)
 
+// InterruptedAccountMover resumes an interrupted Claude Code agent on
+// another Claude account.
+type InterruptedAccountMover interface {
+	ResumeInterruptedAgentOnAccount(ctx context.Context, taskID, account string) error
+}
+
+var _ InterruptedAccountMover = (*agentService)(nil)
+
 func (a *agentService) RestartAgentOnAccount(ctx context.Context, taskID string, resources []Resource, account string) error {
 	if account == "" {
 		return fmt.Errorf("%w: name the Claude account to move to", ErrUnknownClaudeAccount)

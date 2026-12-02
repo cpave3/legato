@@ -381,3 +381,20 @@ func TestMovingToTheDefaultAccount(t *testing.T) {
 	}
 	sentLineEventually(t, m.tmux, m.taskID, "env -u CLAUDE_CONFIG_DIR claude --resume conversation-1")
 }
+
+func TestSessionHistoryRestoresOnAccount(t *testing.T) {
+	m := newAccountMoveFixture(t)
+	ctx := context.Background()
+	if err := m.svc.KillAgent(ctx, m.taskID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.history().RestoreOnAccount(ctx, m.conversationID(t, m.taskID, "conversation-1"), RestoreIntoTask, "spare"); err != nil {
+		t.Fatal(err)
+	}
+
+	m.launchedOn(t, m.spare.ConfigDir)
+	if got := m.account(t); got.Account != "spare" {
+		t.Fatalf("account = %+v", got)
+	}
+}

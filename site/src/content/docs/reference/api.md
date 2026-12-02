@@ -43,6 +43,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Read what an agent said and did last | `GET /api/agents/<id>/conversation` |  |
 | Stop an agent | `POST /api/agents/kill` | `{"task_id": "<id>"}` |
 | Restart an agent, keeping its conversation | `POST /api/agents/<id>/restart` |  |
+| Move a Claude Code agent's conversation to another Claude account | `POST /api/agents/<id>/restart` | `{"account": "spare"}` |
 | List what needs attention | `GET /api/attention` |  |
 | List what the Attention rail shows, by its settings | `GET /api/attention?view=rail` |  |
 | Dismiss an attention item, as you saw it (`source_revision` from the list) | `POST /api/attention/<id>/dismiss` | `{"expected_revision": "<source_revision>"}` |
@@ -113,7 +114,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/preparing-agents/{task_id}` | change | Dismiss an agent that failed to start |  |
 | `GET` | `/api/agents/{task_id}/resources` | read | List an agent's resources |  |
 | `POST` | `/api/agents/{task_id}/resources` | risky | Give an agent resources, restarting it if needed |  |
-| `POST` | `/api/agents/{task_id}/restart` | risky | Restart an agent | `{"switch_sandbox": false}` |
+| `POST` | `/api/agents/{task_id}/restart` | risky | Restart an agent | `{"switch_sandbox": false, "account": "…"}` |
 | `GET` | `/api/agents/{task_id}/managed-hooks` | read | Read an agent's managed hooks: those it has, and why each other is off |  |
 | `POST` | `/api/agents/{task_id}/compact` | change | Compact an agent's context with its tool's own compaction, between turns; Claude Code also takes focus instructions | `{"instructions": "…"}` |
 | `GET` | `/api/agents/interrupted` | read | List the agents a crash interrupted |  |

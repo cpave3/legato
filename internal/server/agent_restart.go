@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	"github.com/cpave3/legato/internal/service"
@@ -23,7 +24,10 @@ type agentRestartService interface {
 // comes back on the other side of the sandbox, as the TUI's U does, and the
 // answer says whether it is now sandboxed. With {"docker_host_network": bool}
 // it comes back in a new execution whose containers may, or may not, use
-// the host's network (400 where it cannot have it). 409 when it cannot be (a swarm or
+// the host's network (400 where it cannot have it). With {"account": name}
+// its conversation moves to that Claude account ("default" for the implicit
+// one; 400 for one not configured), and the answer names it and its label.
+// 409 when it cannot be (a swarm or
 // a workflow runs it, or it has no conversation to resume), and it is left
 // running.
 func (s *Server) agentRestartHandler() http.HandlerFunc {
@@ -42,6 +46,9 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 			// DockerHostNetwork, when given, restarts the agent with or
 			// without the host network for its containers.
 			DockerHostNetwork *bool `json:"docker_host_network"`
+			// Account, when given, moves the agent's conversation to that
+			// Claude account ("default" for the implicit one).
+			Account string `json:"account"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			s.writeError(w, http.StatusBadRequest, "invalid JSON body")
@@ -49,6 +56,16 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 		}
 		if req.SwitchSandbox && req.DockerHostNetwork != nil {
 			s.writeError(w, http.StatusBadRequest, "switch the sandbox or set docker_host_network, not both")
+			return
+		}
+		req.Account = strings.TrimSpace(req.Account)
+		if req.Account != "" && (req.SwitchSandbox || req.DockerHostNetwork != nil) {
+			s.writeError(w, http.StatusBadRequest, "move the agent to another account, or change its sandbox, not both at once")
+			return
+		}
+		accountSwitcher, canMove := s.agents.(service.AccountSwitcher)
+		if req.Account != "" && !canMove {
+			s.writeError(w, http.StatusServiceUnavailable, "this Legato cannot move agents to another Claude account")
 			return
 		}
 		hostNetwork, canSetHostNetwork := s.agents.(service.DockerHostNetworkSwitcher)
@@ -74,6 +91,9 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 		resources := s.restartResources(r, names)
 		answer := map[string]any{"task_id": taskID, "restarted": true}
 		switch {
+		case req.Account != "":
+			err = accountSwitcher.RestartAgentOnAccount(r.Context(), taskID, resources, req.Account)
+			answer["account"], answer["account_label"] = req.Account, s.claudeAccountLabel(req.Account)
 		case req.DockerHostNetwork != nil:
 			err = hostNetwork.RestartAgentSettingDockerHostNetwork(r.Context(), taskID, resources, *req.DockerHostNetwork)
 			answer["docker_host_network"] = *req.DockerHostNetwork
@@ -86,7 +106,7 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 		}
 		if err != nil {
 			switch {
-			case errors.Is(err, service.ErrDockerHostNetwork):
+			case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
 				s.writeError(w, http.StatusBadRequest, err.Error())
 			case errors.Is(err, service.ErrAgentNotRestartable), errors.Is(err, service.ErrTaskResumeConflict):
 				s.writeError(w, http.StatusConflict, err.Error())
@@ -127,4 +147,22 @@ func (s *Server) restartResources(r *http.Request, names []string) []service.Res
 		}
 	}
 	return resources
+}
+
+// claudeAccountLabel is how the web UI names a Claude account: its label,
+// "Default" for the implicit one.
+func (s *Server) claudeAccountLabel(name string) string {
+	if name == "default" || name == "" {
+		return "Default"
+	}
+	if accounts, ok := s.agents.(interface {
+		ClaudeAccountChoices() []service.ClaudeAccountChoice
+	}); ok {
+		for _, choice := range accounts.ClaudeAccountChoices() {
+			if choice.Name == name && choice.Label != "" {
+				return choice.Label
+			}
+		}
+	}
+	return name
 }

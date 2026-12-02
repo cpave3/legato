@@ -338,7 +338,7 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 		var report service.SpawnReport
 		if err := s.agents.SpawnEphemeralAgent(service.WithSpawnReport(context.Background(), &report), req.Title, 0, 0, opts); err != nil {
 			status := http.StatusInternalServerError
-			if errors.Is(err, service.ErrDockerHostNetwork) {
+			if errors.Is(err, service.ErrDockerHostNetwork) || errors.Is(err, service.ErrUnknownClaudeAccount) {
 				status = http.StatusBadRequest
 			} else if refused := spawnRefusalStatus(err); refused != 0 {
 				status = refused
@@ -761,6 +761,12 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if _, err := agents.CaptureOutput(r.Context(), taskID); err == nil {
+			if req.SessionPolicy == "resume" && strings.TrimSpace(req.Account) != "" {
+				if saved, _ := agents.GetTaskResumeSession(r.Context(), taskID, req.AgentKind); movesAccount(saved, req.Account) {
+					http.Error(w, "the agent is running: restart it with account (POST /api/agents/"+taskID+"/restart) to move its conversation to another Claude account", http.StatusConflict)
+					return
+				}
+			}
 			if req.DockerHostNetwork {
 				http.Error(w, "the agent is running: restart it with docker_host_network (POST /api/agents/"+taskID+"/restart) to change its containers' network", http.StatusConflict)
 				return
@@ -810,6 +816,18 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
+		}
+		if movesAccount(saved, opts.Account) {
+			switch req.SessionPolicy {
+			case "resume":
+				// The saved conversation moves to the account asked for.
+				opts.ResumeAccount, opts.Account = opts.Account, ""
+			case "":
+				// An account picker's value never moves a conversation
+				// by itself.
+				http.Error(w, "the task's saved conversation runs on another Claude account; to move it to "+opts.Account+", send session_policy \"resume\" with account, or session_policy \"new\" to start a new conversation there", http.StatusConflict)
+				return
+			}
 		}
 		opts.SessionPolicy = req.SessionPolicy
 		if saved != nil && opts.SessionPolicy == "" {
@@ -887,6 +905,24 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
 		s.writeJSON(w, http.StatusCreated, spawnResult(map[string]any{"task_id": taskID, "created": true}, report))
 	}
+}
+
+// movesAccount says whether resuming saved on account would move it to
+// another Claude account: a Claude Code conversation, and an account other
+// than the one it ran on ("default" naming the implicit one).
+func movesAccount(saved *service.TaskResumeSession, account string) bool {
+	account = strings.TrimSpace(account)
+	if saved == nil || saved.AgentKind != "claude-code" || account == "" {
+		return false
+	}
+	if account == "default" {
+		account = ""
+	}
+	current := ""
+	if saved.AccountIdentity != nil {
+		current = saved.AccountIdentity.Account
+	}
+	return account != current
 }
 
 // spawnResult adds what a spawn reported to its answer: the engram the

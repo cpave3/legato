@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"strconv"
 	"time"
 
@@ -151,16 +152,33 @@ func (s *Server) sessionHistoryRestoreHandler() http.HandlerFunc {
 			Target     string `json:"target"`
 			Fresh      bool   `json:"fresh"`
 			WorkingDir string `json:"working_dir"`
+			// Account moves the conversation to that Claude account as it
+			// is restored ("default" for the implicit one).
+			Account string `json:"account"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-			s.writeError(w, http.StatusBadRequest, `give {"target": "task" | "new_task", "fresh"?: true, "working_dir"?: "<folder>"}`)
+			s.writeError(w, http.StatusBadRequest, `give {"target": "task" | "new_task", "fresh"?: true, "working_dir"?: "<folder>", "account"?: "<Claude account>"}`)
 			return
 		}
+		in.Account = strings.TrimSpace(in.Account)
 		var taskID string
 		var err error
-		if in.Fresh {
+		switch {
+		case in.Fresh && in.Account != "":
+			s.writeError(w, http.StatusBadRequest, "a fresh start begins a new conversation; restore it to move it to another account")
+			return
+		case in.Fresh:
 			taskID, err = s.sessionHistory.StartFresh(r.Context(), id, in.Target, in.WorkingDir)
-		} else {
+		case in.Account != "":
+			mover, ok := s.sessionHistory.(interface {
+				RestoreOnAccount(ctx context.Context, id int64, target, account string) (string, error)
+			})
+			if !ok {
+				s.writeError(w, http.StatusServiceUnavailable, "this Legato cannot move conversations to another Claude account")
+				return
+			}
+			taskID, err = mover.RestoreOnAccount(r.Context(), id, in.Target, in.Account)
+		default:
 			taskID, err = s.sessionHistory.Restore(r.Context(), id, in.Target)
 		}
 		var refused *service.RestoreRefusal
@@ -169,7 +187,7 @@ func (s *Server) sessionHistoryRestoreHandler() http.HandlerFunc {
 			s.writeJSON(w, http.StatusConflict, refused)
 		case errors.Is(err, store.ErrNotFound):
 			s.writeError(w, http.StatusNotFound, "no such session")
-		case errors.Is(err, service.ErrBadSessionQuery):
+		case errors.Is(err, service.ErrBadSessionQuery), errors.Is(err, service.ErrUnknownClaudeAccount):
 			s.writeError(w, http.StatusBadRequest, err.Error())
 		case err != nil:
 			s.writeError(w, http.StatusInternalServerError, err.Error())
