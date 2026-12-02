@@ -103,8 +103,12 @@ export async function fetchSession(baseUrl: string, id: number): Promise<Session
 // the task it runs in.
 // With fresh, it starts a new conversation in its place instead, in
 // workingDir or its old folder, handed what Legato knows of the old one.
-export async function restoreSession(baseUrl: string, id: number, target: "task" | "new_task" = "task", fresh?: { workingDir?: string }): Promise<string> {
-  const body = fresh ? { target, fresh: true, ...(fresh.workingDir ? { working_dir: fresh.workingDir } : {}) } : { target }
+// With account, the conversation moves to that Claude account as it is
+// restored.
+export async function restoreSession(baseUrl: string, id: number, target: "task" | "new_task" = "task", fresh?: { workingDir?: string }, account?: string): Promise<string> {
+  const body = fresh
+    ? { target, fresh: true, ...(fresh.workingDir ? { working_dir: fresh.workingDir } : {}) }
+    : { target, ...(account ? { account } : {}) }
   const response = await apiFetch(baseUrl, `/api/sessions/${id}/restore`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

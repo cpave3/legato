@@ -42,6 +42,9 @@ type InterruptedAgent struct {
 	Reason string
 	// Workflow is the workflow step its resume continues, nil for none.
 	Workflow *InterruptedWorkflow
+	// Account is the Claude account it ran on ("" for the default); nil
+	// when it recorded none (another agent tool).
+	Account *string
 }
 
 // InterruptedResult is how resuming one interrupted agent went.
@@ -177,6 +180,10 @@ func (a *agentService) ListInterruptedAgents(ctx context.Context) ([]Interrupted
 			WorkingDir: plan.workingDir, Resources: plan.resources,
 			Resumable: plan.err == nil, CanStartNew: plan.canStartNew,
 			Workflow: a.interruptedWorkflowOf(ctx, plan.open),
+		}
+		if identity := plan.opt.AccountIdentity; identity != nil {
+			account := identity.Account
+			agent.Account = &account
 		}
 		if plan.err != nil {
 			agent.Reason = reasonOf(plan.err)

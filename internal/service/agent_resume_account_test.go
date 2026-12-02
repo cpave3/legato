@@ -299,6 +299,11 @@ func TestResumeInterruptedOnAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	list, err := m.interrupted().ListInterruptedAgents(context.Background())
+	if err != nil || len(list) != 1 || list[0].Account == nil || *list[0].Account != "work" {
+		t.Fatalf("interrupted = %+v, %v; want it listed on account work", list, err)
+	}
+
 	if err := m.svc.ResumeInterruptedAgentOnAccount(context.Background(), m.taskID, "spare"); err != nil {
 		t.Fatal(err)
 	}

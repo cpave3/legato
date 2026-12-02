@@ -28,6 +28,9 @@ type interruptedAgentDTO struct {
 	Reason        string   `json:"reason,omitempty"`
 	// Workflow is the workflow step its resume continues.
 	Workflow *interruptedWorkflowDTO `json:"workflow,omitempty"`
+	// Account is the Claude account it ran on, "" for the default; absent
+	// for another agent tool.
+	Account *string `json:"account,omitempty"`
 }
 
 // interruptedWorkflowDTO is the suspended workflow step an interrupted
@@ -69,7 +72,7 @@ func (s *Server) interruptedAgentsHandler() http.HandlerFunc {
 			dto := interruptedAgentDTO{
 				TaskID: a.TaskID, Title: a.Title, AgentKind: a.AgentKind, WorkingDir: a.WorkingDir, Engram: a.Engram,
 				Sandboxed: a.Sandboxed, Ephemeral: a.Ephemeral, Resources: a.Resources,
-				Resumable: a.Resumable, CanStartNew: a.CanStartNew, Reason: a.Reason,
+				Resumable: a.Resumable, CanStartNew: a.CanStartNew, Reason: a.Reason, Account: a.Account,
 			}
 			if a.Workflow != nil {
 				dto.Workflow = &interruptedWorkflowDTO{RunID: a.Workflow.RunID, StepID: a.Workflow.StepID, RunTitle: a.Workflow.RunTitle}

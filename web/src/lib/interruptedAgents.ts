@@ -6,6 +6,8 @@ export interface InterruptedAgent {
   task_id: string
   title: string
   agent_kind: string
+  // The Claude account it ran on: "" for the default, absent when not known.
+  account?: string
   working_dir?: string
   engram?: string
   sandboxed: boolean
@@ -30,9 +32,11 @@ export async function fetchInterruptedAgents(baseUrl: string): Promise<Interrupt
   return Array.isArray(body?.agents) ? body.agents : []
 }
 
-// Resumes an interrupted agent, or with fresh starts a new agent on its task.
-export async function resumeInterruptedAgent(baseUrl: string, taskId: string, fresh = false): Promise<void> {
-  await post(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/resume`, fresh ? { fresh: true } : undefined)
+// Resumes an interrupted agent, or with fresh starts a new agent on its
+// task; with account, its conversation moves to that Claude account.
+export async function resumeInterruptedAgent(baseUrl: string, taskId: string, fresh = false, account?: string): Promise<void> {
+  const body = fresh ? { fresh: true } : account ? { account } : undefined
+  await post(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/resume`, body)
 }
 
 export async function dismissInterruptedAgent(baseUrl: string, taskId: string): Promise<void> {

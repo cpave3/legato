@@ -98,6 +98,19 @@ func TestResumingAnInterruptedAgentOnAnotherAccount(t *testing.T) {
 	agents := &interruptedAccountFake{}
 	srv := New(nil, agents, nil, ":0")
 
+	work := "work"
+	agents.list = []service.InterruptedAgent{{TaskID: "T-1", AgentKind: "claude-code", Resumable: true, Account: &work}, {TaskID: "T-2", AgentKind: "codex"}}
+	var listed struct {
+		Agents []map[string]any `json:"agents"`
+	}
+	serveJSON(t, srv, http.MethodGet, "/api/agents/interrupted", "", &listed)
+	if len(listed.Agents) != 2 || listed.Agents[0]["account"] != "work" {
+		t.Fatalf("listed = %+v, want T-1 on account work", listed.Agents)
+	}
+	if _, ok := listed.Agents[1]["account"]; ok {
+		t.Fatalf("a Codex agent was listed with an account: %+v", listed.Agents[1])
+	}
+
 	if status := serveJSON(t, srv, http.MethodPost, "/api/agents/T-1/resume", `{"account": "spare"}`, nil); status != http.StatusOK || agents.movedTo != "spare" || agents.resumed != "T-1" {
 		t.Fatalf("status = %d, resumed %q on %q", status, agents.resumed, agents.movedTo)
 	}
