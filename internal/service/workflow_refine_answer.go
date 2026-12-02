@@ -131,7 +131,7 @@ Do not contest a comprehension gap: if a fresh reader could not follow the artif
 // finding with no resolution, a quote the artifact does not hold, or an
 // edit that changed nothing. After refineMaxRefusals refusals the round
 // goes stuck instead.
-func (e *refineAnswer) CheckCompletion(_ context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
+func (e *refineAnswer) CheckCompletion(ctx context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
 	r := e.r
 	state, err := r.stateOfAttempt(attempt)
 	if err != nil {
@@ -173,6 +173,9 @@ func (e *refineAnswer) CheckCompletion(_ context.Context, attempt store.Workflow
 	updated, err := r.load(state.ID)
 	if err != nil {
 		return nil, err
+	}
+	if round := updated.roundOf(attempt.ID); round.State == workflowengine.RefineStateAnswered {
+		r.planAnswered(ctx, updated, *round)
 	}
 	outputs["state"], outputs["open"] = updated.roundOf(attempt.ID).State, r.openMarkdown(updated)
 	return outputs, nil

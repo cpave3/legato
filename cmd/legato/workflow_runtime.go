@@ -138,9 +138,13 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	executors = append(executors, service.NewRepoEnsureExecutor(repoCache))
 	// The refine steps (LEG-762): critics in the card's slots, their state in
 	// the data folder.
-	executors = append(executors, service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache).Executors()...)
-	// plan.publish (LEG-766): a Markdown file as a revision of a task's plan.
-	executors = append(executors, service.NewPlanPublishExecutor(newPlanService(cfg, db, nil, bus), runner, binary))
+	// Each round's text is a revision of a plan on the card, and plan.publish
+	// publishes any Markdown file as one (LEG-766).
+	plans := newPlanService(cfg, db, nil, bus)
+	refine := service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache)
+	refine.SetPlans(plans)
+	executors = append(executors, refine.Executors()...)
+	executors = append(executors, service.NewPlanPublishExecutor(plans, runner, binary))
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {

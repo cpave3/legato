@@ -94,7 +94,7 @@ func (e *refineDraft) Start(ctx context.Context, step ResolvedWorkflowStep) (Wor
 }
 
 // CheckCompletion refuses a draft with no artifact written.
-func (e *refineDraft) CheckCompletion(_ context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
+func (e *refineDraft) CheckCompletion(ctx context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
 	state, err := e.r.stateOfAttempt(attempt)
 	if err != nil {
 		return nil, err
@@ -103,6 +103,7 @@ func (e *refineDraft) CheckCompletion(_ context.Context, attempt store.WorkflowS
 		return nil, &WorkflowCompletionRefused{Reason: "the artifact is not written: write it to " + state.Artifact + " first"}
 	}
 	outputs["artifact"], outputs["task"] = state.Artifact, state.AuthorTask
+	e.r.publishPlan(ctx, state)
 	return outputs, nil
 }
 
@@ -192,6 +193,7 @@ func (e *refineCritique) Start(ctx context.Context, step ResolvedWorkflowStep) (
 	if err := r.recordCritique(c); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	r.planRoundRead(ctx, c.state, c.number)
 	first, err := r.spawnCritics(ctx, c)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
@@ -506,7 +508,7 @@ Legato reads ` + refineFindingsFile + ` then; when it cannot, it says why, and y
 // CheckCompletion reads a critic's findings, and its paraphrase for the
 // comprehension lens. Each lens's critic completes its part; the last
 // decides the round, with every lens's findings.
-func (e *refineCritique) CheckCompletion(_ context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
+func (e *refineCritique) CheckCompletion(ctx context.Context, attempt store.WorkflowStepAttempt, outputs map[string]any) (map[string]any, error) {
 	r := e.r
 	state, err := r.stateOfAttempt(attempt)
 	if err != nil {
@@ -538,6 +540,7 @@ func (e *refineCritique) CheckCompletion(_ context.Context, attempt store.Workfl
 		return nil, &WorkflowCompletionRefused{Accepted: true, Reason: fmt.Sprintf("your findings as the %s lens are in, and the round is decided once the %s lens's critic has completed too", lens, strings.Join(pending, ", "))}
 	}
 	r.keepRoundFindings(state.ID, decided)
+	r.planFindings(ctx, updated, decided)
 	blocking := len(decided.blocking())
 	delete(outputs, "lens")
 	outputs["state"], outputs["blocking"], outputs["minor"] = decided.State, blocking, len(decided.Findings)-blocking

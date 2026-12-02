@@ -6635,6 +6635,37 @@
             "order": 14
           }
         },
+        "plan_name": {
+          "description": "The plan on the card each round's text is published to; the artifact's base name when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Plan name",
+            "order": 16
+          }
+        },
+        "publish_plan": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": true,
+          "description": "Publish each round's text as a revision of a plan on the card, with the critic's findings as comments",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "boolean",
+            "label": "Publish to the card's plans",
+            "order": 17
+          }
+        },
         "repo": {
           "description": "GitHub repository (owner/name) the artifact is about: an informed critic and a new author read it; a goldfish only with repo_access",
           "type": "string",
@@ -6719,6 +6750,11 @@
           {
             "description": "A Markdown file of the blocking findings still open",
             "name": "open_path",
+            "type": "string"
+          },
+          {
+            "description": "The plan on the card each round is published to; empty when none is",
+            "name": "plan_id",
             "type": "string"
           }
         ],
@@ -8850,6 +8886,10 @@
           },
           {
             "name": "open_path",
+            "type": "string"
+          },
+          {
+            "name": "plan_id",
             "type": "string"
           }
         ],
