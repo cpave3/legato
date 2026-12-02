@@ -761,11 +761,9 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if _, err := agents.CaptureOutput(r.Context(), taskID); err == nil {
-			if req.SessionPolicy == "resume" && strings.TrimSpace(req.Account) != "" {
-				if saved, _ := agents.GetTaskResumeSession(r.Context(), taskID, req.AgentKind); movesAccount(saved, req.Account) {
-					http.Error(w, "the agent is running: restart it with account (POST /api/agents/"+taskID+"/restart) to move its conversation to another Claude account", http.StatusConflict)
-					return
-				}
+			if msg := runningAccountMove(r.Context(), agents, taskID, req.AgentKind, req.SessionPolicy, req.Account); msg != "" {
+				http.Error(w, msg, http.StatusConflict)
+				return
 			}
 			if req.DockerHostNetwork {
 				http.Error(w, "the agent is running: restart it with docker_host_network (POST /api/agents/"+taskID+"/restart) to change its containers' network", http.StatusConflict)
@@ -817,17 +815,9 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if movesAccount(saved, opts.Account) {
-			switch req.SessionPolicy {
-			case "resume":
-				// The saved conversation moves to the account asked for.
-				opts.ResumeAccount, opts.Account = opts.Account, ""
-			case "":
-				// An account picker's value never moves a conversation
-				// by itself.
-				http.Error(w, "the task's saved conversation runs on another Claude account; to move it to "+opts.Account+", send session_policy \"resume\" with account, or session_policy \"new\" to start a new conversation there", http.StatusConflict)
-				return
-			}
+		if msg := applyAccountMove(&opts, saved, req.SessionPolicy); msg != "" {
+			http.Error(w, msg, http.StatusConflict)
+			return
 		}
 		opts.SessionPolicy = req.SessionPolicy
 		if saved != nil && opts.SessionPolicy == "" {
@@ -923,6 +913,35 @@ func movesAccount(saved *service.TaskResumeSession, account string) bool {
 		current = saved.AccountIdentity.Account
 	}
 	return account != current
+}
+
+// runningAccountMove is why a running agent is not moved by this route
+// (it is moved by restarting it), "" when the request moves nothing.
+func runningAccountMove(ctx context.Context, agents taskAgentService, taskID, kind, policy, account string) string {
+	if policy != "resume" || strings.TrimSpace(account) == "" {
+		return ""
+	}
+	if saved, _ := agents.GetTaskResumeSession(ctx, taskID, kind); !movesAccount(saved, account) {
+		return ""
+	}
+	return "the agent is running: restart it with account (POST /api/agents/" + taskID + "/restart) to move its conversation to another Claude account"
+}
+
+// applyAccountMove makes an explicit resume naming another account move
+// the saved conversation there, and refuses an implicit one: an account
+// picker's value never moves a conversation by itself. It returns why a
+// request is refused, "" otherwise.
+func applyAccountMove(opts *service.AgentSpawnOptions, saved *service.TaskResumeSession, policy string) string {
+	if !movesAccount(saved, opts.Account) {
+		return ""
+	}
+	switch policy {
+	case "resume":
+		opts.ResumeAccount, opts.Account = opts.Account, ""
+	case "":
+		return "the task's saved conversation runs on another Claude account; to move it to " + opts.Account + ", send session_policy \"resume\" with account, or session_policy \"new\" to start a new conversation there"
+	}
+	return ""
 }
 
 // spawnResult adds what a spawn reported to its answer: the engram the

@@ -44,6 +44,20 @@ func (a *agentService) RestartAgentOnAccount(ctx context.Context, taskID string,
 	return err
 }
 
+// checkRestartAccount refuses a restart that moves an agent to account
+// when the agent is not Claude Code or is the Reeve.
+func (a *agentService) checkRestartAccount(ctx context.Context, taskID, kind, account string) error {
+	switch {
+	case account == "":
+		return nil
+	case kind != "claude-code":
+		return fmt.Errorf("%w: only a Claude Code conversation can move to another Claude account", ErrAgentNotRestartable)
+	case IsReeveTask(ctx, a.store, taskID):
+		return fmt.Errorf("%w: the Reeve keeps its own account", ErrAgentNotRestartable)
+	}
+	return nil
+}
+
 // accountMove is a resumed Claude Code conversation going from one
 // account's folder to another's.
 type accountMove struct {
@@ -98,6 +112,33 @@ func (a *agentService) bindResumeAccountMove(ctx context.Context, opt *AgentSpaw
 	return nil
 }
 
+// checkResumeAccount refuses ResumeAccount on anything but a resume of a
+// Claude Code conversation; kind is "" while the tool is not known yet.
+func checkResumeAccount(opt AgentSpawnOptions, kind string) error {
+	switch {
+	case opt.ResumeAccount == "":
+		return nil
+	case opt.SessionPolicy != "resume":
+		return fmt.Errorf("%w: only a resumed conversation can move to another Claude account", ErrTaskResumeConflict)
+	case kind != "" && kind != "claude-code":
+		return fmt.Errorf("%w: only a Claude Code conversation can move to another Claude account", ErrTaskResumeConflict)
+	}
+	return nil
+}
+
+// bindAccount binds a resumed Claude Code conversation to its account: the
+// one asked for when it moves, else its own. Other tools have none.
+func (a *agentService) bindAccount(ctx context.Context, opt *AgentSpawnOptions, saved *TaskResumeSession, kind string) error {
+	switch {
+	case kind != "claude-code":
+		return nil
+	case opt.ResumeAccount != "":
+		return a.bindResumeAccountMove(ctx, opt, saved)
+	default:
+		return a.bindResumeAccount(ctx, opt, saved, kind)
+	}
+}
+
 func (a *agentService) hasClaudeAccount(name string) bool {
 	for _, account := range a.claudeAccounts {
 		if account.Name == name {
@@ -141,21 +182,16 @@ func (s *agentSpawn) moveConversation() error {
 // caller would have told it (its own tag dropped, since a message carries
 // one).
 func (a *agentService) withAccountMove(prompt string, move *accountMove) string {
-	note := accountMoveNote(a.accountName(move.fromAccount), a.accountName(move.toAccount), move.fromDir, move.toDir)
+	// The transcript names the files Claude Code saved for the session
+	// (large tool outputs) by their place under the old folder, which a
+	// sandboxed agent on the new account cannot read: say where the copies are.
+	from, to := a.accountName(move.fromAccount), a.accountName(move.toAccount)
+	note := fmt.Sprintf("[legato account] The operator moved this conversation from Claude account %s to %s: it goes on here from a copy, and the original stays on %s. Files Claude Code saved for this session under %s are also under %s at the same place: read them there.", from, to, from, move.fromDir, move.toDir)
 	rest := strings.TrimSpace(dropLegatoTag(prompt))
 	if rest == "" {
 		return note + " A step that was running when it stopped may not have finished: check before you go on."
 	}
 	return note + " " + rest
-}
-
-// accountMoveNote tells an agent its conversation moved to another Claude
-// account. The files Claude Code saved for the session (large tool
-// outputs) are named in the conversation by their place under the old
-// account's folder, which a sandboxed agent on the new account cannot
-// read, so it says where the copies are.
-func accountMoveNote(from, to, fromDir, toDir string) string {
-	return fmt.Sprintf("[legato account] The operator moved this conversation from Claude account %s to %s: it goes on here from a copy, and the original stays on %s. Files Claude Code saved for this session under %s are also under %s at the same place: read them there.", from, to, from, fromDir, toDir)
 }
 
 // dropLegatoTag is a message without its opening [legato <kind>] tag.

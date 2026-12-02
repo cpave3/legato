@@ -59,13 +59,9 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 			return
 		}
 		req.Account = strings.TrimSpace(req.Account)
-		if req.Account != "" && (req.SwitchSandbox || req.DockerHostNetwork != nil) {
-			s.writeError(w, http.StatusBadRequest, "move the agent to another account, or change its sandbox, not both at once")
-			return
-		}
-		accountSwitcher, canMove := s.agents.(service.AccountSwitcher)
-		if req.Account != "" && !canMove {
-			s.writeError(w, http.StatusServiceUnavailable, "this Legato cannot move agents to another Claude account")
+		accountSwitcher, status, refusal := s.restartAccountSwitcher(req.Account, req.SwitchSandbox || req.DockerHostNetwork != nil)
+		if refusal != "" {
+			s.writeError(w, status, refusal)
 			return
 		}
 		hostNetwork, canSetHostNetwork := s.agents.(service.DockerHostNetworkSwitcher)
@@ -147,6 +143,24 @@ func (s *Server) restartResources(r *http.Request, names []string) []service.Res
 		}
 	}
 	return resources
+}
+
+// restartAccountSwitcher is the service that moves an agent to account,
+// or the status and reason a restart that asks for it is refused: with
+// another change at once, or where agents cannot be moved. Nil and no
+// refusal when no account is asked for.
+func (s *Server) restartAccountSwitcher(account string, otherChange bool) (service.AccountSwitcher, int, string) {
+	if account == "" {
+		return nil, 0, ""
+	}
+	if otherChange {
+		return nil, http.StatusBadRequest, "move the agent to another account, or change its sandbox, not both at once"
+	}
+	switcher, ok := s.agents.(service.AccountSwitcher)
+	if !ok {
+		return nil, http.StatusServiceUnavailable, "this Legato cannot move agents to another Claude account"
+	}
+	return switcher, 0, ""
 }
 
 // claudeAccountLabel is how the web UI names a Claude account: its label,

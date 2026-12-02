@@ -163,26 +163,13 @@ func (c copier) file(name string, required bool) error {
 		return fmt.Errorf("%s is not a regular file", name)
 	}
 	target := filepath.Join(c.dstRoot, filepath.FromSlash(name))
-	existing, err := c.dst.Lstat(name)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		existing = nil
-	case err != nil:
+	existing, err := c.existing(name, in, info)
+	if errors.Is(err, errSame) {
+		c.report.Skipped = append(c.report.Skipped, target)
+		return nil
+	}
+	if err != nil {
 		return err
-	case !existing.Mode().IsRegular():
-		return fmt.Errorf("%s is there already and is not a regular file", target)
-	default:
-		same, err := c.same(in, info, name)
-		if err != nil {
-			return err
-		}
-		if same {
-			c.report.Skipped = append(c.report.Skipped, target)
-			return nil
-		}
-		if _, err := in.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
 	}
 	if err := c.dst.MkdirAll(path.Dir(name), 0o700); err != nil {
 		return err
@@ -230,39 +217,86 @@ func (c copier) write(name string, in io.Reader, mode os.FileMode) (err error) {
 	return out.Close()
 }
 
+// errSame is a target file that holds what the source holds already.
+var errSame = errors.New("the same file is there already")
+
+// existing is what the target holds at name: nil for nothing, its info
+// for a regular file with other contents (in is then back at its start),
+// errSame for the same contents, and an error for anything else there.
+func (c copier) existing(name string, in *os.File, info fs.FileInfo) (fs.FileInfo, error) {
+	existing, err := c.dst.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !existing.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is there already and is not a regular file", filepath.Join(c.dstRoot, filepath.FromSlash(name)))
+	}
+	same, err := c.same(in, info, name)
+	if err != nil {
+		return nil, err
+	}
+	if same {
+		return nil, errSame
+	}
+	if _, err := in.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return existing, nil
+}
+
 // same says whether the target's name holds what in holds.
 func (c copier) same(in *os.File, info fs.FileInfo, name string) (bool, error) {
-	existing, err := c.dst.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	theirs, err := c.dst.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return false, err
 	}
-	defer existing.Close()
-	theirs, err := existing.Stat()
-	if err != nil || !theirs.Mode().IsRegular() {
+	defer theirs.Close()
+	stat, err := theirs.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
 		return false, fmt.Errorf("%s is not a regular file", name)
 	}
-	if theirs.Size() != info.Size() {
+	if stat.Size() != info.Size() {
 		return false, nil
 	}
-	a, b := make([]byte, 64<<10), make([]byte, 64<<10)
+	return equalStreams(in, theirs)
+}
+
+// equalStreams says whether a and b hold the same bytes.
+func equalStreams(a, b io.Reader) (bool, error) {
+	bufA, bufB := make([]byte, 64<<10), make([]byte, 64<<10)
 	for {
-		n, errA := io.ReadFull(in, a)
-		m, errB := io.ReadFull(existing, b)
-		if n != m || !bytes.Equal(a[:n], b[:m]) {
+		n, errA := io.ReadFull(a, bufA)
+		m, errB := io.ReadFull(b, bufB)
+		if n != m || !bytes.Equal(bufA[:n], bufB[:m]) {
 			return false, nil
 		}
-		doneA := errors.Is(errA, io.EOF) || errors.Is(errA, io.ErrUnexpectedEOF)
-		doneB := errors.Is(errB, io.EOF) || errors.Is(errB, io.ErrUnexpectedEOF)
-		if errA != nil && !doneA {
-			return false, errA
+		doneA, err := ended(errA)
+		if err != nil {
+			return false, err
 		}
-		if errB != nil && !doneB {
-			return false, errB
+		doneB, err := ended(errB)
+		if err != nil {
+			return false, err
 		}
 		if doneA || doneB {
-			return doneA && doneB, nil
+			return doneA == doneB, nil
 		}
 	}
+}
+
+// ended says whether a full read's error is the end of the stream, or
+// returns it when it is a failure.
+func ended(err error) (bool, error) {
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return true, nil
+	}
+	return false, err
 }
 
 func suffix() string {

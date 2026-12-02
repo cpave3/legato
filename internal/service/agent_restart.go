@@ -141,13 +141,8 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	if switchSandbox && IsReeveTask(ctx, a.store, taskID) {
 		return false, ErrReeveSandboxed
 	}
-	if change.account != "" {
-		if session.AgentKind != "claude-code" {
-			return false, fmt.Errorf("%w: only a Claude Code conversation can move to another Claude account", ErrAgentNotRestartable)
-		}
-		if IsReeveTask(ctx, a.store, taskID) {
-			return false, fmt.Errorf("%w: the Reeve keeps its own account", ErrAgentNotRestartable)
-		}
+	if err := a.checkRestartAccount(ctx, taskID, session.AgentKind, change.account); err != nil {
+		return false, err
 	}
 	if switchSandbox {
 		sandboxed = !sandboxed
