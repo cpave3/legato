@@ -101,16 +101,23 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
 		}
-		blind, err := refuseBlind(ctx, db, execution.ID, req, blindAllowed)
-		if err != nil {
-			return nil, err
-		}
-		out, err = op(ctx, caller, req.Args)
-		if blind && req.Op == "cli.run" && err == nil {
-			return blindCommandResult(out)
-		}
-		return out, err
+		return serveBlindAware(ctx, db, execution.ID, req, blindAllowed, func() (any, error) { return op(ctx, caller, req.Args) })
 	}
+}
+
+// serveBlindAware runs an operation, as a blind session may (LEG-762): one
+// it may not ask is refused, and what its legato command prints is
+// replaced by an acknowledgement. Any other session's runs as it is.
+func serveBlindAware(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool, run func() (any, error)) (any, error) {
+	blind, err := refuseBlind(ctx, db, executionID, req, allowed)
+	if err != nil {
+		return nil, err
+	}
+	out, err := run()
+	if blind && req.Op == "cli.run" && err == nil {
+		return blindCommandResult(out)
+	}
+	return out, err
 }
 
 // blindRunResult is what cli.run answers, as it reaches the agent.

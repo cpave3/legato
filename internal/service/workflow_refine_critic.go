@@ -126,14 +126,20 @@ func (r *RefineSteps) stateOfAttempt(attempt store.WorkflowStepAttempt) (*refine
 // markAttempt records which refinement an attempt acts on, for its
 // completion: an attempt does not keep its inputs.
 func (r *RefineSteps) markAttempt(attemptID, refineID string) error {
-	if !scratchName.MatchString(attemptID) {
-		return fmt.Errorf("attempt %q: not a plain name", attemptID)
+	return r.index("attempts", attemptID, refineID)
+}
+
+// index records a refinement's ID under a plain name in one of the
+// refinements' indexes (attempts, runs).
+func (r *RefineSteps) index(kind, name, refineID string) error {
+	if !scratchName.MatchString(name) {
+		return fmt.Errorf("%q: not a plain name", name)
 	}
-	dir := filepath.Join(r.dataDir, RefineFolder, "attempts")
+	dir := filepath.Join(r.dataDir, RefineFolder, kind)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, attemptID), []byte(refineID), 0o600)
+	return os.WriteFile(filepath.Join(dir, name), []byte(refineID), 0o600)
 }
 
 // refineCritique starts a fresh critic on the round's copy of the artifact.

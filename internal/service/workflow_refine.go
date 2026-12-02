@@ -641,14 +641,7 @@ func orDash(text string) string {
 
 // holdRun records that a run's refinement may leave agents running.
 func (r *RefineSteps) holdRun(runID, refineID string) error {
-	if !scratchName.MatchString(runID) {
-		return fmt.Errorf("run %q: not a plain name", runID)
-	}
-	dir := filepath.Join(r.dataDir, RefineFolder, "runs")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, runID), []byte(refineID), 0o600)
+	return r.index("runs", runID, refineID)
 }
 
 // RunsHeld are the runs whose refinements may still leave agents running.
