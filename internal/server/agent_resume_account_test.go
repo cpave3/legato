@@ -155,7 +155,7 @@ func TestRestoringASessionOnAnotherAccount(t *testing.T) {
 }
 
 func claudeSaved(account string) map[string]*service.TaskResumeSession {
-	return map[string]*service.TaskResumeSession{"claude-code": {ID: "conversation-1", CWD: "/src", AccountIdentity: &store.AgentAccountIdentity{Provider: "claude", Account: account}}}
+	return map[string]*service.TaskResumeSession{"claude-code": {ID: "conversation-1", CWD: "/src", StorageDir: "/home/me/.claude-" + account, AccountIdentity: &store.AgentAccountIdentity{Provider: "claude", Account: account}}}
 }
 
 func TestTaskAgentResumesOnAnotherAccountOnlyWhenAskedToResume(t *testing.T) {
@@ -173,6 +173,11 @@ func TestTaskAgentResumesOnAnotherAccountOnlyWhenAskedToResume(t *testing.T) {
 	rec = serve(New(board, agents, nil, ":0"), http.MethodPost, "/api/tasks/T-1/agent", `{"agent_kind":"claude-code","account":"work","session_policy":"resume"}`)
 	if rec.Code != http.StatusCreated || agents.opts.ResumeAccount != "" {
 		t.Fatalf("resume on its own account: %d, options %+v", rec.Code, agents.opts)
+	}
+	// The saved conversation goes by its storage as well as its ID: after a
+	// move, its ID is in both accounts' history.
+	if agents.opts.ResumeSessionID != "conversation-1" || agents.opts.ResumeStorageDir != "/home/me/.claude-work" {
+		t.Fatalf("resume selector = %q in %q", agents.opts.ResumeSessionID, agents.opts.ResumeStorageDir)
 	}
 
 	// No session_policy: an account picker's value never moves a conversation.

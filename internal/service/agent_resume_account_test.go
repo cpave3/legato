@@ -403,3 +403,53 @@ func TestSessionHistoryRestoresOnAccount(t *testing.T) {
 		t.Fatalf("account = %+v", got)
 	}
 }
+
+// movedAndStopped moves the conversation to spare, lets its bridge report
+// it there, and stops the agent: the same session ID is then in both
+// accounts' history.
+func (m accountMoveFixture) movedAndStopped(t *testing.T) {
+	t.Helper()
+	if err := m.restartOn("spare"); err != nil {
+		t.Fatal(err)
+	}
+	m.reportAs(t, m.taskID, m.cwd, "conversation-1")
+	if err := m.svc.KillAgent(context.Background(), m.taskID); err != nil {
+		t.Fatal(err)
+	}
+	m.clearSent()
+}
+
+// A review loop resumes its stopped author on the account it moved to.
+func TestAReviewLoopResumesAMovedAuthor(t *testing.T) {
+	m := newAccountMoveFixture(t)
+	m.movedAndStopped(t)
+	caller := &ReviewRunCaller{engine: &ReviewPassService{db: m.store, opts: ReviewPassOptions{Agents: m.svc}}}
+
+	if err := caller.ResumeAuthor(context.Background(), ReviewLoop{AuthorTaskID: m.taskID}); err != nil {
+		t.Fatal(err)
+	}
+
+	m.launchedOn(t, m.spare.ConfigDir)
+	if got := m.account(t); got.Account != "spare" {
+		t.Fatalf("account = %+v, want spare", got)
+	}
+}
+
+// The task's agent route resumes the saved conversation by its ID and
+// storage, as GetTaskResumeSession gives them.
+func TestAMovedConversationResumesFromItsSavedSelector(t *testing.T) {
+	m := newAccountMoveFixture(t)
+	m.movedAndStopped(t)
+	ctx := context.Background()
+	saved, err := m.svc.GetTaskResumeSession(ctx, m.taskID, "claude-code")
+	if err != nil || saved == nil {
+		t.Fatalf("saved = %+v, %v", saved, err)
+	}
+
+	err = m.svc.SpawnAgent(ctx, m.taskID, 0, 0, AgentSpawnOptions{AgentKind: "claude-code", SessionPolicy: "resume", ResumeSessionID: saved.ID, ResumeWorkingDir: saved.CWD, ResumeStorageDir: saved.StorageDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m.launchedOn(t, m.spare.ConfigDir)
+}

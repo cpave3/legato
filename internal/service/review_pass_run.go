@@ -1546,7 +1546,7 @@ func (c *ReviewRunCaller) ResumeAuthor(ctx context.Context, l ReviewLoop) error 
 	if saved == nil || saved.ID == "" {
 		return fmt.Errorf("the author %s cannot be resumed: it has no saved conversation, and Legato starts no fresh author", l.AuthorTaskID)
 	}
-	opts := AgentSpawnOptions{Start: StartAuthorResume, AgentKind: kind, SessionPolicy: "resume", ResumeSessionID: saved.ID, WorkingDir: saved.CWD}
+	opts := AgentSpawnOptions{Start: StartAuthorResume, AgentKind: kind, SessionPolicy: "resume", ResumeSessionID: saved.ID, ResumeStorageDir: saved.StorageDir, WorkingDir: saved.CWD}
 	if err := agents.SpawnAgent(ctx, l.AuthorTaskID, 0, 0, opts); err != nil {
 		return fmt.Errorf("the author %s cannot be resumed: %v", l.AuthorTaskID, err)
 	}

@@ -842,7 +842,9 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if saved != nil {
-			opts.ResumeSessionID, opts.ResumeWorkingDir = saved.ID, saved.CWD
+			// The saved conversation by its storage too: after a move to
+			// another account its ID is in both accounts' history.
+			opts.ResumeSessionID, opts.ResumeWorkingDir, opts.ResumeStorageDir = saved.ID, saved.CWD, saved.StorageDir
 		}
 		if opts.WorkingDir == "" && opts.Repo == "" && opts.Clone == 0 {
 			opts.WorkingDir, opts.WorkingDirDefaulted = s.workDir, true
