@@ -31,3 +31,17 @@ export function accountsToMoveTo(configured: Array<{ name: string; label: string
 export function canMoveAgentAccount(agent: AgentInfo | undefined): boolean {
   return canReloadAgent(agent) && agent?.agent_kind === "claude-code" && !agent.reeve
 }
+
+// A move of a Claude Code conversation to another Claude account, as the
+// dialog asks for it.
+export interface AccountMoveRequest {
+  // "Resume" or "Restore": what the dialog's button does.
+  verb: string
+  // The account the conversation is on ("" for the default), undefined
+  // when not known.
+  current: string | undefined
+  // Moves it, or throws why it could not.
+  move: (account: string) => Promise<void>
+  // Told once it moved, with the account's label.
+  onMoved?: (label: string) => void
+}

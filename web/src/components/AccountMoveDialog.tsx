@@ -1,6 +1,5 @@
 import { useState } from "react"
-import { accountMoveCacheNote, type ClaudeAccountChoice } from "../lib/claudeAccounts"
-import type { AccountMoveRequest } from "./useAccountMove"
+import { accountMoveCacheNote, type AccountMoveRequest, type ClaudeAccountChoice } from "../lib/claudeAccounts"
 import { Button } from "./ui/Button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "./ui/Dialog"
 

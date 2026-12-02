@@ -1,22 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useServer } from "../hooks/useServer"
 import { fetchAdapters } from "../lib/adapters"
-import { accountsToMoveTo, type ClaudeAccountChoice } from "../lib/claudeAccounts"
+import { accountsToMoveTo, type AccountMoveRequest, type ClaudeAccountChoice } from "../lib/claudeAccounts"
 import { AccountMoveDialog } from "./AccountMoveDialog"
-
-// A move of a Claude Code conversation to another Claude account, as the
-// dialog asks for it.
-export interface AccountMoveRequest {
-  // "Resume" or "Restore": what the dialog's button does.
-  verb: string
-  // The account the conversation is on ("" for the default), undefined
-  // when not known.
-  current: string | undefined
-  // Moves it, or throws why it could not.
-  move: (account: string) => Promise<void>
-  // Told once it moved, with the account's label.
-  onMoved?: (label: string) => void
-}
 
 // useAccountMove asks which Claude account a conversation moves to. Render
 // dialog once; accountsFor says which accounts a conversation on current
