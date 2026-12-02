@@ -196,28 +196,8 @@ func (p *PlanService) SubmitBundle(ctx context.Context, taskID, name, bundle str
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", filepath.Base(markdownPath), err)
 	}
-	var manifestBytes []byte
-	if manifestPath != "" {
-		manifestBytes, err = os.ReadFile(manifestPath)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("read plan.json: %w", err)
-		}
-	}
-	var manifest PlanManifest
-	if manifestBytes != nil {
-		decoder := json.NewDecoder(strings.NewReader(string(manifestBytes)))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&manifest); err != nil {
-			return nil, fmt.Errorf("decode plan.json: %w", err)
-		}
-	} else {
-		manifest = PlanManifest{SchemaVersion: 1, Title: markdownTitle(string(markdown))}
-		if manifest.Title == "" {
-			return nil, fmt.Errorf("%s has no # heading to title the plan, and there is no plan.json beside it", filepath.Base(markdownPath))
-		}
-		manifestBytes, _ = json.Marshal(manifest)
-	}
-	if err := validatePlanManifest(manifest, string(markdown)); err != nil {
+	manifest, manifestBytes, err := readPlanManifest(manifestPath, markdownPath, string(markdown))
+	if err != nil {
 		return nil, err
 	}
 	kind, approval := opts.Kind, ""
@@ -234,6 +214,35 @@ func (p *PlanService) SubmitBundle(ctx context.Context, taskID, name, bundle str
 		label: filepath.Base(markdownPath), imageDir: bundleDir, kind: kind, approval: approval,
 		source: store.PlanSourceAgent, sourcePath: sourcePath, origin: origin,
 	})
+}
+
+// readPlanManifest reads and checks plan.json at path; with none there
+// (or no path, for a lone Markdown file) the manifest is the Markdown's
+// title alone, which must be there.
+func readPlanManifest(path, markdownPath, markdown string) (PlanManifest, []byte, error) {
+	var manifest PlanManifest
+	var raw []byte
+	if path != "" {
+		read, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return manifest, nil, fmt.Errorf("read plan.json: %w", err)
+		}
+		raw = read
+	}
+	if raw == nil {
+		manifest = PlanManifest{SchemaVersion: 1, Title: markdownTitle(markdown)}
+		if manifest.Title == "" {
+			return manifest, nil, fmt.Errorf("%s has no # heading to title the plan, and there is no plan.json beside it", filepath.Base(markdownPath))
+		}
+		raw, _ = json.Marshal(manifest)
+	} else {
+		decoder := json.NewDecoder(strings.NewReader(string(raw)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&manifest); err != nil {
+			return manifest, nil, fmt.Errorf("decode plan.json: %w", err)
+		}
+	}
+	return manifest, raw, validatePlanManifest(manifest, markdown)
 }
 
 // planDraft is a revision about to be stored, however it came.
