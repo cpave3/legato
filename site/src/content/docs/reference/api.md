@@ -28,6 +28,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | List a task's plans, newest first | `GET /api/tasks/<id>/plans` |  |
 | Read a plan: its text, revision and status | `GET /api/plans/<plan_id>` |  |
 | Read a plan as an earlier revision has it | `GET /api/plans/<plan_id>?revision=1` |  |
+| List a task's designs, newest first | `GET /api/tasks/<id>/designs` |  |
 | Create a task (a card) | `POST /api/tasks` | `{"title": "…", "column": "Backlog"}` |
 | Move a card to another column | `PATCH /api/tasks/<id>` | `{"column": "Done"}` |
 | Put a card just above another in its column (`null` for last) | `PATCH /api/tasks/<id>` | `{"before": "LEG-12"}` |
@@ -78,6 +79,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/tasks/{id}/activity` | read | Read a task's activity |  |
 | `GET` | `/api/tasks/{id}/notes` | read | Read a task's notes in full |  |
 | `GET` | `/api/tasks/{id}/plans` | read | List a task's plans |  |
+| `GET` | `/api/tasks/{id}/designs` | read | List a task's designs |  |
 | `GET` | `/api/tasks/{id}/stacks` | read | List a task's branch stacks |  |
 | `GET` | `/api/tasks/{id}/stacks/{clone}/document` | read | Read a branch stack's import file |  |
 | `POST` | `/api/tasks/{id}/agent` | change | Start, resume or message a task's agent | `{"agent_kind": "claude-code", "tier": "…", "prompt": "…", "working_dir": "…", "repo": "owner/name", "resources": ["…"], "hooks_off": ["…"]}` |
@@ -248,7 +250,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/credentials/audit` | read | Read the credential audit log |  |
 | `GET` | `/api/credentials/audit/verify` | read | Verify the credential audit log |  |
 
-## Plans, reviews and learnings
+## Plans, designs, reviews and learnings
 
 | Method | Route | Class | What it does | Body |
 | --- | --- | --- | --- | --- |
@@ -290,6 +292,14 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/plans/{plan_id}/approve` | change | Approve a plan |  |
 | `POST` | `/api/plans/{plan_id}/reject` | change | Reject a plan |  |
 | `POST` | `/api/plans/{plan_id}/reopen` | change | Reopen a plan |  |
+| `GET` | `/api/designs` | read | List the designs that wait for a verdict |  |
+| `GET` | `/api/designs/{design_id}` | read | Read a design at a revision, with its frames and comments |  |
+| `POST` | `/api/designs/{design_id}/comments` | change | Pin a comment on a design, or comment on it |  |
+| `PATCH` | `/api/designs/{design_id}/comments/{comment_id}` | change | Edit or resolve a design comment |  |
+| `POST` | `/api/designs/{design_id}/request-changes` | change | Ask for changes to a design |  |
+| `POST` | `/api/designs/{design_id}/approve` | change | Approve a design |  |
+| `POST` | `/api/designs/{design_id}/reject` | change | Reject a design |  |
+| `POST` | `/api/designs/{design_id}/reopen` | change | Reopen a design |  |
 | `GET` | `/api/learnings` | read | List the learnings |  |
 | `POST` | `/api/learnings` | change | Propose a learning |  |
 | `GET` | `/api/learnings/search` | read | Search the learnings |  |

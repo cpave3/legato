@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -658,4 +659,21 @@ func (d *DesignService) publish(design store.Design, revisionID, kind string) {
 	}
 	d.bus.Publish(events.Event{Type: events.EventDesignChanged, Payload: events.DesignChangedPayload{
 		DesignID: design.ID, TaskID: design.TaskID, RevisionID: revisionID, Kind: kind}})
+}
+
+// OpenFile opens a revision's file by its path in the bundle, for the
+// content origin. store.ErrNotFound for a revision or path it does not have.
+func (d *DesignService) OpenFile(ctx context.Context, revisionID, filePath string) (*store.DesignFile, *os.File, error) {
+	file, err := d.store.GetDesignFile(ctx, revisionID, filePath)
+	if err != nil {
+		return nil, nil, err
+	}
+	f, err := d.files.Open(file.SHA256)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil, store.ErrNotFound
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return file, f, nil
 }

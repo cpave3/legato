@@ -1219,6 +1219,7 @@ func runServeCmd(args []string) int {
 	srv.StartReviewEvents()
 	srv.StartWorkflowEvents()
 	srv.StartPlanEvents()
+	defer wireDesigns(srv, cfg, db, bus, agentSvc, port, certFile, keyFile)()
 	srv.StartBoardEvents()
 	srv.StartLearningEvents()
 	defer wireAgentUI(srv, cfg, db, bus)()
@@ -1334,6 +1335,8 @@ func runTUI() int {
 	// stopAgentUI stops what the web server's agent UI started; nothing
 	// until there is a web server.
 	stopAgentUI := func() {}
+	// stopDesigns stops the design content origin beside the web server.
+	stopDesigns := func() {}
 	stopIntegrations := func() {}
 	socketPath := ipc.SocketPath()
 	// A newer Legato about to migrate the database asks the TUI to exit:
@@ -1650,6 +1653,9 @@ func runTUI() int {
 			webSrv.StartReviewEvents()
 			webSrv.StartWorkflowEvents()
 			webSrv.StartPlanEvents()
+			if tcp, ok := ln.Addr().(*net.TCPAddr); ok {
+				stopDesigns = wireDesigns(webSrv, cfg, db, bus, agentSvc, strconv.Itoa(tcp.Port), certFile, keyFile)
+			}
 			webSrv.StartBoardEvents()
 			webSrv.StartLearningEvents()
 			stopAgentUI = wireAgentUI(webSrv, cfg, db, bus)
@@ -1823,6 +1829,7 @@ func runTUI() int {
 	// Shut down the web server so the process can exit cleanly.
 	stopAnnouncing()
 	stopAgentUI()
+	stopDesigns()
 	stopIntegrations()
 	if webSrv != nil {
 		if err := stopWithTimeout(applicationShutdownTimeout, webSrv.Stop); err != nil {

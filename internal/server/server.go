@@ -29,102 +29,104 @@ type Server struct {
 	doctor DoctorReports
 	setup  SetupChecklist
 	// agentsOff is why there is no agent service, with the fix.
-	agentsOff                string
-	board                    service.BoardService
-	agents                   service.AgentService
-	workStages               *service.WorkStageService
-	swarm                    SwarmService
-	sync                     service.SyncService
-	prTracking               service.PRTrackingService
-	providerSync             service.ProviderSyncService
-	tmux                     service.TmuxManager
-	terminal                 TerminalAttacher
-	bus                      *events.Bus
-	updates                  UpdateService
-	restart                  func()
-	routes                   []string // every pattern the mux was given
-	settingsRegistry         SettingsRegistry
-	reeve                    ReeveSessions
-	reeveWatches             ReeveWatches
-	sessionHistory           SessionHistory
-	reeveRules               ReeveRuleProposer
-	reeveChangeSets          ReeveChangeSets
-	reeveSecrets             ReeveSecretKeeper
-	reeveEngram              ReeveEngramKeeper
-	reeveVoice               ReeveVoice
-	reevePeers               ReevePeers
-	peerApprovals            peerApprovalCache
-	mainReeve                MainReeveScope
-	settingsMover            SettingsMover
-	settingsImporter         SettingsImporter
-	moveRestart              func()
-	addr                     string
-	workDir                  string // default CWD for agent spawn
-	directories              DirectoryService
-	resources                ResourceService
-	server                   *http.Server
-	hub                      *Hub
-	streams                  *streamManager
-	chimeraStreams           *chimeraStreamManager
-	agentContexts            *contextWatcher
-	tlsCert                  string
-	tlsKey                   string
-	caCertPath               string
-	authToken                string
-	macros                   []config.Macro
-	macroSvc                 MacroSource
-	groupDefaults            []string
-	sparklineWindow          time.Duration
-	sparklineBuckets         int
-	ntfyConfigured           bool
-	voiceSvc                 VoiceService
-	voiceAutoSend            bool
-	reviews                  ReviewService
-	briefPoster              ReviewBriefPoster
-	handoffs                 HandoffService
-	plans                    PlanService
-	artifacts                ArtifactService
-	workflows                WorkflowService
-	reviewRuns               ReviewRuns
-	workflowTriggers         *service.WorkflowTriggerCoordinator
-	attention                *service.AttentionService
-	approvals                *service.ApprovalService
-	devices                  *service.DeviceService
-	credentials              *service.CredentialBroker
-	learning                 LearningService
-	agentUI                  AgentUIService
-	scope                    ScopeService
-	agentStudio              AgentStudioService
-	agentStudioNotifier      AgentStudioNotifier
-	reviewBriefings          ReviewBriefingService
-	agentChanges             AgentChangesService
-	reviewBriefingDomains    []string
-	report                   service.ReportService
-	reflectionWorkflows      ReflectionWorkflowService
-	reviewMaxReentries       func() int
-	workflowGlobalDir        string
-	workflowProjectDir       string
-	workflowRepositories     []workflowengine.RepositoryPreset
-	repositoryPresets        RepositoryPresetService
-	repositoryGuidance       RepositoryGuidanceService
-	skills                   SkillService
-	managedHooks             ManagedHookService
-	plugins                  PluginService
-	jobClones                JobCloneService
-	taskStacks               TaskStackService
-	relatedAgents            RelatedAgentsService
-	reviewLoops              ReviewLoopLookup
-	shipping                 ShippingSource
-	reviewAuthors            ReviewAuthors
-	agentGraph               AgentGraphService
-	agentLoad                AgentLoadService
-	workItems                WorkItems
-	preparing                preparingAgents
-	tints                    TintService
-	themes                   ThemePreferenceService
-	usage                    SubscriptionUsageSource
+	agentsOff             string
+	board                 service.BoardService
+	agents                service.AgentService
+	workStages            *service.WorkStageService
+	swarm                 SwarmService
+	sync                  service.SyncService
+	prTracking            service.PRTrackingService
+	providerSync          service.ProviderSyncService
+	tmux                  service.TmuxManager
+	terminal              TerminalAttacher
+	bus                   *events.Bus
+	updates               UpdateService
+	restart               func()
+	routes                []string // every pattern the mux was given
+	settingsRegistry      SettingsRegistry
+	reeve                 ReeveSessions
+	reeveWatches          ReeveWatches
+	sessionHistory        SessionHistory
+	reeveRules            ReeveRuleProposer
+	reeveChangeSets       ReeveChangeSets
+	reeveSecrets          ReeveSecretKeeper
+	reeveEngram           ReeveEngramKeeper
+	reeveVoice            ReeveVoice
+	reevePeers            ReevePeers
+	peerApprovals         peerApprovalCache
+	mainReeve             MainReeveScope
+	settingsMover         SettingsMover
+	settingsImporter      SettingsImporter
+	moveRestart           func()
+	addr                  string
+	workDir               string // default CWD for agent spawn
+	directories           DirectoryService
+	resources             ResourceService
+	server                *http.Server
+	hub                   *Hub
+	streams               *streamManager
+	chimeraStreams        *chimeraStreamManager
+	agentContexts         *contextWatcher
+	tlsCert               string
+	tlsKey                string
+	caCertPath            string
+	authToken             string
+	macros                []config.Macro
+	macroSvc              MacroSource
+	groupDefaults         []string
+	sparklineWindow       time.Duration
+	sparklineBuckets      int
+	ntfyConfigured        bool
+	voiceSvc              VoiceService
+	voiceAutoSend         bool
+	reviews               ReviewService
+	briefPoster           ReviewBriefPoster
+	handoffs              HandoffService
+	plans                 PlanService
+	designs               DesignService
+	designContentPort     string
+	artifacts             ArtifactService
+	workflows             WorkflowService
+	reviewRuns            ReviewRuns
+	workflowTriggers      *service.WorkflowTriggerCoordinator
+	attention             *service.AttentionService
+	approvals             *service.ApprovalService
+	devices               *service.DeviceService
+	credentials           *service.CredentialBroker
+	learning              LearningService
+	agentUI               AgentUIService
+	scope                 ScopeService
+	agentStudio           AgentStudioService
+	agentStudioNotifier   AgentStudioNotifier
+	reviewBriefings       ReviewBriefingService
+	agentChanges          AgentChangesService
+	reviewBriefingDomains []string
+	report                service.ReportService
+	reflectionWorkflows   ReflectionWorkflowService
+	reviewMaxReentries    func() int
+	workflowGlobalDir     string
+	workflowProjectDir    string
+	workflowRepositories  []workflowengine.RepositoryPreset
+	repositoryPresets     RepositoryPresetService
+	repositoryGuidance    RepositoryGuidanceService
+	skills                SkillService
+	managedHooks          ManagedHookService
+	plugins               PluginService
+	jobClones             JobCloneService
+	taskStacks            TaskStackService
+	relatedAgents         RelatedAgentsService
+	reviewLoops           ReviewLoopLookup
+	shipping              ShippingSource
+	reviewAuthors         ReviewAuthors
+	agentGraph            AgentGraphService
+	agentLoad             AgentLoadService
+	workItems             WorkItems
+	preparing             preparingAgents
+	tints                 TintService
+	themes                ThemePreferenceService
+	usage                 SubscriptionUsageSource
 	// tokenUsage makes token usage reports; nil without one.
-	tokenUsage TokenUsageSource
+	tokenUsage               TokenUsageSource
 	mcpConnections           MCPConnectionService
 	mcpTester                MCPTester
 	mcpOAuth                 MCPOAuth
@@ -342,6 +344,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/plans/{plan_id}/approve", s.planApproveHandler())
 	mux.HandleFunc("/api/plans/{plan_id}/reject", s.planRejectHandler())
 	mux.HandleFunc("/api/plans/{plan_id}/reopen", s.planReopenHandler())
+	s.registerDesignRoutes(mux)
 	mux.HandleFunc("/api/attention", s.attentionHandler())
 	mux.HandleFunc("/api/report", s.reportHandler())
 	mux.HandleFunc("/api/report/usage", s.tokenUsageHandler())

@@ -38,6 +38,7 @@ var routeClassTable = []routeClassEntry{
 	{"GET", "/api/tasks/{id}/activity", ClassRead, "Read a task's activity"},
 	{"GET", "/api/tasks/{id}/notes", ClassRead, "Read a task's notes in full"},
 	{"GET", "/api/tasks/{id}/plans", ClassRead, "List a task's plans"},
+	{"GET", "/api/tasks/{id}/designs", ClassRead, "List a task's designs"},
 	{"GET", "/api/tasks/{id}/stacks", ClassRead, "List a task's branch stacks"},
 	{"GET", "/api/tasks/{id}/stacks/{clone}/document", ClassRead, "Read a branch stack's import file"},
 	{"POST", "/api/tasks/{id}/agent", ClassChange, "Start, resume or message a task's agent"},
@@ -215,6 +216,14 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/plans/{plan_id}/approve", ClassChange, "Approve a plan"},
 	{"POST", "/api/plans/{plan_id}/reject", ClassChange, "Reject a plan"},
 	{"POST", "/api/plans/{plan_id}/reopen", ClassChange, "Reopen a plan"},
+	{"GET", "/api/designs", ClassRead, "List the designs that wait for a verdict"},
+	{"GET", "/api/designs/{design_id}", ClassRead, "Read a design at a revision, with its frames and comments"},
+	{"POST", "/api/designs/{design_id}/comments", ClassChange, "Pin a comment on a design, or comment on it"},
+	{"PATCH", "/api/designs/{design_id}/comments/{comment_id}", ClassChange, "Edit or resolve a design comment"},
+	{"POST", "/api/designs/{design_id}/request-changes", ClassChange, "Ask for changes to a design"},
+	{"POST", "/api/designs/{design_id}/approve", ClassChange, "Approve a design"},
+	{"POST", "/api/designs/{design_id}/reject", ClassChange, "Reject a design"},
+	{"POST", "/api/designs/{design_id}/reopen", ClassChange, "Reopen a design"},
 
 	// Work items
 	{"GET", "/api/work-items", ClassRead, "Read where every work item stands: the items of each lane (needs you, stalled, blocked, moving, done today) with state, reason, rule and decision, the rows of Needs you as they are ranked and those last known, the lanes' counts, the live threads tied to none, how many are parked, the load, and as of when and from which sources; with ?lane= (needs, stalled, blocked, moving or done) the items of that lane alone"},

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -85,12 +86,37 @@ type Config struct {
 	ManagedHooks ManagedHooksConfig `yaml:"managed_hooks"`
 	// Plugins is where Legato finds its plugins. See docs/ai/plugins.md.
 	Plugins PluginsConfig `yaml:"plugins"`
+	// Designs is the design canvases agents submit to tasks. See
+	// docs/ai/designs.md.
+	Designs DesignsConfig `yaml:"designs"`
 
 	// pins are the dotted keys config.yaml gives a value (Pinned).
 	pins map[string]bool
 	// fileEntries are the names of each entry list's entries the file
 	// gives (PinnedEntry).
 	fileEntries map[string][]string
+}
+
+// DesignsConfig is where the design content origin listens: the second
+// listener that serves design files, so a design's code never shares an
+// origin with Legato.
+type DesignsConfig struct {
+	// ContentAddr is host:port or :port. Empty, the web port + 1 on every
+	// interface the web server listens on.
+	ContentAddr string `yaml:"content_addr"`
+}
+
+// DesignContentAddr is where the design content origin listens for a web
+// server on webPort: designs.content_addr, else the next port.
+func DesignContentAddr(cfg *Config, webPort string) string {
+	if cfg.Designs.ContentAddr != "" {
+		return cfg.Designs.ContentAddr
+	}
+	port, err := strconv.Atoi(webPort)
+	if err != nil || port < 1 || port >= 65535 {
+		return ""
+	}
+	return ":" + strconv.Itoa(port+1)
 }
 
 // ManticoreConfig names the Manticore instance that Claude Code sessions
@@ -728,6 +754,11 @@ func validate(cfg *Config) error {
 	for _, m := range cfg.Macros {
 		if err := m.Validate(); err != nil {
 			return err
+		}
+	}
+	if addr := cfg.Designs.ContentAddr; addr != "" {
+		if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
+			return fmt.Errorf("designs.content_addr %q: want host:port or :port", addr)
 		}
 	}
 	if cfg.Web.PublicURL != "" {

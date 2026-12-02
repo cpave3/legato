@@ -44,7 +44,7 @@ Most settings can also be kept in Legato's database, and changed from the web UI
 
 tmux option values are strings. For example, an option named `history-limit` takes the value `50000`; its JSON form is `"50000"`, not an object.
 
-Some settings are **file-only**: they live only in this file, and nothing else changes them. They are what Legato needs before its database opens (`db.*`, `data_dir`), what unseals its secrets (`secrets.master_key`, `secrets.onepassword`), how it is reached (`web.enabled`, `web.port`, `web.tls`, `web.public_url`), and the signing trust root (`approval_devices.android_app_digests`). They are marked *file-only* below.
+Some settings are **file-only**: they live only in this file, and nothing else changes them. They are what Legato needs before its database opens (`db.*`, `data_dir`), what unseals its secrets (`secrets.master_key`, `secrets.onepassword`), how it is reached (`web.enabled`, `web.port`, `web.tls`, `web.public_url`, `designs.content_addr`), and the signing trust root (`approval_devices.android_app_digests`). They are marked *file-only* below.
 
 **Moving settings out of the file.** After the upgrade that brought settings into the database, Attention offers once to move every setting `config.yaml` pins into the database, listed in Settings › System with a tick each; untick any to keep it in the file. Each pinned setting in Settings also has **Move to the database**. A move copies the values into the database, rewrites `config.yaml` without them (its comments and order kept, the old file kept beside it as `config.yaml.<time>.bak`), and restarts Legato; if Legato does not start on the result, it puts the old file and values back. A setting that holds a secret, or whose value reads an environment variable, stays in the file, and so do the Reeve's rules, whose order decides which applies. So does a setting the file needs beside a secret it keeps, such as `manticore.url` beside `manticore.api_key`: Legato reads `config.yaml` before the database when it starts, so a move never leaves a file that does not load by itself.
 
@@ -344,6 +344,7 @@ The web UI and its API. The TUI starts it beside itself when `web.enabled` is on
 | --- | --- | --- | --- |
 | `web.enabled` | bool | `false` | *File-only.* Starts the web server with the TUI. If the port is in use, the TUI starts without it. |
 | `web.port` | string | `"3080"` | *File-only.* The port of the web server, for the TUI's (`web.enabled`) and for `legato serve`. `legato serve --port` overrides it for one run. |
+| `designs.content_addr` | string | the web port + 1 | *File-only.* Where the design content origin listens, as `host:port` or `:port`: the second listener that serves the files of [designs](/legato/using/designs/), so a design's code never shares an origin with Legato. It uses the web server's TLS. Open this port as you open the web port. |
 | `web.tls.enabled` | bool | `false` | *File-only.* Serves HTTPS with a certificate Legato makes and signs itself, kept in `<data_dir>/certs/`. |
 | `web.tls.cert` | path | none | *File-only.* A certificate file of your own. With `web.tls.key`, it turns HTTPS on. |
 | `web.tls.key` | path | none | *File-only.* The private key of `web.tls.cert`. |

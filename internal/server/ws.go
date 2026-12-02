@@ -56,6 +56,7 @@ const (
 	MsgPRStatusChanged  = "pr_status_changed"
 	MsgReviewChanged    = "review_changed"
 	MsgPlanChanged      = "plan_changed"
+	MsgDesignChanged    = "design_changed"
 	MsgWorkflowChanged  = "workflow_changed"
 	MsgAttentionChanged = "attention_changed"
 	MsgLearningChanged  = "learning_changed"
@@ -109,6 +110,7 @@ type WSMessage struct {
 	StepID         string              `json:"step_id,omitempty"`
 	Kind           string              `json:"kind,omitempty"`
 	PlanID         string              `json:"plan_id,omitempty"`
+	DesignID       string              `json:"design_id,omitempty"`
 	RevisionID     string              `json:"revision_id,omitempty"`
 	WorkflowRunID  string              `json:"workflow_run_id,omitempty"`
 	WorkflowStepID string              `json:"workflow_step_id,omitempty"`
