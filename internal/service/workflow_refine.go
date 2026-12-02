@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -97,25 +98,36 @@ func (r *RefineSteps) Executors() []WorkflowExecutor {
 
 // refineState is a refinement, kept as state.json in its folder.
 type refineState struct {
-	ID          string        `json:"id"`
-	RunID       string        `json:"run_id"`
-	TaskID      string        `json:"task_id"`
-	Artifact    string        `json:"artifact"`
-	Brief       bool          `json:"brief"`
-	Critic      string        `json:"critic"`
-	CriticSlot  string        `json:"critic_slot"`
-	CriticAgent string        `json:"critic_agent,omitempty"`
-	CriticTier  string        `json:"critic_tier,omitempty"`
-	AuthorTask  string        `json:"author_task"`
-	AuthorSlot  string        `json:"author_slot"`
-	NewAuthor   bool          `json:"new_author"`
-	AuthorAgent string        `json:"author_agent,omitempty"`
-	AuthorTier  string        `json:"author_tier,omitempty"`
-	Repo        string        `json:"repo,omitempty"`
-	RepoAccess  bool          `json:"repo_access"`
-	MaxRounds   int           `json:"max_rounds"`
-	KeepAuthor  bool          `json:"keep_author"`
-	Rounds      []refineRound `json:"rounds"`
+	ID          string `json:"id"`
+	RunID       string `json:"run_id"`
+	TaskID      string `json:"task_id"`
+	Artifact    string `json:"artifact"`
+	Brief       bool   `json:"brief"`
+	Critic      string `json:"critic"`
+	CriticSlot  string `json:"critic_slot"`
+	CriticAgent string `json:"critic_agent,omitempty"`
+	CriticTier  string `json:"critic_tier,omitempty"`
+	AuthorTask  string `json:"author_task"`
+	AuthorSlot  string `json:"author_slot"`
+	NewAuthor   bool   `json:"new_author"`
+	AuthorAgent string `json:"author_agent,omitempty"`
+	AuthorTier  string `json:"author_tier,omitempty"`
+	Repo        string `json:"repo,omitempty"`
+	RepoAccess  bool   `json:"repo_access"`
+	MaxRounds   int    `json:"max_rounds"`
+	KeepAuthor  bool   `json:"keep_author"`
+	// Template is the template input (egm, none or a file's path); its
+	// text is template.md in the refinement's folder. Sections are its
+	// section headings, and Splits whether it ends in an Implementation
+	// section, which only the readiness lens judges.
+	Template string   `json:"template,omitempty"`
+	Sections []string `json:"sections,omitempty"`
+	Splits   bool     `json:"splits,omitempty"`
+	// Lenses are the critics of each round, each in a slot of its own.
+	Lenses []string      `json:"lenses,omitempty"`
+	Rounds []refineRound `json:"rounds"`
+
+	templateText string
 }
 
 // refineRound is one critique and, with blocking findings, its answer.
@@ -129,24 +141,64 @@ type refineRound struct {
 	AnswerAttempt   string             `json:"answer_attempt,omitempty"`
 	Refusals        int                `json:"refusals,omitempty"`
 	Resolutions     []refineResolution `json:"resolutions,omitempty"`
+	// LensFindings are the findings of each lens whose critic has
+	// completed its part; once every lens has, they are the round's
+	// Findings.
+	LensFindings map[string][]refineFinding `json:"lens_findings,omitempty"`
+	// Paraphrase is the comprehension lens's.
+	Paraphrase string `json:"paraphrase,omitempty"`
 }
 
 // refineFinding is one of a critic's findings.
 type refineFinding struct {
-	ID       string `json:"id"`
+	ID string `json:"id"`
+	// Lens is the lens of the critic that raised it; with several lenses
+	// its ID starts with the lens.
+	Lens     string `json:"lens,omitempty"`
 	Severity string `json:"severity"`
 	Title    string `json:"title"`
 	Detail   string `json:"detail,omitempty"`
 	Quote    string `json:"quote,omitempty"`
 }
 
-// refineResolution is how the author resolved a blocking finding: an edit,
-// or a statement in the artifact that it is out of scope; quote is text now
-// in the artifact.
+// refineResolution is how the author resolved a finding: an edit, a
+// statement in the artifact that it is out of scope, a contest (the critic
+// is wrong, and evidence it could check says so), or, for a minor finding,
+// declined. quote is text now in the artifact.
 type refineResolution struct {
-	Finding string `json:"finding"`
-	How     string `json:"how"`
-	Quote   string `json:"quote"`
+	Finding  string `json:"finding"`
+	How      string `json:"how"`
+	Quote    string `json:"quote,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// The ways the author resolves a finding.
+const (
+	refineEdited     = "edited"
+	refineOutOfScope = "out_of_scope"
+	refineContested  = "contested"
+	refineDeclined   = "declined"
+)
+
+// resolution is how the round's author resolved a finding, nil when it did
+// not say.
+func (r refineRound) resolution(findingID string) *refineResolution {
+	for i := range r.Resolutions {
+		if r.Resolutions[i].Finding == findingID {
+			return &r.Resolutions[i]
+		}
+	}
+	return nil
+}
+
+// paraphrase is the newest round's paraphrase, "" when no round has one.
+func (s *refineState) paraphrase() string {
+	for i := len(s.Rounds) - 1; i >= 0; i-- {
+		if s.Rounds[i].Paraphrase != "" {
+			return s.Rounds[i].Paraphrase
+		}
+	}
+	return ""
 }
 
 func (f refineFinding) blocking() bool { return f.Severity == "blocking" }
@@ -191,6 +243,26 @@ func (r *RefineSteps) load(id string) (*refineState, error) {
 	return &state, nil
 }
 
+// lockRefinement takes a refinement's lock, which every process that
+// changes it takes: an exclusive flock on its folder's state.lock.
+func (r *RefineSteps) lockRefinement(id string) (func(), error) {
+	if !scratchName.MatchString(id) {
+		return nil, fmt.Errorf("refinement %q: not a refinement's ID", id)
+	}
+	lock, err := os.OpenFile(filepath.Join(r.dir(id), "state.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("refinement %s: %w", id, err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		lock.Close()
+		return nil, fmt.Errorf("refinement %s: locking it: %w", id, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		lock.Close()
+	}, nil
+}
+
 func (r *RefineSteps) save(state *refineState) error {
 	raw, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -211,9 +283,17 @@ func (r *RefineSteps) save(state *refineState) error {
 }
 
 // update loads a refinement, changes it and saves it, one change at a time.
+// The lens critics of a round complete each in a process of its own (the
+// CLI in its pane), so the change is held under a lock on a file in the
+// refinement's folder as well as the mutex.
 func (r *RefineSteps) update(id string, change func(*refineState) error) (*refineState, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	unlock, err := r.lockRefinement(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	state, err := r.load(id)
 	if err != nil {
 		return nil, err
@@ -307,6 +387,11 @@ func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (Workfl
 	if err := os.MkdirAll(r.dir(state.ID), 0o700); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if state.templateText != "" {
+		if err := os.WriteFile(filepath.Join(r.dir(state.ID), refineTemplateFile), []byte(state.templateText), 0o600); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+	}
 	if brief != "" {
 		state.Brief = true
 		if err := os.WriteFile(filepath.Join(r.dir(state.ID), "brief.md"), []byte(brief), 0o600); err != nil {
@@ -320,6 +405,11 @@ func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (Workfl
 		}
 		if err := os.WriteFile(filepath.Join(folder, "brief.md"), []byte(brief), 0o600); err != nil {
 			return WorkflowExecutionResult{}, err
+		}
+		if state.templateText != "" {
+			if err := os.WriteFile(filepath.Join(folder, refineTemplateFile), []byte(state.templateText), 0o600); err != nil {
+				return WorkflowExecutionResult{}, err
+			}
 		}
 		state.Artifact = filepath.Join(folder, "artifact.md")
 	} else if info, err := os.Stat(state.Artifact); err != nil || info.IsDir() {
@@ -354,7 +444,13 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 	state := &refineState{TaskID: strings.TrimSpace(task), Artifact: text("artifact"), Critic: text("critic"), CriticSlot: text("critic_slot"),
 		CriticAgent: text("critic_agent"), CriticTier: text("critic_tier"), AuthorAgent: text("author_agent"), AuthorTier: text("author_tier"),
 		Repo: text("repo"), RepoAccess: flag("repo_access"), KeepAuthor: flag("keep_author"), AuthorSlot: text("author_slot")}
+	if state.Lenses, err = refineLenses(step.With["lenses"]); err != nil {
+		return nil, "", err
+	}
 	if err := state.settleCritic(); err != nil {
+		return nil, "", err
+	}
+	if err := state.settleTemplate(text("template")); err != nil {
 		return nil, "", err
 	}
 	if err := state.settleAuthor(text("author")); err != nil {
@@ -376,6 +472,20 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 	return state, brief, nil
 }
 
+// settleTemplate reads the template input: egm when not given.
+func (s *refineState) settleTemplate(template string) error {
+	s.Template = template
+	if s.Template == "" {
+		s.Template = workflowengine.RefineTemplateEGM
+	}
+	text, err := refineTemplate(s.Template)
+	if err != nil {
+		return err
+	}
+	s.templateText, s.Sections, s.Splits = text, templateSections(text), templateSplits(text)
+	return nil
+}
+
 // settleCritic checks the critic's mode and slot, a slot named for the mode
 // when none is given.
 func (s *refineState) settleCritic() error {
@@ -389,8 +499,10 @@ func (s *refineState) settleCritic() error {
 	if s.CriticSlot == "" {
 		s.CriticSlot = slots[s.Critic]
 	}
-	if err := refineSlotAllowed(s.CriticSlot); err != nil {
-		return fmt.Errorf("with critic_slot: %w", err)
+	for _, slot := range s.criticSlots() {
+		if err := refineSlotAllowed(slot); err != nil {
+			return fmt.Errorf("with critic_slot: %w", err)
+		}
 	}
 	return nil
 }
@@ -421,8 +533,8 @@ func (s *refineState) settleAuthor(author string) error {
 			return fmt.Errorf("with author_slot: %w", err)
 		}
 	}
-	if s.AuthorTask == s.TaskID && s.AuthorSlot == s.CriticSlot {
-		return fmt.Errorf("the critic and the author cannot share the slot %s", s.CriticSlot)
+	if s.AuthorTask == s.TaskID && slices.Contains(s.criticSlots(), s.AuthorSlot) {
+		return fmt.Errorf("the critic and the author cannot share the slot %s", s.AuthorSlot)
 	}
 	return nil
 }
@@ -496,7 +608,7 @@ func (e *refineClose) Start(ctx context.Context, step ResolvedWorkflowStep) (Wor
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	r.stopSlot(ctx, state.TaskID, state.CriticSlot)
+	r.stopCritics(ctx, state)
 	if state.NewAuthor && !state.KeepAuthor {
 		r.stopSlot(ctx, state.AuthorTask, state.AuthorSlot)
 	}
@@ -522,7 +634,15 @@ func (e *refineClose) Start(ctx context.Context, step ResolvedWorkflowStep) (Wor
 	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
 		"outcome": outcome, "rounds": len(state.Rounds), "artifact": state.Artifact,
 		"findings": refineFindingsLog(state), "open_findings": jsonValue(open), "log_path": filepath.Join(r.dir(id), "log.md"),
+		"paraphrase": state.paraphrase(),
 	}}, nil
+}
+
+// stopCritics stops every lens's critic.
+func (r *RefineSteps) stopCritics(ctx context.Context, state *refineState) {
+	for _, slot := range state.criticSlots() {
+		r.stopSlot(ctx, state.TaskID, slot)
+	}
 }
 
 // stopSlot stops the agent of a slot, when one runs there.
@@ -557,13 +677,7 @@ func refineFindingsLog(state *refineState) any {
 	entries := []refineLogEntry{}
 	for _, round := range state.Rounds {
 		for _, finding := range round.Findings {
-			entry := refineLogEntry{Round: round.Number, refineFinding: finding}
-			for _, resolution := range round.Resolutions {
-				if resolution.Finding == finding.ID {
-					resolved := resolution
-					entry.Resolution = &resolved
-				}
-			}
+			entry := refineLogEntry{Round: round.Number, refineFinding: finding, Resolution: round.resolution(finding.ID)}
 			entries = append(entries, entry)
 		}
 	}
@@ -574,33 +688,40 @@ func refineFindingsLog(state *refineState) any {
 // gate shows.
 func (r *RefineSteps) writeLog(state *refineState) error {
 	var log strings.Builder
-	fmt.Fprintf(&log, "# Refining %s\n\nCritic: %s. Most rounds: %d.\n", filepath.Base(state.Artifact), state.Critic, state.MaxRounds)
+	fmt.Fprintf(&log, "# Refining %s\n\nCritic: %s, lenses %s. Template: %s. Most rounds: %d.\n", filepath.Base(state.Artifact), state.Critic, strings.Join(state.Lenses, ", "), orNone(state.Template), state.MaxRounds)
 	for _, round := range state.Rounds {
-		fmt.Fprintf(&log, "\n## Round %d: %s\n", round.Number, orDash(round.State))
-		if round.Reason != "" {
-			fmt.Fprintf(&log, "\n%s\n", round.Reason)
-		}
-		if len(round.Findings) == 0 && round.State != "" {
-			log.WriteString("\nNo findings.\n")
-		}
-		for _, finding := range round.Findings {
-			fmt.Fprintf(&log, "\n- **%s** (%s) %s", finding.ID, finding.Severity, finding.Title)
-			if finding.Detail != "" {
-				fmt.Fprintf(&log, ": %s", finding.Detail)
-			}
-			for _, resolution := range round.Resolutions {
-				if resolution.Finding == finding.ID {
-					fmt.Fprintf(&log, "\n  - Resolved (%s): %q", resolution.How, resolution.Quote)
-				}
-			}
-			log.WriteString("\n")
-		}
+		writeRoundLog(&log, round)
 	}
 	dir := r.dir(state.ID)
 	if err := os.WriteFile(filepath.Join(dir, "log.md"), []byte(log.String()), 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "open.md"), []byte(r.openMarkdown(state)), 0o600)
+}
+
+// writeRoundLog writes one round of the log: its state, paraphrase, and
+// each finding with how it was resolved.
+func writeRoundLog(log *strings.Builder, round refineRound) {
+	fmt.Fprintf(log, "\n## Round %d: %s\n", round.Number, orDash(round.State))
+	if round.Reason != "" {
+		fmt.Fprintf(log, "\n%s\n", round.Reason)
+	}
+	if round.Paraphrase != "" {
+		fmt.Fprintf(log, "\n### The critic's paraphrase\n\n%s\n", demoteHeadings(round.Paraphrase))
+	}
+	if len(round.Findings) == 0 && round.State != "" {
+		log.WriteString("\nNo findings.\n")
+	}
+	for _, finding := range round.Findings {
+		fmt.Fprintf(log, "\n- **%s** (%s) %s", finding.ID, finding.Severity, finding.Title)
+		if finding.Detail != "" {
+			fmt.Fprintf(log, ": %s", finding.Detail)
+		}
+		if resolution := round.resolution(finding.ID); resolution != nil {
+			fmt.Fprintf(log, "\n  - %s", resolution.describe())
+		}
+		log.WriteString("\n")
+	}
 }
 
 // openMarkdown is what the operator reads of a refinement that ended with
@@ -623,8 +744,55 @@ func (r *RefineSteps) openMarkdown(state *refineState) string {
 		}
 		open.WriteString("\n")
 	}
+	if contested := state.contested(); len(contested) > 0 {
+		open.WriteString("\n### Contested by the author\n")
+		for _, entry := range contested {
+			fmt.Fprintf(&open, "\n- **%s** (round %d) %s. Evidence: %s\n", entry.ID, entry.Round, entry.Title, entry.Resolution.Evidence)
+		}
+	}
+	if paraphrase := state.paraphrase(); paraphrase != "" {
+		fmt.Fprintf(&open, "\n### The critic's paraphrase\n\n%s\n", demoteHeadings(paraphrase))
+	}
 	fmt.Fprintf(&open, "\nAccept the artifact as it stands, or Stop the run. The whole log: %s\n", filepath.Join(r.dir(state.ID), "log.md"))
 	return open.String()
+}
+
+// describe is a resolution as the log gives it.
+func (r refineResolution) describe() string {
+	switch {
+	case r.How == refineContested:
+		return fmt.Sprintf("Contested: %s", r.Evidence)
+	case r.How == refineDeclined:
+		return "Declined"
+	case r.Quote == "":
+		return fmt.Sprintf("Resolved (%s)", r.How)
+	}
+	return fmt.Sprintf("Resolved (%s): %q", r.How, r.Quote)
+}
+
+// contested are the findings the author contested, in every round.
+func (s *refineState) contested() []refineLogEntry {
+	var out []refineLogEntry
+	for _, round := range s.Rounds {
+		for _, finding := range round.Findings {
+			if resolution := round.resolution(finding.ID); resolution != nil && resolution.How == refineContested {
+				out = append(out, refineLogEntry{Round: round.Number, refineFinding: finding, Resolution: resolution})
+			}
+		}
+	}
+	return out
+}
+
+// demoteHeadings puts a paraphrase's ## headings under the log's ###.
+func demoteHeadings(text string) string {
+	return strings.ReplaceAll("\n"+strings.TrimSpace(text), "\n## ", "\n#### ")[1:]
+}
+
+func orNone(text string) string {
+	if text == "" {
+		return workflowengine.RefineTemplateNone
+	}
+	return text
 }
 
 func orDash(text string) string {
@@ -671,7 +839,7 @@ func (e *refineClose) RunEnded(ctx context.Context, end WorkflowRunEnd) {
 		return
 	}
 	if state, err := r.load(strings.TrimSpace(string(raw))); err == nil {
-		r.stopSlot(ctx, state.TaskID, state.CriticSlot)
+		r.stopCritics(ctx, state)
 		if state.NewAuthor && !(state.KeepAuthor && end.Status == "succeeded") {
 			r.stopSlot(ctx, state.AuthorTask, state.AuthorSlot)
 		}

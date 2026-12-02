@@ -21,12 +21,19 @@ type WorkflowCompletionChecker interface {
 }
 
 // WorkflowCompletionRefused is a completion its step's executor refused
-// back to the agent.
+// back to the agent. Accepted marks one the executor took as the agent's
+// part of a step that others still work on (the lenses of a refine
+// critique): it records no completion either, but the agent has nothing to
+// fix and nothing more to do.
 type WorkflowCompletionRefused struct {
-	Reason string
+	Reason   string
+	Accepted bool
 }
 
 func (e *WorkflowCompletionRefused) Error() string {
+	if e.Accepted {
+		return "Legato recorded your part of this step: " + e.Reason + ". Do not complete it again: you are done"
+	}
 	return "Legato refused this completion of the step: " + e.Reason + ". Fix that, then complete the step again"
 }
 

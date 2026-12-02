@@ -1,0 +1,1 @@
+Read it as the person who must act on it alone, such as an agent that must build what it describes without asking anyone. List everything that person would have to ask: what is unclear, ambiguous, missing, contradictory or assumed but not stated.
