@@ -60,7 +60,7 @@ function useMobile(): boolean {
 }
 
 export function AgentsPage() {
-  const { send, connected } = useWebSocket()
+  const { send, connected, lost, reconnect } = useWebSocket()
   const { baseUrl } = useServer()
   const { selectedAgentId: selectedId, setSelectedAgentId: setSelectedId } = useAgentSelection()
   const { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout } = useAgentsAddress()
@@ -96,6 +96,12 @@ export function AgentsPage() {
   }, [hearPrompt, hearMessages])
   const { agents, fetchAgents } = useAgentFeed(selectedId, onMessage)
   const contexts = useAgentContexts(agents)
+  // When the list was last current: what the list says while the server is lost.
+  const [agentsAsOf, setAgentsAsOf] = useState<Date | null>(null)
+  useEffect(() => {
+    if (!lost) setAgentsAsOf(new Date())
+  }, [agents, lost])
+  const stale = lost ? { asOf: agentsAsOf, onRetry: () => { reconnect(); void fetchAgents() } } : undefined
   const link = useAgentLink(agents, setSelectedId)
   useVoiceKeys(Boolean(voiceEnabled && selectedId), promptBarRef)
 
@@ -315,6 +321,7 @@ export function AgentsPage() {
           grouping={agentGroups.grouping}
           stageFilter={stageFilter.stage}
           onStageFilter={stageFilter.setStage}
+          stale={stale}
           preparing={<><InterruptedAgents /><PreparingAgents /><SessionHistoryLink /></>}
           reeve={<ReeveEntry baseUrl={baseUrl} agent={reeve} selected={reeveSelected} onSelect={handleSelect} />}
           usage={<UsageStrip className="px-2 pb-2" />}

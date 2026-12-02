@@ -53,6 +53,22 @@ describe("useAgentGroups", () => {
     expect(second.result.current.grouping.isCollapsed("Tickets")).toBe(false)
   })
 
+  it("remembers a collapsed task, forgetting tasks no longer listed, and numbers it as one row", () => {
+    const main = { ...agent("c"), card_task_id: "c", slot: "main" }
+    const reviewer = { ...agent("c_reviewer"), card_task_id: "c", slot: "reviewer", activity: "waiting" }
+    localStorage.setItem("legato:agent-tasks:collapsed", JSON.stringify(["gone"]))
+    const first = renderHook(() => useAgentGroups({ agents: [main, reviewer, agent("solo")], onChanged: () => {} }))
+    expect(first.result.current.listOrder([main, reviewer, agent("solo")]).map((a) => a.task_id)).toEqual(["c", "c_reviewer", "solo"])
+    act(() => first.result.current.grouping.tasks.toggle("c"))
+    expect(first.result.current.grouping.tasks.isCollapsed("c")).toBe(true)
+    expect(first.result.current.listOrder([main, reviewer, agent("solo")]).map((a) => a.task_id)).toEqual(["c_reviewer", "solo"])
+    expect(JSON.parse(localStorage.getItem("legato:agent-tasks:collapsed")!)).toEqual(["c"])
+    first.unmount()
+
+    const second = renderHook(() => useAgentGroups({ agents: [main, reviewer], onChanged: () => {} }))
+    expect(second.result.current.grouping.tasks.isCollapsed("c")).toBe(true)
+  })
+
   it("collapses every group but one", () => {
     const { result } = renderHook(() => useAgentGroups({ agents: [agent("a", "One"), agent("b", "Two"), agent("c")], onChanged: () => {} }))
     act(() => result.current.grouping.collapseOthers("Two"))

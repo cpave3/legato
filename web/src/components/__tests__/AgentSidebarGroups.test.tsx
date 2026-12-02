@@ -28,6 +28,7 @@ function grouping(overrides: Partial<AgentGrouping> = {}): AgentGrouping {
     newGroup: vi.fn(),
     renameGroup: vi.fn(),
     deleteGroup: vi.fn(),
+    tasks: { isCollapsed: () => false, toggle: vi.fn() },
     ...overrides,
   }
 }
@@ -133,6 +134,26 @@ describe("AgentSidebar grouped by group", () => {
     const ungrouped = screen.getByRole("region", { name: "Ungrouped" })
     fireEvent.drop(within(ungrouped).getByRole("button", { name: /^Ungrouped,/ }), { dataTransfer: transfer })
     expect(move).toHaveBeenLastCalledWith("one", null)
+  })
+
+  it("nests a task's agents in its group with no status headings, and drags the whole task by its header", () => {
+    const move = vi.fn()
+    const main = { ...agent("c", "working", "Tooling"), card_task_id: "c", slot: "main" }
+    const reviewer = { ...agent("c_reviewer", "waiting", "Tooling"), card_task_id: "c", slot: "reviewer" }
+    render(
+      <AgentSidebar agents={[main, reviewer, agent("x", "working", "Tooling")]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} grouping={grouping({ move })} />,
+    )
+    const tooling = within(screen.getByRole("region", { name: "Tooling" }))
+    expect(tooling.queryAllByRole("heading", { level: 3 })).toHaveLength(0)
+    expect(tooling.getAllByRole("button").map((b) => b.getAttribute("data-agent")).filter(Boolean)).toEqual(["c", "c_reviewer", "x"])
+    // Its agents are not dragged one by one.
+    expect(tooling.getByRole("button", { name: "reviewer, c_reviewer" }).closest("[draggable]")).toBeNull()
+
+    const header = tooling.getByRole("button", { name: /^c, 2 agents/ }).closest("[draggable]")!
+    const transfer = dataTransfer()
+    fireEvent.dragStart(header, { dataTransfer: transfer })
+    fireEvent.drop(screen.getByRole("region", { name: "Tickets" }), { dataTransfer: transfer })
+    expect(move).toHaveBeenCalledWith("c", "Tickets")
   })
 
   it("does not move an agent dropped on the group it is in", () => {

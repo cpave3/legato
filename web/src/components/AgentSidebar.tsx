@@ -1,21 +1,22 @@
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { AgentInfo } from "../lib/agentWire";
 import type { AgentGrouping } from "./agent-groups/useAgentGroups";
 import type { AgentContext } from "../hooks/useAgentContexts";
 import { cn } from "../lib/utils";
 import { Plus, Layers, Bell, LayoutGrid, ChevronRight, MoreHorizontal, Folders, Activity } from "lucide-react";
-import { AgentActionMenu } from "./AgentActionMenu";
 import { AgentKindBadge, HostNetworkBadge, UnsandboxedBadge } from "./AgentKindBadge";
 import { ActivityBar, ContextMeter } from "./AgentMeters";
 import { isAgentToolInForeground } from "../lib/agentKind";
-import { agentSections, formatAgentTime, sectionLabels, stateSeconds, type AgentListSection } from "../lib/agentList";
+import { formatAgentTime, sectionLabels, stateSeconds } from "../lib/agentList";
+import { taskSections, type TaskEntry, type TaskSection } from "../lib/agentTasks";
 import { agentGroupLayout, type AgentGroupBlock } from "../lib/agentGroups";
 import { filterByStage, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage";
 import { WorkLine } from "./WorkLine";
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
 import { SubagentsLine } from "./SubagentTree";
 import { StageMenu } from "./StageMenu";
-import { hookGateText } from "../lib/agentManagedHooks";
+import { useTaskCollapse } from "./agent-groups/useTaskCollapse";
+import { AGENT_DRAG_TYPE, HookGateLine, NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "./AgentSidebarTask";
 
 interface AgentSidebarProps {
   agents: AgentInfo[];
@@ -43,10 +44,10 @@ interface AgentSidebarProps {
   // without onStageFilter the list has no Stage menu.
   stageFilter?: WorkStage | null;
   onStageFilter?: (stage: WorkStage | null) => void;
+  // The server is lost: the list is kept, faded, as of asOf, and onRetry
+  // tries again.
+  stale?: { asOf: Date | null; onRetry: () => void };
 }
-
-// The type an agent being dragged to another group carries.
-const AGENT_DRAG_TYPE = "application/x-legato-agent";
 
 const sectionTone: Record<GlanceSection, string> = {
   "needs-you": "text-lw-needs",
@@ -74,6 +75,7 @@ export function AgentSidebar({
   grouping,
   stageFilter = null,
   onStageFilter,
+  stale,
 }: AgentSidebarProps) {
   // The Reeve's agent is pinned on its own, above the groups, and has no
   // stage.
@@ -89,7 +91,34 @@ export function AgentSidebar({
   const [dragging, setDragging] = useState<string | null>(null);
   let position = 0;
 
-  const entry = (agent: AgentInfo) => {
+  const ownTasks = useTaskCollapse(counted);
+  const tasks = grouping?.tasks ?? ownTasks;
+
+  // Draws a task: one agent as its row, several under the task's header.
+  // Rows are numbered in the order they are drawn, as listOrder has them.
+  const entry = (item: TaskEntry) => {
+    if (item.kind === "group") {
+      const collapsed = tasks.isCollapsed(item.key);
+      const index = position;
+      position += collapsed ? 1 : item.slots.length;
+      return (
+        <TaskGroupEntry
+          key={`task:${item.key}`}
+          group={item}
+          collapsed={collapsed}
+          onToggle={() => tasks.toggle(item.key)}
+          index={index}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          modifierHeld={modifierHeld}
+          unseenArtifacts={unseenArtifacts}
+          onAgentContextMenu={onAgentContextMenu}
+          onDragStart={grouping ? setDragging : undefined}
+          onDragEnd={grouping ? () => setDragging(null) : undefined}
+        />
+      );
+    }
+    const agent = item.agent;
     const index = position++;
     return (
       <AgentEntry
@@ -166,9 +195,28 @@ export function AgentSidebar({
         </div>
       )}
 
-      <div className="flex flex-col gap-0.5 px-2 pb-3">
+      {stale && (
+        <div role="status" className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-md border border-lw-line bg-lw-raised px-2.5 py-1.5 text-xs text-lw-error">
+          <span>{stale.asOf ? `As of ${clockTime(stale.asOf)} · reconnecting` : "Reconnecting"}</span>
+          <button type="button" onClick={stale.onRetry} className="shrink-0 font-medium text-lw-link hover:underline">Retry</button>
+        </div>
+      )}
+
+      <div className={cn("flex flex-col gap-0.5 px-2 pb-3", stale && "opacity-55")}>
         {reeve}
         {preparing}
+        {!filter && counted.length === 0 && (
+          <div className="flex flex-col items-start gap-2 px-2 py-4">
+            <p className="m-0 text-xs text-lw-text-2">No agents are running.</p>
+            <button
+              type="button"
+              onClick={onSpawn}
+              className="flex items-center gap-1.5 rounded-md bg-lw-accent px-2.5 py-1 text-xs font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110"
+            >
+              <Plus size={12} aria-hidden="true" />Spawn agent
+            </button>
+          </div>
+        )}
         {filter && listed.length === 0 && (
           <p className="m-0 px-2 py-4 text-xs text-lw-text-2">
             No agents are {stageLabel(filter).toLowerCase()}.{" "}
@@ -196,8 +244,8 @@ export function AgentSidebar({
             </button>
           </>
         ) : (
-          agentSections(listed).map((section) => (
-            <StatusSection key={section.section} section={section} level={2} renderEntry={entry} />
+          taskSections(listed).map((section) => (
+            <StatusSection key={section.section} section={section} renderEntry={entry} />
           ))
         )}
       </div>
@@ -205,31 +253,35 @@ export function AgentSidebar({
   );
 }
 
-// StatusSection is the agents in one glance group, under its heading.
-function StatusSection({ section: { section, agents }, level, renderEntry }: {
-  section: AgentListSection;
-  level: 2 | 3;
-  renderEntry: (agent: AgentInfo) => ReactNode;
+// HH:MM in the operator's locale.
+function clockTime(date: Date): string {
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+// StatusSection is the tasks whose most pressing agent is in one glance
+// group, under its heading, which counts the agents in that state.
+function StatusSection({ section: { section, entries, count }, renderEntry }: {
+  section: TaskSection;
+  renderEntry: (entry: TaskEntry) => ReactNode;
 }) {
-  const Heading = level === 2 ? "h2" : "h3";
   return (
-    <section aria-label={level === 2 ? sectionLabels[section] : undefined} className={cn("flex flex-col gap-0.5", section === "your-turn" && "ml-3")}>
-      <Heading className={cn("m-0 px-2 pb-0.5 text-[11px] font-semibold uppercase tracking-[1px]", level === 2 ? "pt-2.5" : "pt-1.5 text-[10px]", sectionTone[section])}>
-        {sectionLabels[section]} · {agents.length}
-      </Heading>
-      {agents.map(renderEntry)}
+    <section aria-label={sectionLabels[section]} className={cn("flex flex-col gap-0.5", section === "your-turn" && "ml-3")}>
+      <h2 className={cn("m-0 px-2 pb-0.5 pt-2.5 text-[11px] font-semibold uppercase tracking-[1px]", sectionTone[section])}>
+        {sectionLabels[section]} · {count}
+      </h2>
+      {entries.map(renderEntry)}
     </section>
   );
 }
 
 // AgentGroupSection is one group: a header that collapses it and takes
-// agents dropped on it, then its agents under what they are doing.
+// agents dropped on it, then its tasks, those that need the operator first.
 function AgentGroupSection({ block, grouping, dragging, onDropped, renderEntry }: {
   block: AgentGroupBlock;
   grouping: AgentGrouping;
   dragging: string | null;
   onDropped: () => void;
-  renderEntry: (agent: AgentInfo) => ReactNode;
+  renderEntry: (entry: TaskEntry) => ReactNode;
 }) {
   const label = block.name ?? "Ungrouped";
   const collapsed = grouping.isCollapsed(block.name);
@@ -286,9 +338,7 @@ function AgentGroupSection({ block, grouping, dragging, onDropped, renderEntry }
         </h2>
         <GroupMenu name={block.name} label={label} grouping={grouping} />
       </div>
-      {!collapsed && block.sections.map((section) => (
-        <StatusSection key={section.section} section={section} level={3} renderEntry={renderEntry} />
-      ))}
+      {!collapsed && block.entries.map(renderEntry)}
       {!collapsed && count === 0 && dragging && (
         <div className="mx-2 mb-1 rounded border border-dashed border-lw-line-strong px-2 py-2 text-center text-[11px] text-lw-text-2">Drop here</div>
       )}
@@ -349,7 +399,9 @@ function GroupMenu({ name, label, grouping }: { name: string | null; label: stri
 
 // The row's first line: notifications, a swarm role, the task, new
 // artifacts, and its number while the modifier is held, else its time.
-function EntryHeading({ agent, index, modifierHeld, unseen, isConductor, isWorker }: { agent: AgentInfo; index: number; modifierHeld?: boolean; unseen: number; isConductor: boolean; isWorker: boolean }) {
+function EntryHeading({ agent, index, modifierHeld, unseen }: { agent: AgentInfo; index: number; modifierHeld?: boolean; unseen: number }) {
+  const isConductor = agent.role === "conductor";
+  const isWorker = Boolean(agent.parent_task_id) && !isConductor;
   const time = formatAgentTime(stateSeconds(agent));
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -363,22 +415,9 @@ function EntryHeading({ agent, index, modifierHeld, unseen, isConductor, isWorke
       <span className="min-w-0 truncate font-lw-mono text-xs font-medium">{agent.task_id}</span>
       <UnseenBadge unseen={unseen} />
       {modifierHeld && index < 9
-        ? <span className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded bg-lw-accent text-[10px] font-bold text-[var(--theme-canvas,#fff)]">{index + 1}</span>
+        ? <NumberBadge index={index} />
         : time && <span className="ml-auto shrink-0 text-xs text-lw-text-2">{time}</span>}
     </div>
-  );
-}
-
-function UnseenBadge({ unseen }: { unseen: number }) {
-  if (unseen <= 0) return null;
-  return (
-    <span
-      aria-label={`${unseen} new artifact${unseen === 1 ? "" : "s"}`}
-      title="New artifacts from this agent"
-      className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-lw-accent px-1 text-[10px] font-semibold text-[var(--theme-canvas,#fff)]"
-    >
-      {unseen}
-    </span>
   );
 }
 
@@ -403,43 +442,10 @@ function EntryFooter({ agent, context }: { agent: AgentInfo; context?: AgentCont
   </>;
 }
 
-// What a working agent's held stop waits on while its managed stop hooks run:
-// "working · checking codeeval".
-function HookGateLine({ agent }: { agent: AgentInfo }) {
-  const gate = hookGateText(agent);
-  if (!gate) return null;
-  return <span className="truncate text-[11px] text-lw-live">working · {gate}</span>;
-}
-
-// A swarm agent's menu: message, close or finish (AgentActionMenu).
-function SwarmEntryMenu({ agent }: { agent: AgentInfo }) {
-  return (
-    <div className="pr-1 pt-1.5">
-      <AgentActionMenu
-        agentTaskId={agent.task_id}
-        parentTaskId={agent.parent_task_id ?? ""}
-        subtaskId={agent.subtask_id ?? agent.task_id}
-        role={agent.role ?? "worker"}
-      />
-    </div>
-  );
-}
-
 // The row's own handlers: dragging it to another group, and its menu on a
 // right click, each only when the list offers it.
-function entryHandlers(agent: AgentInfo, onDragStart?: (taskId: string) => void, onAgentContextMenu?: (agent: AgentInfo, position: { x: number; y: number }) => void) {
-  return {
-    draggable: onDragStart ? true : undefined,
-    onDragStart: onDragStart ? (event: DragEvent<HTMLDivElement>) => {
-      event.dataTransfer?.setData(AGENT_DRAG_TYPE, agent.task_id);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-      onDragStart(agent.task_id);
-    } : undefined,
-    onContextMenu: onAgentContextMenu ? (event: MouseEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      onAgentContextMenu(agent, { x: event.clientX, y: event.clientY });
-    } : undefined,
-  };
+function entryHandlers(agent: AgentInfo, onDragStart?: (taskId: string) => void, onAgentContextMenu?: AgentMenuHandler) {
+  return { ...dragHandlers(agent.task_id, onDragStart), onContextMenu: contextMenuHandler(agent, onAgentContextMenu) };
 }
 
 // The row's ink: full for the selected, the finished and an agent at work,
@@ -468,14 +474,12 @@ function AgentEntry({
   unseen: number;
   context?: AgentContext;
   onSelect: (taskId: string) => void;
-  onAgentContextMenu?: (agent: AgentInfo, position: { x: number; y: number }) => void;
+  onAgentContextMenu?: AgentMenuHandler;
   // Makes the entry draggable to another group.
   onDragStart?: (taskId: string) => void;
   onDragEnd?: () => void;
 }) {
-  const isConductor = agent.role === "conductor";
   const isSwarm = Boolean(agent.parent_task_id);
-  const isWorker = isSwarm && !isConductor;
   const unread = unreadDone(agent);
   const finished = glanceSection(agent) === "finished";
 
@@ -485,7 +489,6 @@ function AgentEntry({
       onDragEnd={onDragEnd}
       className={cn(
         "group relative flex min-w-0 max-w-full flex-wrap items-start overflow-hidden rounded-md transition-colors",
-        isWorker && "ml-3",
         selected ? "bg-lw-selected shadow-[inset_0_0_0_1px] shadow-lw-accent-ring" : "hover:bg-lw-surface",
       )}
     >
@@ -495,7 +498,7 @@ function AgentEntry({
         onClick={() => onSelect(agent.task_id)}
         className={cn("flex min-w-0 max-w-full flex-1 flex-col gap-[3px] overflow-hidden px-2.5 py-2 text-left", entryInk(agent, selected, finished))}
       >
-        <EntryHeading agent={agent} index={index} modifierHeld={modifierHeld} unseen={unseen} isConductor={isConductor} isWorker={isWorker} />
+        <EntryHeading agent={agent} index={index} modifierHeld={modifierHeld} unseen={unseen} />
         {agent.task_title && <span className="truncate">{agent.task_title}</span>}
         {agent.run_card && (
           <span title={agent.run_card.title} className="truncate text-[11px] text-lw-text-2">for {agent.run_card.key}</span>

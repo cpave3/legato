@@ -1,48 +1,7 @@
 import type { AgentInfo } from "./agentWire"
-import { glanceLabels, glanceOrder, glanceSection, type GlanceSection } from "./agentStage"
-
-export interface AgentListSection {
-  section: GlanceSection
-  agents: AgentInfo[]
-}
+import { glanceLabels, type GlanceSection } from "./agentStage"
 
 export const sectionLabels: Record<GlanceSection, string> = glanceLabels
-
-// Within one state, a swarm's agents stay together with its conductor first,
-// swarms in the order they came, then the agents that belong to no swarm.
-function groupSwarms(agents: AgentInfo[]): AgentInfo[] {
-  const swarms = new Map<string, AgentInfo[]>()
-  const solo: AgentInfo[] = []
-  for (const agent of agents) {
-    if (!agent.parent_task_id) {
-      solo.push(agent)
-      continue
-    }
-    const group = swarms.get(agent.parent_task_id) ?? []
-    group.push(agent)
-    swarms.set(agent.parent_task_id, group)
-  }
-  const grouped = [...swarms.values()].flatMap((group) => [
-    ...group.filter((agent) => agent.role === "conductor"),
-    ...group.filter((agent) => agent.role !== "conductor"),
-  ])
-  return [...grouped, ...solo]
-}
-
-// agentSections lists agents in the server's glance groups, as the TUI's
-// agent list does: Needs you, Your turn, Working, Finished. A group with no
-// agents is left out.
-export function agentSections(agents: AgentInfo[]): AgentListSection[] {
-  return glanceOrder
-    .map((section) => ({ section, agents: groupSwarms(agents.filter((agent) => glanceSection(agent) === section)) }))
-    .filter((entry) => entry.agents.length > 0)
-}
-
-// agentListOrder is the order the agent list shows: the one the number keys
-// switch by.
-export function agentListOrder(agents: AgentInfo[]): AgentInfo[] {
-  return agentSections(agents).flatMap((entry) => entry.agents)
-}
 
 // The time that goes with what an agent is doing: how long it has worked,
 // waited, or been in error.
