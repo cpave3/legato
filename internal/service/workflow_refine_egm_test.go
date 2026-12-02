@@ -331,3 +331,59 @@ func TestRefineLensesAreReadFromAListOrText(t *testing.T) {
 		}
 	}
 }
+
+// Each critic completes in a process of its own, so two lenses finishing
+// together update the refinement from independent RefineSteps: neither may
+// lose the other's findings, nor leave state.json unreadable.
+func TestLensesCompletingTogetherFromSeparateProcessesKeepBothFindings(t *testing.T) {
+	t.Parallel()
+	f := newRefineFixture(t)
+	spec := f.authorWrote("# Spec\n")
+	f.start(map[string]string{"task": "card-1", "artifact": spec, "author": "author-1", "lenses": `["questions","style"]`})
+	attempt := f.waiting("critique")
+	for _, lens := range []string{"questions", "style"} {
+		_ = os.WriteFile(filepath.Join(f.critic(lens).opts.WorkingDir, "findings.json"), []byte(`[{"id":"f1","severity":"minor","title":"x"}]`), 0o600)
+	}
+	ctx := context.Background()
+	for i := 0; i < 30; i++ {
+		// Each process builds its own steps on the shared data folder.
+		one := &refineCritique{NewRefineSteps(f.agents, f.dataDir, "", nil)}
+		two := &refineCritique{NewRefineSteps(f.agents, f.dataDir, "", nil)}
+		state, err := one.r.stateOfAttempt(attempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := one.r.update(state.ID, func(s *refineState) error {
+			round := s.roundOf(attempt.ID)
+			round.LensFindings, round.Findings, round.State = nil, nil, ""
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 2)
+		for lens, steps := range map[string]*refineCritique{"questions": one, "style": two} {
+			go func() {
+				_, err := steps.CheckCompletion(ctx, attempt, map[string]any{"lens": lens})
+				errs <- err
+			}()
+		}
+		accepted := 0
+		for range 2 {
+			var refused *WorkflowCompletionRefused
+			switch err := <-errs; {
+			case err == nil:
+			case errors.As(err, &refused) && refused.Accepted:
+				accepted++
+			default:
+				t.Fatalf("iteration %d: %v", i, err)
+			}
+		}
+		state, err = one.r.load(state.ID)
+		if err != nil {
+			t.Fatalf("iteration %d: %v", i, err)
+		}
+		if round := state.roundOf(attempt.ID); accepted != 1 || len(round.LensFindings) != 2 || round.State != "clean" {
+			t.Fatalf("iteration %d: accepted %d, round %+v", i, accepted, round)
+		}
+	}
+}

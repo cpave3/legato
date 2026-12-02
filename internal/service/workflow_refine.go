@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -242,6 +243,26 @@ func (r *RefineSteps) load(id string) (*refineState, error) {
 	return &state, nil
 }
 
+// lockRefinement takes a refinement's lock, which every process that
+// changes it takes: an exclusive flock on its folder's state.lock.
+func (r *RefineSteps) lockRefinement(id string) (func(), error) {
+	if !scratchName.MatchString(id) {
+		return nil, fmt.Errorf("refinement %q: not a refinement's ID", id)
+	}
+	lock, err := os.OpenFile(filepath.Join(r.dir(id), "state.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("refinement %s: %w", id, err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		lock.Close()
+		return nil, fmt.Errorf("refinement %s: locking it: %w", id, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+		lock.Close()
+	}, nil
+}
+
 func (r *RefineSteps) save(state *refineState) error {
 	raw, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
@@ -262,9 +283,17 @@ func (r *RefineSteps) save(state *refineState) error {
 }
 
 // update loads a refinement, changes it and saves it, one change at a time.
+// The lens critics of a round complete each in a process of its own (the
+// CLI in its pane), so the change is held under a lock on a file in the
+// refinement's folder as well as the mutex.
 func (r *RefineSteps) update(id string, change func(*refineState) error) (*refineState, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	unlock, err := r.lockRefinement(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	state, err := r.load(id)
 	if err != nil {
 		return nil, err
