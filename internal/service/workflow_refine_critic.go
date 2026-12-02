@@ -303,11 +303,19 @@ func (r *RefineSteps) recordCritique(c *refineCritiqueRound) error {
 // spawnCritics starts every lens's critic, side by side, and returns the
 // first lens's, the step's agent; the last to complete its part decides
 // the round. A failed start stops those already started.
+//
+// Only the first lens's critic's execution names the attempt, since the
+// store lets one execution only do so (executions.workflow_attempt_id is
+// unique). The others name it in their environment alone, which is all
+// completing their part needs.
 func (r *RefineSteps) spawnCritics(ctx context.Context, c *refineCritiqueRound) (*store.AgentSession, error) {
 	var first *store.AgentSession
 	for _, lens := range c.state.Lenses {
 		opts := r.criticOptions(c, lens)
 		opts.Start = StartWorkflow
+		if first != nil {
+			opts.WorkflowAttemptID = ""
+		}
 		session, err := r.agents.SpawnWorkflowAgent(ctx, c.state.TaskID, criticTitle(c, lens), opts)
 		if err != nil {
 			r.stopCritics(ctx, c.state)
