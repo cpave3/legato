@@ -196,8 +196,7 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
   onSelect: (taskId: string) => void
   active: string | null
 }) {
-  const reason = useCollapsedReason(group)
-  const holdsSelected = group.slots.some((slot) => slot.agent.task_id === selectedId)
+  const marked = collapsed && group.slots.some((slot) => slot.agent.task_id === selectedId)
   return (
     <div className="border-b border-lw-line last:border-b-0">
       <div
@@ -207,15 +206,15 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
         data-search={`${group.displayKey} ${group.title}`.toLowerCase()}
         aria-expanded={!collapsed}
         aria-label={`${taskGroupName(group)}: ${group.title}`}
-        aria-current={collapsed && holdsSelected ? "true" : undefined}
+        aria-current={marked ? "true" : undefined}
         onClick={() => onSelect(group.openTarget.task_id)}
         className={cn(
           "relative flex min-h-11 w-full cursor-pointer items-stretch border-t border-lw-line text-left first:border-t-0",
           focusRing,
-          collapsed && holdsSelected ? "bg-lw-raised" : "bg-lw-ground/60",
+          marked ? "bg-lw-raised" : "bg-lw-ground/60",
         )}
       >
-        {collapsed && holdsSelected && <SelectedBar />}
+        {marked && <SelectedBar />}
         <span
           data-testid="task-chevron"
           aria-hidden="true"
@@ -224,18 +223,7 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
         >
           <ChevronRight size={14} className={cn("transition-transform", !collapsed && "rotate-90")} />
         </span>
-        <span className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pr-3">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate font-lw-mono text-xs font-medium text-lw-text">{group.displayKey}</span>
-            {group.swarm && <SwarmChip />}
-            {collapsed
-              ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
-              : <span className="shrink-0 text-xs text-lw-text-2">{group.slots.length} agents</span>}
-            {collapsed && <NeedsPill group={group} className="ml-auto h-5 min-w-5 text-[11px]" />}
-          </span>
-          {group.title && <span className="truncate text-[13px] text-lw-text">{group.title}</span>}
-          {collapsed && reason && <span className={cn("truncate text-xs", reason.tone)}>{reason.text}</span>}
-        </span>
+        <PickerTaskLines group={group} collapsed={collapsed} />
       </div>
       {!collapsed && (
         <div role="group">
@@ -245,6 +233,27 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
         </div>
       )}
     </div>
+  )
+}
+
+// A task header's lines in the picker: key, count (a dot per agent and the
+// needs-you pill when collapsed), title, and when collapsed who needs the
+// operator and why.
+function PickerTaskLines({ group, collapsed }: { group: TaskGroup; collapsed: boolean }) {
+  const reason = useCollapsedReason(group)
+  return (
+    <span className="flex min-w-0 flex-1 flex-col justify-center py-1.5 pr-3">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate font-lw-mono text-xs font-medium text-lw-text">{group.displayKey}</span>
+        {group.swarm && <SwarmChip />}
+        {collapsed
+          ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
+          : <span className="shrink-0 text-xs text-lw-text-2">{group.slots.length} agents</span>}
+        {collapsed && <NeedsPill group={group} className="ml-auto h-5 min-w-5 text-[11px]" />}
+      </span>
+      {group.title && <span className="truncate text-[13px] text-lw-text">{group.title}</span>}
+      {collapsed && reason && <span className={cn("truncate text-xs", reason.tone)}>{reason.text}</span>}
+    </span>
   )
 }
 

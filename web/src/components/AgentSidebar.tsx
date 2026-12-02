@@ -95,8 +95,7 @@ export function AgentSidebar({
 
   const entry = entryRenderer({
     tasks, selectedId, onSelect, modifierHeld, unseenArtifacts, contexts, onAgentContextMenu,
-    onDragStart: grouping ? setDragging : undefined,
-    onDragEnd: grouping ? () => setDragging(null) : undefined,
+    ...(grouping && { onDragStart: setDragging, onDragEnd: () => setDragging(null) }),
   });
 
   return (
