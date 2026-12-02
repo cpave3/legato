@@ -387,3 +387,34 @@ func TestLensesCompletingTogetherFromSeparateProcessesKeepBothFindings(t *testin
 		}
 	}
 }
+
+// Several lenses' critics start on one critique attempt, and the store
+// lets one execution only name an attempt: the first lens's critic is the
+// step's agent, and every critic still completes its part through its
+// environment.
+func TestSeveralLensesStartOnOneAttemptWithItsExecutionLinkedOnce(t *testing.T) {
+	t.Parallel()
+	f := newRefineFixture(t)
+	f.agents.executions = true
+	spec := f.authorWrote("# Spec\n\n## Overview\n\nStore rows.\n\n---\n\n## Implementation\n\nEdit store.go.\n")
+	f.start(map[string]string{"task": "card-1", "artifact": spec, "author": "author-1", "lenses": `["questions","style"]`})
+	attempt := f.waiting("critique")
+	critics := f.agents.critics()
+	if len(critics) != 2 {
+		t.Fatalf("critics = %d, want 2", len(critics))
+	}
+	if critics[0].opts.WorkflowAttemptID != attempt.ID || critics[1].opts.WorkflowAttemptID != "" {
+		t.Fatalf("attempt links = %q, %q; want only the first lens's critic on %s", critics[0].opts.WorkflowAttemptID, critics[1].opts.WorkflowAttemptID, attempt.ID)
+	}
+	for _, critic := range critics {
+		if runID, attemptID, stepID := spawnWorkflowStep(critic.opts); runID != f.runID || attemptID != attempt.ID || stepID == "" {
+			t.Fatalf("critic %s names run %q attempt %q step %q", critic.opts.Slot, runID, attemptID, stepID)
+		}
+	}
+	if err := f.critiqueAs(f.critic("style"), `[]`, ""); err == nil {
+		t.Fatal("the round was decided with a lens still at work")
+	}
+	if err := f.critiqueAs(f.critic("questions"), `[]`, ""); err != nil {
+		t.Fatal(err)
+	}
+}

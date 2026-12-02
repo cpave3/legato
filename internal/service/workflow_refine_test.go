@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
 	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
@@ -36,6 +37,10 @@ type fakeRefineAgents struct {
 	prompts   map[string][]string
 	events    []string
 	resumable bool
+	// executions records an execution for each agent started, linked to
+	// its run and attempt as SpawnAgent links it, so the store's unique
+	// index on executions.workflow_attempt_id applies.
+	executions bool
 }
 
 func newFakeRefineAgents(t *testing.T, db *store.Store) *fakeRefineAgents {
@@ -52,6 +57,16 @@ func (f *fakeRefineAgents) start(ctx context.Context, taskID, slot string) (*sto
 func (f *fakeRefineAgents) SpawnWorkflowAgent(ctx context.Context, taskID, name string, opts AgentSpawnOptions) (*store.AgentSession, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.executions {
+		if err := f.db.CreateExecution(ctx, store.Execution{
+			ID: "ex-" + store.GenerateTaskID(), Kind: store.ExecutionWorkflowAgent, Status: store.ExecutionRunning,
+			TaskID: opts.AttributionTaskID, ExecutionTaskID: taskID,
+			WorkflowRunID: opts.WorkflowRunID, WorkflowAttemptID: opts.WorkflowAttemptID,
+			AgentKind: "fake", WorkingDir: opts.WorkingDir, StartedAt: time.Now().UTC(),
+		}); err != nil {
+			return nil, fmt.Errorf("creating execution: %w", err)
+		}
+	}
 	session, err := f.start(ctx, taskID, opts.Slot)
 	if err != nil {
 		return nil, err
