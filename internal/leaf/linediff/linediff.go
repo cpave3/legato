@@ -108,53 +108,71 @@ func lines(text string) []string {
 // script is the edit script from a to b, by their longest common
 // subsequence of lines; false when the changed parts are too large.
 func script(a, b []string) ([]op, bool) {
-	prefix := 0
-	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
-		suffix++
-	}
+	prefix, suffix := common(a, b)
 	midA, midB := a[prefix:len(a)-suffix], b[prefix:len(b)-suffix]
 	if len(midA)*len(midB) > maxCells {
 		return nil, false
 	}
-	var ops []op
-	for _, line := range a[:prefix] {
+	ops := same(nil, a[:prefix])
+	ops = walk(ops, midA, midB, lcsTable(midA, midB))
+	return same(ops, a[len(a)-suffix:]), true
+}
+
+// common are how many lines a and b share at their start, and after that
+// at their end.
+func common(a, b []string) (prefix, suffix int) {
+	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {
+		prefix++
+	}
+	for suffix < len(a)-prefix && suffix < len(b)-prefix && a[len(a)-1-suffix] == b[len(b)-1-suffix] {
+		suffix++
+	}
+	return prefix, suffix
+}
+
+// same appends lines both texts hold.
+func same(ops []op, lines []string) []op {
+	for _, line := range lines {
 		ops = append(ops, op{' ', line})
 	}
-	// lcs[i][j] is the longest common subsequence of midA[i:] and midB[j:].
-	n, m := len(midA), len(midB)
-	lcs := make([][]int32, n+1)
+	return ops
+}
+
+// lcsTable is the table whose [i][j] is the longest common subsequence of
+// a[i:] and b[j:].
+func lcsTable(a, b []string) [][]int32 {
+	lcs := make([][]int32, len(a)+1)
 	for i := range lcs {
-		lcs[i] = make([]int32, m+1)
+		lcs[i] = make([]int32, len(b)+1)
 	}
-	for i := n - 1; i >= 0; i-- {
-		for j := m - 1; j >= 0; j-- {
-			if midA[i] == midB[j] {
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
 				lcs[i][j] = lcs[i+1][j+1] + 1
 			} else {
 				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
 			}
 		}
 	}
+	return lcs
+}
+
+// walk appends the edit script from a to b along the table, a removal
+// before an addition where either keeps the subsequence.
+func walk(ops []op, a, b []string, lcs [][]int32) []op {
 	i, j := 0, 0
-	for i < n || j < m {
+	for i < len(a) || j < len(b) {
 		switch {
-		case i < n && j < m && midA[i] == midB[j]:
-			ops = append(ops, op{' ', midA[i]})
+		case i < len(a) && j < len(b) && a[i] == b[j]:
+			ops = append(ops, op{' ', a[i]})
 			i, j = i+1, j+1
-		case i < n && (j == m || lcs[i+1][j] >= lcs[i][j+1]):
-			ops = append(ops, op{'-', midA[i]})
+		case i < len(a) && (j == len(b) || lcs[i+1][j] >= lcs[i][j+1]):
+			ops = append(ops, op{'-', a[i]})
 			i++
 		default:
-			ops = append(ops, op{'+', midB[j]})
+			ops = append(ops, op{'+', b[j]})
 			j++
 		}
 	}
-	for _, line := range a[len(a)-suffix:] {
-		ops = append(ops, op{' ', line})
-	}
-	return ops, true
+	return ops
 }

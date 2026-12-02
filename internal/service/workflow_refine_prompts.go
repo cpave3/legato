@@ -77,6 +77,7 @@ func templateSections(template string) []string {
 	return sections
 }
 
+// codeeval-ignore judgement/thin-wrapper: names the rule that decides the readiness lens's scope, which docs/ai/workflows.md cites
 // templateSplits says whether a template ends in an Implementation section
 // for the implementer, which the readiness lens judges and the others
 // leave to it.
@@ -89,40 +90,20 @@ func templateSplits(template string) bool {
 // refineLenses is the lenses input: a JSON list, or names separated by
 // commas or spaces; questions alone when empty.
 func refineLenses(value any) ([]string, error) {
-	var names []string
-	switch v := value.(type) {
-	case nil:
-	case string:
-		text := strings.TrimSpace(v)
-		if strings.HasPrefix(text, "[") {
-			if err := json.Unmarshal([]byte(text), &names); err != nil {
-				return nil, errors.New("with lenses must be a list of lens names")
-			}
-			break
-		}
-		names = strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
-	case []any:
-		for _, item := range v {
-			name, ok := item.(string)
-			if !ok {
-				return nil, errors.New("with lenses must be a list of lens names")
-			}
-			names = append(names, name)
-		}
-	case []string:
-		names = v
-	default:
-		return nil, errors.New("with lenses must be a list of lens names")
+	names, err := lensNames(value)
+	if err != nil {
+		return nil, err
 	}
 	var lenses []string
 	for _, name := range names {
 		name = strings.TrimSpace(name)
-		switch {
-		case name == "":
+		if name == "" {
 			continue
-		case !slices.Contains(workflowengine.RefineLenses, name):
+		}
+		if !slices.Contains(workflowengine.RefineLenses, name) {
 			return nil, fmt.Errorf("with lenses: %q is not a lens; the lenses are %s", name, strings.Join(workflowengine.RefineLenses, ", "))
-		case slices.Contains(lenses, name):
+		}
+		if slices.Contains(lenses, name) {
 			return nil, fmt.Errorf("with lenses: %s is named twice", name)
 		}
 		lenses = append(lenses, name)
@@ -131,6 +112,44 @@ func refineLenses(value any) ([]string, error) {
 		lenses = []string{workflowengine.RefineLensQuestions}
 	}
 	return lenses, nil
+}
+
+var errLensList = errors.New("with lenses must be a list of lens names")
+
+// lensNames are the names the lenses input gives, unchecked.
+func lensNames(value any) ([]string, error) {
+	switch v := value.(type) {
+	case nil:
+		return nil, nil
+	case []string:
+		return v, nil
+	case []any:
+		names := make([]string, 0, len(v))
+		for _, item := range v {
+			name, ok := item.(string)
+			if !ok {
+				return nil, errLensList
+			}
+			names = append(names, name)
+		}
+		return names, nil
+	case string:
+		return lensNamesOfText(strings.TrimSpace(v))
+	}
+	return nil, errLensList
+}
+
+// lensNamesOfText reads lenses given as text: a JSON list, or names
+// separated by commas or spaces.
+func lensNamesOfText(text string) ([]string, error) {
+	if !strings.HasPrefix(text, "[") {
+		return strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }), nil
+	}
+	var names []string
+	if err := json.Unmarshal([]byte(text), &names); err != nil {
+		return nil, errLensList
+	}
+	return names, nil
 }
 
 // lensSlug is a lens as a slot or folder names it.

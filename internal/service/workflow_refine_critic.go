@@ -165,128 +165,189 @@ func (e *refineCritique) Type() string { return refineCritiqueStep }
 
 func (e *refineCritique) Start(ctx context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
 	r := e.r
-	id, err := refineID(step)
+	c, err := r.openCritique(step)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	number, err := refineRoundNumber(step)
-	if err != nil {
-		return WorkflowExecutionResult{}, err
-	}
-	state, err := r.load(id)
-	if err != nil {
-		return WorkflowExecutionResult{}, err
-	}
-	if err := r.startsAgents(step, id); err != nil {
-		return WorkflowExecutionResult{}, err
-	}
-	artifact, err := os.ReadFile(state.Artifact)
-	if err != nil {
-		return WorkflowExecutionResult{}, fmt.Errorf("reading the artifact: %w", err)
-	}
-	lensOutput := step.Outputs["lens"].Type != ""
-	if len(state.Lenses) > 1 && !lensOutput {
+	if len(c.state.Lenses) > 1 && !c.lensOutput {
 		return WorkflowExecutionResult{}, errors.New("this workflow's critique step must declare the output lens to run several lenses: copy it again from the built-in refine")
 	}
 	// A fresh critic every round: those before are stopped, and nothing
 	// of their conversations is resumed.
-	r.stopCritics(ctx, state)
-	name := filepath.Base(state.Artifact)
-	// The artifact as this round reads it, for the next round's diff.
-	roundDir := filepath.Join(r.dir(id), "rounds", fmt.Sprint(number))
+	r.stopCritics(ctx, c.state)
+	if err := r.keepRoundCopy(c); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	c.later = r.laterRound(c.state, c.number, c.name, c.artifact)
+	if !c.goldfish || c.state.RepoAccess {
+		if c.repoPath, c.repoNote, err = r.repository(ctx, c.state.Repo); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+	}
+	for _, lens := range c.state.Lenses {
+		if err := r.writeLensFolder(c, lens); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
+	}
+	if err := r.recordCritique(c); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	first, err := r.spawnCritics(ctx, c)
+	if err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	return WorkflowExecutionResult{Status: "waiting_agent", AgentSession: first, WorkingDir: r.lensFolder(c.state, step.AttemptID, c.state.Lenses[0]), TaskID: c.state.TaskID}, nil
+}
+
+// refineCritiqueRound is one critique as its step starts it.
+type refineCritiqueRound struct {
+	step               ResolvedWorkflowStep
+	state              *refineState
+	number             int
+	name               string
+	artifact           []byte
+	goldfish           bool
+	lensOutput         bool
+	later              *refineLater
+	repoPath, repoNote string
+}
+
+// openCritique reads a critique step's refinement, round and artifact.
+func (r *RefineSteps) openCritique(step ResolvedWorkflowStep) (*refineCritiqueRound, error) {
+	id, err := refineID(step)
+	if err != nil {
+		return nil, err
+	}
+	number, err := refineRoundNumber(step)
+	if err != nil {
+		return nil, err
+	}
+	state, err := r.load(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.startsAgents(step, id); err != nil {
+		return nil, err
+	}
+	artifact, err := os.ReadFile(state.Artifact)
+	if err != nil {
+		return nil, fmt.Errorf("reading the artifact: %w", err)
+	}
+	return &refineCritiqueRound{step: step, state: state, number: number, name: filepath.Base(state.Artifact), artifact: artifact,
+		goldfish: state.Critic == workflowengine.RefineCriticGoldfish, lensOutput: step.Outputs["lens"].Type != ""}, nil
+}
+
+// keepRoundCopy keeps the artifact as this round reads it, for the next
+// round's diff.
+func (r *RefineSteps) keepRoundCopy(c *refineCritiqueRound) error {
+	roundDir := filepath.Join(r.dir(c.state.ID), "rounds", fmt.Sprint(c.number))
 	if err := os.MkdirAll(roundDir, 0o700); err != nil {
-		return WorkflowExecutionResult{}, err
+		return err
 	}
-	if err := os.WriteFile(filepath.Join(roundDir, "artifact"+filepath.Ext(name)), artifact, 0o600); err != nil {
-		return WorkflowExecutionResult{}, err
+	return os.WriteFile(filepath.Join(roundDir, "artifact"+filepath.Ext(c.name)), c.artifact, 0o600)
+}
+
+// writeLensFolder makes a lens's critic its folder afresh, with what it
+// may read.
+func (r *RefineSteps) writeLensFolder(c *refineCritiqueRound, lens string) error {
+	folder := r.lensFolder(c.state, c.step.AttemptID, lens)
+	if err := os.RemoveAll(folder); err != nil {
+		return err
 	}
-	later := r.laterRound(state, number, name, artifact)
-	goldfish := state.Critic == workflowengine.RefineCriticGoldfish
-	repoPath, repoNote := "", ""
-	if !goldfish || state.RepoAccess {
-		if repoPath, repoNote, err = r.repository(ctx, state.Repo); err != nil {
-			return WorkflowExecutionResult{}, err
-		}
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return err
 	}
-	for _, lens := range state.Lenses {
-		folder := r.lensFolder(state, step.AttemptID, lens)
-		if err := os.RemoveAll(folder); err != nil {
-			return WorkflowExecutionResult{}, err
-		}
-		if err := os.MkdirAll(folder, 0o700); err != nil {
-			return WorkflowExecutionResult{}, err
-		}
-		files := map[string][]byte{name: artifact}
-		if later != nil {
-			files[refineChangesFile] = []byte(later.diff)
-			files[refineEarlierFile] = []byte(later.earlier[lens])
-		}
-		if !goldfish {
-			// The informed critic sees the brief and the rounds before.
-			if raw, err := os.ReadFile(filepath.Join(r.dir(id), "brief.md")); err == nil {
-				files["brief.md"] = raw
-			}
-			if raw, err := os.ReadFile(filepath.Join(r.dir(id), "log.md")); err == nil && len(state.Rounds) > 0 {
-				files["earlier-rounds.md"] = raw
-			}
-		}
-		for file, content := range files {
-			if err := os.WriteFile(filepath.Join(folder, file), content, 0o600); err != nil {
-				return WorkflowExecutionResult{}, err
-			}
+	files := map[string][]byte{c.name: c.artifact}
+	if c.later != nil {
+		files[refineChangesFile] = []byte(c.later.diff)
+		files[refineEarlierFile] = []byte(c.later.earlier[lens])
+	}
+	if !c.goldfish {
+		r.addInformedFiles(c.state, files)
+	}
+	for file, content := range files {
+		if err := os.WriteFile(filepath.Join(folder, file), content, 0o600); err != nil {
+			return err
 		}
 	}
-	if _, err := r.update(id, func(s *refineState) error {
-		round := s.round(number)
-		if round == nil {
-			s.Rounds = append(s.Rounds, refineRound{Number: number})
-			round = &s.Rounds[len(s.Rounds)-1]
+	return nil
+}
+
+// addInformedFiles adds what an informed critic sees: the brief and the
+// rounds before.
+func (r *RefineSteps) addInformedFiles(state *refineState, files map[string][]byte) {
+	if raw, err := os.ReadFile(filepath.Join(r.dir(state.ID), "brief.md")); err == nil {
+		files["brief.md"] = raw
+	}
+	if raw, err := os.ReadFile(filepath.Join(r.dir(state.ID), "log.md")); err == nil && len(state.Rounds) > 0 {
+		files["earlier-rounds.md"] = raw
+	}
+}
+
+// recordCritique records the round, its critique and the artifact's SHA.
+func (r *RefineSteps) recordCritique(c *refineCritiqueRound) error {
+	_, err := r.update(c.state.ID, func(s *refineState) error {
+		fresh := refineRound{Number: c.number, CritiqueAttempt: c.step.AttemptID, ArtifactSHA: fileSHA(filepath.Join(r.lensFolder(s, c.step.AttemptID, s.Lenses[0]), c.name))}
+		if round := s.round(c.number); round != nil {
+			*round = fresh
+		} else {
+			s.Rounds = append(s.Rounds, fresh)
 		}
-		*round = refineRound{Number: number, CritiqueAttempt: step.AttemptID, ArtifactSHA: fileSHA(filepath.Join(r.lensFolder(s, step.AttemptID, s.Lenses[0]), name))}
 		return nil
-	}); err != nil {
-		return WorkflowExecutionResult{}, err
-	}
-	critic := "Critic"
-	if goldfish {
-		critic = "Goldfish"
-	}
-	// Every lens's critic starts now, side by side; the step's agent is the
-	// first lens's, and the last to complete its part decides the round.
+	})
+	return err
+}
+
+// spawnCritics starts every lens's critic, side by side, and returns the
+// first lens's, the step's agent; the last to complete its part decides
+// the round. A failed start stops those already started.
+func (r *RefineSteps) spawnCritics(ctx context.Context, c *refineCritiqueRound) (*store.AgentSession, error) {
 	var first *store.AgentSession
-	for _, lens := range state.Lenses {
-		prompt := refineCriticPrompt(refineCriticBrief{
-			goldfish: goldfish, lens: lens, name: name, repoNote: repoNote, command: r.refineCommand(),
-			scope: lensScope(lens, state.Splits), round: number, later: later != nil, lensOutput: lensOutput,
-		})
-		folder := r.lensFolder(state, step.AttemptID, lens)
-		env := workflowEnv(state.TaskID, step)
-		env["LEGATO_REFINE_LENS"] = lens
-		opts := AgentSpawnOptions{
-			Start: StartWorkflow, AgentKind: state.CriticAgent, Tier: state.CriticTier, WorkingDir: folder, Slot: state.lensSlot(lens),
-			LaunchPrompt: prompt, Prompt: refineMessageTag + "Critique " + name + " now, as your instructions say.",
-			SessionPolicy: "new", Unattended: true, Blind: goldfish, ExecutionKind: store.ExecutionWorkflowAgent, AttributionTaskID: state.TaskID,
-			WorkflowRunID: step.RunID, WorkflowAttemptID: step.AttemptID, ExtraEnv: env,
-		}
-		if goldfish {
-			opts.BlindRepository = repoPath
-		}
-		title := fmt.Sprintf("%s · round %d", critic, number)
-		if len(state.Lenses) > 1 {
-			title = fmt.Sprintf("%s · %s · round %d", critic, lens, number)
-		}
-		session, err := r.agents.SpawnWorkflowAgent(ctx, state.TaskID, title, opts)
+	for _, lens := range c.state.Lenses {
+		session, err := r.agents.SpawnWorkflowAgent(ctx, c.state.TaskID, criticTitle(c, lens), r.criticOptions(c, lens))
 		if err != nil {
-			if first != nil {
-				r.stopCritics(ctx, state)
-			}
-			return WorkflowExecutionResult{}, err
+			r.stopCritics(ctx, c.state)
+			return nil, err
 		}
 		if first == nil {
 			first = session
 		}
 	}
-	return WorkflowExecutionResult{Status: "waiting_agent", AgentSession: first, WorkingDir: r.lensFolder(state, step.AttemptID, state.Lenses[0]), TaskID: state.TaskID}, nil
+	return first, nil
+}
+
+// criticTitle is a critic's name on the card.
+func criticTitle(c *refineCritiqueRound, lens string) string {
+	critic := "Critic"
+	if c.goldfish {
+		critic = "Goldfish"
+	}
+	if len(c.state.Lenses) > 1 {
+		return fmt.Sprintf("%s · %s · round %d", critic, lens, c.number)
+	}
+	return fmt.Sprintf("%s · round %d", critic, c.number)
+}
+
+// criticOptions start a lens's critic: fresh, unattended, blind for a
+// goldfish.
+func (r *RefineSteps) criticOptions(c *refineCritiqueRound, lens string) AgentSpawnOptions {
+	state, step := c.state, c.step
+	prompt := refineCriticPrompt(refineCriticBrief{
+		goldfish: c.goldfish, lens: lens, name: c.name, repoNote: c.repoNote, command: r.refineCommand(),
+		scope: lensScope(lens, state.Splits), round: c.number, later: c.later != nil, lensOutput: c.lensOutput,
+	})
+	env := workflowEnv(state.TaskID, step)
+	env["LEGATO_REFINE_LENS"] = lens
+	opts := AgentSpawnOptions{
+		Start: StartWorkflow, AgentKind: state.CriticAgent, Tier: state.CriticTier, WorkingDir: r.lensFolder(state, step.AttemptID, lens), Slot: state.lensSlot(lens),
+		LaunchPrompt: prompt, Prompt: refineMessageTag + "Critique " + c.name + " now, as your instructions say.",
+		SessionPolicy: "new", Unattended: true, Blind: c.goldfish, ExecutionKind: store.ExecutionWorkflowAgent, AttributionTaskID: state.TaskID,
+		WorkflowRunID: step.RunID, WorkflowAttemptID: step.AttemptID, ExtraEnv: env,
+	}
+	if c.goldfish {
+		opts.BlindRepository = c.repoPath
+	}
+	return opts
 }
 
 // The files a later round's critics get beside the artifact.
@@ -448,71 +509,22 @@ func (e *refineCritique) CheckCompletion(_ context.Context, attempt store.Workfl
 	if err != nil {
 		return nil, err
 	}
-	lens, _ := outputs["lens"].(string)
-	lens = strings.TrimSpace(lens)
-	if lens == "" && len(state.Lenses) <= 1 {
-		lens = workflowengine.RefineLensQuestions
-		if len(state.Lenses) == 1 {
-			lens = state.Lenses[0]
-		}
-	}
-	if len(state.Lenses) > 0 && !slices.Contains(state.Lenses, lens) {
-		return nil, &WorkflowCompletionRefused{Reason: fmt.Sprintf("the output lens must be your lens, one of %s, not %q", strings.Join(state.Lenses, ", "), lens)}
-	}
-	folder := r.lensFolder(state, attempt.ID, lens)
-	raw, err := os.ReadFile(filepath.Join(folder, refineFindingsFile))
+	lens, err := completingLens(state, outputs)
 	if err != nil {
-		return nil, &WorkflowCompletionRefused{Reason: "there is no " + refineFindingsFile + " in your working folder: write your findings there"}
+		return nil, err
 	}
-	findings, err := parseRefineFindings(raw)
+	findings, paraphrase, err := r.readLensWork(state, attempt.ID, lens)
 	if err != nil {
-		return nil, &WorkflowCompletionRefused{Reason: refineFindingsFile + ": " + err.Error()}
-	}
-	paraphrase := ""
-	if lens == workflowengine.RefineLensComprehension {
-		text, _ := os.ReadFile(filepath.Join(folder, refineParaphraseFile))
-		if problem := checkParaphrase(string(text)); problem != "" {
-			return nil, &WorkflowCompletionRefused{Reason: problem}
-		}
-		paraphrase = strings.TrimSpace(string(text))
-	}
-	for i := range findings {
-		findings[i].Lens = lens
-		if len(state.Lenses) > 1 {
-			findings[i].ID = lens + "-" + findings[i].ID
-		}
+		return nil, err
 	}
 	var decided refineRound
-	pending := []string{}
+	var pending []string
 	updated, err := r.update(state.ID, func(s *refineState) error {
 		round := s.roundOf(attempt.ID)
 		if round == nil {
 			return fmt.Errorf("refinement %s has no round of the critique %s", s.ID, attempt.ID)
 		}
-		if round.LensFindings == nil {
-			round.LensFindings = map[string][]refineFinding{}
-		}
-		round.LensFindings[lens] = findings
-		if paraphrase != "" {
-			round.Paraphrase = paraphrase
-		}
-		lenses := s.Lenses
-		if len(lenses) == 0 {
-			lenses = []string{lens}
-		}
-		merged := []refineFinding{}
-		for _, each := range lenses {
-			got, ok := round.LensFindings[each]
-			if !ok {
-				pending = append(pending, each)
-			}
-			merged = append(merged, got...)
-		}
-		if len(pending) > 0 {
-			return nil
-		}
-		round.Findings = merged
-		round.State, round.Reason = decideRefineRound(s, round)
+		pending = round.recordLens(s, lens, findings, paraphrase)
 		decided = *round
 		return nil
 	})
@@ -522,16 +534,99 @@ func (e *refineCritique) CheckCompletion(_ context.Context, attempt store.Workfl
 	if len(pending) > 0 {
 		return nil, &WorkflowCompletionRefused{Accepted: true, Reason: fmt.Sprintf("your findings as the %s lens are in, and the round is decided once the %s lens's critic has completed too", lens, strings.Join(pending, ", "))}
 	}
-	roundDir := filepath.Join(r.dir(state.ID), "rounds", fmt.Sprint(decided.Number))
-	_ = os.MkdirAll(roundDir, 0o700)
-	if encoded, err := json.MarshalIndent(decided.Findings, "", "  "); err == nil {
-		_ = os.WriteFile(filepath.Join(roundDir, refineFindingsFile), encoded, 0o600)
-	}
+	r.keepRoundFindings(state.ID, decided)
 	blocking := len(decided.blocking())
 	delete(outputs, "lens")
 	outputs["state"], outputs["blocking"], outputs["minor"] = decided.State, blocking, len(decided.Findings)-blocking
 	outputs["findings"], outputs["open"], outputs["paraphrase"] = jsonValue(decided.Findings), r.openMarkdown(updated), decided.Paraphrase
 	return outputs, nil
+}
+
+// completingLens is the lens of the critic that completes: its lens
+// output, or the one lens of a refinement that has one.
+func completingLens(state *refineState, outputs map[string]any) (string, error) {
+	lens, _ := outputs["lens"].(string)
+	lens = strings.TrimSpace(lens)
+	if len(state.Lenses) == 0 {
+		return workflowengine.RefineLensQuestions, nil
+	}
+	if lens == "" && len(state.Lenses) == 1 {
+		return state.Lenses[0], nil
+	}
+	if !slices.Contains(state.Lenses, lens) {
+		return "", &WorkflowCompletionRefused{Reason: fmt.Sprintf("the output lens must be your lens, one of %s, not %q", strings.Join(state.Lenses, ", "), lens)}
+	}
+	return lens, nil
+}
+
+// readLensWork reads a lens's critic's findings, tagged with its lens and,
+// with several lenses, their ids prefixed; and for comprehension its
+// paraphrase. What does not read is refused back to the critic.
+func (r *RefineSteps) readLensWork(state *refineState, attemptID, lens string) ([]refineFinding, string, error) {
+	folder := r.lensFolder(state, attemptID, lens)
+	raw, err := os.ReadFile(filepath.Join(folder, refineFindingsFile))
+	if err != nil {
+		return nil, "", &WorkflowCompletionRefused{Reason: "there is no " + refineFindingsFile + " in your working folder: write your findings there"}
+	}
+	findings, err := parseRefineFindings(raw)
+	if err != nil {
+		return nil, "", &WorkflowCompletionRefused{Reason: refineFindingsFile + ": " + err.Error()}
+	}
+	for i := range findings {
+		findings[i].Lens = lens
+		if len(state.Lenses) > 1 {
+			findings[i].ID = lens + "-" + findings[i].ID
+		}
+	}
+	if lens != workflowengine.RefineLensComprehension {
+		return findings, "", nil
+	}
+	text, _ := os.ReadFile(filepath.Join(folder, refineParaphraseFile))
+	if problem := checkParaphrase(string(text)); problem != "" {
+		return nil, "", &WorkflowCompletionRefused{Reason: problem}
+	}
+	return findings, strings.TrimSpace(string(text)), nil
+}
+
+// recordLens records a lens's findings, and its paraphrase, in the round.
+// Once every lens's are in, it merges them in lens order and decides the
+// round; until then it returns the lenses still out.
+func (round *refineRound) recordLens(state *refineState, lens string, findings []refineFinding, paraphrase string) []string {
+	if round.LensFindings == nil {
+		round.LensFindings = map[string][]refineFinding{}
+	}
+	round.LensFindings[lens] = findings
+	if paraphrase != "" {
+		round.Paraphrase = paraphrase
+	}
+	lenses := state.Lenses
+	if len(lenses) == 0 {
+		lenses = []string{lens}
+	}
+	var pending []string
+	merged := []refineFinding{}
+	for _, each := range lenses {
+		got, ok := round.LensFindings[each]
+		if !ok {
+			pending = append(pending, each)
+		}
+		merged = append(merged, got...)
+	}
+	if len(pending) > 0 {
+		return pending
+	}
+	round.Findings = merged
+	round.State, round.Reason = decideRefineRound(state, round)
+	return nil
+}
+
+// keepRoundFindings keeps a decided round's findings in its folder.
+func (r *RefineSteps) keepRoundFindings(id string, round refineRound) {
+	roundDir := filepath.Join(r.dir(id), "rounds", fmt.Sprint(round.Number))
+	_ = os.MkdirAll(roundDir, 0o700)
+	if encoded, err := json.MarshalIndent(round.Findings, "", "  "); err == nil {
+		_ = os.WriteFile(filepath.Join(roundDir, refineFindingsFile), encoded, 0o600)
+	}
 }
 
 // decideRefineRound is a critiqued round's state: clean with no blocking

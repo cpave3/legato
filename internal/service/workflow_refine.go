@@ -421,14 +421,9 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 	if err := state.settleCritic(); err != nil {
 		return nil, "", err
 	}
-	state.Template = text("template")
-	if state.Template == "" {
-		state.Template = workflowengine.RefineTemplateEGM
-	}
-	if state.templateText, err = refineTemplate(state.Template); err != nil {
+	if err := state.settleTemplate(text("template")); err != nil {
 		return nil, "", err
 	}
-	state.Sections, state.Splits = templateSections(state.templateText), templateSplits(state.templateText)
 	if err := state.settleAuthor(text("author")); err != nil {
 		return nil, "", err
 	}
@@ -446,6 +441,20 @@ func refineStateOf(step ResolvedWorkflowStep) (*refineState, string, error) {
 		return nil, "", errors.New("with brief is required: a new author drafts from it, and an informed critic judges against it")
 	}
 	return state, brief, nil
+}
+
+// settleTemplate reads the template input: egm when not given.
+func (s *refineState) settleTemplate(template string) error {
+	s.Template = template
+	if s.Template == "" {
+		s.Template = workflowengine.RefineTemplateEGM
+	}
+	text, err := refineTemplate(s.Template)
+	if err != nil {
+		return err
+	}
+	s.templateText, s.Sections, s.Splits = text, templateSections(text), templateSplits(text)
+	return nil
 }
 
 // settleCritic checks the critic's mode and slot, a slot named for the mode
@@ -652,32 +661,38 @@ func (r *RefineSteps) writeLog(state *refineState) error {
 	var log strings.Builder
 	fmt.Fprintf(&log, "# Refining %s\n\nCritic: %s, lenses %s. Template: %s. Most rounds: %d.\n", filepath.Base(state.Artifact), state.Critic, strings.Join(state.Lenses, ", "), orNone(state.Template), state.MaxRounds)
 	for _, round := range state.Rounds {
-		fmt.Fprintf(&log, "\n## Round %d: %s\n", round.Number, orDash(round.State))
-		if round.Reason != "" {
-			fmt.Fprintf(&log, "\n%s\n", round.Reason)
-		}
-		if round.Paraphrase != "" {
-			fmt.Fprintf(&log, "\n### The critic's paraphrase\n\n%s\n", demoteHeadings(round.Paraphrase))
-		}
-		if len(round.Findings) == 0 && round.State != "" {
-			log.WriteString("\nNo findings.\n")
-		}
-		for _, finding := range round.Findings {
-			fmt.Fprintf(&log, "\n- **%s** (%s) %s", finding.ID, finding.Severity, finding.Title)
-			if finding.Detail != "" {
-				fmt.Fprintf(&log, ": %s", finding.Detail)
-			}
-			if resolution := round.resolution(finding.ID); resolution != nil {
-				fmt.Fprintf(&log, "\n  - %s", resolution.describe())
-			}
-			log.WriteString("\n")
-		}
+		writeRoundLog(&log, round)
 	}
 	dir := r.dir(state.ID)
 	if err := os.WriteFile(filepath.Join(dir, "log.md"), []byte(log.String()), 0o600); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "open.md"), []byte(r.openMarkdown(state)), 0o600)
+}
+
+// writeRoundLog writes one round of the log: its state, paraphrase, and
+// each finding with how it was resolved.
+func writeRoundLog(log *strings.Builder, round refineRound) {
+	fmt.Fprintf(log, "\n## Round %d: %s\n", round.Number, orDash(round.State))
+	if round.Reason != "" {
+		fmt.Fprintf(log, "\n%s\n", round.Reason)
+	}
+	if round.Paraphrase != "" {
+		fmt.Fprintf(log, "\n### The critic's paraphrase\n\n%s\n", demoteHeadings(round.Paraphrase))
+	}
+	if len(round.Findings) == 0 && round.State != "" {
+		log.WriteString("\nNo findings.\n")
+	}
+	for _, finding := range round.Findings {
+		fmt.Fprintf(log, "\n- **%s** (%s) %s", finding.ID, finding.Severity, finding.Title)
+		if finding.Detail != "" {
+			fmt.Fprintf(log, ": %s", finding.Detail)
+		}
+		if resolution := round.resolution(finding.ID); resolution != nil {
+			fmt.Fprintf(log, "\n  - %s", resolution.describe())
+		}
+		log.WriteString("\n")
+	}
 }
 
 // openMarkdown is what the operator reads of a refinement that ended with

@@ -192,9 +192,8 @@ func readRefineResolutions(value any) ([]refineResolution, string) {
 }
 
 // checkRefineAnswer is what is wrong with an answer, "" when nothing is:
-// each blocking finding needs a resolution; edited and out_of_scope quote
-// the artifact; contested gives evidence and never contests a
-// comprehension gap; declined is for minor findings only.
+// each blocking finding needs a resolution, each resolution must hold
+// (checkResolution), and an edit must have changed the artifact.
 func checkRefineAnswer(round *refineRound, resolutions []refineResolution, artifact, sha string) string {
 	byFinding := map[string]refineResolution{}
 	for _, resolution := range resolutions {
@@ -207,42 +206,14 @@ func checkRefineAnswer(round *refineRound, resolutions []refineResolution, artif
 	for _, finding := range round.Findings {
 		resolution, ok := byFinding[finding.ID]
 		delete(byFinding, finding.ID)
-		if !ok {
-			if finding.blocking() {
-				problems = append(problems, fmt.Sprintf("%s has no resolution", finding.ID))
+		switch {
+		case !ok && finding.blocking():
+			problems = append(problems, fmt.Sprintf("%s has no resolution", finding.ID))
+		case ok:
+			if problem := checkResolution(finding, resolution, text); problem != "" {
+				problems = append(problems, problem)
 			}
-			continue
-		}
-		quote := strings.TrimSpace(resolution.Quote)
-		switch resolution.How {
-		case refineEdited, refineOutOfScope:
-			if quote == "" {
-				problems = append(problems, fmt.Sprintf("%s has no quote from the artifact", finding.ID))
-				continue
-			}
-		case refineContested:
-			switch {
-			case finding.Lens == workflowengine.RefineLensComprehension:
-				problems = append(problems, fmt.Sprintf("%s is a comprehension gap, which is not contested: if a fresh reader could not follow the artifact, add what it is missing", finding.ID))
-				continue
-			case strings.TrimSpace(resolution.Evidence) == "":
-				problems = append(problems, fmt.Sprintf("%s is contested without evidence: give evidence the critic could check, a file and symbol or the artifact's own text", finding.ID))
-				continue
-			}
-		case refineDeclined:
-			if finding.blocking() {
-				problems = append(problems, fmt.Sprintf("%s is blocking: declined is for minor findings only; edit, mark out of scope, or contest it", finding.ID))
-			}
-			continue
-		default:
-			problems = append(problems, fmt.Sprintf("%s: how must be edited, out_of_scope, contested or declined, not %q", finding.ID, resolution.How))
-			continue
-		}
-		if quote != "" && !strings.Contains(text, collapseSpace(quote)) {
-			problems = append(problems, fmt.Sprintf("%s's quote is not in the artifact: answer it in the artifact itself, then quote the artifact exactly", finding.ID))
-		}
-		if resolution.How == refineEdited {
-			edited = true
+			edited = edited || resolution.How == refineEdited
 		}
 	}
 	for id := range byFinding {
@@ -253,6 +224,46 @@ func checkRefineAnswer(round *refineRound, resolutions []refineResolution, artif
 	}
 	slices.Sort(problems)
 	return strings.Join(problems, "; ")
+}
+
+// checkResolution is what is wrong with how one finding was resolved, ""
+// when nothing is: edited and out_of_scope quote the artifact; contested
+// gives evidence and never contests a comprehension gap; declined is for
+// minor findings only. A quote given must be in the artifact (text, white
+// space collapsed).
+func checkResolution(finding refineFinding, resolution refineResolution, text string) string {
+	quote := strings.TrimSpace(resolution.Quote)
+	if problem := resolutionRule(finding, resolution, quote); problem != "" {
+		return problem
+	}
+	if resolution.How != refineDeclined && quote != "" && !strings.Contains(text, collapseSpace(quote)) {
+		return fmt.Sprintf("%s's quote is not in the artifact: answer it in the artifact itself, then quote the artifact exactly", finding.ID)
+	}
+	return ""
+}
+
+// resolutionRule is the rule of its kind a resolution breaks, "" when none.
+func resolutionRule(finding refineFinding, resolution refineResolution, quote string) string {
+	switch resolution.How {
+	case refineEdited, refineOutOfScope:
+		if quote == "" {
+			return fmt.Sprintf("%s has no quote from the artifact", finding.ID)
+		}
+	case refineContested:
+		if finding.Lens == workflowengine.RefineLensComprehension {
+			return fmt.Sprintf("%s is a comprehension gap, which is not contested: if a fresh reader could not follow the artifact, add what it is missing", finding.ID)
+		}
+		if strings.TrimSpace(resolution.Evidence) == "" {
+			return fmt.Sprintf("%s is contested without evidence: give evidence the critic could check, a file and symbol or the artifact's own text", finding.ID)
+		}
+	case refineDeclined:
+		if finding.blocking() {
+			return fmt.Sprintf("%s is blocking: declined is for minor findings only; edit, mark out of scope, or contest it", finding.ID)
+		}
+	default:
+		return fmt.Sprintf("%s: how must be edited, out_of_scope, contested or declined, not %q", finding.ID, resolution.How)
+	}
+	return ""
 }
 
 // collapseSpace is text with each run of white space one space.
