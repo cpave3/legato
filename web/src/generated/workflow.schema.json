@@ -5369,7 +5369,7 @@
             "expressions": true,
             "kind": "string",
             "label": "Plan name",
-            "order": 16
+            "order": 18
           }
         },
         "publish_plan": {
@@ -5389,7 +5389,7 @@
             "expressions": true,
             "kind": "boolean",
             "label": "Publish to the card's plans",
-            "order": 17
+            "order": 19
           }
         },
         "repo": {
