@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/sandbox"
@@ -68,7 +69,7 @@ func TestABlindSpawnIsSandboxedReadOnlyBlindAndToldOnlyItsOwnPrompt(t *testing.T
 	svc, s, mt := sandboxedService(t, backend)
 	svc.(interface{ SetSessionEnv(SessionEnvProvider) }).SetSessionEnv(fixedSessionEnv{"LEGATO_GITHUB_API_URL": "http://proxy"})
 	home := os.Getenv("HOME")
-	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"me"},"projects":{"/secret/brief":{"history":["the brief"]}},"githubRepoPaths":{"acme/app":["/x"]}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte(`{"oauthAccount":{"emailAddress":"me"},"projects":{"/secret/brief":{"history":["the brief"]}},"githubRepoPaths":{"acme/app":["/x"]},"mcpServers":{"notes":{"type":"http","url":"https://notes.example"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	createTask(t, s, "task-1")
@@ -124,7 +125,7 @@ func TestABlindSpawnIsSandboxedReadOnlyBlindAndToldOnlyItsOwnPrompt(t *testing.T
 	if err := json.Unmarshal(raw, &copied); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := copied["projects"]; ok || copied["oauthAccount"] == nil || copied["githubRepoPaths"] != nil {
+	if _, ok := copied["projects"]; ok || copied["oauthAccount"] == nil || copied["githubRepoPaths"] != nil || copied["mcpServers"] != nil {
 		t.Fatalf("the copy = %s", raw)
 	}
 	// No credential channels: nothing a goldfish does needs them.
@@ -160,5 +161,34 @@ func TestABlindSessionIsNoOnesPeer(t *testing.T) {
 	}
 	if peers, err := svc.ListPeers(context.Background(), "task-1", session.ExecutionID, ""); err == nil && len(peers) > 0 {
 		t.Fatalf("the blind session sees peers: %+v", peers)
+	}
+}
+
+// A blind Codex session reads its configuration without the operator's MCP
+// servers, which would reach context its MCP tool list leaves out.
+func TestABlindCodexSessionsConfigHasNoMCPServers(t *testing.T) {
+	t.Parallel()
+	home, scratch := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".codex"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := "model = \"gpt-5\"\n\n[mcp_servers.notes]\ncommand = \"notes-mcp\"\n\n[profiles.fast]\nmodel = \"gpt-5-mini\"\n"
+	if err := os.WriteFile(filepath.Join(home, ".codex", "config.toml"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := SandboxPlanInput{Home: home, AgentKind: "codex", WorkDir: t.TempDir(), ExecutionID: "ex-1", ScratchDir: scratch}
+	blind, err := prepareBlind(in, SandboxBlind{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blind.CodexConfigAt != filepath.Join(home, ".codex", "config.toml") {
+		t.Fatalf("config at %q", blind.CodexConfigAt)
+	}
+	raw, err := os.ReadFile(blind.CodexConfigCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "mcp_servers") || strings.Contains(string(raw), "notes-mcp") || !strings.Contains(string(raw), "gpt-5-mini") {
+		t.Fatalf("the copy = %s", raw)
 	}
 }

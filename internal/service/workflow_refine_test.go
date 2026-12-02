@@ -592,3 +592,49 @@ func TestTheRefineStepTypesAreTheCatalogs(t *testing.T) {
 		}
 	}
 }
+
+// A run that ends without reaching close (Stop at its gate) still stops
+// the refinement's new author and its critic; a task's own author stays.
+func TestStoppingTheRunAtItsGateStopsTheNewAuthor(t *testing.T) {
+	t.Parallel()
+	f := newRefineFixture(t)
+	f.start(map[string]string{"task": "card-1", "author": "new", "brief": "Write a spec", "max_rounds": "1"})
+	draft := f.waiting("draft")
+	_ = os.WriteFile(filepath.Join(f.agents.spawns[0].opts.WorkingDir, "artifact.md"), []byte("# Spec\n"), 0o600)
+	if _, err := f.svc.Complete(context.Background(), f.runID, draft.Path, draft.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.critique(refineTwoFindings); err != nil {
+		t.Fatal(err)
+	}
+	if view := f.view(); view.Run.CurrentStepID != "decide" {
+		t.Fatalf("run = %+v, want it at the gate", view.Run)
+	}
+	if _, err := f.svc.StepAction(context.Background(), f.runID, "decide", GateChoiceAction("Stop"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if view := f.view(); view.Run.Status != WorkflowRunStopped {
+		t.Fatalf("run = %+v", view.Run)
+	}
+	for _, slot := range []string{"author", "goldfish"} {
+		if _, err := f.db.GetAgentSessionInSlot(context.Background(), "card-1", slot); err == nil {
+			t.Errorf("the %s is still running after the run stopped", slot)
+		}
+	}
+}
+
+func TestCancellingTheRunLeavesATasksOwnAuthor(t *testing.T) {
+	t.Parallel()
+	f := newRefineFixture(t)
+	spec := f.authorWrote("# Spec\n")
+	f.start(map[string]string{"task": "card-1", "artifact": spec, "author": "author-1"})
+	if err := f.critique(refineTwoFindings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Cancel(context.Background(), f.runID, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.GetAgentSessionInSlot(context.Background(), "author-1", store.SlotMain); err != nil {
+		t.Fatalf("the task's own author was stopped: %v", err)
+	}
+}

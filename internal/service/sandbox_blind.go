@@ -9,6 +9,7 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/transcript"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // A blind session (LEG-762) sees only what it is given: a goldfish critic of
@@ -51,6 +52,10 @@ type SandboxBlind struct {
 	// its record of projects, mounted read-write at ClaudeJSONAt.
 	ClaudeJSONCopy string
 	ClaudeJSONAt   string
+	// CodexConfigCopy is a copy of Codex's config.toml without its MCP
+	// servers, mounted read-only at CodexConfigAt.
+	CodexConfigCopy string
+	CodexConfigAt   string
 	// Repository is the bare clone in Legato's repository cache the session
 	// may read (repo_access), or "".
 	Repository string
@@ -87,12 +92,13 @@ type blindEntry struct {
 
 // blindToolState is what a blind session sees of its tool's own folder
 // (~/.claude, CLAUDE_CONFIG_DIR, ~/.codex or CODEX_HOME): its login and its
-// settings. Everything else the tool writes lands in the session's own
-// throwaway home. Not its plugins, skills, commands, agents or memory file
+// settings (Codex's config.toml as a copy without its MCP servers,
+// CodexConfigCopy). Everything else the tool writes lands in the session's
+// own throwaway home. Not its plugins, skills, commands, agents or memory file
 // either: any of them could carry context in.
 var blindToolState = map[string][]blindEntry{
 	"claude-code": {{".credentials.json", sandbox.ReadWrite}, {"settings.json", sandbox.ReadOnly}},
-	"codex":       {{"auth.json", sandbox.ReadWrite}, {"config.toml", sandbox.ReadOnly}},
+	"codex":       {{"auth.json", sandbox.ReadWrite}},
 }
 
 // blindHomeState is what a blind session sees of its tool elsewhere in the
@@ -155,6 +161,9 @@ func blindStateMounts(in SandboxPlanInput, add func(string, sandbox.Kind), check
 	if in.Blind.ClaudeJSONCopy != "" && in.Blind.ClaudeJSONAt != "" {
 		*mounts = append(*mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: in.Blind.ClaudeJSONCopy, Dest: filepath.Clean(in.Blind.ClaudeJSONAt)})
 	}
+	if in.Blind.CodexConfigCopy != "" && in.Blind.CodexConfigAt != "" {
+		*mounts = append(*mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: in.Blind.CodexConfigCopy, Dest: filepath.Clean(in.Blind.CodexConfigAt)})
+	}
 	return nil
 }
 
@@ -187,49 +196,81 @@ func (b *SandboxBlind) resolved(real func(string) string) *SandboxBlind {
 	out := *b
 	out.ClaudeProject, out.ClaudeJSONCopy, out.ClaudeJSONAt = real(b.ClaudeProject), real(b.ClaudeJSONCopy), real(b.ClaudeJSONAt)
 	out.Repository, out.toolRoot = real(b.Repository), real(b.toolRoot)
+	out.CodexConfigCopy, out.CodexConfigAt = real(b.CodexConfigCopy), real(b.CodexConfigAt)
 	return &out
 }
 
 // prepareBlind makes, on the host, what a blind session's sandbox mounts:
 // for Claude Code, its own project folder (named for its working folder, so
-// new and empty) and a copy of the global settings file without its record
-// of projects and repositories.
+// new and empty) and a copy of the global settings file without what tells
+// of other work or reaches it (its MCP servers); for Codex, a copy of its
+// config.toml without its MCP servers.
 func prepareBlind(in SandboxPlanInput, blind SandboxBlind) (SandboxBlind, error) {
-	if in.AgentKind != "claude-code" {
-		return blind, nil
+	switch in.AgentKind {
+	case "claude-code":
+		root := blindToolRoot(in)
+		blind.ClaudeProject = filepath.Join(root, "projects", transcript.ClaudeProjectFolder(in.WorkDir))
+		if err := os.MkdirAll(blind.ClaudeProject, 0o700); err != nil {
+			return SandboxBlind{}, err
+		}
+		at := filepath.Join(in.Home, ".claude.json")
+		if in.ClaudeConfigExplicit {
+			at = filepath.Join(in.ClaudeConfigDir, ".claude.json")
+		}
+		copied, err := blindCopy(in, at, "claude.json", stripClaudeJSON)
+		if copied != "" {
+			blind.ClaudeJSONCopy, blind.ClaudeJSONAt = copied, at
+		}
+		return blind, err
+	case "codex":
+		at := filepath.Join(blindToolRoot(in), "config.toml")
+		copied, err := blindCopy(in, at, "config.toml", stripCodexConfig)
+		if copied != "" {
+			blind.CodexConfigCopy, blind.CodexConfigAt = copied, at
+		}
+		return blind, err
 	}
-	root := blindToolRoot(in)
-	blind.ClaudeProject = filepath.Join(root, "projects", transcript.ClaudeProjectFolder(in.WorkDir))
-	if err := os.MkdirAll(blind.ClaudeProject, 0o700); err != nil {
-		return SandboxBlind{}, err
-	}
-	at := filepath.Join(in.Home, ".claude.json")
-	if in.ClaudeConfigExplicit {
-		at = filepath.Join(in.ClaudeConfigDir, ".claude.json")
-	}
-	raw, err := os.ReadFile(at)
+	return blind, nil
+}
+
+// blindCopy writes a stripped copy of a file of the tool's into the
+// execution's scratch folder, and says where; "" when the file is not
+// there.
+func blindCopy(in SandboxPlanInput, from, name string, strip func([]byte) ([]byte, error)) (string, error) {
+	raw, err := os.ReadFile(from)
 	if errors.Is(err, os.ErrNotExist) {
-		return blind, nil
+		return "", nil
 	}
 	if err != nil {
-		return SandboxBlind{}, err
+		return "", err
 	}
-	stripped, err := stripClaudeJSON(raw)
+	stripped, err := strip(raw)
 	if err != nil {
-		return SandboxBlind{}, fmt.Errorf("reading %s: %w", at, err)
+		return "", fmt.Errorf("reading %s: %w", from, err)
 	}
 	dir := filepath.Join(scratchFor(in).Dir(in.ExecutionID), "blind")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return SandboxBlind{}, err
+		return "", err
 	}
-	blind.ClaudeJSONCopy, blind.ClaudeJSONAt = filepath.Join(dir, "claude.json"), at
-	return blind, os.WriteFile(blind.ClaudeJSONCopy, stripped, 0o600)
+	copied := filepath.Join(dir, name)
+	return copied, os.WriteFile(copied, stripped, 0o600)
+}
+
+// stripCodexConfig is Codex's config.toml without its MCP servers.
+func stripCodexConfig(raw []byte) ([]byte, error) {
+	var config map[string]any
+	if err := toml.Unmarshal(raw, &config); err != nil {
+		return nil, err
+	}
+	delete(config, "mcp_servers")
+	return toml.Marshal(config)
 }
 
 // claudeJSONContext are the keys of Claude Code's global settings file that
-// tell of other work: each project's record (its last prompts among them)
-// and where each repository is checked out.
-var claudeJSONContext = []string{"projects", "githubRepoPaths"}
+// tell of other work or reach it: each project's record (its last prompts
+// among them), where each repository is checked out, and the operator's
+// own MCP servers, which Claude Code loads in every project.
+var claudeJSONContext = []string{"projects", "githubRepoPaths", "mcpServers"}
 
 // stripClaudeJSON is Claude Code's global settings file without what tells
 // of other work; its login and onboarding stay.

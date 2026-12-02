@@ -101,32 +101,65 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
 		}
-		if err := refuseBlind(ctx, db, execution.ID, req, blindAllowed); err != nil {
+		blind, err := refuseBlind(ctx, db, execution.ID, req, blindAllowed)
+		if err != nil {
 			return nil, err
 		}
-		return op(ctx, caller, req.Args)
+		out, err = op(ctx, caller, req.Args)
+		if blind && req.Op == "cli.run" && err == nil {
+			return blindCommandResult(out)
+		}
+		return out, err
 	}
+}
+
+// blindRunResult is what cli.run answers, as it reaches the agent.
+type blindRunResult struct {
+	Stdout []byte `json:"stdout"`
+	Stderr []byte `json:"stderr"`
+	Exit   int    `json:"exit"`
+}
+
+// blindAcknowledgement is all a blind session reads of a workflow step
+// command that succeeded: the run it prints holds the brief and the rounds
+// before (LEG-762). Its errors, which say what to fix, reach it as they are.
+var blindAcknowledgement = []byte(`{"ok":true}` + "\n")
+
+// blindCommandResult is a blind session's command result with its output
+// replaced by the acknowledgement.
+func blindCommandResult(out any) (any, error) {
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var result blindRunResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	result.Stdout = nil
+	if result.Exit == 0 {
+		result.Stdout = blindAcknowledgement
+	}
+	return result, nil
 }
 
 // refuseBlind refuses a blind session (LEG-762) what it may not ask: any
 // operation but those allowed, and any legato command but workflow step
-// complete and fail. A session whose blindness cannot be read is refused.
-func refuseBlind(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool) error {
+// complete and fail. It says whether the session is blind; one whose
+// blindness cannot be read is refused.
+func refuseBlind(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool) (bool, error) {
 	blind, err := db.ExecutionBlind(ctx, executionID)
-	if err != nil {
-		return err
-	}
-	if !blind {
-		return nil
+	if err != nil || !blind {
+		return false, err
 	}
 	const message = "this agent is blind: it sees only what it was given, and Legato serves it nothing else"
 	if !allowed[req.Op] {
-		return refuse("blind_session", message)
+		return true, refuse("blind_session", message)
 	}
 	if req.Op == "cli.run" && !blindCommand(req.Args) {
-		return refuse("blind_session", message+"; of legato, it may run only workflow step complete and workflow step fail")
+		return true, refuse("blind_session", message+"; of legato, it may run only workflow step complete and workflow step fail")
 	}
-	return nil
+	return true, nil
 }
 
 // blindCommand says whether a forwarded legato command is one a blind

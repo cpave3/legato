@@ -101,14 +101,15 @@ func TestABlindSessionReadsTheRepositoryOnlyWhenGivenIt(t *testing.T) {
 func TestABlindCodexSessionSeesOnlyItsLogin(t *testing.T) {
 	t.Parallel()
 	in := blindInput("codex")
-	in.Blind = &SandboxBlind{}
+	in.Blind = &SandboxBlind{CodexConfigCopy: "/var/home/me/.local/share/legato/sandbox/ex-1/blind/config.toml", CodexConfigAt: "/var/home/me/.codex/config.toml"}
 	plan, err := BuildSandboxPlan(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := mounted(plan)
-	if m["/var/home/me/.codex/auth.json"].Kind != sandbox.ReadWrite || m["/var/home/me/.codex/config.toml"].Kind != sandbox.ReadOnly {
-		t.Fatalf("auth %+v config %+v", m["/var/home/me/.codex/auth.json"], m["/var/home/me/.codex/config.toml"])
+	config := m["/var/home/me/.codex/config.toml"]
+	if m["/var/home/me/.codex/auth.json"].Kind != sandbox.ReadWrite || config.Kind != sandbox.ReadOnly || config.Path != in.Blind.CodexConfigCopy {
+		t.Fatalf("auth %+v config %+v: want the config's copy, read-only", m["/var/home/me/.codex/auth.json"], config)
 	}
 	for _, never := range []string{"/var/home/me/.codex", "/var/home/me/.codex/sessions", "/var/home/me/.claude"} {
 		if _, ok := m[never]; ok {

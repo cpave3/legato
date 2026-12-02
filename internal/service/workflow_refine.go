@@ -328,6 +328,9 @@ func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (Workfl
 	if err := r.save(state); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if err := r.holdRun(state.RunID, state.ID); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
 		"refine_id": state.ID, "new_author": state.NewAuthor, "artifact": state.Artifact, "open_path": filepath.Join(r.dir(state.ID), "open.md"),
 	}}, nil
@@ -629,4 +632,56 @@ func orDash(text string) string {
 		return "under way"
 	}
 	return text
+}
+
+// The refinements of runs that have not ended are held in
+// <data_dir>/refine/runs/<run>, so that a run that ends without reaching
+// refine.close (Stop at its gate, a cancel, a failure) still stops the
+// critic and a new author: the run-ended hook tells refine.close of it.
+
+// holdRun records that a run's refinement may leave agents running.
+func (r *RefineSteps) holdRun(runID, refineID string) error {
+	if !scratchName.MatchString(runID) {
+		return fmt.Errorf("run %q: not a plain name", runID)
+	}
+	dir := filepath.Join(r.dataDir, RefineFolder, "runs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, runID), []byte(refineID), 0o600)
+}
+
+// RunsHeld are the runs whose refinements may still leave agents running.
+func (e *refineClose) RunsHeld(context.Context) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(e.r.dataDir, RefineFolder, "runs"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	var runs []string
+	for _, entry := range entries {
+		runs = append(runs, entry.Name())
+	}
+	return runs, err
+}
+
+// RunEnded stops what a run's refinement left running: the critic, and a
+// new author unless the refinement ended clean with keep_author. It is
+// told again until it has let the run go, so it may run more than once.
+func (e *refineClose) RunEnded(ctx context.Context, end WorkflowRunEnd) {
+	r := e.r
+	if !scratchName.MatchString(end.RunID) {
+		return
+	}
+	held := filepath.Join(r.dataDir, RefineFolder, "runs", end.RunID)
+	raw, err := os.ReadFile(held)
+	if err != nil {
+		return
+	}
+	if state, err := r.load(strings.TrimSpace(string(raw))); err == nil {
+		r.stopSlot(ctx, state.TaskID, state.CriticSlot)
+		if state.NewAuthor && !(state.KeepAuthor && end.Status == "succeeded") {
+			r.stopSlot(ctx, state.AuthorTask, state.AuthorSlot)
+		}
+	}
+	_ = os.Remove(held)
 }
