@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest"
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react"
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import type { ReactNode } from "react"
 
@@ -113,7 +113,7 @@ describe("ReeveEntry", () => {
 
     render(wrap(<AgentSelect agents={agents} selectedId="a1" onSelect={() => {}} />))
     fireEvent.click(screen.getByRole("button", { name: /Agent:/ }))
-    const rows = screen.getByRole("group", { name: "Running agents" }).querySelectorAll("button")
+    const rows = within(screen.getByRole("group", { name: "Running agents" })).getAllByRole("treeitem")
     expect(rows[0].textContent).toContain("rv1")
   })
 
