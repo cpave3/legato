@@ -1,0 +1,95 @@
+---
+title: Designs
+description: Agents submit designs as live HTML frames on a task; you view them on a canvas, pin comments on them and approve them or ask for changes.
+sidebar:
+  order: 52
+---
+
+A design is a set of screens that an agent makes as HTML, CSS and JavaScript and submits to a task. You see the screens, called frames, side by side on a canvas in the web UI. They run live, so buttons and menus work. You pin comments to points on a frame, then approve the design, ask for changes or reject it. When you ask for changes, the agent reads your pins and submits the next revision.
+
+Only agents change a design. You comment and decide.
+
+A design is not a [plan](/legato/using/plans/). A plan is a document that you read and comment on line by line. A design is a canvas of working screens. They have the same states and the same decisions.
+
+## How an agent writes a design
+
+The agent writes the design as a folder, the bundle, normally under `.legato/designs/<name>/`:
+
+- `design.json`: the design's title and its frames.
+- the HTML file of each frame, and the CSS, JavaScript, images and fonts they use.
+
+Then it submits the bundle:
+
+```bash
+legato design submit .legato/designs/sidebar
+```
+
+The design takes the folder's name, `sidebar`, unless the agent gives `--name`. Legato checks the bundle and keeps a copy of every file as a revision. When the agent submits the bundle again, that is the next revision, and the design waits for your verdict again. Old revisions stay as they were.
+
+### `design.json`
+
+```json
+{
+  "schema_version": 1,
+  "title": "A narrower sidebar",
+  "summary": "Icons only below 1200 pixels.",
+  "frames": [
+    { "id": "desktop", "name": "Desktop", "entry": "desktop.html", "width": 1280, "height": 800, "thumbnail": "thumbs/desktop.png" },
+    { "id": "phone", "name": "Phone", "entry": "phone.html", "width": 390, "height": 844 }
+  ]
+}
+```
+
+- `id`: letters, digits, `_` and `-`, unique in the design. Pins remember it, so keep a frame's ID the same from one revision to the next.
+- `name`: what the canvas shows above the frame.
+- `entry`: the frame's HTML file, as a path in the bundle.
+- `width` and `height`: the frame's size in pixels, from 1 to 10000.
+- `thumbnail`: optional, a PNG file of the bundle that lists show. Legato does not make screenshots itself.
+
+### What a bundle may hold
+
+- At most 200 files and 25 MiB in all.
+- No links that lead out of the folder, and no links to folders.
+- Paths in `design.json` are relative, and do not climb out of the folder.
+
+A frame's HTML loads the bundle's other files with relative paths, such as `<link rel="stylesheet" href="style.css">`. It cannot load anything from the network: no CDN, no web fonts from another site, no API. Put everything it needs in the bundle.
+
+## The canvas
+
+Open a design from the **Designs** list of its task, or from Attention, where a design that waits for your verdict shows as **Open design**. The TUI's task detail lists a task's designs with their status and a link to the canvas.
+
+- **Move and zoom.** Drag the empty canvas to move it, and scroll or pinch to zoom. **Fit** shows every frame; **100%** shows them at their real size.
+- **Revisions.** Choose an earlier revision to see it as it was.
+- **Pins.** Turn on **Pin**, click a point on a frame and write your comment. The pin keeps the revision, the frame and the point. Legato also notes what the frame says is under the point, as a hint for the agent.
+- **Comments.** The comment list holds your pins and general comments. Edit a comment, resolve it, or open it again. Click one to go to its pin.
+- **On a phone** the canvas shows one frame at a time, with a picker to change frames.
+
+A pin made on an earlier revision shows on later revisions at the same frame and point, marked as from that revision, even when the element under it moved. A pin on a frame that a later revision no longer has shows in the comment list only.
+
+## Decisions
+
+| Decision | When | What happens |
+| --- | --- | --- |
+| **Approve** | The design is proposed. | The agent is told it may go on. When the work is done, it runs `legato design complete`. |
+| **Request changes** | The design is proposed. | Your open comments are sent to the agent, which reads them with `legato design feedback --json` and submits the next revision. |
+| **Reject** | The design is proposed, or changes were asked for. | The agent is told not to build on it. |
+| **Reopen** | The design was rejected. | It is proposed again. |
+
+If the agent's session has ended, the decision is still kept. The page says the agent could not be told, and the agent reads the feedback with `legato design feedback` when it next looks.
+
+`legato design feedback --json` gives each open comment with its frame, its point as fractions of the frame (`x` and `y` from the top left), the frame's size, the element hint, the text and the revision it was made on.
+
+## Security
+
+A design is code that an agent wrote, so Legato runs it apart from everything else:
+
+- Legato serves design files from a second address of its own, the content origin, on the next port after the web UI's (set it with [`designs.content_addr`](/legato/reference/configuration/)). It serves only the files of designs, and only at addresses that name a revision. It serves no API, and it reads no cookie or token.
+- Each frame runs in a sandboxed frame without the same-origin permission, so its code cannot read the Legato page around it, its cookies or its storage.
+- Every file comes with a content security policy that blocks all network requests (`connect-src 'none'`), forms and nested frames. A frame can load only its own bundle.
+- What a frame says is under a pin is kept as plain text and never shown as HTML.
+
+If you reach Legato through a firewall, open the content origin's port as you opened the web port. Without it, designs are listed but their frames do not show.
+
+The address of a revision's files is long and random, and anyone who has it can load those files. Legato gives it only to the web UI.
+
+See [Designs internals](https://github.com/cpave3/legato/blob/main/docs/ai/designs.md) on GitHub for how it works.

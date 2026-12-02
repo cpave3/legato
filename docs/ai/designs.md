@@ -1,0 +1,96 @@
+## Designs: internals
+
+The user guide is [Designs](../../site/src/content/docs/using/designs.md) (on the site at `/legato/using/designs/`). This file keeps what an agent working on Legato's code needs: storage, the content origin and its security rules, the API, the work engine, and where each part lives. Designs are LEG-768.
+
+A design is a canvas of live HTML frames that an agent submits to a task. The operator views the frames, pins comments on them and decides; only agents write designs (D2). Designs are separate from [plans](plans.md) (D1): their own tables, service and routes, with the same lifecycle.
+
+### Where it lives
+
+| Part | Files |
+| --- | --- |
+| Bundle checks | `internal/service/design_bundle.go` (`LoadDesignBundle`, `DesignManifest`, `DesignContentType`, `DesignNameFromDir`) |
+| Kept files | `internal/service/design_files.go` (`DesignFileStore`) |
+| Service | `internal/service/design.go` (`DesignService`) |
+| Store | `internal/engine/store/design.go`, migration `20261202T124833_designs.sql` |
+| CLI | `cmd/legato/design_cmd.go`, `internal/cli/design.go` (see [CLI](cli.md) § Design verbs) |
+| API | `internal/server/design.go` |
+| Content origin | `internal/server/design_content.go`, `internal/server/design_pin.js`, wired by `cmd/legato/design_runtime.go` (`wireDesigns`) |
+| Work engine | `WorkPlanFact.Design` (`work_facts.go`, `work_facts_read.go`, `work_decision.go`) |
+| TUI | `internal/tui/detail` (`SetDesigns`), `App.SetDesignService` |
+| Web UI | `web/src/pages/DesignPage.tsx`, `web/src/components/design/`, `web/src/lib/design.ts`, `web/src/hooks/useDesign.ts` |
+
+### The bundle
+
+A folder with `design.json` and the files its frames use. `design.json` is `schema_version: 1`, `title`, optional `summary`, and `frames`: each with `id` (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`, unique), `name`, `entry` (an `.html` or `.htm` file of the bundle), `width` and `height` (1 to 10000) and an optional `thumbnail` (a PNG of the bundle, checked by its signature). Unknown fields are refused.
+
+`LoadDesignBundle` reads every file under the folder but `design.json`: at most 200 files (`DesignBundleMaxFiles`) and 25 MiB in all (`DesignBundleMaxBytes`). A link counts only when it leads to a file inside the folder: a link out, a link that leads nowhere and a link to a folder are refused, as is anything but a regular file. A path with a control character, a backslash, `?` or `#`, or longer than 300 bytes is refused, so the content origin can serve every name as it is. Paths in `design.json` must be relative and must not climb out; `./phone/index.html` is kept as `phone/index.html`. Every refusal wraps `ErrDesignBundle`.
+
+Legato never parses the HTML, CSS or JS beyond these checks (D3).
+
+### Storage
+
+- `designs`: one row per task and name (`UNIQUE (task_id, name)`), with `status`, `latest_revision`, `author_task_id`, `author_slot` (where decisions are sent) and `source_bundle_path`. Deleted with its task.
+- `design_revisions`: immutable; `manifest_json` is the manifest as Legato normalised it, `bytes` the total size. The ID is `dr-` and 128 random bits: the content origin serves a revision's files to whoever names it, as an iframe cannot send a token, so the address is its capability.
+- `design_files`: each file of a revision by path, with its SHA-256, size and content type.
+- `design_comments`: a pin (`frame_id`, `x`, `y` as fractions of the frame from its top left, `viewport_w`/`viewport_h`, the untrusted `hint_selector` and `hint_text`) or a general comment (no frame), with the revision it was made on (`revision_id`, `revision`), `submitted_at` (sent to the agent with Request changes) and `resolved_at`.
+
+The files themselves are kept under `<data_dir>/design-files/<first two hex>/<sha256>` (`DesignFileStore`, folders `0700`, files `0600`), so a file the same in ten revisions is kept once and a kept file never changes. A web server sweeps the files no revision names when it starts (`DesignService.SweepFiles`), leaving those written in the last hour.
+
+### Lifecycle
+
+`proposed`, `changes_requested`, `approved`, `rejected`, `completed`, as for plans, in separate code:
+
+- Submit makes the next revision and puts the design back to `proposed`, whatever it was.
+- Request changes (from `proposed`) marks the open drafts submitted and tells the author.
+- Approve (from `proposed`) and Reject (from `proposed` or `changes_requested`) tell the author.
+- Reopen (from `rejected`) puts it back to `proposed`.
+- `legato design complete` (from `approved`) marks it done; completing again changes nothing.
+- `legato design withdraw` deletes a design that is not approved or completed.
+
+The author is told through `DesignMessenger` (the agent service's `QueueMessage`, addressed to `author_slot` with `WithAgentSlot`), with messages tagged `[legato design]`. The decision stands when the agent cannot be told: the service returns `ErrDesignAuthorOffline`, the API answers `200` with a `warning`, and the agent reads the feedback with `legato design feedback` when it next looks. Designs do not use the artifact claim and interaction queue of plans and reviews (`artifact_claims` allows only `plan` and `review`).
+
+`Feedback` is the open (unresolved) comments with the frame's name from any revision, the position, the viewport, the element hint and whether it was submitted. Pins keep their revision, frame and position across revisions (D5): a later revision shows them as from revision N, at the same frame and position, even when the element under them moved.
+
+### The content origin
+
+A second listener serves revision files, so a design's code never shares an origin with Legato (D4). `designs.content_addr` (file-only, `host:port` or `:port`) says where; empty, it is the web port + 1 (`config.DesignContentAddr`). It uses the web server's TLS. When it cannot listen, the API still lists designs, with `content_origin: ""`, and the web UI says the frames cannot show.
+
+`NewDesignContentHandler` serves only:
+
+- `GET|HEAD /r/<revision ID>/<path>`: a file of that revision, by its path in the bundle, with `ETag` its hash and `Cache-Control: private, max-age=31536000, immutable`. Anything else is `404`; other methods `405`.
+- `GET /_legato/pin.js`: the pin helper.
+
+Every response has `Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors <Legato's web origin>; sandbox allow-scripts`, `nosniff`, `Referrer-Policy: no-referrer` and a `Permissions-Policy` that denies devices. `frame-ancestors` is the scheme and host the request came to, on the web port (the page that embeds a frame built its address from that host); with no web port known it is `'none'`. The `sandbox` directive keeps a file opened by itself in an opaque origin too. `Access-Control-Allow-Origin: *` lets the frame's own module scripts and fonts load, which are CORS requests from an opaque origin; it reveals nothing the capability address does not.
+
+It reads no cookie, token or header but the path, sets no cookie, and serves no API route.
+
+The web UI embeds each frame as `<iframe sandbox="allow-scripts" src="<content_origin>/r/…">`, never with `allow-same-origin` and never as `srcdoc`.
+
+### Pins and the hint
+
+The canvas places a pin from a click on a transparent overlay in Legato's own page, above the frame: `{frame_id, x, y}` as fractions of the frame, with the frame's size as the viewport. Then it asks the frame what is there: the content origin puts `<script src="/_legato/pin.js">` first in every HTML file it serves (after the doctype, so the page keeps its rendering mode), which answers `{type: "legato-design-hint", id, x, y}` from its parent with `{type: "legato-design-hint-reply", id, selector, text}`: a short selector of the element under the point (up to three levels) and its text, at most 120 characters. The page takes a reply only from that frame's window, and saves the pin without a hint after a short wait. The hint is untrusted: the service keeps it as one line of printable text (`designHint`: 200 characters for the selector, 300 for the text), the web UI shows it as text, and the agent reads it as a hint.
+
+### API
+
+| Route | What |
+| --- | --- |
+| `GET /api/tasks/{id}/designs` | `{designs: [DesignListItem], content_origin}`, newest first; `404` for no task |
+| `GET /api/designs` | the same, of the designs that wait for a verdict |
+| `GET /api/designs/{id}[?revision=N]` | `DesignView` (design, revision, frames with `url`, files, revisions, comments) and `content_origin` |
+| `POST /api/designs/{id}/comments` | `DesignCommentInput`; `201` with the comment |
+| `PATCH /api/designs/{id}/comments/{comment_id}` | `{body}` and/or `{resolved}` |
+| `POST /api/designs/{id}/request-changes`, `/approve`, `/reject`, `/reopen` | `{status: "ok"}`, with `warning` when the agent was not told; `400` when the status does not allow it |
+
+The reads are classed `read` and the rest `change` (`route_class_table.go`). Changes publish `EventDesignChanged`, which the web server sends on as the `design_changed` WebSocket message; the CLI's broadcast `design_changed` over IPC reaches it the same way.
+
+### Attention, Mission Control and the work engine
+
+A design is read into its card's `WorkFacts.Plans` as a `WorkPlanFact` with `Design: true` and the ID `design:<design ID>`, by the card's task (a design belongs to its card for good, so it needs no link). A proposed design is then a decision of kind `plan` (`plan:design:<id>@<revision>`), verb **Open design**, target `/designs/<id>`, cleared by a verdict, as a proposed plan is: Needs you, Attention's work producer and Mission Control show it. `ListWorkOperatorActs` counts an approval or rejection. Park does not reject designs. Its `ExecutionID` is the author's when the author is in the main slot.
+
+### TUI
+
+The task detail lists the task's designs on its metadata line: name, status, revision, open comments and the web link (`<web URL>/designs/<id>`) when the web UI's address is known. There is no canvas in the TUI.
+
+### Not in v1
+
+Share links and their origin, pins from the browser extension (Scope), export, design systems, people editing a design, rendering thumbnails (the agent may include PNGs), and merging designs with plans.
