@@ -329,3 +329,29 @@ func TestReadPlanDocumentFollowsNoLink(t *testing.T) {
 		t.Fatalf("read %q, %v", text, err)
 	}
 }
+
+// The collector copies the Markdown alone: the images it shows are read
+// from the folder it was collected from, with the bundle rules.
+func TestPlanPublishShowsTheImagesBesideTheCollectedFile(t *testing.T) {
+	t.Parallel()
+	f := newPlanPublishFixture(t)
+	f.plans.SetImageDir(t.TempDir())
+	dir := filepath.Dir(f.path)
+	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "board.png"), pngImage("board"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.path, []byte("# AG-123 spec\n\n![Board](assets/board.png)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view := f.start(t, "approval: none")
+	if status, after := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != "succeeded" {
+		t.Fatalf("step = %s: %s", status, stepOf(t, after, "publish").Error)
+	}
+	plan, err := f.plans.Plan(context.Background(), "pl-AG-123-AG-123 spec")
+	if err != nil || len(plan.Images) != 1 {
+		t.Fatalf("plan images = %+v, %v", plan, err)
+	}
+}
