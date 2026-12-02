@@ -73,30 +73,34 @@ func NewPlanPublishExecutor(plans PlanPublisher, runs planPublishRuns, agents pl
 // It returns the folder the document's images are files of: the folder in
 // the producing step's working directory the file was collected from (the
 // collector copies the Markdown alone), else the copy's own folder.
-func (e *PlanPublishExecutor) managedOutput(ctx context.Context, runID, path string) (string, error) {
+func (e *PlanPublishExecutor) managedOutput(ctx context.Context, runID, path string) (dir, root string, err error) {
 	if e.runs == nil {
-		return "", errors.New("plan.publish needs the run's file outputs, which this Legato was not given")
+		return "", "", errors.New("plan.publish needs the run's file outputs, which this Legato was not given")
 	}
 	view, err := e.runs.GetWorkflowRun(ctx, runID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	index := slices.IndexFunc(view.Artifacts, func(artifact store.WorkflowArtifact) bool { return artifact.ManagedPath == path })
 	if index < 0 {
-		return "", fmt.Errorf("with body_path must be an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}: %q", path)
+		return "", "", fmt.Errorf("with body_path must be an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}: %q", path)
 	}
-	return outputImageDir(view, view.Artifacts[index]), nil
+	dir, root = outputImageDir(view, view.Artifacts[index])
+	return dir, root, nil
 }
 
 // outputImageDir is the folder an output's file was collected from, in its
-// attempt's working directory; its copy's folder when that is unknown.
-func outputImageDir(view *store.WorkflowRunView, artifact store.WorkflowArtifact) string {
+// attempt's working directory, and that working directory, which Legato
+// chose and which must hold where the images' links lead (the folder
+// itself is the agent's, and could be a link); the copy's folder, alone,
+// when the working directory is unknown.
+func outputImageDir(view *store.WorkflowRunView, artifact store.WorkflowArtifact) (dir, root string) {
 	for _, attempt := range view.Attempts {
 		if attempt.ID == artifact.AttemptID && attempt.WorkingDir != "" && filepath.IsLocal(artifact.OriginalPath) {
-			return filepath.Join(attempt.WorkingDir, filepath.Dir(artifact.OriginalPath))
+			return filepath.Join(attempt.WorkingDir, filepath.Dir(artifact.OriginalPath)), attempt.WorkingDir
 		}
 	}
-	return filepath.Dir(artifact.ManagedPath)
+	return filepath.Dir(artifact.ManagedPath), filepath.Dir(artifact.ManagedPath)
 }
 
 func (e *PlanPublishExecutor) Type() string { return PlanPublishStepType }
@@ -175,7 +179,7 @@ func (e *PlanPublishExecutor) Start(ctx context.Context, step ResolvedWorkflowSt
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	if target.in.ImageDir, err = e.managedOutput(ctx, step.RunID, target.in.Path); err != nil {
+	if target.in.ImageDir, target.in.ImageRoot, err = e.managedOutput(ctx, step.RunID, target.in.Path); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
 	published, err := e.plans.Publish(ctx, target.in)

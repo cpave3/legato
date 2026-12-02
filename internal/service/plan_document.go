@@ -43,6 +43,10 @@ type PlanPublishInput struct {
 	// collector copies the Markdown alone. The bundle rules hold there: no
 	// path or link that leads out of it, raster images only.
 	ImageDir string
+	// ImageRoot, with ImageDir, is the folder Legato chose that must hold
+	// where the images' links lead (the producing step's working
+	// directory): ImageDir itself may be a link an agent made.
+	ImageRoot string
 }
 
 // PlanPublished is what Publish did.
@@ -76,7 +80,7 @@ func (p *PlanService) Publish(ctx context.Context, in PlanPublishInput) (*PlanPu
 	manifest := PlanManifest{SchemaVersion: 1, Title: title}
 	view, err := p.storeRevision(ctx, planDraft{
 		taskID: in.TaskID, name: in.Name, manifest: manifest, manifestJSON: `{"schema_version":1}`, markdown: markdown,
-		label: filepath.Base(in.Path), imageDir: cmp.Or(in.ImageDir, filepath.Dir(in.Path)), kind: in.Kind, approval: in.Approval,
+		label: filepath.Base(in.Path), imageDir: cmp.Or(in.ImageDir, filepath.Dir(in.Path)), imageRoot: in.ImageRoot, kind: in.Kind, approval: in.Approval,
 		source: store.PlanSourceWorkflow,
 	})
 	if err != nil {

@@ -64,14 +64,17 @@ func (p *PlanService) OpenImage(folder, file string) (*AgentUIImageFile, error) 
 // Markdown names, for a bundle in bundleDir. It stores nothing, so a plan
 // can be checked before it is submitted.
 func PlanImageProblems(markdown []byte, bundleDir string) []planvalidate.Diagnostic {
-	_, problems := findMarkdownImages(string(markdown), planBundleImage(bundleDir))
+	_, problems := findMarkdownImages(string(markdown), planBundleImage(bundleDir, bundleDir))
 	return problems
 }
 
 // planBundleImage resolves an image a plan's Markdown names to a file of
 // its bundle. A plan shows only files of its own bundle, so that the bundle
-// is whole by itself.
-func planBundleImage(bundleDir string) func(destination string) (string, error) {
+// is whole by itself. root is the folder that must hold where the image's
+// links lead: the bundle itself, or a folder above it that Legato chose
+// (an output's working directory), since a link at the bundle's own place
+// would otherwise move the whole bundle somewhere else.
+func planBundleImage(bundleDir, root string) func(destination string) (string, error) {
 	outside := errors.New("a plan's image must be a file inside the plan bundle, named by a relative path such as assets/board.png")
 	return func(destination string) (string, error) {
 		if filepath.IsAbs(destination) {
@@ -86,8 +89,8 @@ func planBundleImage(bundleDir string) func(destination string) (string, error) 
 		if err != nil {
 			return named, nil
 		}
-		root, err := filepath.EvalSymlinks(bundleDir)
-		if err != nil || !pathWithin(root, resolved) {
+		trusted, err := filepath.EvalSymlinks(root)
+		if err != nil || !pathWithin(trusted, resolved) {
 			return "", outside
 		}
 		return resolved, nil
@@ -253,8 +256,10 @@ type planDraft struct {
 	markdown     string
 	// label names the Markdown in an error, such as plan.md.
 	label string
-	// imageDir is the folder the Markdown's images are files of.
-	imageDir string
+	// imageDir is the folder the Markdown's images are files of, and
+	// imageRoot, when set, the folder their links must lead into: by
+	// default imageDir.
+	imageDir, imageRoot string
 	// kind and approval are the plan's; empty keeps an existing plan's,
 	// else plan and required.
 	kind, approval string
@@ -331,7 +336,7 @@ func checkPlanDraft(draft planDraft) ([]markdownImage, error) {
 		}
 		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
 	}
-	found, imageProblems := findMarkdownImages(draft.markdown, planBundleImage(draft.imageDir))
+	found, imageProblems := findMarkdownImages(draft.markdown, planBundleImage(draft.imageDir, cmp.Or(draft.imageRoot, draft.imageDir)))
 	if len(imageProblems) != 0 {
 		return nil, fmt.Errorf("validate %s:\n%w", draft.label, imageProblemsError(draft.label, imageProblems))
 	}

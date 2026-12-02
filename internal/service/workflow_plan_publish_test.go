@@ -54,6 +54,19 @@ type planPublishFixture struct {
 	path      string
 	// rawPath, when set, is published as it is, not as an output.
 	rawPath string
+	// between runs after the writer's file is collected and before the
+	// publish step starts.
+	between func()
+	// outputPath is the writer's file output, relative to its folder:
+	// spec.md unless a test names another.
+	outputPath string
+}
+
+func (f *planPublishFixture) output() string {
+	if f.outputPath != "" {
+		return f.outputPath
+	}
+	return "spec.md"
 }
 
 func newPlanPublishFixture(t *testing.T) *planPublishFixture {
@@ -68,13 +81,33 @@ func newPlanPublishFixture(t *testing.T) *planPublishFixture {
 	author := &fakePlanAuthor{}
 	workDir := t.TempDir()
 	writer := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent", WorkingDir: workDir}}
-	workflows := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{writer, NewPlanPublishExecutor(plans, db, author, ""), NewTaskContextExecutor(NewBoardService(db, nil))}, t.TempDir())
+	f := &planPublishFixture{plans: plans, author: author}
+	between := &callbackExecutor{typeName: "file.remove", run: func() {
+		if f.between != nil {
+			f.between()
+		}
+	}}
+	workflows := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{writer, between, NewPlanPublishExecutor(plans, db, author, ""), NewTaskContextExecutor(NewBoardService(db, nil))}, t.TempDir())
 	path := filepath.Join(workDir, "spec.md")
 	if err := os.WriteFile(path, []byte("# AG-123 spec\n\nThe store is SQLite.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return &planPublishFixture{workflows: workflows, plans: plans, author: author, path: path}
+	f.workflows, f.path = workflows, path
+	return f
 }
+
+// callbackExecutor runs a function as its step, and succeeds.
+type callbackExecutor struct {
+	typeName string
+	run      func()
+}
+
+func (c *callbackExecutor) Type() string { return c.typeName }
+func (c *callbackExecutor) Start(context.Context, ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
+	c.run()
+	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{}}, nil
+}
+func (c *callbackExecutor) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
 
 func (f *planPublishFixture) start(t *testing.T, with string) *store.WorkflowRunView {
 	t.Helper()
@@ -87,7 +120,11 @@ steps:
     type: agent.run
     with: {prompt: write}
     outputs:
-      spec: {type: file, path: spec.md}
+      spec: {type: file, path: ` + f.output() + `}
+  - id: between
+    title: Between the writer and the publisher
+    type: file.remove
+    with: {working_dir: /nonexistent, path: x}
   - id: publish
     title: Publish the spec
     type: plan.publish
@@ -106,7 +143,7 @@ steps:
 		t.Fatal(err)
 	}
 	// The writer completes with its file; the publish step starts then.
-	_, _ = f.workflows.Complete(context.Background(), view.Run.ID, "write", view.Attempts[0].ID, nil, map[string]string{"spec": "spec.md"})
+	_, _ = f.workflows.Complete(context.Background(), view.Run.ID, "write", view.Attempts[0].ID, nil, map[string]string{"spec": f.output()})
 	return view
 }
 
@@ -188,8 +225,8 @@ func TestPlanPublishRejectedFailsTheStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
-	if status != "failed" || after.Run.Status != "failed" || !strings.Contains(after.Attempts[0].Error, "rejected") {
-		t.Fatalf("step = %s, run = %s, attempt = %+v", status, after.Run.Status, after.Attempts[0])
+	if status != "failed" || after.Run.Status != "failed" || !strings.Contains(stepOf(t, after, "publish").Error, "rejected") {
+		t.Fatalf("step = %s, run = %s, step = %+v", status, after.Run.Status, stepOf(t, after, "publish"))
 	}
 }
 
@@ -353,5 +390,43 @@ func TestPlanPublishShowsTheImagesBesideTheCollectedFile(t *testing.T) {
 	plan, err := f.plans.Plan(context.Background(), "pl-AG-123-AG-123 spec")
 	if err != nil || len(plan.Images) != 1 {
 		t.Fatalf("plan images = %+v, %v", plan, err)
+	}
+}
+
+// The folder an output was collected from is the agent's: replaced with a
+// link to a folder only the host may read, between the step that wrote the
+// document and the one that publishes it, it shows nothing from there.
+// Images must lead into the producing step's working directory.
+func TestPlanPublishShowsNoImageFromAFolderLinkedOutOfTheWorkingDirectory(t *testing.T) {
+	t.Parallel()
+	f := newPlanPublishFixture(t)
+	f.plans.SetImageDir(t.TempDir())
+	docs := filepath.Join(filepath.Dir(f.path), "docs")
+	if err := os.MkdirAll(docs, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(docs, "spec.md"), []byte("# AG-123 spec\n\n![Private](private.png)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	private := t.TempDir()
+	if err := os.WriteFile(filepath.Join(private, "private.png"), pngImage("SENTINEL"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.outputPath = "docs/spec.md"
+	f.between = func() {
+		if err := os.RemoveAll(docs); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(private, docs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view := f.start(t, "approval: none")
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "failed" || !strings.Contains(stepOf(t, after, "publish").Error, "private.png") {
+		t.Fatalf("step = %s: %q", status, stepOf(t, after, "publish").Error)
+	}
+	if _, err := f.plans.Resolve(context.Background(), "AG-123", "AG-123 spec"); err == nil {
+		t.Fatal("a plan was published with the host's image")
 	}
 }
