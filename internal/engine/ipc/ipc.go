@@ -26,6 +26,7 @@ type Message struct {
 	StepID         string `json:"step_id,omitempty"`          // review step identity for review_changed
 	Kind           string `json:"kind,omitempty"`             // mutation kind for review_changed/plan_changed
 	PlanID         string `json:"plan_id,omitempty"`          // durable plan identity for plan_changed
+	DesignID       string `json:"design_id,omitempty"`        // design identity for design_changed
 	RevisionID     string `json:"revision_id,omitempty"`      // plan revision identity for plan_changed
 	WorkflowRunID  string `json:"workflow_run_id,omitempty"`  // workflow identity for workflow_changed
 	WorkflowStepID string `json:"workflow_step_id,omitempty"` // workflow step identity for workflow_changed
