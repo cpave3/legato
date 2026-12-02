@@ -72,25 +72,6 @@ describe("AgentSidebar", () => {
     expect(order).toEqual(["asks-one", "failed-one", "idle-one", "busy-one"])
   })
 
-  it("keeps a swarm's agents together, the conductor first, inside a state", () => {
-    render(
-      <AgentSidebar
-        agents={[
-          { ...longAgent, id: 1, task_id: "solo", activity: "working" },
-          { ...longAgent, id: 2, task_id: "worker-a", activity: "working", parent_task_id: "P", role: "backend" },
-          { ...longAgent, id: 3, task_id: "conductor", activity: "working", parent_task_id: "P", role: "conductor" },
-        ]}
-        selectedId={null}
-        onSelect={() => {}}
-        onSpawn={() => {}}
-      />,
-    )
-    const order = screen.getAllByRole("button").map((button) => button.getAttribute("data-agent")).filter(Boolean)
-    expect(order).toEqual(["conductor", "worker-a", "solo"])
-    expect(screen.getByTitle("Swarm conductor")).toBeTruthy()
-    expect(screen.getByTitle("Worker role: backend")).toBeTruthy()
-  })
-
   it("shows how long an agent has been in its state, its tool, and how full its context is", () => {
     render(
       <AgentSidebar
@@ -236,11 +217,11 @@ describe("AgentSidebar", () => {
     expect(screen.queryByRole("heading", { name: /Your turn/ })).toBeNull()
   })
 
-  it("marks a swarm worker by its role, indented with the swarm's menu, and an agent that notifies", () => {
+  it("marks an agent that notifies, and gives a lone agent no menu of its own", () => {
     render(
       <AgentSidebar
         agents={[
-          { ...longAgent, id: 1, task_id: "worker-a", parent_task_id: "P", role: "tester", notify_enabled: true },
+          { ...longAgent, id: 1, task_id: "loud", notify_enabled: true },
           { ...longAgent, id: 2, task_id: "solo", activity: "" },
         ]}
         selectedId="solo"
@@ -248,15 +229,9 @@ describe("AgentSidebar", () => {
         onSpawn={() => {}}
       />,
     )
-    const worker = screen.getByRole("button", { name: /worker-a/ })
-    expect(within(worker).getByTitle("Worker role: tester").textContent).toBe("tester")
-    expect(within(worker).getByLabelText("Notifications on")).toBeTruthy()
-    const row = worker.parentElement as HTMLElement
-    expect(row.className).toContain("ml-3")
-    expect(row.querySelectorAll("button").length).toBeGreaterThan(1)
+    expect(within(screen.getByRole("button", { name: /loud/ })).getByLabelText("Notifications on")).toBeTruthy()
     const solo = screen.getByRole("button", { name: /^solo/ })
     expect(solo.parentElement?.className).toContain("bg-lw-selected")
-    expect(solo.parentElement?.className).not.toContain("ml-3")
     expect(within(solo).queryByLabelText("Notifications on")).toBeNull()
     expect(solo.parentElement?.querySelectorAll(":scope > div > button").length).toBe(0)
   })
@@ -273,5 +248,23 @@ describe("AgentSidebar", () => {
     )
     expect(within(screen.getByRole("button", { name: /idle-one/ })).getByText("1")).toBeTruthy()
     expect(within(screen.getByRole("button", { name: /busy-one/ })).getByText("2")).toBeTruthy()
+  })
+
+  it("says no agents are running beside the Reeve, with a way to start one", () => {
+    const onSpawn = vi.fn()
+    render(<AgentSidebar agents={[{ ...longAgent, task_id: "reeve", reeve: true }]} selectedId={null} onSelect={() => {}} onSpawn={onSpawn} reeve={<div>Reeve</div>} />)
+    expect(screen.getByText("No agents are running.")).toBeTruthy()
+    fireEvent.click(screen.getByText("Spawn agent"))
+    expect(onSpawn).toHaveBeenCalled()
+  })
+
+  it("keeps the last list, faded, while the server is lost, with a retry", () => {
+    const onRetry = vi.fn()
+    render(<AgentSidebar agents={[longAgent]} selectedId={null} onSelect={() => {}} onSpawn={() => {}} stale={{ asOf: new Date(2026, 11, 2, 9, 5), onRetry }} />)
+    const banner = screen.getByRole("status")
+    expect(banner.textContent).toMatch(/^As of .*09.05.* · reconnecting/)
+    fireEvent.click(within(banner).getByRole("button", { name: "Retry" }))
+    expect(onRetry).toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: /task-with-an/ }).closest(".opacity-55")).toBeTruthy()
   })
 })

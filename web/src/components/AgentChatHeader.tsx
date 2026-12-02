@@ -15,6 +15,7 @@ import { useReeveName } from "../lib/reeveName"
 import type { BackgroundJob } from "../lib/agentWire"
 import type { AgentMenuEntry } from "../lib/agentMenu"
 import { totalsInWords, type ChangesTotals } from "../lib/agentChanges"
+import { SlotTabs } from "./SlotTabs"
 
 export type AgentChatState = "needs-you" | "running" | "background" | "error" | "idle"
 
@@ -253,6 +254,8 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
           {!phone && panels && <SidePanelSwitch {...panels} />}
           <AgentMoreMenu entries={entries} touch label={fresh > 0 ? `More actions, ${fresh} new artifact${fresh === 1 ? "" : "s"}` : undefined} marked={fresh > 0} />
         </div>
+        {/* The other agents of its task; on a phone they are under the picker. */}
+        {!phone && <SlotTabs taskId={taskId} className="basis-full" />}
       </header>
     </>
   )

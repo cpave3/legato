@@ -1,32 +1,49 @@
 import type { AgentInfo } from "./agentWire"
-import { agentSections, type AgentListSection } from "./agentList"
+import { glanceSection } from "./agentStage"
+import { taskEntries, taskListOrder, taskRanked, type TaskEntry } from "./agentTasks"
 
-// One group of the agent list: its agents in the order the list shows them,
-// under what they are doing. name is null for the agents in no group.
+// One group of the agent list: its tasks, then its agents in the order the
+// list draws them. name is null for the agents in no group.
 export interface AgentGroupBlock {
   name: string | null
   agents: AgentInfo[]
-  sections: AgentListSection[]
-  // How many of its agents need the person: waiting on them, or in error.
+  // Its tasks, those that need the operator first (taskRanked).
+  entries: TaskEntry[]
+  // How many of its agents need the operator: waiting on them, or in error.
   needsYou: number
+}
+
+function groupName(agent: AgentInfo): string | null {
+  return agent.group?.trim() || null
+}
+
+// The group a task is listed in: its primary's (an agent of a run's own task
+// may be in another group than the card it joined).
+function entryGroup(entry: TaskEntry): string | null {
+  return groupName(entry.kind === "single" ? entry.agent : entry.primary)
+}
+
+function entryAgents(entry: TaskEntry): AgentInfo[] {
+  return entry.kind === "single" ? [entry.agent] : entry.slots.map((slot) => slot.agent)
 }
 
 // agentGroupLayout lists agents by group: the known groups (the defaults,
 // then those made here) even when empty, then the other groups in use in
-// name order, then the agents in no group. Inside a group they keep the
-// status order of agentSections.
+// name order, then the agents in no group. Inside a group the agents of one
+// task stay together, the tasks that need the operator first.
 export function agentGroupLayout(agents: AgentInfo[], known: string[], options: { withUngrouped?: boolean } = {}): AgentGroupBlock[] {
   const names = [...new Set(known.map((name) => name.trim()).filter(Boolean))]
-  const inUse = [...new Set(agents.map((agent) => agent.group?.trim() ?? "").filter((name) => name && !names.includes(name)))]
+  const entries = taskEntries(agents)
+  const inUse = [...new Set(entries.map(entryGroup).filter((name): name is string => Boolean(name) && !names.includes(name!)))]
   inUse.sort((a, b) => a.localeCompare(b))
   const block = (name: string | null): AgentGroupBlock => {
-    const members = agents.filter((agent) => (agent.group?.trim() || null) === name)
-    const sections = agentSections(members)
+    const mine = taskRanked(entries.filter((entry) => entryGroup(entry) === name))
+    const members = mine.flatMap(entryAgents)
     return {
       name,
-      agents: sections.flatMap((section) => section.agents),
-      sections,
-      needsYou: sections.find((section) => section.section === "needs-you")?.agents.length ?? 0,
+      agents: members,
+      entries: mine,
+      needsYou: members.filter((agent) => glanceSection(agent) === "needs-you").length,
     }
   }
   const blocks = [...names, ...inUse].map(block)
@@ -35,10 +52,15 @@ export function agentGroupLayout(agents: AgentInfo[], known: string[], options: 
   return blocks
 }
 
-// groupedListOrder is the order a grouped list shows its agents in, the one
-// the number keys switch by: the agents of collapsed groups are not shown.
-export function groupedListOrder(blocks: AgentGroupBlock[], isCollapsed: (name: string | null) => boolean): AgentInfo[] {
-  return blocks.filter((block) => !isCollapsed(block.name)).flatMap((block) => block.agents)
+// groupedListOrder is the order a grouped list draws its agents in, the one
+// the number keys switch by: collapsed groups draw none, and a collapsed task
+// draws one row.
+export function groupedListOrder(
+  blocks: AgentGroupBlock[],
+  isCollapsed: (name: string | null) => boolean,
+  isTaskCollapsed: (key: string) => boolean = () => false,
+): AgentInfo[] {
+  return blocks.filter((block) => !isCollapsed(block.name)).flatMap((block) => taskListOrder(block.entries, isTaskCollapsed))
 }
 
 // hasGroups says whether any agent is in a group, which makes the grouped

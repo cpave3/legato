@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, type RefObject } from "react"
 import { isEditableTarget } from "../../hooks/useMacroHotkeys"
 import type { AgentInfo } from "../../lib/agentWire"
 import type { PromptBarHandle } from "../PromptBar"
+import { nextSlot } from "../../lib/agentTasks"
 
 // The Agents page's keys. Each is a layout effect, so a key works from the
 // moment the agents are shown, not one turn later.
@@ -52,10 +53,27 @@ export function useVoiceKeys(active: boolean, bar: RefObject<PromptBarHandle | n
   }, [active, bar])
 }
 
-// Switching agents: the modifier and the agent's number in the list. Answers
-// whether the modifier is held, which shows the numbers.
-export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: {
+// The modifier and ` puts the next agent of the task in view in view. Says
+// whether the key was `, which then switches nothing else.
+function switchSlot(e: globalThis.KeyboardEvent, agents: AgentInfo[], selectedId: string | null, onSwitch: (taskId: string) => void): boolean {
+  if (e.code !== "Backquote" && e.key !== "`") return false
+  const next = nextSlot(agents, selectedId)
+  if (next) {
+    e.preventDefault()
+    onSwitch(next)
+  }
+  return true
+}
+
+// Switching agents: the modifier and the agent's number in the list, or the
+// modifier and ` for the next agent of the same task. Answers whether the
+// modifier is held, which shows the numbers.
+export function useAgentSwitchKeys({ agents, slotAgents = agents, listOrder, selectedId, onSwitch }: {
+  // The agents the list shows, which the numbers switch between.
   agents: AgentInfo[]
+  // Every agent the slot tabs may name, for the next-slot key: the list's
+  // stage filter does not hide a task's other slots from it.
+  slotAgents?: AgentInfo[]
   listOrder: (agents: AgentInfo[]) => AgentInfo[]
   selectedId: string | null
   onSwitch: (taskId: string) => void
@@ -65,6 +83,7 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!isModifierActive(e)) return
       setModifierHeld(true)
+      if (switchSlot(e, slotAgents, selectedId, onSwitch)) return
       const digit = parseInt(e.key, 10)
       if (!(digit >= 1 && digit <= 9)) return
       e.preventDefault()
@@ -84,7 +103,7 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
       window.removeEventListener("keyup", onKeyUp)
       window.removeEventListener("blur", onBlur)
     }
-  }, [agents, listOrder, selectedId, onSwitch])
+  }, [agents, slotAgents, listOrder, selectedId, onSwitch])
   return modifierHeld
 }
 

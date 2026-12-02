@@ -16,6 +16,7 @@ import { StartSwarmModal } from "../components/StartSwarmModal"
 import { SpawnEphemeralModal } from "../components/SpawnEphemeralModal"
 import { SwarmCommandCenter } from "../components/SwarmCommandCenter"
 import { AgentPickerBar } from "../components/AgentSelect"
+import { AgentSlotsProvider, SlotTabs } from "../components/SlotTabs"
 import { ReeveEntry } from "../components/ReeveEntry"
 import { AgentArtifactPanel } from "../components/AgentArtifactPanel"
 import { useServer } from "../hooks/useServer"
@@ -59,8 +60,18 @@ function useMobile(): boolean {
   return mobile
 }
 
+// What the list says while the server is lost: when it was last current,
+// and how to try again; undefined while connected.
+function useStaleList(agents: AgentInfo[], lost: boolean, onRetry: () => void) {
+  const [asOf, setAsOf] = useState<Date | null>(null)
+  useEffect(() => {
+    if (!lost) setAsOf(new Date())
+  }, [agents, lost])
+  return lost ? { asOf, onRetry } : undefined
+}
+
 export function AgentsPage() {
-  const { send, connected } = useWebSocket()
+  const { send, connected, lost, reconnect } = useWebSocket()
   const { baseUrl } = useServer()
   const { selectedAgentId: selectedId, setSelectedAgentId: setSelectedId } = useAgentSelection()
   const { workflowRun, graph, ensemble, graphFocus, showEnsemble, followLayout } = useAgentsAddress()
@@ -96,6 +107,7 @@ export function AgentsPage() {
   }, [hearPrompt, hearMessages])
   const { agents, fetchAgents } = useAgentFeed(selectedId, onMessage)
   const contexts = useAgentContexts(agents)
+  const stale = useStaleList(agents, lost, () => { reconnect(); void fetchAgents() })
   const link = useAgentLink(agents, setSelectedId)
   useVoiceKeys(Boolean(voiceEnabled && selectedId), promptBarRef)
 
@@ -154,7 +166,7 @@ export function AgentsPage() {
     handleSelect(taskId)
     triggerGlitch()
   }, [handleSelect, triggerGlitch])
-  const modifierHeld = useAgentSwitchKeys({ agents: shownAgents, listOrder: agentGroups.listOrder, selectedId, onSwitch: switchTo })
+  const modifierHeld = useAgentSwitchKeys({ agents: shownAgents, slotAgents: runningAgents, listOrder: agentGroups.listOrder, selectedId, onSwitch: switchTo })
 
   const isMobile = useMobile()
   const side = useSidePanels({ selectedId, agent: selectedAgent, swarmInView: Boolean(swarm.parentId), related, link })
@@ -286,6 +298,7 @@ export function AgentsPage() {
   }
 
   return (
+    <AgentSlotsProvider agents={runningAgents} onSelect={handleSelect}>
     <div className="flex h-full flex-col overflow-hidden md:flex-row">
       {isMobile ? (
         <AgentPickerBar
@@ -315,11 +328,13 @@ export function AgentsPage() {
           grouping={agentGroups.grouping}
           stageFilter={stageFilter.stage}
           onStageFilter={stageFilter.setStage}
+          stale={stale}
           preparing={<><InterruptedAgents /><PreparingAgents /><SessionHistoryLink /></>}
           reeve={<ReeveEntry baseUrl={baseUrl} agent={reeve} selected={reeveSelected} onSelect={handleSelect} />}
           usage={<UsageStrip className="px-2 pb-2" />}
         />
       )}
+      {isMobile && selectedId && <SlotTabs taskId={selectedId} phone />}
       {isMobile && <InterruptedAgents className="border-b border-lw-line px-2 pb-2" />}
       {isMobile && <PreparingAgents className="border-b border-lw-line px-2 pb-2" />}
       {isMobile && <SessionHistoryLink className="border-b border-lw-line" />}
@@ -435,5 +450,6 @@ export function AgentsPage() {
         }}
       />
     </div>
+    </AgentSlotsProvider>
   )
 }

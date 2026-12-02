@@ -120,15 +120,15 @@ describe("AgentSelect grouped", () => {
         grouping={{
           mode: "group", setMode: vi.fn(), known: [], defaults: [],
           isCollapsed: (name) => name === "Tooling", toggle, collapseOthers: vi.fn(), move: vi.fn(),
-          newGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(),
+          newGroup: vi.fn(), renameGroup: vi.fn(), deleteGroup: vi.fn(), tasks: { isCollapsed: () => false, toggle: vi.fn() },
         }}
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
-    const tooling = screen.getByRole("button", { name: "Tooling, 2, 1 need you" })
+    const tooling = screen.getByRole("treeitem", { name: "Tooling, 2, 1 need you" })
     expect(tooling.getAttribute("aria-expanded")).toBe("false")
     expect(screen.queryByText("Task a")).toBeNull()
-    expect(screen.getByRole("button", { name: "Ungrouped, 1" }).getAttribute("aria-expanded")).toBe("true")
+    expect(screen.getByRole("treeitem", { name: "Ungrouped, 1" }).getAttribute("aria-expanded")).toBe("true")
 
     fireEvent.click(tooling)
     expect(toggle).toHaveBeenCalledWith("Tooling")
@@ -141,12 +141,11 @@ describe("AgentSelect rows", () => {
   const row = (task_id: string, fields: Partial<AgentInfo> = {}) =>
     ({ ...errorAgent, task_id, task_title: `Task ${task_id}`, activity: "working", ...fields }) as AgentInfo
 
-  it("marks a conductor, a worker's role and its sandbox, and names a command other than its tool", () => {
+  it("marks a conductor and its sandbox, and names a command other than its tool", () => {
     render(
       <AgentSelect
         agents={[
-          row("cond", { role: "conductor" }),
-          row("work", { role: "builder", parent_task_id: "cond", unsandboxed: true, docker_host_network: true }),
+          row("cond", { role: "conductor", unsandboxed: true, docker_host_network: true }),
           row("edit", { agent_kind: "claude-code", command: "vim" }),
           row("solo", { agent_kind: "claude-code", command: "claude" }),
         ]}
@@ -156,18 +155,14 @@ describe("AgentSelect rows", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
     const list = screen.getByRole("group", { name: "Running agents" })
-    expect(within(list).getByText("4 agents")).toBeTruthy()
-    const conductor = within(list).getByRole("button", { name: /Task cond/ })
+    expect(within(list).getByText("3 agents")).toBeTruthy()
+    const conductor = within(list).getByRole("treeitem", { name: /Task cond/ })
     expect(conductor.getAttribute("aria-current")).toBe("true")
     expect(within(conductor).getByText("Conductor")).toBeTruthy()
-    const worker = within(list).getByRole("button", { name: /Task work/ })
-    expect(worker.getAttribute("aria-current")).toBeNull()
-    expect(within(worker).getByText("builder")).toBeTruthy()
-    expect(within(worker).queryByText("Conductor")).toBeNull()
-    expect(within(worker).getByText("unsandboxed")).toBeTruthy()
-    expect(within(worker).getByText("host network")).toBeTruthy()
-    expect(within(within(list).getByRole("button", { name: /Task edit/ })).getByText("vim")).toBeTruthy()
-    expect(within(within(list).getByRole("button", { name: /Task solo/ })).queryByText("claude")).toBeNull()
+    expect(within(conductor).getByText("unsandboxed")).toBeTruthy()
+    expect(within(conductor).getByText("host network")).toBeTruthy()
+    expect(within(within(list).getByRole("treeitem", { name: /Task edit/ })).getByText("vim")).toBeTruthy()
+    expect(within(within(list).getByRole("treeitem", { name: /Task solo/ })).queryByText("claude")).toBeNull()
   })
 
   it("selects an agent and closes; a click outside closes too", () => {
@@ -176,7 +171,7 @@ describe("AgentSelect rows", () => {
     const trigger = screen.getByRole("button", { name: /^Agent:/ })
     fireEvent.click(trigger)
     expect(trigger.getAttribute("aria-expanded")).toBe("true")
-    fireEvent.click(screen.getByRole("button", { name: /Task b/ }))
+    fireEvent.click(screen.getByRole("treeitem", { name: /Task b/ }))
     expect(onSelect).toHaveBeenCalledWith("b")
     expect(screen.queryByRole("group", { name: "Running agents" })).toBeNull()
     fireEvent.click(trigger)
@@ -196,7 +191,7 @@ describe("AgentSelect rows", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
     const list = screen.getByRole("group", { name: "Running agents" })
     expect(within(list).getByText("1 agent")).toBeTruthy()
-    expect(within(list).getAllByRole("button")[0].textContent).toContain("The Reeve")
+    expect(within(list).getAllByRole("treeitem")[0].textContent).toContain("The Reeve")
   })
 
   it("says no agent is at the stage filtered to, and shows all again", () => {

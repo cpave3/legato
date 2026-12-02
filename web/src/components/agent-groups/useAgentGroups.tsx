@@ -5,7 +5,8 @@ import { useToast } from "../../hooks/useToast"
 import { useConfirm } from "../ui/useConfirm"
 import { apiFetch } from "../../lib/api"
 import { agentGroupLayout, groupedListOrder, hasGroups } from "../../lib/agentGroups"
-import { agentListOrder } from "../../lib/agentList"
+import { agentListOrder } from "../../lib/agentTasks"
+import { useTaskCollapse, type TaskCollapse } from "./useTaskCollapse"
 import { GroupNameDialog, MoveToGroupDialog } from "./AgentGroupDialogs"
 
 export type AgentListMode = "group" | "status"
@@ -27,6 +28,8 @@ export interface AgentGrouping {
   newGroup: () => void
   renameGroup: (name: string) => void
   deleteGroup: (name: string) => void
+  // Which tasks with several agents are collapsed, in either list.
+  tasks: TaskCollapse
 }
 
 const COLLAPSED_KEY = "legato:agent-groups:collapsed"
@@ -97,6 +100,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
   const [chosenMode, setChosenMode] = useState(readMode)
   const [naming, setNaming] = useState<Naming | null>(null)
   const [moving, setMoving] = useState<AgentInfo | null>(null)
+  const tasks = useTaskCollapse(agents)
 
   useEffect(() => {
     let live = true
@@ -184,12 +188,15 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
     newGroup: () => setNaming({ kind: "new" }),
     renameGroup: (name) => setNaming({ kind: "rename", from: name }),
     deleteGroup: (name) => { void remove(name) },
+    tasks,
   }
 
   // The order the list shows agents in, which the number keys switch by.
   const listOrder = useCallback((list: AgentInfo[]) => (
-    mode === "group" ? groupedListOrder(agentGroupLayout(list, known), isCollapsed) : agentListOrder(list)
-  ), [mode, known, isCollapsed])
+    mode === "group"
+      ? groupedListOrder(agentGroupLayout(list, known), isCollapsed, tasks.isCollapsed)
+      : agentListOrder(list, tasks.isCollapsed)
+  ), [mode, known, isCollapsed, tasks.isCollapsed])
 
   const allGroups = useMemo(() => agentGroupLayout(agents, known).flatMap((block) => (block.name ? [block.name] : [])), [agents, known])
 
