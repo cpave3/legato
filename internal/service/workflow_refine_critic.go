@@ -66,7 +66,7 @@ func (e *refineDraft) Start(ctx context.Context, step ResolvedWorkflowStep) (Wor
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	if err := r.markAttempt(step.AttemptID, id); err != nil {
+	if err := r.startsAgents(step, id); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
 	folder := filepath.Dir(state.Artifact)
@@ -129,6 +129,16 @@ func (r *RefineSteps) markAttempt(attemptID, refineID string) error {
 	return r.index("attempts", attemptID, refineID)
 }
 
+// startsAgents records, before a step starts an agent, the attempt's
+// refinement and that its run may leave agents running: a run that failed
+// let the run go (RunEnded), and a Retry starts agents again.
+func (r *RefineSteps) startsAgents(step ResolvedWorkflowStep, refineID string) error {
+	if err := r.markAttempt(step.AttemptID, refineID); err != nil {
+		return err
+	}
+	return r.holdRun(step.RunID, refineID)
+}
+
 // index records a refinement's ID under a plain name in one of the
 // refinements' indexes (attempts, runs).
 func (r *RefineSteps) index(kind, name, refineID string) error {
@@ -161,7 +171,7 @@ func (e *refineCritique) Start(ctx context.Context, step ResolvedWorkflowStep) (
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
-	if err := r.markAttempt(step.AttemptID, id); err != nil {
+	if err := r.startsAgents(step, id); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
 	artifact, err := os.ReadFile(state.Artifact)

@@ -638,3 +638,34 @@ func TestCancellingTheRunLeavesATasksOwnAuthor(t *testing.T) {
 		t.Fatalf("the task's own author was stopped: %v", err)
 	}
 }
+
+// A retried draft starts a new author after the run's failure let the run
+// go: the cleanup is armed again, so Stop at the gate still stops it.
+func TestARetriedRefinementStillStopsItsNewAuthor(t *testing.T) {
+	t.Parallel()
+	f := newRefineFixture(t)
+	ctx := context.Background()
+	f.start(map[string]string{"task": "card-1", "author": "new", "brief": "Write a spec", "max_rounds": "1"})
+	draft := f.waiting("draft")
+	if _, err := f.svc.Fail(ctx, f.runID, draft.Path, draft.ID, "no"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Retry(ctx, f.runID, draft.Path, false); err != nil {
+		t.Fatal(err)
+	}
+	draft = f.waiting("draft")
+	author := f.agents.spawns[len(f.agents.spawns)-1]
+	_ = os.WriteFile(filepath.Join(author.opts.WorkingDir, "artifact.md"), []byte("# Spec\n"), 0o600)
+	if _, err := f.svc.Complete(ctx, f.runID, draft.Path, draft.ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.critique(refineTwoFindings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.StepAction(ctx, f.runID, "decide", GateChoiceAction("Stop"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.GetAgentSessionInSlot(ctx, "card-1", "author"); err == nil {
+		t.Fatal("the retried refinement's author is still running after the run stopped")
+	}
+}
