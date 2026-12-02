@@ -16,7 +16,8 @@ import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageT
 import { SubagentsLine } from "./SubagentTree";
 import { StageMenu } from "./StageMenu";
 import { useTaskCollapse } from "./agent-groups/useTaskCollapse";
-import { AGENT_DRAG_TYPE, HookGateLine, NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "./AgentSidebarTask";
+import { HookGateLine, NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge } from "./AgentSidebarTask";
+import { AGENT_DRAG_TYPE, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "../lib/agentRows";
 
 interface AgentSidebarProps {
   agents: AgentInfo[];

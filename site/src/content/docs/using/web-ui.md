@@ -62,18 +62,29 @@ On a phone, the board shows one column at a time. Swipe sideways, or tap a colum
 
 The **Agents** page lists your running agents on the left, by state, as the TUI does. Open one to see it on the right.
 
+### Agents of one task
+
+When several agents work on one task (an author and its reviewer, a refine run's author and its critic, a run's agent and the card's own, a swarm's conductor and workers), the list shows them together: a header with the task's key, title and work line, then one short row per agent, named by its slot (`main`, `reviewer`, `goldfish`, `workflow`, a worker's role) with its tool, its state and its time. The task's own agent (`main`, else the author, else the conductor) is always first, and the rows keep their order whatever the agents do. A task with one agent keeps its usual row.
+
+- **Where it sits:** in the list by state, a task sits under its most pressing agent's state (an error before a question), and each state's count still counts agents.
+- **Open it:** click the header to open the agent that needs you, else the task's own agent. Click a row to open that agent.
+- **Collapse it:** the chevron beside the header. A collapsed task keeps one line: a dot per agent, a count of those that need you (red when one is in error), and which one and why, such as `◆ reviewer · Waiting for your answer`. Your browser remembers which tasks are collapsed.
+- **Switch between them:** with an agent of such a task open, tabs in its header name the task's agents (under the agent picker on a phone). Your switch key and `` ` `` opens the next one; with the switch key held, the numbers follow the rows shown, and a collapsed task takes one number.
+
+While the server cannot be reached, the list stays as it was, faded, under **As of HH:MM · reconnecting** and a **Retry** button.
+
 The spawn dialog (**+ Spawn agent**, or **Open agent** on a task) asks how to start an agent; [Agents](/legato/using/agents/#the-web-spawn-dialog) lists its fields. Among them, **Managed hooks** shows a ticked box for each [managed hook](/legato/agent-tools/managed-hooks/) the agent would get with the tool you picked. Untick one to start this agent without it; reloading or resuming the agent keeps it off.
 
 ### Groups
 
-Once any agent is in a group, the list shows agents by group: the groups in `groups.defaults`, then the other groups in use by name, then **Ungrouped**. Inside a group, agents keep the order by state, so one that needs you comes first. The Reeve stays pinned above the groups. A group belongs to the agent's task, so the TUI and the web UI show the same groups, and a change in either shows in the other.
+Once any agent is in a group, the list shows agents by group: the groups in `groups.defaults`, then the other groups in use by name, then **Ungrouped**. Inside a group, tasks are listed by how much they need you, a task's agents together under its header. The Reeve stays pinned above the groups. A group belongs to the agent's task, so the TUI and the web UI show the same groups, and a change in either shows in the other.
 
-- **Move an agent:** drag it onto a group, or onto **Ungrouped** to take it out of its group. Or pick **Move to group…** in its right-click menu or the **More actions** menu in its header, which also has **New group…**. On a phone, use the header's menu.
+- **Move an agent:** drag it onto a group, or onto **Ungrouped** to take it out of its group. Drag a task's header to move all its agents. Or pick **Move to group…** in its right-click menu or the **More actions** menu in its header, which also has **New group…**. On a phone, use the header's menu.
 - **Collapse a group:** click its header. A collapsed group shows how many agents it holds and, in amber, how many of them need you. Your browser remembers which groups are collapsed.
 - **Manage groups:** **New group** under the list makes an empty group to drag agents into; your browser keeps it until you delete it. A group's `⋯` menu has **Rename group**, **Delete group** (its agents become ungrouped) and **Collapse all others**. A group in `groups.defaults` keeps its header after you delete or rename it; take it out of that setting to remove it.
 - **List by state:** the button beside **Ensemble** switches between the list by group and the list by state. Your browser remembers the choice.
 
-On a phone, the agent picker lists the same groups, and a tap on a group's header collapses it.
+On a phone, the agent picker lists the same groups and tasks, and a tap on a group's header collapses it. A task's header opens its agent that needs you; its chevron collapses it. The picker's line under the title names the slot of the agent in view, such as `Needs you · reviewer · 3m`. From a keyboard, Enter or ↓ on the picker opens it; ↑ and ↓ move, → and ← open and close a task, Home and End go to the ends, Enter opens, typing jumps to a task or agent by name, and Esc closes.
 
 An agent shows in one of two ways:
 

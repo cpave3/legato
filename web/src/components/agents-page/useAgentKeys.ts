@@ -2,6 +2,7 @@ import { useLayoutEffect, useState, type RefObject } from "react"
 import { isEditableTarget } from "../../hooks/useMacroHotkeys"
 import type { AgentInfo } from "../../lib/agentWire"
 import type { PromptBarHandle } from "../PromptBar"
+import { nextSlot } from "../../lib/agentTasks"
 
 // The Agents page's keys. Each is a layout effect, so a key works from the
 // moment the agents are shown, not one turn later.
@@ -52,8 +53,9 @@ export function useVoiceKeys(active: boolean, bar: RefObject<PromptBarHandle | n
   }, [active, bar])
 }
 
-// Switching agents: the modifier and the agent's number in the list. Answers
-// whether the modifier is held, which shows the numbers.
+// Switching agents: the modifier and the agent's number in the list, or the
+// modifier and ` for the next agent of the same task. Answers whether the
+// modifier is held, which shows the numbers.
 export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: {
   agents: AgentInfo[]
   listOrder: (agents: AgentInfo[]) => AgentInfo[]
@@ -65,6 +67,13 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!isModifierActive(e)) return
       setModifierHeld(true)
+      if (e.code === "Backquote" || e.key === "`") {
+        const next = nextSlot(agents, selectedId)
+        if (!next) return
+        e.preventDefault()
+        if (next !== selectedId) onSwitch(next)
+        return
+      }
       const digit = parseInt(e.key, 10)
       if (!(digit >= 1 && digit <= 9)) return
       e.preventDefault()

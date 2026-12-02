@@ -16,6 +16,7 @@ import { StartSwarmModal } from "../components/StartSwarmModal"
 import { SpawnEphemeralModal } from "../components/SpawnEphemeralModal"
 import { SwarmCommandCenter } from "../components/SwarmCommandCenter"
 import { AgentPickerBar } from "../components/AgentSelect"
+import { AgentSlotsProvider, SlotTabs } from "../components/SlotTabs"
 import { ReeveEntry } from "../components/ReeveEntry"
 import { AgentArtifactPanel } from "../components/AgentArtifactPanel"
 import { useServer } from "../hooks/useServer"
@@ -292,6 +293,7 @@ export function AgentsPage() {
   }
 
   return (
+    <AgentSlotsProvider agents={runningAgents} onSelect={handleSelect}>
     <div className="flex h-full flex-col overflow-hidden md:flex-row">
       {isMobile ? (
         <AgentPickerBar
@@ -327,6 +329,7 @@ export function AgentsPage() {
           usage={<UsageStrip className="px-2 pb-2" />}
         />
       )}
+      {isMobile && selectedId && <SlotTabs taskId={selectedId} phone />}
       {isMobile && <InterruptedAgents className="border-b border-lw-line px-2 pb-2" />}
       {isMobile && <PreparingAgents className="border-b border-lw-line px-2 pb-2" />}
       {isMobile && <SessionHistoryLink className="border-b border-lw-line" />}
@@ -442,5 +445,6 @@ export function AgentsPage() {
         }}
       />
     </div>
+    </AgentSlotsProvider>
   )
 }

@@ -1,24 +1,18 @@
-import { useState, type DragEvent, type MouseEvent } from "react";
+import { useState } from "react";
 import { Bell, ChevronDown, ChevronRight } from "lucide-react";
 import type { AgentInfo } from "../lib/agentWire";
 import type { TaskGroup, TaskSlot } from "../lib/agentTasks";
 import { formatAgentTime, stateSeconds } from "../lib/agentList";
-import { glanceSection, needsYouReason, unreadDone } from "../lib/agentStage";
+import { glanceSection, unreadDone } from "../lib/agentStage";
+import { contextMenuHandler, dragHandlers, taskGroupName, useCollapsedReason, type AgentMenuHandler } from "../lib/agentRows";
 import { hookGateText } from "../lib/agentManagedHooks";
 import { cn } from "../lib/utils";
-import { useReeveName } from "../lib/reeveName";
 import { AgentActionMenu } from "./AgentActionMenu";
 import { AgentKindBadge, HostNetworkBadge, UnsandboxedBadge } from "./AgentKindBadge";
 import { AgentDot } from "./AgentDot";
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
 import { SubagentsLine } from "./SubagentTree";
 import { WorkLine } from "./WorkLine";
-
-// The type an agent being dragged to another group carries: the task ID of
-// the agent, or of a task group's primary, which moves the whole task.
-export const AGENT_DRAG_TYPE = "application/x-legato-agent";
-
-export type AgentMenuHandler = (agent: AgentInfo, position: { x: number; y: number }) => void;
 
 export function UnseenBadge({ unseen }: { unseen: number }) {
   if (unseen <= 0) return null;
@@ -58,47 +52,6 @@ export function SwarmEntryMenu({ agent }: { agent: AgentInfo }) {
       />
     </div>
   );
-}
-
-// A right click opens the agent's menu, when the list offers one.
-export function contextMenuHandler(agent: AgentInfo, onAgentContextMenu?: AgentMenuHandler) {
-  return onAgentContextMenu ? (event: MouseEvent<HTMLElement>) => {
-    event.preventDefault();
-    onAgentContextMenu(agent, { x: event.clientX, y: event.clientY });
-  } : undefined;
-}
-
-// Dragging a row (or a task's header) to another group carries taskId.
-export function dragHandlers(taskId: string, onDragStart?: (taskId: string) => void) {
-  return {
-    draggable: onDragStart ? true : undefined,
-    onDragStart: onDragStart ? (event: DragEvent<HTMLElement>) => {
-      event.dataTransfer?.setData(AGENT_DRAG_TYPE, taskId);
-      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
-      onDragStart(taskId);
-    } : undefined,
-  };
-}
-
-// collapsedReason is what a collapsed task's header says of its pressing
-// slot when it needs the operator: "✕ reviewer: error · 4m", "◆ main ·
-// Waiting for your answer"; null when nothing presses.
-export function useCollapsedReason(group: TaskGroup): { text: string; tone: string } | null {
-  const reeve = useReeveName();
-  const pressing = group.pressing;
-  if (glanceSection(pressing) !== "needs-you") return null;
-  const label = group.slots.find((slot) => slot.agent === pressing)?.label ?? "";
-  if (pressing.activity === "error") {
-    const time = formatAgentTime(stateSeconds(pressing));
-    return { text: `✕ ${label}: error${time ? ` · ${time}` : ""}`, tone: "text-lw-error" };
-  }
-  return { text: `◆ ${label} · ${needsYouReason(pressing, reeve)}`, tone: "text-lw-needs" };
-}
-
-// The name a task group's header goes by: "LEG-742, 2 agents, 1 needs you".
-export function taskGroupName(group: TaskGroup): string {
-  const needs = group.needsYou > 0 ? `, ${group.needsYou} need${group.needsYou === 1 ? "s" : ""} you` : "";
-  return `${group.displayKey}, ${group.slots.length} agents${needs}`;
 }
 
 export function SwarmChip() {
@@ -229,7 +182,7 @@ function SlotLabel({ slot, muted }: { slot: TaskSlot; muted: boolean }) {
   if (slot.label === "conductor") {
     return <span title="Swarm conductor" className="shrink-0 rounded bg-lw-accent/20 px-1.5 text-[10px] font-medium uppercase text-lw-link">◆ conductor</span>;
   }
-  return <span className={cn("min-w-0 truncate text-xs font-medium", muted && "text-lw-text-2")}>{slot.label}</span>;
+  return <span className={cn("max-w-[9rem] shrink-0 truncate text-xs font-medium", muted && "text-lw-text-2")}>{slot.label}</span>;
 }
 
 // SlotRow is one agent of a task group: what the header says is left out.
@@ -274,7 +227,8 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, onSelect,
         <span className="flex min-w-0 items-center gap-1.5">
           <AgentDot agent={agent} />
           <SlotLabel slot={slot} muted={finished || ended} />
-          <span className="flex min-w-0 shrink items-center text-[11px] text-lw-text-2">
+          {/* The slot keeps its name; the tool gives way to it and to the time. */}
+          <span className="flex min-w-0 flex-1 items-center overflow-hidden text-[11px] text-lw-text-2">
             <AgentKindBadge kind={agent.agent_kind} accountLabel={agent.account_label || agent.account} isNative={!!agent.has_chimera_endpoint} />
           </span>
           {agent.notify_enabled && <Bell size={10} aria-label="Notifications on" className="shrink-0 text-lw-link" />}

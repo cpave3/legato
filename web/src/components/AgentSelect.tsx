@@ -7,7 +7,8 @@ import { agentToolLabel, isAgentToolInForeground } from "../lib/agentKind"
 import { formatAgentTime, stateSeconds } from "../lib/agentList"
 import { taskEntries, taskGroupOf, taskSections, type TaskEntry, type TaskGroup, type TaskSlot } from "../lib/agentTasks"
 import { AgentDot } from "./AgentDot"
-import { NeedsPill, SwarmChip, taskGroupName, useCollapsedReason } from "./AgentSidebarTask"
+import { NeedsPill, SwarmChip } from "./AgentSidebarTask"
+import { taskGroupName, useCollapsedReason } from "../lib/agentRows"
 import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse"
 import { filterByStage, glanceLabels, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage"
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine, StageTrack } from "./StageTrack"
@@ -134,7 +135,13 @@ function itemAttrs({ itemId, active }: ItemProps) {
   } as const
 }
 
-const focusRing = "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--theme-focus,var(--color-lw-link))]"
+const focusRing = "outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--theme-focus,var(--color-lw-link))]"
+
+// The selected row's accent bar on its left inside edge. An element, not a
+// shadow: the named themes give raised surfaces a shadow of their own.
+function SelectedBar() {
+  return <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-lw-accent" />
+}
 
 function AgentRow({ agent, selected, onSelect, ...item }: { agent: AgentInfo; selected: boolean; onSelect: (taskId: string) => void } & ItemProps) {
   const finished = glanceSection(agent) === "finished"
@@ -202,11 +209,12 @@ function TaskGroupRows({ group, collapsed, onToggle, selectedId, onSelect, activ
         aria-current={collapsed && holdsSelected ? "true" : undefined}
         onClick={() => onSelect(group.openTarget.task_id)}
         className={cn(
-          "flex min-h-11 w-full cursor-pointer items-stretch border-t border-lw-line bg-lw-ground/60 text-left first:border-t-0",
+          "relative flex min-h-11 w-full cursor-pointer items-stretch border-t border-lw-line text-left first:border-t-0",
           focusRing,
-          collapsed && holdsSelected && "bg-lw-raised shadow-[inset_3px_0_0_var(--color-lw-accent)]",
+          collapsed && holdsSelected ? "bg-lw-raised" : "bg-lw-ground/60",
         )}
       >
+        {collapsed && holdsSelected && <SelectedBar />}
         <span
           data-testid="task-chevron"
           aria-hidden="true"
@@ -255,11 +263,12 @@ function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot
       aria-current={selected ? "true" : undefined}
       onClick={() => onSelect(agent.task_id)}
       className={cn(
-        "flex min-h-11 w-full cursor-pointer flex-col justify-center gap-0.5 border-t border-lw-line/60 py-1.5 pl-[34px] pr-3 text-left",
+        "relative flex min-h-11 w-full cursor-pointer flex-col justify-center gap-0.5 border-t border-lw-line/60 py-1.5 pl-[34px] pr-3 text-left",
         focusRing,
-        selected ? "bg-lw-raised shadow-[inset_3px_0_0_var(--color-lw-accent)]" : "hover:bg-zinc-800/60",
+        selected ? "bg-lw-raised" : "hover:bg-zinc-800/60",
       )}
     >
+      {selected && <SelectedBar />}
       <span className="flex min-w-0 items-center gap-2">
         <AgentDot agent={agent} />
         <span className={cn("min-w-0 truncate text-[13px] font-medium", finished || section === "ended" ? "text-lw-text-2" : "text-lw-text")}>{slot.label}</span>
@@ -278,7 +287,7 @@ function SlotRow({ slot, taskKey, selected, onSelect, active }: { slot: TaskSlot
 // The trigger's second line. What the agent is doing always shows. Its ID
 // and its tool follow where there is room for them whole, the tool first
 // to go: a fragment of either says nothing.
-function PickerStateLine({ agent, slot }: { agent: AgentInfo; slot?: string }) {
+function PickerStateLine({ agent, slot, taskKey }: { agent: AgentInfo; slot?: string; taskKey?: string }) {
   const state = pickerState(agent)
   const tool = agentToolLabel(agent.agent_kind, agent.engram)
   return (
@@ -306,7 +315,7 @@ function PickerStateLine({ agent, slot }: { agent: AgentInfo; slot?: string }) {
       )}
       <span className="hidden shrink-0 @min-[12.5rem]:inline">
         <span aria-hidden="true" className="text-lw-faint">· </span>
-        <span className="font-lw-mono">{agent.task_id}</span>
+        <span className="font-lw-mono">{taskKey ?? agent.task_id}</span>
       </span>
       <span title={`${tool}, ${agent.has_chimera_endpoint ? "native" : "terminal"} session`} className="hidden shrink-0 @min-[18rem]:inline">
         <span aria-hidden="true" className="text-lw-faint">· </span>
@@ -346,7 +355,7 @@ function PickerTrigger({ agent, group, open, onToggle, onKeyOpen, triggerRef }: 
       {agent ? (
         <span className="@container flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-semibold leading-5 text-lw-text">{agentTitle(agent)}</span>
-          <PickerStateLine agent={agent} slot={slot} />
+          <PickerStateLine agent={agent} slot={slot} taskKey={slot ? group?.displayKey : undefined} />
         </span>
       ) : (
         <span className="flex-1 truncate text-sm text-lw-text-2">Choose an agent</span>

@@ -189,3 +189,12 @@ export function taskGroupOf(agents: AgentInfo[], taskId: string | null | undefin
 export function agentListOrder(agents: AgentInfo[], isCollapsed: (key: string) => boolean = () => false): AgentInfo[] {
   return taskListOrder(taskSections(agents).flatMap((section) => section.entries), isCollapsed)
 }
+
+// nextSlot is the agent after taskId among its task's agents, wrapping; null
+// when its task has one agent.
+export function nextSlot(agents: AgentInfo[], taskId: string | null): string | null {
+  const group = taskGroupOf(agents, taskId)
+  if (!group) return null
+  const index = group.slots.findIndex((slot) => slot.agent.task_id === taskId)
+  return group.slots[(index + 1) % group.slots.length].agent.task_id
+}
