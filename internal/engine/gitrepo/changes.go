@@ -563,7 +563,32 @@ func PlaceOf(dir string) (Place, error) {
 	if !samePath(strings.TrimSpace(string(back)), filepath.Join(checkout, ".git")) {
 		return Place{}, fmt.Errorf("the git folder %s names is another checkout's", checkout)
 	}
+	// Whoever wrote the .git file could have written that git folder too,
+	// and its commondir could name any folder. The main git folder is one
+	// that git keeps the worktree's folder in, as worktrees/<name>.
+	if err := mainGitFolder(dirs); err != nil {
+		return Place{}, fmt.Errorf("the git folder %s names: %w", checkout, err)
+	}
 	return Place{Checkout: checkout, GitDir: filepath.Clean(dirs.refsPath)}, nil
+}
+
+// mainGitFolder checks that a linked worktree's main git folder holds its
+// git folder, as worktrees/<name>, and is a git folder.
+func mainGitFolder(dirs checkoutDirs) error {
+	gitDir := filepath.Clean(dirs.gitDir.Name())
+	if dirs.refs != dirs.gitDir {
+		parent := filepath.Dir(gitDir)
+		if filepath.Base(parent) != "worktrees" || !samePath(filepath.Dir(parent), filepath.Clean(dirs.refsPath)) {
+			return errors.New("its main git folder does not hold it")
+		}
+	}
+	for name, dir := range map[string]bool{"HEAD": false, "objects": true, "refs": true} {
+		info, err := dirs.refs.Lstat(name)
+		if err != nil || info.IsDir() != dir || (!dir && !info.Mode().IsRegular()) {
+			return fmt.Errorf("its main git folder has no %s", name)
+		}
+	}
+	return nil
 }
 
 func samePath(a, b string) bool {

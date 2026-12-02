@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cpave3/legato/internal/engine/plugins"
 	"github.com/cpave3/legato/internal/engine/sandbox"
 	"github.com/cpave3/legato/internal/engine/store"
 )
@@ -203,6 +204,15 @@ func TestAnActionsSandboxHasNoWorkTreeThatHoldsTheHome(t *testing.T) {
 	runningAgentIn(t, f.db, "atHome", f.home)
 	if _, err := f.svc.Run(context.Background(), "report", "atHome", "run", nil); !errors.Is(err, ErrPluginPaths) {
 		t.Errorf("a work tree that is the home: %v", err)
+	}
+}
+
+func TestAnActionsSandboxHasNoGitFolderThatHoldsTheHome(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	in := SandboxPlanInput{Home: home, WorkDir: filepath.Join(home, "work"), GitCommonDir: filepath.Dir(home)}
+	if _, err := actionPlan(in, plugins.Plugin{Path: filepath.Join(home, "plugin")}); err == nil {
+		t.Error("a git folder that holds the home was shown")
 	}
 }
 

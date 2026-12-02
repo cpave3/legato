@@ -241,14 +241,14 @@ func (s *PluginService) actionInput(ctx context.Context, workTree string) (Sandb
 // actionPlan is an action's sandbox.
 func actionPlan(in SandboxPlanInput, p plugins.Plugin) (sandbox.Plan, error) {
 	home := HostFS{}.Real(in.Home)
-	shown := []string{in.WorkDir, p.Path}
+	shown := []string{in.WorkDir, in.GitCommonDir, p.Path}
 	for _, required := range p.Requires.Paths {
 		in.Extra = append(in.Extra, SandboxPath{Path: HostFS{}.Real(required.Path), Access: "read"})
 		shown = append(shown, required.Path)
 	}
 	// A folder that holds the home folder holds every secret in it.
 	for _, path := range shown {
-		if within(home, HostFS{}.Real(path)) {
+		if path != "" && within(home, HostFS{}.Real(path)) {
 			return sandbox.Plan{}, fmt.Errorf("%s holds the home folder", path)
 		}
 	}

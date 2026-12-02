@@ -245,3 +245,35 @@ func TestPlaceOfALinkedWorktreeMustBeNamedBack(t *testing.T) {
 		t.Errorf("another repository's git folder: %+v", got)
 	}
 }
+
+// A git folder inside the worktree, which names it back, cannot name any
+// folder it likes as the main git folder.
+func TestPlaceOfALinkedWorktreeCannotNameAnyFolderAsItsMainGitFolder(t *testing.T) {
+	t.Parallel()
+	elsewhere := t.TempDir()
+	putFile(t, elsewhere, "private", "notes\n")
+	worktree := t.TempDir()
+	forged := filepath.Join(worktree, "fake")
+	if err := os.MkdirAll(forged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, worktree, ".git", "gitdir: "+forged+"\n")
+	putFile(t, forged, "gitdir", filepath.Join(worktree, ".git")+"\n")
+	putFile(t, forged, "HEAD", strings.Repeat("a", 40)+"\n")
+	putFile(t, forged, "commondir", elsewhere+"\n")
+	if got, err := PlaceOf(worktree); err == nil {
+		t.Errorf("a forged main git folder: %+v", got)
+	}
+	// Even one shaped as git's own, worktrees/<name> under it.
+	forged = filepath.Join(elsewhere, "worktrees", "w")
+	if err := os.MkdirAll(forged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, worktree, ".git", "gitdir: "+forged+"\n")
+	putFile(t, forged, "gitdir", filepath.Join(worktree, ".git")+"\n")
+	putFile(t, forged, "HEAD", strings.Repeat("a", 40)+"\n")
+	putFile(t, forged, "commondir", "../..\n")
+	if got, err := PlaceOf(worktree); err == nil {
+		t.Errorf("a main git folder that is not a git folder: %+v", got)
+	}
+}
