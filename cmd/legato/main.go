@@ -226,7 +226,7 @@ func runPlanCmd(args []string) int {
 	switch verb {
 	case "submit":
 		if len(positional) != 1 {
-			fmt.Fprintln(os.Stderr, "usage: legato plan submit <bundle-dir> [--task <id>] [--name <name>]")
+			fmt.Fprintln(os.Stderr, "usage: legato plan submit <bundle-dir|markdown-file> [--task <id>] [--name <name>] [--kind plan|spec|triage|design] [--no-approval]")
 			return 1
 		}
 		reviewPassID := flags["review-pass"]
@@ -237,7 +237,9 @@ func runPlanCmd(args []string) int {
 		if len(findingIDs) == 0 && os.Getenv("LEGATO_REVIEW_FINDING_IDS") != "" {
 			findingIDs = strings.Split(os.Getenv("LEGATO_REVIEW_FINDING_IDS"), ",")
 		}
-		if err := cli.PlanSubmit(svc, taskID, name, positional[0], service.PlanOriginInput{ReviewPassID: reviewPassID, FindingIDs: findingIDs, ClaimantTaskID: agentTaskID}, os.Stdout); err != nil {
+		_, noApproval := flags["no-approval"]
+		opts := service.PlanSubmitOptions{Kind: flags["kind"], NoApproval: noApproval}
+		if err := cli.PlanSubmit(svc, taskID, name, positional[0], service.PlanOriginInput{ReviewPassID: reviewPassID, FindingIDs: findingIDs, ClaimantTaskID: agentTaskID}, opts, os.Stdout); err != nil {
 			return fail(err)
 		}
 	case "claim":
@@ -812,7 +814,7 @@ func parseReviewArgs(args []string) (positional []string, flags map[string]strin
 	scalar := map[string]bool{
 		"task": true, "name": true, "review-pass": true, "risk": true,
 		"order": true, "hunk": true, "lines": true, "feedback": true,
-		"narration-file": true,
+		"narration-file": true, "kind": true,
 	}
 	repeatable := map[string]bool{"file": true, "include": true, "finding": true}
 	for i := 0; i < len(args); i++ {
@@ -837,9 +839,9 @@ func parseReviewArgs(args []string) (positional []string, flags map[string]strin
 			return positional, flags, listFlags, fmt.Errorf("unknown flag --%s", flagName)
 		}
 		switch name {
-		case "json":
+		case "json", "no-approval":
 			if _, exists := flags[name]; exists {
-				return positional, flags, listFlags, fmt.Errorf("flag --json may only be specified once")
+				return positional, flags, listFlags, fmt.Errorf("flag --%s may only be specified once", name)
 			}
 			flags[name] = ""
 		case "file", "include", "finding":

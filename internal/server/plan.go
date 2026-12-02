@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -14,6 +15,7 @@ type PlanService interface {
 	Queue(context.Context) ([]service.PlanQueueItem, error)
 	TaskPlans(context.Context, string) ([]service.PlanQueueItem, error)
 	Plan(context.Context, string) (*service.PlanView, error)
+	PlanAt(context.Context, string, int) (*service.PlanView, error)
 	Revisions(context.Context, string) ([]store.PlanRevision, error)
 	Respond(context.Context, string, string, service.PlanResponseInput) error
 	AddComment(context.Context, string, service.PlanCommentInput) (*store.PlanComment, error)
@@ -39,7 +41,7 @@ func (s *Server) writePlanError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.writeError(w, http.StatusNotFound, "plan not found")
-	case errors.Is(err, service.ErrPlanQuestionsUnanswered):
+	case errors.Is(err, service.ErrPlanQuestionsUnanswered), errors.Is(err, service.ErrPlanCommentReadOnly):
 		s.writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.writeError(w, http.StatusBadRequest, err.Error())
@@ -73,7 +75,17 @@ func (s *Server) planHandler() http.HandlerFunc {
 		if !s.requirePlanService(w) {
 			return
 		}
-		view, err := s.plans.Plan(r.Context(), r.PathValue("plan_id"))
+		// ?revision=N reads the plan as that revision has it.
+		revision := 0
+		if raw := r.URL.Query().Get("revision"); raw != "" {
+			number, err := strconv.Atoi(raw)
+			if err != nil || number < 1 {
+				s.writeError(w, http.StatusBadRequest, "revision must be a revision number, from 1")
+				return
+			}
+			revision = number
+		}
+		view, err := s.plans.PlanAt(r.Context(), r.PathValue("plan_id"), revision)
 		if err != nil {
 			s.writePlanError(w, err)
 			return

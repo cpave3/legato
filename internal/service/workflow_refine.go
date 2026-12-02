@@ -82,6 +82,9 @@ type RefineSteps struct {
 	binaryPath string
 	repos      RepoCache
 	mu         sync.Mutex
+	// plans, when set, is where refinements publish their artifacts
+	// (workflow_refine_plan.go).
+	plans refinePlans
 }
 
 // NewRefineSteps makes the refine steps. dataDir is Legato's data folder;
@@ -371,7 +374,7 @@ type refineOpen struct{ r *RefineSteps }
 func (e *refineOpen) Type() string                                            { return refineOpenStep }
 func (e *refineOpen) Cancel(context.Context, store.WorkflowStepAttempt) error { return nil }
 
-func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
+func (e *refineOpen) Start(ctx context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
 	r := e.r
 	if r.dataDir == "" {
 		return WorkflowExecutionResult{}, errors.New("refine needs Legato's data folder, which this Legato was not given")
@@ -421,8 +424,10 @@ func (e *refineOpen) Start(_ context.Context, step ResolvedWorkflowStep) (Workfl
 	if err := r.holdRun(state.RunID, state.ID); err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	planID := r.openPlan(ctx, state, step)
 	return WorkflowExecutionResult{Status: "succeeded", Outputs: map[string]any{
 		"refine_id": state.ID, "new_author": state.NewAuthor, "artifact": state.Artifact, "open_path": filepath.Join(r.dir(state.ID), "open.md"),
+		"plan_id": planID,
 	}}, nil
 }
 
@@ -753,6 +758,7 @@ func (r *RefineSteps) openMarkdown(state *refineState) string {
 	if paraphrase := state.paraphrase(); paraphrase != "" {
 		fmt.Fprintf(&open, "\n### The critic's paraphrase\n\n%s\n", demoteHeadings(paraphrase))
 	}
+	open.WriteString(r.planLine(state))
 	fmt.Fprintf(&open, "\nAccept the artifact as it stands, or Stop the run. The whole log: %s\n", filepath.Join(r.dir(state.ID), "log.md"))
 	return open.String()
 }

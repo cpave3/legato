@@ -40,16 +40,20 @@ func (s *Store) InsertPlanRevision(ctx context.Context, plan Plan, revision Plan
 }
 
 func (s *Store) InsertPlanRevisionWithOrigins(ctx context.Context, plan Plan, revision PlanRevision, questions []PlanQuestion, reviewPassID string, findingIDs []string) error {
+	plan.Kind = orDefault(plan.Kind, PlanKindPlan)
+	plan.Approval = orDefault(plan.Approval, PlanApprovalRequired)
+	plan.Source = orDefault(plan.Source, PlanSourceAgent)
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 	if _, err := tx.NamedExecContext(ctx, `
-		INSERT INTO plans (id, task_id, name, title, summary, status, latest_revision, source_bundle_path)
-		VALUES (:id, :task_id, :name, :title, :summary, :status, :latest_revision, :source_bundle_path)
+		INSERT INTO plans (id, task_id, name, title, summary, status, latest_revision, source_bundle_path, kind, approval, source)
+		VALUES (:id, :task_id, :name, :title, :summary, :status, :latest_revision, :source_bundle_path, :kind, :approval, :source)
 		ON CONFLICT(task_id, name) DO UPDATE SET title = excluded.title,
 			summary = excluded.summary, status = excluded.status,
+			kind = excluded.kind, approval = excluded.approval, source = excluded.source,
 			latest_revision = excluded.latest_revision, source_bundle_path = excluded.source_bundle_path,
 			approved_at = NULL, rejected_at = NULL, completed_at = NULL, updated_at = datetime('now')`, plan); err != nil {
 		return err
@@ -172,12 +176,60 @@ func (s *Store) ListPlanResponses(ctx context.Context, revisionID string) ([]Pla
 }
 
 func (s *Store) InsertPlanComment(ctx context.Context, comment PlanComment) error {
+	comment.AuthorKind = orDefault(comment.AuthorKind, PlanCommentOperator)
 	_, err := s.db.NamedExecContext(ctx, `
 		INSERT INTO plan_comments (id, plan_id, revision_id, body, selection_start,
-			selection_end, selected_text, prefix, suffix)
+			selection_end, selected_text, prefix, suffix, author_kind)
 		VALUES (:id, :plan_id, :revision_id, :body, :selection_start,
-			:selection_end, :selected_text, :prefix, :suffix)`, comment)
+			:selection_end, :selected_text, :prefix, :suffix, :author_kind)`, comment)
 	return err
+}
+
+// InsertCriticComments stores a critic's findings as comments. A finding
+// already stored (the same plan, origin, round and finding ID) is left as
+// it is, so its round may be read again. It returns how many it added.
+func (s *Store) InsertCriticComments(ctx context.Context, comments []PlanComment) (int, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	added := 0
+	for _, comment := range comments {
+		comment.AuthorKind = PlanCommentCritic
+		result, err := tx.NamedExecContext(ctx, `
+			INSERT INTO plan_comments (id, plan_id, revision_id, body, selection_start,
+				selection_end, selected_text, prefix, suffix, author_kind, severity, title,
+				detail, finding_id, origin, round, resolution, resolution_quote)
+			VALUES (:id, :plan_id, :revision_id, :body, :selection_start,
+				:selection_end, :selected_text, :prefix, :suffix, :author_kind, :severity, :title,
+				:detail, :finding_id, :origin, :round, :resolution, :resolution_quote)
+			ON CONFLICT (plan_id, origin, round, finding_id) WHERE author_kind = 'critic' DO NOTHING`, comment)
+		if err != nil {
+			return 0, err
+		}
+		if n, _ := result.RowsAffected(); n > 0 {
+			added++
+		}
+	}
+	return added, tx.Commit()
+}
+
+// ResolveCriticComment records how the author resolved a critic's finding.
+// It answers ErrNotFound when the plan has no such finding.
+func (s *Store) ResolveCriticComment(ctx context.Context, planID, origin string, round int, findingID, resolution, quote string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE plan_comments SET resolution = ?, resolution_quote = ?
+		WHERE plan_id = ? AND origin = ? AND round = ? AND finding_id = ? AND author_kind = 'critic'`,
+		resolution, quote, planID, origin, round, findingID)
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil {
+		return err
+	} else if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) ListPlanComments(ctx context.Context, planID string) ([]PlanComment, error) {
@@ -186,8 +238,10 @@ func (s *Store) ListPlanComments(ctx context.Context, planID string) ([]PlanComm
 	return out, err
 }
 
+// UpdatePlanCommentBody edits the body of a comment the operator wrote; a
+// critic's finding is read-only, and answers ErrNotFound.
 func (s *Store) UpdatePlanCommentBody(ctx context.Context, planID, commentID, body string) (*PlanComment, error) {
-	result, err := s.db.ExecContext(ctx, "UPDATE plan_comments SET body = ? WHERE id = ? AND plan_id = ?", body, commentID, planID)
+	result, err := s.db.ExecContext(ctx, "UPDATE plan_comments SET body = ? WHERE id = ? AND plan_id = ? AND author_kind = 'operator'", body, commentID, planID)
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +260,7 @@ func (s *Store) UpdatePlanCommentBody(ctx context.Context, planID, commentID, bo
 }
 
 func (s *Store) SubmitPlanComments(ctx context.Context, revisionID string) error {
-	_, err := s.db.ExecContext(ctx, "UPDATE plan_comments SET submitted_at = datetime('now') WHERE revision_id = ? AND submitted_at IS NULL", revisionID)
+	_, err := s.db.ExecContext(ctx, "UPDATE plan_comments SET submitted_at = datetime('now') WHERE revision_id = ? AND submitted_at IS NULL AND author_kind = 'operator'", revisionID)
 	return err
 }
 
@@ -388,4 +442,12 @@ func (s *Store) listImageSets(ctx context.Context, ownersQuery, imagesQuery stri
 		}
 	}
 	return sets, rows.Err()
+}
+
+// orDefault is value, or fallback when value is empty.
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
 }

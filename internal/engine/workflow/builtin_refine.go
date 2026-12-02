@@ -93,6 +93,14 @@ inputs:
     type: json
     default: [questions]
     description: "The critics of each round, each a blind critic of its own run together: questions (what the reader would have to ask), comprehension (paraphrases, then finds gaps), zoom_out (simplicity, YAGNI, altitude), style (brevity and calibrated claims), readiness (the Implementation section)"
+  plan_name:
+    type: string
+    default: ""
+    description: "The plan on the card each round's text is published to; the artifact's base name when empty"
+  publish_plan:
+    type: boolean
+    default: true
+    description: "Publish each round's text as a revision of a plan on the card, with the critic's findings as comments"
 outputs:
   outcome: {type: string, value: "${{ steps.close.outputs.outcome }}", description: "clean, max_rounds or stuck"}
   rounds: {type: integer, value: "${{ steps.close.outputs.rounds }}", description: The critiques}
@@ -101,6 +109,7 @@ outputs:
   open_findings: {type: json, value: "${{ steps.close.outputs.open_findings }}", description: The blocking findings still open}
   log_path: {type: string, value: "${{ steps.close.outputs.log_path }}", description: "A Markdown log of each finding and how it was resolved"}
   paraphrase: {type: string, value: "${{ steps.close.outputs.paraphrase }}", description: "The comprehension lens's latest paraphrase of the artifact; empty without that lens"}
+  plan_id: {type: string, value: "${{ steps.open.outputs.plan_id }}", description: "The plan on the card each round's text is published to, with the critic's findings as comments; empty when none is"}
 steps:
   - id: open
     title: Open the refinement
@@ -123,6 +132,8 @@ steps:
       keep_author: ${{ workflow.inputs.keep_author }}
       template: ${{ workflow.inputs.template }}
       lenses: ${{ workflow.inputs.lenses }}
+      plan_name: ${{ workflow.inputs.plan_name }}
+      publish_plan: ${{ workflow.inputs.publish_plan }}
   - id: draft
     title: Draft the artifact
     if: {field: steps.open.outputs.new_author, equals: true}

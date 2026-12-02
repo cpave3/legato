@@ -100,6 +100,8 @@ Migration 064 adds `agent_ui_item_revisions.images`: the image files one revisio
 
 ### Image files of plans and reviews
 
+Migration `20261202T122405_plan_kinds_critic_comments.sql` (LEG-766) adds `plans.kind` (`plan`, `spec`, `triage`, `design`), `plans.approval` (`required`, `none`) and `plans.source` (`agent`, `workflow`: who delivers its verdicts), and to `plan_comments` an `author_kind` (`operator`, `agent`, `critic`) with a critic's finding: `severity`, `title`, `detail`, `finding_id`, `origin` (the refinement), `round`, `resolution` (text, `open`, `edited`, `out_of_scope` or another word a refinement uses, so none needs a migration) and `resolution_quote`, unique per `(plan_id, origin, round, finding_id)` among critic comments (`InsertCriticComments` ignores a repeat; `ResolveCriticComment`). `SubmitPlanComments` and `UpdatePlanCommentBody` touch only the operator's comments. A legacy database built in part without `plans` skips it (`prepareMigration`). See [Plans](plans.md).
+
 Migration 065 adds an `images` column to `plan_revisions`, `plan_transcript`, `review_steps` and `review_transcript`: the image files that row's Markdown shows, as the service encodes them (the path the Markdown names, and the stored copy's file name). The column is empty for Markdown with no image files. The files are under `<data_dir>/plan-images/<plan-id>/` and `<data_dir>/review-images/<tour-id>/`, kept and removed by `PlanService` and `ReviewService`; `Store.ListPlanImageSets` and `ListReviewImageSets` list what is still named, for the sweep of what is not. A database from before plans or reviews has none of the four tables, and the migration then changes only those that exist. See [Plans](plans.md) § Image files.
 
 ### Approval requests

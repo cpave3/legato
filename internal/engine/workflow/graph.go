@@ -577,6 +577,8 @@ func stepKey(step Step) GraphKey {
 		return first("path", "working_dir")
 	case "task.note":
 		return first("body", "body_path")
+	case PlanPublishStepType:
+		return first("name", "body_path")
 	case "chat.message.send":
 		return first("text", "channel")
 	case "chat.reaction.add", "chat.reaction.remove":

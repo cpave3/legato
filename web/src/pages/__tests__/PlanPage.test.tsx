@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PlanPage } from "../PlanPage"
-import type { PlanComment } from "../../lib/plan"
+import type { PlanComment, PlanQuestion, PlanRevision } from "../../lib/plan"
 
 const { refresh, addPlanComment, updatePlanComment, askPlanQuestion, respondToPlanQuestion, planAction, initializeMermaid, renderMermaid, renderWiremark } = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
@@ -19,17 +19,18 @@ const { refresh, addPlanComment, updatePlanComment, askPlanQuestion, respondToPl
 
 const markdown = "# Block comments\n\nRepeat this paragraph.\n\nRepeat this paragraph.\n\n- First nested item\n- Second nested item\n\n```go\nfmt.Println(\"hello\")\n```\n"
 const secondStart = markdown.lastIndexOf("Repeat this paragraph.")
+let planRevisions: PlanRevision[] = []
 const planData = {
-  plan: { id:"pl-1", task_id:"T-1", name:"", title:"Block comments", summary:"", status:"proposed", latest_revision:1, created_at:"", updated_at:"" },
+  plan: { id:"pl-1", task_id:"T-1", name:"", title:"Block comments", summary:"", status:"proposed", latest_revision:1, created_at:"", updated_at:"", kind:"plan" as string },
   revision: { id:"rev-1", plan_id:"pl-1", revision:1, markdown, manifest_json:"{}", created_at:"" },
-  questions: [], responses: [], comments: [] as PlanComment[], messages: [],
+  questions: [] as PlanQuestion[], responses: [], comments: [] as PlanComment[], messages: [],
 }
 
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderMermaid}}))
 vi.mock("@wiremark/core",()=>({render:renderWiremark}))
 vi.mock("../../hooks/useServer",()=>({useServer:()=>({baseUrl:""})}))
 vi.mock("../../hooks/useRunningAgent",()=>({useRunningAgent:()=>({agent:null,loading:false})}))
-vi.mock("../../hooks/usePlan",()=>({usePlan:()=>({data:planData,loading:false,error:null,refresh})}))
+vi.mock("../../hooks/usePlan",()=>({usePlan:()=>({data:planData,loading:false,error:null,refresh}),usePlanRevisions:()=>({data:planRevisions,loading:false,error:null,refresh})}))
 vi.mock("../../lib/plan", async importOriginal => {
   const actual = await importOriginal<typeof import("../../lib/plan")>()
   return {...actual,addPlanComment,updatePlanComment,askPlanQuestion,respondToPlanQuestion,planAction}
@@ -38,7 +39,14 @@ vi.mock("../../lib/plan", async importOriginal => {
 afterEach(cleanup)
 beforeEach(()=>{
   planData.revision.markdown=markdown
+  planData.revision.revision=1
+  planData.revision.id="rev-1"
+  planData.plan.latest_revision=1
+  planData.plan.status="proposed"
+  planData.plan.kind="plan"
+  planRevisions=[]
   planData.comments=[]
+  planData.questions=[]
   refresh.mockClear(); addPlanComment.mockReset(); updatePlanComment.mockReset(); askPlanQuestion.mockReset(); respondToPlanQuestion.mockReset(); planAction.mockReset(); renderMermaid.mockReset(); renderWiremark.mockReset()
   renderMermaid.mockResolvedValue({svg:"<svg><text>Rendered diagram</text></svg>"})
   renderWiremark.mockReturnValue({svg:"<svg><text>Rendered mockup</text></svg>",diagnostics:[]})
@@ -46,7 +54,7 @@ beforeEach(()=>{
   askPlanQuestion.mockResolvedValue({thread_id:"thread-1"})
 })
 
-function renderPage(){return render(<MemoryRouter initialEntries={["/plans/pl-1"]}><Routes><Route path="/plans/:planId" element={<PlanPage/>}/><Route path="/plans" element={<div>queue</div>}/></Routes></MemoryRouter>)}
+function renderPage(entry="/plans/pl-1"){return render(<MemoryRouter initialEntries={[entry]}><Routes><Route path="/plans/:planId" element={<PlanPage/>}/><Route path="/plans" element={<div>queue</div>}/></Routes></MemoryRouter>)}
 
 describe("PlanPage block comments",()=>{
   it("binds the page canvas and Markdown code surface to runtime theme roles",()=>{
@@ -368,4 +376,83 @@ it("leaves the desktop feedback panel nonmodal", () => {
   expect(document.body.style.overflow).not.toBe("hidden")
   fireEvent.change(screen.getByLabelText("General plan comment"), {target: {value: "Desktop draft"}})
   expect(screen.getByLabelText("General plan comment")).toHaveValue("Desktop draft")
+})
+
+describe("PlanPage as a document surface (LEG-766)", () => {
+  const spec = "# AG-123 spec\n\nThe store is SQLite.\n\nNo replication.\n"
+  const finding = (over: Partial<PlanComment>): PlanComment => ({ id:"c", revision_id:"rev-2", body:"", selected_text:"", prefix:"", suffix:"", created_at:"", author_kind:"critic", resolution:"open", round:2, ...over })
+
+  function publishedSpec() {
+    planData.plan.status="published"
+    planData.plan.kind="spec"
+    planData.plan.latest_revision=2
+    planData.revision.revision=2
+    planData.revision.id="rev-2"
+    planData.revision.markdown=spec
+    const start=spec.indexOf("The store is SQLite.")
+    planData.comments=[
+      finding({ id:"f1", severity:"blocking", title:"Which driver?", detail:"Name the SQLite driver.", selection_start:start, selection_end:start+5, selected_text:"The s" }),
+      finding({ id:"f2", severity:"minor", title:"Say who reads it", resolution:"edited", resolution_quote:"readers" }),
+      finding({ id:"f0", revision_id:"rev-1", round:1, severity:"blocking", title:"Which store?", selected_text:"Store the rows.", resolution:"edited", resolution_quote:"The store is SQLite." }),
+    ]
+  }
+
+  it("shows a published spec's kind, no verdict actions, and its findings read-only on their blocks", () => {
+    publishedSpec()
+    renderPage()
+    expect(screen.getByText("spec")).toBeTruthy()
+    expect(screen.queryByRole("button", {name: "Approve"})).toBeNull()
+    const thread = screen.getByText("Which driver?").closest("[aria-label='Block comment thread']")
+    expect(thread).toBeTruthy()
+    expect(within(thread as HTMLElement).getByText("Name the SQLite driver.")).toBeTruthy()
+    expect(within(thread as HTMLElement).queryByRole("button", {name: "Edit comment"})).toBeNull()
+    expect(screen.getByRole("region", {name: "Critic's findings on the whole document"})).toHaveTextContent("Say who reads it")
+    // Round 1's finding, on revision 1, shows how it was resolved and what it was about.
+    const earlier = screen.getByText("Which store?").closest("[data-critic-finding]") as HTMLElement
+    expect(earlier).toHaveTextContent("Store the rows.")
+    expect(earlier).toHaveTextContent("Edited")
+    expect(earlier).toHaveTextContent("The store is SQLite.")
+  })
+
+  it("filters the findings to the blocking or the open ones", () => {
+    publishedSpec()
+    renderPage()
+    fireEvent.click(screen.getByRole("button", {name: "blocking"}))
+    expect(screen.queryByText("Say who reads it")).toBeNull()
+    expect(screen.getByText("Which driver?")).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", {name: "open"}))
+    expect(screen.queryByText("Say who reads it")).toBeNull()
+    expect(screen.queryByText("Which store?")).toBeNull()
+    expect(screen.getByText("Which driver?")).toBeTruthy()
+  })
+
+  it("shows the diff between two revisions", () => {
+    publishedSpec()
+    planRevisions=[
+      { id:"rev-1", plan_id:"pl-1", revision:1, markdown:"# AG-123 spec\n\nStore the rows.\n", manifest_json:"{}", created_at:"" },
+      { id:"rev-2", plan_id:"pl-1", revision:2, markdown:spec, manifest_json:"{}", created_at:"" },
+    ]
+    const { container } = renderPage("/plans/pl-1?compare=1")
+    const diff = container.querySelector("[data-plan-diff]") as HTMLElement
+    expect(within(diff).getByText("Changes from revision 1 to revision 2")).toBeTruthy()
+    expect(within(diff).getByText("Store the rows.")).toBeTruthy()
+    expect(within(diff).getByText("No replication.")).toBeTruthy()
+    expect((screen.getByLabelText("Compare with revision") as HTMLSelectElement).value).toBe("1")
+  })
+
+  it("reads an earlier revision without the comment box", () => {
+    publishedSpec()
+    planData.revision.revision=1
+    planData.revision.id="rev-1"
+    planData.comments=[...planData.comments, { id:"op-1", revision_id:"rev-1", body:"Mine, on revision 1", selected_text:"", prefix:"", suffix:"", created_at:"" }]
+    planData.questions=[{ id:"q-1", key:"region", kind:"free_text", prompt:"Which region?", rationale:"", required:false, options_json:"[]", recommended_json:"[]" }]
+    renderPage("/plans/pl-1?revision=1")
+    expect(screen.getByText(/You are reading revision 1 of 2/)).toBeTruthy()
+    expect(screen.queryByLabelText("General plan comment")).toBeNull()
+    // Answers and edits go to the latest revision: here they are read-only.
+    expect(screen.getByText("Mine, on revision 1")).toBeTruthy()
+    expect(screen.queryByRole("button", {name: "Edit comment"})).toBeNull()
+    expect(screen.getByRole("button", {name: "Save answer"})).toBeDisabled()
+    expect((screen.getByLabelText("Revision") as HTMLSelectElement).value).toBe("1")
+  })
 })

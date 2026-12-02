@@ -27,6 +27,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | Read a task's notes, each in full, with its source and time | `GET /api/tasks/<id>/notes` |  |
 | List a task's plans, newest first | `GET /api/tasks/<id>/plans` |  |
 | Read a plan: its text, revision and status | `GET /api/plans/<plan_id>` |  |
+| Read a plan as an earlier revision has it | `GET /api/plans/<plan_id>?revision=1` |  |
 | Create a task (a card) | `POST /api/tasks` | `{"title": "…", "column": "Backlog"}` |
 | Move a card to another column | `PATCH /api/tasks/<id>` | `{"column": "Done"}` |
 | Put a card just above another in its column (`null` for last) | `PATCH /api/tasks/<id>` | `{"before": "LEG-12"}` |

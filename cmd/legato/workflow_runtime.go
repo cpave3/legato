@@ -49,6 +49,11 @@ type workflowRuntimeOptions struct {
 // github.pr.wait step that waits, besides after each refresh of a card's.
 const prWaitInterval = 2 * time.Minute
 
+// planPublishInterval is how often a host reads the plans its waiting
+// plan.publish steps wait on, for a verdict given in another process; a
+// plan change on its own bus is read at once.
+const planPublishInterval = 30 * time.Second
+
 // lazyPRStates reads pull requests with a GitHub client made on first use.
 type lazyPRStates struct {
 	cfg    *config.Config
@@ -133,7 +138,13 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	executors = append(executors, service.NewRepoEnsureExecutor(repoCache))
 	// The refine steps (LEG-762): critics in the card's slots, their state in
 	// the data folder.
-	executors = append(executors, service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache).Executors()...)
+	// Each round's text is a revision of a plan on the card, and plan.publish
+	// publishes any Markdown file as one (LEG-766).
+	plans := newPlanService(cfg, db, nil, bus)
+	refine := service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache)
+	refine.SetPlans(plans)
+	executors = append(executors, refine.Executors()...)
+	executors = append(executors, service.NewPlanPublishExecutor(plans, db, runner, binary))
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {
@@ -386,6 +397,7 @@ func startWorkflowLoops(coord *service.WorkflowTriggerCoordinator, workflows *se
 			workflows.StartAgentEndedLoop(context.Background(), bus),
 			workflows.StartAdvanceLoop(context.Background(), bus),
 			workflows.StartPRWaitLoop(context.Background(), bus, prWaitInterval),
+			workflows.StartPlanPublishLoop(context.Background(), bus, planPublishInterval),
 		)
 	}
 	return func() {

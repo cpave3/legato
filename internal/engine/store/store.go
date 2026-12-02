@@ -618,6 +618,17 @@ func prepareMigration(queryer migrationQueryer, name, migrationSQL string) (stri
 			}
 		}
 	}
+	if strings.HasSuffix(name, "_plan_kinds_critic_comments.sql") {
+		// A legacy database built in part may have no plans: nothing to
+		// change.
+		var tables int
+		if err := queryer.Get(&tables, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('plans', 'plan_comments')`); err != nil {
+			return "", err
+		}
+		if tables != 2 {
+			return "", nil
+		}
+	}
 	if name == "060_review_hunk_note_metadata.sql" {
 		var tables int
 		if err := queryer.Get(&tables, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'review_hunk_notes'`); err != nil {

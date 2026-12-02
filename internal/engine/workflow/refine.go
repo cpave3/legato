@@ -94,6 +94,8 @@ var refineOpenSpec = ExecutorSpec{
 		{Name: "keep_author", Kind: KindBoolean, Label: "Keep a new author", Description: "With author new, leave its agent running once the refinement is clean", Default: false, Order: 15},
 		{Name: "template", Kind: KindString, Label: "Template", Description: "The spec template a new author drafts to, and an existing author's artifact follows: egm (the default), none, or a template file's absolute path", Default: RefineTemplateEGM, Order: 16},
 		{Name: "lenses", Kind: KindJSON, Label: "Lenses", Description: "The critics of each round, run together, each blind: " + strings.Join(RefineLenses, ", ") + "; questions alone by default", Order: 17},
+		{Name: "plan_name", Kind: KindString, Label: "Plan name", Description: "The plan on the card each round's text is published to; the artifact's base name when empty", Order: 18},
+		{Name: "publish_plan", Kind: KindBoolean, Label: "Publish to the card's plans", Description: "Publish each round's text as a revision of a plan on the card, with the critic's findings as comments", Default: true, Order: 19},
 	},
 	Summary: []string{"artifact", "critic"},
 	Outputs: []OutputSpec{
@@ -101,6 +103,7 @@ var refineOpenSpec = ExecutorSpec{
 		{Name: "new_author", Type: "boolean", Description: "true when the refinement drafts the artifact itself"},
 		{Name: "artifact", Type: "string", Description: "The artifact's path"},
 		{Name: "open_path", Type: "string", Description: "A Markdown file of the blocking findings still open"},
+		{Name: "plan_id", Type: "string", Description: "The plan on the card each round is published to; empty when none is"},
 	},
 }
 
