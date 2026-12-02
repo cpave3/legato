@@ -101,16 +101,7 @@ func (s *Server) agentRestartHandler() http.HandlerFunc {
 			err = agents.RestartAgent(r.Context(), taskID, resources)
 		}
 		if err != nil {
-			switch {
-			case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
-				s.writeError(w, http.StatusBadRequest, err.Error())
-			case errors.Is(err, service.ErrAgentNotRestartable), errors.Is(err, service.ErrTaskResumeConflict):
-				s.writeError(w, http.StatusConflict, err.Error())
-			case errors.Is(err, store.ErrNotFound):
-				s.writeError(w, http.StatusNotFound, "no agent is running for "+taskID)
-			default:
-				s.writeError(w, http.StatusInternalServerError, err.Error())
-			}
+			s.writeRestartError(w, taskID, err)
 			return
 		}
 		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
@@ -143,6 +134,22 @@ func (s *Server) restartResources(r *http.Request, names []string) []service.Res
 		}
 	}
 	return resources
+}
+
+// writeRestartError answers a restart that failed: 400 for what it asked
+// that cannot be, 409 for an agent that cannot be restarted (it is left
+// running), 404 for none running.
+func (s *Server) writeRestartError(w http.ResponseWriter, taskID string, err error) {
+	switch {
+	case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
+		s.writeError(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, service.ErrAgentNotRestartable), errors.Is(err, service.ErrTaskResumeConflict):
+		s.writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, store.ErrNotFound):
+		s.writeError(w, http.StatusNotFound, "no agent is running for "+taskID)
+	default:
+		s.writeError(w, http.StatusInternalServerError, err.Error())
+	}
 }
 
 // restartAccountSwitcher is the service that moves an agent to account,

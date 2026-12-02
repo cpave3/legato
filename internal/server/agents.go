@@ -338,7 +338,7 @@ func (s *Server) spawnAgentHandler() http.HandlerFunc {
 		var report service.SpawnReport
 		if err := s.agents.SpawnEphemeralAgent(service.WithSpawnReport(context.Background(), &report), req.Title, 0, 0, opts); err != nil {
 			status := http.StatusInternalServerError
-			if errors.Is(err, service.ErrDockerHostNetwork) || errors.Is(err, service.ErrUnknownClaudeAccount) {
+			if errors.Is(err, service.ErrDockerHostNetwork) {
 				status = http.StatusBadRequest
 			} else if refused := spawnRefusalStatus(err); refused != 0 {
 				status = refused
@@ -761,12 +761,8 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if _, err := agents.CaptureOutput(r.Context(), taskID); err == nil {
-			if msg := runningAccountMove(r.Context(), agents, taskID, req.AgentKind, req.SessionPolicy, req.Account); msg != "" {
+			if msg := runningRefusal(r.Context(), agents, taskID, runningAsk{DockerHostNetwork: req.DockerHostNetwork, AgentKind: req.AgentKind, SessionPolicy: req.SessionPolicy, Account: req.Account}); msg != "" {
 				http.Error(w, msg, http.StatusConflict)
-				return
-			}
-			if req.DockerHostNetwork {
-				http.Error(w, "the agent is running: restart it with docker_host_network (POST /api/agents/"+taskID+"/restart) to change its containers' network", http.StatusConflict)
 				return
 			}
 			if prompt := strings.TrimSpace(req.Prompt); prompt != "" {
@@ -881,15 +877,7 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 		}
 		var report service.SpawnReport
 		if err := agents.SpawnAgent(service.WithSpawnReport(r.Context(), &report), taskID, 0, 0, opts); err != nil {
-			if errors.Is(err, service.ErrTaskResumeConflict) {
-				http.Error(w, err.Error(), http.StatusConflict)
-				return
-			}
-			if errors.Is(err, service.ErrDockerHostNetwork) {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			http.Error(w, err.Error(), taskErrorStatus(err))
+			http.Error(w, err.Error(), taskSpawnStatus(err))
 			return
 		}
 		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
@@ -915,16 +903,40 @@ func movesAccount(saved *service.TaskResumeSession, account string) bool {
 	return account != current
 }
 
-// runningAccountMove is why a running agent is not moved by this route
-// (it is moved by restarting it), "" when the request moves nothing.
-func runningAccountMove(ctx context.Context, agents taskAgentService, taskID, kind, policy, account string) string {
-	if policy != "resume" || strings.TrimSpace(account) == "" {
+// runningAsk is what a task agent request asks of an agent that may be
+// running already.
+type runningAsk struct {
+	DockerHostNetwork bool
+	AgentKind         string
+	SessionPolicy     string
+	Account           string
+}
+
+// runningRefusal is why a request cannot be made of the task's running
+// agent here, "" when it can: its containers' network and its account
+// change by restarting it.
+func runningRefusal(ctx context.Context, agents taskAgentService, taskID string, ask runningAsk) string {
+	if ask.DockerHostNetwork {
+		return "the agent is running: restart it with docker_host_network (POST /api/agents/" + taskID + "/restart) to change its containers' network"
+	}
+	if ask.SessionPolicy != "resume" || strings.TrimSpace(ask.Account) == "" {
 		return ""
 	}
-	if saved, _ := agents.GetTaskResumeSession(ctx, taskID, kind); !movesAccount(saved, account) {
+	if saved, _ := agents.GetTaskResumeSession(ctx, taskID, ask.AgentKind); !movesAccount(saved, ask.Account) {
 		return ""
 	}
 	return "the agent is running: restart it with account (POST /api/agents/" + taskID + "/restart) to move its conversation to another Claude account"
+}
+
+// taskSpawnStatus is the status of a task agent start that failed.
+func taskSpawnStatus(err error) int {
+	switch {
+	case errors.Is(err, service.ErrTaskResumeConflict):
+		return http.StatusConflict
+	case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
+		return http.StatusBadRequest
+	}
+	return taskErrorStatus(err)
 }
 
 // applyAccountMove makes an explicit resume naming another account move
