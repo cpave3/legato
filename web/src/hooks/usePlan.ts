@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
-import { fetchPlan, fetchPlanQueue, type PlanQueueItem, type PlanView } from "../lib/plan"
+import { fetchPlan, fetchPlanQueue, fetchPlanRevisions, type PlanQueueItem, type PlanRevision, type PlanView } from "../lib/plan"
 import { queryKeys } from "../lib/query"
 import { useServer } from "./useServer"
 
@@ -20,11 +20,24 @@ export function usePlanQueue() {
   }))
 }
 
-export function usePlan(planId: string) {
+// usePlan is a plan as one of its revisions has it; the latest without one.
+export function usePlan(planId: string, revision?: number) {
   const { baseUrl } = useServer()
   return queryState(useQuery<PlanView, Error>({
-    queryKey: queryKeys.plan(baseUrl, planId),
-    queryFn: () => fetchPlan(baseUrl, planId),
+    queryKey: revision ? [...queryKeys.plan(baseUrl, planId), "revision", revision] : queryKeys.plan(baseUrl, planId),
+    queryFn: () => fetchPlan(baseUrl, planId, revision),
     enabled: Boolean(planId),
+    placeholderData: previous => previous,
+  }))
+}
+
+// usePlanRevisions is every revision of a plan, oldest first, for the diff
+// between two; it is read only when asked for.
+export function usePlanRevisions(planId: string, enabled: boolean) {
+  const { baseUrl } = useServer()
+  return queryState(useQuery<PlanRevision[], Error>({
+    queryKey: [...queryKeys.plan(baseUrl, planId), "revisions"],
+    queryFn: () => fetchPlanRevisions(baseUrl, planId),
+    enabled: Boolean(planId) && enabled,
   }))
 }

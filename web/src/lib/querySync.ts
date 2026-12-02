@@ -42,7 +42,8 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       break
     case "plan_changed":
       exact(queryKeys.planQueue(baseUrl))
-      if (message.plan_id) exact(queryKeys.plan(baseUrl, message.plan_id))
+      // The plan, each revision of it read, and its revisions.
+      if (message.plan_id) prefix(queryKeys.plan(baseUrl, message.plan_id))
       exact(queryKeys.navigationSummary(baseUrl))
       break
     case "attention_changed":

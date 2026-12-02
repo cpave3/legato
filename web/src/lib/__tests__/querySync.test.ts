@@ -80,7 +80,7 @@ describe("invalidationsFor", () => {
   it("keeps what the other messages refresh", () => {
     expect(keysOf({ type: "plan_changed", plan_id: "p-1" })).toEqual([
       { queryKey: [base, "plan-queue"], exact: true },
-      { queryKey: [base, "plan", "p-1"], exact: true },
+      { queryKey: [base, "plan", "p-1"], exact: false },
       { queryKey: [base, "navigation-summary"], exact: true },
     ])
     expect(keysOf({ type: "attention_changed" })).toEqual([
