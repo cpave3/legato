@@ -243,9 +243,14 @@ describe("an item by its state", () => {
 
 describe("what it cost", () => {
   it("is the figure by its key, with its breakdown", async () => {
-    usage = { totals: { requests: 4, tokens: 1_200_000, cost_usd: 3.5, unpriced_requests: 0 }, rows: [] }
+    usage = { totals: { requests: 4, tokens: 1_200_000, subscriptions: [{ id: "claude:work", name: "Claude · Work", requests: 4, tokens: 1_200_000,
+      windows: [{ meter: "five_hour", label: "5-hour", percent: 18.2 }, { meter: "weekly", label: "weekly", percent: 3.12 }] }] }, rows: [] }
     open("PROP-629", of("PROP-629"))
-    expect(await within(await screen.findByRole("region", { name: "Cost" })).findByRole("link", { name: "1.2M tokens · $3.50" })).toHaveAttribute("href", "/reports/usage?task=PROP-629&group=step&range=all")
+    const cost = await screen.findByRole("region", { name: "Cost" })
+    // The same words the Usage line draws for these totals (LEG-751): tokens, then each share, never dollars.
+    expect(await within(cost).findByRole("link", { name: "1.2M tokens, 18% of Claude · Work 5-hour, 3.1% of Claude · Work weekly" }))
+      .toHaveAttribute("href", "/reports/usage?task=PROP-629&group=step&range=all")
+    expect(cost).not.toHaveTextContent("$")
     expect(apiFetch.mock.calls.map(([, path]) => path)).toContain("/api/report/usage?group_by=step&task=PROP-629")
   })
 })
