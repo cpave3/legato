@@ -485,12 +485,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		in.GH.Wrapper, in.GH.Real, in.GH.RealMount = real(in.GH.Wrapper), real(in.GH.Real), real(in.GH.RealMount)
 		in.GH.Overlays = realPaths(in.GH.Overlays, real)
 		in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
-		if in.Blind != nil {
-			blind := *in.Blind
-			blind.ClaudeProject, blind.ClaudeJSONCopy, blind.ClaudeJSONAt = real(blind.ClaudeProject), real(blind.ClaudeJSONCopy), real(blind.ClaudeJSONAt)
-			blind.Repository, blind.toolRoot = real(blind.Repository), real(blind.toolRoot)
-			in.Blind = &blind
-		}
+		in.Blind = in.Blind.resolved(real)
 		extra := make([]SandboxPath, len(in.Extra))
 		for i, e := range in.Extra {
 			extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
@@ -608,9 +603,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.DataDir != "" {
 		add(filepath.Join(in.DataDir, "claude-mod"), sandbox.ReadOnly)
 		add(filepath.Join(in.DataDir, "chimera-mod"), sandbox.ReadOnly)
-		if in.Blind == nil {
-			add(filepath.Join(in.DataDir, "repos"), sandbox.ReadOnly)
-		} else if err := blindRepositoryMount(in, add); err != nil {
+		if err := repositoryCacheMount(in, add); err != nil {
 			return sandbox.Plan{}, err
 		}
 		if in.AgentKind == "claude-code" {

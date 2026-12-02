@@ -158,20 +158,36 @@ func blindStateMounts(in SandboxPlanInput, add func(string, sandbox.Kind), check
 	return nil
 }
 
-// blindRepositoryMount adds the one repository of the cache a blind session
-// may read.
-func blindRepositoryMount(in SandboxPlanInput, add func(string, sandbox.Kind)) error {
+// repositoryCacheMount adds Legato's repository cache, read-only: the whole
+// of it, or for a blind session only the one repository it is given.
+func repositoryCacheMount(in SandboxPlanInput, add func(string, sandbox.Kind)) error {
+	cache := filepath.Join(in.DataDir, "repos")
+	if in.Blind == nil {
+		add(cache, sandbox.ReadOnly)
+		return nil
+	}
 	repo := in.Blind.Repository
 	if repo == "" {
 		return nil
 	}
 	repo = filepath.Clean(repo)
-	cache := filepath.Join(in.DataDir, "repos")
 	if in.DataDir == "" || !within(repo, cache) || repo == cache {
 		return fmt.Errorf("%s is not a repository of Legato's repository cache", repo)
 	}
 	add(repo, sandbox.ReadOnly)
 	return nil
+}
+
+// resolved is the blind session's paths where they really are; nil for a
+// session that is not blind.
+func (b *SandboxBlind) resolved(real func(string) string) *SandboxBlind {
+	if b == nil {
+		return nil
+	}
+	out := *b
+	out.ClaudeProject, out.ClaudeJSONCopy, out.ClaudeJSONAt = real(b.ClaudeProject), real(b.ClaudeJSONCopy), real(b.ClaudeJSONAt)
+	out.Repository, out.toolRoot = real(b.Repository), real(b.toolRoot)
+	return &out
 }
 
 // prepareBlind makes, on the host, what a blind session's sandbox mounts:
