@@ -123,7 +123,7 @@ func (f *fakeRefineAgents) critics() []refineSpawn {
 	defer f.mu.Unlock()
 	var out []refineSpawn
 	for _, spawn := range f.spawns {
-		if spawn.opts.Slot == "goldfish" || spawn.opts.Slot == "critic" {
+		if strings.HasPrefix(spawn.opts.Slot, "goldfish") || strings.HasPrefix(spawn.opts.Slot, "critic") {
 			out = append(out, spawn)
 		}
 	}
@@ -188,13 +188,25 @@ func (f *refineFixture) waiting(stepID string) store.WorkflowStepAttempt {
 // critique has the waiting critic write its findings and complete.
 func (f *refineFixture) critique(findings string) error {
 	f.t.Helper()
-	attempt := f.waiting("critique")
 	critics := f.agents.critics()
-	folder := critics[len(critics)-1].opts.WorkingDir
+	return f.critiqueAs(critics[len(critics)-1], findings, "")
+}
+
+// critiqueAs has one of the round's critics write its findings, and a
+// paraphrase when one is given, and complete its part of the step.
+func (f *refineFixture) critiqueAs(critic refineSpawn, findings, paraphrase string) error {
+	f.t.Helper()
+	attempt := f.waiting("critique")
+	folder := critic.opts.WorkingDir
 	if err := os.WriteFile(filepath.Join(folder, "findings.json"), []byte(findings), 0o600); err != nil {
 		f.t.Fatal(err)
 	}
-	_, err := f.svc.Complete(context.Background(), f.runID, attempt.Path, attempt.ID, nil, nil)
+	if paraphrase != "" {
+		if err := os.WriteFile(filepath.Join(folder, "paraphrase.md"), []byte(paraphrase), 0o600); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	_, err := f.svc.Complete(context.Background(), f.runID, attempt.Path, attempt.ID, map[string]string{"lens": critic.opts.ExtraEnv["LEGATO_REFINE_LENS"]}, nil)
 	return err
 }
 
@@ -239,10 +251,14 @@ func TestAGoldfishLoopEndsCleanOnceTheAuthorAnswersInTheArtifact(t *testing.T) {
 	if err := f.critique(refineTwoFindings); err != nil {
 		t.Fatal(err)
 	}
-	// Only the blocking finding reaches the author, tagged, with its step.
+	// The blocking finding reaches the author, tagged, with its step; the
+	// minor one comes after it, to fix or decline.
 	prompts := f.agents.prompts["author-1"]
-	if len(prompts) != 1 || !strings.HasPrefix(prompts[0], "[legato refine] ") || !strings.Contains(prompts[0], "f1: Which database?") || strings.Contains(prompts[0], "Typo") {
+	if len(prompts) != 1 || !strings.HasPrefix(prompts[0], "[legato refine] ") || !strings.Contains(prompts[0], "f1: Which database?") {
 		t.Fatalf("the author was told %q", prompts)
+	}
+	if blocking, minor := strings.Index(prompts[0], "f1: Which database?"), strings.Index(prompts[0], "f2: Typo in the title"); minor < blocking || !strings.Contains(prompts[0][blocking:minor], "Minor findings") {
+		t.Fatalf("the minor finding is not apart from the blocking one: %q", prompts[0])
 	}
 	if !strings.Contains(prompts[0], "--attempt "+f.waiting("answer").ID) {
 		t.Fatalf("the author was not told how to complete its step: %q", prompts[0])
@@ -297,8 +313,19 @@ func TestEachRoundStartsAFreshBlindGoldfishOnTheArtifactAlone(t *testing.T) {
 		if !o.Blind || !o.Unattended || o.SessionPolicy != "new" || o.ResumeSessionID != "" || o.Slot != "goldfish" || critic.taskID != "card-1" {
 			t.Fatalf("critic %d: %+v", i, o)
 		}
-		if len(critic.files) != 1 || critic.files[0] != "spec.md" {
-			t.Fatalf("critic %d's folder held %v, want the artifact alone", i, critic.files)
+		// The first round sees the artifact alone; the second also what
+		// changed since and the first round's findings, never the brief.
+		want := []string{"spec.md"}
+		if i == 1 {
+			want = []string{"changes.diff", "earlier-findings.md", "spec.md"}
+		}
+		if !slices.Equal(critic.files, want) {
+			t.Fatalf("critic %d's folder held %v, want %v", i, critic.files, want)
+		}
+		for _, name := range critic.files {
+			if raw, _ := os.ReadFile(filepath.Join(o.WorkingDir, name)); strings.Contains(string(raw), "SENTINEL-BRIEF") {
+				t.Fatalf("critic %d's %s holds the brief", i, name)
+			}
 		}
 		if strings.Contains(o.LaunchPrompt+o.Prompt, "SENTINEL-BRIEF") || !strings.HasPrefix(o.Prompt, "[legato refine] ") {
 			t.Fatalf("critic %d was told %q / %q", i, o.LaunchPrompt, o.Prompt)

@@ -5999,7 +5999,7 @@
     },
     "with.refine.answer": {
       "additionalProperties": false,
-      "description": "Send the round's blocking findings to the author's agent (resumed when it is not running), and wait for it to resolve each in the artifact: an edit, or a statement in the artifact that it is out of scope and why. An answer only in a reply is refused.",
+      "description": "Send the round's findings to the author's agent (resumed when it is not running), and wait for it to resolve each blocking one: an edit, a statement in the artifact that it is out of scope and why, or a contest with evidence the critic could check. It may decline a minor one. An answer only in a reply is refused.",
       "properties": {
         "refine": {
           "description": "The refinement's ID: ${{ steps.\u003copen step\u003e.outputs.refine_id }}",
@@ -6115,6 +6115,11 @@
             "description": "A Markdown log of each finding and how it was resolved",
             "name": "log_path",
             "type": "string"
+          },
+          {
+            "description": "The comprehension lens's latest paraphrase of the artifact; empty without that lens",
+            "name": "paraphrase",
+            "type": "string"
           }
         ],
         "summary": [
@@ -6185,13 +6190,18 @@
             "type": "integer"
           },
           {
-            "description": "The round's findings: id, severity, title, detail, quote",
+            "description": "The round's findings: id, lens, severity, title, detail, quote",
             "name": "findings",
             "type": "json"
           },
           {
             "description": "Markdown of the blocking findings left open, for the operator; empty when none are",
             "name": "open",
+            "type": "string"
+          },
+          {
+            "description": "The comprehension lens's paraphrase of the artifact; empty without that lens",
+            "name": "paraphrase",
             "type": "string"
           }
         ],
@@ -6396,6 +6406,16 @@
             "order": 15
           }
         },
+        "lenses": {
+          "description": "The critics of each round, run together, each blind: questions, comprehension, zoom_out, style, readiness; questions alone by default",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "json",
+            "label": "Lenses",
+            "order": 17
+          }
+        },
         "max_rounds": {
           "anyOf": [
             {
@@ -6457,6 +6477,18 @@
             "kind": "task_or_id",
             "label": "On the card",
             "order": 1
+          }
+        },
+        "template": {
+          "default": "egm",
+          "description": "The spec template a new author drafts to, and an existing author's artifact follows: egm (the default), none, or a template file's absolute path",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Template",
+            "order": 16
           }
         }
       },
@@ -8671,6 +8703,10 @@
           {
             "name": "open",
             "type": "string"
+          },
+          {
+            "name": "paraphrase",
+            "type": "string"
           }
         ],
         "summary": [
@@ -8680,7 +8716,7 @@
         "type": "refine.critique"
       },
       {
-        "description": "Send the round's blocking findings to the author's agent (resumed when it is not running), and wait for it to resolve each in the artifact: an edit, or a statement in the artifact that it is out of scope and why. An answer only in a reply is refused.",
+        "description": "Send the round's findings to the author's agent (resumed when it is not running), and wait for it to resolve each blocking one: an edit, a statement in the artifact that it is out of scope and why, or a contest with evidence the critic could check. It may decline a minor one. An answer only in a reply is refused.",
         "group": "Agents",
         "outputs": [
           {
@@ -8724,6 +8760,10 @@
           },
           {
             "name": "log_path",
+            "type": "string"
+          },
+          {
+            "name": "paraphrase",
             "type": "string"
           }
         ],

@@ -1,6 +1,7 @@
 package workflow_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -22,10 +23,17 @@ func TestTheBuiltInRefineIsAV2WorkflowOfTheRefineSteps(t *testing.T) {
 	if got := strings.Join(types, ","); got != "refine.open,refine.draft,,refine.critique,refine.answer,gate,refine.close" {
 		t.Fatalf("steps = %s", got)
 	}
-	for _, name := range []string{"outcome", "rounds", "artifact", "findings", "open_findings", "log_path"} {
+	for _, name := range []string{"outcome", "rounds", "artifact", "findings", "open_findings", "log_path", "paraphrase"} {
 		if _, ok := d.Outputs[name]; !ok {
 			t.Fatalf("no output %q", name)
 		}
+	}
+	// The EGM template is on by default, and the questions lens alone.
+	if got := d.Inputs["template"].Default; got != workflow.RefineTemplateEGM {
+		t.Fatalf("template defaults to %v", got)
+	}
+	if got := fmt.Sprint(d.Inputs["lenses"].Default); got != "[questions]" {
+		t.Fatalf("lenses default to %v", got)
 	}
 }
 

@@ -1,5 +1,7 @@
 package workflow
 
+import "strings"
+
 // The refine steps (LEG-762): trusted steps that refine an artifact, such as
 // a spec, in rounds with a critic until the critic raises no blocking
 // finding. refine.open opens a refinement and hands the run's later refine
@@ -23,6 +25,28 @@ const (
 	RefineCriticInformed = "informed"
 	RefineCriticGoldfish = "goldfish"
 )
+
+// The spec templates: egm, the Elephant-Goldfish Model's design doc as
+// refine adapts it, is the default; none drafts without one. Any other
+// value is a template file's absolute path.
+const (
+	RefineTemplateEGM  = "egm"
+	RefineTemplateNone = "none"
+)
+
+// The critic lenses: each is a critic of its own in a round. questions is
+// the default; zoom_out and style may ask for text to be cut or moved;
+// readiness judges the Implementation section.
+const (
+	RefineLensQuestions     = "questions"
+	RefineLensComprehension = "comprehension"
+	RefineLensZoomOut       = "zoom_out"
+	RefineLensStyle         = "style"
+	RefineLensReadiness     = "readiness"
+)
+
+// RefineLenses are the lenses, in the order a round lists them.
+var RefineLenses = []string{RefineLensQuestions, RefineLensComprehension, RefineLensZoomOut, RefineLensStyle, RefineLensReadiness}
 
 // RefineAuthorNew is the author of an artifact the refinement drafts
 // itself.
@@ -68,6 +92,8 @@ var refineOpenSpec = ExecutorSpec{
 		{Name: "repo_access", Kind: KindBoolean, Label: "The goldfish reads the repository", Description: "Let a goldfish read repo, read-only, as GitHub has it", Default: false, Order: 13},
 		{Name: "max_rounds", Kind: KindInteger, Label: "Most rounds", Description: "Critiques before the refinement stops with its open findings, at most 20", Default: 3, Order: 14},
 		{Name: "keep_author", Kind: KindBoolean, Label: "Keep a new author", Description: "With author new, leave its agent running once the refinement is clean", Default: false, Order: 15},
+		{Name: "template", Kind: KindString, Label: "Template", Description: "The spec template a new author drafts to, and an existing author's artifact follows: egm (the default), none, or a template file's absolute path", Default: RefineTemplateEGM, Order: 16},
+		{Name: "lenses", Kind: KindJSON, Label: "Lenses", Description: "The critics of each round, run together, each blind: " + strings.Join(RefineLenses, ", ") + "; questions alone by default", Order: 17},
 	},
 	Summary: []string{"artifact", "critic"},
 	Outputs: []OutputSpec{
@@ -98,14 +124,15 @@ var refineCritiqueSpec = ExecutorSpec{
 		{Name: "state", Type: "string", Description: "clean (no blocking finding), changes (the author answers), max_rounds (blocking findings at the last round) or stuck (the artifact did not change since the round before)"},
 		{Name: "blocking", Type: "integer", Description: "The blocking findings"},
 		{Name: "minor", Type: "integer", Description: "The minor findings"},
-		{Name: "findings", Type: "json", Description: "The round's findings: id, severity, title, detail, quote"},
+		{Name: "findings", Type: "json", Description: "The round's findings: id, lens, severity, title, detail, quote"},
 		{Name: "open", Type: "string", Description: "Markdown of the blocking findings left open, for the operator; empty when none are"},
+		{Name: "paraphrase", Type: "string", Description: "The comprehension lens's paraphrase of the artifact; empty without that lens"},
 	},
 }
 
 var refineAnswerSpec = ExecutorSpec{
 	Type: RefineAnswerStepType, Group: "Agents", Title: "Answer in the artifact",
-	Description: "Send the round's blocking findings to the author's agent (resumed when it is not running), and wait for it to resolve each in the artifact: an edit, or a statement in the artifact that it is out of scope and why. An answer only in a reply is refused.",
+	Description: "Send the round's findings to the author's agent (resumed when it is not running), and wait for it to resolve each blocking one: an edit, a statement in the artifact that it is out of scope and why, or a contest with evidence the critic could check. It may decline a minor one. An answer only in a reply is refused.",
 	With:        []Field{refineField, refineRoundField},
 	Summary:     []string{"refine"},
 	Outputs: []OutputSpec{
@@ -126,6 +153,7 @@ var refineCloseSpec = ExecutorSpec{
 		{Name: "findings", Type: "json", Description: "Every finding of every round, with how it was resolved"},
 		{Name: "open_findings", Type: "json", Description: "The blocking findings still open"},
 		{Name: "log_path", Type: "string", Description: "A Markdown log of each finding and how it was resolved"},
+		{Name: "paraphrase", Type: "string", Description: "The comprehension lens's latest paraphrase of the artifact; empty without that lens"},
 	},
 }
 

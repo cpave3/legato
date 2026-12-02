@@ -19,9 +19,11 @@ description: >-
   Refine an artifact, such as a spec, in rounds with a critic until it
   raises no blocking finding. A goldfish critic sees only the artifact and
   asks what is unclear; an informed critic judges it against its brief.
-  The critic runs in a named agent slot, a fresh agent each round, and the
-  author answers every finding in the artifact itself. Call it with
-  workflow.run; its outputs say how it ended.
+  Each lens is a critic of its own, in a named agent slot, a fresh agent
+  each round. A new author drafts to a spec template (EGM's by default).
+  The author answers every blocking finding in the artifact itself, or
+  contests it with evidence. Call it with workflow.run; its outputs say how
+  it ended.
 inputs:
   task:
     type: task
@@ -83,6 +85,14 @@ inputs:
     type: boolean
     default: false
     description: With author new, leave its agent running once the refinement is clean
+  template:
+    type: string
+    default: egm
+    description: "The spec template a new author drafts to, and an existing author's artifact follows: egm (the Elephant-Goldfish Model's design doc, adapted), none, or a template file's absolute path"
+  lenses:
+    type: json
+    default: [questions]
+    description: "The critics of each round, each a blind critic of its own run together: questions (what the reader would have to ask), comprehension (paraphrases, then finds gaps), zoom_out (simplicity, YAGNI, altitude), style (brevity and calibrated claims), readiness (the Implementation section)"
 outputs:
   outcome: {type: string, value: "${{ steps.close.outputs.outcome }}", description: "clean, max_rounds or stuck"}
   rounds: {type: integer, value: "${{ steps.close.outputs.rounds }}", description: The critiques}
@@ -90,6 +100,7 @@ outputs:
   findings: {type: json, value: "${{ steps.close.outputs.findings }}", description: "Every finding of every round, with how it was resolved"}
   open_findings: {type: json, value: "${{ steps.close.outputs.open_findings }}", description: The blocking findings still open}
   log_path: {type: string, value: "${{ steps.close.outputs.log_path }}", description: "A Markdown log of each finding and how it was resolved"}
+  paraphrase: {type: string, value: "${{ steps.close.outputs.paraphrase }}", description: "The comprehension lens's latest paraphrase of the artifact; empty without that lens"}
 steps:
   - id: open
     title: Open the refinement
@@ -110,6 +121,8 @@ steps:
       repo_access: ${{ workflow.inputs.repo_access }}
       max_rounds: ${{ workflow.inputs.max_rounds }}
       keep_author: ${{ workflow.inputs.keep_author }}
+      template: ${{ workflow.inputs.template }}
+      lenses: ${{ workflow.inputs.lenses }}
   - id: draft
     title: Draft the artifact
     if: {field: steps.open.outputs.new_author, equals: true}
@@ -128,13 +141,15 @@ steps:
         title: Critique
         type: refine.critique
         with: {refine: "${{ steps.open.outputs.refine_id }}", round: "${{ loop.index }}"}
+        outputs:
+          lens: {type: string, description: "The lens of the critic that completes: each completes its part, and the last decides the round"}
       - id: answer
         title: Answer in the artifact
         if: {field: steps.critique.outputs.state, equals: changes}
         type: refine.answer
         with: {refine: "${{ steps.open.outputs.refine_id }}", round: "${{ loop.index }}"}
         outputs:
-          resolutions: {type: json, description: "How each blocking finding was resolved: finding, how (edited or out_of_scope) and quote, text now in the artifact"}
+          resolutions: {type: json, description: "How each finding was resolved: finding, how (edited, out_of_scope, contested with evidence, or declined for a minor one) and quote, text now in the artifact"}
   - id: decide
     title: Decide on the open findings
     if: {field: steps.rounds.outputs.last.state, in: [max_rounds, stuck]}
