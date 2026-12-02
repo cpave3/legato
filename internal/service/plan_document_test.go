@@ -169,4 +169,3 @@ func TestAnchorQuoteKeepsWholeCharactersAround(t *testing.T) {
 		}
 	}
 }
-

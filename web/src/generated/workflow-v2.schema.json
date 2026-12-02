@@ -761,6 +761,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "plan.publish"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.plan.publish"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -1213,6 +1235,7 @@
             "refine.critique",
             "refine.answer",
             "refine.close",
+            "plan.publish",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -1873,6 +1896,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "plan.publish"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.plan.publish"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -2428,6 +2473,7 @@
             "refine.critique",
             "refine.answer",
             "refine.close",
+            "plan.publish",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -5997,6 +6043,159 @@
         "type": "learning.proposals.submit"
       }
     },
+    "with.plan.publish": {
+      "additionalProperties": false,
+      "description": "Publish a Markdown file as the next revision of a named plan on a task, which its Plans tab shows with a diff between revisions. With approval none it is published and the step succeeds at once; with required it waits for the operator: Approve completes the step, Reject fails it, and Request changes sends the comments to the author's agent and waits for its next revision.",
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "required"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": "required",
+          "description": "none: published, the step succeeds at once; required: the step waits for the operator's verdict",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Approval",
+            "order": 5
+          }
+        },
+        "author": {
+          "description": "With approval required, the agent that revises the file when changes are requested: {task: \u003ctask\u003e, slot: \u003cslot\u003e} (slot main when left out). Without one, Request changes completes the step with decision changes_requested",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "json",
+            "label": "Author",
+            "order": 7
+          }
+        },
+        "body_path": {
+          "description": "The file to publish, such as a step's file output; its images are files of its folder",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "path",
+            "label": "Markdown file",
+            "order": 3
+          }
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "plan",
+                "spec",
+                "triage",
+                "design"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": "plan",
+          "description": "What the document is",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Kind",
+            "order": 4
+          }
+        },
+        "name": {
+          "description": "Names the plan on its task: the same name publishes the next revision of the same plan",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Plan name",
+            "order": 2
+          }
+        },
+        "task": {
+          "description": "The task the plan is on",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "task_or_id",
+            "label": "On the task",
+            "order": 1
+          }
+        },
+        "title": {
+          "description": "The plan's title; the file's first # heading when empty, else the name",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Title",
+            "order": 6
+          }
+        }
+      },
+      "required": [
+        "task",
+        "name",
+        "body_path"
+      ],
+      "title": "Publish a plan",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Board",
+        "outputs": [
+          {
+            "description": "The plan's ID",
+            "name": "plan_id",
+            "type": "string"
+          },
+          {
+            "description": "The revision published, or approved",
+            "name": "revision",
+            "type": "integer"
+          },
+          {
+            "description": "The plan's page in the web UI, as a path: /plans/\u003cid\u003e",
+            "name": "url",
+            "type": "string"
+          },
+          {
+            "description": "With approval required: approved, or changes_requested when there is no author",
+            "name": "decision",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "name",
+          "body_path"
+        ],
+        "type": "plan.publish"
+      }
+    },
     "with.refine.answer": {
       "additionalProperties": false,
       "description": "Send the round's findings to the author's agent (resumed when it is not running), and wait for it to resolve each blocking one: an edit, a statement in the artifact that it is out of scope and why, or a contest with evidence the critic could check. It may decline a minor one. An answer only in a reply is refused.",
@@ -8772,6 +8971,34 @@
         ],
         "title": "Close the refinement",
         "type": "refine.close"
+      },
+      {
+        "description": "Publish a Markdown file as the next revision of a named plan on a task, which its Plans tab shows with a diff between revisions. With approval none it is published and the step succeeds at once; with required it waits for the operator: Approve completes the step, Reject fails it, and Request changes sends the comments to the author's agent and waits for its next revision.",
+        "group": "Board",
+        "outputs": [
+          {
+            "name": "plan_id",
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "type": "integer"
+          },
+          {
+            "name": "url",
+            "type": "string"
+          },
+          {
+            "name": "decision",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "name",
+          "body_path"
+        ],
+        "title": "Publish a plan",
+        "type": "plan.publish"
       },
       {
         "description": "Close the Burnlite ticket a task was imported from, with a reason and a summary. Needs Legato connected to Burnlite with write access.",

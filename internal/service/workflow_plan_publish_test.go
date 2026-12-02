@@ -1,0 +1,277 @@
+package service
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
+	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
+	"github.com/cpave3/legato/internal/storetest"
+)
+
+// fakePlanAuthor is the author's agent, as plan.publish reaches it.
+type fakePlanAuthor struct {
+	mu       sync.Mutex
+	running  bool
+	resumed  int
+	messages []string
+	to       []string
+}
+
+func (f *fakePlanAuthor) AgentSessionInSlot(_ context.Context, taskID, slot string) (*store.AgentSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.running {
+		return nil, store.ErrNotFound
+	}
+	return &store.AgentSession{TaskID: taskID}, nil
+}
+
+func (f *fakePlanAuthor) ResumeAgentInSlot(_ context.Context, taskID, slot string) (*store.AgentSession, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.running = true
+	f.resumed++
+	return &store.AgentSession{TaskID: taskID}, nil
+}
+
+func (f *fakePlanAuthor) PromptAgent(_ context.Context, agentID, prompt string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.to = append(f.to, agentID)
+	f.messages = append(f.messages, prompt)
+	return nil
+}
+
+type planPublishFixture struct {
+	workflows *WorkflowService
+	plans     *PlanService
+	author    *fakePlanAuthor
+	path      string
+}
+
+func newPlanPublishFixture(t *testing.T) *planPublishFixture {
+	t.Helper()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	createTask(t, db, "AG-123")
+	plans := NewPlanService(db, nil, nil)
+	author := &fakePlanAuthor{}
+	workflows := NewWorkflowService(db, []WorkflowExecutor{NewPlanPublishExecutor(plans, author, ""), NewTaskContextExecutor(NewBoardService(db, nil))})
+	path := filepath.Join(t.TempDir(), "spec.md")
+	if err := os.WriteFile(path, []byte("# AG-123 spec\n\nThe store is SQLite.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return &planPublishFixture{workflows: workflows, plans: plans, author: author, path: path}
+}
+
+func (f *planPublishFixture) start(t *testing.T, with string) *store.WorkflowRunView {
+	t.Helper()
+	yaml := `schema_version: 2
+name: publish
+title: Publish
+steps:
+  - id: publish
+    title: Publish the spec
+    type: plan.publish
+    with: {task: AG-123, name: AG-123 spec, kind: spec, body_path: "` + f.path + `", ` + with + `}
+  - id: after
+    title: After
+    type: task.context
+    with: {task: AG-123}
+`
+	def, err := workflowengine.Parse("publish.yaml", []byte(yaml))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.workflows.Start(context.Background(), def, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+func TestPlanPublishWithNoApprovalSucceedsAtOnce(t *testing.T) {
+	t.Parallel()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: none")
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "succeeded" || after.Run.Status != "succeeded" {
+		t.Fatalf("step = %s, run = %s", status, after.Run.Status)
+	}
+	outputs := stepOutputs(t, after, "publish")
+	if outputs["plan_id"] != "pl-AG-123-AG-123 spec" || outputs["revision"] != float64(1) || outputs["url"] != "/plans/pl-AG-123-AG-123 spec" {
+		t.Fatalf("outputs = %v", outputs)
+	}
+	plan, err := f.plans.Resolve(context.Background(), "AG-123", "AG-123 spec")
+	if err != nil || plan.Status != store.PlanStatusPublished || plan.Kind != store.PlanKindSpec {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+	if queue, _ := f.plans.Queue(context.Background()); len(queue) != 0 {
+		t.Fatalf("queue = %+v", queue)
+	}
+}
+
+func TestPlanPublishWithApprovalWaitsForTheVerdict(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: required")
+	if status, _ := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != WorkflowStepWaiting {
+		t.Fatalf("step = %s, want waiting", status)
+	}
+	if queue, _ := f.plans.Queue(ctx); len(queue) != 1 {
+		t.Fatalf("queue = %+v, want the plan proposed", queue)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != WorkflowStepWaiting {
+		t.Fatalf("step = %s with no verdict yet", status)
+	}
+	if err := f.plans.Approve(ctx, "pl-AG-123-AG-123 spec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "succeeded" || after.Run.Status != "succeeded" {
+		t.Fatalf("step = %s, run = %s", status, after.Run.Status)
+	}
+	if outputs := stepOutputs(t, after, "publish"); outputs["decision"] != "approved" || outputs["revision"] != float64(1) {
+		t.Fatalf("outputs = %v", outputs)
+	}
+	// The workflow's step tells of the verdict; Legato's plan messages do not.
+	if items, _ := f.plans.Inbox(ctx, "AG-123", false); len(items) != 0 {
+		t.Fatalf("plan messages = %+v", items)
+	}
+}
+
+func TestPlanPublishRejectedFailsTheStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: required")
+	if err := f.plans.Reject(ctx, "pl-AG-123-AG-123 spec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "failed" || after.Run.Status != "failed" || !strings.Contains(after.Attempts[0].Error, "rejected") {
+		t.Fatalf("step = %s, run = %s, attempt = %+v", status, after.Run.Status, after.Attempts[0])
+	}
+}
+
+func TestPlanPublishRequestChangesTellsTheAuthorAndWaitsForTheNextRevision(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: required, author: {task: AG-123, slot: elephant}")
+	planID := "pl-AG-123-AG-123 spec"
+	if _, err := f.plans.AddComment(ctx, planID, PlanCommentInput{Body: "Say which SQLite driver"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.plans.RequestChanges(ctx, planID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status, _ := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != WorkflowStepWaiting {
+		t.Fatalf("step = %s, want it waiting for the next revision", status)
+	}
+	if len(f.author.messages) != 1 || f.author.resumed != 1 || f.author.to[0] != AgentSlotKey("AG-123", "elephant") {
+		t.Fatalf("author told %d times (resumed %d) at %v", len(f.author.messages), f.author.resumed, f.author.to)
+	}
+	message := f.author.messages[0]
+	if !strings.HasPrefix(message, "[legato plan] ") || !strings.Contains(message, "plan submit "+f.path) || !strings.Contains(message, "--name 'AG-123 spec'") {
+		t.Fatalf("message = %q", message)
+	}
+
+	// The author publishes the next revision under the same name; the
+	// operator approves it.
+	if err := os.WriteFile(f.path, []byte("# AG-123 spec\n\nThe store is SQLite, through modernc.org/sqlite.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.plans.SubmitBundle(ctx, "AG-123", "AG-123 spec", f.path, PlanOriginInput{}, PlanSubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != WorkflowStepWaiting {
+		t.Fatalf("step = %s after the next revision", status)
+	}
+	if err := f.plans.Approve(ctx, planID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "succeeded" {
+		t.Fatalf("step = %s", status)
+	}
+	if outputs := stepOutputs(t, after, "publish"); outputs["decision"] != "approved" || outputs["revision"] != float64(2) {
+		t.Fatalf("outputs = %v", outputs)
+	}
+}
+
+func TestPlanPublishRequestChangesWithNoAuthorCompletesTheStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: required")
+	if err := f.plans.RequestChanges(ctx, "pl-AG-123-AG-123 spec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "succeeded" {
+		t.Fatalf("step = %s", status)
+	}
+	if outputs := stepOutputs(t, after, "publish"); outputs["decision"] != "changes_requested" {
+		t.Fatalf("outputs = %v", outputs)
+	}
+}
+
+func TestPlanPublishWithdrawnFailsTheStep(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newPlanPublishFixture(t)
+	view := f.start(t, "approval: required")
+	if err := f.plans.Withdraw(ctx, "pl-AG-123-AG-123 spec"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.workflows.CheckPlanPublishes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := stepStatus(t, f.workflows, view.Run.ID, "publish"); status != "failed" {
+		t.Fatalf("step = %s", status)
+	}
+}
+
+func TestPlanPublishRefusesAMissingFile(t *testing.T) {
+	t.Parallel()
+	f := newPlanPublishFixture(t)
+	f.path = filepath.Join(t.TempDir(), "missing.md")
+	view := f.start(t, "approval: none")
+	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
+	if status != "failed" || !strings.Contains(after.Attempts[0].Error, "missing.md") {
+		t.Fatalf("step = %s, attempt = %+v", status, after.Attempts[0])
+	}
+}
