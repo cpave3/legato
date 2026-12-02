@@ -112,7 +112,7 @@ func (a *agentService) CheckoutOverlayAvailable() bool {
 // in its sandbox, ending in "--". attributionTaskID is the task the agent's
 // execution concerns: a workflow agent's may differ from taskID, and that
 // task's job clone is the agent's to work in too.
-func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTaskID, executionID, agentKind, workDir string, env map[string]string, resources []Resource, readOnly, throwaway, dockerHostNetwork bool, engram SandboxEngram) (string, []string, error) {
+func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTaskID, executionID, agentKind, workDir string, env map[string]string, resources []Resource, readOnly, throwaway, dockerHostNetwork bool, engram SandboxEngram, blind *SandboxBlind) (string, []string, error) {
 	backend := a.sandbox.Backend
 	if err := backend.Available(); err != nil {
 		return "", nil, err
@@ -155,6 +155,13 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	}
 	in.ToolState = toolStateDirs(agentKind, env, in.Home)
 	in = withClaudeAccounts(in, agentKind, env["CLAUDE_CONFIG_DIR"], os.Getenv("CLAUDE_CONFIG_DIR"), a.claudeAccounts)
+	if blind != nil {
+		prepared, err := prepareBlind(in, *blind)
+		if err != nil {
+			return "", nil, fmt.Errorf("a blind agent's sandbox: %w", err)
+		}
+		in.Blind = &prepared
+	}
 	for _, dir := range in.ToolState {
 		// Made when missing, so what the tool writes there lands on the host
 		// and not in the sandbox's empty home.
@@ -224,10 +231,8 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	// The managed-hooks folder exists before the plan is made, so a wider
 	// writable mount covers it before the operator has put a hook there:
 	// otherwise an agent could make it and plant a hook later agents run.
-	if in.ManagedHooksDir != "" {
-		if err := os.MkdirAll(in.ManagedHooksDir, 0o700); err != nil {
-			return "", nil, fmt.Errorf("prepare the managed-hooks folder %s: %w", in.ManagedHooksDir, err)
-		}
+	if err := makeCoveredFolders(in); err != nil {
+		return "", nil, err
 	}
 	// These mounts must exist even on the first spawn: their writable
 	// parent would otherwise let the agent install its own mods or hooks.
@@ -311,6 +316,21 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 		quoted[i] = shellWord(arg)
 	}
 	return withPath(strings.Join(quoted, " ")), sandboxSockets(in), nil
+}
+
+// makeCoveredFolders makes the folders a sandbox must cover from its first
+// spawn on: what is in them later decides what every agent, or the operator's
+// browser, runs.
+func makeCoveredFolders(in SandboxPlanInput) error {
+	for what, dir := range map[string]string{"managed-hooks": in.ManagedHooksDir, "plugins": in.PluginsDir} {
+		if dir == "" {
+			continue
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return fmt.Errorf("prepare the %s folder %s: %w", what, dir, err)
+		}
+	}
+	return nil
 }
 
 // argsFileCommand writes a backend's options to file, NUL-separated, and

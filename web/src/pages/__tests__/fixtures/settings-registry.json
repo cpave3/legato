@@ -1587,6 +1587,18 @@
       "mode": "restart"
     },
     {
+      "key": "plugins.dir",
+      "title": "Plugins folder",
+      "section": "agents",
+      "group": "Plugins",
+      "help": "The folder of plugins, one folder per plugin, each with a PLUGIN.yaml. A plugin adds a button to an agent's view that opens its page.",
+      "description": "The folder of plugins, one folder per plugin, each with a PLUGIN.yaml. A plugin adds a button to an agent's view that opens its page.",
+      "default_label": "~/.legato/plugins",
+      "kind": "string",
+      "class": "risky",
+      "mode": "restart"
+    },
+    {
       "key": "engram.command",
       "title": "Command",
       "section": "agents",

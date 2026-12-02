@@ -386,3 +386,33 @@ func (s *WorkflowService) resolveStepAgent(ctx context.Context, definition *work
 	step.Agent = agent
 	return nil
 }
+
+// ResumeAgentInSlot brings back the agent of one of taskID's slots from the
+// conversation the slot saved, as a review loop resumes its author: one
+// running already is returned as it is, and Legato never starts a fresh
+// one in its place (the refine workflow's author, LEG-762).
+func (r *WorkflowAgentRunner) ResumeAgentInSlot(ctx context.Context, taskID, slot string) (*store.AgentSession, error) {
+	if session, err := r.store.GetAgentSessionInSlot(ctx, taskID, slot); err == nil {
+		return session, nil
+	}
+	slots, ok := r.agents.(SlotAgents)
+	if !ok {
+		return nil, errors.New("this Legato cannot resume an agent")
+	}
+	kind := ""
+	if last, err := r.store.LatestAgentSessionInSlot(ctx, taskID, slot); err == nil && last != nil {
+		kind = last.AgentKind
+	}
+	saved, err := slots.GetTaskResumeSessionInSlot(ctx, taskID, slot, kind)
+	if err != nil {
+		return nil, fmt.Errorf("reading its saved conversation: %w", err)
+	}
+	if saved == nil || saved.ID == "" {
+		return nil, errors.New("it has no saved conversation, and Legato starts no fresh one in its place")
+	}
+	opts := AgentSpawnOptions{Start: StartAuthorResume, AgentKind: saved.AgentKind, SessionPolicy: "resume", ResumeSessionID: saved.ID, WorkingDir: saved.CWD, Slot: slot}
+	if err := r.agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
+		return nil, err
+	}
+	return r.store.GetAgentSessionInSlot(ctx, taskID, slot)
+}

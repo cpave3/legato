@@ -1,5 +1,6 @@
 // Package sandbox wraps a command so that it runs with a chosen view of the
-// filesystem: bubblewrap, with the host's network and user, in a fresh PID
+// filesystem: bubblewrap, with the host's network (unless the plan has none)
+// and user, in a fresh PID
 // namespace that ends with the command's parent. What the view holds (the
 // plan) is decided by the caller; this package only renders it.
 package sandbox
@@ -63,6 +64,9 @@ type Plan struct {
 	Setenv     map[string]string
 	Unsetenv   []string
 	Chdir      string
+	// NoNetwork gives the sandbox a network namespace of its own with
+	// nothing in it: no host network, no abstract sockets.
+	NoNetwork bool
 }
 
 // Backend builds a sandbox around a command.
@@ -140,10 +144,7 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	args := []string{bin,
-		"--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
-		"--proc", "/proc", "--dev", "/dev",
-	}
+	args := append([]string{bin}, namespaces(plan)...)
 	if plan.Home != "" {
 		if !filepath.IsAbs(plan.Home) {
 			return nil, fmt.Errorf("home %q is not absolute", plan.Home)
@@ -207,6 +208,16 @@ func (b Bwrap) Wrap(plan Plan, command []string) ([]string, error) {
 		args = append(args, "--chdir", plan.Chdir)
 	}
 	return append(append(args, "--"), command...), nil
+}
+
+// namespaces are the options every sandbox starts with.
+func namespaces(plan Plan) []string {
+	args := []string{"--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try",
+		"--proc", "/proc", "--dev", "/dev"}
+	if plan.NoNetwork {
+		args = append(args, "--unshare-net")
+	}
+	return args
 }
 
 func bindFlag(flag string, optional bool) string {

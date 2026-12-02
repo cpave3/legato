@@ -44,6 +44,7 @@ func sandboxSettings(cfg *config.Config) *service.SandboxSettings {
 			Azure:           service.SandboxAzureFor(cfg.Credentials),
 			SkillsDir:       skillsDir(cfg),
 			ManagedHooksDir: managedHooksDir(cfg),
+			PluginsDir:      pluginsDir(cfg),
 		},
 		Docker: sandboxDocker(cfg),
 	}

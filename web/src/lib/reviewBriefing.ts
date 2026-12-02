@@ -1,5 +1,5 @@
 import { apiFetch } from "./api"
-import { contentPolicy } from "./agentUi"
+import { contentPolicy, withLead } from "./agentUi"
 
 // A review briefing is the set of HTML pages a branch carries under
 // .review/<branch-slug>/ for the pull request it will become, as the PR
@@ -106,9 +106,5 @@ export interface BriefingDocumentInput {
 // page loads, as it does for HTML an agent shows.
 export function buildBriefingDocument({ html, resourceDomains }: BriefingDocumentInput): string {
   const lead = `<meta http-equiv="Content-Security-Policy" content="${contentPolicy(resourceDomains)}"><meta name="referrer" content="no-referrer"><script>${BRIEFING_BOOTSTRAP}</script>`
-  const head = /<head(\s[^>]*)?>/i.exec(html)
-  if (head) return html.slice(0, head.index + head[0].length) + lead + html.slice(head.index + head[0].length)
-  const root = /<html(\s[^>]*)?>/i.exec(html)
-  if (root) return html.slice(0, root.index + root[0].length) + `<head>${lead}</head>` + html.slice(root.index + root[0].length)
-  return `<head>${lead}</head>${html}`
+  return withLead(html, lead)
 }

@@ -10,7 +10,7 @@ import "strings"
 const ReviewLoopWorkflowName = "review-loop"
 
 // reservedWorkflowNames are the built-ins a file may not name itself.
-var reservedWorkflowNames = map[string]bool{ReviewLoopWorkflowName: true}
+var reservedWorkflowNames = map[string]bool{ReviewLoopWorkflowName: true, RefineWorkflowName: true}
 
 // builtInSourcePrefix marks a definition Legato itself carries.
 const builtInSourcePrefix = "builtin:"
@@ -213,10 +213,14 @@ steps:
 `
 
 // BuiltInReviewLoop is the built-in review-loop, parsed anew each call.
-func BuiltInReviewLoop() *Definition {
-	definition, err := Parse(builtInSourcePrefix+ReviewLoopWorkflowName, []byte(reviewLoopYAML))
+func BuiltInReviewLoop() *Definition { return parseBuiltIn(ReviewLoopWorkflowName, reviewLoopYAML) }
+
+// parseBuiltIn parses one of Legato's own workflows; one that does not parse
+// is a bug in Legato, which its tests catch.
+func parseBuiltIn(name, text string) *Definition {
+	definition, err := Parse(builtInSourcePrefix+name, []byte(text))
 	if err != nil {
-		panic("built-in review-loop workflow is invalid: " + err.Error())
+		panic("built-in " + name + " workflow is invalid: " + err.Error())
 	}
 	return definition
 }

@@ -17,6 +17,7 @@ func TestOperatorGuideWorkflowExamplesValidate(t *testing.T) {
 		{"delivery", "## A smaller outcome-branching workflow\n", ""},
 		{"workflows", "### Loops\n", "schema_version: 2\nname: test-loop\ntitle: Test loop\ninputs:\n  task: {type: task, required: true}\nsteps:\n"},
 		{"workflows", "### Running a skill on an agent\n", "schema_version: 2\nname: test-skill\ntitle: Test skill\ninputs:\n  task: {type: task, required: true}\nsteps:\n"},
+		{"workflows", "### Refining an artifact: refine\n", "schema_version: 2\nname: test-refine\ntitle: Test refine\ninputs:\n  task: {type: task, required: true}\nsteps:\n"},
 	} {
 		t.Run(tc.page+"/"+strings.TrimSpace(tc.heading), func(t *testing.T) {
 			data, err := os.ReadFile("../../../site/src/content/docs/using/" + tc.page + ".md")
@@ -39,7 +40,7 @@ func TestOperatorGuideWorkflowExamplesValidate(t *testing.T) {
 			if definition == nil || len(diagnostics) != 0 {
 				t.Fatalf("example diagnostics: %+v", diagnostics)
 			}
-			calls := workflow.CallDiagnostics([]byte(tc.prefix+block), definition, []*workflow.Definition{definition, workflow.BuiltInReviewLoop()})
+			calls := workflow.CallDiagnostics([]byte(tc.prefix+block), definition, []*workflow.Definition{definition, workflow.BuiltInReviewLoop(), workflow.BuiltInRefine()})
 			if len(calls) != 0 {
 				t.Fatalf("workflow call diagnostics: %+v", calls)
 			}

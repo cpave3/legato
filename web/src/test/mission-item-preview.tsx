@@ -29,7 +29,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 window.fetch = async (input) => {
   const path = new URL(String(input), location.href).pathname
   if (path === `/api/work-items/${key}`) return as === "unknown" ? json({ error: "no such work item" }, 404) : json({ ...(items as Record<string, object>)[key], ...change[as ?? ""] })
-  if (path === "/api/report/usage") return json({ totals: { requests: params.has("cost") ? 9 : 0, tokens: 18_400_000, cost_usd: 41.2, unpriced_requests: 0 }, rows: [] })
+  if (path === "/api/report/usage") return json({ totals: { requests: params.has("cost") ? 9 : 0, tokens: 18_400_000, subscriptions: [{ id: "claude:work", name: "Claude · Work", requests: 9, tokens: 18_400_000, windows: [{ meter: "five_hour", label: "5-hour", percent: 42 }, { meter: "weekly", label: "weekly", percent: 6.4 }] }] }, rows: [] })
   return json({})
 }
 

@@ -132,6 +132,13 @@ func NewWorkflowServiceWithOutputs(s *store.Store, executors []WorkflowExecutor,
 		}
 	}
 	service := &WorkflowService{store: s, executors: registry, collector: NewWorkflowOutputCollector(s, dataDir)}
+	// An executor that cleans up after a run however it ends hears every
+	// run's end (refine's close).
+	for _, executor := range executors {
+		if listener, ok := executor.(WorkflowRunEndedListener); ok {
+			service.OnRunEnded(listener)
+		}
+	}
 	// The gate needs nothing but the run: every workflow service has it.
 	if _, given := registry[workflowengine.GateStepType]; !given {
 		registry[workflowengine.GateStepType] = &gateExecutor{workflows: service}
@@ -709,6 +716,9 @@ func (s *WorkflowService) Complete(ctx context.Context, runID, stepID, attemptID
 	attempt := &view.Attempts[index]
 	outputs, err := s.collectOutputs(ctx, at, *attempt, values, artifacts)
 	if err != nil {
+		return nil, err
+	}
+	if outputs, err = s.checkCompletion(ctx, *attempt, outputs); err != nil {
 		return nil, err
 	}
 	encoded, _ := json.Marshal(outputs)

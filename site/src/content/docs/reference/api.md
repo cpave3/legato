@@ -115,6 +115,14 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/agents/{task_id}/resources` | read | List an agent's resources |  |
 | `POST` | `/api/agents/{task_id}/resources` | risky | Give an agent resources, restarting it if needed |  |
 | `POST` | `/api/agents/{task_id}/restart` | risky | Restart an agent | `{"switch_sandbox": false, "account": "…"}` |
+| `GET` | `/api/agents/{task_id}/plugins` | read | List the plugins an agent's view offers |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/page` | read | Read a plugin's page |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/context` | read | Read what a plugin is told of an agent |  |
+| `POST` | `/api/agents/{task_id}/plugins/{name}/actions/{action}` | change | Run a plugin's action in its sandbox |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/values` | read | List what a plugin keeps for a task |  |
+| `GET` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | read | Read what a plugin keeps for a task |  |
+| `PUT` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | change | Keep a value for a plugin and a task |  |
+| `DELETE` | `/api/agents/{task_id}/plugins/{name}/values/{key}` | change | Drop a value a plugin keeps for a task |  |
 | `GET` | `/api/agents/{task_id}/managed-hooks` | read | Read an agent's managed hooks: those it has, and why each other is off |  |
 | `POST` | `/api/agents/{task_id}/compact` | change | Compact an agent's context with its tool's own compaction, between turns; Claude Code also takes focus instructions | `{"instructions": "…"}` |
 | `GET` | `/api/agents/interrupted` | read | List the agents a crash interrupted |  |
@@ -133,6 +141,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/ui-items/{id}` | risky | Delete something an agent showed |  |
 | `GET` | `/api/ui-items/{id}/studio/{rest...}` | read | Read from a studio |  |
 | `POST` | `/api/ui-items/{id}/studio/{rest...}` | change | Change a studio's storyboard |  |
+| `GET` | `/api/agents/{task_id}/changes` | read | Read what an agent's work has changed |  |
 | `GET` | `/api/agents/{task_id}/review-briefing` | read | List an agent's review briefings |  |
 | `GET` | `/api/agents/{task_id}/review-briefing/page` | read | Read a review briefing page |  |
 | `GET` | `/agent-ui-images/` | read | Read an image an agent showed |  |
@@ -384,6 +393,8 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `GET` | `/api/settings/skills` | read | List the skills Legato gives agents |  |
 | `PUT` | `/api/settings/skills/{name}` | change | Turn a skill on or off for agents started from now on | `{"enabled": false}` |
 | `GET` | `/api/settings/managed-hooks` | read | List the managed hooks Legato gives agents |  |
+| `GET` | `/api/settings/plugins` | read | List Legato's plugins |  |
+| `PUT` | `/api/settings/plugins/{name}` | change | Turn a plugin on or off |  |
 | `PUT` | `/api/settings/managed-hooks/{name}` | change | Turn a managed hook on or off for agents started from now on | `{"enabled": false}` |
 | `PUT` | `/api/settings/updates` | risky | Set how Legato updates itself |  |
 | `GET` | `/api/doctor` | read | Read the checks of what Legato needs from this machine |  |

@@ -1,9 +1,11 @@
 import { createPortal } from "react-dom"
 import { useMenuLayer } from "./ui/useMenuLayer"
 import { useRef, useState, type ReactNode } from "react"
-import { ArrowLeft, Crown, LayoutGrid, List, Mic, MoreHorizontal, PanelRight, Sparkles } from "lucide-react"
+import { ArrowLeft, Crown, FileDiff, LayoutGrid, List, Mic, MoreHorizontal, PanelRight, Puzzle, Sparkles } from "lucide-react"
 import { Link, useInRouterContext } from "react-router-dom"
 import { cn } from "../lib/utils"
+import { PluginsButton } from "./PluginsButton"
+import type { AgentPlugin } from "../lib/plugins"
 import { AgentKindBadge } from "./AgentKindBadge"
 import { AgentStageChip, type AgentStageInfo } from "./AgentStageChip"
 import { SubagentsLine } from "./SubagentTree"
@@ -12,6 +14,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery"
 import { useReeveName } from "../lib/reeveName"
 import type { BackgroundJob } from "../lib/agentWire"
 import type { AgentMenuEntry } from "../lib/agentMenu"
+import { totalsInWords, type ChangesTotals } from "../lib/agentChanges"
 
 export type AgentChatState = "needs-you" | "running" | "background" | "error" | "idle"
 
@@ -60,7 +63,7 @@ const chips: Record<AgentChatState, { glyph: string; label: string; tone: string
 }
 
 // What can be opened in the column beside an agent's chat.
-export type SidePanel = "related" | "artifacts"
+export type SidePanel = "related" | "artifacts" | "changes"
 
 export interface SidePanelsProps {
   // The panel open now, if any.
@@ -69,10 +72,15 @@ export interface SidePanelsProps {
   related: { count: number; live: boolean }
   // fresh: artifacts the person has not looked at yet.
   artifacts: { count: number; fresh: number }
+  // What the agent's work has changed; null while that is not known, or
+  // cannot be read.
+  changes?: ChangesTotals | null
   // Opens a panel, or closes it when it is the one open.
   onSelect: (panel: SidePanel) => void
   // A studio the agent opened for the person to record in.
   studio?: { onOpen: () => void }
+  // The plugins that add a button to the agent's view.
+  plugins?: { items: AgentPlugin[]; onOpen: (name: string) => void }
 }
 
 // The way into the studio, where the person records. A studio is a tool, not
@@ -130,13 +138,17 @@ const segment = "flex h-[26px] items-center gap-1.5 rounded px-2.5 text-xs trans
 const relatedLabel = ({ count, live }: SidePanelsProps["related"]) => `Related work (${count})${live ? ", in progress" : ""}`
 const artifactsLabel = ({ count, fresh }: SidePanelsProps["artifacts"]) => `Artifacts (${count})${fresh > 0 ? `, ${fresh} new` : ""}`
 
+const changesLabel = (changes: ChangesTotals | null | undefined) => changes ? `Changes (${totalsInWords(changes)})` : "Changes"
+
 // SidePanelSwitch chooses what the column beside the chat shows: the work
-// related to the agent's task, or what the agent has shown.
-export function SidePanelSwitch({ open, related, artifacts, onSelect, studio }: SidePanelsProps) {
+// related to the agent's task, what the agent has shown, or what its work has
+// changed.
+export function SidePanelSwitch({ open, related, artifacts, changes, onSelect, studio, plugins }: SidePanelsProps) {
   const look = (panel: SidePanel) => cn(segment, open === panel ? "bg-lw-selected text-lw-text" : "text-lw-text-2 enabled:hover:text-lw-text")
   return (
     <>
       {studio && <StudioButton onOpen={studio.onOpen} />}
+      {plugins && <PluginsButton {...plugins} />}
       <div role="group" aria-label="Side panel" className="flex shrink-0 rounded-md border border-lw-line bg-lw-surface p-0.5">
         <button
           type="button"
@@ -160,6 +172,17 @@ export function SidePanelSwitch({ open, related, artifacts, onSelect, studio }: 
         >
           Artifacts <span className="font-lw-mono">{artifacts.count}</span>
           {artifacts.fresh > 0 && <span aria-hidden="true" className="size-1.5 rounded-full bg-lw-link" />}
+        </button>
+        <button
+          type="button"
+          aria-pressed={open === "changes"}
+          aria-label={changesLabel(changes)}
+          title="What this agent's work has changed"
+          onClick={() => onSelect("changes")}
+          className={look("changes")}
+        >
+          Changes
+          {changes && changes.files > 0 && <span className="font-lw-mono"><span className="text-lw-done">+{changes.added}</span> <span className="text-lw-needs">−{changes.removed}</span></span>}
         </button>
       </div>
     </>
@@ -224,7 +247,7 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
           {/* On a phone More actions asks; this keeps the dialog and any error. */}
           {asking && phone && <AskReeve brief={askReeve} hidden ref={setAsker} />}
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:ml-auto">
           {!phone && asking && <AskReeve brief={askReeve} />}
           {!phone && subagents && subagents.total > 0 && <SubagentSwitch {...subagents} />}
           {!phone && panels && <SidePanelSwitch {...panels} />}
@@ -252,6 +275,8 @@ function phoneEntries({ asking, reeve, ask, panels, subagents }: {
   if (panels) {
     entries.push({ label: relatedLabel(panels.related), icon: <PanelRight size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("related") })
     entries.push({ label: artifactsLabel(panels.artifacts), icon: <Sparkles size={12} aria-hidden="true" />, disabled: panels.artifacts.count === 0, onSelect: () => panels.onSelect("artifacts") })
+    entries.push({ label: changesLabel(panels.changes), icon: <FileDiff size={12} aria-hidden="true" />, onSelect: () => panels.onSelect("changes") })
+    for (const plugin of panels.plugins?.items ?? []) entries.push({ label: plugin.label, icon: <Puzzle size={12} aria-hidden="true" />, onSelect: () => panels.plugins?.onOpen(plugin.name) })
     if (panels.studio) entries.push({ label: "Studio", icon: <Mic size={12} aria-hidden="true" />, onSelect: panels.studio.onOpen })
   }
   if (subagents && subagents.total > 0) entries.push(subagentViewEntry(subagents))

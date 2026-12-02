@@ -97,6 +97,7 @@ type Server struct {
 	agentStudio              AgentStudioService
 	agentStudioNotifier      AgentStudioNotifier
 	reviewBriefings          ReviewBriefingService
+	agentChanges             AgentChangesService
 	reviewBriefingDomains    []string
 	report                   service.ReportService
 	reflectionWorkflows      ReflectionWorkflowService
@@ -108,6 +109,7 @@ type Server struct {
 	repositoryGuidance       RepositoryGuidanceService
 	skills                   SkillService
 	managedHooks             ManagedHookService
+	plugins                  PluginService
 	jobClones                JobCloneService
 	taskStacks               TaskStackService
 	relatedAgents            RelatedAgentsService
@@ -251,6 +253,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/settings/repository-guidance", s.repositoryGuidanceHandler())
 	mux.HandleFunc("GET /api/settings/skills", s.skillsHandler())
 	mux.HandleFunc("PUT /api/settings/skills/{name}", s.skillHandler())
+	s.routePlugins(mux)
 	mux.HandleFunc("GET /api/settings/managed-hooks", s.managedHooksHandler())
 	mux.HandleFunc("PUT /api/settings/managed-hooks/{name}", s.managedHookHandler())
 	mux.HandleFunc("/api/settings/updates", s.updateModeHandler())
@@ -440,6 +443,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/scope/pins/{id}/withdraw", s.scopeWithdrawHandler())
 	mux.HandleFunc("/api/scope/pins/{id}/screenshot", s.scopeScreenshotHandler())
 	mux.HandleFunc("/api/ui-items/{id}/studio/{rest...}", s.agentStudioHandler())
+	mux.HandleFunc("/api/agents/{task_id}/changes", s.agentChangesHandler())
 	mux.HandleFunc("/api/agents/{task_id}/review-briefing", s.reviewBriefingHandler())
 	mux.HandleFunc("/api/agents/{task_id}/review-briefing/page", s.reviewBriefingPageHandler())
 	// Outside /api/ on purpose: see agentUIImageHandler for why it asks for

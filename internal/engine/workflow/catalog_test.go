@@ -16,6 +16,7 @@ var acceptedStepTypes = []string{
 	"gate",
 	"github.pr.prepare", "github.pr.ready", "github.pr.review.brief", "github.pr.review.close", "github.pr.review.confirm", "github.pr.review.open", "github.pr.review.pass", "github.pr.review.wait", "github.pr.review_passes", "github.pr.wait", "handoff.agent",
 	"learning.packet.prepare", "learning.proposals.submit",
+	"refine.answer", "refine.close", "refine.critique", "refine.draft", "refine.open",
 	"repo.ensure", "task.context", "task.metadata.set", "task.move", "task.note",
 	"task.working_dir.resolve", "tasks.list", "ticket.comment", "ticket.create", "ticket.import", "ticket.update", "tickets.list", "workflow.run", "worktree.remove",
 }

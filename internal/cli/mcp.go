@@ -203,6 +203,12 @@ type mcpTools struct {
 }
 
 func (m *mcpTools) all() []mcpserver.Tool {
+	// A blind session (LEG-762) shows what it made and reports its stage;
+	// nothing else of Legato's reaches it: not its task, its peers, the
+	// Reeve or the operator.
+	if m.blindSession() {
+		return []mcpserver.Tool{m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(), m.reportStage()}
+	}
 	tools := []mcpserver.Tool{
 		m.showArtifact(), m.showCard(), m.showComponents(), m.showVideo(), m.showStudio(),
 		m.sessionInfo(), m.taskContext(), m.addTaskNote(),
@@ -235,6 +241,25 @@ func (m *mcpTools) all() []mcpserver.Tool {
 		tools = append(append(tools, m.messageOwnReeve()), m.blockTools()...)
 	}
 	return tools
+}
+
+// blindSession says whether the caller's execution is blind (LEG-762).
+// One whose blindness cannot be read is taken as blind: it is offered too
+// little rather than too much.
+func (m *mcpTools) blindSession() bool {
+	return MCPSessionBlind(context.Background(), m.opts.Store, m.opts.ExecutionID)
+}
+
+// MCPSessionBlind says whether an execution is blind (LEG-762), so that
+// Legato offers it none of its tools but the show tools, and none of the
+// operator's MCP connections. One whose blindness cannot be read is taken
+// as blind.
+func MCPSessionBlind(ctx context.Context, db *store.Store, executionID string) bool {
+	if db == nil || executionID == "" {
+		return false
+	}
+	blind, err := db.ExecutionBlind(ctx, executionID)
+	return err != nil || blind
 }
 
 // session returns the calling agent's running session. It is looked up on

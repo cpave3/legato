@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/cpave3/legato/internal/leaf/inlinehtml"
 )
 
 // Dir is the folder briefings live in, at the root of the repository.
@@ -97,7 +99,7 @@ func Find(ctx context.Context, dir string) (*Index, error) {
 func pages(files []string, branch string) []Page {
 	var found []Page
 	for _, path := range files {
-		if !isPage(path) {
+		if !inlinehtml.IsPage(path) {
 			continue
 		}
 		folder := folderOf(path)
@@ -143,11 +145,6 @@ func BranchSlug(branch string) string {
 }
 
 var slugUnsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
-
-func isPage(path string) bool {
-	lower := strings.ToLower(path)
-	return strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")
-}
 
 // folderOf is the briefing folder a file belongs to, empty for a file
 // directly in .review/ (the older layout, without folders per branch).

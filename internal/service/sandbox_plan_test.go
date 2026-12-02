@@ -1061,3 +1061,37 @@ func TestTheSandboxSeesTheSharedCodeEvalInstall(t *testing.T) {
 		t.Errorf("~/.local/share/codeeval: %+v, want it read-only", got)
 	}
 }
+
+func TestAnActionsSandboxSeesItsWorkTreeAndItsRepositorysCacheOnly(t *testing.T) {
+	t.Parallel()
+	in := baseInput()
+	fs := hostFS()
+	data := in.DataDir
+	clone, cache := data+"/jobs/ex-1/widget", data+"/repos/o/widget.git"
+	for _, path := range []string{data + "/repos", cache, data + "/repos/o/other.git", data + "/chimera-mod", clone + "/.git"} {
+		fs[path] = "dir"
+	}
+	in.FS, in.AgentKind, in.BrokerSocket, in.BinaryPath, in.DefaultMounts = fs, "", "", "", false
+	in.Action, in.ReadOnlyCheckout, in.WorkDir, in.JobDir, in.GitCommonDir, in.RepoCache = true, true, clone, clone, clone+"/.git", cache
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.NoNetwork {
+		t.Error("it has a network")
+	}
+	m := mounted(plan)
+	for _, path := range []string{clone, cache} {
+		if got, ok := m[path]; !ok || got.Kind != sandbox.ReadOnly {
+			t.Errorf("%s: %+v", path, got)
+		}
+	}
+	for path, mount := range m {
+		if strings.HasPrefix(path, "/var/home/me") && path != clone && path != cache {
+			t.Errorf("it sees %s: %+v", path, mount)
+		}
+		if mount.Kind == sandbox.ReadWrite && path != "/tmp" {
+			t.Errorf("it can write %s", path)
+		}
+	}
+}

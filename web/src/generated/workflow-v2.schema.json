@@ -651,6 +651,116 @@
           "if": {
             "properties": {
               "type": {
+                "const": "refine.open"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.open"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.draft"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.draft"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.critique"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.critique"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.answer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.answer"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.close"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.close"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -1098,6 +1208,11 @@
             "github.pr.review.close",
             "github.pr.ready",
             "github.pr.review.brief",
+            "refine.open",
+            "refine.draft",
+            "refine.critique",
+            "refine.answer",
+            "refine.close",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -1637,6 +1752,116 @@
             "properties": {
               "with": {
                 "$ref": "#/definitions/with.github.pr.review.brief"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.open"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.open"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.draft"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.draft"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.critique"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.critique"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.answer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.answer"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "refine.close"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.refine.close"
               }
             },
             "required": [
@@ -2198,6 +2423,11 @@
             "github.pr.review.close",
             "github.pr.ready",
             "github.pr.review.brief",
+            "refine.open",
+            "refine.draft",
+            "refine.critique",
+            "refine.answer",
+            "refine.close",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -5767,6 +5997,507 @@
         "type": "learning.proposals.submit"
       }
     },
+    "with.refine.answer": {
+      "additionalProperties": false,
+      "description": "Send the round's blocking findings to the author's agent (resumed when it is not running), and wait for it to resolve each in the artifact: an edit, or a statement in the artifact that it is out of scope and why. An answer only in a reply is refused.",
+      "properties": {
+        "refine": {
+          "description": "The refinement's ID: ${{ steps.\u003copen step\u003e.outputs.refine_id }}",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Refinement",
+            "order": 1
+          }
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "The round: ${{ loop.index }}",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "integer",
+            "label": "Round",
+            "order": 2
+          }
+        }
+      },
+      "required": [
+        "refine",
+        "round"
+      ],
+      "title": "Answer in the artifact",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Agents",
+        "outputs": [
+          {
+            "description": "answered, or stuck when the author could not be reached or kept answering outside the artifact",
+            "name": "state",
+            "type": "string"
+          },
+          {
+            "description": "Markdown of the blocking findings left open, for the operator; empty when none are",
+            "name": "open",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "type": "refine.answer"
+      }
+    },
+    "with.refine.close": {
+      "additionalProperties": false,
+      "description": "Stop the critic, and a new author unless kept, and give how the refinement ended.",
+      "properties": {
+        "refine": {
+          "description": "The refinement's ID: ${{ steps.\u003copen step\u003e.outputs.refine_id }}",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Refinement",
+            "order": 1
+          }
+        }
+      },
+      "required": [
+        "refine"
+      ],
+      "title": "Close the refinement",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Agents",
+        "outputs": [
+          {
+            "description": "clean, max_rounds or stuck",
+            "name": "outcome",
+            "type": "string"
+          },
+          {
+            "description": "The critiques",
+            "name": "rounds",
+            "type": "integer"
+          },
+          {
+            "description": "The artifact's path",
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "description": "Every finding of every round, with how it was resolved",
+            "name": "findings",
+            "type": "json"
+          },
+          {
+            "description": "The blocking findings still open",
+            "name": "open_findings",
+            "type": "json"
+          },
+          {
+            "description": "A Markdown log of each finding and how it was resolved",
+            "name": "log_path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "type": "refine.close"
+      }
+    },
+    "with.refine.critique": {
+      "additionalProperties": false,
+      "description": "Start a fresh critic in the card's critic slot (the round before's is stopped first, and nothing is resumed) on a copy of the artifact, and wait for it to complete the step with its findings, each blocking or minor. A goldfish is blind: it sees the artifact and nothing else.",
+      "properties": {
+        "refine": {
+          "description": "The refinement's ID: ${{ steps.\u003copen step\u003e.outputs.refine_id }}",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Refinement",
+            "order": 1
+          }
+        },
+        "round": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "The round: ${{ loop.index }}",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "integer",
+            "label": "Round",
+            "order": 2
+          }
+        }
+      },
+      "required": [
+        "refine",
+        "round"
+      ],
+      "title": "Critique the artifact",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Agents",
+        "outputs": [
+          {
+            "description": "clean (no blocking finding), changes (the author answers), max_rounds (blocking findings at the last round) or stuck (the artifact did not change since the round before)",
+            "name": "state",
+            "type": "string"
+          },
+          {
+            "description": "The blocking findings",
+            "name": "blocking",
+            "type": "integer"
+          },
+          {
+            "description": "The minor findings",
+            "name": "minor",
+            "type": "integer"
+          },
+          {
+            "description": "The round's findings: id, severity, title, detail, quote",
+            "name": "findings",
+            "type": "json"
+          },
+          {
+            "description": "Markdown of the blocking findings left open, for the operator; empty when none are",
+            "name": "open",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "type": "refine.critique"
+      }
+    },
+    "with.refine.draft": {
+      "additionalProperties": false,
+      "description": "Start the refinement's author on the card, in its author slot, to draft the artifact from the brief, and wait for it to complete the step.",
+      "properties": {
+        "refine": {
+          "description": "The refinement's ID: ${{ steps.\u003copen step\u003e.outputs.refine_id }}",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Refinement",
+            "order": 1
+          }
+        }
+      },
+      "required": [
+        "refine"
+      ],
+      "title": "Draft the artifact",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Agents",
+        "outputs": [
+          {
+            "description": "The artifact's path",
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "description": "The task whose agent drafted it",
+            "name": "task",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "type": "refine.draft"
+      }
+    },
+    "with.refine.open": {
+      "additionalProperties": false,
+      "description": "Open the refinement of an artifact, such as a spec, by a critic in rounds: the run's later refine steps act on it by its ID. Most workflows run the built-in refine workflow with workflow.run instead.",
+      "properties": {
+        "artifact": {
+          "description": "The artifact's path, which its author edits; with author new, empty (it writes artifact.md)",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "path",
+            "label": "Artifact",
+            "order": 2
+          }
+        },
+        "author": {
+          "description": "new: the refinement starts an agent that drafts the artifact from the brief; or the task whose agent wrote it, which answers the critic",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Author",
+            "order": 5
+          }
+        },
+        "author_agent": {
+          "description": "With author new, the agent tool that drafts; the usage profile chooses when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "agent",
+            "label": "New author's tool",
+            "order": 10
+          }
+        },
+        "author_slot": {
+          "default": "main",
+          "description": "The slot of the author's agent on its task: main (the default), or a named slot",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Author's slot",
+            "order": 6
+          }
+        },
+        "author_tier": {
+          "description": "With author new, its tier",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "tier",
+            "label": "New author's tier",
+            "order": 11
+          }
+        },
+        "brief": {
+          "description": "What the artifact is for: text, or a file's path. Needed with author new or an informed critic; a goldfish never sees it",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "text",
+            "label": "Brief",
+            "order": 3
+          }
+        },
+        "critic": {
+          "anyOf": [
+            {
+              "enum": [
+                "goldfish",
+                "informed"
+              ],
+              "type": "string"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": "goldfish",
+          "description": "goldfish: sees only the artifact and asks what is unclear; informed: judges it against the brief and its context",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Critic",
+            "order": 4
+          }
+        },
+        "critic_agent": {
+          "description": "The agent tool of the critic; the usage profile chooses when empty",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "agent",
+            "label": "Critic's tool",
+            "order": 8
+          }
+        },
+        "critic_slot": {
+          "description": "The card's named slot the critic runs in; empty for goldfish or critic, by mode",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "Critic's slot",
+            "order": 7
+          }
+        },
+        "critic_tier": {
+          "description": "The critic's tier",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "tier",
+            "label": "Critic's tier",
+            "order": 9
+          }
+        },
+        "keep_author": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "description": "With author new, leave its agent running once the refinement is clean",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "boolean",
+            "label": "Keep a new author",
+            "order": 15
+          }
+        },
+        "max_rounds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": 3,
+          "description": "Critiques before the refinement stops with its open findings, at most 20",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "integer",
+            "label": "Most rounds",
+            "order": 14
+          }
+        },
+        "repo": {
+          "description": "GitHub repository (owner/name) the artifact is about: an informed critic and a new author read it; a goldfish only with repo_access",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "repository",
+            "label": "Repository",
+            "order": 12
+          }
+        },
+        "repo_access": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "description": "Let a goldfish read repo, read-only, as GitHub has it",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "boolean",
+            "label": "The goldfish reads the repository",
+            "order": 13
+          }
+        },
+        "task": {
+          "description": "The card the critic, and a new author, run on, in named slots",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "task_or_id",
+            "label": "On the card",
+            "order": 1
+          }
+        }
+      },
+      "required": [
+        "task",
+        "author"
+      ],
+      "title": "Open a refinement",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Agents",
+        "outputs": [
+          {
+            "description": "The refinement's ID, which the run's later refine steps take as refine",
+            "name": "refine_id",
+            "type": "string"
+          },
+          {
+            "description": "true when the refinement drafts the artifact itself",
+            "name": "new_author",
+            "type": "boolean"
+          },
+          {
+            "description": "The artifact's path",
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "description": "A Markdown file of the blocking findings still open",
+            "name": "open_path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "artifact",
+          "critic"
+        ],
+        "type": "refine.open"
+      }
+    },
     "with.repo.ensure": {
       "additionalProperties": false,
       "description": "Make Legato's copy of a GitHub repository ready for an agent to be cloned from, or pass a directory through when no repository is given.",
@@ -7869,6 +8600,138 @@
         ],
         "title": "Write the review brief",
         "type": "github.pr.review.brief"
+      },
+      {
+        "description": "Open the refinement of an artifact, such as a spec, by a critic in rounds: the run's later refine steps act on it by its ID. Most workflows run the built-in refine workflow with workflow.run instead.",
+        "group": "Agents",
+        "outputs": [
+          {
+            "name": "refine_id",
+            "type": "string"
+          },
+          {
+            "name": "new_author",
+            "type": "boolean"
+          },
+          {
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "name": "open_path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "artifact",
+          "critic"
+        ],
+        "title": "Open a refinement",
+        "type": "refine.open"
+      },
+      {
+        "description": "Start the refinement's author on the card, in its author slot, to draft the artifact from the brief, and wait for it to complete the step.",
+        "group": "Agents",
+        "outputs": [
+          {
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "name": "task",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "title": "Draft the artifact",
+        "type": "refine.draft"
+      },
+      {
+        "description": "Start a fresh critic in the card's critic slot (the round before's is stopped first, and nothing is resumed) on a copy of the artifact, and wait for it to complete the step with its findings, each blocking or minor. A goldfish is blind: it sees the artifact and nothing else.",
+        "group": "Agents",
+        "outputs": [
+          {
+            "name": "state",
+            "type": "string"
+          },
+          {
+            "name": "blocking",
+            "type": "integer"
+          },
+          {
+            "name": "minor",
+            "type": "integer"
+          },
+          {
+            "name": "findings",
+            "type": "json"
+          },
+          {
+            "name": "open",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "title": "Critique the artifact",
+        "type": "refine.critique"
+      },
+      {
+        "description": "Send the round's blocking findings to the author's agent (resumed when it is not running), and wait for it to resolve each in the artifact: an edit, or a statement in the artifact that it is out of scope and why. An answer only in a reply is refused.",
+        "group": "Agents",
+        "outputs": [
+          {
+            "name": "state",
+            "type": "string"
+          },
+          {
+            "name": "open",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "title": "Answer in the artifact",
+        "type": "refine.answer"
+      },
+      {
+        "description": "Stop the critic, and a new author unless kept, and give how the refinement ended.",
+        "group": "Agents",
+        "outputs": [
+          {
+            "name": "outcome",
+            "type": "string"
+          },
+          {
+            "name": "rounds",
+            "type": "integer"
+          },
+          {
+            "name": "artifact",
+            "type": "string"
+          },
+          {
+            "name": "findings",
+            "type": "json"
+          },
+          {
+            "name": "open_findings",
+            "type": "json"
+          },
+          {
+            "name": "log_path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "refine"
+        ],
+        "title": "Close the refinement",
+        "type": "refine.close"
       },
       {
         "description": "Close the Burnlite ticket a task was imported from, with a reason and a summary. Needs Legato connected to Burnlite with write access.",
