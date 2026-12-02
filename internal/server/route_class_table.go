@@ -334,6 +334,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/scope/pins/{id}/reopen", ClassChange, "Reopen a resolved pin with a new comment"},
 	{"POST", "/api/scope/pins/{id}/withdraw", ClassChange, "Withdraw a pin no agent has been told of"},
 	{"GET", "/api/scope/pins/{id}/screenshot", ClassRead, "Read a pin's screenshot"},
+	{"GET", "/api/agents/{task_id}/changes", ClassRead, "Read what an agent's work has changed"},
 	{"GET", "/api/agents/{task_id}/review-briefing", ClassRead, "List an agent's review briefings"},
 	{"GET", "/api/agents/{task_id}/review-briefing/page", ClassRead, "Read a review briefing page"},
 	{"GET", "/agent-ui-images/", ClassRead, "Read an image an agent showed"},

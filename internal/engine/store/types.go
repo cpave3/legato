@@ -375,6 +375,9 @@ type Execution struct {
 	// StartKind is what started it (service.StartKind), "" for an
 	// execution from before they were recorded.
 	StartKind string `db:"start_kind"`
+	// StartHead is the commit checked out where it started, "" outside a
+	// git checkout or for an execution from before it was recorded.
+	StartHead string `db:"start_head"`
 	// SubagentTelemetry is whether the agent tool reports its sub-agents to
 	// Legato (subagent_activity), so the execution's totals cover its whole
 	// agent tree. See docs/ai/database.md § Sub-agent time.

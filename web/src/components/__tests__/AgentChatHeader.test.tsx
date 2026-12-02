@@ -55,6 +55,19 @@ describe("AgentChatHeader", () => {
     expect(within(request).getByText("3m", { exact: false }).className.split(" ")).toContain("max-sm:hidden")
   })
 
+  it("says how much the agent's work changed, and opens the Changes panel", () => {
+    const onSelect = vi.fn()
+    const panels = { open: null, related: { count: 1, live: false }, artifacts: { count: 0, fresh: 0 }, onSelect }
+    const { rerender } = render(<AgentChatHeader state="idle" title="T" taskId="t-1" menu={[]} panels={{ ...panels, changes: { files: 7, added: 283, removed: 58 } }} />)
+    const button = screen.getByRole("button", { name: "Changes (7 files, 283 lines added, 58 removed)" })
+    expect(button.textContent).toContain("+283 −58")
+    fireEvent.click(button)
+    expect(onSelect).toHaveBeenCalledWith("changes")
+    // Not known, or not readable: the panel says why.
+    rerender(<AgentChatHeader state="idle" title="T" taskId="t-1" menu={[]} panels={{ ...panels, changes: null }} />)
+    expect(screen.getByRole("button", { name: "Changes" }).textContent).toBe("Changes")
+  })
+
   it("makes the needs-you state a button that brings the request into view", () => {
     const onShowRequest = vi.fn()
     render(<AgentChatHeader state="needs-you" title="T" taskId="t-1" menu={[]} onShowRequest={onShowRequest} />)

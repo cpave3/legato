@@ -441,17 +441,27 @@ func readRegularFile(f *os.File, name string) ([]byte, error) {
 // branchCommit is the commit a branch is at, from its file or packed-refs;
 // ok is false when there is no such branch.
 func branchCommit(gitDir *os.Root, branch string) (commit string, ok bool, err error) {
-	data, err := readSmall(gitDir, "refs/heads/"+branch)
+	return refCommit(gitDir, "refs/heads/"+branch)
+}
+
+// refCommit is branchCommit for any ref, by its full name.
+func refCommit(gitDir *os.Root, ref string) (commit string, ok bool, err error) {
+	data, err := readSmall(gitDir, ref)
 	switch {
 	case err == nil:
 		sha := strings.TrimSpace(string(data))
 		if !objectName.MatchString(sha) {
-			return "", true, fmt.Errorf("the branch %s holds no commit", branch)
+			return "", true, fmt.Errorf("%s holds no commit", ref)
 		}
 		return sha, true, nil
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", false, err
 	}
+	return packedCommit(gitDir, ref)
+}
+
+// packedCommit is refCommit for a ref kept in packed-refs.
+func packedCommit(gitDir *os.Root, ref string) (commit string, ok bool, err error) {
 	packed, err := readSmall(gitDir, "packed-refs")
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
@@ -460,9 +470,14 @@ func branchCommit(gitDir *os.Root, branch string) (commit string, ok bool, err e
 		return "", false, err
 	}
 	for _, line := range strings.Split(string(packed), "\n") {
-		if sha, ref, found := strings.Cut(line, " "); found && ref == "refs/heads/"+branch {
-			return sha, true, nil
+		sha, name, found := strings.Cut(line, " ")
+		if !found || name != ref {
+			continue
 		}
+		if !objectName.MatchString(sha) {
+			return "", true, fmt.Errorf("%s holds no commit", ref)
+		}
+		return sha, true, nil
 	}
 	return "", false, nil
 }
@@ -548,42 +563,53 @@ func findCheckout(dir string) (checkout string, linked bool, err error) {
 	}
 }
 
-// linkedHead reads the HEAD of a linked worktree, whose .git file names
-// its git folder ("gitdir: <path>"), and whose commondir file there names
-// the main git folder that holds the branches.
+// linkedHead reads the HEAD of a linked worktree.
 func linkedHead(checkout string) (branch, commit string, err error) {
-	data, err := readRegular(filepath.Join(checkout, ".git"))
+	dirs, err := openLinked(checkout)
 	if err != nil {
 		return "", "", err
 	}
+	defer dirs.Close()
+	return headIn(dirs.gitDir, dirs.refs)
+}
+
+// openLinked opens the git folders of a linked worktree, whose .git file
+// names its git folder ("gitdir: <path>"), and whose commondir file there
+// names the main git folder that holds the branches.
+func openLinked(checkout string) (checkoutDirs, error) {
+	data, err := readRegular(filepath.Join(checkout, ".git"))
+	if err != nil {
+		return checkoutDirs{}, err
+	}
 	path, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
 	if !ok {
-		return "", "", fmt.Errorf("%s/.git names no git folder", checkout)
+		return checkoutDirs{}, fmt.Errorf("%s/.git names no git folder", checkout)
 	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(checkout, path)
 	}
 	gitDir, err := os.OpenRoot(path)
 	if err != nil {
-		return "", "", err
+		return checkoutDirs{}, err
 	}
-	defer gitDir.Close()
-	refs := gitDir
-	if common, err := readSmall(gitDir, "commondir"); err == nil {
-		commonPath := strings.TrimSpace(string(common))
-		if !filepath.IsAbs(commonPath) {
-			commonPath = filepath.Join(path, commonPath)
-		}
-		commonDir, err := os.OpenRoot(commonPath)
-		if err != nil {
-			return "", "", err
-		}
-		defer commonDir.Close()
-		refs = commonDir
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return "", "", err
+	dirs := checkoutDirs{dir: checkout, gitDir: gitDir, refs: gitDir, refsPath: path}
+	common, err := readSmall(gitDir, "commondir")
+	if errors.Is(err, fs.ErrNotExist) {
+		return dirs, nil
 	}
-	return headIn(gitDir, refs)
+	if err != nil {
+		gitDir.Close()
+		return checkoutDirs{}, err
+	}
+	dirs.refsPath = strings.TrimSpace(string(common))
+	if !filepath.IsAbs(dirs.refsPath) {
+		dirs.refsPath = filepath.Join(path, dirs.refsPath)
+	}
+	if dirs.refs, err = os.OpenRoot(dirs.refsPath); err != nil {
+		gitDir.Close()
+		return checkoutDirs{}, err
+	}
+	return dirs, nil
 }
 
 // StartBranch makes a branch at the commit a clone has checked out and

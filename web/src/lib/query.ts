@@ -63,6 +63,8 @@ export const queryKeys = {
   // How each repository's copy in the server's cache stands, by owner/name;
   // repository_cache messages update it.
   repositoryCache: (baseUrl: string) => [baseUrl, "repository-cache"] as const,
+  // What an agent's work has changed since it left its base, or started.
+  agentChanges: (baseUrl: string, taskId: string, from: string) => [baseUrl, "agent-changes", taskId, from] as const,
   reviewBriefing: (baseUrl: string, taskId: string) => [baseUrl, "review-briefing", taskId] as const,
   reviewBriefingPage: (baseUrl: string, taskId: string, path: string, version: string) => [baseUrl, "review-briefing-page", taskId, path, version] as const,
 }

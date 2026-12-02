@@ -132,6 +132,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/ui-items/{id}` | risky | Delete something an agent showed |  |
 | `GET` | `/api/ui-items/{id}/studio/{rest...}` | read | Read from a studio |  |
 | `POST` | `/api/ui-items/{id}/studio/{rest...}` | change | Change a studio's storyboard |  |
+| `GET` | `/api/agents/{task_id}/changes` | read | Read what an agent's work has changed |  |
 | `GET` | `/api/agents/{task_id}/review-briefing` | read | List an agent's review briefings |  |
 | `GET` | `/api/agents/{task_id}/review-briefing/page` | read | Read a review briefing page |  |
 | `GET` | `/agent-ui-images/` | read | Read an image an agent showed |  |

@@ -36,6 +36,8 @@ An **execution** is one independently startable and terminable unit of agent wor
 
 Migration 055 intentionally drops `state_intervals` without importing it because task-keyed intervals cannot be reliably associated with concurrent executions and include known orphan inflation. `reporting_metadata.activity_epoch` records the reset boundary. Tasks, workflows, attempts, sessions, swarms, reviews, plans, and non-duration history are preserved. Product reports treat pre-epoch activity as unavailable, not proven zero.
 
+Migration `20261201T041900_execution_start_head.sql` (LEG-758) adds `executions.start_head` (`''` for an execution from before it, or one started outside a git checkout): the commit checked out where the agent started, read as git's files (`startHead`, `gitrepo.HeadOf`) and written with the execution, whatever the agent tool. A relaunch is a new execution with the HEAD of the relaunch, as the managed hooks' seed. See [Web UI](web-ui.md) § An agent's changes.
+
 Migration `20261130T070751_execution_start_kind.sql` (LEG-738) adds `executions.start_kind` (`''` for an execution from before it) and an index on `executions.started_at`: what started the agent, written with the execution (`CreateExecution`). `Store.CountStarts` counts executions by it, those with `''` left out, and `agentSessionSelect` gives it to the agent list. `Store.RunningAgents` is what `GET /api/agents/load` counts; an agent has reported once a plugin or mod owns its state, it has an activity, a turn ended or its execution had an activity span. See [Agent states](agent-states.md) § What started an agent.
 
 ### Sub-agent time
