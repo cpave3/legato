@@ -71,6 +71,7 @@ export const settingsCards: (Place & { id: string; title: string; terms: string;
   { id: "job-clones", title: "Managed clones", section: "repositories", group: "Fresh clones", terms: "remote cleanup" },
   { id: "skills", title: "Skills", section: "agents", group: "Skills", terms: "skill.md legato-skills plugin mod" },
   { id: "managed-hooks", title: "Managed hooks", section: "agents", group: "Managed hooks", terms: "hook.yaml hooks gate codeeval stop" },
+  { id: "plugins", title: "Plugins", section: "agents", group: "Plugins", terms: "plugin.yaml plugin codeeval report button modal" },
   { id: "resources", title: "Resources", section: "agents", group: "Resources", terms: "files folders" },
   { id: "engram-bindings", title: "Engram bindings", section: "agents", group: "Engrams", terms: "memory" },
   { id: "reeve-auto", title: "Runs without asking", section: "reeve", group: "Approvals", terms: "automation" },

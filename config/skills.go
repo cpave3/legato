@@ -26,12 +26,12 @@ func ResolveSkillsDir(cfg *Config, legatoHome string) string {
 }
 
 // normalizeFolders checks the folders Legato reads what it gives agents
-// from: skills.dir and managed_hooks.dir.
+// from, and its plugins from: skills.dir, managed_hooks.dir, plugins.dir.
 func normalizeFolders(cfg *Config) error {
 	for _, folder := range []struct {
 		key string
 		dir *string
-	}{{"skills.dir", &cfg.Skills.Dir}, {"managed_hooks.dir", &cfg.ManagedHooks.Dir}} {
+	}{{"skills.dir", &cfg.Skills.Dir}, {"managed_hooks.dir", &cfg.ManagedHooks.Dir}, {"plugins.dir", &cfg.Plugins.Dir}} {
 		dir, err := normalizeFolder(folder.key, *folder.dir)
 		if err != nil {
 			return err

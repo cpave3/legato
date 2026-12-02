@@ -686,11 +686,21 @@ export function contentPolicy(resourceDomains: string[], images: ItemImage[] = [
   ].join("; ")
 }
 
+// withLead puts lead first in the head of a whole page, so that its policy
+// governs everything the page loads.
+export function withLead(html: string, lead: string): string {
+  const head = /<head(\s[^>]*)?>/i.exec(html)
+  if (head) return html.slice(0, head.index + head[0].length) + lead + html.slice(head.index + head[0].length)
+  const root = /<html(\s[^>]*)?>/i.exec(html)
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${lead}</head>` + html.slice(root.index + root[0].length)
+  return `<head>${lead}</head>${html}`
+}
+
 // themeStyle is Legato's theme as a style sheet: the variables agent HTML is
 // written against, and the page's base look. fill is a page that owns its
 // whole view (the side panel, a saved file); otherwise a card that is as tall
 // as its content.
-function themeStyle(fill: boolean): string {
+export function themeStyle(fill: boolean): string {
   const variables = Object.entries(currentThemeVariables()).map(([name, value]) => `${name}: ${value};`).join(" ")
   const theme = appTheme()
   const link = theme.tokens ? theme.material.inks.link : "#a5b4fc"

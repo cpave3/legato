@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
+import { useAgentPlugins } from "../../hooks/useAgentPlugins"
 import { useAgentChanges } from "../../hooks/useAgentChanges"
 import { useAgentUIItems } from "../../hooks/useAgentUI"
 import { useArtifactPanel } from "../../hooks/useArtifactPanel"
@@ -97,6 +98,7 @@ export function useSidePanels({ selectedId, agent, swarmInView, related, link }:
 
   const { count, freshPages, studio } = useArtifactCounts(selectedId, Boolean(agent?.has_chimera_endpoint), artifactsOpen)
   const { other, closeOther, onSelect } = useOtherPanel(artifacts)
+  const plugins = useAgentPlugins(selectedId, agent)
   const { changes } = useAgentChanges(selectedId, "base", agent?.activity)
 
   const unseen = selectedId ? artifacts.unseen[selectedId] ?? 0 : 0
@@ -110,9 +112,10 @@ export function useSidePanels({ selectedId, agent, swarmInView, related, link }:
     artifacts: { count, fresh: unseen + freshPages },
     changes: knownTotals(changes),
     onSelect,
+    plugins: plugins.buttons,
     studio: studio ? { onOpen: () => openItem(studio.id, 0) } : undefined,
   }
-  return { panels, artifacts, sheet, closeOther }
+  return { panels, artifacts, sheet, closeOther, plugins }
 }
 
 export type SidePanels = ReturnType<typeof useSidePanels>

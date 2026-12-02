@@ -226,3 +226,54 @@ func TestChangesListsAtMostMaxChangedFiles(t *testing.T) {
 		t.Errorf("truncated %v, %d uncommitted", got.Truncated, len(got.Uncommitted))
 	}
 }
+
+func TestPlaceOfALinkedWorktreeMustBeNamedBack(t *testing.T) {
+	t.Parallel()
+	dir, _ := changed(t)
+	if got, err := PlaceOf(dir); err != nil || got != (Place{Checkout: dir, GitDir: filepath.Join(dir, ".git")}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	run(t, dir, "worktree", "add", "-q", "-b", "side", linked, "origin/main")
+	if got, err := PlaceOf(linked); err != nil || got != (Place{Checkout: linked, GitDir: filepath.Join(dir, ".git")}) {
+		t.Errorf("%+v, %v", got, err)
+	}
+	// Whoever works in it points it at another repository.
+	other, _ := changed(t)
+	putFile(t, linked, ".git", "gitdir: "+filepath.Join(other, ".git")+"\n")
+	if got, err := PlaceOf(linked); err == nil {
+		t.Errorf("another repository's git folder: %+v", got)
+	}
+}
+
+// A git folder inside the worktree, which names it back, cannot name any
+// folder it likes as the main git folder.
+func TestPlaceOfALinkedWorktreeCannotNameAnyFolderAsItsMainGitFolder(t *testing.T) {
+	t.Parallel()
+	elsewhere := t.TempDir()
+	putFile(t, elsewhere, "private", "notes\n")
+	worktree := t.TempDir()
+	forged := filepath.Join(worktree, "fake")
+	if err := os.MkdirAll(forged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, worktree, ".git", "gitdir: "+forged+"\n")
+	putFile(t, forged, "gitdir", filepath.Join(worktree, ".git")+"\n")
+	putFile(t, forged, "HEAD", strings.Repeat("a", 40)+"\n")
+	putFile(t, forged, "commondir", elsewhere+"\n")
+	if got, err := PlaceOf(worktree); err == nil {
+		t.Errorf("a forged main git folder: %+v", got)
+	}
+	// Even one shaped as git's own, worktrees/<name> under it.
+	forged = filepath.Join(elsewhere, "worktrees", "w")
+	if err := os.MkdirAll(forged, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, worktree, ".git", "gitdir: "+forged+"\n")
+	putFile(t, forged, "gitdir", filepath.Join(worktree, ".git")+"\n")
+	putFile(t, forged, "HEAD", strings.Repeat("a", 40)+"\n")
+	putFile(t, forged, "commondir", "../..\n")
+	if got, err := PlaceOf(worktree); err == nil {
+		t.Errorf("a main git folder that is not a git folder: %+v", got)
+	}
+}

@@ -530,3 +530,72 @@ func readCounted(root *os.Root, name string) ([]byte, bool) {
 	data, err := io.ReadAll(io.LimitReader(f, maxCountedFile))
 	return data, err == nil
 }
+
+// Place is where a checkout and its git folder are on disk.
+type Place struct {
+	// Checkout is the checkout's top folder.
+	Checkout string
+	// GitDir is the git folder that holds its objects and branches: inside
+	// Checkout, or a linked worktree's main git folder.
+	GitDir string
+}
+
+// PlaceOf finds the checkout holding dir. A linked worktree counts only when
+// the git folder it names names it back, as git keeps them: its .git file
+// can be written by whoever works in it, and could name any repository.
+func PlaceOf(dir string) (Place, error) {
+	checkout, linked, err := findCheckout(dir)
+	if err != nil {
+		return Place{}, err
+	}
+	if !linked {
+		return Place{Checkout: checkout, GitDir: filepath.Join(checkout, ".git")}, nil
+	}
+	dirs, err := openLinked(checkout)
+	if err != nil {
+		return Place{}, err
+	}
+	defer dirs.Close()
+	back, err := readSmall(dirs.gitDir, "gitdir")
+	if err != nil {
+		return Place{}, fmt.Errorf("the git folder %s names does not name it back: %w", checkout, err)
+	}
+	if !samePath(strings.TrimSpace(string(back)), filepath.Join(checkout, ".git")) {
+		return Place{}, fmt.Errorf("the git folder %s names is another checkout's", checkout)
+	}
+	// Whoever wrote the .git file could have written that git folder too,
+	// and its commondir could name any folder. The main git folder is one
+	// that git keeps the worktree's folder in, as worktrees/<name>.
+	if err := mainGitFolder(dirs); err != nil {
+		return Place{}, fmt.Errorf("the git folder %s names: %w", checkout, err)
+	}
+	return Place{Checkout: checkout, GitDir: filepath.Clean(dirs.refsPath)}, nil
+}
+
+// mainGitFolder checks that a linked worktree's main git folder holds its
+// git folder, as worktrees/<name>, and is a git folder.
+func mainGitFolder(dirs checkoutDirs) error {
+	gitDir := filepath.Clean(dirs.gitDir.Name())
+	if dirs.refs != dirs.gitDir {
+		parent := filepath.Dir(gitDir)
+		if filepath.Base(parent) != "worktrees" || !samePath(filepath.Dir(parent), filepath.Clean(dirs.refsPath)) {
+			return errors.New("its main git folder does not hold it")
+		}
+	}
+	for name, dir := range map[string]bool{"HEAD": false, "objects": true, "refs": true} {
+		info, err := dirs.refs.Lstat(name)
+		if err != nil || info.IsDir() != dir || (!dir && !info.Mode().IsRegular()) {
+			return fmt.Errorf("its main git folder has no %s", name)
+		}
+	}
+	return nil
+}
+
+func samePath(a, b string) bool {
+	if a == b {
+		return true
+	}
+	realA, errA := filepath.EvalSymlinks(a)
+	realB, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && realA == realB
+}

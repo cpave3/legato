@@ -83,6 +83,8 @@ type Config struct {
 	// ManagedHooks is where Legato finds the managed hooks it gives
 	// agents. See docs/ai/managed-hooks.md.
 	ManagedHooks ManagedHooksConfig `yaml:"managed_hooks"`
+	// Plugins is where Legato finds its plugins. See docs/ai/plugins.md.
+	Plugins PluginsConfig `yaml:"plugins"`
 
 	// pins are the dotted keys config.yaml gives a value (Pinned).
 	pins map[string]bool

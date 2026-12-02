@@ -35,3 +35,16 @@ func List(dir string) ([]string, error) {
 	sort.Strings(names)
 	return names, nil
 }
+
+// Scan reads each folder List names in dir, in its order.
+func Scan[T any](dir string, read func(dir, name string) T) ([]T, error) {
+	names, err := List(dir)
+	if err != nil {
+		return nil, err
+	}
+	list := make([]T, 0, len(names))
+	for _, name := range names {
+		list = append(list, read(dir, name))
+	}
+	return list, nil
+}

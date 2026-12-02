@@ -135,6 +135,8 @@ The **Related** switch beside **Artifacts** shows the task's card, its pull requ
 
 The **Changes** switch shows what the agent's work has changed: each file with the lines added and removed, the totals, and what isn't committed yet apart from what is. The totals are on the switch too. **Compared with** chooses what the work is compared with: where the branch left the repository's base branch, or the commit that was checked out when Legato started the agent. Legato reads the files again when you open the agent, when it stops working, and when you press **Refresh**. For a task away on a worker the files are on the worker, so open the agent there.
 
+A [plugin](/legato/agent-tools/plugins/) you add puts a button of its own beside these switches. It opens the plugin's page over most of the window.
+
 When the agent takes part in a [review loop](/legato/using/review-passes/), **Related** also lists the agent on the other side under **Agents**. An author sees **Reviewer · pass N** with the loop's state; a reviewer sees **Author**, or **Linked task** for a run that no agent authors. Click a running agent's row to switch to it. A reviewer that has ended stays in the list, marked ended, until its loop ends; its row opens the loop instead.
 
 ### Review briefings on the branch

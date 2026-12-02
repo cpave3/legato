@@ -127,6 +127,9 @@ _Avoid_: needs-you rail, sidebar, inbox, tray
 An Attention item of no work item that the operator must know of at once: a security incident, a worker that cannot be reached, a restart rolled back, a thread that waits and is tied to no card. It can be dismissed; a decision cannot.
 _Avoid_: warning, decision
 
+**Plugin**:
+A folder in Legato's plugins folder, with a `PLUGIN.yaml`, that adds a button to an agent's view. The button opens the plugin's own page, which can run the plugin's actions on demand. Not a Claude Code plugin.
+
 **Managed hook**:
 A hook the operator keeps in Legato's managed-hooks folder, which Legato gives to the agents it starts, translated for each agent tool, on unless something turns it off (a setting, a spawn, a workflow or its step, a handoff). It is never a repository's own hook, nor one in the operator's agent-tool settings.
 _Avoid_: operator hook, global hook, Legato hook
