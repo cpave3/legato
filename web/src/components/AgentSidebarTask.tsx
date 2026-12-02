@@ -104,16 +104,10 @@ export function TaskGroupEntry({
   onDragEnd,
 }: TaskGroupEntryProps) {
   const [dragged, setDragged] = useState(false);
-  const reason = useCollapsedReason(group);
   const holdsSelected = group.slots.some((slot) => slot.agent.task_id === selectedId);
   const headerSelected = collapsed && holdsSelected;
   const name = group.displayKey;
   const drag = dragHandlers(group.primary.task_id, onDragStart && ((id) => { setDragged(true); onDragStart(id); }));
-
-  let right = null;
-  if (collapsed && modifierHeld && index < 9) right = <NumberBadge index={index} />;
-  else if (collapsed && group.needsYou > 0) right = <NeedsPill group={group} className="ml-auto" />;
-  else if (group.time) right = <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{group.time}</span>;
 
   return (
     <div data-task-group={group.key} className="flex min-w-0 max-w-full flex-col">
@@ -143,38 +137,100 @@ export function TaskGroupEntry({
           onClick={() => onSelect(group.openTarget.task_id)}
           className="flex min-w-0 flex-1 flex-col gap-[3px] overflow-hidden pb-1 pl-1 pr-2.5 pt-2 text-left text-lw-text"
         >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="min-w-0 truncate font-lw-mono text-xs font-medium">{name}</span>
-            {group.swarm && <SwarmChip />}
-            {collapsed
-              ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
-              : <span className="shrink-0 text-[11px] text-lw-text-2">{group.slots.length} agents</span>}
-            {right}
-          </span>
-          {group.title && <span className="truncate text-[13px]">{group.title}</span>}
-          {collapsed && reason
-            ? <span className={cn("truncate text-[11px]", reason.tone)}>{reason.text}</span>
-            : <WorkLine work={group.work} />}
+          <TaskHeaderLines group={group} collapsed={collapsed} number={collapsed && modifierHeld && index < 9 ? index : null} />
         </button>
       </div>
-      {!collapsed && (
-        <div className="ml-[11px] flex flex-col gap-0.5 border-l border-lw-line pl-1.5">
-          {group.slots.map((slot, offset) => (
-            <SlotRow
-              key={slot.agent.task_id}
-              slot={slot}
-              swarm={group.swarm}
-              index={index + offset}
-              selected={slot.agent.task_id === selectedId}
-              modifierHeld={modifierHeld}
-              unseen={unseenArtifacts?.[slot.agent.task_id] ?? 0}
-              onSelect={onSelect}
-              onAgentContextMenu={onAgentContextMenu}
-            />
-          ))}
-        </div>
-      )}
+      {!collapsed && <TaskSlots group={group} index={index} selectedId={selectedId} onSelect={onSelect} modifierHeld={modifierHeld} unseenArtifacts={unseenArtifacts} onAgentContextMenu={onAgentContextMenu} />}
     </div>
+  );
+}
+
+// An open task's agents, on a guide line under its header.
+function TaskSlots({ group, index, selectedId, onSelect, modifierHeld, unseenArtifacts, onAgentContextMenu }: Pick<TaskGroupEntryProps, "group" | "index" | "selectedId" | "onSelect" | "modifierHeld" | "unseenArtifacts" | "onAgentContextMenu">) {
+  return (
+    <div className="ml-[11px] flex flex-col gap-0.5 border-l border-lw-line pl-1.5">
+      {group.slots.map((slot, offset) => (
+        <SlotRow
+          key={slot.agent.task_id}
+          slot={slot}
+          swarm={group.swarm}
+          index={index + offset}
+          selected={slot.agent.task_id === selectedId}
+          modifierHeld={modifierHeld}
+          unseen={unseenArtifacts?.[slot.agent.task_id] ?? 0}
+          onSelect={onSelect}
+          onAgentContextMenu={onAgentContextMenu}
+        />
+      ))}
+    </div>
+  );
+}
+
+// What the right of a task's first line shows: its number while the switch
+// modifier is held (collapsed), how many need the operator (collapsed), else
+// the time.
+function TaskHeaderMark({ group, collapsed, number }: { group: TaskGroup; collapsed: boolean; number: number | null }) {
+  if (number !== null) return <NumberBadge index={number} />;
+  if (collapsed && group.needsYou > 0) return <NeedsPill group={group} className="ml-auto" />;
+  if (!group.time) return null;
+  return <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{group.time}</span>;
+}
+
+// A task header's lines: key, count (a dot per agent when collapsed) and
+// mark; title; work line, or when collapsed who needs the operator and why.
+function TaskHeaderLines({ group, collapsed, number }: { group: TaskGroup; collapsed: boolean; number: number | null }) {
+  const reason = useCollapsedReason(group);
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 truncate font-lw-mono text-xs font-medium">{group.displayKey}</span>
+        {group.swarm && <SwarmChip />}
+        {collapsed
+          ? <span className="flex shrink-0 items-center gap-1">{group.slots.map((slot) => <AgentDot key={slot.agent.task_id} agent={slot.agent} />)}</span>
+          : <span className="shrink-0 text-[11px] text-lw-text-2">{group.slots.length} agents</span>}
+        <TaskHeaderMark group={group} collapsed={collapsed} number={number} />
+      </span>
+      {group.title && <span className="truncate text-[13px]">{group.title}</span>}
+      {collapsed && reason
+        ? <span className={cn("truncate text-[11px]", reason.tone)}>{reason.text}</span>
+        : <WorkLine work={group.work} />}
+    </>
+  );
+}
+
+// What the right of a slot's first line shows: its number while the switch
+// modifier is held, "ended", "done", else its time.
+function SlotMark({ agent, number }: { agent: AgentInfo; number: number | null }) {
+  if (number !== null) return <NumberBadge index={number} />;
+  const section = glanceSection(agent);
+  if (section === "ended") return <span className="ml-auto shrink-0 text-[11px] text-lw-text-2">ended</span>;
+  if (section === "finished") return <span className="ml-auto shrink-0 text-[11px] text-lw-done">done</span>;
+  const time = formatAgentTime(stateSeconds(agent));
+  return time ? <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{time}</span> : null;
+}
+
+// A slot's second line: why it needs the operator, why it finished, else
+// its stage. An ended slot has none.
+function SlotStateLine({ agent, unread }: { agent: AgentInfo; unread: boolean }) {
+  switch (glanceSection(agent)) {
+    case "ended":
+      return null;
+    case "needs-you":
+      return <NeedsYouLine agent={agent} className="text-[11px]" />;
+    case "finished":
+      return <FinishedReason agent={agent} unread={unread} className="text-[11px]" />;
+    default:
+      return <StageLine agent={agent} className="text-[11px]" />;
+  }
+}
+
+function SandboxMarks({ agent }: { agent: AgentInfo }) {
+  if (!agent.unsandboxed && !agent.docker_host_network) return null;
+  return (
+    <span className="flex items-center gap-2">
+      {agent.unsandboxed && <UnsandboxedBadge />}
+      {agent.docker_host_network && <HostNetworkBadge />}
+    </span>
   );
 }
 
@@ -201,13 +257,6 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, onSelect,
   const finished = section === "finished";
   const ended = section === "ended";
   const unread = unreadDone(agent);
-  const time = formatAgentTime(stateSeconds(agent));
-
-  let right = null;
-  if (modifierHeld && index < 9) right = <NumberBadge index={index} />;
-  else if (ended) right = <span className="ml-auto shrink-0 text-[11px] text-lw-text-2">ended</span>;
-  else if (finished) right = <span className="ml-auto shrink-0 text-[11px] text-lw-done">done</span>;
-  else if (time) right = <span className="ml-auto shrink-0 font-lw-mono text-[11px] text-lw-text-2">{time}</span>;
 
   return (
     <div
@@ -233,21 +282,12 @@ function SlotRow({ slot, swarm, index, selected, modifierHeld, unseen, onSelect,
           </span>
           {agent.notify_enabled && <Bell size={10} aria-label="Notifications on" className="shrink-0 text-lw-link" />}
           <UnseenBadge unseen={unseen} />
-          {right}
+          <SlotMark agent={agent} number={modifierHeld && index < 9 ? index : null} />
         </span>
-        {!ended && (
-          section === "needs-you"
-            ? <NeedsYouLine agent={agent} className="text-[11px]" />
-            : finished ? <FinishedReason agent={agent} unread={unread} className="text-[11px]" /> : <StageLine agent={agent} className="text-[11px]" />
-        )}
+        <SlotStateLine agent={agent} unread={unread} />
         <ReeveWaitLine agent={agent} className="text-[11px]" />
         <HookGateLine agent={agent} />
-        {(agent.unsandboxed || agent.docker_host_network) && (
-          <span className="flex items-center gap-2">
-            {agent.unsandboxed && <UnsandboxedBadge />}
-            {agent.docker_host_network && <HostNetworkBadge />}
-          </span>
-        )}
+        <SandboxMarks agent={agent} />
       </button>
       {swarm && <SwarmEntryMenu agent={agent} />}
       <SubagentsLine jobs={agent.background_jobs} className="-mt-1 basis-full px-2 pb-1.5" />

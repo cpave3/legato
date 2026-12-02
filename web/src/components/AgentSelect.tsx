@@ -10,6 +10,7 @@ import { AgentDot } from "./AgentDot"
 import { NeedsPill, SwarmChip } from "./AgentSidebarTask"
 import { taskGroupName, useCollapsedReason } from "../lib/agentRows"
 import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse"
+import { isTypeAhead, treeMove, typeAheadTarget, type TreeNav } from "../lib/treeNav"
 import { filterByStage, glanceLabels, glanceSection, needsYouOutside, stageLabel, unreadDone, type GlanceSection, type WorkStage } from "../lib/agentStage"
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine, StageTrack } from "./StageTrack"
 import { StageMenu } from "./StageMenu"
@@ -505,9 +506,9 @@ function SectionedAgents({ agents, reeveAgent, tasks, selectedId, onSelect, acti
 // How long typed letters add up to one search of the tree.
 const TYPEAHEAD_MS = 500
 
-// useTreeKeys moves focus through the open tree's rows, as a tree does:
-// arrows, Home and End, opening and closing a task or a group, Enter to
-// choose, Esc to close, and typing to jump to a row.
+// useTreeKeys moves focus through the open tree's rows (treeNav): arrows,
+// Home and End, opening and closing a task or a group, Enter to choose, Esc
+// to close, and typing to jump to a row.
 function useTreeKeys({ treeRef, setActive, onChoose, onClose, tasks, grouping }: {
   treeRef: RefObject<HTMLDivElement | null>
   setActive: (itemId: string) => void
@@ -517,68 +518,71 @@ function useTreeKeys({ treeRef, setActive, onChoose, onClose, tasks, grouping }:
   grouping?: AgentGrouping
 }) {
   const typed = useRef({ text: "", at: 0 })
+  const typeAhead = (key: string) => {
+    const now = Date.now()
+    const text = (now - typed.current.at > TYPEAHEAD_MS ? "" : typed.current.text) + key.toLowerCase()
+    typed.current = { text, at: now }
+    return text
+  }
   return (event: KeyboardEvent<HTMLDivElement>) => {
-    const tree = treeRef.current
-    if (!tree) return
-    const items = [...tree.querySelectorAll<HTMLElement>('[role="treeitem"]')]
+    const items = [...(treeRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])]
     const current = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')
-    const index = current ? items.indexOf(current) : -1
-    const focus = (item: HTMLElement | undefined) => {
-      if (!item) return
-      setActive(item.dataset.item ?? "")
-      item.focus()
+    const nav: TreeNav = {
+      items,
+      current,
+      index: current ? items.indexOf(current) : -1,
+      focus: (item) => {
+        if (!item) return
+        setActive(item.dataset.item ?? "")
+        item.focus()
+      },
+      toggle: (item) => {
+        if (item.dataset.task) tasks.toggle(item.dataset.task)
+        else if (item.dataset.group !== undefined) grouping?.toggle(item.dataset.group || null)
+      },
+      choose: onChoose,
+      close: onClose,
     }
-    // Opens or closes the row's task or group, keeping focus on it.
-    const toggle = (item: HTMLElement) => {
-      if (item.dataset.task) tasks.toggle(item.dataset.task)
-      else if (item.dataset.group !== undefined) grouping?.toggle(item.dataset.group || null)
-    }
-    const expandable = current?.hasAttribute("aria-expanded")
-    const expanded = current?.getAttribute("aria-expanded") === "true"
-    switch (event.key) {
-      case "ArrowDown":
-        focus(items[Math.min(index + 1, items.length - 1)])
-        break
-      case "ArrowUp":
-        focus(items[Math.max(index - 1, 0)])
-        break
-      case "Home":
-        focus(items[0])
-        break
-      case "End":
-        focus(items[items.length - 1])
-        break
-      case "ArrowRight":
-        if (current && expandable && !expanded) toggle(current)
-        else if (current && expanded) focus(items[index + 1])
-        break
-      case "ArrowLeft":
-        if (current?.dataset.parent) focus(items.find((item) => item.dataset.task === current.dataset.parent))
-        else if (current && expanded) toggle(current)
-        break
-      case "Enter":
-      case " ":
-        if (!current) return
-        if (current.dataset.open) onChoose(current.dataset.open)
-        else toggle(current)
-        break
-      case "Escape":
-        onClose()
-        break
-      default: {
-        if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || !/[\p{L}\p{N}]/u.test(event.key)) return
-        const now = Date.now()
-        const text = (now - typed.current.at > TYPEAHEAD_MS ? "" : typed.current.text) + event.key.toLowerCase()
-        typed.current = { text, at: now }
-        const matches = (item: HTMLElement) => (item.dataset.search ?? "").split(" ").some((word) => word.startsWith(text)) || (item.dataset.search ?? "").startsWith(text)
-        // The next match after the row in focus, from the top again; a row
-        // that still matches a longer search keeps the focus.
-        const order = [...items.slice(index + (text.length > 1 ? 0 : 1)), ...items.slice(0, index + (text.length > 1 ? 0 : 1))]
-        focus(order.find(matches))
-      }
-    }
+    const move = treeMove(event.key)
+    if (move) move(nav)
+    else if (isTypeAhead(event)) nav.focus(typeAheadTarget(items, nav.index, typeAhead(event.key)))
+    else return
     event.preventDefault()
   }
+}
+
+// The tree row of the agent in view: its task's header when the task is
+// collapsed.
+function selectedItemOf(selectedId: string | null, group: TaskGroup | undefined, tasks: TaskCollapse): string | null {
+  if (!selectedId) return null
+  return group && tasks.isCollapsed(group.key) ? `task:${group.key}` : `agent:${selectedId}`
+}
+
+// usePickerOpen keeps whether the list is open, the row that takes the tab
+// stop, and puts focus on the agent in view when the keyboard opened it.
+function usePickerOpen(treeRef: RefObject<HTMLDivElement | null>, selectedItem: string | null) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState<string | null>(null)
+  const [focusOnOpen, setFocusOnOpen] = useState(false)
+
+  useEffect(() => {
+    if (!open || !focusOnOpen) return
+    const items = [...(treeRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])]
+    const item = items.find((candidate) => candidate.dataset.item === selectedItem) ?? items[0]
+    if (item) {
+      setActive(item.dataset.item ?? null)
+      item.focus()
+    }
+    setFocusOnOpen(false)
+  }, [open, focusOnOpen, selectedItem, treeRef])
+
+  const openList = (withFocus: boolean) => {
+    setActive(selectedItem)
+    setFocusOnOpen(withFocus)
+    setOpen(true)
+  }
+  // Without a row that holds the tab stop, the agent in view takes it.
+  return { open, setOpen, openList, active: active ?? selectedItem, setActive }
 }
 
 export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping, stageFilter = null, onStageFilter }: AgentSelectProps) {
@@ -591,41 +595,13 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
   const reeveAgent = reeve || filter ? undefined : all.find((a) => a.reeve)
   const ownTasks = useTaskCollapse(others)
   const tasks = grouping?.tasks ?? ownTasks
-  const [open, setOpen] = useState(false)
-  // The row that takes the tab stop, and whether the list was opened from
-  // the keyboard and should put focus on it.
-  const [active, setActive] = useState<string | null>(null)
-  const [focusOnOpen, setFocusOnOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const treeRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const close = useCallback(() => setOpen(false), [])
-  useClickOutside(open, containerRef, close)
-
-  const selected = all.find((a) => a.task_id === selectedId)
   const selectedGroup = taskGroupOf(others, selectedId)
-  // The row of the agent in view: its task's header when the task is collapsed.
-  const selectedItem = selectedId
-    ? (selectedGroup && tasks.isCollapsed(selectedGroup.key) ? `task:${selectedGroup.key}` : `agent:${selectedId}`)
-    : null
-
-  const openList = (withFocus: boolean) => {
-    setActive(selectedItem)
-    setFocusOnOpen(withFocus)
-    setOpen(true)
-  }
-
-  useEffect(() => {
-    if (!open || !focusOnOpen) return
-    const tree = treeRef.current
-    const items = [...(tree?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])]
-    const item = items.find((candidate) => candidate.dataset.item === selectedItem) ?? items[0]
-    if (item) {
-      setActive(item.dataset.item ?? null)
-      item.focus()
-    }
-    setFocusOnOpen(false)
-  }, [open, focusOnOpen, selectedItem])
+  const { open, setOpen, openList, active, setActive } = usePickerOpen(treeRef, selectedItemOf(selectedId, selectedGroup, tasks))
+  const close = useCallback(() => setOpen(false), [setOpen])
+  useClickOutside(open, containerRef, close)
 
   const handleSelect = (taskId: string) => {
     onSelect(taskId)
@@ -637,15 +613,15 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
   }
   const onTreeKey = useTreeKeys({ treeRef, setActive, onChoose: (taskId) => { handleSelect(taskId); triggerRef.current?.focus() }, onClose: closeToTrigger, tasks, grouping })
   const list = { agents, others, filter, selectedId, onSelect: handleSelect, onStageFilter }
-  // Without a row that holds the tab stop, the first takes it.
-  const tree = { agents, tasks, selectedId, onSelect: handleSelect, active: active ?? selectedItem }
+  const tree = { agents, tasks, selectedId, onSelect: handleSelect, active }
+  const empty = agents.length === 0 && !reeve && !reeveAgent
 
   return (
     // min-w-0: a flex item is never narrower than its content otherwise, and
     // a long title would push the buttons beside it off a phone's screen.
     <div ref={containerRef} className="relative min-w-0 flex-1">
       <PickerTrigger
-        agent={selected}
+        agent={all.find((a) => a.task_id === selectedId)}
         group={selectedGroup}
         open={open}
         onToggle={() => (open ? setOpen(false) : openList(false))}
@@ -656,7 +632,7 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
       {open && (
         <div role="group" aria-label="Running agents" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[60vh] overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface font-lw shadow-xl">
           <ListHead {...list} reeve={reeve} onClose={close} />
-          {agents.length === 0 && !reeve && !reeveAgent && <EmptyList filter={filter} onStageFilter={onStageFilter} />}
+          {empty && <EmptyList filter={filter} onStageFilter={onStageFilter} />}
           <div ref={treeRef} role="tree" aria-label="Agents" onKeyDown={onTreeKey}>
             {grouping?.mode === "group"
               ? <GroupedAgents {...tree} grouping={grouping} />
@@ -667,6 +643,7 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
     </div>
   )
 }
+
 interface AgentPickerBarProps extends AgentSelectProps {
   onEnsemble: () => void
   onSpawn: () => void

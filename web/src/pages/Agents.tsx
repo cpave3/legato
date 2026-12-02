@@ -60,6 +60,16 @@ function useMobile(): boolean {
   return mobile
 }
 
+// What the list says while the server is lost: when it was last current,
+// and how to try again; undefined while connected.
+function useStaleList(agents: AgentInfo[], lost: boolean, onRetry: () => void) {
+  const [asOf, setAsOf] = useState<Date | null>(null)
+  useEffect(() => {
+    if (!lost) setAsOf(new Date())
+  }, [agents, lost])
+  return lost ? { asOf, onRetry } : undefined
+}
+
 export function AgentsPage() {
   const { send, connected, lost, reconnect } = useWebSocket()
   const { baseUrl } = useServer()
@@ -97,12 +107,7 @@ export function AgentsPage() {
   }, [hearPrompt, hearMessages])
   const { agents, fetchAgents } = useAgentFeed(selectedId, onMessage)
   const contexts = useAgentContexts(agents)
-  // When the list was last current: what the list says while the server is lost.
-  const [agentsAsOf, setAgentsAsOf] = useState<Date | null>(null)
-  useEffect(() => {
-    if (!lost) setAgentsAsOf(new Date())
-  }, [agents, lost])
-  const stale = lost ? { asOf: agentsAsOf, onRetry: () => { reconnect(); void fetchAgents() } } : undefined
+  const stale = useStaleList(agents, lost, () => { reconnect(); void fetchAgents() })
   const link = useAgentLink(agents, setSelectedId)
   useVoiceKeys(Boolean(voiceEnabled && selectedId), promptBarRef)
 

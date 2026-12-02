@@ -53,6 +53,18 @@ export function useVoiceKeys(active: boolean, bar: RefObject<PromptBarHandle | n
   }, [active, bar])
 }
 
+// The modifier and ` puts the next agent of the task in view in view. Says
+// whether the key was `, which then switches nothing else.
+function switchSlot(e: globalThis.KeyboardEvent, agents: AgentInfo[], selectedId: string | null, onSwitch: (taskId: string) => void): boolean {
+  if (e.code !== "Backquote" && e.key !== "`") return false
+  const next = nextSlot(agents, selectedId)
+  if (next) {
+    e.preventDefault()
+    onSwitch(next)
+  }
+  return true
+}
+
 // Switching agents: the modifier and the agent's number in the list, or the
 // modifier and ` for the next agent of the same task. Answers whether the
 // modifier is held, which shows the numbers.
@@ -67,13 +79,7 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!isModifierActive(e)) return
       setModifierHeld(true)
-      if (e.code === "Backquote" || e.key === "`") {
-        const next = nextSlot(agents, selectedId)
-        if (!next) return
-        e.preventDefault()
-        if (next !== selectedId) onSwitch(next)
-        return
-      }
+      if (switchSlot(e, agents, selectedId, onSwitch)) return
       const digit = parseInt(e.key, 10)
       if (!(digit >= 1 && digit <= 9)) return
       e.preventDefault()

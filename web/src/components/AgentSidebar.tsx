@@ -15,7 +15,7 @@ import { WorkLine } from "./WorkLine";
 import { FinishedReason, NeedsYouLine, ReeveWaitLine, StageLine } from "./StageTrack";
 import { SubagentsLine } from "./SubagentTree";
 import { StageMenu } from "./StageMenu";
-import { useTaskCollapse } from "./agent-groups/useTaskCollapse";
+import { useTaskCollapse, type TaskCollapse } from "./agent-groups/useTaskCollapse";
 import { HookGateLine, NumberBadge, SwarmEntryMenu, TaskGroupEntry, UnseenBadge } from "./AgentSidebarTask";
 import { AGENT_DRAG_TYPE, contextMenuHandler, dragHandlers, type AgentMenuHandler } from "../lib/agentRows";
 
@@ -90,53 +90,14 @@ export function AgentSidebar({
   const grouped = grouping?.mode === "group";
   // The agent being dragged to another group.
   const [dragging, setDragging] = useState<string | null>(null);
-  let position = 0;
-
   const ownTasks = useTaskCollapse(counted);
   const tasks = grouping?.tasks ?? ownTasks;
 
-  // Draws a task: one agent as its row, several under the task's header.
-  // Rows are numbered in the order they are drawn, as listOrder has them.
-  const entry = (item: TaskEntry) => {
-    if (item.kind === "group") {
-      const collapsed = tasks.isCollapsed(item.key);
-      const index = position;
-      position += collapsed ? 1 : item.slots.length;
-      return (
-        <TaskGroupEntry
-          key={`task:${item.key}`}
-          group={item}
-          collapsed={collapsed}
-          onToggle={() => tasks.toggle(item.key)}
-          index={index}
-          selectedId={selectedId}
-          onSelect={onSelect}
-          modifierHeld={modifierHeld}
-          unseenArtifacts={unseenArtifacts}
-          onAgentContextMenu={onAgentContextMenu}
-          onDragStart={grouping ? setDragging : undefined}
-          onDragEnd={grouping ? () => setDragging(null) : undefined}
-        />
-      );
-    }
-    const agent = item.agent;
-    const index = position++;
-    return (
-      <AgentEntry
-        key={agent.task_id}
-        agent={agent}
-        index={index}
-        selected={selectedId === agent.task_id}
-        modifierHeld={modifierHeld}
-        unseen={unseenArtifacts?.[agent.task_id] ?? 0}
-        context={contexts?.[agent.task_id]}
-        onSelect={onSelect}
-        onAgentContextMenu={onAgentContextMenu}
-        onDragStart={grouping ? setDragging : undefined}
-        onDragEnd={grouping ? () => setDragging(null) : undefined}
-      />
-    );
-  };
+  const entry = entryRenderer({
+    tasks, selectedId, onSelect, modifierHeld, unseenArtifacts, contexts, onAgentContextMenu,
+    onDragStart: grouping ? setDragging : undefined,
+    onDragEnd: grouping ? () => setDragging(null) : undefined,
+  });
 
   return (
     <div aria-label="Agent sessions" className="flex w-[264px] max-w-full shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-[var(--theme-border,#222228)] bg-[var(--theme-surface,#141417)] font-lw text-[13px] leading-5 text-lw-text">
@@ -196,28 +157,12 @@ export function AgentSidebar({
         </div>
       )}
 
-      {stale && (
-        <div role="status" className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-md border border-lw-line bg-lw-raised px-2.5 py-1.5 text-xs text-lw-error">
-          <span>{stale.asOf ? `As of ${clockTime(stale.asOf)} · reconnecting` : "Reconnecting"}</span>
-          <button type="button" onClick={stale.onRetry} className="shrink-0 font-medium text-lw-link hover:underline">Retry</button>
-        </div>
-      )}
+      {stale && <StaleBanner asOf={stale.asOf} onRetry={stale.onRetry} />}
 
       <div className={cn("flex flex-col gap-0.5 px-2 pb-3", stale && "opacity-55")}>
         {reeve}
         {preparing}
-        {!filter && counted.length === 0 && (
-          <div className="flex flex-col items-start gap-2 px-2 py-4">
-            <p className="m-0 text-xs text-lw-text-2">No agents are running.</p>
-            <button
-              type="button"
-              onClick={onSpawn}
-              className="flex items-center gap-1.5 rounded-md bg-lw-accent px-2.5 py-1 text-xs font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110"
-            >
-              <Plus size={12} aria-hidden="true" />Spawn agent
-            </button>
-          </div>
-        )}
+        {!filter && counted.length === 0 && <NoAgentsRunning onSpawn={onSpawn} />}
         {filter && listed.length === 0 && (
           <p className="m-0 px-2 py-4 text-xs text-lw-text-2">
             No agents are {stageLabel(filter).toLowerCase()}.{" "}
@@ -250,6 +195,62 @@ export function AgentSidebar({
           ))
         )}
       </div>
+    </div>
+  );
+}
+
+interface EntryOptions {
+  tasks: TaskCollapse;
+  selectedId: string | null;
+  onSelect: (taskId: string) => void;
+  modifierHeld?: boolean;
+  unseenArtifacts?: Record<string, number>;
+  contexts?: Record<string, AgentContext>;
+  onAgentContextMenu?: AgentMenuHandler;
+  onDragStart?: (taskId: string) => void;
+  onDragEnd?: () => void;
+}
+
+// entryRenderer draws a task: one agent as its row, several under the task's
+// header. Rows are numbered in the order they are drawn, as listOrder has
+// them, so one renderer serves one render of the list.
+function entryRenderer({ tasks, unseenArtifacts, contexts, ...options }: EntryOptions) {
+  let position = 0;
+  return (item: TaskEntry) => {
+    const index = position;
+    if (item.kind === "single") {
+      position += 1;
+      const id = item.agent.task_id;
+      return <AgentEntry key={id} {...options} agent={item.agent} index={index} selected={options.selectedId === id} unseen={unseenArtifacts?.[id] ?? 0} context={contexts?.[id]} />;
+    }
+    const collapsed = tasks.isCollapsed(item.key);
+    position += collapsed ? 1 : item.slots.length;
+    return <TaskGroupEntry key={`task:${item.key}`} {...options} group={item} collapsed={collapsed} onToggle={() => tasks.toggle(item.key)} index={index} unseenArtifacts={unseenArtifacts} />;
+  };
+}
+
+// While the server is lost: when the list was last current, and Retry.
+function StaleBanner({ asOf, onRetry }: { asOf: Date | null; onRetry: () => void }) {
+  return (
+    <div role="status" className="mx-3 mb-2 flex items-center justify-between gap-2 rounded-md border border-lw-line bg-lw-raised px-2.5 py-1.5 text-xs text-lw-error">
+      <span>{asOf ? `As of ${clockTime(asOf)} · reconnecting` : "Reconnecting"}</span>
+      <button type="button" onClick={onRetry} className="shrink-0 font-medium text-lw-link hover:underline">Retry</button>
+    </div>
+  );
+}
+
+// With nothing running but the Reeve: a way to start an agent.
+function NoAgentsRunning({ onSpawn }: { onSpawn: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-2 px-2 py-4">
+      <p className="m-0 text-xs text-lw-text-2">No agents are running.</p>
+      <button
+        type="button"
+        onClick={onSpawn}
+        className="flex items-center gap-1.5 rounded-md bg-lw-accent px-2.5 py-1 text-xs font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110"
+      >
+        <Plus size={12} aria-hidden="true" />Spawn agent
+      </button>
     </div>
   );
 }
