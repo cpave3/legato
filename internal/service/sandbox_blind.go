@@ -29,8 +29,9 @@ import (
 //     Legato's MCP server offers it only the show tools, and its peers
 //     never see it.
 //
-// A tool with no recipe here is refused (ErrBlindUnsupported): Legato never
-// claims an isolation it does not have.
+// Chimera runs blind with its own state folders shared (blindSharedState):
+// Legato does not know where Chimera keeps its conversations, a known gap.
+// A tool with no recipe at all is refused (ErrBlindUnsupported).
 
 // ErrBlindNeedsSandbox refuses a blind session where Legato's sandbox is
 // off: its isolation is the sandbox's.
@@ -107,10 +108,17 @@ var blindHomeState = map[string][]blindEntry{
 	"claude-code": {{".local/share/claude", sandbox.ReadOnly}},
 }
 
+// blindSharedState are the tools that run blind with their own state
+// folders shared as for any agent of theirs: Legato does not know where
+// they keep their conversations, so a blind agent of theirs could read
+// another's. A known gap the operator accepted for Chimera (LEG-762), to
+// be closed once Chimera's layout is known; every other wall stands.
+var blindSharedState = map[string]bool{"chimera": true}
+
 // BlindSupported says whether Legato can start an agent of this tool blind.
 func BlindSupported(agentKind string) bool {
 	_, ok := blindToolState[agentKind]
-	return ok
+	return ok || blindSharedState[agentKind]
 }
 
 // blindToolRoot is the folder the tool keeps its state in.
@@ -136,6 +144,12 @@ func blindToolRoot(in SandboxPlanInput) string {
 // blindStateMounts adds a blind session's tool state in place of the whole
 // of it.
 func blindStateMounts(in SandboxPlanInput, add func(string, sandbox.Kind), check func(string) error, mounts *[]sandbox.Mount) error {
+	if blindSharedState[in.AgentKind] {
+		for _, rel := range agentState[in.AgentKind] {
+			add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
+		}
+		return nil
+	}
 	root := blindToolRoot(in)
 	if root == "" || !BlindSupported(in.AgentKind) {
 		return fmt.Errorf("%s: %w", orUnknown(in.AgentKind), ErrBlindUnsupported)

@@ -33,16 +33,22 @@ func TestABlindSpawnIsRefusedWithoutTheSandbox(t *testing.T) {
 	}
 }
 
-func TestABlindSpawnOfAToolWithoutARecipeIsRefusedBeforeAnythingStarts(t *testing.T) {
-	svc, s, mt := sandboxedService(t, &fakeBackend{})
+// A blind Chimera critic starts, blind but with its own state shared: a
+// gap the operator accepted.
+func TestABlindChimeraSpawnStartsBlind(t *testing.T) {
+	svc, s, _ := sandboxedService(t, &fakeBackend{})
 	createTask(t, s, "task-1")
 	opts := blindOptions(t.TempDir())
 	opts.AgentKind = "chimera"
-	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, opts); !errors.Is(err, ErrBlindUnsupported) {
-		t.Fatalf("err = %v, want ErrBlindUnsupported", err)
+	if err := svc.SpawnAgent(context.Background(), "task-1", 0, 0, opts); err != nil {
+		t.Fatal(err)
 	}
-	if len(mt.sentLinesFor(AgentTmuxSession("task-1", "goldfish"))) != 0 {
-		t.Fatal("a refused blind spawn started its tool")
+	session, err := svc.GetAgentSession(WithAgentSlot(context.Background(), "goldfish"), "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blind, err := s.ExecutionBlind(context.Background(), session.ExecutionID); err != nil || !blind {
+		t.Fatalf("execution blind = %v, %v", blind, err)
 	}
 }
 

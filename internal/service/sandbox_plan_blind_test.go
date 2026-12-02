@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -120,9 +121,32 @@ func TestABlindCodexSessionSeesOnlyItsLogin(t *testing.T) {
 
 func TestABlindSessionOfAToolWithoutARecipeIsRefused(t *testing.T) {
 	t.Parallel()
-	in := blindInput("chimera")
+	in := blindInput("aider")
 	in.Blind = &SandboxBlind{}
-	if _, err := BuildSandboxPlan(in); err == nil {
-		t.Fatal("a blind chimera session was planned, though Legato cannot hide its conversations")
+	if _, err := BuildSandboxPlan(in); !errors.Is(err, ErrBlindUnsupported) {
+		t.Fatalf("a blind session of a tool Legato knows nothing of: %v", err)
+	}
+}
+
+// A blind Chimera session is a known gap the operator accepted: its own
+// state folders are shared as for any Chimera agent, since Legato does not
+// know where Chimera keeps its conversations; everything else is blind.
+func TestABlindChimeraSessionSharesItsOwnStateAndNothingElse(t *testing.T) {
+	t.Parallel()
+	in := blindInput("chimera")
+	in.FS.(fakeFS)["/var/home/me/.chimera"] = "dir"
+	in.Blind = &SandboxBlind{}
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := mounted(plan)
+	if m["/var/home/me/.chimera"].Kind != sandbox.ReadWrite {
+		t.Fatalf("~/.chimera = %+v", m["/var/home/me/.chimera"])
+	}
+	for _, never := range []string{"/var/home/me/notes", "/var/home/me/pasted", "/var/home/me/capabilities", "/var/home/me/.local/share/legato/repos", "/var/home/me/.claude"} {
+		if _, ok := m[never]; ok {
+			t.Errorf("a blind chimera session sees %s", never)
+		}
 	}
 }
