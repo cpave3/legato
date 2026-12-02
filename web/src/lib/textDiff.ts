@@ -26,31 +26,48 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   const add = (text: string) => lines.push({ kind: "add", old_no: 0, new_no: ++newNo, text })
 
   a.slice(0, head).forEach(keep)
-  if (midA.length * midB.length > maxCells) {
-    midA.forEach(remove)
-    midB.forEach(add)
-  } else {
-    // lengths[i][j] is the longest common run of midA[i:] and midB[j:].
-    const width = midB.length + 1
-    const lengths = new Uint32Array((midA.length + 1) * width)
-    for (let i = midA.length - 1; i >= 0; i--) {
-      for (let j = midB.length - 1; j >= 0; j--) {
-        lengths[i * width + j] = midA[i] === midB[j]
-          ? lengths[(i + 1) * width + j + 1] + 1
-          : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1])
-      }
-    }
-    let i = 0, j = 0
-    while (i < midA.length && j < midB.length) {
-      if (midA[i] === midB[j]) { keep(midA[i]); i++; j++ }
-      else if (lengths[(i + 1) * width + j] >= lengths[i * width + j + 1]) remove(midA[i++])
-      else add(midB[j++])
-    }
-    while (i < midA.length) remove(midA[i++])
-    while (j < midB.length) add(midB[j++])
+  for (const [kind, text] of diffMiddle(midA, midB)) {
+    if (kind === "ctx") keep(text)
+    else if (kind === "del") remove(text)
+    else add(text)
   }
   a.slice(a.length - tail).forEach(keep)
   return lines
+}
+
+type LineEdit = ["ctx" | "del" | "add", string]
+
+// diffMiddle is the edits from a to b by their longest common subsequence;
+// past maxCells, all of a removed and all of b added.
+function diffMiddle(a: string[], b: string[]): LineEdit[] {
+  const edits: LineEdit[] = []
+  if (a.length * b.length > maxCells) return [...a.map(text => ["del", text] as LineEdit), ...b.map(text => ["add", text] as LineEdit)]
+  const lengths = commonLengths(a, b)
+  const width = b.length + 1
+  let i = 0, j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { edits.push(["ctx", a[i]]); i++; j++ }
+    else if (lengths[(i + 1) * width + j] >= lengths[i * width + j + 1]) edits.push(["del", a[i++]])
+    else edits.push(["add", b[j++]])
+  }
+  a.slice(i).forEach(text => edits.push(["del", text]))
+  b.slice(j).forEach(text => edits.push(["add", text]))
+  return edits
+}
+
+// commonLengths[i * (b.length + 1) + j] is the longest common run of a[i:]
+// and b[j:].
+function commonLengths(a: string[], b: string[]): Uint32Array {
+  const width = b.length + 1
+  const lengths = new Uint32Array((a.length + 1) * width)
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      lengths[i * width + j] = a[i] === b[j]
+        ? lengths[(i + 1) * width + j + 1] + 1
+        : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1])
+    }
+  }
+  return lengths
 }
 
 function splitLines(text: string): string[] {

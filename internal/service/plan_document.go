@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -56,50 +57,14 @@ func (p *PlanService) Publish(ctx context.Context, in PlanPublishInput) (*PlanPu
 	if strings.TrimSpace(in.Name) == "" {
 		return nil, errors.New("a published plan needs a name")
 	}
-	if !filepath.IsAbs(in.Path) {
-		return nil, fmt.Errorf("the plan's file must be an absolute path, not %q", in.Path)
-	}
-	info, err := os.Stat(in.Path)
+	markdown, err := readPlanDocument(in.Path)
 	if err != nil {
-		return nil, fmt.Errorf("the plan's file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("the plan's file %s is not a regular file", in.Path)
-	}
-	if info.Size() > MaxPlanDocumentBytes {
-		return nil, fmt.Errorf("the plan's file %s is larger than %d bytes", in.Path, MaxPlanDocumentBytes)
-	}
-	raw, err := os.ReadFile(in.Path)
-	if err != nil {
-		return nil, fmt.Errorf("the plan's file: %w", err)
-	}
-	if !utf8.Valid(raw) {
-		return nil, fmt.Errorf("the plan's file %s is not text", in.Path)
-	}
-	markdown := string(raw)
-	if strings.TrimSpace(markdown) == "" {
-		return nil, fmt.Errorf("the plan's file %s is empty", in.Path)
-	}
-	if existing, err := p.store.GetPlanByTaskName(ctx, in.TaskID, in.Name); err == nil {
-		if latest, err := p.store.GetPlanRevision(ctx, existing.ID, existing.LatestRevision); err == nil && latest.Markdown == markdown &&
-			(existing.Status == "proposed" || existing.Status == store.PlanStatusPublished) &&
-			(in.Approval == "" || in.Approval == existing.Approval) && (in.Kind == "" || in.Kind == existing.Kind) {
-			view, err := p.Plan(ctx, existing.ID)
-			if err != nil {
-				return nil, err
-			}
-			return &PlanPublished{View: view}, nil
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	title := strings.TrimSpace(in.Title)
-	if title == "" {
-		title = markdownTitle(markdown)
+	if unchanged, err := p.publishedAlready(ctx, in, markdown); err != nil || unchanged != nil {
+		return unchanged, err
 	}
-	if title == "" {
-		title = in.Name
-	}
+	title := cmp.Or(strings.TrimSpace(in.Title), markdownTitle(markdown), in.Name)
 	manifest := PlanManifest{SchemaVersion: 1, Title: title}
 	view, err := p.storeRevision(ctx, planDraft{
 		taskID: in.TaskID, name: in.Name, manifest: manifest, manifestJSON: `{"schema_version":1}`, markdown: markdown,
@@ -110,6 +75,63 @@ func (p *PlanService) Publish(ctx context.Context, in PlanPublishInput) (*PlanPu
 		return nil, err
 	}
 	return &PlanPublished{View: view, Added: true}, nil
+}
+
+// readPlanDocument reads the Markdown file a workflow publishes: an
+// absolute path of a regular file of text, not empty, of at most
+// MaxPlanDocumentBytes.
+func readPlanDocument(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("the plan's file must be an absolute path, not %q", path)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("the plan's file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("the plan's file %s is not a regular file", path)
+	}
+	if info.Size() > MaxPlanDocumentBytes {
+		return "", fmt.Errorf("the plan's file %s is larger than %d bytes", path, MaxPlanDocumentBytes)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("the plan's file: %w", err)
+	}
+	if !utf8.Valid(raw) {
+		return "", fmt.Errorf("the plan's file %s is not text", path)
+	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return "", fmt.Errorf("the plan's file %s is empty", path)
+	}
+	return string(raw), nil
+}
+
+// publishedAlready is the plan as it is when markdown is its latest
+// revision already, it waits or is published, and the input changes
+// neither its kind nor its approval; nil when a revision is to be added.
+func (p *PlanService) publishedAlready(ctx context.Context, in PlanPublishInput, markdown string) (*PlanPublished, error) {
+	existing, err := p.store.GetPlanByTaskName(ctx, in.TaskID, in.Name)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	same := (existing.Status == "proposed" || existing.Status == store.PlanStatusPublished) &&
+		cmp.Or(in.Approval, existing.Approval) == existing.Approval && cmp.Or(in.Kind, existing.Kind) == existing.Kind
+	if !same {
+		return nil, nil
+	}
+	latest, err := p.store.GetPlanRevision(ctx, existing.ID, existing.LatestRevision)
+	if err != nil || latest.Markdown != markdown {
+		return nil, nil
+	}
+	view, err := p.Plan(ctx, existing.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &PlanPublished{View: view}, nil
 }
 
 // PlanCriticFinding is one of a critic's findings, as a refinement keeps

@@ -11,7 +11,7 @@ import { ArrowLeft, MessageSquarePlus, PanelRight, Send, X } from "lucide-react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { usePlan, usePlanRevisions } from "../hooks/usePlan"
 import { useServer } from "../hooks/useServer"
-import { addPlanComment, askPlanQuestion, isCriticComment, planAction, respondToPlanQuestion, updatePlanComment, type PlanComment, type PlanOption, type PlanQuestion } from "../lib/plan"
+import { addPlanComment, askPlanQuestion, isCriticComment, planAction, respondToPlanQuestion, updatePlanComment, type PlanComment, type PlanOption, type PlanQuestion, type PlanRevision } from "../lib/plan"
 import { textFileDiff } from "../lib/textDiff"
 import { DiffView } from "../components/DiffView"
 import { ReviewMessageBody } from "../components/ReviewMessageBody"
@@ -260,15 +260,68 @@ const PlanDocument = memo(function PlanDocument({ markdown, images, revisionID, 
   </div></main></PlanRenderContext.Provider>
 })
 
+// useRevisionParams reads and sets ?revision= and ?compare=.
+function useRevisionParams() {
+  const [search, setSearch] = useSearchParams()
+  const setParam = (name: string, value?: number) => {
+    const next = new URLSearchParams(search)
+    if (value) next.set(name, String(value))
+    else next.delete(name)
+    setSearch(next, { replace: true })
+  }
+  return { askedRevision: Number(search.get("revision")) || undefined, compareWith: Number(search.get("compare")) || undefined, setParam }
+}
+
+// OtherRevisionFindings are the critic's findings raised against other
+// revisions, each with the words it was about and how it was resolved.
+function OtherRevisionFindings({ comments, revisionID, filter }: { comments: PlanComment[]; revisionID: string; filter: FindingFilter }) {
+  const findings = comments.filter(item => item.revision_id !== revisionID && isCriticComment(item) && findingShown(item, filter))
+  if (findings.length === 0) return null
+  return <div className="mt-4 border-t border-zinc-800 pt-4"><h2 className="text-xs font-semibold uppercase text-zinc-500">Findings on other revisions ({findings.length})</h2><div className="mt-2 space-y-2">{findings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></div>
+}
+
+function PlanTitle({ title, kind }: { title: string; kind?: string }) {
+  return <h1 className="mt-1 text-lg font-semibold">{title}{kind && kind !== "plan" && <span data-plan-kind className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-zinc-300">{kind}</span>}</h1>
+}
+
+// RevisionControls choose the revision read and the one compared with it.
+function RevisionControls({ latest, shown, compareWith, status, onChange }: { latest: number; shown: number; compareWith?: number; status: string; onChange: (name: string, value?: number) => void }) {
+  const numbers = Array.from({ length: latest }, (_, index) => latest - index)
+  const select = "rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-zinc-200"
+  const statusLabel = <span>· {status.replace("_", " ")}</span>
+  if (latest <= 1) return <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500"><span>revision {shown}</span>{statusLabel}</div>
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+    <label className="flex items-center gap-1">Revision<select aria-label="Revision" value={shown} onChange={event => onChange("revision", Number(event.target.value) === latest ? undefined : Number(event.target.value))} className={select}>{numbers.map(number => <option key={number} value={number}>{number}{number === latest ? " (latest)" : ""}</option>)}</select></label>
+    <label className="flex items-center gap-1">Compare with<select aria-label="Compare with revision" value={compareWith ?? ""} onChange={event => onChange("compare", Number(event.target.value) || undefined)} className={select}><option value="">none</option>{numbers.filter(number => number !== shown).map(number => <option key={number} value={number}>{number}</option>)}</select></label>
+    {statusLabel}
+  </div>
+}
+
+// RevisionDiff is what changed between the revision read and another,
+// the older first.
+function RevisionDiff({ shown, markdown, compareWith, revisions, error }: { shown: number; markdown: string; compareWith: number; revisions: PlanRevision[] | null; error: string | null }) {
+  const compared = revisions?.find(item => item.revision === compareWith)
+  let body: ReactNode
+  if (error) body = <InlineNotice variant="error">{error}</InlineNotice>
+  else if (!compared) body = <LoadingState label="Loading the revisions…" />
+  else {
+    const [from, to] = compareWith < shown ? [compared.markdown, markdown] : [markdown, compared.markdown]
+    const diff = textFileDiff(`revision ${Math.min(shown, compareWith)} → ${Math.max(shown, compareWith)}`, from, to)
+    body = diff.hunks.length ? <DiffView files={[diff]}/> : <p className="text-sm text-zinc-500">The two revisions have the same text.</p>
+  }
+  return <main data-plan-diff className="overflow-y-auto p-3 md:p-6"><div className="mx-auto max-w-5xl">
+    <h2 className="mb-3 text-sm font-semibold text-zinc-300">Changes from revision {compareWith} to revision {shown}</h2>
+    {body}
+  </div></main>
+}
+
 export function PlanPage() {
   const { planId = "" } = useParams()
   const id = decodeURIComponent(planId)
   const { baseUrl } = useServer()
   // ?revision=N shows an earlier revision, read-only; ?compare=M shows the
   // diff from revision M to it.
-  const [search, setSearch] = useSearchParams()
-  const askedRevision = Number(search.get("revision")) || undefined
-  const compareWith = Number(search.get("compare")) || undefined
+  const { askedRevision, compareWith, setParam: setRevisionParam } = useRevisionParams()
   const { data, loading, error, refresh } = usePlan(id, askedRevision)
   const revisions = usePlanRevisions(id, Boolean(compareWith))
   const [findingFilter, setFindingFilter] = useState<FindingFilter>("all")
@@ -400,29 +453,18 @@ export function PlanPage() {
   const priorRevisionComments = localComments.filter(item => item.revision_id !== data.revision.id && item.selected_text && !isCriticComment(item))
   // The findings raised against other revisions, each with how it was
   // resolved: what a revision answered.
-  const priorFindings = localComments.filter(item => item.revision_id !== data.revision.id && isCriticComment(item) && findingShown(item, findingFilter))
   const latest = data.plan.latest_revision
   const shown = data.revision.revision
   const viewingLatest = shown === latest
-  const kind = data.plan.kind && data.plan.kind !== "plan" ? data.plan.kind : null
   const setParam = (name: string, value?: number) => {
-    const next = new URLSearchParams(search)
-    if (value) next.set(name, String(value))
-    else next.delete(name)
     setSelectedBlock(null)
-    setSearch(next, { replace: true })
+    setRevisionParam(name, value)
   }
-  const compared = compareWith ? revisions.data?.find(item => item.revision === compareWith) : undefined
-  const revisionNumbers = Array.from({ length: latest }, (_, index) => latest - index)
 
   return <div className="flex h-full min-h-0 flex-col bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
     <header data-plan-header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-3 py-2 md:px-5 md:py-3">
-      <div><Link to="/plans" className="flex items-center gap-1 text-xs text-zinc-500"><ArrowLeft size={13}/> Plan queue</Link><h1 className="mt-1 text-lg font-semibold">{data.plan.title}{kind && <span data-plan-kind className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 align-middle text-[10px] font-semibold uppercase tracking-wide text-zinc-300">{kind}</span>}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-          {latest > 1 ? <label className="flex items-center gap-1">Revision<select aria-label="Revision" value={shown} onChange={event => setParam("revision", Number(event.target.value) === latest ? undefined : Number(event.target.value))} className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-zinc-200">{revisionNumbers.map(number => <option key={number} value={number}>{number}{number === latest ? " (latest)" : ""}</option>)}</select></label> : <span>revision {shown}</span>}
-          {latest > 1 && <label className="flex items-center gap-1">Compare with<select aria-label="Compare with revision" value={compareWith ?? ""} onChange={event => setParam("compare", Number(event.target.value) || undefined)} className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.5 text-zinc-200"><option value="">none</option>{revisionNumbers.filter(number => number !== shown).map(number => <option key={number} value={number}>{number}</option>)}</select></label>}
-          <span>· {data.plan.status.replace("_", " ")}</span>
-        </div></div>
+      <div><Link to="/plans" className="flex items-center gap-1 text-xs text-zinc-500"><ArrowLeft size={13}/> Plan queue</Link><PlanTitle title={data.plan.title} kind={data.plan.kind}/>
+        <RevisionControls latest={latest} shown={shown} compareWith={compareWith} status={data.plan.status} onChange={setParam}/></div>
       <div data-plan-actions className="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap"><Button variant="outline" size="sm" onClick={() => setFeedbackOpen(true)} className="min-h-11 lg:hidden"><PanelRight size={15}/> Feedback</Button><GoToAgentButton taskId={data.plan.task_id} />{data.plan.status === "proposed" && viewingLatest && <><label className="mr-2 flex min-h-11 w-full items-center gap-2 text-xs text-zinc-400 md:w-auto md:max-w-52" title="Remove the editable plan bundle after successful implementation; collaboration history is retained"><input type="checkbox" checked={cleanupAfterImplementation} disabled={busy} onChange={event => setCleanupAfterImplementation(event.target.checked)} className="accent-indigo-500"/>Clean up plan files after implementation</label><Button variant="destructive" size="sm" disabled={busy} onClick={() => void verdict("reject")} className="min-h-11 md:min-h-9">Reject</Button><Button variant="warning" size="sm" disabled={busy} onClick={() => void verdict("request-changes")} className="min-h-11 md:min-h-9">Request changes</Button><Button variant="success" size="sm" title={unanswered ? "Answer required choices first" : "Approve plan"} disabled={busy || unanswered > 0} onClick={() => void verdict("approve")} className="min-h-11 md:min-h-9">Approve</Button></>}{data.plan.status === "rejected" && <Button size="sm" onClick={() => void verdict("reopen")}>Reopen</Button>}</div>
     </header>
     {actionError && <InlineNotice variant="error" className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">{actionError}</InlineNotice>}
@@ -430,13 +472,7 @@ export function PlanPage() {
     {!viewingLatest && <InlineNotice variant="warning" className="rounded-none border-x-0 border-t-0 px-5 py-2 text-xs">You are reading revision {shown} of {latest}. <button className="underline" onClick={() => setParam("revision")}>Read the latest</button> to comment.</InlineNotice>}
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem]">
       {compareWith
-        ? <main data-plan-diff className="overflow-y-auto p-3 md:p-6"><div className="mx-auto max-w-5xl">
-            <h2 className="mb-3 text-sm font-semibold text-zinc-300">Changes from revision {compareWith} to revision {shown}</h2>
-            {revisions.error ? <InlineNotice variant="error">{revisions.error}</InlineNotice>
-              : !compared ? <LoadingState label="Loading the revisions…" />
-              : (() => { const diff = compareWith < shown ? textFileDiff(`revision ${compareWith} → ${shown}`, compared.markdown, data.revision.markdown) : textFileDiff(`revision ${shown} → ${compareWith}`, data.revision.markdown, compared.markdown)
-                  return diff.hunks.length ? <DiffView files={[diff]}/> : <p className="text-sm text-zinc-500">The two revisions have the same text.</p> })()}
-          </div></main>
+        ? <RevisionDiff shown={shown} markdown={data.revision.markdown} compareWith={compareWith} revisions={revisions.data} error={revisions.error}/>
         : <PlanDocument markdown={data.revision.markdown} images={images} revisionID={data.revision.id} comments={localComments} findingFilter={findingFilter} onFindingFilter={setFindingFilter} selectedBlock={selectedBlock} onUpdateComment={editComment} onSelect={viewingLatest ? selectBlock : () => undefined} onDragStart={viewingLatest ? startDrag : () => undefined} onDragEnter={extendDrag} onDragEnd={endDrag}/>}
       <aside ref={feedbackRef} role={feedbackModal ? "dialog" : undefined} aria-modal={feedbackModal || undefined} aria-label="Plan feedback" tabIndex={-1} className={`${feedbackOpen ? "fixed inset-2 z-50 flex shadow-2xl" : "hidden"} min-h-0 flex-col overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-4 lg:static lg:flex lg:rounded-none lg:border-y-0 lg:border-r-0`}>
         <div className="-mx-4 -mt-4 mb-4 flex min-h-14 shrink-0 items-center justify-between border-b border-zinc-800 px-4 lg:hidden">
@@ -444,7 +480,7 @@ export function PlanPage() {
           <button aria-label="Close feedback" onClick={() => setFeedbackOpen(false)} className="flex h-11 w-11 items-center justify-center rounded text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"><X size={18}/></button>
         </div>
         {data.questions.length > 0 && <><h2 className="text-xs font-semibold uppercase text-zinc-500">Choices</h2><div className="mt-3 space-y-4">{data.questions.map(item => <PlanQuestionControl key={item.id} question={item} response={data.responses.find(response => response.question_id === item.id)} disabled={busy} onRespond={body => run(() => respondToPlanQuestion(baseUrl, id, item.key, body))}/>)}</div></>}
-        {priorFindings.length > 0 && <div className="mt-4 border-t border-zinc-800 pt-4"><h2 className="text-xs font-semibold uppercase text-zinc-500">Findings on other revisions ({priorFindings.length})</h2><div className="mt-2 space-y-2">{priorFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></div>}
+        <OtherRevisionFindings comments={localComments} revisionID={data.revision.id} filter={findingFilter}/>
         {viewingLatest && <div className="mt-4 border-t border-zinc-800 pt-4"><h2 className="text-xs font-semibold uppercase text-zinc-500">{selectedBlock ? (selectedBlock.label === "Comment on selected blocks" ? "Comment on selected blocks" : "Comment on selected block") : "General comment"}</h2>
           {selectedBlock && <div className="mt-2 rounded bg-indigo-950/40 p-2 text-xs text-indigo-200"><span className="line-clamp-3">{selectedBlock.text}</span><button aria-label="Clear selected block" onClick={() => setSelectedBlock(null)} className="mt-1 flex items-center gap-1 text-zinc-400"><X size={12}/> Clear</button></div>}
           <textarea ref={commentInput} aria-label={selectedBlock ? (selectedBlock.label === "Comment on selected blocks" ? "Comment on selected blocks" : "Comment on selected block") : "General plan comment"} value={comment} onChange={event => setComment(event.target.value)} onKeyDown={event => keyboardSubmit(event, () => void submitComment(), busy || !comment.trim())} placeholder={selectedBlock ? "Comment on this block…" : "Leave general feedback…"} className="mt-2 w-full rounded border border-zinc-700 bg-zinc-900 p-2 text-sm"/>

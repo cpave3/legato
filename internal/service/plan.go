@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -256,58 +257,16 @@ type planDraft struct {
 // storeRevision checks a draft's Markdown and stores it as the plan's next
 // revision, the plan made when it is the first.
 func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*PlanView, error) {
-	markdown := []byte(draft.markdown)
-	visualDiagnostics, err := planvalidate.Validate(markdown, planvalidate.Options{})
+	found, err := checkPlanDraft(draft)
 	if err != nil {
-		return nil, fmt.Errorf("validate %s: %w", draft.label, err)
-	}
-	if len(visualDiagnostics) != 0 {
-		messages := make([]string, 0, len(visualDiagnostics))
-		for _, diagnostic := range visualDiagnostics {
-			messages = append(messages, planvalidate.FormatDiagnostic(draft.label, diagnostic))
-		}
-		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
-	}
-	found, imageProblems := findMarkdownImages(draft.markdown, planBundleImage(draft.imageDir))
-	if len(imageProblems) != 0 {
-		return nil, fmt.Errorf("validate %s:\n%w", draft.label, imageProblemsError(draft.label, imageProblems))
-	}
-	if draft.kind != "" && !slices.Contains(store.PlanKinds, draft.kind) {
-		return nil, fmt.Errorf("a plan's kind is one of %s, not %q", strings.Join(store.PlanKinds, ", "), draft.kind)
-	}
-	if draft.approval != "" && draft.approval != store.PlanApprovalRequired && draft.approval != store.PlanApprovalNone {
-		return nil, fmt.Errorf("a plan's approval is required or none, not %q", draft.approval)
-	}
-
-	taskID, name := draft.taskID, draft.name
-	planID := "pl-" + taskID
-	if name != "" {
-		planID += "-" + name
-	}
-	revisionNumber := 1
-	kind, approval := draft.kind, draft.approval
-	if existing, err := p.store.GetPlanByTaskName(ctx, taskID, name); err == nil {
-		planID = existing.ID
-		revisionNumber = existing.LatestRevision + 1
-		if kind == "" {
-			kind = existing.Kind
-		}
-		if approval == "" {
-			approval = existing.Approval
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
-	if kind == "" {
-		kind = store.PlanKindPlan
+	next, err := p.nextRevision(ctx, draft)
+	if err != nil {
+		return nil, err
 	}
-	if approval == "" {
-		approval = store.PlanApprovalRequired
-	}
-	status := "proposed"
-	if approval == store.PlanApprovalNone {
-		status = store.PlanStatusPublished
-	}
+	taskID, name, planID, revisionNumber := draft.taskID, draft.name, next.planID, next.number
+	kind, approval, status := next.kind, next.approval, next.status
 	// Copied last: everything else about the submission is known to be good.
 	keptImages, addedImages, err := p.images.keep(planID, found)
 	if err != nil {
@@ -347,6 +306,67 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	}
 	p.publish(plan, revisionID, PlanSubmittedKind(plan))
 	return p.Plan(ctx, planID)
+}
+
+// checkPlanDraft checks a draft's Markdown (its visuals and images), kind
+// and approval, and returns the image files it names.
+func checkPlanDraft(draft planDraft) ([]markdownImage, error) {
+	visualDiagnostics, err := planvalidate.Validate([]byte(draft.markdown), planvalidate.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("validate %s: %w", draft.label, err)
+	}
+	if len(visualDiagnostics) != 0 {
+		messages := make([]string, 0, len(visualDiagnostics))
+		for _, diagnostic := range visualDiagnostics {
+			messages = append(messages, planvalidate.FormatDiagnostic(draft.label, diagnostic))
+		}
+		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
+	}
+	found, imageProblems := findMarkdownImages(draft.markdown, planBundleImage(draft.imageDir))
+	if len(imageProblems) != 0 {
+		return nil, fmt.Errorf("validate %s:\n%w", draft.label, imageProblemsError(draft.label, imageProblems))
+	}
+	if draft.kind != "" && !slices.Contains(store.PlanKinds, draft.kind) {
+		return nil, fmt.Errorf("a plan's kind is one of %s, not %q", strings.Join(store.PlanKinds, ", "), draft.kind)
+	}
+	if draft.approval != "" && draft.approval != store.PlanApprovalRequired && draft.approval != store.PlanApprovalNone {
+		return nil, fmt.Errorf("a plan's approval is required or none, not %q", draft.approval)
+	}
+	return found, nil
+}
+
+// planRevisionSlot is where a draft lands: its plan's ID, the revision's
+// number, and the plan's kind, approval and status after it.
+type planRevisionSlot struct {
+	planID                 string
+	number                 int
+	kind, approval, status string
+}
+
+// nextRevision is where a draft lands: a new plan's first revision, or an
+// existing plan's next, which keeps its kind and approval unless the draft
+// names them.
+func (p *PlanService) nextRevision(ctx context.Context, draft planDraft) (planRevisionSlot, error) {
+	slot := planRevisionSlot{planID: "pl-" + draft.taskID, number: 1, kind: draft.kind, approval: draft.approval}
+	if draft.name != "" {
+		slot.planID += "-" + draft.name
+	}
+	existing, err := p.store.GetPlanByTaskName(ctx, draft.taskID, draft.name)
+	switch {
+	case err == nil:
+		slot.planID, slot.number = existing.ID, existing.LatestRevision+1
+		slot.kind = cmp.Or(slot.kind, existing.Kind)
+		slot.approval = cmp.Or(slot.approval, existing.Approval)
+	case !errors.Is(err, store.ErrNotFound):
+		return slot, err
+	}
+	slot.kind = cmp.Or(slot.kind, store.PlanKindPlan)
+	slot.approval = cmp.Or(slot.approval, store.PlanApprovalRequired)
+	slot.status = "proposed"
+	if slot.approval == store.PlanApprovalNone {
+		slot.status = store.PlanStatusPublished
+	}
+	return slot, nil
 }
 
 // PlanSubmittedKind is the PlanChangedPayload kind of a new revision:

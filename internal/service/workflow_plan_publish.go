@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -87,36 +88,37 @@ func planPublishTargetOf(with map[string]any) (planPublishTarget, error) {
 	if target.in.Path == "" {
 		return planPublishTarget{}, errors.New("with body_path must be the Markdown file to publish")
 	}
-	if target.in.Kind == "" {
-		target.in.Kind = store.PlanKindPlan
-	}
-	if target.in.Approval == "" {
-		target.in.Approval = store.PlanApprovalRequired
-	}
+	target.in.Kind = cmp.Or(target.in.Kind, store.PlanKindPlan)
+	target.in.Approval = cmp.Or(target.in.Approval, store.PlanApprovalRequired)
 	if target.in.Approval != store.PlanApprovalNone && target.in.Approval != store.PlanApprovalRequired {
 		return planPublishTarget{}, fmt.Errorf("with approval must be none or required, not %q", target.in.Approval)
 	}
-	if author, ok := with["author"]; ok && author != nil {
-		fields, ok := author.(map[string]any)
-		if !ok {
-			return planPublishTarget{}, errors.New("with author must be {task: <task>, slot: <slot>}")
-		}
-		authorTask, err := interviewTaskID(fields["task"])
-		if err != nil || strings.TrimSpace(authorTask) == "" {
-			return planPublishTarget{}, errors.New("with author.task must be the task whose agent revises the plan")
-		}
-		target.authorTask = strings.TrimSpace(authorTask)
-		target.authorSlot = store.SlotMain
-		if slot, _ := fields["slot"].(string); strings.TrimSpace(slot) != "" {
-			target.authorSlot = strings.TrimSpace(slot)
-		}
-		if IsNamedSlot(target.authorSlot) {
-			if err := ValidateAgentSlot(target.authorSlot); err != nil {
-				return planPublishTarget{}, fmt.Errorf("with author.slot: %w", err)
-			}
+	target.authorTask, target.authorSlot, err = planPublishAuthor(with["author"])
+	return target, err
+}
+
+// planPublishAuthor is a step's author input: its task and slot (main when
+// not given), or nothing without one.
+func planPublishAuthor(author any) (task, slot string, err error) {
+	if author == nil {
+		return "", "", nil
+	}
+	fields, ok := author.(map[string]any)
+	if !ok {
+		return "", "", errors.New("with author must be {task: <task>, slot: <slot>}")
+	}
+	task, err = interviewTaskID(fields["task"])
+	if err != nil || strings.TrimSpace(task) == "" {
+		return "", "", errors.New("with author.task must be the task whose agent revises the plan")
+	}
+	named, _ := fields["slot"].(string)
+	slot = cmp.Or(strings.TrimSpace(named), store.SlotMain)
+	if IsNamedSlot(slot) {
+		if err := ValidateAgentSlot(slot); err != nil {
+			return "", "", fmt.Errorf("with author.slot: %w", err)
 		}
 	}
-	return target, nil
+	return strings.TrimSpace(task), slot, nil
 }
 
 // planURL is a plan's page in the web UI, as a path.
