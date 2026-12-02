@@ -182,6 +182,7 @@ type App struct {
 	reviewSvc     review.Service
 	planView      plan.Model
 	planSvc       plan.Service
+	designSvc     DesignLister
 	attentionView attention.Model
 	attentionSvc  attention.Service
 	attentionSub  <-chan events.Event
@@ -295,6 +296,14 @@ func (a *App) SetReviewService(svc review.Service) {
 	a.reviewSvc = svc
 	a.reviewView = review.New(svc)
 }
+
+// DesignLister lists a task's designs, which the detail view shows.
+type DesignLister interface {
+	TaskDesigns(ctx context.Context, taskID string) ([]service.DesignListItem, error)
+}
+
+// SetDesignService lets the detail view list a task's designs.
+func (a *App) SetDesignService(svc DesignLister) { a.designSvc = svc }
 
 // SetPlanService enables the durable plan queue and reader.
 func (a *App) SetPlanService(svc plan.Service) {

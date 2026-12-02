@@ -1705,6 +1705,7 @@ func runTUI() int {
 	app.SetProviderSyncService(providerSync)
 	app.SetWorkspaceDefaults(workspaceDefaults.Task, workspaceDefaults.Import)
 	app.SetPlanService(planSvc)
+	app.SetDesignService(newDesignService(cfg, db, bus))
 	attentionSvc := service.NewAttentionService(db, bus)
 	registerNativeSecurityAttention(attentionSvc, db)
 	registerUsageAttention(attentionSvc, db)
