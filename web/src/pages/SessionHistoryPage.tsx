@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button"
 import { ConfirmDialog } from "../components/ui/ConfirmDialog"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
+import { useAccountMove } from "../components/useAccountMove"
 import { useServer } from "../hooks/useServer"
 import { agentKindLabel } from "../lib/agentKind"
 import { queryKeys } from "../lib/query"
@@ -158,6 +159,7 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
     await queryClient.invalidateQueries({ queryKey: [baseUrl, "sessions"] })
     await queryClient.invalidateQueries({ queryKey: queryKeys.session(baseUrl, id) })
   }
+  const accountMove = useAccountMove()
   const restore = async (taskId: string, target: "task" | "new_task", fresh?: { workingDir?: string }) => {
     setError("")
     setBusy(true)
@@ -171,6 +173,16 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
       setBusy(false)
     }
   }
+  // Restores it on another Claude account; the dialog shows a refusal.
+  const restoreOnAccount = (taskId: string) => accountMove.ask({
+    verb: "Restore",
+    current: undefined,
+    move: async (account) => {
+      const runsIn = (await restoreSession(baseUrl, id, "task", undefined, account)) || taskId
+      await refresh()
+      navigate(`/agents?task=${encodeURIComponent(runsIn)}`)
+    },
+  })
   const forget = async () => {
     setForgetting(false)
     setError("")
@@ -199,6 +211,8 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
       const canRestore = entry.restorable && !entry.new_task_only
       // A Reeve conversation is resumed as the Reeve's, never in a new task.
       const canNewTask = entry.restorable && !entry.reeve
+      // A Claude Code conversation can move to another Claude account.
+      const canMoveAccount = canRestore && !entry.reeve && entry.agent_kind === "claude-code" && accountMove.accountsFor(undefined).length > 0
       return <>
         <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
           <dt className="text-lw-faint">Tool</dt><dd className="m-0">{agentKindLabel(entry.agent_kind)}</dd>
@@ -245,6 +259,9 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
         {error && <p role="alert" className="m-0 whitespace-pre-line break-words text-xs text-lw-error">{error}</p>}
         <div className="flex flex-wrap gap-2">
           {canRestore && <Button size="sm" disabled={busy} onClick={() => void restore(entry.task_id, "task")}>{busy ? "Restoring…" : "Restore"}</Button>}
+          {canMoveAccount && <Button variant="outline" size="sm" disabled={busy}
+            title="Restore it on another Claude account, for when this one is out of usage"
+            onClick={() => restoreOnAccount(entry.task_id)}>Restore on account…</Button>}
           {canNewTask && <Button variant={canRestore ? "outline" : "primary"} size="sm" disabled={busy}
             title="Make a new task like this one's and start the conversation there"
             onClick={() => void restore(entry.task_id, "new_task")}>Restore into a new task</Button>}
@@ -259,6 +276,7 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
     {forgetting && <ConfirmDialog title="Forget this session?" destructive confirmLabel="Forget"
       message="It leaves Session history for good. The tool's own transcript, and the task's Resume, are left as they are."
       onConfirm={() => void forget()} onCancel={() => setForgetting(false)} />}
+    {accountMove.dialog}
   </aside>
 }
 

@@ -1,4 +1,4 @@
-import { Bell, BellOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, Shield, Skull, Terminal, Unplug } from "lucide-react"
+import { Bell, BellOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, Shield, Skull, Terminal, Unplug, UserRound } from "lucide-react"
 import type { AgentMenuEntry } from "../lib/agentMenu"
 import type { SandboxSwitch } from "../lib/agentReload"
 
@@ -19,6 +19,8 @@ export interface NativeAgentMenuActions {
   onReload?: () => void
   switchSandbox?: SandboxSwitch
   switchHostNetwork?: SandboxSwitch
+  // Resumes the conversation on another Claude account.
+  switchAccount?: SandboxSwitch
   onDisconnect?: () => void
   onKill?: () => void
 }
@@ -64,11 +66,12 @@ function downgradeEntries({ onDowngradeChimera, onDowngradeFailed }: NativeAgent
   }]
 }
 
-function runEntries({ onReload, switchSandbox, switchHostNetwork }: NativeAgentMenuActions): AgentMenuEntry[] {
+function runEntries({ onReload, switchSandbox, switchHostNetwork, switchAccount }: NativeAgentMenuActions): AgentMenuEntry[] {
   return [
     ...(onReload ? [{ label: "Reload agent", icon: <RotateCw size={12} />, onSelect: onReload }] : []),
     ...(switchSandbox ? [{ label: switchSandbox.label, icon: <Shield size={12} />, onSelect: switchSandbox.onSelect }] : []),
     ...(switchHostNetwork ? [{ label: switchHostNetwork.label, icon: <Network size={12} />, onSelect: switchHostNetwork.onSelect }] : []),
+    ...(switchAccount ? [{ label: switchAccount.label, icon: <UserRound size={12} />, onSelect: switchAccount.onSelect }] : []),
   ]
 }
 

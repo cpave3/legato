@@ -32,6 +32,7 @@ export function AgentSession({ selectedId, agent, controls, side, resyncRef, voi
       onReload={controls.onReload}
       switchSandbox={controls.switchSandbox}
       switchHostNetwork={controls.switchHostNetwork}
+      switchAccount={controls.switchAccount}
       onDisconnect={controls.onDisconnect}
       onDowngradeChimera={controls.onDowngrade}
       ntfyConfigured={controls.ntfyConfigured}

@@ -3,7 +3,9 @@ import { useServer } from "../../hooks/useServer"
 import { useToast } from "../../hooks/useToast"
 import { apiFetch, toggleAgentNotify } from "../../lib/api"
 import type { AgentInfo } from "../../lib/agentWire"
-import { hostNetworkSwitchLabel, reloadAgent, sandboxSwitchLabel, setAgentHostNetwork, switchAgentSandbox, type SandboxSwitch } from "../../lib/agentReload"
+import { hostNetworkSwitchLabel, reloadAgent, restartOnAccount, sandboxSwitchLabel, setAgentHostNetwork, switchAgentSandbox, type SandboxSwitch } from "../../lib/agentReload"
+import { canMoveAgentAccount } from "../../lib/claudeAccounts"
+import { useAccountMove } from "../useAccountMove"
 import { killQuestion } from "../../lib/killQuestion"
 import { useConfirm, type ConfirmOptions } from "../ui/useConfirm"
 
@@ -34,11 +36,12 @@ function hostNetworkQuestion(title: string, on: boolean): ConfirmOptions {
 
 // What can be done to an agent by name, whether or not it is the one in view:
 // each asks first where it must, says what came of it, and reads the agents
-// again. Render confirmDialog once.
+// again. Render confirmDialog and accountDialog once.
 export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbox: boolean) {
   const { baseUrl } = useServer()
   const { addToast } = useToast()
   const { confirm, dialog: confirmDialog } = useConfirm()
+  const { accountsFor, ask: askAccount, dialog: accountDialog } = useAccountMove()
 
   const kill = useCallback(async (taskId: string, role?: string) => {
     if (!await confirm(killQuestion(role))) return
@@ -108,6 +111,30 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
     }
   }, [baseUrl, reloadWith, dockerInSandbox])
 
+  // Reloads a Claude Code agent on another Claude account, its conversation
+  // copied there: for when the account it is on is out of usage.
+  const accountMoveOf = useCallback((agent: AgentInfo | undefined): SandboxSwitch | undefined => {
+    if (!agent || !canMoveAgentAccount(agent) || accountsFor(agent.account ?? "").length === 0) return undefined
+    return {
+      label: "Resume on account…",
+      onSelect: () => {
+        void (async () => {
+          const question = reloadQuestion(agent, "Resume on another account")
+          if (question && !await confirm(question)) return
+          askAccount({
+            verb: "Resume",
+            current: agent.account ?? "",
+            move: async (account) => { await restartOnAccount(baseUrl, agent.task_id, account) },
+            onMoved: (label) => {
+              addToast(`Resumed ${agent.task_id} on ${label}`, "success")
+              void fetchAgents()
+            },
+          })
+        })()
+      },
+    }
+  }, [accountsFor, askAccount, addToast, baseUrl, confirm, fetchAgents])
+
   // Moves an agent to its native panel or back to its terminal, or throws
   // why it could not.
   const switchPanel = useCallback(async (taskId: string, route: string, failure: string) => {
@@ -127,7 +154,7 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
     }
   }, [baseUrl, fetchAgents])
 
-  return { kill, reload, sandboxSwitchOf, hostNetworkSwitchOf, upgrade, downgrade, toggleNotify, confirmDialog }
+  return { kill, reload, sandboxSwitchOf, hostNetworkSwitchOf, accountMoveOf, upgrade, downgrade, toggleNotify, confirmDialog, accountDialog }
 }
 
 export type AgentActions = ReturnType<typeof useAgentActions>
