@@ -842,7 +842,39 @@ type Plan struct {
 	CompletedAt                *string `db:"completed_at" json:"completed_at,omitempty"`
 	CreatedAt                  string  `db:"created_at" json:"created_at"`
 	UpdatedAt                  string  `db:"updated_at" json:"updated_at"`
+	// Kind is what the document is: plan, spec, triage or design.
+	Kind string `db:"kind" json:"kind"`
+	// Approval is required (the plan waits for the operator) or none (its
+	// status is published, and it never waits).
+	Approval string `db:"approval" json:"approval"`
+	// Source is who delivers its verdicts: agent (Legato's plan messages)
+	// or workflow (the plan.publish step that published it).
+	Source string `db:"source" json:"source"`
 }
+
+// The kinds of a plan.
+const (
+	PlanKindPlan   = "plan"
+	PlanKindSpec   = "spec"
+	PlanKindTriage = "triage"
+	PlanKindDesign = "design"
+)
+
+// PlanKinds are the kinds a plan may have.
+var PlanKinds = []string{PlanKindPlan, PlanKindSpec, PlanKindTriage, PlanKindDesign}
+
+// A plan's approval, and the status of one that needs none.
+const (
+	PlanApprovalRequired = "required"
+	PlanApprovalNone     = "none"
+	PlanStatusPublished  = "published"
+)
+
+// Who delivers a plan's verdicts.
+const (
+	PlanSourceAgent    = "agent"
+	PlanSourceWorkflow = "workflow"
+)
 
 type PlanRevision struct {
 	ID           string `db:"id" json:"id"`
@@ -893,7 +925,29 @@ type PlanComment struct {
 	Suffix         string  `db:"suffix" json:"suffix"`
 	SubmittedAt    *string `db:"submitted_at" json:"submitted_at,omitempty"`
 	CreatedAt      string  `db:"created_at" json:"created_at"`
+	// AuthorKind is operator, agent or critic. A critic's comment is a
+	// finding, read-only, never sent as a change request.
+	AuthorKind string `db:"author_kind" json:"author_kind"`
+	// A critic's finding: its severity (blocking or minor), title, detail,
+	// ID in its round, the refinement it came from, its round, and how the
+	// author resolved it (open, edited, out_of_scope, ...) with the text
+	// that shows it.
+	Severity        string `db:"severity" json:"severity,omitempty"`
+	Title           string `db:"title" json:"title,omitempty"`
+	Detail          string `db:"detail" json:"detail,omitempty"`
+	FindingID       string `db:"finding_id" json:"finding_id,omitempty"`
+	Origin          string `db:"origin" json:"origin,omitempty"`
+	Round           int    `db:"round" json:"round,omitempty"`
+	Resolution      string `db:"resolution" json:"resolution,omitempty"`
+	ResolutionQuote string `db:"resolution_quote" json:"resolution_quote,omitempty"`
 }
+
+// The authors of a plan comment.
+const (
+	PlanCommentOperator = "operator"
+	PlanCommentAgent    = "agent"
+	PlanCommentCritic   = "critic"
+)
 
 type PlanMessage struct {
 	ID         int    `db:"id" json:"id"`

@@ -9,12 +9,12 @@ import (
 	"github.com/cpave3/legato/internal/service"
 )
 
-func PlanSubmit(svc *service.PlanService, taskID, name, bundleDir string, origin service.PlanOriginInput, w io.Writer) error {
-	view, err := svc.SubmitWithOrigin(context.Background(), taskID, name, bundleDir, origin)
+func PlanSubmit(svc *service.PlanService, taskID, name, bundle string, origin service.PlanOriginInput, opts service.PlanSubmitOptions, w io.Writer) error {
+	view, err := svc.SubmitBundle(context.Background(), taskID, name, bundle, origin, opts)
 	if err != nil {
 		return err
 	}
-	broadcastPlanChanged(view.Plan.ID, view.Plan.TaskID, view.Revision.ID, "submitted")
+	broadcastPlanChanged(view.Plan.ID, view.Plan.TaskID, view.Revision.ID, service.PlanSubmittedKind(view.Plan))
 	return writeJSON(w, view)
 }
 

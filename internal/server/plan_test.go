@@ -89,3 +89,60 @@ func TestPlanHTTPFlowAnswersRequiredQuestionAndApproves(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 }
+
+func TestPlanHTTPReadsARevisionAndRefusesEditingAFinding(t *testing.T) {
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	if err := s.CreateTask(ctx, store.Task{ID: "task-1", Title: "Spec", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "spec.md")
+	svc := service.NewPlanService(s, nil, nil)
+	for _, text := range []string{"# Spec\n\nFirst.\n", "# Spec\n\nSecond.\n"} {
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Publish(ctx, service.PlanPublishInput{TaskID: "task-1", Name: "spec", Kind: store.PlanKindSpec, Approval: store.PlanApprovalNone, Path: path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.AddCriticFindings(ctx, "pl-task-1-spec", 1, "rf-1", 1, []service.PlanCriticFinding{{ID: "f1", Severity: "blocking", Title: "First what?", Quote: "First."}}); err != nil {
+		t.Fatal(err)
+	}
+	server := New(nil, nil, nil, "")
+	server.SetPlanService(svc)
+	request := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, req)
+		return recorder
+	}
+	got := request(http.MethodGet, "/api/plans/pl-task-1-spec?revision=1", "")
+	if got.Code != http.StatusOK {
+		t.Fatalf("revision 1 = %d: %s", got.Code, got.Body.String())
+	}
+	var view service.PlanView
+	if err := json.Unmarshal(got.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Revision.Revision != 1 || view.Revision.Markdown != "# Spec\n\nFirst.\n" || view.Plan.LatestRevision != 2 || view.Plan.Status != store.PlanStatusPublished {
+		t.Fatalf("view = %+v", view)
+	}
+	if len(view.Comments) != 1 || view.Comments[0].AuthorKind != store.PlanCommentCritic || view.Comments[0].Severity != "blocking" {
+		t.Fatalf("comments = %+v", view.Comments)
+	}
+	if got := request(http.MethodGet, "/api/plans/pl-task-1-spec?revision=0", ""); got.Code != http.StatusBadRequest {
+		t.Fatalf("revision 0 = %d", got.Code)
+	}
+	if got := request(http.MethodGet, "/api/plans/pl-task-1-spec?revision=9", ""); got.Code != http.StatusNotFound {
+		t.Fatalf("revision 9 = %d", got.Code)
+	}
+	if got := request(http.MethodPatch, "/api/plans/pl-task-1-spec/comments/"+view.Comments[0].ID, `{"body":"mine now"}`); got.Code != http.StatusConflict {
+		t.Fatalf("editing a finding = %d: %s", got.Code, got.Body.String())
+	}
+}

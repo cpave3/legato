@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -145,6 +146,9 @@ type PlanQueueItem struct {
 	Revision           int    `json:"revision"`
 	UnansweredRequired int    `json:"unanswered_required"`
 	UpdatedAt          string `json:"updated_at"`
+	// Kind is plan, spec, triage or design; Approval required or none.
+	Kind     string `json:"kind"`
+	Approval string `json:"approval"`
 }
 
 type PlanOriginInput struct {
@@ -158,67 +162,160 @@ func (p *PlanService) Submit(ctx context.Context, taskID, name, bundleDir string
 }
 
 func (p *PlanService) SubmitWithOrigin(ctx context.Context, taskID, name, bundleDir string, origin PlanOriginInput) (*PlanView, error) {
+	return p.SubmitBundle(ctx, taskID, name, bundleDir, origin, PlanSubmitOptions{})
+}
+
+// PlanSubmitOptions are what `legato plan submit` may say of a plan beyond
+// its bundle.
+type PlanSubmitOptions struct {
+	// Kind is the plan's kind; empty keeps an existing plan's, else plan.
+	Kind string
+	// NoApproval publishes the plan: it never waits for the operator. Left
+	// false, an existing plan keeps its approval, and a new one needs it.
+	NoApproval bool
+}
+
+// SubmitBundle submits a plan bundle: a folder with plan.md and, when it
+// says more than its title, plan.json; or a Markdown file, whose folder is
+// its bundle. Without plan.json the title is the Markdown's first heading.
+func (p *PlanService) SubmitBundle(ctx context.Context, taskID, name, bundle string, origin PlanOriginInput, opts PlanSubmitOptions) (*PlanView, error) {
 	if _, err := p.store.GetTask(ctx, taskID); err != nil {
 		return nil, err
 	}
-	bundleDir, err := filepath.Abs(bundleDir)
+	bundle, err := filepath.Abs(bundle)
 	if err != nil {
 		return nil, fmt.Errorf("resolve plan bundle: %w", err)
 	}
-	bundleDir = filepath.Clean(bundleDir)
-	markdown, err := os.ReadFile(filepath.Join(bundleDir, "plan.md"))
-	if err != nil {
-		return nil, fmt.Errorf("read plan.md: %w", err)
+	bundle = filepath.Clean(bundle)
+	bundleDir, markdownPath, manifestPath := bundle, filepath.Join(bundle, "plan.md"), filepath.Join(bundle, "plan.json")
+	if info, err := os.Stat(bundle); err == nil && info.Mode().IsRegular() {
+		bundleDir, markdownPath, manifestPath = filepath.Dir(bundle), bundle, ""
 	}
-	manifestBytes, err := os.ReadFile(filepath.Join(bundleDir, "plan.json"))
+	markdown, err := os.ReadFile(markdownPath)
 	if err != nil {
-		return nil, fmt.Errorf("read plan.json: %w", err)
+		return nil, fmt.Errorf("read %s: %w", filepath.Base(markdownPath), err)
+	}
+	var manifestBytes []byte
+	if manifestPath != "" {
+		manifestBytes, err = os.ReadFile(manifestPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("read plan.json: %w", err)
+		}
 	}
 	var manifest PlanManifest
-	decoder := json.NewDecoder(strings.NewReader(string(manifestBytes)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&manifest); err != nil {
-		return nil, fmt.Errorf("decode plan.json: %w", err)
+	if manifestBytes != nil {
+		decoder := json.NewDecoder(strings.NewReader(string(manifestBytes)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&manifest); err != nil {
+			return nil, fmt.Errorf("decode plan.json: %w", err)
+		}
+	} else {
+		manifest = PlanManifest{SchemaVersion: 1, Title: markdownTitle(string(markdown))}
+		if manifest.Title == "" {
+			return nil, fmt.Errorf("%s has no # heading to title the plan, and there is no plan.json beside it", filepath.Base(markdownPath))
+		}
+		manifestBytes, _ = json.Marshal(manifest)
 	}
 	if err := validatePlanManifest(manifest, string(markdown)); err != nil {
 		return nil, err
 	}
+	kind, approval := opts.Kind, ""
+	if opts.NoApproval {
+		approval = store.PlanApprovalNone
+	}
+	sourcePath := bundleDir
+	if manifestPath == "" {
+		// A lone file has no bundle that cleanup could remove.
+		sourcePath = ""
+	}
+	return p.storeRevision(ctx, planDraft{
+		taskID: taskID, name: name, manifest: manifest, manifestJSON: string(manifestBytes), markdown: string(markdown),
+		label: filepath.Base(markdownPath), imageDir: bundleDir, kind: kind, approval: approval,
+		source: store.PlanSourceAgent, sourcePath: sourcePath, origin: origin,
+	})
+}
+
+// planDraft is a revision about to be stored, however it came.
+type planDraft struct {
+	taskID, name string
+	manifest     PlanManifest
+	manifestJSON string
+	markdown     string
+	// label names the Markdown in an error, such as plan.md.
+	label string
+	// imageDir is the folder the Markdown's images are files of.
+	imageDir string
+	// kind and approval are the plan's; empty keeps an existing plan's,
+	// else plan and required.
+	kind, approval string
+	source         string
+	sourcePath     string
+	origin         PlanOriginInput
+}
+
+// storeRevision checks a draft's Markdown and stores it as the plan's next
+// revision, the plan made when it is the first.
+func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*PlanView, error) {
+	markdown := []byte(draft.markdown)
 	visualDiagnostics, err := planvalidate.Validate(markdown, planvalidate.Options{})
 	if err != nil {
-		return nil, fmt.Errorf("validate plan.md: %w", err)
+		return nil, fmt.Errorf("validate %s: %w", draft.label, err)
 	}
 	if len(visualDiagnostics) != 0 {
 		messages := make([]string, 0, len(visualDiagnostics))
 		for _, diagnostic := range visualDiagnostics {
-			messages = append(messages, planvalidate.FormatDiagnostic("plan.md", diagnostic))
+			messages = append(messages, planvalidate.FormatDiagnostic(draft.label, diagnostic))
 		}
-		return nil, fmt.Errorf("validate plan.md:\n%s", strings.Join(messages, "\n"))
+		return nil, fmt.Errorf("validate %s:\n%s", draft.label, strings.Join(messages, "\n"))
 	}
-
-	found, imageProblems := findMarkdownImages(string(markdown), planBundleImage(bundleDir))
+	found, imageProblems := findMarkdownImages(draft.markdown, planBundleImage(draft.imageDir))
 	if len(imageProblems) != 0 {
-		return nil, fmt.Errorf("validate plan.md:\n%w", imageProblemsError("plan.md", imageProblems))
+		return nil, fmt.Errorf("validate %s:\n%w", draft.label, imageProblemsError(draft.label, imageProblems))
+	}
+	if draft.kind != "" && !slices.Contains(store.PlanKinds, draft.kind) {
+		return nil, fmt.Errorf("a plan's kind is one of %s, not %q", strings.Join(store.PlanKinds, ", "), draft.kind)
+	}
+	if draft.approval != "" && draft.approval != store.PlanApprovalRequired && draft.approval != store.PlanApprovalNone {
+		return nil, fmt.Errorf("a plan's approval is required or none, not %q", draft.approval)
 	}
 
+	taskID, name := draft.taskID, draft.name
 	planID := "pl-" + taskID
 	if name != "" {
 		planID += "-" + name
 	}
 	revisionNumber := 1
+	kind, approval := draft.kind, draft.approval
 	if existing, err := p.store.GetPlanByTaskName(ctx, taskID, name); err == nil {
 		planID = existing.ID
 		revisionNumber = existing.LatestRevision + 1
+		if kind == "" {
+			kind = existing.Kind
+		}
+		if approval == "" {
+			approval = existing.Approval
+		}
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
+	}
+	if kind == "" {
+		kind = store.PlanKindPlan
+	}
+	if approval == "" {
+		approval = store.PlanApprovalRequired
+	}
+	status := "proposed"
+	if approval == store.PlanApprovalNone {
+		status = store.PlanStatusPublished
 	}
 	// Copied last: everything else about the submission is known to be good.
 	keptImages, addedImages, err := p.images.keep(planID, found)
 	if err != nil {
-		return nil, fmt.Errorf("plan.md: %w", err)
+		return nil, fmt.Errorf("%s: %w", draft.label, err)
 	}
 	revisionID := randomPlanID("pr-")
-	questions := make([]store.PlanQuestion, 0, len(manifest.Questions))
-	for _, spec := range manifest.Questions {
+	questions := make([]store.PlanQuestion, 0, len(draft.manifest.Questions))
+	for _, spec := range draft.manifest.Questions {
 		options, _ := json.Marshal(spec.Options)
 		recommended, _ := json.Marshal(spec.RecommendedOptions)
 		questions = append(questions, store.PlanQuestion{
@@ -227,28 +324,64 @@ func (p *PlanService) SubmitWithOrigin(ctx context.Context, taskID, name, bundle
 			Required: spec.Required, OptionsJSON: string(options), RecommendedJSON: string(recommended),
 		})
 	}
-	plan := store.Plan{ID: planID, TaskID: taskID, Name: name, Title: manifest.Title,
-		Summary: manifest.Summary, Status: "proposed", LatestRevision: revisionNumber, SourceBundlePath: bundleDir}
+	plan := store.Plan{ID: planID, TaskID: taskID, Name: name, Title: draft.manifest.Title,
+		Summary: draft.manifest.Summary, Status: status, LatestRevision: revisionNumber, SourceBundlePath: draft.sourcePath,
+		Kind: kind, Approval: approval, Source: draft.source}
 	revision := store.PlanRevision{ID: revisionID, PlanID: planID, Revision: revisionNumber,
-		Markdown: string(markdown), ManifestJSON: string(manifestBytes), Images: keptImages}
+		Markdown: draft.markdown, ManifestJSON: draft.manifestJSON, Images: keptImages}
+	origin := draft.origin
 	if err := p.store.InsertPlanRevisionWithOrigins(ctx, plan, revision, questions, origin.ReviewPassID, origin.FindingIDs); err != nil {
 		p.images.discard(planID, addedImages)
 		return nil, err
 	}
 	if origin.ClaimantTaskID != "" {
-		if existing, claimErr := p.store.GetArtifactClaim(ctx, "plan", planID); claimErr != nil {
+		if _, claimErr := p.store.GetArtifactClaim(ctx, "plan", planID); claimErr != nil {
 			if !errors.Is(claimErr, store.ErrNotFound) {
 				return nil, claimErr
 			}
 			if _, _, claimErr = p.interactions.Claim(ctx, "plan", planID, origin.ClaimantTaskID); claimErr != nil {
 				return nil, claimErr
 			}
-		} else if existing.ClaimantTaskID == origin.ClaimantTaskID {
-			// Idempotent resubmission by the current claimant.
+		}
+		// A claim held already, by this claimant or another, stands.
+	}
+	p.publish(plan, revisionID, PlanSubmittedKind(plan))
+	return p.Plan(ctx, planID)
+}
+
+// PlanSubmittedKind is the PlanChangedPayload kind of a new revision:
+// submitted for a plan that waits for the operator, published for one that
+// never does, which moves no stage.
+func PlanSubmittedKind(plan store.Plan) string {
+	if plan.Status == store.PlanStatusPublished {
+		return store.PlanStatusPublished
+	}
+	return "submitted"
+}
+
+// markdownTitle is the text of a Markdown document's first # heading
+// outside a fenced block, "" when it has none.
+func markdownTitle(markdown string) string {
+	fence := ""
+	for _, line := range strings.Split(markdown, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if fence != "" {
+			if strings.HasPrefix(trimmed, fence) {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			fence = trimmed[:3]
+			continue
+		}
+		if title, ok := strings.CutPrefix(trimmed, "# "); ok {
+			if title = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(title), "#")); title != "" {
+				return title
+			}
 		}
 	}
-	p.publish(plan, revisionID, "submitted")
-	return p.Plan(ctx, planID)
+	return ""
 }
 
 func validatePlanManifest(manifest PlanManifest, markdown string) error {
@@ -345,11 +478,21 @@ func (p *PlanService) TaskPlans(ctx context.Context, taskID string) ([]PlanQueue
 }
 
 func (p *PlanService) Plan(ctx context.Context, planID string) (*PlanView, error) {
+	return p.PlanAt(ctx, planID, 0)
+}
+
+// PlanAt is a plan as one of its revisions has it: its Markdown, images,
+// questions and answers. 0 is the latest revision. Comments and messages
+// are the whole plan's, each naming its revision.
+func (p *PlanService) PlanAt(ctx context.Context, planID string, number int) (*PlanView, error) {
 	plan, err := p.store.GetPlan(ctx, planID)
 	if err != nil {
 		return nil, err
 	}
-	revision, err := p.store.GetPlanRevision(ctx, planID, plan.LatestRevision)
+	if number <= 0 {
+		number = plan.LatestRevision
+	}
+	revision, err := p.store.GetPlanRevision(ctx, planID, number)
 	if err != nil {
 		return nil, err
 	}
@@ -449,10 +592,14 @@ func (p *PlanService) queueItem(ctx context.Context, plan store.Plan) (PlanQueue
 	}
 	return PlanQueueItem{PlanID: plan.ID, TaskID: plan.TaskID, Name: plan.Name,
 		Title: plan.Title, Summary: plan.Summary, Status: plan.Status, Revision: plan.LatestRevision,
-		UnansweredRequired: count, UpdatedAt: plan.UpdatedAt}, nil
+		UnansweredRequired: count, UpdatedAt: plan.UpdatedAt, Kind: plan.Kind, Approval: plan.Approval}, nil
 }
 
 var ErrPlanQuestionsUnanswered = errors.New("required plan questions must be answered before approval")
+
+// ErrPlanCommentReadOnly refuses an edit of a comment the operator did not
+// write, such as a critic's finding.
+var ErrPlanCommentReadOnly = errors.New("only the operator's own comments can be edited")
 
 type PlanResponseInput struct {
 	Values []string `json:"values,omitempty"`
@@ -550,6 +697,9 @@ func (p *PlanService) UpdateComment(ctx context.Context, planID, commentID, body
 	if err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(view.Comments, func(c store.PlanComment) bool { return c.ID == commentID && c.AuthorKind != store.PlanCommentOperator }) {
+		return nil, ErrPlanCommentReadOnly
+	}
 	comment, err := p.store.UpdatePlanCommentBody(ctx, planID, commentID, body)
 	if err != nil {
 		return nil, err
@@ -572,10 +722,12 @@ func (p *PlanService) RequestChanges(ctx context.Context, planID string) error {
 	if err := p.store.UpdatePlanStatus(ctx, planID, "changes_requested"); err != nil {
 		return err
 	}
-	_, _, err = p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "changes_requested",
-		fmt.Sprintf("[legato plan] Changes requested on plan %s. Run `legato plan feedback --json` to read responses and comments, revise the bundle, then resubmit it.", planID), view.Plan.TaskID)
-	if err != nil {
-		return err
+	if view.Plan.Source != store.PlanSourceWorkflow {
+		_, _, err = p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "changes_requested",
+			fmt.Sprintf("[legato plan] Changes requested on plan %s. Run `legato plan feedback --json` to read responses and comments, revise the bundle, then resubmit it.", planID), view.Plan.TaskID)
+		if err != nil {
+			return err
+		}
 	}
 	p.publish(view.Plan, view.Revision.ID, "changes_requested")
 	return nil
@@ -608,8 +760,10 @@ func (p *PlanService) Approve(ctx context.Context, planID string, cleanupAfterIm
 	if cleanup {
 		message = fmt.Sprintf("[legato plan] Plan %s was approved with cleanup requested. After successful implementation and verification, run: %s", planID, completeCommand)
 	}
-	if _, _, err := p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "approved", message, view.Plan.TaskID); err != nil {
-		return err
+	if view.Plan.Source != store.PlanSourceWorkflow {
+		if _, _, err := p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "approved", message, view.Plan.TaskID); err != nil {
+			return err
+		}
 	}
 	p.publish(view.Plan, view.Revision.ID, "approved")
 	return nil
@@ -626,9 +780,11 @@ func (p *PlanService) Reject(ctx context.Context, planID string) error {
 	if err := p.store.UpdatePlanStatus(ctx, planID, "rejected"); err != nil {
 		return err
 	}
-	if _, _, err := p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "rejected",
-		fmt.Sprintf("[legato plan] Plan %s was rejected. Do not implement it unless the plan is reopened and later approved.", planID), view.Plan.TaskID); err != nil {
-		return err
+	if view.Plan.Source != store.PlanSourceWorkflow {
+		if _, _, err := p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "rejected",
+			fmt.Sprintf("[legato plan] Plan %s was rejected. Do not implement it unless the plan is reopened and later approved.", planID), view.Plan.TaskID); err != nil {
+			return err
+		}
 	}
 	p.publish(view.Plan, view.Revision.ID, "rejected")
 	return nil
@@ -672,7 +828,7 @@ func (p *PlanService) Complete(ctx context.Context, planID string) (*PlanComplet
 		return nil, fmt.Errorf("plan must be approved to complete")
 	}
 	cleaned := false
-	if view.Plan.CleanupAfterImplementation {
+	if view.Plan.CleanupAfterImplementation && view.Plan.SourceBundlePath != "" {
 		if err := validatePlanBundleForCleanup(view.Plan.SourceBundlePath); err != nil {
 			return nil, err
 		}
