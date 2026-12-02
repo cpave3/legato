@@ -54,4 +54,12 @@ describe("the next-slot key", () => {
     fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true })
     expect(onSwitch).not.toHaveBeenCalled()
   })
+
+  it("cycles every slot of the task, even those the list's stage filter hides", () => {
+    const onSwitch = vi.fn()
+    // The list shows only the main slot (filtered); the task has both.
+    renderHook(() => useAgentSwitchKeys({ agents: [main, solo], slotAgents: [main, reviewer, solo], listOrder: (list) => list, selectedId: "c", onSwitch }))
+    fireEvent.keyDown(window, { key: "`", code: "Backquote", ctrlKey: true })
+    expect(onSwitch).toHaveBeenCalledWith("c_reviewer")
+  })
 })

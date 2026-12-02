@@ -68,8 +68,12 @@ function switchSlot(e: globalThis.KeyboardEvent, agents: AgentInfo[], selectedId
 // Switching agents: the modifier and the agent's number in the list, or the
 // modifier and ` for the next agent of the same task. Answers whether the
 // modifier is held, which shows the numbers.
-export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: {
+export function useAgentSwitchKeys({ agents, slotAgents = agents, listOrder, selectedId, onSwitch }: {
+  // The agents the list shows, which the numbers switch between.
   agents: AgentInfo[]
+  // Every agent the slot tabs may name, for the next-slot key: the list's
+  // stage filter does not hide a task's other slots from it.
+  slotAgents?: AgentInfo[]
   listOrder: (agents: AgentInfo[]) => AgentInfo[]
   selectedId: string | null
   onSwitch: (taskId: string) => void
@@ -79,7 +83,7 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (!isModifierActive(e)) return
       setModifierHeld(true)
-      if (switchSlot(e, agents, selectedId, onSwitch)) return
+      if (switchSlot(e, slotAgents, selectedId, onSwitch)) return
       const digit = parseInt(e.key, 10)
       if (!(digit >= 1 && digit <= 9)) return
       e.preventDefault()
@@ -99,7 +103,7 @@ export function useAgentSwitchKeys({ agents, listOrder, selectedId, onSwitch }: 
       window.removeEventListener("keyup", onKeyUp)
       window.removeEventListener("blur", onBlur)
     }
-  }, [agents, listOrder, selectedId, onSwitch])
+  }, [agents, slotAgents, listOrder, selectedId, onSwitch])
   return modifierHeld
 }
 

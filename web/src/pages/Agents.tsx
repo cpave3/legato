@@ -166,7 +166,7 @@ export function AgentsPage() {
     handleSelect(taskId)
     triggerGlitch()
   }, [handleSelect, triggerGlitch])
-  const modifierHeld = useAgentSwitchKeys({ agents: shownAgents, listOrder: agentGroups.listOrder, selectedId, onSwitch: switchTo })
+  const modifierHeld = useAgentSwitchKeys({ agents: shownAgents, slotAgents: runningAgents, listOrder: agentGroups.listOrder, selectedId, onSwitch: switchTo })
 
   const isMobile = useMobile()
   const side = useSidePanels({ selectedId, agent: selectedAgent, swarmInView: Boolean(swarm.parentId), related, link })
