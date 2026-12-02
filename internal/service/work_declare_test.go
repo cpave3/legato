@@ -399,7 +399,7 @@ func TestAPullRequestIsReadAsItIsDeclared(t *testing.T) {
 	}
 	blocked := make(chan struct{})
 	defer close(blocked)
-	f.engine.opts.ReadPRWait = 20 * time.Millisecond
+	f.engine.opts.ReadPRWait = 1 * time.Second
 	f.engine.opts.ReadPR = func(_ context.Context, repo string, number int) error {
 		mu.Lock()
 		read = append(read, number)
