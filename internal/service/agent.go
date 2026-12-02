@@ -253,6 +253,9 @@ type AgentSpawnOptions struct {
 	ResumeSessionID  string                      // saved provider conversation ID
 	ResumeWorkingDir string                      // saved native conversation directory
 	ResumeStorageDir string                      // provider's transcript storage directory
+	Ephemeral        bool                        // internal: omit task-linked session identity
+	Assignment       string                      // standalone workflow assignment; distinct from swarm role prompts
+	ExtraEnv         map[string]string           // trusted Legato-owned workflow identity values
 	// ResumeAccount moves a resumed Claude Code conversation to this
 	// Claude account ("default" for the implicit one): its files are
 	// copied into that account's folder, and it resumes there. Empty
@@ -261,9 +264,6 @@ type AgentSpawnOptions struct {
 	// accountMove is the move ResumeAccount asks for, as the resume
 	// worked it out; the spawn copies the conversation once it starts.
 	accountMove *accountMove
-	Ephemeral        bool                        // internal: omit task-linked session identity
-	Assignment       string                      // standalone workflow assignment; distinct from swarm role prompts
-	ExtraEnv         map[string]string           // trusted Legato-owned workflow identity values
 	// Holder is the name the agent claims and closes its ticket under
 	// (LEGATO_HOLDER): a handed-off agent's is the main's task ID, which a
 	// tracker's holder rule prefers over LEGATO_TASK_ID.
