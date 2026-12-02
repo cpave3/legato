@@ -59,6 +59,9 @@ func EffectiveWaitFor(step Step) []string {
 	case HandoffAgentStepType:
 		return []string{SignalComplete}
 	}
+	if refineAgentSteps[step.Type] {
+		return []string{SignalComplete}
+	}
 	return nil
 }
 

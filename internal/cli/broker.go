@@ -51,11 +51,16 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		ManagedHooksOp:          brokerManagedHooks(db, deps),
 		AgentUsageOp:            brokerAgentUsage(db),
 	}
+	// What a blind session may ask (LEG-762): its tool's hooks and state,
+	// its bridge, Legato's MCP server, which offers it only the show tools,
+	// and legato, which runs for it only workflow step (blindCommand).
+	blindAllowed := map[string]bool{"agent.state": true, "agent.hook": true, "agent.session_created": true, "agent.stage": true,
+		AgentUsageOp: true, "mcp.list": true, "mcp.call": true, "cli.run": true}
 	for name, op := range claudeHostOps(db, deps) {
-		ops[name] = op
+		ops[name], blindAllowed[name] = op, true
 	}
 	for name, op := range bridgeOps(db, deps) {
-		ops[name] = op
+		ops[name], blindAllowed[name] = op, true
 	}
 	for name, op := range deps.Ops {
 		ops[name] = op
@@ -96,8 +101,84 @@ func NewBrokerHandler(db *store.Store, deps BrokerDeps) broker.Handler {
 		if !ok {
 			return nil, refuse("unknown_op", "no such operation: "+req.Op)
 		}
-		return op(ctx, caller, req.Args)
+		return serveBlindAware(ctx, db, execution.ID, req, blindAllowed, func() (any, error) { return op(ctx, caller, req.Args) })
 	}
+}
+
+// serveBlindAware runs an operation, as a blind session may (LEG-762): one
+// it may not ask is refused, and what its legato command prints is
+// replaced by an acknowledgement. Any other session's runs as it is.
+func serveBlindAware(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool, run func() (any, error)) (any, error) {
+	blind, err := refuseBlind(ctx, db, executionID, req, allowed)
+	if err != nil {
+		return nil, err
+	}
+	out, err := run()
+	if blind && req.Op == "cli.run" && err == nil {
+		return blindCommandResult(out)
+	}
+	return out, err
+}
+
+// blindRunResult is what cli.run answers, as it reaches the agent.
+type blindRunResult struct {
+	Stdout []byte `json:"stdout"`
+	Stderr []byte `json:"stderr"`
+	Exit   int    `json:"exit"`
+}
+
+// blindAcknowledgement is all a blind session reads of a workflow step
+// command that succeeded: the run it prints holds the brief and the rounds
+// before (LEG-762). Its errors, which say what to fix, reach it as they are.
+var blindAcknowledgement = []byte(`{"ok":true}` + "\n")
+
+// blindCommandResult is a blind session's command result with its output
+// replaced by the acknowledgement.
+func blindCommandResult(out any) (any, error) {
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return nil, err
+	}
+	var result blindRunResult
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, err
+	}
+	result.Stdout = nil
+	if result.Exit == 0 {
+		result.Stdout = blindAcknowledgement
+	}
+	return result, nil
+}
+
+// refuseBlind refuses a blind session (LEG-762) what it may not ask: any
+// operation but those allowed, and any legato command but workflow step
+// complete and fail. It says whether the session is blind; one whose
+// blindness cannot be read is refused.
+func refuseBlind(ctx context.Context, db *store.Store, executionID string, req broker.Request, allowed map[string]bool) (bool, error) {
+	blind, err := db.ExecutionBlind(ctx, executionID)
+	if err != nil || !blind {
+		return false, err
+	}
+	const message = "this agent is blind: it sees only what it was given, and Legato serves it nothing else"
+	if !allowed[req.Op] {
+		return true, refuse("blind_session", message)
+	}
+	if req.Op == "cli.run" && !blindCommand(req.Args) {
+		return true, refuse("blind_session", message+"; of legato, it may run only workflow step complete and workflow step fail")
+	}
+	return true, nil
+}
+
+// blindCommand says whether a forwarded legato command is one a blind
+// session may run: completing or failing its own workflow step.
+func blindCommand(raw json.RawMessage) bool {
+	var in struct {
+		Args []string `json:"args"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil || len(in.Args) < 3 {
+		return false
+	}
+	return in.Args[0] == "workflow" && in.Args[1] == "step" && (in.Args[2] == "complete" || in.Args[2] == "fail")
 }
 
 // brokerAgentState is `legato agent state`. The hooks of `agent stopped`

@@ -250,6 +250,36 @@ func (s *agentSpawn) checkAllowed() error {
 	if s.wantsClone() && opt.WorkingDir != "" {
 		return fmt.Errorf("an agent works in a job clone or in %s, not both", opt.WorkingDir)
 	}
+	if opt.Blind {
+		return s.checkBlind()
+	}
+	return nil
+}
+
+// checkBlind refuses a blind spawn that would carry context in, or that
+// Legato cannot isolate (LEG-762).
+func (s *agentSpawn) checkBlind() error {
+	a, opt := s.a, s.opt
+	switch {
+	case a.sandbox == nil:
+		return ErrBlindNeedsSandbox
+	case !BlindSupported(s.agentKind):
+		return fmt.Errorf("%s: %w", orUnknown(s.agentKind), ErrBlindUnsupported)
+	case opt.LaunchPrompt == "":
+		return errors.New("a blind agent is told only its caller's own prompt, and none was given")
+	case strings.TrimSpace(opt.WorkingDir) == "":
+		return errors.New("a blind agent works in the folder it is given, and none was")
+	case s.wantsClone():
+		return errors.New("a blind agent works in the folder it is given, never in a clone")
+	case opt.Engram != "":
+		return errors.New("a blind agent is never started as an engram, which would bring its memory")
+	case len(opt.Resources) > 0:
+		return errors.New("a blind agent is given no resources")
+	case opt.SessionPolicy == "resume" || opt.ResumeSessionID != "":
+		return errors.New("a blind agent never resumes a conversation")
+	case s.isSwarm() || s.reeve:
+		return errors.New("a blind agent is neither a swarm's nor the Reeve")
+	}
 	return nil
 }
 
@@ -342,7 +372,7 @@ func (s *agentSpawn) openClone(ctx context.Context) error {
 // announced to the worktree's peers, and is told none.
 func (s *agentSpawn) findPeers(ctx context.Context) {
 	quietSlot := s.named && s.opt.ReadOnlyCheckout
-	if !s.a.peerAwareness || quietSlot {
+	if !s.a.peerAwareness || quietSlot || s.opt.Blind {
 		return
 	}
 	if peers, err := s.a.ListPeers(ctx, s.taskID, "", s.workDir); err == nil {
@@ -468,13 +498,27 @@ func (s *agentSpawn) recordExecution(ctx context.Context) error {
 		}
 	}
 	a.spawnUsage(ctx, s.taskID, s.slot, s.profile, opt, s.execution)
-	if opt.ReadOnlyCheckout {
-		if err := a.store.SetExecutionReadOnly(ctx, s.executionID); err != nil {
-			return fmt.Errorf("marking the execution read-only: %w", err)
-		}
+	if err := s.markExecution(ctx); err != nil {
+		return err
 	}
 	s.env["LEGATO_EXECUTION_ID"] = s.executionID
 	s.resetStage(ctx)
+	return nil
+}
+
+// markExecution marks the execution read-only (a checkout that may only be
+// looked at, or a blind agent) and blind.
+func (s *agentSpawn) markExecution(ctx context.Context) error {
+	if s.opt.ReadOnlyCheckout || s.opt.Blind {
+		if err := s.a.store.SetExecutionReadOnly(ctx, s.executionID); err != nil {
+			return fmt.Errorf("marking the execution read-only: %w", err)
+		}
+	}
+	if s.opt.Blind {
+		if err := s.a.store.SetExecutionBlind(ctx, s.executionID); err != nil {
+			return fmt.Errorf("marking the execution blind: %w", err)
+		}
+	}
 	return nil
 }
 

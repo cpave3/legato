@@ -155,7 +155,10 @@ type SandboxPlanInput struct {
 	// credential's JIRA_API_TOKEN reaches the agent, the operator's own
 	// does not. Only for options read from a file, never a command line.
 	SessionEnv map[string]string
-	FS         FSProbe
+	// Blind, for a blind session (LEG-762), shows it only what it was
+	// given: see sandbox_blind.go. nil for any other session.
+	Blind *SandboxBlind
+	FS    FSProbe
 }
 
 // SandboxEngram is what an engram session needs inside the sandbox: the
@@ -435,6 +438,10 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.FS == nil {
 		in.FS = HostFS{}
 	}
+	in, err := withoutWhatBlindDoesNotSee(in)
+	if err != nil {
+		return sandbox.Plan{}, err
+	}
 	for _, path := range chimeraProtectedDirs(in) {
 		if err := checkProtectedDir(in.FS, path); err != nil {
 			return sandbox.Plan{}, err
@@ -478,6 +485,7 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		in.GH.Wrapper, in.GH.Real, in.GH.RealMount = real(in.GH.Wrapper), real(in.GH.Real), real(in.GH.RealMount)
 		in.GH.Overlays = realPaths(in.GH.Overlays, real)
 		in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
+		in.Blind = in.Blind.resolved(real)
 		extra := make([]SandboxPath, len(in.Extra))
 		for i, e := range in.Extra {
 			extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
@@ -553,7 +561,13 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		}
 	}
 	statePaths := agentState[in.AgentKind]
-	if usesClaudeAccount(in) {
+	if in.Blind != nil {
+		// Its login and settings only, never the whole of the tool's state.
+		if err := blindStateMounts(in, add, check, &mounts); err != nil {
+			return sandbox.Plan{}, err
+		}
+		statePaths = nil
+	} else if usesClaudeAccount(in) {
 		if err := claudeAccountStateMounts(in, add, check); err != nil {
 			return sandbox.Plan{}, err
 		}
@@ -589,7 +603,9 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if in.DataDir != "" {
 		add(filepath.Join(in.DataDir, "claude-mod"), sandbox.ReadOnly)
 		add(filepath.Join(in.DataDir, "chimera-mod"), sandbox.ReadOnly)
-		add(filepath.Join(in.DataDir, "repos"), sandbox.ReadOnly)
+		if err := repositoryCacheMount(in, add); err != nil {
+			return sandbox.Plan{}, err
+		}
 		if in.AgentKind == "claude-code" {
 			add(claudeToolDir(in), sandbox.ReadOnly)
 		}
@@ -928,6 +944,9 @@ func linkTargetMounts(in SandboxPlanInput, mounts []sandbox.Mount, forbiddenPath
 		follow(filepath.Join(in.Home, rel), false)
 	}
 	for _, rel := range skillDirs[in.AgentKind] {
+		if in.Blind != nil && slices.Contains(blindSkillDirs(in.AgentKind), rel) {
+			continue
+		}
 		if in.AgentKind == "claude-code" && in.ClaudeConfigDir != "" {
 			follow(filepath.Join(in.ClaudeConfigDir, filepath.Base(rel)), true)
 		} else {

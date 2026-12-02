@@ -14,7 +14,7 @@ import (
 // even when the operator asked for it not to.
 func (s *agentSpawn) mustBeSandboxed() bool {
 	opt := s.opt
-	return opt.Unattended || opt.ReadOnlyCheckout || opt.ParentTaskID != "" || opt.SubtaskID != "" || opt.WorkflowRunID != ""
+	return opt.Unattended || opt.ReadOnlyCheckout || opt.Blind || opt.ParentTaskID != "" || opt.SubtaskID != "" || opt.WorkflowRunID != ""
 }
 
 // buildSandbox decides whether the agent runs in Legato's sandbox, and
@@ -35,8 +35,12 @@ func (s *agentSpawn) buildSandbox(ctx context.Context) error {
 		engram = SandboxEngram{Binary: s.engram.Binary, Store: s.engram.Store}
 	}
 	mounts := append(append(s.resources, s.clone.sandboxResources()...), s.hookMounts...)
+	var blind *SandboxBlind
+	if opt.Blind {
+		blind = &SandboxBlind{Repository: opt.BlindRepository}
+	}
 	prefix, sockets, err := s.a.sandboxPrefix(ctx, s.taskID, s.execution.TaskID, s.executionID, s.agentKind, s.workDir, s.env, mounts,
-		opt.ReadOnlyCheckout, opt.ThrowawayCheckout, opt.DockerHostNetwork, engram)
+		opt.ReadOnlyCheckout, opt.ThrowawayCheckout, opt.DockerHostNetwork, engram, blind)
 	if err != nil {
 		return fmt.Errorf("Legato's sandbox: %w", err)
 	}

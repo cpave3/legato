@@ -110,7 +110,8 @@ func (s *agentSpawn) setNativeConversation(env map[string]string, storageKey str
 func (s *agentSpawn) connect(ctx context.Context) {
 	// Credential channels: placeholder keys, the proxy's address and the
 	// session's own SSH agent.
-	if provider := s.a.credentialEnv(); provider != nil {
+	// A blind agent has none: nothing it does needs them (LEG-762).
+	if provider := s.a.credentialEnv(); provider != nil && !s.opt.Blind {
 		env, err := provider.SessionEnv(ctx, s.taskID, s.executionID)
 		if err != nil {
 			log.Printf("credentials: session environment for %s: %v", s.taskID, err)
@@ -156,6 +157,11 @@ func (s *agentSpawn) useAccount() error {
 // launch prompt.
 func (s *agentSpawn) giveCapabilities(ctx context.Context) {
 	opt := s.opt
+	// A blind agent is given none: a skill or a hook could carry context in
+	// (LEG-762).
+	if opt.Blind {
+		return
+	}
 	req := CapabilityRequest{TaskID: s.taskID, ExecutionID: s.executionID, AgentKind: s.agentKind, Role: opt.Role, Slot: s.slot, WorkDir: s.workDir,
 		Repository: repositoryOfKey(s.repositoryKey), ReadOnly: opt.ReadOnlyCheckout, Reeve: s.reeve, HandoffPurpose: s.a.handoffPurpose(ctx, s.taskID, s.named, opt),
 		HooksOff: slices.Clone(opt.HooksOff), ChosenHooksOff: slices.Clone(opt.ChosenHooksOff)}

@@ -58,6 +58,8 @@ Legato is not the MCP host. The agent tool is, and a terminal agent cannot draw 
 | `page_pin_get` | `pin_id` | A pin's full context as text (`ScopePinDetail.Text`) and its screenshot as image content. |
 | `page_pin_resolve` | `pin_id`, `outcome` (`fixed`, `wont_fix`), `note` | Marks a sent or delivered pin, with a one-line note the operator sees on the page. |
 
+A blind session (a goldfish critic, LEG-762) is offered only the `show_` tools and `report_stage`, and none of the operator's MCP connections, whatever the server's options hold (`MCPSessionBlind`); see [Sandbox](sandbox.md) § Blind sessions.
+
 A swarm worker's own identity is its sub-task, which has no description or notes, so `task_context` and `add_task_note` act on the swarm's parent task. The peer tools need tmux; without it the other tools still work and those three are not offered. The `page_pin_` tools are offered with `MCPOptions.Scope` (`internal/cli/mcp_scope.go`): on the host, the host's `ScopeService` (`hostBrokerDeps`); in a `legato mcp serve` with no broker, `standaloneScope`, which acts on the store and broadcasts `scope_changed` over IPC for the running Legato to publish as `EventScopeChanged`. A swarm worker cannot subscribe (its identity is a sub-task). The broker relays a tool's images (`mcp.call` returns `images`), so `page_pin_get`'s screenshot reaches a sandboxed agent too.
 
 **Keys and revisions.** Showing again under a `key` the task already used in that placement replaces the item's content as a new revision instead of adding another item. An artifact and a card may share a key; they are different items.

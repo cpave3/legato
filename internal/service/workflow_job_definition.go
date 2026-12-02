@@ -47,7 +47,8 @@ func BuiltInJobWorkflow() *workflowengine.Definition {
 }
 
 // BuiltInWorkflows are the workflows every Legato has, workers included,
-// with no file: legato-job and the reserved review-loop (LEG-587).
+// with no file: legato-job and the reserved review-loop (LEG-587) and
+// refine (LEG-762).
 func BuiltInWorkflows() []*workflowengine.Definition {
-	return []*workflowengine.Definition{BuiltInJobWorkflow(), workflowengine.BuiltInReviewLoop()}
+	return []*workflowengine.Definition{BuiltInJobWorkflow(), workflowengine.BuiltInReviewLoop(), workflowengine.BuiltInRefine()}
 }

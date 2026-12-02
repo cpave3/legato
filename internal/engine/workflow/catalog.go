@@ -626,6 +626,11 @@ var catalog = []ExecutorSpec{
 	reviewCloseSpec,
 	reviewReadySpec,
 	reviewBriefSpec,
+	refineOpenSpec,
+	refineDraftSpec,
+	refineCritiqueSpec,
+	refineAnswerSpec,
+	refineCloseSpec,
 	{
 		Type: "burnlite.task.close", Group: "Board", Title: "Close the Burnlite ticket",
 		Description: "Close the Burnlite ticket a task was imported from, with a reason and a summary. Needs Legato connected to Burnlite with write access.",

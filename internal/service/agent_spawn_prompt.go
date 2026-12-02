@@ -64,6 +64,11 @@ func (s *agentSpawn) preparePrompts(ctx context.Context) error {
 
 // launchPrompt is the system prompt the launch injects, empty for none.
 func (s *agentSpawn) launchPrompt(ctx context.Context) (string, error) {
+	// A blind agent is told its caller's prompt and nothing else: no peers,
+	// tools guidance, resources, repository guidance or learnings (LEG-762).
+	if s.opt.Blind {
+		return s.opt.LaunchPrompt, nil
+	}
 	prompt := s.withTools(s.withPeers(s.basePrompt()))
 	if err := s.findRepository(ctx); err != nil {
 		return "", err

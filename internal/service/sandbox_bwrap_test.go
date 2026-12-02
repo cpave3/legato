@@ -424,3 +424,40 @@ func TestInsideTheSandboxNuGetsCacheIsPinnedAndDotnetsHomeIsWritable(t *testing.
 		t.Errorf("~/.dotnet is not the scratch home's: %v", err)
 	}
 }
+
+// Inside a blind session's sandbox (LEG-762), no other conversation of its
+// tool can be read, nor anything of the elephant's work, while its own
+// transcript still reaches the host where Legato's capture reads it.
+func TestInsideABlindSandboxNoOtherConversationCanBeRead(t *testing.T) {
+	in := bwrapFixture(t)
+	claude := filepath.Join(in.Home, ".claude")
+	other := filepath.Join(claude, "projects", "-elephant")
+	_ = os.MkdirAll(other, 0o700)
+	_ = os.WriteFile(filepath.Join(other, "s.jsonl"), []byte("THE BRIEF"), 0o600)
+	_ = os.WriteFile(filepath.Join(claude, "history.jsonl"), []byte("THE BRIEF"), 0o600)
+	_ = os.WriteFile(filepath.Join(claude, ".credentials.json"), []byte("{}"), 0o600)
+	elephant := filepath.Join(in.Home, "elephant")
+	_ = os.MkdirAll(elephant, 0o700)
+	_ = os.WriteFile(filepath.Join(elephant, "notes.md"), []byte("THE BRIEF"), 0o600)
+	in.WorkDir = filepath.Join(in.DataDir, WorkflowScratchFolder, "wa-1")
+	_ = os.MkdirAll(in.WorkDir, 0o700)
+	_ = os.WriteFile(filepath.Join(in.WorkDir, "artifact.md"), []byte("THE ARTIFACT"), 0o600)
+	own := filepath.Join(claude, "projects", "-own")
+	_ = os.MkdirAll(own, 0o700)
+	in.Blind = &SandboxBlind{ClaudeProject: own}
+	out, err := runInSandbox(t, in, `
+cat artifact.md
+for p in "$HOME/.claude/projects/-elephant/s.jsonl" "$HOME/.claude/history.jsonl" "$HOME/elephant/notes.md"; do
+  [ -e "$p" ] && echo "VISIBLE $p"
+done
+echo t > "$HOME/.claude/projects/-own/t.jsonl" && echo wrote-own`)
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.Contains(out, "VISIBLE") || strings.Contains(out, "THE BRIEF") || !strings.Contains(out, "THE ARTIFACT") || !strings.Contains(out, "wrote-own") {
+		t.Fatalf("inside a blind sandbox: %s", out)
+	}
+	if got, err := os.ReadFile(filepath.Join(own, "t.jsonl")); err != nil || string(got) != "t\n" {
+		t.Fatalf("its own transcript = %q, %v", got, err)
+	}
+}
