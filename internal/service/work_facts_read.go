@@ -416,10 +416,24 @@ func (r *workFactsReader) readAgents(ctx context.Context, _ []string) error {
 	return nil
 }
 
-func (r *workFactsReader) readPlans(ctx context.Context, _ []string) error {
+func (r *workFactsReader) readPlans(ctx context.Context, ids []string) error {
 	plans, err := r.db.ListWorkPlanRows(ctx, r.of(store.WorkLinkPlan))
 	if err != nil {
 		return err
+	}
+	// A design belongs to its card for good, so it is read by the card.
+	designs, err := r.db.ListWorkDesignRows(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, d := range designs {
+		if f := r.facts[d.TaskID]; f != nil {
+			fact := WorkPlanFact{ID: WorkDesignPrefix + d.ID, Title: d.Title, Status: d.Status, Revision: d.Revision, Design: true, UpdatedAt: storeTime(d.UpdatedAt), ReadAt: r.now}
+			if author := firstNonEmpty(d.AuthorTaskID, d.TaskID); d.AuthorSlot == "" || d.AuthorSlot == store.SlotMain {
+				fact.ExecutionID = r.sessions.main[author].ExecutionID
+			}
+			f.Plans = append(f.Plans, fact)
+		}
 	}
 	for _, p := range plans {
 		if f := r.card(store.WorkLinkPlan, p.ID); f != nil {

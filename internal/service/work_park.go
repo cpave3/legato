@@ -156,7 +156,9 @@ func (f *WorkFacts) parkAsks() []WorkParkStop {
 func (f *WorkFacts) parkDocuments() []WorkParkStop {
 	var stops []WorkParkStop
 	for _, plan := range f.Plans {
-		if plan.Status == "proposed" {
+		// A design waits too, but Park rejects only plans: a design's
+		// verdict is the operator's, on its canvas.
+		if plan.Status == "proposed" && !plan.Design {
 			stops = append(stops, WorkParkStop{Act: WorkActRejectPlan, ID: plan.ID, Label: fmt.Sprintf("Reject the plan %q", plan.Title), on: WorkActOn{ID: plan.ID, TaskID: f.TaskID}})
 		}
 	}

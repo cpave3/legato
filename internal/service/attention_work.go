@@ -28,7 +28,7 @@ const WorkAttentionProducer = "work"
 
 // WorkAttentionEvents are the events the producer reconciles on: the engine's
 // writes and sweeps, and what may tie a thread to work or untie it.
-var WorkAttentionEvents = []events.EventType{events.EventWorkItemsChanged, events.EventWorkflowChanged, events.EventPlanChanged}
+var WorkAttentionEvents = []events.EventType{events.EventWorkItemsChanged, events.EventWorkflowChanged, events.EventPlanChanged, events.EventDesignChanged}
 
 // The signals of the decisions, one for each kind (workDecisionSignal), and of
 // a thread tied to no work that waits for someone.

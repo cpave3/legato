@@ -350,6 +350,24 @@ func (s *Store) ListWorkPlanRows(ctx context.Context, ids []string) ([]WorkPlanR
 	return selectWork[WorkPlanRow](ctx, s, `SELECT id, task_id, title, status, latest_revision, updated_at FROM plans WHERE id IN (?) ORDER BY created_at, id`, ids)
 }
 
+// WorkDesignRow is a design of a card (LEG-768): it waits for the operator's
+// verdict while proposed, as a plan does.
+type WorkDesignRow struct {
+	ID           string `db:"id"`
+	TaskID       string `db:"task_id"`
+	Title        string `db:"title"`
+	Status       string `db:"status"`
+	Revision     int    `db:"latest_revision"`
+	AuthorTaskID string `db:"author_task_id"`
+	AuthorSlot   string `db:"author_slot"`
+	UpdatedAt    string `db:"updated_at"`
+}
+
+// ListWorkDesignRows are the designs of the given cards, oldest first.
+func (s *Store) ListWorkDesignRows(ctx context.Context, taskIDs []string) ([]WorkDesignRow, error) {
+	return selectWork[WorkDesignRow](ctx, s, `SELECT id, task_id, title, status, latest_revision, author_task_id, author_slot, updated_at FROM designs WHERE task_id IN (?) ORDER BY created_at, id`, taskIDs)
+}
+
 // ListOpenAwayTasksOf are the open handoffs of the given tasks, those still
 // being sent too.
 func (s *Store) ListOpenAwayTasksOf(ctx context.Context, taskIDs []string) ([]AwayTask, error) {
