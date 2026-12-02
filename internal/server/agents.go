@@ -761,8 +761,8 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if _, err := agents.CaptureOutput(r.Context(), taskID); err == nil {
-			if req.DockerHostNetwork {
-				http.Error(w, "the agent is running: restart it with docker_host_network (POST /api/agents/"+taskID+"/restart) to change its containers' network", http.StatusConflict)
+			if msg := runningRefusal(r.Context(), agents, taskID, runningAsk{DockerHostNetwork: req.DockerHostNetwork, AgentKind: req.AgentKind, SessionPolicy: req.SessionPolicy, Account: req.Account}); msg != "" {
+				http.Error(w, msg, http.StatusConflict)
 				return
 			}
 			if prompt := strings.TrimSpace(req.Prompt); prompt != "" {
@@ -811,6 +811,10 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		if msg := applyAccountMove(&opts, saved, req.SessionPolicy); msg != "" {
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
 		opts.SessionPolicy = req.SessionPolicy
 		if saved != nil && opts.SessionPolicy == "" {
 			opts.SessionPolicy = "resume"
@@ -838,7 +842,9 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			return
 		}
 		if saved != nil {
-			opts.ResumeSessionID, opts.ResumeWorkingDir = saved.ID, saved.CWD
+			// The saved conversation by its storage too: after a move to
+			// another account its ID is in both accounts' history.
+			opts.ResumeSessionID, opts.ResumeWorkingDir, opts.ResumeStorageDir = saved.ID, saved.CWD, saved.StorageDir
 		}
 		if opts.WorkingDir == "" && opts.Repo == "" && opts.Clone == 0 {
 			opts.WorkingDir, opts.WorkingDirDefaulted = s.workDir, true
@@ -873,20 +879,83 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 		}
 		var report service.SpawnReport
 		if err := agents.SpawnAgent(service.WithSpawnReport(r.Context(), &report), taskID, 0, 0, opts); err != nil {
-			if errors.Is(err, service.ErrTaskResumeConflict) {
-				http.Error(w, err.Error(), http.StatusConflict)
-				return
-			}
-			if errors.Is(err, service.ErrDockerHostNetwork) {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			http.Error(w, err.Error(), taskErrorStatus(err))
+			http.Error(w, err.Error(), taskSpawnStatus(err))
 			return
 		}
 		s.hub.Broadcast(WSMessage{Type: MsgAgentsChanged})
 		s.writeJSON(w, http.StatusCreated, spawnResult(map[string]any{"task_id": taskID, "created": true}, report))
 	}
+}
+
+// movesAccount says whether resuming saved on account would move it to
+// another Claude account: a Claude Code conversation, and an account other
+// than the one it ran on ("default" naming the implicit one).
+func movesAccount(saved *service.TaskResumeSession, account string) bool {
+	account = strings.TrimSpace(account)
+	if saved == nil || saved.AgentKind != "claude-code" || account == "" {
+		return false
+	}
+	if account == "default" {
+		account = ""
+	}
+	current := ""
+	if saved.AccountIdentity != nil {
+		current = saved.AccountIdentity.Account
+	}
+	return account != current
+}
+
+// runningAsk is what a task agent request asks of an agent that may be
+// running already.
+type runningAsk struct {
+	DockerHostNetwork bool
+	AgentKind         string
+	SessionPolicy     string
+	Account           string
+}
+
+// runningRefusal is why a request cannot be made of the task's running
+// agent here, "" when it can: its containers' network and its account
+// change by restarting it.
+func runningRefusal(ctx context.Context, agents taskAgentService, taskID string, ask runningAsk) string {
+	if ask.DockerHostNetwork {
+		return "the agent is running: restart it with docker_host_network (POST /api/agents/" + taskID + "/restart) to change its containers' network"
+	}
+	if ask.SessionPolicy != "resume" || strings.TrimSpace(ask.Account) == "" {
+		return ""
+	}
+	if saved, _ := agents.GetTaskResumeSession(ctx, taskID, ask.AgentKind); !movesAccount(saved, ask.Account) {
+		return ""
+	}
+	return "the agent is running: restart it with account (POST /api/agents/" + taskID + "/restart) to move its conversation to another Claude account"
+}
+
+// taskSpawnStatus is the status of a task agent start that failed.
+func taskSpawnStatus(err error) int {
+	switch {
+	case errors.Is(err, service.ErrTaskResumeConflict):
+		return http.StatusConflict
+	case errors.Is(err, service.ErrDockerHostNetwork), errors.Is(err, service.ErrUnknownClaudeAccount):
+		return http.StatusBadRequest
+	}
+	return taskErrorStatus(err)
+}
+
+// applyAccountMove makes an explicit resume naming another account move
+// the saved conversation there, and refuses an implicit one: an account
+// picker's value never moves a conversation by itself. It returns why a
+// request is refused, "" otherwise.
+func applyAccountMove(opts *service.AgentSpawnOptions, saved *service.TaskResumeSession, policy string) string {
+	if !movesAccount(saved, opts.Account) {
+		return ""
+	}
+	switch policy {
+	case "resume":
+		opts.ResumeAccount, opts.Account = opts.Account, ""
+	case "":
+		return "the task's saved conversation runs on another Claude account; to move it to " + opts.Account + ", send session_policy \"resume\" with account, or session_policy \"new\" to start a new conversation there"
+	}
+	return ""
 }
 
 // spawnResult adds what a spawn reported to its answer: the engram the

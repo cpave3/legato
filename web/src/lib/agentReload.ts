@@ -58,7 +58,15 @@ export async function setAgentHostNetwork(baseUrl: string, taskId: string, on: b
   await restart(baseUrl, taskId, { docker_host_network: on })
 }
 
-async function restart(baseUrl: string, taskId: string, body?: { switch_sandbox: boolean } | { docker_host_network: boolean }): Promise<{ sandboxed?: boolean }> {
+// Reloads the running agent of a task on another Claude account: its
+// conversation is copied to that account and resumed there. Resolves to the
+// account's label.
+export async function restartOnAccount(baseUrl: string, taskId: string, account: string): Promise<string> {
+  const answer = await restart(baseUrl, taskId, { account })
+  return answer.account_label ?? account
+}
+
+async function restart(baseUrl: string, taskId: string, body?: { switch_sandbox: boolean } | { docker_host_network: boolean } | { account: string }): Promise<{ sandboxed?: boolean; account_label?: string }> {
   const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/restart`, {
     method: "POST",
     ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
@@ -66,7 +74,7 @@ async function restart(baseUrl: string, taskId: string, body?: { switch_sandbox:
   const text = await response.text()
   if (response.ok) {
     try {
-      return JSON.parse(text) as { sandboxed?: boolean }
+      return JSON.parse(text) as { sandboxed?: boolean; account_label?: string }
     } catch {
       return {}
     }

@@ -201,6 +201,32 @@ describe("Reloading an agent", () => {
     await waitFor(() => expect(requests("/api/agents/TASK-2/restart").length).toBe(1))
   })
 
+  it("resumes a Claude Code agent on another Claude account, never offering the one it is on", async () => {
+    agents = [agent("TASK-1"), agent("TASK-2", { agent_kind: "claude-code", command: "claude", account: "work", account_label: "Work" })]
+    answers["/api/adapters"] = () => new Response(JSON.stringify({ adapters: ["claude-code"], default: "claude-code", accounts: [{ name: "work", label: "Work", provider: "claude" }, { name: "spare", label: "Spare", provider: "claude" }] }))
+    answers["/api/agents/TASK-2/restart"] = () => new Response(JSON.stringify({ restarted: true, account: "spare", account_label: "Spare" }))
+    open()
+    // A Chimera agent has no Claude account to move.
+    fireEvent.contextMenu(await screen.findByRole("button", { name: /TASK-1/ }))
+    expect(screen.queryByRole("menuitem", { name: "Resume on account…" })).toBeNull()
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+    await waitFor(async () => {
+      fireEvent.contextMenu(await screen.findByRole("button", { name: /TASK-2/ }))
+      expect(screen.getByRole("menuitem", { name: "Resume on account…" })).toBeTruthy()
+    })
+    fireEvent.click(screen.getByRole("menuitem", { name: "Resume on account…" }))
+    const dialog = await screen.findByRole("dialog", { name: "Resume on another account" })
+    expect(screen.queryByRole("radio", { name: "Work" })).toBeNull()
+    fireEvent.click(screen.getByRole("radio", { name: "Default" }))
+    fireEvent.click(screen.getByRole("radio", { name: "Spare" }))
+    fireEvent.click(screen.getByRole("button", { name: "Resume on Spare" }))
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("Resumed TASK-2 on Spare", "success"))
+    expect(requests("/api/agents/TASK-2/restart")[0]?.body).toBe(JSON.stringify({ account: "spare" }))
+    expect(dialog.isConnected).toBe(false)
+  })
+
   it("says why an agent was not reloaded, and reads the agents again", async () => {
     answers["/api/agents/TASK-2/restart"] = refused("no saved conversation")
     open()

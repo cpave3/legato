@@ -197,6 +197,8 @@ Legato refuses to reload an agent that a swarm runs, and one that has not report
 
 Press `U` to reload an agent on the other side of the sandbox: out of it when it runs inside, and back in when it runs outside. Use it when the sandbox blocks something the agent needs.
 
+In the web UI, **Resume on account…** reloads a Claude Code agent on another of your Claude accounts, for when the account it is on has run out of usage. Its conversation is copied to that account and goes on there. See [Moving a conversation to another account](/legato/agent-tools/claude-code/#moving-a-conversation-to-another-account).
+
 ## Compacting an agent
 
 Compacting replaces an agent's conversation with a summary, which frees its context window. Legato asks the agent's tool to use its own compaction:
@@ -232,6 +234,7 @@ When the machine goes down, or tmux is killed, the agents' tmux sessions go with
 Interrupted agents are listed in their own group: **Interrupted** at the top of the web UI's Agents list, and **INTERRUPTED** in the TUI's agents view. Legato resumes by itself only an agent that an open [workflow](/legato/using/workflows/) step waits on, or that a review loop waits on as its author; any other waits for you. The group has **Resume all**. Nothing is raised in Attention: an interrupted agent is work that stopped, and [Mission Control](/legato/using/mission-control/) says when it needs you.
 
 - **Resume** starts the agent again as it was: the same tool, folder, resources, sandbox choice and [engram](/legato/agent-tools/engrams/). Its conversation resumes, and its first message tells it that it was interrupted, since its last step may not have finished. The web UI shows that message as one from Legato. In the TUI, select it and press `R`.
+- **Resume on account…** resumes a Claude Code agent on another of your Claude accounts instead (web UI only). See [Moving a conversation to another account](/legato/agent-tools/claude-code/#moving-a-conversation-to-another-account).
 - **Resume all** resumes every interrupted agent that can be resumed. In the TUI, press `A`.
 - **Dismiss** marks it ended. Its conversation stays in the [session history](#session-history), where you can restore it later. In the TUI, press `X`.
 
@@ -252,6 +255,8 @@ Legato keeps every conversation its agents have had on this Legato in its **Sess
 An entry keeps the conversation's first prompt and last message, so you can search for what an agent did. Legato keeps an entry for 180 days after it was last used; set [`agents.history.keep`](/legato/reference/configuration/#agents) to change that.
 
 **Restore** starts the conversation again in its task, as it last ran: the same tool, folder, sandbox choice, [engram](/legato/agent-tools/engrams/) and resources (any removed since are left out). Its first message tells it that it was restored and that files, branches and other agents may have changed since. The web UI shows that message as one from Legato. Restoring the task's interrupted agent resumes it; restoring another conversation of that task dismisses the interrupted agent first. A Reeve conversation is resumed as the Reeve's.
+
+**Restore on account…** restores a Claude Code conversation in its task on another of your Claude accounts. See [Moving a conversation to another account](/legato/agent-tools/claude-code/#moving-a-conversation-to-another-account).
 
 **Restore into a new task** starts it in a new task instead: a card titled as the old one, in its workspace and the board's first column, or an agent with no task when the original had none. Use it when the task's own agent is busy, or when the task is deleted or archived. Its earlier runs stay listed with it.
 

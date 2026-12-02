@@ -504,6 +504,13 @@ func (r *RestoreRefusal) Error() string { return "cannot restore: " + r.Reason }
 // own task (RestoreIntoTask) or a new one (RestoreIntoNewTask). A Reeve
 // conversation is resumed as the Reeve's. A refusal is a *RestoreRefusal.
 func (h *SessionHistoryService) Restore(ctx context.Context, id int64, target string) (string, error) {
+	return h.RestoreOnAccount(ctx, id, target, "")
+}
+
+// RestoreOnAccount restores a conversation as Restore does, moving it to
+// the Claude account named (ConversationRestore.Account); an empty account
+// keeps its own. The Reeve's conversation keeps its account.
+func (h *SessionHistoryService) RestoreOnAccount(ctx context.Context, id int64, target, account string) (string, error) {
 	if target != RestoreIntoTask && target != RestoreIntoNewTask {
 		return "", fmt.Errorf("%w: target %q is not task or new_task", ErrBadSessionQuery, target)
 	}
@@ -521,6 +528,9 @@ func (h *SessionHistoryService) Restore(ctx context.Context, id int64, target st
 		return "", &RestoreRefusal{Reason: e.Reason, CanStartFresh: e.CanStartFresh}
 	}
 	if e.Reeve {
+		if account != "" {
+			return "", &RestoreRefusal{Reason: "the Reeve keeps its own Claude account"}
+		}
 		if target == RestoreIntoNewTask {
 			return "", &RestoreRefusal{Reason: "a Reeve conversation is restored as the Reeve's, not into a new task"}
 		}
@@ -537,6 +547,7 @@ func (h *SessionHistoryService) Restore(ctx context.Context, id int64, target st
 	}
 	r := ConversationRestore{
 		ConversationID: id, TaskID: e.TaskID, AgentKind: e.AgentKind, ProviderSessionID: e.ProviderSessionID, CWD: e.CWD,
+		Account: account,
 	}
 	row, err := h.store.GetAgentConversation(ctx, id)
 	if err != nil {

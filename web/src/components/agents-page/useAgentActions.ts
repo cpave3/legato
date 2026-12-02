@@ -4,20 +4,9 @@ import { useToast } from "../../hooks/useToast"
 import { apiFetch, toggleAgentNotify } from "../../lib/api"
 import type { AgentInfo } from "../../lib/agentWire"
 import { hostNetworkSwitchLabel, reloadAgent, sandboxSwitchLabel, setAgentHostNetwork, switchAgentSandbox, type SandboxSwitch } from "../../lib/agentReload"
+import { reloadQuestion, useAgentAccountMove } from "./useAgentAccountMove"
 import { killQuestion } from "../../lib/killQuestion"
 import { useConfirm, type ConfirmOptions } from "../ui/useConfirm"
-
-// What is asked before an agent is reloaded: nothing, unless it is at work,
-// as its turn is then stopped.
-function reloadQuestion(agent: AgentInfo, title: string): ConfirmOptions | null {
-  if (agent.activity !== "working" && agent.activity !== "background") return null
-  return {
-    title,
-    message: "This agent is at work. Reload it anyway? The current turn is stopped.",
-    confirmLabel: "Reload anyway",
-    destructive: true,
-  }
-}
 
 // What is asked before an agent's containers get or lose the host network.
 // Always asked, as the change is a weaker wall or loses the containers.
@@ -34,11 +23,12 @@ function hostNetworkQuestion(title: string, on: boolean): ConfirmOptions {
 
 // What can be done to an agent by name, whether or not it is the one in view:
 // each asks first where it must, says what came of it, and reads the agents
-// again. Render confirmDialog once.
+// again. Render confirmDialog and accountDialog once.
 export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbox: boolean) {
   const { baseUrl } = useServer()
   const { addToast } = useToast()
   const { confirm, dialog: confirmDialog } = useConfirm()
+  const { accountMoveOf, accountDialog } = useAgentAccountMove(confirm, fetchAgents)
 
   const kill = useCallback(async (taskId: string, role?: string) => {
     if (!await confirm(killQuestion(role))) return
@@ -108,6 +98,7 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
     }
   }, [baseUrl, reloadWith, dockerInSandbox])
 
+
   // Moves an agent to its native panel or back to its terminal, or throws
   // why it could not.
   const switchPanel = useCallback(async (taskId: string, route: string, failure: string) => {
@@ -127,7 +118,7 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
     }
   }, [baseUrl, fetchAgents])
 
-  return { kill, reload, sandboxSwitchOf, hostNetworkSwitchOf, upgrade, downgrade, toggleNotify, confirmDialog }
+  return { kill, reload, sandboxSwitchOf, hostNetworkSwitchOf, accountMoveOf, upgrade, downgrade, toggleNotify, confirmDialog, accountDialog }
 }
 
 export type AgentActions = ReturnType<typeof useAgentActions>

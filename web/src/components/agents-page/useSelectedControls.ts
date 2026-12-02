@@ -32,6 +32,7 @@ export function useSelectedControls({ selectedId, agent, actions, dialogs, ntfyC
     onReload: agent && canReloadAgent(agent) ? () => { void actions.reload(agent) } : undefined,
     switchSandbox: actions.sandboxSwitchOf(agent),
     switchHostNetwork: actions.hostNetworkSwitchOf(agent),
+    switchAccount: actions.accountMoveOf(agent),
     onUpgrade: canBeNative(agent?.agent_kind) ? onUpgrade : undefined,
     onDowngrade,
     onDisconnect,

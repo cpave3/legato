@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -27,6 +28,9 @@ type interruptedAgentDTO struct {
 	Reason        string   `json:"reason,omitempty"`
 	// Workflow is the workflow step its resume continues.
 	Workflow *interruptedWorkflowDTO `json:"workflow,omitempty"`
+	// Account is the Claude account it ran on, "" for the default; absent
+	// for another agent tool.
+	Account *string `json:"account,omitempty"`
 }
 
 // interruptedWorkflowDTO is the suspended workflow step an interrupted
@@ -68,7 +72,7 @@ func (s *Server) interruptedAgentsHandler() http.HandlerFunc {
 			dto := interruptedAgentDTO{
 				TaskID: a.TaskID, Title: a.Title, AgentKind: a.AgentKind, WorkingDir: a.WorkingDir, Engram: a.Engram,
 				Sandboxed: a.Sandboxed, Ephemeral: a.Ephemeral, Resources: a.Resources,
-				Resumable: a.Resumable, CanStartNew: a.CanStartNew, Reason: a.Reason,
+				Resumable: a.Resumable, CanStartNew: a.CanStartNew, Reason: a.Reason, Account: a.Account,
 			}
 			if a.Workflow != nil {
 				dto.Workflow = &interruptedWorkflowDTO{RunID: a.Workflow.RunID, StepID: a.Workflow.StepID, RunTitle: a.Workflow.RunTitle}
@@ -87,7 +91,8 @@ func (s *Server) interruptedAgentsHandler() http.HandlerFunc {
 
 // interruptedResumeHandler serves POST /api/agents/{task_id}/resume: the
 // interrupted agent starts again as it was, resuming its conversation, or
-// with {"fresh": true} a new agent starts on its task. 409 with the reason
+// with {"fresh": true} a new agent starts on its task; {"account": name}
+// moves its conversation to that Claude account. 409 with the reason
 // when it cannot be; 404 when the task has no interrupted agent.
 func (s *Server) interruptedResumeHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -101,13 +106,32 @@ func (s *Server) interruptedResumeHandler() http.HandlerFunc {
 		}
 		var req struct {
 			Fresh bool `json:"fresh"`
+			// Account moves the conversation to that Claude account as it
+			// resumes ("default" for the implicit one).
+			Account string `json:"account"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 			s.writeError(w, http.StatusBadRequest, "invalid JSON body")
 			return
 		}
+		req.Account = strings.TrimSpace(req.Account)
 		taskID := r.PathValue("task_id")
-		if err := agents.ResumeInterruptedAgent(r.Context(), taskID, req.Fresh); err != nil {
+		var err error
+		switch {
+		case req.Account != "" && req.Fresh:
+			s.writeError(w, http.StatusBadRequest, "a fresh agent starts a new conversation; choose its account when you start it")
+			return
+		case req.Account != "":
+			mover, ok := s.agents.(service.InterruptedAccountMover)
+			if !ok {
+				s.writeError(w, http.StatusServiceUnavailable, "this Legato cannot move agents to another Claude account")
+				return
+			}
+			err = mover.ResumeInterruptedAgentOnAccount(r.Context(), taskID, req.Account)
+		default:
+			err = agents.ResumeInterruptedAgent(r.Context(), taskID, req.Fresh)
+		}
+		if err != nil {
 			s.writeInterruptedError(w, taskID, err)
 			return
 		}
@@ -172,6 +196,8 @@ func (s *Server) writeInterruptedError(w http.ResponseWriter, taskID string, err
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.writeError(w, http.StatusNotFound, taskID+" has no interrupted agent")
+	case errors.Is(err, service.ErrUnknownClaudeAccount):
+		s.writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrAgentNotResumable), errors.Is(err, service.ErrTaskResumeConflict):
 		s.writeError(w, http.StatusConflict, err.Error())
 	default:

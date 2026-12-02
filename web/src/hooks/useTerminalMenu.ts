@@ -1,5 +1,5 @@
 import { createElement, useState } from "react"
-import { Bell, BellOff, Eye, EyeOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, ScanSearch, Shield, Skull, Sparkles, Unplug } from "lucide-react"
+import { Bell, BellOff, Eye, EyeOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, ScanSearch, Shield, Skull, Sparkles, Unplug, UserRound } from "lucide-react"
 import { canBeNative } from "../lib/agentKind"
 import type { SandboxSwitch } from "../lib/agentReload"
 import type { AgentMenuEntry } from "../lib/agentMenu"
@@ -28,6 +28,9 @@ interface TerminalMenuOptions {
   // Reloads it with or without the host network for its containers. Absent
   // where there is no Docker in its sandbox.
   switchHostNetwork?: SandboxSwitch
+  // Resumes its conversation on another Claude account. Absent where there
+  // is no other account, or for an agent that is not Claude Code.
+  switchAccount?: SandboxSwitch
   onDisconnect: () => void
   onKill: () => void
 }
@@ -80,6 +83,9 @@ export function useTerminalMenu(options: TerminalMenuOptions): { entries: AgentM
   }
   if (options.switchHostNetwork) {
     entries.push({ label: options.switchHostNetwork.label, icon: icon(Network), onSelect: options.switchHostNetwork.onSelect })
+  }
+  if (options.switchAccount) {
+    entries.push({ label: options.switchAccount.label, icon: icon(UserRound), onSelect: options.switchAccount.onSelect })
   }
   entries.push(
     { label: "Disconnect", icon: icon(Unplug), onSelect: options.onDisconnect },

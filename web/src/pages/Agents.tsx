@@ -420,6 +420,7 @@ export function AgentsPage() {
       )}
       {dialogs}
       {actions.confirmDialog}
+      {actions.accountDialog}
       {agentGroups.dialogs}
 
       {swarm.parentId && <SwarmEvents parentId={swarm.parentId} mobile={isMobile} />}

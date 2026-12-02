@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button"
 import { ConfirmDialog } from "../components/ui/ConfirmDialog"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
+import { useAccountMove } from "../components/useAccountMove"
 import { useServer } from "../hooks/useServer"
 import { agentKindLabel } from "../lib/agentKind"
 import { queryKeys } from "../lib/query"
@@ -245,6 +246,10 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
         {error && <p role="alert" className="m-0 whitespace-pre-line break-words text-xs text-lw-error">{error}</p>}
         <div className="flex flex-wrap gap-2">
           {canRestore && <Button size="sm" disabled={busy} onClick={() => void restore(entry.task_id, "task")}>{busy ? "Restoring…" : "Restore"}</Button>}
+          {canRestore && <RestoreOnAccount entry={entry} busy={busy} onRestored={async (runsIn) => {
+            await refresh()
+            navigate(`/agents?task=${encodeURIComponent(runsIn)}`)
+          }} />}
           {canNewTask && <Button variant={canRestore ? "outline" : "primary"} size="sm" disabled={busy}
             title="Make a new task like this one's and start the conversation there"
             onClick={() => void restore(entry.task_id, "new_task")}>Restore into a new task</Button>}
@@ -260,6 +265,27 @@ function SessionDetailPanel({ id, onClose }: { id: number; onClose: () => void }
       message="It leaves Session history for good. The tool's own transcript, and the task's Resume, are left as they are."
       onConfirm={() => void forget()} onCancel={() => setForgetting(false)} />}
   </aside>
+}
+
+// RestoreOnAccount restores a Claude Code conversation in its task on another
+// Claude account, for when the one it ran on is out of usage; the picker
+// shows a refusal. Nothing for another tool, the Reeve, or with no account to
+// move to.
+function RestoreOnAccount({ entry, busy, onRestored }: { entry: SessionEntry; busy: boolean; onRestored: (taskId: string) => Promise<void> }) {
+  const { baseUrl } = useServer()
+  const accountMove = useAccountMove()
+  if (entry.reeve || entry.agent_kind !== "claude-code" || accountMove.accountsFor(undefined).length === 0) return null
+  const ask = () => accountMove.ask({
+    verb: "Restore",
+    current: undefined,
+    move: async (account) => {
+      await onRestored((await restoreSession(baseUrl, entry.id, "task", undefined, account)) || entry.task_id)
+    },
+  })
+  return <>
+    <Button variant="outline" size="sm" disabled={busy} title="Restore it on another Claude account, for when this one is out of usage" onClick={ask}>Restore on account…</Button>
+    {accountMove.dialog}
+  </>
 }
 
 // StartFresh starts a new conversation in place of one that cannot be

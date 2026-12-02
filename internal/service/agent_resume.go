@@ -58,6 +58,9 @@ func (a *agentService) GetTaskResumeSessionInSlot(ctx context.Context, taskID, s
 }
 
 func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt *AgentSpawnOptions) error {
+	if err := checkResumeAccount(*opt, ""); err != nil {
+		return err
+	}
 	if opt.SessionPolicy == "" || opt.SessionPolicy == "error" {
 		return nil
 	}
@@ -70,6 +73,9 @@ func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt
 	}
 	if kind == "" {
 		kind = a.baseDefaultAdapter()
+	}
+	if err := checkResumeAccount(*opt, kind); err != nil {
+		return err
 	}
 	adapter := a.resolveAdapter(kind)
 	if adapter == nil || adapter.Name() != kind {
@@ -126,10 +132,8 @@ func (a *agentService) prepareTaskResume(ctx context.Context, taskID string, opt
 	opt.ResumeSessionID = saved.ID
 	opt.ResumeWorkingDir = saved.CWD
 	opt.ResumeStorageDir = saved.StorageDir
-	if kind == "claude-code" {
-		if err := a.bindResumeAccount(ctx, opt, saved, kind); err != nil {
-			return err
-		}
+	if err := a.bindAccount(ctx, opt, saved, kind); err != nil {
+		return err
 	}
 	// An agent that works in a job clone joins it again (and is recorded
 	// in it); the spawn checks the clone is where the conversation is.

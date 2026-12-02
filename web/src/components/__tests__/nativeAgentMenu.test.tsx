@@ -16,11 +16,12 @@ describe("buildAgentMenu", () => {
       onDowngradeChimera: async () => {}, onReload: () => {},
       switchSandbox: { label: "Run outside the sandbox", onSelect: () => {} },
       switchHostNetwork: { label: "Give it the host network", onSelect: () => {} },
+      switchAccount: { label: "Resume on account…", onSelect: () => {} },
       onDisconnect: () => {}, onKill: () => {},
     })
     expect(menu.map((entry) => entry.label)).toEqual([
       "Rename", "Move to group…", "Agent info", "Refresh from snapshot", "Enable notify", "Downgrade to tmux",
-      "Reload agent", "Run outside the sandbox", "Give it the host network", "Disconnect", "Kill agent",
+      "Reload agent", "Run outside the sandbox", "Give it the host network", "Resume on account…", "Disconnect", "Kill agent",
     ])
     expect(menu.filter((entry) => entry.danger).map((entry) => entry.label)).toEqual(["Kill agent"])
   })

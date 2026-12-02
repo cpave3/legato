@@ -46,10 +46,13 @@ func (a *agentService) RestartAgentSwitchingSandbox(ctx context.Context, taskID 
 }
 
 // restartChange is what a restart changes about the agent: nothing, its
-// side of the sandbox, or the host network for its containers.
+// side of the sandbox, the host network for its containers, or its Claude
+// account.
 type restartChange struct {
 	switchSandbox bool
 	hostNetwork   *bool
+	// account moves the conversation to another Claude account.
+	account string
 }
 
 // startKind is what the restart's new agent is started by.
@@ -138,6 +141,9 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	if switchSandbox && IsReeveTask(ctx, a.store, taskID) {
 		return false, ErrReeveSandboxed
 	}
+	if err := a.checkRestartAccount(ctx, taskID, session.AgentKind, change.account); err != nil {
+		return false, err
+	}
 	if switchSandbox {
 		sandboxed = !sandboxed
 		if sandboxed && a.sandbox == nil {
@@ -186,6 +192,7 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 		opt.SessionPolicy = "resume"
 		opt.ResumeSessionID = resume.ID
 		opt.ResumeWorkingDir = resume.CWD
+		opt.ResumeAccount = change.account
 		check := opt
 		if err := a.prepareTaskResume(ctx, taskID, &check); err != nil {
 			return false, err
@@ -220,6 +227,10 @@ func (a *agentService) restartAgentWith(ctx context.Context, taskID string, reso
 	opt.Prompt = restartNote(switchSandbox, sandboxed, opt.SessionPolicy == "resume")
 	if change.hostNetwork != nil {
 		opt.Prompt = hostNetworkNote(*change.hostNetwork, opt.SessionPolicy == "resume")
+	}
+	if change.account != "" {
+		// The spawn tells it of the move (withAccountMove).
+		opt.Prompt = ""
 	}
 	if open != nil {
 		opt.Prompt += " " + workflowStepOpenNote(open.attempt.Path, open.attempt.RunID)
@@ -262,6 +273,9 @@ func (a *agentService) openAgentStep(ctx context.Context, sessionID int) *interr
 func (a *agentService) restartHandedOff(ctx context.Context, handedOff HandedOffAgents, main string, session *store.AgentSession, resources []Resource, change restartChange) error {
 	if change.switchSandbox || change.hostNetwork != nil {
 		return fmt.Errorf("%w: this agent was handed off from %s; it always runs unattended in the sandbox", ErrAgentNotRestartable, main)
+	}
+	if change.account != "" {
+		return fmt.Errorf("%w: this agent was handed off from %s; it keeps the account its handoff gave it", ErrAgentNotRestartable, main)
 	}
 	taskID := session.TaskID
 	stopped := false

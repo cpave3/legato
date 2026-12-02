@@ -30,6 +30,8 @@ interface PromptBarProps {
   switchSandbox?: SandboxSwitch
   // Reloads it with or without the host network for its containers.
   switchHostNetwork?: SandboxSwitch
+  // Resumes its conversation on another Claude account.
+  switchAccount?: SandboxSwitch
   // Opens the dialog that shows what Legato knows about the agent.
   onShowInfo?: () => void
   onRefresh: () => void
@@ -59,9 +61,9 @@ interface PromptBarProps {
 
 export type { PromptBarHandle } from "./usePromptBar"
 
-export const PromptBar = forwardRef<PromptBarHandle, PromptBarProps>(function PromptBar({ promptState, onSendKeys, onSubmitMessage, onDismissPrompt, onDetectPrompt, onDisconnect, onKill, onReload, switchSandbox, switchHostNetwork, onShowInfo, onRefresh, onTogglePromptDetection, promptDetectionEnabled, agentId, agentTitle, agentActivity, agentCommand, agentKind, engram, connected, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, onUpgradeChimera, panels, menuInHeader = false }, ref) {
+export const PromptBar = forwardRef<PromptBarHandle, PromptBarProps>(function PromptBar({ promptState, onSendKeys, onSubmitMessage, onDismissPrompt, onDetectPrompt, onDisconnect, onKill, onReload, switchSandbox, switchHostNetwork, switchAccount, onShowInfo, onRefresh, onTogglePromptDetection, promptDetectionEnabled, agentId, agentTitle, agentActivity, agentCommand, agentKind, engram, connected, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, onUpgradeChimera, panels, menuInHeader = false }, ref) {
   const { baseUrl } = useServer()
-  const terminalMenu = useTerminalMenu({ agentKind, onUpgradeChimera, onShowInfo, onRefresh, onDetectPrompt, onTogglePromptDetection, promptDetectionEnabled, ntfyConfigured, notifyEnabled, onToggleNotify, onReload, switchSandbox, switchHostNetwork, onDisconnect, onKill })
+  const terminalMenu = useTerminalMenu({ agentKind, onUpgradeChimera, onShowInfo, onRefresh, onDetectPrompt, onTogglePromptDetection, promptDetectionEnabled, ntfyConfigured, notifyEnabled, onToggleNotify, onReload, switchSandbox, switchHostNetwork, switchAccount, onDisconnect, onKill })
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const { input, inputRef, change, clear } = usePromptDraft(agentId, textareaRef)
   const { ref: macroRef, ...macroMenu } = useMacroMenu(baseUrl, onSubmitMessage)

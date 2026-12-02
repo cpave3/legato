@@ -79,6 +79,7 @@ export function TerminalComposer({ ref, selectedId, agent, mobile, swarm, contro
           onReload={controls.onReload}
           switchSandbox={controls.switchSandbox}
           switchHostNetwork={controls.switchHostNetwork}
+          switchAccount={controls.switchAccount}
           onShowInfo={controls.onShowInfo}
           onRefresh={onRefresh}
           onTogglePromptDetection={prompt.toggle}

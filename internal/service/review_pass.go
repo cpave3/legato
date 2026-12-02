@@ -775,7 +775,7 @@ func (s *ReviewPassService) resumeReviewer(ctx context.Context, taskID string, p
 	if err != nil || saved == nil || saved.ID == "" {
 		return false
 	}
-	opts.Start, opts.SessionPolicy, opts.ResumeSessionID = StartReview, "resume", saved.ID
+	opts.Start, opts.SessionPolicy, opts.ResumeSessionID, opts.ResumeStorageDir = StartReview, "resume", saved.ID, saved.StorageDir
 	// A resumed launch sends no kickoff for an assignment (and Chimera's
 	// resume drops --prompt), but every tool is sent its prompt: the
 	// brief is the conversation's next message.

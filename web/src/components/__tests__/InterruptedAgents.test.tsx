@@ -36,6 +36,7 @@ beforeEach(() => {
       return json({ task_id: id })
     }
     if (url === "/api/agents/interrupted") return json({ agents: interrupted })
+    if (url === "/api/adapters") return json({ adapters: ["claude-code"], default: "claude-code", accounts: [{ name: "work", label: "Work", provider: "claude" }, { name: "spare", label: "Spare", provider: "claude" }] })
     return json({}, 404)
   }))
 })
@@ -117,5 +118,27 @@ describe("InterruptedAgents", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Resume all" }))
     await waitFor(() => expect(posted.map((p) => p.url)).toEqual(["/api/agents/interrupted/resume-all"]))
     expect(await screen.findByText("Interrupted · 2")).toBeTruthy()
+  })
+
+  it("resumes a Claude Code agent on another Claude account, saying what that costs", async () => {
+    interrupted[0].account = "work"
+    renderIt()
+    const sync = await screen.findByRole("listitem", { name: "Fix the sync" })
+    expect(within(screen.getByRole("listitem", { name: "Write the docs" })).queryByRole("button", { name: "Resume on account…" })).toBeNull()
+
+    fireEvent.click(within(sync).getByRole("button", { name: "Resume on account…" }))
+    const dialog = await screen.findByRole("dialog", { name: "Resume on another account" })
+    // The account it is on is not offered.
+    expect(within(dialog).queryByRole("radio", { name: "Work" })).toBeNull()
+    expect(within(dialog).getByText(/rereads the whole conversation without the cache/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Spare" }))
+    failResume = "task session cannot be resumed: Claude account \"spare\" has no readable subscription login"
+    fireEvent.click(within(dialog).getByRole("button", { name: "Resume on Spare" }))
+    expect(await within(dialog).findByRole("alert")).toHaveProperty("textContent", expect.stringContaining("no readable subscription login"))
+
+    failResume = null
+    fireEvent.click(within(dialog).getByRole("button", { name: "Resume on Spare" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(posted.at(-1)).toEqual({ url: "/api/agents/T-1/resume", body: JSON.stringify({ account: "spare" }) })
   })
 })

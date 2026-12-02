@@ -35,6 +35,9 @@ type ConversationRestore struct {
 	Sandboxed   *bool
 	// LastRanAt is when the latest run ended, or started while it had no end.
 	LastRanAt time.Time
+	// Account moves the conversation to another Claude account as it is
+	// restored (AgentSpawnOptions.ResumeAccount); empty keeps its own.
+	Account string
 }
 
 // ConversationRestorer starts a conversation of the history again, or a
@@ -103,7 +106,7 @@ func (a *agentService) RestoreConversation(ctx context.Context, r ConversationRe
 	}
 	if interrupted, err := a.store.GetInterruptedAgentSession(ctx, r.TaskID); err == nil {
 		if interrupted.ExecutionID != "" && interrupted.ExecutionID == r.ExecutionID {
-			err := a.ResumeInterruptedAgent(ctx, r.TaskID, false)
+			err := a.ResumeInterruptedAgentOnAccount(ctx, r.TaskID, r.Account)
 			if errors.Is(err, ErrAgentNotResumable) {
 				return &RestoreRefusal{Reason: reasonOf(err)}
 			}
@@ -128,6 +131,7 @@ func (a *agentService) RestoreConversation(ctx context.Context, r ConversationRe
 	opt.ResumeStorageDir = r.StorageDir
 	opt.WorkingDir = r.CWD
 	opt.Prompt = RestoredNote(r.LastRanAt, r.CWD)
+	opt.ResumeAccount = r.Account
 	chosen, _ := a.store.ListChosenExecutionResources(ctx, r.ExecutionID)
 	opt.Resources = a.resolveResources(ctx, chosen)
 	if task, err := a.store.GetTask(ctx, r.TaskID); err == nil {

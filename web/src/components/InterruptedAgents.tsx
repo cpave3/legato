@@ -12,6 +12,7 @@ import {
 } from "../lib/interruptedAgents"
 import { queryKeys } from "../lib/query"
 import { cn } from "../lib/utils"
+import { useAccountMove } from "./useAccountMove"
 
 // InterruptedAgents lists the agents a crash interrupted: running when
 // Legato last stopped, with their tmux session gone when it started again.
@@ -27,6 +28,7 @@ export function InterruptedAgents({ className }: { className?: string }) {
   })
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const accountMove = useAccountMove()
 
   if (interrupted.length === 0) return null
 
@@ -99,6 +101,22 @@ export function InterruptedAgents({ className }: { className?: string }) {
                     Resume
                   </button>
                 )}
+                {agent.resumable && agent.agent_kind === "claude-code" && accountMove.accountsFor(agent.account).length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => accountMove.ask({
+                      verb: "Resume",
+                      current: agent.account,
+                      move: (account) => resumeInterruptedAgent(baseUrl, agent.task_id, false, account),
+                      onMoved: () => void queryClient.invalidateQueries({ queryKey: queryKeys.interruptedAgents(baseUrl) }),
+                    })}
+                    title="Resume its conversation on another Claude account, for when this one is out of usage"
+                    className="rounded px-1.5 py-0.5 text-xs text-lw-link hover:bg-lw-raised disabled:opacity-50"
+                  >
+                    Resume on account…
+                  </button>
+                )}
                 {!agent.resumable && agent.can_start_new && (
                   <button
                     type="button"
@@ -123,6 +141,7 @@ export function InterruptedAgents({ className }: { className?: string }) {
           )
         })}
       </ul>
+      {accountMove.dialog}
     </section>
   )
 }

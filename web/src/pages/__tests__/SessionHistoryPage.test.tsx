@@ -40,13 +40,16 @@ function page(path = "/agents/history") {
 }
 
 let restoreAnswer: Response
+let detailOverride: SessionDetail | null
 beforeEach(() => {
+  detailOverride = null
   restoreAnswer = json({ status: "ok", task_id: "bk50d3h5" })
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     if (url.includes("/restore")) return restoreAnswer
+    if (url === "/api/adapters") return json({ adapters: ["claude-code"], default: "claude-code", accounts: [{ name: "spare", label: "Spare", provider: "claude" }] })
     if (init?.method === "DELETE") return json({ status: "ok" })
-    if (/\/api\/sessions\/\d+$/.test(url)) return json(detail)
+    if (/\/api\/sessions\/\d+$/.test(url)) return json(detailOverride ?? detail)
     return json({ sessions: [ended, recovered] })
   }))
 })
@@ -173,4 +176,25 @@ it("links an away task's session to its worker's history, with no Restore", asyn
   const panel = await screen.findByRole("complementary", { name: "Session" })
   expect((await within(panel).findByRole("link", { name: "Open its history on the worker" })).getAttribute("href")).toBe(away.away_history_url)
   expect(within(panel).queryByRole("button", { name: "Restore" })).toBeNull()
+})
+
+it("restores a Claude Code session on another Claude account, opening the agent", async () => {
+  page("/agents/history?session=7")
+  const panel = await screen.findByRole("complementary", { name: "Session" })
+  fireEvent.click(await within(panel).findByRole("button", { name: "Restore on account…" }))
+  const dialog = await screen.findByRole("dialog", { name: "Restore on another account" })
+  expect(within(dialog).getByRole("radio", { name: "Default" })).toBeTruthy()
+  fireEvent.click(within(dialog).getByRole("radio", { name: "Spare" }))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restore on Spare" }))
+  await waitFor(() => expect(screen.getByTestId("where").textContent).toBe("/agents?task=bk50d3h5"))
+  const restore = vi.mocked(fetch).mock.calls.find(([input]) => String(input).includes("/restore"))
+  expect(restore?.[1]?.body).toBe(JSON.stringify({ target: "task", account: "spare" }))
+})
+
+it("offers no move to another account for a session of another tool", async () => {
+  detailOverride = { ...detail, agent_kind: "codex" }
+  page("/agents/history?session=7")
+  const panel = await screen.findByRole("complementary", { name: "Session" })
+  await within(panel).findByRole("button", { name: "Restore" })
+  expect(within(panel).queryByRole("button", { name: "Restore on account…" })).toBeNull()
 })

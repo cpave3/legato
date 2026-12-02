@@ -176,6 +176,8 @@ interface NativeAgentPanelProps {
   switchSandbox?: SandboxSwitch
   // Reloads it with or without the host network for its containers.
   switchHostNetwork?: SandboxSwitch
+  // Resumes its conversation on another Claude account.
+  switchAccount?: SandboxSwitch
   onDisconnect?: () => void
   onDowngradeChimera?: () => Promise<void>
   ntfyConfigured?: boolean
@@ -212,7 +214,7 @@ interface NativeAgentPanelProps {
   backgroundJobs?: BackgroundJob[]
 }
 
-export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
+export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, onMoveToGroup, onShowInfo, resyncRef, onReload, switchSandbox, switchHostNetwork, switchAccount, onDisconnect, onDowngradeChimera, ntfyConfigured, notifyEnabled, onToggleNotify, voiceEnabled, agentKind, engram, openItems = 0, composerEnabled = true, onOpenUIItem, panels, title, activity, stateTime, hookGate, pullRequest, workflowRun, backgroundShells, backgroundJobs, stage }: NativeAgentPanelProps) {
   const { send, subscribe, connected, connectionGeneration } = useWebSocket()
   // Out of view the panel stops following the agent and catches up from its
   // cursor on return, so a phone with its screen off does not keep receiving
@@ -306,7 +308,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
     ntfyConfigured, notifyEnabled, onToggleNotify,
     onDowngradeChimera,
     onDowngradeFailed: failWith,
-    onReload, switchSandbox, switchHostNetwork, onDisconnect, onKill,
+    onReload, switchSandbox, switchHostNetwork, switchAccount, onDisconnect, onKill,
   })
 
   return (

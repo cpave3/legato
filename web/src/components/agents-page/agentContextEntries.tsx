@@ -1,4 +1,4 @@
-import { Bell, BellOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, Shield, Skull, Sparkles, Terminal, Unplug } from "lucide-react"
+import { Bell, BellOff, FolderInput, Info, Network, Pencil, RefreshCw, RotateCw, Shield, Skull, Sparkles, Terminal, Unplug, UserRound } from "lucide-react"
 import { canBeNative } from "../../lib/agentKind"
 import { canReloadAgent } from "../../lib/agentReload"
 import type { AgentInfo } from "../../lib/agentWire"
@@ -58,6 +58,8 @@ export function agentContextEntries(agent: AgentInfo, options: ContextMenuOption
   if (sandboxSwitch) entries.push({ ...sandboxSwitch, icon: icon(Shield) })
   const hostNetworkSwitch = actions.hostNetworkSwitchOf(agent)
   if (hostNetworkSwitch) entries.push({ ...hostNetworkSwitch, icon: icon(Network) })
+  const accountMove = actions.accountMoveOf(agent)
+  if (accountMove) entries.push({ ...accountMove, icon: icon(UserRound) })
   if (selected) entries.push({ label: "Disconnect", icon: icon(Unplug), onSelect: selected.onDisconnect })
   entries.push({ label: "Kill agent", icon: icon(Skull), onSelect: () => actions.kill(agent.task_id, agent.role), danger: true })
   return entries

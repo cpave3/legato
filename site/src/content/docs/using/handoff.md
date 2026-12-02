@@ -33,7 +33,7 @@ The task's title, description and notes travel to the worker, with the repositor
 
 The worker fetches the repository from GitHub before it clones it, so the agent starts from what you last pushed, even when its copy was fetched only minutes ago. If the fetch fails, the handoff fails with git's reason.
 
-An API handoff can name a Claude `account` on the worker. Only its logical name travels: its directory and login stay on the worker. The worker refuses an account it does not have. Pending starts keep the accepted account, and a resumed author keeps its original conversation account.
+An API handoff can name a Claude `account` on the worker. Only its logical name travels: its directory and login stay on the worker. The worker refuses an account it does not have. Pending starts keep the accepted account, and a resumed author keeps its original conversation account. A handed-off card's conversation cannot be moved to another account on the worker.
 
 The worker starts the agent in its sandbox, with its tool's own permission prompts off, and a brief that tells it to work alone, record its decisions in notes, and move the card to Done when it is through. See [On the worker](/legato/running/instances/#on-the-worker). A worker [handoff workflow](/legato/using/workflows/#when-this-worker-accepts-a-handoff) starts the same agent, and may do more around it.
 

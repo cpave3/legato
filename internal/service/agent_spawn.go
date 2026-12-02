@@ -170,6 +170,9 @@ func (s *agentSpawn) chooseAgent(ctx context.Context) error {
 	if err := a.prepareTaskResume(ctx, s.taskID, opt); err != nil {
 		return err
 	}
+	if opt.accountMove != nil {
+		opt.Prompt = a.withAccountMove(opt.Prompt, opt.accountMove)
+	}
 	if !profiled {
 		taken, err := a.keepProfileAccount(ctx, s.taskID, opt)
 		if err != nil {
@@ -380,10 +383,13 @@ func (s *agentSpawn) findPeers(ctx context.Context) {
 	}
 }
 
-// start makes the agent: its execution, what its session reaches Legato and
+// start makes the agent: a moving conversation's copy, its execution, what its session reaches Legato and
 // its credentials through, its sandbox, its tmux session, and the launch.
 // What it has made when it fails, unwind takes back.
 func (s *agentSpawn) start(ctx context.Context, width, height int) error {
+	if err := s.moveConversation(); err != nil {
+		return err
+	}
 	if err := s.recordExecution(ctx); err != nil {
 		return err
 	}

@@ -103,7 +103,7 @@ func (s *MacroService) Start(ctx context.Context, req MacroStart) (MacroStartRes
 		}
 		if saved != nil {
 			kind, opts.AgentKind = saved.AgentKind, saved.AgentKind
-			opts.SessionPolicy, opts.ResumeSessionID, opts.ResumeWorkingDir = "resume", saved.ID, saved.CWD
+			opts.SessionPolicy, opts.ResumeSessionID, opts.ResumeWorkingDir, opts.ResumeStorageDir = "resume", saved.ID, saved.CWD, saved.StorageDir
 			opts.WorkingDir = saved.CWD
 			opts.Account = req.Account
 			if saved.AccountIdentity != nil {
