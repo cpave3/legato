@@ -76,6 +76,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"agent message":             {"change", "Send a message to a running agent"},
 	"macro run":                 {"change", "Start a macro on a task: start its agent or message it"},
 	"agent broadcast":           {"never", "Message every agent sharing a worktree"},
+	"agent resume":              {"risky", "Move an agent's conversation to another Claude account"},
 	"agent summary":             {"read", "Summarize the agent sessions"},
 	"agent status":              {"read", "Show an agent's status"},
 	"agent codex":               {"never", "Start Codex with its bridge"},
