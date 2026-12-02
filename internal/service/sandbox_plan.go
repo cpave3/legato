@@ -944,6 +944,9 @@ func linkTargetMounts(in SandboxPlanInput, mounts []sandbox.Mount, forbiddenPath
 		follow(filepath.Join(in.Home, rel), false)
 	}
 	for _, rel := range skillDirs[in.AgentKind] {
+		if in.Blind != nil && slices.Contains(blindSkillDirs(in.AgentKind), rel) {
+			continue
+		}
 		if in.AgentKind == "claude-code" && in.ClaudeConfigDir != "" {
 			follow(filepath.Join(in.ClaudeConfigDir, filepath.Base(rel)), true)
 		} else {

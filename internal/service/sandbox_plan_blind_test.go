@@ -2,6 +2,8 @@ package service
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -148,5 +150,45 @@ func TestABlindChimeraSessionSharesItsOwnStateAndNothingElse(t *testing.T) {
 		if _, ok := m[never]; ok {
 			t.Errorf("a blind chimera session sees %s", never)
 		}
+	}
+}
+
+// A blind Chimera session's shared state is its own state alone: its
+// skills, commands and agents are covered, and the links in them are not
+// followed out to where they lead. Its mods, which Chimera needs, are.
+func TestABlindChimeraSessionGetsNoSkillsOrWhatTheyLinkTo(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	in := baseInput()
+	in.Home, in.WorkDir, in.DataDir = root+"/home", root+"/work", root+"/data"
+	in.AgentKind, in.DefaultMounts, in.FS = "chimera", false, HostFS{}
+	in.Blind = &SandboxBlind{}
+	skills, mods := filepath.Join(in.Home, ".chimera/skills"), filepath.Join(in.Home, ".chimera/mods")
+	context, mod := filepath.Join(root, "shared/project-context"), filepath.Join(root, "registry/mod")
+	for _, dir := range []string{skills, mods, context, mod, in.WorkDir, filepath.Join(in.Home, ".chimera/hooks")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(context, "SKILL.md"), []byte("THE BRIEF"), 0o600)
+	if err := os.Symlink(context, filepath.Join(skills, "project-context")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(mod, filepath.Join(mods, "example")); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := BuildSandboxPlan(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := mounted(plan)
+	if _, ok := m[context]; ok {
+		t.Fatal("a blind chimera session sees the target of a linked skill")
+	}
+	if m[skills].Kind != sandbox.HideDir {
+		t.Fatalf("~/.chimera/skills = %+v, want covered", m[skills])
+	}
+	if m[mod].Kind != sandbox.ReadOnly {
+		t.Fatalf("the linked mod = %+v, want read-only", m[mod])
 	}
 }

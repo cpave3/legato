@@ -148,6 +148,12 @@ func blindStateMounts(in SandboxPlanInput, add func(string, sandbox.Kind), check
 		for _, rel := range agentState[in.AgentKind] {
 			add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
 		}
+		// Its state, not the skills, commands and agents kept in it.
+		for _, rel := range blindSkillDirs(in.AgentKind) {
+			if path := filepath.Join(in.Home, rel); in.FS.Probe(path).Exists {
+				*mounts = append(*mounts, sandbox.Mount{Kind: sandbox.HideDir, Path: path})
+			}
+		}
 		return nil
 	}
 	root := blindToolRoot(in)
@@ -297,4 +303,17 @@ func stripClaudeJSON(raw []byte) ([]byte, error) {
 		delete(settings, key)
 	}
 	return json.Marshal(settings)
+}
+
+// blindSkillDirs are the folders of skills, commands and agents a blind
+// session of this tool never sees, nor what their links lead to: all of
+// the tool's skillDirs but its mods, which it needs to run.
+func blindSkillDirs(agentKind string) []string {
+	var out []string
+	for _, rel := range skillDirs[agentKind] {
+		if filepath.Base(rel) != "mods" {
+			out = append(out, rel)
+		}
+	}
+	return out
 }

@@ -221,7 +221,7 @@ A goldfish critic of the [refine workflow](/legato/using/workflows/#refining-an-
 
 - It runs only in the sandbox; with the sandbox off, it is refused.
 - Its working folder holds the artifact alone. It gets no resources, `agents.sandbox.mounts`, pasted images, skills, managed hooks or credentials.
-- Of its agent tool's own state it sees only the login and settings, without your MCP servers, so it cannot read your other conversations or reach your other tools. This holds for Claude Code and Codex. Chimera runs blind too, but still sees its own state folders, where its other conversations are: Legato cannot hide them yet.
+- Of its agent tool's own state it sees only the login and settings, without your MCP servers, so it cannot read your other conversations or reach your other tools. This holds for Claude Code and Codex. Chimera runs blind too, but still sees its own state folders, where its other conversations are: Legato cannot hide them yet. It still gets none of your skills, commands or agents.
 - It sees a repository only when the workflow gives it one, read-only.
 - Legato's tools offer it nothing but showing what it made, and it can run no `legato` command but completing its step. Other agents never see it as a peer.
 
