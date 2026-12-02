@@ -52,6 +52,8 @@ type planPublishFixture struct {
 	plans     *PlanService
 	author    *fakePlanAuthor
 	path      string
+	// rawPath, when set, is published as it is, not as an output.
+	rawPath string
 }
 
 func newPlanPublishFixture(t *testing.T) *planPublishFixture {
@@ -64,8 +66,10 @@ func newPlanPublishFixture(t *testing.T) *planPublishFixture {
 	createTask(t, db, "AG-123")
 	plans := NewPlanService(db, nil, nil)
 	author := &fakePlanAuthor{}
-	workflows := NewWorkflowService(db, []WorkflowExecutor{NewPlanPublishExecutor(plans, author, ""), NewTaskContextExecutor(NewBoardService(db, nil))})
-	path := filepath.Join(t.TempDir(), "spec.md")
+	workDir := t.TempDir()
+	writer := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent", WorkingDir: workDir}}
+	workflows := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{writer, NewPlanPublishExecutor(plans, db, author, ""), NewTaskContextExecutor(NewBoardService(db, nil))}, t.TempDir())
+	path := filepath.Join(workDir, "spec.md")
 	if err := os.WriteFile(path, []byte("# AG-123 spec\n\nThe store is SQLite.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +82,16 @@ func (f *planPublishFixture) start(t *testing.T, with string) *store.WorkflowRun
 name: publish
 title: Publish
 steps:
+  - id: write
+    title: Write the spec
+    type: agent.run
+    with: {prompt: write}
+    outputs:
+      spec: {type: file, path: spec.md}
   - id: publish
     title: Publish the spec
     type: plan.publish
-    with: {task: AG-123, name: AG-123 spec, kind: spec, body_path: "` + f.path + `", ` + with + `}
+    with: {task: AG-123, name: AG-123 spec, kind: spec, body_path: "` + f.bodyPath() + `", ` + with + `}
   - id: after
     title: After
     type: task.context
@@ -95,7 +105,18 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The writer completes with its file; the publish step starts then.
+	_, _ = f.workflows.Complete(context.Background(), view.Run.ID, "write", view.Attempts[0].ID, nil, map[string]string{"spec": "spec.md"})
 	return view
+}
+
+// bodyPath is the publish step's body_path: the writer's file output,
+// unless a test names a path of its own.
+func (f *planPublishFixture) bodyPath() string {
+	if f.rawPath != "" {
+		return f.rawPath
+	}
+	return "${{ steps.write.outputs.spec.path }}"
 }
 
 func TestPlanPublishWithNoApprovalSucceedsAtOnce(t *testing.T) {
@@ -196,7 +217,7 @@ func TestPlanPublishRequestChangesTellsTheAuthorAndWaitsForTheNextRevision(t *te
 		t.Fatalf("author told %d times (resumed %d) at %v", len(f.author.messages), f.author.resumed, f.author.to)
 	}
 	message := f.author.messages[0]
-	if !strings.HasPrefix(message, "[legato plan] ") || !strings.Contains(message, "plan submit "+f.path) || !strings.Contains(message, "--name 'AG-123 spec'") {
+	if !strings.HasPrefix(message, "[legato plan] ") || !strings.Contains(message, "plan submit <your file>") || !strings.Contains(message, "--name 'AG-123 spec'") {
 		t.Fatalf("message = %q", message)
 	}
 
@@ -265,13 +286,46 @@ func TestPlanPublishWithdrawnFailsTheStep(t *testing.T) {
 	}
 }
 
-func TestPlanPublishRefusesAMissingFile(t *testing.T) {
+// body_path is only an earlier step's file output, Legato's own copy: a
+// path in an agent's folder, even a link there to a file the host alone may
+// read, is refused before anything is read.
+func TestPlanPublishRefusesAPathThatIsNotAFileOutput(t *testing.T) {
 	t.Parallel()
 	f := newPlanPublishFixture(t)
-	f.path = filepath.Join(t.TempDir(), "missing.md")
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("# SENTINEL\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(filepath.Dir(f.path), "linked.md")
+	if err := os.Symlink(secret, link); err != nil {
+		t.Fatal(err)
+	}
+	f.rawPath = link
 	view := f.start(t, "approval: none")
 	status, after := stepStatus(t, f.workflows, view.Run.ID, "publish")
-	if status != "failed" || !strings.Contains(after.Attempts[0].Error, "missing.md") {
-		t.Fatalf("step = %s, attempt = %+v", status, after.Attempts[0])
+	if status != "failed" || !strings.Contains(stepOf(t, after, "publish").Error, "file output") {
+		t.Fatalf("step = %s, run = %+v", status, after.Run)
+	}
+	if _, err := f.plans.Resolve(context.Background(), "AG-123", "AG-123 spec"); err == nil {
+		t.Fatal("a plan was published from the agent's path")
+	}
+}
+
+func TestReadPlanDocumentFollowsNoLink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	target := filepath.Join(dir, "real.md")
+	if err := os.WriteFile(target, []byte("# Real\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.md")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readPlanDocument(link); err == nil {
+		t.Fatal("a link was followed")
+	}
+	if text, err := readPlanDocument(target); err != nil || text != "# Real\n" {
+		t.Fatalf("read %q, %v", text, err)
 	}
 }

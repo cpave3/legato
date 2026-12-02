@@ -238,10 +238,11 @@ func TestCompleteRefusesUnsafeOrInvalidBundle(t *testing.T) {
 	if err := svc.Approve(ctx, view.Plan.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(bundle, "plan.json")); err != nil {
+	// plan.md marks a bundle (plan.json is optional since LEG-766).
+	if err := os.Remove(filepath.Join(bundle, "plan.md")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Complete(ctx, view.Plan.ID); err == nil || !strings.Contains(err.Error(), "plan.json") {
+	if _, err := svc.Complete(ctx, view.Plan.ID); err == nil || !strings.Contains(err.Error(), "plan.md") {
 		t.Fatalf("complete error = %v", err)
 	}
 	stored, err := svc.Plan(ctx, view.Plan.ID)

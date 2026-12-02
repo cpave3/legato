@@ -4809,7 +4809,7 @@
           }
         },
         "body_path": {
-          "description": "The file to publish, such as a step's file output; its images are files of its folder",
+          "description": "An earlier step's file output to publish, ${{ steps.\u003cid\u003e.outputs.\u003cfile\u003e.path }}: Legato's own copy, never a path an agent could make a link; its images are files of its folder",
           "type": "string",
           "x-legato": {
             "context": "with",

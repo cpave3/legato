@@ -70,7 +70,7 @@ function commentState(comments: PlanComment[]) {
   return undefined
 }
 
-function EditableComment({ comment, onSave }: { comment: PlanComment; onSave: (body: string) => Promise<void> }) {
+function EditableComment({ comment, onSave }: { comment: PlanComment; onSave?: (body: string) => Promise<void> }) {
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(comment.body)
   const [saving, setSaving] = useState(false)
@@ -81,7 +81,7 @@ function EditableComment({ comment, onSave }: { comment: PlanComment; onSave: (b
     setSaving(true)
     setError(null)
     try {
-      await onSave(body.trim())
+      await onSave?.(body.trim())
       setEditing(false)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
@@ -97,7 +97,7 @@ function EditableComment({ comment, onSave }: { comment: PlanComment; onSave: (b
   </div>
   return <div className="rounded bg-indigo-950/35 p-2 text-sm text-zinc-200">
     <p>{comment.body}</p>
-    <div className="mt-1 flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-300">{comment.submitted_at ? "Submitted" : "Draft"}</span><button aria-label="Edit comment" onClick={() => setEditing(true)} className="text-xs text-zinc-400 hover:text-indigo-300">Edit</button></div>
+    <div className="mt-1 flex items-center justify-between"><span className="text-[10px] font-semibold uppercase tracking-wide text-indigo-300">{comment.submitted_at ? "Submitted" : "Draft"}</span>{onSave && <button aria-label="Edit comment" onClick={() => setEditing(true)} className="text-xs text-zinc-400 hover:text-indigo-300">Edit</button>}</div>
   </div>
 }
 
@@ -140,7 +140,8 @@ function BlockFrame({ block, selected, comments, findings = [], coveredComments,
   comments: PlanComment[]
   findings?: PlanComment[]
   coveredComments: PlanComment[]
-  onUpdateComment: (comment: PlanComment, body: string) => Promise<void>
+  // onUpdateComment is missing where comments are read-only (an earlier revision).
+  onUpdateComment?: (comment: PlanComment, body: string) => Promise<void>
   onSelect: (block: SelectedBlock) => void
   onDragStart: (block: SelectedBlock, event: MouseEvent) => void
   onDragEnter: (block: SelectedBlock) => void
@@ -164,7 +165,7 @@ function BlockFrame({ block, selected, comments, findings = [], coveredComments,
     ><MessageSquarePlus size={14}/></button>
     <div>{children}</div>
     {threaded && <div className="mb-3 space-y-2 border-l border-indigo-700/60 pl-3 lg:my-2" aria-label="Block comment thread">
-      {comments.map(comment => <EditableComment key={comment.id} comment={comment} onSave={body => onUpdateComment(comment, body)}/>)}
+      {comments.map(comment => <EditableComment key={comment.id} comment={comment} onSave={onUpdateComment && (body => onUpdateComment(comment, body))}/>)}
       {findings.map(comment => <CriticFinding key={comment.id} comment={comment}/>)}
     </div>}
   </div>
@@ -176,7 +177,8 @@ type PlanRenderContextValue = {
   // anchoredFindings are a critic's, shown on the block their quote starts in.
   anchoredFindings: PlanComment[]
   selectedBlock: SelectedBlock | null
-  onUpdateComment: (comment: PlanComment, body: string) => Promise<void>
+  // onUpdateComment is missing where comments are read-only (an earlier revision).
+  onUpdateComment?: (comment: PlanComment, body: string) => Promise<void>
   onSelect: (block: SelectedBlock) => void
   onDragStart: (block: SelectedBlock, event: MouseEvent) => void
   onDragEnter: (block: SelectedBlock) => void
@@ -231,7 +233,8 @@ const PlanDocument = memo(function PlanDocument({ markdown, images, revisionID, 
   findingFilter: FindingFilter
   onFindingFilter: (filter: FindingFilter) => void
   selectedBlock: SelectedBlock | null
-  onUpdateComment: (comment: PlanComment, body: string) => Promise<void>
+  // onUpdateComment is missing where comments are read-only (an earlier revision).
+  onUpdateComment?: (comment: PlanComment, body: string) => Promise<void>
   onSelect: (block: SelectedBlock) => void
   onDragStart: (block: SelectedBlock, event: MouseEvent) => void
   onDragEnter: (block: SelectedBlock) => void
@@ -256,7 +259,7 @@ const PlanDocument = memo(function PlanDocument({ markdown, images, revisionID, 
       <DocumentImages images={images}><ReactMarkdown remarkPlugins={[remarkGfm, remarkOutermostBlocks]} components={planMarkdownComponents}>{markdown}</ReactMarkdown></DocumentImages>
     </article>
     {generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-6 rounded border border-amber-900/50 bg-zinc-950 p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-amber-300/80">Findings on the whole document</h2><div className="space-y-2">{generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
-    {generalComments.length > 0 && <section role="region" aria-label="General feedback" className="mt-6 rounded border border-zinc-800 bg-zinc-950 p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">General feedback</h2><div className="space-y-2">{generalComments.map(item => <EditableComment key={item.id} comment={item} onSave={body => onUpdateComment(item, body)}/>)}</div></section>}
+    {generalComments.length > 0 && <section role="region" aria-label="General feedback" className="mt-6 rounded border border-zinc-800 bg-zinc-950 p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-400">General feedback</h2><div className="space-y-2">{generalComments.map(item => <EditableComment key={item.id} comment={item} onSave={onUpdateComment && (body => onUpdateComment(item, body))}/>)}</div></section>}
   </div></main></PlanRenderContext.Provider>
 })
 
@@ -473,13 +476,13 @@ export function PlanPage() {
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem]">
       {compareWith
         ? <RevisionDiff shown={shown} markdown={data.revision.markdown} compareWith={compareWith} revisions={revisions.data} error={revisions.error}/>
-        : <PlanDocument markdown={data.revision.markdown} images={images} revisionID={data.revision.id} comments={localComments} findingFilter={findingFilter} onFindingFilter={setFindingFilter} selectedBlock={selectedBlock} onUpdateComment={editComment} onSelect={viewingLatest ? selectBlock : () => undefined} onDragStart={viewingLatest ? startDrag : () => undefined} onDragEnter={extendDrag} onDragEnd={endDrag}/>}
+        : <PlanDocument markdown={data.revision.markdown} images={images} revisionID={data.revision.id} comments={localComments} findingFilter={findingFilter} onFindingFilter={setFindingFilter} selectedBlock={selectedBlock} onUpdateComment={viewingLatest ? editComment : undefined} onSelect={viewingLatest ? selectBlock : () => undefined} onDragStart={viewingLatest ? startDrag : () => undefined} onDragEnter={extendDrag} onDragEnd={endDrag}/>}
       <aside ref={feedbackRef} role={feedbackModal ? "dialog" : undefined} aria-modal={feedbackModal || undefined} aria-label="Plan feedback" tabIndex={-1} className={`${feedbackOpen ? "fixed inset-2 z-50 flex shadow-2xl" : "hidden"} min-h-0 flex-col overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-4 lg:static lg:flex lg:rounded-none lg:border-y-0 lg:border-r-0`}>
         <div className="-mx-4 -mt-4 mb-4 flex min-h-14 shrink-0 items-center justify-between border-b border-zinc-800 px-4 lg:hidden">
           <h2 className="text-sm font-semibold text-zinc-200">Plan feedback</h2>
           <button aria-label="Close feedback" onClick={() => setFeedbackOpen(false)} className="flex h-11 w-11 items-center justify-center rounded text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"><X size={18}/></button>
         </div>
-        {data.questions.length > 0 && <><h2 className="text-xs font-semibold uppercase text-zinc-500">Choices</h2><div className="mt-3 space-y-4">{data.questions.map(item => <PlanQuestionControl key={item.id} question={item} response={data.responses.find(response => response.question_id === item.id)} disabled={busy} onRespond={body => run(() => respondToPlanQuestion(baseUrl, id, item.key, body))}/>)}</div></>}
+        {data.questions.length > 0 && <><h2 className="text-xs font-semibold uppercase text-zinc-500">Choices</h2><div className="mt-3 space-y-4">{data.questions.map(item => <PlanQuestionControl key={item.id} question={item} response={data.responses.find(response => response.question_id === item.id)} disabled={busy || !viewingLatest} onRespond={body => run(() => respondToPlanQuestion(baseUrl, id, item.key, body))}/>)}</div></>}
         <OtherRevisionFindings comments={localComments} revisionID={data.revision.id} filter={findingFilter}/>
         {viewingLatest && <div className="mt-4 border-t border-zinc-800 pt-4"><h2 className="text-xs font-semibold uppercase text-zinc-500">{selectedBlock ? (selectedBlock.label === "Comment on selected blocks" ? "Comment on selected blocks" : "Comment on selected block") : "General comment"}</h2>
           {selectedBlock && <div className="mt-2 rounded bg-indigo-950/40 p-2 text-xs text-indigo-200"><span className="line-clamp-3">{selectedBlock.text}</span><button aria-label="Clear selected block" onClick={() => setSelectedBlock(null)} className="mt-1 flex items-center gap-1 text-zinc-400"><X size={12}/> Clear</button></div>}

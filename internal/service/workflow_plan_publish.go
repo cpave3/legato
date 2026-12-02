@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,9 +39,15 @@ type planPublishAgents interface {
 	PromptAgent(ctx context.Context, agentID, prompt string) error
 }
 
+// planPublishRuns reads a run, for the file outputs a step may publish.
+type planPublishRuns interface {
+	GetWorkflowRun(ctx context.Context, runID string) (*store.WorkflowRunView, error)
+}
+
 // PlanPublishExecutor is plan.publish.
 type PlanPublishExecutor struct {
 	plans      PlanPublisher
+	runs       planPublishRuns
 	agents     planPublishAgents
 	binaryPath string
 	mu         sync.Mutex
@@ -50,10 +57,29 @@ type PlanPublishExecutor struct {
 	told map[string]int
 }
 
-// NewPlanPublishExecutor makes plan.publish. agents may be nil: a step with
-// an author then cannot tell it of changes, and says so.
-func NewPlanPublishExecutor(plans PlanPublisher, agents planPublishAgents, binaryPath string) *PlanPublishExecutor {
-	return &PlanPublishExecutor{plans: plans, agents: agents, binaryPath: binaryPath, told: map[string]int{}}
+// NewPlanPublishExecutor makes plan.publish. runs reads a run's file
+// outputs: body_path must be one of them. agents may be nil: a step with an
+// author then cannot tell it of changes, and says so.
+func NewPlanPublishExecutor(plans PlanPublisher, runs planPublishRuns, agents planPublishAgents, binaryPath string) *PlanPublishExecutor {
+	return &PlanPublishExecutor{plans: plans, runs: runs, agents: agents, binaryPath: binaryPath, told: map[string]int{}}
+}
+
+// managedOutput refuses a body_path that is not one of the run's file
+// outputs, Legato's own copy of a file an earlier step produced, as a
+// gate's body_path is: an agent's path (or a link in its folder) could
+// name a file only the host may read.
+func (e *PlanPublishExecutor) managedOutput(ctx context.Context, runID, path string) error {
+	if e.runs == nil {
+		return errors.New("plan.publish needs the run's file outputs, which this Legato was not given")
+	}
+	view, err := e.runs.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(view.Artifacts, func(artifact store.WorkflowArtifact) bool { return artifact.ManagedPath == path }) {
+		return nil
+	}
+	return fmt.Errorf("with body_path must be an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}: %q", path)
 }
 
 func (e *PlanPublishExecutor) Type() string { return PlanPublishStepType }
@@ -132,6 +158,9 @@ func (e *PlanPublishExecutor) Start(ctx context.Context, step ResolvedWorkflowSt
 	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
+	if err := e.managedOutput(ctx, step.RunID, target.in.Path); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
 	published, err := e.plans.Publish(ctx, target.in)
 	if err != nil {
 		return WorkflowExecutionResult{}, err
@@ -173,11 +202,11 @@ func (e *PlanPublishExecutor) changesMessage(target planPublishTarget, plan stor
 	}
 	return fmt.Sprintf("%sThe operator requested changes on revision %d of the plan %q (%s) on task %s. "+
 		"Read their comments and answers: %s plan feedback --json --task %s --name %s\n"+
-		"Revise %s to answer them, then publish the next revision under the same name: %s plan submit %s --task %s --name %s\n"+
+		"Revise the document you wrote (Legato published its copy, %s) to answer them, then publish your revised file as the next revision under the same name: %s plan submit <your file> --task %s --name %s\n"+
 		"The workflow waits for it, and for the operator's verdict on it.",
 		planPublishMessageTag, plan.LatestRevision, plan.Title, plan.ID, plan.TaskID,
 		command, shellQuoteArg(plan.TaskID), shellQuoteArg(plan.Name),
-		target.in.Path, command, shellQuoteArg(target.in.Path), shellQuoteArg(plan.TaskID), shellQuoteArg(plan.Name))
+		target.in.Path, command, shellQuoteArg(plan.TaskID), shellQuoteArg(plan.Name))
 }
 
 // shellQuoteArg is an argument as a POSIX shell reads it back.

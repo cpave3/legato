@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -80,23 +82,29 @@ func (p *PlanService) Publish(ctx context.Context, in PlanPublishInput) (*PlanPu
 // readPlanDocument reads the Markdown file a workflow publishes: an
 // absolute path of a regular file of text, not empty, of at most
 // MaxPlanDocumentBytes.
+//
+// The file is opened without following a link in its last part, without
+// blocking on a FIFO, and checked on the descriptor: a file someone else
+// may control is never swapped for another the host can read.
 func readPlanDocument(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("the plan's file must be an absolute path, not %q", path)
 	}
-	info, err := os.Stat(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return "", fmt.Errorf("the plan's file: %w", err)
+		return "", fmt.Errorf("the plan's file (a link is not followed): %w", err)
 	}
-	if !info.Mode().IsRegular() {
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		return "", fmt.Errorf("the plan's file %s is not a regular file", path)
 	}
-	if info.Size() > MaxPlanDocumentBytes {
-		return "", fmt.Errorf("the plan's file %s is larger than %d bytes", path, MaxPlanDocumentBytes)
-	}
-	raw, err := os.ReadFile(path)
+	raw, err := io.ReadAll(io.LimitReader(file, MaxPlanDocumentBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("the plan's file: %w", err)
+	}
+	if len(raw) > MaxPlanDocumentBytes {
+		return "", fmt.Errorf("the plan's file %s is larger than %d bytes", path, MaxPlanDocumentBytes)
 	}
 	if !utf8.Valid(raw) {
 		return "", fmt.Errorf("the plan's file %s is not text", path)

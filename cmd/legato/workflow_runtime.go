@@ -144,7 +144,7 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	refine := service.NewRefineSteps(runner, config.ResolveDataDir(cfg), binary, repoCache)
 	refine.SetPlans(plans)
 	executors = append(executors, refine.Executors()...)
-	executors = append(executors, service.NewPlanPublishExecutor(plans, runner, binary))
+	executors = append(executors, service.NewPlanPublishExecutor(plans, db, runner, binary))
 	executors = append(executors, learningWorkflowExecutors(db, learningSvc, runner, binary)...)
 	var moveSync service.CardMoveSync
 	if configured, ok := opts.Sync.(service.CardMoveSync); ok {

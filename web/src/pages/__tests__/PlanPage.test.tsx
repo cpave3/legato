@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { PlanPage } from "../PlanPage"
-import type { PlanComment, PlanRevision } from "../../lib/plan"
+import type { PlanComment, PlanQuestion, PlanRevision } from "../../lib/plan"
 
 const { refresh, addPlanComment, updatePlanComment, askPlanQuestion, respondToPlanQuestion, planAction, initializeMermaid, renderMermaid, renderWiremark } = vi.hoisted(() => ({
   refresh: vi.fn(async () => undefined),
@@ -23,7 +23,7 @@ let planRevisions: PlanRevision[] = []
 const planData = {
   plan: { id:"pl-1", task_id:"T-1", name:"", title:"Block comments", summary:"", status:"proposed", latest_revision:1, created_at:"", updated_at:"", kind:"plan" as string },
   revision: { id:"rev-1", plan_id:"pl-1", revision:1, markdown, manifest_json:"{}", created_at:"" },
-  questions: [], responses: [], comments: [] as PlanComment[], messages: [],
+  questions: [] as PlanQuestion[], responses: [], comments: [] as PlanComment[], messages: [],
 }
 
 vi.mock("mermaid",()=>({default:{initialize:initializeMermaid,render:renderMermaid}}))
@@ -46,6 +46,7 @@ beforeEach(()=>{
   planData.plan.kind="plan"
   planRevisions=[]
   planData.comments=[]
+  planData.questions=[]
   refresh.mockClear(); addPlanComment.mockReset(); updatePlanComment.mockReset(); askPlanQuestion.mockReset(); respondToPlanQuestion.mockReset(); planAction.mockReset(); renderMermaid.mockReset(); renderWiremark.mockReset()
   renderMermaid.mockResolvedValue({svg:"<svg><text>Rendered diagram</text></svg>"})
   renderWiremark.mockReturnValue({svg:"<svg><text>Rendered mockup</text></svg>",diagnostics:[]})
@@ -443,9 +444,15 @@ describe("PlanPage as a document surface (LEG-766)", () => {
     publishedSpec()
     planData.revision.revision=1
     planData.revision.id="rev-1"
+    planData.comments=[...planData.comments, { id:"op-1", revision_id:"rev-1", body:"Mine, on revision 1", selected_text:"", prefix:"", suffix:"", created_at:"" }]
+    planData.questions=[{ id:"q-1", key:"region", kind:"free_text", prompt:"Which region?", rationale:"", required:false, options_json:"[]", recommended_json:"[]" }]
     renderPage("/plans/pl-1?revision=1")
     expect(screen.getByText(/You are reading revision 1 of 2/)).toBeTruthy()
     expect(screen.queryByLabelText("General plan comment")).toBeNull()
+    // Answers and edits go to the latest revision: here they are read-only.
+    expect(screen.getByText("Mine, on revision 1")).toBeTruthy()
+    expect(screen.queryByRole("button", {name: "Edit comment"})).toBeNull()
+    expect(screen.getByRole("button", {name: "Save answer"})).toBeDisabled()
     expect((screen.getByLabelText("Revision") as HTMLSelectElement).value).toBe("1")
   })
 })

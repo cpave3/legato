@@ -17,7 +17,7 @@ var planPublishSpec = ExecutorSpec{
 	With: []Field{
 		{Name: "task", Kind: KindTaskOrID, Label: "On the task", Description: "The task the plan is on", Required: true, Essential: true, Order: 1},
 		{Name: "name", Kind: KindString, Label: "Plan name", Description: "Names the plan on its task: the same name publishes the next revision of the same plan", Required: true, Essential: true, Order: 2},
-		{Name: "body_path", Kind: KindPath, Label: "Markdown file", Description: "The file to publish, such as a step's file output; its images are files of its folder", Required: true, Essential: true, Order: 3},
+		{Name: "body_path", Kind: KindPath, Label: "Markdown file", Description: "An earlier step's file output to publish, ${{ steps.<id>.outputs.<file>.path }}: Legato's own copy, never a path an agent could make a link; its images are files of its folder", Required: true, Essential: true, Order: 3},
 		{Name: "kind", Kind: KindString, Label: "Kind", Description: "What the document is", Default: "plan", Enum: []string{"plan", "spec", "triage", "design"}, Essential: true, Order: 4},
 		{Name: "approval", Kind: KindString, Label: "Approval", Description: "none: published, the step succeeds at once; required: the step waits for the operator's verdict", Default: PlanApprovalRequired, Enum: []string{PlanApprovalNone, PlanApprovalRequired}, Checked: true, Invalid: "must be none or required", Essential: true, Order: 5},
 		{Name: "title", Kind: KindString, Label: "Title", Description: "The plan's title; the file's first # heading when empty, else the name", Order: 6},

@@ -212,7 +212,7 @@ func (p *PlanService) SubmitBundle(ctx context.Context, taskID, name, bundle str
 	return p.storeRevision(ctx, planDraft{
 		taskID: taskID, name: name, manifest: manifest, manifestJSON: string(manifestBytes), markdown: string(markdown),
 		label: filepath.Base(markdownPath), imageDir: bundleDir, kind: kind, approval: approval,
-		source: store.PlanSourceAgent, sourcePath: sourcePath, origin: origin,
+		sourcePath: sourcePath, origin: origin,
 	})
 }
 
@@ -294,7 +294,7 @@ func (p *PlanService) storeRevision(ctx context.Context, draft planDraft) (*Plan
 	}
 	plan := store.Plan{ID: planID, TaskID: taskID, Name: name, Title: draft.manifest.Title,
 		Summary: draft.manifest.Summary, Status: status, LatestRevision: revisionNumber, SourceBundlePath: draft.sourcePath,
-		Kind: kind, Approval: approval, Source: draft.source}
+		Kind: kind, Approval: approval, Source: next.source}
 	revision := store.PlanRevision{ID: revisionID, PlanID: planID, Revision: revisionNumber,
 		Markdown: draft.markdown, ManifestJSON: draft.manifestJSON, Images: keptImages}
 	origin := draft.origin
@@ -350,13 +350,17 @@ type planRevisionSlot struct {
 	planID                 string
 	number                 int
 	kind, approval, status string
+	// source is who delivers its verdicts: the draft's, else an existing
+	// plan's (an author resubmitting a workflow's plan keeps it the
+	// workflow's), else agent.
+	source string
 }
 
 // nextRevision is where a draft lands: a new plan's first revision, or an
 // existing plan's next, which keeps its kind and approval unless the draft
 // names them.
 func (p *PlanService) nextRevision(ctx context.Context, draft planDraft) (planRevisionSlot, error) {
-	slot := planRevisionSlot{planID: "pl-" + draft.taskID, number: 1, kind: draft.kind, approval: draft.approval}
+	slot := planRevisionSlot{planID: "pl-" + draft.taskID, number: 1, kind: draft.kind, approval: draft.approval, source: draft.source}
 	if draft.name != "" {
 		slot.planID += "-" + draft.name
 	}
@@ -366,11 +370,13 @@ func (p *PlanService) nextRevision(ctx context.Context, draft planDraft) (planRe
 		slot.planID, slot.number = existing.ID, existing.LatestRevision+1
 		slot.kind = cmp.Or(slot.kind, existing.Kind)
 		slot.approval = cmp.Or(slot.approval, existing.Approval)
+		slot.source = cmp.Or(slot.source, existing.Source)
 	case !errors.Is(err, store.ErrNotFound):
 		return slot, err
 	}
 	slot.kind = cmp.Or(slot.kind, store.PlanKindPlan)
 	slot.approval = cmp.Or(slot.approval, store.PlanApprovalRequired)
+	slot.source = cmp.Or(slot.source, store.PlanSourceAgent)
 	slot.status = "proposed"
 	if slot.approval == store.PlanApprovalNone {
 		slot.status = store.PlanStatusPublished
@@ -891,6 +897,10 @@ func validatePlanBundleForCleanup(path string) error {
 	}
 	for _, marker := range []string{"plan.md", "plan.json"} {
 		info, err := os.Stat(filepath.Join(path, marker))
+		if marker == "plan.json" && errors.Is(err, os.ErrNotExist) {
+			// plan.json is optional (LEG-766): plan.md marks the bundle.
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("validate plan bundle %q: %s: %w", path, marker, err)
 		}

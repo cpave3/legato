@@ -169,3 +169,62 @@ func TestAnchorQuoteKeepsWholeCharactersAround(t *testing.T) {
 		}
 	}
 }
+
+// An author answering a workflow's request for changes resubmits with
+// legato plan submit: the plan stays the workflow's, so its verdicts still
+// reach the step that published it, not Legato's plan messages.
+func TestResubmittingAWorkflowsPlanKeepsItTheWorkflows(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newReviewTestStore(t)
+	createTask(t, s, "task-1")
+	svc := NewPlanService(s, nil, nil)
+	path := writePlanFile(t, t.TempDir(), "spec.md", "# Spec\n\nOne.\n")
+	published, err := svc.Publish(ctx, PlanPublishInput{TaskID: "task-1", Name: "spec", Approval: store.PlanApprovalRequired, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	planID := published.View.Plan.ID
+	if err := svc.RequestChanges(ctx, planID); err != nil {
+		t.Fatal(err)
+	}
+	writePlanFile(t, filepath.Dir(path), "spec.md", "# Spec\n\nTwo.\n")
+	view, err := svc.SubmitBundle(ctx, "task-1", "spec", path, PlanOriginInput{}, PlanSubmitOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Plan.Source != store.PlanSourceWorkflow || view.Plan.LatestRevision != 2 {
+		t.Fatalf("plan = %+v", view.Plan)
+	}
+	if err := svc.Approve(ctx, planID); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := svc.Inbox(ctx, "task-1", false); len(items) != 0 {
+		t.Fatalf("plan messages = %+v", items)
+	}
+}
+
+// A bundle with plan.md alone can be cleaned up once complete.
+func TestABundleWithoutPlanJSONIsCleanedUp(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newReviewTestStore(t)
+	createTask(t, s, "task-1")
+	svc := NewPlanService(s, nil, nil)
+	bundle := t.TempDir()
+	writePlanFile(t, bundle, "plan.md", "# Plan\n\nDo it.\n")
+	view, err := svc.Submit(ctx, "task-1", "p", bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Approve(ctx, view.Plan.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.Complete(ctx, view.Plan.ID)
+	if err != nil || !result.CleanedUp {
+		t.Fatalf("complete = %+v, %v", result, err)
+	}
+	if _, err := os.Stat(bundle); !os.IsNotExist(err) {
+		t.Fatalf("bundle still there: %v", err)
+	}
+}
