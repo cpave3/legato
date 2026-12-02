@@ -303,28 +303,30 @@ func (s *WorkflowService) CheckPlanPublishes(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: %w", attempt.Path, err))
 			continue
 		}
-		if settled == nil {
-			continue
-		}
-		if settled.failure != "" {
-			_, err = s.FailWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, settled.failure)
-		} else {
-			_, err = s.CompleteWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, settled.outputs)
-		}
-		var recorded *StepRecordedError
-		switch {
-		case errors.Is(err, store.ErrWorkflowStateConflict):
-			// Another Legato settled it.
-		case err == nil, errors.As(err, &recorded):
-			executor.forget(attempt.ID)
-			if err != nil {
-				errs = append(errs, err)
-			}
-		default:
-			errs = append(errs, err)
+		if settled != nil {
+			errs = append(errs, s.settlePlanPublish(ctx, executor, attempt, settled))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// settlePlanPublish completes or fails a waiting plan.publish step as its
+// plan's verdict says. A step another Legato settled first is no error.
+func (s *WorkflowService) settlePlanPublish(ctx context.Context, executor *PlanPublishExecutor, attempt store.WorkflowStepAttempt, settled *planPublishSettlement) error {
+	var err error
+	if settled.failure != "" {
+		_, err = s.FailWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, settled.failure)
+	} else {
+		_, err = s.CompleteWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, settled.outputs)
+	}
+	var recorded *StepRecordedError
+	if errors.Is(err, store.ErrWorkflowStateConflict) {
+		return nil
+	}
+	if err == nil || errors.As(err, &recorded) {
+		executor.forget(attempt.ID)
+	}
+	return err
 }
 
 // StartPlanPublishLoop settles the waiting plan.publish steps at once,
