@@ -11,15 +11,14 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
-	workflowengine "github.com/cpave3/legato/internal/engine/workflow"
 )
 
-// PlanPublishStepType is plan.publish (LEG-766): a Markdown file published
+// PlanPublishStepType is plan.publish (LEG-766; workflowengine.PlanPublishStepType): a Markdown file published
 // as the next revision of a named plan on a task. With approval none the
 // step succeeds at once; with required it waits on the plan (WorkflowStep-
 // Waiting), and the host's plan-publish loop (StartPlanPublishLoop) settles
 // it from the operator's verdict.
-const PlanPublishStepType = workflowengine.PlanPublishStepType
+const PlanPublishStepType = "plan.publish"
 
 // planPublishMessageTag opens every message the step sends the author.
 const planPublishMessageTag = "[legato plan] "

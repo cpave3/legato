@@ -1,11 +1,13 @@
 ---
 title: Plans
-description: Agents propose a plan before they change code; you comment, answer its questions and approve it.
+description: Agents propose a plan before they change code, and workflows publish documents such as specs; you comment, compare revisions and approve.
 sidebar:
   order: 50
 ---
 
 A plan is an agent's proposal for a piece of work, written before it changes any code. You read it in the web UI or the TUI, answer the questions the agent asks, comment on any part of it, and then approve it, ask for changes or reject it. The agent starts work only after you approve. Use a plan when a change is large enough that you want to agree the approach first.
+
+A plan can also be a document a workflow publishes, such as a spec that a [refinement](/legato/using/workflows/#refining-an-artifact-refine) revises round by round. Such a plan needs no approval: you read it, compare its revisions and see what a critic found in each (see [Published plans](#published-plans)).
 
 A plan is not the same as a swarm plan, which splits work between several agents (see [Swarms](/legato/using/swarms/)), or a review tour, which you read after the work is done (see [Reviews](/legato/using/reviews/)).
 
@@ -14,7 +16,7 @@ A plan is not the same as a swarm plan, which splits work between several agents
 The agent writes the plan as a folder, the bundle, normally under `.legato/plans/<name>/`:
 
 - `plan.md`: the plan itself, in Markdown. This is what you read, comment on and approve.
-- `plan.json`: the plan's title and the questions the agent wants you to answer.
+- `plan.json`, when the plan has more to say than its title: its title, summary and the questions the agent wants you to answer. Without it, the plan's title is the first `#` heading of `plan.md`.
 - image files that `plan.md` shows, by convention in `assets/` (see [Image files](#image-files)).
 
 Then it submits the bundle:
@@ -23,7 +25,9 @@ Then it submits the bundle:
 legato plan submit .legato/plans/search
 ```
 
-Legato checks both files and keeps a copy of them as a revision. When the agent submits the bundle again, that is a new revision. Your comments stay with the revision you made them on, so the agent can edit its files without losing them.
+The bundle can also be a single Markdown file, such as `legato plan submit spec.md --name spec`: its folder is then its bundle for images, and its first `#` heading is its title.
+
+Legato checks the files and keeps a copy of them as a revision. When the agent submits the bundle again, that is a new revision. Your comments stay with the revision you made them on, so the agent can edit its files without losing them.
 
 ### `plan.json`
 
@@ -49,7 +53,7 @@ Legato checks both files and keeps a copy of them as a revision. When the agent 
 }
 ```
 
-- `schema_version` is `1`, and `title` is required. `summary` and `questions` are optional.
+- `plan.json` is optional. When it is there, `schema_version` is `1` and `title` is required; `summary` and `questions` are optional.
 - Each question has an `id` that stays the same across revisions, a `kind` (`single_choice`, `multiple_choice` or `free_text`), a `prompt`, and optionally a `rationale`, `required`, `options` and `recommended_options`.
 - Each option has a unique `id`, a `label` and an optional `description`.
 
@@ -105,11 +109,40 @@ draft files → proposed → changes_requested → proposed → approved → com
 
 An agent can also withdraw a plan that is not yet approved, with `legato plan withdraw`.
 
+## Published plans
+
+Some documents are for reading, not for approving: a spec a workflow refines, a triage report, a design. They are plans that need no approval, and their status is **published**.
+
+- A published plan never enters the plan queue, [Attention](/legato/using/attention/) or Needs you, and has no Approve, Request changes or Reject. You can still comment on it and ask about it.
+- Each plan has a **kind**: `plan` (the default), `spec`, `triage` or `design`. The plan's page and the task's **Plans** tab show it as a label.
+- A workflow publishes one with the `plan.publish` step, or the `refine` workflow does for each round (see [Workflows](/legato/using/workflows/#publishing-a-plan-planpublish)). An agent publishes one with `legato plan submit <bundle> --kind spec --no-approval`.
+- Submitting again under the same name adds a revision to the same plan. A plan keeps its kind and approval unless the submission says otherwise.
+
+## Revisions and the diff
+
+A plan's page shows its latest revision. When it has more than one:
+
+- **Revision** chooses one to read. An earlier revision is read-only: you comment on the latest.
+- **Compare with** shows what changed between the revision you are reading and another, line by line.
+
+The page's address keeps both (`/plans/<id>?revision=1&compare=2`), so you can share a link to a diff.
+
+## A critic's findings
+
+When the `refine` workflow refines a document, each critic's findings appear on the revision the critic read, styled apart from your comments:
+
+- A finding about words in the document sits beside the block they are in. One whose words are not in that revision, word for word, is listed under the document as a finding about the whole document. Legato never guesses at a place.
+- Each shows its severity (**blocking** or **minor**), its round, its title and detail, and how the author resolved it: **Open**, **Edited** or **Out of scope**, with the words of the document that resolved it.
+- On a later revision, the findings of earlier ones are listed beside the document, with the words they were about, so you can see what each round answered.
+- **All**, **Blocking** and **Open** above the document filter them.
+- Findings are read-only. They are never sent to the agent as your change request, and never hold up an approval.
+
 ## Reading a plan in the web UI
 
 Open **Plans** in the navigation, or go to `/plans`. The queue lists the plans that need a decision. Open one to read it.
 
 - **Questions.** Answer the agent's questions in the plan. You cannot approve until every required one has an answer.
+- **Kinds and revisions.** The kind is beside the title, and **Revision** and **Compare with** below it (see [Revisions and the diff](#revisions-and-the-diff)).
 - **Comments.** Select any text, a diagram or an image, and comment on it. A comment on a diagram or an image is about the whole block. Comments are drafts until you request changes. **General feedback** is for comments about the plan as a whole.
 - **Q&A.** Ask the agent a question about the plan. It answers in the conversation beside the plan, without a new revision. When the agent is not running, the question is kept and you see a warning.
 - **Images.** An image is drawn in place. Click it, or press Enter on it, to see it over the whole window, with the plan's other images to step through.
@@ -140,7 +173,7 @@ Agents use these; you rarely need them. The [CLI reference](/legato/reference/cl
 
 ```text
 legato plan validate <markdown-file>
-legato plan submit <directory> [--task ID] [--name NAME] [--review-pass ID] [--finding ID]...
+legato plan submit <directory|markdown-file> [--task ID] [--name NAME] [--kind KIND] [--no-approval] [--review-pass ID] [--finding ID]...
 legato plan show --json [--task ID] [--name NAME]
 legato plan feedback --json [--task ID] [--name NAME]
 legato plan status --json [--task ID] [--name NAME]
@@ -153,7 +186,8 @@ legato plan withdraw [--task ID] [--name NAME]
 
 - Inside an agent session, `--task` defaults to `LEGATO_TASK_ID` and `--name` to `LEGATO_PLAN_NAME`.
 - `show`, `feedback` and `status` without a name read the task's unnamed plan, else its latest one, so `legato plan show --task LEG-160` finds a plan whatever it is called. The other commands need the plan's name.
-- Scripts and the Reeve can read plans over the API: `GET /api/tasks/<id>/plans` lists a task's plans, newest first, and `GET /api/plans/<plan-id>` reads one, with its text, revision and status. See the [API reference](/legato/reference/api/).
+- `--kind` is `plan`, `spec`, `triage` or `design`; `--no-approval` publishes the plan. Without them a new plan is a `plan` that waits for approval, and a plan submitted again keeps its own.
+- Scripts and the Reeve can read plans over the API: `GET /api/tasks/<id>/plans` lists a task's plans, newest first, each with its kind, and `GET /api/plans/<plan-id>` reads one, with its text, revision and status; `?revision=N` reads an earlier revision. See the [API reference](/legato/reference/api/).
 - `legato plan answer` answers a question you asked in Q&A. With `--file`, it reads the Markdown from a file, or from standard input with `--file -`, so the shell cannot change it. An answer read from a file can show image files: by an absolute path, or relative to the answer file's folder (the working directory for standard input). The same image checks apply, except that the file may be anywhere.
 - `legato plan claim` hands an existing plan to the agent that runs it, and `legato plan inbox` prints the comments and questions waiting for that agent.
 

@@ -159,7 +159,7 @@ See [Claude Code](/legato/agent-tools/claude-code/), [Codex](/legato/agent-tools
 An agent uses these commands to propose a plan and act on your feedback. `--task` and `--name` choose the plan; inside a session they default to `LEGATO_TASK_ID` and `LEGATO_PLAN_NAME`. See [Plans](/legato/using/plans/).
 
 - `legato plan validate <markdown-file>`: check a plan's Markdown, its diagrams and the image files it names, without a task or a database. Exit `2` means the plan has errors.
-- `legato plan submit <bundle-dir> [--task <id>] [--name <name>] [--json]`: submit the `plan.md` and `plan.json` in a folder as a new revision.
+- `legato plan submit <bundle-dir|markdown-file> [--task <id>] [--name <name>] [--kind plan|spec|triage|design] [--no-approval] [--json]`: submit the `plan.md` (and `plan.json`, when there is one) in a folder, or a Markdown file, as a new revision. Without `plan.json` the title is the first `#` heading. `--kind` sets the plan's kind and `--no-approval` publishes it, so it never waits for approval; a plan submitted again keeps its own unless told.
 - `legato plan show [--task <id>] [--name <name>] [--json]`: print the current revision with its comments and questions. Without a name, it shows the task's unnamed plan, else its latest one.
 - `legato plan feedback [--task <id>] [--name <name>] [--json]`: print the same, for reading your feedback.
 - `legato plan status [--task <id>] [--name <name>] [--json]`: print the plan's state and revision. Without a name, as `plan show`. The commands that change a plan still need its name, unless it is the unnamed one.
