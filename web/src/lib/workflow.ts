@@ -28,7 +28,8 @@ export type WorkflowRun = { id:string; workflow_name:string; workflow_title:stri
 // path keys a step instance in its run (each/2/build in a loop's pass, LEG-490); step_id is its ID alone.
 export type WorkflowStepRun = { run_id:string; step_id:string; path?:string; parent_path?:string; pass?:number|null; step_order:number; title:string; executor_type:string; definition_json?:string; resolved_inputs_json:string; outputs_json:string; status:string; latest_attempt:number; error?:string; error_code?:string; error_link?:string; output_warning?:string; child_run_id?:string; started_at?:string; completed_at?:string }
 /** GateDetails is what a gate step asks (a run view's details, by step). */
-export type GateDetails = { title:string; body?:string; options:string[]; choice?:string }
+// plan is the plan the gate decides on, by ID (the gate's plan field).
+export type GateDetails = { title:string; body?:string; options:string[]; choice?:string; plan?:string }
 /** WorkflowCallDetails is a workflow.run step's child run (LEG-489). */
 export type WorkflowCallDetails = { run_id:string; workflow:string; title:string; status:string }
 export type WorkflowAttempt = { id:string; run_id:string; step_id:string; path?:string; attempt_number:number; executor_type:string; agent_session_id?:number; task_id?:string; agent_id?:string; tmux_session?:string; agent_kind?:string; tier?:string; account?:string; working_dir?:string; status:string; error?:string; agent_activity?:string; needs_attention?:boolean; attention_reason?:string; attention_signal?:string; attention_actions?:string[]; attention_steward?:boolean; resumable?:boolean; held?:{ signal:string; since:string; checking?:string } | null; started_at:string; ended_at?:string }

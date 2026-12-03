@@ -290,7 +290,7 @@ describe("web request traffic", () => {
       const path = requestPath(input)
       counts.set(path, (counts.get(path) ?? 0) + 1)
       if (path === "/api/navigation-summary") return response({ attention: 0, review: 0, plans: 1, workflow_attention: 0, agents: 0 })
-      if (path === "/api/plans/queue") return response([])
+      if (path === "/api/plans") return response([])
       if (path === "/api/attention") return response({ items: [], total: 0, hidden_groups: 0 })
       throw new Error(`unexpected request: ${path}`)
     }))
@@ -298,7 +298,7 @@ describe("web request traffic", () => {
     const client = createQueryClient()
     render(<QueryClientProvider client={client}><QuerySyncProvider><MemoryRouter initialEntries={["/plans"]}><Routes><Route element={<Layout/>}><Route path="/plans" element={<PlanQueuePage/>}/></Route></Routes></MemoryRouter></QuerySyncProvider></QueryClientProvider>)
 
-    await waitFor(() => expect(counts.get("/api/plans/queue")).toBe(1))
+    await waitFor(() => expect(counts.get("/api/plans")).toBe(1))
     expect(counts.get("/api/navigation-summary")).toBe(1)
     expect(counts.has("/api/review/queue")).toBe(false)
     expect(counts.has("/api/workflow-runs")).toBe(false)
@@ -311,9 +311,9 @@ describe("web request traffic", () => {
       act(() => {
         for (let index = 0; index < 20; index++) websocket.handler?.({ type: "plan_changed", plan_id: `plan-${index}` })
       })
-      expect(counts.get("/api/plans/queue")).toBe(1)
+      expect(counts.get("/api/plans")).toBe(1)
       await act(async () => { await vi.advanceTimersByTimeAsync(75) })
-      expect(counts.get("/api/plans/queue")).toBe(2)
+      expect(counts.get("/api/plans")).toBe(2)
       expect(counts.get("/api/navigation-summary")).toBe(2)
       expect(counts.get("/api/attention")).toBe(1)
     } finally {

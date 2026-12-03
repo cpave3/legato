@@ -1,13 +1,78 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
+import type { PlanListItem } from "../../lib/plan"
 import { PlanQueuePage } from "../PlanQueuePage"
 
 const refresh = vi.fn()
-afterEach(cleanup)
+const workflowStepAction = vi.fn(async () => ({}))
+afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-vi.mock("../../hooks/usePlan",()=>({usePlanQueue:()=>({data:[{plan_id:"pl-1",task_id:"task-1",name:"",title:"Search plan",summary:"Add FTS",status:"proposed",revision:2,unanswered_required:1,updated_at:""}],loading:false,error:null,refresh})}))
+const item = (over: Partial<PlanListItem>): PlanListItem => ({ plan_id: "pl-1", task_id: "LEG-1", name: "", title: "Plan", summary: "", status: "proposed", revision: 1, unanswered_required: 0, updated_at: "2026-12-01 10:00:00", kind: "plan", approval: "required", group: "waiting", ...over })
+const plans: PlanListItem[] = [
+  item({ plan_id: "pl-search", title: "Search plan", summary: "Add FTS", revision: 2, unanswered_required: 1 }),
+  item({ plan_id: "pl-spec", task_id: "LEG-7", title: "Goldfish spec", status: "published", kind: "spec", approval: "none", revision: 3,
+    gate: { run_id: "wr-1", run_title: "jira-spec-goldfish", step: "approve", title: "Approve the spec to build it?", options: ["Build it", "Stop"] } }),
+  item({ plan_id: "pl-recent", task_id: "LEG-8", title: "Recent spec", status: "published", kind: "spec", group: "recent" }),
+  item({ plan_id: "pl-old", task_id: "LEG-9", title: "Old triage", status: "completed", kind: "triage", group: "older" }),
+]
 
-describe("PlanQueuePage",()=>{it("links proposed plans and shows unresolved choices",()=>{render(<MemoryRouter><PlanQueuePage/></MemoryRouter>);expect(screen.getByRole("heading",{name:"Search plan"})).toBeTruthy();expect(screen.getByText("1 required")).toBeTruthy();expect(screen.getByRole("link").getAttribute("href")).toBe("/plans/pl-1")})})
+vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
+vi.mock("../../hooks/usePlan", () => ({ usePlans: () => ({ data: plans, loading: false, error: null, refresh }) }))
+vi.mock("../../lib/workflow", () => ({ workflowStepAction: (...args: unknown[]) => workflowStepAction(...(args as [])) }))
 
-it("refreshes plans through a named control", () => { render(<MemoryRouter><PlanQueuePage/></MemoryRouter>); fireEvent.click(screen.getByRole("button", {name: "Refresh plan queue"})); expect(refresh).toHaveBeenCalledOnce() })
+const show = () => render(<MemoryRouter><PlanQueuePage /></MemoryRouter>)
+const section = (name: string) => screen.getByRole("region", { name })
+
+describe("PlanQueuePage", () => {
+  it("puts the plans waiting for the operator first, then those updated recently", () => {
+    show()
+    const waiting = section("Waiting for you")
+    expect(within(waiting).getByRole("link", { name: /Search plan/ }).getAttribute("href")).toBe("/plans/pl-search")
+    expect(within(waiting).getByText("1 required")).toBeTruthy()
+    const spec = within(waiting).getByRole("link", { name: /Goldfish spec/ })
+    expect(spec.getAttribute("href")).toBe("/plans/pl-spec")
+    expect(within(spec).getByText("spec")).toBeTruthy()
+    expect(within(spec).getByText("LEG-7")).toBeTruthy()
+    expect(within(spec).getByText("rev 3")).toBeTruthy()
+    expect(within(spec).getByText("published")).toBeTruthy()
+    expect(within(waiting).getByText("Approve the spec to build it?")).toBeTruthy()
+    expect(within(waiting).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/workflows/runs/wr-1")
+    expect(within(section("Recently updated")).getByRole("link", { name: /Recent spec/ })).toBeTruthy()
+    expect(screen.queryByText("Old triage")).toBeNull()
+  })
+
+  it("takes a gate's choice from the row", async () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: "Build it" }))
+    await waitFor(() => expect(workflowStepAction).toHaveBeenCalledWith("", "wr-1", "approve", "choose:Build it"))
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it("asks before Stop ends the run", async () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }))
+    expect(workflowStepAction).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop the run" }))
+    await waitFor(() => expect(workflowStepAction).toHaveBeenCalledWith("", "wr-1", "approve", "choose:Stop"))
+  })
+
+  it("lists every plan under All, filtered by kind and status", () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: /All plans/ }))
+    const all = section("All plans")
+    expect(within(all).getAllByRole("link")).toHaveLength(4)
+    fireEvent.change(within(all).getByLabelText("Kind"), { target: { value: "spec" } })
+    expect(within(all).getAllByRole("link").map(link => link.getAttribute("href"))).toEqual(["/plans/pl-spec", "/plans/pl-recent"])
+    fireEvent.change(within(all).getByLabelText("Status"), { target: { value: "completed" } })
+    expect(within(all).queryAllByRole("link")).toHaveLength(0)
+    fireEvent.change(within(all).getByLabelText("Kind"), { target: { value: "" } })
+    expect(within(all).getByRole("link", { name: /Old triage/ })).toBeTruthy()
+  })
+
+  it("refreshes plans through a named control", () => {
+    show()
+    fireEvent.click(screen.getByRole("button", { name: "Refresh plans" }))
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+})

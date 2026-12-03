@@ -42,6 +42,7 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
       break
     case "plan_changed":
       exact(queryKeys.planQueue(baseUrl))
+      exact(queryKeys.plans(baseUrl))
       // The plan, each revision of it read, and its revisions.
       if (message.plan_id) prefix(queryKeys.plan(baseUrl, message.plan_id))
       exact(queryKeys.navigationSummary(baseUrl))
@@ -89,6 +90,9 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.reviewQueue(baseUrl, false))
         exact(queryKeys.reviewQueue(baseUrl, true))
         prefix([baseUrl, "review-brief"])
+        // A gate that waits, or no longer waits, on a plan moves it on
+        // the Plans page.
+        exact(queryKeys.plans(baseUrl))
       }
       break
     case "agent_ui_changed":
