@@ -42,7 +42,7 @@ export function DesignsPage() {
       {data && <div className="mx-auto grid max-w-4xl gap-6">
         <div className="flex flex-wrap gap-3">
           <input type="search" aria-label="Search designs" placeholder="Search by title or task" value={search} onChange={event => setSearch(event.target.value)}
-            className="min-h-11 min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-3 text-sm text-zinc-200 placeholder:text-zinc-600" />
+            className="min-h-11 min-w-0 basis-full rounded border border-zinc-700 bg-zinc-950 px-3 text-sm sm:basis-0 sm:flex-1 text-zinc-200 placeholder:text-zinc-600" />
           <label className="flex items-center gap-2 text-xs text-zinc-500">Status<select className={select} value={status} onChange={event => setStatus(event.target.value)}><option value="">Any</option>{STATUSES.map(s => <option key={s} value={s}>{s.replace(/_/g, " ")}</option>)}</select></label>
         </div>
         {GROUPS.map(({ group, name, empty }) => {
