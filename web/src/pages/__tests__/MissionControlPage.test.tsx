@@ -103,6 +103,21 @@ describe("page 1 of the design", () => {
     expect(within(rows[0]).getByRole("link", { name: /Make the timing/ })).toHaveAttribute("href", "/mission/LEG-731")
   })
 
+  // LEG-788: a brief is the most common thing that waits for the operator,
+  // and says so as loudly here as on Shipping.
+  it("sets a brief apart, with the way into it", async () => {
+    const brief = item("LEG-781", { state: "needs_decision", lane: "needs_you", decision: { id: "brief:rb-1", kind: "brief", verb: "Work through brief", target: "/review/brief/rl-7",
+      reason: "The review waits for you to work through its brief: 7 things", since: ago(25) } })
+    open(viewOf([brief, decided("LEG-1")]))
+    const rows = within(await screen.findByRole("region", { name: "Needs you" })).getAllByRole("listitem")
+    const row = rows.find((each) => within(each).queryByText("LEG-781"))!
+    expect(row).toHaveAttribute("data-decision", "brief")
+    expect(within(row).getByText("Brief")).toBeInTheDocument()
+    expect(row).toHaveTextContent("The review waits for you to work through its brief: 7 things")
+    expect(within(row).getByRole("link", { name: "Work through brief: LEG-781" })).toHaveAttribute("href", "/review/brief/rl-7")
+    expect(rows.find((each) => each !== row)).not.toHaveAttribute("data-decision", "brief")
+  })
+
   it("says what heals itself and what needs a nudge, and nudges", async () => {
     open(main)
     const rows = within(await screen.findByRole("region", { name: "Stalled" })).getAllByRole("listitem")
