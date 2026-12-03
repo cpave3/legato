@@ -292,7 +292,7 @@ func TestPassAndWaitSayWhereALoopStands(t *testing.T) {
 	}
 	r.worker.ReviewGitHub.MergePR(12)
 	r.tick()
-	if got, err := r.worker.Reviews.Wait(ctx, id); err != nil || got.State != service.ReviewWaitClosed {
+	if got, err := r.worker.Reviews.Wait(ctx, id); err != nil || got.State != service.ReviewWaitMerged {
 		t.Fatalf("after the merge: %+v, %v", got, err)
 	}
 	refusalCode(t, func() error { _, err := r.worker.Reviews.Pass(ctx, id); return err }(), service.ReviewRefusalLoopClosed)
