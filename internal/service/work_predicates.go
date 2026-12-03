@@ -92,6 +92,10 @@ func workRunning(target *WorkTargetFact) string {
 	return target.met(*target.Contains)
 }
 
+// prSettling says GitHub works out whether a pull request merges: it has
+// not said (PRUnknown), or it said and is checking again (PRRechecking).
+func prSettling(state string) bool { return state == PRUnknown || state == PRRechecking }
+
 // workReviewed is met once a pull request's merge waits for no required
 // review. One that was not read since a push, or whose merge GitHub works
 // out, says nothing.

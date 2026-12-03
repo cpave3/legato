@@ -42,10 +42,6 @@ const (
 	PRReady = "ready"
 )
 
-// prSettling says GitHub works out whether a pull request merges: it has
-// not said (PRUnknown), or it said and is checking again (PRRechecking).
-func prSettling(state string) bool { return state == PRUnknown || state == PRRechecking }
-
 // CheckCancelled is a check whose latest run was cancelled: neither passing
 // nor failing.
 const CheckCancelled = "cancelled"
