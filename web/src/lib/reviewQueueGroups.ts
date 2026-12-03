@@ -24,3 +24,30 @@ export function queueGroups(items: ReviewQueueItem[]): QueueGroups {
   for (const item of items) groups[queueGroup(item)].push(item)
   return groups
 }
+
+export const isBriefEntry = (item: ReviewQueueItem) => item.kind === "brief"
+export const entryLabel = (item: ReviewQueueItem) => item.name || item.title || item.task_id
+
+// removalPlan is what removing the selected entries does: tours are
+// deleted, briefs leave the queue, and briefs their loop waits on stay.
+export function removalPlan(selected: ReviewQueueItem[]) {
+  const tours = selected.filter((item) => !isBriefEntry(item))
+  const briefs = selected.filter((item) => isBriefEntry(item) && !item.held)
+  const held = selected.filter((item) => isBriefEntry(item) && item.held)
+  return { tours, briefs, held, going: tours.length + briefs.length }
+}
+
+export type RemovalPlan = ReturnType<typeof removalPlan>
+
+// ago is how long ago an entry became ready, in the queue's words.
+export function ago(iso: string): string {
+  const at = new Date(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`).getTime()
+  if (Number.isNaN(at)) return ""
+  const mins = Math.floor((Date.now() - at) / 60000)
+  if (mins < 1) return "just now"
+  if (mins < 60) return `${mins}m ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  return days === 1 ? "yesterday" : `${days} days ago`
+}

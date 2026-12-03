@@ -16,10 +16,6 @@ function Marker({ entry }: { entry: BriefEntry }) {
   }
 }
 
-function plainTitle(title: string) {
-  return title.replace(/`/g, "")
-}
-
 type Props = { model: BriefModel; focused: string | null; onJump: (itemId: string) => void; keys: boolean }
 
 export function BriefIndex({ model, focused, onJump, keys }: Props) {
@@ -38,7 +34,7 @@ export function BriefIndex({ model, focused, onJump, keys }: Props) {
                   className={cn("flex w-full items-start gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-lw-surface",
                     focused === entry.item.id ? "bg-lw-raised text-lw-text" : entry.state === "needs" || entry.state === "answered" || entry.state === "waiting" ? "text-lw-text" : "text-lw-text-2")}>
                   <Marker entry={entry} />
-                  <span className="line-clamp-2 min-w-0">{plainTitle(entry.item.title)}</span>
+                  <span className="line-clamp-2 min-w-0">{entry.item.title.replace(/`/g, "")}</span>
                 </button>
               </li>
             ))}

@@ -283,33 +283,7 @@ func (s *Server) reviewBriefCompleteHandler() http.HandlerFunc {
 // {loop_ids}: brief entries taken out of the review queue; the briefs and
 // their loops stay.
 func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
-			return
-		}
-		briefs, ok := s.reviewBriefQueue(w)
-		if !ok {
-			return
-		}
-		var req struct {
-			LoopIDs []string `json:"loop_ids"`
-		}
-		if err := decodeJSON(r, &req); err != nil {
-			s.writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if len(req.LoopIDs) == 0 {
-			s.writeError(w, http.StatusBadRequest, "loop_ids is required")
-			return
-		}
-		removed, err := briefs.RemoveBriefs(r.Context(), req.LoopIDs)
-		if err != nil {
-			s.writeBriefError(w, err)
-			return
-		}
-		s.writeJSON(w, http.StatusOK, map[string]any{"removed": removed})
-	}
+	return s.reviewBriefBulkHandler("removed", ReviewBriefQueueService.RemoveBriefs)
 }
 
 // reviewBriefBulkRestoreHandler is POST /api/review/briefs/bulk-restore
@@ -317,6 +291,12 @@ func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
 // complete and bulk-remove (LEG-778). Items complete acknowledged stay
 // acknowledged.
 func (s *Server) reviewBriefBulkRestoreHandler() http.HandlerFunc {
+	return s.reviewBriefBulkHandler("restored", ReviewBriefQueueService.RestoreBriefs)
+}
+
+// reviewBriefBulkHandler takes {loop_ids}, applies act to them and answers
+// with how many it changed under the key given.
+func (s *Server) reviewBriefBulkHandler(key string, act func(ReviewBriefQueueService, context.Context, []string) (int, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -337,11 +317,11 @@ func (s *Server) reviewBriefBulkRestoreHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusBadRequest, "loop_ids is required")
 			return
 		}
-		restored, err := briefs.RestoreBriefs(r.Context(), req.LoopIDs)
+		n, err := act(briefs, r.Context(), req.LoopIDs)
 		if err != nil {
 			s.writeBriefError(w, err)
 			return
 		}
-		s.writeJSON(w, http.StatusOK, map[string]any{"restored": restored})
+		s.writeJSON(w, http.StatusOK, map[string]any{key: n})
 	}
 }

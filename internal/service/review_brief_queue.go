@@ -61,61 +61,87 @@ func (r *ReviewService) briefQueue(ctx context.Context, tours []ReviewQueueItem)
 	var out []ReviewQueueItem
 	for i := range briefs {
 		brief := &briefs[i]
-		items, err := r.store.ListReviewBriefItems(ctx, brief.ID)
+		read, err := r.readQueuedBrief(ctx, brief)
 		if err != nil {
 			return nil, err
 		}
-		layers, err := r.store.ListReviewLoopPRs(ctx, brief.LoopID)
-		if err != nil {
-			return nil, err
-		}
-		msgs, err := r.store.ListReviewBriefMessages(ctx, brief.LoopID)
-		if err != nil {
-			return nil, err
-		}
-		rec, err := r.store.GetReviewLoop(ctx, brief.LoopID)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return nil, err
-		}
-		pending := briefPending(items)
-		numbers := layerNumbers(layers)
-		state := briefQueueState(items, msgs)
-		held := rec != nil && briefHoldsGate(rec, pending)
 		if tourID, shown := briefShownInTour(ctx, r.store, brief); shown {
 			for j := range tours {
 				if tours[j].TourID == tourID {
-					tours[j].BriefID, tours[j].LoopID, tours[j].Revision = brief.ID, brief.LoopID, brief.Revision
-					tours[j].BriefCount, tours[j].NothingNeeded, tours[j].PRs = pending, brief.NothingNeeded, numbers
-					state.apply(&tours[j])
-					tours[j].Held = held
+					read.name(&tours[j])
 				}
 			}
 			continue
 		}
-		entry := ReviewQueueItem{Kind: ReviewQueueBrief, TaskID: brief.TaskID, BriefID: brief.ID, LoopID: brief.LoopID, Revision: brief.Revision,
-			PRs: numbers, BriefCount: pending, NothingNeeded: brief.NothingNeeded, Status: ReviewQueueBrief,
-			Summary: briefNeedTitle(numbers, pending), UpdatedAt: queueTime(brief.UpdatedAt), ReadyAt: queueTime(brief.EndedAt), Held: held}
-		state.apply(&entry)
-		entry.ActivityAt = entry.ReadyAt
-		if entry.ActivityAt == "" {
-			entry.ActivityAt = entry.UpdatedAt
-		}
-		if rec != nil {
-			entry.LoopState = rec.State
-			if entry.TaskID == "" {
-				entry.TaskID = rec.HostTask
-			}
-			entry.Title = briefEntryTitle(rec.Repo, layers)
-			if agent := r.briefAgent(ctx, rec, brief); agent != nil {
-				entry.AgentState = agent.State
-			}
-		}
-		if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
-			entry.Title = task.Title
-		}
-		out = append(out, entry)
+		out = append(out, r.briefEntry(ctx, read))
 	}
 	return out, nil
+}
+
+// queuedBrief is what the queue reads of one brief: its items, its loop's
+// pull requests, questions and record (nil when the loop is gone).
+type queuedBrief struct {
+	brief   *store.ReviewBrief
+	items   []store.ReviewBriefItem
+	layers  []store.ReviewLoopPR
+	msgs    []store.ReviewBriefMessage
+	rec     *store.ReviewLoop
+	pending int
+}
+
+func (r *ReviewService) readQueuedBrief(ctx context.Context, brief *store.ReviewBrief) (*queuedBrief, error) {
+	read := &queuedBrief{brief: brief}
+	var err error
+	if read.items, err = r.store.ListReviewBriefItems(ctx, brief.ID); err != nil {
+		return nil, err
+	}
+	if read.layers, err = r.store.ListReviewLoopPRs(ctx, brief.LoopID); err != nil {
+		return nil, err
+	}
+	if read.msgs, err = r.store.ListReviewBriefMessages(ctx, brief.LoopID); err != nil {
+		return nil, err
+	}
+	if read.rec, err = r.store.GetReviewLoop(ctx, brief.LoopID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	read.pending = briefPending(read.items)
+	return read, nil
+}
+
+// name gives a queue entry the brief: a tour that carries it, or the
+// brief's own entry.
+func (q *queuedBrief) name(item *ReviewQueueItem) {
+	item.BriefID, item.LoopID, item.Revision = q.brief.ID, q.brief.LoopID, q.brief.Revision
+	item.BriefCount, item.NothingNeeded, item.PRs = q.pending, q.brief.NothingNeeded, layerNumbers(q.layers)
+	briefQueueState(q.items, q.msgs).apply(item)
+	item.Held = q.rec != nil && briefHoldsGate(q.rec, q.pending)
+}
+
+// briefEntry is a brief's own queue entry.
+func (r *ReviewService) briefEntry(ctx context.Context, q *queuedBrief) ReviewQueueItem {
+	brief := q.brief
+	entry := ReviewQueueItem{Kind: ReviewQueueBrief, TaskID: brief.TaskID, Status: ReviewQueueBrief,
+		UpdatedAt: queueTime(brief.UpdatedAt), ReadyAt: queueTime(brief.EndedAt)}
+	q.name(&entry)
+	entry.Summary = briefNeedTitle(entry.PRs, q.pending)
+	entry.ActivityAt = entry.ReadyAt
+	if entry.ActivityAt == "" {
+		entry.ActivityAt = entry.UpdatedAt
+	}
+	if q.rec != nil {
+		entry.LoopState = q.rec.State
+		if entry.TaskID == "" {
+			entry.TaskID = q.rec.HostTask
+		}
+		entry.Title = briefEntryTitle(q.rec.Repo, q.layers)
+		if agent := r.briefAgent(ctx, q.rec, brief); agent != nil {
+			entry.AgentState = agent.State
+		}
+	}
+	if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
+		entry.Title = task.Title
+	}
+	return entry
 }
 
 // briefEntryTitle names a brief with no task: its pull requests.

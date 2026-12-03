@@ -77,8 +77,40 @@ const SettledRow = forwardRef<HTMLElement, Props>(function SettledRow({ entry, c
   )
 })
 
+// ItemActions are Acknowledge, Ask (or Ask on GitHub) and Flag, and the
+// open composer under them.
+function ItemActions({ entry, agentName, askURL, composer, busy, expanded, onAcknowledge, onComposer, onSend, onExpand }: Props) {
+  const toggle = (kind: ComposerKind) => onComposer(composer === kind ? null : kind)
+  return <>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" disabled={busy} onClick={onAcknowledge}>
+        <Check size={13} /> Acknowledge <Kbd className="hidden md:inline">A</Kbd>
+      </Button>
+      {askURL !== undefined ? (
+        <Button asChild variant="outline" size="sm">
+          <a href={askURL || undefined} target="_blank" rel="noreferrer"><MessageSquare size={13} /> Ask on GitHub <ExternalLink size={11} /></a>
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" disabled={busy} aria-pressed={composer === "ask"} onClick={() => toggle("ask")}
+          className={cn(composer === "ask" && "border-lw-accent-ring text-lw-text")}>
+          <MessageSquare size={13} /> {entry.thread.length > 0 ? "Ask again" : "Ask the agent"} <Kbd className="hidden md:inline">Q</Kbd>
+        </Button>
+      )}
+      <Button variant="outline" size="sm" disabled={busy} aria-pressed={composer === "flag"} onClick={() => toggle("flag")}
+        className={cn(composer === "flag" && "border-lw-needs text-lw-text")}>
+        <Flag size={13} /> Flag a change <Kbd className="hidden md:inline">F</Kbd>
+      </Button>
+      {expanded && <Button variant="ghost" size="sm" onClick={() => onExpand(false)}>Keep as it was</Button>}
+    </div>
+    {composer && (
+      <BriefComposer key={composer} kind={composer} agentName={agentName} busy={busy}
+        onCancel={() => onComposer(null)} onSend={(text) => onSend(composer, text)} />
+    )}
+  </>
+}
+
 export const BriefItemCard = forwardRef<HTMLElement, Props>(function BriefItemCard(props, ref) {
-  const { entry, repo, agentName, agentState, askURL, focused, composer, busy, closed, expanded, onFocus, onAcknowledge, onComposer, onSend, onExpand } = props
+  const { entry, repo, agentName, agentState, focused, closed, expanded, onFocus } = props
   const { item, state, thread } = entry
   const compact = ["acknowledged", "flagged", "carried", "resolved"].includes(state)
   if (compact && (!expanded || closed || state === "resolved")) return <SettledRow ref={ref} {...props} />
@@ -130,32 +162,7 @@ export const BriefItemCard = forwardRef<HTMLElement, Props>(function BriefItemCa
       <BriefEvidence item={item} repo={repo} />
       <BriefThread thread={thread} state={state} agentName={agentName} agentState={agentState} />
 
-      {!closed && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" disabled={busy} onClick={onAcknowledge}>
-            <Check size={13} /> Acknowledge <Kbd className="hidden md:inline">A</Kbd>
-          </Button>
-          {askURL !== undefined ? (
-            <Button asChild variant="outline" size="sm">
-              <a href={askURL || undefined} target="_blank" rel="noreferrer"><MessageSquare size={13} /> Ask on GitHub <ExternalLink size={11} /></a>
-            </Button>
-          ) : (
-            <Button variant="outline" size="sm" disabled={busy} aria-pressed={composer === "ask"} onClick={() => onComposer(composer === "ask" ? null : "ask")}
-              className={cn(composer === "ask" && "border-lw-accent-ring text-lw-text")}>
-              <MessageSquare size={13} /> {thread.length > 0 ? "Ask again" : "Ask the agent"} <Kbd className="hidden md:inline">Q</Kbd>
-            </Button>
-          )}
-          <Button variant="outline" size="sm" disabled={busy} aria-pressed={composer === "flag"} onClick={() => onComposer(composer === "flag" ? null : "flag")}
-            className={cn(composer === "flag" && "border-lw-needs text-lw-text")}>
-            <Flag size={13} /> Flag a change <Kbd className="hidden md:inline">F</Kbd>
-          </Button>
-          {compact && <Button variant="ghost" size="sm" onClick={() => onExpand(false)}>Keep as it was</Button>}
-        </div>
-      )}
-      {!closed && composer && (
-        <BriefComposer key={composer} kind={composer} agentName={agentName} busy={busy}
-          onCancel={() => onComposer(null)} onSend={(text) => onSend(composer, text)} />
-      )}
+      {!closed && <ItemActions {...props} />}
     </article>
   )
 })

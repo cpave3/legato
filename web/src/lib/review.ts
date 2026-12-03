@@ -302,17 +302,19 @@ export async function completeReviewBrief(baseUrl: string, loopId: string, ackno
 // briefs and their loops stay. A brief its loop's gate waits on stays in the
 // queue; it returns how many it took out.
 export async function bulkRemoveReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
-  return (await expectJSON<{ removed: number }>(await apiFetch(baseUrl, "/api/review/briefs/bulk-remove", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loop_ids: loopIds }),
-  }))).removed
+  return (await bulkBriefs<{ removed: number }>(baseUrl, "bulk-remove", loopIds)).removed
 }
 
 // restoreReviewBriefs puts loops' briefs back in the review queue after
 // Complete or Remove (Undo); it returns how many came back.
 export async function restoreReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
-  return (await expectJSON<{ restored: number }>(await apiFetch(baseUrl, "/api/review/briefs/bulk-restore", {
+  return (await bulkBriefs<{ restored: number }>(baseUrl, "bulk-restore", loopIds)).restored
+}
+
+async function bulkBriefs<T>(baseUrl: string, action: string, loopIds: string[]): Promise<T> {
+  return expectJSON<T>(await apiFetch(baseUrl, `/api/review/briefs/${action}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loop_ids: loopIds }),
-  }))).restored
+  }))
 }
 
 const briefPath = (briefId: string) => `/api/review-briefs/${encodeURIComponent(briefId)}`
