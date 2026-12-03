@@ -353,3 +353,41 @@ func TestALoopAtItsBriefGateShowsTheBriefAndItsStep(t *testing.T) {
 	}
 	f.wantNoDisagreement()
 }
+
+// A loop that ends because none of its pull requests is open ends as they
+// did (LEG-787: merged loops said "Closed, not merged"), and an ended
+// loop's row says what became of each: merged, closed, or a mix.
+func TestALoopEndsAsItsPullRequestsDid(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		states  map[int]string
+		outcome string
+		summary string
+	}{
+		"merged":  {map[int]string{7: "merged"}, ReviewOutcomeMerged, "Merged"},
+		"a stack": {map[int]string{7: "merged", 8: "merged"}, ReviewOutcomeMerged, "Merged"},
+		"closed":  {map[int]string{7: "closed"}, ReviewOutcomeClosed, "Closed, not merged"},
+		"a mix":   {map[int]string{7: "merged", 8: "closed"}, ReviewOutcomeClosed, "#7 merged · #8 closed, not merged"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newShippingFixture(t)
+			f.task("card")
+			f.run("wr-1", "card", "")
+			var layers []store.ReviewLoopPR
+			for _, number := range []int{7, 8} {
+				if state, ok := tc.states[number]; ok {
+					layers = append(layers, store.ReviewLoopPR{Number: number})
+					f.status(number, state, "sha", f.now)
+				}
+			}
+			loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "card"}, layers...)
+			f.exec(`UPDATE review_loops SET phase = 'skipped' WHERE id = ?`, loop)
+			f.caller.Stage(context.Background(), ReviewLoop{TaskID: "own-wr-1"}, ReviewStageNone)
+			got := f.shipping()[loop]
+			if got.Open || got.Outcome != tc.outcome || got.Summary != tc.summary {
+				t.Errorf("open %v, outcome %q, summary %q; want %q, %q", got.Open, got.Outcome, got.Summary, tc.outcome, tc.summary)
+			}
+		})
+	}
+}

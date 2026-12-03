@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -375,7 +376,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Phase, loop.Open, loop.Settling, loop.Step, loop.Outcome = ShippingEnded, false, true, "", outcome
 	}
 	if !loop.Open {
-		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
+		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome, loop.Layers), nil, nil
 	}
 	loop.HeadMoved = moved && loop.approved()
 	loop.Passes, loop.Brief = shippingProgress(ctx, db, rec.ID, loop.active())
@@ -503,10 +504,17 @@ func shippingPhase(rec *store.ReviewLoop, d ReviewRunDetails, chain []store.Work
 	return ShippingReviewing
 }
 
-// closedSummary is what a closed loop's row says.
-func closedSummary(phase, outcome string) string {
+// closedSummary is what a closed loop's row says. A loop that ended because
+// its pull requests merged or closed says what each became, as GitHub last
+// said (LEG-787), and its outcome's word while one was never read ended.
+func closedSummary(phase, outcome string, layers []ShippingLayer) string {
 	if phase == ShippingWaitingForMerge {
 		return "Approved · waiting for the merge"
+	}
+	if outcome == ReviewOutcomeMerged || outcome == ReviewOutcomeClosed {
+		if said := layersSummary(layers); said != "" {
+			return said
+		}
 	}
 	words := map[string]string{
 		ReviewOutcomeApproved: "Approved", ReviewOutcomeMerged: "Merged", ReviewOutcomeClosed: "Closed, not merged",
@@ -516,6 +524,30 @@ func closedSummary(phase, outcome string) string {
 		return w
 	}
 	return "Ended"
+}
+
+// layersSummary says what became of a loop's pull requests: Merged, Closed,
+// not merged, or each by number when some merged and some closed; "" while
+// one is not known to have ended.
+func layersSummary(layers []ShippingLayer) string {
+	counts, each := map[string]int{}, make([]string, 0, len(layers))
+	for _, layer := range layers {
+		words := map[string]string{"merged": "merged", "closed": "closed, not merged"}[layer.State]
+		if words == "" {
+			return ""
+		}
+		counts[layer.State]++
+		each = append(each, fmt.Sprintf("#%d %s", layer.Number, words))
+	}
+	switch {
+	case len(layers) == 0:
+		return ""
+	case counts["merged"] == len(layers):
+		return "Merged"
+	case counts["closed"] == len(layers):
+		return "Closed, not merged"
+	}
+	return strings.Join(each, " · ")
 }
 
 // runLive says a run's status is not an end.

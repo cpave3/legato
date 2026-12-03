@@ -1171,15 +1171,40 @@ func (c *ReviewRunCaller) roundPRs(ctx context.Context, l ReviewLoop, run *revie
 }
 
 // closedOutcome is how a loop whose pull requests are no longer open
-// ends: merged when the steward's fresh watch saw the stack merge, else
-// closed.
+// ends: merged when every one merged, else closed. The steward's fresh
+// watch says first; else each layer is read from GitHub, else from the one
+// cache (LEG-787: a merged stack ended closed when only a watch could say
+// merged).
 func (c *ReviewRunCaller) closedOutcome(ctx context.Context, taskID string) string {
 	if rec := c.engine.stewardRecord(ctx, taskID); rec != nil {
 		if w, ok := c.engine.freshWatch(rec.ID); ok && watchEnd(w) == ReviewStageMerged {
 			return ReviewOutcomeMerged
 		}
 	}
-	return ReviewOutcomeClosed
+	rec, err := c.engine.db.CurrentReviewLoop(ctx, taskID)
+	if err != nil || rec == nil {
+		return ReviewOutcomeClosed
+	}
+	layers, err := c.engine.db.ListReviewLoopPRs(ctx, rec.ID)
+	if err != nil || len(layers) == 0 {
+		return ReviewOutcomeClosed
+	}
+	cached := layerStatusViews(ctx, c.engine.db, rec.Repo, layers)
+	for _, layer := range layers {
+		state := layer.State
+		if status := cached[layer.Number]; status != nil {
+			state = status.State
+		}
+		if c.opts.GitHub != nil {
+			if _, read, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
+				state = read
+			}
+		}
+		if state != "merged" {
+			return ReviewOutcomeClosed
+		}
+	}
+	return ReviewOutcomeMerged
 }
 
 // watchedPRs are a stewarding loop's open pull requests and their comments
@@ -1556,7 +1581,10 @@ func (c *ReviewRunCaller) Stage(ctx context.Context, l ReviewLoop, stage string)
 	switch stage {
 	case ReviewStageClean:
 		c.approved(ctx, l)
-	case ReviewStageNone, ReviewStageClosed:
+	case ReviewStageNone:
+		// No pull request is left open: they merged or closed.
+		c.finish(ctx, l.TaskID, c.closedOutcome(ctx, l.TaskID))
+	case ReviewStageClosed:
 		c.finish(ctx, l.TaskID, ReviewOutcomeClosed)
 	case ReviewStageMerged:
 		c.finish(ctx, l.TaskID, ReviewOutcomeMerged)
