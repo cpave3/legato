@@ -10,6 +10,9 @@ export const NOTE_GAP = 32
 export const NOTE_WIDTH = 320
 // A section header's height until the canvas has measured it.
 export const SECTION_HEADER = 72
+// A section's header is at least this wide, so its note has room to read;
+// the world's width counts it.
+export const SECTION_MIN_WIDTH = 480
 
 export interface FramePlace {
   frame: DesignFrame
@@ -78,8 +81,11 @@ export function layoutDesign(frames: DesignFrame[], sections: DesignSection[] = 
       places.push(place)
       left += FRAME_GAP
     }
-    const rowWidth = left - FRAME_GAP
-    if (row.section) headers.push({ section: row.section, top, width: rowWidth })
+    let rowWidth = left - FRAME_GAP
+    if (row.section) {
+      rowWidth = Math.max(rowWidth, SECTION_MIN_WIDTH)
+      headers.push({ section: row.section, top, width: rowWidth })
+    }
     width = Math.max(width, rowWidth)
     bottom = frameTop + tallest
     top = bottom + ROW_GAP

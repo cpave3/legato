@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { DesignFrame, DesignSection } from "../../../lib/design"
-import { FRAME_GAP, LABEL_SPACE, NOTE_GAP, NOTE_WIDTH, ROW_GAP, SECTION_HEADER, layoutDesign } from "../layout"
+import { FRAME_GAP, LABEL_SPACE, NOTE_GAP, NOTE_WIDTH, ROW_GAP, SECTION_HEADER, SECTION_MIN_WIDTH, layoutDesign } from "../layout"
 
 const frame = (id: string, width: number, height: number, note?: string): DesignFrame =>
   ({ id, name: id, entry: `${id}.html`, width, height, url: `/r/dr-1/${id}.html`, ...(note ? { note } : {}) })
@@ -51,6 +51,12 @@ describe("the layout of a design with sections", () => {
     expect(placeOf(layout, "loose").top).toBe(cBottom + ROW_GAP + LABEL_SPACE)
     expect(layout.height).toBe(cBottom + ROW_GAP + LABEL_SPACE + 300)
     expect(layout.width).toBe(3 * 200 + 2 * FRAME_GAP)
+  })
+
+  it("counts a section header wider than its row in the world's width", () => {
+    const layout = layoutDesign([frame("chip", 100, 40)], [{ id: "s", title: "S", note: "A paragraph about the chip.", frames: ["chip"] }])
+    expect(layout.sections[0].width).toBe(SECTION_MIN_WIDTH)
+    expect(layout.width).toBe(SECTION_MIN_WIDTH)
   })
 
   it("takes a section header's measured height", () => {

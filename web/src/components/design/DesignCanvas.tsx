@@ -6,7 +6,7 @@ import { DesignNote } from "./DesignNote"
 import { DesignFrameView, type FrameControls } from "./DesignFrameView"
 import { useCanvasView } from "./useCanvasView"
 import { NOTE_WIDTH, SECTION_HEADER, layoutDesign, type FramePlace, type SectionPlace } from "./layout"
-import type { Point } from "./canvasMath"
+import type { CanvasView, Point } from "./canvasMath"
 
 export interface CanvasProps {
   frames: DesignFrame[]
@@ -43,6 +43,21 @@ function pinPoint(places: FramePlace[], comment: DesignComment): Point | null {
   const place = places.find(item => item.frame.id === comment.frame_id)
   if (!place) return null
   return { x: place.left + (comment.x ?? 0.5) * place.frame.width, y: place.top + (comment.y ?? 0.5) * place.frame.height }
+}
+
+// Fits when the canvas first has a size or the frames change shape, and
+// again whenever the world grows or shrinks (a note or header measured as
+// drawn) while the view is still the one that fit made. Once the operator
+// moves the view, a measurement no longer refits it.
+function useAutoFit(viewport: RefObject<HTMLDivElement | null>, frames: DesignFrame[], sections: DesignSection[], world: { width: number; height: number }, view: CanvasView, fit: () => CanvasView | null) {
+  const fitted = useRef<CanvasView | null>(null)
+  useFitWhenSized(viewport, frames, sections, () => { fitted.current = fit() })
+  useEffect(() => {
+    const last = fitted.current
+    if (last && last.x === view.x && last.y === view.y && last.scale === view.scale) fitted.current = fit()
+    // Only a change of the world's size refits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [world.width, world.height])
 }
 
 // Centres the canvas on a comment's pin when the comment is chosen.
@@ -125,7 +140,7 @@ function SectionHeader({ place, scale, notesShown, height, measure }: { place: S
       ref={notesShown ? measure : undefined}
       data-canvas-pan="true"
       className="absolute left-0 pb-4"
-      style={{ top: place.top, width: Math.max(place.width, 480), minHeight: SECTION_HEADER, height: notesShown ? undefined : height }}
+      style={{ top: place.top, width: place.width, minHeight: SECTION_HEADER, height: notesShown ? undefined : height }}
     >
       <h2 className="absolute bottom-full left-0 mb-3 origin-bottom-left whitespace-nowrap text-xl font-semibold text-lw-text" style={{ transform: `scale(${1 / scale})` }}>
         {section.title}
@@ -182,7 +197,7 @@ export function DesignCanvas({ frames, sections = NO_SECTIONS, controls, focus, 
   const layout = useMemo(() => layoutDesign(frames, sections, key => heights[key]), [frames, sections, heights])
   const hasNotes = frames.some(frame => frame.note) || sections.some(section => section.note)
   const { viewport, view, zoomAt, fit, actualSize, centreOn, panning, wheeling, spaceHeld, pointerHandlers } = useCanvasView(layout)
-  useFitWhenSized(viewport, frames, sections, fit)
+  useAutoFit(viewport, frames, sections, layout, view, fit)
   useCentreOnFocus(focus, layout.places, centreOn)
   const still = !panning && !wheeling && !spaceHeld
   const frameControls = { ...controls, pinMode: controls.pinMode && !spaceHeld }

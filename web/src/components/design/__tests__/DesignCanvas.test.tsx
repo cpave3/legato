@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { DesignCanvas } from "../DesignCanvas"
 import type { FrameControls } from "../DesignFrameView"
 import { MAX_SCALE, MIN_SCALE } from "../canvasMath"
@@ -186,5 +186,24 @@ describe("sections and notes on the design canvas", () => {
     render(<DesignCanvas frames={[frame("a", "A")]} controls={controls} focus={null} toolbar={null} />)
     expect(screen.queryByRole("checkbox", { name: "Notes" })).toBeNull()
     expect(screen.queryByRole("heading")).toBeNull()
+  })
+})
+
+describe("the first fit of the design canvas", () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it("fits again once a note is measured taller than its frame, so the opening view shows it", () => {
+    // jsdom lays nothing out: give the viewport a size and the note a height.
+    const sized = (el: HTMLElement, viewport: number, note: number, other = 0) =>
+      el.dataset?.designViewport !== undefined ? viewport : el.getAttribute?.("role") === "note" ? note : other
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 1000, 0) })
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 600, 0) })
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 600, 1000) })
+    const frames = [{ ...frame("chip", "Chip", "A long note."), height: 100 }]
+    const { container } = render(<DesignCanvas frames={frames} controls={controls} focus={null} toolbar={null} />)
+    const layer = container.querySelector("[data-canvas-empty]") as HTMLElement
+    const scale = Number(/scale\(([\d.e-]+)\)/.exec(layer.style.transform)?.[1])
+    // The world is the note's 1000 px and the label's 40 px tall: (600 − 2 × 48) / 1040.
+    expect(scale).toBeCloseTo(504 / 1040, 3)
   })
 })

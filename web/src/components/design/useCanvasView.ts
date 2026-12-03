@@ -182,9 +182,11 @@ export function useCanvasView(world: Size) {
     setView(current => zoomAbout(current, factor, at ?? { x: width / 2, y: height / 2 }))
   }, [])
 
-  const fit = useCallback(() => {
+  /** Fits the world in the viewport; returns the view it set, or null without sizes. */
+  const fit = useCallback((): CanvasView | null => {
     const next = fitView(sizeOf(viewport.current), world, FIT_PADDING)
     if (next) setView(next)
+    return next
   }, [world])
 
   const actualSize = useCallback(() => zoomAt(1 / viewRef.current.scale), [zoomAt])
