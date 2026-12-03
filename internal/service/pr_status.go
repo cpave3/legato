@@ -291,7 +291,10 @@ func (s PRStatus) reasons() []PRReason {
 	if !s.Draft && s.MergeState == "BLOCKED" && !s.blockExplained() {
 		add(PRBlocked, "Blocked by branch protection")
 	}
-	if len(out) == 0 && s.Rechecking && !s.ChecksUnread {
+	// Rechecking is always a reason, whatever else is: what GitHub would
+	// merge is not known now, so nothing may be merged past a failing
+	// check on the answer it gave before (failingMergeable).
+	if s.Rechecking && s.Mergeable == githubMergeable && !s.ChecksUnread {
 		add(PRRechecking, "Was ready: GitHub is checking again whether it merges")
 	}
 	if len(out) == 0 && (s.ChecksUnread || s.unsettledMerge()) {
