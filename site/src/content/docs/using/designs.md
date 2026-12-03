@@ -90,6 +90,8 @@ A design is code that an agent wrote, so Legato runs it apart from everything el
 
 If you reach Legato through a firewall, open the content origin's port as you opened the web port. Without it, designs are listed but their frames do not show.
 
+A frame that has not loaded after 15 seconds says so, with a link that opens it in a new tab, where the browser shows why: most often its port is closed, or the browser does not trust Legato's certificate for that address.
+
 The address of a revision's files is long and random, and anyone who has it can load those files. Legato gives it only to the web UI.
 
 See [Designs internals](https://github.com/cpave3/legato/blob/main/docs/ai/designs.md) on GitHub for how it works.

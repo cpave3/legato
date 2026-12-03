@@ -64,7 +64,7 @@ Every response has `Content-Security-Policy: default-src 'self'; script-src 'sel
 
 It reads no cookie, token or header but the path, sets no cookie, and serves no API route.
 
-The web UI embeds each frame as `<iframe sandbox="allow-scripts" src="<content_origin>/r/…">`, never with `allow-same-origin` and never as `srcdoc`.
+The web UI embeds each frame as `<iframe sandbox="allow-scripts" src="<content_origin>/r/…">`, never with `allow-same-origin` and never as `srcdoc`. A frame whose request is refused (an untrusted certificate, a closed port) never fires `load`, so `DesignFrameView` shows **Loading…** for `FRAME_LOAD_TIMEOUT_MS` (15 s), then says the frame hasn't loaded, with a link that opens it in a new tab (in the desktop app, the system's browser). A `load` after that drops the message (LEG-771).
 
 ### Pins and the hint
 
