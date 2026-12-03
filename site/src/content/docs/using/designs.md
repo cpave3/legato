@@ -5,7 +5,7 @@ sidebar:
   order: 52
 ---
 
-A design is a set of screens that an agent makes as HTML, CSS and JavaScript and submits to a task. You see the screens, called frames, side by side on a canvas in the web UI. They run live, so buttons and menus work. You pin comments to points on a frame, then approve the design, ask for changes or reject it. When you ask for changes, the agent reads your pins and submits the next revision.
+A design is a set of screens that an agent makes as HTML, CSS and JavaScript and submits to a task. You see the screens, called frames, on a canvas in the web UI, in rows that the agent calls sections, with the agent's notes beside them. They run live, so buttons and menus work. You pin comments to points on a frame, then approve the design, ask for changes or reject it. When you ask for changes, the agent reads your pins and submits the next revision.
 
 Only agents change a design. You comment and decide.
 
@@ -33,8 +33,13 @@ The design takes the folder's name, `sidebar`, unless the agent gives `--name`. 
   "schema_version": 1,
   "title": "A narrower sidebar",
   "summary": "Icons only below 1200 pixels.",
+  "sections": [
+    { "id": "wide", "title": "Wide screens", "note": "The sidebar as it is today, and narrowed.", "frames": ["desktop", "desktop-narrow"] }
+  ],
   "frames": [
     { "id": "desktop", "name": "Desktop", "entry": "desktop.html", "width": 1280, "height": 800, "thumbnail": "thumbs/desktop.png" },
+    { "id": "desktop-narrow", "name": "Narrow", "entry": "narrow.html", "width": 1100, "height": 800,
+      "note": "Below 1200 pixels the labels go and **only the icons** stay. Hover an icon to see its label." },
     { "id": "phone", "name": "Phone", "entry": "phone.html", "width": 390, "height": 844 }
   ]
 }
@@ -45,6 +50,16 @@ The design takes the folder's name, `sidebar`, unless the agent gives `--name`. 
 - `entry`: the frame's HTML file, as a path in the bundle.
 - `width` and `height`: the frame's size in pixels, from 1 to 10000.
 - `thumbnail`: optional, a PNG file of the bundle that lists show. Legato does not make screenshots itself.
+- `note`: optional, a short note in Markdown, at most 2000 characters, that the canvas shows beside the frame: what the frame is for, its states, or what to look at.
+
+`sections` is optional. Each section is a row of frames on the canvas, and the rows go from top to bottom in the order of the list:
+
+- `id`: letters, digits, `_` and `-`, unique among the sections.
+- `title`: what the canvas shows above the row.
+- `note`: optional, Markdown shown under the title, at most 2000 characters.
+- `frames`: the IDs of the row's frames, in order. A frame is in one section at most.
+
+Frames in no section go in a last row, with no title. A design with no `sections` is one row of frames, as before sections. Group screens that belong together, for example one section for each flow or each screen size, and give a frame a note when its point is not clear from the frame alone.
 
 ### What a bundle may hold
 
@@ -58,11 +73,12 @@ A frame's HTML loads the bundle's other files with relative paths, such as `<lin
 
 Open a design from the **Designs** list of its task, from an agent's **Related** work, which lists the designs of its task (those that wait for your verdict first, each with its status and revision), or from Attention, where a design that waits for your verdict shows as **Open design**. The TUI's task detail lists a task's designs with their status and a link to the canvas.
 
-- **Move and zoom.** The mouse wheel, with or without Ctrl, zooms in and out about the pointer, about 10% a notch; a pinch on a trackpad zooms with your fingers. Drag the empty canvas, or scroll with two fingers on a trackpad, to move it; hold Shift and turn the wheel to move it sideways. **Fit** shows every frame; **100%** shows them at their real size.
+- **Sections and notes.** Each section is a row, with its title and note above it. A frame's note is a card on the frame's right; it moves and zooms with the frame. Clear **Notes** in the toolbar to hide every note; the frames and pins stay where they are. You cannot pin a note: pins go on frames.
+- **Move and zoom.** The mouse wheel, with or without Ctrl, zooms in and out about the pointer, about 10% a notch; a pinch on a trackpad zooms with your fingers. Drag the empty canvas, or scroll with two fingers on a trackpad, to move it; hold Shift and turn the wheel to move it sideways. **Fit** shows every row and every frame; **100%** shows them at their real size.
 - **Revisions.** Choose an earlier revision to see it as it was.
 - **Pins.** Turn on **Pin**, click a point on a frame and write your comment. The pin keeps the revision, the frame and the point. Legato also notes what the frame says is under the point, as a hint for the agent.
 - **Comments.** The comment list holds your pins and general comments. Edit a comment, resolve it, or open it again. Click one to go to its pin.
-- **On a phone** the canvas shows one frame at a time, with a picker to change frames.
+- **On a phone** the canvas shows one frame at a time, with a picker to change frames. The picker groups the frames by section, and a frame's note shows under it.
 
 A pin made on an earlier revision shows on later revisions at the same frame and point, marked as from that revision, even when the element under it moved. A pin on a frame that a later revision no longer has shows in the comment list only.
 
@@ -77,7 +93,7 @@ A pin made on an earlier revision shows on later revisions at the same frame and
 
 If the agent's session has ended, the decision is still kept. The page says the agent could not be told, and the agent reads the feedback with `legato design feedback` when it next looks.
 
-`legato design feedback --json` gives each open comment with its frame, its point as fractions of the frame (`x` and `y` from the top left), the frame's size, the element hint, the text and the revision it was made on.
+`legato design feedback --json` gives the sections and frames with the notes the agent wrote, and each open comment with its frame, its point as fractions of the frame (`x` and `y` from the top left), the frame's size, the element hint, the text and the revision it was made on.
 
 ## Security
 
