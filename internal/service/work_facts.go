@@ -167,24 +167,27 @@ type WorkLoopFact struct {
 	Reason  string `json:"reason,omitempty"`
 	// Approved says a clean pass was confirmed at GitHub's heads, and no
 	// push has sent the loop back to review since.
-	Approved    bool            `json:"approved,omitempty"`
-	AuthorTask  string          `json:"author_task,omitempty"`
-	HostTask    string          `json:"host_task,omitempty"`
-	RunID       string          `json:"run_id,omitempty"`
-	HandoffID   string          `json:"handoff_id,omitempty"`
-	Pass        int             `json:"pass,omitempty"`
-	MaxPasses   int             `json:"max_passes,omitempty"`
-	Stewarding  bool            `json:"stewarding,omitempty"`
-	Held        bool            `json:"held,omitempty"`
-	LastWake    string          `json:"last_wake,omitempty"`
-	HumanGate   string          `json:"human_gate,omitempty"`
-	AuthorAway  string          `json:"author_away,omitempty"`
-	LastWakeAt  time.Time       `json:"last_wake_at,omitzero"`
-	CreatedAt   time.Time       `json:"created_at,omitzero"`
-	ConfirmedAt time.Time       `json:"confirmed_at,omitzero"`
-	ClosedAt    time.Time       `json:"closed_at,omitzero"`
-	Layers      []WorkLayerFact `json:"layers,omitempty"`
-	Passes      []WorkPassFact  `json:"passes,omitempty"`
+	Approved   bool   `json:"approved,omitempty"`
+	AuthorTask string `json:"author_task,omitempty"`
+	HostTask   string `json:"host_task,omitempty"`
+	// ReviewerTask is the card whose reviewer slot the loop's reviewer runs
+	// in, when it is not HostTask (LEG-774).
+	ReviewerTask string          `json:"reviewer_task,omitempty"`
+	RunID        string          `json:"run_id,omitempty"`
+	HandoffID    string          `json:"handoff_id,omitempty"`
+	Pass         int             `json:"pass,omitempty"`
+	MaxPasses    int             `json:"max_passes,omitempty"`
+	Stewarding   bool            `json:"stewarding,omitempty"`
+	Held         bool            `json:"held,omitempty"`
+	LastWake     string          `json:"last_wake,omitempty"`
+	HumanGate    string          `json:"human_gate,omitempty"`
+	AuthorAway   string          `json:"author_away,omitempty"`
+	LastWakeAt   time.Time       `json:"last_wake_at,omitzero"`
+	CreatedAt    time.Time       `json:"created_at,omitzero"`
+	ConfirmedAt  time.Time       `json:"confirmed_at,omitzero"`
+	ClosedAt     time.Time       `json:"closed_at,omitzero"`
+	Layers       []WorkLayerFact `json:"layers,omitempty"`
+	Passes       []WorkPassFact  `json:"passes,omitempty"`
 	// ApprovalStands says the approval of its clean pass does, stuck since or
 	// not.
 	ApprovalStands bool `json:"approval_stands,omitempty"`

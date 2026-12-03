@@ -180,7 +180,7 @@ func (e reviewPassExecutor) Waiting(ctx context.Context, attempt store.WorkflowS
 	if err != nil {
 		return
 	}
-	if session, err := db.GetAgentSessionInSlot(ctx, rec.HostTask, SlotReviewer); err == nil && session.ExecutionID != "" {
+	if session, err := db.GetAgentSessionInSlot(ctx, rec.ReviewerTask(), SlotReviewer); err == nil && session.ExecutionID != "" {
 		usageSpanFailed(session.ExecutionID, db.PlaceUsageSpan(ctx, session.ExecutionID, attempt.ID))
 	}
 }

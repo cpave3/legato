@@ -108,9 +108,14 @@ type ReviewLoop struct {
 	// MainInstanceID is the main instance of the handoff (handoff IDs are
 	// unique per main).
 	MainInstanceID string `db:"main_instance_id"`
-	// HostTask holds the reviewer slot and the clone: the workflow run's
-	// task, or the handoff's card.
+	// HostTask keys the loop record: the workflow run's task, or the
+	// handoff's card.
 	HostTask string `db:"host_task"`
+	// SlotTask is the card whose reviewer and briefer slots the loop's
+	// agents run in, and whose reviewer clone it is: the work's own card
+	// when the loop's opener named one that no other open loop's agents
+	// use, else HostTask (LEG-774). Fixed when the loop opens.
+	SlotTask string `db:"slot_task"`
 	Repo     string `db:"repo"`
 	// SubjectPR is the pull request the loop was opened on, 0 when given a
 	// list; Scope stack or pr ("" for a handoff's).
@@ -500,6 +505,11 @@ func openReviewLoopTx(ctx context.Context, tx *sqlx.Tx, open ReviewLoopOpen) (*R
 			return nil, false, err
 		}
 	}
+	slot, err := reviewLoopSlotTask(ctx, tx, l)
+	if err != nil {
+		return nil, false, err
+	}
+	l.SlotTask = slot
 	if l.ID == "" {
 		l.ID = NewReviewLoopID()
 	}
@@ -536,6 +546,61 @@ func openReviewLoopTx(ctx context.Context, tx *sqlx.Tx, open ReviewLoopOpen) (*R
 		}
 	}
 	return &l, true, nil
+}
+
+// reviewLoopSlotTask is the card a new loop's reviewer and briefer run on:
+// the one its opener named, unless another open loop's agents use that
+// card's slots (one reviewer slot holds one reviewer), else its host task.
+func reviewLoopSlotTask(ctx context.Context, tx *sqlx.Tx, l ReviewLoop) (string, error) {
+	if l.SlotTask == "" || l.SlotTask == l.HostTask {
+		return l.HostTask, nil
+	}
+	var other string
+	err := tx.GetContext(ctx, &other, `SELECT id FROM review_loops WHERE state = 'open' AND (slot_task = ? OR host_task = ?) LIMIT 1`, l.SlotTask, l.SlotTask)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return l.SlotTask, nil
+	case err != nil:
+		return "", err
+	}
+	return l.HostTask, nil
+}
+
+// ReviewerTask is the card whose reviewer and briefer slots the loop's
+// agents run in: SlotTask, else (a record written before it) HostTask.
+func (l ReviewLoop) ReviewerTask() string {
+	if l.SlotTask != "" {
+		return l.SlotTask
+	}
+	return l.HostTask
+}
+
+// reviewerTaskSQL is the card a loop's reviewer and briefer run on, in SQL
+// over a review_loops row named l (ReviewerTask).
+const reviewerTaskSQL = `COALESCE(NULLIF(l.slot_task, ''), l.host_task)`
+
+// ReviewLoopHostOfReviewer is the host task of the open loop whose reviewer
+// runs on card, the one whose pass ran executionID first: what a reviewer's
+// card names its loop by. card itself when no open loop's reviewer runs
+// there.
+func (s *Store) ReviewLoopHostOfReviewer(ctx context.Context, card, executionID string) (string, error) {
+	var host string
+	err := s.db.GetContext(ctx, &host, `SELECT l.host_task FROM review_loops l
+		WHERE l.state = 'open' AND `+reviewerTaskSQL+` = ?
+		ORDER BY EXISTS (SELECT 1 FROM review_loop_passes p WHERE p.loop_id = l.id AND p.execution_id = ? AND p.execution_id != '') DESC,
+			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, card)
+	if errors.Is(err, sql.ErrNoRows) {
+		return card, nil
+	}
+	return host, err
+}
+
+// ReviewSlotFree says whether a new loop's reviewer and briefer may run on
+// card: no open loop runs its agents there or is hosted by it.
+func (s *Store) ReviewSlotFree(ctx context.Context, card string) (bool, error) {
+	var n int
+	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM review_loops WHERE state = 'open' AND (slot_task = ? OR host_task = ?)`, card, card)
+	return n == 0, err
 }
 
 // checkReviewLoopClaim refuses a pull request another loop holds.
@@ -1246,23 +1311,25 @@ func (s *Store) ConfirmReviewLoop(ctx context.Context, id string, pass int, head
 	return err
 }
 
-// ClosedLoopReviewer is a reviewer execution of a loop that closed: its
-// host task and the execution a pass of it ran.
+// ClosedLoopReviewer is a reviewer execution of a loop that closed: the
+// card whose reviewer slot it ran in (ReviewerTask) and the execution a
+// pass of it ran.
 type ClosedLoopReviewer struct {
 	LoopID      string `db:"loop_id"`
-	HostTask    string `db:"host_task"`
+	SlotTask    string `db:"slot_task"`
 	ExecutionID string `db:"execution_id"`
 }
 
 // ClosedLoopReviewers are the reviewer executions of the loops closed at
-// or after since whose host task hosts no open loop: what Close's side
+// or after since whose reviewer slot no open loop uses: what Close's side
 // effects stop, for a sweep after a crash between the close and them.
 func (s *Store) ClosedLoopReviewers(ctx context.Context, since string) ([]ClosedLoopReviewer, error) {
 	var out []ClosedLoopReviewer
-	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, l.host_task, p.execution_id
+	err := s.db.SelectContext(ctx, &out, `SELECT DISTINCT l.id AS loop_id, COALESCE(NULLIF(l.slot_task, ''), l.host_task) AS slot_task, p.execution_id
 		FROM review_loops l JOIN review_loop_passes p ON p.loop_id = l.id
 		WHERE l.state = 'closed' AND l.closed_at >= ? AND p.execution_id != ''
-			AND NOT EXISTS (SELECT 1 FROM review_loops o WHERE o.host_task = l.host_task AND o.state = 'open')
+			AND NOT EXISTS (SELECT 1 FROM review_loops o WHERE o.state = 'open'
+				AND COALESCE(NULLIF(o.slot_task, ''), o.host_task) = COALESCE(NULLIF(l.slot_task, ''), l.host_task))
 		ORDER BY l.closed_at, l.id`, since)
 	return out, err
 }
@@ -1282,7 +1349,7 @@ func closeReviewLoopTx(ctx context.Context, tx *sqlx.Tx, id, outcome, at string)
 	return err
 }
 
-const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, handoff_id, handoff_columns, main_instance_id, host_task, repo,
+const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, handoff_id, handoff_columns, main_instance_id, host_task, slot_task, repo,
 	subject_pr, scope, agent_author, author_task, linked_task, state, phase, outcome, reason,
 	passes_off, max_passes, max_reentries, ready, steward, brief, human_gate, reviewer, reviewer_model, reviewer_tier, reviewer_override, skill, skill_managed,
 	pass, window_start, reentries, passes_since_approval, pass_deaths, not_converging, mismatches, delivered_pass,
@@ -1291,7 +1358,7 @@ const reviewLoopColumns = `id, rev, owner_kind, run_id, step_path, attempt_id, h
 	polled_at, last_new_at, skipped_comments, checks_polled_at, checks_heads, checks_pending, away_since, away_why, stuck_from,
 	marker_key, clone_id, clone_dir, queued_at, created_at, updated_at, closed_at`
 
-const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :repo,
+const reviewLoopValues = `:id, :rev, :owner_kind, :run_id, :step_path, :attempt_id, :handoff_id, :handoff_columns, :main_instance_id, :host_task, :slot_task, :repo,
 	:subject_pr, :scope, :agent_author, :author_task, :linked_task, :state, :phase, :outcome, :reason,
 	:passes_off, :max_passes, :max_reentries, :ready, :steward, :brief, :human_gate, :reviewer, :reviewer_model, :reviewer_tier, :reviewer_override, :skill, :skill_managed,
 	:pass, :window_start, :reentries, :passes_since_approval, :pass_deaths, :not_converging, :mismatches, :delivered_pass,

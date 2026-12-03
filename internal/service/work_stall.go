@@ -672,6 +672,14 @@ func (loop *WorkLoopFact) toldOf(pr *WorkPRFact) time.Time {
 	return loop.ConfirmedAt
 }
 
+// reviewerTask is the card whose reviewer slot the loop's reviewer runs in.
+func (loop *WorkLoopFact) reviewerTask() string {
+	if loop.ReviewerTask != "" {
+		return loop.ReviewerTask
+	}
+	return loop.HostTask
+}
+
 // slowPass is a review pass that goes on past its timeout.
 func (loop *WorkLoopFact) slowPass(l WorkLimits, now time.Time) *workStalling {
 	if loop.Phase != ReviewPhaseReviewing || len(loop.Passes) == 0 {
@@ -683,7 +691,7 @@ func (loop *WorkLoopFact) slowPass(l WorkLimits, now time.Time) *workStalling {
 	}
 	return &workStalling{rule: WorkRulePassSlow, mark: fmt.Sprint(pass.Pass) + "." + pass.StartedAt.UTC().Format(workFormatMark), since: pass.StartedAt, after: l.scaled(l.passTimeout()),
 		why:   fmt.Sprintf("Review pass %d has taken %s", pass.Pass, workFor(now.Sub(pass.StartedAt))),
-		nudge: WorkActMessage, label: "Nudge the reviewer", on: WorkActOn{TaskID: loop.HostTask, Slot: SlotReviewer}}
+		nudge: WorkActMessage, label: "Nudge the reviewer", on: WorkActOn{TaskID: loop.reviewerTask(), Slot: SlotReviewer}}
 }
 
 // unstartedPass is a pass that nothing holds back and that did not start.

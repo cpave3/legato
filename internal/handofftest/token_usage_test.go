@@ -71,7 +71,12 @@ func TestADeliveryRunsUsageIsAttributedToItsSteps(t *testing.T) {
 	s.reportPR(t)
 	s.tick()
 	host := s.child(t).Run.TaskID
-	reviewer := s.usageNow(t, host, "reviewer")
+	// The reviewer runs on the card, LEG-7, and is still attributed to the
+	// review loop's pass (LEG-774).
+	if card := s.cardOf(t, host); card != "LEG-7" {
+		t.Fatalf("the reviewer runs on %s, want the card LEG-7", card)
+	}
+	reviewer := s.usageNow(t, s.cardOf(t, host), "reviewer")
 	check("pass 1", reviewer, want{"review-loop", "review/*/pass", "ticket-to-merged-pr", "review", "reviewer"})
 	if reviewer.Pass != 1 || reviewer.LoopID == "" || reviewer.StepPath != "review/0/pass" || reviewer.RunID != s.child(t).Run.ID {
 		t.Fatalf("pass 1 = %+v", reviewer)
@@ -93,7 +98,7 @@ func TestADeliveryRunsUsageIsAttributedToItsSteps(t *testing.T) {
 	s.tick()
 	s.worker.Clock.Advance(3 * time.Minute)
 	s.tick()
-	second := s.usageNow(t, host, "reviewer")
+	second := s.usageNow(t, s.cardOf(t, host), "reviewer")
 	check("pass 2", second, want{"review-loop", "review/*/pass", "ticket-to-merged-pr", "review", "reviewer"})
 	if second.Pass != 2 || second.StepPath != "review/1/pass" {
 		t.Fatalf("pass 2 = %+v", second)

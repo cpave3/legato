@@ -111,7 +111,9 @@ func TestAnotherSessionOrARunsReviewerDoesNotAnswerARunsLoop(t *testing.T) {
 	r.worker.Settle()
 	view := r.start(t, agentAuthored)
 	r.tick()
-	reviewer := session(t, r.worker, view.Run.TaskID, service.SlotReviewer)
+	// The reviewer runs on the author's own card (LEG-774): still not the
+	// author.
+	reviewer := session(t, r.worker, "board-1", service.SlotReviewer)
 	_, err := service.AnswerOwnReviewItem(ctx, r.worker.Store, reviewer, "f-any", service.AnswerFixed, "", r.worker.Clock.Now())
 	refusedAnswer(t, err, "reviewer slot")
 	result := r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "One problem.", Findings: []service.SubmittedFinding{blockingFinding}})

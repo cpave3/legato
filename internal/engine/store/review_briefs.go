@@ -370,6 +370,19 @@ func (s *Store) BriefingReviewBrief(ctx context.Context, hostTask string) (*Revi
 		hostTask, ReviewBriefBriefing)
 }
 
+// BriefingReviewBriefOnCard returns the brief being written by a briefer
+// that runs on card: the newest of a loop whose agents run there
+// (ReviewerTask), else the one card hosts (BriefingReviewBrief);
+// ErrNotFound when none is.
+func (s *Store) BriefingReviewBriefOnCard(ctx context.Context, card string) (*ReviewBrief, error) {
+	brief, err := getReviewBrief(ctx, s.db, `SELECT b.* FROM review_briefs b JOIN review_loops l ON l.id = b.loop_id
+		WHERE `+reviewerTaskSQL+` = ? AND b.state = ? ORDER BY b.created_at DESC, b.rowid DESC LIMIT 1`, card, ReviewBriefBriefing)
+	if errors.Is(err, ErrNotFound) {
+		return s.BriefingReviewBrief(ctx, card)
+	}
+	return brief, err
+}
+
 // LatestReviewBriefForPR returns the newest brief of any loop that reviews
 // a pull request (the repository named in any case).
 func (s *Store) LatestReviewBriefForPR(ctx context.Context, repo string, number int) (*ReviewBrief, error) {

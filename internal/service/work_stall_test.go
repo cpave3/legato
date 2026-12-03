@@ -542,3 +542,26 @@ func TestTheChoicesOfAStalledLoop(t *testing.T) {
 }
 
 func stewardedLoop(f WorkFacts) WorkFacts { stewarded(&f.Loops[0]); return f }
+
+// A slow pass's nudge goes to the reviewer slot of the card its reviewer
+// runs on: the work's own card, not the loop's host task (LEG-774).
+func TestASlowPassNudgesTheReviewerOnTheCardItRunsOn(t *testing.T) {
+	t.Parallel()
+	nudged := func(facts WorkFacts) WorkActOn {
+		t.Helper()
+		got := Derive(facts, workNow.Add(time.Hour))
+		if got.State != WorkStalledNudge || got.Stall == nil || got.Stall.Nudge == nil {
+			t.Fatalf("%s %+v", got.State, got.Stall)
+		}
+		return WorkActOn{TaskID: got.Stall.Nudge.On.TaskID, Slot: got.Stall.Nudge.On.Slot}
+	}
+	facts := slowPass(workNow)
+	facts.Loops[0].ReviewerTask = "card"
+	if on := nudged(facts); on != (WorkActOn{TaskID: "card", Slot: SlotReviewer}) {
+		t.Errorf("nudges %+v, want the card's reviewer", on)
+	}
+	facts.Loops[0].ReviewerTask = ""
+	if on := nudged(facts); on != (WorkActOn{TaskID: "own", Slot: SlotReviewer}) {
+		t.Errorf("a loop whose reviewer runs on its host: nudges %+v", on)
+	}
+}

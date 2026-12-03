@@ -64,13 +64,27 @@ func (r reviewRun) show(t *testing.T, runID string) *store.WorkflowRunView {
 	return view
 }
 
+// cardOf is the card whose reviewer and briefer slots the loop taskID hosts
+// runs its agents in: the work's own card, or taskID (LEG-774).
+func (r reviewRun) cardOf(t *testing.T, taskID string) string {
+	t.Helper()
+	rec, err := r.worker.Store.CurrentReviewLoop(context.Background(), taskID)
+	if err != nil || rec == nil {
+		return taskID
+	}
+	return rec.ReviewerTask()
+}
+
+// submit hands in a pass of the loop taskID hosts, as its reviewer: from
+// the card it runs on.
 func (r reviewRun) submit(t *testing.T, taskID string, sub service.ReviewSubmission) service.ReviewSubmitResult {
 	t.Helper()
-	reviewer, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), taskID, "reviewer")
+	card := r.cardOf(t, taskID)
+	reviewer, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), card, "reviewer")
 	if err != nil {
 		t.Fatalf("no reviewer runs: %v", err)
 	}
-	result, err := r.worker.Reviews.Submit(context.Background(), taskID, reviewer.ExecutionID, sub)
+	result, err := r.worker.Reviews.Submit(context.Background(), card, reviewer.ExecutionID, sub)
 	if err != nil {
 		t.Fatalf("submit: %v", err)
 	}

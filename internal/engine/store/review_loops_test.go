@@ -580,3 +580,41 @@ func TestListApprovedLoopsAwaitingCallersFollowsEveryAncestor(t *testing.T) {
 		t.Fatalf("awaiting callers: %+v", got)
 	}
 }
+
+func TestALoopRunsItsAgentsOnTheCardItNamesUnlessAnotherOpenLoopUsesIt(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	createTestTask(t, s, "card")
+
+	// No card named: the loop's agents run on its host task.
+	plain := mustOpen(t, s, runLoop(t, s, "run-plain", "o/r", 1))
+	if plain.SlotTask != plain.HostTask {
+		t.Fatalf("slot task = %q, want the host task %q", plain.SlotTask, plain.HostTask)
+	}
+
+	onCard := runLoop(t, s, "run-card", "o/r", 2)
+	onCard.Loop.SlotTask = "card"
+	first := mustOpen(t, s, onCard)
+	if first.SlotTask != "card" || first.HostTask != "host-run-card" {
+		t.Fatalf("slot task %q, host %q: want card and the run's own task", first.SlotTask, first.HostTask)
+	}
+
+	// Another loop on the same card, while the first is open: one reviewer
+	// slot holds one reviewer, so the second runs on its host task.
+	again := runLoop(t, s, "run-again", "o/r", 3)
+	again.Loop.SlotTask = "card"
+	second := mustOpen(t, s, again)
+	if second.SlotTask != second.HostTask {
+		t.Fatalf("second loop's slot task = %q, want its host %q", second.SlotTask, second.HostTask)
+	}
+
+	// Once the first has closed, the card's slots are free again.
+	if _, _, err := s.CloseReviewLoop(context.Background(), first.ID, "approved", loopAt); err != nil {
+		t.Fatal(err)
+	}
+	later := runLoop(t, s, "run-later", "o/r", 4)
+	later.Loop.SlotTask = "card"
+	if got := mustOpen(t, s, later); got.SlotTask != "card" {
+		t.Fatalf("after the first closed, slot task = %q, want card", got.SlotTask)
+	}
+}

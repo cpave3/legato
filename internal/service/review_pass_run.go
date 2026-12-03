@@ -156,6 +156,10 @@ type reviewRun struct {
 	SeenAt   string `json:"seen_at,omitempty"`
 	// Replies are the thread replies the loop has taken as answers.
 	Replies []int64 `json:"replies,omitempty"`
+	// SlotTask is the card whose reviewer and briefer slots the loop's
+	// agents run in (store.ReviewLoop.SlotTask): the work's own card, else
+	// the run's task. Fixed when the loop opens.
+	SlotTask string `json:"slot_task,omitempty"`
 	// Scope is stack or pr (ReviewScope*); Stack the pull requests a
 	// stack run reviews, bottom first, PR among them (empty for a run
 	// started before stacks: PR alone, on Branch).
@@ -194,7 +198,7 @@ func readReviewRun(ctx context.Context, db *store.Store, taskID string) (*review
 	}
 	run := reviewRun{RunID: l.RunID, StepID: l.StepPath, AttemptID: l.AttemptID, Repo: l.Repo, PR: subject,
 		CloneID: l.CloneID, Dir: l.CloneDir, LinkedTask: l.LinkedTask, SeenHead: l.SeenHead, SeenAt: l.SeenAt,
-		Scope: l.Scope, closed: l.State != store.ReviewLoopOpenState, handoff: handoffBound(l)}
+		Scope: l.Scope, SlotTask: l.ReviewerTask(), closed: l.State != store.ReviewLoopOpenState, handoff: handoffBound(l)}
 	if l.AgentAuthor {
 		run.AuthorTask = l.AuthorTask
 	}
@@ -271,7 +275,7 @@ func reviewRunOpen(taskID string, run reviewRun, settings ReviewPassSettings, pr
 		read[pr.Number] = pr
 	}
 	open := store.ReviewLoopOpen{Loop: store.ReviewLoop{OwnerKind: store.ReviewLoopOwnerRun, RunID: run.RunID, StepPath: run.StepID,
-		AttemptID: run.AttemptID, HostTask: taskID, Repo: run.Repo, SubjectPR: run.PR, Scope: run.Scope,
+		AttemptID: run.AttemptID, HostTask: taskID, SlotTask: run.SlotTask, Repo: run.Repo, SubjectPR: run.PR, Scope: run.Scope,
 		AgentAuthor: run.AuthorTask != "", AuthorTask: run.AuthorTask, LinkedTask: run.LinkedTask, Phase: ReviewPhaseReady,
 		PassesOff: !settings.Enabled, MaxPasses: settings.MaxPasses, Reviewer: settings.Agent, ReviewerModel: settings.Model,
 		ReviewerTier: settings.Tier, Skill: settings.Skill, SkillManaged: settings.SkillManaged,
@@ -711,17 +715,18 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		}
 	}
 	local := reviewRunBranches(repo, prs)
-	// Its own clone: the run's task may have one already, an author's,
-	// and the reviewer resets its clone before each pass and removes it at
-	// the end. Made for the reviewer slot, no later agent of the run's task
-	// works in it.
-	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: step.TaskID, Repo: repo, Ref: pr.HeadSHA,
+	card := c.reviewerCard(ctx, step.TaskID, author, linked)
+	// Its own clone: the card may have one already, an author's, and the
+	// reviewer resets its clone before each pass and removes it at the
+	// end. Made for the reviewer slot of the card the reviewer runs on, no
+	// later agent of the card works in it.
+	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: card, Repo: repo, Ref: pr.HeadSHA,
 		FreshBranch: local[number], Own: true, Slot: SlotReviewer})
 	if err != nil {
 		return nil, fmt.Errorf("cloning %s at the head of #%d: %w", repo, number, err)
 	}
 	run := reviewRun{RunID: step.RunID, StepID: step.StepID, AttemptID: step.AttemptID, Repo: repo, PR: number, Branch: clone.Branch,
-		CloneID: clone.ID, Dir: clone.Path, LinkedTask: linked, AuthorTask: author, Scope: scope}
+		CloneID: clone.ID, Dir: clone.Path, LinkedTask: linked, AuthorTask: author, Scope: scope, SlotTask: card}
 	if len(prs) > 1 {
 		// One branch of the clone per layer, each put at its head by
 		// Checkout before every pass.
@@ -754,6 +759,34 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		return nil, err
 	}
 	return c.sameToolWarning(ctx, author, settings), nil
+}
+
+// reviewerCard is the card a new loop's reviewer and briefer run on (its
+// reviewer and briefer slots, LEG-774): the work's own card, its author's
+// else the board task its pull requests are linked to, unless no agent can
+// start there (gone, or away on a worker) or another open loop's agents run
+// there; else the run's own task, host.
+func (c *ReviewRunCaller) reviewerCard(ctx context.Context, host, author, linked string) string {
+	card := author
+	if card == "" {
+		card = linked
+	}
+	if card == "" || card == host {
+		return host
+	}
+	if _, err := c.engine.db.GetTask(ctx, card); err != nil {
+		return host
+	}
+	if RefuseAway(ctx, c.engine.db, card) != nil {
+		return host
+	}
+	if free, err := c.engine.db.ReviewSlotFree(ctx, card); err != nil || !free {
+		if err != nil {
+			log.Printf("review passes: whether %s's reviewer slot is free: %v", card, err)
+		}
+		return host
+	}
+	return card
 }
 
 // earlierLoop is the loop an earlier attempt of the step opened, which a
@@ -808,7 +841,7 @@ func (c *ReviewRunCaller) adopt(ctx context.Context, step ResolvedWorkflowStep, 
 		return err
 	}
 	c.removeClone(ctx, run) // a failure that left it
-	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: step.TaskID, Repo: run.Repo, Ref: pr.HeadSHA,
+	clone, err := c.opts.Clones.JobClone(ctx, JobCloneRequest{ExecutionID: step.AttemptID, TaskID: run.SlotTask, Repo: run.Repo, Ref: pr.HeadSHA,
 		FreshBranch: run.Branch, Own: true, Slot: SlotReviewer})
 	if err != nil {
 		return fmt.Errorf("cloning %s at the head of #%d: %w", run.Repo, run.PR, err)
@@ -850,7 +883,7 @@ func (s *ReviewPassService) holdForRetry(ctx context.Context, taskID string) err
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.opts.Agents != nil {
-		_ = s.opts.Agents.KillAgentInSlot(ctx, taskID, SlotReviewer)
+		_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
 	}
 	changed, err := s.db.HoldHandoffReviewForRetry(ctx, taskID, "the workflow step failed before the pass was posted", s.now())
 	if err != nil {
@@ -1581,7 +1614,7 @@ func (c *ReviewRunCaller) finish(ctx context.Context, taskID, outcome string) {
 	if outcome != ReviewOutcomeApproved && c.engine.opts.Agents != nil {
 		// Called inside a tick as well: stop the reviewer without the
 		// engine's lock.
-		_ = c.engine.opts.Agents.KillAgentInSlot(ctx, taskID, SlotReviewer)
+		_ = c.engine.opts.Agents.KillAgentInSlot(ctx, c.engine.reviewerTask(ctx, taskID), SlotReviewer)
 	}
 	if err := c.engine.endLoop(ctx, taskID, outcome); err != nil {
 		log.Printf("review passes: ending %s: %v", taskID, err)

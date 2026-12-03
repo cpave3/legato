@@ -327,7 +327,7 @@ func (s *AgentGraphService) reviewLinks(ctx context.Context, add func(AgentLink)
 		if loop.Pass > 0 {
 			label = fmt.Sprintf("pass %d", loop.Pass)
 		}
-		add(AgentLink{Kind: AgentLinkReviewLoop, From: AgentSlotKey(loop.HostTask, SlotReviewer), To: author, Label: label})
+		add(AgentLink{Kind: AgentLinkReviewLoop, From: AgentSlotKey(loop.ReviewerTask(), SlotReviewer), To: author, Label: label})
 	}
 	return nil
 }
