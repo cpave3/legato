@@ -232,7 +232,10 @@ func TestGlance(t *testing.T) {
 		{"a finished agent that reported to the Reeve is finished", GlanceInput{Status: "running", Stage: store.WorkStageFinished, ReeveWait: ReeveWaitOpen}, GlanceFinished},
 		{"a question beside a Reeve wait needs you", GlanceInput{Status: "running", NeedsItems: 1, ReeveWait: ReeveWaitOpen}, GlanceNeedsYou},
 		{"a permission prompt beside a Reeve wait needs you", GlanceInput{Status: "running", Activity: store.ActivityWaiting, ReeveWait: ReeveWaitOpen}, GlanceNeedsYou},
-		{"a Reeve wait no one answers needs you", GlanceInput{Status: "running", Stage: store.WorkStageImplementing, ReeveWait: ReeveWaitUnanswered}, GlanceNeedsYou},
+		// A message to the Reeve is the Reeve's to answer: unanswered, it
+		// is the operator's turn, never Needs you (LEG-787).
+		{"a Reeve wait no one answers is your turn", GlanceInput{Status: "running", Stage: store.WorkStageImplementing, ReeveWait: ReeveWaitUnanswered}, GlanceYourTurn},
+		{"a reviewing agent's unanswered report is your turn", GlanceInput{Status: "running", Stage: store.WorkStageReviewing, ReeveWait: ReeveWaitUnanswered}, GlanceYourTurn},
 		{"a finished agent's unanswered report is finished", GlanceInput{Status: "running", Stage: store.WorkStageFinished, ReeveWait: ReeveWaitUnanswered}, GlanceFinished},
 	}
 	for _, c := range cases {

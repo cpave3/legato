@@ -26,7 +26,7 @@ func TestAnAgentWaitingOnTheReeveSaysSo(t *testing.T) {
 	}
 
 	list[0].ReeveWait = service.ReeveWaitUnanswered
-	if got := getAgents(t, srv, "?task=T-1")[0]; got["waiting_on"] != "reeve" || got["glance"] != "needs_you" {
+	if got := getAgents(t, srv, "?task=T-1")[0]; got["waiting_on"] != "reeve" || got["glance"] != "your_turn" {
 		t.Fatalf("unanswered: waiting_on %v, glance %v", got["waiting_on"], got["glance"])
 	}
 }
