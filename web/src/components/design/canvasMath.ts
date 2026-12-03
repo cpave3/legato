@@ -38,3 +38,37 @@ export function panView(view: CanvasView, dx: number, dy: number): CanvasView {
 export function pinchOf(a: Point, b: Point): { mid: Point; distance: number } {
   return { mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) }
 }
+
+/** What a wheel event says, as the canvas reads it. */
+export interface Wheel {
+  deltaX: number
+  deltaY: number
+  // 0 pixels, 1 lines, 2 pages, as WheelEvent.deltaMode.
+  deltaMode: number
+  ctrlKey: boolean
+  metaKey: boolean
+  shiftKey: boolean
+}
+
+const PIXELS_PER = [1, 16, 800]
+// How far a pixel of wheel zooms: a mouse wheel's notch (100 px) by about
+// 22%, and a trackpad pinch (small deltas) as fast as the fingers move.
+const WHEEL_ZOOM = 0.002
+const PINCH_ZOOM = 0.01
+
+/**
+ * The view after a wheel event at a point of the viewport. The wheel zooms
+ * about the pointer, as a design tool's does; a trackpad pinch (a wheel with
+ * ctrl) and ctrl or cmd with the wheel zoom too. Shift with the wheel pans
+ * sideways, and a scroll that moves sideways at all, which only a trackpad
+ * sends, pans both ways.
+ */
+export function wheelMove(view: CanvasView, wheel: Wheel, at: Point): CanvasView {
+  const unit = PIXELS_PER[wheel.deltaMode] ?? 1
+  const dx = wheel.deltaX * unit
+  const dy = wheel.deltaY * unit
+  if (wheel.ctrlKey || wheel.metaKey) return zoomAbout(view, Math.exp(-dy * PINCH_ZOOM), at)
+  if (wheel.shiftKey) return dx !== 0 ? panView(view, -dx, -dy) : panView(view, -dy, 0)
+  if (dx !== 0) return panView(view, -dx, -dy)
+  return zoomAbout(view, Math.exp(-dy * WHEEL_ZOOM), at)
+}

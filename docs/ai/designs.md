@@ -66,6 +66,8 @@ It reads no cookie, token or header but the path, sets no cookie, and serves no 
 
 The web UI embeds each frame as `<iframe sandbox="allow-scripts" src="<content_origin>/r/…">`, never with `allow-same-origin` and never as `srcdoc`. A frame whose request is refused (an untrusted certificate, a closed port) never fires `load`, so `DesignFrameView` shows **Loading…** for `FRAME_LOAD_TIMEOUT_MS` (15 s), then says the frame hasn't loaded, with a link that opens it in a new tab (in the desktop app, the system's browser). A `load` after that drops the message. Each change of the frame's address (another revision, or back to one shown before) starts again from **Loading…** with a fresh timer (LEG-771).
 
+The canvas (`DesignCanvas`, `useCanvasView`) draws every frame on one layer under one transform. The wheel zooms about the pointer (`wheelMove` in `canvasMath.ts`, LEG-772): a plain wheel by about 22% a notch, ctrl or cmd (a trackpad's pinch comes as a wheel with ctrl) at the pinch's rate; Shift with the wheel pans sideways, and a wheel event with any `deltaX`, which only a trackpad or a tilting wheel sends, pans both ways. A strictly vertical two-finger scroll cannot be told from a mouse wheel, so it zooms. The scale stays between `MIN_SCALE` and `MAX_SCALE`; a drag on empty space (or with space held) pans, two fingers pinch.
+
 ### Pins and the hint
 
 The canvas places a pin from a click on a transparent overlay in Legato's own page, above the frame: `{frame_id, x, y}` as fractions of the frame, with the frame's size as the viewport. Then it asks the frame what is there: the content origin puts `<script src="/_legato/pin.js">` first in every HTML file it serves (after the doctype, so the page keeps its rendering mode), which answers `{type: "legato-design-hint", id, x, y}` from its parent with `{type: "legato-design-hint-reply", id, selector, text}`: a short selector of the element under the point (up to three levels) and its text, at most 120 characters. The page takes a reply only from that frame's window, and saves the pin without a hint after a short wait. The hint is untrusted: the service keeps it as one line of printable text (`designHint`: 200 characters for the selector, 300 for the text), the web UI shows it as text, and the agent reads it as a hint.
@@ -86,6 +88,8 @@ The reads are classed `read` and the rest `change` (`route_class_table.go`). Cha
 ### Attention, Mission Control and the work engine
 
 A design is read into its card's `WorkFacts.Plans` as a `WorkPlanFact` with `Design: true` and the ID `design:<design ID>`, by the card's task (a design belongs to its card for good, so it needs no link). A proposed design is then a decision of kind `plan` (`plan:design:<id>@<revision>`), verb **Open design**, target `/designs/<id>`, cleared by a verdict, as a proposed plan is: Needs you, Attention's work producer and Mission Control show it. `ListWorkOperatorActs` counts an approval or rejection. Park does not reject designs. Its `ExecutionID` is the author's when the author is in the main slot.
+
+A task's designs are also in `GET /api/tasks/{id}/activity` as `designs` (ID, name, title, status, revision, updated time; newest first), so the agent view's Related work lists them (LEG-772): kind `design`, linking to `/designs/<id>`, those proposed first, then changes requested, approved, and the completed and rejected ones (`toRelatedWork`). `useTaskActivity` reads it again on `design_changed` for the task.
 
 ### TUI
 

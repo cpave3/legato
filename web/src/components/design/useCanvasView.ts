@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react"
-import { centreView, fitView, panView, pinchOf, zoomAbout, type CanvasView, type Point, type Size } from "./canvasMath"
+import { centreView, fitView, panView, pinchOf, wheelMove, zoomAbout, type CanvasView, type Point, type Size } from "./canvasMath"
 
 // The design canvas's view and the gestures that move it. One transform on
 // one layer draws the view, so the frames keep their exact size.
@@ -23,21 +23,16 @@ function localPoint(event: { clientX: number; clientY: number }, el: Element): P
   return { x: event.clientX - box.left, y: event.clientY - box.top }
 }
 
-// Wheel and trackpad: scroll pans; ctrl or cmd (and a trackpad's pinch,
-// which the browser sends as a wheel with ctrl) zooms about the pointer.
+// Wheel and trackpad: the wheel zooms about the pointer, as does a pinch;
+// Shift with the wheel, or a trackpad scroll, pans (wheelMove).
 function useWheel(viewport: RefObject<HTMLDivElement | null>, setView: SetView) {
   useEffect(() => {
     const el = viewport.current
     if (!el) return
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      if (event.ctrlKey || event.metaKey) {
-        const at = localPoint(event, el)
-        setView(view => zoomAbout(view, Math.exp(-event.deltaY * 0.01), at))
-        return
-      }
-      const unit = event.deltaMode === 1 ? 16 : 1
-      setView(view => panView(view, -event.deltaX * unit, -event.deltaY * unit))
+      const at = localPoint(event, el)
+      setView(view => wheelMove(view, event, at))
     }
     el.addEventListener("wheel", onWheel, { passive: false })
     return () => el.removeEventListener("wheel", onWheel)
