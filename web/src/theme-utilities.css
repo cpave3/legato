@@ -40,7 +40,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-900\/50,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/20,
-:root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/30,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-emerald-950\/\[0\.25\],
@@ -82,16 +81,13 @@
 :root[data-theme]:not([data-theme="legato"]) .border-amber-800 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .text-blue-300,
 :root[data-theme]:not([data-theme="legato"]) .text-sky-200,
-:root[data-theme]:not([data-theme="legato"]) .text-sky-300,
-:root[data-theme]:not([data-theme="legato"]) .text-sky-400 { color: var(--theme-info); }
+:root[data-theme]:not([data-theme="legato"]) .text-sky-300 { color: var(--theme-info); }
 :root[data-theme]:not([data-theme="legato"]) .bg-blue-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-900\/10,
-:root[data-theme]:not([data-theme="legato"]) .bg-sky-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/60,
 :root[data-theme]:not([data-theme="legato"]) .bg-sky-950\/70 { background-color: var(--material-infoSurface); }
 :root[data-theme]:not([data-theme="legato"]) .border-sky-500,
-:root[data-theme]:not([data-theme="legato"]) .border-sky-600,
 :root[data-theme]:not([data-theme="legato"]) .border-sky-800 { border-color: var(--theme-border); }
 :root[data-theme]:not([data-theme="legato"]) .accent-sky-500 { accent-color: var(--theme-focus); }
 :root[data-theme]:not([data-theme="legato"]) .text-teal-400 { color: var(--theme-notice); }
@@ -114,7 +110,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-950\/40,
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-950\/50,
 :root[data-theme]:not([data-theme="legato"]) .bg-purple-950,
-:root[data-theme]:not([data-theme="legato"]) .bg-violet-950,
 :root[data-theme]:not([data-theme="legato"]) .bg-violet-950\/40 { background-color: var(--material-identitySurface); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-indigo-900\/50:hover,
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-indigo-900\/60:hover,

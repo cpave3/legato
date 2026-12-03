@@ -1,157 +1,167 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { MemoryRouter } from "react-router-dom"
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { ReviewQueuePage } from "../ReviewQueuePage"
+import type { ReviewQueueItem } from "../../lib/review"
 
 const mocks = vi.hoisted(() => ({
   bulkDeleteReviews: vi.fn(),
   bulkRemoveReviewBriefs: vi.fn(),
-  briefs: [] as Record<string, unknown>[],
+  completeReviewBrief: vi.fn(),
+  restoreReviewBriefs: vi.fn(),
+  items: [] as unknown[],
   refresh: vi.fn(),
   hookCalls: [] as boolean[],
 }))
 
-vi.mock("../../hooks/useServer", () => ({
-  useServer: () => ({ baseUrl: "http://legato.test" }),
-}))
+vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "http://legato.test" }) }))
 
 vi.mock("../../lib/review", async (importOriginal) => ({
   ...await importOriginal<typeof import("../../lib/review")>(),
   bulkDeleteReviews: mocks.bulkDeleteReviews,
   bulkRemoveReviewBriefs: mocks.bulkRemoveReviewBriefs,
+  completeReviewBrief: mocks.completeReviewBrief,
+  restoreReviewBriefs: mocks.restoreReviewBriefs,
 }))
 
 vi.mock("../../hooks/useReview", () => ({
   useReviewQueue: (includeCapturing = false) => {
     mocks.hookCalls.push(includeCapturing)
-    return ({
-    data: [
-      ...mocks.briefs,
-      { task_id: "T-1", tour_id: "rt-task-1", name: "Review auth flow", title: "Review auth flow", status: "ready", summary: "Adds token refresh", unreviewed: 2, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T00:00:00Z" },
-      { task_id: "T-2", tour_id: "rt-task-2", name: "Already checked", title: "Already checked", status: "ready", summary: "Ready to complete", unreviewed: 0, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T02:00:00Z" },
-      ...(includeCapturing ? [{ task_id: "T-3", tour_id: "rt-task-3", name: "Work in progress", title: "Work in progress", status: "capturing", summary: "", unreviewed: 1, updated_at: "2026-07-17T10:00:00Z", activity_at: "2026-07-17T10:00:00Z" }] : []),
-    ],
-    loading: false,
-    error: null,
-    refresh: mocks.refresh,
-  })},
+    return { data: mocks.items, loading: false, error: null, refresh: mocks.refresh }
+  },
 }))
 
-function renderPage() {
-  render(<MemoryRouter><ReviewQueuePage /></MemoryRouter>)
+const brief = (loop: string, title: string, extra: Partial<ReviewQueueItem> = {}): ReviewQueueItem => ({
+  kind: "brief", task_id: `T-${loop}`, tour_id: "", name: "", title, status: "brief", summary: "", unreviewed: 0, updated_at: "",
+  ready_at: null, activity_at: "2026-07-17 09:00:00", loop_id: loop, brief_id: `rb-${loop}`, revision: 2, prs: [556],
+  brief_count: 0, brief_need: 0, brief_answered: 0, brief_waiting: 0, brief_settled: 0, ...extra,
+})
+
+const tour = (id: string, name: string, extra: Partial<ReviewQueueItem> = {}): ReviewQueueItem => ({
+  kind: "tour", task_id: `T-${id}`, tour_id: id, name, title: name, status: "ready", summary: "Next step: the stall clock", unreviewed: 7,
+  updated_at: "", ready_at: null, activity_at: "2026-07-17 08:00:00", ...extra,
+})
+
+function renderPage(path = "/review", state?: unknown) {
+  render(<MemoryRouter initialEntries={[{ pathname: path, state }]}>
+    <Routes>
+      <Route path="/review" element={<ReviewQueuePage />} />
+      <Route path="/review/brief/:loop" element={<p>The brief</p>} />
+    </Routes>
+  </MemoryRouter>)
 }
+
+const group = (name: string) => screen.getByRole("region", { name })
+const rows = (name: string) => within(group(name)).getAllByRole("listitem").filter((li) => li.hasAttribute("data-queue-row"))
 
 describe("ReviewQueuePage", () => {
   afterEach(cleanup)
 
   beforeEach(() => {
-    mocks.bulkDeleteReviews.mockReset()
-    mocks.bulkDeleteReviews.mockResolvedValue(2)
-    mocks.refresh.mockReset()
-    mocks.refresh.mockResolvedValue(undefined)
+    mocks.bulkDeleteReviews.mockReset().mockResolvedValue(1)
+    mocks.bulkRemoveReviewBriefs.mockReset().mockResolvedValue(1)
+    mocks.completeReviewBrief.mockReset().mockResolvedValue(undefined)
+    mocks.restoreReviewBriefs.mockReset().mockResolvedValue(1)
+    mocks.refresh.mockReset().mockResolvedValue(undefined)
     mocks.hookCalls.length = 0
-    mocks.briefs = []
-    mocks.bulkRemoveReviewBriefs.mockReset()
-    mocks.bulkRemoveReviewBriefs.mockResolvedValue(1)
+    mocks.items = [
+      brief("rl-1", "Retry with back-off", { brief_need: 2, brief_answered: 1, brief_waiting: 1, brief_settled: 4, brief_top: { severity: "high", title: "Migration drops `attempt`" } }),
+      tour("rt-1", "Mission Control shows stalled work", { brief_id: "rb-t", brief_need: 1 }),
+      brief("rl-2", "Agents grouped by repository", { brief_waiting: 2, brief_asked_at: "2026-07-17T14:21:00Z", agent_state: "working" }),
+      brief("rl-3", "Shipping lists loops by stack", { nothing_needed: true }),
+      tour("rt-2", "Work in progress", { status: "capturing", unreviewed: 1 }),
+    ]
   })
 
-  it("shows queued work with progress and links into each tour", () => {
+  it("groups entries by what they need from you, each saying what and naming its top item", () => {
     renderPage()
-
-    expect(screen.getByRole("heading", { name: "Review queue" })).toBeTruthy()
-    expect(screen.getByText("Adds token refresh")).toBeTruthy()
-    expect(screen.getByText("2 unreviewed")).toBeTruthy()
-    expect(screen.getByText("Ready to complete")).toBeTruthy()
-    expect(screen.getByRole("link", { name: /Review auth flow/ }).getAttribute("href")).toBe("/review/rt-task-1")
+    expect(mocks.hookCalls.every(Boolean)).toBe(true)
+    expect(screen.getByRole("list", { name: "Progress" }).textContent).toBe("2 need you1 waiting on the agent1 ready to complete")
+    const needs = rows("Needs you")
+    expect(needs).toHaveLength(2)
+    expect(needs[0].textContent).toContain("2 need you")
+    expect(needs[0].textContent).toContain("1 new answer")
+    expect(needs[0].textContent).toContain("1 waiting on the agent")
+    expect(needs[0].textContent).toContain("High·Migration drops attempt")
+    expect(within(needs[0]).getByRole("link").getAttribute("href")).toBe("/review/brief/rl-1")
+    expect(needs[1].textContent).toContain("7 steps to review")
+    expect(needs[1].textContent).toContain("Brief: 1 needs you")
+    expect(rows("Waiting on the agent")[0].textContent).toMatch(/Asked .+ · the agent is working on it/)
+    expect(rows("Nothing needs you")[0].textContent).toContain("The briefer found nothing for you in revision 2")
+    const capturing = group("Tours still being written")
+    expect(within(capturing).queryByText("Work in progress")).toBeNull()
+    fireEvent.click(within(capturing).getByRole("button", { name: /Tours still being written/ }))
+    expect(within(capturing).getByText("Work in progress")).toBeTruthy()
   })
 
-  it("hides capturing reviews by default and reveals them explicitly", () => {
+  it("completes a brief that needs nothing from its row, with Undo", async () => {
     renderPage()
-    expect(mocks.hookCalls[0]).toBe(false)
-    expect(screen.queryByText("Work in progress")).toBeNull()
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Show incomplete captures" }))
-    expect(mocks.hookCalls.at(-1)).toBe(true)
-    expect(screen.getByText("Work in progress")).toBeTruthy()
-    expect(screen.getByText("Incomplete — not marked ready")).toBeTruthy()
+    fireEvent.click(within(rows("Nothing needs you")[0]).getByRole("button", { name: /Complete/ }))
+    await waitFor(() => expect(mocks.completeReviewBrief).toHaveBeenCalledWith("http://legato.test", "rl-3"))
+    const toast = await screen.findByRole("status")
+    expect(toast.textContent).toContain("Completed T-rl-3. Its loop goes on.")
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(mocks.restoreReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-3"]))
   })
 
-  it("selects visible reviews and removes them after confirmation", async () => {
+  it("says what removing does to each entry, and which stay, before it removes them", async () => {
+    mocks.items = [...mocks.items, brief("rl-4", "Held brief", { brief_need: 1, held: true })]
     renderPage()
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Review auth flow" }))
-    expect(screen.getByText("1 selected")).toBeTruthy()
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select all reviews" }))
-    expect(screen.getByText("2 selected")).toBeTruthy()
-
-    fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
-    expect(screen.getByRole("dialog", { name: "Remove 2 reviews?" })).toBeTruthy()
-    expect(screen.getByText(/Tasks and code will remain/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Remove 2 reviews" }))
-
-    await waitFor(() => expect(mocks.bulkDeleteReviews).toHaveBeenCalledWith("http://legato.test", ["rt-task-1", "rt-task-2"]))
-    expect(mocks.refresh).toHaveBeenCalledOnce()
+    fireEvent.click(screen.getByRole("button", { name: "Select" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Mission Control shows stalled work" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Shipping lists loops by stack" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Held brief" }))
+    expect(screen.getByRole("heading", { name: "3 selected" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: /Remove/ }))
+    const dialog = within(screen.getByRole("dialog"))
+    expect(dialog.getByRole("heading", { name: "Remove 2 from the queue?" })).toBeTruthy()
+    const going = dialog.getByRole("list", { name: "Removed" })
+    expect(going.textContent).toContain("Mission Control shows stalled workThe tour and its comments are deleted.")
+    expect(going.textContent).toContain("Shipping lists loops by stackLeaves the queue. The brief and its review loop stay.")
+    expect(dialog.getByRole("list", { name: "Stays" }).textContent).toContain("Held brief")
+    fireEvent.click(dialog.getByRole("button", { name: /Remove 2 from the queue/ }))
+    await waitFor(() => expect(mocks.bulkDeleteReviews).toHaveBeenCalledWith("http://legato.test", ["rt-1"]))
+    expect(mocks.bulkRemoveReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-3"])
+    const toast = await screen.findByRole("status")
+    expect(toast.textContent).toContain("Removed 2 from the queue.")
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(mocks.restoreReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-3"]))
   })
 
   it("keeps the selection and surfaces an error when removal fails", async () => {
-    mocks.bulkDeleteReviews.mockRejectedValueOnce(new Error("review not found"))
+    mocks.bulkDeleteReviews.mockRejectedValue(new Error("delete failed"))
     renderPage()
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Review auth flow" }))
-    fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
-    fireEvent.click(screen.getByRole("button", { name: "Remove 1 review" }))
-
-    expect((await screen.findByRole("alert")).textContent).toContain("review not found")
-    expect((screen.getByRole("checkbox", { name: "Select Review auth flow" }) as HTMLInputElement).checked).toBe(true)
-    expect(mocks.refresh).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole("button", { name: "Select" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Mission Control shows stalled work" }))
+    fireEvent.click(screen.getByRole("button", { name: /Remove/ }))
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Remove 1 from the queue/ }))
+    expect(await screen.findByRole("alert")).toBeTruthy()
+    expect(screen.getByText("delete failed")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "1 selected" })).toBeTruthy()
   })
 
- it("focuses Cancel and restores Remove selected after Escape", async () => {
-    mocks.bulkDeleteReviews.mockClear()
+  it("moves with J and K, selects with X and leaves selecting with Escape", () => {
     renderPage()
-    fireEvent.click(screen.getByRole("checkbox", {name: "Select Review auth flow"}))
-    const trigger = screen.getByRole("button", {name: "Remove selected"})
-    trigger.focus()
-    fireEvent.click(trigger)
-    expect(document.activeElement).toBe(screen.getByRole("button", {name: "Cancel"}))
-    fireEvent.keyDown(document, {key: "Escape"})
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-    expect(document.activeElement).toBe(trigger)
-    expect(mocks.bulkDeleteReviews).not.toHaveBeenCalled()
- })
-
-  // With agents.reviews off a review loop's brief is the review: an entry
-  // of its own, linked by its loop, saying what needs you or that nothing
-  // does; removing it only takes it out of the queue.
-  it("lists review briefs with what they ask, links them by loop and removes them from the queue", async () => {
-    mocks.briefs = [
-      { kind: "brief", task_id: "T-9", tour_id: "", loop_id: "rl-9", brief_id: "rb-9", name: "", title: "Ship the brief queue", status: "brief", summary: "PR #484: 2 things need you", unreviewed: 0, brief_count: 2, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T11:00:00Z" },
-      { kind: "brief", task_id: "T-8", tour_id: "", loop_id: "rl-8", brief_id: "rb-8", name: "", title: "Quiet change", status: "brief", summary: "PR #480: nothing needs you", unreviewed: 0, brief_count: 0, nothing_needed: true, loop_state: "closed", updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T01:00:00Z" },
-    ]
-    renderPage()
-    expect(screen.getByRole("link", { name: /Ship the brief queue/ }).getAttribute("href")).toBe("/review/brief/rl-9")
-    expect(screen.getByText("2 things need you")).toBeTruthy()
-    expect(screen.getByText("PR #484: 2 things need you")).toBeTruthy()
-    expect(screen.getByText("Nothing needs you")).toBeTruthy()
-    expect(screen.getByText("loop closed")).toBeTruthy()
-    expect(screen.getAllByText("Review brief")).toHaveLength(2)
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Quiet change" }))
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Review auth flow" }))
-    fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
-    expect(screen.getByText(/briefs only leave the queue/)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Remove 2 reviews" }))
-    await waitFor(() => expect(mocks.bulkRemoveReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-8"]))
-    expect(mocks.bulkDeleteReviews).toHaveBeenCalledWith("http://legato.test", ["rt-task-1"])
+    fireEvent.keyDown(window, { key: "j" })
+    fireEvent.keyDown(window, { key: "j" })
+    fireEvent.keyDown(window, { key: "x" })
+    expect(screen.getByRole("heading", { name: "1 selected" })).toBeTruthy()
+    expect((screen.getByRole("checkbox", { name: "Select Mission Control shows stalled work" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.keyDown(window, { key: "Escape" })
+    expect(screen.getByRole("heading", { name: "Review queue" })).toBeTruthy()
   })
 
-  it("says which briefs stayed because their review loop waits on them", async () => {
-    mocks.bulkRemoveReviewBriefs.mockResolvedValue(0)
-    mocks.briefs = [{ kind: "brief", task_id: "T-9", tour_id: "", loop_id: "rl-9", brief_id: "rb-9", name: "", title: "Ship it", status: "brief", summary: "PR #484: 1 thing needs you", unreviewed: 0, brief_count: 1, updated_at: "2026-07-17T09:00:00Z", activity_at: "2026-07-17T11:00:00Z" }]
+  it("offers Undo when the brief page completed an entry", async () => {
+    renderPage("/review", { left: { loopId: "rl-9", label: "LEG-9" } })
+    const toast = await screen.findByRole("status")
+    expect(toast.textContent).toContain("LEG-9 left your queue. Its loop goes on.")
+    fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
+    await waitFor(() => expect(mocks.restoreReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-9"]))
+  })
+
+  it("says when nothing needs review", () => {
+    mocks.items = []
     renderPage()
-    fireEvent.click(screen.getByRole("checkbox", { name: "Select Ship it" }))
-    fireEvent.click(screen.getByRole("button", { name: "Remove selected" }))
-    fireEvent.click(screen.getByRole("button", { name: "Remove 1 review" }))
-    expect(await screen.findByText(/1 brief stays: its review loop waits/)).toBeTruthy()
+    expect(screen.getByText("Nothing needs review.")).toBeTruthy()
   })
 })
