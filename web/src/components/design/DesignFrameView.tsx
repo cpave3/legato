@@ -1,6 +1,9 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { pinFraction, type DesignComment, type DesignFrame } from "../../lib/design"
+
+// How long a frame may take to load before the canvas says it has not.
+export const FRAME_LOAD_TIMEOUT_MS = 15_000
 
 export interface DesignPin { comment: DesignComment; number: number; earlier: boolean }
 export interface DesignDraft { frameId: string; x: number; y: number }
@@ -82,6 +85,14 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
 }) {
   const iframe = useRef<HTMLIFrameElement>(null)
   const [loaded, setLoaded] = useState(false)
+  // A frame whose request is refused (its certificate not trusted, its
+  // server not answering) never fires load: say so rather than load for ever.
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setLate(true), FRAME_LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [loaded])
   const unscale = `scale(${1 / scale})`
   const { origin, pinMode, draft, selectedPin, onPlace, onSelectPin, renderDraft } = controls
 
@@ -100,7 +111,13 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
         className="block border-0"
         style={{ width: frame.width, height: frame.height, pointerEvents: interactive ? "auto" : "none" }}
       />
-      {!loaded && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center bg-lw-surface text-lw-faint" style={{ fontSize: 14 / scale }}>Loading…</div>}
+      {!loaded && !late && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center bg-lw-surface text-lw-faint" style={{ fontSize: 14 / scale }}>Loading…</div>}
+      {!loaded && late && (
+        <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-lw-surface p-6 text-center text-lw-text-2" style={{ fontSize: 14 / scale }}>
+          <p>This frame hasn't loaded: its server may not be answering, or this window may not trust its certificate.</p>
+          <a href={origin + frame.url} target="_blank" rel="noopener noreferrer" className="text-lw-link underline">Open the frame in a new tab</a>
+        </div>
+      )}
       {pinMode && <PinLayer name={frame.name} onPlace={(x, y) => onPlace(frame, x, y, iframe.current?.contentWindow ?? null)} />}
       {controls.pinsFor(frame.id).map(pin => (
         <PinMarker key={pin.comment.id} pin={pin} unscale={unscale} selected={selectedPin === pin.comment.id} onSelect={() => onSelectPin(pin.comment)} />
