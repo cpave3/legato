@@ -179,8 +179,8 @@ legato plan submit .legato/plans/search --name search
 An agent uses these commands to submit a design, a canvas of live HTML frames, and to act on your pins and comments. `--task` chooses the task; inside a session it defaults to `LEGATO_TASK_ID`. `--name` chooses the design: a read without it takes the task's latest design, and a change without it takes the task's only design. See [Designs](/legato/using/designs/).
 
 - `legato design submit <bundle-dir> [--task <id>] [--name <name>] [--json]`: submit the `design.json` and the files in a folder as the design's next revision. Without `--name`, the folder's name is the design's name. Exit `2` means the bundle was refused, with the reason.
-- `legato design show [--task <id>] [--name <name>] [--revision <n>] [--json]`: print a revision (the latest by default) with its frames and comments.
-- `legato design feedback [--task <id>] [--name <name>] [--json]`: print the open pins and comments: each with its frame, position, element hint, text and the revision it was made on.
+- `legato design show [--task <id>] [--name <name>] [--revision <n>] [--json]`: print a revision (the latest by default) with its sections, frames and notes, and how many comments are open.
+- `legato design feedback [--task <id>] [--name <name>] [--json]`: print the open pins and comments: each with its frame, position, element hint, text and the revision it was made on. With `--json` it also gives the sections and the frames with their notes.
 - `legato design status [--task <id>] [--name <name>]`: print the design's state and revision as JSON.
 - `legato design list [--task <id>] [--json]`: list the task's designs.
 - `legato design complete [--task <id>] [--name <name>]`: mark an approved design done.

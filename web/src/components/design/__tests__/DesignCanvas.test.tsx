@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, render } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { DesignCanvas } from "../DesignCanvas"
 import type { FrameControls } from "../DesignFrameView"
 import { MAX_SCALE, MIN_SCALE } from "../canvasMath"
+import { LABEL_SPACE, NOTE_GAP, ROW_GAP, SECTION_HEADER } from "../layout"
+import type { DesignComment, DesignFrame, DesignSection } from "../../../lib/design"
 
 afterEach(cleanup)
 
@@ -132,5 +134,76 @@ describe("fingers on the design canvas", () => {
     pointer("pointerMove", 1, 110)
     await frame()
     expect(view().scale).toBeCloseTo(0.6, 6)
+  })
+})
+
+const frame = (id: string, name: string, note?: string): DesignFrame =>
+  ({ id, name, entry: `${id}.html`, width: 390, height: 844, url: `/r/dr-1/${id}.html`, ...(note ? { note } : {}) })
+
+const pin: DesignComment = { id: "c1", revision_id: "dr-1", revision: 1, frame_id: "cart", x: 0.5, y: 0.5, body: "Bigger", created_at: "2026-12-03T09:00:00Z" }
+
+function showSections() {
+  const frames = [frame("cart", "Cart", "The **total** sticks to the bottom."), frame("pay", "Pay"), frame("done", "Done")]
+  const sections: DesignSection[] = [{ id: "checkout", title: "Checkout", note: "Two steps, on a phone.", frames: ["cart", "pay"] }]
+  const pinned = { ...controls, pinsFor: (id: string) => (id === "cart" ? [{ comment: pin, number: 1, earlier: false }] : []) }
+  const { container } = render(<DesignCanvas frames={frames} sections={sections} controls={pinned} focus={null} toolbar={null} />)
+  const frameBox = (id: string) => (container.querySelector(`[data-frame-id="${id}"]`) as HTMLElement).parentElement as HTMLElement
+  return { frameBox }
+}
+
+describe("sections and notes on the design canvas", () => {
+  it("draws a section's title and note above its row, and the frames in none in a row below", () => {
+    const { frameBox } = showSections()
+    expect(screen.getByRole("heading", { name: "Checkout" })).toBeTruthy()
+    expect(screen.getByText("Two steps, on a phone.")).toBeTruthy()
+    expect(frameBox("cart").style.top).toBe(`${SECTION_HEADER + LABEL_SPACE}px`)
+    expect(frameBox("pay").style.top).toBe(`${SECTION_HEADER + LABEL_SPACE}px`)
+    expect(frameBox("done").style.top).toBe(`${SECTION_HEADER + LABEL_SPACE + 844 + ROW_GAP + LABEL_SPACE}px`)
+  })
+
+  it("shows a frame's note beside it, on its right, as Markdown", () => {
+    showSections()
+    const note = screen.getByRole("note", { name: "Note on Cart" })
+    expect(note.style.left).toBe(`${390 + NOTE_GAP}px`)
+    expect(note.style.top).toBe(`${SECTION_HEADER + LABEL_SPACE}px`)
+    expect(within(note).getByText("total").tagName).toBe("STRONG")
+  })
+
+  it("hides every note with the toolbar's toggle, and keeps the frames and pins where they were", () => {
+    const { frameBox } = showSections()
+    const before = frameBox("pay").style.left
+    fireEvent.click(screen.getByRole("checkbox", { name: "Notes" }))
+    expect(screen.queryByRole("note", { name: "Note on Cart" })).toBeNull()
+    expect(screen.queryByText("Two steps, on a phone.")).toBeNull()
+    expect(screen.getByRole("heading", { name: "Checkout" })).toBeTruthy()
+    expect(frameBox("pay").style.left).toBe(before)
+    expect(screen.getByRole("button", { name: /^Pin 1: Bigger/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole("checkbox", { name: "Notes" }))
+    expect(screen.getByRole("note", { name: "Note on Cart" })).toBeTruthy()
+  })
+
+  it("offers no notes toggle for a design without notes", () => {
+    render(<DesignCanvas frames={[frame("a", "A")]} controls={controls} focus={null} toolbar={null} />)
+    expect(screen.queryByRole("checkbox", { name: "Notes" })).toBeNull()
+    expect(screen.queryByRole("heading")).toBeNull()
+  })
+})
+
+describe("the first fit of the design canvas", () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it("fits again once a note is measured taller than its frame, so the opening view shows it", () => {
+    // jsdom lays nothing out: give the viewport a size and the note a height.
+    const sized = (el: HTMLElement, viewport: number, note: number, other = 0) =>
+      el.dataset?.designViewport !== undefined ? viewport : el.getAttribute?.("role") === "note" ? note : other
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 1000, 0) })
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 600, 0) })
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return sized(this, 600, 1000) })
+    const frames = [{ ...frame("chip", "Chip", "A long note."), height: 100 }]
+    const { container } = render(<DesignCanvas frames={frames} controls={controls} focus={null} toolbar={null} />)
+    const layer = container.querySelector("[data-canvas-empty]") as HTMLElement
+    const scale = Number(/scale\(([\d.e-]+)\)/.exec(layer.style.transform)?.[1])
+    // The world is the note's 1000 px and the label's 40 px tall: (600 − 2 × 48) / 1040.
+    expect(scale).toBeCloseTo(504 / 1040, 3)
   })
 })

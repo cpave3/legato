@@ -35,9 +35,7 @@ func DesignShow(svc *service.DesignService, designID string, revision int, jsonM
 		return writeJSON(w, view)
 	}
 	fmt.Fprintf(w, "%s — %s\nDesign %s, revision %d of %d, %s\n", view.Design.Name, view.Design.Title, view.Design.ID, view.Revision.Revision, view.Design.LatestRevision, view.Design.Status)
-	for _, f := range view.Frames {
-		fmt.Fprintf(w, "  frame %s: %s (%dx%d) %s\n", f.ID, f.Name, f.Width, f.Height, f.Entry)
-	}
+	writeDesignFrames(w, view)
 	open := 0
 	for _, c := range view.Comments {
 		if c.ResolvedAt == nil {
@@ -46,6 +44,46 @@ func DesignShow(svc *service.DesignService, designID string, revision int, jsonM
 	}
 	_, err = fmt.Fprintf(w, "%d open comments\n", open)
 	return err
+}
+
+// writeDesignFrames writes the frames, under their sections when the design
+// has any, with the notes the agent wrote indented beneath.
+func writeDesignFrames(w io.Writer, view *service.DesignView) {
+	byID := make(map[string]service.DesignFrame, len(view.Frames))
+	for _, f := range view.Frames {
+		byID[f.ID] = f
+	}
+	frame := func(f service.DesignFrame) {
+		fmt.Fprintf(w, "  frame %s: %s (%dx%d) %s\n", f.ID, f.Name, f.Width, f.Height, f.Entry)
+		writeIndented(w, "    ", f.Note)
+	}
+	grouped := map[string]bool{}
+	for _, s := range view.Sections {
+		fmt.Fprintf(w, "section %s: %s\n", s.ID, s.Title)
+		writeIndented(w, "  ", s.Note)
+		for _, id := range s.Frames {
+			grouped[id] = true
+			frame(byID[id])
+		}
+	}
+	header := len(view.Sections) > 0
+	for _, f := range view.Frames {
+		if grouped[f.ID] {
+			continue
+		}
+		if header {
+			fmt.Fprintln(w, "in no section:")
+			header = false
+		}
+		frame(f)
+	}
+}
+
+func writeIndented(w io.Writer, indent, text string) {
+	if text == "" {
+		return
+	}
+	fmt.Fprintf(w, "%s%s\n", indent, strings.ReplaceAll(text, "\n", "\n"+indent))
 }
 
 // DesignFeedback writes the open pins and comments for the design's agent.

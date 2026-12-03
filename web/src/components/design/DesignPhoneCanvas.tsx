@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react"
-import type { DesignFrame } from "../../lib/design"
+import { useEffect, useMemo, useRef, useState } from "react"
+import type { DesignFrame, DesignSection } from "../../lib/design"
 import { DesignFrameView } from "./DesignFrameView"
+import { DesignNote } from "./DesignNote"
+import { designRows, type DesignRow } from "./layout"
 import type { CanvasProps } from "./DesignCanvas"
 
 // The width of an element, kept current.
@@ -20,9 +22,9 @@ function useElementWidth() {
   return { ref, width }
 }
 
-function FrameTabs({ frames, shown, onShow }: { frames: DesignFrame[]; shown: string; onShow: (id: string) => void }) {
+function FrameTabs({ label, frames, shown, onShow }: { label: string; frames: DesignFrame[]; shown: string; onShow: (id: string) => void }) {
   return (
-    <div role="tablist" aria-label="Frames" className="flex gap-1 overflow-x-auto px-3 pt-2">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
       {frames.map(frame => (
         <button key={frame.id} type="button" role="tab" aria-selected={frame.id === shown} onClick={() => onShow(frame.id)}
           className={`min-h-10 whitespace-nowrap rounded px-3 text-xs ${frame.id === shown ? "bg-lw-accent text-lw-ground" : "bg-lw-raised text-lw-text-2"}`}>
@@ -33,13 +35,38 @@ function FrameTabs({ frames, shown, onShow }: { frames: DesignFrame[]; shown: st
   )
 }
 
-// The phone canvas: one frame at a time, picked from tabs, scaled to the
-// width of the screen. The pin being written goes under the frame, which
-// is too small to hold it.
-export function DesignPhoneCanvas({ frames, controls, focus, toolbar }: CanvasProps) {
-  const [shownId, setShownId] = useState(frames[0]?.id ?? "")
+// The picker: one row of tabs, or with sections a row for each, under its
+// title, and the frames in none last.
+function FramePicker({ rows, shown, onShow }: { rows: DesignRow[]; shown: string; onShow: (id: string) => void }) {
+  if (rows.length === 1 && !rows[0].section) {
+    return <div className="px-3 pt-2"><FrameTabs label="Frames" frames={rows[0].frames} shown={shown} onShow={onShow} /></div>
+  }
+  return (
+    <div className="flex flex-col gap-2 px-3 pt-2">
+      {rows.map(row => {
+        const title = row.section?.title ?? "Other frames"
+        return (
+          <div key={row.section?.id ?? ""}>
+            <div aria-hidden="true" className="mb-1 text-xs font-medium text-lw-text-2">{title}</div>
+            <FrameTabs label={title} frames={row.frames} shown={shown} onShow={onShow} />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+const NO_SECTIONS: DesignSection[] = []
+
+// The phone canvas: one frame at a time, picked from tabs grouped by
+// section, scaled to the width of the screen, with its note under it. The
+// pin being written goes under the frame, which is too small to hold it.
+export function DesignPhoneCanvas({ frames, sections = NO_SECTIONS, controls, focus, toolbar }: CanvasProps) {
+  const rows = useMemo(() => designRows(frames, sections), [frames, sections])
+  const ordered = rows.flatMap(row => row.frames)
+  const [shownId, setShownId] = useState(ordered[0]?.id ?? "")
   const { ref, width } = useElementWidth()
-  const shown = frames.find(frame => frame.id === shownId) ?? frames[0]
+  const shown = ordered.find(frame => frame.id === shownId) ?? ordered[0]
 
   useEffect(() => {
     if (focus?.comment.frame_id) setShownId(focus.comment.frame_id)
@@ -52,7 +79,7 @@ export function DesignPhoneCanvas({ frames, controls, focus, toolbar }: CanvasPr
   return (
     <section role="region" aria-label="Design canvas" className="flex flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-lw-line px-3 py-2">{toolbar}</div>
-      <FrameTabs frames={frames} shown={shown.id} onShow={setShownId} />
+      <FramePicker rows={rows} shown={shown.id} onShow={setShownId} />
       <div ref={ref} className="m-3">
         <div className="relative overflow-hidden" style={{ height: shown.height * scale }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `scale(${scale})` }}>
@@ -60,6 +87,11 @@ export function DesignPhoneCanvas({ frames, controls, focus, toolbar }: CanvasPr
           </div>
         </div>
         {draft?.frameId === shown.id && <div className="mt-3">{renderDraft()}</div>}
+        {shown.note && (
+          <aside role="note" aria-label={`Note on ${shown.name}`} className="mt-3 rounded-lg border border-lw-line bg-lw-surface p-3 text-lw-text">
+            <DesignNote body={shown.note} />
+          </aside>
+        )}
       </div>
     </section>
   )

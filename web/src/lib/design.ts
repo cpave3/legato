@@ -46,8 +46,18 @@ export interface DesignFrame {
   width: number
   height: number
   thumbnail?: string
+  // Short Markdown the agent wrote about the frame, shown beside it (LEG-779).
+  note?: string
   url: string
   thumbnail_url?: string
+}
+
+// A row of frames with a title, and a note, above it (LEG-779).
+export interface DesignSection {
+  id: string
+  title: string
+  note?: string
+  frames: string[]
 }
 
 export interface DesignComment {
@@ -72,6 +82,8 @@ export interface DesignComment {
 export interface DesignView {
   design: Design
   revision: DesignRevision
+  // Absent for a design whose frames are one row.
+  sections?: DesignSection[]
   frames: DesignFrame[]
   files: { path: string; size: number; content_type: string }[]
   revisions: DesignRevision[]

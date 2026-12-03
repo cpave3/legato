@@ -104,7 +104,7 @@ function DesignScreen({ data, designId, refresh }: { data: DesignView; designId:
     renderDraft: () => draft && <DraftBox key={`${draft.frameId}:${draft.x}:${draft.y}`} draft={draft} onSave={flow.save} onCancel={() => flow.setDraft(null)} />,
   }
   const toolbar = <PinToolbar pinMode={flow.pinMode} onTogglePin={flow.togglePinMode} showResolved={showResolved} onShowResolved={setShowResolved} />
-  const frames = <Frames data={data} phone={phone} canvas={{ frames: data.frames, controls, focus: selection.focus, toolbar }} />
+  const frames = <Frames data={data} phone={phone} canvas={{ frames: data.frames, sections: data.sections, controls, focus: selection.focus, toolbar }} />
   const comments = (
     <DesignComments
       comments={data.comments}
