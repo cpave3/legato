@@ -56,11 +56,30 @@ describe("RelatedWorkPanel", () => {
     expect(within(linked).getByRole("link", { name: /Add search/ }).getAttribute("href")).toBe("/plans/pl-1")
   })
 
+  it("lists the task's designs with their status and revision, the one waiting for a decision first", () => {
+    show({
+      items: [
+        { kind: "design", id: "dz-new", title: "Checkout", status: "proposed", revision: 2, href: "/designs/dz-new" },
+        { kind: "design", id: "dz-done", title: "Cart", status: "completed", revision: 3, href: "/designs/dz-done" },
+      ],
+    })
+    const linked = screen.getByRole("group", { name: "Linked" })
+    const proposed = within(linked).getByRole("link", { name: /Checkout/ })
+    expect(proposed.getAttribute("href")).toBe("/designs/dz-new")
+    expect(proposed.textContent).toContain("Design · r2")
+    expect(proposed.textContent).toContain("proposed")
+    const completed = within(linked).getByRole("link", { name: /Cart/ })
+    expect(completed.getAttribute("href")).toBe("/designs/dz-done")
+    expect(completed.textContent).toContain("Design · r3")
+    expect(completed.textContent).toContain("completed")
+    expect(proposed.compareDocumentPosition(completed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it("still links the card before its details have loaded, and says where new work will appear", () => {
     show({ items: [], card: null })
     expect(screen.queryByRole("group", { name: "In progress" })).toBeNull()
     expect(screen.getByRole("link", { name: /Card · AG-10100/ }).getAttribute("href")).toBe("/board?highlight_task=AG-10100")
-    expect(screen.getByText("Plans, reviews and PRs this agent creates appear here.")).toBeTruthy()
+    expect(screen.getByText("Plans, designs, reviews and PRs this agent creates appear here.")).toBeTruthy()
   })
 
   it("lists a review loop's reviewer with its pass and the loop's state, and opens it while it runs", () => {

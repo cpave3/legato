@@ -183,9 +183,22 @@ type TaskActivity struct {
 	Reviews      []store.ReviewTour     `json:"reviews"`
 	Plans        []store.Plan           `json:"plans"`
 	WorkflowRuns []TaskWorkflowActivity `json:"workflow_runs"`
+	// Designs are the task's designs, newest first.
+	Designs []TaskDesignActivity `json:"designs"`
 	// Delegations are briefs integrations (Argus) handed the task's agent,
 	// newest first, with the agent's replies.
 	Delegations []TaskDelegationActivity `json:"delegations"`
+}
+
+// TaskDesignActivity is a design as a task's activity lists it: enough to
+// name it and link to its canvas.
+type TaskDesignActivity struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Revision  int    `json:"revision"`
+	UpdatedAt string `json:"updated_at"`
 }
 
 // TaskDelegationActivity is a delegation as a task's activity shows it.

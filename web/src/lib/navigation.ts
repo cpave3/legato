@@ -1,5 +1,5 @@
 /** Navigation kinds shared with the attention registry and task-activity. */
-export type LegatoNavigationKind = "plan" | "review" | "workflow_run" | "task" | "approval"
+export type LegatoNavigationKind = "plan" | "design" | "review" | "workflow_run" | "task" | "approval"
 
 export interface LegatoNavigation {
   kind: LegatoNavigationKind
@@ -18,6 +18,8 @@ export function legatoHref(navigation: { kind: string; target: string }): string
   switch (navigation.kind) {
     case "plan":
       return `/plans/${encodeURIComponent(navigation.target)}`
+    case "design":
+      return `/designs/${encodeURIComponent(navigation.target)}`
     case "review":
       return `/review/${encodeURIComponent(navigation.target)}`
     case "workflow_run":

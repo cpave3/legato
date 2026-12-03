@@ -1356,10 +1356,10 @@ func (c *ReviewRunCaller) settleReady(ctx context.Context) {
 }
 
 // markStackReady marks a loop's approved stack ready (spec LEG-559
-// github.pr.ready): only when the loop is approved and every open layer has
-// legato-reviews' APPROVE (or an approval kept from before) at its head on
-// GitHub now and none is held, so a withheld or held approval, or a push
-// since, never makes a pull request ready (not_approved_at_heads). Then
+// github.pr.ready): only when the loop is approved and every open layer is
+// approved at its head on GitHub now (approvedOpenLayers), so a withheld,
+// held or dismissed approval, a failing counted check, or a push since,
+// never makes a pull request ready (not_approved_at_heads). Then
 // each open draft, bottom first, as the author App; one already ready is
 // left alone. An agent's loop turns them back into drafts when they go
 // back to review (keepDraft, LEG-712). One GitHub will not mark ready
@@ -1461,16 +1461,19 @@ type readyLayer struct {
 }
 
 // approvedOpenLayers are a loop's layers that are open on GitHub now, in
-// stack order, each at the head its clean pass approved, with that pass's
-// APPROVE (or an approval kept from before) and no hold; any other open
-// layer refuses the stack as not_approved_at_heads. Merged and closed
-// layers are left out.
+// stack order, each at the head its clean pass approved and approved there
+// (readyLayerRefusal: an APPROVE of the loop's at that head that nothing
+// overrides); any other open layer refuses the stack as
+// not_approved_at_heads, saying why. Merged and closed layers are left out.
 func (s *ReviewPassService) approvedOpenLayers(ctx context.Context, rec *store.ReviewLoop, gh pullRequestReader) ([]readyLayer, error) {
 	layers, err := s.db.ListReviewLoopPRs(ctx, rec.ID)
 	if err != nil {
 		return nil, err
 	}
-	events := s.cleanPassEvents(ctx, rec)
+	items, err := s.db.ListReviewLoopItems(ctx, rec.ID)
+	if err != nil {
+		return nil, err
+	}
 	var open []readyLayer
 	for _, l := range layers {
 		pr, state, err := gh.PullRequest(ctx, rec.Repo, l.Number)
@@ -1480,13 +1483,11 @@ func (s *ReviewPassService) approvedOpenLayers(ctx context.Context, rec *store.R
 		if state != "open" {
 			continue // merged or closed: nothing to make ready
 		}
-		switch {
-		case pr.HeadSHA != l.CleanHead:
+		if pr.HeadSHA != l.CleanHead {
 			return nil, movedOn("#%d's head on GitHub is %s, not %s, which the review approved", l.Number, short(pr.HeadSHA), short(l.CleanHead))
-		case events[l.Number] != ReviewApprove && events[l.Number] != ReviewKept:
-			return nil, notApprovedAtHeads("#%d has no approval from legato-reviews at %s (its review is a COMMENT: the approval was withheld or held)", l.Number, short(pr.HeadSHA))
-		case s.approvalHeld(ctx, rec.ID, l.Number):
-			return nil, notApprovedAtHeads("#%d's approval is held", l.Number)
+		}
+		if why := readyLayerRefusal(s.layerFacts(ctx, rec, l, items)); why != "" {
+			return nil, notApprovedAtHeads("%s", why)
 		}
 		open = append(open, readyLayer{number: l.Number, draft: pr.Draft})
 	}

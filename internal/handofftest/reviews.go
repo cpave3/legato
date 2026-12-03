@@ -145,6 +145,25 @@ func (f *FakeReviewGitHub) DismissReview(number int) int64 {
 	return 0
 }
 
+// DismissApproval dismisses the newest APPROVE posted on a pull request,
+// whatever was posted on it since, as DismissReview does. It returns the
+// review's ID, 0 when no APPROVE was posted.
+func (f *FakeReviewGitHub) DismissApproval(number int) int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := len(f.posted) - 1; i >= 0; i-- {
+		if f.posted[i].Number == number && f.posted[i].Event == service.ReviewApprove {
+			if f.dismissed == nil {
+				f.dismissed = map[int64]bool{}
+			}
+			id := int64(i + 1)
+			f.dismissed[id] = true
+			return id
+		}
+	}
+	return 0
+}
+
 // SetMergeable gives a pull request GitHub's mergeable (MERGEABLE,
 // CONFLICTING, UNKNOWN) and mergeStateStatus (CLEAN, BEHIND, DIRTY...), as
 // the steward's watch reads them.

@@ -188,3 +188,36 @@ func TestTaskActivityListsAChildRunsParents(t *testing.T) {
 		t.Fatalf("runs of card = %v, want wr-slack, wr-oneoff and wr-review", got)
 	}
 }
+
+func TestTaskActivityListsTheTasksDesigns(t *testing.T) {
+	t.Parallel()
+	db := newIntegrationStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Format(time.RFC3339)
+	for _, id := range []string{"t1", "t2"} {
+		if err := db.CreateTask(ctx, store.Task{ID: id, Title: "Task", Status: "Doing", CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	design := func(id, task, title string, revision int) {
+		t.Helper()
+		d := store.Design{ID: id, TaskID: task, Name: id, Title: title, Status: "proposed", LatestRevision: revision, SourceBundlePath: "/host/bundle"}
+		if err := db.InsertDesignRevision(ctx, d, store.DesignRevision{ID: id + "-r", DesignID: id, Revision: revision, ManifestJSON: "{}"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	design("dz-1", "t1", "Checkout", 2)
+	design("dz-2", "t2", "Elsewhere", 1)
+
+	activity, err := NewBoardService(db, nil).(TaskActivityService).TaskActivity(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(activity.Designs) != 1 {
+		t.Fatalf("designs = %+v", activity.Designs)
+	}
+	d := activity.Designs[0]
+	if d.ID != "dz-1" || d.Title != "Checkout" || d.Status != "proposed" || d.Revision != 2 {
+		t.Fatalf("design = %+v", d)
+	}
+}
