@@ -133,3 +133,39 @@ steps:
 		t.Fatalf("gate details = %#v", shown.Details["approve"])
 	}
 }
+
+// A gate's link names the whole plan ID, as plan.publish's url writes it,
+// even when the ID holds parentheses and another plan's ID is its prefix.
+func TestAGateLinkNamesTheWholePlanID(t *testing.T) {
+	t.Parallel()
+	workflows, s := controlService(t)
+	ctx := context.Background()
+	createTask(t, s, "task-1")
+	plans := NewPlanService(s, nil, nil)
+	prefix := publishSpec(t, plans, "task-1", "Linked-spec")
+	whole := publishSpec(t, plans, "task-1", "Linked-spec(v2)")
+	if _, err := workflows.Start(ctx, parseControlWorkflow(t, fmt.Sprintf(`schema_version: 2
+name: spec-link
+title: Spec link
+steps:
+  - {id: approve, type: gate, with: {title: Read the spec, body: "Read [the plan](%s) first."}}
+`, planURL(whole))), nil); err != nil {
+		t.Fatal(err)
+	}
+	items, err := plans.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
+		want := PlanGroupRecent
+		if item.PlanID == whole {
+			want = PlanGroupWaiting
+		}
+		if item.PlanID != prefix && item.PlanID != whole {
+			continue
+		}
+		if item.Group != want || (item.Gate != nil) != (want == PlanGroupWaiting) {
+			t.Errorf("%s: group %q, gate %+v; want %q", item.PlanID, item.Group, item.Gate, want)
+		}
+	}
+}

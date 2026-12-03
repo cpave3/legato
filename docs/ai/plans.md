@@ -28,7 +28,7 @@ A plan has a `kind` (`plan` by default, `spec`, `triage`, `design`; `store.PlanK
 
 **The Plans page** (LEG-776). `GET /api/plans` (`PlanService.List`, `plan_list.go`; classed `read`) lists every plan, published ones included, each a `PlanListItem`: the `PlanQueueItem` fields, `group` and, for one a gate waits on, `gate` (`PlanGate`: `run_id`, `run_title`, `step`, `title`, `options`). Groups, in this order and each newest first:
 
-- `waiting` (`PlanGroupWaiting`): `proposed`, or named by a workflow gate that waits (`executor_type = 'gate'`, `status = 'waiting'`; `waitingGates`). A gate names a plan with its `plan` field; a gate without one names each plan its details link as `/plans/<id>` (`gatePlans`, `planLink`), for workflows written before the field. The plan ID is matched exactly, whatever the plan's task.
+- `waiting` (`PlanGroupWaiting`): `proposed`, or named by a workflow gate that waits (`executor_type = 'gate'`, `status = 'waiting'`; `waitingGates`). A gate names a plan with its `plan` field; a gate without one names each plan its details link as `/plans/<id>` (`gatePlans`, `linkedPlans`), for workflows written before the field. A link is matched against the plan IDs themselves, written as is (as `plan.publish`'s `url` writes it) or path-escaped, the longest the link holds in full, since an ID may hold any character, parentheses included. The plan ID is matched whatever the plan's task.
 - `recent` (`PlanGroupRecent`): any other plan whose `updated_at` is within `PlanRecentWindow` (7 days).
 - `older` (`PlanGroupOlder`): the rest.
 
