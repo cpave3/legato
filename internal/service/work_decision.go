@@ -515,7 +515,7 @@ func (f *WorkFacts) offerBriefs(time.Time) []workOffer {
 		if brief.HoldsGate {
 			reason = "The review waits for you to work through its brief: " + counted(brief.Pending, "thing")
 		}
-		out = append(out, offer(WorkRuleBrief, WorkDecision{ID: WorkDecideBrief + ":" + brief.ID, Kind: WorkDecideBrief, Verb: "Open brief",
+		out = append(out, offer(WorkRuleBrief, WorkDecision{ID: WorkDecideBrief + ":" + brief.ID, Kind: WorkDecideBrief, Verb: "Work through brief",
 			Target: "/review/brief/" + brief.LoopID, Reason: reason, Since: brief.EndedAt, ClearedWhen: workClearedBrief}))
 	}
 	return out

@@ -141,6 +141,10 @@ type ShippingLoop struct {
 	// pass was confirmed at, or was pushed to since it was read: the
 	// approval does not cover it.
 	HeadMoved bool `json:"head_moved,omitempty"`
+	// Passes are the loop's passes, first first; Brief its newest brief
+	// while things of it wait for the operator (LEG-788).
+	Passes []ShippingPass `json:"passes,omitempty"`
+	Brief  *ShippingBrief `json:"brief,omitempty"`
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
 	ClosedAt  string `json:"closed_at,omitempty"`
@@ -153,12 +157,13 @@ type ShippingTask struct {
 }
 
 // ShippingAuthor is a loop's agent author: its task and what its agent is
-// doing (working, background, waiting, idle, error), or stopped when no
-// agent runs.
+// doing (working, background, waiting, idle, error, or reeve while it waits
+// on the Reeve's answer, since ReeveSince), or stopped when no agent runs.
 type ShippingAuthor struct {
-	Task  string `json:"task"`
-	Title string `json:"title,omitempty"`
-	State string `json:"state"`
+	Task       string `json:"task"`
+	Title      string `json:"title,omitempty"`
+	State      string `json:"state"`
+	ReeveSince string `json:"reeve_since,omitempty"`
 }
 
 // ShippingAuthorStopped is an author task with no agent running.
@@ -370,6 +375,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
 	}
 	loop.HeadMoved = moved && loop.approved()
+	loop.Passes, loop.Brief = shippingProgress(ctx, db, rec.ID, loop.active())
 	return loop
 }
 
@@ -584,6 +590,9 @@ func (c *ReviewRunCaller) shippingAuthor(ctx context.Context, taskID string) *Sh
 		author.State = session.Activity
 		if author.State == "" {
 			author.State = "idle"
+		}
+		if session.ReeveWaitSince != "" {
+			author.State, author.ReeveSince = ShippingAuthorReeve, session.ReeveWaitSince
 		}
 	}
 	return author

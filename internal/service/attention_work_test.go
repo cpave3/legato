@@ -374,7 +374,7 @@ func TestAGatedBriefIsOneEntry(t *testing.T) {
 			}
 			f.exec(`INSERT INTO review_brief_items (brief_id, id, seq, key, kind, severity) VALUES ('rb-1', 'i-1', 1, 'k', 'decision', 'high')`)
 			items := f.wantStream("work_brief brief:rb-1")
-			if item := items[0]; item.Decision.Verb != "Open brief" || item.Actions[0].Href != "/review/brief/"+loop || item.Tier != AttentionTierNeedsYou {
+			if item := items[0]; item.Decision.Verb != "Work through brief" || item.Actions[0].Href != "/review/brief/"+loop || item.Tier != AttentionTierNeedsYou {
 				t.Errorf("entry %+v", item)
 			}
 			f.exec(`UPDATE review_brief_items SET outcome = 'acknowledged'`)

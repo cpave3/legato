@@ -76,7 +76,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 | `approval` | Answer | the approval | `decided` |
 | `plan` | Open plan | the plan (a swarm's: its card) | `plan_verdict`: on that revision (`plan:<id>@<revision>`); a new one is a decision of its own |
 | `plan` (a design) | Open design | `/designs/<id>` | `plan_verdict`, as a plan's (`plan:design:<id>@<revision>`): a design is read into its card's plans with `Design` set, by its task ([Designs](designs.md)); Park does not reject it |
-| `brief` | Open brief | the brief | `brief_worked_through`: stale, or every thing has an outcome and no gate waits on it. One taken out of the review queue waits only while its gate does |
+| `brief` | Work through brief | the brief | `brief_worked_through`: stale, or every thing has an outcome and no gate waits on it. One taken out of the review queue waits only while its gate does |
 | `gate`, `manual_step` | the step's title | its run | `step_settled`: settled, moot, or waiting for its agent |
 | `stuck_review` | Decide: Run another pass (or Watch again), Message the author, End the review | its run | `review_not_stuck`: an author that runs again is not yet one that can be told, so it stands until the reconciler has the loop go on |
 | `merge` | Merge #12 (despite …) | the pull request | `merged_or_not_ready`: merged, closed, pushed to, or ready no more |

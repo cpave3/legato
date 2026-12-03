@@ -90,7 +90,7 @@ func TestEachDecisionEntersAndLeaves(t *testing.T) {
 			"question:ex-1", "Answer", "/agents?task=card", []func(*WorkFacts){func(f *WorkFacts) { f.Agents[0].Activity = "working" }, func(f *WorkFacts) { f.Agents[0].Status = "interrupted" }},
 			WorkNeedsDecision, WorkRuleAgentAsks, workClearedAnswered},
 		{"brief", WorkFacts{Loops: []WorkLoopFact{workLoop(ReviewPhaseClean, approvedAt(workHead))}, Briefs: []WorkBriefFact{{ID: "rb-1", LoopID: "rl-1", State: BriefReady, Pending: 2, HoldsGate: true}}},
-			"brief:rb-1", "Open brief", "/review/brief/rl-1", []func(*WorkFacts){
+			"brief:rb-1", "Work through brief", "/review/brief/rl-1", []func(*WorkFacts){
 				func(f *WorkFacts) { f.Briefs[0].Pending, f.Briefs[0].HoldsGate = 0, false }, func(f *WorkFacts) { f.Briefs[0].State = "stale" }},
 			WorkNeedsDecision, WorkRuleBrief, workClearedBrief},
 		{"gate", WorkFacts{Runs: []WorkRunFact{workRun(WorkStepFact{Path: "ask", Title: "Merge now?", Type: "gate", Status: "waiting"})}},

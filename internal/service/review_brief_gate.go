@@ -27,14 +27,16 @@ const ReviewRefusalBriefNotWorked = "brief_not_worked"
 func briefPending(items []store.ReviewBriefItem) int {
 	n := 0
 	for _, item := range items {
-		if item.Change == BriefChangeResolved {
-			continue
-		}
-		if item.Outcome != BriefAcknowledged && item.Outcome != BriefFlagged {
+		if briefItemPending(item) {
 			n++
 		}
 	}
 	return n
+}
+
+// briefItemPending says an item still holds its brief's gate.
+func briefItemPending(item store.ReviewBriefItem) bool {
+	return item.Change != BriefChangeResolved && item.Outcome != BriefAcknowledged && item.Outcome != BriefFlagged
 }
 
 // briefHold is the loop's newest brief and how many of its items still hold
