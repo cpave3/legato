@@ -13,6 +13,7 @@ import { relatedAgentLabel, relatedLoopState, type RelatedAgent } from "../lib/r
 
 const KIND_LABEL: Record<LegatoNavigationKind, string> = {
   plan: "Plan",
+  design: "Design",
   review: "Review",
   workflow_run: "Workflow",
   task: "Task",
@@ -48,7 +49,7 @@ const rowHead = "flex items-center justify-between gap-2 text-xs text-lw-text-2"
 
 // RelatedWorkPanel is the column beside an agent's chat that lists the work
 // of its task: what is still under way, then the card on the board, its pull
-// request, and the plans, reviews and workflow runs that came of it.
+// request, and the plans, designs, reviews and workflow runs that came of it.
 export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId, onClose, mobile }: RelatedWorkPanelProps) {
   const { inProgress, linked } = splitRelated(items)
   const prs = card ? taskPullRequests(card) : []
@@ -153,7 +154,7 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
             {linked.map((item) => (
               <Link key={`${item.kind}:${item.id}`} to={item.href} className={row}>
                 <span className={rowHead}>
-                  <span>{KIND_LABEL[item.kind]}</span>
+                  <span>{KIND_LABEL[item.kind]}{item.revision !== undefined && <> · <span className="font-lw-mono">r{item.revision}</span></>}</span>
                   <span className={relatedStatusText(item.status)}>{relatedStatusLabel(item.status)}</span>
                 </span>
                 <span className="truncate">{item.title}</span>
@@ -161,7 +162,7 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
             ))}
           </div>
         </Group>
-        <span className="px-1 text-xs text-lw-faint">Plans, reviews and PRs this agent creates appear here.</span>
+        <span className="px-1 text-xs text-lw-faint">Plans, designs, reviews and PRs this agent creates appear here.</span>
       </div>
     </>
   )

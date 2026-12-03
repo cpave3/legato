@@ -126,4 +126,44 @@ describe("useTaskActivity", () => {
     await waitFor(() => expect(second.result.current.items.length).toBe(0))
     expect(mockFetch).toHaveBeenCalledTimes(1)
   })
+  it("lists the task's designs, those waiting for a decision first, each linking to its canvas", async () => {
+    mockSubscribe.mockImplementation(() => () => undefined)
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        reviews: [], plans: [], workflow_runs: [],
+        // Newest first, as the endpoint lists them.
+        designs: [
+          { id: "dz-done", name: "cart", title: "Cart", status: "completed", revision: 3, updated_at: "" },
+          { id: "dz-new", name: "checkout", title: "Checkout", status: "proposed", revision: 2, updated_at: "" },
+          { id: "dz-no", name: "nav", title: "", status: "rejected", revision: 1, updated_at: "" },
+        ],
+      }),
+    })
+
+    const { result } = renderHook(() => useTaskActivity("T-1"))
+    await waitFor(() => expect(result.current.items.length).toBe(3))
+
+    expect(result.current.items.map((item) => [item.kind, item.id, item.title, item.status, item.revision, item.href])).toEqual([
+      ["design", "dz-new", "Checkout", "proposed", 2, "/designs/dz-new"],
+      ["design", "dz-done", "Cart", "completed", 3, "/designs/dz-done"],
+      ["design", "dz-no", "nav", "rejected", 1, "/designs/dz-no"],
+    ])
+  })
+
+  it("refetches when a design of the selected task changes", async () => {
+    let handler: ((message: WSMessage) => void) | undefined
+    mockSubscribe.mockImplementation((next) => { handler = next; return () => undefined })
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ reviews: [], plans: [], workflow_runs: [] }) })
+      .mockResolvedValueOnce(activityResponse())
+
+    const { result } = renderHook(() => useTaskActivity("T-1"))
+    await waitFor(() => expect(result.current.items.length).toBe(0))
+
+    act(() => handler?.({ type: "design_changed", design_id: "dz-2", task_id: "T-OTHER", revision_id: "dr-1", kind: "submitted" }))
+    act(() => handler?.({ type: "design_changed", design_id: "dz-1", task_id: "T-1", revision_id: "dr-1", kind: "submitted" }))
+    await waitFor(() => expect(result.current.items.length).toBe(3))
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
 })
