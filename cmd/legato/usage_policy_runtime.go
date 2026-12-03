@@ -158,5 +158,5 @@ func handleUsagePinIPC(msg ipc.Message) {
 
 // registerUsageAttention is read-only; only the usage owner emits notifications.
 func registerUsageAttention(attention *service.AttentionService, db *store.Store) {
-	mustRegister(attention.RegisterProducerWithEvents(service.NewUsageAttentionAdapter(db), events.EventSubscriptionUsageChanged, events.EventSubscriptionUsageInvalidated))
+	mustRegister(attention.RegisterProducerWithEvents(service.NewUsageAttentionAdapter(db, time.Now), events.EventSubscriptionUsageChanged, events.EventSubscriptionUsageInvalidated))
 }

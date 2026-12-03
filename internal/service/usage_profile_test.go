@@ -27,7 +27,7 @@ func TestUsagePolicyPersistsTwoSwitchesAndPinExpiry(t *testing.T) {
 	notifier := &usageTestNotifier{}
 	notificationsEnabled := true
 	attention := NewAttentionService(f.db, events.New())
-	if err := attention.RegisterProducer(NewUsageAttentionAdapter(f.db)); err != nil {
+	if err := attention.RegisterProducer(NewUsageAttentionAdapter(f.db, func() time.Time { return f.now })); err != nil {
 		t.Fatal(err)
 	}
 	policy := NewUsagePolicyService(UsagePolicyOptions{Store: f.db, Config: func(context.Context) (config.UsageConfig, error) { return cfg, nil }, Readings: f.svc.ReadingsSnapshot, Now: func() time.Time { return f.now }, OnSwitch: func(_ context.Context, state UsageProfileState, id int64) {

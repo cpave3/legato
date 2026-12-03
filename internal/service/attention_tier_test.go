@@ -78,7 +78,7 @@ func TestTodaysListClearsItself(t *testing.T) {
 	attention := NewAttentionService(db, nil)
 	hooks := NewManagedHookAttentionAdapter(db)
 	hooks.SetHooks(missingHooks{"codeeval": nil})
-	for _, producer := range []AttentionProducer{hooks, NewUsageAttentionAdapter(db)} {
+	for _, producer := range []AttentionProducer{hooks, NewUsageAttentionAdapter(db, nil)} {
 		if err := attention.RegisterProducer(producer); err != nil {
 			t.Fatal(err)
 		}

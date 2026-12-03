@@ -12,10 +12,21 @@ import (
 
 const AttentionSignalUsageProfileSwitched = "usage_profile_switched"
 
-type UsageAttentionAdapter struct{ db *store.Store }
+// usageSwitchShownFor is how long a switch stays in Attention.
+const usageSwitchShownFor = 7 * 24 * time.Hour
 
-func NewUsageAttentionAdapter(db *store.Store) *UsageAttentionAdapter {
-	return &UsageAttentionAdapter{db: db}
+type UsageAttentionAdapter struct {
+	db  *store.Store
+	now func() time.Time
+}
+
+// NewUsageAttentionAdapter lists the usage profile switches of the last week
+// by now (nil is time.Now), the clock the switches were stamped with.
+func NewUsageAttentionAdapter(db *store.Store, now func() time.Time) *UsageAttentionAdapter {
+	if now == nil {
+		now = time.Now
+	}
+	return &UsageAttentionAdapter{db: db, now: now}
 }
 func (a *UsageAttentionAdapter) Producer() string { return "usage" }
 func (a *UsageAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput, error) {
@@ -23,13 +34,14 @@ func (a *UsageAttentionAdapter) Snapshot(ctx context.Context) ([]AttentionInput,
 	if err != nil {
 		return nil, err
 	}
+	now := a.now()
 	out := []AttentionInput{}
 	for _, change := range switches {
 		since, err := time.Parse(time.RFC3339Nano, change.Since)
 		if err != nil {
 			return nil, err
 		}
-		if time.Since(since) > 7*24*time.Hour {
+		if now.Sub(since) > usageSwitchShownFor {
 			continue
 		}
 		name := change.To
