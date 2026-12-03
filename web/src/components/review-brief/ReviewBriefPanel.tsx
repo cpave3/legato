@@ -9,7 +9,7 @@ import { BriefIndex } from "./BriefIndex"
 import { BriefProgress } from "./parts"
 import { useBriefActions } from "./useBriefActions"
 import { useUndoToast } from "./useUndoToast"
-import { useWindowKeys } from "./useWindowKeys"
+import { useBriefKeys } from "./useBriefKeys"
 import { briefModel, type BriefEntry, type BriefModel } from "../../lib/briefItems"
 import type { ReviewBrief, ReviewMessage } from "../../lib/review"
 
@@ -60,6 +60,20 @@ function PanelHeader({ brief, model, busy, onExport, onPost }: HeaderProps) {
   )
 }
 
+// PanelNotices say what went wrong, what was done, and why the brief
+// cannot be acted on: pushed past, still being written, or failed.
+function PanelNotices({ brief, error, notice }: { brief: ReviewBrief; error: string | null; notice: string | null }) {
+  return <>
+    <div className="space-y-3">
+      {error && <InlineNotice variant="error" className="text-xs">{error}</InlineNotice>}
+      {notice && <InlineNotice variant="success" className="text-xs">{notice}</InlineNotice>}
+      {brief.state === "stale" && <InlineNotice variant="warning" className="text-xs">Pushed to since this brief was written. The review runs again, and a new brief follows.</InlineNotice>}
+    </div>
+    {(brief.state === "collecting" || brief.state === "briefing") && <p className="flex items-center gap-2 text-sm text-lw-text-2"><Loader2 size={14} className="animate-spin" /> The briefer is writing the brief.</p>}
+    {brief.state === "failed" && <InlineNotice variant="error" className="text-xs">The brief could not be written: {brief.reason}</InlineNotice>}
+  </>
+}
+
 // useBriefFocus is the focused item (the first open one until you pick
 // another) and the cards to scroll to.
 function useBriefFocus(brief: ReviewBrief, model: BriefModel) {
@@ -87,21 +101,10 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
   // A stale brief's items are past acting on.
   const closed = brief.state === "stale"
 
-  useWindowKeys((key) => {
-    const open = model.open
-    const at = open.findIndex((e) => e.item.id === focus.current)
-    const k = key.toLowerCase()
-    if ((k === "j" || k === "k") && open.length > 0) {
-      focus.jump(open[at < 0 ? 0 : (at + (k === "j" ? 1 : -1) + open.length) % open.length].item.id)
-      return true
-    }
-    const entry = open[at]
-    if (!entry || closed || busy) return false
-    if (k === "a") void actions.acknowledge(entry, model)
-    else if (k === "q" && askURL === undefined) setComposer({ itemId: entry.item.id, kind: "ask" })
-    else if (k === "f") setComposer({ itemId: entry.item.id, kind: "flag" })
-    else return false
-    return true
+  useBriefKeys({
+    model, current: focus.current, jump: focus.jump, enabled: !closed && !busy, canAsk: askURL === undefined,
+    acknowledge: (entry) => void actions.acknowledge(entry, model),
+    compose: (itemId, kind) => setComposer({ itemId, kind }),
   })
 
   const card = (entry: BriefEntry) => {
@@ -122,18 +125,11 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
     )
   }
 
-  const writing = brief.state === "collecting" || brief.state === "briefing"
   return (
     <section id="brief" aria-label="Review brief" className="p-3 md:px-6 md:py-5">
       {withHeader && <PanelHeader brief={brief} model={model} busy={busy} onExport={() => void actions.exportMarkdown()} onPost={() => void actions.post()} />}
-      <div className="space-y-3">
-        {actions.error && <InlineNotice variant="error" className="text-xs">{actions.error}</InlineNotice>}
-        {actions.notice && <InlineNotice variant="success" className="text-xs">{actions.notice}</InlineNotice>}
-        {closed && <InlineNotice variant="warning" className="text-xs">Pushed to since this brief was written. The review runs again, and a new brief follows.</InlineNotice>}
-      </div>
-      {writing && <p className="flex items-center gap-2 text-sm text-lw-text-2"><Loader2 size={14} className="animate-spin" /> The briefer is writing the brief.</p>}
-      {brief.state === "failed" && <InlineNotice variant="error" className="text-xs">The brief could not be written: {brief.reason}</InlineNotice>}
-      {!writing && brief.state !== "failed" && (
+      <PanelNotices brief={brief} error={actions.error} notice={actions.notice} />
+      {brief.state !== "collecting" && brief.state !== "briefing" && brief.state !== "failed" && (
         <div className="mt-3 flex gap-8">
           <BriefIndex model={model} focused={focus.current} onJump={focus.jump} keys={!closed && model.open.length > 0} />
           <div className="min-w-0 max-w-[820px] flex-1 space-y-8">
