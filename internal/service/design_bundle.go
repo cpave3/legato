@@ -31,6 +31,8 @@ const (
 	designMaxTitle        = 200
 	designMaxSummary      = 2000
 	designMaxFrameName    = 100
+	designMaxSectionTitle = 200
+	designMaxNote         = 2000
 	designMaxPathLength   = 300
 	designSchemaVersion   = 1
 	designPNGSignature    = "\x89PNG\r\n\x1a\n"
@@ -54,14 +56,29 @@ type DesignFrameSpec struct {
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
 	Thumbnail string `json:"thumbnail,omitempty"`
+	// Note is short Markdown the agent writes beside the frame: its
+	// intent, its states, what to look at (LEG-779).
+	Note string `json:"note,omitempty"`
+}
+
+// DesignSectionSpec is a section of design.json: a row of frames, with a
+// title and an optional note drawn above it (LEG-779).
+type DesignSectionSpec struct {
+	ID     string   `json:"id"`
+	Title  string   `json:"title"`
+	Note   string   `json:"note,omitempty"`
+	Frames []string `json:"frames"`
 }
 
 // DesignManifest is design.json.
 type DesignManifest struct {
-	SchemaVersion int               `json:"schema_version"`
-	Title         string            `json:"title"`
-	Summary       string            `json:"summary,omitempty"`
-	Frames        []DesignFrameSpec `json:"frames"`
+	SchemaVersion int    `json:"schema_version"`
+	Title         string `json:"title"`
+	Summary       string `json:"summary,omitempty"`
+	// Sections are rows of frames, top to bottom; frames in none make a
+	// last, untitled row. A design with none is one row, as before.
+	Sections []DesignSectionSpec `json:"sections,omitempty"`
+	Frames   []DesignFrameSpec   `json:"frames"`
 }
 
 // DesignBundleFile is a file of a bundle read into memory.
@@ -288,7 +305,59 @@ func checkDesignManifest(m *DesignManifest, files map[string]*DesignBundleFile) 
 			return err
 		}
 	}
+	return checkDesignSections(m.Sections, seen)
+}
+
+// checkDesignSections checks the sections against the frames: ids unique
+// and of the frame-id characters, every frame named a frame of the design,
+// and no frame in two sections.
+func checkDesignSections(sections []DesignSectionSpec, frames map[string]bool) error {
+	ids := map[string]bool{}
+	sectionOf := map[string]string{}
+	for i := range sections {
+		s := &sections[i]
+		if !designFrameID.MatchString(s.ID) {
+			return bundleErr("section %d: id %q must be letters, digits, _ or -, at most 64, starting with a letter or digit", i+1, s.ID)
+		}
+		if ids[s.ID] {
+			return bundleErr("section id %q is used twice", s.ID)
+		}
+		ids[s.ID] = true
+		s.Title = strings.TrimSpace(s.Title)
+		if s.Title == "" {
+			return bundleErr("section %q: title is required", s.ID)
+		}
+		if utf8.RuneCountInString(s.Title) > designMaxSectionTitle {
+			return bundleErr("section %q: title is longer than %d characters", s.ID, designMaxSectionTitle)
+		}
+		note, err := designNote(s.Note)
+		if err != nil {
+			return bundleErr("section %q: %v", s.ID, err)
+		}
+		s.Note = note
+		if len(s.Frames) == 0 {
+			return bundleErr("section %q has no frames", s.ID)
+		}
+		for _, id := range s.Frames {
+			if !frames[id] {
+				return bundleErr("section %q: frame %q is not a frame of the design", s.ID, id)
+			}
+			if other, ok := sectionOf[id]; ok {
+				return bundleErr("section %q: frame %q is already in section %q", s.ID, id, other)
+			}
+			sectionOf[id] = s.ID
+		}
+	}
 	return nil
+}
+
+// designNote is a note as kept: trimmed, at most designMaxNote characters.
+func designNote(note string) (string, error) {
+	note = strings.TrimSpace(note)
+	if utf8.RuneCountInString(note) > designMaxNote {
+		return "", fmt.Errorf("note is longer than %d characters", designMaxNote)
+	}
+	return note, nil
 }
 
 // checkDesignFrame checks one frame of design.json and normalises its paths.
@@ -310,6 +379,11 @@ func checkDesignFrame(i int, f *DesignFrameSpec, seen map[string]bool, files map
 	if f.Width < 1 || f.Width > DesignMaxFrameSide || f.Height < 1 || f.Height > DesignMaxFrameSide {
 		return bundleErr("frame %q: width and height must be from 1 to %d", f.ID, DesignMaxFrameSide)
 	}
+	note, err := designNote(f.Note)
+	if err != nil {
+		return bundleErr("frame %q: %v", f.ID, err)
+	}
+	f.Note = note
 	entry, err := checkFrameEntry(f, files)
 	if err != nil {
 		return err

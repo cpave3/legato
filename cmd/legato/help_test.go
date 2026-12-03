@@ -103,6 +103,18 @@ func TestTaskUpdateHelpExplainsProviderRestrictions(t *testing.T) {
 	}
 }
 
+func TestDesignHelpTellsAgentsToUseSectionsAndNotes(t *testing.T) {
+	t.Parallel()
+	for _, path := range [][]string{{"design"}, {"design", "submit"}} {
+		out := helpText(path)
+		for _, want := range []string{`"sections"`, `"note"`, "one per flow or per breakpoint", "isn't obvious"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("legato %s help missing %q:\n%s", strings.Join(path, " "), want, out)
+			}
+		}
+	}
+}
+
 func TestReflectionSubmitHelpDocumentsJSONContract(t *testing.T) {
 	out := captureStdout(t, func() int {
 		code := runCLI([]string{"learn", "reflection", "submit", "--help"})

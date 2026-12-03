@@ -613,7 +613,26 @@ func configureDesignCommands(design *commandDef) {
 		"withdraw": {flags: selectors, examples: []string{"legato design withdraw --name sidebar"}},
 	})
 	design.Examples = []string{"legato design submit .legato/designs/sidebar", "legato design feedback --json --name sidebar"}
+	design.Description = designGuidance
+	for _, child := range design.Children {
+		if child.Name == "submit" {
+			child.Description = designGuidance
+		}
+	}
 }
+
+// designGuidance is what an agent writing a design reads in its help: how
+// to lay the frames out and explain them (LEG-779).
+const designGuidance = `A design is a folder with design.json and the files its frames use. The canvas draws each section as a row of frames, top to bottom; frames in no section go in a last row.
+
+Group related screens into "sections", for example one per flow or per breakpoint:
+  "sections": [{"id": "checkout", "title": "Checkout", "note": "Optional Markdown above the row", "frames": ["cart", "pay"]}]
+
+Put a one-paragraph "note" (Markdown, at most 2000 characters) on any frame whose point isn't obvious: its intent, its states, what to look at. The canvas shows it beside the frame:
+  {"id": "cart", "name": "Cart", "entry": "cart.html", "width": 390, "height": 844, "note": "The total sticks to the bottom."}
+
+legato design show and feedback --json give back the sections and notes as submitted.`
+
 
 func reviewCommandFlags() []commandFlag {
 	names := []string{"task", "name", "review-pass", "risk", "order", "hunk", "lines", "feedback", "narration-file", "file", "include", "finding"}

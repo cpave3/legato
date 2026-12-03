@@ -77,6 +77,7 @@ type DesignFrame struct {
 type DesignView struct {
 	Design    store.Design           `json:"design"`
 	Revision  store.DesignRevision   `json:"revision"`
+	Sections  []DesignSectionSpec    `json:"sections,omitempty"`
 	Frames    []DesignFrame          `json:"frames"`
 	Files     []store.DesignFile     `json:"files"`
 	Revisions []store.DesignRevision `json:"revisions"`
@@ -237,7 +238,7 @@ func (d *DesignService) Design(ctx context.Context, designID string, revision in
 	if err != nil {
 		return nil, err
 	}
-	return &DesignView{Design: *design, Revision: *rev, Frames: designFrames(rev.ID, manifest), Files: files, Revisions: revisions, Comments: comments}, nil
+	return &DesignView{Design: *design, Revision: *rev, Sections: manifest.Sections, Frames: designFrames(rev.ID, manifest), Files: files, Revisions: revisions, Comments: comments}, nil
 }
 
 func decodeDesignManifest(raw string) (DesignManifest, error) {
@@ -578,13 +579,26 @@ func (d *DesignService) SweepFiles(ctx context.Context) error {
 
 // DesignFeedback is what the agent reads after changes were asked for.
 type DesignFeedback struct {
-	DesignID string                  `json:"design_id"`
-	TaskID   string                  `json:"task_id"`
-	Name     string                  `json:"name"`
-	Title    string                  `json:"title"`
-	Status   string                  `json:"status"`
-	Revision int                     `json:"revision"`
+	DesignID string `json:"design_id"`
+	TaskID   string `json:"task_id"`
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Status   string `json:"status"`
+	Revision int    `json:"revision"`
+	// Sections and Frames are the latest revision's, with the notes the
+	// agent wrote, so it reads the comments beside what it said.
+	Sections []DesignSectionSpec     `json:"sections,omitempty"`
+	Frames   []DesignFeedbackFrame   `json:"frames"`
 	Comments []DesignFeedbackComment `json:"comments"`
+}
+
+// DesignFeedbackFrame is a frame of the latest revision as the agent reads
+// it: its section's ID, if any, and its note.
+type DesignFeedbackFrame struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Section string `json:"section,omitempty"`
+	Note    string `json:"note,omitempty"`
 }
 
 // DesignFeedbackComment is a comment as the agent reads it. Element is the
@@ -633,7 +647,8 @@ func (d *DesignService) Feedback(ctx context.Context, designID string) (*DesignF
 		}
 	}
 	out := &DesignFeedback{DesignID: view.Design.ID, TaskID: view.Design.TaskID, Name: view.Design.Name, Title: view.Design.Title,
-		Status: view.Design.Status, Revision: view.Design.LatestRevision, Comments: []DesignFeedbackComment{}}
+		Status: view.Design.Status, Revision: view.Design.LatestRevision, Sections: view.Sections,
+		Frames: designFeedbackFrames(view), Comments: []DesignFeedbackComment{}}
 	for _, c := range view.Comments {
 		if c.ResolvedAt != nil {
 			continue
@@ -649,6 +664,20 @@ func (d *DesignService) Feedback(ctx context.Context, designID string) (*DesignF
 		out.Comments = append(out.Comments, item)
 	}
 	return out, nil
+}
+
+func designFeedbackFrames(view *DesignView) []DesignFeedbackFrame {
+	sectionOf := map[string]string{}
+	for _, s := range view.Sections {
+		for _, id := range s.Frames {
+			sectionOf[id] = s.ID
+		}
+	}
+	frames := make([]DesignFeedbackFrame, 0, len(view.Frames))
+	for _, f := range view.Frames {
+		frames = append(frames, DesignFeedbackFrame{ID: f.ID, Name: f.Name, Section: sectionOf[f.ID], Note: f.Note})
+	}
+	return frames
 }
 
 func (d *DesignService) publish(design store.Design, revisionID, kind string) {
