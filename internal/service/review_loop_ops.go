@@ -151,6 +151,8 @@ const (
 	// ReviewWaitClosed: the pull requests closed, or there was nothing to
 	// review.
 	ReviewWaitClosed = "closed"
+	// ReviewWaitMerged: every pull request merged (LEG-787).
+	ReviewWaitMerged = "merged"
 	// ReviewWaitStuck: the loop stopped for the operator (an author that
 	// cannot be resumed, say).
 	ReviewWaitStuck = "stuck"
@@ -173,8 +175,11 @@ func (s *ReviewPassService) Wait(ctx context.Context, loopID string) (ReviewWait
 		return ReviewWaitResult{}, err
 	}
 	if rec.State != store.ReviewLoopOpenState {
-		if rec.Outcome == ReviewOutcomeClosed {
+		switch rec.Outcome {
+		case ReviewOutcomeClosed:
 			return ReviewWaitResult{State: ReviewWaitClosed}, nil
+		case ReviewOutcomeMerged:
+			return ReviewWaitResult{State: ReviewWaitMerged}, nil
 		}
 		return ReviewWaitResult{}, &ReviewLoopError{LoopID: loopID, code: ReviewRefusalLoopClosed, err: store.ErrReviewLoopClosed}
 	}
