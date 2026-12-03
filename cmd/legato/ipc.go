@@ -64,7 +64,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		// connections send a main each change (docs/ai/integrations.md
 		// § Live away state).
 		publishForServe(msg, bus)
-	case "review_changed", "plan_changed", "design_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
+	case "review_changed", "plan_changed", "design_changed", "swarm_changed", "plan_proposed", "plan_extension_proposed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
