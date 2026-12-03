@@ -77,6 +77,16 @@ type ReviewBriefItem struct {
 	OutcomeBy   string `db:"outcome_by"`
 	LoopItemID  string `db:"loop_item_id"`
 	CreatedAt   string `db:"created_at"`
+	// CarriedRevision is the revision of the loop's brief where the
+	// operator gave the outcome this item carries over; 0 when the outcome
+	// was given in this brief, or there is none (LEG-775).
+	CarriedRevision int `db:"carried_revision"`
+	// PriorOutcome, PriorOutcomeNote and PriorRevision are the outcome an
+	// earlier revision's item had when this one starts open again: context
+	// for the operator, never an outcome of this item.
+	PriorOutcome     string `db:"prior_outcome"`
+	PriorOutcomeNote string `db:"prior_outcome_note"`
+	PriorRevision    int    `db:"prior_revision"`
 }
 
 // ReviewBriefPost is the comment a loop's brief was posted as on one pull
@@ -119,10 +129,10 @@ const reviewBriefValues = `:id, :loop_id, :run_id, :attempt_id, :step_path, :hos
 	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at, :bases`
 
 const reviewBriefItemColumns = `brief_id, id, seq, key, kind, severity, title, why_human, check_text, source, anchors, change,
-	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at`
+	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at, carried_revision, prior_outcome, prior_outcome_note, prior_revision`
 
 const reviewBriefItemValues = `:brief_id, :id, :seq, :key, :kind, :severity, :title, :why_human, :check_text, :source, :anchors, :change,
-	:outcome, :outcome_note, :outcome_at, :outcome_by, :loop_item_id, :created_at`
+	:outcome, :outcome_note, :outcome_at, :outcome_by, :loop_item_id, :created_at, :carried_revision, :prior_outcome, :prior_outcome_note, :prior_revision`
 
 func getReviewBrief(ctx context.Context, q sqlx.QueryerContext, query string, args ...any) (*ReviewBrief, error) {
 	var b ReviewBrief
@@ -289,9 +299,10 @@ func (s *Store) ListReviewBriefItems(ctx context.Context, briefID string) ([]Rev
 	return out, err
 }
 
-// SetReviewBriefItemOutcome records what the operator did with an item.
+// SetReviewBriefItemOutcome records what the operator did with an item,
+// in place of any outcome it carried over from an earlier revision.
 func (s *Store) SetReviewBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note, by, at string) error {
-	result, err := s.db.ExecContext(ctx, `UPDATE review_brief_items SET outcome = ?, outcome_note = ?, outcome_by = ?, outcome_at = ?
+	result, err := s.db.ExecContext(ctx, `UPDATE review_brief_items SET outcome = ?, outcome_note = ?, outcome_by = ?, outcome_at = ?, carried_revision = 0
 		WHERE brief_id = ? AND id = ?`, outcome, note, by, at, briefID, itemID)
 	if err != nil {
 		return err
@@ -335,12 +346,13 @@ func (s *Store) SaveReviewBriefPost(ctx context.Context, p ReviewBriefPost) erro
 
 // ReviewBriefOutcomeCounts counts the brief items made since (RFC 3339; ""
 // for all) by kind and outcome. An item a later brief marks resolved is
-// counted once, in the brief that raised it.
+// counted once, in the brief that raised it, and so is an outcome carried
+// over to a later brief (LEG-775).
 func (s *Store) ReviewBriefOutcomeCounts(ctx context.Context, since string) ([]ReviewBriefOutcomeCount, error) {
 	var out []ReviewBriefOutcomeCount
 	err := s.db.SelectContext(ctx, &out, `SELECT i.kind, i.outcome, COUNT(*) AS n FROM review_brief_items i
 		JOIN review_briefs b ON b.id = i.brief_id
-		WHERE i.change != 'resolved' AND b.created_at >= ?
+		WHERE i.change != 'resolved' AND i.carried_revision = 0 AND b.created_at >= ?
 		GROUP BY i.kind, i.outcome ORDER BY i.kind, i.outcome`, since)
 	return out, err
 }

@@ -270,3 +270,53 @@ func TestABriefItemsAnswerReplacesTheAnswerToItsNewestQuestion(t *testing.T) {
 		t.Fatalf("unknown item %v, %+v", err, item)
 	}
 }
+
+// An outcome carried over from an earlier revision keeps the revision it
+// was given in, and the earlier outcome of a reopened item is kept beside
+// it; a new outcome given here is no longer carried (LEG-775).
+func TestABriefItemKeepsWhereACarriedOrEarlierOutcomeCameFrom(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	brief, _ := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	items := []ReviewBriefItem{
+		{ID: "bi-1", Key: "k1", Kind: "decision", Severity: "high", Change: "unchanged",
+			Outcome: "acknowledged", OutcomeNote: "seen", OutcomeBy: "operator", OutcomeAt: loopAt, CarriedRevision: 1},
+		{ID: "bi-2", Key: "k2", Kind: "decision", Severity: "low", Change: "changed",
+			PriorOutcome: "flagged", PriorOutcomeNote: "bound it", PriorRevision: 2},
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, items, false, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	listed, _ := s.ListReviewBriefItems(ctx, brief.ID)
+	if listed[0].CarriedRevision != 1 || listed[0].Outcome != "acknowledged" || listed[0].OutcomeNote != "seen" {
+		t.Fatalf("carried item %+v", listed[0])
+	}
+	if listed[1].PriorOutcome != "flagged" || listed[1].PriorOutcomeNote != "bound it" || listed[1].PriorRevision != 2 || listed[1].Outcome != "" {
+		t.Fatalf("reopened item %+v", listed[1])
+	}
+	if err := s.SetReviewBriefItemOutcome(ctx, brief.ID, "bi-1", "flagged", "look again", "operator", loopAt); err != nil {
+		t.Fatal(err)
+	}
+	if listed, _ := s.ListReviewBriefItems(ctx, brief.ID); listed[0].CarriedRevision != 0 || listed[0].Outcome != "flagged" {
+		t.Fatalf("after a new outcome %+v", listed[0])
+	}
+}
+
+// An acknowledgement carried into a later revision is counted once, in
+// the brief where the operator gave it.
+func TestACarriedOutcomeIsCountedOnce(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	brief, _ := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	items := []ReviewBriefItem{
+		{ID: "bi-1", Key: "k1", Kind: "decision", Severity: "high", Change: "new", Outcome: "acknowledged"},
+		{ID: "bi-2", Key: "k1", Kind: "decision", Severity: "high", Change: "unchanged", Outcome: "acknowledged", CarriedRevision: 1},
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, items, false, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	counts, err := s.ReviewBriefOutcomeCounts(ctx, "")
+	if err != nil || len(counts) != 1 || counts[0].Count != 1 {
+		t.Fatalf("counts %+v, %v", counts, err)
+	}
+}
