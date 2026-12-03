@@ -84,28 +84,33 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
   controls: FrameControls
 }) {
   const iframe = useRef<HTMLIFrameElement>(null)
-  const [loaded, setLoaded] = useState(false)
-  // A frame whose request is refused (its certificate not trusted, its
-  // server not answering) never fires load: say so rather than load for ever.
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    if (loaded) return
-    const timer = setTimeout(() => setLate(true), FRAME_LOAD_TIMEOUT_MS)
-    return () => clearTimeout(timer)
-  }, [loaded])
   const unscale = `scale(${1 / scale})`
   const { origin, pinMode, draft, selectedPin, onPlace, onSelectPin, renderDraft } = controls
+  const src = origin + frame.url
+  // Both kept by address: the same frame shows another revision's address
+  // without being made again, and that address loads (or not) afresh.
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
+  const loaded = loadedSrc === src
+  // A frame whose request is refused (its certificate not trusted, its
+  // server not answering) never fires load: say so rather than load for ever.
+  const [lateSrc, setLateSrc] = useState<string | null>(null)
+  const late = lateSrc === src
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setLateSrc(src), FRAME_LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [loaded, src])
 
   return (
     <div className="relative bg-white shadow-lg ring-1 ring-lw-line" style={{ width: frame.width, height: frame.height }} data-frame-id={frame.id}>
       <iframe
         ref={iframe}
         title={`Design frame: ${frame.name}`}
-        src={origin + frame.url}
+        src={src}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         allow=""
-        onLoad={() => setLoaded(true)}
+        onLoad={() => setLoadedSrc(src)}
         width={frame.width}
         height={frame.height}
         className="block border-0"
@@ -115,7 +120,7 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
       {!loaded && late && (
         <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-lw-surface p-6 text-center text-lw-text-2" style={{ fontSize: 14 / scale }}>
           <p>This frame hasn't loaded: its server may not be answering, or this window may not trust its certificate.</p>
-          <a href={origin + frame.url} target="_blank" rel="noopener noreferrer" className="text-lw-link underline">Open the frame in a new tab</a>
+          <a href={src} target="_blank" rel="noopener noreferrer" className="text-lw-link underline">Open the frame in a new tab</a>
         </div>
       )}
       {pinMode && <PinLayer name={frame.name} onPlace={(x, y) => onPlace(frame, x, y, iframe.current?.contentWindow ?? null)} />}
