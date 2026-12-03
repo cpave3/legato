@@ -58,7 +58,7 @@ A frame's HTML loads the bundle's other files with relative paths, such as `<lin
 
 Open a design from the **Designs** list of its task, from an agent's **Related** work, which lists the designs of its task (those that wait for your verdict first, each with its status and revision), or from Attention, where a design that waits for your verdict shows as **Open design**. The TUI's task detail lists a task's designs with their status and a link to the canvas.
 
-- **Move and zoom.** The mouse wheel, or a pinch on a trackpad, zooms in and out about the pointer. Drag the empty canvas to move it, or hold Shift and turn the wheel to move it sideways; a two-finger scroll on a trackpad that moves sideways at all moves it too. **Fit** shows every frame; **100%** shows them at their real size.
+- **Move and zoom.** The mouse wheel, with or without Ctrl, zooms in and out about the pointer, about 10% a notch; a pinch on a trackpad zooms with your fingers. Drag the empty canvas, or scroll with two fingers on a trackpad, to move it; hold Shift and turn the wheel to move it sideways. **Fit** shows every frame; **100%** shows them at their real size.
 - **Revisions.** Choose an earlier revision to see it as it was.
 - **Pins.** Turn on **Pin**, click a point on a frame and write your comment. The pin keeps the revision, the frame and the point. Legato also notes what the frame says is under the point, as a hint for the agent.
 - **Comments.** The comment list holds your pins and general comments. Edit a comment, resolve it, or open it again. Click one to go to its pin.

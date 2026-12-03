@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MAX_SCALE, MIN_SCALE, centreView, clampScale, fitView, panView, zoomAbout } from "../canvasMath"
+import { MAX_SCALE, MIN_SCALE, centreView, clampScale, fitView, panView, readWheel, wheelZoomFactor, zoomAbout, type Wheel } from "../canvasMath"
 
 describe("the design canvas's maths", () => {
   it("keeps the scale between its bounds", () => {
@@ -29,5 +29,68 @@ describe("the design canvas's maths", () => {
 
   it("pans by a distance on screen", () => {
     expect(panView({ x: 10, y: 20, scale: 2 }, -5, 7)).toEqual({ x: 5, y: 27, scale: 2 })
+  })
+})
+
+// A wheel event as the canvas reads it, in pixels unless it says otherwise.
+const wheel = (init: Partial<Wheel>): Wheel => ({ deltaX: 0, deltaY: 0, deltaMode: 0, ctrlKey: false, metaKey: false, shiftKey: false, ...init })
+const PAGE = 600
+
+describe("how far the wheel zooms", () => {
+  it("zooms by about 10% for one notch of a mouse wheel (100 px), in or out", () => {
+    expect(wheelZoomFactor(-100, false)).toBeGreaterThan(1.09)
+    expect(wheelZoomFactor(-100, false)).toBeLessThan(1.12)
+    expect(wheelZoomFactor(100, false)).toBeGreaterThan(0.89)
+    expect(wheelZoomFactor(100, false)).toBeLessThan(0.92)
+  })
+
+  it("zooms in proportion to the delta, so half a notch is a smaller step", () => {
+    expect(wheelZoomFactor(-50, false)).toBeGreaterThan(1)
+    expect(wheelZoomFactor(-50, false)).toBeLessThan(wheelZoomFactor(-100, false))
+  })
+
+  it("never zooms one event by more than 18% in or 15% out", () => {
+    expect(wheelZoomFactor(-1000, false)).toBeCloseTo(1.18, 6)
+    expect(wheelZoomFactor(1000, false)).toBeCloseTo(0.85, 6)
+    expect(wheelZoomFactor(-200, true)).toBeCloseTo(1.18, 6)
+    expect(wheelZoomFactor(200, true)).toBeCloseTo(0.85, 6)
+  })
+})
+
+describe("what a wheel event does on the canvas", () => {
+  it("zooms on a mouse wheel's notch", () => {
+    const gesture = readWheel(wheel({ deltaY: -100 }), PAGE)
+    expect(gesture.kind).toBe("zoom")
+    if (gesture.kind === "zoom") expect(gesture.factor).toBeCloseTo(wheelZoomFactor(-100, false), 9)
+  })
+
+  it("zooms a notch with ctrl held by the same small step, not as a pinch", () => {
+    const gesture = readWheel(wheel({ deltaY: -100, ctrlKey: true }), PAGE)
+    expect(gesture).toEqual({ kind: "zoom", factor: wheelZoomFactor(-100, false) })
+  })
+
+  it("zooms on a trackpad pinch, small deltas with ctrl, as fast as the fingers", () => {
+    const gesture = readWheel(wheel({ deltaY: -3.5, ctrlKey: true }), PAGE)
+    expect(gesture.kind).toBe("zoom")
+    // Chrome reports a pinch to scale s as a deltaY of -100·ln(s).
+    if (gesture.kind === "zoom") expect(gesture.factor).toBeCloseTo(Math.exp(0.035), 9)
+  })
+
+  it("pans on a two-finger trackpad scroll, small or sideways, by its deltas", () => {
+    expect(readWheel(wheel({ deltaY: 4.5 }), PAGE)).toEqual({ kind: "pan", dx: 0, dy: -4.5 })
+    expect(readWheel(wheel({ deltaX: 2, deltaY: 30 }), PAGE)).toEqual({ kind: "pan", dx: -2, dy: -30 })
+  })
+
+  it("pans sideways with Shift held", () => {
+    expect(readWheel(wheel({ deltaY: 100, shiftKey: true }), PAGE)).toEqual({ kind: "pan", dx: -100, dy: 0 })
+  })
+
+  it("reads lines as 16 px and pages as the viewport's height", () => {
+    expect(readWheel(wheel({ deltaY: 3, deltaMode: 1, shiftKey: true }), PAGE)).toEqual({ kind: "pan", dx: -48, dy: 0 })
+    expect(readWheel(wheel({ deltaY: 1, deltaMode: 2, shiftKey: true }), PAGE)).toEqual({ kind: "pan", dx: -600, dy: 0 })
+  })
+
+  it("zooms on a wheel that counts lines, however few", () => {
+    expect(readWheel(wheel({ deltaY: -1, deltaMode: 1 }), PAGE).kind).toBe("zoom")
   })
 })
