@@ -763,14 +763,21 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 
 // reviewerCard is the card a new loop's reviewer and briefer run on (its
 // reviewer and briefer slots, LEG-774): the work's own card, its author's
-// else the board task its pull requests are linked to, unless another open
-// loop's agents run there; else the run's own task, host.
+// else the board task its pull requests are linked to, unless no agent can
+// start there (gone, or away on a worker) or another open loop's agents run
+// there; else the run's own task, host.
 func (c *ReviewRunCaller) reviewerCard(ctx context.Context, host, author, linked string) string {
 	card := author
 	if card == "" {
 		card = linked
 	}
 	if card == "" || card == host {
+		return host
+	}
+	if _, err := c.engine.db.GetTask(ctx, card); err != nil {
+		return host
+	}
+	if RefuseAway(ctx, c.engine.db, card) != nil {
 		return host
 	}
 	if free, err := c.engine.db.ReviewSlotFree(ctx, card); err != nil || !free {
