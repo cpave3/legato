@@ -292,6 +292,11 @@ func (g *gateExecutor) actBound(ctx context.Context, binding gateBinding, option
 	if subjectVerdict(subject.Status) == verdict {
 		return nil
 	}
+	// A gate that opened before it was bound never put its subject up for
+	// a verdict: the subject must wait for one to take it.
+	if err := decider.awaitVerdict(ctx, binding.ID); err != nil {
+		return err
+	}
 	return decider.decide(ctx, binding.ID, verdict)
 }
 
@@ -336,6 +341,11 @@ func (s *WorkflowService) CheckBoundGates(ctx context.Context) error {
 func (s *WorkflowService) settleBound(ctx context.Context, gate waitingBoundGate, subject *GateSubjectView) error {
 	option := gate.Verdicts.Option(subjectVerdict(subject.Status))
 	if option == "" {
+		// A published plan under a gate that opened before it was bound
+		// waits for its verdict from now on.
+		if decider := s.gateSubjects[gate.Kind]; subject.Status == store.PlanStatusPublished && decider != nil {
+			return decider.awaitVerdict(ctx, gate.ID)
+		}
 		return nil
 	}
 	attempt := gate.Attempt

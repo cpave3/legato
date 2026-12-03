@@ -337,3 +337,31 @@ steps:
 		t.Fatalf("the gate = %s (%s), want refused", step.Status, step.Error)
 	}
 }
+
+// A gate that opened before it was bound (a run that reached a plan: gate
+// before LEG-780) never put its plan up for a verdict: a choice on it
+// still records the verdict, and so does the check once the plan is
+// decided.
+func TestAGateThatOpenedBeforeItWasBoundStillDecidesItsPlan(t *testing.T) {
+	t.Parallel()
+	f := newBoundGateFixture(t, nil)
+	ctx := context.Background()
+	plan := f.publishPlan(t)
+	view := f.run(t, `schema_version: 2
+name: old
+title: Old
+inputs:
+  plan: {type: string}
+steps:
+  - {id: ask, type: gate, with: {title: "Build it?", plan: "${{ workflow.inputs.plan }}"}}
+`, map[string]string{"plan": plan})
+	if err := f.store.UpdatePlanStatus(ctx, plan, store.PlanStatusPublished); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.workflows.StepAction(ctx, view.Run.ID, "ask", GateChoiceAction("Approve"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.planStatus(t, plan); got != "approved" {
+		t.Fatalf("the plan = %s, want approved", got)
+	}
+}
