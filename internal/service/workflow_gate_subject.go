@@ -213,23 +213,42 @@ func waitingBoundGates(ctx context.Context, st *store.Store) ([]waitingBoundGate
 			}
 			runs[attempt.RunID] = view
 		}
-		for _, step := range view.Steps {
-			if step.Path != attempt.Path {
-				continue
-			}
-			var with map[string]any
-			if json.Unmarshal([]byte(step.ResolvedInputsJSON), &with) != nil {
-				break
-			}
-			binding, err := gateBindingOf(with)
-			if err != nil || binding.Kind == "" {
-				break
-			}
-			title, _ := with["title"].(string)
-			out = append(out, waitingBoundGate{Attempt: attempt, Title: title, gateBinding: binding})
+		if gate, ok := boundGateAt(view, attempt); ok {
+			out = append(out, gate)
 		}
 	}
 	return out, nil
+}
+
+// boundGateAt is the gate an attempt waits at, when it names its subject.
+func boundGateAt(view *store.WorkflowRunView, attempt store.WorkflowStepAttempt) (waitingBoundGate, bool) {
+	for _, step := range view.Steps {
+		if step.Path != attempt.Path {
+			continue
+		}
+		var with map[string]any
+		if json.Unmarshal([]byte(step.ResolvedInputsJSON), &with) != nil {
+			return waitingBoundGate{}, false
+		}
+		binding, err := gateBindingOf(with)
+		if err != nil || binding.Kind == "" {
+			return waitingBoundGate{}, false
+		}
+		title, _ := with["title"].(string)
+		return waitingBoundGate{Attempt: attempt, Title: title, gateBinding: binding}, true
+	}
+	return waitingBoundGate{}, false
+}
+
+// gatedSubjects are the designs and plans a waiting gate names, as
+// "<kind>:<id>": the gate is their decision (LEG-780).
+func gatedSubjects(ctx context.Context, st *store.Store) (map[string]bool, error) {
+	gates, err := waitingBoundGates(ctx, st)
+	gated := map[string]bool{}
+	for _, gate := range gates {
+		gated[gate.Kind+":"+gate.ID] = true
+	}
+	return gated, err
 }
 
 // boundGateOf is the oldest waiting gate that names a subject, or nil.

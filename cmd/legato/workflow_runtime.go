@@ -199,13 +199,7 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	workflows := service.NewWorkflowServiceWithOutputs(db, executors, workflowArtifactRoot(cfg))
 	// Every change to a run's state, for the web UI (Server.StartWorkflowEvents).
 	workflows.SetEventBus(bus)
-	// A gate that names its design or plan is that subject's decision
-	// (LEG-780): it records its verdicts on them, and they resolve it.
-	designs := newDesignService(cfg, db, bus)
-	if messenger, ok := agentSvc.(service.DesignMessenger); ok {
-		designs.SetMessenger(messenger)
-	}
-	workflows.SetGateSubjects(plans, designs)
+	setGateSubjects(workflows, plans, newDesignService(cfg, db, bus), agentSvc)
 	workflows.SetRepositoryPresets(workflowRepositoryPresets(cfg))
 	if opts.Presets != nil {
 		workflows.SetRepositorySource(opts.Presets.WorkflowPresets)
@@ -223,6 +217,16 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 		workflows.SetInterruptedAgents(interrupted)
 	}
 	return workflows, nil
+}
+
+// setGateSubjects lets a gate that names its design or plan be that
+// subject's decision (LEG-780): it records its verdicts on them, and they
+// resolve it. The agents tell a design's author of a verdict.
+func setGateSubjects(workflows *service.WorkflowService, plans *service.PlanService, designs *service.DesignService, agents service.AgentService) {
+	if messenger, ok := agents.(service.DesignMessenger); ok {
+		designs.SetMessenger(messenger)
+	}
+	workflows.SetGateSubjects(plans, designs)
 }
 
 func learningWorkflowExecutors(db *store.Store, learning *service.LearningService, runner *service.WorkflowAgentRunner, binary string) []service.WorkflowExecutor {

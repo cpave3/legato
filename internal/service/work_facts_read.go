@@ -426,15 +426,9 @@ func (r *workFactsReader) readPlans(ctx context.Context, ids []string) error {
 	if err != nil {
 		return err
 	}
-	// The designs and plans a waiting gate names: the gate is their
-	// decision (LEG-780).
-	gates, err := waitingBoundGates(ctx, r.db)
+	gated, err := gatedSubjects(ctx, r.db)
 	if err != nil {
 		return err
-	}
-	gated := map[string]bool{}
-	for _, gate := range gates {
-		gated[gate.Kind+":"+gate.ID] = true
 	}
 	for _, d := range designs {
 		if f := r.facts[d.TaskID]; f != nil {

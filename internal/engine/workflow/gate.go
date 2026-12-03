@@ -86,58 +86,65 @@ func GateSubject(with map[string]any) (kind, id string) {
 // approve and reject must be there, no option may be two verdicts, and
 // every option must be a verdict.
 func GateVerdictsFor(declared any, options []string) (GateVerdicts, error) {
-	named := map[string]string{GateVerdictApprove: GateApprove, GateVerdictRevise: GateRevise, GateVerdictReject: GateStop}
-	given := map[string]bool{}
-	if declared != nil {
-		fields, ok := declared.(map[string]any)
-		if !ok {
-			return GateVerdicts{}, fmt.Errorf("verdicts must map approve, revise or reject to an option")
-		}
-		for verdict, value := range fields {
-			option, ok := value.(string)
-			if _, known := named[verdict]; !known || !ok || strings.TrimSpace(option) == "" {
-				return GateVerdicts{}, fmt.Errorf("verdicts must map approve, revise or reject to an option, not %s", verdict)
-			}
-			named[verdict], given[verdict] = strings.TrimSpace(option), true
-		}
+	named, given, err := declaredVerdicts(declared)
+	if err != nil {
+		return GateVerdicts{}, err
 	}
-	offered := func(option string) string {
-		for _, o := range options {
-			if strings.EqualFold(o, option) {
-				return o
-			}
-		}
-		return ""
-	}
-	var verdicts GateVerdicts
+	placed := map[string]string{}
 	taken := map[string]string{}
 	for _, verdict := range []string{GateVerdictApprove, GateVerdictRevise, GateVerdictReject} {
-		option := offered(named[verdict])
+		option := offeredOption(options, named[verdict])
+		if option == "" && verdict == GateVerdictRevise && !given[verdict] {
+			continue
+		}
 		if option == "" {
-			if verdict == GateVerdictRevise && !given[verdict] {
-				continue
-			}
 			return GateVerdicts{}, fmt.Errorf("a gate that names its design or plan must offer an option for %s: %q is not one of its options", verdict, named[verdict])
 		}
 		if other, twice := taken[strings.ToLower(option)]; twice {
 			return GateVerdicts{}, fmt.Errorf("the option %q cannot be both %s and %s", option, other, verdict)
 		}
-		taken[strings.ToLower(option)] = verdict
-		switch verdict {
-		case GateVerdictApprove:
-			verdicts.Approve = option
-		case GateVerdictRevise:
-			verdicts.Revise = option
-		case GateVerdictReject:
-			verdicts.Reject = option
-		}
+		taken[strings.ToLower(option)], placed[verdict] = verdict, option
 	}
+	verdicts := GateVerdicts{Approve: placed[GateVerdictApprove], Revise: placed[GateVerdictRevise], Reject: placed[GateVerdictReject]}
 	for _, option := range options {
 		if verdicts.Of(option) == "" {
 			return GateVerdicts{}, fmt.Errorf("the gate names its design or plan, so each option must be a verdict on it (see verdicts): %q is not a verdict", option)
 		}
 	}
 	return verdicts, nil
+}
+
+// declaredVerdicts are the options each verdict names, the defaults with a
+// with's verdicts over them, and which verdicts it gave.
+func declaredVerdicts(declared any) (named map[string]string, given map[string]bool, err error) {
+	named = map[string]string{GateVerdictApprove: GateApprove, GateVerdictRevise: GateRevise, GateVerdictReject: GateStop}
+	given = map[string]bool{}
+	if declared == nil {
+		return named, given, nil
+	}
+	fields, ok := declared.(map[string]any)
+	if !ok {
+		return nil, nil, fmt.Errorf("verdicts must map approve, revise or reject to an option")
+	}
+	for verdict, value := range fields {
+		option, ok := value.(string)
+		if _, known := named[verdict]; !known || !ok || strings.TrimSpace(option) == "" {
+			return nil, nil, fmt.Errorf("verdicts must map approve, revise or reject to an option, not %s", verdict)
+		}
+		named[verdict], given[verdict] = strings.TrimSpace(option), true
+	}
+	return named, given, nil
+}
+
+// offeredOption is the option of that name, in any case, as offered; empty
+// when none is.
+func offeredOption(options []string, name string) string {
+	for _, option := range options {
+		if strings.EqualFold(option, name) {
+			return option
+		}
+	}
+	return ""
 }
 
 // verdictsValid says whether a gate's verdicts value has the shape of a
