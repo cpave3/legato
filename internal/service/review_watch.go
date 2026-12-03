@@ -332,7 +332,7 @@ func (s *ReviewPassService) watchLoop(ctx context.Context, github ReviewWatchGit
 		// What was read is where every surface reads where a pull request
 		// stands (LEG-725); the record keeps each layer too.
 		recordPRStatuses(ctx, s.db, s.opts.Bus, l.Repo, now, next.Layers)
-		if err := s.db.SetReviewLoopPRStatus(ctx, l.ID, layerStatuses(next.Layers, prs)); err != nil {
+		if err := s.db.SetReviewLoopPRStatus(ctx, l.ID, layerStatuses(next.Layers, s.countedReviews(ctx, &l, prs))); err != nil {
 			log.Printf("review passes: %s: keeping the layers read: %v", l.ID, err)
 		} else if !seen || !sameWatch(prev.Layers, next.Layers) {
 			// What the run page shows of the layers changed: an open page
@@ -507,10 +507,27 @@ func layerStatuses(layers []PRWatch, records []store.ReviewLoopPR) []store.Revie
 	return out
 }
 
+// countedReviews are a loop's layers, each with the APPROVE the ready
+// check counts as its review (countedApproval), so a dismissal is judged
+// on that approval and not on a COMMENT a later pass posted at the same
+// head (LEG-777). A layer with none keeps its newest review.
+func (s *ReviewPassService) countedReviews(ctx context.Context, rec *store.ReviewLoop, prs []store.ReviewLoopPR) []store.ReviewLoopPR {
+	out := slices.Clone(prs)
+	for i, layer := range out {
+		if layer.CleanHead == "" {
+			continue
+		}
+		if id := countedApproval(s.layerReviews(ctx, rec, layer), layer.CleanHead); id != 0 {
+			out[i].ReviewID = id
+		}
+	}
+	return out
+}
+
 // approvalDismissed says a watched layer's legato-reviews approval was
-// dismissed by a person: the review Confirm's pass posted is among the
-// dismissed ones, at the head it approved (a push since is a re-entry, not
-// a dismissal).
+// dismissed by a person: the approval the ready check counts
+// (countedReviews) is among the dismissed reviews, at the head it approved
+// (a push since is a re-entry, not a dismissal).
 func approvalDismissed(layer PRWatch, records []store.ReviewLoopPR) bool {
 	for _, record := range records {
 		if record.Number == layer.Number {

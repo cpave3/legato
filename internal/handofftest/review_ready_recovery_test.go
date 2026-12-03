@@ -196,3 +196,36 @@ func TestAPausedReadyRunsAgainAtMostOncePerApproval(t *testing.T) {
 		t.Fatalf("ran again %d times for one approval", ready.LatestAttempt-1)
 	}
 }
+
+// The approval the ready check counts is the one whose dismissal counts: an
+// earlier APPROVE a later COMMENT left standing, dismissed on GitHub, is no
+// approval, even while its replacement cannot be posted.
+func TestADismissedApprovalALaterCommentLeftStandingDoesNotMarkReady(t *testing.T) {
+	t.Parallel()
+	r, view := stewardedStack(t, ReviewPassOptions{}, nil)
+	r.tick()
+	r.submit(t, view.Run.TaskID, service.ReviewSubmission{Summary: "Looks right."})
+	r.settle()
+	r.reenterWithFailingBottom(t, view)
+	r.pausedReady(t, view, "steward/0/ready")
+	readied := len(r.worker.ReviewGitHub.Readied())
+
+	if id := r.worker.ReviewGitHub.DismissApproval(21); id != 1 {
+		t.Fatalf("dismissed review %d; want pass 1's APPROVE of #21", id)
+	}
+	r.worker.ReviewGitHub.FailPosts(100, false)
+	r.worker.ReviewGitHub.SetChecks("sha21", passingGo)
+	for range 4 {
+		r.watchTick()
+		r.reconcileTick()
+	}
+	if got := r.worker.ReviewGitHub.Readied(); len(got) != readied {
+		t.Fatalf("readied %v on a dismissed approval", got)
+	}
+	if layer := r.layerRecord(t, view, 21); !layer.ApprovalDismissed {
+		t.Fatalf("#21's dismissed approval not recorded: %+v", layer)
+	}
+	if ready := r.pausedReady(t, view, "steward/0/ready"); ready.LatestAttempt != 1 {
+		t.Fatalf("ready ran again on a dismissed approval: attempt %d: %s", ready.LatestAttempt, ready.Error)
+	}
+}

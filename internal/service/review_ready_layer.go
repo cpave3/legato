@@ -26,6 +26,8 @@ type readyReview struct {
 	Pass  int
 	Head  string
 	Event string // APPROVE, COMMENT, kept, or "" when nothing was posted
+	// ReviewID is the posted review's, 0 when nothing was posted (kept).
+	ReviewID int64
 }
 
 // readyLayerFacts is what the ready check knows of one open layer.
@@ -76,21 +78,8 @@ func readyLayerRefusal(f readyLayerFacts) string {
 // check, and whether its approval is dismissed, held or withheld.
 func (s *ReviewPassService) layerFacts(ctx context.Context, rec *store.ReviewLoop, layer store.ReviewLoopPR, items []store.ReviewLoopItem) readyLayerFacts {
 	f := readyLayerFacts{Number: layer.Number, Head: layer.CleanHead, Outsider: !rec.AgentAuthor,
-		Dismissed: layer.ApprovalDismissed, Held: s.approvalHeld(ctx, rec.ID, layer.Number)}
-	for pass := rec.CleanPass; pass > 0; pass-- {
-		pins, err := s.db.ListHandoffReviewPRs(ctx, rec.HostTask, pass)
-		if err != nil {
-			break
-		}
-		for _, pin := range pins {
-			if pin.Number == layer.Number {
-				f.Reviews = append(f.Reviews, readyReview{Pass: pass, Head: pin.HeadSHA, Event: pin.Event})
-			}
-		}
-		if n := len(f.Reviews); n > 0 && f.Reviews[n-1].Head != layer.CleanHead {
-			break // nothing earlier is at this head
-		}
-	}
+		Dismissed: layer.ApprovalDismissed, Held: s.approvalHeld(ctx, rec.ID, layer.Number),
+		Reviews: s.layerReviews(ctx, rec, layer)}
 	var failing []string
 	for _, item := range items {
 		if item.Kind == ItemCheck && item.PR == layer.Number && !item.Closed && item.Answer != AnswerReplied {
@@ -99,4 +88,42 @@ func (s *ReviewPassService) layerFacts(ctx context.Context, rec *store.ReviewLoo
 	}
 	f.FailingCheck = strings.Join(failing, ", ")
 	return f
+}
+
+// layerReviews are a loop's reviews of a layer, newest pass first, from the
+// clean pass down to the first at another head than its clean head.
+func (s *ReviewPassService) layerReviews(ctx context.Context, rec *store.ReviewLoop, layer store.ReviewLoopPR) []readyReview {
+	var reviews []readyReview
+	for pass := rec.CleanPass; pass > 0; pass-- {
+		pins, err := s.db.ListHandoffReviewPRs(ctx, rec.HostTask, pass)
+		if err != nil {
+			break
+		}
+		for _, pin := range pins {
+			if pin.Number == layer.Number {
+				reviews = append(reviews, readyReview{Pass: pass, Head: pin.HeadSHA, Event: pin.Event, ReviewID: pin.ReviewID})
+			}
+		}
+		if n := len(reviews); n > 0 && reviews[n-1].Head != layer.CleanHead {
+			break // nothing earlier is at this head
+		}
+	}
+	return reviews
+}
+
+// countedApproval is the ID of the APPROVE the ready check counts for a
+// layer (readyLayerRefusal): the newest of the loop's at its clean head, a
+// kept one being the earlier APPROVE it kept. 0 when there is none. Its
+// dismissal, not that of the layer's newest review (a later COMMENT,
+// say), is the layer's approval_dismissed.
+func countedApproval(reviews []readyReview, head string) int64 {
+	for _, r := range reviews {
+		if r.Head != head {
+			return 0
+		}
+		if r.Event == ReviewApprove && r.ReviewID != 0 {
+			return r.ReviewID
+		}
+	}
+	return 0
 }
