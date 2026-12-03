@@ -125,17 +125,19 @@ func TestAQuestionTheReeveWasNotYetToldStaysWithTheReeve(t *testing.T) {
 		t.Fatalf("untold for 20 minutes: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 
-	// The backstop: a question never told for an hour needs the operator.
+	// The backstop: a question never told for an hour is the operator's
+	// turn, still waiting on the Reeve; never Needs you (LEG-787).
 	g := newReeveWaitFixture(t)
 	g.ask(t, time.Now().UTC().Add(-ReeveUntoldWait-time.Minute))
-	if a := g.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := g.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("untold past the backstop: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 }
 
 // Once the Reeve is told, it has ReeveAnswerWait to answer, counted from
-// then, not from when the agent asked.
-func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
+// then, not from when the agent asked. Past it the agent's turn has ended,
+// still waiting on the Reeve: it never needs the operator for it (LEG-787).
+func TestAReeveWaitNoOneAnswersIsTheOperatorsTurn(t *testing.T) {
 	t.Parallel()
 	if ReeveAnswerWait != 15*time.Minute {
 		t.Fatalf("ReeveAnswerWait is %v, want 15m", ReeveAnswerWait)
@@ -151,7 +153,7 @@ func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
 	h := newReeveWaitFixture(t)
 	h.ask(t, now.Add(-40*time.Minute))
 	h.tell(t, now.Add(-ReeveAnswerWait-time.Minute))
-	if a := h.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := h.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("told 16 minutes ago: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 
@@ -160,7 +162,7 @@ func TestAReeveWaitNoOneAnswersNeedsTheOperator(t *testing.T) {
 		t.Fatal(err)
 	}
 	g.ask(t, time.Now().UTC())
-	if a := g.agent(t); a.Glance() != GlanceNeedsYou || a.WaitingOnReeve() != ReeveWaitUnanswered {
+	if a := g.agent(t); a.Glance() != GlanceYourTurn || a.WaitingOnReeve() != ReeveWaitUnanswered {
 		t.Fatalf("with no Reeve: glance %q, waiting %q", a.Glance(), a.WaitingOnReeve())
 	}
 

@@ -73,9 +73,10 @@ export function glanceSection(agent: Pick<AgentInfo, "glance" | "activity" | "st
   }
 }
 
-// reeveUnanswered is why an agent whose question to the Reeve went
-// unanswered (no Reeve runs, or it did not answer in time) needs the
-// operator: how long it has waited on the Reeve, from waitingSince.
+// reeveUnanswered says how long an agent whose message to the Reeve went
+// unanswered (no Reeve runs, or it did not answer in time) has waited on
+// the Reeve, from waitingSince. It is the Reeve's to answer: the agent's
+// turn has ended, and it never needs the operator for it (LEG-787).
 export function reeveUnanswered(waitingSince?: string, reeve: ReeveName = reeveName()): string {
   const since = waitingSince ? Date.parse(waitingSince) : NaN
   const minutes = Number.isNaN(since) ? 0 : Math.floor((Date.now() - since) / 60_000)
@@ -86,19 +87,20 @@ export function reeveUnanswered(waitingSince?: string, reeve: ReeveName = reeveN
   return minutes % 60 === 0 ? `${label} for ${hours}h` : `${label} for ${hours}h ${minutes % 60}m`
 }
 
-// reeveWaitLabel is the line a list gives an agent working because it waits
-// on the Reeve's answer, "" for any other.
+// reeveWaitLabel is the line a list gives an agent whose wait on the Reeve's
+// answer is its state: working while the Reeve has it, your turn once it
+// went unanswered; "" for any other.
 export function reeveWaitLabel(agent: AgentInfo, reeve: ReeveName = reeveName()): string {
-  return agent.waiting_on === "reeve" && glanceSection(agent) === "working" ? `◈ Waiting on ${reeve.mid}` : ""
+  const section = glanceSection(agent)
+  return agent.waiting_on === "reeve" && (section === "working" || section === "your-turn") ? `◈ Waiting on ${reeve.mid}` : ""
 }
 
 // needsYouReason says why an agent needs the operator, "" when it does not.
-export function needsYouReason(agent: AgentInfo, reeve: ReeveName = reeveName()): string {
+export function needsYouReason(agent: AgentInfo): string {
   if (glanceSection(agent) !== "needs-you") return ""
   if (agent.activity === "error") return "Stopped on an error"
   if (agent.activity === "waiting") return "Waiting for your answer"
   if (agent.plan_pending) return "Plan to approve"
-  if (agent.waiting_on === "reeve") return reeveUnanswered(agent.waiting_since, reeve)
   const items = (agent.open_items ?? 0) - (agent.open_done_items ?? 0)
   if (items > 1) return `${items} items for you`
   if (items === 1) return "An item for you"

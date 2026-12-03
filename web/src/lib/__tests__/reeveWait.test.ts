@@ -24,25 +24,25 @@ describe("an agent waiting on the Reeve", () => {
     expect(look.time).toBe(12 * 60)
   })
 
-  it("says on its card how long the Reeve has not answered", () => {
-    const look = agentStripLook(card({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }))
+  it("says on its card how long the Reeve has not answered, as your turn", () => {
+    const look = agentStripLook(card({ glance: "your_turn", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }))
     expect(look.label).toBe("Waiting on the Reeve for 12 min")
     expect(look.glyph).toBe("◈")
   })
 
-  it("says why it needs you, and what it waits on in the rail", () => {
-    expect(needsYouReason(agent({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T04:56:30Z" }))).toBe("Waiting on the Reeve for 15 min")
-    expect(needsYouReason(agent({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T03:07:00Z" }))).toBe("Waiting on the Reeve for 2h 5m")
-    // No Reeve runs to answer: needs you at once, with no time to tell.
-    expect(needsYouReason(agent({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T05:11:50Z" }))).toBe("Waiting on the Reeve")
+  // A message to the Reeve is the Reeve's to answer (LEG-787): answered or
+  // not, it is never why the agent needs the operator.
+  it("never needs you for it, and says what it waits on in the rail", () => {
+    expect(needsYouReason(agent({ glance: "your_turn", waiting_on: "reeve", waiting_since: "2026-11-24T04:56:30Z" }))).toBe("")
     expect(needsYouReason(agent({ glance: "working", waiting_on: "reeve" }))).toBe("")
     expect(reeveWaitLabel(agent({ glance: "working", waiting_on: "reeve" }))).toBe("◈ Waiting on the Reeve")
+    expect(reeveWaitLabel(agent({ glance: "your_turn", waiting_on: "reeve" }))).toBe("◈ Waiting on the Reeve")
     expect(reeveWaitLabel(agent({ glance: "working" }))).toBe("")
   })
 
   it("is waiting on Reeve on the graph", () => {
     expect(agentLook(agent({ glance: "working", waiting_on: "reeve" })).label).toBe("waiting on Reeve")
-    expect(agentLook(agent({ glance: "needs_you", waiting_on: "reeve" })).label).toBe("needs you")
+    expect(agentLook(agent({ glance: "your_turn", waiting_on: "reeve" })).label).toBe("waiting on Reeve")
   })
 })
 
@@ -50,8 +50,7 @@ describe("a named Reeve", () => {
   it("is named in the wait's words", () => {
     const hestia = reeveName("Hestia")
     expect(agentStripLook(card({ glance: "working", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }), hestia).label).toBe("Waiting on Hestia")
-    expect(agentStripLook(card({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }), hestia).label).toBe("Waiting on Hestia for 12 min")
-    expect(needsYouReason(agent({ glance: "needs_you", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }), hestia)).toBe("Waiting on Hestia for 12 min")
+    expect(agentStripLook(card({ glance: "your_turn", waiting_on: "reeve", waiting_since: "2026-11-24T05:00:00Z" }), hestia).label).toBe("Waiting on Hestia for 12 min")
     expect(reeveWaitLabel(agent({ glance: "working", waiting_on: "reeve" }), hestia)).toBe("◈ Waiting on Hestia")
     expect(agentLook(agent({ glance: "working", waiting_on: "reeve" }), hestia).label).toBe("waiting on Hestia")
   })

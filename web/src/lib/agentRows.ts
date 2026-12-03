@@ -3,7 +3,6 @@ import type { AgentInfo } from "./agentWire"
 import type { TaskGroup } from "./agentTasks"
 import { formatAgentTime, stateSeconds } from "./agentList"
 import { glanceSection, needsYouReason } from "./agentStage"
-import { useReeveName } from "./reeveName"
 
 // What the rows of the agent lists share: the sidebar's and the phone's.
 
@@ -55,7 +54,6 @@ export function dragHandlers(taskId: string, onDragStart?: (taskId: string) => v
 // slot when it needs the operator: "✕ reviewer: error · 4m", "◆ main ·
 // Waiting for your answer"; null when nothing presses.
 export function useCollapsedReason(group: TaskGroup): { text: string; tone: string } | null {
-  const reeve = useReeveName()
   const pressing = group.pressing
   if (glanceSection(pressing) !== "needs-you") return null
   const label = group.slots.find((slot) => slot.agent === pressing)?.label ?? ""
@@ -63,7 +61,7 @@ export function useCollapsedReason(group: TaskGroup): { text: string; tone: stri
     const time = formatAgentTime(stateSeconds(pressing))
     return { text: `✕ ${label}: error${time ? ` · ${time}` : ""}`, tone: "text-lw-error" }
   }
-  return { text: `◆ ${label} · ${needsYouReason(pressing, reeve)}`, tone: "text-lw-needs" }
+  return { text: `◆ ${label} · ${needsYouReason(pressing)}`, tone: "text-lw-needs" }
 }
 
 // The name a task group's header goes by: "LEG-742, 2 agents, 1 needs you".
