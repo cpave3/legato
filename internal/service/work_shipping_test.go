@@ -317,3 +317,39 @@ func TestShippingAndMissionControlSayTheSame(t *testing.T) {
 		}
 	}
 }
+
+// A loop waiting at its brief gate (LEG-787) leads with the brief, however
+// long its agent's message to the Reeve has gone unanswered, and names the
+// step its run waits at.
+func TestALoopAtItsBriefGateShowsTheBriefAndItsStep(t *testing.T) {
+	t.Parallel()
+	f := newShippingFixture(t)
+	f.task("card")
+	f.run("wr-1", "card", "")
+	f.exec(`UPDATE workflow_runs SET status = 'running', current_step_id = 'work'`)
+	f.stepStatus("wr-1", "work", ReviewWaitStepType, "waiting", `{"mode":"brief"}`)
+	f.exec(`INSERT INTO workflow_step_attempts (id, run_id, path, step_id, attempt_number, executor_type, task_id, status, started_at)
+		VALUES ('wa-gate', 'wr-1', 'work', 'work', 1, ?, 'own-wr-1', 'waiting', '2026-11-30 05:45:00')`, ReviewWaitStepType)
+	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", AuthorTask: "card", Brief: true, HumanGate: HumanGateReady}, store.ReviewLoopPR{Number: 7, AuthorTask: "card"})
+	f.status(7, "open", "sha", f.now)
+	f.approve(loop, "sha")
+	f.exec(`INSERT INTO review_briefs (id, loop_id, task_id, revision, state, ended_at) VALUES ('rb-1', ?, 'card', 1, 'ready', '2026-11-30T05:40:00Z')`, loop)
+	f.exec(`INSERT INTO review_brief_items (brief_id, id, seq, key, kind, severity) VALUES ('rb-1', 'i-1', 1, 'k', 'decision', 'high')`)
+	// The author reported to the Reeve an hour ago; the Reeve never answered.
+	f.session(store.Execution{ID: "ex-1", TaskID: "card", ExecutionTaskID: "card"}, "")
+	f.exec(`INSERT INTO reeve_waits (execution_id, task_id, since, told_at) VALUES ('ex-1', 'card', '2026-11-30T05:00:00Z', '2026-11-30T05:00:00Z')`)
+	f.sweepAll()
+	got := f.shipping()[loop]
+	if got.Work == nil || got.Work.Decision == nil || got.Work.Decision.Kind != WorkDecideBrief || !got.NeedsYou {
+		t.Fatalf("work %+v", got.Work)
+	}
+	for _, d := range append([]CardDecision{*got.Work.Decision}, got.Work.Also...) {
+		if d.Kind == WorkDecideQuestion {
+			t.Errorf("the Reeve's message is a decision: %+v", d)
+		}
+	}
+	if got.Step != "work" || got.RunID != "wr-1" {
+		t.Errorf("step %q of %q, want the run's waiting step", got.Step, got.RunID)
+	}
+	f.wantNoDisagreement()
+}

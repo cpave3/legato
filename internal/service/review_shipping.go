@@ -347,9 +347,12 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	if rec.ReviewerTier != "" {
 		loop.Reviewer += ":" + rec.ReviewerTier
 	}
-	if loop.Open && len(loop.Actions) > 0 {
-		loop.Step = waitingLoopStep(ctx, db, rec.RunID)
-		if loop.Step == "" {
+	if loop.Open {
+		// The step its run waits at, whether or not the loop has actions
+		// now: an approved loop at its brief gate has none (LEG-787).
+		var onLoop bool
+		loop.Step, onLoop = waitingRunStep(ctx, db, rec.RunID)
+		if !onLoop {
 			loop.Actions = nil
 		}
 	}
@@ -536,6 +539,34 @@ func (c *ReviewRunCaller) runChain(ctx context.Context, runID string) []store.Wo
 		id = view.Run.ParentRunID
 	}
 	return chain
+}
+
+// waitingRunStep is the path of the step a run waits at, and whether it
+// waits on its review loop (so the loop's actions go to it): the run's
+// current step while an attempt of it waits, else its newest waiting
+// review step; "" when none waits.
+func waitingRunStep(ctx context.Context, db *store.Store, runID string) (string, bool) {
+	if runID == "" {
+		return "", false
+	}
+	view, err := db.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return "", false
+	}
+	path := ""
+	for i := len(view.Attempts) - 1; i >= 0; i-- {
+		attempt := view.Attempts[i]
+		if attempt.Status != WorkflowStepWaiting {
+			continue
+		}
+		if attempt.Path == view.Run.CurrentStepID {
+			return attempt.Path, reviewWaitingSteps[attempt.ExecutorType]
+		}
+		if path == "" && reviewWaitingSteps[attempt.ExecutorType] {
+			path = attempt.Path
+		}
+	}
+	return path, path != ""
 }
 
 // waitingLoopStep is the path of a run's newest waiting step that waits on
