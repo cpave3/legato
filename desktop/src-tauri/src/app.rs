@@ -308,38 +308,11 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
         let (failed_handle, failed_server) = (app.clone(), server.id.clone());
         let refused_server = server.id.clone();
         view.with_webview(move |platform| {
-            use crate::pagetrust::{PageTrust, Refused};
             use webkit2gtk::gio::prelude::TlsCertificateExt;
-            use webkit2gtk::glib::object::ObjectExt;
-            use webkit2gtk::{WebContextExt, WebResourceExt, WebViewExt};
+            use webkit2gtk::{WebContextExt, WebViewExt};
             let page = platform.inner();
             overlay::adopt(&page, Some((DOCK as i32, TITLE_BAR as i32, EDGE as i32)));
-            // The page's own loads (a design frame on the content origin, an
-            // image, a fetch): WebKit tells the handler below of the main
-            // page only, and a frame it refuses never loads. Each load
-            // refused for its certificate is checked against the pin for its
-            // own host, allowed when it holds, and the page loaded again.
-            let trust = std::rc::Rc::new(std::cell::RefCell::new(PageTrust::new(pin.clone())));
-            page.connect_resource_load_started(move |page, resource, _| {
-                let (trust, page, server) = (trust.clone(), page.downgrade(), refused_server.clone());
-                resource.connect_failed_with_tls_errors(move |resource, cert, _| {
-                    let Some(page) = page.upgrade() else { return };
-                    let uri = resource.uri().map(|u| u.to_string()).unwrap_or_default();
-                    let leaf = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
-                    match trust.borrow_mut().load_refused(&uri, &leaf) {
-                        Refused::Allow { host, reload } => {
-                            if let Some(ctx) = page.context() {
-                                ctx.allow_tls_certificate_for_host(cert, &host);
-                            }
-                            if reload {
-                                println!("[page] {server}: {uri} was refused for its certificate, which the pin trusts for {host}: allowed, loading the page again");
-                                page.reload();
-                            }
-                        }
-                        Refused::Refuse => println!("[page] {server}: {uri} was refused: the pin does not trust its certificate"),
-                    }
-                });
-            });
+            trust_refused_loads(&page, pin.clone(), refused_server);
             page.connect_load_failed_with_tls_errors(move |page, uri, cert, _flags| {
                 let host = reqwest::Url::parse(uri).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
                 let leaf = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
@@ -374,6 +347,39 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
     view.navigate(url.clone()).map_err(|e| e.to_string())?;
     let _ = url;
     Ok(())
+}
+
+/// The page's own loads (a design frame on the content origin, an image, a
+/// fetch): WebKit tells `load-failed-with-tls-errors` of the main page only,
+/// and a frame it refuses never loads. Each load refused for its certificate
+/// is checked against the pin for its own host (`PageTrust`), allowed when it
+/// holds, and the page loaded again.
+#[cfg(target_os = "linux")]
+fn trust_refused_loads(page: &webkit2gtk::WebView, pin: Option<crate::pin::Pin>, server: String) {
+    use crate::pagetrust::{PageTrust, Refused};
+    use webkit2gtk::gio::prelude::TlsCertificateExt;
+    use webkit2gtk::glib::object::ObjectExt;
+    use webkit2gtk::{WebContextExt, WebResourceExt, WebViewExt};
+    let trust = std::rc::Rc::new(std::cell::RefCell::new(PageTrust::new(pin)));
+    page.connect_resource_load_started(move |page, resource, _| {
+        let (trust, page, server) = (trust.clone(), page.downgrade(), server.clone());
+        resource.connect_failed_with_tls_errors(move |resource, cert, _| {
+            let Some(page) = page.upgrade() else { return };
+            let uri = resource.uri().map(|u| u.to_string()).unwrap_or_default();
+            let leaf = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
+            let Refused::Allow { host, reload } = trust.borrow_mut().load_refused(&uri, &leaf) else {
+                println!("[page] {server}: {uri} was refused: the pin does not trust its certificate");
+                return;
+            };
+            if let Some(ctx) = page.context() {
+                ctx.allow_tls_certificate_for_host(cert, &host);
+            }
+            if reload {
+                println!("[page] {server}: {uri} was refused for its certificate, which the pin trusts for {host}: allowed, loading the page again");
+                page.reload();
+            }
+        });
+    });
 }
 
 // ---- Adding a worker from a page ----
