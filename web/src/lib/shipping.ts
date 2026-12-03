@@ -67,7 +67,9 @@ export type ShippingLoop = {
 }
 
 // A pass of a loop: the head it reviewed, its verdict and what it found.
-export type ShippingPass = { pass: number; state: string; verdict?: string; head?: string; findings?: number; blocking?: number; started_at?: string; ended_at?: string }
+// head is the review checkout's (a stack's top), heads each pull request's
+// head the pass pinned, by number.
+export type ShippingPass = { pass: number; state: string; verdict?: string; head?: string; heads?: Record<string, string>; findings?: number; blocking?: number; started_at?: string; ended_at?: string }
 
 // A brief that waits for the operator: how many things, the first of them,
 // and where to work through it.

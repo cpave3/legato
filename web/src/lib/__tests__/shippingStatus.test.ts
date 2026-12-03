@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { CardWork } from "../card-work-types"
 import type { ShippingLoop } from "../shipping"
-import { loopHistory, passBoxes, readySteps, shippingSections, shippingStatus, stackLayers } from "../shippingStatus"
+import { briefLeads, loopHistory, passBoxes, readySteps, shippingSections, shippingStatus, stackLayers } from "../shippingStatus"
 import { pull } from "./fixtures/pullStatuses"
 
 // What a row of the Shipping page says (LEG-788): which section it is in, its
@@ -104,6 +104,32 @@ describe("a row's look and words", () => {
   })
 })
 
+describe("a failure behind a draft", () => {
+  // GitHub's verdict leads with Draft; a failing check or a conflict is a
+  // reason after it, and still the row's failure.
+  const draftFailing = loop({ loop_id: "rl-df", phase: "watching", layers: [layer(15, pull(["draft", "failing"]), { draft: true })] })
+  it("is the row's failure, and CI's step fails", () => {
+    expect(shippingStatus(draftFailing)).toMatchObject({ tone: "fail", label: "CI failing", why: "CI failing: go" })
+    expect(readySteps(draftFailing).find(step => step.label.startsWith("CI"))).toEqual({ label: "CI: failing", state: "bad" })
+    expect(shippingStatus(loop({ layers: [layer(15, pull(["draft", "conflicts"]), { draft: true })] }))).toMatchObject({ tone: "fail", label: "Conflicts" })
+  })
+
+  it("names the failing check on a stack's draft layer", () => {
+    const shown = stackLayers(loop({ layers: [layer(1, pull("ready")), layer(2, pull(["draft", "failing"]), { draft: true })] }))!
+    expect(shown.layers[1]).toMatchObject({ tone: "fail", label: "CI failing: go" })
+    expect(shown.verdict).toBe("The stack can't merge yet: #2 CI failing: go")
+  })
+})
+
+describe("a brief that does not lead", () => {
+  it("leaves the row to the decision that does", () => {
+    const question = { ...brief(3), work: work("needs_decision", "needs_you", { decision: { id: "question:ex-1", kind: "question", verb: "Answer", target: "", reason: "The agent asks: which port?" } }) }
+    expect(briefLeads(brief(3))).toBe(true)
+    expect(briefLeads(question)).toBe(false)
+    expect(shippingStatus(question)).toMatchObject({ label: "Waiting for you: question", why: "The agent asks: which port?" })
+  })
+})
+
 describe("the steps left before ready", () => {
   it("tick what is done and mark what is under way", () => {
     expect(readySteps(fixing)).toEqual([{ label: "Pass 3", state: "done" }, { label: "Fixes", state: "now" }, { label: "Pass 4", state: "" }, { label: "CI", state: "done" }, { label: "Out of draft", state: "" }, { label: "Ready", state: "" }])
@@ -130,6 +156,17 @@ describe("the passes", () => {
     ])
     expect(history[2]).toMatchObject({ head: "5e20b3f", because: "The approval was for a71c0d2, so the change is reviewed again." })
     expect(history[3].because).toBe("Same review, new head: GitHub shows an approval for each.")
+  })
+
+  it("compare each pull request of a stack with its own head at the pass", () => {
+    const heads = { 48: "aaaaaaa1", 49: "bbbbbbb1" }
+    const clean = { ...pass(1, "clean", "bbbbbbb1"), heads }
+    const read = { read_at: "2026-11-30T05:10:00Z" }
+    const stackAt = (bottom: string) => loop({ passes: [clean], layers: [layer(48, pull("ready", { head: bottom, ...read })), layer(49, pull("ready", { head: "bbbbbbb1", ...read }))] })
+    expect(loopHistory(stackAt("aaaaaaa1")).map(each => each.text)).toEqual(["Pass 1: approved"])
+    expect(loopHistory(stackAt("ccccccc2")).map(each => each.text)).toEqual(["Pass 1: approved", "New commits since pass 1"])
+    const again = loop({ passes: [clean, { ...pass(2, "clean", "bbbbbbb1"), heads: { 48: "ccccccc2", 49: "bbbbbbb1" } }], layers: [layer(48, pull("ready", { head: "ccccccc2" })), layer(49, pull("ready", { head: "bbbbbbb1" }))] })
+    expect(loopHistory(again).map(each => each.text)).toEqual(["Pass 1: approved", "New commits", "Pass 2: approved again"])
   })
 
   it("say what each pass found", () => {

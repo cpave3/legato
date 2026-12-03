@@ -20,8 +20,10 @@ type ShippingPass struct {
 	// Verdict clean or changes once it submitted.
 	State   string `json:"state"`
 	Verdict string `json:"verdict,omitempty"`
-	// Head is the commit the pass reviewed.
-	Head string `json:"head,omitempty"`
+	// Head is the commit the review's checkout was at (a stack's top),
+	// Heads each pull request's head the pass pinned, by number.
+	Head  string         `json:"head,omitempty"`
+	Heads map[int]string `json:"heads,omitempty"`
 	// Findings are those it found, Blocking how many of them block.
 	Findings  int    `json:"findings,omitempty"`
 	Blocking  int    `json:"blocking,omitempty"`
@@ -75,6 +77,15 @@ func shippingPasses(ctx context.Context, db *store.Store, loopID string) []Shipp
 			continue
 		}
 		row := ShippingPass{Pass: p.Pass, State: p.State, Verdict: p.Verdict, Head: p.HeadSHA, StartedAt: p.StartedAt, EndedAt: p.EndedAt}
+		for _, pin := range p.Pins {
+			if pin.HeadSHA == "" {
+				continue
+			}
+			if row.Heads == nil {
+				row.Heads = map[int]string{}
+			}
+			row.Heads[pin.Number] = pin.HeadSHA
+		}
 		for _, f := range findings {
 			if f.Pass != p.Pass {
 				continue

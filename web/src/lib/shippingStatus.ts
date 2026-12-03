@@ -64,7 +64,9 @@ export function shippingSection(loop: ShippingLoop): ShippingSection {
   return "progress"
 }
 
-const isBrief = (loop: ShippingLoop) => !!loop.brief && (!loop.work?.decision || loop.work.decision.kind === "brief")
+// briefLeads says the loop's brief is what leads it: the brief card, not
+// another decision's row.
+export const briefLeads = (loop: ShippingLoop) => !!loop.brief && (!loop.work?.decision || loop.work.decision.kind === "brief")
 
 // shippingSections are the loops by section: in Waiting for you, briefs
 // first, then the longest waiting; elsewhere as the server listed them.
@@ -73,7 +75,7 @@ export function shippingSections(loops: ShippingLoop[]): Record<ShippingSection,
   for (const loop of loops) out[shippingSection(loop)].push(loop)
   const since = (loop: ShippingLoop) => loop.work?.decision?.since ?? "~"
   out.you = out.you.map((loop, i) => ({ loop, i })).sort((a, b) =>
-    Number(isBrief(b.loop)) - Number(isBrief(a.loop)) || (isBrief(a.loop) ? 0 : since(a.loop).localeCompare(since(b.loop))) || a.i - b.i).map(({ loop }) => loop)
+    Number(briefLeads(b.loop)) - Number(briefLeads(a.loop)) || (briefLeads(a.loop) ? 0 : since(a.loop).localeCompare(since(b.loop))) || a.i - b.i).map(({ loop }) => loop)
   return out
 }
 
@@ -82,10 +84,21 @@ const decisionNouns: Record<string, string> = {
   stuck_review: "review stopped", manual_step: "step", merge: "merge", review: "review",
 }
 
-// failingLayers are the open layers whose merge a failure holds: CI, or a
-// conflict.
-function failingLayers(loop: ShippingLoop): { layer: ShippingLayer; status: PullStatus }[] {
-  return openLayers(loop).map(layer => ({ layer, status: layerStatus(layer) })).filter(({ status }) => status.state === "failing" || status.state === "conflicts")
+// layerFailure is what fails a pull request: a failing check or a conflict,
+// whether it is the verdict's headline or a reason behind Draft.
+function layerFailure(status: PullStatus): { kind: string; text: string } | undefined {
+  const failure = (kind: string) => kind === "failing" || kind === "conflicts"
+  if (failure(status.state)) return { kind: status.state, text: status.label }
+  return status.reasons?.find(reason => failure(reason.kind))
+}
+
+// failingLayers are the open layers whose merge a failure holds, each with
+// that failure.
+function failingLayers(loop: ShippingLoop): { layer: ShippingLayer; failure: { kind: string; text: string } }[] {
+  return openLayers(loop).flatMap(layer => {
+    const failure = layerFailure(layerStatus(layer))
+    return failure ? [{ layer, failure }] : []
+  })
 }
 
 const hasReason = (loop: ShippingLoop, kind: string) => openLayers(loop).some(layer => (layerStatus(layer).reasons ?? []).some(reason => reason.kind === kind) || layerStatus(layer).state === kind)
@@ -123,7 +136,7 @@ const ready: Rule = loop => {
 const needsYou: Rule = loop => {
   if (!loop.needs_you) return null
   const decision = loop.work?.decision
-  if (loop.brief && (!decision || decision.kind === "brief")) {
+  if (loop.brief && briefLeads(loop)) {
     const label = `Waiting for you: brief, ${plural(loop.brief.pending, "thing")}`
     return { tone: "needs", glyph: "◆", label, why: decision?.reason || label }
   }
@@ -141,8 +154,8 @@ const stalled: Rule = loop => loop.work?.lane === "stalled" ? { tone: "fail", gl
 const failing: Rule = loop => {
   const held = failingLayers(loop)
   if (held.length === 0) return null
-  const label = held[0].status.state === "conflicts" ? "Conflicts" : "CI failing"
-  const why = loop.layers.length > 1 ? `The stack can't merge: ${held.map(({ layer, status }) => `#${layer.number} ${status.label}`).join(" · ")}` : held[0].status.label
+  const label = held[0].failure.kind === "conflicts" ? "Conflicts" : "CI failing"
+  const why = loop.layers.length > 1 ? `The stack can't merge: ${held.map(({ layer, failure }) => `#${layer.number} ${failure.text}`).join(" · ")}` : held[0].failure.text
   return { tone: "fail", glyph: "✕", label, why, ...authorWho(loop) }
 }
 
@@ -209,7 +222,7 @@ function reviewSteps(loop: ShippingLoop, reviewed: boolean): ReadyStep[] {
 // ciStep is where CI stands: failing (which layers, of a stack), running,
 // passed, or not read.
 function ciStep(loop: ShippingLoop): ReadyStep {
-  const held = failingLayers(loop).filter(({ status }) => status.state === "failing")
+  const held = failingLayers(loop).filter(({ failure }) => failure.kind === "failing")
   if (held.length > 0) return { label: loop.layers.length > 1 ? `CI: ${held.map(({ layer }) => `#${layer.number}`).join(", ")} failing` : "CI: failing", state: "bad" }
   if (hasReason(loop, "running")) return { label: "CI", state: "now" }
   return { label: "CI", state: loop.checks === "passing" ? "done" : "" }
@@ -273,11 +286,19 @@ function passEntry(pass: ShippingPass, approvedBefore: boolean, moved: boolean):
     because: approvedBefore && moved ? "Same review, new head: GitHub shows an approval for each." : undefined }
 }
 
+// headsMoved says a pull request's head differs between two passes: each
+// compared with its own pin, else (a server that pinned none) the
+// checkouts' heads.
+function headsMoved(prev: ShippingPass, pass: ShippingPass): boolean {
+  if (prev.heads && pass.heads) return Object.entries(pass.heads).some(([number, head]) => prev.heads![number] !== undefined && !sameHead(head, prev.heads![number]))
+  return !!pass.head && !!prev.head && !sameHead(pass.head, prev.head)
+}
+
 // passEntries are the passes, with the new commits between two of them.
 function passEntries(passes: ShippingPass[]): HistoryEntry[] {
   return passes.flatMap((pass, i) => {
     const prev = passes[i - 1]
-    const moved = !!prev && !!pass.head && !!prev.head && !sameHead(pass.head, prev.head)
+    const moved = !!prev && headsMoved(prev, pass)
     const approvedBefore = passes.slice(0, i).some(each => each.verdict === "clean")
     const commits: HistoryEntry[] = moved ? [{ at: pass.started_at, head: short(pass.head), kind: "back", text: "New commits",
       because: prev.verdict === "clean" ? `The approval was for ${short(prev.head)}, so the change is reviewed again.` : undefined }] : []
@@ -285,13 +306,21 @@ function passEntries(passes: ShippingPass[]): HistoryEntry[] {
   })
 }
 
+// movedSince is the first open pull request whose head is not the one the
+// pass pinned for it; of a pass with no pins, a lone pull request's head
+// against the checkout's.
+function movedSince(loop: ShippingLoop, pass: ShippingPass): PullStatus | undefined {
+  const open = openLayers(loop).map(layer => ({ number: layer.number, status: layerStatus(layer) }))
+  if (pass.heads) return open.find(({ number, status }) => status.head && pass.heads![number] && !sameHead(status.head, pass.heads![number]))?.status
+  return open.length === 1 && open[0].status.head && pass.head && !sameHead(open[0].status.head, pass.head) ? open[0].status : undefined
+}
+
 // sinceLastPass is the new commits since the last pass, while the loop is open.
 function sinceLastPass(loop: ShippingLoop): HistoryEntry[] {
   const last = loop.passes?.[loop.passes.length - 1]
-  const open = openLayers(loop).map(layer => layerStatus(layer))
-  const head = open.map(status => status.head).find(Boolean)
-  if (!isActive(loop) || !last?.head || !head || sameHead(head, last.head)) return []
-  return [{ at: open.map(status => status.read_at).find(Boolean), head: short(head), kind: "back", text: `New commits since pass ${last.pass}`,
+  const moved = isActive(loop) && last ? movedSince(loop, last) : undefined
+  if (!last || !moved) return []
+  return [{ at: moved.read_at, head: short(moved.head), kind: "back", text: `New commits since pass ${last.pass}`,
     because: last.verdict === "clean" ? "The approval does not cover them; the next pass reviews them." : undefined }]
 }
 
@@ -305,6 +334,7 @@ export function loopHistory(loop: ShippingLoop): HistoryEntry[] {
 }
 
 function layerTone(status: PullStatus): ShippingTone {
+  if (layerFailure(status)) return "fail"
   switch (status.state) {
     case "merged": return "merged"
     case "ready": return "ready"
@@ -320,7 +350,7 @@ export function stackLayers(loop: ShippingLoop): { layers: StackLayer[]; verdict
   const last = loop.layers.length - 1
   const layers = loop.layers.map((layer, i) => {
     const status = layerStatus(layer)
-    return { number: layer.number, url: layer.url, title: layer.title, tone: layerTone(status), label: status.label, note: i === 0 ? "Merges first" : i === last ? "Top of the stack" : "" }
+    return { number: layer.number, url: layer.url, title: layer.title, tone: layerTone(status), label: layerFailure(status)?.text ?? status.label, note: i === 0 ? "Merges first" : i === last ? "Top of the stack" : "" }
   })
   const held = layers.filter(layer => layer.tone !== "ready" && layer.tone !== "merged")
   const verdict = layers.every(layer => layer.tone === "merged") ? "Every layer merged."

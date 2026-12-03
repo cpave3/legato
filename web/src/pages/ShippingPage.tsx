@@ -11,7 +11,7 @@ import type { CardWork } from "../lib/card-work-types"
 import { age, clock, itemLastKnown, knownAt, missionPath, stateText } from "../lib/mission"
 import type { WorkItem, WorkView } from "../lib/workItems"
 import { draftProblemWords, isActive, loopThread, openLayers, refreshErrorWords, updatedWords, type ShippingLoop } from "../lib/shipping"
-import { afterBrief, passLabel, shippingSections, shippingStatus, type ShippingSection, type ShippingStatus, type ShippingTone } from "../lib/shippingStatus"
+import { afterBrief, briefLeads, passLabel, shippingSections, shippingStatus, type ShippingSection, type ShippingStatus, type ShippingTone } from "../lib/shippingStatus"
 import { briefKindLabel } from "../lib/briefOutcomes"
 import { layerStatus } from "../lib/pullStatus"
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
@@ -92,7 +92,7 @@ export function ShippingPage() {
       <ActsProvider items={acted(loops, work.view)} off={work.off}>
         {anyOpen && <Section id="you" count={sections.you.length}>
           {sections.you.length > 0
-            ? <ul aria-label="Waiting for you" className="m-0 flex list-none flex-col gap-2.5 p-0">{sections.you.map(loop => loop.brief ? <BriefCard key={loop.loop_id} loop={loop} now={now} work={work} /> : row(loop, "card"))}</ul>
+            ? <ul aria-label="Waiting for you" className="m-0 flex list-none flex-col gap-2.5 p-0">{sections.you.map(loop => briefLeads(loop) ? <BriefCard key={loop.loop_id} loop={loop} now={now} work={work} /> : row(loop, "card"))}</ul>
             : <p className="m-0 text-sm text-lw-text-2">Nothing waits for you.</p>}
         </Section>}
         {sections.ready.length > 0 && <Section id="ready" count={sections.ready.length}>

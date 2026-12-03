@@ -170,6 +170,16 @@ describe("the Shipping page", () => {
     expect(screen.getByRole("link", { name: "Work through brief" })).toHaveAttribute("href", "/review/brief/rl-7")
   })
 
+  it("keeps a decision's own button when a brief waits too but does not lead", () => {
+    const decision = { id: "question:ex-1", kind: "question", verb: "Answer", target: "/agents?task=board-7", reason: "The agent asks: which port?", since: minutesAgo(3) }
+    open([loop({ loop_id: "rl-7", task: { id: "board-7", title: "Group agents by stage" }, needs_you: true, work: work("needs_decision", "needs_you", { task_id: "board-7", key: "LEG-781", decision }),
+      brief: { id: "rb-1", link: "/review/brief/rl-7", pending: 2, items: [{ kind: "decision", title: "Keep the old grouping?" }] } })])
+    expect(screen.queryByRole("listitem", { name: /^Brief for/ })).toBeNull()
+    const row = rowOf("Group agents by stage")
+    expect(row).toHaveTextContent("Waiting for you: question")
+    expect(within(row).getByLabelText("Answer: LEG-781")).toBeInTheDocument()
+  })
+
   it("explains a second approval and a step back to draft in the loop's history", () => {
     open([loop({ phase: "watching", pass: 2, layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: true, drafted_by_legato: "2026-11-30T05:01:40Z", status: pull(["draft", "running"], { head: "5e20b3f" }) }],
       passes: [{ pass: 1, state: "posted", verdict: "clean", head: "a71c0d2", started_at: "2026-11-30T05:01:00Z" }, { pass: 2, state: "posted", verdict: "clean", head: "5e20b3f", started_at: "2026-11-30T05:02:00Z" }] })])

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -19,8 +20,9 @@ func TestShippingShowsEachPassWithItsHeadAndFindings(t *testing.T) {
 	loop := f.loop(store.ReviewLoop{RunID: "wr-1", HostTask: "own-wr-1", LinkedTask: "card"}, store.ReviewLoopPR{Number: 7})
 	f.status(7, "open", "c19e7a0", f.now)
 	pass := func(n int, state, verdict, head string) {
-		f.exec(`INSERT INTO review_loop_passes (loop_id, pass, state, verdict, head_sha, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			loop, n, state, verdict, head, "2026-11-30T05:0"+string(rune('0'+n))+":00Z", "2026-11-30T05:0"+string(rune('0'+n))+":30Z")
+		pins := `[{"number":7,"head_sha":"` + head + `-7"},{"number":8,"head_sha":"` + head + `-8"}]`
+		f.exec(`INSERT INTO review_loop_passes (loop_id, pass, state, verdict, head_sha, pins, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			loop, n, state, verdict, head, pins, "2026-11-30T05:0"+string(rune('0'+n))+":00Z", "2026-11-30T05:0"+string(rune('0'+n))+":30Z")
 	}
 	finding := func(id string, n int, severity string) {
 		f.exec(`INSERT INTO review_loop_findings (loop_id, id, pass, pr, severity, title, body) VALUES (?, ?, ?, 7, ?, 't', 'b')`, loop, id, n, severity)
@@ -34,16 +36,11 @@ func TestShippingShowsEachPassWithItsHeadAndFindings(t *testing.T) {
 
 	got := f.shipping()[loop].Passes
 	want := []ShippingPass{
-		{Pass: 1, State: "posted", Verdict: VerdictChanges, Head: "3f2a1c9", Findings: 3, Blocking: 2, StartedAt: "2026-11-30T05:01:00Z", EndedAt: "2026-11-30T05:01:30Z"},
-		{Pass: 3, State: "posted", Verdict: VerdictClean, Head: "c19e7a0", StartedAt: "2026-11-30T05:03:00Z", EndedAt: "2026-11-30T05:03:30Z"},
+		{Pass: 1, State: "posted", Verdict: VerdictChanges, Head: "3f2a1c9", Heads: map[int]string{7: "3f2a1c9-7", 8: "3f2a1c9-8"}, Findings: 3, Blocking: 2, StartedAt: "2026-11-30T05:01:00Z", EndedAt: "2026-11-30T05:01:30Z"},
+		{Pass: 3, State: "posted", Verdict: VerdictClean, Head: "c19e7a0", Heads: map[int]string{7: "c19e7a0-7", 8: "c19e7a0-8"}, StartedAt: "2026-11-30T05:03:00Z", EndedAt: "2026-11-30T05:03:30Z"},
 	}
-	if len(got) != len(want) {
-		t.Fatalf("passes %+v", got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("pass %d: got %+v, want %+v", i, got[i], want[i])
-		}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("passes:\n got %+v\nwant %+v", got, want)
 	}
 }
 
