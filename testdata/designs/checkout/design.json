@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "title": "Checkout",
+  "summary": "The checkout from cart to confirmation, in three sections, with the receipt on its own.",
+  "sections": [
+    { "id": "cart", "title": "Cart", "note": "The cart from empty to full.", "frames": ["cart-empty", "cart-full"] },
+    { "id": "payment", "title": "Payment", "note": "Three ways a payment can go. **Card** is the default.", "frames": ["pay-card", "pay-wallet", "pay-error"] },
+    { "id": "confirmation", "title": "Confirmation", "frames": ["confirm-phone", "confirm-tablet", "confirm-desktop", "confirm-email"] }
+  ],
+  "frames": [
+    { "id": "cart-empty", "name": "Empty cart", "entry": "cart-empty.html", "width": 390, "height": 844 },
+    { "id": "cart-full", "name": "Full cart", "entry": "cart-full.html", "width": 390, "height": 844,
+      "note": "The **total** and the checkout button stick to the bottom, so they never scroll away.\n\nLook at:\n- the total with three items\n- the button's size on a small phone" },
+    { "id": "pay-card", "name": "Card", "entry": "pay-card.html", "width": 390, "height": 844 },
+    { "id": "pay-wallet", "name": "Wallet", "entry": "pay-wallet.html", "width": 390, "height": 844 },
+    { "id": "pay-error", "name": "Declined", "entry": "pay-error.html", "width": 390, "height": 844,
+      "note": "What the bank's refusal looks like. The card stays filled in, so trying another is one tap." },
+    { "id": "confirm-phone", "name": "Phone", "entry": "confirm.html", "width": 390, "height": 844 },
+    { "id": "confirm-tablet", "name": "Tablet", "entry": "confirm.html", "width": 820, "height": 1180 },
+    { "id": "confirm-desktop", "name": "Desktop", "entry": "confirm.html", "width": 1280, "height": 800 },
+    { "id": "confirm-email", "name": "Email", "entry": "email.html", "width": 600, "height": 900,
+      "note": "The email sent with the order. Plain HTML only: mail apps run no scripts." },
+    { "id": "receipt", "name": "Receipt", "entry": "receipt.html", "width": 390, "height": 844 }
+  ]
+}

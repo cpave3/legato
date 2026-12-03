@@ -123,3 +123,87 @@ test("on a phone the design shows one frame at a time", async ({ page }) => {
   mkdirSync(screenshotDir, { recursive: true })
   await page.screenshot({ path: join(screenshotDir, "design-canvas-phone-390.png"), fullPage: true })
 })
+
+// Sections and notes (LEG-779): the checkout sample has three sections of 2,
+// 3 and 4 frames and a frame in none, and notes on three frames.
+test("a design's sections are stacked rows, with each frame's note on its right", async ({ page }) => {
+  const { designs } = scratchState()
+  await signIn(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${webOrigin}/designs/${designs.checkout}`)
+  const canvas = page.getByRole("region", { name: "Design canvas" })
+  await expect(page.frameLocator('iframe[title="Design frame: Full cart"]').locator("#checkout")).toBeVisible()
+
+  for (const title of ["Cart", "Payment", "Confirmation"]) await expect(canvas.getByRole("heading", { name: title })).toBeVisible()
+  await expect(canvas.getByText("The cart from empty to full.")).toBeVisible()
+
+  // Four rows, top to bottom: each frame's top is its row's.
+  const top = async (name: string) => (await page.locator(`iframe[title="Design frame: ${name}"]`).boundingBox())?.y ?? NaN
+  const rows = [["Empty cart", "Full cart"], ["Card", "Wallet", "Declined"], ["Phone", "Tablet", "Desktop", "Email"], ["Receipt"]]
+  const tops: number[] = []
+  for (const row of rows) {
+    const each = await Promise.all(row.map(top))
+    for (const value of each) expect(value).toBeCloseTo(each[0], 0)
+    tops.push(each[0])
+  }
+  expect(tops).toEqual([...tops].sort((a, b) => a - b))
+  expect(new Set(tops).size).toBe(4)
+
+  // A note sits right of its frame, at its top edge.
+  const frameBox = await page.locator('iframe[title="Design frame: Full cart"]').boundingBox()
+  const note = canvas.getByRole("note", { name: "Note on Full cart" })
+  const noteBox = await note.boundingBox()
+  if (!frameBox || !noteBox) throw new Error("no box for the full cart or its note")
+  expect(noteBox.x).toBeGreaterThan(frameBox.x + frameBox.width)
+  expect(noteBox.y).toBeCloseTo(frameBox.y, 0)
+  await expect(note.locator("strong", { hasText: "total" })).toBeVisible()
+
+  mkdirSync(screenshotDir, { recursive: true })
+  await page.getByRole("button", { name: "Fit" }).click()
+  await page.screenshot({ path: join(screenshotDir, "design-sections-fit-1440.png") })
+  // Wheel in on the full cart and its note, about the pointer.
+  const near = await note.boundingBox()
+  if (!near) throw new Error("no box for the note after Fit")
+  await page.mouse.move(near.x, near.y + near.height / 2)
+  for (let i = 0; i < 18; i++) await page.mouse.wheel(0, -100)
+  await page.screenshot({ path: join(screenshotDir, "design-sections-zoomed-1440.png") })
+
+  // Hiding the notes moves no frame, and a pin goes on a frame as before.
+  const before = await page.locator('iframe[title="Design frame: Wallet"]').boundingBox()
+  await page.getByRole("checkbox", { name: "Notes" }).uncheck()
+  await expect(canvas.getByRole("note")).toHaveCount(0)
+  expect(await page.locator('iframe[title="Design frame: Wallet"]').boundingBox()).toEqual(before)
+  await page.getByRole("button", { name: "Fit" }).click()
+  await page.getByRole("button", { name: "Pin", exact: true }).click()
+  await page.getByLabel("Place a pin on Wallet").click({ position: { x: 20, y: 20 } })
+  await page.getByLabel("Pin comment").fill("Say which wallet")
+  await page.getByRole("button", { name: "Save pin" }).click()
+  const pin = canvas.getByRole("button", { name: /Pin 1: Say which wallet/ })
+  await expect(pin).toBeVisible()
+  await page.getByRole("checkbox", { name: "Notes" }).check()
+  await expect(canvas.getByRole("note", { name: "Note on Full cart" })).toBeVisible()
+  const wallet = await page.locator('iframe[title="Design frame: Wallet"]').boundingBox()
+  const pinBox = await pin.boundingBox()
+  if (!wallet || !pinBox) throw new Error("no box for the wallet frame or its pin")
+  expect(pinBox.x).toBeGreaterThanOrEqual(wallet.x)
+  expect(pinBox.x).toBeLessThan(wallet.x + wallet.width)
+  await page.screenshot({ path: join(screenshotDir, "design-sections-pinned-1440.png") })
+})
+
+test("on a phone the frame picker is grouped by section and a note shows under its frame", async ({ page }) => {
+  const { designs } = scratchState()
+  await signIn(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${webOrigin}/designs/${designs.checkout}`)
+  const sheet = page.getByRole("dialog", { name: "Attention" })
+  await sheet.getByRole("button", { name: "Close" }).click()
+  await expect(sheet).toBeHidden()
+  const lists = page.getByRole("tablist")
+  await expect(lists).toHaveCount(4)
+  expect(await lists.evaluateAll(items => items.map(item => item.getAttribute("aria-label")))).toEqual(["Cart", "Payment", "Confirmation", "Other frames"])
+  await page.getByRole("tab", { name: "Full cart" }).click()
+  await expect(page.frameLocator('iframe[title="Design frame: Full cart"]').locator("#checkout")).toBeVisible()
+  await expect(page.getByRole("note", { name: "Note on Full cart" })).toBeVisible()
+  mkdirSync(screenshotDir, { recursive: true })
+  await page.screenshot({ path: join(screenshotDir, "design-sections-phone-390.png"), fullPage: true })
+})

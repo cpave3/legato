@@ -5,7 +5,7 @@ import { Button } from "../ui/Button"
 import { DesignNote } from "./DesignNote"
 import { DesignFrameView, type FrameControls } from "./DesignFrameView"
 import { useCanvasView } from "./useCanvasView"
-import { NOTE_WIDTH, layoutDesign, type FramePlace, type SectionPlace } from "./layout"
+import { NOTE_WIDTH, SECTION_HEADER, layoutDesign, type FramePlace, type SectionPlace } from "./layout"
 import type { Point } from "./canvasMath"
 
 export interface CanvasProps {
@@ -55,14 +55,17 @@ function useCentreOnFocus(focus: CanvasProps["focus"], places: FramePlace[], cen
   }, [focus?.seq])
 }
 
-function ZoomControls({ scale, zoomAt, fit, actualSize }: { scale: number; zoomAt: (factor: number) => void; fit: () => void; actualSize: () => void }) {
+function ZoomControls({ scale, zoomAt, fit, actualSize, children }: { scale: number; zoomAt: (factor: number) => void; fit: () => void; actualSize: () => void; children?: ReactNode }) {
   return (
-    <div className="ml-auto flex items-center gap-1" role="group" aria-label="Zoom">
+    <div className="ml-auto flex items-center gap-1">
+      {children}
+      <div className="flex items-center gap-1" role="group" aria-label="Zoom">
       <Button variant="ghost" size="icon-sm" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomAt(0.8)}><Minus size={15} /></Button>
       <span className="w-12 text-center font-lw-mono text-xs text-lw-text-2" aria-live="polite">{Math.round(scale * 100)}%</span>
       <Button variant="ghost" size="icon-sm" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomAt(1.25)}><Plus size={15} /></Button>
       <Button variant="outline" size="sm" title="Fit every frame (1)" onClick={fit}><Maximize size={13} /> Fit</Button>
       <Button variant="outline" size="sm" title="Actual size (0)" onClick={actualSize}>100%</Button>
+      </div>
     </div>
   )
 }
@@ -111,19 +114,23 @@ function useMeasuredHeights() {
   return { heights, measure }
 }
 
-// A section's title and note, above its row. It zooms with the canvas.
-// With notes hidden it keeps the height it had, so no frame moves.
-function SectionHeader({ place, notesShown, height, measure }: { place: SectionPlace; notesShown: boolean; height?: number; measure: (el: HTMLElement | null) => void }) {
+// A section's title and note, above its row. The title stays one size on
+// screen, as frame labels do, so it reads at any zoom; the note zooms with
+// the canvas. With notes hidden the header keeps the height it had, so no
+// frame moves.
+function SectionHeader({ place, scale, notesShown, height, measure }: { place: SectionPlace; scale: number; notesShown: boolean; height?: number; measure: (el: HTMLElement | null) => void }) {
   const { section } = place
   return (
     <div
       ref={notesShown ? measure : undefined}
       data-canvas-pan="true"
       className="absolute left-0 pb-4"
-      style={{ top: place.top, width: Math.max(place.width, 480), height: notesShown ? undefined : height }}
+      style={{ top: place.top, width: Math.max(place.width, 480), minHeight: SECTION_HEADER, height: notesShown ? undefined : height }}
     >
-      <h2 className="text-[32px] font-semibold leading-tight text-lw-text">{section.title}</h2>
-      {notesShown && section.note && <div className="mt-2 max-w-[720px] text-lg text-lw-text-2"><DesignNote body={section.note} /></div>}
+      <h2 className="absolute bottom-full left-0 mb-3 origin-bottom-left whitespace-nowrap text-xl font-semibold text-lw-text" style={{ transform: `scale(${1 / scale})` }}>
+        {section.title}
+      </h2>
+      {notesShown && section.note && <div className="max-w-[720px] text-lw-text-2"><DesignNote body={section.note} /></div>}
     </div>
   )
 }
@@ -138,7 +145,7 @@ function FrameNote({ place, measure }: { place: FramePlace; measure: (el: HTMLEl
       role="note"
       aria-label={`Note on ${place.frame.name}`}
       data-canvas-pan="true"
-      className="absolute rounded-lg border border-lw-line bg-lw-surface p-4 text-lw-text shadow-md"
+      className="absolute rounded-lg border border-lw-line-strong bg-lw-raised p-4 text-lw-text shadow-md"
       style={{ left: place.note.left, top: place.note.top, width: NOTE_WIDTH }}
     >
       <DesignNote body={place.frame.note} />
@@ -148,7 +155,7 @@ function FrameNote({ place, measure }: { place: FramePlace; measure: (el: HTMLEl
 
 function NotesToggle({ shown, onChange }: { shown: boolean; onChange: (shown: boolean) => void }) {
   return (
-    <label className="flex items-center gap-1.5 text-xs text-lw-text-2">
+    <label className="mr-2 flex items-center gap-1.5 text-xs text-lw-text-2" title="Show the notes the agent wrote beside frames and sections">
       <input type="checkbox" checked={shown} onChange={event => onChange(event.target.checked)} className="accent-lw-accent" />
       Notes
     </label>
@@ -184,8 +191,9 @@ export function DesignCanvas({ frames, sections = NO_SECTIONS, controls, focus, 
     <section role="region" aria-label="Design canvas" className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-lw-line px-3 py-2">
         {toolbar}
-        {hasNotes && <NotesToggle shown={notesShown} onChange={setNotesShown} />}
-        <ZoomControls scale={view.scale} zoomAt={zoomAt} fit={fit} actualSize={actualSize} />
+        <ZoomControls scale={view.scale} zoomAt={zoomAt} fit={fit} actualSize={actualSize}>
+          {hasNotes && <NotesToggle shown={notesShown} onChange={setNotesShown} />}
+        </ZoomControls>
       </div>
       <div
         ref={viewport}
@@ -203,7 +211,7 @@ export function DesignCanvas({ frames, sections = NO_SECTIONS, controls, focus, 
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, width: layout.width, height: layout.height, willChange: panning || wheeling ? "transform" : undefined }}
         >
           {layout.sections.map(place => (
-            <SectionHeader key={place.section.id} place={place} notesShown={notesShown} height={heights[`section:${place.section.id}`]} measure={measure(`section:${place.section.id}`)} />
+            <SectionHeader key={place.section.id} place={place} scale={view.scale} notesShown={notesShown} height={heights[`section:${place.section.id}`]} measure={measure(`section:${place.section.id}`)} />
           ))}
           {layout.places.map(place => (
             <div key={place.frame.id} className="absolute" style={{ left: place.left, top: place.top }}>

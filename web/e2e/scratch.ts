@@ -107,12 +107,12 @@ function required(value: string | undefined, what: string): string {
   return value
 }
 
-// A task, and the two sample designs on it.
+// A task, and the sample designs on it.
 function seed(state: ScratchState) {
   run(state, "columns", "sync")
   const created = json<{ data?: { id?: string } }>(run(state, "task", "create", "Designs in the browser", "--json"))
   state.taskId = required(created.data?.id, "task create")
-  for (const name of ["hostile", "sidebar"]) {
+  for (const name of ["hostile", "sidebar", "checkout"]) {
     const submitted = json<{ design?: { id: string } }>(run(state, "design", "submit", join(repoRoot, "testdata", "designs", name), "--task", state.taskId, "--json"))
     state.designs[name] = required(submitted.design?.id, `design submit of ${name}`)
   }

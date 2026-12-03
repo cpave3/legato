@@ -3,7 +3,8 @@ import type { DesignFrame, DesignSection } from "../../lib/design"
 export const FRAME_GAP = 120
 export const LABEL_SPACE = 40
 // The space between one row's tallest frame (or note) and the next row.
-export const ROW_GAP = 160
+// It is wide, as a section title above a row stays one size on screen.
+export const ROW_GAP = 240
 // A frame's note: a card this wide, this far right of the frame.
 export const NOTE_GAP = 32
 export const NOTE_WIDTH = 320

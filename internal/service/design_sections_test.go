@@ -134,3 +134,14 @@ func TestADesignWithoutSectionsHasNone(t *testing.T) {
 		t.Fatalf("view = %s", raw)
 	}
 }
+
+func TestTheCheckoutSampleDesignLoads(t *testing.T) {
+	t.Parallel()
+	bundle, err := LoadDesignBundle("../../testdata/designs/checkout")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bundle.Manifest.Sections) != 3 || len(bundle.Manifest.Frames) != 10 {
+		t.Fatalf("manifest = %+v", bundle.Manifest)
+	}
+}
