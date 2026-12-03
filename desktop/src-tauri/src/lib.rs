@@ -4,6 +4,7 @@
 
 pub mod pairing;
 pub mod pin;
+pub mod pagetrust;
 pub mod store;
 pub mod theme;
 pub mod webauthn;

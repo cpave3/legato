@@ -1,6 +1,9 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
 import { pinFraction, type DesignComment, type DesignFrame } from "../../lib/design"
+
+// How long a frame may take to load before the canvas says it has not.
+export const FRAME_LOAD_TIMEOUT_MS = 15_000
 
 export interface DesignPin { comment: DesignComment; number: number; earlier: boolean }
 export interface DesignDraft { frameId: string; x: number; y: number }
@@ -69,6 +72,34 @@ function DraftAnchor({ draft, unscale, children }: { draft: DesignDraft; unscale
   )
 }
 
+// The load of the address a frame shows now. The same frame shows another
+// revision's address without being made again, and each change of address
+// is a new request: it starts again from loading. A frame whose request is
+// refused (its certificate not trusted, its server not answering) never
+// fires load, so it is late after FRAME_LOAD_TIMEOUT_MS.
+function useFrameLoad(src: string) {
+  const [load, setLoad] = useState({ src, loaded: false, late: false })
+  if (load.src !== src) setLoad({ src, loaded: false, late: false })
+  const current = load.src === src
+  const loaded = current && load.loaded
+  useEffect(() => {
+    if (loaded) return
+    const timer = setTimeout(() => setLoad(now => (now.src === src ? { ...now, late: true } : now)), FRAME_LOAD_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [loaded, src])
+  const onLoad = () => setLoad(now => (now.src === src ? { ...now, loaded: true } : now))
+  return { loaded, late: current && load.late, onLoad }
+}
+
+function FrameNotLoaded({ src, fontSize }: { src: string; fontSize: number }) {
+  return (
+    <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-lw-surface p-6 text-center text-lw-text-2" style={{ fontSize }}>
+      <p>This frame hasn't loaded: its server may not be answering, or this window may not trust its certificate.</p>
+      <a href={src} target="_blank" rel="noopener noreferrer" className="text-lw-link underline">Open the frame in a new tab</a>
+    </div>
+  )
+}
+
 // One frame of a design: its iframe at its exact size, from the content
 // origin and sandboxed to scripts alone (LEG-768 D4), and the pins on it.
 export function DesignFrameView({ frame, scale, interactive, controls }: {
@@ -81,26 +112,28 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
   controls: FrameControls
 }) {
   const iframe = useRef<HTMLIFrameElement>(null)
-  const [loaded, setLoaded] = useState(false)
   const unscale = `scale(${1 / scale})`
   const { origin, pinMode, draft, selectedPin, onPlace, onSelectPin, renderDraft } = controls
+  const src = origin + frame.url
+  const { loaded, late, onLoad } = useFrameLoad(src)
 
   return (
     <div className="relative bg-white shadow-lg ring-1 ring-lw-line" style={{ width: frame.width, height: frame.height }} data-frame-id={frame.id}>
       <iframe
         ref={iframe}
         title={`Design frame: ${frame.name}`}
-        src={origin + frame.url}
+        src={src}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         allow=""
-        onLoad={() => setLoaded(true)}
+        onLoad={onLoad}
         width={frame.width}
         height={frame.height}
         className="block border-0"
         style={{ width: frame.width, height: frame.height, pointerEvents: interactive ? "auto" : "none" }}
       />
-      {!loaded && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center bg-lw-surface text-lw-faint" style={{ fontSize: 14 / scale }}>Loading…</div>}
+      {!loaded && !late && <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center bg-lw-surface text-lw-faint" style={{ fontSize: 14 / scale }}>Loading…</div>}
+      {!loaded && late && <FrameNotLoaded src={src} fontSize={14 / scale} />}
       {pinMode && <PinLayer name={frame.name} onPlace={(x, y) => onPlace(frame, x, y, iframe.current?.contentWindow ?? null)} />}
       {controls.pinsFor(frame.id).map(pin => (
         <PinMarker key={pin.comment.id} pin={pin} unscale={unscale} selected={selectedPin === pin.comment.id} onSelect={() => onSelectPin(pin.comment)} />
