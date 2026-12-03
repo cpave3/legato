@@ -839,6 +839,7 @@ var catalog = []ExecutorSpec{
 			{Name: "body_path", Kind: KindPath, Label: "Details from a file", Description: "A file whose Markdown is the details: an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}; at most 64 KiB is read", Order: 3},
 			{Name: "options", Kind: KindJSON, Label: "Options", Description: "The choices, a list of names; Continue and Stop when empty. Stop, in any case, ends the run as stopped", Order: 4,
 				Checked: true, Invalid: "must be a list of different, non-empty names"},
+			{Name: "plan", Kind: KindString, Label: "About the plan", Description: "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.<id>.outputs.plan_id }}. The Plans page lists the plan as waiting for the operator while the gate waits, and the run page links to it", Order: 5},
 		},
 		Constraints: []Constraint{{Kind: Excludes, Fields: []string{"body", "body_path"}, Checked: true}},
 		Summary:     []string{"title"},

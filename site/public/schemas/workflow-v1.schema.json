@@ -3355,6 +3355,17 @@
             "order": 4
           }
         },
+        "plan": {
+          "description": "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.\u003cid\u003e.outputs.plan_id }}. The Plans page lists the plan as waiting for the operator while the gate waits, and the run page links to it",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "About the plan",
+            "order": 5
+          }
+        },
         "title": {
           "description": "What the operator is asked",
           "type": "string",

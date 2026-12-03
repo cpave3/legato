@@ -280,6 +280,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/review/tours/{tour_id}/request-plan` | change | Ask for a plan from a review |  |
 | `POST` | `/api/review/tours/{tour_id}/regenerate` | change | Regenerate a review |  |
 | `POST` | `/api/review/tours/{tour_id}/complete` | change | Complete a review |  |
+| `GET` | `/api/plans` | read | List every plan, grouped for the Plans page |  |
 | `GET` | `/api/plans/queue` | read | List the plans |  |
 | `GET` | `/api/plans/{plan_id}` | read | Read a plan |  |
 | `GET` | `/api/plans/{plan_id}/revisions` | read | List a plan's revisions |  |

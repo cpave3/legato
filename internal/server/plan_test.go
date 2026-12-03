@@ -146,3 +146,40 @@ func TestPlanHTTPReadsARevisionAndRefusesEditingAFinding(t *testing.T) {
 		t.Fatalf("editing a finding = %d: %s", got.Code, got.Body.String())
 	}
 }
+
+// GET /api/plans lists every plan with its group, published ones included,
+// which the queue leaves out.
+func TestPlansListsPublishedPlansWithTheirGroup(t *testing.T) {
+	t.Parallel()
+	s, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	if err := s.CreateTask(ctx, store.Task{ID: "task-1", Title: "Plans", Status: "Doing"}); err != nil {
+		t.Fatal(err)
+	}
+	spec := filepath.Join(t.TempDir(), "spec.md")
+	if err := os.WriteFile(spec, []byte("# The spec\n\nText.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := service.NewPlanService(s, nil, nil)
+	if _, err := svc.Publish(ctx, service.PlanPublishInput{TaskID: "task-1", Name: "spec", Kind: store.PlanKindSpec, Approval: store.PlanApprovalNone, Path: spec}); err != nil {
+		t.Fatal(err)
+	}
+	server := New(nil, nil, nil, "")
+	server.SetPlanService(svc)
+	recorder := httptest.NewRecorder()
+	server.Handler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/plans", nil))
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("plans = %d: %s", recorder.Code, recorder.Body.String())
+	}
+	var items []service.PlanListItem
+	if err := json.Unmarshal(recorder.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Title != "The spec" || items[0].Kind != store.PlanKindSpec || items[0].Group != service.PlanGroupRecent || items[0].Status != store.PlanStatusPublished {
+		t.Fatalf("plans = %s", recorder.Body.String())
+	}
+}

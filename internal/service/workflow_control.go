@@ -159,6 +159,8 @@ type GateDetails struct {
 	Body    string   `json:"body,omitempty"`
 	Options []string `json:"options"`
 	Choice  string   `json:"choice,omitempty"`
+	// Plan is the plan the gate decides on, by ID: its plan field.
+	Plan string `json:"plan,omitempty"`
 }
 
 // gateExecutor is the gate step: it waits on the operator's choice, which
@@ -254,8 +256,14 @@ func (g *gateExecutor) details(ctx context.Context, attempt store.WorkflowStepAt
 	if err != nil {
 		return GateDetails{}, false
 	}
+	return gateDetailsAt(view, attempt.Path)
+}
+
+// gateDetailsAt is what the gate step at path in a run shows, read from its
+// resolved with.
+func gateDetailsAt(view *store.WorkflowRunView, path string) (GateDetails, bool) {
 	for _, step := range view.Steps {
-		if step.Path != attempt.Path {
+		if step.Path != path {
 			continue
 		}
 		var with map[string]any
@@ -266,6 +274,8 @@ func (g *gateExecutor) details(ctx context.Context, attempt store.WorkflowStepAt
 		details.Title, _ = with["title"].(string)
 		details.Body, _ = gateBody(with, view.Artifacts)
 		details.Options, _ = gateOptions(with["options"])
+		plan, _ := with["plan"].(string)
+		details.Plan = strings.TrimSpace(plan)
 		if step.Status == "succeeded" {
 			var outputs map[string]any
 			if json.Unmarshal([]byte(step.OutputsJSON), &outputs) == nil {
