@@ -122,7 +122,7 @@ The author's agent may be starting, restarting or interrupted when Legato has so
 - An interrupted agent that can be resumed is resumed, as **Resume** does.
 - After ten minutes, the review is stuck, and its reason says what to do. Once the author can be told again, or has answered everything without being told, the review goes on by itself.
 
-About once a minute Legato also checks every open review loop for what an earlier failure left behind. A run that paused at its ready step because of a push after the approval goes back for a review pass, and the step runs again once the new commits are approved. When you work through a [review brief](/legato/using/reviews/#the-review-brief-in-the-queue) first, marking the new commits ready stays yours: **Retry** on the step. What Legato put right is listed on the run's page and, the newest, on Shipping.
+About once a minute Legato also checks every open review loop for what an earlier failure left behind. A run that paused at its ready step because of a push after the approval goes back for a review pass, and the step runs again once the new commits are approved. A ready step that paused because a counted check failed on a pull request runs again once the check settles and Legato's approval of it is on GitHub. Legato runs a paused ready step again at most once for each approval. With a [review brief](/legato/using/reviews/#the-review-brief-in-the-queue), the built-in `review-loop` briefs new commits before it marks them ready. Only an older workflow whose ready step has no `on_moved: review` leaves marking new commits ready to you: **Retry** on the step. What Legato put right is listed on the run's page and, the newest, on Shipping.
 
 ## When a review is stuck
 
