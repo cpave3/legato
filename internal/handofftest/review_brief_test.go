@@ -84,10 +84,11 @@ func (r reviewRun) approvedForBrief(t *testing.T) *store.WorkflowRunView {
 	return r.show(t, view.Run.ID)
 }
 
-// briefer is the session of the briefer the run's host task runs, if any.
+// briefer is the session of the briefer of the loop the run's host task
+// hosts, on the card it runs on, if any.
 func (r reviewRun) briefer(t *testing.T, task string) *store.AgentSession {
 	t.Helper()
-	session, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), task, service.SlotBriefer)
+	session, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), r.cardOf(t, task), service.SlotBriefer)
 	if err != nil {
 		return nil
 	}
@@ -101,7 +102,7 @@ func (r reviewRun) submitBrief(t *testing.T, task string, sub service.BriefSubmi
 	if session == nil {
 		t.Fatal("no briefer runs")
 	}
-	result, err := r.worker.Reviews.SubmitBrief(context.Background(), task, session.ExecutionID, sub)
+	result, err := r.worker.Reviews.SubmitBrief(context.Background(), r.cardOf(t, task), session.ExecutionID, sub)
 	r.worker.Settle()
 	return result, err
 }

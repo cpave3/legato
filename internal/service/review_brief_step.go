@@ -49,7 +49,7 @@ func (e reviewBriefExecutor) Cancel(ctx context.Context, attempt store.WorkflowS
 	if err != nil || brief.State == store.ReviewBriefReady || brief.State == store.ReviewBriefFailed {
 		return nil
 	}
-	_ = caller.engine.opts.Agents.KillAgentInSlot(ctx, brief.HostTask, SlotBriefer)
+	_ = caller.engine.opts.Agents.KillAgentInSlot(ctx, caller.engine.brieferTask(ctx, brief), SlotBriefer)
 	_, err = caller.engine.db.UpdateReviewBrief(ctx, brief.ID, func(b *store.ReviewBrief) error {
 		b.State, b.Reason, b.EndedAt = store.ReviewBriefFailed, "the step was cancelled", caller.engine.now()
 		return nil
@@ -331,8 +331,8 @@ func (c *ReviewRunCaller) approvedPlan(ctx context.Context, card string, note fu
 	return nil
 }
 
-// spawnBriefer starts a fresh briefer for a brief in the loop's host task's
-// briefer slot, on the reviewer's settings, read-only on the loop's clone,
+// spawnBriefer starts a fresh briefer for a brief in the briefer slot of
+// the card the loop runs its agents on (ReviewerTask), on the reviewer's settings, read-only on the loop's clone,
 // and marks the brief briefing. again is a briefer started once more after
 // one died: it keeps the settings the first had.
 func (c *ReviewRunCaller) spawnBriefer(ctx context.Context, rec *store.ReviewLoop, brief *store.ReviewBrief, again bool) error {
@@ -345,17 +345,17 @@ func (c *ReviewRunCaller) spawnBriefer(ctx context.Context, rec *store.ReviewLoo
 	if err != nil {
 		return c.failBrief(ctx, brief, "Legato could not write the briefer's assignment: "+err.Error())
 	}
-	_ = agents.KillAgentInSlot(ctx, rec.HostTask, SlotBriefer) // never two
+	_ = agents.KillAgentInSlot(ctx, rec.ReviewerTask(), SlotBriefer) // never two
 	opts := AgentSpawnOptions{Start: StartBrief, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity,
 		Slot: SlotBriefer, WorkingDir: rec.CloneDir, Assignment: prompt, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive}
 	usage := reviewUsage(ctx, c.engine.db, rec, rec.Pass, store.UsageRoleBriefer, ReviewBriefStepType)
 	opts.Usage = &usage
-	if err := agents.SpawnAgent(ctx, rec.HostTask, 0, 0, opts); err != nil {
+	if err := agents.SpawnAgent(ctx, rec.ReviewerTask(), 0, 0, opts); err != nil {
 		return c.failBrief(ctx, brief, "the briefer could not start: "+err.Error())
 	}
 	execution := ""
-	if session, err := agents.GetAgentSessionInSlot(ctx, rec.HostTask, SlotBriefer); err == nil && session != nil {
+	if session, err := agents.GetAgentSessionInSlot(ctx, rec.ReviewerTask(), SlotBriefer); err == nil && session != nil {
 		execution = session.ExecutionID
 	}
 	encoded, _ := encodePassSettings(settings)
@@ -387,7 +387,7 @@ func (c *ReviewRunCaller) brieferSettings(ctx context.Context, rec *store.Review
 // failBrief marks a brief failed with reason, stops its briefer, and
 // refuses the step (brief_failed).
 func (c *ReviewRunCaller) failBrief(ctx context.Context, brief *store.ReviewBrief, reason string) error {
-	_ = c.engine.opts.Agents.KillAgentInSlot(ctx, brief.HostTask, SlotBriefer)
+	_ = c.engine.opts.Agents.KillAgentInSlot(ctx, c.engine.brieferTask(ctx, brief), SlotBriefer)
 	if _, err := c.engine.db.UpdateReviewBrief(ctx, brief.ID, func(b *store.ReviewBrief) error {
 		b.State, b.Reason, b.EndedAt = store.ReviewBriefFailed, reason, c.engine.now()
 		return nil
@@ -406,7 +406,7 @@ func (c *ReviewRunCaller) watchBriefer(ctx context.Context, rec *store.ReviewLoo
 	if limit := c.engine.config().PassTimeout; limit > 0 && !started.IsZero() && c.engine.opts.Now().Sub(started) > limit {
 		return c.failBrief(ctx, brief, fmt.Sprintf("the briefer ran past %s", limit))
 	}
-	if session, err := c.engine.opts.Agents.GetAgentSessionInSlot(ctx, brief.HostTask, SlotBriefer); err == nil && session != nil {
+	if session, err := c.engine.opts.Agents.GetAgentSessionInSlot(ctx, c.engine.brieferTask(ctx, brief), SlotBriefer); err == nil && session != nil {
 		return nil
 	}
 	if brief.Deaths > 0 {

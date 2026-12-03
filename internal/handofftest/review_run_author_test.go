@@ -26,7 +26,7 @@ func afterPassOne(t *testing.T, opts ReviewPassOptions) (reviewRun, *store.Workf
 
 func (r reviewRun) reviewer(t *testing.T, taskID string) bool {
 	t.Helper()
-	_, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), taskID, "reviewer")
+	_, err := r.worker.Store.GetAgentSessionInSlot(context.Background(), r.cardOf(t, taskID), "reviewer")
 	return err == nil
 }
 

@@ -575,6 +575,34 @@ func (l ReviewLoop) ReviewerTask() string {
 	return l.HostTask
 }
 
+// reviewerTaskSQL is the card a loop's reviewer and briefer run on, in SQL
+// over a review_loops row named l (ReviewerTask).
+const reviewerTaskSQL = `COALESCE(NULLIF(l.slot_task, ''), l.host_task)`
+
+// ReviewLoopHostOfReviewer is the host task of the open loop whose reviewer
+// runs on card, the one whose pass ran executionID first: what a reviewer's
+// card names its loop by. card itself when no open loop's reviewer runs
+// there.
+func (s *Store) ReviewLoopHostOfReviewer(ctx context.Context, card, executionID string) (string, error) {
+	var host string
+	err := s.db.GetContext(ctx, &host, `SELECT l.host_task FROM review_loops l
+		WHERE l.state = 'open' AND `+reviewerTaskSQL+` = ?
+		ORDER BY EXISTS (SELECT 1 FROM review_loop_passes p WHERE p.loop_id = l.id AND p.execution_id = ? AND p.execution_id != '') DESC,
+			l.host_task = ? DESC, l.created_at DESC, l.rowid DESC LIMIT 1`, card, executionID, card)
+	if errors.Is(err, sql.ErrNoRows) {
+		return card, nil
+	}
+	return host, err
+}
+
+// ReviewSlotFree says whether a new loop's reviewer and briefer may run on
+// card: no open loop runs its agents there or is hosted by it.
+func (s *Store) ReviewSlotFree(ctx context.Context, card string) (bool, error) {
+	var n int
+	err := s.db.GetContext(ctx, &n, `SELECT COUNT(*) FROM review_loops WHERE state = 'open' AND (slot_task = ? OR host_task = ?)`, card, card)
+	return n == 0, err
+}
+
 // checkReviewLoopClaim refuses a pull request another loop holds.
 func checkReviewLoopClaim(ctx context.Context, tx *sqlx.Tx, repo string, pr int) error {
 	var holder string

@@ -57,7 +57,7 @@ var ErrNotTheBriefer = errors.New("only the brief's briefer submits a brief")
 var restatesAChange = []string{"i changed", "i've changed", "i have changed", "i added", "i updated", "i removed", "this pr changes", "this pr adds",
 	"this pr updates", "this pr removes", "this change changes", "changed ", "changes ", "added ", "updated ", "removed "}
 
-// SubmitBrief takes a briefer's brief for its host task's brief. It drops
+// SubmitBrief takes a briefer's brief, from the card it runs on. It drops
 // items about the pipeline (dropPipelineItems), logs them, checks
 // the submission (kinds, severities, why_human, check, the cap, anchors at
 // the approved heads), stores the items with their excerpts and how each
@@ -66,7 +66,9 @@ var restatesAChange = []string{"i changed", "i've changed", "i have changed", "i
 func (s *ReviewPassService) SubmitBrief(ctx context.Context, taskID, executionID string, sub BriefSubmission) (BriefSubmitResult, error) {
 	s.briefMu.Lock()
 	defer s.briefMu.Unlock()
-	brief, err := s.db.BriefingReviewBrief(ctx, taskID)
+	// The briefer names the card it runs on: the loop's host task, or the
+	// work's own card (LEG-774).
+	brief, err := s.db.BriefingReviewBriefOnCard(ctx, taskID)
 	if errors.Is(err, store.ErrNotFound) {
 		return BriefSubmitResult{}, fmt.Errorf("%w: no brief is being written on %s", ErrNotTheBriefer, taskID)
 	}
@@ -106,7 +108,7 @@ func (s *ReviewPassService) SubmitBrief(ctx context.Context, taskID, executionID
 	}
 	logDroppedItems(brief.ID, dropped)
 	_ = s.opts.Agents.KillAgentInSlot(ctx, taskID, SlotBriefer)
-	s.changed(taskID)
+	s.changed(brief.HostTask)
 	message := fmt.Sprintf("Accepted: the brief holds %d %s for the operator.", count, plural(count, "item", "items"))
 	if count == 0 {
 		message = "Accepted: nothing needs the operator."

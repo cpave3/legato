@@ -145,7 +145,9 @@ func stewardStack(t *testing.T) reviewRun {
 }
 
 func TestAPushReEntersReviewAndIsApprovedAgainAtTheNewHeads(t *testing.T) {
-	t.Parallel()
+	// Not parallel: it reads its reviewer's brief file, which every test's
+	// reviewer on board-1 writes under the one isolated home (LEG-774 runs
+	// the reviewer on the card).
 	r := newReviewRun(t, ReviewPassOptions{})
 	withBoardAuthor(t, r)
 	view := r.stewarded(t, stewardInputs)

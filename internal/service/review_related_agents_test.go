@@ -268,3 +268,22 @@ func TestARunsReviewerIsRelatedToTheCardItsRunIsFor(t *testing.T) {
 		t.Fatalf("the card's row = %+v; want the reviewer", row)
 	}
 }
+
+// LEG-774: a loop on a card's work runs its reviewer as the card's own
+// reviewer slot; the card's agent and that reviewer are each other's.
+func TestAReviewerOnItsAuthorsCardAndTheAuthorListEachOther(t *testing.T) {
+	f := newRelatedFixture(t)
+	createTask(t, f.store, "LEG-423")
+	f.spawn(t, "LEG-423", "")
+	f.runLoop(t, "o7ooq1l4", reviewRun{Repo: "cpave3/legato", PR: 210, LinkedTask: "LEG-423", AuthorTask: "LEG-423", SlotTask: "LEG-423"}, 2)
+	f.spawn(t, "LEG-423", SlotReviewer)
+
+	reviewer := onlyRow(t, f.relatedTo(t, "LEG-423"))
+	if reviewer.AgentID != "LEG-423_reviewer" || reviewer.Role != RelatedRoleReviewer || reviewer.Pass != 2 {
+		t.Fatalf("the author's row = %+v; want the reviewer on its own card at pass 2", reviewer)
+	}
+	author := onlyRow(t, f.relatedTo(t, "LEG-423_reviewer"))
+	if author.AgentID != "LEG-423" || author.Role != RelatedRoleAuthor || author.Status != RelatedAgentRunning {
+		t.Fatalf("the reviewer's row = %+v; want LEG-423's main slot", author)
+	}
+}

@@ -275,7 +275,7 @@ func (r *workFactsReader) loopFact(rec *store.ReviewLoop) WorkLoopFact {
 	// not sent back to review since.
 	stands := (rec.Phase == ReviewPhaseClean || rec.Phase == ReviewPhaseStuck) && !rec.ConfirmClean && approvedAtConfirm(rec)
 	fact := WorkLoopFact{ID: rec.ID, Owner: r.owners[rec.ID], Repo: rec.Repo, Open: rec.State == store.ReviewLoopOpenState, Phase: rec.Phase,
-		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask,
+		Outcome: rec.Outcome, Reason: rec.Reason, Approved: stands && rec.Phase == ReviewPhaseClean, ApprovalStands: stands, AuthorTask: rec.AuthorTask, HostTask: rec.HostTask, ReviewerTask: reviewerTaskFact(rec),
 		RunID: rec.RunID, HandoffID: rec.HandoffID, Pass: rec.Pass, MaxPasses: rec.MaxPasses, Stewarding: stewarding(rec), Held: rec.Held,
 		LastWake: rec.LastWake, HumanGate: humanGate(rec), AuthorAway: rec.AwayWhy, LastWakeAt: storeTime(rec.LastWakeAt),
 		CreatedAt: storeTime(rec.CreatedAt), ConfirmedAt: storeTime(rec.ConfirmedAt), ClosedAt: storeTime(rec.ClosedAt), ReadAt: r.now}
@@ -638,4 +638,13 @@ func (r *workFactsReader) readParks(ctx context.Context, _ []string) error {
 func storeTime(value string) time.Time {
 	at, _ := parseStoreTime(value)
 	return at.UTC()
+}
+
+// reviewerTaskFact is a loop's ReviewerTask as a fact: "" when its reviewer
+// runs on its host task, as every loop's did before LEG-774.
+func reviewerTaskFact(rec *store.ReviewLoop) string {
+	if task := rec.ReviewerTask(); task != rec.HostTask {
+		return task
+	}
+	return ""
 }

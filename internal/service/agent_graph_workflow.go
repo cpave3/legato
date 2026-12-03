@@ -94,7 +94,7 @@ func (s *AgentGraphService) workflowPlaces(ctx context.Context, agents []AgentSe
 			continue // a handoff's own, which no run moves
 		}
 		passes[loop.RunID] = loop.Pass
-		add(AgentSlotKey(loop.HostTask, SlotReviewer), loop.RunID, loop.Path, AgentRoleReviewer)
+		add(AgentSlotKey(loop.ReviewerTask(), SlotReviewer), loop.RunID, loop.Path, AgentRoleReviewer)
 		if author := loop.author(); author != "" {
 			add(author, loop.RunID, loop.Path, AgentRoleAuthor)
 		}

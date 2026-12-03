@@ -743,7 +743,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	// resumed one that finished the pass before included.
 	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: l.AuthorTaskID,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("review pass %d", pass)})
-	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: l.TaskID, Slot: SlotReviewer,
+	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, l.TaskID), Slot: SlotReviewer,
 		Stage: store.WorkStageReviewing, Reason: fmt.Sprintf("pass %d", pass), Back: true})
 	brief, err := s.brief(ctx, l, pass, pinned, settings)
 	if err != nil {
@@ -752,26 +752,30 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: dir, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass)}
-	if !s.resumeReviewer(ctx, l.TaskID, pass, settings, opts) {
-		if err := s.opts.Agents.SpawnAgent(ctx, l.TaskID, 0, 0, opts); err != nil {
+	// The reviewer runs in the reviewer slot of the loop's card: the work's
+	// own card when it has one (LEG-774), else the loop's host task.
+	card := s.reviewerTask(ctx, l.TaskID)
+	if !s.resumeReviewer(ctx, card, pass, settings, opts) {
+		if err := s.opts.Agents.SpawnAgent(ctx, card, 0, 0, opts); err != nil {
 			return s.unable(ctx, l, loop, record, "the reviewer could not start: "+err.Error())
 		}
 	}
-	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, l.TaskID, SlotReviewer); err == nil {
+	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, card, SlotReviewer); err == nil {
 		record.ExecutionID = session.ExecutionID
 		_ = s.db.UpdateHandoffReviewPass(ctx, record)
 	}
 	return nil
 }
 
-// resumeReviewer starts a later pass's reviewer in the conversation the
-// reviewer slot saved, so it remembers what it read and decided. False when
-// there is none or it would not resume: a fresh reviewer starts instead.
-func (s *ReviewPassService) resumeReviewer(ctx context.Context, taskID string, pass int, settings ReviewPassSettings, opts AgentSpawnOptions) bool {
+// resumeReviewer starts a later pass's reviewer on card, in the
+// conversation the card's reviewer slot saved, so it remembers what it read
+// and decided. False when there is none or it would not resume: a fresh
+// reviewer starts instead.
+func (s *ReviewPassService) resumeReviewer(ctx context.Context, card string, pass int, settings ReviewPassSettings, opts AgentSpawnOptions) bool {
 	if pass < 2 {
 		return false
 	}
-	saved, err := s.opts.Agents.GetTaskResumeSessionInSlot(ctx, taskID, SlotReviewer, settings.Agent)
+	saved, err := s.opts.Agents.GetTaskResumeSessionInSlot(ctx, card, SlotReviewer, settings.Agent)
 	if err != nil || saved == nil || saved.ID == "" {
 		return false
 	}
@@ -780,8 +784,8 @@ func (s *ReviewPassService) resumeReviewer(ctx context.Context, taskID string, p
 	// resume drops --prompt), but every tool is sent its prompt: the
 	// brief is the conversation's next message.
 	opts.Prompt, opts.Assignment = opts.Assignment, ""
-	if err := s.opts.Agents.SpawnAgent(ctx, taskID, 0, 0, opts); err != nil {
-		log.Printf("review passes: %s: resuming the reviewer for pass %d, starting a fresh one: %v", taskID, pass, err)
+	if err := s.opts.Agents.SpawnAgent(ctx, card, 0, 0, opts); err != nil {
+		log.Printf("review passes: %s: resuming the reviewer for pass %d, starting a fresh one: %v", card, pass, err)
 		return false
 	}
 	return true
@@ -804,7 +808,7 @@ func (s *ReviewPassService) watchReviewer(ctx context.Context, l ReviewLoop, loo
 	if limit := s.config().PassTimeout; limit > 0 && s.opts.Now().Sub(started) > limit {
 		return s.unable(ctx, l, loop, *pass, fmt.Sprintf("the reviewer ran past %s", limit))
 	}
-	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, l.TaskID, SlotReviewer); err != nil || session == nil {
+	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer); err != nil || session == nil {
 		return s.reviewerDied(ctx, l, loop, *pass)
 	}
 	return nil
@@ -844,13 +848,13 @@ func (s *ReviewPassService) reviewerDied(ctx context.Context, l ReviewLoop, loop
 	opts := AgentSpawnOptions{Start: StartReview, AgentKind: settings.Agent, Model: settings.Model, Tier: settings.Tier, Account: settings.Account, AccountIdentity: settings.accountIdentity, Slot: SlotReviewer,
 		WorkingDir: pass.Checkout, Assignment: brief, Unattended: true, ReadOnlyCheckout: true, ThrowawayCheckout: true,
 		ExecutionKind: store.ExecutionInteractive, Usage: s.passUsage(ctx, loop.LoopID, pass.Pass)}
-	if err := s.opts.Agents.SpawnAgent(ctx, l.TaskID, 0, 0, opts); err != nil {
+	if err := s.opts.Agents.SpawnAgent(ctx, s.reviewerTask(ctx, l.TaskID), 0, 0, opts); err != nil {
 		return s.unable(ctx, l, loop, pass, "the reviewer could not start again: "+err.Error())
 	}
 	// The pass's time starts again, and the new reviewer is the one that
 	// submits it.
 	pass.StartedAt = s.now()
-	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, l.TaskID, SlotReviewer); err == nil && session != nil {
+	if session, err := s.opts.Agents.GetAgentSessionInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer); err == nil && session != nil {
 		pass.ExecutionID = session.ExecutionID
 	}
 	if err := s.db.UpdateHandoffReviewPass(ctx, pass); err != nil {
@@ -879,7 +883,7 @@ func (s *ReviewPassService) windowStart(ctx context.Context, loopID string) int 
 // posted (a pass GitHub refused keeps the reviews of layers posted before),
 // and it no longer holds a reviewer slot.
 func (s *ReviewPassService) unable(ctx context.Context, l ReviewLoop, loop *store.HandoffReview, pass store.HandoffReviewPass, reason string) error {
-	_ = s.opts.Agents.KillAgentInSlot(ctx, l.TaskID, SlotReviewer)
+	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
 	pass.State, pass.Reason, pass.EndedAt = ReviewPassUnable, reason, s.now()
 	s.setWaiting(l.TaskID, "")
 	loop.Phase, loop.Reason, loop.QueuedAt, loop.UpdatedAt = ReviewPhaseStuck, reason, "", s.now()

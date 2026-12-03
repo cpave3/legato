@@ -209,6 +209,25 @@ func (s *ReviewPassService) closed(ctx context.Context, loop *store.ReviewLoop) 
 // reviewer may still run.
 const closedSweepWindow = 24 * time.Hour
 
+// reviewerTask is the card whose reviewer slot the loop hostTask hosts runs
+// its reviewer in (store.ReviewLoop.ReviewerTask): the work's own card, or
+// hostTask. hostTask when it hosts no loop.
+func (s *ReviewPassService) reviewerTask(ctx context.Context, hostTask string) string {
+	if rec, err := s.db.CurrentReviewLoop(ctx, hostTask); err == nil && rec != nil {
+		return rec.ReviewerTask()
+	}
+	return hostTask
+}
+
+// brieferTask is the card whose briefer slot a brief's briefer runs in:
+// its loop's ReviewerTask, else the brief's host task.
+func (s *ReviewPassService) brieferTask(ctx context.Context, brief *store.ReviewBrief) string {
+	if rec, err := s.db.GetReviewLoop(ctx, brief.LoopID); err == nil && rec != nil {
+		return rec.ReviewerTask()
+	}
+	return brief.HostTask
+}
+
 // sweepClosed stops a reviewer still running for a loop that closed (a
 // crash between Close's transaction and its side effects): the reviewer
 // slot of a card no open loop runs its reviewer on, running an execution one of the

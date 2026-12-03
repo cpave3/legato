@@ -76,6 +76,12 @@ func (e *ReviewSubmissionError) Error() string {
 func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID string, sub ReviewSubmission) (ReviewSubmitResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// The reviewer names the card it runs on: the loop's host task, or the
+	// work's own card the loop runs its reviewer on (LEG-774).
+	taskID, err := s.db.ReviewLoopHostOfReviewer(ctx, taskID, executionID)
+	if err != nil {
+		return ReviewSubmitResult{}, err
+	}
 	loop, err := s.db.GetHandoffReview(ctx, taskID)
 	if err != nil || loop == nil || loop.Phase != ReviewPhaseReviewing {
 		return ReviewSubmitResult{}, fmt.Errorf("%w: no review pass is running on %s", ErrNotTheReviewer, taskID)
@@ -158,7 +164,7 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 	if err := s.db.SubmitHandoffReviewPass(ctx, *pass, findings, rulings); err != nil {
 		return ReviewSubmitResult{}, err
 	}
-	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: taskID, Slot: SlotReviewer,
+	publishMilestone(s.opts.Bus, events.WorkMilestonePayload{TaskID: s.reviewerTask(ctx, taskID), Slot: SlotReviewer,
 		Stage: store.WorkStageFinished, Reason: fmt.Sprintf("pass %d submitted", pass.Pass)})
 	s.opts.Run(func() {
 		s.mu.Lock()
@@ -442,7 +448,7 @@ func (s *ReviewPassService) moved(ctx context.Context, pass *store.HandoffReview
 // same pass is pinned again at the new heads once the author is idle, so
 // pushes made by then fold into it.
 func (s *ReviewPassService) discard(ctx context.Context, loop *store.HandoffReview, pass store.HandoffReviewPass, why string) error {
-	_ = s.opts.Agents.KillAgentInSlot(ctx, loop.TaskID, SlotReviewer)
+	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, loop.TaskID), SlotReviewer)
 	pass.State, pass.Reason, pass.EndedAt = ReviewPassDiscarded, why, s.now()
 	before := *loop
 	if loop.Pass == pass.Pass {
@@ -592,7 +598,7 @@ func (s *ReviewPassService) post(ctx context.Context, taskID string) error {
 	if ok, err := s.mayWrite(ctx, l, pass.Pass); !ok {
 		return err
 	}
-	_ = s.opts.Agents.KillAgentInSlot(ctx, taskID, SlotReviewer)
+	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, taskID), SlotReviewer)
 	pass.State, pass.EndedAt, pass.Reason = ReviewPassPosted, s.now(), strings.Join(failures, "; ")
 	loop.Reason, loop.UpdatedAt = "", s.now()
 	stage := ReviewStageClean
@@ -759,7 +765,7 @@ func (s *ReviewPassService) postFailed(ctx context.Context, l ReviewLoop, loop *
 	if len(prs) == 0 {
 		prs = []string{"its pull requests' heads"} // every review found; the head check failed
 	}
-	_ = s.opts.Agents.KillAgentInSlot(ctx, l.TaskID, SlotReviewer)
+	_ = s.opts.Agents.KillAgentInSlot(ctx, s.reviewerTask(ctx, l.TaskID), SlotReviewer)
 	log.Printf("review passes: %s: pass %d not confirmed on GitHub after %d tries: %v", l.TaskID, pass.Pass, pass.PostAttempts, err)
 	return s.stuck(ctx, l, loop, fmt.Sprintf("GitHub did not confirm pass %d's review of %s after %d tries over %s (%v). Another pass looks for it on GitHub and posts only what is not there",
 		pass.Pass, strings.Join(prs, ", "), pass.PostAttempts, since.Round(time.Minute), err))

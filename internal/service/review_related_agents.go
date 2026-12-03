@@ -96,7 +96,7 @@ func (s *RelatedAgentsService) RelatedAgents(ctx context.Context, agentID string
 		var row RelatedAgent
 		ok := false
 		switch {
-		case slot == SlotReviewer && loop.HostTask == taskID:
+		case slot == SlotReviewer && loop.ReviewerTask() == taskID:
 			row, ok, err = s.authorRow(ctx, loop)
 		case slot == store.SlotMain && loop.author() == taskID:
 			row, ok, err = s.reviewerRow(ctx, loop)
@@ -136,7 +136,7 @@ func (s *RelatedAgentsService) authorRow(ctx context.Context, loop *openReviewLo
 // reviewerRow is a loop's reviewer: the reviewer slot's newest agent, which
 // stays (marked ended) while the loop is open. None before a first pass.
 func (s *RelatedAgentsService) reviewerRow(ctx context.Context, loop *openReviewLoop) (RelatedAgent, bool, error) {
-	row, err := s.agentRow(ctx, loop.HostTask, SlotReviewer, RelatedRoleReviewer)
+	row, err := s.agentRow(ctx, loop.ReviewerTask(), SlotReviewer, RelatedRoleReviewer)
 	if err != nil {
 		return RelatedAgent{}, false, err
 	}
