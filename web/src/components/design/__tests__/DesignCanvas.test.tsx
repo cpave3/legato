@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import { DesignCanvas } from "../DesignCanvas"
 import type { FrameControls } from "../DesignFrameView"
@@ -32,7 +32,9 @@ function showCanvas() {
   // Wheel events move the view at the next animation frame, all at once.
   const frame = () => act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
   const wheel = async (init: WheelEventInit) => { send(init); await frame() }
-  return { view, wheel, send, frame }
+  const pointer = (type: "pointerDown" | "pointerMove" | "pointerUp", pointerId: number, clientX: number) =>
+    act(() => { fireEvent[type](viewport, { pointerId, clientX, clientY: 100, button: 0, pointerType: "touch" }) })
+  return { view, wheel, send, frame, pointer }
 }
 
 // The world point drawn at a point of the viewport.
@@ -115,5 +117,20 @@ describe("the mouse wheel on the design canvas", () => {
     expect(view().scale).toBe(MAX_SCALE)
     for (let i = 0; i < 120; i++) await wheel({ deltaY: 100 })
     expect(view().scale).toBe(MIN_SCALE)
+  })
+})
+
+describe("fingers on the design canvas", () => {
+  it("keeps a pinch when a finger lifts before the frame that draws it, and drags on from there", async () => {
+    const { view, frame, pointer } = showCanvas()
+    pointer("pointerDown", 1, 100)
+    pointer("pointerDown", 2, 200)
+    pointer("pointerMove", 2, 220)
+    pointer("pointerUp", 2, 220)
+    await frame()
+    expect(view().scale).toBeCloseTo(0.6, 6)
+    pointer("pointerMove", 1, 110)
+    await frame()
+    expect(view().scale).toBeCloseTo(0.6, 6)
   })
 })

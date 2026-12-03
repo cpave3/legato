@@ -26,8 +26,10 @@ function localPoint(event: { clientX: number; clientY: number }, el: Element): P
 type Move = (view: CanvasView) => CanvasView
 
 // Moves the view at most once an animation frame: the moves asked for in
-// between are applied together, in order, so a burst of wheel or pointer
-// events draws one frame and the canvas does not stutter.
+// between are applied together, in order, so a burst of wheel events draws
+// one frame and the canvas does not stutter. Pointer drags set the view at
+// once (browsers send pointermove about once a frame already), so a gesture
+// that restarts when a finger lifts starts from the view the move made.
 function useFrameMoves(setView: SetView): (move: Move) => void {
   const queued = useRef<Move[]>([])
   const frame = useRef(0)
@@ -137,7 +139,7 @@ function viewFor(gesture: Gesture, points: Point[]): CanvasView {
 
 // Pointers: a drag pans from empty space, or from anywhere while space is
 // held; two fingers pinch. While it lasts, the frames let the pointer by.
-function usePointerGestures(viewRef: RefObject<CanvasView>, move: (move: Move) => void, spaceHeld: boolean) {
+function usePointerGestures(viewRef: RefObject<CanvasView>, setView: SetView, spaceHeld: boolean) {
   const [panning, setPanning] = useState(false)
   const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<Gesture | null>(null)
@@ -156,9 +158,8 @@ function usePointerGestures(viewRef: RefObject<CanvasView>, move: (move: Move) =
   const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(event.pointerId) || !gesture.current) return
     pointers.current.set(event.pointerId, localPoint(event, event.currentTarget))
-    const next = viewFor(gesture.current, [...pointers.current.values()])
-    move(() => next)
-  }, [move])
+    setView(viewFor(gesture.current, [...pointers.current.values()]))
+  }, [setView])
 
   const onPointerUp = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (!pointers.current.delete(event.pointerId)) return
@@ -197,7 +198,7 @@ export function useCanvasView(world: Size) {
   const move = useFrameMoves(setView)
   const wheeling = useWheel(viewport, move)
   const spaceHeld = useCanvasKeys({ zoomAt, actualSize, fit })
-  const { panning, pointerHandlers } = usePointerGestures(viewRef, move, spaceHeld)
+  const { panning, pointerHandlers } = usePointerGestures(viewRef, setView, spaceHeld)
 
   return { viewport, view, zoomAt, fit, actualSize, centreOn, panning, wheeling, spaceHeld, pointerHandlers }
 }
