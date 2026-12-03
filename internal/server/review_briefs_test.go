@@ -56,6 +56,15 @@ func TestAReviewBriefIsReadAndItsItemsAcknowledgedThroughTheAPI(t *testing.T) {
 	default:
 		t.Fatal("an outcome published no workflow change, so a gate waiting on the brief would wait for the timer")
 	}
+	// An empty outcome opens the acknowledged item again (Undo, Change).
+	got = post("bi-1", `{"outcome":""}`)
+	var reopened service.ReviewBriefView
+	if got.Code != http.StatusOK || json.Unmarshal(got.Body.Bytes(), &reopened) != nil || reopened.Items[0].Outcome != "" || reopened.Items[0].OutcomeNote != "" {
+		t.Fatalf("reopen %d: %s", got.Code, got.Body.String())
+	}
+	if got := post("bi-1", `{"outcome":""}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("reopening an open item: %d %s", got.Code, got.Body.String())
+	}
 	if missing := agentUIRequest(srv, http.MethodGet, "/api/review-briefs/rb-none"); missing.Code != http.StatusNotFound {
 		t.Fatalf("a missing brief: %d", missing.Code)
 	}
@@ -164,5 +173,21 @@ func TestAReviewBriefEntryIsListedOpenedAndCompletedThroughTheAPI(t *testing.T) 
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/review/briefs/bulk-remove", strings.NewReader(`{"loop_ids":[]}`)))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("an empty bulk remove: %d", rec.Code)
+	}
+	// Undo: the completed entry comes back, its item still acknowledged.
+	restore := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/review/briefs/bulk-restore", strings.NewReader(body)))
+		return rec
+	}
+	if got := restore(`{"loop_ids":[]}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("an empty bulk restore: %d", got.Code)
+	}
+	if got := restore(`{"loop_ids":["` + loop.ID + `"]}`); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != `{"restored":1}` {
+		t.Fatalf("restore %d: %s", got.Code, got.Body.String())
+	}
+	queue = agentUIRequest(srv, http.MethodGet, "/api/review/queue")
+	if json.Unmarshal(queue.Body.Bytes(), &items) != nil || len(items) != 1 || items[0]["brief_id"] != open.ID || items[0]["brief_settled"] != float64(1) {
+		t.Fatalf("after restore: %s", queue.Body.String())
 	}
 }

@@ -3,6 +3,8 @@ package service
 import (
 	"strings"
 	"testing"
+
+	"github.com/cpave3/legato/internal/engine/store"
 )
 
 // A brief's comment says when an outcome came over from an earlier
@@ -25,5 +27,22 @@ func TestABriefCommentSaysWhereAnEarlierOutcomeCameFrom(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the comment lacks %q:\n%s", want, body)
 		}
+	}
+}
+
+// A brief's comment gives an item's recommendation on a line of its own,
+// and an item with none has no such line (LEG-778).
+func TestABriefCommentGivesAnItemsRecommendation(t *testing.T) {
+	view := &ReviewBriefView{Heads: map[string]string{}}
+	items := []ReviewBriefItemView{
+		{Kind: BriefKindDecision, Title: "With", WhyHuman: "w", Check: "c", Recommendation: "Keep the default, @someone."},
+		{Kind: BriefKindDecision, Title: "Without", WhyHuman: "w", Check: "c"},
+	}
+	body := briefCommentBody("acme/widget", view, items, 12, 12, false)
+	if !strings.Contains(body, "**Recommendation:** Keep the default, @\u200bsomeone.\n") || strings.Count(body, "Recommendation:") != 1 {
+		t.Fatalf("the comment:\n%s", body)
+	}
+	if got := briefItemView(store.ReviewBriefItem{Recommendation: "Do it."}); got.Recommendation != "Do it." {
+		t.Fatalf("view %+v", got)
 	}
 }

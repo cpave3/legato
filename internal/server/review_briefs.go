@@ -182,6 +182,7 @@ type ReviewBriefQueueService interface {
 	BriefDiff(ctx context.Context, loopID string) ([]service.ReviewBriefLayerDiff, error)
 	CompleteBrief(ctx context.Context, loopID, confirmed string) error
 	RemoveBriefs(ctx context.Context, loopIDs []string) (int, error)
+	RestoreBriefs(ctx context.Context, loopIDs []string) (int, error)
 }
 
 func (s *Server) reviewBriefQueue(w http.ResponseWriter) (ReviewBriefQueueService, bool) {
@@ -308,5 +309,39 @@ func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
 			return
 		}
 		s.writeJSON(w, http.StatusOK, map[string]any{"removed": removed})
+	}
+}
+
+// reviewBriefBulkRestoreHandler is POST /api/review/briefs/bulk-restore
+// with {loop_ids}: brief entries put back in the review queue, the undo of
+// complete and bulk-remove (LEG-778). Items complete acknowledged stay
+// acknowledged.
+func (s *Server) reviewBriefBulkRestoreHandler() http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+			return
+		}
+		briefs, ok := s.reviewBriefQueue(w)
+		if !ok {
+			return
+		}
+		var req struct {
+			LoopIDs []string `json:"loop_ids"`
+		}
+		if err := decodeJSON(r, &req); err != nil {
+			s.writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if len(req.LoopIDs) == 0 {
+			s.writeError(w, http.StatusBadRequest, "loop_ids is required")
+			return
+		}
+		restored, err := briefs.RestoreBriefs(r.Context(), req.LoopIDs)
+		if err != nil {
+			s.writeBriefError(w, err)
+			return
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{"restored": restored})
 	}
 }

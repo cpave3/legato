@@ -102,7 +102,7 @@ func TestSubmitBriefIsOfferedToTheBrieferOnly(t *testing.T) {
 	session := connectMCP(t, cli.MCPOptions{Store: s, TaskID: "task1", ExecutionID: briefer, Reviews: reviews})
 	result := callMCP(t, session, "submit_brief", map[string]any{
 		"items": []any{map[string]any{"kind": "irreversible", "severity": "high", "title": "Migration 168", "why_human": "It cannot be undone once released.",
-			"check": "Read the migration.", "source": map[string]any{"type": "path_rule", "ref": "migration"},
+			"recommendation": "Ship it behind the flag.", "check": "Read the migration.", "source": map[string]any{"type": "path_rule", "ref": "migration"},
 			"anchors": []any{map[string]any{"pr": 7, "path": "m.sql", "start_line": 1, "end_line": 4, "side": "right"}}}},
 	})
 	if result.IsError || !strings.Contains(mcpText(result), "holds 1 item") {
@@ -110,7 +110,8 @@ func TestSubmitBriefIsOfferedToTheBrieferOnly(t *testing.T) {
 	}
 	got := reviews.brief
 	if reviews.taskID != "task1" || reviews.executionID != briefer || len(got.Items) != 1 || got.Items[0].Source.Type != "path_rule" ||
-		len(got.Items[0].Anchors) != 1 || got.Items[0].Anchors[0].Side != "RIGHT" || got.Items[0].Anchors[0].EndLine != 4 {
+		len(got.Items[0].Anchors) != 1 || got.Items[0].Anchors[0].Side != "RIGHT" || got.Items[0].Anchors[0].EndLine != 4 ||
+		got.Items[0].Recommendation != "Ship it behind the flag." {
 		t.Fatalf("submitted %+v by %s/%s", got, reviews.taskID, reviews.executionID)
 	}
 }

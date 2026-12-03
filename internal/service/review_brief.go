@@ -155,17 +155,20 @@ type ReviewBriefItemView struct {
 	KindLabel string `json:"kind_label"`
 	Severity  string `json:"severity"`
 	// Risk is the severity in the review tour's words.
-	Risk        string        `json:"risk"`
-	Title       string        `json:"title"`
-	WhyHuman    string        `json:"why_human"`
-	Check       string        `json:"check"`
-	Source      BriefSource   `json:"source"`
-	Anchors     []BriefAnchor `json:"anchors"`
-	Change      string        `json:"change"`
-	Outcome     string        `json:"outcome,omitempty"`
-	OutcomeNote string        `json:"outcome_note,omitempty"`
-	OutcomeAt   string        `json:"outcome_at,omitempty"`
-	LoopItemID  string        `json:"loop_item_id,omitempty"`
+	Risk     string `json:"risk"`
+	Title    string `json:"title"`
+	WhyHuman string `json:"why_human"`
+	// Recommendation is what the briefer recommends the operator do, plain
+	// text; "" when it gave none (LEG-778).
+	Recommendation string        `json:"recommendation,omitempty"`
+	Check          string        `json:"check"`
+	Source         BriefSource   `json:"source"`
+	Anchors        []BriefAnchor `json:"anchors"`
+	Change         string        `json:"change"`
+	Outcome        string        `json:"outcome,omitempty"`
+	OutcomeNote    string        `json:"outcome_note,omitempty"`
+	OutcomeAt      string        `json:"outcome_at,omitempty"`
+	LoopItemID     string        `json:"loop_item_id,omitempty"`
 	// CarriedRevision is the revision where the operator gave the outcome
 	// this item carries over from an earlier brief; 0 when given here.
 	CarriedRevision int `json:"carried_revision,omitempty"`
@@ -207,7 +210,7 @@ func briefItemKey(kind string, source BriefSource, anchors []BriefAnchor) string
 // briefItemView reads a stored item.
 func briefItemView(item store.ReviewBriefItem) ReviewBriefItemView {
 	view := ReviewBriefItemView{ID: item.ID, Key: item.Key, Kind: item.Kind, KindLabel: BriefKindLabel(item.Kind), Severity: item.Severity, Risk: item.Severity,
-		Title: item.Title, WhyHuman: item.WhyHuman, Check: item.CheckText, Change: item.Change, Outcome: item.Outcome, OutcomeNote: item.OutcomeNote,
+		Title: item.Title, WhyHuman: item.WhyHuman, Recommendation: item.Recommendation, Check: item.CheckText, Change: item.Change, Outcome: item.Outcome, OutcomeNote: item.OutcomeNote,
 		OutcomeAt: item.OutcomeAt, LoopItemID: item.LoopItemID, Anchors: []BriefAnchor{}, CarriedRevision: item.CarriedRevision,
 		PriorOutcome: item.PriorOutcome, PriorOutcomeNote: item.PriorOutcomeNote, PriorRevision: item.PriorRevision}
 	_ = json.Unmarshal([]byte(item.Source), &view.Source)
@@ -311,13 +314,19 @@ func (b *BriefOutcomes) Brief(ctx context.Context, briefID string) (*ReviewBrief
 
 // SetBriefItemOutcome records the operator's outcome of one brief item:
 // acknowledged (with an optional note), asked (the note is the question,
-// sent to the loop's author agent) or flagged (the note
-// says what to change; the item goes back to the review loop as a blocking
-// finding, review_brief_actions.go). A resolved item (the previous brief's,
-// which this one no longer has) takes none.
+// sent to the loop's author agent and kept as a brief message, so the
+// outcome keeps no note) or flagged (the note says what to change; the item
+// goes back to the review loop as a blocking finding,
+// review_brief_actions.go). A resolved item (the previous brief's, which
+// this one no longer has) takes none. An empty outcome opens an item again
+// (the web's Undo and Change): only one acknowledged in this brief, since a
+// flag already went to the review loop, a question to the agent, and a
+// carried outcome was given in an earlier revision (LEG-778).
 func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID, outcome, note string) (*ReviewBriefView, error) {
 	outcome, note = strings.TrimSpace(outcome), strings.TrimSpace(note)
 	switch outcome {
+	case "":
+		note = ""
 	case BriefAcknowledged, BriefFlagged:
 	case BriefAsked:
 		if note == "" {
@@ -352,24 +361,46 @@ func (b *BriefOutcomes) SetBriefItemOutcome(ctx context.Context, briefID, itemID
 	if item.Change == BriefChangeResolved {
 		return nil, fmt.Errorf("%w: item %s is resolved: the brief no longer has it", ErrBriefOutcome, itemID)
 	}
+	stored, by, at := note, "operator", b.now().UTC().Format(time.RFC3339)
 	switch outcome {
+	case "":
+		if err := reopenable(*item); err != nil {
+			return nil, err
+		}
+		by, at = "", ""
 	case BriefAsked:
 		if err := b.ask(ctx, brief, *item, note); err != nil {
 			return nil, err
 		}
+		stored = ""
 	case BriefFlagged:
 		if err := b.flag(ctx, brief, *item, note); err != nil {
 			return nil, err
 		}
 	}
-	at := b.now().UTC().Format(time.RFC3339)
-	if err := b.db.SetReviewBriefItemOutcome(ctx, briefID, itemID, outcome, note, "operator", at); err != nil {
+	if err := b.db.SetReviewBriefItemOutcome(ctx, briefID, itemID, outcome, stored, by, at); err != nil {
 		return nil, err
 	}
 	if b.changed != nil {
 		b.changed(brief)
 	}
 	return reviewBriefView(ctx, b.db, brief)
+}
+
+// reopenable refuses to open an item again unless the operator
+// acknowledged it in this brief.
+func reopenable(item store.ReviewBriefItem) error {
+	switch {
+	case item.CarriedRevision > 0:
+		return fmt.Errorf("%w: item %s carries an outcome given in an earlier revision (%d); it cannot be opened again here", ErrBriefOutcome, item.ID, item.CarriedRevision)
+	case item.Outcome == BriefFlagged:
+		return fmt.Errorf("%w: item %s was flagged, and the flag already went to the review loop", ErrBriefOutcome, item.ID)
+	case item.Outcome == BriefAsked:
+		return fmt.Errorf("%w: item %s was asked about, and the question already went to the agent", ErrBriefOutcome, item.ID)
+	case item.Outcome != BriefAcknowledged:
+		return fmt.Errorf("%w: item %s is not acknowledged, so there is nothing to open again", ErrBriefOutcome, item.ID)
+	}
+	return nil
 }
 
 // briefs are the review briefs the review service serves: an outcome
