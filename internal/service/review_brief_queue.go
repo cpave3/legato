@@ -61,45 +61,93 @@ func (r *ReviewService) briefQueue(ctx context.Context, tours []ReviewQueueItem)
 	var out []ReviewQueueItem
 	for i := range briefs {
 		brief := &briefs[i]
-		items, err := r.store.ListReviewBriefItems(ctx, brief.ID)
+		read, err := r.readQueuedBrief(ctx, brief)
 		if err != nil {
 			return nil, err
 		}
-		layers, err := r.store.ListReviewLoopPRs(ctx, brief.LoopID)
-		if err != nil {
-			return nil, err
-		}
-		pending := briefPending(items)
-		numbers := layerNumbers(layers)
 		if tourID, shown := briefShownInTour(ctx, r.store, brief); shown {
 			for j := range tours {
 				if tours[j].TourID == tourID {
-					tours[j].BriefID, tours[j].LoopID, tours[j].Revision = brief.ID, brief.LoopID, brief.Revision
-					tours[j].BriefCount, tours[j].NothingNeeded, tours[j].PRs = pending, brief.NothingNeeded, numbers
+					read.name(&tours[j])
 				}
 			}
 			continue
 		}
-		entry := ReviewQueueItem{Kind: ReviewQueueBrief, TaskID: brief.TaskID, BriefID: brief.ID, LoopID: brief.LoopID, Revision: brief.Revision,
-			PRs: numbers, BriefCount: pending, NothingNeeded: brief.NothingNeeded, Status: ReviewQueueBrief,
-			Summary: briefNeedTitle(numbers, pending), UpdatedAt: queueTime(brief.UpdatedAt), ReadyAt: queueTime(brief.EndedAt)}
-		entry.ActivityAt = entry.ReadyAt
-		if entry.ActivityAt == "" {
-			entry.ActivityAt = entry.UpdatedAt
-		}
-		if rec, err := r.store.GetReviewLoop(ctx, brief.LoopID); err == nil {
-			entry.LoopState = rec.State
-			if entry.TaskID == "" {
-				entry.TaskID = rec.HostTask
-			}
-			entry.Title = briefEntryTitle(rec.Repo, layers)
-		}
-		if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
-			entry.Title = task.Title
-		}
-		out = append(out, entry)
+		out = append(out, r.briefEntry(ctx, read))
 	}
 	return out, nil
+}
+
+// queuedBrief is what the queue reads of one brief: its items, its loop's
+// pull requests, questions and record (nil when the loop is gone).
+type queuedBrief struct {
+	brief   *store.ReviewBrief
+	items   []store.ReviewBriefItem
+	layers  []store.ReviewLoopPR
+	msgs    []store.ReviewBriefMessage
+	rec     *store.ReviewLoop
+	pending int
+}
+
+func (r *ReviewService) readQueuedBrief(ctx context.Context, brief *store.ReviewBrief) (*queuedBrief, error) {
+	read := &queuedBrief{brief: brief}
+	var err error
+	if read.items, err = r.store.ListReviewBriefItems(ctx, brief.ID); err != nil {
+		return nil, err
+	}
+	if read.layers, err = r.store.ListReviewLoopPRs(ctx, brief.LoopID); err != nil {
+		return nil, err
+	}
+	// A tour's older questions come first: briefs kept their own after.
+	if read.msgs, err = r.store.ListReviewTranscriptBriefMessages(ctx, brief.LoopID); err != nil {
+		return nil, err
+	}
+	own, err := r.store.ListReviewBriefMessages(ctx, brief.LoopID)
+	if err != nil {
+		return nil, err
+	}
+	read.msgs = append(read.msgs, own...)
+	if read.rec, err = r.store.GetReviewLoop(ctx, brief.LoopID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	read.pending = briefPending(read.items)
+	return read, nil
+}
+
+// name gives a queue entry the brief: a tour that carries it, or the
+// brief's own entry.
+func (q *queuedBrief) name(item *ReviewQueueItem) {
+	item.BriefID, item.LoopID, item.Revision = q.brief.ID, q.brief.LoopID, q.brief.Revision
+	item.BriefCount, item.NothingNeeded, item.PRs = q.pending, q.brief.NothingNeeded, layerNumbers(q.layers)
+	briefQueueState(q.items, q.msgs).apply(item)
+	item.Held = q.rec != nil && briefHoldsGate(q.rec, q.pending)
+}
+
+// briefEntry is a brief's own queue entry.
+func (r *ReviewService) briefEntry(ctx context.Context, q *queuedBrief) ReviewQueueItem {
+	brief := q.brief
+	entry := ReviewQueueItem{Kind: ReviewQueueBrief, TaskID: brief.TaskID, Status: ReviewQueueBrief,
+		UpdatedAt: queueTime(brief.UpdatedAt), ReadyAt: queueTime(brief.EndedAt)}
+	q.name(&entry)
+	entry.Summary = briefNeedTitle(entry.PRs, q.pending)
+	entry.ActivityAt = entry.ReadyAt
+	if entry.ActivityAt == "" {
+		entry.ActivityAt = entry.UpdatedAt
+	}
+	if q.rec != nil {
+		entry.LoopState = q.rec.State
+		if entry.TaskID == "" {
+			entry.TaskID = q.rec.HostTask
+		}
+		entry.Title = briefEntryTitle(q.rec.Repo, q.layers)
+		if agent := r.briefAgent(ctx, q.rec, brief); agent != nil {
+			entry.AgentState = agent.State
+		}
+	}
+	if task, err := r.store.GetTask(ctx, entry.TaskID); err == nil && task.Title != "" {
+		entry.Title = task.Title
+	}
+	return entry
 }
 
 // briefEntryTitle names a brief with no task: its pull requests.
@@ -128,26 +176,108 @@ func queueTime(at string) string {
 	return at
 }
 
-// reviewQueueRank orders the queue: an entry with brief items that need the
-// operator first, then tours, then briefs that need nothing.
-func reviewQueueRank(item ReviewQueueItem) int {
-	switch {
-	case item.BriefCount > 0:
-		return 0
-	case item.Kind == ReviewQueueBrief:
-		return 2
-	}
-	return 1
+// briefStanding is how a brief's items stand, for its queue entry.
+type briefStanding struct {
+	need, answered, waiting, settled int
+	top                              *ReviewQueueTop
+	askedAt                          string
 }
 
-// SortReviewQueue orders queue entries: those whose brief has items that
-// need the operator first, then tours, then briefs that need nothing, each
-// newest first.
+func (s briefStanding) apply(item *ReviewQueueItem) {
+	item.BriefNeed, item.BriefAnswered, item.BriefWaiting, item.BriefSettled = s.need, s.answered, s.waiting, s.settled
+	item.BriefTop, item.BriefAskedAt = s.top, s.askedAt
+}
+
+// briefQueueState reads a brief's items with its loop's questions and
+// answers, matched to the items by key across revisions (briefMessages):
+// an asked item is answered when the newest message about it is the
+// agent's answer, which is written after the question it answers, and
+// waits on the agent otherwise. Resolved items count in nothing.
+func briefQueueState(items []store.ReviewBriefItem, msgs []store.ReviewBriefMessage) briefStanding {
+	newest, question := map[string]store.ReviewBriefMessage{}, map[string]store.ReviewBriefMessage{}
+	for _, m := range msgs { // in the order they were written
+		newest[m.ItemKey] = m
+		if m.Kind == "question" {
+			question[m.ItemKey] = m
+		}
+	}
+	var s briefStanding
+	consider := func(item store.ReviewBriefItem) {
+		if s.top == nil || briefSeverityRank[item.Severity] > briefSeverityRank[s.top.Severity] {
+			s.top = &ReviewQueueTop{Severity: item.Severity, Title: item.Title}
+		}
+	}
+	for _, item := range items {
+		if item.Change == BriefChangeResolved {
+			continue
+		}
+		switch item.Outcome {
+		case "":
+			s.need++
+			consider(item)
+		case BriefAcknowledged, BriefFlagged:
+			s.settled++
+		case BriefAsked:
+			if m, ok := newest[item.Key]; ok && m.Kind == "answer" && m.Author == "agent" {
+				s.answered++
+				consider(item)
+				continue
+			}
+			s.waiting++
+			if q, ok := question[item.Key]; ok && q.CreatedAt > s.askedAt {
+				s.askedAt = q.CreatedAt
+			}
+		}
+	}
+	return s
+}
+
+// The groups of the review queue, in order (LEG-778).
+const (
+	// ReviewQueueNeeds: brief items with no outcome or answered by the
+	// agent, or a tour with steps to review.
+	ReviewQueueNeeds = "needs"
+	// ReviewQueueWaiting: questions the agent has not answered, and
+	// nothing else that needs the operator.
+	ReviewQueueWaiting = "waiting"
+	// ReviewQueueNothing: everything else.
+	ReviewQueueNothing = "nothing"
+)
+
+// ReviewQueueGroup is the group a queue entry is in.
+func ReviewQueueGroup(item ReviewQueueItem) string {
+	switch {
+	case item.BriefNeed+item.BriefAnswered > 0, item.Kind == ReviewQueueTour && item.Unreviewed > 0:
+		return ReviewQueueNeeds
+	case item.BriefWaiting > 0:
+		return ReviewQueueWaiting
+	}
+	return ReviewQueueNothing
+}
+
+var reviewQueueGroupRank = map[string]int{ReviewQueueNeeds: 0, ReviewQueueWaiting: 1, ReviewQueueNothing: 2}
+
+// SortReviewQueue orders queue entries in their groups: what needs the
+// operator first, its most severe item first (an entry with none last),
+// then the oldest first, so nothing waits for ever under newer work; then
+// what waits on the agent, then what needs nothing, each newest first.
 func SortReviewQueue(items []ReviewQueueItem) {
+	severity := func(item ReviewQueueItem) int {
+		if item.BriefTop == nil {
+			return 0
+		}
+		return briefSeverityRank[item.BriefTop.Severity]
+	}
 	sort.SliceStable(items, func(i, j int) bool {
-		ri, rj := reviewQueueRank(items[i]), reviewQueueRank(items[j])
-		if ri != rj {
-			return ri < rj
+		gi, gj := ReviewQueueGroup(items[i]), ReviewQueueGroup(items[j])
+		if gi != gj {
+			return reviewQueueGroupRank[gi] < reviewQueueGroupRank[gj]
+		}
+		if gi == ReviewQueueNeeds {
+			if si, sj := severity(items[i]), severity(items[j]); si != sj {
+				return si > sj
+			}
+			return items[i].ActivityAt < items[j].ActivityAt
 		}
 		return items[i].ActivityAt > items[j].ActivityAt
 	})
@@ -181,6 +311,36 @@ type ReviewBriefEntryView struct {
 	Brief       *ReviewBriefView     `json:"brief"`
 	QueueDone   bool                 `json:"queue_done"`
 	TourID      string               `json:"tour_id,omitempty"`
+	// Agent is the loop's author agent, when an agent wrote it (LEG-778).
+	Agent *ReviewBriefAgent `json:"agent,omitempty"`
+}
+
+// ReviewBriefAgent is the agent a brief's questions go to (briefAskTarget)
+// and what it is doing: its running session's activity (working, waiting,
+// idle, ...), "" when none runs.
+type ReviewBriefAgent struct {
+	TaskID string `json:"task_id"`
+	State  string `json:"state"`
+}
+
+// briefAgent is a loop's author agent and what it is doing; nil for a
+// person author, or a loop that names no agent.
+func (r *ReviewService) briefAgent(ctx context.Context, rec *store.ReviewLoop, brief *store.ReviewBrief) *ReviewBriefAgent {
+	if !rec.AgentAuthor {
+		return nil
+	}
+	target, err := r.briefAskTarget(ctx, rec, brief)
+	if err != nil {
+		return nil
+	}
+	agent := &ReviewBriefAgent{TaskID: target}
+	if session, err := r.store.GetAgentSessionByTaskID(ctx, target); err == nil {
+		agent.State = session.Activity
+		if agent.State == "" {
+			agent.State = "idle"
+		}
+	}
+	return agent
 }
 
 // entryBrief is the brief a loop's entry shows: its newest written one
@@ -208,6 +368,13 @@ func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewB
 	if err != nil {
 		return nil, err
 	}
+	// The entry has no tour to show a tour's older questions, so it
+	// carries them first; the tour view shows its own transcript.
+	legacy, err := r.store.ListReviewTranscriptBriefMessages(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	view.Messages = append(briefMessageViews(view, legacy), view.Messages...)
 	layers, err := r.store.ListReviewLoopPRs(ctx, loopID)
 	if err != nil {
 		return nil, err
@@ -237,6 +404,7 @@ func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewB
 	if tourID, shown := briefShownInTour(ctx, r.store, brief); shown {
 		entry.TourID = tourID
 	}
+	entry.Agent = r.briefAgent(ctx, rec, brief)
 	return entry, nil
 }
 
@@ -327,6 +495,27 @@ func (r *ReviewService) RemoveBriefs(ctx context.Context, loopIDs []string) (int
 		r.publishEvent("", taskID, "", "brief_done")
 	}
 	return len(done), nil
+}
+
+// RestoreBriefs puts loops' brief entries back in the review queue (POST
+// /api/review/briefs/bulk-restore), the undo of CompleteBrief and
+// RemoveBriefs: the queue-done mark of each loop's newest written brief is
+// cleared. It does not open again the items CompleteBrief acknowledged with
+// acknowledge_open: those acknowledgements stand, and the gate they
+// released stays released. It returns how many it put back.
+func (r *ReviewService) RestoreBriefs(ctx context.Context, loopIDs []string) (int, error) {
+	restored, err := r.store.RestoreReviewBriefsQueue(ctx, loopIDs)
+	if err != nil {
+		return 0, err
+	}
+	for _, loopID := range restored {
+		taskID := ""
+		if brief, err := r.store.LatestReviewBrief(ctx, loopID); err == nil {
+			taskID = brief.TaskID
+		}
+		r.publishEvent("", taskID, "", "brief_restored")
+	}
+	return len(restored), nil
 }
 
 // ErrBriefDiffUnavailable: neither the loop's clone nor the repository
@@ -519,6 +708,12 @@ func briefMessages(ctx context.Context, db *store.Store, view *ReviewBriefView) 
 	if err != nil {
 		return nil, err
 	}
+	return briefMessageViews(view, msgs), nil
+}
+
+// briefMessageViews gives each message the item of view with its key, so
+// a question asked on an earlier revision stays with its item.
+func briefMessageViews(view *ReviewBriefView, msgs []store.ReviewBriefMessage) []ReviewBriefMessageView {
 	byKey := map[string]string{}
 	for _, item := range view.Items {
 		byKey[item.Key] = item.ID
@@ -532,7 +727,7 @@ func briefMessages(ctx context.Context, db *store.Store, view *ReviewBriefView) 
 		out = append(out, ReviewBriefMessageView{ID: m.ID, Kind: m.Kind, Author: m.Author, Body: m.Body, DeliveredAt: m.DeliveredAt,
 			CreatedAt: m.CreatedAt, BriefItemID: itemID, ItemKey: m.ItemKey})
 	}
-	return out, nil
+	return out
 }
 
 // briefAskTarget is the agent a question about a loop's brief goes to: the

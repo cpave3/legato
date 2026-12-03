@@ -315,6 +315,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/review/tours/{tour_id}", s.reviewHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/sync", s.reviewSyncHandler())
 	mux.HandleFunc("/api/review/briefs/bulk-remove", s.reviewBriefBulkRemoveHandler())
+	mux.HandleFunc("/api/review/briefs/bulk-restore", s.reviewBriefBulkRestoreHandler())
 	mux.HandleFunc("/api/review/briefs/{loop_id}", s.reviewBriefEntryHandler())
 	mux.HandleFunc("/api/review/briefs/{loop_id}/diff", s.reviewBriefDiffHandler())
 	mux.HandleFunc("/api/review/briefs/{loop_id}/complete", s.reviewBriefCompleteHandler())

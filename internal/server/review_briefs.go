@@ -182,6 +182,7 @@ type ReviewBriefQueueService interface {
 	BriefDiff(ctx context.Context, loopID string) ([]service.ReviewBriefLayerDiff, error)
 	CompleteBrief(ctx context.Context, loopID, confirmed string) error
 	RemoveBriefs(ctx context.Context, loopIDs []string) (int, error)
+	RestoreBriefs(ctx context.Context, loopIDs []string) (int, error)
 }
 
 func (s *Server) reviewBriefQueue(w http.ResponseWriter) (ReviewBriefQueueService, bool) {
@@ -282,6 +283,20 @@ func (s *Server) reviewBriefCompleteHandler() http.HandlerFunc {
 // {loop_ids}: brief entries taken out of the review queue; the briefs and
 // their loops stay.
 func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
+	return s.reviewBriefBulkHandler("removed", ReviewBriefQueueService.RemoveBriefs)
+}
+
+// reviewBriefBulkRestoreHandler is POST /api/review/briefs/bulk-restore
+// with {loop_ids}: brief entries put back in the review queue, the undo of
+// complete and bulk-remove (LEG-778). Items complete acknowledged stay
+// acknowledged.
+func (s *Server) reviewBriefBulkRestoreHandler() http.HandlerFunc {
+	return s.reviewBriefBulkHandler("restored", ReviewBriefQueueService.RestoreBriefs)
+}
+
+// reviewBriefBulkHandler takes {loop_ids}, applies act to them and answers
+// with how many it changed under the key given.
+func (s *Server) reviewBriefBulkHandler(key string, act func(ReviewBriefQueueService, context.Context, []string) (int, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -302,11 +317,11 @@ func (s *Server) reviewBriefBulkRemoveHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusBadRequest, "loop_ids is required")
 			return
 		}
-		removed, err := briefs.RemoveBriefs(r.Context(), req.LoopIDs)
+		n, err := act(briefs, r.Context(), req.LoopIDs)
 		if err != nil {
 			s.writeBriefError(w, err)
 			return
 		}
-		s.writeJSON(w, http.StatusOK, map[string]any{"removed": removed})
+		s.writeJSON(w, http.StatusOK, map[string]any{key: n})
 	}
 }

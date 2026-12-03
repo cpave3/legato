@@ -1952,22 +1952,45 @@ type ReviewQueueItem struct {
 	PRs           []int  `json:"prs,omitempty"`
 	BriefCount    int    `json:"brief_count"`
 	NothingNeeded bool   `json:"nothing_needed,omitempty"`
+	// How the brief's items stand (LEG-778, briefQueueState): with no
+	// outcome (BriefNeed), asked and answered by the agent (BriefAnswered),
+	// asked with no answer yet (BriefWaiting), acknowledged or flagged
+	// (BriefSettled); resolved items count in none. BriefTop is the most
+	// severe of those that need the operator, BriefAskedAt when the newest
+	// question still unanswered was asked (RFC 3339).
+	BriefNeed     int             `json:"brief_need"`
+	BriefAnswered int             `json:"brief_answered"`
+	BriefWaiting  int             `json:"brief_waiting"`
+	BriefSettled  int             `json:"brief_settled"`
+	BriefTop      *ReviewQueueTop `json:"brief_top,omitempty"`
+	BriefAskedAt  string          `json:"brief_asked_at,omitempty"`
+	// AgentState is what the loop's author agent is doing (a brief entry
+	// of an agent author's loop): its running session's activity, "" when
+	// none runs.
+	AgentState string `json:"agent_state,omitempty"`
+	// Held says the loop's human gate waits on the brief, so Remove leaves
+	// the entry in the queue.
+	Held bool `json:"held"`
 }
 
-// QueueCount returns the persisted number of explicitly ready tours with
-// visible unreviewed work, and of review loops' briefs no such tour
-// carries. Reconciliation is an explicit command.
+// ReviewQueueTop is the most severe brief item that needs the operator.
+type ReviewQueueTop struct {
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+}
+
+// QueueCount is the number of review queue entries that need the
+// operator (ReviewQueueNeeds), the rail's Review badge: an entry waiting on
+// the agent, or needing nothing, is not counted (LEG-778). Reconciliation
+// is an explicit command.
 func (r *ReviewService) QueueCount(ctx context.Context) (int, error) {
-	count, err := r.store.CountReadyReviewTours(ctx)
+	items, err := r.Queue(ctx)
 	if err != nil {
 		return 0, err
 	}
-	briefs, err := r.store.ListQueuedReviewBriefs(ctx)
-	if err != nil {
-		return 0, err
-	}
-	for i := range briefs {
-		if _, shown := briefShownInTour(ctx, r.store, &briefs[i]); !shown {
+	count := 0
+	for _, item := range items {
+		if ReviewQueueGroup(item) == ReviewQueueNeeds {
 			count++
 		}
 	}

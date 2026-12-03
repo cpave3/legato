@@ -320,3 +320,62 @@ func TestACarriedOutcomeIsCountedOnce(t *testing.T) {
 		t.Fatalf("counts %+v, %v", counts, err)
 	}
 }
+
+// A brief item keeps the briefer's recommendation; one written without it
+// has none (LEG-778).
+func TestABriefItemKeepsItsRecommendation(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	brief, err := s.InsertReviewBrief(ctx, briefFixture("rl-1", "card-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := []ReviewBriefItem{
+		{ID: "bi-1", Key: "k1", Kind: "decision", Severity: "high", Title: "One", Recommendation: "Keep the default; revisit after a week."},
+		{ID: "bi-2", Key: "k2", Kind: "decision", Severity: "low", Title: "Two"},
+	}
+	if err := s.ReplaceReviewBriefItems(ctx, brief.ID, items, false, loopAt); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.ListReviewBriefItems(ctx, brief.ID)
+	if err != nil || listed[0].Recommendation != "Keep the default; revisit after a week." || listed[1].Recommendation != "" {
+		t.Fatalf("items %+v, %v", listed, err)
+	}
+}
+
+// Restoring a loop's entry clears the queue-done mark of its newest ready
+// brief, so the entry returns; a loop with no such mark restores nothing
+// (LEG-778).
+func TestRestoringABriefEntryPutsItBackInTheQueue(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	ready := func(loopID string) *ReviewBrief {
+		t.Helper()
+		b, err := s.InsertReviewBrief(ctx, briefFixture(loopID, "card-1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReplaceReviewBriefItems(ctx, b.ID, nil, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	ready("rl-1")
+	second := ready("rl-1")
+	other := ready("rl-2")
+	if _, err := s.MarkReviewBriefsQueueDone(ctx, []string{"rl-1"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := s.RestoreReviewBriefsQueue(ctx, []string{"rl-1", "rl-1", "rl-2", "rl-9", ""})
+	if err != nil || len(restored) != 1 || restored[0] != "rl-1" {
+		t.Fatalf("restored %v, %v", restored, err)
+	}
+	queued, _ := s.ListQueuedReviewBriefs(ctx)
+	ids := map[string]bool{}
+	for _, b := range queued {
+		ids[b.ID] = true
+	}
+	if len(queued) != 2 || !ids[second.ID] || !ids[other.ID] {
+		t.Fatalf("queued %+v", queued)
+	}
+}

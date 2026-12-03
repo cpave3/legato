@@ -192,7 +192,11 @@ func briefCommentBody(repo string, view *ReviewBriefView, items []ReviewBriefIte
 	}
 	for i, item := range items {
 		fmt.Fprintf(&b, "\n### %d. %s: %s (%s)\n\n", i+1, BriefKindLabel(item.Kind), noMentions(item.Title), item.Severity)
-		fmt.Fprintf(&b, "**Why a human:** %s\n\n**Check:** %s\n", noMentions(item.WhyHuman), noMentions(item.Check))
+		fmt.Fprintf(&b, "**Why a human:** %s\n\n", noMentions(item.WhyHuman))
+		if item.Recommendation != "" {
+			fmt.Fprintf(&b, "**Recommendation:** %s\n\n", noMentions(item.Recommendation))
+		}
+		fmt.Fprintf(&b, "**Check:** %s\n", noMentions(item.Check))
 		if item.Source.Type != "" {
 			source := item.Source.Type
 			if item.Source.Ref != "" {

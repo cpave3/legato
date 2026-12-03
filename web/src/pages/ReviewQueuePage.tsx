@@ -1,230 +1,202 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useModalLayer } from "../components/ui/useModalLayer"
-import { ArrowRight, CheckCircle2, ClipboardList, RefreshCw, Trash2 } from "lucide-react"
-import { Link } from "react-router-dom"
+import { CheckCircle2, ChevronRight, Trash2 } from "lucide-react"
+import { useLocation, useNavigate } from "react-router-dom"
+import { BriefLegend, Kbd } from "../components/review-brief/parts"
+import { useUndoToast } from "../components/review-brief/useUndoToast"
+import { useWindowKeys } from "../components/review-brief/useWindowKeys"
+import { QueueRow } from "../components/review-queue/QueueRow"
+import { RemoveDialog } from "../components/review-queue/RemoveDialog"
+import { useQueueActions } from "../components/review-queue/useQueueActions"
+import { Button } from "../components/ui/Button"
+import { LoadingState } from "../components/ui/LoadingState"
 import { useReviewQueue } from "../hooks/useReview"
 import { useServer } from "../hooks/useServer"
-import { bulkDeleteReviews, bulkRemoveReviewBriefs, reviewQueueHref, reviewQueueKey, type ReviewQueueItem } from "../lib/review"
-import { LoadingState } from "../components/ui/LoadingState"
+import { queueGroups, removalPlan, type QueueGroup, type QueueGroups } from "../lib/reviewQueueGroups"
+import { reviewQueueKey, type ReviewQueueItem } from "../lib/review"
+import { cn } from "../lib/utils"
 
-function formatRelativeTime(iso: string): string {
-  const date = new Date(iso)
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffMins = Math.floor(diffMs / 60000)
-  if (diffMins < 1) return "just now"
-  if (diffMins < 60) return `${diffMins}m ago`
-  const diffHours = Math.floor(diffMins / 60)
-  if (diffHours < 24) return `${diffHours}h ago`
-  const day = date.getDate().toString().padStart(2, "0")
-  const month = (date.getMonth() + 1).toString().padStart(2, "0")
-  const year = date.getFullYear()
-  return `${day}/${month}/${year}`
+// The review queue (LEG-778): entries grouped as the brief page groups
+// items (needs you, waiting on the agent, nothing needs you, and tours
+// still being written, folded), each saying what needs you and naming its
+// most severe open item. A brief that needs nothing completes from its
+// row; Select (or X) picks entries to remove, and the dialog says what
+// removing does to each before you confirm. J/K move, Enter opens.
+
+const groupInfo: Record<Exclude<QueueGroup, "capturing">, { title: string; aside: string }> = {
+  needs: { title: "Needs you", aside: "Highest severity first, then oldest" },
+  waiting: { title: "Waiting on the agent", aside: "Comes back up when the agent answers" },
+  nothing: { title: "Nothing needs you", aside: "Complete takes them out of your queue; the loops go on" },
 }
 
-function formatAbsoluteTime(iso: string): string {
-  const date = new Date(iso)
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  })
+// useSelection is the entries picked for removal, kept to those still in
+// the queue.
+function useSelection(items: ReviewQueueItem[]) {
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    const visible = new Set(items.map(reviewQueueKey))
+    setSelected((current) => {
+      const next = new Set([...current].filter((key) => visible.has(key)))
+      return next.size === current.size ? current : next
+    })
+  }, [items])
+  const toggle = (key: string) => {
+    setSelected((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+    setSelecting(true)
+  }
+  const stop = () => {
+    setSelecting(false)
+    setSelected(new Set())
+  }
+  return { selecting, setSelecting, selected, setSelected, toggle, stop }
 }
 
-function reviewLabel(item: ReviewQueueItem): string {
-  return item.name || item.title
-}
+type HeaderProps = { groups: QueueGroups; selection: ReturnType<typeof useSelection>; shown: ReviewQueueItem[]; any: boolean; busy: boolean; onRemove: () => void }
 
-// What a brief asks of you, beside its entry: how many of its items need
-// you, or that nothing does.
-function BriefBadge({ item }: { item: ReviewQueueItem }) {
-  const count = item.brief_count ?? 0
-  if (count > 0) return <span className="text-xs font-medium text-amber-300">{count === 1 ? "1 thing needs you" : `${count} things need you`}</span>
-  return <span className="text-xs text-emerald-400">Nothing needs you</span>
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+function QueueHeader({ groups, selection, shown, any, busy, onRemove }: HeaderProps) {
+  const { selecting, selected, setSelected, setSelecting, stop } = selection
+  const allSelected = shown.length > 0 && shown.every((item) => selected.has(reviewQueueKey(item)))
+  const active = groups.needs.length + groups.waiting.length + groups.nothing.length
+  if (selecting) {
+    return (
+      <header className="border-b border-lw-line bg-lw-surface px-4 py-3 md:px-6 md:py-4">
+        <div className="flex min-h-[52px] flex-wrap items-center gap-2">
+          <h1 className="mr-2 text-base font-semibold">{selected.size} selected</h1>
+          <Button variant="ghost" size="sm" onClick={() => setSelected(allSelected ? new Set() : new Set(shown.map(reviewQueueKey)))}>{allSelected ? "Select none" : "Select all"}</Button>
+          <div className="ml-auto flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={stop}>Cancel</Button>
+            <Button variant="destructive" size="sm" disabled={selected.size === 0 || busy} onClick={onRemove}><Trash2 size={13} /> <span className="max-sm:hidden">Remove from the queue</span><span className="sm:hidden">Remove</span></Button>
+          </div>
+        </div>
+      </header>
+    )
+  }
+  return (
+    <header className="border-b border-lw-line px-4 py-3 md:px-6 md:py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold md:text-xl">Review queue</h1>
+          {active > 0 && <BriefLegend className="mt-1.5" parts={[
+            { count: groups.needs.length, label: "need you", tone: "bg-lw-needs" },
+            { count: groups.waiting.length, label: "waiting on the agent", tone: "bg-lw-live" },
+            { count: groups.nothing.length, label: "ready to complete", tone: "bg-lw-done" },
+          ]} />}
+        </div>
+        {any && <Button variant="outline" size="sm" onClick={() => setSelecting(true)}>Select</Button>}
+      </div>
+    </header>
+  )
 }
 
 export function ReviewQueuePage() {
   const { baseUrl } = useServer()
-  const [showCapturing, setShowCapturing] = useState(false)
-  const { data, loading, error, refresh } = useReviewQueue(showCapturing)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { data, loading, error, refresh } = useReviewQueue(true)
   const items = useMemo(() => data ?? [], [data])
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const groups = useMemo(() => queueGroups(items), [items])
+  // The rows in the order shown, for J/K: the folded group only when open.
+  const [capOpen, setCapOpen] = useState(false)
+  const shown = useMemo(() => [...groups.needs, ...groups.waiting, ...groups.nothing, ...(capOpen ? groups.capturing : [])], [groups, capOpen])
+  const selection = useSelection(items)
+  const [focused, setFocused] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [removing, setRemoving] = useState(false)
-  const [removeError, setRemoveError] = useState<string | null>(null)
-  const confirmRef = useRef<HTMLDivElement>(null)
-  useModalLayer({ open: confirming, onClose: () => setConfirming(false), containerRef: confirmRef, dismissible: !removing })
-  const selectedItems = items.filter((item) => selected.has(reviewQueueKey(item)))
-  const allSelected = items.length > 0 && selectedItems.length === items.length
+  const toast = useUndoToast()
+  const actions = useQueueActions({ baseUrl, refresh, show: toast.show })
+  const listRef = useRef<HTMLDivElement>(null)
+  const plan = removalPlan(items.filter((item) => selection.selected.has(reviewQueueKey(item))))
+  const current = focused && shown.some((item) => reviewQueueKey(item) === focused) ? focused : null
 
+  // Completed or removed from the brief page: say so here, with Undo.
+  const left = (location.state as { left?: { loopId: string; label: string } } | null)?.left
+  const { show } = toast
+  const { restore } = actions
   useEffect(() => {
-    const visible = new Set(items.map(reviewQueueKey))
-    setSelected((current) => {
-      const next = new Set([...current].filter((id) => visible.has(id)))
-      return next.size === current.size ? current : next
-    })
-  }, [items])
+    if (!left) return
+    show(`${left.label} left your queue. Its loop goes on.`, () => void restore([left.loopId]))
+    navigate(location.pathname, { replace: true, state: null })
+  }, [left, show, restore, navigate, location.pathname])
 
-  function toggleReview(tourId: string) {
-    setRemoveError(null)
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(tourId)) next.delete(tourId)
-      else next.add(tourId)
-      return next
-    })
-  }
-
-  function toggleAll() {
-    setRemoveError(null)
-    setSelected(allSelected ? new Set() : new Set(items.map(reviewQueueKey)))
-  }
+  useWindowKeys((key) => {
+    const at = shown.findIndex((item) => reviewQueueKey(item) === current)
+    if ((key === "j" || key === "k") && shown.length > 0) {
+      const next = reviewQueueKey(shown[Math.min(shown.length - 1, Math.max(0, at < 0 ? 0 : at + (key === "j" ? 1 : -1)))])
+      setFocused(next)
+      const row = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-queue-row]") ?? [])].find((el) => el.dataset.queueRow === next)
+      row?.scrollIntoView?.({ block: "nearest" })
+      row?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true })
+      return true
+    }
+    if (key === "x" && at >= 0) selection.toggle(reviewQueueKey(shown[at]))
+    else if (key === "Escape" && selection.selecting) selection.stop()
+    else return false
+    return true
+  })
 
   async function removeSelected() {
-    setRemoving(true)
-    setRemoveError(null)
-    try {
-      const tours = selectedItems.filter((item) => item.kind !== "brief").map((item) => item.tour_id)
-      const loops = selectedItems.filter((item) => item.kind === "brief").map((item) => item.loop_id ?? "")
-      if (tours.length > 0) await bulkDeleteReviews(baseUrl, tours)
-      const held = loops.length > 0 ? loops.length - await bulkRemoveReviewBriefs(baseUrl, loops) : 0
-      if (held > 0) setRemoveError(`${held} ${held === 1 ? "brief stays: its review loop waits" : "briefs stay: their review loops wait"} on items you have not acknowledged or flagged.`)
-      setSelected(new Set())
-      setConfirming(false)
-      await refresh()
-    } catch (cause) {
-      setRemoveError(errorMessage(cause))
-      setConfirming(false)
-    } finally {
-      setRemoving(false)
-    }
+    const ok = await actions.remove(plan)
+    setConfirming(false)
+    if (ok) selection.stop()
   }
 
-  const selectedCount = selectedItems.length
-  const reviewNoun = selectedCount === 1 ? "review" : "reviews"
-  const selectedBriefs = selectedItems.filter((item) => item.kind === "brief").length
+  const row = (group: QueueGroup) => (item: ReviewQueueItem) => {
+    const key = reviewQueueKey(item)
+    return <QueueRow key={key} item={item} group={group} focused={current === key} selected={selection.selected.has(key)} selecting={selection.selecting} busy={actions.busy}
+      onToggle={() => { actions.setError(null); selection.toggle(key) }} onFocus={() => setFocused(key)} onComplete={() => void actions.complete(item)} />
+  }
+
+  const active = groups.needs.length + groups.waiting.length + groups.nothing.length
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[var(--theme-canvas,#0a0a0f)] text-zinc-200">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3 md:px-6 md:py-4">
-        <h1 className="text-lg font-semibold">Review queue</h1>
-        <div className="flex items-center gap-3">
-          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-zinc-400">
-            <input type="checkbox" checked={showCapturing} onChange={(event) => {
-              setShowCapturing(event.target.checked)
-              setSelected(new Set())
-              setConfirming(false)
-            }} className="size-4 accent-indigo-500" />
-            Show incomplete captures
-          </label>
-          <button aria-label="Refresh review queue" onClick={() => void refresh()} className="flex size-11 shrink-0 items-center justify-center rounded text-zinc-500 hover:bg-zinc-900 hover:text-zinc-200" title="Refresh review queue">
-            <RefreshCw size={16} />
-          </button>
-        </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto p-3 md:p-6">
-        {loading && !data && <LoadingState label="Loading the review queue…" />}
-        {error && <div role="alert" className="rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{error}</div>}
-        {removeError && <div role="alert" className="mx-auto mb-3 max-w-4xl rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{removeError}</div>}
-        {data?.length === 0 && (
-          <div className="flex flex-col items-center gap-2 py-20 text-zinc-500">
-            <CheckCircle2 size={28} />
-            <p className="text-sm">Nothing needs review.</p>
-          </div>
-        )}
-        {items.length > 0 && (
-          <div className="mx-auto mb-3 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded border border-zinc-800 bg-zinc-950 px-3 py-2">
-            <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm text-zinc-300">
-              <input type="checkbox" aria-label="Select all reviews" checked={allSelected} onChange={toggleAll} className="size-4 accent-indigo-500" />
-              <span>{selectedCount > 0 ? `${selectedCount} selected` : "Select all"}</span>
-            </label>
-            <button
-              type="button"
-              disabled={selectedCount === 0 || removing}
-              onClick={() => setConfirming(true)}
-              className="flex min-h-10 items-center gap-2 rounded bg-red-600 px-3 text-sm font-medium text-[var(--theme-canvas,#fff)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Trash2 size={15} /> Remove selected
-            </button>
-          </div>
-        )}
-        <div className="mx-auto grid max-w-4xl gap-3">
-          {items.map((item) => {
-            const key = reviewQueueKey(item)
-            const brief = item.kind === "brief"
-            return (
-            <article key={key} className={`flex items-start gap-3 rounded border bg-zinc-950 p-3 transition-colors ${selected.has(key) ? "border-indigo-600" : "border-zinc-800"}`}>
-              <input
-                type="checkbox"
-                aria-label={`Select ${reviewLabel(item)}`}
-                checked={selected.has(key)}
-                onChange={() => toggleReview(key)}
-                className="mt-1 size-4 shrink-0 accent-indigo-500"
-              />
-              <Link to={reviewQueueHref(item)} className="group min-w-0 flex-1 rounded p-1 transition-colors hover:bg-zinc-900">
-                <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-zinc-500">{item.task_id}</span>
-                      {brief ? (
-                        <span className="flex items-center gap-1 rounded bg-sky-950 px-1.5 py-0.5 text-[10px] uppercase text-sky-300">
-                          <ClipboardList size={11} /> Review brief
-                        </span>
-                      ) : (
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${item.status === "capturing" ? "bg-violet-950 text-violet-300" : "bg-zinc-800 text-zinc-400"}`}>
-                          {item.status === "capturing" ? "Incomplete — not marked ready" : item.status}
-                        </span>
-                      )}
-                      {brief && item.loop_state && item.loop_state !== "open" && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] uppercase text-zinc-400">loop {item.loop_state}</span>}
-                    </div>
-                    <h2 className="mt-1 font-semibold text-zinc-100">{reviewLabel(item)}</h2>
-                    {item.summary && <p className="mt-2 text-sm text-zinc-400">{item.summary}</p>}
-                    <time dateTime={item.activity_at} title={formatAbsoluteTime(item.activity_at)} className="mt-1 block text-xs text-zinc-500">
-                      {formatRelativeTime(item.activity_at)}
-                    </time>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
-                    {brief ? <BriefBadge item={item} /> : (
-                      <span className={item.unreviewed > 0 ? "text-xs font-medium text-amber-300" : "text-xs text-emerald-400"}>
-                        {item.unreviewed > 0 ? `${item.unreviewed} unreviewed` : "All steps reviewed"}
-                      </span>
-                    )}
-                    {!brief && item.brief_id && <span className="text-xs text-sky-300">Brief: <BriefBadge item={item} /></span>}
-                    <ArrowRight size={16} className="text-zinc-600 group-hover:text-indigo-300" />
-                  </div>
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
+      <QueueHeader groups={groups} selection={selection} shown={shown} any={items.length > 0} busy={actions.busy} onRemove={() => setConfirming(true)} />
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-[1080px] px-3 py-4 md:px-6 md:py-5">
+          {loading && !data && <LoadingState label="Loading the review queue…" />}
+          {[error, actions.error].filter(Boolean).map((message) => <div key={message} role="alert" className="mb-3 rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{message}</div>)}
+          {data && active === 0 && (
+            <div className="flex flex-col items-center gap-2 py-20 text-lw-text-2">
+              <CheckCircle2 size={28} />
+              <p className="text-sm">Nothing needs review.</p>
+            </div>
+          )}
+          <div className="space-y-7">
+            {(["needs", "waiting", "nothing"] as const).map((group) => groups[group].length > 0 && (
+              <section key={group} aria-label={groupInfo[group].title}>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 px-1">
+                  <h2 className="text-sm font-semibold">{groupInfo[group].title} <span className="ml-1 font-normal text-lw-text-2">{groups[group].length}</span></h2>
+                  <span className="hidden text-xs text-lw-text-2 md:inline">{groupInfo[group].aside}</span>
                 </div>
-              </Link>
-            </article>
-            )
-          })}
+                <ul className="overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{groups[group].map(row(group))}</ul>
+              </section>
+            ))}
+            {groups.capturing.length > 0 && (
+              <section aria-label="Tours still being written">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-1">
+                  <button type="button" aria-expanded={capOpen} onClick={() => setCapOpen(!capOpen)} className="inline-flex items-center gap-1.5 text-sm font-semibold">
+                    <ChevronRight aria-hidden size={14} className={cn("transition-transform", capOpen && "rotate-90")} />
+                    Tours still being written <span className="ml-1 font-normal text-lw-text-2">{groups.capturing.length}</span>
+                  </button>
+                  <span className="hidden text-xs text-lw-text-2 md:inline">The agent hasn't marked them ready</span>
+                </div>
+                {capOpen && <ul className="mt-2 overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{groups.capturing.map(row("capturing"))}</ul>}
+              </section>
+            )}
+          </div>
+          {shown.length > 0 && (
+            <p className="mt-5 hidden flex-wrap items-center gap-1 text-[11px] text-lw-text-2 md:flex">
+              <Kbd>J</Kbd><Kbd>K</Kbd> move · <Kbd>Enter</Kbd> open · <Kbd>X</Kbd> select
+            </p>
+          )}
         </div>
       </div>
-
-      {confirming && (
-        <div className="fixed inset-0 z-50 flex items-end bg-[var(--theme-canvas,#000)]/70 p-2 sm:items-center sm:justify-center">
-          <div ref={confirmRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="bulk-remove-title" className="w-full rounded-xl border border-zinc-700 bg-zinc-900 p-5 shadow-xl sm:max-w-md">
-            <h2 id="bulk-remove-title" className="text-lg font-semibold">Remove {selectedCount} {reviewNoun}?</h2>
-            <p className="mt-3 text-sm text-zinc-300">
-              {selectedBriefs < selectedCount && "The selected review packets and their comments will be permanently removed. Tasks and code will remain. "}
-              {selectedBriefs > 0 && "Selected review briefs only leave the queue: the briefs and their review loops stay, and a later brief comes back. A brief its loop waits on stays until you work through it."}
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button type="button" onClick={() => setConfirming(false)} disabled={removing} className="min-h-11 flex-1 rounded border border-zinc-700 text-sm">Cancel</button>
-              <button type="button" onClick={() => void removeSelected()} disabled={removing} className="min-h-11 flex-1 rounded bg-red-600 text-sm font-medium text-[var(--theme-canvas,#fff)] disabled:opacity-60">
-                {removing ? "Removing…" : `Remove ${selectedCount} ${reviewNoun}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <RemoveDialog open={confirming} plan={plan} busy={actions.busy} onCancel={() => setConfirming(false)} onConfirm={() => void removeSelected()} />
+      {toast.element}
     </div>
   )
 }

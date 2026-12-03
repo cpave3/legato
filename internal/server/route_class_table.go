@@ -183,6 +183,7 @@ var routeClassTable = []routeClassEntry{
 	{"DELETE", "/api/review/tours/{tour_id}", ClassRisky, "Delete a review"},
 	{"POST", "/api/review/tours/{tour_id}/sync", ClassChange, "Sync a review with its branch"},
 	{"POST", "/api/review/briefs/bulk-remove", ClassRisky, "Remove several review briefs from the review queue"},
+	{"POST", "/api/review/briefs/bulk-restore", ClassChange, "Put review briefs taken out of the review queue back in it"},
 	{"GET", "/api/review/briefs/{loop_id}", ClassRead, "Read a review loop's brief entry"},
 	{"GET", "/api/review/briefs/{loop_id}/diff", ClassRead, "Read what a review loop's brief is about: its pull requests' changes"},
 	{"POST", "/api/review/briefs/{loop_id}/complete", ClassChange, "Complete a review loop's brief entry"},

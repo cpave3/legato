@@ -296,8 +296,8 @@ func TestAskingAboutABriefItemNeedsNoTour(t *testing.T) {
 		t.Fatalf("a question with no text: %v", err)
 	}
 	view, err := svc.SetBriefItemOutcome(ctx, brief.ID, "bi-1", BriefAsked, "Why may a closed loop take one?")
-	if err != nil || view.Items[0].Outcome != BriefAsked {
-		t.Fatalf("ask: %+v, %v", view, err)
+	if err != nil || view.Items[0].Outcome != BriefAsked || view.Items[0].OutcomeNote != "" {
+		t.Fatalf("ask: %+v, %v (the question is a message, not the outcome's note)", view, err)
 	}
 	lines := tmux.sentLinesFor("legato-task-1")
 	if len(lines) != 1 || !strings.HasPrefix(lines[0], "[legato review] Question on the review brief's item \"Closed loops\"") ||

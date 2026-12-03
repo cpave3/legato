@@ -29,6 +29,21 @@ export interface ReviewQueueItem {
   // How many of the brief's items still need you.
   brief_count?: number
   nothing_needed?: boolean
+  // The brief's items by where they stand: no outcome yet, asked and
+  // answered since, asked and waiting on the agent, and settled.
+  brief_need?: number
+  brief_answered?: number
+  brief_waiting?: number
+  brief_settled?: number
+  // The most severe item that needs you.
+  brief_top?: { severity: ReviewBriefItem["severity"]; title: string }
+  // When the newest question still waiting on the agent was asked.
+  brief_asked_at?: string
+  // The state of the agent that wrote the loop's pull requests, when one
+  // did: working, waiting, idle, or "" when none runs.
+  agent_state?: string
+  // The loop waits on the brief: Remove leaves it in the queue.
+  held?: boolean
 }
 
 // The queue entry's key and address: a brief's by its loop, so a later
@@ -182,6 +197,8 @@ export interface ReviewBriefItem {
   risk: string
   title: string
   why_human: string
+  // What the briefer recommends you do, when it says.
+  recommendation?: string
   check: string
   source: { type: string; ref?: string; text?: string }
   anchors: ReviewBriefAnchor[]
@@ -247,6 +264,9 @@ export interface ReviewBriefEntry {
   queue_done: boolean
   // The ready tour that carries the brief, when one does.
   tour_id?: string
+  // The agent questions go to, when the loop's author is an agent: its
+  // task and its state ("working", "waiting", "idle"; "" when none runs).
+  agent?: { task_id: string; state: string }
 }
 
 // What one pull request of the loop changes at the brief's head.
@@ -282,9 +302,19 @@ export async function completeReviewBrief(baseUrl: string, loopId: string, ackno
 // briefs and their loops stay. A brief its loop's gate waits on stays in the
 // queue; it returns how many it took out.
 export async function bulkRemoveReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
-  return (await expectJSON<{ removed: number }>(await apiFetch(baseUrl, "/api/review/briefs/bulk-remove", {
+  return (await bulkBriefs<{ removed: number }>(baseUrl, "bulk-remove", loopIds)).removed
+}
+
+// restoreReviewBriefs puts loops' briefs back in the review queue after
+// Complete or Remove (Undo); it returns how many came back.
+export async function restoreReviewBriefs(baseUrl: string, loopIds: string[]): Promise<number> {
+  return (await bulkBriefs<{ restored: number }>(baseUrl, "bulk-restore", loopIds)).restored
+}
+
+async function bulkBriefs<T>(baseUrl: string, action: string, loopIds: string[]): Promise<T> {
+  return expectJSON<T>(await apiFetch(baseUrl, `/api/review/briefs/${action}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ loop_ids: loopIds }),
-  }))).removed
+  }))
 }
 
 const briefPath = (briefId: string) => `/api/review-briefs/${encodeURIComponent(briefId)}`
@@ -292,7 +322,8 @@ const briefPath = (briefId: string) => `/api/review-briefs/${encodeURIComponent(
 // setBriefItemOutcome records what you did with an item: acknowledged,
 // asked (the note is the question) or flagged (the note says what to
 // change). It answers with the brief.
-export async function setBriefItemOutcome(baseUrl: string, briefId: string, itemId: string, outcome: Exclude<ReviewBriefOutcome, "">, note = ""): Promise<ReviewBrief> {
+// An empty outcome reopens an acknowledged item (Undo).
+export async function setBriefItemOutcome(baseUrl: string, briefId: string, itemId: string, outcome: ReviewBriefOutcome, note = ""): Promise<ReviewBrief> {
   return expectJSON<ReviewBrief>(await apiFetch(baseUrl, `${briefPath(briefId)}/items/${encodeURIComponent(itemId)}/outcome`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ outcome, note }),
   }))

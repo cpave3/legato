@@ -147,7 +147,13 @@ func TestABriefStartsOneReadOnlyBrieferAfterApprovalAndCompletesWithItsItems(t *
 		t.Fatalf("the briefer is not told it only looks:\n%s", prompt)
 	}
 
-	result, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Closed loops take a brief", "q1", 3)}})
+	if !strings.Contains(prompt, "`recommendation`") {
+		t.Fatalf("the briefer is not told where a recommendation goes:\n%s", prompt)
+	}
+
+	submitted := briefItem(service.BriefKindDecision, "Closed loops take a brief", "q1", 3)
+	submitted.Recommendation = "  Keep it: a closed loop's record is worth the brief.  "
+	result, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{submitted}})
 	if err != nil || result.Count != 1 {
 		t.Fatalf("submit: %+v, %v", result, err)
 	}
@@ -176,6 +182,9 @@ func TestABriefStartsOneReadOnlyBrieferAfterApprovalAndCompletesWithItsItems(t *
 	_ = json.Unmarshal([]byte(stored[0].Anchors), &pinned)
 	if len(pinned) != 1 || pinned[0].Excerpt != "greet.go:3\ngreet.go:4\ngreet.go:5" {
 		t.Fatalf("stored anchors %+v", pinned)
+	}
+	if stored[0].Recommendation != "Keep it: a closed loop's record is worth the brief." || item["recommendation"] != stored[0].Recommendation {
+		t.Fatalf("recommendation %q, output %v", stored[0].Recommendation, item["recommendation"])
 	}
 }
 
