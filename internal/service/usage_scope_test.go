@@ -89,7 +89,7 @@ func TestRepositoryScopesSwitchAndReturnToTheirOwnDefault(t *testing.T) {
 	if snap.Active.Profile.Name != "Default" {
 		t.Fatalf("global scope moved: %+v", snap.Active)
 	}
-	items, err := NewUsageAttentionAdapter(f.db).Snapshot(ctx)
+	items, err := NewUsageAttentionAdapter(f.db, func() time.Time { return f.now }).Snapshot(ctx)
 	if err != nil || len(items) != 1 || items[0].Title != "Usage profile for new work defaulting to Work switched to Codex" {
 		t.Fatalf("attention = %+v, %v", items, err)
 	}
