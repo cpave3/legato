@@ -1,7 +1,7 @@
 import { layerStatus } from "./pullStatus"
 import type { PullStatus } from "./pullStatus"
 import { stateText } from "./mission"
-import { isActive, openLayers, outcomeWord, phaseWords, type ShippingLayer, type ShippingLoop } from "./shipping"
+import { isActive, openLayers, outcomeWord, phaseWords, type ShippingLayer, type ShippingLoop, type ShippingPass } from "./shipping"
 
 // What a row of the Shipping page says (LEG-788): which section it is in, a
 // look of its own for each state (never hue alone: a glyph and words go with
@@ -89,7 +89,6 @@ function failingLayers(loop: ShippingLoop): { layer: ShippingLayer; status: Pull
 }
 
 const hasReason = (loop: ShippingLoop, kind: string) => openLayers(loop).some(layer => (layerStatus(layer).reasons ?? []).some(reason => reason.kind === kind) || layerStatus(layer).state === kind)
-const pendingChecks = (loop: ShippingLoop) => [...new Set(openLayers(loop).flatMap(layer => layerStatus(layer).pending ?? []))]
 const anyDraft = (loop: ShippingLoop) => openLayers(loop).some(layer => layer.draft)
 
 function authorWho(loop: ShippingLoop): { who: string; next: string } {
@@ -104,105 +103,140 @@ function passesLeft(loop: ShippingLoop): string {
   return left > 0 ? ` ${left === 1 ? "1 pass is" : `${left} passes are`} left.` : " It is the last pass."
 }
 
-// shippingStatus is what a row says of its loop.
-export function shippingStatus(loop: ShippingLoop): ShippingStatus {
-  if (!isActive(loop)) {
-    const label = outcomeWord(loop.outcome)
-    return { tone: loop.outcome === "merged" ? "merged" : "wait", glyph: "■", label, why: label }
+// A rule says a loop's status when it applies, else null; the first that
+// applies is the row's.
+type Rule = (loop: ShippingLoop) => ShippingStatus | null
+
+const ended: Rule = loop => {
+  if (isActive(loop)) return null
+  const label = outcomeWord(loop.outcome)
+  return { tone: loop.outcome === "merged" ? "merged" : "wait", glyph: "■", label, why: label }
+}
+
+const ready: Rule = loop => {
+  if (!loop.ready) return null
+  const clean = [...(loop.passes ?? [])].reverse().find(pass => pass.verdict === "clean")
+  const why = [clean ? `Approved on pass ${clean.pass}` : "Approved", loop.checks === "passing" ? "CI passed" : "", "merges cleanly"].filter(Boolean).join(" · ")
+  return { tone: "ready", glyph: "✓", label: "Ready to merge", why, next: "Nothing is left but the merge." }
+}
+
+const needsYou: Rule = loop => {
+  if (!loop.needs_you) return null
+  const decision = loop.work?.decision
+  if (loop.brief && (!decision || decision.kind === "brief")) {
+    const label = `Waiting for you: brief, ${plural(loop.brief.pending, "thing")}`
+    return { tone: "needs", glyph: "◆", label, why: decision?.reason || label }
   }
-  if (loop.ready) {
-    const clean = [...(loop.passes ?? [])].reverse().find(pass => pass.verdict === "clean")
-    const why = [clean ? `Approved on pass ${clean.pass}` : "Approved", loop.checks === "passing" ? "CI passed" : "", "merges cleanly"].filter(Boolean).join(" · ")
-    return { tone: "ready", glyph: "✓", label: "Ready to merge", why, next: "Nothing is left but the merge." }
-  }
-  if (loop.needs_you) {
-    const decision = loop.work?.decision
-    if (loop.brief && (!decision || decision.kind === "brief")) {
-      const label = `Waiting for you: brief, ${plural(loop.brief.pending, "thing")}`
-      return { tone: "needs", glyph: "◆", label, why: decision?.reason || label }
-    }
-    const noun = decision ? decisionNouns[decision.kind] : ""
-    return { tone: "needs", glyph: "◆", label: noun ? `Waiting for you: ${noun}` : "Waiting for you", why: decision?.reason || loop.work?.reason || phaseWords(loop) }
-  }
-  if (loop.untied) return { tone: "wait", glyph: "○", label: "Not tied to any work", why: phaseWords(loop) }
-  if (loop.author?.state === "reeve") {
-    return { tone: "wait", glyph: "◇", label: "Waiting on the Reeve", why: "Waiting on the Reeve: the agent asked it and has no answer yet", who: "The Reeve", next: "answers, then the agent goes on." }
-  }
-  if (loop.work?.lane === "stalled") return { tone: "fail", glyph: "⚠", label: stateText(loop.work), why: loop.work.reason || phaseWords(loop) }
-  const failing = failingLayers(loop)
-  if (failing.length > 0) {
-    const label = failing[0].status.state === "conflicts" ? "Conflicts" : "CI failing"
-    const why = loop.layers.length > 1
-      ? `The stack can't merge: ${failing.map(({ layer, status }) => `#${layer.number} ${status.label}`).join(" · ")}`
-      : failing[0].status.label
-    return { tone: "fail", glyph: "✕", label, why, ...authorWho(loop) }
-  }
-  switch (loop.phase) {
-    case "changes_requested": {
-      const open = loop.findings?.open ?? 0
-      return { tone: "agent", glyph: "▸", label: "Agent fixing", why: open ? `Agent fixing ${plural(open, "review finding")}` : "Agent fixing the review's findings",
-        who: loop.author ? "The agent" : "The author", next: `pushes, then pass ${loop.pass + 1} runs.${passesLeft(loop)}` }
-    }
-    case "reviewing":
-      return { tone: "agent", glyph: "▸", label: "Reviewing", why: phaseWords(loop), who: "The reviewer", next: "posts what it finds." }
-    case "authoring":
-      return { tone: "agent", glyph: "▸", label: "Agent writing", why: "The agent is writing the change", who: "The agent", next: "opens it for review." }
-    case "author_away":
-      return { tone: "wait", glyph: "◇", label: "Author away", why: "Waiting for the author to come back", who: "Legato", next: "resumes the author when it can." }
-    case "stuck":
-      return { tone: "wait", glyph: "◇", label: "Stuck", why: loop.reason || phaseWords(loop) }
-    case "held":
-      return { tone: "wait", glyph: "◇", label: "Steward held", why: "Approved; the steward no longer watches it" }
-  }
-  if (loop.work?.lane === "blocked") return { tone: "wait", glyph: "⊘", label: "Blocked", why: loop.work.reason || phaseWords(loop) }
-  if (approvedPhases.has(loop.phase)) {
-    if (loop.head_moved) return { tone: "agent", glyph: "▸", label: "New commits", why: "New commits since the approval", who: "The reviewer", next: `reviews them in pass ${loop.pass + 1}.` }
-    if (hasReason(loop, "running")) {
-      const names = pendingChecks(loop)
-      return { tone: "wait", glyph: "◌", busy: true, label: "CI running", why: names.length ? `CI running (${names.join(", ")})` : "CI running",
-        who: "CI", next: anyDraft(loop) ? "passes, then Legato takes it out of draft." : "passes, then it is ready to merge." }
-    }
-    if (hasReason(loop, "unknown")) {
-      return { tone: "wait", glyph: "↻", busy: true, label: "Rechecking merge state", why: "Rechecking merge state", who: "GitHub", next: "is working out whether it merges cleanly." }
-    }
-    if (anyDraft(loop) && openLayers(loop).every(layer => (layerStatus(layer).reasons ?? []).every(reason => reason.kind === "draft"))) {
-      return { tone: "wait", glyph: "◇", label: "Draft", why: "Approved, still a draft", who: "Legato", next: "takes it out of draft." }
-    }
+  const noun = decision ? decisionNouns[decision.kind] : ""
+  return { tone: "needs", glyph: "◆", label: noun ? `Waiting for you: ${noun}` : "Waiting for you", why: decision?.reason || loop.work?.reason || phaseWords(loop) }
+}
+
+const untied: Rule = loop => loop.untied ? { tone: "wait", glyph: "○", label: "Not tied to any work", why: phaseWords(loop) } : null
+
+const onReeve: Rule = loop => loop.author?.state !== "reeve" ? null
+  : { tone: "wait", glyph: "◇", label: "Waiting on the Reeve", why: "Waiting on the Reeve: the agent asked it and has no answer yet", who: "The Reeve", next: "answers, then the agent goes on." }
+
+const stalled: Rule = loop => loop.work?.lane === "stalled" ? { tone: "fail", glyph: "⚠", label: stateText(loop.work), why: loop.work.reason || phaseWords(loop) } : null
+
+const failing: Rule = loop => {
+  const held = failingLayers(loop)
+  if (held.length === 0) return null
+  const label = held[0].status.state === "conflicts" ? "Conflicts" : "CI failing"
+  const why = loop.layers.length > 1 ? `The stack can't merge: ${held.map(({ layer, status }) => `#${layer.number} ${status.label}`).join(" · ")}` : held[0].status.label
+  return { tone: "fail", glyph: "✕", label, why, ...authorWho(loop) }
+}
+
+// What each phase of a loop in progress says.
+const phases: Partial<Record<ShippingLoop["phase"], (loop: ShippingLoop) => ShippingStatus>> = {
+  changes_requested: loop => {
+    const open = loop.findings?.open ?? 0
+    return { tone: "agent", glyph: "▸", label: "Agent fixing", why: open ? `Agent fixing ${plural(open, "review finding")}` : "Agent fixing the review's findings",
+      who: loop.author ? "The agent" : "The author", next: `pushes, then pass ${loop.pass + 1} runs.${passesLeft(loop)}` }
+  },
+  reviewing: loop => ({ tone: "agent", glyph: "▸", label: "Reviewing", why: phaseWords(loop), who: "The reviewer", next: "posts what it finds." }),
+  authoring: () => ({ tone: "agent", glyph: "▸", label: "Agent writing", why: "The agent is writing the change", who: "The agent", next: "opens it for review." }),
+  author_away: () => ({ tone: "wait", glyph: "◇", label: "Author away", why: "Waiting for the author to come back", who: "Legato", next: "resumes the author when it can." }),
+  stuck: loop => ({ tone: "wait", glyph: "◇", label: "Stuck", why: loop.reason || phaseWords(loop) }),
+  held: () => ({ tone: "wait", glyph: "◇", label: "Steward held", why: "Approved; the steward no longer watches it" }),
+}
+
+const phase: Rule = loop => phases[loop.phase]?.(loop) ?? null
+
+const blocked: Rule = loop => loop.work?.lane === "blocked" ? { tone: "wait", glyph: "⊘", label: "Blocked", why: loop.work.reason || phaseWords(loop) } : null
+
+// What an approved loop waits for: new commits, CI, GitHub's merge state,
+// the draft, or what else GitHub holds it on.
+const approvedRules: Rule[] = [
+  loop => loop.head_moved ? { tone: "agent", glyph: "▸", label: "New commits", why: "New commits since the approval", who: "The reviewer", next: `reviews them in pass ${loop.pass + 1}.` } : null,
+  loop => {
+    if (!hasReason(loop, "running")) return null
+    const names = [...new Set(openLayers(loop).flatMap(layer => layerStatus(layer).pending ?? []))]
+    return { tone: "wait", glyph: "◌", busy: true, label: "CI running", why: names.length ? `CI running (${names.join(", ")})` : "CI running",
+      who: "CI", next: anyDraft(loop) ? "passes, then Legato takes it out of draft." : "passes, then it is ready to merge." }
+  },
+  loop => hasReason(loop, "unknown") ? { tone: "wait", glyph: "↻", busy: true, label: "Rechecking merge state", why: "Rechecking merge state", who: "GitHub", next: "is working out whether it merges cleanly." } : null,
+  loop => anyDraft(loop) && openLayers(loop).every(layer => (layerStatus(layer).reasons ?? []).every(reason => reason.kind === "draft"))
+    ? { tone: "wait", glyph: "◇", label: "Draft", why: "Approved, still a draft", who: "Legato", next: "takes it out of draft." } : null,
+  loop => {
     const held = openLayers(loop).map(layer => layerStatus(layer)).find(status => status.state !== "ready")
-    if (held) return { tone: "wait", glyph: "◇", label: held.label, why: held.label }
+    return held ? { tone: "wait", glyph: "◇", label: held.label, why: held.label } : null
+  },
+]
+
+const approved: Rule = loop => approvedPhases.has(loop.phase) ? first(approvedRules, loop) : null
+
+const first = (rules: Rule[], loop: ShippingLoop) => rules.reduce<ShippingStatus | null>((found, rule) => found ?? rule(loop), null)
+
+const rules: Rule[] = [ended, ready, needsYou, untied, onReeve, stalled, failing, phase, blocked, approved]
+
+// shippingStatus is what a row says of its loop: the first rule that
+// applies, else its phase.
+export function shippingStatus(loop: ShippingLoop): ShippingStatus {
+  return first(rules, loop) ?? { tone: "wait", glyph: "◇", label: phaseWords(loop), why: loop.work?.reason || phaseWords(loop) }
+}
+
+// reviewSteps are the review's part of the steps.
+function reviewSteps(loop: ShippingLoop, reviewed: boolean): ReadyStep[] {
+  switch (loop.phase) {
+    case "changes_requested": return [{ label: `Pass ${loop.pass}`, state: "done" }, { label: "Fixes", state: "now" }, { label: `Pass ${loop.pass + 1}`, state: "" }]
+    case "reviewing": return [{ label: "Review", state: "now" }]
+    case "authoring": return [{ label: "Writing", state: "now" }, { label: "Review", state: "" }]
+    case "stuck": return [{ label: "Review", state: "bad" }]
   }
-  return { tone: "wait", glyph: "◇", label: phaseWords(loop), why: loop.work?.reason || phaseWords(loop) }
+  return [{ label: "Review", state: reviewed ? "done" : "" }]
+}
+
+// ciStep is where CI stands: failing (which layers, of a stack), running,
+// passed, or not read.
+function ciStep(loop: ShippingLoop): ReadyStep {
+  const held = failingLayers(loop).filter(({ status }) => status.state === "failing")
+  if (held.length > 0) return { label: loop.layers.length > 1 ? `CI: ${held.map(({ layer }) => `#${layer.number}`).join(", ")} failing` : "CI: failing", state: "bad" }
+  if (hasReason(loop, "running")) return { label: "CI", state: "now" }
+  return { label: "CI", state: loop.checks === "passing" ? "done" : "" }
+}
+
+// mergeStateStep is whether GitHub says it merges, once it is reviewed.
+function mergeStateStep(loop: ShippingLoop, ciDone: boolean): ReadyStep {
+  if (hasReason(loop, "conflicts")) return { label: "Merge state", state: "bad" }
+  if (hasReason(loop, "unknown")) return { label: "Merge state", state: "now" }
+  return { label: "Merge state", state: !anyDraft(loop) && ciDone ? "done" : "" }
 }
 
 // readySteps are what is left between now and ready, each done, under way,
 // failing, the operator's, or still to come.
 export function readySteps(loop: ShippingLoop): ReadyStep[] {
-  const steps: ReadyStep[] = []
   const reviewed = loop.ready || approvedPhases.has(loop.phase)
-  switch (loop.phase) {
-    case "changes_requested":
-      steps.push({ label: `Pass ${loop.pass}`, state: "done" }, { label: "Fixes", state: "now" }, { label: `Pass ${loop.pass + 1}`, state: "" })
-      break
-    case "reviewing": steps.push({ label: "Review", state: "now" }); break
-    case "authoring": steps.push({ label: "Writing", state: "now" }, { label: "Review", state: "" }); break
-    case "stuck": steps.push({ label: "Review", state: "bad" }); break
-    default: steps.push({ label: "Review", state: reviewed ? "done" : "" })
-  }
-  const failing = failingLayers(loop).filter(({ status }) => status.state === "failing")
-  if (failing.length > 0) steps.push({ label: loop.layers.length > 1 ? `CI: ${failing.map(({ layer }) => `#${layer.number}`).join(", ")} failing` : "CI: failing", state: "bad" })
-  else if (hasReason(loop, "running")) steps.push({ label: "CI", state: "now" })
-  else steps.push({ label: "CI", state: loop.checks === "passing" ? "done" : "" })
-  const ciDone = steps[steps.length - 1].state === "done"
-  steps.push({ label: "Out of draft", state: anyDraft(loop) ? (ciDone && reviewed ? "now" : "") : "done" })
-  if (reviewed) {
-    const conflicts = hasReason(loop, "conflicts")
-    const settled = !anyDraft(loop) && ciDone
-    steps.push({ label: "Merge state", state: conflicts ? "bad" : hasReason(loop, "unknown") ? "now" : settled ? "done" : "" })
-  }
-  if (loop.author?.state === "reeve") steps.push({ label: "Reeve", state: "now" })
-  if (loop.needs_you) steps.push({ label: "You", state: "you" })
-  steps.push({ label: "Ready", state: loop.ready ? "done" : "" })
-  return steps
+  const ci = ciStep(loop)
+  const ciDone = ci.state === "done"
+  return [
+    ...reviewSteps(loop, reviewed),
+    ci,
+    { label: "Out of draft", state: anyDraft(loop) ? (ciDone && reviewed ? "now" : "") : "done" },
+    ...(reviewed ? [mergeStateStep(loop, ciDone)] : []),
+    ...(loop.author?.state === "reeve" ? [{ label: "Reeve", state: "now" as const }] : []),
+    ...(loop.needs_you ? [{ label: "You", state: "you" as const }] : []),
+    { label: "Ready", state: loop.ready ? "done" : "" },
+  ]
 }
 
 const inFlight = new Set(["reviewing", "submitted", "posting"])
@@ -228,39 +262,45 @@ export function passLabel(loop: ShippingLoop): string {
   return [loop.max_passes ? `Pass ${Math.max(loop.pass, 1)} of ${loop.max_passes}` : `Pass ${Math.max(loop.pass, 1)}`, head ? `head ${short(head)}` : "", anyDraft(loop) ? "draft" : ""].filter(Boolean).join(" · ")
 }
 
+// passEntry is what a pass did; approvedBefore says an earlier pass
+// approved, moved that the head moved since the pass before.
+function passEntry(pass: ShippingPass, approvedBefore: boolean, moved: boolean): HistoryEntry {
+  const at = pass.started_at, head = short(pass.head)
+  if (inFlight.has(pass.state)) return { at, head, kind: "now", text: `Pass ${pass.pass} under way` }
+  if (pass.state === "unable") return { at, head, kind: "back", text: `Pass ${pass.pass} could not finish` }
+  if (pass.verdict !== "clean") return { at, head, kind: "find", text: `Pass ${pass.pass}: ${plural(pass.findings ?? 0, "finding")}, ${pass.blocking ?? 0} blocking` }
+  return { at, head, kind: "ok", text: `Pass ${pass.pass}: approved${approvedBefore ? " again" : ""}`,
+    because: approvedBefore && moved ? "Same review, new head: GitHub shows an approval for each." : undefined }
+}
+
+// passEntries are the passes, with the new commits between two of them.
+function passEntries(passes: ShippingPass[]): HistoryEntry[] {
+  return passes.flatMap((pass, i) => {
+    const prev = passes[i - 1]
+    const moved = !!prev && !!pass.head && !!prev.head && !sameHead(pass.head, prev.head)
+    const approvedBefore = passes.slice(0, i).some(each => each.verdict === "clean")
+    const commits: HistoryEntry[] = moved ? [{ at: pass.started_at, head: short(pass.head), kind: "back", text: "New commits",
+      because: prev.verdict === "clean" ? `The approval was for ${short(prev.head)}, so the change is reviewed again.` : undefined }] : []
+    return [...commits, passEntry(pass, approvedBefore, moved)]
+  })
+}
+
+// sinceLastPass is the new commits since the last pass, while the loop is open.
+function sinceLastPass(loop: ShippingLoop): HistoryEntry[] {
+  const last = loop.passes?.[loop.passes.length - 1]
+  const open = openLayers(loop).map(layer => layerStatus(layer))
+  const head = open.map(status => status.head).find(Boolean)
+  if (!isActive(loop) || !last?.head || !head || sameHead(head, last.head)) return []
+  return [{ at: open.map(status => status.read_at).find(Boolean), head: short(head), kind: "back", text: `New commits since pass ${last.pass}`,
+    because: last.verdict === "clean" ? "The approval does not cover them; the next pass reviews them." : undefined }]
+}
+
 // loopHistory is the loop's passes and what moved between them, oldest
 // first, each a new approval or a step back to draft explained.
 export function loopHistory(loop: ShippingLoop): HistoryEntry[] {
-  const out: HistoryEntry[] = []
-  let approvedBefore = false
-  const passes = loop.passes ?? []
-  passes.forEach((pass, i) => {
-    const prev = passes[i - 1]
-    const moved = prev && pass.head && prev.head && !sameHead(pass.head, prev.head)
-    if (moved) {
-      out.push({ at: pass.started_at, head: short(pass.head), kind: "back", text: "New commits",
-        because: prev.verdict === "clean" ? `The approval was for ${short(prev.head)}, so the change is reviewed again.` : undefined })
-    }
-    const at = pass.started_at, head = short(pass.head)
-    if (inFlight.has(pass.state)) out.push({ at, head, kind: "now", text: `Pass ${pass.pass} under way` })
-    else if (pass.state === "unable") out.push({ at, head, kind: "back", text: `Pass ${pass.pass} could not finish` })
-    else if (pass.verdict === "clean") {
-      out.push({ at, head, kind: "ok", text: `Pass ${pass.pass}: approved${approvedBefore ? " again" : ""}`,
-        because: approvedBefore && moved ? "Same review, new head: GitHub shows an approval for each." : undefined })
-      approvedBefore = true
-    } else {
-      out.push({ at, head, kind: "find", text: `Pass ${pass.pass}: ${plural(pass.findings ?? 0, "finding")}, ${pass.blocking ?? 0} blocking` })
-    }
-  })
-  for (const layer of loop.layers) {
-    if (layer.drafted_by_legato) out.push({ at: layer.drafted_by_legato, kind: "back", text: loop.layers.length > 1 ? `Legato made #${layer.number} a draft for review` : "Legato made it a draft for review" })
-  }
-  const last = passes[passes.length - 1]
-  const head = openLayers(loop).map(layer => layerStatus(layer).head).find(Boolean)
-  if (isActive(loop) && last?.head && head && !sameHead(head, last.head)) {
-    out.push({ at: openLayers(loop).map(layer => layerStatus(layer).read_at).find(Boolean), head: short(head), kind: "back", text: `New commits since pass ${last.pass}`,
-      because: last.verdict === "clean" ? "The approval does not cover them; the next pass reviews them." : undefined })
-  }
+  const drafts: HistoryEntry[] = loop.layers.filter(layer => layer.drafted_by_legato).map(layer =>
+    ({ at: layer.drafted_by_legato, kind: "back", text: loop.layers.length > 1 ? `Legato made #${layer.number} a draft for review` : "Legato made it a draft for review" }))
+  const out = [...passEntries(loop.passes ?? []), ...drafts, ...sinceLastPass(loop)]
   return out.map((entry, i) => ({ entry, i })).sort((a, b) => (a.entry.at ?? "~").localeCompare(b.entry.at ?? "~") || a.i - b.i).map(({ entry }) => entry)
 }
 

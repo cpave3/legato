@@ -52,6 +52,16 @@ const shippingBriefItems = 3
 // answer yet.
 const ShippingAuthorReeve = "reeve"
 
+// shippingProgress is a loop's passes, and while it is active the brief
+// that waits.
+func shippingProgress(ctx context.Context, db *store.Store, loopID string, active bool) ([]ShippingPass, *ShippingBrief) {
+	passes := shippingPasses(ctx, db, loopID)
+	if !active {
+		return passes, nil
+	}
+	return passes, shippingBrief(ctx, db, loopID)
+}
+
 // shippingPasses are a loop's passes, first first, with what each found.
 func shippingPasses(ctx context.Context, db *store.Store, loopID string) []ShippingPass {
 	passes, err := db.ListReviewLoopPasses(ctx, loopID)

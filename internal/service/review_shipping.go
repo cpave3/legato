@@ -375,10 +375,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
 	}
 	loop.HeadMoved = moved && loop.approved()
-	loop.Passes = shippingPasses(ctx, db, rec.ID)
-	if loop.active() {
-		loop.Brief = shippingBrief(ctx, db, rec.ID)
-	}
+	loop.Passes, loop.Brief = shippingProgress(ctx, db, rec.ID, loop.active())
 	return loop
 }
 

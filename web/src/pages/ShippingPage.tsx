@@ -344,21 +344,30 @@ function Ended({ loops, now }: { loops: ShippingLoop[]; now: number }) {
   const fold = useFold(loops)
   return <div className={grouped}>
     <ul id={fold.id} aria-label="Recently ended" className="m-0 list-none p-0">
-      {fold.shown.map(loop => {
-        const status = shippingStatus(loop)
-        const when = loop.settling ? `${loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up` : loop.closed_at ? (ago(loop.closed_at, now) === "now" ? "just now" : `${ago(loop.closed_at, now)} ago`) : ""
-        const passes = loop.passes?.length ? `${loop.passes.length} ${loop.passes.length === 1 ? "pass" : "passes"}` : ""
-        return <li key={loop.loop_id} data-place="ended" className={cn(groupedRow, "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-sm")}>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusChip status={status} />
-            {loop.task ? <Link to={taskLink(loop)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{loop.task.title || loop.task.id}</Link> : <span className="font-medium">{loop.repo}</span>}
-            <span className="flex flex-wrap gap-x-1.5 text-xs text-lw-text-2"><span className="font-lw-mono">{loop.repo}</span>
-              {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}</span>
-          </div>
-          <span className="text-xs text-lw-text-2">{[when, passes].filter(Boolean).join(" · ")}</span>
-        </li>
-      })}
+      {fold.shown.map(loop => <EndedRow key={loop.loop_id} loop={loop} now={now} />)}
     </ul>
     <More fold={fold.more} />
   </div>
+}
+
+// endedWhen says when a loop ended, or that GitHub says so before Legato
+// caught up, and how many passes it took.
+function endedWhen(loop: ShippingLoop, now: number): string {
+  const outcome = loop.outcome === "merged" ? "Merged" : "Closed"
+  const since = loop.closed_at ? ago(loop.closed_at, now) : ""
+  const when = loop.settling ? `${outcome} on GitHub · Legato is catching up` : since === "now" ? "just now" : since && `${since} ago`
+  const passes = loop.passes?.length ?? 0
+  return [when, passes ? `${passes} ${passes === 1 ? "pass" : "passes"}` : ""].filter(Boolean).join(" · ")
+}
+
+function EndedRow({ loop, now }: { loop: ShippingLoop; now: number }) {
+  return <li data-place="ended" className={cn(groupedRow, "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-sm")}>
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <StatusChip status={shippingStatus(loop)} />
+      {loop.task ? <Link to={taskLink(loop)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{loop.task.title || loop.task.id}</Link> : <span className="font-medium">{loop.repo}</span>}
+      <span className="flex flex-wrap gap-x-1.5 text-xs text-lw-text-2"><span className="font-lw-mono">{loop.repo}</span>
+        {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}</span>
+    </div>
+    <span className="text-xs text-lw-text-2">{endedWhen(loop, now)}</span>
+  </li>
 }
