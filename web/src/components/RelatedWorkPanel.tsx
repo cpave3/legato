@@ -10,6 +10,8 @@ import type { LegatoNavigationKind } from "../lib/navigation"
 import { relatedStatusChip, relatedStatusLabel, relatedStatusNote, relatedStatusText, splitRelated } from "../lib/relatedWork"
 import { PullState } from "./PullState"
 import { relatedAgentLabel, relatedLoopState, type RelatedAgent } from "../lib/related-agents"
+import { runForest, treesInOrder, treeUnderWay } from "../lib/relatedRuns"
+import { FinishedWorkRow, WorkCard } from "./RelatedRuns"
 
 const KIND_LABEL: Record<LegatoNavigationKind, string> = {
   plan: "Plan",
@@ -53,11 +55,27 @@ function KindLabel({ item }: { item: RelatedWorkItem }) {
 const row = "flex flex-col gap-0.5 border-b border-[var(--theme-border,#222228)] px-3 py-2.5 text-lw-text no-underline last:border-b-0 hover:bg-lw-raised"
 const rowHead = "flex items-center justify-between gap-2 text-xs text-lw-text-2"
 
+// A review being captured: a quiet line beside the work, which says what it
+// does on hover.
+function CaptureRow({ item }: { item: RelatedWorkItem }) {
+  return (
+    <Link to={item.href} title={relatedStatusNote(item)} className="flex items-center gap-2 rounded-lg border border-lw-line bg-lw-surface px-3 py-2.5 text-lw-text no-underline hover:bg-lw-raised">
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-lw-live" />
+      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+      <span className="shrink-0 text-xs text-lw-text-2">Recording changes</span>
+    </Link>
+  )
+}
+
 // RelatedWorkPanel is the column beside an agent's chat that lists the work
 // of its task: what is still under way, then the card on the board, its pull
 // request, and the plans, designs, reviews and workflow runs that came of it.
+// A workflow run and the runs it started are one piece of work (LEG-793).
 export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId, onClose, mobile }: RelatedWorkPanelProps) {
-  const { inProgress, linked } = splitRelated(items)
+  const { trees, rest } = runForest(items)
+  const going = treesInOrder(trees.filter(treeUnderWay))
+  const finished = trees.filter((tree) => !treeUnderWay(tree))
+  const { inProgress, linked } = splitRelated(rest)
   const prs = card ? taskPullRequests(card) : []
   const container = useRef<HTMLElement>(null)
 
@@ -75,9 +93,11 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
         </button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-        {inProgress.length > 0 && (
+        {(going.length > 0 || inProgress.length > 0) && (
           <Group label="In progress">
+            {going.map((tree) => <WorkCard key={tree.run.id} root={tree} mobile={mobile} />)}
             {inProgress.map((item) => {
+              if (item.kind === "review" && item.status === "capturing") return <CaptureRow key={`${item.kind}:${item.id}`} item={item} />
               const note = relatedStatusNote(item)
               return (
                 <Link key={`${item.kind}:${item.id}`} to={item.href} className="flex flex-col gap-1.5 rounded-lg border border-[var(--theme-border,#2d3a33)] bg-lw-surface px-3 py-2.5 text-lw-text no-underline hover:bg-lw-raised">
@@ -166,6 +186,7 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
                 <span className="truncate">{item.title}</span>
               </Link>
             ))}
+            {finished.map((tree) => <FinishedWorkRow key={tree.run.id} root={tree} mobile={mobile} className={row} />)}
           </div>
         </Group>
         <span className="px-1 text-xs text-lw-faint">Plans, designs, reviews and PRs this agent creates appear here.</span>
