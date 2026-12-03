@@ -120,10 +120,13 @@ function passesLeft(loop: ShippingLoop): string {
 // applies is the row's.
 type Rule = (loop: ShippingLoop) => ShippingStatus | null
 
+// An ended loop says how it ended as the server sums it up (what became of
+// each pull request: merged, closed, or each of a mix; LEG-787), else its
+// outcome's word.
 const ended: Rule = loop => {
   if (isActive(loop)) return null
-  const label = outcomeWord(loop.outcome)
-  return { tone: loop.outcome === "merged" ? "merged" : "wait", glyph: "■", label, why: label }
+  const label = loop.summary || outcomeWord(loop.outcome)
+  return { tone: loop.outcome === "merged" || label === "Merged" ? "merged" : "wait", glyph: "■", label, why: label }
 }
 
 const ready: Rule = loop => {
