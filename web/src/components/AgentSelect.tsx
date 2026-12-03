@@ -628,7 +628,8 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
   return (
     // min-w-0: a flex item is never narrower than its content otherwise, and
     // a long title would push the buttons beside it off a phone's screen.
-    <div ref={containerRef} className="relative min-w-0 flex-1">
+    // Not positioned: the open list hangs from the picker bar around it.
+    <div ref={containerRef} className="min-w-0 flex-1">
       <PickerTrigger
         agent={all.find((a) => a.task_id === selectedId)}
         group={selectedGroup}
@@ -639,7 +640,9 @@ export function AgentSelect({ agents: all, selectedId, onSelect, reeve, grouping
       />
 
       {open && (
-        <div role="group" aria-label="Running agents" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[60vh] overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface font-lw shadow-xl">
+        // As wide as the bar, inside its padding (inset-x-2 is its p-2), and
+        // 4px under the trigger: the bar's bottom less its padding and gap.
+        <div role="group" aria-label="Running agents" className="absolute inset-x-2 top-[calc(100%-4px)] z-50 max-h-[60vh] overflow-y-auto rounded-lg border border-lw-line-strong bg-lw-surface font-lw shadow-xl">
           <ListHead {...list} reeve={reeve} onClose={close} />
           {empty && <EmptyList filter={filter} onStageFilter={onStageFilter} />}
           <div ref={treeRef} role="tree" aria-label="Agents" onKeyDown={onTreeKey}>
@@ -661,11 +664,12 @@ interface AgentPickerBarProps extends AgentSelectProps {
 
 // AgentPickerBar is the top of the agents page on a phone, where there is no
 // room for the list: the agent in view, which opens the others, then usage,
-// the ensemble and a new agent.
+// the ensemble and a new agent. The open list spans the bar, so it is as
+// wide as the screen less the bar's padding.
 export function AgentPickerBar({ onEnsemble, onSpawn, usage, ...picker }: AgentPickerBarProps) {
   const square = "flex size-11 shrink-0 items-center justify-center rounded-lg transition-colors"
   return (
-    <div className="flex shrink-0 items-center gap-1.5 border-b border-[var(--theme-border,#222228)] bg-lw-ground p-2">
+    <div className="relative flex shrink-0 items-center gap-1.5 border-b border-[var(--theme-border,#222228)] bg-lw-ground p-2">
       <AgentSelect {...picker} />
       {usage}
       <button type="button" onClick={onEnsemble} aria-label="Ensemble" title="Ensemble: every agent at once" className={cn(square, "text-[var(--theme-text,#c9c8d0)] hover:bg-lw-raised hover:text-lw-text")}>

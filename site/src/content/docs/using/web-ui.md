@@ -84,7 +84,7 @@ Once any agent is in a group, the list shows agents by group: the groups in `gro
 - **Manage groups:** **New group** under the list makes an empty group to drag agents into; your browser keeps it until you delete it. A group's `⋯` menu has **Rename group**, **Delete group** (its agents become ungrouped) and **Collapse all others**. A group in `groups.defaults` keeps its header after you delete or rename it; take it out of that setting to remove it.
 - **List by state:** the button beside **Ensemble** switches between the list by group and the list by state. Your browser remembers the choice.
 
-On a phone, the agent picker lists the same groups and tasks, and a tap on a group's header collapses it. A task's header opens its agent that needs you; its chevron collapses it. The picker's line under the title names the slot of the agent in view, such as `Needs you · reviewer · 3m`. From a keyboard, Enter or ↓ on the picker opens it; ↑ and ↓ move, → and ← open and close a task, Home and End go to the ends, Enter opens, typing jumps to a task or agent by name, and Esc closes.
+On a phone, the agent picker opens a list as wide as the screen, with the same groups and tasks, and a tap on a group's header collapses it. A task's header opens its agent that needs you; its chevron collapses it. The picker's line under the title names the slot of the agent in view, such as `Needs you · reviewer · 3m`. From a keyboard, Enter or ↓ on the picker opens it; ↑ and ↓ move, → and ← open and close a task, Home and End go to the ends, Enter opens, typing jumps to a task or agent by name, and Esc closes.
 
 An agent shows in one of two ways:
 
