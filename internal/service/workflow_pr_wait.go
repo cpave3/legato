@@ -81,12 +81,17 @@ type PRWaitExecutor struct {
 	// bus hears of a read that differs (StartPRWaitLoop).
 	bus  *events.Bus
 	seen map[string]string
+	// now is the clock an orphaned attempt's age is read by.
+	now func() time.Time
 }
 
 // NewPRWaitExecutor waits on the pull requests reader reads.
 func NewPRWaitExecutor(reader PRStateReader) *PRWaitExecutor {
-	return &PRWaitExecutor{reader: reader, seen: map[string]string{}}
+	return &PRWaitExecutor{reader: reader, seen: map[string]string{}, now: time.Now}
 }
+
+// SetClock replaces the clock an orphaned attempt's age is read by.
+func (e *PRWaitExecutor) SetClock(now func() time.Time) { e.now = now }
 
 // remember keeps what blocks an attempt's pull request, and says whether
 // that changes what its needs-you item says: a first read, or a blocker
@@ -215,6 +220,7 @@ func (s *WorkflowService) checkPRWaits(ctx context.Context) ([]string, error) {
 	if !ok {
 		return nil, nil
 	}
+	s.adoptOrphanedPRWaits(ctx, executor)
 	attempts, err := s.WaitingAttempts(ctx, PRWaitStepType)
 	if err != nil {
 		return nil, err
@@ -270,6 +276,44 @@ func (s *WorkflowService) checkPRWaits(ctx context.Context) ([]string, error) {
 		}
 	}
 	return changed, errors.Join(errs...)
+}
+
+// prWaitOrphanAge is how long a github.pr.wait attempt may stay running
+// before a check takes it for one no process will finish. Its start is
+// one read of GitHub, bounded by the client's 30-second timeout, so a live
+// start never lasts this long.
+const prWaitOrphanAge = advanceClaimStale
+
+// adoptOrphanedPRWaits makes every github.pr.wait attempt left running
+// longer than prWaitOrphanAge wait, so the check after it reads its pull
+// request again (LEG-790). An attempt is written running before its
+// start reads GitHub, and every outcome of that read is written after it:
+// a process that stops, or whose context ends, mid-read writes none, and
+// only waiting attempts are checked. The start only reads, so treating
+// the attempt as waiting loses nothing.
+func (s *WorkflowService) adoptOrphanedPRWaits(ctx context.Context, executor *PRWaitExecutor) {
+	if s.recordOnly {
+		return
+	}
+	running, err := s.store.ListWorkflowAttemptsByExecutor(ctx, PRWaitStepType, "running")
+	if err != nil {
+		log.Printf("workflows: running pull request waits: %v", err)
+		return
+	}
+	for _, attempt := range running {
+		started, ok := parseStoreTime(attempt.StartedAt)
+		if !ok || executor.now().Sub(started) < prWaitOrphanAge {
+			continue
+		}
+		if err := s.store.WaitWorkflowStepOnService(ctx, attempt.RunID, attempt.Path, attempt.ID); err != nil {
+			if !errors.Is(err, store.ErrWorkflowStateConflict) {
+				log.Printf("workflows: taking up %s of %s, left running: %v", attempt.Path, attempt.RunID, err)
+			}
+			continue
+		}
+		log.Printf("workflows: %s of %s was left running since %s: checking its pull request again", attempt.Path, attempt.RunID, attempt.StartedAt)
+		s.changed(ctx, attempt.RunID, attempt.Path, WorkflowChangeStepWaiting)
+	}
 }
 
 // attemptWith is the resolved with of an attempt's step.

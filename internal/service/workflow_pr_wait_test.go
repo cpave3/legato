@@ -194,3 +194,67 @@ func TestThePRWaitLoopChecksOnAPRRefresh(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// stoppingPRStates is GitHub read by a process that stops mid-read: the
+// first read cancels the context it was given, as a restart does, and
+// fails with it; later reads are states's.
+type stoppingPRStates struct {
+	*fakePRStates
+	cancel  context.CancelFunc
+	stopped bool
+}
+
+func (s *stoppingPRStates) PullRequestState(ctx context.Context, repo string, number int) (PRState, error) {
+	if !s.stopped {
+		s.stopped = true
+		s.cancel()
+		return PRState{}, ctx.Err()
+	}
+	return s.fakePRStates.PullRequestState(ctx, repo, number)
+}
+
+// LEG-790: a process that stops while the step's first read is in flight
+// writes none of its outcomes, so the attempt is left running. Once it is
+// older than any live start could be, the next check takes it up and
+// completes it when its pull request has merged.
+func TestAPRWaitLeftRunningByAStopMidStartIsCheckedAgain(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	states := &stoppingPRStates{fakePRStates: &fakePRStates{states: map[string]PRState{"acme/widget#12": {State: PRStateMerged}}}, cancel: cancel}
+	executor := NewPRWaitExecutor(states)
+	workflows := NewWorkflowService(db, []WorkflowExecutor{executor, NewTaskContextExecutor(NewBoardService(db, nil))})
+	def, err := workflowengine.Parse("wait.yaml", []byte(strings.ReplaceAll(prWaitWorkflow, "UNTIL", "merged")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The run is written before its context ends; Start cannot read it back.
+	_, _ = workflows.Start(ctx, def, nil)
+	runs, err := db.ListWorkflowRuns(context.Background(), store.WorkflowRunFilter{})
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("runs = %v, %v", runs, err)
+	}
+	runID := runs[0].ID
+	if status, _ := stepStatus(t, workflows, runID, "merged"); status != "running" {
+		t.Fatalf("step = %s; want running, as a stop mid-start leaves it", status)
+	}
+	// A check while a live start could still be reading leaves it alone.
+	if err := workflows.CheckPRWaits(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := stepStatus(t, workflows, runID, "merged"); status != "running" {
+		t.Fatalf("step = %s; a fresh start is not an orphan", status)
+	}
+	executor.SetClock(func() time.Time { return time.Now().Add(3 * time.Minute) })
+	if err := workflows.CheckPRWaits(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	status, after := stepStatus(t, workflows, runID, "merged")
+	if status != "succeeded" || after.Run.Status != "succeeded" {
+		t.Fatalf("step = %s, run = %s; want the orphan completed on its merged pull request", status, after.Run.Status)
+	}
+}
