@@ -65,7 +65,9 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
         <span className="rounded border border-sky-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-sky-300">{item.kind_label}</span>
         <span className={cn("rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide", severityTone[item.severity] ?? severityTone.low)}>{item.severity}</span>
         {brief.previous_id && <span className="rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400">{changeWord[item.change] ?? item.change}</span>}
-        {item.outcome && <span className="rounded border border-emerald-800 px-1.5 py-0.5 text-[10px] text-emerald-300">{outcomeWord[item.outcome] ?? item.outcome}</span>}
+        {item.outcome && <span className="rounded border border-emerald-800 px-1.5 py-0.5 text-[10px] text-emerald-300">
+          {outcomeWord[item.outcome] ?? item.outcome}{item.carried_revision ? ` in revision ${item.carried_revision}` : ""}
+        </span>}
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">{item.title}</h3>
       </header>
       <p className="text-sm text-zinc-300"><span className="font-medium text-zinc-400">Why a person: </span>{item.why_human}</p>
@@ -84,6 +86,12 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
         )
       })}
       {item.outcome_note && <p className="text-xs text-zinc-400">Your note: {item.outcome_note}</p>}
+      {!item.outcome && item.prior_outcome && !resolved && (
+        <p className="text-xs text-amber-300">
+          You {item.prior_outcome} this in revision {item.prior_revision}{item.prior_outcome_note ? `: “${item.prior_outcome_note}”` : ""}.
+          {item.change === "changed" ? " It has changed since." : ""}
+        </p>
+      )}
       {questions.length > 0 && <ul aria-label="Questions" className="space-y-1 text-xs text-zinc-400">
         {questions.map((q) => <li key={q.key}>{q.author === "user" ? "You asked" : "The author"}: {q.body}</li>)}
       </ul>}
@@ -123,7 +131,10 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const open = brief.items.filter((item) => item.change !== "resolved")
+  // Items resolved in an earlier revision whose subject has not moved come
+  // over with their outcome (LEG-775): they need nothing new of you.
+  const carried = brief.items.filter((item) => item.change !== "resolved" && !!item.carried_revision)
+  const open = brief.items.filter((item) => item.change !== "resolved" && !item.carried_revision)
   const resolved = brief.items.filter((item) => item.change === "resolved")
 
   async function act(run: () => Promise<void>) {
@@ -183,12 +194,21 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
       ) : brief.state === "failed" ? (
         <InlineNotice variant="error" className="text-xs">The brief could not be written: {brief.reason}</InlineNotice>
       ) : open.length === 0 ? (
-        <p className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-300">Nothing needs you.</p>
+        <p className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-300">{carried.length > 0 ? "Nothing new needs you." : "Nothing needs you."}</p>
       ) : (
         <div className="space-y-3">
           {open.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome}
             questions={questionsFor(item, brief, messages)} />)}
         </div>
+      )}
+      {carried.length > 0 && brief.state !== "collecting" && brief.state !== "briefing" && (
+        <details className="rounded-lg border border-zinc-800 p-2">
+          <summary className="cursor-pointer text-xs text-zinc-400">Already resolved ({carried.length})</summary>
+          <div className="mt-2 space-y-2">
+            {carried.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome}
+              questions={questionsFor(item, brief, messages)} />)}
+          </div>
+        </details>
       )}
       {resolved.length > 0 && (
         <details className="rounded-lg border border-zinc-800 p-2">
