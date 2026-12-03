@@ -26,6 +26,10 @@ pub struct Server {
     /// The server's tint, as /api/meta last gave it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tint: Option<String>,
+    /// The port of the server's design content origin, as /api/meta last
+    /// gave it: its page may load design frames from there (LEG-773).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design_port: Option<u16>,
     /// The device each key is enrolled as on this server, by key ID.
     #[serde(default)]
     pub devices: BTreeMap<String, String>,

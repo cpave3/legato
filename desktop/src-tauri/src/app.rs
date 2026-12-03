@@ -255,8 +255,11 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
         .on_navigation(move |url| {
             if url.scheme() != bridge::SCHEME {
                 // The page never leaves its server: another site opens in the
-                // system's browser and the navigation is cancelled.
-                if links::classify(&server_url, url) == links::Link::External {
+                // system's browser and the navigation is cancelled. A frame's
+                // navigation comes here too: a design's frames on the server's
+                // content origin load (LEG-773).
+                let design_port = handle.state::<Desktop>().store.lock().unwrap().server(&server_id).and_then(|s| s.design_port);
+                if links::navigation(&server_url, design_port, url) == links::Link::External {
                     links::open_in_background(url.clone());
                     return false;
                 }
@@ -2288,6 +2291,8 @@ pub struct Status {
     theme_error: Option<String>,
     version: Option<String>,
     tint: Option<String>,
+    /// The port of the server's design content origin (LEG-773).
+    design_port: Option<u16>,
     approvals: Vec<Value>,
 }
 
@@ -2307,13 +2312,15 @@ async fn poll(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<Status>
         }).await;
         out.push(status);
     }
-    // Keep each tint, so the dock has it while a server is down.
+    // Keep each tint, so the dock has it while a server is down, and each
+    // design content port, so a page opened before the next poll has it.
     let mut store = desktop.store.lock().unwrap();
     let mut changed = false;
     for st in out.iter().filter(|s| s.online) {
         if let Some(s) = store.server_mut(&st.id) {
-            if s.tint != st.tint {
+            if s.tint != st.tint || s.design_port != st.design_port {
                 s.tint = st.tint.clone();
+                s.design_port = st.design_port;
                 changed = true;
             }
         }
@@ -2326,7 +2333,7 @@ async fn poll(app: AppHandle, desktop: State<'_, Desktop>) -> Result<Vec<Status>
 
 /// The native poll transport, including the metadata handoff before approvals.
 async fn poll_server(id: String, connection: Result<Client, String>, mut metadata: impl FnMut(&Value) -> Result<(), String>) -> Status {
-    let offline = |error| Status { id: id.clone(), online: false, error: Some(error), theme_error: None, version: None, tint: None, approvals: vec![] };
+    let offline = |error| Status { id: id.clone(), online: false, error: Some(error), theme_error: None, version: None, tint: None, design_port: None, approvals: vec![] };
     let c = match connection { Ok(c) => c, Err(error) => return offline(error) };
     let meta = match c.get("/api/meta").await { Ok(meta) => meta, Err(error) => return offline(error) };
     let theme_error = metadata(&meta).err();
@@ -2335,6 +2342,7 @@ async fn poll_server(id: String, connection: Result<Client, String>, mut metadat
         id, online: true, error: None, theme_error,
         version: meta["version"].as_str().map(String::from),
         tint: meta["tint"].as_str().filter(|t| !t.is_empty()).map(String::from),
+        design_port: meta["design_content_port"].as_u64().and_then(|p| u16::try_from(p).ok()),
         approvals,
     }
 }
@@ -3280,6 +3288,35 @@ console.log(JSON.stringify(storage));"#);
         assert_eq!(theme::effective(&store.state, Some(&a.id)), AppTheme::Legato);
         store.remove_server(&a.id).unwrap();
         assert_eq!(theme::effective(&store.state, Some(&a.id)), AppTheme::Legato);
+    }
+
+    /// The design content port /api/meta gives (LEG-773), which lets a
+    /// server's page load its design frames.
+    #[tokio::test]
+    async fn the_poll_reads_the_design_content_port_from_meta() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        for (meta, expected) in [
+            (json!({"design_content_port": 3081}), Some(3081)),
+            (json!({}), None),
+            (json!({"design_content_port": 70000}), None),
+            (json!({"design_content_port": "3081"}), None),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}", listener.local_addr().unwrap());
+            let fixture = tokio::spawn(async move {
+                for body in [meta.to_string(), "{\"approvals\":[]}".to_string()] {
+                    let (mut stream, _) = listener.accept().await.unwrap();
+                    let mut request = vec![0; 8192];
+                    let _ = stream.read(&mut request).await.unwrap();
+                    let reply = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                    stream.write_all(reply.as_bytes()).await.unwrap();
+                }
+            });
+            let status = poll_server("a".into(), Client::new(&url, None, None), |_| Ok(())).await;
+            fixture.await.unwrap();
+            assert!(status.online);
+            assert_eq!(status.design_port, expected);
+        }
     }
 
     /// The commands build.rs makes permissions for are generate_handler!'s,
