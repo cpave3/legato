@@ -118,6 +118,7 @@ Some documents are for reading, not for approving: a spec a workflow refines, a 
 - A published plan never enters the plan queue, [Attention](/legato/using/attention/) or Needs you, and has no Approve, Request changes or Reject. You can still comment on it and ask about it.
 - Each plan has a **kind**: `plan` (the default), `spec`, `triage` or `design`. The plan's page and the task's **Plans** tab show it as a label.
 - A workflow publishes one with the `plan.publish` step, or the `refine` workflow does for each round (see [Workflows](/legato/using/workflows/#publishing-a-plan-planpublish)). An agent publishes one with `legato plan submit <bundle> --kind spec --no-approval`.
+- A workflow reads one back with the `plan.read` step, the latest revision or the one it names, to put in an agent's prompt or pass on as a file (see [Workflows](/legato/using/workflows/#reading-a-plan-planread)).
 - Submitting again under the same name adds a revision to the same plan. A plan keeps its kind and approval unless the submission says otherwise.
 
 ## Revisions and the diff
