@@ -375,3 +375,30 @@ func workflowArtifactMediaType(declared, path string) string {
 	}
 	return mediaType
 }
+
+// Keep keeps data that a step made itself, not an agent's file, as the
+// attempt's file output key: a managed copy and its artifact row, as a
+// collected file is kept, so later steps that take only the run's own
+// files (body_path) accept it. name is the file's name, recorded as its
+// original path. Keeping the same content again returns the copy kept.
+func (c *WorkflowOutputCollector) Keep(ctx context.Context, step ResolvedWorkflowStep, key, name, mediaType string, data []byte) (*store.WorkflowArtifact, error) {
+	file := &workflowFile{data: data, digest: digestBytes(data), extension: filepath.Ext(name)}
+	if existing, err := c.store.GetWorkflowArtifactByAttemptOutput(ctx, step.AttemptID, key); err == nil {
+		if existing.Digest != file.digest {
+			return nil, fmt.Errorf("file output %q was already kept with different content", key)
+		}
+		return existing, nil
+	} else if err != store.ErrNotFound {
+		return nil, err
+	}
+	req := WorkflowOutputRequest{RunID: step.RunID, StepID: step.StepID, AttemptID: step.AttemptID, TaskID: step.TaskID}
+	artifact, err := c.keepFile(req, key, workflowengine.Output{Type: "file", MediaType: mediaType}, name, file)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.store.InsertWorkflowArtifact(ctx, *artifact); err != nil {
+		_ = os.Remove(artifact.ManagedPath)
+		return nil, err
+	}
+	return artifact, nil
+}

@@ -783,6 +783,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "plan.read"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.plan.read"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -1236,6 +1258,7 @@
             "refine.answer",
             "refine.close",
             "plan.publish",
+            "plan.read",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -1918,6 +1941,28 @@
           "if": {
             "properties": {
               "type": {
+                "const": "plan.read"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "with": {
+                "$ref": "#/definitions/with.plan.read"
+              }
+            },
+            "required": [
+              "with"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "burnlite.task.close"
               }
             },
@@ -2474,6 +2519,7 @@
             "refine.answer",
             "refine.close",
             "plan.publish",
+            "plan.read",
             "burnlite.task.close",
             "ticket.create",
             "ticket.comment",
@@ -6196,6 +6242,114 @@
         "type": "plan.publish"
       }
     },
+    "with.plan.read": {
+      "additionalProperties": false,
+      "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt, attach it, or publish it. A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
+      "properties": {
+        "name": {
+          "description": "The plan's name on its task, as plan.publish or legato plan submit named it",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "string",
+            "label": "Plan name",
+            "order": 2
+          }
+        },
+        "optional": {
+          "default": false,
+          "description": "A task with no plan of that name gives empty outputs (revision 0) and the step succeeds, instead of failing with plan_not_found; a missing revision still fails",
+          "type": "boolean",
+          "x-legato": {
+            "expressions": false,
+            "kind": "boolean",
+            "label": "Carry on when there is no plan",
+            "order": 4
+          }
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "pattern": "\\$\\{\\{[^}]*\\}\\}",
+              "type": "string"
+            }
+          ],
+          "description": "The revision to read; the latest when empty",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "integer",
+            "label": "Revision",
+            "order": 3
+          }
+        },
+        "task": {
+          "description": "The task the plan is on",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "essential": true,
+            "expressions": true,
+            "kind": "task_or_id",
+            "label": "On the task",
+            "order": 1
+          }
+        }
+      },
+      "required": [
+        "task",
+        "name"
+      ],
+      "title": "Read a plan",
+      "type": "object",
+      "x-legato": {
+        "declared_outputs": false,
+        "group": "Board",
+        "outputs": [
+          {
+            "description": "The revision's Markdown, as stored; its images are not copied",
+            "name": "markdown",
+            "type": "string"
+          },
+          {
+            "description": "The revision read; 0 when optional and there is no plan",
+            "name": "revision",
+            "type": "integer"
+          },
+          {
+            "description": "The plan's ID",
+            "name": "plan_id",
+            "type": "string"
+          },
+          {
+            "description": "The plan's status, such as published, proposed, approved or changes_requested",
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "description": "What the document is: plan, spec, triage or design",
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "description": "The revision's Markdown as a file the run keeps (text/markdown), for a later step's body_path",
+            "name": "path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "name",
+          "revision"
+        ],
+        "type": "plan.read"
+      }
+    },
     "with.refine.answer": {
       "additionalProperties": false,
       "description": "Send the round's findings to the author's agent (resumed when it is not running), and wait for it to resolve each blocking one: an edit, a statement in the artifact that it is out of scope and why, or a contest with evidence the critic could check. It may decline a minor one. An answer only in a reply is refused.",
@@ -9039,6 +9193,42 @@
         ],
         "title": "Publish a plan",
         "type": "plan.publish"
+      },
+      {
+        "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt, attach it, or publish it. A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
+        "group": "Board",
+        "outputs": [
+          {
+            "name": "markdown",
+            "type": "string"
+          },
+          {
+            "name": "revision",
+            "type": "integer"
+          },
+          {
+            "name": "plan_id",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "kind",
+            "type": "string"
+          },
+          {
+            "name": "path",
+            "type": "string"
+          }
+        ],
+        "summary": [
+          "name",
+          "revision"
+        ],
+        "title": "Read a plan",
+        "type": "plan.read"
       },
       {
         "description": "Close the Burnlite ticket a task was imported from, with a reason and a summary. Needs Legato connected to Burnlite with write access.",

@@ -132,6 +132,13 @@ func NewWorkflowServiceWithOutputs(s *store.Store, executors []WorkflowExecutor,
 		}
 	}
 	service := &WorkflowService{store: s, executors: registry, collector: NewWorkflowOutputCollector(s, dataDir)}
+	// An executor that makes files of its own keeps them as the run's
+	// (plan.read).
+	for _, executor := range executors {
+		if keeper, ok := executor.(workflowFileKeeper); ok {
+			keeper.keepFilesWith(service.collector)
+		}
+	}
 	// An executor that cleans up after a run however it ends hears every
 	// run's end (refine's close).
 	for _, executor := range executors {
