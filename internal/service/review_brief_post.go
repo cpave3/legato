@@ -192,8 +192,13 @@ func briefCommentBody(repo string, view *ReviewBriefView, items []ReviewBriefIte
 			}
 			fmt.Fprintf(&b, "\n**Where:** [`%s:%d–%d`](https://github.com/%s/blob/%s/%s#L%d-L%d)\n", a.Path, a.StartLine, a.EndLine, repo, sha, a.Path, a.StartLine, a.EndLine)
 		}
-		if item.Outcome != "" {
+		switch {
+		case item.Outcome != "" && item.CarriedRevision > 0:
+			fmt.Fprintf(&b, "\n_The operator %s it in revision %d._\n", item.Outcome, item.CarriedRevision)
+		case item.Outcome != "":
 			fmt.Fprintf(&b, "\n_The operator %s it._\n", item.Outcome)
+		case item.PriorOutcome != "":
+			fmt.Fprintf(&b, "\n_The operator %s it in revision %d; it has changed since._\n", item.PriorOutcome, item.PriorRevision)
 		}
 	}
 	fmt.Fprintf(&b, "\n---\nReview brief revision %d, written by Legato after the review loop approved.", view.Revision)

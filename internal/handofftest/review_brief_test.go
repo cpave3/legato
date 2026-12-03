@@ -265,6 +265,30 @@ func TestThePreviousBriefsPipelineItemsAreNotRepeatedToTheBriefer(t *testing.T) 
 	}
 }
 
+// The briefer is told that an item's change is judged by the lines it
+// points at, not its words, and which revision each outcome came from
+// (LEG-775).
+func TestTheBrieferIsToldAnItemsChangeIsJudgedByItsLines(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Stays", "q1", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.acknowledge(t, first.BriefID, "Stays")
+	r.tick()
+	r.tick()
+	spawned := r.worker.Tmux.Spawned()
+	_, previous, _ := strings.Cut(briefOf(t, spawned[len(spawned)-1]), "## The previous brief")
+	previous, _, _ = strings.Cut(previous, "## The rules of a brief")
+	for _, want := range []string{"Stays [the operator acknowledged it in revision 1]", "rewording an item does not reopen it"} {
+		if !strings.Contains(previous, want) {
+			t.Errorf("the previous brief's section lacks %q: %s", want, previous)
+		}
+	}
+}
+
 func TestABriefOfNothingSaysNothingIsNeeded(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.approvedForBrief(t)
@@ -394,6 +418,23 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	}
 	if got["Is new"].Change != service.BriefChangeNew || got["Is new"].PriorOutcome != "" || got["Goes away"].Change != service.BriefChangeResolved || len(items) != 5 {
 		t.Fatalf("items %+v", got)
+	}
+	// The brief as the web UI reads it says where each came from.
+	read, err := outcomes.Brief(ctx, second.BriefID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range read.Items {
+		switch item.Title {
+		case "Stays, in other words":
+			if item.CarriedRevision != 1 || item.Outcome != service.BriefAcknowledged {
+				t.Fatalf("carried item as read %+v", item)
+			}
+		case "Will change":
+			if item.PriorOutcome != service.BriefAcknowledged || item.PriorOutcomeNote != "seen" || item.PriorRevision != 1 {
+				t.Fatalf("reopened item as read %+v", item)
+			}
+		}
 	}
 	r.tick()
 	view = r.show(t, view.Run.ID)

@@ -166,6 +166,15 @@ type ReviewBriefItemView struct {
 	OutcomeNote string        `json:"outcome_note,omitempty"`
 	OutcomeAt   string        `json:"outcome_at,omitempty"`
 	LoopItemID  string        `json:"loop_item_id,omitempty"`
+	// CarriedRevision is the revision where the operator gave the outcome
+	// this item carries over from an earlier brief; 0 when given here.
+	CarriedRevision int `json:"carried_revision,omitempty"`
+	// PriorOutcome, PriorOutcomeNote and PriorRevision are the outcome an
+	// earlier revision's item had when this one starts open again: what
+	// changed since is for the operator to judge.
+	PriorOutcome     string `json:"prior_outcome,omitempty"`
+	PriorOutcomeNote string `json:"prior_outcome_note,omitempty"`
+	PriorRevision    int    `json:"prior_revision,omitempty"`
 }
 
 // ReviewBriefView is a brief with its items, as the review tour and the API
@@ -199,7 +208,8 @@ func briefItemKey(kind string, source BriefSource, anchors []BriefAnchor) string
 func briefItemView(item store.ReviewBriefItem) ReviewBriefItemView {
 	view := ReviewBriefItemView{ID: item.ID, Key: item.Key, Kind: item.Kind, KindLabel: BriefKindLabel(item.Kind), Severity: item.Severity, Risk: item.Severity,
 		Title: item.Title, WhyHuman: item.WhyHuman, Check: item.CheckText, Change: item.Change, Outcome: item.Outcome, OutcomeNote: item.OutcomeNote,
-		OutcomeAt: item.OutcomeAt, LoopItemID: item.LoopItemID, Anchors: []BriefAnchor{}}
+		OutcomeAt: item.OutcomeAt, LoopItemID: item.LoopItemID, Anchors: []BriefAnchor{}, CarriedRevision: item.CarriedRevision,
+		PriorOutcome: item.PriorOutcome, PriorOutcomeNote: item.PriorOutcomeNote, PriorRevision: item.PriorRevision}
 	_ = json.Unmarshal([]byte(item.Source), &view.Source)
 	_ = json.Unmarshal([]byte(item.Anchors), &view.Anchors)
 	if view.Anchors == nil {
