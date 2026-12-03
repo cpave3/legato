@@ -44,6 +44,12 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+// What a linked item is, with a design's revision.
+function KindLabel({ item }: { item: RelatedWorkItem }) {
+  if (item.revision === undefined) return <span>{KIND_LABEL[item.kind]}</span>
+  return <span>{KIND_LABEL[item.kind]} · <span className="font-lw-mono">r{item.revision}</span></span>
+}
+
 const row = "flex flex-col gap-0.5 border-b border-[var(--theme-border,#222228)] px-3 py-2.5 text-lw-text no-underline last:border-b-0 hover:bg-lw-raised"
 const rowHead = "flex items-center justify-between gap-2 text-xs text-lw-text-2"
 
@@ -154,7 +160,7 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
             {linked.map((item) => (
               <Link key={`${item.kind}:${item.id}`} to={item.href} className={row}>
                 <span className={rowHead}>
-                  <span>{KIND_LABEL[item.kind]}{item.revision !== undefined && <> · <span className="font-lw-mono">r{item.revision}</span></>}</span>
+                  <KindLabel item={item} />
                   <span className={relatedStatusText(item.status)}>{relatedStatusLabel(item.status)}</span>
                 </span>
                 <span className="truncate">{item.title}</span>

@@ -12,6 +12,9 @@ interface AsyncState {
   refresh: () => Promise<void>
 }
 
+// The changes that name the task they are of.
+const TASK_CHANGES = new Set<WSMessage["type"]>(["plan_changed", "review_changed", "design_changed"])
+
 /**
  * Fetches related plans/designs/reviews/workflows for a task and keeps them fresh via
  * plan_changed / design_changed / review_changed / workflow_changed WebSocket events targeting
@@ -55,9 +58,7 @@ export function useTaskActivity(taskId: string): AsyncState {
     // A run's changes come several at once: one refetch for them.
     const refreshRuns = coalesce(() => void refresh())
     const unsubscribe = subscribe((message: WSMessage) => {
-      if (message.type === "plan_changed" && message.task_id === taskId) return void refresh()
-      if (message.type === "review_changed" && message.task_id === taskId) return void refresh()
-      if (message.type === "design_changed" && message.task_id === taskId) return void refresh()
+      if (TASK_CHANGES.has(message.type) && message.task_id === taskId) return void refresh()
       // workflow_changed carries no task_id; refetch so workflow-spawned agents
       // reflect step transitions. The activity endpoint filters to this task.
       if (isRunChange(message)) refreshRuns()
