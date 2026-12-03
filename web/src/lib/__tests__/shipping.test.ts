@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { authorAwayWords, phaseWords, refreshErrorWords, updatedWords, type ShippingLoop } from "../shipping"
+import { authorAwayWords, phaseWords, refreshErrorWords, replacedWords, updatedWords, type ShippingLoop } from "../shipping"
 import type { CardWork } from "../card-work-types"
 import { pull } from "./fixtures/pullStatuses"
 
@@ -45,5 +45,16 @@ describe("refreshErrorWords", () => {
       .toBe("GitHub refused the read of acme/widget: GitHub answered 404: Not Found")
     expect(refreshErrorWords({ code: "unavailable", message: "Legato has no reviewer App to read the pull requests with" }, now))
       .toBe("Legato has no reviewer App to read the pull requests with")
+  })
+})
+
+describe("a loop a newer one replaced", () => {
+  // LEG-787: a review-loop run again on a card's pull requests keeps a loop
+  // of its own; the newer row lists it, with how it ended and when.
+  it("says how it ended, on which pull requests, and when", () => {
+    const now = Date.parse("2026-12-02T09:30:00Z")
+    expect(replacedWords({ loop_id: "rl-1", link: "/workflows/runs/wr-1", outcome: "approved", summary: "Approved", closed_at: "2026-12-01T23:37:04Z", prs: [533, 534] }, now))
+      .toBe("Replaced an earlier loop: Approved · #533, #534 · 9h ago")
+    expect(replacedWords({ loop_id: "rl-2", link: "", summary: "Closed, not merged", prs: [523] }, now)).toBe("Replaced an earlier loop: Closed, not merged · #523")
   })
 })

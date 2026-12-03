@@ -391,3 +391,66 @@ func TestALoopEndsAsItsPullRequestsDid(t *testing.T) {
 		})
 	}
 }
+
+// Each review-loop run keeps a loop of its own, so a run again on a card's
+// pull requests (LEG-787: a parent's second call, a run by hand, a pull
+// request replaced) is a second loop. The card's newest loop is its row; an
+// ended loop it replaced is listed under it, not as a row of its own.
+// Another card's loop on the same pull requests is its own row.
+func TestALoopRunAgainOnACardReplacesItsEndedLoop(t *testing.T) {
+	t.Parallel()
+	f := newShippingFixture(t)
+	f.task("card", "other")
+	open := func(run, card, created string, numbers ...int) string {
+		f.run(run, card, "")
+		var layers []store.ReviewLoopPR
+		for _, n := range numbers {
+			layers = append(layers, store.ReviewLoopPR{Number: n})
+		}
+		id := f.loop(store.ReviewLoop{RunID: run, HostTask: "own-" + run, LinkedTask: card}, layers...)
+		f.exec(`UPDATE review_loops SET created_at = ? WHERE id = ?`, created, id)
+		return id
+	}
+	end := func(id, outcome, closed string) {
+		_, _, err := f.db.CloseReviewLoop(context.Background(), id, outcome, "")
+		f.ok(err)
+		f.exec(`UPDATE review_loops SET closed_at = ? WHERE id = ?`, closed, id)
+	}
+	for _, n := range []int{7, 8, 9} {
+		f.status(n, "merged", "sha", f.now)
+	}
+	first := open("wr-1", "card", "2026-11-30T01:00:00Z", 7, 8)
+	end(first, ReviewOutcomeApproved, "2026-11-30T02:00:00Z")
+	second := open("wr-2", "card", "2026-11-30T02:01:00Z", 7, 8)
+	end(second, ReviewOutcomeMerged, "2026-11-30T04:00:00Z")
+	other := open("wr-3", "other", "2026-11-30T02:30:00Z", 8, 9)
+	end(other, ReviewOutcomeMerged, "2026-11-30T03:00:00Z")
+	f.exec(`UPDATE workflow_runs SET status = 'succeeded'`)
+
+	view, err := f.caller.Shipping(context.Background())
+	f.ok(err)
+	var ids []string
+	for _, loop := range view.Loops {
+		ids = append(ids, loop.LoopID)
+	}
+	if len(ids) != 2 || ids[0] != second || ids[1] != other {
+		t.Fatalf("rows %v, want %s then %s", ids, second, other)
+	}
+	row := view.Loops[0]
+	if len(row.Replaced) != 1 || row.Replaced[0].LoopID != first || row.Replaced[0].Outcome != ReviewOutcomeApproved || row.Replaced[0].Summary != "Approved" || row.Replaced[0].Link == "" {
+		t.Errorf("replaced %+v", row.Replaced)
+	}
+	if len(view.Loops[1].Replaced) != 0 {
+		t.Errorf("another card's loop replaced %+v", view.Loops[1].Replaced)
+	}
+
+	// The card runs it again while the last one is ended: the open one is
+	// the row, with both ended ones under it.
+	third := open("wr-4", "card", "2026-11-30T05:00:00Z", 7, 8)
+	f.exec(`UPDATE workflow_runs SET status = 'running' WHERE id = 'wr-4'`)
+	f.status(7, "open", "sha", f.now)
+	page := f.shipping()
+	if _, listed := page[second]; listed || len(page[third].Replaced) != 2 {
+		t.Errorf("open again: %v, replaced %+v", listed, page[third].Replaced)
+	}
+}

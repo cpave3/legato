@@ -72,7 +72,7 @@ A **decision** (`WorkDecision`, LEG-742) is the one way into Needs you: an act o
 
 | `kind` | Verb | Opens | Cleared (`cleared_when`) |
 | --- | --- | --- | --- |
-| `question` | Answer ("Open request" of an agent's action) | the approval, or the agent | `answered`: answered or withdrawn. An agent that waits at its own prompt is one too, unless that is asked of the operator already, or of the Reeve; and one whose question the Reeve did not answer in time (`ReeveWaitUnanswered`: [Agent states](agent-states.md) § Operator items beside activity), while its glance is Needs you for it |
+| `question` | Answer ("Open request" of an agent's action) | the approval, or the agent | `answered`: answered or withdrawn. An agent that waits at its own prompt is one too, unless that is asked of the operator already, or of a Reeve that still has its message. A message to the Reeve is never one, answered or not (LEG-787; [Agent states](agent-states.md) § Operator items beside activity) |
 | `approval` | Answer | the approval | `decided` |
 | `plan` | Open plan | the plan (a swarm's: its card) | `plan_verdict`: on that revision (`plan:<id>@<revision>`); a new one is a decision of its own |
 | `plan` (a design) | Open design | `/designs/<id>` | `plan_verdict`, as a plan's (`plan:design:<id>@<revision>`): a design is read into its card's plans with `Design` set, by its task ([Designs](designs.md)); Park does not reject it |
