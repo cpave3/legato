@@ -122,7 +122,8 @@ steps:
     title: Review in passes
     # A failed step fails review-loop, so the caller's workflow.run step
     # fails and its on_failure decides; Retry resumes this loop.
-    loop: {repeat: true, max: 100, until: {field: loop.last.state, in: [approved, closed, stuck]}, on_failure: fail}
+    # merged: the pull requests merged while the author fixed (LEG-787).
+    loop: {repeat: true, max: 100, until: {field: loop.last.state, in: [approved, closed, merged, stuck]}, on_failure: fail}
     outputs:
       # moved, from the gate or ready, is none of until's: a push since the
       # approval runs another pass (LEG-729).
