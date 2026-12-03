@@ -257,7 +257,7 @@ func TestAnOlderLegatosPassesOffLoopStopsHoldingItsAuthor(t *testing.T) {
 		t.Fatal(err)
 	}
 	handedOffCard(t, older, "card")
-	passesOffLoop(t, older, "card")
+	olderPassesOffLoop(t, older, "card")
 	if err := older.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -267,6 +267,19 @@ func TestAnOlderLegatosPassesOffLoopStopsHoldingItsAuthor(t *testing.T) {
 	}
 	t.Cleanup(func() { s.Close() })
 	opensBesidePassesOff(t, s, "card")
+}
+
+// olderPassesOffLoop writes, in the older schema's own columns, the loop an
+// older Legato left open for a handed-off card whose main turned review
+// passes off: today's insert names columns a later migration adds.
+func olderPassesOffLoop(t *testing.T, s *Store, card string) {
+	t.Helper()
+	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO review_loops (id, owner_kind, handoff_id, main_instance_id, host_task, repo,
+		agent_author, author_task, linked_task, passes_off, marker_key, created_at, updated_at)
+		VALUES ('rl-000000000001', 'handoff', ?, 'main-1', ?, 'acme/widget', 1, ?, ?, 1, 'rl-000000000001', ?, ?)`,
+		"h-"+card, card, card, card, loopAt, loopAt); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // passesOffLoop is the open loop of a handed-off card whose main turned
