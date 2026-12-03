@@ -1,5 +1,5 @@
 import { forwardRef } from "react"
-import { Check, ExternalLink, Flag, History, MessageSquare, RotateCcw, Sparkles } from "lucide-react"
+import { Check, ChevronDown, ExternalLink, Flag, History, MessageSquare, RotateCcw, Sparkles } from "lucide-react"
 import { Button } from "../ui/Button"
 import { BriefComposer, type ComposerKind } from "./BriefComposer"
 import { BriefEvidence } from "./BriefEvidence"
@@ -55,6 +55,13 @@ function settledLine(entry: BriefEntry): string {
   return `${word}${at}${note}`
 }
 
+// readOnly says an item's outcome can no longer change: the brief was
+// pushed past, or the latest change resolved the item. Its details stay
+// readable.
+function readOnly(entry: BriefEntry, closed: boolean): boolean {
+  return closed || entry.state === "resolved"
+}
+
 const SettledRow = forwardRef<HTMLElement, Props>(function SettledRow({ entry, closed, focused, onFocus, onExpand }, ref) {
   const { item, state } = entry
   const heading = `${item.kind_label}: ${item.title}`
@@ -68,11 +75,11 @@ const SettledRow = forwardRef<HTMLElement, Props>(function SettledRow({ entry, c
         <h3 className="text-sm font-medium text-lw-text"><BriefText text={item.title} /></h3>
         <p className="mt-0.5 text-xs text-lw-text-2">{settledLine(entry)}</p>
       </div>
-      {!closed && state !== "resolved" && (
-        <Button variant="ghost" size="sm" onClick={() => onExpand(true)}>
-          <RotateCcw size={13} /> {state === "carried" ? "Reopen" : "Change"}
-        </Button>
-      )}
+      <Button variant="ghost" size="sm" onClick={() => onExpand(true)}>
+        {readOnly(entry, closed)
+          ? <><ChevronDown size={13} /> Details</>
+          : <><RotateCcw size={13} /> {state === "carried" ? "Reopen" : "Change"}</>}
+      </Button>
     </article>
   )
 })
@@ -110,10 +117,10 @@ function ItemActions({ entry, agentName, askURL, composer, busy, expanded, onAck
 }
 
 export const BriefItemCard = forwardRef<HTMLElement, Props>(function BriefItemCard(props, ref) {
-  const { entry, repo, agentName, agentState, focused, closed, expanded, onFocus } = props
+  const { entry, repo, agentName, agentState, focused, closed, expanded, onFocus, onExpand } = props
   const { item, state, thread } = entry
   const compact = ["acknowledged", "flagged", "carried", "resolved"].includes(state)
-  if (compact && (!expanded || closed || state === "resolved")) return <SettledRow ref={ref} {...props} />
+  if (compact && !expanded) return <SettledRow ref={ref} {...props} />
   const heading = `${item.kind_label}: ${item.title}`
   const pr = item.anchors[0]?.pr
   const changedSince = !item.outcome && item.prior_outcome && item.change !== "resolved"
@@ -162,7 +169,8 @@ export const BriefItemCard = forwardRef<HTMLElement, Props>(function BriefItemCa
       <BriefEvidence item={item} repo={repo} />
       <BriefThread thread={thread} state={state} agentName={agentName} agentState={agentState} />
 
-      {!closed && <ItemActions {...props} />}
+      {!readOnly(entry, closed) && <ItemActions {...props} />}
+      {readOnly(entry, closed) && expanded && <Button variant="ghost" size="sm" className="mt-4" onClick={() => onExpand(false)}>Hide details</Button>}
     </article>
   )
 })

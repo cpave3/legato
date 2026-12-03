@@ -76,9 +76,9 @@ export function BriefThread({ thread, state, agentName, agentState }: Props) {
       </ol>
       {waitingOn && (
         <p className="ml-10 mt-2 flex items-center gap-2 text-xs text-lw-text-2">
-          <span aria-hidden className={cn("size-1.5 rounded-full", waitingOn.delivered ? "bg-lw-live" : "bg-lw-text-2")} />
-          {waitingOn.delivered
-            ? `Delivered at ${clock(waitingOn.at)}${agentState === "working" ? " · the agent is working on it" : ""}`
+          <span aria-hidden className={cn("size-1.5 rounded-full", waitingOn.deliveredAt ? "bg-lw-live" : "bg-lw-text-2")} />
+          {waitingOn.deliveredAt
+            ? `Delivered at ${clock(waitingOn.deliveredAt)}${agentState === "working" ? " · the agent is working on it" : ""}`
             : "Queued until the agent starts"}
         </p>
       )}

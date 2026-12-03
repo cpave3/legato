@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { ReviewBriefPanel } from "../ReviewBriefPanel"
 import type { ReviewBrief, ReviewBriefItem, ReviewBriefMessage } from "../../../lib/review"
+import { clock } from "../../../lib/briefItems"
 import { pull } from "../../../lib/__tests__/fixtures/pullStatuses"
 
 const { setOutcome, post } = vi.hoisted(() => ({ setOutcome: vi.fn(), post: vi.fn() }))
@@ -164,14 +165,15 @@ describe("ReviewBriefPanel", () => {
   it("puts a question still unanswered under Waiting on the agent, saying whether it reached the agent", () => {
     const waiting = brief([item("bi-1", "One", { outcome: "asked" }), item("bi-2", "Two", { outcome: "asked" })], {
       messages: [
-        message(1, "bi-1", "user", "Why?", "2026-12-03T14:21:00Z", { delivered_at: "2026-12-03T14:21:00Z" }),
+        message(1, "bi-1", "user", "Why?", "2026-12-02T09:00:00Z", { delivered_at: "2026-12-03T14:21:00Z" }),
         message(2, "bi-2", "user", "And this?", "2026-12-03T14:22:00Z"),
       ],
     })
     render(<ReviewBriefPanel baseUrl="" brief={waiting} agent={{ task_id: "LEG-761", state: "working" }} />)
     const group = screen.getByRole("region", { name: "Waiting on the agent" })
     expect(within(group).getAllByRole("article")).toHaveLength(2)
-    expect(card("One").textContent).toMatch(/Delivered at .+ · the agent is working on it/)
+    // Delivered when the agent started, not when it was asked.
+    expect(card("One").textContent).toContain(`Delivered at ${clock("2026-12-03T14:21:00Z")} · the agent is working on it`)
     expect(card("Two").textContent).toContain("Queued until the agent starts")
   })
 
@@ -195,7 +197,26 @@ describe("ReviewBriefPanel", () => {
     render(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "Still here"), item("bi-2", "Gone", { change: "resolved" })], { previous_id: "rb-0", revision: 2 })} />)
     const resolved = folded("Resolved since the last brief")!
     expect(resolved.open).toBe(false)
-    expect(within(within(resolved).getByRole("article", { name: "Decision made for you: Gone" })).queryByRole("button")).toBeNull()
+    fireEvent.click(within(within(resolved).getByRole("article", { name: "Decision made for you: Gone" })).getByRole("button", { name: /Details/ }))
+    const gone = within(resolved).getByRole("article", { name: "Decision made for you: Gone" })
+    expect(within(gone).getByRole("region", { name: "Evidence" })).toBeTruthy()
+    expect(within(gone).queryByRole("button", { name: /Acknowledge/ })).toBeNull()
+  })
+
+  // A push past the brief closes its outcomes, not what you read on it.
+  it("keeps a settled item's answer and evidence readable once the brief is stale", () => {
+    const stale = brief([item("bi-1", "Asked and settled", { outcome: "acknowledged" })], {
+      state: "stale",
+      messages: [message(1, "bi-1", "user", "Why?", "2026-12-03T14:02:00Z"), message(1, "bi-1", "agent", "Because of the watch.", "2026-12-03T14:04:00Z")],
+    })
+    render(<ReviewBriefPanel baseUrl="" brief={stale} />)
+    expect(within(card("Asked and settled")).queryByRole("button", { name: /Change/ })).toBeNull()
+    fireEvent.click(within(card("Asked and settled")).getByRole("button", { name: /Details/ }))
+    expect(within(card("Asked and settled")).getByRole("region", { name: "Questions to the agent" }).textContent).toContain("Because of the watch.")
+    expect(within(card("Asked and settled")).getByRole("region", { name: "Evidence" })).toBeTruthy()
+    expect(within(card("Asked and settled")).queryByRole("button", { name: /Acknowledge/ })).toBeNull()
+    fireEvent.click(within(card("Asked and settled")).getByRole("button", { name: "Hide details" }))
+    expect(within(card("Asked and settled")).queryByRole("region", { name: "Evidence" })).toBeNull()
   })
 
   // LEG-775: an item acknowledged in an earlier revision whose subject has

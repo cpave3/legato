@@ -236,3 +236,50 @@ func TestRestoringBriefEntriesPutsThemBackInTheQueue(t *testing.T) {
 		t.Fatal("restoring told no one, so the queue on the web would not refresh")
 	}
 }
+
+// Questions asked through a tour before briefs kept their own (migration
+// 171) stay in the tour's transcript; an answer there counts as one, so the
+// entry needs the operator rather than waiting on the agent.
+func TestATourTranscriptAnswerCountsAsAnswered(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := newReviewTestStore(t)
+	createTask(t, db, "task-1")
+	svc := NewReviewService(db, newMockTmux(), nil)
+	loopID := briefLoop(t, db, true, "")
+	readyBrief(t, db, loopID, "", askedItem("bi-1", "k1", "Answered in the tour", BriefSeverityLow), askedItem("bi-2", "k2", "Asked in the tour", BriefSeverityLow))
+	for _, m := range []store.ReviewMessage{
+		{TaskID: "task-1", TourID: "rt-1", StepID: "s", Kind: "question", Author: "user", Body: "why?", BriefItemID: "bi-1"},
+		{TaskID: "task-1", TourID: "rt-1", StepID: "s", Kind: "answer", Author: "agent", Body: "because", BriefItemID: "bi-1"},
+		{TaskID: "task-1", TourID: "rt-1", StepID: "s", Kind: "question", Author: "user", Body: "and this?", BriefItemID: "bi-2"},
+	} {
+		if _, err := db.InsertReviewMessage(ctx, m, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries := briefEntries(mustQueue(t, svc))
+	if len(entries) != 1 {
+		t.Fatalf("entries %+v", entries)
+	}
+	got := entries[0]
+	if got.BriefAnswered != 1 || got.BriefWaiting != 1 || ReviewQueueGroup(got) != "needs" {
+		t.Fatalf("answered %d waiting %d group %q", got.BriefAnswered, got.BriefWaiting, ReviewQueueGroup(got))
+	}
+	if _, err := time.Parse(time.RFC3339, got.BriefAskedAt); err != nil {
+		t.Fatalf("asked at %q: %v", got.BriefAskedAt, err)
+	}
+	// The brief page shows them too, though no tour carries the brief.
+	entry, err := svc.BriefEntry(ctx, loopID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answers []string
+	for _, m := range entry.Brief.Messages {
+		if m.Kind == "answer" {
+			answers = append(answers, m.BriefItemID+":"+m.Body)
+		}
+	}
+	if len(entry.Brief.Messages) != 3 || len(answers) != 1 || answers[0] != "bi-1:because" {
+		t.Fatalf("messages %+v", entry.Brief.Messages)
+	}
+}

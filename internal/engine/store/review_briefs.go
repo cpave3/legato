@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -630,6 +631,35 @@ func (s *Store) ListReviewBriefMessages(ctx context.Context, loopID string) ([]R
 	var out []ReviewBriefMessage
 	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_messages WHERE loop_id = ? ORDER BY id`, loopID)
 	return out, err
+}
+
+// ListReviewTranscriptBriefMessages are the questions and answers about a
+// loop's brief items kept in a tour's transcript (review_transcript.brief_item_id),
+// from before briefs kept their own (migration 171), as brief messages with
+// the item's key, oldest first. Times are RFC 3339, as the brief's own.
+func (s *Store) ListReviewTranscriptBriefMessages(ctx context.Context, loopID string) ([]ReviewBriefMessage, error) {
+	var out []ReviewBriefMessage
+	err := s.db.SelectContext(ctx, &out, `
+		SELECT t.id, b.loop_id, i.brief_id, t.brief_item_id AS item_id, i.key AS item_key, t.task_id, t.kind, t.author, t.body,
+			t.delivered_at, t.created_at
+		FROM review_transcript t
+		JOIN review_brief_items i ON i.id = t.brief_item_id
+		JOIN review_briefs b ON b.id = i.brief_id
+		WHERE b.loop_id = ? AND t.brief_item_id != ''
+		ORDER BY t.id`, loopID)
+	for i := range out {
+		out[i].CreatedAt = sqliteTimeRFC3339(out[i].CreatedAt)
+	}
+	return out, err
+}
+
+// sqliteTimeRFC3339 is SQLite's datetime('now') form as RFC 3339; another
+// form is left as it is.
+func sqliteTimeRFC3339(at string) string {
+	if t, err := time.Parse("2006-01-02 15:04:05", at); err == nil {
+		return t.UTC().Format(time.RFC3339)
+	}
+	return at
 }
 
 // MarkReviewBriefMessageDelivered records that a question reached its agent.

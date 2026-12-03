@@ -98,9 +98,15 @@ func (r *ReviewService) readQueuedBrief(ctx context.Context, brief *store.Review
 	if read.layers, err = r.store.ListReviewLoopPRs(ctx, brief.LoopID); err != nil {
 		return nil, err
 	}
-	if read.msgs, err = r.store.ListReviewBriefMessages(ctx, brief.LoopID); err != nil {
+	// A tour's older questions come first: briefs kept their own after.
+	if read.msgs, err = r.store.ListReviewTranscriptBriefMessages(ctx, brief.LoopID); err != nil {
 		return nil, err
 	}
+	own, err := r.store.ListReviewBriefMessages(ctx, brief.LoopID)
+	if err != nil {
+		return nil, err
+	}
+	read.msgs = append(read.msgs, own...)
 	if read.rec, err = r.store.GetReviewLoop(ctx, brief.LoopID); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
@@ -362,6 +368,13 @@ func (r *ReviewService) BriefEntry(ctx context.Context, loopID string) (*ReviewB
 	if err != nil {
 		return nil, err
 	}
+	// The entry has no tour to show a tour's older questions, so it
+	// carries them first; the tour view shows its own transcript.
+	legacy, err := r.store.ListReviewTranscriptBriefMessages(ctx, loopID)
+	if err != nil {
+		return nil, err
+	}
+	view.Messages = append(briefMessageViews(view, legacy), view.Messages...)
 	layers, err := r.store.ListReviewLoopPRs(ctx, loopID)
 	if err != nil {
 		return nil, err
@@ -695,6 +708,12 @@ func briefMessages(ctx context.Context, db *store.Store, view *ReviewBriefView) 
 	if err != nil {
 		return nil, err
 	}
+	return briefMessageViews(view, msgs), nil
+}
+
+// briefMessageViews gives each message the item of view with its key, so
+// a question asked on an earlier revision stays with its item.
+func briefMessageViews(view *ReviewBriefView, msgs []store.ReviewBriefMessage) []ReviewBriefMessageView {
 	byKey := map[string]string{}
 	for _, item := range view.Items {
 		byKey[item.Key] = item.ID
@@ -708,7 +727,7 @@ func briefMessages(ctx context.Context, db *store.Store, view *ReviewBriefView) 
 		out = append(out, ReviewBriefMessageView{ID: m.ID, Kind: m.Kind, Author: m.Author, Body: m.Body, DeliveredAt: m.DeliveredAt,
 			CreatedAt: m.CreatedAt, BriefItemID: itemID, ItemKey: m.ItemKey})
 	}
-	return out, nil
+	return out
 }
 
 // briefAskTarget is the agent a question about a loop's brief goes to: the

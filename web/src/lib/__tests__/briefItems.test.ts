@@ -20,7 +20,8 @@ describe("briefThread", () => {
     const b = brief([item("bi-1")], [msg(2, "bi-1", "agent", "2026-12-03T14:04:00Z"), msg(9, "bi-2", "user", "2026-12-03T14:00:00Z")])
     const thread = briefThread(b.items[0], b, [{ id: 1, task_id: "T", step_id: "S", kind: "question", author: "user", body: "old", delivered_at: "2026-12-03T14:01:00Z", created_at: "2026-12-03T14:01:00Z", brief_item_id: "bi-1" }])
     expect(thread.map((m) => [m.author, m.body])).toEqual([["user", "old"], ["agent", "agent 2"]])
-    expect(thread[0].delivered).toBe(true)
+    expect(thread[0].deliveredAt).toBe("2026-12-03T14:01:00Z")
+    expect(thread[1].deliveredAt).toBeUndefined()
   })
 })
 
@@ -28,8 +29,8 @@ describe("briefItemState", () => {
   it("reads each item's state from its outcome and its thread", () => {
     const asked = item("a", { outcome: "asked" })
     expect(briefItemState(item("n"), [])).toBe("needs")
-    expect(briefItemState(asked, [{ key: "1", author: "user", body: "?", at: "1", delivered: true }])).toBe("waiting")
-    expect(briefItemState(asked, [{ key: "1", author: "user", body: "?", at: "1", delivered: true }, { key: "2", author: "agent", body: "!", at: "2", delivered: true }])).toBe("answered")
+    expect(briefItemState(asked, [{ key: "1", author: "user", body: "?", at: "1" }])).toBe("waiting")
+    expect(briefItemState(asked, [{ key: "1", author: "user", body: "?", at: "1" }, { key: "2", author: "agent", body: "!", at: "2" }])).toBe("answered")
     expect(briefItemState(asked, [])).toBe("waiting")
     expect(briefItemState(item("k", { outcome: "acknowledged" }), [])).toBe("acknowledged")
     expect(briefItemState(item("f", { outcome: "flagged" }), [])).toBe("flagged")

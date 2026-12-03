@@ -14,7 +14,8 @@ export interface BriefThreadMessage {
   author: "user" | "agent"
   body: string
   at: string
-  delivered: boolean
+  // When the question reached the agent; absent while it waits to.
+  deliveredAt?: string
 }
 
 // briefThread is an item's questions and answers: the brief's own, and a
@@ -22,9 +23,9 @@ export interface BriefThreadMessage {
 export function briefThread(item: ReviewBriefItem, brief: ReviewBrief, tourMessages: ReviewMessage[] = []): BriefThreadMessage[] {
   const all: BriefThreadMessage[] = [
     ...tourMessages.filter((m) => m.brief_item_id === item.id)
-      .map((m) => ({ key: `tour-${m.id}`, author: m.author === "user" ? "user" as const : "agent" as const, body: m.body, at: m.created_at, delivered: !!m.delivered_at })),
+      .map((m) => ({ key: `tour-${m.id}`, author: m.author === "user" ? "user" as const : "agent" as const, body: m.body, at: m.created_at, deliveredAt: m.delivered_at ?? undefined })),
     ...(brief.messages ?? []).filter((m) => m.brief_item_id === item.id)
-      .map((m) => ({ key: `brief-${m.id}-${m.kind}`, author: m.author, body: m.body, at: m.created_at, delivered: !!m.delivered_at })),
+      .map((m, i) => ({ key: `brief-${i}-${m.id}-${m.kind}`, author: m.author, body: m.body, at: m.created_at, deliveredAt: m.delivered_at ?? undefined })),
   ]
   return all.map((m, i) => ({ m, i })).sort((a, b) => a.m.at < b.m.at ? -1 : a.m.at > b.m.at ? 1 : a.i - b.i).map(({ m }) => m)
 }
