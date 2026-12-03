@@ -29,6 +29,10 @@ type MobileMetaResponse struct {
 	// SetupIncomplete says a required check of the doctor failed. Only the
 	// flag: the checks themselves are behind the token (/api/doctor).
 	SetupIncomplete bool `json:"setup_incomplete"`
+	// DesignContentPort is the port of the design content origin, on the
+	// host a client reached this server at, while design frames show. The
+	// desktop app lets a server's page load frames from it (LEG-773).
+	DesignContentPort int `json:"design_content_port,omitempty"`
 	HandoffMeta
 }
 

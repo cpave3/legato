@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/cpave3/legato/internal/engine/version"
 	"github.com/cpave3/legato/internal/server/static"
@@ -43,6 +44,9 @@ func (s *Server) mobileMetaHandler() http.HandlerFunc {
 		}
 		if s.pairing != nil {
 			meta.PhrasePairing = 1
+		}
+		if port, err := strconv.Atoi(s.designContentPort); err == nil && s.designs != nil {
+			meta.DesignContentPort = port
 		}
 		s.handoffMeta(&meta)
 		w.Header().Set("Cache-Control", "no-store")
