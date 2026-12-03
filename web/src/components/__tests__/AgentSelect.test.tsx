@@ -87,6 +87,22 @@ describe("AgentPickerBar", () => {
     }
   })
 
+  it("opens its list as wide as the bar, not the trigger", () => {
+    render(<AgentPickerBar agents={[longAgent]} selectedId="9oacf5cf" onSelect={() => {}} onEnsemble={() => {}} onSpawn={() => {}} />)
+    fireEvent.click(screen.getByRole("button", { name: /^Agent:/ }))
+
+    // jsdom lays nothing out: the list is placed against the nearest
+    // positioned element, which must be the whole bar, inset by its padding.
+    const list = screen.getByRole("group", { name: "Running agents" })
+    const bar = screen.getByRole("button", { name: "Ensemble" }).parentElement!
+    const classes = (element: HTMLElement) => element.className.split(" ")
+    let anchor = list.parentElement
+    while (anchor && !classes(anchor).some((name) => ["relative", "absolute", "fixed"].includes(name))) anchor = anchor.parentElement
+    expect(anchor).toBe(bar)
+    expect(classes(bar)).toContain("p-2")
+    expect(classes(list)).toEqual(expect.arrayContaining(["absolute", "inset-x-2"]))
+  })
+
   it("goes to the ensemble and spawns an agent from its buttons", () => {
     const onEnsemble = vi.fn()
     const onSpawn = vi.fn()

@@ -306,8 +306,7 @@ export function AgentsPage() {
           selectedId={selectedId}
           onSelect={handleSelect}
           grouping={agentGroups.grouping}
-          stageFilter={stageFilter.stage}
-          onStageFilter={stageFilter.setStage}
+          // No Stage filter on a phone: its list shows every agent (LEG-770).
           reeve={<ReeveEntry baseUrl={baseUrl} compact agent={reeve} selected={reeveSelected} onSelect={handleSelect} />}
           onEnsemble={() => showEnsemble(true)}
           onSpawn={handleSpawn}
