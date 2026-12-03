@@ -53,7 +53,7 @@ The author is told through `DesignMessenger` (the agent service's `QueueMessage`
 
 ### The content origin
 
-A second listener serves revision files, so a design's code never shares an origin with Legato (D4). `designs.content_addr` (file-only, `host:port` or `:port`) says where; empty, it is the web port + 1 (`config.DesignContentAddr`). It uses the web server's TLS. When it cannot listen, the API still lists designs, with `content_origin: ""`, and the web UI says the frames cannot show.
+A second listener serves revision files, so a design's code never shares an origin with Legato (D4). `designs.content_addr` (file-only, `host:port` or `:port`) says where; empty, it is the web port + 1 (`config.DesignContentAddr`). It uses the web server's TLS. When it cannot listen, the API still lists designs, with `content_origin: ""`, and the web UI says the frames cannot show. While it listens, `/api/meta` (no token) also gives its port as `design_content_port`, for the desktop app, which must let a server's page load frames from it ([Desktop app](desktop.md) § `links.rs`, LEG-773).
 
 `NewDesignContentHandler` serves only:
 
