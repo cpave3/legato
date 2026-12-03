@@ -36,6 +36,30 @@ pub fn classify(server_url: &str, target: &Url) -> Link {
     }
 }
 
+/// What a navigation in the page of the server at `server_url` to `target` is
+/// (LEG-773). WebKit asks of every frame's navigations, not only the page's,
+/// and says nothing of which frame it is, so a design's frame, an iframe on
+/// the server's design content origin, came here as another site and was
+/// cancelled. A file of that origin stays: the server's scheme and host, on
+/// its content port (`design_port`, from /api/meta; without it the server's
+/// port + 1, what `designs.content_addr` is when unset) and under `/r/`, the
+/// only path the content origin serves. Everything else is `classify`.
+pub fn navigation(server_url: &str, design_port: Option<u16>, target: &Url) -> Link {
+    let link = classify(server_url, target);
+    if link == Link::Stay {
+        return link;
+    }
+    let Ok(server) = Url::parse(server_url) else { return link };
+    let content_port = design_port.or_else(|| server.port_or_known_default().and_then(|p| p.checked_add(1)));
+    let design_file = matches!(target.scheme(), "http" | "https")
+        && target.scheme() == server.scheme()
+        && target.host() == server.host()
+        && content_port.is_some()
+        && target.port_or_known_default() == content_port
+        && target.path().starts_with("/r/");
+    if design_file { Link::Stay } else { link }
+}
+
 /// The address a page that did not load starts again at: the one that failed
 /// when it is a page of the server at `server_url`, else the server's root.
 pub fn page_to_load(server_url: &str, failed: Option<&str>) -> String {
@@ -281,6 +305,43 @@ mod tests {
         assert_eq!(link(SERVER, "https://legato.local:9000/"), Link::External);
         assert_eq!(link(SERVER, "http://legato.local:8443/"), Link::External);
         assert_eq!(link(SERVER, "https://legato.local.evil.example:8443/"), Link::External);
+    }
+
+    fn nav(server: &str, design_port: Option<u16>, target: &str) -> Link {
+        navigation(server, design_port, &Url::parse(target).unwrap())
+    }
+
+    #[test]
+    fn a_design_frame_on_the_servers_content_origin_stays() {
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:3081/r/dr-0123/index.html"), Link::Stay);
+        assert_eq!(nav(SERVER, Some(3081), "https://LEGATO.local:3081/r/dr-0123/a/b.html?x=1"), Link::Stay);
+    }
+
+    #[test]
+    fn without_a_port_from_the_server_the_content_origin_is_the_next_port() {
+        assert_eq!(nav(SERVER, None, "https://legato.local:8444/r/dr-0123/index.html"), Link::Stay);
+        assert_eq!(nav(SERVER, None, "https://legato.local:3081/r/dr-0123/index.html"), Link::External);
+        // No port in the address is the scheme's: 443, so 444.
+        assert_eq!(nav("https://legato.local", None, "https://legato.local:444/r/a.html"), Link::Stay);
+    }
+
+    #[test]
+    fn only_the_content_origins_design_files_stay() {
+        // Another path on the content port, another scheme, host or port.
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:3081/"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:3081/api/meta"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:3081/rx/a.html"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "http://legato.local:3081/r/a.html"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "https://other.local:3081/r/a.html"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:3082/r/a.html"), Link::External);
+    }
+
+    #[test]
+    fn navigation_otherwise_is_classify() {
+        assert_eq!(nav(SERVER, Some(3081), "https://legato.local:8443/board"), Link::Stay);
+        assert_eq!(nav(SERVER, Some(3081), "https://acme.atlassian.net/browse/LEG-1"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "mailto:a@b.example"), Link::External);
+        assert_eq!(nav(SERVER, Some(3081), "about:blank"), Link::Stay);
     }
 
     #[test]

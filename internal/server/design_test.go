@@ -173,3 +173,32 @@ func TestDesignRoutesWithoutTheService(t *testing.T) {
 		t.Fatalf("status = %d", got.Code)
 	}
 }
+
+// The desktop app lets a design's frames load in a server's page from the
+// content port /api/meta gives (LEG-773): WebKit asks it of every frame's
+// navigation, and without the port it would take the frames for another site.
+func TestMetaGivesTheDesignContentPortOnlyWhenFramesShow(t *testing.T) {
+	t.Parallel()
+	srv, svc, _, _ := newDesignTestServer(t)
+	meta := designRequest(srv, http.MethodGet, "/api/meta", "")
+	var got map[string]any
+	if err := json.Unmarshal(meta.Body.Bytes(), &got); err != nil || meta.Code != http.StatusOK {
+		t.Fatalf("meta = %d %s", meta.Code, meta.Body.String())
+	}
+	if got["design_content_port"] != float64(3081) {
+		t.Fatalf("design_content_port = %v in %s", got["design_content_port"], meta.Body.String())
+	}
+
+	for name, srv := range map[string]*Server{"no designs": New(nil, nil, nil, ""), "no content origin": withDesigns(svc, "")} {
+		meta := designRequest(srv, http.MethodGet, "/api/meta", "")
+		if strings.Contains(meta.Body.String(), "design_content_port") {
+			t.Fatalf("%s: meta = %s", name, meta.Body.String())
+		}
+	}
+}
+
+func withDesigns(svc *service.DesignService, contentPort string) *Server {
+	srv := New(nil, nil, nil, "")
+	srv.SetDesignService(svc, contentPort)
+	return srv
+}

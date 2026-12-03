@@ -151,7 +151,7 @@ The app tells your system that it opens `legato-desktop://` links each time it s
 
 ## Links open in your browser
 
-A server's page stays on its server. A link to any other site (a Jira ticket, a pull request, a Burnlite task), a link that opens a new window, and a `mailto:` or `tel:` link go to your system's default browser or mail app. So does the sign-in page when you [connect an MCP server](/legato/agent-tools/mcp-tools/) that needs one.
+A server's page stays on its server. A link to any other site (a Jira ticket, a pull request, a Burnlite task), a link that opens a new window, and a `mailto:` or `tel:` link go to your system's default browser or mail app. So does the sign-in page when you [connect an MCP server](/legato/agent-tools/mcp-tools/) that needs one. A design's frames, which come from the server's design port, show in the page.
 
 On Linux the app hands the link to `xdg-open`, without the AppImage's own libraries and settings, and waits a few seconds for it. When `xdg-open` cannot open it, the app asks the desktop portal instead. On a Mac it uses `open`, and on Windows the system's handler for the address.
 

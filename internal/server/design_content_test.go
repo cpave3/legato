@@ -144,3 +144,40 @@ func TestDesignContentIgnoresCookiesAndTokens(t *testing.T) {
 		}
 	}
 }
+
+// WebKit (Safari, and the desktop app's WebKitGTK) matches 'self' against
+// the document's origin, which the sandbox makes opaque, so a frame's own
+// stylesheet, images and the pin helper were never requested there
+// (LEG-773). The policy names the content origin itself beside 'self'.
+func TestDesignContentPolicyNamesItsOwnOriginForWebKit(t *testing.T) {
+	t.Parallel()
+	h := NewDesignContentHandler(newFakeDesignContent(t), DesignContentOptions{})
+	csp := contentGet(t, h, http.MethodGet, "https://legato.local:3081/r/"+testRevision+"/style.css", nil).Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"default-src 'self' https://legato.local:3081;",
+		"script-src 'self' https://legato.local:3081 'unsafe-inline';",
+		"style-src 'self' https://legato.local:3081 'unsafe-inline';",
+		"img-src 'self' https://legato.local:3081 data: blob:;",
+		"font-src 'self' https://legato.local:3081 data:;",
+		"media-src 'self' https://legato.local:3081 data: blob:;",
+		"connect-src 'none';",
+	} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("CSP %q lacks %q", csp, want)
+		}
+	}
+	if csp := contentGet(t, h, http.MethodGet, "http://[::1]:3081/r/"+testRevision+"/style.css", nil).Header().Get("Content-Security-Policy"); !strings.Contains(csp, "style-src 'self' http://[::1]:3081 'unsafe-inline';") {
+		t.Fatalf("IPv6 host: CSP %q", csp)
+	}
+
+	// A Host that is not a plain host and port adds nothing to the policy.
+	for _, host := range []string{"evil.example; script-src *", "evil.example *", "evil.example:3081/x", "", "evil'.example"} {
+		req := httptest.NewRequest(http.MethodGet, "https://legato.local:3081/r/"+testRevision+"/style.css", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "style-src 'self' 'unsafe-inline';") || strings.Contains(csp, "evil") {
+			t.Fatalf("Host %q: CSP %q", host, csp)
+		}
+	}
+}

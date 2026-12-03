@@ -46,18 +46,27 @@ type DesignContentOptions struct {
 // designContentCSP is the policy of every response: the frame's own bundle
 // and inline code only, no network (connect-src 'none'), no forms, no
 // nested frames, and a sandbox even when the file is opened by itself.
-func designContentCSP(ancestors []string) string {
+// self is the content origin as the request named it, or "" when its Host
+// is not a plain host and port: WebKit matches 'self' against the
+// document's origin, which the sandbox makes opaque, so without the origin
+// named a frame's own files never load in Safari or the desktop app
+// (LEG-773).
+func designContentCSP(ancestors []string, self string) string {
 	frameAncestors := "'none'"
 	if len(ancestors) > 0 {
 		frameAncestors = strings.Join(ancestors, " ")
 	}
+	own := "'self'"
+	if self != "" {
+		own += " " + self
+	}
 	return strings.Join([]string{
-		"default-src 'self'",
-		"script-src 'self' 'unsafe-inline'",
-		"style-src 'self' 'unsafe-inline'",
-		"img-src 'self' data: blob:",
-		"font-src 'self' data:",
-		"media-src 'self' data: blob:",
+		"default-src " + own,
+		"script-src " + own + " 'unsafe-inline'",
+		"style-src " + own + " 'unsafe-inline'",
+		"img-src " + own + " data: blob:",
+		"font-src " + own + " data:",
+		"media-src " + own + " data: blob:",
 		"connect-src 'none'",
 		"frame-src 'none'",
 		"worker-src 'none'",
@@ -69,6 +78,24 @@ func designContentCSP(ancestors []string) string {
 	}, "; ")
 }
 
+// designContentHost is a Host header that is only a host and an optional
+// port: a name or IPv4 address, or a bracketed IPv6 address. Nothing else
+// may reach the policy.
+var designContentHost = regexp.MustCompile(`^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?$`)
+
+// designContentSelf is the origin a request reached the content origin at,
+// for its policy, or "" when its Host is not a plain host and port.
+func designContentSelf(r *http.Request) string {
+	if !designContentHost.MatchString(r.Host) {
+		return ""
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + strings.ToLower(r.Host)
+}
+
 // NewDesignContentHandler serves the design content origin.
 func NewDesignContentHandler(source DesignContentSource, opts DesignContentOptions) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +104,7 @@ func NewDesignContentHandler(source DesignContentSource, opts DesignContentOptio
 			ancestors = opts.FrameAncestors(r)
 		}
 		h := w.Header()
-		h.Set("Content-Security-Policy", designContentCSP(ancestors))
+		h.Set("Content-Security-Policy", designContentCSP(ancestors, designContentSelf(r)))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), usb=(), payment=(), clipboard-read=(), display-capture=()")
