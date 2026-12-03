@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { Maximize, Minus, Plus } from "lucide-react"
-import type { DesignComment, DesignFrame } from "../../lib/design"
+import type { DesignComment, DesignFrame, DesignSection } from "../../lib/design"
 import { Button } from "../ui/Button"
+import { DesignNote } from "./DesignNote"
 import { DesignFrameView, type FrameControls } from "./DesignFrameView"
 import { useCanvasView } from "./useCanvasView"
-import { LABEL_SPACE, layoutFrames, type FramePlace } from "./layout"
+import { NOTE_WIDTH, layoutDesign, type FramePlace, type SectionPlace } from "./layout"
 import type { Point } from "./canvasMath"
 
 export interface CanvasProps {
   frames: DesignFrame[]
+  // Rows of frames (LEG-779); none puts every frame in one row.
+  sections?: DesignSection[]
   controls: FrameControls
   // A comment to bring into view: its pin is centred when it changes.
   focus: { comment: DesignComment; seq: number } | null
@@ -16,8 +19,9 @@ export interface CanvasProps {
 }
 
 // Fits once the viewport has a size, and again when the frames change shape.
-function useFitWhenSized(viewport: RefObject<HTMLDivElement | null>, frames: DesignFrame[], fit: () => void) {
-  const shape = frames.map(frame => `${frame.id}:${frame.width}x${frame.height}`).join(",")
+function useFitWhenSized(viewport: RefObject<HTMLDivElement | null>, frames: DesignFrame[], sections: DesignSection[], fit: () => void) {
+  const shape = frames.map(frame => `${frame.id}:${frame.width}x${frame.height}${frame.note ? "+note" : ""}`).join(",") +
+    "|" + sections.map(section => `${section.id}:${section.frames.join("+")}`).join(",")
   useLayoutEffect(() => {
     const el = viewport.current
     if (!el) return
@@ -38,7 +42,7 @@ function useFitWhenSized(viewport: RefObject<HTMLDivElement | null>, frames: Des
 function pinPoint(places: FramePlace[], comment: DesignComment): Point | null {
   const place = places.find(item => item.frame.id === comment.frame_id)
   if (!place) return null
-  return { x: place.left + (comment.x ?? 0.5) * place.frame.width, y: LABEL_SPACE + (comment.y ?? 0.5) * place.frame.height }
+  return { x: place.left + (comment.x ?? 0.5) * place.frame.width, y: place.top + (comment.y ?? 0.5) * place.frame.height }
 }
 
 // Centres the canvas on a comment's pin when the comment is chosen.
@@ -72,17 +76,106 @@ function FrameLabel({ frame, scale }: { frame: DesignFrame; scale: number }) {
   )
 }
 
-function onEmptySpace(target: EventTarget, currentTarget: EventTarget) {
-  return target === currentTarget || (target as HTMLElement).dataset?.canvasEmpty === "true"
+// The heights of the canvas's notes and section headers, as drawn, by key
+// ("note:<frame id>", "section:<section id>"), so the rows leave room for
+// them. measure(key) is a ref that follows an element's height while it is
+// drawn; a height stays known after its element goes.
+function useMeasuredHeights() {
+  const [heights, setHeights] = useState<Record<string, number>>({})
+  const refs = useRef(new Map<string, (el: HTMLElement | null) => void>())
+  const observer = useRef<ResizeObserver | null>(null)
+  const keys = useRef(new WeakMap<Element, string>())
+  const record = useCallback((el: Element) => {
+    const key = keys.current.get(el)
+    const height = Math.ceil((el as HTMLElement).offsetHeight)
+    if (!key || !(height > 0)) return
+    setHeights(current => (current[key] === height ? current : { ...current, [key]: height }))
+  }, [])
+  useEffect(() => () => observer.current?.disconnect(), [])
+  const measure = useCallback((key: string) => {
+    let ref = refs.current.get(key)
+    if (ref) return ref
+    let drawn: HTMLElement | null = null
+    ref = (el: HTMLElement | null) => {
+      if (drawn) observer.current?.unobserve(drawn)
+      drawn = el
+      if (!el) return
+      keys.current.set(el, key)
+      if (!observer.current && typeof ResizeObserver !== "undefined") observer.current = new ResizeObserver(entries => entries.forEach(entry => record(entry.target)))
+      observer.current?.observe(el)
+      record(el)
+    }
+    refs.current.set(key, ref)
+    return ref
+  }, [record])
+  return { heights, measure }
 }
 
-// The desktop canvas: every frame side by side on one layer that pans and
-// zooms (drag empty space or hold space, Shift + wheel or a trackpad scroll
-// pans; the wheel or a pinch zooms about the pointer; + and −, Fit and 100%).
-export function DesignCanvas({ frames, controls, focus, toolbar }: CanvasProps) {
-  const layout = useMemo(() => layoutFrames(frames), [frames])
+// A section's title and note, above its row. It zooms with the canvas.
+// With notes hidden it keeps the height it had, so no frame moves.
+function SectionHeader({ place, notesShown, height, measure }: { place: SectionPlace; notesShown: boolean; height?: number; measure: (el: HTMLElement | null) => void }) {
+  const { section } = place
+  return (
+    <div
+      ref={notesShown ? measure : undefined}
+      data-canvas-pan="true"
+      className="absolute left-0 pb-4"
+      style={{ top: place.top, width: Math.max(place.width, 480), height: notesShown ? undefined : height }}
+    >
+      <h2 className="text-[32px] font-semibold leading-tight text-lw-text">{section.title}</h2>
+      {notesShown && section.note && <div className="mt-2 max-w-[720px] text-lg text-lw-text-2"><DesignNote body={section.note} /></div>}
+    </div>
+  )
+}
+
+// A frame's note: a card on the frame's right, at its top edge. Not a pin
+// target; it moves and zooms with the frame.
+function FrameNote({ place, measure }: { place: FramePlace; measure: (el: HTMLElement | null) => void }) {
+  if (!place.note || !place.frame.note) return null
+  return (
+    <aside
+      ref={measure}
+      role="note"
+      aria-label={`Note on ${place.frame.name}`}
+      data-canvas-pan="true"
+      className="absolute rounded-lg border border-lw-line bg-lw-surface p-4 text-lw-text shadow-md"
+      style={{ left: place.note.left, top: place.note.top, width: NOTE_WIDTH }}
+    >
+      <DesignNote body={place.frame.note} />
+    </aside>
+  )
+}
+
+function NotesToggle({ shown, onChange }: { shown: boolean; onChange: (shown: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-lw-text-2">
+      <input type="checkbox" checked={shown} onChange={event => onChange(event.target.checked)} className="accent-lw-accent" />
+      Notes
+    </label>
+  )
+}
+
+// Empty space, or a note or section header, which pan too; never a link.
+function onEmptySpace(target: EventTarget, currentTarget: EventTarget) {
+  if (target === currentTarget) return true
+  const el = target as HTMLElement
+  if (el.dataset?.canvasEmpty === "true") return true
+  return Boolean(el.closest?.("[data-canvas-pan]") && !el.closest("a"))
+}
+
+const NO_SECTIONS: DesignSection[] = []
+
+// The desktop canvas: every section a row of frames, top to bottom, with
+// each frame's note on its right, on one layer that pans and zooms (drag
+// empty space or hold space, Shift + wheel or a trackpad scroll pans; the
+// wheel or a pinch zooms about the pointer; + and −, Fit and 100%).
+export function DesignCanvas({ frames, sections = NO_SECTIONS, controls, focus, toolbar }: CanvasProps) {
+  const { heights, measure } = useMeasuredHeights()
+  const [notesShown, setNotesShown] = useState(true)
+  const layout = useMemo(() => layoutDesign(frames, sections, key => heights[key]), [frames, sections, heights])
+  const hasNotes = frames.some(frame => frame.note) || sections.some(section => section.note)
   const { viewport, view, zoomAt, fit, actualSize, centreOn, panning, wheeling, spaceHeld, pointerHandlers } = useCanvasView(layout)
-  useFitWhenSized(viewport, frames, fit)
+  useFitWhenSized(viewport, frames, sections, fit)
   useCentreOnFocus(focus, layout.places, centreOn)
   const still = !panning && !wheeling && !spaceHeld
   const frameControls = { ...controls, pinMode: controls.pinMode && !spaceHeld }
@@ -91,6 +184,7 @@ export function DesignCanvas({ frames, controls, focus, toolbar }: CanvasProps) 
     <section role="region" aria-label="Design canvas" className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-lw-line px-3 py-2">
         {toolbar}
+        {hasNotes && <NotesToggle shown={notesShown} onChange={setNotesShown} />}
         <ZoomControls scale={view.scale} zoomAt={zoomAt} fit={fit} actualSize={actualSize} />
       </div>
       <div
@@ -108,12 +202,16 @@ export function DesignCanvas({ frames, controls, focus, toolbar }: CanvasProps) 
           className="absolute left-0 top-0 origin-top-left"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, width: layout.width, height: layout.height, willChange: panning || wheeling ? "transform" : undefined }}
         >
-          {layout.places.map(({ frame, left }) => (
-            <div key={frame.id} className="absolute" style={{ left, top: LABEL_SPACE }}>
-              <FrameLabel frame={frame} scale={view.scale} />
-              <DesignFrameView frame={frame} scale={view.scale} interactive={still} controls={frameControls} />
+          {layout.sections.map(place => (
+            <SectionHeader key={place.section.id} place={place} notesShown={notesShown} height={heights[`section:${place.section.id}`]} measure={measure(`section:${place.section.id}`)} />
+          ))}
+          {layout.places.map(place => (
+            <div key={place.frame.id} className="absolute" style={{ left: place.left, top: place.top }}>
+              <FrameLabel frame={place.frame} scale={view.scale} />
+              <DesignFrameView frame={place.frame} scale={view.scale} interactive={still} controls={frameControls} />
             </div>
           ))}
+          {notesShown && layout.places.map(place => <FrameNote key={`note:${place.frame.id}`} place={place} measure={measure(`note:${place.frame.id}`)} />)}
         </div>
       </div>
     </section>
