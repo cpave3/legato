@@ -3318,6 +3318,14 @@
               "body_path"
             ]
           }
+        },
+        {
+          "not": {
+            "required": [
+              "design",
+              "plan"
+            ]
+          }
         }
       ],
       "description": "Hold the run until the operator chooses one of the options, on Mission Control, in Attention or on the run page. The step's choice output is the option chosen; Stop ends the run as stopped.",
@@ -3345,6 +3353,17 @@
             "order": 3
           }
         },
+        "design": {
+          "description": "The design the operator decides on, by ID. The gate is then the design's decision: a verdict on the canvas resolves it, a choice on the gate records the verdict on the design, and the design waits for a verdict while the gate does. Each option must be a verdict (see verdicts)",
+          "type": "string",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "string",
+            "label": "About the design",
+            "order": 6
+          }
+        },
         "options": {
           "description": "The choices, a list of names; Continue and Stop when empty. Stop, in any case, ends the run as stopped",
           "x-legato": {
@@ -3356,7 +3375,7 @@
           }
         },
         "plan": {
-          "description": "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.\u003cid\u003e.outputs.plan_id }}. The Plans page lists the plan as waiting for the operator while the gate waits, and the run page links to it",
+          "description": "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.\u003cid\u003e.outputs.plan_id }}. The gate is then the plan's decision: a verdict on the plan's page resolves it, a choice on the gate records the verdict on the plan, and the plan waits for a verdict while the gate does. Each option must be a verdict (see verdicts)",
           "type": "string",
           "x-legato": {
             "context": "with",
@@ -3376,6 +3395,16 @@
             "kind": "string",
             "label": "Question",
             "order": 1
+          }
+        },
+        "verdicts": {
+          "description": "With design or plan: which option each verdict is, {approve: \u003coption\u003e, revise: \u003coption\u003e, reject: \u003coption\u003e}; Approve, Revise and Stop when not given, and no revise when the gate offers no Revise. Request changes on the subject chooses revise, and is refused when the gate has none. A gate that names its subject offers Approve and Stop when it names no options",
+          "x-legato": {
+            "context": "with",
+            "expressions": true,
+            "kind": "json",
+            "label": "Options as verdicts",
+            "order": 7
           }
         }
       },

@@ -222,6 +222,9 @@ func validateStepContract(step Step, inputs map[string]Input) error {
 	if err := checkReviewLoopStep(step); err != nil {
 		return err
 	}
+	if err := checkGateStep(step); err != nil {
+		return err
+	}
 	return checkAgentStep(step)
 }
 
@@ -297,6 +300,8 @@ func (f Field) acceptsJSON(value any) bool {
 	switch {
 	case f.Name == "options" && f.Checked:
 		return gateOptionsValid(value)
+	case f.Name == "verdicts" && f.Checked:
+		return verdictsValid(value)
 	case f.Name == "where" && f.Checked:
 		_, err := TaskCondition(conditionAtLoad(value))
 		return err == nil
@@ -839,9 +844,12 @@ var catalog = []ExecutorSpec{
 			{Name: "body_path", Kind: KindPath, Label: "Details from a file", Description: "A file whose Markdown is the details: an earlier step's file output, ${{ steps.<id>.outputs.<file>.path }}; at most 64 KiB is read", Order: 3},
 			{Name: "options", Kind: KindJSON, Label: "Options", Description: "The choices, a list of names; Continue and Stop when empty. Stop, in any case, ends the run as stopped", Order: 4,
 				Checked: true, Invalid: "must be a list of different, non-empty names"},
-			{Name: "plan", Kind: KindString, Label: "About the plan", Description: "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.<id>.outputs.plan_id }}. The Plans page lists the plan as waiting for the operator while the gate waits, and the run page links to it", Order: 5},
+			{Name: "plan", Kind: KindString, Label: "About the plan", Description: "The plan the operator decides on, by ID: a plan.publish or refine step's ${{ steps.<id>.outputs.plan_id }}. The gate is then the plan's decision: a verdict on the plan's page resolves it, a choice on the gate records the verdict on the plan, and the plan waits for a verdict while the gate does. Each option must be a verdict (see verdicts)", Order: 5},
+			{Name: "design", Kind: KindString, Label: "About the design", Description: "The design the operator decides on, by ID. The gate is then the design's decision: a verdict on the canvas resolves it, a choice on the gate records the verdict on the design, and the design waits for a verdict while the gate does. Each option must be a verdict (see verdicts)", Order: 6},
+			{Name: "verdicts", Kind: KindJSON, Label: "Options as verdicts", Description: "With design or plan: which option each verdict is, {approve: <option>, revise: <option>, reject: <option>}; Approve, Revise and Stop when not given, and no revise when the gate offers no Revise. Request changes on the subject chooses revise, and is refused when the gate has none. A gate that names its subject offers Approve and Stop when it names no options", Order: 7,
+				Checked: true, Invalid: "must map approve, revise or reject to an option"},
 		},
-		Constraints: []Constraint{{Kind: Excludes, Fields: []string{"body", "body_path"}, Checked: true}},
+		Constraints: []Constraint{{Kind: Excludes, Fields: []string{"body", "body_path"}, Checked: true}, {Kind: Excludes, Fields: []string{"design", "plan"}, Checked: true}},
 		Summary:     []string{"title"},
 		Outputs:     []OutputSpec{{Name: "choice", Type: "string", Description: "The option the operator chose"}},
 	},
