@@ -101,6 +101,9 @@ func (s *Store) ListWorkOperatorActs(ctx context.Context, since time.Time) ([]Wo
 		UNION ALL SELECT 'plan:' || p.id || CASE WHEN p.latest_revision > 0 THEN '@' || p.latest_revision ELSE '' END, w.task_id, p.title, COALESCE(p.approved_at, p.rejected_at), '', 0
 		FROM plans p LEFT JOIN work_links l ON l.kind = '`+WorkLinkPlan+`' AND l.thread_id = p.id JOIN work_items w ON w.task_id = COALESCE(l.task_id, p.task_id)
 		WHERE datetime(COALESCE(p.approved_at, p.rejected_at)) >= datetime(?1)
+		UNION ALL SELECT 'plan:design:' || d.id || '@' || d.latest_revision, d.task_id, d.title, COALESCE(d.approved_at, d.rejected_at), '', 0
+		FROM designs d JOIN work_items w ON w.task_id = d.task_id
+		WHERE datetime(COALESCE(d.approved_at, d.rejected_at)) >= datetime(?1)
 		UNION ALL SELECT 'merge:' || s.repo || '#' || s.number, l.task_id, COALESCE(json_extract(s.status, '$.title'), ''), json_extract(s.status, '$.merged_at'), COALESCE(json_extract(s.status, '$.author'), ''),
 			COALESCE(json_extract(s.status, '$.auto_merge'), 0) OR COALESCE(json_extract(s.status, '$.in_merge_queue'), 0)
 		FROM pr_status s JOIN work_links l ON l.kind = '`+WorkLinkPR+`' AND l.thread_id = s.repo || '#' || s.number AND l.task_id IS NOT NULL

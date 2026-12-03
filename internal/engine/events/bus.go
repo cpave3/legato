@@ -112,6 +112,9 @@ const (
 	// EventWorkConditionsChanged: what was declared that cards wait for
 	// changed. Payload: CardsPayload.
 	EventWorkConditionsChanged
+	// EventDesignChanged: a design was submitted, commented on, decided,
+	// completed or withdrawn (LEG-768). Payload: DesignChangedPayload.
+	EventDesignChanged
 )
 
 // CardsPayload names the cards an event is about (EventCardsRefreshed, and
@@ -273,6 +276,14 @@ type ReviewChangedPayload struct {
 // PlanChangedPayload identifies a durable plan mutation for live UI refreshes.
 type PlanChangedPayload struct {
 	PlanID     string
+	TaskID     string
+	RevisionID string
+	Kind       string
+}
+
+// DesignChangedPayload names a design that changed and how.
+type DesignChangedPayload struct {
+	DesignID   string
 	TaskID     string
 	RevisionID string
 	Kind       string

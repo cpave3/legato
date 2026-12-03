@@ -29,7 +29,7 @@ const (
 var workLinkEvents = []events.EventType{
 	events.EventCardMoved, events.EventCardUpdated, events.EventCardsRefreshed,
 	events.EventAgentStarted, events.EventAgentCompleted, events.EventAgentDied, events.EventAgentActivityChanged, events.EventAgentStageChanged,
-	events.EventPRStatusUpdated, events.EventWorkflowChanged, events.EventPlanChanged, events.EventReviewChanged,
+	events.EventPRStatusUpdated, events.EventWorkflowChanged, events.EventPlanChanged, events.EventDesignChanged, events.EventReviewChanged,
 	events.EventApprovalChanged, events.EventOperatorItemsChanged, events.EventHandoffChanged, events.EventDelegationChanged, events.EventWorkConditionsChanged,
 }
 
@@ -38,7 +38,7 @@ var workEventNames = map[events.EventType]string{
 	events.EventCardMoved: "card moved", events.EventCardUpdated: "card updated", events.EventCardsRefreshed: "cards refreshed",
 	events.EventAgentStarted: "agent started", events.EventAgentCompleted: "agent completed", events.EventAgentDied: "agent ended",
 	events.EventAgentActivityChanged: "agent activity", events.EventAgentStageChanged: "agent stage",
-	events.EventPRStatusUpdated: "pull request", events.EventWorkflowChanged: "workflow", events.EventPlanChanged: "plan",
+	events.EventPRStatusUpdated: "pull request", events.EventWorkflowChanged: "workflow", events.EventPlanChanged: "plan", events.EventDesignChanged: "design",
 	events.EventReviewChanged: "review", events.EventApprovalChanged: "approval", events.EventOperatorItemsChanged: "operator items",
 	events.EventHandoffChanged: "handoff", events.EventDelegationChanged: "delegation",
 	events.EventWorkConditionsChanged: "conditions",
@@ -113,6 +113,8 @@ func agentEventTasks(payload any) ([]string, bool) {
 func itemEventTasks(payload any) ([]string, bool) {
 	switch p := payload.(type) {
 	case events.PlanChangedPayload:
+		return []string{p.TaskID}, true
+	case events.DesignChangedPayload:
 		return []string{p.TaskID}, true
 	case events.ApprovalChangedPayload:
 		return []string{p.TaskID}, true

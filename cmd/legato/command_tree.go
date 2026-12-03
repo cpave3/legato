@@ -374,6 +374,8 @@ func commandTree() *commandDef {
 		reviewFlags)
 	configureReviewCommands(review)
 	configurePlanCommands(plan)
+	design := legacyVerbGroup("design", "Submit and follow design canvases", runDesignCmd, designVerbs, designSelectors())
+	configureDesignCommands(design)
 	swarm := legacyVerbGroup("swarm", "Coordinate multi-agent swarms", runSwarmCmd,
 		[]string{"validate-plan", "create", "propose-plan", "cancel", "extend-plan", "dispatch", "message", "broadcast", "close", "finish", "next-step", "progress", "question", "built", "status", "inbox"},
 		[]commandFlag{jsonFlag})
@@ -473,7 +475,7 @@ func commandTree() *commandDef {
 		"It speaks MCP on stdin and stdout and acts on the session it was started in: showing artifacts and cards in the web UI, reading the task, recording notes and messaging peer agents."
 
 	root := group("", "Legato task management and AI-agent orchestration", []string{"legato task list", "legato workflow list --json"},
-		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, review, reviewPass, work, workflow, swarm, attention, learn, hooks, mcp,
+		task, workspace, macro, clone, resource, secret, credentialGroup, device, integration, audit, columns, agent, plan, design, review, reviewPass, work, workflow, swarm, attention, learn, hooks, mcp,
 		leaf("serve", "Run the Legato web server", runServeCmd, nil, []commandFlag{valueFlag("port", "port", "Listening port"), boolFlag("hot-reload", "Supervise this foreground server and restart after binary replacement")}, "legato serve --port 3080", "legato --hot-reload serve --port 3080"),
 		authGroup,
 		configGroup,
@@ -585,6 +587,32 @@ func configurePlanCommands(plan *commandDef) {
 		"inbox":    {flags: []commandFlag{jsonFlag}, examples: []string{"legato plan inbox --json"}},
 	})
 	plan.Examples = []string{"legato plan validate .legato/plans/search/plan.md", "legato plan status --json --name search", "legato plan submit .legato/plans/search --name search"}
+}
+
+func designSelectors() []commandFlag {
+	return []commandFlag{
+		valueFlag("task", "task-id", "Design task; defaults to LEGATO_TASK_ID"),
+		valueFlag("name", "name", "Named design; a read defaults to the task's latest, a change to its only one"),
+		jsonFlag,
+	}
+}
+
+func configureDesignCommands(design *commandDef) {
+	selectors := designSelectors()
+	applyCommandShapes(design, map[string]commandShape{
+		"submit": {
+			arguments: []argumentDef{arg("bundle-dir", "Directory containing design.json and the frames' files")},
+			flags:     selectors,
+			examples:  []string{"legato design submit .legato/designs/sidebar", "legato design submit .legato/designs/sidebar --name sidebar --json"},
+		},
+		"show":     {flags: append(append([]commandFlag{}, selectors...), valueFlag("revision", "number", "Revision to show; defaults to the latest")), examples: []string{"legato design show --name sidebar --json"}},
+		"feedback": {flags: selectors, examples: []string{"legato design feedback --json --name sidebar"}},
+		"status":   {flags: selectors, examples: []string{"legato design status --name sidebar"}},
+		"list":     {flags: []commandFlag{selectors[0], jsonFlag}, examples: []string{"legato design list --json"}},
+		"complete": {flags: selectors, examples: []string{"legato design complete --name sidebar"}},
+		"withdraw": {flags: selectors, examples: []string{"legato design withdraw --name sidebar"}},
+	})
+	design.Examples = []string{"legato design submit .legato/designs/sidebar", "legato design feedback --json --name sidebar"}
 }
 
 func reviewCommandFlags() []commandFlag {

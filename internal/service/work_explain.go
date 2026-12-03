@@ -33,7 +33,7 @@ var ruleTexts = map[string]string{
 	WorkRuleQuestion:       "Something of it asked the operator a question",
 	WorkRuleApproval:       "Something of it asked the operator for an approval",
 	WorkRuleAgentAsks:      "Its agent waits for the operator at its own prompt",
-	WorkRulePlan:           "A plan of it is proposed and has no verdict",
+	WorkRulePlan:           "A plan or design of it is proposed and has no verdict",
 	WorkRuleGate:           "A step of its run lets the operator choose how it goes on",
 	WorkRuleManualStep:     "A step of its run is the operator's to do",
 	WorkRuleBrief:          "The things of its review brief wait for the operator",
@@ -155,7 +155,11 @@ func (f *WorkFacts) agentLines() []WorkLine {
 func (f *WorkFacts) documentLines() []WorkLine {
 	var out []WorkLine
 	for _, plan := range f.Plans {
-		out = append(out, WorkLine{Text: fmt.Sprintf("Plan %q is %s", plan.Title, words(plan.Status)), At: plan.UpdatedAt})
+		kind := "Plan"
+		if plan.Design {
+			kind = "Design"
+		}
+		out = append(out, WorkLine{Text: fmt.Sprintf("%s %q is %s", kind, plan.Title, words(plan.Status)), At: plan.UpdatedAt})
 	}
 	for _, brief := range f.Briefs {
 		text := fmt.Sprintf("Review brief %d is %s", brief.Revision, words(brief.State))

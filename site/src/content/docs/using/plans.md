@@ -9,6 +9,8 @@ A plan is an agent's proposal for a piece of work, written before it changes any
 
 A plan can also be a document a workflow publishes, such as a spec that a [refinement](/legato/using/workflows/#refining-an-artifact-refine) revises round by round. Such a plan needs no approval: you read it, compare its revisions and see what a critic found in each (see [Published plans](#published-plans)).
 
+A plan is a document. For screens that you want to see working, an agent submits a [design](/legato/using/designs/) instead: a canvas of live HTML frames that you pin comments on, with the same decisions.
+
 A plan is not the same as a swarm plan, which splits work between several agents (see [Swarms](/legato/using/swarms/)), or a review tour, which you read after the work is done (see [Reviews](/legato/using/reviews/)).
 
 ## How an agent writes a plan

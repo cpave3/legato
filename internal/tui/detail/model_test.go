@@ -803,3 +803,20 @@ func TestViewListsEveryPullRequestInStackOrder(t *testing.T) {
 	mustContain(t, view, "as of")
 	mustContain(t, view, "Draft")
 }
+
+// The detail view lists the task's designs with their status and a link to
+// their canvas in the web UI (LEG-768).
+func TestViewListsDesignsWithAWebLink(t *testing.T) {
+	m := New(testCard(), nil, nil, "")
+	m.width = 200
+	m.height = 40
+	m.SetDesigns([]service.DesignListItem{{DesignID: "dz-1", Name: "sidebar", Status: "changes_requested", Revision: 2, OpenComments: 3}}, "https://legato.local:3080/")
+	view := m.View()
+	mustContain(t, view, "sidebar · changes requested · revision 2 · 3 open comments")
+	mustContain(t, view, "https://legato.local:3080/designs/dz-1")
+
+	m.SetDesigns([]service.DesignListItem{{DesignID: "dz-1", Name: "sidebar", Status: "proposed", Revision: 1}}, "")
+	if view := m.View(); strings.Contains(view, "/designs/") {
+		t.Fatalf("a link with no web address: %s", view)
+	}
+}

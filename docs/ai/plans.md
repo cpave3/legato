@@ -2,7 +2,7 @@
 
 The user guide is [Plans](../../site/src/content/docs/using/plans.md) (on the site at `/legato/using/plans/`). This file keeps what an agent working on Legato's code needs and a user does not: storage, the API, service names, and how the image files are kept and swept. The CLI verbs are in [CLI](cli.md) § Collaborative plan verbs; the web page in [Web UI](web-ui.md) § Collaborative plans.
 
-Legato plans are distinct from swarm decomposition plans (`legato swarm propose-plan`, [Swarm](swarm.md)) and from review tours.
+Legato plans are distinct from [designs](designs.md) (canvases of live HTML frames, LEG-768), which share their lifecycle but not their code or tables, from swarm decomposition plans (`legato swarm propose-plan`, [Swarm](swarm.md)) and from review tours.
 
 ### Storage and revisions
 

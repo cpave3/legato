@@ -428,15 +428,21 @@ func (f *WorkFacts) offerAgents(time.Time) []workOffer {
 func (f *WorkFacts) offerPlans(time.Time) []workOffer {
 	var out []workOffer
 	for _, plan := range f.Plans {
-		target := "/plans/" + plan.ID
-		if plan.Swarm {
+		target, verb, reason := "/plans/"+plan.ID, "Open plan", fmt.Sprintf("The plan %q waits for your verdict", plan.Title)
+		switch {
+		case plan.Swarm:
 			target = onBoard(f.TaskID)
+		case plan.Design:
+			target, verb, reason = "/designs/"+strings.TrimPrefix(plan.ID, WorkDesignPrefix), "Open design", fmt.Sprintf("The design %q waits for your verdict", plan.Title)
 		}
-		out = append(out, offer(WorkRulePlan, WorkDecision{ID: WorkDecidePlan + ":" + plan.thread(), Kind: WorkDecidePlan, Verb: "Open plan", Target: target,
-			Reason: fmt.Sprintf("The plan %q waits for your verdict", plan.Title), Since: plan.UpdatedAt, ClearedWhen: workClearedVerdict}))
+		out = append(out, offer(WorkRulePlan, WorkDecision{ID: WorkDecidePlan + ":" + plan.thread(), Kind: WorkDecidePlan, Verb: verb, Target: target,
+			Reason: reason, Since: plan.UpdatedAt, ClearedWhen: workClearedVerdict}))
 	}
 	return out
 }
+
+// WorkDesignPrefix starts the ID of a design among a card's plans.
+const WorkDesignPrefix = "design:"
 
 // thread names a plan at its revision: a verdict is on that one.
 func (plan *WorkPlanFact) thread() string {

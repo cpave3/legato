@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sidebar · Desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <nav class="sidebar" id="sidebar" aria-label="Main">
+    <div class="brand"><span class="logo"></span><span class="label">Legato</span></div>
+    <h2>Work</h2>
+    <button class="item active" data-page="Board"><span class="dot"></span><span class="label">Board</span><span class="count">12</span></button>
+    <button class="item" data-page="Agents"><span class="dot"></span><span class="label">Agents</span><span class="count">3</span></button>
+    <button class="item" data-page="Plans"><span class="dot"></span><span class="label">Plans</span><span class="count">1</span></button>
+    <button class="item" data-page="Designs"><span class="dot"></span><span class="label">Designs</span><span class="count">2</span></button>
+    <h2>Review</h2>
+    <button class="item" data-page="Reviews"><span class="dot"></span><span class="label">Reviews</span></button>
+    <button class="item" data-page="Shipping"><span class="dot"></span><span class="label">Shipping</span></button>
+    <button class="item toggle" id="collapse"><span class="dot"></span><span class="label">Collapse</span></button>
+  </nav>
+  <main class="main">
+    <h1 id="title">Board</h1>
+    <p>Everything in flight, by column.</p>
+    <div class="columns">
+      <section class="column"><h3>Backlog</h3><div class="card">Import tickets from Jira</div><div class="card">Dark mode for the report</div></section>
+      <section class="column"><h3>Doing</h3><div class="card">Sidebar navigation</div></section>
+      <section class="column"><h3>Review</h3><div class="card">Design canvas</div></section>
+      <section class="column"><h3>Done</h3><div class="card">Plan comments</div></section>
+    </div>
+  </main>
+</div>
+<script src="sidebar.js"></script>
+</body>
+</html>

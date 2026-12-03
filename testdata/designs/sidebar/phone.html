@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidebar · Phone</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="phone-bar">
+    <button class="menu" id="menu" aria-expanded="false" aria-controls="drawer">☰ Menu</button>
+    <strong id="title">Board</strong>
+  </header>
+  <div class="scrim" id="scrim"></div>
+  <nav class="drawer" id="drawer" aria-label="Main">
+    <div class="brand"><span class="logo"></span><span class="label">Legato</span></div>
+    <button class="item active" data-page="Board"><span class="dot"></span><span class="label">Board</span><span class="count">12</span></button>
+    <button class="item" data-page="Agents"><span class="dot"></span><span class="label">Agents</span><span class="count">3</span></button>
+    <button class="item" data-page="Plans"><span class="dot"></span><span class="label">Plans</span><span class="count">1</span></button>
+    <button class="item" data-page="Designs"><span class="dot"></span><span class="label">Designs</span><span class="count">2</span></button>
+  </nav>
+  <main class="phone-main">
+    <div class="card">Sidebar navigation<br><small>Doing</small></div>
+    <div class="card">Design canvas<br><small>Review</small></div>
+    <div class="card">Import tickets from Jira<br><small>Backlog</small></div>
+  </main>
+<script src="sidebar.js"></script>
+</body>
+</html>

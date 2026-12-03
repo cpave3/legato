@@ -19,6 +19,7 @@ var attentionTiers = map[string]string{
 	AttentionSignalWorkQuestion:  AttentionTierNeedsYou,
 	AttentionSignalWorkApproval:  AttentionTierNeedsYou,
 	AttentionSignalWorkPlan:      AttentionTierNeedsYou,
+	AttentionSignalWorkDesign:    AttentionTierNeedsYou,
 	AttentionSignalWorkBrief:     AttentionTierNeedsYou,
 	AttentionSignalWorkGate:      AttentionTierNeedsYou,
 	AttentionSignalWorkManual:    AttentionTierNeedsYou,

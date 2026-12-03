@@ -352,8 +352,10 @@ type WorkAgentFact struct {
 }
 
 // WorkPlanFact is a plan of the item's card, a swarm's pending one among
-// them (Swarm). ExecutionID is the agent that waits for its verdict: its
-// task's own, in the main slot, as plan_pending has it.
+// them (Swarm), or a design of the card (Design, LEG-768: a canvas that waits
+// for a verdict as a plan does; its ID is "design:<design ID>"). ExecutionID
+// is the agent that waits for its verdict: its task's own, in the main slot,
+// as plan_pending has it.
 type WorkPlanFact struct {
 	ID          string    `json:"id"`
 	ExecutionID string    `json:"execution_id,omitempty"`
@@ -361,6 +363,7 @@ type WorkPlanFact struct {
 	Status      string    `json:"status"`
 	Revision    int       `json:"revision,omitempty"`
 	Swarm       bool      `json:"swarm,omitempty"`
+	Design      bool      `json:"design,omitempty"`
 	UpdatedAt   time.Time `json:"updated_at,omitzero"`
 	ReadAt      time.Time `json:"read_at"`
 }

@@ -28,16 +28,19 @@ const WorkAttentionProducer = "work"
 
 // WorkAttentionEvents are the events the producer reconciles on: the engine's
 // writes and sweeps, and what may tie a thread to work or untie it.
-var WorkAttentionEvents = []events.EventType{events.EventWorkItemsChanged, events.EventWorkflowChanged, events.EventPlanChanged}
+var WorkAttentionEvents = []events.EventType{events.EventWorkItemsChanged, events.EventWorkflowChanged, events.EventPlanChanged, events.EventDesignChanged}
 
 // The signals of the decisions, one for each kind (workDecisionSignal), and of
 // a thread tied to no work that waits for someone.
 const (
 	workSignalPrefix = "work_"
 
-	AttentionSignalWorkQuestion  = workSignalPrefix + WorkDecideQuestion
-	AttentionSignalWorkApproval  = workSignalPrefix + WorkDecideApproval
-	AttentionSignalWorkPlan      = workSignalPrefix + WorkDecidePlan
+	AttentionSignalWorkQuestion = workSignalPrefix + WorkDecideQuestion
+	AttentionSignalWorkApproval = workSignalPrefix + WorkDecideApproval
+	AttentionSignalWorkPlan     = workSignalPrefix + WorkDecidePlan
+	// AttentionSignalWorkDesign is a plan-kind decision on a design
+	// (LEG-768), told apart so it is drawn as a design.
+	AttentionSignalWorkDesign    = workSignalPrefix + "design"
 	AttentionSignalWorkBrief     = workSignalPrefix + WorkDecideBrief
 	AttentionSignalWorkGate      = workSignalPrefix + WorkDecideGate
 	AttentionSignalWorkManual    = workSignalPrefix + WorkDecideManualStep
@@ -56,7 +59,7 @@ const (
 // kinds they replace were switched with.
 var workSignalGroups = map[string]string{
 	AttentionSignalWorkQuestion: "agents", AttentionSignalWorkApproval: "approvals", AttentionSignalWorkAway: "agents",
-	AttentionSignalWorkPlan:  "plans",
+	AttentionSignalWorkPlan: "plans", AttentionSignalWorkDesign: "plans",
 	AttentionSignalWorkBrief: "workflows", AttentionSignalWorkGate: "workflows", AttentionSignalWorkManual: "workflows", AttentionSignalWorkStuck: "workflows",
 	AttentionSignalWorkStall: "workflows", AttentionSignalWorkCycle: "workflows", AttentionSignalWorkUntied: "workflows",
 	AttentionSignalWorkMerge: "merge", AttentionSignalWorkReview: "merge",
@@ -70,6 +73,15 @@ func workDecisionSignal(kind string) string {
 		return signal
 	}
 	return AttentionSignalWorkAway
+}
+
+// workAttentionSignal is a decision's signal: its kind's, but a design's
+// verdict is drawn as a design's.
+func workAttentionSignal(d *WorkDecision) string {
+	if d.Kind == WorkDecidePlan && strings.HasPrefix(d.ID, WorkDecidePlan+":"+WorkDesignPrefix) {
+		return AttentionSignalWorkDesign
+	}
+	return workDecisionSignal(d.Kind)
 }
 
 // isWorkDecision says a signal is a decision's.
@@ -158,7 +170,7 @@ func workEntryKey(taskID string, away bool, d *WorkDecision) string {
 
 func workAttentionInput(item *WorkItem, d *WorkDecision) AttentionInput {
 	return AttentionInput{
-		SignalKind: workDecisionSignal(d.Kind), SourceKey: item.entryKey(d), SourceRevision: workAttentionRevision(d),
+		SignalKind: workAttentionSignal(d), SourceKey: item.entryKey(d), SourceRevision: workAttentionRevision(d),
 		TaskID: item.TaskID, Title: cmp.Or(item.Title, item.Key), Reason: item.why(d), Category: "work", Urgency: "normal",
 		Navigation: AttentionNavigation{Kind: "work_item", Target: item.TaskID},
 		Actions: []AttentionAction{

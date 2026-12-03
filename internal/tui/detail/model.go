@@ -107,6 +107,31 @@ type Model struct {
 	away *service.AwayTask
 	// work is the state of the task's work, nil for none.
 	work *service.CardWork
+	// designs are the task's designs, each with its web link when the web
+	// UI's address is known. The TUI lists them; their canvas is the web
+	// UI's (LEG-768).
+	designs []designLine
+}
+
+type designLine struct {
+	text, link string
+}
+
+// SetDesigns lists the task's designs, newest first. webURL is where the
+// web UI is served, "" for none: then no link is given.
+func (m *Model) SetDesigns(designs []service.DesignListItem, webURL string) {
+	m.designs = nil
+	for _, d := range designs {
+		line := designLine{text: fmt.Sprintf("%s · %s · revision %d", d.Name, strings.ReplaceAll(d.Status, "_", " "), d.Revision)}
+		if d.OpenComments > 0 {
+			line.text += fmt.Sprintf(" · %d open comments", d.OpenComments)
+		}
+		if webURL != "" {
+			line.link = strings.TrimRight(webURL, "/") + "/designs/" + d.DesignID
+		}
+		m.designs = append(m.designs, line)
+	}
+	m.renderContent()
 }
 
 // SetWork sets the state of the task's work, nil for none.
@@ -748,6 +773,10 @@ func (m Model) renderHeader() string {
 			outcome += ": " + pr.SyncError
 		}
 		addMeta("PR sync", outcome)
+	}
+
+	for _, d := range m.designs {
+		addMeta("Design", strings.TrimSpace(d.text+"  "+d.link))
 	}
 
 	metaLine := lipgloss.NewStyle().Padding(0, 1).Render(strings.Join(metaParts, "  "))

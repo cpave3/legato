@@ -199,6 +199,22 @@ _Avoid_: conflict, mismatch
 **Ship**:
 The initiative shorthand for workflow delivery, review loops and optional post-approval stewardship. It is not a separate command or screen, and does not mean automatic merge.
 
+**Design**:
+A set of live HTML frames an agent submits to a task as immutable revisions, which the operator views on a canvas, pins comments on and decides like a plan. Only agents change a design. Separate from a plan, which is a document.
+_Avoid_: mock-up, artboard, Claude Design artifact
+
+**Frame**:
+One screen of a design: an HTML file with a width and a height, run in a sandbox on the design content origin.
+_Avoid_: artboard, page
+
+**Pin**:
+A comment on a point of a frame, kept as fractions of the frame and the revision it was made on, with the frame's untrusted hint of what was there. Not a Scope pin, which is on a live page.
+_Avoid_: anchor, annotation
+
+**Design content origin**:
+The second listener that serves only the files of design revisions, so a design's code never shares an origin with Legato.
+_Avoid_: design server, preview host
+
 **Review tour**:
 An agent-authored reading route through a change for the operator, with chapters, narration and questions. Completing it records that reading, not a GitHub approval. Its numbered passes and operator findings are separate from review-loop passes and findings.
 

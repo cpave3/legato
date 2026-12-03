@@ -64,7 +64,7 @@ func handleServeIPCMessage(msg ipc.Message, bus *events.Bus, srv serveNotifier) 
 		// connections send a main each change (docs/ai/integrations.md
 		// § Live away state).
 		publishForServe(msg, bus)
-	case "review_changed", "plan_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
+	case "review_changed", "plan_changed", "design_changed", "agent_ui_changed", "approval_changed", "mqtt_changed", ipcToolsChanged, "server_theme_changed", "scope_changed", "operator_items_changed", cli.IPCManagedHookRuns, ipcUsageChanged, ipcUsageRefresh, ipcUsagePin:
 		handleIPCMessage(msg, bus, nil)
 	case "agent_stage_changed":
 		handleIPCMessage(msg, bus, nil)
@@ -251,6 +251,14 @@ func handleIPCMessage(msg ipc.Message, bus *events.Bus, wn webNotifier) {
 			At:   time.Now(),
 			Payload: events.PlanChangedPayload{
 				PlanID: msg.PlanID, TaskID: msg.TaskID, RevisionID: msg.RevisionID, Kind: msg.Kind,
+			},
+		})
+	case "design_changed":
+		bus.Publish(events.Event{
+			Type: events.EventDesignChanged,
+			At:   time.Now(),
+			Payload: events.DesignChangedPayload{
+				DesignID: msg.DesignID, TaskID: msg.TaskID, RevisionID: msg.RevisionID, Kind: msg.Kind,
 			},
 		})
 	case "plan_proposed", "plan_extension_proposed":

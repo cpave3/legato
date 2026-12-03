@@ -457,6 +457,11 @@ func (a App) handleOpenDetail(msg board.OpenDetailMsg) (tea.Model, tea.Cmd) {
 		a.detail = detail.New(card, a.svc, a.clip, a.editor)
 	}
 	a.detail.SetAway(a.board.AwayTask(msg.CardKey))
+	if a.designSvc != nil {
+		if designs, err := a.designSvc.TaskDesigns(context.Background(), msg.CardKey); err == nil {
+			a.detail.SetDesigns(designs, a.webURL)
+		}
+	}
 	a.showWork()
 	if a.swarmSvc != nil {
 		if subs, err := a.swarmSvc.ListSubtaskInfos(context.Background(), msg.CardKey); err == nil && len(subs) > 0 {

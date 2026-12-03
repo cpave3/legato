@@ -1,6 +1,6 @@
 import {
   AlertTriangle, Bell, CheckCircle, CircleHelp, CirclePause, DoorOpen, FileText, GitMerge, GitPullRequest,
-  Hourglass, House, Server, TimerOff, ListChecks, MessageSquare, ShieldCheck, SquareTerminal, XOctagon, type LucideIcon,
+  Hourglass, House, LayoutDashboard, Server, TimerOff, ListChecks, MessageSquare, ShieldCheck, SquareTerminal, XOctagon, type LucideIcon,
 } from "lucide-react"
 import type { NeedsYouKind, NeedsYouTone } from "./needsYou"
 
@@ -17,6 +17,7 @@ export const kindIcons: Record<NeedsYouKind, LucideIcon> = {
   failed: AlertTriangle,
   gate: DoorOpen,
   plan: ListChecks,
+  design: LayoutDashboard,
   review: GitPullRequest,
   merge: GitMerge,
   legato: Bell,

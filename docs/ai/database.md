@@ -104,6 +104,10 @@ Migration `20261202T122405_plan_kinds_critic_comments.sql` (LEG-766) adds `plans
 
 Migration 065 adds an `images` column to `plan_revisions`, `plan_transcript`, `review_steps` and `review_transcript`: the image files that row's Markdown shows, as the service encodes them (the path the Markdown names, and the stored copy's file name). The column is empty for Markdown with no image files. The files are under `<data_dir>/plan-images/<plan-id>/` and `<data_dir>/review-images/<tour-id>/`, kept and removed by `PlanService` and `ReviewService`; `Store.ListPlanImageSets` and `ListReviewImageSets` list what is still named, for the sweep of what is not. A database from before plans or reviews has none of the four tables, and the migration then changes only those that exist. See [Plans](plans.md) § Image files.
 
+### Designs
+
+Migration `20261202T124833_designs.sql` (LEG-768) adds `designs` (one per task and name, deleted with its task), `design_revisions` (immutable), `design_files` (each file of a revision by path and SHA-256; the content is under `<data_dir>/design-files/`) and `design_comments` (pins with `frame_id`, `x`, `y` as fractions of the frame and an untrusted hint, or general comments, each with the revision it was made on). See [Designs](designs.md).
+
 ### Approval requests
 
 Migration 069 adds `approval_requests`: each request that waits for the person (an agent's permission or question), unique on `(source, source_key)`, with its details, options, status and decision. Rows are kept after they close. See [Approvals](approvals.md).

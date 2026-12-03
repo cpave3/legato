@@ -96,6 +96,15 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 	"plan claim":    {"change", "Claim a plan"},
 	"plan inbox":    {"read", "List the plans waiting"},
 
+	// Designs.
+	"design submit":   {"change", "Submit a design"},
+	"design show":     {"read", "Show a design"},
+	"design feedback": {"read", "Show a design's feedback"},
+	"design status":   {"read", "Show a design's status"},
+	"design list":     {"read", "List a task's designs"},
+	"design complete": {"change", "Mark a design complete"},
+	"design withdraw": {"change", "Withdraw a design"},
+
 	// Reviews.
 	"review chapter show":       {"read", "Show a review chapter"},
 	"review chapter edit":       {"change", "Edit a review chapter"},

@@ -29,6 +29,7 @@ import (
 var forwardedCommands = map[string][]string{
 	"task":        {"show", "notes", "note", "update", "description", "list", "create", "link"},
 	"plan":        {"*"},
+	"design":      {"*"},
 	"review":      {"*"},
 	"review-pass": {"feedback", "answer"},
 	"swarm":       {"*"},

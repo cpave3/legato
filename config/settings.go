@@ -414,6 +414,7 @@ var fileOnly = []string{
 	"db", "data_dir",
 	"secrets.master_key", "secrets.onepassword",
 	"web.enabled", "web.port", "web.tls", "web.public_url",
+	"designs.content_addr",
 	"approval_devices.android_app_digests",
 	"agents.repository_resources",
 	"usage.prices",

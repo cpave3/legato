@@ -208,6 +208,10 @@ place of the narration argument, and show the image files it names the same
 way. See [Plans](plans.md) § Image files. A retry replaces the answer after the latest question on
 the step. A later question starts a new transcript turn.
 
+### Design verbs
+
+`legato design submit|show|feedback|status|list|complete|withdraw` (LEG-768; `cmd/legato/design_cmd.go`, `internal/cli/design.go`). Flags `--task` (default `LEGATO_TASK_ID`), `--name`, `--revision` (`show`) and `--json`. Without `--name` a read resolves the task's latest design (`DesignService.ResolveForRead`) and a change its only one (`ResolveForChange`, refused when the task has several); `submit` names the design after its folder (`DesignNameFromDir`). `submit` records the author from `LEGATO_EXECUTION_ID` (`Store.ExecutionSlot`: the execution's session's task and slot), so decisions reach that agent. Exit codes: `2` for a refused bundle (`ErrDesignBundle`) or bad usage, `3` for no such task or design. Mutations broadcast `design_changed` over IPC. `design` is forwarded from the sandbox like `plan` (`forwardedCommands`), and the Reeve may run the reads (`reeve_command_table.go`). See [Designs internals](designs.md).
+
 ### Swarm verbs
 
 Conductor-only:
