@@ -34,7 +34,6 @@ async function ok(response:Response):Promise<void> { if (!response.ok) throw new
 const path = (id:string) => `/api/plans/${encodeURIComponent(id)}`
 const send = (baseUrl:string, target:string, body?:unknown, method="POST") => apiFetch(baseUrl, target, { method, ...(body === undefined ? {} : { headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) }) })
 
-export const fetchPlanQueue = async (baseUrl:string) => json<PlanQueueItem[]>(await apiFetch(baseUrl, "/api/plans/queue"))
 export const fetchPlans = async (baseUrl:string) => json<PlanListItem[]>(await apiFetch(baseUrl, "/api/plans"))
 export const fetchPlan = async (baseUrl:string, id:string, revision?:number) => json<PlanView>(await apiFetch(baseUrl, revision ? `${path(id)}?revision=${revision}` : path(id)))
 export const fetchPlanRevisions = async (baseUrl:string, id:string) => json<PlanRevision[]>(await apiFetch(baseUrl, `${path(id)}/revisions`))

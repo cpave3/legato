@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
-import { fetchPlan, fetchPlanQueue, fetchPlanRevisions, fetchPlans, type PlanListItem, type PlanQueueItem, type PlanRevision, type PlanView } from "../lib/plan"
+import { fetchPlan, fetchPlanRevisions, fetchPlans, type PlanListItem, type PlanRevision, type PlanView } from "../lib/plan"
 import { queryKeys } from "../lib/query"
 import { useServer } from "./useServer"
 
@@ -10,14 +10,6 @@ function queryState<T>(query: UseQueryResult<T, Error>) {
     error: query.error?.message ?? null,
     refresh: async () => { await query.refetch() },
   }
-}
-
-export function usePlanQueue() {
-  const { baseUrl } = useServer()
-  return queryState(useQuery<PlanQueueItem[], Error>({
-    queryKey: queryKeys.planQueue(baseUrl),
-    queryFn: () => fetchPlanQueue(baseUrl),
-  }))
 }
 
 // usePlans is every plan, grouped for the Plans page.

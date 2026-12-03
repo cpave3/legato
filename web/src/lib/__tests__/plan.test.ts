@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fetchPlanQueue, respondToPlanQuestion, planAction } from "../plan"
+import { fetchPlans, respondToPlanQuestion, planAction } from "../plan"
 
 const mockFetch = vi.fn()
 vi.stubGlobal("fetch", mockFetch)
@@ -7,10 +7,10 @@ vi.mock("../auth", () => ({ getToken: () => "token" }))
 
 describe("plan API", () => {
   beforeEach(() => mockFetch.mockReset())
-  it("loads the plan queue from the active server", async () => {
-    mockFetch.mockResolvedValue({ ok:true, json:async()=>[{plan_id:"pl-1",title:"Search"}] })
-    expect(await fetchPlanQueue("https://legato.test")).toEqual([{plan_id:"pl-1",title:"Search"}])
-    expect(mockFetch).toHaveBeenCalledWith("https://legato.test/api/plans/queue", expect.objectContaining({headers:{Authorization:"Bearer token"}}))
+  it("loads the plans from the active server", async () => {
+    mockFetch.mockResolvedValue({ ok:true, json:async()=>[{plan_id:"pl-1",title:"Search",group:"waiting"}] })
+    expect(await fetchPlans("https://legato.test")).toEqual([{plan_id:"pl-1",title:"Search",group:"waiting"}])
+    expect(mockFetch).toHaveBeenCalledWith("https://legato.test/api/plans", expect.objectContaining({headers:{Authorization:"Bearer token"}}))
   })
   it("answers a required choice and approves through lifecycle endpoints", async () => {
     mockFetch.mockResolvedValue({ok:true})
