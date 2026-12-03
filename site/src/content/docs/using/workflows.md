@@ -198,6 +198,7 @@ Version 1 executes steps in declaration order and supports these executors. Lega
 - `task.working_dir.resolve`: choose a selected task's linked worktree when present, otherwise use the required `with.fallback` repository path. Outputs are `path` and `source` (`worktree` or `repository`). `task` may also be a task ID as text, such as another step's output (`${{ steps.card.outputs.task }}` after a `ticket.import` step `card`).
 - `task.note`: add Markdown to a selected task. Pass a resolved `task` input plus either inline `body` or a managed/file `body_path`. Notes are stored locally in Legato and shown in task detail, including for provider-backed tasks; they are not published to Jira. On a task that is away on a worker, the note is kept here and the step still succeeds, but its outputs say so (`away_on`, `warning`): the worker's agent will not see it. `task` may also be a task ID as text, such as another step's output. With `optional: true`, a step whose task is empty adds no note and succeeds, with `skipped: true` in its outputs; without it, an empty task fails the step.
 - `plan.publish`: publish a Markdown file as the next revision of a named plan on a task, which its **Plans** tab shows with a diff between revisions. See [Publishing a plan](#publishing-a-plan-planpublish).
+- `plan.read`: read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file, for a later step such as `agent.run`. See [Reading a plan](#reading-a-plan-planread).
 - `task.metadata.set`: atomically set one or more dotted local metadata paths on a task. Provider sync preserves this metadata. A task that is away on a worker is read-only, so the step fails with "away on <worker>". `task` may also be a task ID as text, such as another step's output (`${{ steps.card.outputs.task }}` after a `ticket.import` step `card`).
 - `task.move`: move the required `with.task` (a task, or a task ID as text, such as another step's output) to the required non-empty, exact case-sensitive configured column named by `with.column`. A real move appends the task to the end of that column and uses normal transitions, events, and column-entry triggers; use trigger conditions to avoid authoring loops. Moving to the current column is an idempotent local no-op with no new transition or event. With a ticket provider such as Jira configured, Legato may still queue the mapped Jira transition, so a remote push that failed earlier can recover. A successful step means the move is saved locally and queued, not that Jira has accepted it.
 - `github.pr.review_passes` (**deprecated**: call `review-loop` with `workflow.run` instead; see [Moving off the inline review step](#moving-off-the-inline-review-step)): run a [review loop](/legato/using/review-passes/#review-any-pull-request) on an open pull request (`with.repo`, `with.pr_number`): passes posted as GitHub reviews from the reviewer App until a clean one approves it. The step waits on the loop rather than on an agent, and outputs `outcome`, `passes`, `findings`, `reviews`, `approval_withheld` (true when the loop is approved but a pull request whose author is outside the repository got a comment instead of an approval), `summary_path` and `linked_task`. It publishes GitHub reviews; other steps can also write to external services, such as ticket and chat steps. The old `review-pr` example used it. `with.max_passes` and `with.reviewer` (`tool` or `tool:tier`) override this Legato's review-pass settings for the loop; empty, the setting holds. `with.scope` is `stack` (the default: every open pull request of the stack the named one is in, in one loop) or `pr` (that pull request alone).
@@ -1618,6 +1619,34 @@ Its outputs are `outcome` (`clean`, `max_rounds` or `stuck`), `rounds`, `artifac
 - `approval: required` (the default) proposes the plan, and the step waits for your verdict on its page. **Approve** completes the step with `decision: approved`. **Reject** fails it (its `on_failure` decides what follows). **Request changes** with an `author`, `{task: <task>, slot: <slot>}` (slot `main` when left out), sends that agent a `[legato plan]` message naming the plan and Legato's copy of the file, resuming the agent when it is not running; the step waits for it to revise its own file and publish it as the next revision under the same name (`legato plan submit <its file> --task … --name …`; the plan stays the workflow's) and for your verdict on that. Without an `author`, Request changes completes the step with `decision: changes_requested`, for a later step to act on.
 
 Its outputs are `plan_id`, `revision` (the revision published, or approved), `url` (the plan's page, `/plans/<id>`) and, with approval, `decision`.
+
+### Reading a plan: plan.read
+
+`plan.read` reads a plan on a task back into the run, so a workflow can hand a spec to the agent that builds it instead of telling the agent to fetch it. It reads the plan as its page does.
+
+```yaml
+- id: spec
+  title: Read the spec
+  type: plan.read
+  with:
+    task: ${{ workflow.inputs.task }}
+    name: AG-123 spec
+- id: build
+  title: Build it
+  type: agent.run
+  with:
+    prompt: |
+      Build what this spec (revision ${{ steps.spec.outputs.revision }}) asks:
+
+      ${{ steps.spec.outputs.markdown }}
+```
+
+- `task` and `name` are required: the task the plan is on and the plan's name there, as `plan.publish` or `legato plan submit` named it.
+- `revision` reads that revision. Empty, the step reads the latest, so a spec that changes round by round is read as it stands. Pass a number to pin one.
+- A task with no plan of that name fails the step with `plan_not_found`. With `optional: true` the step succeeds instead, with empty outputs and `revision` 0. A revision the plan does not have fails the step with `revision_not_found`, whether or not it is optional.
+- The Markdown is read as stored. The image files it shows are not copied into the run.
+
+Its outputs are `markdown` (the revision's text), `revision`, `plan_id`, `status` (such as `published` or `approved`), `kind` and `path`: the revision as a Markdown file the run keeps (`text/markdown`). A later step that takes the run's own files takes `path`, such as a gate's or a `plan.publish` step's `body_path`, and an agent can read a long spec from it rather than from its prompt.
 
 ## Managed hooks in workflows
 
