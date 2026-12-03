@@ -64,7 +64,11 @@ describe("a design frame that does not load", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(FRAME_LOAD_TIMEOUT_MS) })
     expect(screen.getByRole("link", { name: "Open the frame in a new tab" }).getAttribute("href")).toBe("https://localhost:3081/r/dr-4567/phone.html")
 
+    // Back to the first address, which loaded before: a new request, timed afresh.
     rerender(<DesignFrameView frame={frame} scale={1} interactive controls={controls} />)
     expect(screen.queryByText(/hasn't loaded/)).toBeNull()
+    expect(screen.getByText("Loading…")).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(FRAME_LOAD_TIMEOUT_MS) })
+    expect(screen.getByRole("link", { name: "Open the frame in a new tab" }).getAttribute("href")).toBe("https://localhost:3081/r/dr-0123/phone.html")
   })
 })

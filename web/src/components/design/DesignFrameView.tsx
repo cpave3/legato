@@ -87,17 +87,18 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
   const unscale = `scale(${1 / scale})`
   const { origin, pinMode, draft, selectedPin, onPlace, onSelectPin, renderDraft } = controls
   const src = origin + frame.url
-  // Both kept by address: the same frame shows another revision's address
-  // without being made again, and that address loads (or not) afresh.
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null)
-  const loaded = loadedSrc === src
+  // The load of the address the frame shows now. The same frame shows
+  // another revision's address without being made again, and each change of
+  // address is a new request: it starts again from loading.
+  const [load, setLoad] = useState({ src, loaded: false, late: false })
+  if (load.src !== src) setLoad({ src, loaded: false, late: false })
+  const loaded = load.src === src && load.loaded
+  const late = load.src === src && load.late
   // A frame whose request is refused (its certificate not trusted, its
   // server not answering) never fires load: say so rather than load for ever.
-  const [lateSrc, setLateSrc] = useState<string | null>(null)
-  const late = lateSrc === src
   useEffect(() => {
     if (loaded) return
-    const timer = setTimeout(() => setLateSrc(src), FRAME_LOAD_TIMEOUT_MS)
+    const timer = setTimeout(() => setLoad(now => (now.src === src ? { ...now, late: true } : now)), FRAME_LOAD_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [loaded, src])
 
@@ -110,7 +111,7 @@ export function DesignFrameView({ frame, scale, interactive, controls }: {
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         allow=""
-        onLoad={() => setLoadedSrc(src)}
+        onLoad={() => setLoad(now => (now.src === src ? { ...now, loaded: true } : now))}
         width={frame.width}
         height={frame.height}
         className="block border-0"
