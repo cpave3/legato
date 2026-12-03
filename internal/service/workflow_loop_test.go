@@ -869,3 +869,36 @@ steps:
 		t.Fatalf("run %s at %s, each %s, work started %d times", view.Run.Status, view.Run.CurrentStepID, each.Status, len(steps.startsOf("work")))
 	}
 }
+
+// The built-in review-loop ends its review phase when the pull requests
+// merge while the author fixes (LEG-787: the loop now ends merged then, not
+// closed), instead of starting a pass on a closed loop.
+func TestTheBuiltInReviewLoopEndsWhenThePullRequestsMergeDuringFixes(t *testing.T) {
+	t.Parallel()
+	fake := func(typeName string, outputs func(ResolvedWorkflowStep) map[string]any) *funcExecutor {
+		return &funcExecutor{typeName: typeName, run: func(step ResolvedWorkflowStep, _ int) (WorkflowExecutionResult, error) {
+			return succeeded(outputs(step))
+		}}
+	}
+	none := func(ResolvedWorkflowStep) map[string]any { return map[string]any{} }
+	pass := fake(ReviewPassStepType, func(ResolvedWorkflowStep) map[string]any { return map[string]any{"verdict": "changes", "pass": 1} })
+	closed := fake(ReviewCloseStepType, func(ResolvedWorkflowStep) map[string]any { return map[string]any{"outcome": "merged", "loop_id": "rl-1"} })
+	svc, _ := controlService(t,
+		fake(ReviewOpenStepType, func(ResolvedWorkflowStep) map[string]any {
+			return map[string]any{"loop_id": "rl-1", "brief": false, "human_gate": "none"}
+		}),
+		pass,
+		fake(ReviewConfirmStepType, none),
+		fake(ReviewWaitStepType, func(ResolvedWorkflowStep) map[string]any { return map[string]any{"state": "merged"} }),
+		fake(ReviewBriefStepType, none),
+		fake(ReviewReadyStepType, none),
+		closed,
+	)
+	view, err := svc.Start(context.Background(), workflowengine.BuiltInReviewLoop(), map[string]string{"repo": "acme/widget", "pr_number": "7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Run.Status != "succeeded" || len(pass.starts) != 1 || len(closed.starts) != 1 {
+		t.Fatalf("run %s at %s (%s); passes %d, closes %d", view.Run.Status, view.Run.CurrentStepID, view.Run.Error, len(pass.starts), len(closed.starts))
+	}
+}
