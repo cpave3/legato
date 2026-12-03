@@ -3,7 +3,7 @@
 // is. Nothing here decides whether CI fails or a pull request can merge. See
 // docs/ai/pr-tracking.md § Where a pull request stands.
 
-export type PullState = "merged" | "closed" | "unread" | "draft" | "conflicts" | "failing" | "changes" | "cancelled" | "running" | "review" | "behind" | "blocked" | "unknown" | "ready"
+export type PullState = "merged" | "closed" | "unread" | "draft" | "conflicts" | "failing" | "changes" | "cancelled" | "running" | "review" | "behind" | "blocked" | "unknown" | "rechecking" | "ready"
 
 export type PullTone = "done" | "live" | "error" | "needs" | "muted"
 

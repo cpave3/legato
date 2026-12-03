@@ -18,7 +18,6 @@ const (
 	EventSyncCompleted
 	EventSyncFailed
 	EventAgentStarted
-	EventAgentOutput
 	EventAgentCompleted
 	EventAgentActivityChanged
 	EventSyncError

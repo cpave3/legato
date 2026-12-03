@@ -1,10 +1,10 @@
 import type { PullState, PullStatus, PullTone } from "../../pullStatus"
 
-const tones: Partial<Record<PullState, PullTone>> = { merged: "done", ready: "live", conflicts: "error", failing: "error", changes: "error", cancelled: "needs", running: "needs", review: "needs", behind: "needs", blocked: "needs" }
+const tones: Partial<Record<PullState, PullTone>> = { merged: "done", ready: "live", rechecking: "live", conflicts: "error", failing: "error", changes: "error", cancelled: "needs", running: "needs", review: "needs", behind: "needs", blocked: "needs" }
 const texts: Record<PullState, string> = {
   merged: "Merged", closed: "Closed, not merged", unread: "Not read yet", draft: "Draft", conflicts: "Conflicts", failing: "CI failing: go", changes: "Changes requested",
   cancelled: "Check cancelled: go", running: "Checks running (E2E)", review: "Blocked: needs a required review", behind: "Behind its base", blocked: "Blocked by branch protection",
-  unknown: "GitHub is working out if it merges", ready: "Ready to merge",
+  unknown: "GitHub is working out if it merges", rechecking: "Was ready: GitHub is checking again whether it merges", ready: "Ready to merge",
 }
 
 // pull is a status as the server sends it, for these reasons, worst first;

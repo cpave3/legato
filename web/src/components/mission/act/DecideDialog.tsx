@@ -1,6 +1,7 @@
 import { useServer } from "../../../hooks/useServer"
 import { canPark } from "../../../lib/workActs"
 import { triggerWorkflowStep, workflowStepAction, type GateDetails } from "../../../lib/workflow"
+import { GateSubjectLine } from "../../GateSubjectLine"
 import { ManualWorkflowStepAction } from "../../ManualWorkflowStepAction"
 import { Button } from "../../ui/Button"
 import { Dialog, DialogBody, DialogClose, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../../ui/Dialog"
@@ -60,9 +61,10 @@ function Start({ step, off, gone, take }: StepProps) {
 
 function Gate({ item, decision, data, take }: StepProps) {
   const { busy } = useActs().said(item, decision)
-  const { title, body, options = ["Continue", "Stop"] } = (data?.details?.[decision.on?.step ?? ""] ?? {}) as Partial<GateDetails>
+  const { title, body, subject, options = ["Continue", "Stop"] } = (data?.details?.[decision.on?.step ?? ""] ?? {}) as Partial<GateDetails>
   return <>
     {title && <p className="m-0 text-sm font-medium text-lw-text">{title}</p>}
+    {subject && <GateSubjectLine className="m-0 text-sm text-lw-text-2" subject={subject} />}
     {body && <p className="m-0 whitespace-pre-wrap break-words text-sm text-lw-text-2">{body}</p>}
     {options.map((option, i) => (
       <Button key={option} variant={i === 0 ? "primary" : "outline"} className="min-h-11 w-full" disabled={busy} onClick={() => { void take(`choose:${option}`, (baseUrl, run, path) => workflowStepAction(baseUrl, run, path, `choose:${option}`)) }}>{option}</Button>

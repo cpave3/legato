@@ -374,3 +374,40 @@ func TestAStallOnGitHubIsLastKnown(t *testing.T) {
 		t.Error("last known though it rests on an agent")
 	}
 }
+
+// A ready pull request that GitHub is checking again is not ready (LEG-780):
+// it is not offered to merge, nor counted ready to merge, until GitHub
+// settles again.
+func TestARecheckingPullRequestIsNotOfferedToMerge(t *testing.T) {
+	t.Parallel()
+	f := newEngineFixture(t)
+	f.task("card")
+	f.opened("card", 7, "feat-7", "main", func(s *PRStatus) { s.Rechecking = true })
+	f.sweepAll()
+	item := f.item("card")
+	if item.State == WorkReadyToMerge || (item.Decision != nil && strings.HasPrefix(item.Decision.ID, "merge:")) {
+		t.Fatalf("a rechecking pull request was offered to merge: %+v", item)
+	}
+}
+
+// Nor is one with a failing check offered to merge despite it: whether
+// GitHub would merge it is not known while it rechecks (LEG-780 review).
+// So are its checks when GitHub gave only some of them.
+func TestARecheckingPullRequestWithAFailingCheckIsNotOfferedToMergeDespiteIt(t *testing.T) {
+	t.Parallel()
+	for name, unread := range map[string]bool{"all checks read": false, "checks truncated": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newEngineFixture(t)
+			f.task("card")
+			f.opened("card", 7, "feat-7", "main", func(s *PRStatus) {
+				s.Rechecking, s.ChecksUnread = true, unread
+				s.Checks = []PRCheck{{Name: "go", State: CheckFailing, Required: true}}
+			})
+			f.sweepAll()
+			if item := f.item("card"); item.Decision != nil && strings.HasPrefix(item.Decision.ID, "merge:") {
+				t.Fatalf("a rechecking pull request was offered to merge despite its failing check: %+v", item.Decision)
+			}
+		})
+	}
+}

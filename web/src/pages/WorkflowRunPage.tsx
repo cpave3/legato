@@ -6,6 +6,7 @@ import { useWorkflowRun } from "../hooks/useWorkflow"
 import { useServer } from "../hooks/useServer"
 import { useNow } from "../hooks/useNow"
 import { anotherReviewPass, resumeWorkflowAgent, stopTaskAgent, workflowStepAction, type ReviewLoopAction, type GateDetails, type MergeWaitDetails, type WorkflowCallDetails, cancelWorkflow, retryWorkflowStep, resumeWorkflowStep, triggerWorkflowStep, promptWorkflowStep, fetchWorkflowArtifact, type ReviewRunDetails, type WorkflowArtifact, type WorkflowAttempt, type WorkflowRunView, type WorkflowStepRun } from "../lib/workflow"
+import { GateSubjectLine } from "../components/GateSubjectLine"
 import { ago, attentionCopy, currentStep, elapsed, producedValues, runState, runSubject, sourceLabel, stepIntent, stepMark, stepPosition, stepSegments, type StepLike, type Tone } from "../lib/workflowView"
 import { WorkflowMarkdownPreview } from "../components/WorkflowMarkdownPreview"
 import { ManualWorkflowStepAction } from "../components/ManualWorkflowStepAction"
@@ -269,7 +270,7 @@ function GateNow({ view, step, runId, refresh }: { view: WorkflowRunView; step: 
   return <NowPanel tone={askedTone(view, step, "idle")} heading={gate?.title || step.title}
     actions={options.map((option, i) => <Button key={option} variant={i === 0 ? "primary" : option.toLowerCase() === "stop" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(`choose:${option}`) }}>{option}</Button>)}>
     {gate?.body && <p className="whitespace-pre-wrap">{gate.body}</p>}
-    {gate?.plan && <p className="mt-1"><Link className="text-lw-accent underline" to={`/plans/${encodeURIComponent(gate.plan)}`}>Open the plan</Link></p>}
+    {gate?.subject ? <GateSubjectLine className="mt-1" subject={gate.subject} /> : gate?.plan && <p className="mt-1"><Link className="text-lw-accent underline" to={`/plans/${encodeURIComponent(gate.plan)}`}>Open the plan</Link></p>}
     {error && <p role="alert" className="mt-1 text-lw-error">{error}</p>}
   </NowPanel>
 }

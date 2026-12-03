@@ -129,11 +129,14 @@ func TestAPushInvalidatesAPullRequestsStatus(t *testing.T) {
 	}
 }
 
-// A conflict stands while GitHub works out again whether it does; ready
-// does not.
+// A conflict stands while GitHub works out again whether it does. Ready
+// does not: a pull request that was ready is rechecking (LEG-780), which is
+// not ready, so nothing merges it or counts it ready until GitHub settles
+// again, but it no longer flips to "GitHub is working out if it merges"
+// each time one of the readers catches GitHub recomputing.
 func TestAConflictStandsWhileGitHubWorksItOut(t *testing.T) {
 	t.Parallel()
-	for name, c := range map[string]struct{ first, want string }{"conflict": {githubConflicting, PRConflicts}, "mergeable": {githubMergeable, PRUnknown}} {
+	for name, c := range map[string]struct{ first, want string }{"conflict": {githubConflicting, PRConflicts}, "mergeable": {githubMergeable, PRRechecking}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			db := newTestPRStore(t)
@@ -146,6 +149,17 @@ func TestAConflictStandsWhileGitHubWorksItOut(t *testing.T) {
 			}
 		})
 	}
+	t.Run("pushed", func(t *testing.T) {
+		t.Parallel()
+		// A new head is a new question: nothing of the old answer stands.
+		db := newTestPRStore(t)
+		trackPR(t, db, "task-1", 7, PRWatch{Mergeable: githubMergeable, MergeState: "CLEAN", Checks: goPassing})
+		recordPRStatuses(context.Background(), db, nil, "acme/widget", time.Now().Add(time.Second), []PRWatch{{Number: 7, State: "open", HeadSHA: "head-8",
+			HeadBranch: "legato/7", Mergeable: githubMergeUnknown, MergeState: githubMergeUnknown, Checks: goPassing}})
+		if got := prStatuses(context.Background(), db, "acme/widget", []int{7})[7].Verdict(); got.State != PRUnknown {
+			t.Fatalf("%+v, want unknown on a new head", got)
+		}
+	})
 }
 
 // PR tracking reads again what is not settled, between its polls, and what

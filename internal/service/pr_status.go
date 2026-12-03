@@ -32,6 +32,11 @@ const (
 	PRBlocked          = "blocked"
 	// PRUnknown is GitHub still working it out.
 	PRUnknown = "unknown"
+	// PRRechecking is a pull request that was ready at this head while
+	// GitHub works out again whether it merges, as it does after its base
+	// moves (LEG-780). It is not ready: nothing merges it, counts it ready
+	// or tells of it as ready until GitHub settles again.
+	PRRechecking = "rechecking"
 	// PRReady is GitHub letting it merge now, every check done and passing
 	// (or failing on the base too).
 	PRReady = "ready"
@@ -85,8 +90,9 @@ type PRStatus struct {
 	InMergeQueue bool `json:"in_merge_queue,omitempty"`
 	// MergedAt is when it merged, "" until it has.
 	MergedAt string `json:"merged_at,omitempty"`
-	// Rechecking says GitHub works out again whether a pull request that
-	// conflicted at this head still does: the conflict stands meanwhile.
+	// Rechecking says GitHub works out again whether a pull request it had
+	// settled at this head merges: a conflict stands meanwhile, and one that
+	// merged is rechecking (PRRechecking), not ready.
 	Rechecking bool `json:"rechecking,omitempty"`
 	// ChecksUnread says the head's checks were not all read.
 	ChecksUnread bool      `json:"checks_unread,omitempty"`
@@ -291,6 +297,13 @@ func (s PRStatus) reasons() []PRReason {
 			text = "Checks not all read"
 		}
 		add(PRUnknown, text)
+	}
+	// Rechecking is always a reason, whatever else is, its checks read in
+	// full or not: what GitHub would merge is not known now, so nothing
+	// may be merged past a failing check on the answer it gave before
+	// (failingMergeable).
+	if s.Rechecking && s.Mergeable == githubMergeable {
+		add(PRRechecking, "Was ready: GitHub is checking again whether it merges")
 	}
 	return out
 }

@@ -495,3 +495,29 @@ func TestServeHearsOfAPullRequestLinkedElsewhere(t *testing.T) {
 		t.Errorf("payload %+v", p)
 	}
 }
+
+// A swarm's changes and a conductor's plan, sent by the swarm CLI, reach
+// the web UI of a standalone `legato serve` as they do the TUI's (LEG-780:
+// serve's list left them out, so its web UI heard of them only on reload).
+func TestIPCMessage_SwarmChangesAndPlansReachTheBusInBothRuntimes(t *testing.T) {
+	t.Parallel()
+	for name, handle := range map[string]func(ipc.Message, *events.Bus){
+		"tui":   func(m ipc.Message, b *events.Bus) { handleIPCMessage(m, b, nil) },
+		"serve": func(m ipc.Message, b *events.Bus) { handleServeIPCMessage(m, b, &recordingServeNotifier{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			bus := events.New()
+			swarms := bus.Subscribe(events.EventSwarmChanged)
+			plans := bus.Subscribe(events.EventPlanProposed)
+			handle(ipc.Message{Type: "swarm_changed", TaskID: "parent", Status: "st-1", Content: "built"}, bus)
+			if payload, ok := drainEvent(t, swarms).Payload.(events.SwarmChangedPayload); !ok || payload.ParentTaskID != "parent" || payload.NewStatus != "built" {
+				t.Fatalf("swarm payload = %+v", payload)
+			}
+			handle(ipc.Message{Type: "plan_proposed", TaskID: "parent", PlanPath: "/tmp/plan.json"}, bus)
+			if payload, ok := drainEvent(t, plans).Payload.(events.PlanProposedPayload); !ok || payload.ParentTaskID != "parent" || payload.PlanPath != "/tmp/plan.json" {
+				t.Fatalf("plan payload = %+v", payload)
+			}
+		})
+	}
+}

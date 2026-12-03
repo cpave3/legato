@@ -23,6 +23,8 @@ func newRefinePlanFixture(t *testing.T) (*refineFixture, *PlanService) {
 	steps := NewRefineSteps(agents, dataDir, "", nil)
 	steps.SetPlans(plans)
 	svc := NewWorkflowServiceWithOutputs(db, steps.Executors(), t.TempDir())
+	// Its findings gate is the plan's decision (LEG-780).
+	svc.SetGateSubjects(plans, nil)
 	return &refineFixture{t: t, db: db, svc: svc, agents: agents, dataDir: dataDir}, plans
 }
 

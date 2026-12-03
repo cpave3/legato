@@ -170,6 +170,7 @@ steps:
       body: ${{ steps.rounds.outputs.last.open }}
       options: [Accept as it stands, Stop]
       plan: ${{ steps.open.outputs.plan_id }}
+      verdicts: {approve: Accept as it stands, reject: Stop}
   - id: close
     title: Close the refinement
     type: refine.close

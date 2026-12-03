@@ -46,6 +46,7 @@ The files themselves are kept under `<data_dir>/design-files/<first two hex>/<sh
 - Reopen (from `rejected`) puts it back to `proposed`.
 - `legato design complete` (from `approved`) marks it done; completing again changes nothing.
 - `legato design withdraw` deletes a design that is not approved or completed.
+- A workflow gate with `design:` is the design's decision (LEG-780). When it opens, `AwaitVerdict` puts a `changes_requested` design back to `proposed`. A verdict on the canvas resolves the gate, a choice on the gate is a verdict on the design, and while it waits Request changes tells the author nothing (the workflow's revise steps revise) and is refused when the gate offers no revise; a withdrawn design fails the gate. See [Workflows internals](workflows.md) § Gates bound to a design or plan.
 
 The author is told through `DesignMessenger` (the agent service's `QueueMessage`, addressed to `author_slot` with `WithAgentSlot`), with messages tagged `[legato design]`. The decision stands when the agent cannot be told: the service returns `ErrDesignAuthorOffline`, the API answers `200` with a `warning`, and the agent reads the feedback with `legato design feedback` when it next looks. Designs do not use the artifact claim and interaction queue of plans and reviews (`artifact_claims` allows only `plan` and `review`).
 
@@ -87,7 +88,7 @@ The reads are classed `read` and the rest `change` (`route_class_table.go`). Cha
 
 ### Attention, Mission Control and the work engine
 
-A design is read into its card's `WorkFacts.Plans` as a `WorkPlanFact` with `Design: true` and the ID `design:<design ID>`, by the card's task (a design belongs to its card for good, so it needs no link). A proposed design is then a decision of kind `plan` (`plan:design:<id>@<revision>`), verb **Open design**, target `/designs/<id>`, cleared by a verdict, as a proposed plan is: Needs you, Attention's work producer and Mission Control show it. `ListWorkOperatorActs` counts an approval or rejection. Park does not reject designs. Its `ExecutionID` is the author's when the author is in the main slot.
+A design is read into its card's `WorkFacts.Plans` as a `WorkPlanFact` with `Design: true` and the ID `design:<design ID>`, by the card's task (a design belongs to its card for good, so it needs no link). A proposed design is then a decision of kind `plan` (`plan:design:<id>@<revision>`), verb **Open design**, target `/designs/<id>`, cleared by a verdict, as a proposed plan is: Needs you, Attention's work producer and Mission Control show it. `ListWorkOperatorActs` counts an approval or rejection. Park does not reject designs. Its `ExecutionID` is the author's when the author is in the main slot. A design a waiting gate names is `Gated` and offered as the gate's decision alone (LEG-780).
 
 A task's designs are also in `GET /api/tasks/{id}/activity` as `designs` (ID, name, title, status, revision, updated time; newest first), so the agent view's Related work lists them (LEG-772): kind `design`, linking to `/designs/<id>`, those proposed first, then changes requested, approved, and the completed and rejected ones (`toRelatedWork`). `useTaskActivity` reads it again on `design_changed` for the task.
 

@@ -1253,7 +1253,43 @@ Any other step that started when the agent ended gets such an `agent.stop` befor
 - `title` is the question. `body` is more to read, in Markdown; or `body_path` names a file to read it from: an earlier step's file output, `${{ steps.<id>.outputs.<file>.path }}`. Any other path fails the gate, since a file in an agent's checkout could be a link to one its sandbox hides.
 - `options` are the choices; **Continue** and **Stop** when you give none. The step's `choice` output is the one you chose.
 - **Stop**, in any case, ends the run as **Stopped** instead of going on.
-- `plan` names the plan you decide on, by ID: usually a `plan.publish` step's `${{ steps.<id>.outputs.plan_id }}`. While the gate waits, the [Plans page](/legato/using/plans/#reading-a-plan-in-the-web-ui) lists the plan under **Waiting for you** with the gate's choices, and the run's page links to the plan. A gate without `plan` that links `/plans/<id>` in its `body` names that plan too.
+- `plan` names the plan you decide on, by ID: usually a `plan.publish` step's `${{ steps.<id>.outputs.plan_id }}`. `design` names a design the same way. A gate that names one is bound to it. See [A gate bound to a design or plan](#a-gate-bound-to-a-design-or-plan) below.
+- A gate without `plan` that links `/plans/<id>` in its `body` is not bound, but the [Plans page](/legato/using/plans/#reading-a-plan-in-the-web-ui) lists that plan under **Waiting for you** while the gate waits.
+
+#### A gate bound to a design or plan
+
+A gate that names a design or plan **is** the decision on it, not a second one. You decide once, in either place:
+
+- **Approve** on the design's canvas or the plan's page chooses the gate's approve option. **Reject** chooses its reject option (**Stop** ends the run). **Request changes** chooses its revise option.
+- Choosing on the gate (on the run's page, in Mission Control or on your phone) gives the design or plan the same verdict.
+- Mission Control and Attention show one item for it, the gate's, and it clears when either side decides.
+- The gate shows the design or plan as it stands now: its title, latest revision and status, with a link to it.
+- When the gate opens, a published plan, or a design or plan you asked to change, waits for your verdict again on its latest revision.
+- If the design or plan is withdrawn, the gate's step fails.
+
+`verdicts` says which option each verdict is. By default approve is **Approve**, revise is **Revise** and reject is **Stop**. Every option a bound gate offers must be one of these, and approve and reject must be offered. A bound gate with no `options` offers **Approve** and **Stop**.
+
+```yaml
+- id: rounds
+  loop: {repeat: true, max: 5, until: {field: loop.last.choice, in: [Approve]}}
+  outputs:
+    choice: {type: string, value: "${{ steps.ask.outputs.choice }}"}
+  steps:
+    - id: ask
+      type: gate
+      with:
+        title: Approve the design?
+        design: ${{ steps.draft.outputs.design_id }}
+        options: [Approve, Revise, Stop]
+    - id: revise
+      if: {field: steps.ask.outputs.choice, equals: Revise}
+      type: agent.message
+      with:
+        agent: {from: draft}
+        prompt: Read the feedback with legato design feedback --json, change the design and submit it again.
+```
+
+**Revisions belong to the loop.** While a bound gate waits, **Request changes** on the design or plan does not message its author: the gate's revise option is chosen, and your workflow's revise steps tell the agent what to change. The gate opens again on the next revision. A gate with no revise option refuses **Request changes**: approve or reject instead.
 
 ### A workflow's outputs
 
@@ -1630,7 +1666,10 @@ To ask about a published plan, follow it with a gate that names it, so the Plans
     title: Approve the spec to build it?
     plan: ${{ steps.publish.outputs.plan_id }}
     options: [Build it, Stop]
+    verdicts: {approve: Build it}
 ```
+
+The gate is then the spec's decision: **Approve** on the spec's page builds it, and **Build it** on the gate approves the spec (see [A gate bound to a design or plan](#a-gate-bound-to-a-design-or-plan)).
 
 ### Reading a plan: plan.read
 

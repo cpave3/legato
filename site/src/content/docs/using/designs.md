@@ -91,6 +91,8 @@ A pin made on an earlier revision shows on later revisions at the same frame and
 | **Reject** | The design is proposed, or changes were asked for. | The agent is told not to build on it. |
 | **Reopen** | The design was rejected. | It is proposed again. |
 
+When a workflow gate names the design (`design:`), that gate is the decision. Approve or Reject here also chooses on the gate, and choosing on the gate decides the design. While the gate waits, **Request changes** does not message the agent: the workflow's own revise steps do, and the gate opens again on the next revision. A gate with no revise option refuses it. See [A gate bound to a design or plan](/legato/using/workflows/#a-gate-bound-to-a-design-or-plan).
+
 If the agent's session has ended, the decision is still kept. The page says the agent could not be told, and the agent reads the feedback with `legato design feedback` when it next looks.
 
 `legato design feedback --json` gives the sections and frames with the notes the agent wrote, and each open comment with its frame, its point as fractions of the frame (`x` and `y` from the top left), the frame's size, the element hint, the text and the revision it was made on.
