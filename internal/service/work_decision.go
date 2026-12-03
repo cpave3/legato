@@ -428,6 +428,10 @@ func (f *WorkFacts) offerAgents(time.Time) []workOffer {
 func (f *WorkFacts) offerPlans(time.Time) []workOffer {
 	var out []workOffer
 	for _, plan := range f.Plans {
+		if plan.Gated {
+			// A waiting gate is its decision (LEG-780).
+			continue
+		}
 		target, verb, reason := "/plans/"+plan.ID, "Open plan", fmt.Sprintf("The plan %q waits for your verdict", plan.Title)
 		switch {
 		case plan.Swarm:

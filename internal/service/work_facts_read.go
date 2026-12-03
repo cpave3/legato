@@ -426,9 +426,19 @@ func (r *workFactsReader) readPlans(ctx context.Context, ids []string) error {
 	if err != nil {
 		return err
 	}
+	// The designs and plans a waiting gate names: the gate is their
+	// decision (LEG-780).
+	gates, err := waitingBoundGates(ctx, r.db)
+	if err != nil {
+		return err
+	}
+	gated := map[string]bool{}
+	for _, gate := range gates {
+		gated[gate.Kind+":"+gate.ID] = true
+	}
 	for _, d := range designs {
 		if f := r.facts[d.TaskID]; f != nil {
-			fact := WorkPlanFact{ID: WorkDesignPrefix + d.ID, Title: d.Title, Status: d.Status, Revision: d.Revision, Design: true, UpdatedAt: storeTime(d.UpdatedAt), ReadAt: r.now}
+			fact := WorkPlanFact{ID: WorkDesignPrefix + d.ID, Title: d.Title, Status: d.Status, Revision: d.Revision, Design: true, Gated: gated["design:"+d.ID], UpdatedAt: storeTime(d.UpdatedAt), ReadAt: r.now}
 			if author := firstNonEmpty(d.AuthorTaskID, d.TaskID); d.AuthorSlot == "" || d.AuthorSlot == store.SlotMain {
 				fact.ExecutionID = r.sessions.main[author].ExecutionID
 			}
@@ -437,7 +447,7 @@ func (r *workFactsReader) readPlans(ctx context.Context, ids []string) error {
 	}
 	for _, p := range plans {
 		if f := r.card(store.WorkLinkPlan, p.ID); f != nil {
-			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, ExecutionID: r.sessions.main[p.TaskID].ExecutionID, Title: p.Title, Status: p.Status, Revision: p.Revision, UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
+			f.Plans = append(f.Plans, WorkPlanFact{ID: p.ID, ExecutionID: r.sessions.main[p.TaskID].ExecutionID, Title: p.Title, Status: p.Status, Revision: p.Revision, Gated: gated["plan:"+p.ID], UpdatedAt: storeTime(p.UpdatedAt), ReadAt: r.now})
 		}
 	}
 	pending, err := r.db.ListAllPendingPlans(ctx)

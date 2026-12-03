@@ -357,15 +357,18 @@ type WorkAgentFact struct {
 // is the agent that waits for its verdict: its task's own, in the main slot,
 // as plan_pending has it.
 type WorkPlanFact struct {
-	ID          string    `json:"id"`
-	ExecutionID string    `json:"execution_id,omitempty"`
-	Title       string    `json:"title,omitempty"`
-	Status      string    `json:"status"`
-	Revision    int       `json:"revision,omitempty"`
-	Swarm       bool      `json:"swarm,omitempty"`
-	Design      bool      `json:"design,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at,omitzero"`
-	ReadAt      time.Time `json:"read_at"`
+	ID          string `json:"id"`
+	ExecutionID string `json:"execution_id,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Status      string `json:"status"`
+	Revision    int    `json:"revision,omitempty"`
+	Swarm       bool   `json:"swarm,omitempty"`
+	Design      bool   `json:"design,omitempty"`
+	// Gated says a waiting workflow gate names it (LEG-780): the gate is
+	// its decision, so it is not offered as one of its own.
+	Gated     bool      `json:"gated,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
+	ReadAt    time.Time `json:"read_at"`
 }
 
 // WorkBriefFact is a review brief. Pending counts its items that the
