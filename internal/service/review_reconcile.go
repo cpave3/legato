@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -512,38 +513,68 @@ type stepRetrier interface {
 }
 
 // retryReady runs the ready step a loop's run is paused at again, once it
-// may (readyAgain).
+// may (readyAgain), and at most once per approval: the approval is recorded
+// as a fix before the step runs again, and an approval already recorded is
+// not run again. A new clean pass, or a layer's APPROVE posted once its
+// check settled, is a new approval.
 func (c *ReviewRunCaller) retryReady(ctx context.Context, rec *store.ReviewLoop, retry stepRetrier) error {
-	path := c.pausedAtReady(ctx, rec)
-	if path == "" {
+	step, ok := c.pausedAtReady(ctx, rec)
+	if !ok {
 		return nil
 	}
-	if again, err := c.readyAgain(ctx, rec); err != nil || !again {
+	if again, err := c.readyAgain(ctx, rec, step); err != nil || !again {
 		return err
 	}
-	if _, err := retry.Retry(ctx, rec.RunID, path, false); err != nil {
-		return err
+	text := fmt.Sprintf("Approved at pass %d's heads (%s): ran the paused ready step again", rec.CleanPass, c.approvalOf(ctx, rec))
+	if c.fixRecorded(ctx, rec.ID, text) {
+		return nil // run again once for this approval already
 	}
-	c.engine.fixed(ctx, &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}, "Approved again at the new heads: ran the paused ready step again")
-	return nil
+	c.engine.fixed(ctx, &store.HandoffReview{TaskID: rec.HostTask, LoopID: rec.ID}, text)
+	_, err := retry.Retry(ctx, rec.RunID, step.Path, false)
+	return err
 }
 
-// pausedAtReady is the path of the ready step a loop's run is paused at,
-// refused because the stack was not approved at its heads; "" for none.
-func (c *ReviewRunCaller) pausedAtReady(ctx context.Context, rec *store.ReviewLoop) string {
+// approvalOf names an approval by each layer's review in the clean pass:
+// "#21 APPROVE, #22 kept".
+func (c *ReviewRunCaller) approvalOf(ctx context.Context, rec *store.ReviewLoop) string {
+	pins, _ := c.engine.db.ListHandoffReviewPRs(ctx, rec.HostTask, rec.CleanPass)
+	parts := make([]string, 0, len(pins))
+	for _, pin := range pins {
+		parts = append(parts, fmt.Sprintf("#%d %s", pin.Number, pin.Event))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// fixRecorded says whether a loop's recent fixes hold text.
+func (c *ReviewRunCaller) fixRecorded(ctx context.Context, loopID, text string) bool {
+	fixes, err := c.engine.db.ListReviewLoopFixes(ctx, loopID, 50)
+	if err != nil {
+		return true // unknown: not run again on it
+	}
+	for _, fix := range fixes {
+		if fix.Text == text {
+			return true
+		}
+	}
+	return false
+}
+
+// pausedAtReady is the ready step a loop's run is paused at, refused
+// because the stack was not approved at its heads; false for none.
+func (c *ReviewRunCaller) pausedAtReady(ctx context.Context, rec *store.ReviewLoop) (store.WorkflowStep, bool) {
 	if rec.OwnerKind != store.ReviewLoopOwnerRun || rec.RunID == "" {
-		return ""
+		return store.WorkflowStep{}, false
 	}
 	view, err := c.engine.db.GetWorkflowRun(ctx, rec.RunID)
 	if err != nil || view.Run.Status != "waiting" {
-		return ""
+		return store.WorkflowStep{}, false
 	}
 	for _, step := range view.Steps {
 		if step.Path == view.Run.CurrentStepID && readyPaused(step) {
-			return step.Path
+			return step, true
 		}
 	}
-	return ""
+	return store.WorkflowStep{}, false
 }
 
 // readyPaused says a step is a ready step paused because the stack was not
@@ -552,12 +583,23 @@ func readyPaused(step store.WorkflowStep) bool {
 	return step.ExecutorType == ReviewReadyStepType && step.Status == WorkflowStepPaused && step.ErrorCode == ReviewRefusalNotApprovedAtHeads
 }
 
+// stepReviewsMoved says a stored step's inputs ask for on_moved review.
+func stepReviewsMoved(step store.WorkflowStep) bool {
+	with := map[string]any{}
+	if step.ResolvedInputsJSON != "" && json.Unmarshal([]byte(step.ResolvedInputsJSON), &with) != nil {
+		return false
+	}
+	return reviewsMoved(ResolvedWorkflowStep{With: with})
+}
+
 // readyAgain says whether a paused ready step may run again: the loop is
 // approved at GitHub's heads. One approved at a head that moved goes back to
-// review instead. A gated loop's step stays the operator's: the brief they
-// worked through is about an earlier head. An approval withheld or held
-// stays paused: the code is the same, the heads are not.
-func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop) (bool, error) {
+// review instead. An approval withheld or held stays paused: the code is the
+// same, the heads are not. A gated loop's step stays the operator's only
+// when running it again would mark ready heads no brief was about: a pass
+// the run has not read, and a step without on_moved review, which would
+// not send it through its brief first.
+func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop, step store.WorkflowStep) (bool, error) {
 	loop, err := c.engine.db.GetHandoffReview(ctx, rec.HostTask)
 	if err != nil || loop == nil || loop.LoopID != rec.ID || !confirmed(loop) {
 		return false, err // on its way through review
@@ -580,7 +622,7 @@ func (c *ReviewRunCaller) readyAgain(ctx context.Context, rec *store.ReviewLoop)
 	if approved, err := c.approvedAtHeads(ctx, rec); err != nil || !approved {
 		return false, err
 	}
-	if rec.Brief && humanGate(rec) == HumanGateReady {
+	if rec.Brief && humanGate(rec) == HumanGateReady && c.passUnread(ctx, rec.RunID, rec) && !stepReviewsMoved(step) {
 		c.engine.fixed(ctx, loop, "Approved again at the new heads. The brief you worked through is about an earlier head, so marking the stack ready stays yours: Retry the ready step")
 		return false, nil
 	}
