@@ -5,7 +5,7 @@ import { cn } from "../lib/utils"
 import { badgeTone, navIcons, sectionActive, sectionBadge, sectionName, type NavSection } from "../lib/navSections"
 import { animatedAgentActivityEnabled, setAnimatedAgentActivityEnabled } from "../lib/appearancePreferences"
 import { NavIcon } from "./NavRail"
-import { useModalLayer } from "./ui/useModalLayer"
+import { TAB_BAR_ATTRIBUTE, useModalLayer } from "./ui/useModalLayer"
 
 function Badge({ section, className }: { section: Pick<NavSection, "count" | "badge" | "tone">; className?: string }) {
   return (
@@ -38,7 +38,7 @@ export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
   const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
 
   return (
-    <nav aria-label="Primary navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--theme-border,#222228)] bg-lw-rail px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 font-lw md:hidden">
+    <nav aria-label="Primary navigation" {...{ [TAB_BAR_ATTRIBUTE]: "" }} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-[var(--theme-border,#222228)] bg-lw-rail px-1 pb-[env(safe-area-inset-bottom)] pt-1.5 font-lw md:hidden">
       <span role="status" aria-label="Connection" className={cn("absolute right-2 bottom-full rounded-t px-2 text-[10px] bg-lw-rail", connected ? "text-lw-faint" : "text-lw-error")}>{connected ? "sync" : "offline"}</span>
       {tabs.map((section) => {
         const active = section.key === "agents" ? pathname.startsWith("/agents") : sectionActive(section, pathname, search)
@@ -130,7 +130,7 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
   const [animated, setAnimated] = useState(animatedAgentActivityEnabled)
 
   const containerRef = useRef<HTMLDivElement>(null)
-  useModalLayer({ open: true, onClose, containerRef })
+  useModalLayer({ open: true, onClose, containerRef, keepTabBar: true })
 
   const address = baseUrl ? baseUrl.replace(/^https?:\/\//, "") : window.location.host
   const server = (label: string, url: string) => (
@@ -142,12 +142,14 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
   )
 
   return (
-    // It opens above the tab bar; keyboard focus stays inside the sheet.
-    // A sheet spans the screen, so it sets aside index.css's margin for
-    // dialogs on a phone.
-    <div className="fixed inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 md:hidden">
+    // It opens above the tab bar, which stays live: a tab goes to its page
+    // and More closes the sheet. Keyboard focus stays inside the sheet. The
+    // modal layer holds the backdrop too, so a tap on it closes the sheet.
+    // A sheet spans the screen, so it sets aside index.css's margin and
+    // height for dialogs on a phone.
+    <div ref={containerRef} className="fixed inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 md:hidden">
       <div aria-hidden="true" className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div ref={containerRef} role="dialog" aria-modal="true" tabIndex={-1} aria-label="More" style={{ maxWidth: "none" }} className="absolute inset-x-0 bottom-0 flex max-h-[85%] flex-col rounded-t-2xl border-t border-lw-line-strong bg-lw-ground font-lw text-lw-text shadow-2xl">
+      <div role="dialog" aria-modal="true" tabIndex={-1} aria-label="More" style={{ maxWidth: "none", maxHeight: "85%" }} className="absolute inset-x-0 bottom-0 flex flex-col rounded-t-2xl border-t border-lw-line-strong bg-lw-ground font-lw text-lw-text shadow-2xl">
         <div className="flex items-center justify-between px-4 pb-3 pt-4">
           <h2 className="m-0 text-2xl font-semibold leading-[30px]">More</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="flex size-11 items-center justify-center rounded-full text-lw-text-2 hover:text-lw-text">

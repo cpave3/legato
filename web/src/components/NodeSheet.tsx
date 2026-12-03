@@ -7,8 +7,9 @@ import { useModalLayer } from "./ui/useModalLayer"
 // button, Escape or a tap outside.
 export function NodeSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  useModalLayer({ open: true, onClose, containerRef })
-  // It opens above the phone's tab bar, as the Attention sheet does.
+  useModalLayer({ open: true, onClose, containerRef, keepTabBar: true })
+  // It opens above the phone's tab bar, as the Attention sheet does, and
+  // leaves the tab bar live.
   // The modal layer holds the backdrop too: it makes everything outside its
   // container inert, which would swallow the tap that closes the sheet.
   return <div ref={containerRef} className="fixed inset-x-0 top-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-40 md:bottom-0">

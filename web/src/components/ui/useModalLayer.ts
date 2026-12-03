@@ -1,6 +1,18 @@
 import { useEffect, useInsertionEffect, useLayoutEffect, useRef, type RefObject } from "react"
 
-type Layer = { container: HTMLElement; branches: Set<HTMLElement> }
+type Layer = { container: HTMLElement; branches: Set<HTMLElement>; keepTabBar: boolean }
+
+// The phone's tab bar carries this attribute. A sheet that stops above it
+// (keepTabBar) leaves it live, so a tap on a tab still goes somewhere; a
+// layer that covers it makes it inert with the rest of the page.
+export const TAB_BAR_ATTRIBUTE = "data-tab-bar"
+
+// roots are what a layer keeps live: its container, its portaled branches
+// and, for a sheet above the tab bar, the tab bar.
+function roots(layer: Layer): HTMLElement[] {
+  const tabBars = layer.keepTabBar ? Array.from(document.querySelectorAll<HTMLElement>(`[${TAB_BAR_ATTRIBUTE}]`)) : []
+  return [layer.container, ...layer.branches, ...tabBars]
+}
 const layers: Layer[] = []
 const isolated = new Map<HTMLElement, string | null>()
 let bodyOverflow = ""
@@ -13,7 +25,7 @@ function isolateBackground() {
   isolated.clear()
   const top = layers.at(-1)
   const paths = new Set<HTMLElement>()
-  for (const root of top ? [top.container, ...top.branches] : []) {
+  for (const root of top ? roots(top) : []) {
     for (let branch: HTMLElement | null = root; branch && branch !== document.body; branch = branch.parentElement) paths.add(branch)
   }
   for (const branch of paths) {
@@ -27,7 +39,7 @@ function isolateBackground() {
 }
 
 function contains(layer: Layer, target: Node | null) {
-  return layer.container.contains(target) || Array.from(layer.branches).some(branch => branch.contains(target))
+  return roots(layer).some(root => root.contains(target))
 }
 
 // A portaled picker belongs to the modal containing its trigger, not to the background.
@@ -41,11 +53,13 @@ export function registerModalBranch(container: HTMLElement, trigger: HTMLElement
 
 const focusSelector = 'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])'
 
-export function useModalLayer({ open, onClose, containerRef, dismissible = true }: {
+export function useModalLayer({ open, onClose, containerRef, dismissible = true, keepTabBar = false }: {
   open: boolean
   onClose: () => void
   containerRef: RefObject<HTMLElement | null>
   dismissible?: boolean
+  // keepTabBar is for a phone's bottom sheet that stops above the tab bar.
+  keepTabBar?: boolean
 }) {
   const latest = useRef({ onClose, dismissible })
   const opener = useRef<HTMLElement | null>(null)
@@ -64,7 +78,7 @@ export function useModalLayer({ open, onClose, containerRef, dismissible = true 
   useLayoutEffect(() => {
     const container = containerRef.current
     if (!open || !container) return
-    const layer = { container, branches: new Set<HTMLElement>() }
+    const layer = { container, branches: new Set<HTMLElement>(), keepTabBar }
     if (layers.length === 0) {
       bodyOverflow = document.body.style.overflow
       document.body.style.overflow = "hidden"
@@ -126,6 +140,6 @@ export function useModalLayer({ open, onClose, containerRef, dismissible = true 
       if (layers.length === 0) document.body.style.overflow = bodyOverflow
       if (wasTop) pendingRestore.current = opener.current
     }
-  }, [open, containerRef])
+  }, [open, containerRef, keepTabBar])
   useLayoutEffect(() => { if (!open) restore() }, [open])
 }
