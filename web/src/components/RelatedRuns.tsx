@@ -17,10 +17,6 @@ import { Button } from "./ui/Button"
 // The tree's lines: quiet structure, not a control's boundary.
 const line = "border-lw-line-strong/50"
 
-// --c is the height of the middle of a row's first line, where its line
-// meets its marker; a phone's rows are taller.
-const rowsStyle = (mobile: boolean) => ({ "--c": mobile ? "22px" : "13px" }) as CSSProperties
-
 function Pipe() {
   return <span className={cn("absolute inset-y-0 left-[7.5px] border-l", line)} />
 }
@@ -123,7 +119,9 @@ export function RunTreeRows({ root, mobile, finished = false }: { root: RunNode;
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
   const open = (key: string) => setOpened((was) => new Set(was).add(key))
   return (
-    <ul style={rowsStyle(mobile)} className="m-0 list-none p-0 pb-1.5">
+    // --c is the height of the middle of a row's first line, where its line
+    // meets its marker; a phone's rows are taller.
+    <ul style={{ "--c": mobile ? "22px" : "13px" } as CSSProperties} className="m-0 list-none p-0 pb-1.5">
       {treeRows(root, opened, { finished }).map((row) => (
         <Row key={row.kind === "fold" ? row.key : `${row.kind}:${row.node.run.id}`} row={row} onToggle={open} />
       ))}

@@ -67,6 +67,24 @@ function CaptureRow({ item }: { item: RelatedWorkItem }) {
   )
 }
 
+// Something else still under way: a review being captured is a quiet line,
+// anything else a card with its status.
+function UnderWayItem({ item }: { item: RelatedWorkItem }) {
+  if (item.kind === "review" && item.status === "capturing") return <CaptureRow item={item} />
+  const note = relatedStatusNote(item)
+  return (
+    <Link to={item.href} className="flex flex-col gap-1.5 rounded-lg border border-[var(--theme-border,#2d3a33)] bg-lw-surface px-3 py-2.5 text-lw-text no-underline hover:bg-lw-raised">
+      <span className="flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-medium">{item.title}</span>
+        <span className={cn("shrink-0 rounded px-[7px] font-lw-mono text-[11px] uppercase", relatedStatusChip(item.status))}>
+          <span aria-hidden="true">● </span>{relatedStatusLabel(item.status)}
+        </span>
+      </span>
+      <span className="text-xs text-lw-text-2">{KIND_LABEL[item.kind]}{note && ` · ${note}`}</span>
+    </Link>
+  )
+}
+
 // RelatedWorkPanel is the column beside an agent's chat that lists the work
 // of its task: what is still under way, then the card on the board, its pull
 // request, and the plans, designs, reviews and workflow runs that came of it.
@@ -96,21 +114,7 @@ export function RelatedWorkPanel({ items, agents = [], onOpenAgent, card, cardId
         {(going.length > 0 || inProgress.length > 0) && (
           <Group label="In progress">
             {going.map((tree) => <WorkCard key={tree.run.id} root={tree} mobile={mobile} />)}
-            {inProgress.map((item) => {
-              if (item.kind === "review" && item.status === "capturing") return <CaptureRow key={`${item.kind}:${item.id}`} item={item} />
-              const note = relatedStatusNote(item)
-              return (
-                <Link key={`${item.kind}:${item.id}`} to={item.href} className="flex flex-col gap-1.5 rounded-lg border border-[var(--theme-border,#2d3a33)] bg-lw-surface px-3 py-2.5 text-lw-text no-underline hover:bg-lw-raised">
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate font-medium">{item.title}</span>
-                    <span className={cn("shrink-0 rounded px-[7px] font-lw-mono text-[11px] uppercase", relatedStatusChip(item.status))}>
-                      <span aria-hidden="true">● </span>{relatedStatusLabel(item.status)}
-                    </span>
-                  </span>
-                  <span className="text-xs text-lw-text-2">{KIND_LABEL[item.kind]}{note && ` · ${note}`}</span>
-                </Link>
-              )
-            })}
+            {inProgress.map((item) => <UnderWayItem key={`${item.kind}:${item.id}`} item={item} />)}
           </Group>
         )}
         {agents.length > 0 && (

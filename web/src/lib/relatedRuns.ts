@@ -65,11 +65,10 @@ export function treeUnderWay(root: RunNode): boolean {
   return false
 }
 
-const needs = (run: RelatedRun) => Boolean(run.needs_attention) && !run.attention_last_known
-
-// needingRun is the run in a tree that needs the operator, if one does.
+// needingRun is the run in a tree that needs the operator for sure, if one
+// does.
 export function needingRun(root: RunNode): RunNode | undefined {
-  for (const node of walk(root)) if (underWay(node.run) && needs(node.run)) return node
+  for (const node of walk(root)) if (underWay(node.run) && node.run.needs_attention && !node.run.attention_last_known) return node
   return undefined
 }
 
@@ -173,14 +172,13 @@ function position(run: RelatedRun): string {
   return at ? `${at.number}/${at.total}` : ""
 }
 
-function nowRow(node: RunNode, depth: number, guides: boolean[], kids: boolean, withBar: boolean): TreeRow {
-  const summary = runSummary(node.run)
-  const steps = node.run.steps ?? []
-  const at = stepPosition(node.run, steps)
-  return {
-    kind: "now", node, depth, guides, kids, text: summary.text, tone: summary.tone,
-    ...(withBar && steps.length ? { segments: stepSegments(node.run, steps), at: at ? `${at.number} of ${at.total}` : `${steps.length} of ${steps.length}` } : {}),
-  }
+// nowText is what a run says it is doing, with its steps when withBar.
+function nowText(run: RelatedRun, withBar: boolean): { text: string; tone?: Tone; segments?: Segment[]; at?: string } {
+  const summary = runSummary(run)
+  const steps = run.steps ?? []
+  if (!withBar || !steps.length) return { text: summary.text, tone: summary.tone }
+  const at = stepPosition(run, steps)
+  return { text: summary.text, tone: summary.tone, segments: stepSegments(run, steps), at: at ? `${at.number} of ${at.total}` : `${steps.length} of ${steps.length}` }
 }
 
 // treeRows lays a tree out as rows, as a file tree is drawn. In a tree under
@@ -200,7 +198,7 @@ export function treeRows(root: RunNode, opened: Set<string>, options: { finished
       rows.push({ kind: "run", node: v.node, marker: markerOf(v.node.run, waits), position: position(v.node.run), waits, depth, guides, last, kids })
     }
     if (v.kind === "run" && says(v.node, depth)) {
-      rows.push(nowRow(v.node, depth, depth > 0 ? [...guides, !last] : [], kids, !options.finished))
+      rows.push({ kind: "now", node: v.node, depth, guides: depth > 0 ? [...guides, !last] : [], kids, ...nowText(v.node.run, !options.finished) })
     }
     const next = depth > 0 ? [...guides, !last] : []
     v.children.forEach((child, i) => visit(child, depth + 1, next, i === v.children.length - 1))
