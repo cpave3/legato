@@ -1191,20 +1191,25 @@ func (c *ReviewRunCaller) closedOutcome(ctx context.Context, taskID string) stri
 	}
 	cached := layerStatusViews(ctx, c.engine.db, rec.Repo, layers)
 	for _, layer := range layers {
-		state := layer.State
-		if status := cached[layer.Number]; status != nil {
-			state = status.State
-		}
-		if c.opts.GitHub != nil {
-			if _, read, err := c.opts.GitHub.PullRequest(ctx, rec.Repo, layer.Number); err == nil {
-				state = read
-			}
-		}
-		if state != "merged" {
+		if c.layerState(ctx, rec.Repo, layer, cached[layer.Number]) != "merged" {
 			return ReviewOutcomeClosed
 		}
 	}
 	return ReviewOutcomeMerged
+}
+
+// layerState is where a loop's pull request stands: GitHub's answer now,
+// else the cache's (cached, nil for none), else the loop's record.
+func (c *ReviewRunCaller) layerState(ctx context.Context, repo string, layer store.ReviewLoopPR, cached *PRStatus) string {
+	if c.opts.GitHub != nil {
+		if _, read, err := c.opts.GitHub.PullRequest(ctx, repo, layer.Number); err == nil {
+			return read
+		}
+	}
+	if cached != nil {
+		return cached.State
+	}
+	return layer.State
 }
 
 // watchedPRs are a stewarding loop's open pull requests and their comments
