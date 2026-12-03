@@ -211,10 +211,26 @@ func (b *boardService) TaskActivity(ctx context.Context, id string) (*TaskActivi
 		}
 		activity.WorkflowRuns = append(activity.WorkflowRuns, TaskWorkflowActivity{Run: run, Artifacts: view.Artifacts})
 	}
+	if activity.Designs, err = taskDesigns(ctx, b.store, id); err != nil {
+		return nil, err
+	}
 	if activity.Delegations, err = taskDelegations(ctx, b.store, id); err != nil {
 		return nil, err
 	}
 	return activity, nil
+}
+
+// taskDesigns is a task's designs as its activity lists them, newest first.
+func taskDesigns(ctx context.Context, s *store.Store, taskID string) ([]TaskDesignActivity, error) {
+	designs, err := s.ListDesignsByTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskDesignActivity, 0, len(designs))
+	for _, d := range designs {
+		out = append(out, TaskDesignActivity{ID: d.ID, Name: d.Name, Title: d.Title, Status: d.Status, Revision: d.LatestRevision, UpdatedAt: d.UpdatedAt})
+	}
+	return out, nil
 }
 
 func (b *boardService) GetCard(ctx context.Context, id string) (*CardDetail, error) {

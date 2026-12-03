@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react"
-import { centreView, fitView, panView, pinchOf, zoomAbout, type CanvasView, type Point, type Size } from "./canvasMath"
+import { centreView, fitView, panView, pinchOf, wheelMove, zoomAbout, type CanvasView, type Point, type Size } from "./canvasMath"
 
 // The design canvas's view and the gestures that move it. One transform on
 // one layer draws the view, so the frames keep their exact size.
@@ -23,25 +23,58 @@ function localPoint(event: { clientX: number; clientY: number }, el: Element): P
   return { x: event.clientX - box.left, y: event.clientY - box.top }
 }
 
-// Wheel and trackpad: scroll pans; ctrl or cmd (and a trackpad's pinch,
-// which the browser sends as a wheel with ctrl) zooms about the pointer.
-function useWheel(viewport: RefObject<HTMLDivElement | null>, setView: SetView) {
+type Move = (view: CanvasView) => CanvasView
+
+// Moves the view at most once an animation frame: the moves asked for in
+// between are applied together, in order, so a burst of wheel events draws
+// one frame and the canvas does not stutter. Pointer drags set the view at
+// once (browsers send pointermove about once a frame already), so a gesture
+// that restarts when a finger lifts starts from the view the move made.
+function useFrameMoves(setView: SetView): (move: Move) => void {
+  const queued = useRef<Move[]>([])
+  const frame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  return useCallback((move: Move) => {
+    queued.current.push(move)
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const moves = queued.current.splice(0)
+      setView(view => moves.reduce((next, apply) => apply(next), view))
+    })
+  }, [setView])
+}
+
+// How long after the last wheel event the canvas counts as still moving.
+const WHEEL_SETTLE_MS = 200
+
+// Wheel and trackpad: the wheel zooms about the pointer, as does a pinch;
+// Shift with the wheel, or a trackpad scroll, pans (readWheel). True while
+// wheel events keep coming.
+function useWheel(viewport: RefObject<HTMLDivElement | null>, move: (move: Move) => void): boolean {
+  const [wheeling, setWheeling] = useState(false)
   useEffect(() => {
     const el = viewport.current
     if (!el) return
+    let settle = 0
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      if (event.ctrlKey || event.metaKey) {
-        const at = localPoint(event, el)
-        setView(view => zoomAbout(view, Math.exp(-event.deltaY * 0.01), at))
-        return
-      }
-      const unit = event.deltaMode === 1 ? 16 : 1
-      setView(view => panView(view, -event.deltaX * unit, -event.deltaY * unit))
+      // deltaMode first: Firefox reports lines only to a page that asks for them first.
+      const wheel = { deltaMode: event.deltaMode, deltaX: event.deltaX, deltaY: event.deltaY, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey }
+      const at = localPoint(event, el)
+      const page = el.clientHeight || window.innerHeight
+      move(view => wheelMove(view, wheel, at, page))
+      setWheeling(true)
+      window.clearTimeout(settle)
+      settle = window.setTimeout(() => setWheeling(false), WHEEL_SETTLE_MS)
     }
     el.addEventListener("wheel", onWheel, { passive: false })
-    return () => el.removeEventListener("wheel", onWheel)
-  }, [viewport, setView])
+    return () => {
+      el.removeEventListener("wheel", onWheel)
+      window.clearTimeout(settle)
+    }
+  }, [viewport, move])
+  return wheeling
 }
 
 type KeyActions = { zoomAt: (factor: number) => void; actualSize: () => void; fit: () => void }
@@ -162,9 +195,10 @@ export function useCanvasView(world: Size) {
     setView(current => centreView(current, size, point))
   }, [])
 
-  useWheel(viewport, setView)
+  const move = useFrameMoves(setView)
+  const wheeling = useWheel(viewport, move)
   const spaceHeld = useCanvasKeys({ zoomAt, actualSize, fit })
   const { panning, pointerHandlers } = usePointerGestures(viewRef, setView, spaceHeld)
 
-  return { viewport, view, zoomAt, fit, actualSize, centreOn, panning, spaceHeld, pointerHandlers }
+  return { viewport, view, zoomAt, fit, actualSize, centreOn, panning, wheeling, spaceHeld, pointerHandlers }
 }

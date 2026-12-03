@@ -77,14 +77,14 @@ function onEmptySpace(target: EventTarget, currentTarget: EventTarget) {
 }
 
 // The desktop canvas: every frame side by side on one layer that pans and
-// zooms (drag empty space or hold space, scroll, ctrl or cmd + scroll,
-// pinch, + and −, Fit and 100%).
+// zooms (drag empty space or hold space, Shift + wheel or a trackpad scroll
+// pans; the wheel or a pinch zooms about the pointer; + and −, Fit and 100%).
 export function DesignCanvas({ frames, controls, focus, toolbar }: CanvasProps) {
   const layout = useMemo(() => layoutFrames(frames), [frames])
-  const { viewport, view, zoomAt, fit, actualSize, centreOn, panning, spaceHeld, pointerHandlers } = useCanvasView(layout)
+  const { viewport, view, zoomAt, fit, actualSize, centreOn, panning, wheeling, spaceHeld, pointerHandlers } = useCanvasView(layout)
   useFitWhenSized(viewport, frames, fit)
   useCentreOnFocus(focus, layout.places, centreOn)
-  const still = !panning && !spaceHeld
+  const still = !panning && !wheeling && !spaceHeld
   const frameControls = { ...controls, pinMode: controls.pinMode && !spaceHeld }
 
   return (
@@ -106,7 +106,7 @@ export function DesignCanvas({ frames, controls, focus, toolbar }: CanvasProps) 
         <div
           data-canvas-empty="true"
           className="absolute left-0 top-0 origin-top-left"
-          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, width: layout.width, height: layout.height, willChange: panning ? "transform" : undefined }}
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, width: layout.width, height: layout.height, willChange: panning || wheeling ? "transform" : undefined }}
         >
           {layout.places.map(({ frame, left }) => (
             <div key={frame.id} className="absolute" style={{ left, top: LABEL_SPACE }}>
