@@ -1646,7 +1646,7 @@ Its outputs are `plan_id`, `revision` (the revision published, or approved), `ur
 - A task with no plan of that name fails the step with `plan_not_found`. With `optional: true` the step succeeds instead, with empty outputs and `revision` 0. A revision the plan does not have fails the step with `revision_not_found`, whether or not it is optional.
 - The Markdown is read as stored. The image files it shows are not copied into the run.
 
-Its outputs are `markdown` (the revision's text), `revision`, `plan_id`, `status` (such as `published` or `approved`), `kind` and `path`: the revision as a Markdown file the run keeps (`text/markdown`). A later step that takes the run's own files takes `path`, such as a gate's or a `plan.publish` step's `body_path`, and an agent can read a long spec from it rather than from its prompt.
+Its outputs are `markdown` (the revision's text), `revision`, `plan_id`, `status` (such as `published` or `approved`), `kind` and `path`: the revision as a Markdown file the run keeps (`text/markdown`). A later step that takes the run's own files takes `path`, such as a gate's or a `plan.publish` step's `body_path`. The file is in Legato's data folder, which an agent's [sandbox](/legato/security/sandbox/) hides, so give an agent the spec in its prompt (`markdown`), not by `path`.
 
 ## Managed hooks in workflows
 

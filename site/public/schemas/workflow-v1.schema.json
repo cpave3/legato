@@ -4947,7 +4947,7 @@
     },
     "with.plan.read": {
       "additionalProperties": false,
-      "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt, attach it, or publish it. A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
+      "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt (markdown) or publish the file (path). A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
       "properties": {
         "name": {
           "description": "The plan's name on its task, as plan.publish or legato plan submit named it",
@@ -5041,7 +5041,7 @@
             "type": "string"
           },
           {
-            "description": "The revision's Markdown as a file the run keeps (text/markdown), for a later step's body_path",
+            "description": "The revision's Markdown as a file the run keeps (text/markdown), for a later step's body_path; a sandboxed agent cannot open it, so give an agent markdown",
             "name": "path",
             "type": "string"
           }
@@ -7864,7 +7864,7 @@
         "type": "plan.publish"
       },
       {
-        "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt, attach it, or publish it. A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
+        "description": "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt (markdown) or publish the file (path). A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
         "group": "Board",
         "outputs": [
           {

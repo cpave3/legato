@@ -7,7 +7,7 @@ const PlanReadStepType = "plan.read"
 
 var planReadSpec = ExecutorSpec{
 	Type: PlanReadStepType, Group: "Board", Title: "Read a plan",
-	Description: "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt, attach it, or publish it. A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
+	Description: "Read a revision of a named plan on a task, by default its latest, into the run: its Markdown as text and as a file the run keeps (path), so a later step can put the spec in an agent's prompt (markdown) or publish the file (path). A missing plan fails the step with plan_not_found, unless optional; a missing revision fails it with revision_not_found.",
 	With: []Field{
 		{Name: "task", Kind: KindTaskOrID, Label: "On the task", Description: "The task the plan is on", Required: true, Essential: true, Order: 1},
 		{Name: "name", Kind: KindString, Label: "Plan name", Description: "The plan's name on its task, as plan.publish or legato plan submit named it", Required: true, Essential: true, Order: 2},
@@ -21,6 +21,6 @@ var planReadSpec = ExecutorSpec{
 		{Name: "plan_id", Type: "string", Description: "The plan's ID"},
 		{Name: "status", Type: "string", Description: "The plan's status, such as published, proposed, approved or changes_requested"},
 		{Name: "kind", Type: "string", Description: "What the document is: plan, spec, triage or design"},
-		{Name: "path", Type: "string", Description: "The revision's Markdown as a file the run keeps (text/markdown), for a later step's body_path"},
+		{Name: "path", Type: "string", Description: "The revision's Markdown as a file the run keeps (text/markdown), for a later step's body_path; a sandboxed agent cannot open it, so give an agent markdown"},
 	},
 }
