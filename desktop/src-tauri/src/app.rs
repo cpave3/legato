@@ -306,11 +306,40 @@ fn make_server_view(app: &AppHandle, server: &Server, token: Option<String>, pat
         let pin = server.ca_pem.as_deref().map(crate::pin::Pin::from_pem).transpose()?;
         let target = url.to_string();
         let (failed_handle, failed_server) = (app.clone(), server.id.clone());
+        let refused_server = server.id.clone();
         view.with_webview(move |platform| {
+            use crate::pagetrust::{PageTrust, Refused};
             use webkit2gtk::gio::prelude::TlsCertificateExt;
-            use webkit2gtk::{WebContextExt, WebViewExt};
+            use webkit2gtk::glib::object::ObjectExt;
+            use webkit2gtk::{WebContextExt, WebResourceExt, WebViewExt};
             let page = platform.inner();
             overlay::adopt(&page, Some((DOCK as i32, TITLE_BAR as i32, EDGE as i32)));
+            // The page's own loads (a design frame on the content origin, an
+            // image, a fetch): WebKit tells the handler below of the main
+            // page only, and a frame it refuses never loads. Each load
+            // refused for its certificate is checked against the pin for its
+            // own host, allowed when it holds, and the page loaded again.
+            let trust = std::rc::Rc::new(std::cell::RefCell::new(PageTrust::new(pin.clone())));
+            page.connect_resource_load_started(move |page, resource, _| {
+                let (trust, page, server) = (trust.clone(), page.downgrade(), refused_server.clone());
+                resource.connect_failed_with_tls_errors(move |resource, cert, _| {
+                    let Some(page) = page.upgrade() else { return };
+                    let uri = resource.uri().map(|u| u.to_string()).unwrap_or_default();
+                    let leaf = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
+                    match trust.borrow_mut().load_refused(&uri, &leaf) {
+                        Refused::Allow { host, reload } => {
+                            if let Some(ctx) = page.context() {
+                                ctx.allow_tls_certificate_for_host(cert, &host);
+                            }
+                            if reload {
+                                println!("[page] {server}: {uri} was refused for its certificate, which the pin trusts for {host}: allowed, loading the page again");
+                                page.reload();
+                            }
+                        }
+                        Refused::Refuse => println!("[page] {server}: {uri} was refused: the pin does not trust its certificate"),
+                    }
+                });
+            });
             page.connect_load_failed_with_tls_errors(move |page, uri, cert, _flags| {
                 let host = reqwest::Url::parse(uri).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
                 let leaf = cert.certificate().map(|b| b.to_vec()).unwrap_or_default();
