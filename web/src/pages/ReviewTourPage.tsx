@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { ArrowLeft, Check, Circle, Flag, List, Loader2, MessageSquare, RefreshCw, Send, X } from "lucide-react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { HandoffView } from "../components/handoff/HandoffView"
-import { ReviewBriefPanel } from "../components/ReviewBriefPanel"
+import { ReviewBriefPanel } from "../components/review-brief/ReviewBriefPanel"
 import { DiffView } from "../components/DiffView"
 import { MarkdownBody } from "../components/MarkdownBody"
 import { useDocumentImages } from "../hooks/useDocumentImages"

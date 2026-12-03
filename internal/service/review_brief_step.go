@@ -436,7 +436,7 @@ func (c *ReviewRunCaller) briefOutputs(ctx context.Context, brief *store.ReviewB
 			anchors = append(anchors, map[string]any{"pr": a.PR, "path": a.Path, "start_line": a.StartLine, "end_line": a.EndLine, "side": a.Side, "head_sha": a.HeadSHA})
 		}
 		items = append(items, map[string]any{"id": item.ID, "kind": item.Kind, "severity": item.Severity, "title": item.Title, "why_human": item.WhyHuman,
-			"check": item.Check, "source": item.Source, "anchors": anchors, "change": item.Change})
+			"recommendation": item.Recommendation, "check": item.Check, "source": item.Source, "anchors": anchors, "change": item.Change})
 	}
 	return map[string]any{"brief_id": brief.ID, "count": view.Count, "items": items, "nothing_needed": view.Count == 0, "loop_id": brief.LoopID}, nil
 }

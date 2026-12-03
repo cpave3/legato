@@ -242,6 +242,7 @@ Legato first collects what it can see without a model: findings the author dispu
 
 - a **kind**: Decision made for you, Irreversible or wide, Unverified, Deviation, Disputed or waived finding, or Follow-up;
 - **why** a person must look: why an agent could not or should not settle it (what changed is not a reason, and Legato refuses it);
+- a **recommendation**, when the briefer has one: what it recommends you do, in a sentence or two;
 - a **check** that takes under two minutes;
 - its **source**: the finding, the triage question, the plan line, the path rule, the test or the changed file it came from;
 - the lines it is about, pinned at the approved heads, and a severity.
@@ -249,7 +250,7 @@ Legato first collects what it can see without a model: findings the author dispu
 An item is always something about the change that needs your judgement or decision:
 
 - a finding the author disputed or waived;
-- an open question, with a recommendation;
+- an open question;
 - a risky or one-way change (a migration, security, config, a deletion);
 - a design choice the agent made that you might not want;
 - a scope deviation from the ticket;

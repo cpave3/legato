@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 )
@@ -87,6 +88,9 @@ type ReviewBriefItem struct {
 	PriorOutcome     string `db:"prior_outcome"`
 	PriorOutcomeNote string `db:"prior_outcome_note"`
 	PriorRevision    int    `db:"prior_revision"`
+	// Recommendation is what the briefer recommends the operator do, in
+	// plain text; "" when it gave none (LEG-778).
+	Recommendation string `db:"recommendation"`
 }
 
 // ReviewBriefPost is the comment a loop's brief was posted as on one pull
@@ -129,10 +133,12 @@ const reviewBriefValues = `:id, :loop_id, :run_id, :attempt_id, :step_path, :hos
 	:nothing_needed, :reason, :execution_id, :briefer_settings, :deaths, :started_at, :ended_at, :created_at, :updated_at, :bases`
 
 const reviewBriefItemColumns = `brief_id, id, seq, key, kind, severity, title, why_human, check_text, source, anchors, change,
-	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at, carried_revision, prior_outcome, prior_outcome_note, prior_revision`
+	outcome, outcome_note, outcome_at, outcome_by, loop_item_id, created_at, carried_revision, prior_outcome, prior_outcome_note, prior_revision,
+	recommendation`
 
 const reviewBriefItemValues = `:brief_id, :id, :seq, :key, :kind, :severity, :title, :why_human, :check_text, :source, :anchors, :change,
-	:outcome, :outcome_note, :outcome_at, :outcome_by, :loop_item_id, :created_at, :carried_revision, :prior_outcome, :prior_outcome_note, :prior_revision`
+	:outcome, :outcome_note, :outcome_at, :outcome_by, :loop_item_id, :created_at, :carried_revision, :prior_outcome, :prior_outcome_note, :prior_revision,
+	:recommendation`
 
 func getReviewBrief(ctx context.Context, q sqlx.QueryerContext, query string, args ...any) (*ReviewBrief, error) {
 	var b ReviewBrief
@@ -484,6 +490,40 @@ func (s *Store) MarkReviewBriefsQueueDone(ctx context.Context, loopIDs []string,
 	return done, nil
 }
 
+// RestoreReviewBriefsQueue puts loops' review queue entries back: the
+// queue-done mark of each loop's newest written brief, when it is ready and
+// marked, is cleared (the undo of CompleteReviewBrief and
+// MarkReviewBriefsQueueDone). Outcomes are left as they are. It returns the
+// loops it restored.
+func (s *Store) RestoreReviewBriefsQueue(ctx context.Context, loopIDs []string) ([]string, error) {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var restored []string
+	seen := map[string]bool{}
+	for _, id := range loopIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		result, err := tx.ExecContext(ctx, `UPDATE review_briefs SET queue_done_at = '' WHERE state = ? AND queue_done_at <> ''
+			AND id = (SELECT id FROM review_briefs WHERE loop_id = ? AND state IN (?, ?) ORDER BY revision DESC LIMIT 1)`,
+			ReviewBriefReady, id, ReviewBriefReady, ReviewBriefStale)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := result.RowsAffected(); n > 0 {
+			restored = append(restored, id)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return restored, nil
+}
+
 // ReviewBriefItemByID returns a brief item by its ID, of any brief.
 func (s *Store) ReviewBriefItemByID(ctx context.Context, itemID string) (*ReviewBriefItem, error) {
 	var item ReviewBriefItem
@@ -591,6 +631,35 @@ func (s *Store) ListReviewBriefMessages(ctx context.Context, loopID string) ([]R
 	var out []ReviewBriefMessage
 	err := s.db.SelectContext(ctx, &out, `SELECT * FROM review_brief_messages WHERE loop_id = ? ORDER BY id`, loopID)
 	return out, err
+}
+
+// ListReviewTranscriptBriefMessages are the questions and answers about a
+// loop's brief items kept in a tour's transcript (review_transcript.brief_item_id),
+// from before briefs kept their own (migration 171), as brief messages with
+// the item's key, oldest first. Times are RFC 3339, as the brief's own.
+func (s *Store) ListReviewTranscriptBriefMessages(ctx context.Context, loopID string) ([]ReviewBriefMessage, error) {
+	var out []ReviewBriefMessage
+	err := s.db.SelectContext(ctx, &out, `
+		SELECT t.id, b.loop_id, i.brief_id, t.brief_item_id AS item_id, i.key AS item_key, t.task_id, t.kind, t.author, t.body,
+			t.delivered_at, t.created_at
+		FROM review_transcript t
+		JOIN review_brief_items i ON i.id = t.brief_item_id
+		JOIN review_briefs b ON b.id = i.brief_id
+		WHERE b.loop_id = ? AND t.brief_item_id != ''
+		ORDER BY t.id`, loopID)
+	for i := range out {
+		out[i].CreatedAt = sqliteTimeRFC3339(out[i].CreatedAt)
+	}
+	return out, err
+}
+
+// sqliteTimeRFC3339 is SQLite's datetime('now') form as RFC 3339; another
+// form is left as it is.
+func sqliteTimeRFC3339(at string) string {
+	if t, err := time.Parse("2006-01-02 15:04:05", at); err == nil {
+		return t.UTC().Format(time.RFC3339)
+	}
+	return at
 }
 
 // MarkReviewBriefMessageDelivered records that a question reached its agent.

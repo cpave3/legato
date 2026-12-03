@@ -21,13 +21,16 @@ type BriefSubmission struct {
 
 // SubmittedBriefItem is one item of a submission.
 type SubmittedBriefItem struct {
-	Kind     string                 `json:"kind"`
-	Severity string                 `json:"severity"`
-	Title    string                 `json:"title"`
-	WhyHuman string                 `json:"why_human"`
-	Check    string                 `json:"check"`
-	Source   BriefSource            `json:"source"`
-	Anchors  []SubmittedBriefAnchor `json:"anchors,omitempty"`
+	Kind     string `json:"kind"`
+	Severity string `json:"severity"`
+	Title    string `json:"title"`
+	WhyHuman string `json:"why_human"`
+	// Recommendation is what the briefer recommends the operator do, in
+	// one or two sentences of plain text; optional (LEG-778).
+	Recommendation string                 `json:"recommendation,omitempty"`
+	Check          string                 `json:"check"`
+	Source         BriefSource            `json:"source"`
+	Anchors        []SubmittedBriefAnchor `json:"anchors,omitempty"`
 }
 
 // SubmittedBriefAnchor is a range of lines an item points at: of the pull
@@ -188,7 +191,7 @@ func (s *ReviewPassService) checkBrief(ctx context.Context, rec *store.ReviewLoo
 		}
 		anchorsJSON, _ := json.Marshal(anchors)
 		items = append(items, store.ReviewBriefItem{ID: store.NewReviewBriefItemID(), Key: key, Kind: kind, Severity: severity, Title: strings.TrimSpace(in.Title),
-			WhyHuman: why, CheckText: strings.TrimSpace(in.Check), Source: string(sourceJSON), Anchors: string(anchorsJSON), Change: BriefChangeNew})
+			WhyHuman: why, Recommendation: strings.TrimSpace(in.Recommendation), CheckText: strings.TrimSpace(in.Check), Source: string(sourceJSON), Anchors: string(anchorsJSON), Change: BriefChangeNew})
 	}
 	return items, problems
 }
