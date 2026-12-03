@@ -134,7 +134,9 @@ func (c *ReviewRunCaller) previousBriefSection(ctx context.Context, b *strings.B
 		return err
 	}
 	b.WriteString("## The previous brief\n\nThe operator has read this brief already. Write again each item that still stands, with the same kind, source and first file so Legato knows it for the same item; " +
-		"give only what is new or changed since in full, and leave out what the latest changes resolved. Legato marks each item new, changed, unchanged or resolved by itself.\n\n")
+		"give only what is new or changed since in full, and leave out what the latest changes resolved. Legato marks each item new, changed, unchanged or resolved by itself, " +
+		"by the lines it points at and its severity: rewording an item does not reopen it, so keep the anchors of an item whose subject has not moved on the lines it was about, " +
+		"and an acknowledgement of it stands. Point it at the lines that changed when it is about them now.\n\n")
 	if len(view.Items) == 0 {
 		b.WriteString("It said nothing needed the operator.\n\n")
 	}
@@ -147,8 +149,15 @@ func (c *ReviewRunCaller) previousBriefSection(ctx context.Context, b *strings.B
 			path = " (" + item.Anchors[0].Path + ")"
 		}
 		fmt.Fprintf(b, "- %s, source %s %s%s: %s", item.Kind, item.Source.Type, item.Source.Ref, path, item.Title)
-		if item.Outcome != "" {
-			fmt.Fprintf(b, " [the operator %s it]", item.Outcome)
+		switch {
+		case item.Outcome != "":
+			revision := previous.Revision
+			if item.CarriedRevision > 0 {
+				revision = item.CarriedRevision
+			}
+			fmt.Fprintf(b, " [the operator %s it in revision %d]", item.Outcome, revision)
+		case item.PriorOutcome != "":
+			fmt.Fprintf(b, " [the operator %s it in revision %d; it has changed since]", item.PriorOutcome, item.PriorRevision)
 		}
 		b.WriteString("\n")
 	}

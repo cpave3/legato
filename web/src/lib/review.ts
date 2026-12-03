@@ -190,6 +190,14 @@ export interface ReviewBriefItem {
   outcome_note?: string
   outcome_at?: string
   loop_item_id?: string
+  // The revision where you gave the outcome this item carries over from an
+  // earlier brief, its subject unchanged since (LEG-775).
+  carried_revision?: number
+  // What you did with the item in an earlier revision, when it starts open
+  // again: context, not its outcome.
+  prior_outcome?: Exclude<ReviewBriefOutcome, "">
+  prior_outcome_note?: string
+  prior_revision?: number
 }
 
 export interface ReviewBrief {

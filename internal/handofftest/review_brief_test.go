@@ -265,6 +265,30 @@ func TestThePreviousBriefsPipelineItemsAreNotRepeatedToTheBriefer(t *testing.T) 
 	}
 }
 
+// The briefer is told that an item's change is judged by the lines it
+// points at, not its words, and which revision each outcome came from
+// (LEG-775).
+func TestTheBrieferIsToldAnItemsChangeIsJudgedByItsLines(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{briefItem(service.BriefKindDecision, "Stays", "q1", 1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.acknowledge(t, first.BriefID, "Stays")
+	r.tick()
+	r.tick()
+	spawned := r.worker.Tmux.Spawned()
+	_, previous, _ := strings.Cut(briefOf(t, spawned[len(spawned)-1]), "## The previous brief")
+	previous, _, _ = strings.Cut(previous, "## The rules of a brief")
+	for _, want := range []string{"Stays [the operator acknowledged it in revision 1]", "rewording an item does not reopen it"} {
+		if !strings.Contains(previous, want) {
+			t.Errorf("the previous brief's section lacks %q: %s", want, previous)
+		}
+	}
+}
+
 func TestABriefOfNothingSaysNothingIsNeeded(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	view := r.approvedForBrief(t)
@@ -320,6 +344,12 @@ func TestABrieferThatDiesIsStartedOnceMoreThenTheStepFails(t *testing.T) {
 	}
 }
 
+// A later brief marks its items against the one before by key, and judges
+// change by what an item is about (the lines it points at, and whether its
+// severity rose), never by the briefer's words: an item reworded over the
+// same lines carries its acknowledgement over, with the revision it was
+// given in; one that points elsewhere starts open with the earlier outcome
+// as context (LEG-775).
 func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T) {
 	r := newReviewRun(t, ReviewPassOptions{})
 	ctx := context.Background()
@@ -329,6 +359,7 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 		briefItem(service.BriefKindDecision, "Stays", "q1", 1),
 		briefItem(service.BriefKindDecision, "Will change", "q2", 1),
 		briefItem(service.BriefKindDecision, "Goes away", "q3", 1),
+		briefItem(service.BriefKindDecision, "Gets worse", "q5", 1),
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +367,7 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	items, _ := r.worker.Store.ListReviewBriefItems(ctx, first.BriefID)
 	outcomes := service.NewBriefOutcomes(r.worker.Store)
 	for _, item := range items {
-		if item.Title == "Stays" || item.Title == "Will change" {
+		if item.Title != "Goes away" {
 			if _, err := outcomes.SetBriefItemOutcome(ctx, first.BriefID, item.ID, service.BriefAcknowledged, "seen"); err != nil {
 				t.Fatal(err)
 			}
@@ -347,18 +378,26 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	if r.briefer(t, task) == nil {
 		t.Fatal("the second brief started no briefer")
 	}
-	changed := briefItem(service.BriefKindDecision, "Will change", "q2", 1)
-	changed.WhyHuman = "Now it also changes the default."
+	// The briefer writes every item afresh: Stays in other words over a
+	// narrower part of the same lines, Will change over other lines of
+	// its file, Gets worse at a higher severity.
+	reworded := briefItem(service.BriefKindDecision, "Stays, in other words", "q1", 1)
+	reworded.WhyHuman, reworded.Check = "Which way the product goes is the operator's call.", "Read lines 2 to 3."
+	reworded.Anchors[0].StartLine = 2
+	moved := briefItem(service.BriefKindDecision, "Will change", "q2", 4)
+	worse := briefItem(service.BriefKindDecision, "Gets worse", "q5", 1)
+	worse.Severity = "high"
 	second, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
-		briefItem(service.BriefKindDecision, "Stays", "q1", 1),
-		changed,
+		reworded,
+		moved,
+		worse,
 		briefItem(service.BriefKindUnverified, "Is new", "q4", 1),
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	brief, _ := r.worker.Store.GetReviewBrief(ctx, second.BriefID)
-	if brief.Revision != 2 || brief.PreviousID != first.BriefID || second.Count != 3 {
+	if brief.Revision != 2 || brief.PreviousID != first.BriefID || second.Count != 4 {
 		t.Fatalf("second brief %+v, count %d", brief, second.Count)
 	}
 	got := map[string]store.ReviewBriefItem{}
@@ -366,18 +405,40 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	for _, item := range items {
 		got[item.Title] = item
 	}
-	if got["Stays"].Change != service.BriefChangeUnchanged || got["Stays"].Outcome != service.BriefAcknowledged || got["Stays"].OutcomeNote != "seen" {
-		t.Fatalf("unchanged item %+v", got["Stays"])
+	stays := got["Stays, in other words"]
+	if stays.Change != service.BriefChangeUnchanged || stays.Outcome != service.BriefAcknowledged || stays.OutcomeNote != "seen" ||
+		stays.OutcomeBy != "operator" || stays.OutcomeAt == "" || stays.CarriedRevision != 1 {
+		t.Fatalf("unchanged item %+v", stays)
 	}
-	if got["Will change"].Change != service.BriefChangeChanged || got["Will change"].Outcome != "" {
-		t.Fatalf("changed item %+v", got["Will change"])
+	for _, title := range []string{"Will change", "Gets worse"} {
+		if item := got[title]; item.Change != service.BriefChangeChanged || item.Outcome != "" || item.CarriedRevision != 0 ||
+			item.PriorOutcome != service.BriefAcknowledged || item.PriorOutcomeNote != "seen" || item.PriorRevision != 1 {
+			t.Fatalf("changed item %+v", item)
+		}
 	}
-	if got["Is new"].Change != service.BriefChangeNew || got["Goes away"].Change != service.BriefChangeResolved || len(items) != 4 {
+	if got["Is new"].Change != service.BriefChangeNew || got["Is new"].PriorOutcome != "" || got["Goes away"].Change != service.BriefChangeResolved || len(items) != 5 {
 		t.Fatalf("items %+v", got)
+	}
+	// The brief as the web UI reads it says where each came from.
+	read, err := outcomes.Brief(ctx, second.BriefID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range read.Items {
+		switch item.Title {
+		case "Stays, in other words":
+			if item.CarriedRevision != 1 || item.Outcome != service.BriefAcknowledged {
+				t.Fatalf("carried item as read %+v", item)
+			}
+		case "Will change":
+			if item.PriorOutcome != service.BriefAcknowledged || item.PriorOutcomeNote != "seen" || item.PriorRevision != 1 {
+				t.Fatalf("reopened item as read %+v", item)
+			}
+		}
 	}
 	r.tick()
 	view = r.show(t, view.Run.ID)
-	if out := outputs(t, view, "again"); out["count"] != float64(3) {
+	if out := outputs(t, view, "again"); out["count"] != float64(4) {
 		t.Fatalf("second brief outputs %v", out)
 	}
 	if view.Run.Status != "succeeded" {
@@ -386,6 +447,53 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	// The review tour of the card shows the newest brief.
 	if view, err := service.LatestReviewBriefForTask(ctx, r.worker.Store, ""); err != nil || view != nil {
 		t.Fatalf("a brief for no task: %+v, %v", view, err)
+	}
+}
+
+// Without evidence of what an item is about, it is not carried: an item
+// with no anchors carries its acknowledgement only in the same words, and
+// one whose anchor spans more lines than its excerpt holds never does
+// (LEG-775 review).
+func TestABriefItemWithoutEvidenceOfItsSubjectIsNotCarried(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	ctx := context.Background()
+	r.worker.Checkout.File("policy.go", 120)
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	same := briefItem(service.BriefKindDecision, "Keep logs 30 days", "q1", 1)
+	same.Anchors = nil
+	other := briefItem(service.BriefKindDecision, "Keep tokens 30 days", "q2", 1)
+	other.Anchors = nil
+	long := briefItem(service.BriefKindIrreversible, "The policy block", "q3", 1)
+	long.Anchors = []service.SubmittedBriefAnchor{{PR: 12, Path: "policy.go", StartLine: 1, EndLine: 100}}
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{same, other, long}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.acknowledge(t, first.BriefID, same.Title, other.Title, long.Title)
+	r.tick()
+	r.tick()
+	if r.briefer(t, task) == nil {
+		t.Fatal("the second brief started no briefer")
+	}
+	changed := other
+	changed.Title = "Keep tokens forever"
+	second, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{same, changed, long}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]store.ReviewBriefItem{}
+	items, _ := r.worker.Store.ListReviewBriefItems(ctx, second.BriefID)
+	for _, item := range items {
+		got[item.Title] = item
+	}
+	if item := got[same.Title]; item.Change != service.BriefChangeUnchanged || item.CarriedRevision != 1 {
+		t.Fatalf("anchorless item in the same words %+v", item)
+	}
+	for _, title := range []string{changed.Title, long.Title} {
+		if item := got[title]; item.Change != service.BriefChangeChanged || item.Outcome != "" || item.PriorOutcome != service.BriefAcknowledged {
+			t.Fatalf("%s: %+v", title, item)
+		}
 	}
 }
 

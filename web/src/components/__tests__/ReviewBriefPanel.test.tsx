@@ -84,6 +84,38 @@ describe("ReviewBriefPanel", () => {
     expect(screen.getByRole("article", { name: "Decision made for you: Still here" }).textContent).toContain("New")
   })
 
+  // LEG-775: an item acknowledged in an earlier revision whose subject has
+  // not moved comes over acknowledged, in a group of its own; changing it
+  // writes a new outcome.
+  it("groups items resolved in an earlier revision under Already resolved, still open to change", async () => {
+    const carried = item("bi-2", "Seen before", { change: "unchanged", outcome: "acknowledged", outcome_note: "fine", carried_revision: 1 })
+    setOutcome.mockResolvedValue(brief([item("bi-1", "Still here"), { ...carried, outcome: "flagged", carried_revision: undefined }], { previous_id: "rb-0", revision: 2 }))
+    render(<ReviewBriefPanel baseUrl="" brief={brief([item("bi-1", "Still here"), carried], { previous_id: "rb-0", revision: 2 })} />)
+    const group = screen.getByText("Already resolved (1)").closest("details") as HTMLDetailsElement
+    expect(group.open).toBe(false)
+    const seen = within(group).getByRole("article", { name: "Decision made for you: Seen before" })
+    expect(seen.textContent).toContain("Acknowledged in revision 1")
+    expect(within(screen.getByRole("region", { name: "Review brief" })).getAllByRole("article").filter((a) => !group.contains(a)).map((a) => a.getAttribute("aria-label")))
+      .toEqual(["Decision made for you: Still here"])
+    fireEvent.click(within(seen).getByRole("button", { name: /Flag change/ }))
+    await waitFor(() => expect(setOutcome).toHaveBeenCalledWith("", "rb-1", "bi-2", "flagged", ""))
+    await waitFor(() => expect(screen.queryByText("Already resolved (1)")).toBeNull())
+  })
+
+  it("says nothing new needs you when every item was resolved before", () => {
+    const carried = item("bi-2", "Seen before", { change: "unchanged", outcome: "acknowledged", carried_revision: 1 })
+    render(<ReviewBriefPanel baseUrl="" brief={brief([carried], { previous_id: "rb-0", revision: 2 })} />)
+    expect(screen.getByText("Nothing new needs you.")).toBeTruthy()
+    expect(screen.getByText("Already resolved (1)")).toBeTruthy()
+  })
+
+  it("shows what you did with an item before it changed", () => {
+    const reopened = item("bi-1", "Moved on", { change: "changed", prior_outcome: "acknowledged", prior_outcome_note: "fine for now", prior_revision: 2 })
+    render(<ReviewBriefPanel baseUrl="" brief={brief([reopened], { previous_id: "rb-0", revision: 3 })} />)
+    expect(screen.getByRole("article", { name: "Decision made for you: Moved on" }).textContent)
+      .toContain("You acknowledged this in revision 2: “fine for now”. It has changed since.")
+  })
+
   it("says when nothing needs you, and posts to the PR", async () => {
     post.mockResolvedValue({ posts: [{ pr: 12, comment_id: 7, posted_at: "x" }] })
     render(<ReviewBriefPanel baseUrl="" brief={brief([])} />)

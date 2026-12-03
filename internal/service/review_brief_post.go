@@ -151,6 +151,21 @@ func (c *ReviewRunCaller) autoPostBrief(ctx context.Context, brief *store.Review
 	}
 }
 
+// briefOutcomeLine is what a brief comment says of an item's outcome: the
+// revision it was given in when carried over, or an earlier outcome of an
+// item that changed since; "" for none.
+func briefOutcomeLine(item ReviewBriefItemView) string {
+	switch {
+	case item.Outcome != "" && item.CarriedRevision > 0:
+		return fmt.Sprintf("\n_The operator %s it in revision %d._\n", item.Outcome, item.CarriedRevision)
+	case item.Outcome != "":
+		return fmt.Sprintf("\n_The operator %s it._\n", item.Outcome)
+	case item.PriorOutcome != "":
+		return fmt.Sprintf("\n_The operator %s it in revision %d; it has changed since._\n", item.PriorOutcome, item.PriorRevision)
+	}
+	return ""
+}
+
 // noMentions keeps text posted to GitHub from mentioning anyone.
 func noMentions(text string) string { return strings.ReplaceAll(text, "@", "@​") }
 
@@ -192,9 +207,7 @@ func briefCommentBody(repo string, view *ReviewBriefView, items []ReviewBriefIte
 			}
 			fmt.Fprintf(&b, "\n**Where:** [`%s:%d–%d`](https://github.com/%s/blob/%s/%s#L%d-L%d)\n", a.Path, a.StartLine, a.EndLine, repo, sha, a.Path, a.StartLine, a.EndLine)
 		}
-		if item.Outcome != "" {
-			fmt.Fprintf(&b, "\n_The operator %s it._\n", item.Outcome)
-		}
+		b.WriteString(briefOutcomeLine(item))
 	}
 	fmt.Fprintf(&b, "\n---\nReview brief revision %d, written by Legato after the review loop approved.", view.Revision)
 	return b.String()
