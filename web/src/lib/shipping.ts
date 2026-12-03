@@ -64,7 +64,13 @@ export type ShippingLoop = {
   // wait for the operator (LEG-788).
   passes?: ShippingPass[]
   brief?: ShippingBrief
+  // Ended loops of the same card and repository this newer loop replaced
+  // (LEG-787: a run again on the card's pull requests keeps a loop of its
+  // own), newest first; listed on this row, never as rows.
+  replaced?: ShippingReplaced[]
 }
+
+export type ShippingReplaced = { loop_id: string; run_id?: string; link: string; outcome?: string; summary: string; closed_at?: string; prs: number[] }
 
 // A pass of a loop: the head it reviewed, its verdict and what it found.
 // head is the review checkout's (a stack's top), heads each pull request's
@@ -170,4 +176,12 @@ const outcomeWords: Record<string, string> = {
 
 export function outcomeWord(outcome?: string): string {
   return outcomeWords[outcome ?? ""] ?? "Ended"
+}
+
+// replacedWords says of an ended loop a newer one replaced how it ended, on
+// which pull requests, and when.
+export function replacedWords(loop: ShippingReplaced, now: number): string {
+  const when = loop.closed_at ? ago(loop.closed_at, now) : ""
+  const prs = loop.prs.map(number => `#${number}`).join(", ")
+  return ["Replaced an earlier loop: " + (loop.summary || outcomeWord(loop.outcome)), prs, when && (when === "now" ? "just now" : `${when} ago`)].filter(Boolean).join(" · ")
 }

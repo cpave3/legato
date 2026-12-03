@@ -278,11 +278,11 @@ After a re-entry the steward writes a new brief of the same loop, and the gate h
 1. **Waiting for you**: what only you can do, briefs first, then what has waited longest. A loop waiting for you to work through its [brief](#the-review-brief) is the loudest row on the page: how many things wait, the first of them, what is left after the brief, and **Work through brief**. Any other decision (a gate, a plan, a question, a stopped review) has its reason and its button.
 2. **Ready to merge**: only your merge is left. **Merge #12** opens it on GitHub; Legato never merges.
 3. **In progress**: everything that moves without you. Each row says, in one line, why it is not ready and who acts next: **Agent fixing 2 review findings** (the agent pushes, then pass 4 runs), **CI running (go, web)**, **Waiting on the Reeve**, **Rechecking merge state** (GitHub is working out whether it merges cleanly), **CI failing**.
-4. **Ended in the last 7 days**: merged, closed, ended or idle, with how many passes each took.
+4. **Ended in the last 7 days**: merged, closed, ended or idle, with how many passes each took. A stack whose pull requests ended differently names each: **#7 merged · #8 closed, not merged**.
 
 Each state has its own look, always with a sign and words, never colour alone: amber **◆** for you, green **✓** ready to merge, **▸** an agent at work, red **✕** a failure, a neutral sign or a spinner for a wait on CI, the Reeve or GitHub, and blue **■** merged. **Not tied to any work** means no card owns the loop, so Legato says nothing of whether it needs you; **Choose a card** ties it to one.
 
-When one card has several loops, each row shows the card's state and its own loop's pull requests and actions. A decision that is one loop's own is on that loop's row alone (**Also: …**).
+When one card has several loops, each row shows the card's state and its own loop's pull requests and actions. A loop run again on a card's pull requests replaces the card's ended loop: it is listed once, and its row says **Replaced an earlier loop: Approved · #533, #534 · 9h ago**, linked to the earlier run. A decision that is one loop's own is on that loop's row alone (**Also: …**).
 
 **Last known** beside a state means that what it rests on (GitHub, for example) has not been read for a while; **Check** reads it again. When Legato stops working out states, the page says since when, and the buttons that decide are off.
 

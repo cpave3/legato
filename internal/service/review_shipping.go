@@ -149,6 +149,25 @@ type ShippingLoop struct {
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
 	ClosedAt  string `json:"closed_at,omitempty"`
+	// Replaced are the ended loops of the same card and repository that
+	// this one, opened after them, replaced: a review-loop run again on the
+	// card's pull requests keeps a loop of its own (LEG-787). They are
+	// listed here, newest first, and not as rows.
+	Replaced []ShippingReplaced `json:"replaced,omitempty"`
+	// created is when the loop opened.
+	created string
+}
+
+// ShippingReplaced is an ended loop a newer loop of its card replaced: how
+// it ended, and where it is.
+type ShippingReplaced struct {
+	LoopID   string `json:"loop_id"`
+	RunID    string `json:"run_id,omitempty"`
+	Link     string `json:"link"`
+	Outcome  string `json:"outcome,omitempty"`
+	Summary  string `json:"summary"`
+	ClosedAt string `json:"closed_at,omitempty"`
+	PRs      []int  `json:"prs"`
 }
 
 // ShippingTask is a board task by its ID and title.
@@ -226,8 +245,50 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 	sort.SliceStable(ended, func(i, j int) bool { return ended[i].ClosedAt > ended[j].ClosedAt })
 	// The loops GitHub just said merged or closed head the ended ones.
 	ended = append(settling, ended...)
-	view.Loops = append(append(view.Loops, waiting...), ended...)
+	view.Loops = foldReplaced(append(append(view.Loops, waiting...), ended...))
 	return view, c.showWork(ctx, view.Loops)
+}
+
+// foldReplaced lists each ended loop that a newer loop of the same card and
+// repository replaced under the card's newest loop, in place of a row of
+// its own. Open loops, and those waiting for a merge, are always rows; a
+// loop tied to no card is never folded.
+func foldReplaced(loops []ShippingLoop) []ShippingLoop {
+	group := func(l *ShippingLoop) string {
+		if l.Task == nil {
+			return ""
+		}
+		return l.Task.ID + " " + strings.ToLower(l.Repo)
+	}
+	newest := map[string]int{}
+	for i := range loops {
+		key := group(&loops[i])
+		if j, seen := newest[key]; key != "" && (!seen || loops[i].created > loops[j].created) {
+			newest[key] = i
+		}
+	}
+	out := make([]ShippingLoop, 0, len(loops))
+	replaced := map[string][]ShippingReplaced{}
+	for i := range loops {
+		loop := &loops[i]
+		j, ok := newest[group(loop)]
+		if !ok || j == i || loop.active() || loops[j].created <= loop.created {
+			out = append(out, *loop)
+			continue
+		}
+		prs := make([]int, 0, len(loop.Layers))
+		for _, layer := range loop.Layers {
+			prs = append(prs, layer.Number)
+		}
+		replaced[loops[j].LoopID] = append(replaced[loops[j].LoopID], ShippingReplaced{LoopID: loop.LoopID, RunID: loop.RunID,
+			Link: loop.Link, Outcome: loop.Outcome, Summary: loop.Summary, ClosedAt: loop.ClosedAt, PRs: prs})
+	}
+	for k := range out {
+		earlier := replaced[out[k].LoopID]
+		sort.SliceStable(earlier, func(a, b int) bool { return earlier[a].ClosedAt > earlier[b].ClosedAt })
+		out[k].Replaced = earlier
+	}
+	return out
 }
 
 // ShippingOf are the given loops as Shipping lists them, oldest first.
@@ -315,7 +376,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	db := c.engine.db
 	_, link := reviewLoopName(rec)
 	loop := ShippingLoop{LoopID: rec.ID, Repo: rec.Repo, Link: link, Open: rec.State == store.ReviewLoopOpenState,
-		Pass: rec.Pass, MaxPasses: rec.MaxPasses, UpdatedAt: rec.UpdatedAt, ClosedAt: rec.ClosedAt, Layers: []ShippingLayer{}}
+		Pass: rec.Pass, MaxPasses: rec.MaxPasses, UpdatedAt: rec.UpdatedAt, ClosedAt: rec.ClosedAt, Layers: []ShippingLayer{}, created: rec.CreatedAt}
 	if !loop.Open {
 		loop.Outcome = rec.Outcome
 	}

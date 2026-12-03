@@ -77,7 +77,9 @@ if (!as) {
       work: work("LEG-784", "landing", "moving", { reason: "#564: GitHub is working out if it merges" }) },
   )
 }
-loops.push({ ...base, brief: undefined, passes: [pass(1, "changes", "0a1b2c3", 1, 1), pass(2, "clean", "4d5e6f7")], loop_id: "rl-old", task: { id: "LEG-700", title: "Trim the log" }, work: undefined, ready: false, needs_you: false, phase: "ended", open: false, outcome: "merged", closed_at: "2026-11-30T03:00:00Z" })
+loops.push({ ...base, brief: undefined, passes: [pass(1, "changes", "0a1b2c3", 1, 1), pass(2, "clean", "4d5e6f7")], loop_id: "rl-old", task: { id: "LEG-700", title: "Trim the log" }, work: undefined, ready: false, needs_you: false, phase: "ended", open: false, outcome: "merged", summary: "Merged", closed_at: "2026-11-30T03:00:00Z",
+  replaced: [{ loop_id: "rl-older", run_id: "wr-1", link: "/workflows/runs/wr-1", outcome: "approved", summary: "Approved", closed_at: "2026-11-30T01:00:00Z", prs: [533, 534] }] })
+loops.push({ ...base, brief: undefined, passes: [pass(1, "clean", "8a9b0c1")], loop_id: "rl-mix", task: { id: "LEG-701", title: "Split the parser" }, work: undefined, ready: false, needs_you: false, phase: "ended", open: false, outcome: "closed", summary: "#7 merged · #8 closed, not merged", closed_at: "2026-11-30T02:00:00Z" })
 if (as === "shared") {
   const lead = loops.find((loop) => loop.loop_id === "rl-731")!
   const stuck = loops.find((loop) => loop.loop_id === "rl-629")!

@@ -51,7 +51,7 @@ A security incident, approval devices that were reset, a worker that cannot be r
 | Burnlite access | The [Burnlite connection](/legato/integrations/burnlite/#access-burnlite-granted) reads only: Burnlite granted no `write:tasks`, so workflows cannot write tickets. It leads to **Settings › Board and tickets › Burnlite**, where **Connect again** fixes it. |
 | Agents' items | An agent posted something for you with its [`for_operator` tool](/legato/agent-tools/mcp-tools/): an action only you can do, a question, finished work to look at, or anything else you must see. See [Operator items](#operator-items). |
 
-An agent that asked the Reeve is not your concern while it waits. If the Reeve has not answered 15 minutes after it was told, the question is yours.
+An agent that asked the Reeve is not your concern, however long the Reeve takes: what it asks is the Reeve's to answer, and the Reeve is reminded. It is yours only when it asks you itself.
 
 Some things are never a decision: a draft pull request; CI that is still running; a pull request that cannot merge yet; an agent that is idle or was interrupted; a run that failed. Where they stand is on Mission Control, the card and the run. A stall becomes a decision only when two nudges did not move it, or nothing can.
 
