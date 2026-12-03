@@ -302,17 +302,7 @@ func markAgainst(previous []store.ReviewBriefItem, previousRevision int, items [
 		if sameSubject(old, item) {
 			items[i].Change = BriefChangeUnchanged
 		}
-		switch {
-		case items[i].Change == BriefChangeUnchanged && old.Outcome == BriefAcknowledged:
-			items[i].Outcome, items[i].OutcomeNote, items[i].OutcomeAt, items[i].OutcomeBy = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy
-			items[i].CarriedRevision = given
-		case old.Outcome != "":
-			items[i].PriorOutcome, items[i].PriorOutcomeNote, items[i].PriorRevision = old.Outcome, old.OutcomeNote, given
-		default:
-			// Left open in the previous brief: what came before it still
-			// stands as context.
-			items[i].PriorOutcome, items[i].PriorOutcomeNote, items[i].PriorRevision = old.PriorOutcome, old.PriorOutcomeNote, old.PriorRevision
-		}
+		carryOutcome(&items[i], old, given)
 	}
 	for _, old := range previous {
 		if _, gone := before[old.Key]; !gone {
@@ -322,6 +312,22 @@ func markAgainst(previous []store.ReviewBriefItem, previousRevision int, items [
 		items = append(items, old)
 	}
 	return items
+}
+
+// carryOutcome gives a marked item what it keeps of the old item of its key,
+// whose outcome was given in revision given: an unchanged item its
+// acknowledgement, any other its earlier outcome as context, or, when the
+// old item was left open, the context that one had.
+func carryOutcome(item *store.ReviewBriefItem, old store.ReviewBriefItem, given int) {
+	switch {
+	case item.Change == BriefChangeUnchanged && old.Outcome == BriefAcknowledged:
+		item.Outcome, item.OutcomeNote, item.OutcomeAt, item.OutcomeBy = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy
+		item.CarriedRevision = given
+	case old.Outcome != "":
+		item.PriorOutcome, item.PriorOutcomeNote, item.PriorRevision = old.Outcome, old.OutcomeNote, given
+	default:
+		item.PriorOutcome, item.PriorOutcomeNote, item.PriorRevision = old.PriorOutcome, old.PriorOutcomeNote, old.PriorRevision
+	}
 }
 
 // briefSeverityRank orders the severities, low first.
@@ -341,22 +347,24 @@ func sameSubject(old, item store.ReviewBriefItem) bool {
 	_ = json.Unmarshal([]byte(old.Anchors), &was)
 	_ = json.Unmarshal([]byte(item.Anchors), &now)
 	for _, a := range now {
-		shown := false
-		for _, b := range was {
-			if a.Path != b.Path || a.Side != b.Side {
-				continue
-			}
-			if a.Excerpt == "" || b.Excerpt == "" {
-				shown = shown || (a.StartLine == b.StartLine && a.EndLine == b.EndLine)
-				continue
-			}
-			shown = shown || containsLines(b.Excerpt, a.Excerpt)
-		}
-		if !shown {
+		if !slices.ContainsFunc(was, func(b BriefAnchor) bool { return anchorShows(b, a) }) {
 			return false
 		}
 	}
 	return true
+}
+
+// anchorShows says whether an earlier anchor showed every line of a later
+// one: the same path and side, and its excerpt a run of the earlier one's
+// lines, or the same range when either could not be read.
+func anchorShows(earlier, later BriefAnchor) bool {
+	if earlier.Path != later.Path || earlier.Side != later.Side {
+		return false
+	}
+	if earlier.Excerpt == "" || later.Excerpt == "" {
+		return earlier.StartLine == later.StartLine && earlier.EndLine == later.EndLine
+	}
+	return containsLines(earlier.Excerpt, later.Excerpt)
 }
 
 // containsLines says whether the lines of part are a run of the lines of

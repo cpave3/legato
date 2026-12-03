@@ -53,6 +53,23 @@ type ItemProps = {
   onOutcome: (item: ReviewBriefItem, outcome: Exclude<ReviewBriefOutcome, "">, note: string) => Promise<void>
 }
 
+// OutcomeBadge is what you did with an item, and the revision you did it in
+// when it came over from an earlier brief.
+function OutcomeBadge({ item }: { item: ReviewBriefItem }) {
+  if (!item.outcome) return null
+  const where = item.carried_revision ? ` in revision ${item.carried_revision}` : ""
+  return <span className="rounded border border-emerald-800 px-1.5 py-0.5 text-[10px] text-emerald-300">{outcomeWord[item.outcome] ?? item.outcome}{where}</span>
+}
+
+// PriorOutcome is what you did with an item in an earlier revision, on one
+// that starts open again (LEG-775).
+function PriorOutcome({ item }: { item: ReviewBriefItem }) {
+  if (item.outcome || !item.prior_outcome || item.change === "resolved") return null
+  const note = item.prior_outcome_note ? `: “${item.prior_outcome_note}”` : ""
+  const since = item.change === "changed" ? " It has changed since." : ""
+  return <p className="text-xs text-amber-300">You {item.prior_outcome} this in revision {item.prior_revision}{note}.{since}</p>
+}
+
 function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
   const [note, setNote] = useState("")
   const resolved = item.change === "resolved"
@@ -65,9 +82,7 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
         <span className="rounded border border-sky-800 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-sky-300">{item.kind_label}</span>
         <span className={cn("rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide", severityTone[item.severity] ?? severityTone.low)}>{item.severity}</span>
         {brief.previous_id && <span className="rounded border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400">{changeWord[item.change] ?? item.change}</span>}
-        {item.outcome && <span className="rounded border border-emerald-800 px-1.5 py-0.5 text-[10px] text-emerald-300">
-          {outcomeWord[item.outcome] ?? item.outcome}{item.carried_revision ? ` in revision ${item.carried_revision}` : ""}
-        </span>}
+        <OutcomeBadge item={item} />
         <h3 className="min-w-0 flex-1 text-sm font-semibold text-zinc-100">{item.title}</h3>
       </header>
       <p className="text-sm text-zinc-300"><span className="font-medium text-zinc-400">Why a person: </span>{item.why_human}</p>
@@ -86,12 +101,7 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
         )
       })}
       {item.outcome_note && <p className="text-xs text-zinc-400">Your note: {item.outcome_note}</p>}
-      {!item.outcome && item.prior_outcome && !resolved && (
-        <p className="text-xs text-amber-300">
-          You {item.prior_outcome} this in revision {item.prior_revision}{item.prior_outcome_note ? `: “${item.prior_outcome_note}”` : ""}.
-          {item.change === "changed" ? " It has changed since." : ""}
-        </p>
-      )}
+      <PriorOutcome item={item} />
       {questions.length > 0 && <ul aria-label="Questions" className="space-y-1 text-xs text-zinc-400">
         {questions.map((q) => <li key={q.key}>{q.author === "user" ? "You asked" : "The author"}: {q.body}</li>)}
       </ul>}
@@ -108,6 +118,26 @@ function BriefItemCard({ brief, item, questions, busy, onOutcome }: ItemProps) {
         </div>
       )}
     </article>
+  )
+}
+
+type GroupProps = Omit<ItemProps, "item" | "questions"> & {
+  title: string
+  items: ReviewBriefItem[]
+  questions: (item: ReviewBriefItem) => BriefQuestion[]
+}
+
+// BriefGroup folds items that need nothing of you under a title with their
+// count; nothing when there are none.
+function BriefGroup({ title, items, questions, ...rest }: GroupProps) {
+  if (items.length === 0) return null
+  return (
+    <details className="rounded-lg border border-zinc-800 p-2">
+      <summary className="cursor-pointer text-xs text-zinc-400">{title} ({items.length})</summary>
+      <div className="mt-2 space-y-2">
+        {items.map((item) => <BriefItemCard key={item.id} item={item} questions={questions(item)} {...rest} />)}
+      </div>
+    </details>
   )
 }
 
@@ -136,6 +166,7 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
   const carried = brief.items.filter((item) => item.change !== "resolved" && !!item.carried_revision)
   const open = brief.items.filter((item) => item.change !== "resolved" && !item.carried_revision)
   const resolved = brief.items.filter((item) => item.change === "resolved")
+  const nothingWord = carried.length > 0 ? "Nothing new needs you." : "Nothing needs you."
 
   async function act(run: () => Promise<void>) {
     setBusy(true)
@@ -194,30 +225,15 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
       ) : brief.state === "failed" ? (
         <InlineNotice variant="error" className="text-xs">The brief could not be written: {brief.reason}</InlineNotice>
       ) : open.length === 0 ? (
-        <p className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-300">{carried.length > 0 ? "Nothing new needs you." : "Nothing needs you."}</p>
+        <p className="rounded-lg border border-emerald-900 bg-emerald-950/30 p-3 text-sm text-emerald-300">{nothingWord}</p>
       ) : (
         <div className="space-y-3">
           {open.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome}
             questions={questionsFor(item, brief, messages)} />)}
         </div>
       )}
-      {carried.length > 0 && brief.state !== "collecting" && brief.state !== "briefing" && (
-        <details className="rounded-lg border border-zinc-800 p-2">
-          <summary className="cursor-pointer text-xs text-zinc-400">Already resolved ({carried.length})</summary>
-          <div className="mt-2 space-y-2">
-            {carried.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome}
-              questions={questionsFor(item, brief, messages)} />)}
-          </div>
-        </details>
-      )}
-      {resolved.length > 0 && (
-        <details className="rounded-lg border border-zinc-800 p-2">
-          <summary className="cursor-pointer text-xs text-zinc-400">Resolved since the last brief ({resolved.length})</summary>
-          <div className="mt-2 space-y-2">
-            {resolved.map((item) => <BriefItemCard key={item.id} brief={brief} item={item} busy={busy} onOutcome={onOutcome} questions={[]} />)}
-          </div>
-        </details>
-      )}
+      <BriefGroup title="Already resolved" items={carried} brief={brief} busy={busy} onOutcome={onOutcome} questions={(item) => questionsFor(item, brief, messages)} />
+      <BriefGroup title="Resolved since the last brief" items={resolved} brief={brief} busy={busy} onOutcome={onOutcome} questions={() => []} />
     </section>
   )
 }
