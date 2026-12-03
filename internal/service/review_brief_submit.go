@@ -335,10 +335,11 @@ var briefSeverityRank = map[string]int{BriefSeverityLow: 1, BriefSeverityMedium:
 
 // sameSubject says whether a later item of the same key is about what the
 // earlier one was: its severity no higher, and every line it points at one
-// the earlier item showed (each anchor's excerpt a run of lines of an
-// earlier anchor's on the same path and side). An anchor whose lines could
-// not be read matches only the same range. The briefer's words are not
-// compared: it writes each item afresh.
+// the earlier item showed (anchorShows). The briefer's words are not
+// compared, as it writes each item afresh; but an item with no anchors has
+// nothing else to show its subject by, so it is the same only in the same
+// words, and an anchor whose excerpt does not hold all its lines shows
+// nothing.
 func sameSubject(old, item store.ReviewBriefItem) bool {
 	if briefSeverityRank[item.Severity] > briefSeverityRank[old.Severity] {
 		return false
@@ -346,6 +347,9 @@ func sameSubject(old, item store.ReviewBriefItem) bool {
 	var was, now []BriefAnchor
 	_ = json.Unmarshal([]byte(old.Anchors), &was)
 	_ = json.Unmarshal([]byte(item.Anchors), &now)
+	if len(now) == 0 {
+		return old.Title == item.Title && old.WhyHuman == item.WhyHuman && old.CheckText == item.CheckText
+	}
 	for _, a := range now {
 		if !slices.ContainsFunc(was, func(b BriefAnchor) bool { return anchorShows(b, a) }) {
 			return false
@@ -355,14 +359,15 @@ func sameSubject(old, item store.ReviewBriefItem) bool {
 }
 
 // anchorShows says whether an earlier anchor showed every line of a later
-// one: the same path and side, and its excerpt a run of the earlier one's
-// lines, or the same range when either could not be read.
+// one: the same path and side, the later one's excerpt holding every line
+// of its range (an excerpt stops at briefExcerptLines), and a run of the
+// earlier one's lines.
 func anchorShows(earlier, later BriefAnchor) bool {
-	if earlier.Path != later.Path || earlier.Side != later.Side {
+	if earlier.Path != later.Path || earlier.Side != later.Side || earlier.Excerpt == "" {
 		return false
 	}
-	if earlier.Excerpt == "" || later.Excerpt == "" {
-		return earlier.StartLine == later.StartLine && earlier.EndLine == later.EndLine
+	if later.Excerpt == "" || strings.Count(later.Excerpt, "\n")+1 != later.EndLine-later.StartLine+1 {
+		return false
 	}
 	return containsLines(earlier.Excerpt, later.Excerpt)
 }

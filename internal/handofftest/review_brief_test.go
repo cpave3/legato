@@ -450,6 +450,53 @@ func TestASecondBriefMarksItemsByKeyAndCarriesAcknowledgementsOver(t *testing.T)
 	}
 }
 
+// Without evidence of what an item is about, it is not carried: an item
+// with no anchors carries its acknowledgement only in the same words, and
+// one whose anchor spans more lines than its excerpt holds never does
+// (LEG-775 review).
+func TestABriefItemWithoutEvidenceOfItsSubjectIsNotCarried(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	ctx := context.Background()
+	r.worker.Checkout.File("policy.go", 120)
+	view := r.approvedForBrief(t)
+	task := view.Run.TaskID
+	same := briefItem(service.BriefKindDecision, "Keep logs 30 days", "q1", 1)
+	same.Anchors = nil
+	other := briefItem(service.BriefKindDecision, "Keep tokens 30 days", "q2", 1)
+	other.Anchors = nil
+	long := briefItem(service.BriefKindIrreversible, "The policy block", "q3", 1)
+	long.Anchors = []service.SubmittedBriefAnchor{{PR: 12, Path: "policy.go", StartLine: 1, EndLine: 100}}
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{same, other, long}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.acknowledge(t, first.BriefID, same.Title, other.Title, long.Title)
+	r.tick()
+	r.tick()
+	if r.briefer(t, task) == nil {
+		t.Fatal("the second brief started no briefer")
+	}
+	changed := other
+	changed.Title = "Keep tokens forever"
+	second, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{same, changed, long}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]store.ReviewBriefItem{}
+	items, _ := r.worker.Store.ListReviewBriefItems(ctx, second.BriefID)
+	for _, item := range items {
+		got[item.Title] = item
+	}
+	if item := got[same.Title]; item.Change != service.BriefChangeUnchanged || item.CarriedRevision != 1 {
+		t.Fatalf("anchorless item in the same words %+v", item)
+	}
+	for _, title := range []string{changed.Title, long.Title} {
+		if item := got[title]; item.Change != service.BriefChangeChanged || item.Outcome != "" || item.PriorOutcome != service.BriefAcknowledged {
+			t.Fatalf("%s: %+v", title, item)
+		}
+	}
+}
+
 // A submission is checked in full, and every problem is listed so the
 // briefer can fix them at once.
 func TestABriefSubmissionIsCheckedAgainstTheContract(t *testing.T) {
