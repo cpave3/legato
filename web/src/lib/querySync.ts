@@ -105,6 +105,9 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
     case "cards_changed":
       prefix([baseUrl, "board"])
       prefix([baseUrl, "task"])
+      // The Designs page shows each design's task (title, archived), and a
+      // deleted task takes its designs with it, with no design_changed.
+      exact(queryKeys.designs(baseUrl))
       break
     case "pr_status_changed":
       // Where a pull request stands, on every page that shows it. It names

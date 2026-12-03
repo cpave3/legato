@@ -115,6 +115,7 @@ describe("invalidationsFor", () => {
     expect(keysOf({ type: "cards_changed" })).toEqual([
       { queryKey: [base, "board"], exact: false },
       { queryKey: [base, "task"], exact: false },
+      { queryKey: [base, "designs"], exact: true },
     ])
     expect(keysOf({ type: "agent_stage_changed" })).toEqual([
       { queryKey: [base, "board"], exact: false },
