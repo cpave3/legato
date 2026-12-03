@@ -199,6 +199,13 @@ func buildWorkflowService(db *store.Store, cfg *config.Config, opts workflowRunt
 	workflows := service.NewWorkflowServiceWithOutputs(db, executors, workflowArtifactRoot(cfg))
 	// Every change to a run's state, for the web UI (Server.StartWorkflowEvents).
 	workflows.SetEventBus(bus)
+	// A gate that names its design or plan is that subject's decision
+	// (LEG-780): it records its verdicts on them, and they resolve it.
+	designs := newDesignService(cfg, db, bus)
+	if messenger, ok := agentSvc.(service.DesignMessenger); ok {
+		designs.SetMessenger(messenger)
+	}
+	workflows.SetGateSubjects(plans, designs)
 	workflows.SetRepositoryPresets(workflowRepositoryPresets(cfg))
 	if opts.Presets != nil {
 		workflows.SetRepositorySource(opts.Presets.WorkflowPresets)
@@ -384,7 +391,8 @@ func agentOutputSources(db *store.Store, agents service.AgentService, prs servic
 
 // startWorkflowLoops starts what can launch or resume workflow agents: the
 // trigger coordinator (which catches up a missed schedule at once), and the
-// workflow service's agent-ended, advance and pull-request-wait loops. Call
+// workflow service's agent-ended, advance, pull-request-wait, plan-verdict
+// and bound-gate loops. Call
 // it only after startApprovals has given agent sessions the broker and the
 // credential channels, and grantWorkflowBranches has run: an agent launched
 // before then runs without them (LEG-668). Either argument may be nil. The
@@ -400,6 +408,7 @@ func startWorkflowLoops(coord *service.WorkflowTriggerCoordinator, workflows *se
 			workflows.StartAdvanceLoop(context.Background(), bus),
 			workflows.StartPRWaitLoop(context.Background(), bus, prWaitInterval),
 			workflows.StartPlanPublishLoop(context.Background(), bus, planPublishInterval),
+			workflows.StartBoundGateLoop(context.Background(), bus, planPublishInterval),
 		)
 	}
 	return func() {

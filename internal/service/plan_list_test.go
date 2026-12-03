@@ -30,6 +30,7 @@ func TestPlanListGroupsWaitingRecentAndOlder(t *testing.T) {
 	ctx := context.Background()
 	createTask(t, s, "task-1")
 	plans := NewPlanService(s, nil, nil)
+	workflows.SetGateSubjects(plans, nil)
 
 	bundle := t.TempDir()
 	writePlanFile(t, bundle, "plan.md", "# Add search\n\nBody.\n")
@@ -49,7 +50,7 @@ func TestPlanListGroupsWaitingRecentAndOlder(t *testing.T) {
 name: spec-gate
 title: Spec gate
 steps:
-  - {id: approve, type: gate, with: {title: "Approve the spec to build it?", plan: %q, options: [Build it, Stop]}}
+  - {id: approve, type: gate, with: {title: "Approve the spec to build it?", plan: %q, options: [Build it, Stop], verdicts: {approve: Build it}}}
 `, named)), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +73,7 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := workflows.StepAction(ctx, done.Run.ID, "approve", GateChoiceAction("Continue"), ""); err != nil {
+	if _, err := workflows.StepAction(ctx, done.Run.ID, "approve", GateChoiceAction("Approve"), ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -114,14 +115,18 @@ steps:
 // A gate's plan is in its details, for the run page's link to it.
 func TestAGateShowsThePlanItNames(t *testing.T) {
 	t.Parallel()
-	workflows, _ := controlService(t)
+	workflows, s := controlService(t)
 	ctx := context.Background()
-	view, err := workflows.Start(ctx, parseControlWorkflow(t, `schema_version: 2
+	createTask(t, s, "task-1")
+	plans := NewPlanService(s, nil, nil)
+	workflows.SetGateSubjects(plans, nil)
+	spec := publishSpec(t, plans, "task-1", "Spec")
+	view, err := workflows.Start(ctx, parseControlWorkflow(t, fmt.Sprintf(`schema_version: 2
 name: spec-gate
 title: Spec gate
 steps:
-  - {id: approve, type: gate, with: {title: "Approve?", plan: pl-task-1-spec}}
-`), nil)
+  - {id: approve, type: gate, with: {title: "Approve?", plan: %q}}
+`, spec)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +134,7 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if gate, ok := shown.Details["approve"].(GateDetails); !ok || gate.Plan != "pl-task-1-spec" {
+	if gate, ok := shown.Details["approve"].(GateDetails); !ok || gate.Plan != spec || gate.Subject == nil || gate.Subject.Title != "Spec" {
 		t.Fatalf("gate details = %#v", shown.Details["approve"])
 	}
 }

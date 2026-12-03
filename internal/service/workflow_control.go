@@ -161,6 +161,12 @@ type GateDetails struct {
 	Choice  string   `json:"choice,omitempty"`
 	// Plan is the plan the gate decides on, by ID: its plan field.
 	Plan string `json:"plan,omitempty"`
+	// Design is the design the gate decides on, by ID: its design field.
+	Design string `json:"design,omitempty"`
+	// Subject is the design or plan the gate is the decision of, as it
+	// stands now (LEG-780), and Verdicts the options its verdicts are.
+	Subject  *GateSubjectView             `json:"subject,omitempty"`
+	Verdicts *workflowengine.GateVerdicts `json:"verdicts,omitempty"`
 }
 
 // gateExecutor is the gate step: it waits on the operator's choice, which
@@ -174,7 +180,11 @@ type gateExecutor struct {
 func (g *gateExecutor) Type() string { return "gate" }
 
 func (g *gateExecutor) Start(ctx context.Context, step ResolvedWorkflowStep) (WorkflowExecutionResult, error) {
-	if _, err := gateOptions(step.With["options"]); err != nil {
+	if _, err := gateOptionsOf(step.With); err != nil {
+		return WorkflowExecutionResult{}, err
+	}
+	binding, err := gateBindingOf(step.With)
+	if err != nil {
 		return WorkflowExecutionResult{}, err
 	}
 	if title, _ := step.With["title"].(string); strings.TrimSpace(title) == "" {
@@ -186,6 +196,11 @@ func (g *gateExecutor) Start(ctx context.Context, step ResolvedWorkflowStep) (Wo
 	}
 	if _, err := gateBody(step.With, view.Artifacts); err != nil {
 		return WorkflowExecutionResult{}, err
+	}
+	if binding.Kind != "" {
+		if err := g.startBound(ctx, binding); err != nil {
+			return WorkflowExecutionResult{}, err
+		}
 	}
 	return WorkflowExecutionResult{Status: WorkflowStepWaiting}, nil
 }
@@ -250,13 +265,22 @@ func gateBody(with map[string]any, artifacts []store.WorkflowArtifact) (string, 
 	return string(data), nil
 }
 
-// details reads a gate's attempt's resolved with back from its step.
+// details reads a gate's attempt's resolved with back from its step, and
+// the subject it names as it stands now.
 func (g *gateExecutor) details(ctx context.Context, attempt store.WorkflowStepAttempt) (GateDetails, bool) {
 	view, err := g.workflows.store.GetWorkflowRun(ctx, attempt.RunID)
 	if err != nil {
 		return GateDetails{}, false
 	}
-	return gateDetailsAt(view, attempt.Path)
+	details, ok := gateDetailsAt(view, attempt.Path)
+	if ok && details.Verdicts != nil {
+		kind, id := workflowengine.GateSubjectDesign, details.Design
+		if id == "" {
+			kind, id = workflowengine.GateSubjectPlan, details.Plan
+		}
+		details.Subject, _ = readGateSubject(ctx, g.workflows.store, kind, id)
+	}
+	return details, ok
 }
 
 // gateDetailsAt is what the gate step at path in a run shows, read from its
@@ -273,9 +297,14 @@ func gateDetailsAt(view *store.WorkflowRunView, path string) (GateDetails, bool)
 		details := GateDetails{}
 		details.Title, _ = with["title"].(string)
 		details.Body, _ = gateBody(with, view.Artifacts)
-		details.Options, _ = gateOptions(with["options"])
+		details.Options, _ = gateOptionsOf(with)
 		plan, _ := with["plan"].(string)
 		details.Plan = strings.TrimSpace(plan)
+		design, _ := with["design"].(string)
+		details.Design = strings.TrimSpace(design)
+		if binding, err := gateBindingOf(with); err == nil && binding.Kind != "" {
+			details.Verdicts = &binding.Verdicts
+		}
 		if step.Status == "succeeded" {
 			var outputs map[string]any
 			if json.Unmarshal([]byte(step.OutputsJSON), &outputs) == nil {
@@ -324,10 +353,27 @@ func (g *gateExecutor) Act(ctx context.Context, attempt store.WorkflowStepAttemp
 	if !found {
 		return fmt.Errorf("the gate does not offer %q: %w", option, store.ErrWorkflowStateConflict)
 	}
-	if strings.EqualFold(option, workflowengine.GateStop) {
-		_, err := g.workflows.Stop(ctx, attempt.RunID, "stopped at the gate: "+details.Title)
-		return err
+	// A gate that names its subject is the subject's decision: the choice
+	// is recorded on the subject first, and a verdict the subject refuses
+	// (a plan's unanswered questions) refuses the choice.
+	if details.Verdicts != nil {
+		binding := gateBinding{Kind: workflowengine.GateSubjectDesign, ID: details.Design, Verdicts: *details.Verdicts}
+		if binding.ID == "" {
+			binding.Kind, binding.ID = workflowengine.GateSubjectPlan, details.Plan
+		}
+		if err := g.actBound(ctx, binding, option); err != nil {
+			return err
+		}
 	}
-	_, err := g.workflows.CompleteWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, map[string]any{"choice": option})
+	var err error
+	if strings.EqualFold(option, workflowengine.GateStop) {
+		_, err = g.workflows.Stop(ctx, attempt.RunID, "stopped at the gate: "+details.Title)
+	} else {
+		_, err = g.workflows.CompleteWaiting(ctx, attempt.RunID, attempt.Path, attempt.ID, map[string]any{"choice": option})
+	}
+	// The subject's verdict may have settled the gate first (CheckBoundGates).
+	if err != nil && details.Verdicts != nil && g.workflows.settledElsewhere(ctx, attempt) {
+		return nil
+	}
 	return err
 }

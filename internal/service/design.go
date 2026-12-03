@@ -504,13 +504,35 @@ func designFlags(design store.Design) string {
 
 // RequestChanges sends the open comments to the design's agent, which
 // reads them with `legato design feedback` and submits the next revision.
+// While a workflow gate waits on the design (LEG-780), the request is that
+// gate's revise: the workflow's revise steps tell the agent, so the design
+// does not as well; a gate with no revise refuses it.
 func (d *DesignService) RequestChanges(ctx context.Context, designID string) error {
+	bound, err := requestChangesWhileBound(ctx, d.store, "design", designID)
+	if err != nil {
+		return err
+	}
+	message := func(design store.Design) string {
+		return fmt.Sprintf("[legato design] Changes requested on design %q (revision %d). Run `legato design feedback --json %s` to read the pins and comments, change the bundle, then submit it again with `legato design submit <bundle-dir> %s`.",
+			design.Name, design.LatestRevision, designFlags(design), designFlags(design))
+	}
+	if bound {
+		message = nil
+	}
 	return d.decide(ctx, designID, DesignChangesRequested, "changes_requested", []string{DesignProposed},
-		func(design store.Design) error { return d.store.SubmitDesignComments(ctx, design.ID) },
-		func(design store.Design) string {
-			return fmt.Sprintf("[legato design] Changes requested on design %q (revision %d). Run `legato design feedback --json %s` to read the pins and comments, change the bundle, then submit it again with `legato design submit <bundle-dir> %s`.",
-				design.Name, design.LatestRevision, designFlags(design), designFlags(design))
-		})
+		func(design store.Design) error { return d.store.SubmitDesignComments(ctx, design.ID) }, message)
+}
+
+// AwaitVerdict puts a design up for the operator's verdict again on its
+// latest revision: a workflow gate that names it opens (LEG-780). A design
+// changes were requested on, which no new revision has answered, is
+// proposed again; any other is left as it is.
+func (d *DesignService) AwaitVerdict(ctx context.Context, designID string) error {
+	design, err := d.store.GetDesign(ctx, designID)
+	if err != nil || design.Status != DesignChangesRequested {
+		return err
+	}
+	return d.decide(ctx, designID, DesignProposed, "proposed", []string{DesignChangesRequested}, nil, nil)
 }
 
 // Approve accepts the latest revision.

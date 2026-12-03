@@ -748,6 +748,10 @@ func (p *PlanService) UpdateComment(ctx context.Context, planID, commentID, body
 	return comment, nil
 }
 
+// RequestChanges asks the plan's author to revise it. While a workflow gate
+// waits on the plan (LEG-780), the request is that gate's revise: the
+// workflow's revise steps tell the author, so the plan does not as well; a
+// gate with no revise refuses it.
 func (p *PlanService) RequestChanges(ctx context.Context, planID string) error {
 	view, err := p.Plan(ctx, planID)
 	if err != nil {
@@ -756,13 +760,17 @@ func (p *PlanService) RequestChanges(ctx context.Context, planID string) error {
 	if view.Plan.Status != "proposed" {
 		return fmt.Errorf("plan must be proposed to request changes")
 	}
+	bound, err := requestChangesWhileBound(ctx, p.store, "plan", planID)
+	if err != nil {
+		return err
+	}
 	if err := p.store.SubmitPlanComments(ctx, view.Revision.ID); err != nil {
 		return err
 	}
 	if err := p.store.UpdatePlanStatus(ctx, planID, "changes_requested"); err != nil {
 		return err
 	}
-	if view.Plan.Source != store.PlanSourceWorkflow {
+	if view.Plan.Source != store.PlanSourceWorkflow && !bound {
 		_, _, err = p.interactions.Enqueue(ctx, "plan", planID, view.Revision.ID, "", "changes_requested",
 			fmt.Sprintf("[legato plan] Changes requested on plan %s. Run `legato plan feedback --json` to read responses and comments, revise the bundle, then resubmit it.", planID), view.Plan.TaskID)
 		if err != nil {
@@ -827,6 +835,25 @@ func (p *PlanService) Reject(ctx context.Context, planID string) error {
 		}
 	}
 	p.publish(view.Plan, view.Revision.ID, "rejected")
+	return nil
+}
+
+// AwaitVerdict puts a plan up for the operator's verdict on its latest
+// revision: a workflow gate that names it opens (LEG-780). A published plan,
+// or one changes were requested on that no new revision has answered, is
+// proposed; any other is left as it is.
+func (p *PlanService) AwaitVerdict(ctx context.Context, planID string) error {
+	view, err := p.Plan(ctx, planID)
+	if err != nil {
+		return err
+	}
+	if view.Plan.Status != store.PlanStatusPublished && view.Plan.Status != "changes_requested" {
+		return nil
+	}
+	if err := p.store.UpdatePlanStatus(ctx, planID, "proposed"); err != nil {
+		return err
+	}
+	p.publish(view.Plan, view.Revision.ID, "proposed")
 	return nil
 }
 

@@ -107,6 +107,9 @@ type WorkflowService struct {
 	// (workflow_events.go).
 	bus            *events.Bus
 	changeListener func(events.WorkflowChangedPayload)
+	// gateSubjects record the verdicts of gates that name their design or
+	// plan (SetGateSubjects, workflow_gate_subject.go).
+	gateSubjects map[string]gateSubjectDecider
 	// endedListeners are told of every run's end (OnRunEnded,
 	// workflow_run_ended.go).
 	endedMu        sync.Mutex
