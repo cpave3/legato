@@ -47,7 +47,8 @@ function open(loops: ShippingLoop[]) {
 }
 const answer = (status: number, body: string) => apiFetch.mockImplementation((_: string, path: string) => Promise.resolve(new Response(path === "/api/work-items" ? "{}" : body, { status: path === "/api/work-items" ? 503 : status })))
 const actions = () => apiFetch.mock.calls.filter(([, path]) => String(path).endsWith("/action"))
-const rowOf = (title: string) => screen.getAllByRole("listitem").find(item => within(item).queryByRole("link", { name: title }))!
+// A row of the page; its passes, steps and layers are lists of their own.
+const rowOf = (title: string) => [...document.querySelectorAll<HTMLElement>("li[data-place]")].find(item => within(item).queryByRole("link", { name: title }))!
 
 beforeEach(() => answer(200, "{}"))
 afterEach(() => {
@@ -66,63 +67,60 @@ describe("the Shipping page", () => {
     expect(row).toHaveTextContent("Resumed the author LEG-7, which had been interrupted · 4m ago")
   })
 
-  it("shows each loop's task, pull requests, phase, CI, steward, author and reviewer", () => {
+  it("shows each loop's task, pull requests, state, why, passes and the steps left", () => {
     open([watching, reviewing])
     const row = rowOf("Fix login")
     expect(within(row).getByRole("link", { name: "Fix login" })).toHaveAttribute("href", "/board?highlight_task=LEG-7")
     expect(within(row).getByRole("link", { name: "#12" })).toHaveAttribute("href", "https://github.com/acme/widget/pull/12")
     expect(row).toHaveTextContent("acme/widget")
-    // Its item's state, beside its own threads.
+    // Its item's state on Mission Control, beside its own look.
     expect(row).toHaveAttribute("data-place", "moving")
     expect(row).toHaveTextContent("Landing")
     expect(within(row).getByRole("link", { name: "LEG-7 on Mission Control" })).toHaveAttribute("href", "/mission/LEG-7")
     expect(row).toHaveTextContent("Steward watching")
-    expect(row).toHaveTextContent("Ready to merge")
     expect(row).toHaveTextContent("as of 2 min ago")
-    expect(row).toHaveTextContent("Last woke: a push · 5m ago")
-    expect(row).toHaveTextContent("Author: LEG-7 · working")
-    expect(row).toHaveTextContent("Reviewer: codex:high")
-    expect(row).toHaveTextContent("ticket-to-merged-pr")
-    expect(within(row).getByRole("link", { name: "2.5M tokens, <0.1% of Codex weekly" })).toHaveAttribute("href", "/reports/usage?loop=rl-1&group=execution&range=all")
+    expect(within(row).getByRole("list", { name: "Left before ready" })).toHaveTextContent("Review: done")
     expect(within(row).getByRole("link", { name: "Open run" })).toHaveAttribute("href", "/workflows/runs/wr-child")
 
-    // A stack lists every layer, bottom first.
+    // A stack lists every layer in merge order, and whether it can merge.
     const stack = rowOf("Add dark mode")
-    expect(within(stack).getAllByRole("link", { name: /^#\d+$/ }).map(link => link.textContent)).toEqual(["#21", "#22"])
-    expect(stack).toHaveTextContent("Review pass 2")
     expect(stack).toHaveTextContent("Reviewing · pass 2 of 5")
+    expect(stack).toHaveTextContent("The reviewer posts what it finds.")
+    const layers = within(stack).getByRole("list", { name: "Stack, in merge order" })
+    expect(within(layers).getAllByRole("link").map(link => link.textContent)).toEqual(["#21", "#22"])
+    expect(layers).toHaveTextContent("Merges first")
+    expect(stack).toHaveTextContent("The stack can't merge yet: #21 Checks running (E2E) · #22 Draft")
   })
 
   it("notes a check failing on the base too, which is not the pull request's", () => {
     open([loop({ layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", title: "Fix the login form", state: "open", draft: false, checks_on_base: ["docs"], status: pull("ready", { notes: ["Also failing on main: docs"] }) }] })])
-    expect(rowOf("Fix login")).toHaveTextContent("Ready to merge · Also failing on main: docs")
+    expect(rowOf("Fix login")).toHaveTextContent("Also failing on main: docs")
   })
 
-  // Draft until approved (LEG-712): why a pull request could not be turned
-  // into a draft.
   it("warns when a pull request could not be turned into a draft", () => {
     open([loop({ phase: "reviewing", steward: undefined, layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: false, draft_problem: "the author App cannot turn #12 into a draft: Resource not accessible by integration" }] })])
     expect(rowOf("Fix login")).toHaveTextContent("Not a draft: the author App cannot turn #12 into a draft: Resource not accessible by integration")
   })
 
-  it("filters by Needs you, Active and Recently ended, with counts", () => {
-    open([watching, reviewing, held, failing, merged])
-    const active = screen.getByRole("button", { name: "Active 4" })
-    expect(active).toHaveAttribute("aria-pressed", "true")
-    expect(screen.queryByRole("link", { name: "Old work" })).toBeNull()
+  it("lists what waits for you, what is ready, what is in progress and what ended, with a count of each", () => {
+    const ready = loop({ loop_id: "rl-9", task: { id: "board-9", title: "Ship it" }, ready: true, work: work("ready_to_merge", "needs_you") })
+    open([watching, reviewing, held, failing, merged, ready])
+    expect(screen.getAllByRole("heading", { level: 2 }).map(heading => heading.textContent)).toEqual(["Waiting for you", "Ready to merge", "In progress", "Merged in the last 7 days"])
+    expect(screen.getByRole("link", { name: "1 waits for you" })).toHaveAttribute("href", "#shipping-you")
+    expect(screen.getByRole("link", { name: "1 ready to merge" })).toHaveAttribute("href", "#shipping-ready")
+    expect(screen.getByRole("link", { name: "3 in progress" })).toHaveAttribute("href", "#shipping-progress")
+    expect(screen.getByRole("link", { name: "1 ended this week" })).toHaveAttribute("href", "#shipping-ended")
 
-    fireEvent.click(screen.getByRole("button", { name: "Needs you 1" }))
-    expect(screen.getAllByRole("listitem")).toHaveLength(1)
-    expect(rowOf("Retry uploads")).toHaveTextContent("Needs you")
+    const you = within(screen.getByRole("list", { name: "Waiting for you" }))
+    expect(you.getByRole("link", { name: "Retry uploads" })).toBeInTheDocument()
+    expect(rowOf("Retry uploads")).toHaveTextContent("Waiting for you")
     expect(rowOf("Retry uploads")).toHaveTextContent("The agent asks: which port?")
-    expect(rowOf("Retry uploads")).toHaveTextContent("Steward held")
+    expect(within(screen.getByRole("list", { name: "Ready to merge" })).getByRole("link", { name: "Ship it" })).toBeInTheDocument()
+    expect(rowOf("Ship it")).toHaveAttribute("data-place", "ready")
     // What fails is said, and needs no one by itself.
-    fireEvent.click(screen.getByRole("button", { name: "Active 4" }))
     expect(rowOf("Cache headers")).toHaveAttribute("data-place", "moving")
-    expect(rowOf("Cache headers")).toHaveTextContent("CI failing: go · Behind its base")
-
-    fireEvent.click(screen.getByRole("button", { name: "Recently ended 1" }))
-    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+    expect(rowOf("Cache headers")).toHaveTextContent("CI failing")
+    expect(rowOf("Cache headers")).toHaveTextContent("The agent is fixing it.")
     expect(rowOf("Old work")).toHaveTextContent("Merged")
     expect(within(rowOf("Old work")).queryByRole("button")).toBeNull()
   })
@@ -149,15 +147,40 @@ describe("the Shipping page", () => {
     expect(await within(rowOf("Retry uploads")).findByRole("alert")).toHaveTextContent("the loop is closed")
   })
 
-  it("leads each row with its item's state, ready to merge first", () => {
-    const ready = loop({ loop_id: "rl-9", task: { id: "board-9", title: "Ship it" }, ready: true, work: work("ready_to_merge", "needs_you") })
-    open([reviewing, held, watching, ready])
-    const rows = screen.getAllByRole("listitem")
-    expect(rows.map(row => row.getAttribute("data-place"))).toEqual(["ready", "needs_you", "moving", "moving"])
-    expect(rows[0]).toHaveTextContent("Ready to merge")
-    expect(screen.getByRole("button", { name: "Ready to merge 1" })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Ready to merge 1" }))
-    expect(screen.getAllByRole("listitem")).toHaveLength(1)
+  it("puts a brief first, loudest, with how many things wait, the first of them, and the way in", () => {
+    const decision = { id: "brief:rb-1", kind: "brief", verb: "Work through brief", target: "/review/brief/rl-7", reason: "The review waits for you to work through its brief: 5 things", since: minutesAgo(25) }
+    const brief = loop({ loop_id: "rl-7", task: { id: "board-7", title: "Group agents by stage" }, phase: "approved", needs_you: true, steward: undefined,
+      work: work("needs_decision", "needs_you", { task_id: "board-7", key: "LEG-781", decision }),
+      brief: { id: "rb-1", link: "/review/brief/rl-7", pending: 5, items: [{ kind: "decision", severity: "high", title: "Keep the old grouping?" }, { kind: "unverified", title: "The idle group is not tested" }, { kind: "deviation", title: "The sort is in the client" }] } })
+    open([held, brief])
+    const card = screen.getByRole("listitem", { name: "Brief for Group agents by stage: 5 things" })
+    expect(within(screen.getByRole("list", { name: "Waiting for you" })).getAllByRole("listitem", { name: /^Brief/ })[0]).toBe(card)
+    expect(card).toHaveTextContent("Waiting for you: brief, 5 things")
+    expect(within(card).getByRole("list", { name: "In the brief" })).toHaveTextContent("Decision made for you")
+    expect(card).toHaveTextContent("Keep the old grouping?")
+    expect(card).toHaveTextContent("2 more in the brief")
+    expect(card).toHaveTextContent("After the brief:")
+    expect(card).toHaveTextContent("Waiting 25m")
+    // The item's decision is the way in; off here, where Legato says no states.
+    expect(within(card).getByLabelText("Work through brief: LEG-781")).toBeInTheDocument()
+    cleanup()
+
+    // A server that knows no states still links the brief.
+    open([{ ...brief, work: undefined }])
+    expect(screen.getByRole("link", { name: "Work through brief" })).toHaveAttribute("href", "/review/brief/rl-7")
+  })
+
+  it("explains a second approval and a step back to draft in the loop's history", () => {
+    open([loop({ phase: "watching", pass: 2, layers: [{ number: 12, url: "https://github.com/acme/widget/pull/12", state: "open", draft: true, drafted_by_legato: "2026-11-30T05:01:40Z", status: pull(["draft", "running"], { head: "5e20b3f" }) }],
+      passes: [{ pass: 1, state: "posted", verdict: "clean", head: "a71c0d2", started_at: "2026-11-30T05:01:00Z" }, { pass: 2, state: "posted", verdict: "clean", head: "5e20b3f", started_at: "2026-11-30T05:02:00Z" }] })])
+    const row = rowOf("Fix login")
+    expect(within(row).getByRole("list", { name: "Passes" }).children).toHaveLength(5)
+    expect(within(row).queryByRole("list", { name: "History" })).toBeNull()
+    fireEvent.click(within(row).getByRole("button", { name: "History" }))
+    const history = within(row).getByRole("list", { name: "History" })
+    expect(history).toHaveTextContent("Legato made it a draft for review")
+    expect(history).toHaveTextContent("The approval was for a71c0d2, so the change is reviewed again.")
+    expect(history).toHaveTextContent("Pass 2: approved again")
   })
 
   it("shows Refresh working, when the list was read, and why GitHub was not read", () => {

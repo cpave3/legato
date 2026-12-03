@@ -25,12 +25,15 @@ const waiting: ShippingLoop = {
 const merged: ShippingLoop = { ...waiting, work: undefined, ready: false, phase: "ended", outcome: "merged", settling: true, summary: "Merged",
   layers: [{ ...waiting.layers[0], state: "merged" }] }
 
+// The page's rows; their passes and steps are lists of their own.
+const rows = () => [...document.querySelectorAll<HTMLElement>("li[data-place]")]
+
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
 
 afterEach(() => { cleanup(); apiFetch.mockReset() })
 
 describe("Refresh on the Shipping page", () => {
-  it("reads GitHub when the page opens and when pressed, and a merged pull request leaves Active", async () => {
+  it("reads GitHub when the page opens and when pressed, and a merged pull request leaves what is open", async () => {
     let github = waiting
     let release: () => void = () => {}
     apiFetch.mockImplementation(async (_base: string, path: string, init?: RequestInit) => {
@@ -48,7 +51,8 @@ describe("Refresh on the Shipping page", () => {
     // Opening the page reads GitHub once.
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith("", "/api/shipping/refresh", { method: "POST" }))
     await screen.findByRole("button", { name: "Refresh" })
-    const row = await screen.findByRole("listitem")
+    await screen.findByRole("link", { name: "Fix login" })
+    const [row] = rows()
     expect(row).toHaveAttribute("data-place", "ready")
     expect(row).toHaveTextContent("Ready to merge")
 
@@ -60,12 +64,13 @@ describe("Refresh on the Shipping page", () => {
     expect(screen.getByText("Reading GitHub…")).toBeInTheDocument()
     release()
 
-    await waitFor(() => expect(screen.queryByRole("listitem")).toBeNull())
+    await waitFor(() => expect(rows().filter(each => each.dataset.place !== "ended")).toHaveLength(0))
     expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled()
     expect(screen.getByText("Updated just now")).toBeInTheDocument()
     expect(screen.getByText("No review loops are open.")).toBeInTheDocument()
-    fireEvent.click(screen.getByRole("button", { name: "Recently ended 1" }))
-    const ended = screen.getByRole("listitem")
+    // It is listed under what merged, on the same page.
+    expect(screen.getByRole("heading", { name: "Merged in the last 7 days" })).toBeInTheDocument()
+    const [ended] = rows()
     expect(ended).toHaveAttribute("data-place", "ended")
     expect(within(ended).getByText("Merged on GitHub · Legato is catching up")).toBeInTheDocument()
   })

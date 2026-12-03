@@ -8,6 +8,11 @@ const kinds: [string, string][] = [
   ["deviation", "Deviation"], ["disputed", "Disputed or waived finding"], ["follow_up", "Follow-up"],
 ]
 
+// briefKindLabel is a brief item's kind in words.
+export function briefKindLabel(kind: string): string {
+  return kinds.find(([each]) => each === kind)?.[1] ?? kind
+}
+
 export type BriefOutcomeRow = { kind: string; label: string; acknowledged: number; asked: number; flagged: number; open: number }
 
 export function briefOutcomeRows(counts: ReviewBriefOutcomeCount[]): BriefOutcomeRow[] {

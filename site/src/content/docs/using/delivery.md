@@ -128,7 +128,7 @@ Here `max_reentries: 2` needs an instance budget of at least 2. The task input s
 
 ## If the journey stops
 
-**Shipping**, beside Review in the rail, lists every review loop with where it stands, its checks and what its steward last did, and takes the actions below from its row. See [Shipping](/legato/using/review-passes/#every-review-loop-at-once-shipping).
+**Shipping**, beside Review in the rail, lists every review loop with where it stands, why it is not ready and who acts next, briefs that wait for you first, and takes the actions below from its row. See [Shipping](/legato/using/review-passes/#every-review-loop-at-once-shipping).
 
 | What you see | What to do |
 | --- | --- |

@@ -69,7 +69,7 @@ An agent that posts the same title again updates its item, which comes back if y
 
 ### The rail
 
-In the web UI, **Attention** is the column on the right of every page, in the order above. What is for information is only in the list of every item, which **All in Attention** at the foot of the rail opens; the foot says how many there are. Each entry has a main action that resolves it, such as **Merge #12**, **Open brief** or **Allow once**, and goes by itself once it is no longer true, for example when its pull request merges.
+In the web UI, **Attention** is the column on the right of every page, in the order above. What is for information is only in the list of every item, which **All in Attention** at the foot of the rail opens; the foot says how many there are. Each entry has a main action that resolves it, such as **Merge #12**, **Work through brief** or **Allow once**, and goes by itself once it is no longer true, for example when its pull request merges.
 
 Settings › Attention › **Attention rail** has a switch for each kind of item, under **From agents** (actions, questions) and **From Legato** (approvals, agents, workflows, plans, ready for review, merge blockers, Legato's own). All are on at first. A decision of a kind that is off is off the rail only: Mission Control still has it. The settings are kept by Legato, so every browser shows the same rail. The same section holds how you are notified: in this browser, on this computer's desktop, and on your phone by ntfy, and **What notifies** (approvals, handoffs, usage profile switches). See [Web UI](/legato/using/web-ui/#getting-around).
 

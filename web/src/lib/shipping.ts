@@ -1,9 +1,6 @@
 import { apiFetch } from "./api"
 import type { ReviewAuthorAway, ReviewLoopAction, ReviewLoopFix, ReviewRunLayer, ReviewStewardView } from "./workflow"
-import { layerStatus, pullText } from "./pullStatus"
 import type { CardWork } from "./card-work-types"
-import { workLook, type WorkLook } from "./cardWork"
-import { stateText } from "./mission"
 import type { UntiedThread } from "./workItems"
 import { ago } from "./workflowView"
 
@@ -48,7 +45,9 @@ export type ShippingLoop = {
   approval_stands?: string
   author_away?: ReviewAuthorAway
   fixes?: ReviewLoopFix[]
-  author?: { task: string; title?: string; state: string }
+  // state is reeve while the author waits on the Reeve's answer, since
+  // reeve_since.
+  author?: { task: string; title?: string; state: string; reeve_since?: string }
   reviewer?: string
   reviewer_model?: string
   actions?: ReviewLoopAction[]
@@ -61,7 +60,18 @@ export type ShippingLoop = {
   head_moved?: boolean
   updated_at?: string
   closed_at?: string
+  // The loop's passes, first first, and its newest brief while things of it
+  // wait for the operator (LEG-788).
+  passes?: ShippingPass[]
+  brief?: ShippingBrief
 }
+
+// A pass of a loop: the head it reviewed, its verdict and what it found.
+export type ShippingPass = { pass: number; state: string; verdict?: string; head?: string; findings?: number; blocking?: number; started_at?: string; ended_at?: string }
+
+// A brief that waits for the operator: how many things, the first of them,
+// and where to work through it.
+export type ShippingBrief = { id: string; link: string; pending: number; items: { kind: string; severity?: string; title: string }[] }
 
 export const fetchShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/shipping").then(async response => {
   if (!response.ok) throw new Error(await response.text())
@@ -78,67 +88,15 @@ export const refreshShipping = (baseUrl: string) => apiFetch(baseUrl, "/api/ship
   return response.json() as Promise<ShippingRefresh>
 })
 
-function isActive(loop: ShippingLoop): boolean {
+export function isActive(loop: ShippingLoop): boolean {
   return loop.open || loop.phase === "waiting_for_merge"
 }
 
-const openLayers = (loop: ShippingLoop) => loop.layers.filter(layer => !layer.state || layer.state === "open")
-
-// layerText is what a layer's pull request waits for, named when the loop
-// has several.
-function layerText(loop: ShippingLoop, layer: ShippingLayer): string {
-  return loop.layers.length > 1 ? `#${layer.number} ${pullText(layerStatus(layer))}` : pullText(layerStatus(layer))
-}
-
-// Where a row is listed: by the state of its work item, as the server has it.
-const places = ["ready", "needs_you", "untied", "stalled", "moving", "blocked", "", "ended"] as const
-export type ShippingPlace = (typeof places)[number]
-
-export function shippingPlace(loop: ShippingLoop): ShippingPlace {
-  if (!isActive(loop)) return "ended"
-  if (loop.ready) return "ready"
-  if (loop.untied) return "untied"
-  return places.find(place => place === loop.work?.lane) ?? ""
-}
-
-// shippingLook is a row's glyph and tone: its item's lane's, as everywhere.
-export function shippingLook(loop: ShippingLoop): Pick<WorkLook, "glyph" | "tone"> {
-  if (!isActive(loop)) return { glyph: "■", tone: "plain" }
-  return loop.work ? workLook(loop.work) : { glyph: "○", tone: "plain" }
-}
-
-// shippingWords leads a row: the state of its work item, that it is tied to
-// none, or, of a server that knows no state, its phase.
-export function shippingWords(loop: ShippingLoop): string {
-  if (!isActive(loop)) return outcomeWord(loop.outcome)
-  if (loop.untied) return "Not tied to any work"
-  return loop.work ? stateText(loop.work) : phaseWords(loop)
-}
+export const openLayers = (loop: ShippingLoop) => loop.layers.filter(layer => !layer.state || layer.state === "open")
 
 // loopThread is a loop as what is tied to a card.
 export function loopThread(loop: ShippingLoop): UntiedThread {
   return { kind: "loop", thread_id: loop.loop_id, title: `${loop.repo} ${loop.layers.map(layer => `#${layer.number}`).join(", ")}` }
-}
-
-// sortShipping lists loops by place, ready to merge first; within one, as the
-// server listed them.
-export function sortShipping(loops: ShippingLoop[]): ShippingLoop[] {
-  const rank = (loop: ShippingLoop) => places.indexOf(shippingPlace(loop))
-  return loops.map((loop, i) => ({ loop, i })).sort((a, b) => rank(a.loop) - rank(b.loop) || a.i - b.i).map(({ loop }) => loop)
-}
-
-export type ShippingFilter = "ready" | "needs" | "active" | "ended"
-
-// inFilter says whether a loop is shown under a filter: Ready to merge, Needs
-// you (its work item is in Mission Control's Needs you, a merge too), Active (open, or approved and waiting for the merge), Recently
-// ended (a loop GitHub says merged or closed among them).
-export function inFilter(loop: ShippingLoop, filter: ShippingFilter): boolean {
-  switch (filter) {
-    case "ready": return loop.ready
-    case "needs": return loop.needs_you || loop.ready
-    case "active": return isActive(loop)
-    case "ended": return !isActive(loop)
-  }
 }
 
 // updatedWords says when the list was last read: "Updated just now",
@@ -193,28 +151,6 @@ export function phaseWords(loop: ShippingLoop): string {
   }
 }
 
-// ciWords is where a loop's open pull requests stand, as the board and
-// GitHub say it: the verdict of each, named when the loop has several, with
-// what is worth knowing besides.
-export function ciWords(loop: ShippingLoop): string {
-  return openLayers(loop).map(layer => [layerText(loop, layer), ...(layerStatus(layer).notes ?? [])].join(" · ")).join(" · ")
-}
-
-const wakeWords: Record<string, string> = {
-  pushed: "a push", disputed: "a disputed finding", merged: "a merge", closed: "a close", idle: "idleness", ended: "End",
-}
-
-// stewardWords says what the steward last did and when: "Last woke: a push
-// · 5m ago". Empty when no steward watches or it never woke.
-export function stewardWords(loop: ShippingLoop, now: number): string {
-  const steward = loop.steward
-  if (!steward?.last_wake) return ""
-  const wake = wakeWords[steward.last_wake] ?? steward.last_wake
-  if (!steward.last_wake_at) return `Last woke: ${wake}`
-  const when = ago(steward.last_wake_at, now)
-  return `Last woke: ${wake} · ${when === "now" ? "just now" : `${when} ago`}`
-}
-
 // authorAwayWords says how long a loop has waited for an author it could not
 // tell, and why.
 export function authorAwayWords(away: ReviewAuthorAway, now: number): string {
@@ -224,14 +160,6 @@ export function authorAwayWords(away: ReviewAuthorAway, now: number): string {
 // fixWords is what the reconciler did about a loop, and when.
 export function fixWords(fix: ReviewLoopFix, now: number): string {
   return `${fix.text} · ${`${ago(fix.at, now)} ago`.replace("now ago", "just now")}`
-}
-
-const authorWords: Record<string, string> = {
-  working: "working", background: "working in the background", waiting: "waiting for you", idle: "idle", error: "error", stopped: "not running",
-}
-
-export function authorState(state: string): string {
-  return authorWords[state] ?? state
 }
 
 const outcomeWords: Record<string, string> = {

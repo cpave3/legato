@@ -24,7 +24,7 @@ Every button reads first: Legato checks that the row still holds. If it does not
 - **Merge** and **Review** open the pull request on GitHub. Legato never merges. The row then says **Waiting for GitHub**, and GitHub is read every 15 seconds for 5 minutes. **Open again** takes you back there.
 - **Decide** offers the choices in place: another review pass, a message to the author, ending a review, a gate's options, or what can be done about stalled work. What ends something asks first.
 - **Answer** takes an agent's question in place. An approval that needs a signature opens the tray.
-- **Open plan**, **Open brief** and **Bring home** open the page where you do that.
+- **Open plan**, **Work through brief** and **Bring home** open the page where you do that.
 - **Check** reads a row that is **Last known**. It moves, or becomes a normal row.
 
 A row never leaves because you pressed something. It leaves when what it asks for is done, and shows on your other devices what was pressed. After 10 minutes without a change it is as it was. There is nothing to dismiss. The same decisions are in [Attention](/legato/using/attention/#decisions), the rail on the right: what you do in one place shows in the other.

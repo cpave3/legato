@@ -76,9 +76,10 @@ describe("Shipping and Mission Control", () => {
         expect(await within(row).findByLabelText(name)).toBeInTheDocument()
       }
     }
-    // LEG-731, PROP-629 and AG-11041 need the operator on both.
-    expect(screen.getByRole("button", { name: "Needs you 3" })).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Ready to merge 1" })).toBeInTheDocument()
+    // PROP-629 and AG-11041 wait for the operator on both; LEG-731 is ready
+    // to merge, a section of its own on Shipping.
+    expect(screen.getByRole("link", { name: "2 wait for you" })).toHaveAttribute("href", "#shipping-you")
+    expect(screen.getByRole("link", { name: "1 ready to merge" })).toHaveAttribute("href", "#shipping-ready")
   })
 
   it("acts by the same press, and the row waits for the truth", async () => {

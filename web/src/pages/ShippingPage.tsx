@@ -1,65 +1,72 @@
-import { useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
-import { RefreshCw } from "lucide-react"
+import { CheckCircle2, RefreshCw } from "lucide-react"
 import { useShipping } from "../hooks/useShipping"
 import { useServer } from "../hooks/useServer"
-import { useLoopUsage } from "../hooks/useTokenUsage"
-import { usageLink, usageWords, type UsageRow } from "../lib/tokenUsage"
 import { useNow } from "../hooks/useNow"
 import { workflowStepAction, type ReviewLoopAction } from "../lib/workflow"
 import { useWorkNow, type WorkNow } from "../hooks/useWorkNow"
 import { actedItem } from "../lib/cardWork"
 import type { CardWork } from "../lib/card-work-types"
-import { clock, itemLastKnown, knownAt, missionPath } from "../lib/mission"
+import { age, clock, itemLastKnown, knownAt, missionPath, stateText } from "../lib/mission"
 import type { WorkItem, WorkView } from "../lib/workItems"
-import { authorState, ciWords, draftProblemWords, inFilter, loopThread, phaseWords, refreshErrorWords, shippingLook, shippingPlace, shippingWords, sortShipping, stewardWords, updatedWords, type ShippingFilter, type ShippingLoop } from "../lib/shipping"
+import { draftProblemWords, isActive, loopThread, openLayers, refreshErrorWords, updatedWords, type ShippingLoop } from "../lib/shipping"
+import { afterBrief, passLabel, shippingSections, shippingStatus, type ShippingSection, type ShippingStatus, type ShippingTone } from "../lib/shippingStatus"
+import { briefKindLabel } from "../lib/briefOutcomes"
+import { layerStatus } from "../lib/pullStatus"
 import { endConfirmation, reviewLoopActionLabels } from "../lib/reviewLoopActions"
 import { ago } from "../lib/workflowView"
 import { ActsProvider } from "../components/mission/act/ActsProvider"
 import { ActSaid, DecisionAction } from "../components/mission/act/DecisionAction"
 import { Stopped } from "../components/mission/Notices"
-import { Chip, KeepPlace } from "../components/mission/parts"
+import { Chip, KeepPlace, More } from "../components/mission/parts"
+import { useFold } from "../components/mission/look"
 import { ChooseCard } from "../components/mission/UntiedLane"
+import { HistoryList, HistoryToggle, PassTrack, ReadyPath, Stack, StatusChip, WhyLine } from "../components/shipping/ShippingParts"
 import { Button } from "../components/ui/Button"
 import { ReconcileNotes } from "../components/ReviewLoopFacts"
 import { AsOf } from "../components/PullState"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useConfirm } from "../components/ui/useConfirm"
-import type { Tone } from "../components/mission/look"
 import { cn } from "../lib/utils"
 
-// The Shipping page (LEG-706, LEG-714): every review loop Legato looks
-// after, whichever caller opened it, each led by the state of its work item as
-// the state engine has it, with that item's decision (LEG-747), and then the
-// loop's own: its phase, its pull requests' CI and mergeability, the steward,
-// the author and the reviewer, and the actions its waiting step takes. The
-// page works out no state. Refresh reads GitHub again for the listed pull
-// requests. See docs/ai/web-ui.md § Shipping.
-
-const filters: { value: ShippingFilter; label: string }[] = [
-  { value: "ready", label: "Ready to merge" },
-  { value: "needs", label: "Needs you" },
-  { value: "active", label: "Active" },
-  { value: "ended", label: "Recently ended" },
-]
-
-// The edge of a row, in its lane's tone.
-const edges: Record<Tone, string> = { needs: "border-l-lw-needs", error: "border-l-lw-error", live: "border-l-lw-live", done: "border-l-lw-done", plain: "border-l-lw-line-strong" }
+// The Shipping page (LEG-706, LEG-714, LEG-788): every review loop Legato
+// looks after, in the order the operator reads it: what waits for them
+// (briefs first), what is ready to merge, what is in progress, and what
+// merged in the last 7 days. Each row says why it is not ready and who acts
+// next, with its passes, the steps left and a history that explains a new
+// approval or a step back to draft. Whether a loop needs the operator, or is
+// ready, is its work item's state (LEG-747), as the state engine has it. See
+// docs/ai/web-ui.md § Shipping.
 
 // The actions a row offers: those of the run page but Message the author,
 // which needs the run page's message box.
 const rowActions: ReviewLoopAction[] = ["another_pass", "stop_watching", "watch_again", "end"]
 
+const sectionTitles: Record<ShippingSection, string> = { you: "Waiting for you", ready: "Ready to merge", progress: "In progress", ended: "Ended in the last 7 days" }
+const sectionInks: Record<ShippingSection, string> = { you: "text-lw-needs", ready: "text-lw-live", progress: "text-lw-text", ended: "text-lw-done" }
+
+// A card stands alone when the row asks something of the operator: a wash
+// of its tone, from the top left. Everything else sits in a grouped panel.
+const card = "rounded-xl border bg-lw-surface p-4 shadow-[var(--shadow-lw-panel)]"
+const washes: Partial<Record<ShippingTone, string>> = {
+  needs: "border-lw-needs/45 bg-[radial-gradient(110%_160%_at_0%_0%,var(--color-lw-needs-soft),var(--color-lw-surface)_50%)]",
+  ready: "border-lw-live/40 bg-[radial-gradient(110%_160%_at_0%_0%,var(--color-lw-live-soft),var(--color-lw-surface)_50%)]",
+}
+const grouped = "m-0 list-none overflow-hidden rounded-xl border border-lw-line bg-lw-surface p-0 shadow-[var(--shadow-lw-panel)]"
+const groupedRow = "border-t border-lw-line px-4 py-3.5 first:border-t-0"
+const failWash = "bg-[radial-gradient(90%_120%_at_0%_0%,var(--color-lw-error-soft),transparent_55%)]"
+const rowGrid = "grid min-w-0 gap-x-5 gap-y-1 text-sm md:grid-cols-[minmax(0,1.6fr)_minmax(0,1.25fr)_auto]"
+
 export function ShippingPage() {
   const shipping = useShipping()
   const now = useNow(5_000)
-  const [filter, setFilter] = useState<ShippingFilter>("active")
-  const loops = sortShipping(shipping.data?.loops ?? [])
-  const shown = loops.filter(loop => inFilter(loop, filter))
-  const anyOpen = loops.some(loop => inFilter(loop, "active"))
+  const loops = shipping.data?.loops ?? []
+  const sections = shippingSections(loops)
+  const anyOpen = loops.some(isActive)
   const work = useWorkNow(now, "The states below are", loops.some(loop => loop.work || loop.untied))
-  const usage = useLoopUsage(shown.map(loop => loop.loop_id))
   const updated = updatedWords(shipping.updatedAt, now)
+  const row = (loop: ShippingLoop, look: "card" | "grouped") => <LoopRow key={loop.loop_id} loop={loop} look={look} now={now} reload={shipping.reload} work={work} />
   return <main className="flex min-h-0 flex-1 flex-col font-lw text-lw-text"><KeepPlace className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 sm:px-6 md:py-6">
     <div className="mx-auto w-full min-w-0 max-w-5xl">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -75,29 +82,68 @@ export function ShippingPage() {
         </div>
       </header>
       {shipping.refreshErrors.length > 0 && <div role="alert" className="mt-3 rounded-md border border-lw-needs bg-lw-needs-soft px-3 py-2 text-sm text-lw-text">
-        {shipping.refreshErrors.map((error, i) => <p key={i}>{refreshErrorWords(error, now)}</p>)}
+        {shipping.refreshErrors.map((error, i) => <p key={i} className="m-0">{refreshErrorWords(error, now)}</p>)}
       </div>}
       {shipping.loading && <LoadingState label="Loading review loops…" size="inline" className="mt-6" />}
       {shipping.error && <p role="alert" className="mt-4 text-sm text-lw-error">{shipping.error}</p>}
-      {loops.length > 0 && <div role="group" aria-label="Show" className="mt-4 flex flex-wrap gap-2">
-        {filters.map(item => {
-          const count = loops.filter(loop => inFilter(loop, item.value)).length
-          return <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)}
-            className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[13px]", filter === item.value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
-            {item.label} <span className={cn("font-lw-mono text-xs", count > 0 && (item.value === "needs" || item.value === "ready") && "text-lw-needs")}>{count}</span>
-          </button>
-        })}
-      </div>}
-      {!shipping.loading && !shipping.error && !anyOpen && (filter === "active" || filter === "ready") && <p className="mt-6 text-sm text-lw-text-2">No review loops are open.</p>}
+      {loops.length > 0 && <Strip sections={sections} />}
+      {!shipping.loading && !shipping.error && !anyOpen && <Quiet />}
       <Late work={work} loops={loops} />
       <ActsProvider items={acted(loops, work.view)} off={work.off}>
-        {shown.length > 0 && <ul aria-label="Review loops" className="mt-4 flex flex-col gap-3">
-          {shown.map(loop => <ShippingRow key={loop.loop_id} loop={loop} usage={usage[loop.loop_id]} now={now} reload={shipping.reload} work={work} />)}
-        </ul>}
+        {anyOpen && <Section id="you" count={sections.you.length}>
+          {sections.you.length > 0
+            ? <ul aria-label="Waiting for you" className="m-0 flex list-none flex-col gap-2.5 p-0">{sections.you.map(loop => loop.brief ? <BriefCard key={loop.loop_id} loop={loop} now={now} work={work} /> : row(loop, "card"))}</ul>
+            : <p className="m-0 text-sm text-lw-text-2">Nothing waits for you.</p>}
+        </Section>}
+        {sections.ready.length > 0 && <Section id="ready" count={sections.ready.length}>
+          <ul aria-label="Ready to merge" className="m-0 flex list-none flex-col gap-2.5 p-0">{sections.ready.map(loop => row(loop, "card"))}</ul>
+        </Section>}
+        {sections.progress.length > 0 && <Section id="progress" count={sections.progress.length} aside="Nothing for you yet: each row says who acts next">
+          <ul aria-label="In progress" className={grouped}>{sections.progress.map(loop => row(loop, "grouped"))}</ul>
+        </Section>}
       </ActsProvider>
-      {loops.length > 0 && shown.length === 0 && (filter === "needs" || filter === "ended" || (filter === "ready" && anyOpen)) && <p className="mt-6 text-sm text-lw-text-2">{emptyWords[filter]}</p>}
+      {sections.ended.length > 0 && <Section id="ended" count={sections.ended.length} title={sections.ended.every(loop => loop.outcome === "merged") ? "Merged in the last 7 days" : undefined}><Ended loops={sections.ended} now={now} /></Section>}
     </div>
   </KeepPlace></main>
+}
+
+// Strip is a count per section, each a jump to it.
+function Strip({ sections }: { sections: Record<ShippingSection, ShippingLoop[]> }) {
+  const words: Record<ShippingSection, (n: number) => string> = {
+    you: n => n === 1 ? "waits for you" : "wait for you", ready: () => "ready to merge", progress: () => "in progress", ended: () => "ended this week",
+  }
+  return <nav aria-label="Sections" className="mt-4 flex flex-wrap gap-2">
+    {(["you", "ready", "progress", "ended"] as ShippingSection[]).map(key => {
+      const count = sections[key].length
+      const loud = count > 0 && key === "you"
+      return <a key={key} href={`#shipping-${key}`} aria-label={`${count} ${words[key](count)}`} className={cn("inline-flex min-h-9 items-baseline gap-1.5 rounded-full border px-3 py-2 text-[13px] leading-[18px] no-underline",
+        loud ? "border-lw-needs bg-lw-needs-soft text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
+        <span className={cn("font-lw-mono text-xs font-medium", count === 0 ? "text-lw-text-2" : loud ? "text-lw-needs" : key === "ready" ? "text-lw-live" : "text-lw-text")}>{count}</span>
+        {words[key](count)}
+      </a>
+    })}
+  </nav>
+}
+
+function Section({ id, count, title = sectionTitles[id], aside, children }: { id: ShippingSection; count: number; title?: string; aside?: string; children: ReactNode }) {
+  return <section id={`shipping-${id}`} aria-labelledby={`shipping-${id}-title`} className="mt-7 scroll-mt-4">
+    <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 after:h-px after:min-w-10 after:flex-1 after:self-center after:bg-lw-line">
+      <h2 id={`shipping-${id}-title`} className={cn("m-0 text-sm font-semibold", sectionInks[id])}>{title}</h2>
+      <span className="font-lw-mono text-xs text-lw-text-2">{count}</span>
+      {aside && <span className="text-xs text-lw-text-2">{aside}</span>}
+    </div>
+    {children}
+  </section>
+}
+
+function Quiet() {
+  return <div className="mt-4 flex items-center gap-3.5 rounded-xl border border-lw-line bg-lw-surface px-5 py-6 shadow-[var(--shadow-lw-panel)]">
+    <CheckCircle2 size={22} aria-hidden="true" className="shrink-0 text-lw-live" />
+    <div>
+      <p className="m-0 text-base font-semibold">Nothing is shipping</p>
+      <p className="m-0 text-sm text-lw-text-2">No review loops are open.</p>
+    </div>
+  </div>
 }
 
 function Late({ work, loops }: { work: WorkNow; loops: ShippingLoop[] }) {
@@ -111,46 +157,36 @@ function acted(loops: ShippingLoop[], view?: WorkView): WorkItem[] {
   return rows.map(row => ({ ...view?.items.find(item => item.task_id === row.task_id), ...row, also: rows.filter(each => each.task_id === row.task_id).flatMap(each => each.also ?? []) }))
 }
 
-const emptyWords: Record<ShippingFilter, string> = {
-  ready: "Nothing is ready to merge.",
-  needs: "Nothing needs you.",
-  active: "No review loops are open.",
-  ended: "No review loop ended in the last 7 days.",
-}
-
 function taskLink(loop: ShippingLoop): string {
   return `/board?highlight_task=${encodeURIComponent(loop.task?.id ?? "")}`
 }
 
-function LoopUsage({ usage }: { usage?: UsageRow }) {
-  if (!usage) return null
-  return <p><Link to={usageLink({ loop: usage.key }, "execution")} className="text-lw-link underline-offset-2 hover:underline">{usageWords(usage)}</Link></p>
-}
-
-// StewardLine is the steward, which the phase says already while it watches or
-// is held, and what it last did.
-function StewardLine({ loop, words }: { loop: ShippingLoop; words: string }) {
-  const said = loop.phase === "watching" || loop.phase === "held"
-  const text = [said ? "" : loop.steward?.held ? "Steward held" : "Steward watching", words].filter(Boolean).join(" · ")
-  return text ? <p className="text-xs text-lw-text-2">{text}</p> : null
-}
-
-// StateChip leads a row.
-function StateChip({ loop }: { loop: ShippingLoop }) {
-  const look = shippingLook(loop)
-  return <p className="m-0 flex max-w-full flex-wrap items-center gap-1.5">
-    <Chip tone={look.tone}><span aria-hidden="true" className="mr-1.5">{look.glyph}</span>{shippingWords(loop)}</Chip>
-    {loop.work && itemLastKnown(loop.work) && <Chip>Last known</Chip>}
-  </p>
-}
-
-// Why is the item's reason, as of when it is known, and how a press went.
-function Why({ work, view, now }: { work: CardWork; view?: WorkView; now: number }) {
-  const item = actedItem(work)
-  const at = itemLastKnown(work) ? `At ${clock(knownAt(item, view?.sources ?? []), now)}: ` : ""
-  const why = work.decision?.reason || work.reason
+// Title is the task, its work item on Mission Control with the item's
+// state there, and the pull requests.
+function Title({ loop, muted }: { loop: ShippingLoop; muted?: boolean }) {
+  const title = loop.task?.title || loop.task?.id || loop.repo
   return <>
-    {why && !work.decision?.waiting && <p className="m-0 mt-1 break-words text-[13px] text-lw-text">{at}{why}</p>}
+    <div className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      {loop.work && <Link to={missionPath(loop.work.task_id)} aria-label={`${loop.work.key} on Mission Control`} className="shrink-0 font-lw-mono text-xs font-medium text-lw-text-2 no-underline hover:underline">{loop.work.key}</Link>}
+      {loop.task ? <Link data-keep={`title:${loop.loop_id}`} to={taskLink(loop)} className={cn("min-w-0 break-words font-medium no-underline hover:underline", muted ? "text-lw-text-2" : "text-lw-text")}>{title}</Link>
+        : <span className="min-w-0 break-words font-medium">{title}</span>}
+    </div>
+    <p className="m-0 mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-lw-text-2">
+      <span className="break-all font-lw-mono">{loop.repo}</span>
+      {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" title={layer.title} className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}
+      {loop.work && <span>· {stateText(loop.work)}</span>}
+    </p>
+  </>
+}
+
+// ItemReason is the work item's own reason, as Mission Control says it,
+// where the row's line says something else; as of when it is known.
+function ItemReason({ work, status, view, now }: { work: CardWork; status: ShippingStatus; view?: WorkView; now: number }) {
+  const item = actedItem(work)
+  const why = work.decision?.reason || work.reason
+  const at = itemLastKnown(work) ? `At ${clock(knownAt(item, view?.sources ?? []), now)}: ` : ""
+  return <>
+    {why && !work.decision?.waiting && (at || why !== status.why) && <p className="m-0 mt-1 break-words text-xs text-lw-text-2">{at}{why}</p>}
     {item.decision && <ActSaid item={item} decision={item.decision} />}
   </>
 }
@@ -160,9 +196,9 @@ function Why({ work, view, now }: { work: CardWork; view?: WorkView; now: number
 function Decisions({ work, keep }: { work: CardWork; keep: string }) {
   const item = actedItem(work)
   if (!item.decision) return null
-  return <div className="mt-2 flex flex-col gap-2">
+  return <div className="flex w-full flex-col gap-2">
     <DecisionAction item={item} decision={item.decision} place="row" keep={keep} />
-    {item.also?.map(decision => <div key={decision.id} className="flex flex-col gap-1">
+    {item.also?.map(decision => <div key={decision.id} className="flex flex-col gap-1 text-xs text-lw-text-2">
       <p className="m-0 break-words">Also: {decision.reason}</p>
       <ActSaid item={item} decision={decision} />
       <DecisionAction item={item} decision={decision} place="also" keep={`${keep}/${decision.id}`} />
@@ -182,44 +218,33 @@ function Untied({ loop, off, reload }: { loop: ShippingLoop; off: boolean; reloa
   </>
 }
 
-// Threads are the loop's own: its phase, its pull requests and its steward; or
-// how it ended.
-function Threads({ loop, active, now }: { loop: ShippingLoop; active: boolean; now: number }) {
-  return <div className="mt-2 min-w-0 space-y-0.5 md:mt-0">
-    {active && (loop.work || loop.untied) && <p className="text-xs font-medium text-lw-text">{phaseWords(loop)}{loop.head_moved && " · new commits since approval"}</p>}
-    {loop.phase === "stuck" && loop.reason && <p className="text-xs text-lw-text-2">{loop.reason}</p>}
-    {active ? <Standing loop={loop} now={now} /> : <Ended loop={loop} now={now} />}
-  </div>
-}
-
-function Standing({ loop, now }: { loop: ShippingLoop; now: number }) {
-  const ci = ciWords(loop)
+// Notes are what Legato put right about the loop, and what stands in the
+// way of its drafts.
+function Notes({ loop, now }: { loop: ShippingLoop; now: number }) {
   const draftProblem = draftProblemWords(loop)
+  const notes = [...new Set(openLayers(loop).flatMap(layer => layerStatus(layer).notes ?? []))]
   return <>
-    <div className="text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>
-    {ci && <p className="text-xs text-lw-text-2">{ci}</p>}
-    <p className="text-xs text-lw-faint">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</p>
-    {draftProblem && <p className="text-xs text-lw-text">{draftProblem}</p>}
-    {loop.steward && <StewardLine loop={loop} words={stewardWords(loop, now)} />}
+    <div className="mt-1 text-xs text-lw-text-2"><ReconcileNotes away={loop.author_away} fixes={loop.fixes?.slice(0, 1)} now={now} /></div>
+    {notes.length > 0 && <p className="m-0 mt-1 text-xs text-lw-text-2">{notes.join(" · ")}</p>}
+    {draftProblem && <p className="m-0 mt-1 text-xs text-lw-text">{draftProblem}</p>}
   </>
 }
 
-function Ended({ loop, now }: { loop: ShippingLoop; now: number }) {
-  if (loop.settling) return <p className="text-xs text-lw-text-2">{loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up</p>
-  const when = loop.closed_at ? ago(loop.closed_at, now) : ""
-  return when ? <p className="text-xs text-lw-text-2">{when === "now" ? "just now" : `${when} ago`}</p> : null
+// When is how long it has waited for the operator, or when GitHub was read.
+function When({ loop, now }: { loop: ShippingLoop; now: number }) {
+  const since = loop.needs_you ? age(loop.work?.decision?.since, now) : ""
+  if (since) return <span className="text-xs text-lw-text-2">Waiting {since}</span>
+  return <span className="text-xs text-lw-text-2">{loop.read_at ? <AsOf readAt={loop.read_at} /> : "Not all read from GitHub yet"}</span>
 }
 
-function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; usage?: UsageRow; now: number; reload: () => Promise<void>; work: WorkNow }) {
+// useLoopActions takes a loop's actions through its waiting step, End only
+// once confirmed.
+function useLoopActions(loop: ShippingLoop, reload: () => Promise<void>) {
   const { baseUrl } = useServer()
   const { confirm, dialog } = useConfirm()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const place = shippingPlace(loop)
-  const active = place !== "ended"
   const actions = loop.run_id && loop.step ? (loop.actions ?? []).filter(action => rowActions.includes(action)) : []
-  const title = loop.task?.title || loop.task?.id || loop.repo
-
   async function act(action: ReviewLoopAction) {
     if (!loop.run_id || !loop.step) return
     if (action === "end" && !(await confirm(endConfirmation(Boolean(loop.steward))))) return
@@ -234,37 +259,106 @@ function ShippingRow({ loop, usage, now, reload, work }: { loop: ShippingLoop; u
       setBusy(false)
     }
   }
+  const buttons = <div className="flex flex-wrap items-center gap-2 md:justify-end">
+    {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
+    {actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>{reviewLoopActionLabels[action]}</Button>)}
+  </div>
+  return { buttons, dialog, error }
+}
 
-  return <li data-place={place} className={cn("@container min-w-0 rounded-lg border border-l-4 border-lw-line bg-lw-surface p-3 text-sm md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)] md:gap-4", active && edges[shippingLook(loop).tone])}>
+function LoopRow({ loop, look, now, reload, work }: { loop: ShippingLoop; look: "card" | "grouped"; now: number; reload: () => Promise<void>; work: WorkNow }) {
+  const status = shippingStatus(loop)
+  const { buttons, dialog, error } = useLoopActions(loop, reload)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const historyId = useId()
+  const place = loop.ready ? "ready" : loop.untied ? "untied" : loop.work?.lane ?? ""
+  return <li data-place={place} className={cn(rowGrid, look === "card" ? cn(card, washes[status.tone] ?? "border-lw-line") : cn(groupedRow, status.tone === "fail" && failWash))}>
     <div className="min-w-0">
-      <StateChip loop={loop} />
-      <div className="mt-1.5">
-        {loop.task ? <Link data-keep={`title:${loop.loop_id}`} to={taskLink(loop)} className={cn("break-words font-medium underline-offset-2 hover:underline", active ? "text-lw-text" : "text-lw-text-2")}>{title}</Link> : <span className="break-words font-medium">{title}</span>}
-        {loop.work && <Link to={missionPath(loop.work.task_id)} aria-label={`${loop.work.key} on Mission Control`} className="ml-2 font-lw-mono text-xs text-lw-link underline-offset-2 hover:underline">{loop.work.key}</Link>}
-      </div>
-      <p className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-xs text-lw-text-2">
-        <span className="break-all font-lw-mono">{loop.repo}</span>
-        {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" title={layer.title}
-          className={cn("font-lw-mono text-lw-link underline", layer.draft && "opacity-80")}>#{layer.number}</a>)}
+      <p className="m-0 flex max-w-full flex-wrap items-center gap-1.5">
+        <StatusChip status={status} />
+        {loop.work && itemLastKnown(loop.work) && <Chip>Last known</Chip>}
       </p>
-      <p className="mt-0.5 text-xs text-lw-faint">{loop.caller}</p>
-      {loop.work && <Why work={loop.work} view={work.view} now={now} />}
-      {place === "untied" && <Untied loop={loop} off={work.off} reload={reload} />}
+      <Title loop={loop} />
+      <WhyLine status={status} />
+      {loop.untied && <Untied loop={loop} off={work.off} reload={reload} />}
+      {loop.work && <ItemReason work={loop.work} status={status} view={work.view} now={now} />}
+      <Notes loop={loop} now={now} />
     </div>
-    <Threads loop={loop} active={active} now={now} />
-    <div className="mt-2 min-w-0 text-xs text-lw-text-2 md:mt-0">
-      {loop.author && <p>Author: {loop.author.task} · {authorState(loop.author.state)}</p>}
-      {loop.reviewer && <p className="break-words">Reviewer: {loop.reviewer}</p>}
-      <LoopUsage usage={usage} />
+    <div className="mt-2 min-w-0 md:mt-0">
+      <PassTrack loop={loop} />
+      <ReadyPath loop={loop} />
+      <HistoryToggle loop={loop} open={historyOpen} controls={historyId} onToggle={() => setHistoryOpen(was => !was)} />
+    </div>
+    <div className="mt-2 flex min-w-0 flex-col gap-2 md:mt-0 md:w-48 md:items-end">
       {loop.work && <Decisions work={loop.work} keep={loop.loop_id} />}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {loop.link && <Button asChild variant="outline" size="sm"><Link to={loop.link}>{loop.kind === "handoff" && !loop.run_id ? "Open card" : "Open run"}</Link></Button>}
-        {active && actions.map(action => <Button key={action} size="sm" variant={action === "end" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(action) }}>
-          {reviewLoopActionLabels[action]}
-        </Button>)}
-      </div>
-      {error && <p role="alert" className="mt-1 text-lw-error">{error}</p>}
+      {buttons}
+      <When loop={loop} now={now} />
+      {error && <p role="alert" className="m-0 text-xs text-lw-error">{error}</p>}
     </div>
+    <Stack loop={loop} />
+    {historyOpen && <HistoryList loop={loop} id={historyId} />}
     {dialog}
   </li>
+}
+
+// BriefCard is a loop that waits for the operator to work through its brief:
+// the loudest row on the page, with how many things, the first of them, and
+// what is left after it.
+function BriefCard({ loop, now, work }: { loop: ShippingLoop; now: number; work: WorkNow }) {
+  const brief = loop.brief!
+  const status = shippingStatus(loop)
+  const things = brief.pending === 1 ? "thing" : "things"
+  const more = brief.pending - brief.items.length
+  const after = afterBrief(loop)
+  const decision = loop.work?.decision
+  return <li data-place="needs_you" aria-label={`Brief for ${loop.task?.title || loop.repo}: ${brief.pending} ${things}`}
+    className={cn(card, washes.needs, "grid min-w-0 gap-x-5 gap-y-2 text-sm md:grid-cols-[5.5rem_minmax(0,1fr)_auto] md:pl-0")}>
+    <div className="flex items-baseline gap-1.5 md:flex-col md:items-center md:gap-0.5 md:pt-0.5 md:text-center">
+      <span className="font-lw-mono text-[26px] font-medium leading-[30px] text-lw-needs md:text-[34px] md:leading-[38px]">{brief.pending}</span>
+      <span className="text-[11px] leading-[14px] text-lw-text-2">{things} in the brief</span>
+    </div>
+    <div className="min-w-0">
+      <StatusChip status={status} />
+      <Title loop={loop} />
+      <ul aria-label="In the brief" className="m-0 mt-2.5 list-none border-t border-lw-line p-0">
+        {brief.items.map((item, i) => <li key={i} className="grid gap-x-3 gap-y-0.5 border-b border-lw-line py-1.5 text-[13px] leading-[18px] md:grid-cols-[9rem_minmax(0,1fr)]">
+          <span className={cn("text-xs", item.severity === "high" ? "font-medium text-lw-needs" : "text-lw-text-2")}>{briefKindLabel(item.kind)}</span>
+          <span className="min-w-0 break-words text-lw-text">{item.title}</span>
+        </li>)}
+      </ul>
+      {more > 0 && <p className="m-0 mt-1.5 text-[13px] text-lw-text-2">{more} more in the brief</p>}
+      <p className="m-0 mt-2 text-[13px] leading-[18px] text-lw-text-2">{passLabel(loop)}.{after && ` After the brief: ${after}.`}</p>
+      {loop.work && <ItemReason work={loop.work} status={status} view={work.view} now={now} />}
+    </div>
+    <div className="flex min-w-0 flex-col gap-2 md:w-48 md:items-end md:pr-0">
+      {decision?.kind === "brief" && loop.work ? <Decisions work={loop.work} keep={loop.loop_id} />
+        : <Button asChild size="sm" className="min-h-11 w-full md:min-h-9"><Link to={brief.link}>Work through brief</Link></Button>}
+      {loop.link && <Button asChild variant="outline" size="sm" className="w-full md:w-auto"><Link to={loop.link}>Open run</Link></Button>}
+      <When loop={loop} now={now} />
+    </div>
+  </li>
+}
+
+// Ended is what merged or closed in the last 7 days, the newest first.
+function Ended({ loops, now }: { loops: ShippingLoop[]; now: number }) {
+  const fold = useFold(loops)
+  return <div className={grouped}>
+    <ul id={fold.id} aria-label="Recently ended" className="m-0 list-none p-0">
+      {fold.shown.map(loop => {
+        const status = shippingStatus(loop)
+        const when = loop.settling ? `${loop.outcome === "merged" ? "Merged" : "Closed"} on GitHub · Legato is catching up` : loop.closed_at ? (ago(loop.closed_at, now) === "now" ? "just now" : `${ago(loop.closed_at, now)} ago`) : ""
+        const passes = loop.passes?.length ? `${loop.passes.length} ${loop.passes.length === 1 ? "pass" : "passes"}` : ""
+        return <li key={loop.loop_id} data-place="ended" className={cn(groupedRow, "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-sm")}>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <StatusChip status={status} />
+            {loop.task ? <Link to={taskLink(loop)} className="min-w-0 break-words font-medium text-lw-text no-underline hover:underline">{loop.task.title || loop.task.id}</Link> : <span className="font-medium">{loop.repo}</span>}
+            <span className="flex flex-wrap gap-x-1.5 text-xs text-lw-text-2"><span className="font-lw-mono">{loop.repo}</span>
+              {loop.layers.map(layer => <a key={layer.number} href={layer.url} target="_blank" rel="noreferrer" className="font-lw-mono text-lw-link underline">#{layer.number}</a>)}</span>
+          </div>
+          <span className="text-xs text-lw-text-2">{[when, passes].filter(Boolean).join(" · ")}</span>
+        </li>
+      })}
+    </ul>
+    <More fold={fold.more} />
+  </div>
 }

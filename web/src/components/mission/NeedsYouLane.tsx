@@ -38,11 +38,16 @@ function Reason({ item, at }: { item: WorkItem; at: string }) {
 function Row({ item, rank, sources, now }: RowProps) {
   const last = rank === null
   const wait = age(item.decision?.since, now)
+  // A brief is what most often waits for the operator (LEG-788): a wash of
+  // its own, and named.
+  const brief = item.decision?.kind === "brief"
   return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-t border-lw-line px-3.5 py-3 first:border-t-0 @xl:grid-cols-[1.25rem_minmax(0,1fr)_8rem_4.5rem_8.5rem] @xl:gap-x-3.5 @xl:px-4 @4xl:grid-cols-[1.25rem_minmax(0,1fr)_11.5rem_5rem_9.5rem]">
+    <li data-decision={brief ? "brief" : undefined} className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 border-t border-lw-line px-3.5 py-3 first:border-t-0 @xl:grid-cols-[1.25rem_minmax(0,1fr)_8rem_4.5rem_8.5rem] @xl:gap-x-3.5 @xl:px-4 @4xl:grid-cols-[1.25rem_minmax(0,1fr)_11.5rem_5rem_9.5rem]",
+      brief && "bg-[linear-gradient(90deg,var(--color-lw-needs-soft),transparent_45%)]")}>
       <span className="font-lw-mono text-lw-text-2">{last ? <><span aria-hidden="true">–</span><span className="sr-only">Not ranked</span></> : rank}</span>
       <div className="col-span-3 row-start-2 flex min-w-0 flex-col gap-0.5 @xl:col-span-1 @xl:row-start-auto">
         <ItemTitle item={item} />
+        {brief && <p className="m-0"><Chip tone="needs">Brief</Chip></p>}
         <Reason item={item} at={last ? clock(knownAt(item, sources), now) : ""} />
         {!!item.also?.length && <Why>Also: {item.also.map((each) => each.verb).join(", ")}</Why>}
       </div>
