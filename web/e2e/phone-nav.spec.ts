@@ -92,6 +92,29 @@ for (const phone of phones) {
       await expect(page).toHaveURL(/\/board$/)
     })
 
+    test("More opens on top of a workflow node's sheet", async ({ page }) => {
+      await page.goto(`${webOrigin}/workflows/review-loop`)
+      await expect(attention(page)).toBeVisible()
+      await page.mouse.click(phone.width / 2, 40)
+      await expect(attention(page)).toBeHidden()
+      await page.getByRole("button", { name: /^Step: / }).first().click()
+      const node = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Close" }) })
+      await expect(node).toHaveCount(1)
+
+      await tap(page, /^More/)
+      const more = page.getByRole("dialog", { name: "More" })
+      await expect(more).toBeVisible()
+      // Both sheets reach down to the tab bar, and More must paint on top
+      // there. The node's sheet is inert under More, and a hit test passes
+      // through inert elements, so look with inert lifted for a moment.
+      const box = (await more.boundingBox())!
+      await page.locator("[inert]").evaluateAll(elements => elements.forEach(element => { element.removeAttribute("inert"); element.setAttribute("data-was-inert", "") }))
+      const onTop = await page.locator("body").evaluate((body, [x, y]) =>
+        body.ownerDocument.elementFromPoint(x, y)?.closest('[role="dialog"]')?.getAttribute("aria-label"), [box.x + box.width / 2, box.y + box.height - 12])
+      await page.locator("[data-was-inert]").evaluateAll(elements => elements.forEach(element => { element.setAttribute("inert", ""); element.removeAttribute("data-was-inert") }))
+      expect(onTop).toBe("More")
+    })
+
     test("the More sheet gives way to the tab bar", async ({ page }) => {
       await openWithSheet(page, "/settings")
       await tap(page, /^More/)
