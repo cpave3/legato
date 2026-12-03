@@ -22,6 +22,15 @@ it("names More destinations with their full counts and marks the current page", 
   expect(screen.getByRole("link", { name: "Shipping" })).toHaveAttribute("href", "/shipping")
 })
 
+it("lists Designs in More with its waiting count, which the More tab adds up", () => {
+  const sections = navSections({ plans: 1, designs: 2 })
+  render(<MemoryRouter initialEntries={["/designs"]}><MoreSheet {...props} sections={sections} /><MobileTabBar sections={sections} connected moreOpen={false} onMore={() => {}} /></MemoryRouter>)
+  const designs = screen.getByRole("link", { name: "Designs: 2 to decide" })
+  expect(designs).toHaveAttribute("href", "/designs")
+  expect(designs).toHaveAttribute("aria-current", "page")
+  expect(screen.getByRole("button", { name: "More: 3 waiting" })).toBeInTheDocument()
+})
+
 it("keeps connection status separate from the Mission count", () => {
   const sections = navSections({ mission: { min: 4, max: 4 } })
   const view = (connected: boolean) => <MemoryRouter><MobileTabBar sections={sections} connected={connected} moreOpen={false} onMore={() => {}} /></MemoryRouter>

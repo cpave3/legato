@@ -294,7 +294,7 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `POST` | `/api/plans/{plan_id}/approve` | change | Approve a plan |  |
 | `POST` | `/api/plans/{plan_id}/reject` | change | Reject a plan |  |
 | `POST` | `/api/plans/{plan_id}/reopen` | change | Reopen a plan |  |
-| `GET` | `/api/designs` | read | List the designs that wait for a verdict |  |
+| `GET` | `/api/designs` | read | List the designs that wait for a verdict; with ?all=true, every design, grouped for the Designs page |  |
 | `GET` | `/api/designs/{design_id}` | read | Read a design at a revision, with its frames and comments |  |
 | `POST` | `/api/designs/{design_id}/comments` | change | Pin a comment on a design, or comment on it |  |
 | `PATCH` | `/api/designs/{design_id}/comments/{comment_id}` | change | Edit or resolve a design comment |  |

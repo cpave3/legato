@@ -69,9 +69,19 @@ Frames in no section go in a last row, with no title. A design with no `sections
 
 A frame's HTML loads the bundle's other files with relative paths, such as `<link rel="stylesheet" href="style.css">`. It cannot load anything from the network: no CDN, no web fonts from another site, no API. Put everything it needs in the bundle.
 
+## The Designs page
+
+Open **Designs** in the navigation (on a phone, under **More**), or go to `/designs`. Its count is the number of designs waiting for you. The page lists every design, including decided designs on tasks that are Done or archived, in three groups, newest first in each:
+
+- **Waiting for you**: designs that are proposed, and designs a workflow's [gate](/legato/using/workflows/#asking-you-the-gate-step) waits on. A row with a gate shows its question and **Open run**.
+- **Recently updated**: the other designs changed in the last 7 days.
+- **Older**: the rest.
+
+Each row shows a thumbnail of the first frame that has one, the title, the status, the latest revision and when the design last changed. Click it to open the canvas. The task's key and title under it open the task's page. Search by title or task, and filter by **Status**.
+
 ## The canvas
 
-Open a design from the **Designs** list of its task, from an agent's **Related** work, which lists the designs of its task (those that wait for your verdict first, each with its status and revision), or from Attention, where a design that waits for your verdict shows as **Open design**. The TUI's task detail lists a task's designs with their status and a link to the canvas.
+Open a design from the **Designs** page, from the **Designs** list of its task, from an agent's **Related** work, which lists the designs of its task (those that wait for your verdict first, each with its status and revision), or from Attention, where a design that waits for your verdict shows as **Open design**. The TUI's task detail lists a task's designs with their status and a link to the canvas.
 
 - **Sections and notes.** Each section is a row, with its title and note above it. A frame's note is a card on the frame's right; it moves and zooms with the frame. Clear **Notes** in the toolbar to hide every note; the frames and pins stay where they are. You cannot pin a note: pins go on frames.
 - **Move and zoom.** The mouse wheel, with or without Ctrl, zooms in and out about the pointer, about 10% a notch; a pinch on a trackpad zooms with your fingers. Drag the empty canvas, or scroll with two fingers on a trackpad, to move it; hold Shift and turn the wheel to move it sideways. **Fit** shows every row and every frame; **100%** shows them at their real size.

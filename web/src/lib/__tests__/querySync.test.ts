@@ -26,6 +26,7 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "review-queue", true], exact: true },
       { queryKey: [base, "review-brief"], exact: false },
       { queryKey: [base, "plans"], exact: true },
+      { queryKey: [base, "designs"], exact: true },
     ])
   })
 
@@ -78,9 +79,11 @@ describe("invalidationsFor", () => {
     ])
   })
 
-  it("refreshes every revision of a design's page for a change of that design", () => {
+  it("refreshes every revision of a design's page, the Designs page and the rail for a change of that design", () => {
     expect(keysOf({ type: "design_changed", design_id: "dz-1", task_id: "T-1", revision_id: "dr-1", kind: "comment" })).toEqual([
       { queryKey: [base, "design", "dz-1"], exact: false },
+      { queryKey: [base, "designs"], exact: true },
+      { queryKey: [base, "navigation-summary"], exact: true },
     ])
   })
 
@@ -112,6 +115,7 @@ describe("invalidationsFor", () => {
     expect(keysOf({ type: "cards_changed" })).toEqual([
       { queryKey: [base, "board"], exact: false },
       { queryKey: [base, "task"], exact: false },
+      { queryKey: [base, "designs"], exact: true },
     ])
     expect(keysOf({ type: "agent_stage_changed" })).toEqual([
       { queryKey: [base, "board"], exact: false },

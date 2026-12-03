@@ -202,3 +202,31 @@ func withDesigns(svc *service.DesignService, contentPort string) *Server {
 	srv.SetDesignService(svc, contentPort)
 	return srv
 }
+
+// GET /api/designs?all=true lists every design with its group and task, an
+// approved one included, which GET /api/designs leaves out (LEG-792).
+func TestDesignsAllListsDecidedDesignsWithTheirGroup(t *testing.T) {
+	t.Parallel()
+	srv, svc, _, id := newDesignTestServer(t)
+	if err := svc.Approve(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := designRequest(srv, http.MethodGet, "/api/designs", ""); got.Code != http.StatusOK || strings.Contains(got.Body.String(), id) {
+		t.Fatalf("queue = %d %s", got.Code, got.Body.String())
+	}
+	got := designRequest(srv, http.MethodGet, "/api/designs?all=true", "")
+	var list struct {
+		Designs       []service.DesignPageItem `json:"designs"`
+		ContentOrigin string                   `json:"content_origin"`
+	}
+	if err := json.Unmarshal(got.Body.Bytes(), &list); err != nil || got.Code != http.StatusOK {
+		t.Fatalf("all = %d %s", got.Code, got.Body.String())
+	}
+	if len(list.Designs) != 1 || list.Designs[0].DesignID != id || list.Designs[0].Group != service.DesignGroupRecent ||
+		list.Designs[0].TaskTitle != "Designs" || list.Designs[0].Status != service.DesignApproved || list.ContentOrigin != "http://legato.local:3081" {
+		t.Fatalf("all = %s", got.Body.String())
+	}
+	if count, err := srv.waitingDesigns(context.Background()); err != nil || count != 0 {
+		t.Fatalf("waiting designs = %d %v", count, err)
+	}
+}
