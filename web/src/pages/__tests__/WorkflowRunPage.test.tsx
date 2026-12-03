@@ -190,6 +190,15 @@ describe("WorkflowRunPage", () => {
     await waitFor(() => expect(stepAction).toHaveBeenCalledWith("", "wr-1", "ask", "choose:Hold"))
   })
 
+  // A gate that names its design is the design's decision (LEG-780): it
+  // shows the design as it stands, not as it was when the gate opened.
+  it("shows the design a gate decides, at its latest revision", () => {
+    show({ run: { ...run, status: "running", current_step_id: "ask", needs_attention: true, attention_reason: "Approve the design?" }, steps: [stepRun("ask", 0, "Ask", "gate", "waiting")], attempts: [{ ...agentAttempt({ step_id: "ask", executor_type: "gate", status: "waiting", agent_session_id: undefined, agent_kind: undefined, working_dir: undefined }), needs_attention: true, attention_reason: "Approve the design?" }], artifacts: [], details: { ask: { title: "Approve the design?", options: ["Approve", "Revise", "Stop"], design: "dz-1", subject: { kind: "design", id: "dz-1", title: "Sidebar", status: "proposed", revision: 3, url: "/designs/dz-1" } } } })
+    expect(within(now()).getByRole("link", { name: "Design “Sidebar”" }).getAttribute("href")).toBe("/designs/dz-1")
+    expect(within(now()).getByText(/revision 3 · proposed/)).toBeTruthy()
+    expect(within(now()).queryByRole("link", { name: "Open the plan" })).toBeNull()
+  })
+
   it("links a gate to the plan it decides on", () => {
     show({ run: { ...run, status: "running", current_step_id: "ask", needs_attention: true, attention_reason: "Build it?" }, steps: [stepRun("ask", 0, "Ask", "gate", "waiting")], attempts: [{ ...agentAttempt({ step_id: "ask", executor_type: "gate", status: "waiting", agent_session_id: undefined, agent_kind: undefined, working_dir: undefined }), needs_attention: true, attention_reason: "Build it?" }], artifacts: [], details: { ask: { title: "Build it?", options: ["Build it", "Stop"], plan: "pl-LEG-7-spec" } } })
     expect(within(now()).getByRole("link", { name: "Open the plan" }).getAttribute("href")).toBe("/plans/pl-LEG-7-spec")
