@@ -80,7 +80,8 @@ func TestAFlaggedBriefItemGoesBackToTheLoopAndTheReviewTakesAnotherPass(t *testi
 	}
 	brief, _ := r.worker.Store.GetReviewBrief(ctx, second.BriefID)
 	again, _ := r.worker.Store.ListReviewBriefItems(ctx, second.BriefID)
-	if brief.Revision != 2 || brief.PreviousID != result.BriefID || again[0].Change != service.BriefChangeUnchanged || again[0].Outcome != "" {
+	if brief.Revision != 2 || brief.PreviousID != result.BriefID || again[0].Change != service.BriefChangeUnchanged || again[0].Outcome != "" ||
+		again[0].PriorOutcome != service.BriefFlagged || again[0].PriorRevision != 1 {
 		t.Fatalf("second brief rev %d, items %+v", brief.Revision, again)
 	}
 	// The item the author disputed is back unchanged: it holds the gate

@@ -372,6 +372,84 @@ func TestAReentrysBriefHoldsTheGateOnlyOnWhatIsNew(t *testing.T) {
 	}
 }
 
+// briefTwiceFile writes a brief and waits for the operator to work through
+// it, twice, as a re-entry does.
+const briefTwiceFile = `schema_version: 2
+name: brief-twice
+title: Brief twice
+steps:
+  - id: open
+    title: Open
+    type: github.pr.review.open
+    with: {repo: acme/widget, pr_number: 12, brief: "true", human_gate: ready}
+  - id: pass
+    title: Pass
+    type: github.pr.review.pass
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: confirm
+    title: Confirm
+    type: github.pr.review.confirm
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: brief
+    title: Brief
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: gate
+    title: Work through the brief
+    type: github.pr.review.wait
+    with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
+  - id: again
+    title: Brief again
+    type: github.pr.review.brief
+    with: {loop: "${{ steps.open.outputs.loop_id }}"}
+  - id: gate_again
+    title: Work through what changed
+    type: github.pr.review.wait
+    with: {loop: "${{ steps.open.outputs.loop_id }}", mode: brief}
+`
+
+// A re-entry's brief whose items the operator all acknowledged before, and
+// whose subjects have not moved, holds nothing: the briefer's new words
+// for them do not reopen them, and the gate completes at once (LEG-775).
+func TestAReentrysBriefOfOnlyCarriedItemsDoesNotHoldTheGate(t *testing.T) {
+	r := newReviewRun(t, ReviewPassOptions{})
+	view := r.startFile(t, briefTwiceFile, nil)
+	task := view.Run.TaskID
+	r.tick()
+	r.submit(t, task, service.ReviewSubmission{Summary: "Looks right."})
+	for i := 0; i < 4 && r.briefer(t, task) == nil; i++ {
+		r.tick()
+	}
+	first, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{
+		briefItem(service.BriefKindDecision, "One", "q1", 1), briefItem(service.BriefKindUnverified, "Two", "q2", 4)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	if s := stepOf(t, r.show(t, view.Run.ID), "gate"); s.Status != service.WorkflowStepWaiting {
+		t.Fatalf("the first gate is %q", s.Status)
+	}
+	r.acknowledge(t, first.BriefID, "One", "Two")
+	for i := 0; i < 6 && r.briefer(t, task) == nil; i++ {
+		r.tick()
+	}
+	one, two := briefItem(service.BriefKindDecision, "One, put another way", "q1", 1), briefItem(service.BriefKindUnverified, "Two", "q2", 4)
+	one.WhyHuman, two.Check = "The operator owns this choice.", "Run it once by hand."
+	second, err := r.submitBrief(t, task, service.BriefSubmission{Items: []service.SubmittedBriefItem{one, two}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	view = r.show(t, view.Run.ID)
+	if s := stepOf(t, view, "gate_again"); s.Status != "succeeded" || view.Run.Status != "succeeded" {
+		t.Fatalf("gate_again %q (%s), run %q: %s", s.Status, s.Error, view.Run.Status, view.Run.Error)
+	}
+	rec, _ := r.worker.Store.GetReviewLoop(context.Background(), r.loopIDOfBrief(t, second.BriefID))
+	if pending, err := r.runs.Caller.BriefPending(context.Background(), rec); err != nil || pending != 0 {
+		t.Fatalf("pending %d, %v", pending, err)
+	}
+}
+
 func (r reviewRun) loopIDOfBrief(t *testing.T, briefID string) string {
 	t.Helper()
 	brief, err := r.worker.Store.GetReviewBrief(context.Background(), briefID)

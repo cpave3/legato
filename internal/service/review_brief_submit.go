@@ -253,18 +253,33 @@ func (s *ReviewPassService) checkAnchor(ctx context.Context, rec *store.ReviewLo
 	return anchor, ""
 }
 
-// markChanges marks each item against the brief's previous one by key: the
-// same key with the same text is unchanged and keeps an acknowledgement, with
-// other text changed, a new key new; each item of the previous brief this
-// one no longer has is added as resolved, with its outcome.
+// markChanges marks each item against the brief's previous one by key.
+// An item with a key the previous brief had is unchanged when what it is
+// about has not moved (sameSubject: the lines it points at, its severity),
+// however the briefer worded it, and changed otherwise; a new key is new.
+// An unchanged item carries an acknowledgement over, with the revision it
+// was given in (LEG-775). Any other earlier outcome (an acknowledgement of
+// what has since changed, a question, a flag) is not carried: the item
+// starts open, with that outcome kept as context. Each item of the previous
+// brief this one no longer has is added as resolved, with its outcome.
 func (s *ReviewPassService) markChanges(ctx context.Context, brief *store.ReviewBrief, items []store.ReviewBriefItem) ([]store.ReviewBriefItem, error) {
 	if brief.PreviousID == "" {
 		return items, nil
+	}
+	previousBrief, err := s.db.GetReviewBrief(ctx, brief.PreviousID)
+	if err != nil {
+		return nil, err
 	}
 	previous, err := s.db.ListReviewBriefItems(ctx, brief.PreviousID)
 	if err != nil {
 		return nil, err
 	}
+	return markAgainst(previous, previousBrief.Revision, items), nil
+}
+
+// markAgainst marks items against the items of the brief of revision
+// previousRevision, as markChanges says.
+func markAgainst(previous []store.ReviewBriefItem, previousRevision int, items []store.ReviewBriefItem) []store.ReviewBriefItem {
 	before := map[string]store.ReviewBriefItem{}
 	for _, item := range previous {
 		if item.Change != BriefChangeResolved {
@@ -277,15 +292,26 @@ func (s *ReviewPassService) markChanges(ctx context.Context, brief *store.Review
 			continue
 		}
 		delete(before, item.Key)
-		if old.Title == item.Title && old.WhyHuman == item.WhyHuman && old.CheckText == item.CheckText && old.Severity == item.Severity {
+		// Where the old item's outcome was given: in the previous brief,
+		// unless it carried it from an earlier one.
+		given := previousRevision
+		if old.CarriedRevision > 0 {
+			given = old.CarriedRevision
+		}
+		items[i].Change = BriefChangeChanged
+		if sameSubject(old, item) {
 			items[i].Change = BriefChangeUnchanged
-			// An acknowledgement stands; a question or a flag is asked
-			// again of the item as it now is.
-			if old.Outcome == BriefAcknowledged {
-				items[i].Outcome, items[i].OutcomeNote, items[i].OutcomeAt, items[i].OutcomeBy = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy
-			}
-		} else {
-			items[i].Change = BriefChangeChanged
+		}
+		switch {
+		case items[i].Change == BriefChangeUnchanged && old.Outcome == BriefAcknowledged:
+			items[i].Outcome, items[i].OutcomeNote, items[i].OutcomeAt, items[i].OutcomeBy = old.Outcome, old.OutcomeNote, old.OutcomeAt, old.OutcomeBy
+			items[i].CarriedRevision = given
+		case old.Outcome != "":
+			items[i].PriorOutcome, items[i].PriorOutcomeNote, items[i].PriorRevision = old.Outcome, old.OutcomeNote, given
+		default:
+			// Left open in the previous brief: what came before it still
+			// stands as context.
+			items[i].PriorOutcome, items[i].PriorOutcomeNote, items[i].PriorRevision = old.PriorOutcome, old.PriorOutcomeNote, old.PriorRevision
 		}
 	}
 	for _, old := range previous {
@@ -295,5 +321,52 @@ func (s *ReviewPassService) markChanges(ctx context.Context, brief *store.Review
 		old.ID, old.Change, old.CreatedAt = store.NewReviewBriefItemID(), BriefChangeResolved, ""
 		items = append(items, old)
 	}
-	return items, nil
+	return items
+}
+
+// briefSeverityRank orders the severities, low first.
+var briefSeverityRank = map[string]int{BriefSeverityLow: 1, BriefSeverityMedium: 2, BriefSeverityHigh: 3}
+
+// sameSubject says whether a later item of the same key is about what the
+// earlier one was: its severity no higher, and every line it points at one
+// the earlier item showed (each anchor's excerpt a run of lines of an
+// earlier anchor's on the same path and side). An anchor whose lines could
+// not be read matches only the same range. The briefer's words are not
+// compared: it writes each item afresh.
+func sameSubject(old, item store.ReviewBriefItem) bool {
+	if briefSeverityRank[item.Severity] > briefSeverityRank[old.Severity] {
+		return false
+	}
+	var was, now []BriefAnchor
+	_ = json.Unmarshal([]byte(old.Anchors), &was)
+	_ = json.Unmarshal([]byte(item.Anchors), &now)
+	for _, a := range now {
+		shown := false
+		for _, b := range was {
+			if a.Path != b.Path || a.Side != b.Side {
+				continue
+			}
+			if a.Excerpt == "" || b.Excerpt == "" {
+				shown = shown || (a.StartLine == b.StartLine && a.EndLine == b.EndLine)
+				continue
+			}
+			shown = shown || containsLines(b.Excerpt, a.Excerpt)
+		}
+		if !shown {
+			return false
+		}
+	}
+	return true
+}
+
+// containsLines says whether the lines of part are a run of the lines of
+// whole.
+func containsLines(whole, part string) bool {
+	w, p := strings.Split(whole, "\n"), strings.Split(part, "\n")
+	for i := 0; i+len(p) <= len(w); i++ {
+		if slices.Equal(w[i:i+len(p)], p) {
+			return true
+		}
+	}
+	return false
 }
