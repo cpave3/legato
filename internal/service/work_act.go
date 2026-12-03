@@ -469,10 +469,10 @@ func (done *WorkComputed) ended(row store.WorkActRow) bool {
 // of the item's out.
 func (f *WorkFacts) settling(id string) bool {
 	pr := f.prNamed(id)
-	if pr == nil || !pr.open() || !slices.Contains([]string{PRUnknown, PRReady, PRNeedsReview, PRFailing}, pr.Verdict.State) {
+	if pr == nil || !pr.open() || !slices.Contains([]string{PRUnknown, PRRechecking, PRReady, PRNeedsReview, PRFailing}, pr.Verdict.State) {
 		return false
 	}
-	return slices.ContainsFunc(f.openPRs(), func(pr *WorkPRFact) bool { return pr.Verdict.State == PRUnknown || pr.MergeState == githubMergeUnknown })
+	return slices.ContainsFunc(f.openPRs(), func(pr *WorkPRFact) bool { return prSettling(pr.Verdict.State) || pr.MergeState == githubMergeUnknown })
 }
 
 // ReadWaiting reads the pull requests that were opened to be merged or

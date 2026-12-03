@@ -96,7 +96,7 @@ func workRunning(target *WorkTargetFact) string {
 // review. One that was not read since a push, or whose merge GitHub works
 // out, says nothing.
 func workReviewed(target *WorkTargetFact) string {
-	if target.State == PRUnread || target.State == PRUnknown {
+	if target.State == PRUnread || prSettling(target.State) {
 		return WorkUnknown
 	}
 	return target.met(target.State != PRNeedsReview)
@@ -105,7 +105,7 @@ func workReviewed(target *WorkTargetFact) string {
 // workMergedBy is met once a pull request is ready no more: it merged, or it
 // is its author's agent's again.
 func workMergedBy(target *WorkTargetFact) string {
-	if target.State == PRUnread || target.State == PRUnknown {
+	if target.State == PRUnread || prSettling(target.State) {
 		return WorkUnknown
 	}
 	return target.met(target.State != PRReady)

@@ -32,10 +32,19 @@ const (
 	PRBlocked          = "blocked"
 	// PRUnknown is GitHub still working it out.
 	PRUnknown = "unknown"
+	// PRRechecking is a pull request that was ready at this head while
+	// GitHub works out again whether it merges, as it does after its base
+	// moves (LEG-780). It is not ready: nothing merges it, counts it ready
+	// or tells of it as ready until GitHub settles again.
+	PRRechecking = "rechecking"
 	// PRReady is GitHub letting it merge now, every check done and passing
 	// (or failing on the base too).
 	PRReady = "ready"
 )
+
+// prSettling says GitHub works out whether a pull request merges: it has
+// not said (PRUnknown), or it said and is checking again (PRRechecking).
+func prSettling(state string) bool { return state == PRUnknown || state == PRRechecking }
 
 // CheckCancelled is a check whose latest run was cancelled: neither passing
 // nor failing.
@@ -85,8 +94,9 @@ type PRStatus struct {
 	InMergeQueue bool `json:"in_merge_queue,omitempty"`
 	// MergedAt is when it merged, "" until it has.
 	MergedAt string `json:"merged_at,omitempty"`
-	// Rechecking says GitHub works out again whether a pull request that
-	// conflicted at this head still does: the conflict stands meanwhile.
+	// Rechecking says GitHub works out again whether a pull request it had
+	// settled at this head merges: a conflict stands meanwhile, and one that
+	// merged is rechecking (PRRechecking), not ready.
 	Rechecking bool `json:"rechecking,omitempty"`
 	// ChecksUnread says the head's checks were not all read.
 	ChecksUnread bool      `json:"checks_unread,omitempty"`
@@ -284,6 +294,9 @@ func (s PRStatus) reasons() []PRReason {
 	}
 	if !s.Draft && s.MergeState == "BLOCKED" && !s.blockExplained() {
 		add(PRBlocked, "Blocked by branch protection")
+	}
+	if len(out) == 0 && s.Rechecking && !s.ChecksUnread {
+		add(PRRechecking, "Was ready: GitHub is checking again whether it merges")
 	}
 	if len(out) == 0 && (s.ChecksUnread || s.unsettledMerge()) {
 		text := "GitHub is working out if it merges"

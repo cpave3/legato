@@ -264,7 +264,7 @@ func (r *workConditionReader) reviewsOwed(taskID string) map[string]bool {
 // unread says what a pull request's merge waits for is not known now: it was
 // pushed to, or GitHub works it out.
 func (pr *WorkPRFact) unread() bool {
-	return pr.Verdict.State == PRUnread || pr.Verdict.State == PRUnknown
+	return pr.Verdict.State == PRUnread || prSettling(pr.Verdict.State)
 }
 
 // operatorDone says why the operator cannot give the review a pull request

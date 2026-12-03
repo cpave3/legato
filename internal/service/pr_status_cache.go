@@ -28,8 +28,14 @@ func recordPRStatuses(ctx context.Context, db *store.Store, bus *events.Bus, rep
 	before := prStatuses(ctx, db, repo, numbers)
 	for _, read := range reads {
 		status := newPRStatus(repo, read, at)
+		// GitHub says UNKNOWN while it works out again whether a pull
+		// request merges, as it does after its base moves. What it had
+		// settled at this head stands meanwhile, marked rechecking: a
+		// conflict still conflicts, and a pull request that merged is
+		// rechecking, not ready (LEG-780). Each reader catching GitHub
+		// mid-recompute no longer flips it to "working it out".
 		if old, ok := before[read.Number]; ok && status.State == "open" && status.Mergeable == githubMergeUnknown &&
-			old.Head == status.Head && old.Mergeable == githubConflicting {
+			old.Head == status.Head && (old.Mergeable == githubConflicting || old.Mergeable == githubMergeable) {
 			status.Mergeable, status.MergeState, status.Rechecking = old.Mergeable, old.MergeState, true
 		}
 		if status.Author == "" {
@@ -215,7 +221,7 @@ type PRStatusView struct {
 }
 
 var verdictTones = map[string]string{
-	PRMerged: "done", PRReady: "live", PRConflicts: "error", PRFailing: "error", PRChangesRequested: "error",
+	PRMerged: "done", PRReady: "live", PRRechecking: "live", PRConflicts: "error", PRFailing: "error", PRChangesRequested: "error",
 	PRCancelled: "needs", PRRunning: "needs", PRNeedsReview: "needs", PRBehind: "needs", PRBlocked: "needs",
 }
 
