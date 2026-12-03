@@ -218,7 +218,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/plans/{plan_id}/approve", ClassChange, "Approve a plan"},
 	{"POST", "/api/plans/{plan_id}/reject", ClassChange, "Reject a plan"},
 	{"POST", "/api/plans/{plan_id}/reopen", ClassChange, "Reopen a plan"},
-	{"GET", "/api/designs", ClassRead, "List the designs that wait for a verdict"},
+	{"GET", "/api/designs", ClassRead, "List the designs that wait for a verdict; with ?all=true, every design, grouped for the Designs page"},
 	{"GET", "/api/designs/{design_id}", ClassRead, "Read a design at a revision, with its frames and comments"},
 	{"POST", "/api/designs/{design_id}/comments", ClassChange, "Pin a comment on a design, or comment on it"},
 	{"PATCH", "/api/designs/{design_id}/comments/{comment_id}", ClassChange, "Edit or resolve a design comment"},

@@ -16,6 +16,8 @@ import (
 type DesignService interface {
 	TaskDesigns(context.Context, string) ([]service.DesignListItem, error)
 	Proposed(context.Context) ([]service.DesignListItem, error)
+	List(context.Context) ([]service.DesignPageItem, error)
+	WaitingCount(context.Context) (int, error)
 	Design(context.Context, string, int) (*service.DesignView, error)
 	AddComment(context.Context, string, service.DesignCommentInput) (*store.DesignComment, error)
 	UpdateComment(context.Context, string, string, string) (*store.DesignComment, error)
@@ -110,7 +112,15 @@ func (s *Server) designQueueHandler() http.HandlerFunc {
 		if !s.designReady(w, r, http.MethodGet) {
 			return
 		}
-		items, err := s.designs.Proposed(r.Context())
+		// ?all=true is every design, grouped for the Designs page
+		// (LEG-792); without it, the designs that wait for a verdict.
+		var items any
+		var err error
+		if all, _ := strconv.ParseBool(r.URL.Query().Get("all")); all {
+			items, err = s.designs.List(r.Context())
+		} else {
+			items, err = s.designs.Proposed(r.Context())
+		}
 		if err != nil {
 			s.writeDesignError(w, err)
 			return
@@ -235,4 +245,13 @@ func (s *Server) StartDesignEvents() {
 			}
 		}
 	}()
+}
+
+// waitingDesigns is how many designs wait for the operator, for the rail;
+// none without a design service.
+func (s *Server) waitingDesigns(ctx context.Context) (int, error) {
+	if s.designs == nil {
+		return 0, nil
+	}
+	return s.designs.WaitingCount(ctx)
 }

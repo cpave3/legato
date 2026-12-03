@@ -93,7 +93,14 @@ func (p *PlanService) List(ctx context.Context) ([]PlanListItem, error) {
 // waitingGates are the gates that wait, by the plan each names; of two on
 // one plan, the older.
 func (p *PlanService) waitingGates(ctx context.Context, planIDs []string) (map[string]*PlanGate, error) {
-	attempts, err := p.store.ListWaitingWorkflowAttemptsByExecutor(ctx, workflowengine.GateStepType)
+	return waitingGatesBy(ctx, p.store, func(details GateDetails) []string { return gatePlans(details, planIDs) })
+}
+
+// waitingGatesBy are the gates that wait, by each subject names gives
+// them; of two on one subject, the older. The Plans and Designs pages
+// share it.
+func waitingGatesBy(ctx context.Context, s *store.Store, names func(GateDetails) []string) (map[string]*PlanGate, error) {
+	attempts, err := s.ListWaitingWorkflowAttemptsByExecutor(ctx, workflowengine.GateStepType)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +109,7 @@ func (p *PlanService) waitingGates(ctx context.Context, planIDs []string) (map[s
 	for _, attempt := range attempts {
 		view, read := runs[attempt.RunID]
 		if !read {
-			if view, err = p.store.GetWorkflowRun(ctx, attempt.RunID); err != nil {
+			if view, err = s.GetWorkflowRun(ctx, attempt.RunID); err != nil {
 				return nil, err
 			}
 			runs[attempt.RunID] = view
@@ -112,9 +119,9 @@ func (p *PlanService) waitingGates(ctx context.Context, planIDs []string) (map[s
 			continue
 		}
 		gate := &PlanGate{RunID: attempt.RunID, RunTitle: view.Run.WorkflowTitle, Step: attempt.Path, Title: details.Title, Options: details.Options}
-		for _, planID := range gatePlans(details, planIDs) {
-			if gates[planID] == nil {
-				gates[planID] = gate
+		for _, id := range names(details) {
+			if gates[id] == nil {
+				gates[id] = gate
 			}
 		}
 	}

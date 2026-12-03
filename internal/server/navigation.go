@@ -43,6 +43,8 @@ type navigationSummary struct {
 	Attention int `json:"attention"`
 	Review    int `json:"review"`
 	Plans     int `json:"plans"`
+	// Designs counts the designs waiting for the operator (LEG-792).
+	Designs int `json:"designs"`
 	// WorkflowAttention counts the runs a decision of a work item is of.
 	WorkflowAttention int `json:"workflow_attention"`
 	// Agents counts the agents whose glance is Working or Needs you.
@@ -132,6 +134,10 @@ func (s *Server) navigationSummaryHandler() http.HandlerFunc {
 			return
 		}
 		if summary.Plans, err = plans.QueueCount(r.Context()); err != nil {
+			s.writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if summary.Designs, err = s.waitingDesigns(r.Context()); err != nil {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
