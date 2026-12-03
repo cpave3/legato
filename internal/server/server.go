@@ -333,6 +333,7 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/review/tours/{tour_id}/request-plan", s.reviewRequestPlanHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/regenerate", s.reviewRegenerateHandler())
 	mux.HandleFunc("/api/review/tours/{tour_id}/complete", s.reviewCompleteHandler())
+	mux.HandleFunc("/api/plans", s.plansHandler())
 	mux.HandleFunc("/api/plans/queue", s.planQueueHandler())
 	mux.HandleFunc("/api/plans/{plan_id}", s.planHandler())
 	mux.HandleFunc("/api/plans/{plan_id}/revisions", s.planRevisionsHandler())

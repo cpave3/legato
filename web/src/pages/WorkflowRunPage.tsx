@@ -269,6 +269,7 @@ function GateNow({ view, step, runId, refresh }: { view: WorkflowRunView; step: 
   return <NowPanel tone={askedTone(view, step, "idle")} heading={gate?.title || step.title}
     actions={options.map((option, i) => <Button key={option} variant={i === 0 ? "primary" : option.toLowerCase() === "stop" ? "ghost" : "outline"} disabled={busy} onClick={() => { void act(`choose:${option}`) }}>{option}</Button>)}>
     {gate?.body && <p className="whitespace-pre-wrap">{gate.body}</p>}
+    {gate?.plan && <p className="mt-1"><Link className="text-lw-accent underline" to={`/plans/${encodeURIComponent(gate.plan)}`}>Open the plan</Link></p>}
     {error && <p role="alert" className="mt-1 text-lw-error">{error}</p>}
   </NowPanel>
 }

@@ -169,6 +169,7 @@ steps:
       title: The critic's blocking findings are still open
       body: ${{ steps.rounds.outputs.last.open }}
       options: [Accept as it stands, Stop]
+      plan: ${{ steps.open.outputs.plan_id }}
   - id: close
     title: Close the refinement
     type: refine.close

@@ -190,6 +190,11 @@ describe("WorkflowRunPage", () => {
     await waitFor(() => expect(stepAction).toHaveBeenCalledWith("", "wr-1", "ask", "choose:Hold"))
   })
 
+  it("links a gate to the plan it decides on", () => {
+    show({ run: { ...run, status: "running", current_step_id: "ask", needs_attention: true, attention_reason: "Build it?" }, steps: [stepRun("ask", 0, "Ask", "gate", "waiting")], attempts: [{ ...agentAttempt({ step_id: "ask", executor_type: "gate", status: "waiting", agent_session_id: undefined, agent_kind: undefined, working_dir: undefined }), needs_attention: true, attention_reason: "Build it?" }], artifacts: [], details: { ask: { title: "Build it?", options: ["Build it", "Stop"], plan: "pl-LEG-7-spec" } } })
+    expect(within(now()).getByRole("link", { name: "Open the plan" }).getAttribute("href")).toBe("/plans/pl-LEG-7-spec")
+  })
+
   it("shows a paused step's failure with its link, and retries, skips or stops it", async () => {
     stepAction.mockResolvedValue({})
     show({ run: { ...run, status: "waiting", current_step_id: "open", needs_attention: true, attention_reason: "Step failed: Open the loop: held (/workflows/runs/wr-9)" }, steps: [stepRun("open", 0, "Open the loop", "task.context", "paused", { error: "another loop holds it", error_code: "review_loop_active", error_link: "/workflows/runs/wr-9" })], attempts: [], artifacts: [] })

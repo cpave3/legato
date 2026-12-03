@@ -26,6 +26,14 @@ A plan has a `kind` (`plan` by default, `spec`, `triage`, `design`; `store.PlanK
 
 **Reading by task.** `GET /api/tasks/{id}/plans` (`PlanService.TaskPlans`) lists a task's plans newest first, whatever their status, each as a `PlanQueueItem` (`plan_id`, `name`, `title`, `summary`, `status`, `revision`, `unanswered_required`, `updated_at`, `kind`, `approval`); `404` for a task that does not exist. `GET /api/plans/{plan_id}` reads one: `revision.markdown`, `plan.status`, `plan.latest_revision`. Both are classed `read`, so the Reeve reads them without asking. A plan an agent submitted on a worker instance stays in the worker's database: the main does not see the plans of a task while it is away.
 
+**The Plans page** (LEG-776). `GET /api/plans` (`PlanService.List`, `plan_list.go`; classed `read`) lists every plan, published ones included, each a `PlanListItem`: the `PlanQueueItem` fields, `group` and, for one a gate waits on, `gate` (`PlanGate`: `run_id`, `run_title`, `step`, `title`, `options`). Groups, in this order and each newest first:
+
+- `waiting` (`PlanGroupWaiting`): `proposed`, or named by a workflow gate that waits (`executor_type = 'gate'`, `status = 'waiting'`; `waitingGates`). A gate names a plan with its `plan` field; a gate without one names each plan its details link as `/plans/<id>` (`gatePlans`, `linkedPlans`), for workflows written before the field. A link is matched against the plan IDs themselves, written as is (as `plan.publish`'s `url` writes it) or path-escaped, the longest the link holds in full, since an ID may hold any character, parentheses included. The plan ID is matched whatever the plan's task.
+- `recent` (`PlanGroupRecent`): any other plan whose `updated_at` is within `PlanRecentWindow` (7 days).
+- `older` (`PlanGroupOlder`): the rest.
+
+`/api/plans/queue`, `QueueCount` and every other reader of open plans keep testing `status = 'proposed'`: a published plan is still never a plan decision in Attention, Needs you or the navigation badge, since its gate is a decision of its own. The web page (`PlanQueuePage`) shows **Waiting for you** with each gate's options (`choose:<option>` through `/api/workflow-runs/{id}/steps/{step}/action`; Stop asks first) and a link to the run, **Recently updated**, and **All plans** folded, filtered by kind and status. It reads `plans` again on `plan_changed` and on a run's `workflow_changed`. The TUI's plan queue (`P`) is unchanged.
+
 Review-origin submissions record `--review-pass` and `--finding` (or `LEGATO_REVIEW_PASS_ID`, comma-separated `LEGATO_REVIEW_FINDING_IDS`) as the plan's origin. `GET /api/tasks/{id}/artifacts` returns the lineage edges; see [Reviews](reviews.md).
 
 ### Visual checks

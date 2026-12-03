@@ -25,6 +25,7 @@ describe("invalidationsFor", () => {
       { queryKey: [base, "review-queue", false], exact: true },
       { queryKey: [base, "review-queue", true], exact: true },
       { queryKey: [base, "review-brief"], exact: false },
+      { queryKey: [base, "plans"], exact: true },
     ])
   })
 
@@ -85,7 +86,7 @@ describe("invalidationsFor", () => {
 
   it("keeps what the other messages refresh", () => {
     expect(keysOf({ type: "plan_changed", plan_id: "p-1" })).toEqual([
-      { queryKey: [base, "plan-queue"], exact: true },
+      { queryKey: [base, "plans"], exact: true },
       { queryKey: [base, "plan", "p-1"], exact: false },
       { queryKey: [base, "navigation-summary"], exact: true },
     ])

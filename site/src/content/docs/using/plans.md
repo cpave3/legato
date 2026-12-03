@@ -116,6 +116,7 @@ An agent can also withdraw a plan that is not yet approved, with `legato plan wi
 Some documents are for reading, not for approving: a spec a workflow refines, a triage report, a design. They are plans that need no approval, and their status is **published**.
 
 - A published plan never enters the plan queue, [Attention](/legato/using/attention/) or Needs you, and has no Approve, Request changes or Reject. You can still comment on it and ask about it.
+- When a workflow asks you about it with a [gate](/legato/using/workflows/#asking-you-the-gate-step), such as "Approve the spec to build it?", the gate is the decision. The Plans page lists the plan under **Waiting for you** with the gate's choices.
 - Each plan has a **kind**: `plan` (the default), `spec`, `triage` or `design`. The plan's page and the task's **Plans** tab show it as a label.
 - A workflow publishes one with the `plan.publish` step, or the `refine` workflow does for each round (see [Workflows](/legato/using/workflows/#publishing-a-plan-planpublish)). An agent publishes one with `legato plan submit <bundle> --kind spec --no-approval`.
 - A workflow reads one back with the `plan.read` step, the latest revision or the one it names, to put in an agent's prompt or pass on as a file (see [Workflows](/legato/using/workflows/#reading-a-plan-planread)).
@@ -142,7 +143,13 @@ When the `refine` workflow refines a document, each critic's findings appear on 
 
 ## Reading a plan in the web UI
 
-Open **Plans** in the navigation, or go to `/plans`. The queue lists the plans that need a decision. Open one to read it.
+Open **Plans** in the navigation, or go to `/plans`. It lists every plan in three groups:
+
+- **Waiting for you**: plans that are proposed, and published plans a workflow's gate waits on. A row with a gate shows its question, a button for each choice, and **Open run**. **Stop** asks before it ends the run.
+- **Recently updated**: the other plans changed in the last 7 days.
+- **All plans**: every plan, folded until you open it. Filter it by **Kind** and **Status**.
+
+Each row shows the kind, the task, the status, the revision and when the plan was last updated. Open one to read it.
 
 - **Questions.** Answer the agent's questions in the plan. You cannot approve until every required one has an answer.
 - **Kinds and revisions.** The kind is beside the title, and **Revision** and **Compare with** below it (see [Revisions and the diff](#revisions-and-the-diff)).

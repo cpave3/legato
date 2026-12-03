@@ -7,6 +7,12 @@ export type PlanStatus = "proposed" | "changes_requested" | "approved" | "reject
 export type PlanKind = "plan" | "spec" | "triage" | "design"
 
 export interface PlanQueueItem { plan_id:string; task_id:string; name:string; title:string; summary:string; status:PlanStatus; revision:number; unanswered_required:number; updated_at:string; kind?:PlanKind; approval?:"required"|"none" }
+// A plan on the Plans page (GET /api/plans, LEG-776): its group (waiting for
+// the operator, changed in the last 7 days, or older) and the workflow gate
+// that waits on it, if any.
+export type PlanGroup = "waiting" | "recent" | "older"
+export interface PlanGate { run_id:string; run_title:string; step:string; title:string; options:string[] }
+export interface PlanListItem extends PlanQueueItem { group:PlanGroup; gate?:PlanGate }
 export interface Plan { id:string; task_id:string; name:string; title:string; summary:string; status:PlanStatus; latest_revision:number; approved_at?:string; rejected_at?:string; cleanup_after_implementation:boolean; source_bundle_path:string; completed_at?:string; created_at:string; updated_at:string; kind?:PlanKind; approval?:"required"|"none"; source?:"agent"|"workflow" }
 export interface PlanRevision { id:string; plan_id:string; revision:number; markdown:string; manifest_json:string; created_at:string }
 export interface PlanQuestion { id:string; key:string; kind:"single_choice"|"multiple_choice"|"free_text"; prompt:string; rationale:string; required:boolean; options_json:string; recommended_json:string }
@@ -28,7 +34,7 @@ async function ok(response:Response):Promise<void> { if (!response.ok) throw new
 const path = (id:string) => `/api/plans/${encodeURIComponent(id)}`
 const send = (baseUrl:string, target:string, body?:unknown, method="POST") => apiFetch(baseUrl, target, { method, ...(body === undefined ? {} : { headers:{"Content-Type":"application/json"}, body:JSON.stringify(body) }) })
 
-export const fetchPlanQueue = async (baseUrl:string) => json<PlanQueueItem[]>(await apiFetch(baseUrl, "/api/plans/queue"))
+export const fetchPlans = async (baseUrl:string) => json<PlanListItem[]>(await apiFetch(baseUrl, "/api/plans"))
 export const fetchPlan = async (baseUrl:string, id:string, revision?:number) => json<PlanView>(await apiFetch(baseUrl, revision ? `${path(id)}?revision=${revision}` : path(id)))
 export const fetchPlanRevisions = async (baseUrl:string, id:string) => json<PlanRevision[]>(await apiFetch(baseUrl, `${path(id)}/revisions`))
 export const respondToPlanQuestion = async (baseUrl:string,id:string,key:string,body:{values?:string[];text?:string}) => ok(await send(baseUrl,`${path(id)}/responses/${encodeURIComponent(key)}`,body,"PUT"))

@@ -13,6 +13,7 @@ import (
 
 type PlanService interface {
 	Queue(context.Context) ([]service.PlanQueueItem, error)
+	List(context.Context) ([]service.PlanListItem, error)
 	TaskPlans(context.Context, string) ([]service.PlanQueueItem, error)
 	Plan(context.Context, string) (*service.PlanView, error)
 	PlanAt(context.Context, string, int) (*service.PlanView, error)
@@ -49,6 +50,17 @@ func (s *Server) writePlanError(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) planQueueHandler() http.HandlerFunc {
+	return s.planListHandler(func(ctx context.Context) (any, error) { return s.plans.Queue(ctx) })
+}
+
+// plansHandler lists every plan for the Plans page, grouped: waiting for
+// the operator, changed in the last 7 days, the rest (LEG-776).
+func (s *Server) plansHandler() http.HandlerFunc {
+	return s.planListHandler(func(ctx context.Context) (any, error) { return s.plans.List(ctx) })
+}
+
+// planListHandler answers a GET with what list reads from the plan service.
+func (s *Server) planListHandler(list func(context.Context) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -57,7 +69,7 @@ func (s *Server) planQueueHandler() http.HandlerFunc {
 		if !s.requirePlanService(w) {
 			return
 		}
-		items, err := s.plans.Queue(r.Context())
+		items, err := list(r.Context())
 		if err != nil {
 			s.writePlanError(w, err)
 			return

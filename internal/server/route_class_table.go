@@ -204,6 +204,7 @@ var routeClassTable = []routeClassEntry{
 	{"POST", "/api/review/tours/{tour_id}/complete", ClassChange, "Complete a review"},
 
 	// Plans
+	{"GET", "/api/plans", ClassRead, "List every plan, grouped for the Plans page"},
 	{"GET", "/api/plans/queue", ClassRead, "List the plans"},
 	{"GET", "/api/plans/{plan_id}", ClassRead, "Read a plan"},
 	{"GET", "/api/plans/{plan_id}/revisions", ClassRead, "List a plan's revisions"},

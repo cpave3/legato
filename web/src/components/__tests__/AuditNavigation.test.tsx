@@ -9,7 +9,7 @@ vi.mock("../../hooks/useWebSocket", () => ({ useWebSocket: () => ({ connected: t
 vi.mock("../../hooks/useSettings", () => ({ useSettings: () => ({ data: undefined }) }))
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ servers: [], activeServerName: "Local", baseUrl: "", setActiveServer: vi.fn() }) }))
 vi.mock("../../hooks/useReview", () => ({ useReviewQueue: () => ({ data: [] }) }))
-vi.mock("../../hooks/usePlan", () => ({ usePlanQueue: () => ({ data: [] }) }))
+vi.mock("../../hooks/usePlan", () => ({ usePlans: () => ({ data: [] }) }))
 vi.mock("../../hooks/useAttention", () => ({ useAttention: () => ({ data: [] }) }))
 vi.mock("../../hooks/useWorkflow", () => ({ useWorkflowRuns: () => ({ data: [] }) }))
 vi.mock("../attention/NeedsYouRail", () => ({ NeedsYouRail: () => null }))
