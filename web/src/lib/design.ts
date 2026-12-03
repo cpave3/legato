@@ -22,6 +22,28 @@ export interface DesignListItem {
 
 export interface DesignList { designs: DesignListItem[]; content_origin: string }
 
+// A workflow gate that waits on a design (LEG-780): its run and question.
+export interface DesignGate {
+  run_id: string
+  run_title: string
+  step: string
+  title: string
+  options: string[]
+}
+
+// A design on the Designs page (GET /api/designs?all=true, LEG-792): its
+// task's key and title, and its group (waiting for the operator, changed in
+// the last 7 days, or older).
+export interface DesignPageItem extends DesignListItem {
+  task_key: string
+  task_title: string
+  task_archived?: boolean
+  group: "waiting" | "recent" | "older"
+  gate?: DesignGate
+}
+
+export interface DesignPage { designs: DesignPageItem[]; content_origin: string }
+
 export interface Design {
   id: string
   task_id: string
@@ -117,6 +139,10 @@ const send = (baseUrl: string, target: string, body: unknown, method = "POST") =
 
 export const fetchTaskDesigns = async (baseUrl: string, taskId: string) =>
   json<DesignList>(await apiFetch(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/designs`))
+
+// Every design, grouped for the Designs page.
+export const fetchAllDesigns = async (baseUrl: string) =>
+  json<DesignPage>(await apiFetch(baseUrl, "/api/designs?all=true"))
 
 export const fetchDesign = async (baseUrl: string, id: string, revision = 0) =>
   json<DesignView>(await apiFetch(baseUrl, `${path(id)}${revision > 0 ? `?revision=${revision}` : ""}`))

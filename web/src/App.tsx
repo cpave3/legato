@@ -5,7 +5,7 @@ import { TokenPrompt } from "./components/TokenPrompt"
 import { AgentsPage } from "./pages/Agents"
 import { BoardPage } from "./pages/Board"
 import {
-  AttentionPage, AuditPage, DesignPage, LearningDetailPage, LearningsPage, MacrosPage, MissionControlPage, MissionItemPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage, UsagePage,
+  AttentionPage, AuditPage, DesignPage, DesignsPage, LearningDetailPage, LearningsPage, MacrosPage, MissionControlPage, MissionItemPage, PlanPage, PlanQueuePage, RemotePage, ReportsPage, UsagePage,
   ReviewBriefPage, ReviewQueuePage, ReviewTourPage, SessionHistoryPage, SettingsPage, ShippingPage, WorkflowEditPage,
   WorkflowPage, WorkflowRunPage, WorkflowsPage,
 } from "./pages/lazyPages"
@@ -71,6 +71,7 @@ export default function App() {
           <Route path="/shipping" element={<ShippingPage />} />
           <Route path="/plans" element={<PlanQueuePage />} />
           <Route path="/plans/:planId" element={<PlanPage />} />
+          <Route path="/designs" element={<DesignsPage />} />
           <Route path="/designs/:designId" element={<DesignPage />} />
           <Route path="/workflows" element={<WorkflowsPage />} />
           <Route path="/workflows/runs/:runId" element={<WorkflowRunPage />} />

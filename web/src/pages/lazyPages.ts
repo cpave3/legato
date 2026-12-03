@@ -13,6 +13,7 @@ export const ShippingPage = lazy(() => import("./ShippingPage").then(m => ({ def
 export const PlanQueuePage = lazy(() => import("./PlanQueuePage").then(m => ({ default: m.PlanQueuePage })))
 export const PlanPage = lazy(() => import("./PlanPage").then(m => ({ default: m.PlanPage })))
 export const DesignPage = lazy(() => import("./DesignPage").then(m => ({ default: m.DesignPage })))
+export const DesignsPage = lazy(() => import("./DesignsPage").then(m => ({ default: m.DesignsPage })))
 export const WorkflowsPage = lazy(() => import("./WorkflowsPage").then(m => ({ default: m.WorkflowsPage })))
 export const WorkflowRunPage = lazy(() => import("./WorkflowRunPage").then(m => ({ default: m.WorkflowRunPage })))
 export const WorkflowPage = lazy(() => import("./WorkflowPage").then(m => ({ default: m.WorkflowPage })))

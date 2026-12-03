@@ -47,3 +47,12 @@ it("links Shipping beside Review", () => {
   const names = screen.getAllByRole("link").map(link => link.getAttribute("aria-label") ?? link.textContent)
   expect(names.indexOf("Shipping")).toBe(names.indexOf("Review") + 1)
 })
+
+it("links Designs after Plans, with its waiting count", () => {
+  render(<MemoryRouter initialEntries={["/designs/dz-1"]}><NavRail sections={navSections({ designs: 2 })} connected servers={[]} activeServerName="Local" baseUrl="" onSwitchServer={() => {}} /></MemoryRouter>)
+  const designs = screen.getByRole("link", { name: "Designs: 2 to decide" })
+  expect(designs).toHaveAttribute("href", "/designs")
+  expect(designs).toHaveAttribute("aria-current", "page")
+  const names = screen.getAllByRole("link").map(link => link.getAttribute("aria-label") ?? link.textContent)
+  expect(names.indexOf("Designs: 2 to decide")).toBe(names.indexOf("Plans") + 1)
+})

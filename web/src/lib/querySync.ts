@@ -49,6 +49,8 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
     case "design_changed":
       // A design's revision, comment or verdict (LEG-768).
       if (message.design_id) prefix([baseUrl, "design", message.design_id])
+      exact(queryKeys.designs(baseUrl))
+      exact(queryKeys.navigationSummary(baseUrl))
       break
     case "attention_changed":
       exact(queryKeys.attention(baseUrl))
@@ -89,9 +91,10 @@ export function invalidationsFor(message: WSMessage, baseUrl: string): Invalidat
         exact(queryKeys.reviewQueue(baseUrl, false))
         exact(queryKeys.reviewQueue(baseUrl, true))
         prefix([baseUrl, "review-brief"])
-        // A gate that waits, or no longer waits, on a plan moves it on
-        // the Plans page.
+        // A gate that waits, or no longer waits, on a plan or a design
+        // moves it on the Plans or Designs page.
         exact(queryKeys.plans(baseUrl))
+        exact(queryKeys.designs(baseUrl))
       }
       break
     case "agent_ui_changed":

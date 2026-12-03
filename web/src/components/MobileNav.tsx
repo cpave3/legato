@@ -33,7 +33,7 @@ export function MobileTabBar({ sections, connected, moreOpen, onMore }: {
   // ensemble's grid and its count.
   const agents: NavSection = { ...sections.agents, icon: navIcons.ensemble, count: sections.ensemble.count, tone: "live", noun: sections.ensemble.noun }
   const tabs = [sections.mission, sections.board, agents, sections.review]
-  const rest = [sections.plans, sections.learning, sections.workflows]
+  const rest = [sections.plans, sections.designs, sections.learning, sections.workflows]
   const restCount = rest.reduce((sum, section) => sum + (section.count ?? 0), 0)
   const restActive = moreOpen || [...rest, sections.shipping, sections.macros, sections.reports, sections.remote, sections.audit, sections.settings].some((section) => sectionActive(section, pathname, search))
 
@@ -182,6 +182,7 @@ export function MoreSheet({ sections, connected, servers, activeServerName, base
           <Group label="Queues">
             <SectionRow section={sections.shipping} onClick={onClose} />
             <SectionRow section={sections.plans} />
+            <SectionRow section={sections.designs} />
             <SectionRow section={sections.learning} />
           </Group>
           <Group label="Tools">

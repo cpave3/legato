@@ -4,6 +4,8 @@ export interface NavigationSummary {
   attention: number
   review: number
   plans: number
+  // Designs waiting for the operator; absent from an older server.
+  designs?: number
   workflow_attention: number
   agents: number
   // Learnings waiting for a decision; absent from an older server.

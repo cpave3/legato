@@ -25,6 +25,8 @@ export const queryKeys = {
   // Keyed by the brief too: a later revision's heads are other changes.
   reviewBriefDiff: (baseUrl: string, loopId: string, briefId: string) => [baseUrl, "review-brief-diff", loopId, briefId] as const,
   plans: (baseUrl: string) => [baseUrl, "plans"] as const,
+  // Every design, grouped for the Designs page (LEG-792).
+  designs: (baseUrl: string) => [baseUrl, "designs"] as const,
   plan: (baseUrl: string, planId: string) => [baseUrl, "plan", planId] as const,
   // A design at a revision (0: the latest); every revision's refreshes
   // through the prefix [baseUrl, "design", designId].
