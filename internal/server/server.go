@@ -116,15 +116,17 @@ type Server struct {
 	taskStacks            TaskStackService
 	relatedAgents         RelatedAgentsService
 	reviewLoops           ReviewLoopLookup
-	shipping              ShippingSource
-	reviewAuthors         ReviewAuthors
-	agentGraph            AgentGraphService
-	agentLoad             AgentLoadService
-	workItems             WorkItems
-	preparing             preparingAgents
-	tints                 TintService
-	themes                ThemePreferenceService
-	usage                 SubscriptionUsageSource
+	// pages answers the browser extension's sidebar (LEG-795).
+	pages         PageService
+	shipping      ShippingSource
+	reviewAuthors ReviewAuthors
+	agentGraph    AgentGraphService
+	agentLoad     AgentLoadService
+	workItems     WorkItems
+	preparing     preparingAgents
+	tints         TintService
+	themes        ThemePreferenceService
+	usage         SubscriptionUsageSource
 	// tokenUsage makes token usage reports; nil without one.
 	tokenUsage               TokenUsageSource
 	mcpConnections           MCPConnectionService
@@ -300,6 +302,9 @@ func NewWithSwarm(board service.BoardService, agents service.AgentService, tmux 
 	mux.HandleFunc("/api/agents/{task_id}/dismiss", s.interruptedDismissHandler())
 	mux.HandleFunc("/api/review-engine", s.reviewEngineHandler())
 	mux.HandleFunc("/api/review-loops", s.reviewLoopsHandler())
+	mux.HandleFunc("/api/page", s.pageHandler())
+	mux.HandleFunc("/api/page-favorites", s.pageFavoritesHandler())
+	mux.HandleFunc("/api/page-favorites/{kind}", s.pageKindFavoritesHandler())
 	mux.HandleFunc("/api/shipping", s.shippingHandler())
 	mux.HandleFunc("/api/shipping/refresh", s.shippingRefreshHandler())
 	mux.HandleFunc("/api/macros", s.macrosHandler())

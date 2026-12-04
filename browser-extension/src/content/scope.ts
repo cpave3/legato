@@ -7,9 +7,9 @@ import { captureStyles, createStyleReader } from "./scope-styles"
 import { createScopeOverlay, type CapturedPin, type ScopeOverlay } from "./scope-overlay"
 
 // The Scope content script. The service worker registers it on each origin
-// the person allowed from the toolbar button (scope-origins.ts), and puts it
-// into a tab that was open before. Pin mode is toggled by the button's
-// message; the drafts live in chrome.storage.local.
+// the person allowed from the sidebar or the Scope shortcut
+// (scope-origins.ts), and puts it into a tab that was open before. Pin mode
+// is toggled by their message; the drafts live in chrome.storage.local.
 
 // ready is the overlay, or null on an origin Scope is not allowed on; retry
 // boots again after such a refusal, as the origin may have been allowed
@@ -71,6 +71,24 @@ async function capture(win: Window, element: Element, container: Node): Promise<
   return typeof answer.screenshot === "string" ? { pin, screenshot: answer.screenshot } : { pin }
 }
 
+// Answers pin mode's messages: the toggle (the Scope shortcut, the
+// sidebar's switch), and the sidebar asking whether it is on.
+function pinModeListener(origin: string, current: () => Promise<ScopeOverlay | null>, retry: () => Promise<ScopeOverlay | null>) {
+  return (message: unknown, _sender: unknown, sendResponse: (answer: unknown) => void): boolean => {
+    const request = message as { type?: string; force?: unknown }
+    if (request?.type === "scopePinState") {
+      void current().then((overlay) => sendResponse({ ok: true, pinMode: overlay?.pinMode() ?? false }))
+      return true
+    }
+    if (request?.type !== "scopeTogglePin") return false
+    void retry().then((overlay) => {
+      if (!overlay) sendResponse({ ok: false, error: `Scope is not allowed on ${origin}` })
+      else sendResponse({ ok: true, pinMode: overlay.setPinMode(request.force === true ? true : undefined) })
+    })
+    return true
+  }
+}
+
 export function bootScope(doc: Document = document, win: Window = window): Promise<ScopeOverlay | null> {
   const holder = win as unknown as Record<string, Booted | undefined>
   const existing = holder[BOOTED]
@@ -85,15 +103,7 @@ export function bootScope(doc: Document = document, win: Window = window): Promi
     holder[BOOTED] = { ready, retry }
     return ready
   }
-  chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
-    const request = message as { type?: string; force?: unknown }
-    if (request?.type !== "scopeTogglePin") return false
-    void retry().then((overlay) => {
-      if (!overlay) sendResponse({ ok: false, error: `Scope is not allowed on ${origin}` })
-      else sendResponse({ ok: true, pinMode: overlay.setPinMode(request.force === true ? true : undefined) })
-    })
-    return true
-  })
+  chrome.runtime.onMessage.addListener(pinModeListener(origin, () => ready, retry))
 
   // Listeners are added only once the overlay exists, so a refused boot
   // tried again adds none.
@@ -109,6 +119,8 @@ export function bootScope(doc: Document = document, win: Window = window): Promi
       locate: (target) => locateTarget(doc, target),
       newId,
       now: () => new Date().toISOString(),
+      // The sidebar's Scope section reads the state again.
+      onPinMode: (on) => { void chrome.runtime.sendMessage({ type: "legato:scopeChanged", pinMode: on }).catch(() => undefined) },
       sent: {
         send: async (pins: ScopePin[]) => (await ask({ type: "scopeSend", pins })).result as ScopeBatchResult,
         reopen: async (id, comment) => { await ask({ type: "scopeReopen", id, comment }) },

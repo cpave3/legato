@@ -1,7 +1,7 @@
 import type { ScopeBatch, ScopeBatchResult, SentPin } from "./scope-types"
 import type { TicketProvider } from "./ticket-providers"
 
-export type WorkflowInput = { type: string; required?: boolean; default?: unknown }
+export type WorkflowInput = { type: string; required?: boolean; default?: unknown; description?: string; choices?: unknown[]; secret?: boolean }
 export type WorkflowDefinition = { name: string; inputs?: Record<string, WorkflowInput> }
 export type RepositoryPreset = { name: string; repo: string; primary_dir: string }
 export type WorkflowDiscovery = {
@@ -23,12 +23,22 @@ export type WorkflowRun = {
   error?: string
   needs_attention?: boolean
   attention_reason?: string
+  /** What the step the run is at waits at: gate, manual, paused, ... */
+  waiting_at?: string
+  /** The run's steps in brief, when it was listed with them. */
+  steps?: Array<{ path?: string; step_id?: string; title?: string; status: string }>
   created_at: string
   started_at?: string
   completed_at?: string
 }
-export type WorkflowStepRun = { step_id: string; title: string; status: string; error?: string }
-export type WorkflowAttempt = { id: string; step_id: string; status: string; error?: string; needs_attention?: boolean; attention_reason?: string }
+export type WorkflowStepRun = { step_id: string; path?: string; title: string; status: string; error?: string; error_code?: string; error_link?: string }
+export type WorkflowAttempt = {
+  id: string; step_id: string; status: string; error?: string; needs_attention?: boolean; attention_reason?: string
+  executor_type?: string
+  /** The agent its session is (a named slot's with its suffix); the task its session runs on. */
+  agent_id?: string; task_id?: string
+  ended_at?: string
+}
 export type WorkflowArtifact = {
   id: string; run_id: string; step_id: string; attempt_id: string; output_key: string
   original_path?: string; media_type: string; size_bytes: number; digest: string; created_at: string
@@ -39,7 +49,38 @@ export type WorkflowRunView = {
   attempts?: WorkflowAttempt[] | null
   artifacts?: WorkflowArtifact[] | null
 }
-export type ImportedTask = { id: string }
+export type ImportedTask = { id: string; status?: string; title?: string }
+
+/** A kind of page Legato's page registry reads (GET /api/page). */
+export type PageKind = { id: string; site: string; label: string; plural: string }
+/** A value a page gives a workflow's inputs. */
+export type PageValue = { name: string; type: string; value: string; note?: string; pending?: boolean }
+export type PageFill = { input: string; value: string; pending?: boolean }
+/** A workflow as a page offers it: ready, needs (more input) or other. */
+export type PageWorkflow = {
+  name: string
+  title: string
+  description?: string
+  fit: "ready" | "needs" | "other"
+  fills: PageFill[]
+  asks: string[]
+  inputs: Record<string, WorkflowInput>
+  favorite?: boolean
+}
+/** Legato's answer for a page, for the sidebar. */
+export type PageView = {
+  kind: PageKind
+  id: string
+  values: PageValue[]
+  task?: { id: string; title: string; column: string }
+  ticket?: { provider: string; key: string }
+  runs: WorkflowRun[]
+  review_loop?: ActiveReviewLoop
+  workflows: PageWorkflow[]
+  favorites: string[]
+}
+/** A kind of page with its favourites, as the Options page lists them. */
+export type PageKindFavorites = PageKind & { favorites: Array<{ name: string; title: string; missing?: boolean }> }
 /** The review loop that holds a pull request, as GET /api/review-loops reports it. */
 export type ActiveReviewLoop = {
   loop_id: string
@@ -156,6 +197,27 @@ export class LegatoClient {
     } catch {
       return undefined
     }
+  }
+
+  // What a page is, what Legato has for it and the workflows that fit it.
+  // key is a ticket key read from the page itself (Burnlite's drawer).
+  page(url: string, key?: string): Promise<PageView> {
+    const query = new URLSearchParams({ url })
+    if (key) query.set("key", key)
+    return this.request<PageView>(`/api/page?${query}`)
+  }
+
+  async pageFavorites(): Promise<PageKindFavorites[]> {
+    return (await this.request<{ kinds: PageKindFavorites[] | null }>("/api/page-favorites")).kinds ?? []
+  }
+
+  async setPageFavorites(kind: string, workflows: string[]): Promise<string[]> {
+    const answer = await this.request<{ workflows: string[] | null }>(`/api/page-favorites/${encodeURIComponent(kind)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workflows }),
+    })
+    return answer.workflows ?? []
   }
 
   workflowRun(id: string): Promise<WorkflowRunView> {

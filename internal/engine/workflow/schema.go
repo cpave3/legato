@@ -331,6 +331,7 @@ var schemaNames = map[reflect.Type]string{
 	reflect.TypeOf(LoopQuery{}):                "loop_query",
 	reflect.TypeOf(WorkflowOutput{}):           "workflow_output",
 	reflect.TypeOf(ManagedHooks{}):             "managed_hooks",
+	reflect.TypeOf(Page{}):                     "page",
 }
 
 // fieldSchemas says what reflection cannot: each field's description, and
@@ -349,6 +350,9 @@ var fieldSchemas = map[string]schemaObject{
 	"Definition.managed_hooks":  {"description": "Switches of the managed hooks the workflow's agents are given"},
 	"ManagedHooks.off":          {"description": "Managed hooks the workflow's agents are not given: a list of their names, or all", "required": true, "anyOf": hooksOffSchema()["anyOf"]},
 
+	"Definition.page":      {"description": "Which pages the browser extension's sidebar offers the workflow on; without it, any page whose values fill its inputs by name and type"},
+	"Page.kinds":           {"description": "The kinds of page that offer it, such as github.pr, jira.issue or site:localhost:5173", "uniqueItems": true, "items": schemaObject{"type": "string", "pattern": pageKindPattern.String()}},
+	"Page.off":             {"description": "Offer it on no page: a workflow only Legato starts"},
 	"Definition.chat_help": {"description": "List this workflow in ${{ event.commands }} of the chat triggers on the bots its own chat triggers run on"},
 	"Definition.steps":     {"description": "The steps, run in order", "required": true, "minItems": 1},
 	"Definition.outputs":   {"description": "The run's own outputs, by name: computed when it succeeds, and returned by a workflow.run step that calls it"},

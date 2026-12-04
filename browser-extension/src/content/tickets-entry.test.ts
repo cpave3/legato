@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url":"https://burnlite.test/project/0b7c6c1e?item=EST-42"}
+// @vitest-environment-options {"url":"https://burnlite.test/project/0b7c6c1e"}
 import { afterEach, expect, it, vi } from "vitest"
 
 const providers = [
@@ -7,8 +7,7 @@ const providers = [
   { name: "burnlite", label: "Burnlite", web_origin: "https://burnlite.test", key_pattern: "^[A-Z][A-Z0-9_]*-[0-9]+$" },
 ]
 
-const drawer = (key: string) => `<div data-testid="task-drawer"><div><span data-testid="item-key">${key}</span>` +
-  `<button data-testid="copy-task-reference">Copy reference</button></div></div>`
+const drawer = (key: string) => `<div data-testid="task-drawer"><div><span data-testid="item-key">${key}</span></div></div>`
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -17,62 +16,49 @@ afterEach(() => {
 })
 
 function stubChrome(stored: Record<string, unknown>) {
-  const sendMessage = vi.fn().mockResolvedValue({ ok: true, taskUrl: "http://localhost:3080/board?highlight_task=EST-42" })
-  const get = vi.fn().mockResolvedValue(stored)
-  vi.stubGlobal("chrome", { runtime: { id: "", sendMessage }, storage: { local: { get } } })
-  return { sendMessage, get }
+  const listeners: Array<(message: unknown, sender: unknown, respond: (answer: unknown) => void) => unknown> = []
+  const runtime = {
+    id: "",
+    sendMessage: vi.fn().mockResolvedValue(undefined),
+    onMessage: { addListener: (listener: (typeof listeners)[number]) => listeners.push(listener) },
+  }
+  vi.stubGlobal("chrome", { runtime, storage: { local: { get: vi.fn().mockResolvedValue(stored) } } })
+  const ask = (): unknown => {
+    let answer: unknown
+    for (const listener of listeners) listener({ type: "legato:pageKey" }, {}, (value) => { answer = value })
+    return answer
+  }
+  return { runtime, ask }
 }
 
-it("boots on a provider's page from the stored providers and sends the import through Chrome messaging", async () => {
-  const { sendMessage, get } = stubChrome({ ticketProviders: providers })
+it("draws nothing on the page, and tells the sidebar the drawer's ticket", async () => {
+  const { runtime, ask } = stubChrome({ ticketProviders: providers })
   document.body.innerHTML = drawer("EST-42")
 
   const module = await import("./tickets")
-  const cleanup = await module.initializeTicketContentScript()
-  expect(get).toHaveBeenCalledWith("ticketProviders")
-  await vi.waitFor(() => {
-    const button = document.querySelector<HTMLButtonElement>("#legato-ticket-inline button")
-    expect(button?.title).toBe("Import EST-42 to Legato")
-    button?.click()
-  })
+  await module.initializeTicketContentScript(document, window, runtime)
 
-  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({
-    type: "importTicket",
-    context: { provider: "burnlite", ticketId: "EST-42" },
-  }))
-  await vi.waitFor(() => expect(document.querySelector("#legato-ticket-inline button")?.textContent).toContain("Imported to Legato"))
-  cleanup()
+  expect(document.querySelector("[data-legato-fab], #legato-ticket-action, #legato-ticket-inline")).toBeNull()
+  expect(ask()).toEqual({ key: "EST-42" })
 })
 
-it("follows the drawer as it moves to another task", async () => {
-  stubChrome({ ticketProviders: providers })
+it("says when the drawer moves to another ticket, and when it closes", async () => {
+  const { runtime, ask } = stubChrome({ ticketProviders: providers })
   document.body.innerHTML = drawer("EST-42")
   const module = await import("./tickets")
-  const cleanup = await module.initializeTicketContentScript()
-  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("#legato-ticket-inline button")?.title).toBe("Import EST-42 to Legato"))
+  await module.initializeTicketContentScript(document, window, runtime)
 
-  document.querySelector("[data-testid=item-key]")!.textContent = "EST-43"
-  await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>("#legato-ticket-inline button")?.title).toBe("Import EST-43 to Legato"))
-  cleanup()
+  document.body.innerHTML = drawer("EST-43")
+  await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "legato:pageKeyChanged", key: "EST-43" }))
+  expect(ask()).toEqual({ key: "EST-43" })
+
+  document.body.replaceChildren()
+  await vi.waitFor(() => expect(runtime.sendMessage).toHaveBeenCalledWith({ type: "legato:pageKeyChanged", key: null }))
 })
 
-it("adds nothing on a site no stored provider names", async () => {
-  stubChrome({ ticketProviders: providers.filter((provider) => provider.name !== "burnlite") })
-  document.body.innerHTML = "<main>EST-42</main>"
+it("listens for nothing on a site no stored provider names", async () => {
+  const { runtime, ask } = stubChrome({ ticketProviders: [providers[0]] })
   const module = await import("./tickets")
-  const cleanup = await module.initializeTicketContentScript()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(document.querySelector("#legato-ticket-action")).toBeNull()
-  expect(document.querySelector("#legato-ticket-inline")).toBeNull()
-  cleanup()
-})
-
-it("adds nothing when nothing is stored", async () => {
-  stubChrome({})
-  const module = await import("./tickets")
-  const cleanup = await module.initializeTicketContentScript()
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  expect(document.querySelector("#legato-ticket-action")).toBeNull()
-  expect(document.querySelector("#legato-ticket-inline")).toBeNull()
-  cleanup()
+  await module.initializeTicketContentScript(document, window, runtime)
+  expect(ask()).toBeUndefined()
 })

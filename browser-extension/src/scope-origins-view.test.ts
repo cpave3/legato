@@ -22,7 +22,7 @@ describe("the options page's Scope sites", () => {
 
   it("explains how to add one when there are none, and shows an error", () => {
     renderScopeOrigins(container, { origins: [], error: "boom" }, vi.fn())
-    expect(container.textContent).toContain("toolbar button")
+    expect(container.textContent).toContain("Scope shortcut")
     expect(container.querySelector(".scope-origins-error")?.textContent).toBe("boom")
   })
 })

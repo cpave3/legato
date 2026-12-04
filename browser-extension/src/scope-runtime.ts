@@ -1,10 +1,13 @@
-// Scope in the service worker: the toolbar button, the script registrations,
-// and the messages of the options page and the content script.
+// Scope in the service worker: its keyboard command, the sidebar's Scope
+// section, the script registrations, and the messages of the options page
+// and the content script.
 import { LegatoClient } from "./legato"
 import { hasOriginPermission } from "./permissions"
 import { handleScopeAction, type ScopeActionResult } from "./scope-action"
 import { createScopeLive, type LiveSocket } from "./scope-live"
-import { scopeOrigins } from "./scope-origins"
+import { scopeOriginOf, scopeOrigins } from "./scope-origins"
+import { draftsKey } from "./scope-drafts"
+import { SCOPE_MENU, SCOPE_MENU_TITLE } from "./scope-menu"
 import { cropScreenshot } from "./scope-screenshot"
 import { fetchTextOn } from "./scope-source/fetch-text"
 import { resolvePinSource } from "./scope-source/lookup"
@@ -42,7 +45,7 @@ function report(tabId: number | undefined, result: ScopeActionResult): void {
       : result.kind === "unsupported" ? "Scope works on http and https pages only."
         : ""
   void chrome.action.setBadgeText({ tabId, text: problem ? "!" : "" }).catch(() => undefined)
-  void chrome.action.setTitle({ tabId, title: problem || "Legato integration · Scope: toggle pin mode" }).catch(() => undefined)
+  if (problem) void chrome.action.setTitle({ tabId, title: problem }).catch(() => undefined)
 }
 
 // The configured Legato, once the person has let the extension reach it.
@@ -84,17 +87,60 @@ export const handleScopeMessage = createScopeMessageHandler({
   get storage() { return chrome.storage.local },
 })
 
+// The Scope section of the sidebar: how Scope stands on the tab's site. It
+// starts nothing: a click in the sidebar gives no activeTab, so pins made
+// in a pin mode it started would have no screenshot. Pin mode starts on the
+// page, from the shortcut or the page's context menu, which give it.
+export type ScopePanelState = { origin: string; allowed: boolean; pinMode: boolean; drafts: number }
+
+async function scopePanelState(tabId: number): Promise<ScopePanelState | null> {
+  const tab = await chrome.tabs.get(tabId)
+  const origin = scopeOriginOf(tab.url)
+  if (!origin) return null
+  const allowed = await scopeOrigins.isAllowed(origin)
+  let pinMode = false
+  if (allowed) {
+    const answer = await chrome.tabs.sendMessage(tabId, { type: "scopePinState" }).catch(() => undefined) as { pinMode?: unknown } | undefined
+    pinMode = answer?.pinMode === true
+  }
+  const drafts = (await chrome.storage.local.get(draftsKey(origin)))[draftsKey(origin)]
+  return { origin, allowed, pinMode, drafts: Array.isArray(drafts) ? drafts.length : 0 }
+}
+
+export async function handleScopePanel(message: unknown): Promise<{ ok: true; scope: ScopePanelState | null } | { ok: false; error: string }> {
+  const request = (message ?? {}) as { action?: unknown; tabId?: unknown }
+  try {
+    if (!Number.isSafeInteger(request.tabId)) throw new Error("A tab is required")
+    if (request.action !== "state") throw new Error("Unsupported Scope action")
+    return { ok: true, scope: await scopePanelState(request.tabId as number) }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+// What allows a site or toggles pin mode: the command (Alt+Shift+P) and
+// the page's context menu. Both grant activeTab, which a pin's screenshot
+// needs, as the toolbar button did before it opened the sidebar.
+export const SCOPE_COMMAND = "scope-pin-mode"
+
+function runScopeAction(tab: chrome.tabs.Tab): void {
+  void handleScopeAction(tab, {
+    request: (pattern) => chrome.permissions.request({ origins: [pattern] }),
+    isListed: (origin) => scopeOrigins.isAllowed(origin),
+    add: (origin) => scopeOrigins.add(origin),
+    toggle: toggleInTab,
+  }).then((result) => report(tab.id, result))
+}
+
 export function startScope(): void {
-  // The extension has no popup, and the side panel opens only from the
-  // GitHub widgets (sidePanel.open), not from the button, so the button's
-  // click comes here.
-  chrome.action.onClicked.addListener((tab) => {
-    void handleScopeAction(tab, {
-      request: (pattern) => chrome.permissions.request({ origins: [pattern] }),
-      isListed: (origin) => scopeOrigins.isAllowed(origin),
-      add: (origin) => scopeOrigins.add(origin),
-      toggle: toggleInTab,
-    }).then((result) => report(tab.id, result))
+  chrome.commands.onCommand.addListener((command, tab) => {
+    if (command === SCOPE_COMMAND && tab) runScopeAction(tab)
+  })
+  chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.create({ id: SCOPE_MENU, title: SCOPE_MENU_TITLE, contexts: ["page", "frame", "selection", "link", "image"], documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError)
+  })
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === SCOPE_MENU && tab) runScopeAction(tab)
   })
   const sync = (): void => {
     void scopeOrigins.list().catch((error: unknown) => console.warn("Legato Scope sites:", error instanceof Error ? error.message : String(error)))

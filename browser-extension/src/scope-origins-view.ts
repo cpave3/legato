@@ -2,7 +2,7 @@ import type { ScopeOrigin } from "./scope-origins"
 
 export type ScopeOriginsResult = { origins: ScopeOrigin[]; error?: string }
 
-// The options page's Scope sites: each origin the toolbar button allowed,
+// The options page's Scope sites: each origin allowed from the sidebar or the Scope shortcut,
 // with Remove.
 export function renderScopeOrigins(container: HTMLElement, result: ScopeOriginsResult, onRemove: (origin: string) => void): void {
   const doc = container.ownerDocument
@@ -10,7 +10,7 @@ export function renderScopeOrigins(container: HTMLElement, result: ScopeOriginsR
   if (result.origins.length === 0) {
     const empty = doc.createElement("p")
     empty.className = "scope-origins-empty"
-    empty.textContent = "No sites yet. Open a page of your site and click the extension's toolbar button (or press its shortcut) to allow Scope there."
+    empty.textContent = "No sites yet. Open a page of your site and allow Scope there from the sidebar, or press the Scope shortcut (Alt+Shift+P)."
     children.push(empty)
   } else {
     const list = doc.createElement("ul")

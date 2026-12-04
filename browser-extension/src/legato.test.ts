@@ -144,4 +144,25 @@ describe("LegatoClient", () => {
     const older = vi.fn<typeof fetch>().mockResolvedValue(new Response("404 page not found", { status: 404 }))
     await expect(new LegatoClient("http://localhost:3080", "", older).activeReviewLoop("cpave3/legato", 42)).resolves.toBeUndefined()
   })
+
+  it("asks for a page by its address, with a key read from the page", async () => {
+    const view = { kind: { id: "github.pr" }, id: "a/b #1", values: [], runs: [], workflows: [], favorites: [] }
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(view), { status: 200 }))
+    const client = new LegatoClient("http://localhost:3080", "t", fetcher)
+
+    await expect(client.page("https://burnlite.dev/project/x", "LEG-1")).resolves.toEqual(view)
+    expect(fetcher.mock.calls[0][0]).toBe("http://localhost:3080/api/page?url=https%3A%2F%2Fburnlite.dev%2Fproject%2Fx&key=LEG-1")
+  })
+
+  it("puts a kind of page's favourites in place of its list", async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ kind: "github.pr", workflows: ["b", "a"] }), { status: 200 }))
+    const client = new LegatoClient("http://localhost:3080", "t", fetcher)
+
+    await expect(client.setPageFavorites("site:localhost:5173", ["b", "a"])).resolves.toEqual(["b", "a"])
+    expect(fetcher).toHaveBeenCalledWith("http://localhost:3080/api/page-favorites/site%3Alocalhost%3A5173", {
+      method: "PUT",
+      headers: { authorization: "Bearer t", "content-type": "application/json" },
+      body: JSON.stringify({ workflows: ["b", "a"] }),
+    })
+  })
 })

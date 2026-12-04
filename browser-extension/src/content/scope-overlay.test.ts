@@ -39,6 +39,7 @@ function setup(stored: ScopeDraft[] = []) {
     locate: vi.fn((target: PinTarget) => document.querySelector(target.selectors[0])),
     newId: () => `d${++ids}`,
     now: () => "2026-11-19T12:00:00Z",
+    onPinMode: vi.fn(),
   } satisfies ScopeOverlayDeps
   overlay = createScopeOverlay(document, window, deps)
   return { deps, store, overlay, root: overlay.root }
@@ -55,6 +56,15 @@ afterEach(() => {
 })
 
 describe("pin mode", () => {
+  // The sidebar shows whether it is on, however it was turned.
+  it("says when it turns on or off, and not when it stays", () => {
+    const { overlay, deps } = setup()
+    overlay.setPinMode(true)
+    overlay.setPinMode(true)
+    overlay.setPinMode()
+    expect(deps.onPinMode.mock.calls).toEqual([[true], [false]])
+  })
+
   it("keeps the page's own handlers from hearing presses and clicks", async () => {
     const { overlay } = setup()
     const page = vi.fn()

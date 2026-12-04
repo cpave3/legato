@@ -462,6 +462,19 @@ Press `c` on a selected TUI board card, or right-click a web board card, and ope
 
 Declared defaults and unambiguous repository context are prefilled. The form collects remaining string, integer, boolean, JSON, and repository values, honors choices, masks secret values, and leaves validation to the normal workflow start path. Discovery and launch failures remain visible in the menu/form for correction.
 
+### Which pages offer a workflow
+
+The [browser extension](/legato/integrations/browser-extension/)'s sidebar offers your workflows on the page you are reading. A value from the page fills an input of the same name and type: `repo` and `pr_number` on a GitHub pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a Jira or Burnlite ticket. An input of type `task` is filled by the page's card, and one of type `repository` by the repository preset of the page's `repo`, whatever their names. A workflow the page fills is offered as ready, or as needing more input when it still asks for some; the rest are listed apart.
+
+`page:` at the top of a workflow changes where it is offered:
+
+```yaml
+page: {kinds: [github.pr]}   # only pull requests fill it
+page: {off: true}             # no page offers it, for a workflow only Legato starts
+```
+
+The kinds are `github.pr`, `github.issue`, `github.repo`, `<provider>.<noun>` for a ticket provider's tickets (`jira.issue`, `burnlite.task`), and `site:<host>` for any other site, such as `site:localhost:5173`. On another kind of page, a workflow with `kinds` takes nothing from the page. The built-in `review-loop` has `page: {kinds: [github.pr]}`: its `pr_number` has a default, so a repository page would otherwise offer it as ready.
+
 ### Column-entry triggers and conditions
 
 A workflow may remain manually runnable while also declaring an automatic local column-entry trigger:

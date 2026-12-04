@@ -30,6 +30,9 @@ name: review-loop
 title: Review loop
 tags: [reviews]
 run_title: Review loop on ${{ workflow.inputs.repo }}
+# The browser extension's sidebar offers it on a pull request only: its
+# pr_number has a default, so a repository page would offer it as ready.
+page: {kinds: [github.pr]}
 description: >-
   Review open pull requests in passes, each posted as GitHub reviews from
   Legato's reviewer App, until a clean pass is confirmed at GitHub's heads

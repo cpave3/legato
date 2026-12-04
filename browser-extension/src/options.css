@@ -18,3 +18,11 @@ h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
 .ticket-site-state[data-allowed="true"] { color: #1a7f37; }
 .ticket-site-state[data-allowed="false"] { color: #9a6700; }
 .ticket-sites-error { color: #d1242f; white-space: pre-line; }
+.favorites-site h3 { margin: 1rem 0 .4rem; font-size: .95rem; }
+.favorites-kind { margin: 0 0 .75rem; }
+.favorites-kind-label { display: flex; align-items: baseline; gap: .6rem; font-weight: 600; }
+.favorites-kind-label code { font-weight: 400; opacity: .7; font-size: .85em; }
+.favorites { margin: .4rem 0 0; padding-left: 1.4rem; display: grid; gap: .35rem; }
+.favorites li { display: flex; align-items: center; gap: .5rem; }
+.favorites .favorite-title { flex: 1; }
+.favorites button { padding: .25rem .55rem; }

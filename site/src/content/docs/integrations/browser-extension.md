@@ -1,6 +1,6 @@
 ---
 title: Browser extension
-description: Start a Legato review or discussion from a GitHub pull request, import tickets from Jira and Burnlite, pin comments on your own site, and talk to the agent in Chrome's side panel.
+description: A sidebar for Legato on every page in Chrome. It shows what Legato has for the pull request or ticket you are reading and starts the workflows that can take it, imports tickets, and lets you pin comments on your own site.
 sidebar:
   order: 100
 ---
@@ -9,27 +9,65 @@ sidebar:
 The browser extension is experimental. It runs in Chrome only, and you build it from source and load it unpacked.
 :::
 
-The Legato extension for Chrome adds Legato's actions to the pages you already read. On a GitHub pull request you can start a review or a discussion with an agent and read the result in Chrome's side panel, without going to Legato. The extension is a client of Legato's API: it starts Legato [workflows](/legato/using/workflows/) and makes no changes on GitHub.
+The Legato extension for Chrome is a sidebar: Chrome's side panel, with Legato in it. Click the extension's button in the toolbar to open it. It follows the tab you are on. The extension is a client of Legato's API: it starts Legato [workflows](/legato/using/workflows/) and makes no changes on GitHub or in your ticket tracker.
 
-## What it adds
+## The sidebar
 
-On a GitHub pull request page:
+From top to bottom:
 
-- **Prepare Legato review** starts your review workflow on the pull request.
-- **View review** opens the side panel on the review. The newest run is shown first, and while it runs the panel checks every four seconds.
-- **Discuss PR** starts an agent in a worktree checked out at the pull request's head. It reads the change and waits for your questions in the side panel's **Discussion** tab. While a discussion is open, the button reads **Open discussion**.
-- **Review passes** starts a [review loop](/legato/using/review-passes/#review-any-pull-request) on the pull request and the rest of its stack (every open pull request stacked with it), and **This PR only** on the pull request alone. It starts Legato's built-in `review-loop` workflow, which every Legato has; on an older Legato without it, the extension starts that Legato's `review-pr-passes` workflow instead (where one without a `scope` input, from before stacks, reviews the one pull request either way). A review loop posts passes as GitHub reviews from Legato's reviewer App until one approves it. It needs only the repository and the number, so it works on a coworker's pull request too, with or without a repository preset; the loop reviews it as a person's, so no agent is asked to fix what it finds. When a loop is already running on the pull request, whatever started it (a workflow run, a workflow that run called, or a handoff), the extension asks Legato for it and opens it instead of starting another, and the button reads **Open review loop**. When Legato refuses (its reviewer App cannot read the repository, say), the extension shows Legato's message. The find-only review is unchanged.
-- **Ask Legato**, beside **Cancel** in each inline comment form of the diff, puts the file and the lines you selected into the discussion's message box.
+- **The page.** What kind of page it is (a pull request, an issue, a repository, a Jira or Burnlite ticket, or any other page), its title, and the values Legato read from it, such as `repo`, `pr_number`, `ticket` and `task`. A `task` is the card the page's work is on: the card that tracks a pull request, or a ticket's card. A ticket that is not on the board yet shows its `task` as **not on the board**.
+- **In Legato.** The card, and the workflow runs on the page's work, newest first. Runs still going always show. Of the finished ones, only the newest shows; **N more finished** shows the rest. A review loop that holds the pull request shows here too. Click a card to open it on the board, and a run to open it in the sidebar.
+- **Start a workflow.** The workflows that can take the page, in groups:
+  - **Favourites on** this kind of page, in your order. See [Favourite workflows](#favourite-workflows).
+  - **Ready to start**: the page fills every input the workflow needs.
+  - **Needs more input**: the page fills some; the row says what it still asks for.
+  - **Other workflows**: those that take nothing from the page. On a page Legato does not read, this is the whole list.
 
-In the side panel, a file and line that the agent names are buttons. A click scrolls the pull request page to that line in **Files changed**.
+  Each row says which inputs the page fills, such as `repo, pr_number from this page`. A workflow with a run still going on the page says so, and opens that run instead. **Filter workflows** keeps those whose title, name or description hold every word you type.
+- **Scope**, on a site you can pin comments on: whether pin mode is on, and how many drafts the site has. Pin mode starts on the page, with `Alt+Shift+P` or the right-click menu, so that pins get their screenshots. See [Scope](/legato/using/scope/).
 
-On a Jira ticket or a Burnlite task, a button imports the ticket into Legato and opens the board with its card picked out. See [Import tickets](#import-tickets).
+The sidebar asks Legato again whenever Legato says cards, runs or agents changed, so it stays current while it is open.
 
-Before it starts a run, the extension shows the workflow, the repository, the PR number and your local checkout, and waits for **Confirm and start**.
+## Start a workflow
 
-On a site you are building, **Scope** lets you pin comments on elements of the page and send them to Legato for an agent to fix. See [Scope](/legato/using/scope/).
+Click a workflow to open its form:
 
-On Stream Deck presses, the extension reuses your last Legato tab in the same Chrome window instead of opening a new one; see [Stream Deck](/legato/integrations/stream-deck/).
+- **From this page** lists the values the page fills. **Change** edits one.
+- **Inputs** asks for the required inputs the page does not fill, and the inputs that have a fixed set of choices.
+- **Optional inputs** folds away the rest, with their defaults.
+
+**Start** stays off until every required input has a value. The run then opens in the sidebar. When Legato refuses the start (a review loop already holds the pull request, say), the form shows Legato's message, with a link to what holds it.
+
+A workflow that takes a `task` on a ticket that is not on the board imports the ticket first. The form says so beside the `task` value.
+
+## A run
+
+A run opens on **Steps**, with its state in the web UI's words and the step it is at. It may have two more tabs:
+
+- **Review**, when the run wrote a Markdown file, such as a review. The output named `review` is shown, else the newest Markdown file.
+- **Conversation**, while the run's agent can still answer. You talk to the agent as in the web UI: what you type is sent to it, and you allow or deny what it asks. It needs an agent tool with a live connection: Chimera, or Claude Code or Codex through their bridges.
+
+In the review and the conversation, a file and line the agent names are buttons. On a pull request, a click scrolls the page to that line in **Files changed**.
+
+**Ask Legato**, beside **Cancel** in each inline comment form of a pull request's diff, opens the sidebar on the conversation of the agent answering on that pull request, with the file and the lines you selected in its message box. With no agent answering there, start **Discuss pull request** first.
+
+**Open in Legato** opens the run's page in your Legato tab.
+
+## Favourite workflows
+
+Click the star on a workflow, in its row or its form, to keep it first on that kind of page. Favourites belong to a kind of page, not to one page: favourites on pull requests show on every pull request, and favourites on Jira tickets on every Jira ticket. On a page Legato does not read, they belong to the site.
+
+Legato keeps them, so every browser connected to it shows the same ones. To reorder or remove them, open the extension's **Options** page: **Favourite workflows** lists each kind of page by site.
+
+## Which workflows fit a page
+
+Legato decides, not the extension. A value from the page fills a workflow input of the same name and type: `repo` and `pr_number` on a pull request, `repo` and `issue_number` on an issue, `repo` on a repository, `ticket` and `provider` on a ticket. Inputs of type `task` and `repository` are filled by their type, whatever their names: `task` by the page's card, and `repository` by the one [repository preset](/legato/reference/configuration/) whose `repo` is the page's.
+
+A workflow can limit the pages that offer it with `page:`. See [Workflows](/legato/using/workflows/#which-pages-offer-a-workflow).
+
+## The toolbar button
+
+The button opens the sidebar on any page. On a pull request or a ticket, its badge counts the runs on that page's work: amber for those that need you, else green for those going. Hover over it to read what the count is.
 
 ## Build and load it
 
@@ -50,17 +88,12 @@ After you build again, press the extension's reload button on `chrome://extensio
 
 ## Connect it to Legato
 
-Open the extension's **Options** page and fill in:
+Open the extension's **Options** page (the gear in the sidebar) and fill in:
 
-| Field | What to enter | Default |
-| --- | --- | --- |
-| **Legato URL** | Your Legato web server's origin, such as `http://localhost:3080`. | none |
-| **Bearer token** | Legato's web token, from `legato auth token`. | none |
-| **Review workflow name** | The workflow that reviews a pull request. | `review-pr` |
-| **Discussion workflow name** | The workflow that starts a discussion. | `discuss-pr` |
-| **Review passes workflow name** | The workflow that starts a review loop. Leave it as `review-loop`, Legato's built-in. An older setting of `review-pr-passes` is read as `review-loop` too, except on an older Legato that has no `review-loop`. Any other name is a workflow of your own. | `review-loop` |
-| **Input names** | The workflow inputs for the repository, the PR number and the checkout. | `repo`, `pr_number`, `primary_dir` |
-| **Review artifact output key** | The workflow output that holds the review. | `review` |
+| Field | What to enter |
+| --- | --- |
+| **Legato URL** | Your Legato web server's origin, such as `http://localhost:3080`. |
+| **Bearer token** | Legato's web token, from `legato auth token`. |
 
 Saving asks Chrome for access to that one Legato origin and tests the connection. With TLS on, Chrome must trust Legato's certificate; see [Web server](/legato/running/web-server/).
 
@@ -68,21 +101,21 @@ The extension keeps the token in Chrome's local storage. Only the extension's ow
 
 ## Import tickets
 
-The extension adds an import button to the pages of the ticket providers Legato uses. It works for:
+The sidebar knows the ticket you are reading on the sites of the ticket providers Legato uses:
 
-- **Jira**, when Legato is set up with your Jira site; see [Jira](/legato/integrations/jira/). The button shows on a ticket page, `/browse/<KEY>`.
-- **Burnlite**, when Legato is connected to it; see [Burnlite](/legato/integrations/burnlite/). The button is **♩ Import to Legato** in the header of the task's drawer, next to **Copy reference**, so it shows whenever a task is open. A milestone's drawer has it too, and imports the milestone as a card that lists its tasks; see [Import a milestone](/legato/integrations/burnlite/#import-a-milestone). It sits in the drawer because the drawer closes when you click outside it.
+- **Jira**, when Legato is set up with your Jira site; see [Jira](/legato/integrations/jira/). A ticket page is `/browse/<KEY>`, or a board with a ticket open.
+- **Burnlite**, when Legato is connected to it; see [Burnlite](/legato/integrations/burnlite/). The task or milestone open in Burnlite's drawer. A milestone imports as a card that lists its tasks; see [Import a milestone](/legato/integrations/burnlite/#import-a-milestone).
 
-The extension learns each provider's site from Legato, so it has no site of its own. You choose which sites it may use:
+The extension learns each provider's site from Legato. You choose which sites it may read:
 
 1. Open the extension's **Options** page.
 2. Under **Ticket sites**, find the provider. Each line shows its site and **Allowed** or **Not allowed**.
 3. Click **Allow** and accept Chrome's prompt.
-4. Reload the provider's page. The button shows at the bottom right.
+4. Reload the provider's page.
 
-The extension asks Legato for its providers when Chrome starts, when you save the options, and when you click **Ask Legato again**. When Legato moves a provider to a new site, allow the new site.
+The extension asks Legato for its providers when Chrome starts, when you save the options, and when you click **Ask Legato again**.
 
-The button imports the ticket into the workspace Legato imports to by default, then opens the board with the new card picked out. When Legato is not connected to that provider, or the ticket is already a card from another provider, the button shows Legato's message.
+On a ticket that is not on the board, **In Legato** offers **Import to Legato**. The ticket is imported into the workspace Legato imports to by default, and the sidebar shows its card at once, with **Open on board**; no tab opens. When Legato is not connected to that provider, or the key is already a card from another provider, the sidebar shows Legato's message.
 
 ### Import into the desktop app
 
@@ -91,41 +124,12 @@ If you use the [desktop app](/legato/running/desktop-app/) with several servers,
 1. Open the extension's **Options** page.
 2. Select **Open ticket imports in the Legato desktop app**, then **Save and test connection**.
 
-The button then opens the desktop app, which asks which of its servers to import the ticket into. The first time, Chrome asks whether to open the Legato desktop app. The app must be installed and opened once, so that your system knows it opens these links.
-
-## What Legato needs
-
-The extension needs two things in Legato.
-
-**The workflows.** Each must take the three mapped inputs, and every other required input must have a default:
-
-```yaml
-name: review-pr
-inputs:
-  repo: {type: string, required: true}
-  pr_number: {type: integer, required: true}
-  primary_dir: {type: string, required: true}
-```
-
-The discussion workflow takes the same inputs. The **Discussion** tab follows the agent over Legato's live connection, so it needs an agent tool that has one: Chimera, or Claude Code or Codex through their bridges. See [Workflows](/legato/using/workflows/).
-
-**One repository preset for the repository.** Exactly one entry in `repositories` must name the pull request's `owner/repo`, with your local checkout as `primary_dir`:
-
-```yaml
-repositories:
-  - name: Legato
-    repo: cpave3/legato
-    primary_dir: /home/you/Projects/legato
-```
-
-The extension never guesses a checkout. When no preset or more than one matches, it says so.
+**Import to Legato** then opens the desktop app, which asks which of its servers to import the ticket into. The first time, Chrome asks whether to open the Legato desktop app. The app must be installed and opened once, so that your system knows it opens these links.
 
 ## Troubleshooting
 
-- **Permission was not granted**: save the options again and accept access to the Legato origin.
-- **Unauthorized**: enter the token again and click **Save and test connection**.
-- **Workflow was not found** or **input has wrong type**: make the workflow and input names in the options match your workflow.
-- **No repository preset** or **Multiple presets match**: fix your `repositories` list as above.
-- **Multiple Markdown artifacts**: set **Review artifact output key** to the output that holds the review.
-- **Button missing on GitHub**: check that the address is a pull request (`https://github.com/<owner>/<repo>/pull/<number>`), then build and reload the extension.
-- **Button missing on a ticket**: open the options and check that **Ticket sites** lists the provider as **Allowed**. When it is not listed, check that Legato is connected to Burnlite or set up with Jira, then click **Ask Legato again**. Reload the ticket's page.
+- **The extension may not reach Legato yet**: save the options again and accept access to the Legato origin.
+- **Legato refused the token**: enter the token again and click **Save and test connection**.
+- **Legato isn't answering**: check that Legato is running and the address in the options is right. With HTTPS, Chrome must trust Legato's certificate; the sidebar says how.
+- **A workflow is not offered**: check its input names and types, and its `page:` block; see [Which workflows fit a page](#which-workflows-fit-a-page). It is still listed under **Other workflows**.
+- **No ticket on a ticket page**: open the options and check that **Ticket sites** lists the provider as **Allowed**. When it is not listed, check that Legato is connected to Burnlite or set up with Jira, then click **Ask Legato again**. Reload the ticket's page.

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { DEFAULT_CONFIG, hostPermissionFor, normalizeConfig } from "./config"
 
 describe("normalizeConfig", () => {
-  it("normalizes a complete configurable review action", () => {
+  it("normalizes the address and the token", () => {
     expect(normalizeConfig({
       ...DEFAULT_CONFIG,
       baseUrl: "http://localhost:3080/",
@@ -19,10 +19,14 @@ describe("normalizeConfig", () => {
     (baseUrl) => expect(() => normalizeConfig({ ...DEFAULT_CONFIG, baseUrl })).toThrow(),
   )
 
-  it("rejects URL paths and missing mapping names", () => {
+  it("rejects URL paths", () => {
     expect(() => normalizeConfig({ ...DEFAULT_CONFIG, baseUrl: "https://legato.test/app" })).toThrow("origin")
-    expect(() => normalizeConfig({ ...DEFAULT_CONFIG, workflowName: " " })).toThrow("Review workflow name")
-    expect(() => normalizeConfig({ ...DEFAULT_CONFIG, discussWorkflowName: " " })).toThrow("Discussion workflow name")
+  })
+
+  // Which workflows a page offers is Legato's to say now.
+  it("drops an older extension's workflow and input names", () => {
+    const stored = { ...DEFAULT_CONFIG, workflowName: "review-pr", repoInput: "repo" } as typeof DEFAULT_CONFIG
+    expect(Object.keys(normalizeConfig(stored)).sort()).toEqual(["baseUrl", "openImportsInDesktop", "token"])
   })
 })
 
