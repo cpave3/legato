@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +101,32 @@ func TestRunRemovesReadOnlyFoldersItsSuiteMade(t *testing.T) {
 
 	if _, err := os.Stat(root); !os.IsNotExist(err) {
 		t.Fatalf("test root %s still there after Run (err %v)", root, err)
+	}
+}
+
+// A suite must not reach the operator's desktop. wl-copy in particular stays
+// alive to serve pastes, holding whatever the test process had open (a lock,
+// a pipe) long after the suite ends, and a browser opener puts pages in front
+// of the operator. Inside Run, those programs are no-ops of the test root's.
+func TestRunKeepsTestsOffTheDesktop(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH"))
+	status := Run(func() int {
+		root := filepath.Dir(os.Getenv("HOME"))
+		for _, name := range desktopTools {
+			path, err := exec.LookPath(name)
+			if err != nil || filepath.Dir(path) != filepath.Join(root, "bin") {
+				t.Errorf("%s resolves to %q (%v), not the test root's no-op", name, path, err)
+				continue
+			}
+			cmd := exec.Command(path, "https://example.invalid")
+			cmd.Stdin = strings.NewReader("copied text")
+			if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+				t.Errorf("%s: err %v, output %q; want a silent success", name, err, out)
+			}
+		}
+		return 0
+	})
+	if status != 0 {
+		t.Fatal("Run failed")
 	}
 }
