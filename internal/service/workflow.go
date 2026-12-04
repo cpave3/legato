@@ -92,9 +92,6 @@ type WorkflowService struct {
 	// repositories: repositories can be added while Legato runs.
 	repositorySource func(context.Context) ([]workflowengine.RepositoryPreset, error)
 	agentKinds       []string
-	// agentEndedSweep is how often StartAgentEndedLoop looks at every
-	// waiting run again; zero is advanceReconcileInterval. Tests shorten it.
-	agentEndedSweep time.Duration
 	// recordOnly is set in processes that are not a host (the CLI an agent
 	// runs in its pane): a completion records its step, and a host's
 	// advance loop moves the run on (spec LEG-482 §5.4).

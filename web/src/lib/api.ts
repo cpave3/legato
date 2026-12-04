@@ -1,9 +1,6 @@
 import { getToken } from "./auth"
 import { textOrEmpty } from "./responseBody"
 
-// Kept here for the callers that read them from the API client.
-export { ok, serverError } from "./responseBody"
-
 /**
  * Fetch wrapper that prepends the active server's base URL and includes
  * the auth token. Use instead of raw fetch() for all API calls.

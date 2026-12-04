@@ -308,13 +308,20 @@ func (failingRepositoryDirectories) DirectoryPresets(context.Context) ([]service
 	return nil, errors.New("the repository presets cannot be read")
 }
 
-// Presets whose repositories cannot be read say so, as a saved preset that
-// cannot be read does, rather than offering a list without them.
-func TestPresetsSayWhenTheRepositoriesCannotBeRead(t *testing.T) {
+// A failure to read the repositories' folders costs only those: the presets
+// the operator saved, and the suggestions, still come.
+func TestPresetsKeepTheSavedOnesWhenTheRepositoriesCannotBeRead(t *testing.T) {
 	t.Parallel()
-	svc := service.NewDirectoryService(nil, nil, t.TempDir())
+	ctx := context.Background()
+	home := directoryTree(t, "Projects/mine")
+	svc := service.NewDirectoryService(newTestStoreForReport(t), nil, home)
 	svc.SetRepositories(failingRepositoryDirectories{})
-	if _, err := svc.Presets(context.Background()); err == nil {
-		t.Fatal("Presets returned no error")
+	saved, err := svc.SavePreset(ctx, "~/Projects/mine", "mine")
+	if err != nil {
+		t.Fatalf("SavePreset: %v", err)
+	}
+	presets, err := svc.Presets(ctx)
+	if err != nil || len(presets) != 1 || presets[0].Path != saved.Path {
+		t.Fatalf("Presets = %+v, %v; want the saved preset", presets, err)
 	}
 }

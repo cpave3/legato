@@ -1,4 +1,5 @@
-import { apiFetch, serverError } from "./api"
+import { apiFetch } from "./api"
+import { serverError } from "./responseBody"
 
 // Designs (LEG-768): canvases of HTML frames an agent submits, which the
 // operator pins comments to and decides. A frame's files come from the

@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 import { z } from "zod"
 
 // A clone Legato made for an agent in its data folder, which later agents

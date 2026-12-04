@@ -418,7 +418,9 @@ func TestResumeInterruptedTellsNoHandoffFromAnUnreadableOne(t *testing.T) {
 	if _, err := db.DB().ExecContext(ctx, `ALTER TABLE handoffs RENAME TO handoffs_away`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ResumeInterrupted(ctx, "task-1"); err == nil {
-		t.Fatal("an unreadable handoff gave no error")
+	// handled is what the caller acts on: false would resume the agent as an
+	// ordinary one, which an unreadable handoff must not risk.
+	if handled, err := s.ResumeInterrupted(ctx, "task-1"); !handled || err == nil {
+		t.Fatalf("an unreadable handoff: handled %v, err %v; want handled with an error", handled, err)
 	}
 }

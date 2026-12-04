@@ -81,11 +81,11 @@ func (p *HTTPProxy) serveGit(w http.ResponseWriter, r *http.Request, c ProxyCred
 		return
 	}
 	owner, name, tail := parts[0], strings.TrimSuffix(parts[1], ".git"), parts[2]
-	if !repoPart.MatchString(owner) || !repoPart.MatchString(name) || owner == "." || owner == ".." || name == "." || name == ".." {
+	repo := owner + "/" + name
+	if !validRepo(repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not a repository name"})
 		return
 	}
-	repo := owner + "/" + name
 	push := r.Method == http.MethodPost && tail == "git-receive-pack"
 	advertise := r.Method == http.MethodGet && tail == "info/refs" && r.URL.Query().Get("service") == "git-receive-pack"
 	if !push && !advertise {
@@ -463,14 +463,8 @@ func (p *HTTPProxy) servePROpened(w http.ResponseWriter, r *http.Request, c Prox
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST {repo, branch}"})
 		return
 	}
-	placeholder := c.placeholderIn(r)
-	owner, execution, found, err := p.Backend.ResolvePlaceholder(ctx, placeholder)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check the key: " + err.Error()})
-		return
-	}
-	if placeholder == "" || !found || owner != c.Name {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this request carries no key Legato gave this agent for " + c.Name})
+	execution, ok := p.agentKey(w, r, c)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -481,8 +475,7 @@ func (p *HTTPProxy) servePROpened(w http.ResponseWriter, r *http.Request, c Prox
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "want {repo, branch}"})
 		return
 	}
-	repoOwner, repoName, ok := strings.Cut(in.Repo, "/")
-	if !ok || !repoPart.MatchString(repoOwner) || !repoPart.MatchString(repoName) {
+	if !validRepo(in.Repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "repo: want owner/name"})
 		return
 	}

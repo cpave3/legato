@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // A resource is a named set of files and folders an agent can be given: an
 // Obsidian vault, a folder of specs. Chimera is granted each path; other

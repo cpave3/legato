@@ -828,7 +828,7 @@ func (b *CredentialBroker) limitSpent(ctx context.Context, name string, r config
 
 // meter records what an allowed use measured: one request and its amounts.
 func (b *CredentialBroker) meter(ctx context.Context, name string, amounts map[string]int64) {
-	// codeeval-ignore lost-errors/log-and-continue: the use was decided before it is metered; a request not counted lets a limit be reached one use late. Failing the use instead is for Authorize's caller to decide
+	// codeeval-ignore lost-errors/log-and-continue: the use was allowed before it is metered, and meter has no way to take that back. A request not counted is a request the limits never see: while the store refuses writes, a credential's limits are not reached at all. Known gap, not repaired by any sweep
 	if err := b.db.AddCredentialMeter(ctx, name, "requests", 1, b.now()); err != nil {
 		log.Printf("credentials: meter: %v", err)
 	}
@@ -842,7 +842,7 @@ func (b *CredentialBroker) RecordMeasured(ctx context.Context, name string, amou
 		if meter == "requests" || amount <= 0 {
 			continue
 		}
-		// codeeval-ignore lost-errors/log-and-continue: as meter's: the use has ended, and an amount not counted lets a limit be reached one use late
+		// codeeval-ignore lost-errors/log-and-continue: the use has ended, so there is nothing left to refuse. An amount not counted is one the limits never see (the same gap as meter's)
 		if err := b.db.AddCredentialMeter(ctx, name, meter, amount, b.now()); err != nil {
 			log.Printf("credentials: meter: %v", err)
 		}

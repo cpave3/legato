@@ -150,3 +150,27 @@ func TestTheTokenAndPRReadyEndpointsTakeOnlyPOST(t *testing.T) {
 		}
 	}
 }
+
+// The pr-opened endpoint reads a repository as the token and pr-ready
+// endpoints do: owner/name, neither part . or ..
+func TestThePROpenedEndpointRefusesARepositoryTheOthersRefuse(t *testing.T) {
+	github := httptest.NewTLSServer(http.NotFoundHandler())
+	t.Cleanup(github.Close)
+	for _, repo := range []string{"legato", "../legato", "cpave3/..", "cpave3/."} {
+		t.Run(repo, func(t *testing.T) {
+			git := gitTestBackend()
+			proxy := gitProxy(t, git, github)
+			body := `{"repo":"` + repo + `","branch":"feature"}`
+			req, _ := http.NewRequest("POST", proxy.URL+"/c/github/pr-opened", strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer lgk_one")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status %d; want 400 for %q", resp.StatusCode, repo)
+			}
+		})
+	}
+}

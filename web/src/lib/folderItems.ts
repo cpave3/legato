@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // The settings routes of things Legato finds in a folder on disk (skills,
 // managed hooks): GET <path> answers {dir, <key>: [...]}, and

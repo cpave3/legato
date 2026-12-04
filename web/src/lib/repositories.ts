@@ -1,5 +1,6 @@
 import type { RepositoryCacheStatus } from "./preparingAgents"
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // A repository Legato offers: a GitHub repository the spawn dialog can clone
 // fresh, a checkout on the server, or both. Those of config.yaml are listed

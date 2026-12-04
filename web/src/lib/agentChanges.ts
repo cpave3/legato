@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // What an agent's work has changed in its checkout, read by the server each
 // time it is asked (GET /api/agents/{task_id}/changes).

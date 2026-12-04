@@ -93,7 +93,7 @@ func (c *WorkflowTriggerCoordinator) processEvent(ctx context.Context, definitio
 	}
 	var record triggerEventRecord
 	_ = json.Unmarshal([]byte(request.EventJSON), &record)
-	presets, err := c.workflows.repositoryPresets(ctx)
+	presets, err := c.presetsFor(ctx, definition)
 	if err != nil {
 		// Failed where the operator sees it, to retry, rather than waiting
 		// for an input it would have found.

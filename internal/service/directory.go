@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -137,13 +138,14 @@ type RepositoryDirectories interface {
 func (s *DirectoryService) SetRepositories(repos RepositoryDirectories) { s.repositories = repos }
 
 // configuredPresets are the repositories' folders.
-func (s *DirectoryService) configuredPresets(ctx context.Context) ([]DirectoryPreset, error) {
+func (s *DirectoryService) configuredPresets(ctx context.Context) []DirectoryPreset {
 	if s.repositories == nil {
-		return append([]DirectoryPreset(nil), s.configured...), nil
+		return append([]DirectoryPreset(nil), s.configured...)
 	}
 	listed, err := s.repositories.DirectoryPresets(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: only the repositories' folders are missing then; the saved presets and the suggestions still come, and the next ask reads the repositories again
 	if err != nil {
-		return nil, fmt.Errorf("the repositories' folders: %w", err)
+		log.Printf("directories: the repositories' folders: %v", err)
 	}
 	out := make([]DirectoryPreset, 0, len(listed))
 	for _, preset := range listed {
@@ -157,16 +159,13 @@ func (s *DirectoryService) configuredPresets(ctx context.Context) ([]DirectoryPr
 		}
 		out = append(out, DirectoryPreset{Name: name, Path: path, Display: s.Display(path)})
 	}
-	return out, nil
+	return out
 }
 
 // Presets returns the presets of the configuration, then the directories the
 // person saved that are not among them.
 func (s *DirectoryService) Presets(ctx context.Context) ([]DirectoryPreset, error) {
-	presets, err := s.configuredPresets(ctx)
-	if err != nil {
-		return nil, err
-	}
+	presets := s.configuredPresets(ctx)
 	if s.presets == nil {
 		return presets, nil
 	}

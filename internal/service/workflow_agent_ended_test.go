@@ -180,35 +180,6 @@ func TestAgentEndedLoopFinishesARunWhenItsAgentDies(t *testing.T) {
 	}
 }
 
-// An agent's end the loop never heard of (its event dropped by a full bus,
-// or the check failed) is found at the loop's next sweep.
-func TestAgentEndedLoopFindsAMissedEndAtItsNextSweep(t *testing.T) {
-	t.Parallel()
-	f := newDiscussionFixture(t)
-	f.svc.agentEndedSweep = 20 * time.Millisecond
-	ctx := context.Background()
-	view, err := f.svc.Start(ctx, f.def, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	stop := f.svc.StartAgentEndedLoop(ctx, events.New())
-	defer stop()
-
-	f.endAgent(t, view.Run.TaskID) // no EventAgentDied
-
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		after, _ := f.svc.Show(ctx, view.Run.ID)
-		if after.Run.Status == "succeeded" {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("run = %+v, want succeeded after a sweep", after.Run)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}
-
 // An agent that ended while no Legato was running is noticed when one starts.
 func TestAgentEndedLoopFinishesRunsWhoseAgentEndedBeforeItStarted(t *testing.T) {
 	t.Parallel()

@@ -1,5 +1,6 @@
 import { contentPolicy, themeStyle, withLead } from "./agentUi"
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 import { listFolderItems, setFolderItemEnabled } from "./folderItems"
 import type { ManagedHookRequirement } from "./managedHooks"
 
