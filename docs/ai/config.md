@@ -44,21 +44,47 @@ Legato's own bare clones of GitHub repositories, at `<data_dir>/repos/<owner>/<n
 
 ### Setting up a fresh clone
 
-A repository says how a fresh clone is made ready, in the repository itself:
+A fresh job clone is made ready in two stages before the agent starts: the operator's **clone hook**, on the host, then the repository's own **setup commands**, in the agent's sandbox.
+
+#### Clone hooks (`agents.clone_hooks`, LEG-796)
+
+What a clone needs from the operator (env files, `local.settings.json`, secrets from 1Password or Key Vault) comes from a shell script the operator sets for each repository, in Legato's settings (Settings › Repositories › Fresh clones; an entry list, `ClassRisky`, live), never in a file of the repository: it runs on the host, as the operator, outside the sandbox, so no branch may choose or change it.
+
+```yaml
+agents:
+  clone_hooks:
+    - repo: acme/widget          # owner/name or a GitHub address; exact, no patterns; one per repository
+      run: |                     # sh -c on the host; $VARS are not expanded at load
+        op inject -i ~/.config/widget/env.tpl -o "$LEGATO_HOOK_OUT/.env.local"
+      on_failure: warn           # warn (default) | refuse
+```
+
+- **Never in the clone.** A branch can commit a link (`.env.local -> ~/.bashrc`) or a script (`./dev init`, a `package.json` lifecycle script), so a hook that writes into, reads from or runs anything in the clone hands the host to the branch. The hook runs (`clonehook.Run`) in an empty folder of its own, `<data_dir>/clone-hooks/<clone id>/out` (0700; the data folder is hidden from every sandbox), with stdin closed, its own process group, killed with the group at 10 minutes (`CloneHookTimeout`). Its environment is Legato's own (not a login shell's: a hook that needs one sources `~/.profile` itself) plus `LEGATO_HOOK_OUT`, `LEGATO_REPO`, `LEGATO_REF`, `LEGATO_BRANCH`, `LEGATO_TASK_ID`, `LEGATO_EXECUTION_ID`, `LEGATO_CLONE_ID`, `LEGATO_HOOK_EVENT` (`create` or `again`) and `LEGATO_CLONE_DIR`, for information only. No `YG_*` variables.
+- **Placing the files** (`clonehook.Place`), only after an exit 0: each regular file it wrote goes into the clone at the same path, mode 0600, through `os.Root` on both folders. It is written to a new name beside its place and renamed over it, so a link there is replaced, never followed. Refused (and named in the record): a link, FIFO or device the hook wrote; a path under a folder that is a link in the clone; anything in `.git`; a file the clone's git tracks or does not ignore (the check runs git in a scratch repository with the clone as its work tree and a copy of its index, so nothing the clone's `.git/config` names runs). An ignored file the clone has is replaced: running the hook again refreshes a secret. The out folder is removed once placed, so the files live only in the clone.
+- **Output** goes only to `<data_dir>/clone-hooks/<clone id>/hook.log` (0600, replaced on each run, capped at 1 MiB keeping its start and end), since it may echo a secret: never to `legato.log`, the database, a note, the pane or the agent. It is served on a risky route (`GET /api/job-clones/{id}/hook/log`).
+- **When** (`CloneHooks.ForSpawn`, called from `openClone` before `prepareFreshClone`): on a clone the spawn has just made; and on a clone it joins whose hook is `refuse` and whose last run did not work, so a retry never starts an agent in a clone that lacks what it must have. One run at a time per clone.
+- **The record** (`job_clones.hook`, `CloneHookRecord`): state (`ok`, `failed`, `timed_out`, `files_skipped`, `not_run`), event, exit code, start, duration, the files placed and those skipped with why. Names only.
+- **A failure** is a task note tagged `[legato clone hook]` (repository, exit code or timeout, files not placed; "its output is in Agent info and Remote › Job clones"). `warn` starts the agent and adds to the launch prompt's "Your clone was set up" that files may be missing; `refuse` starts none (`SpawnAgent` returns the error before anything is made). A hook that worked leaves no note; the prompt names the files it gave and says they may hold credentials.
+- **Again** (`CloneHooks.Again`; `POST /api/job-clones/{id}/hook`, risky; `legato clone hook`, risky for the Reeve; Agent info and Remote › Job clones): runs the hook as it is set now (`ErrNoCloneHook`, 409, when the repository has none), places its files, and tells the clone's running agents that may change it which files are new, tagged `[legato clone hook]`. No broker op: an agent cannot start a host hook, and asks the operator.
+- **Workers:** each Legato runs the hooks of its own settings on the clones it holds; a main never sends a worker a hook.
+- `CloneHooks.Sweep` removes the folders of clones that are gone.
+
+#### Setup commands
+
+A repository says how to install its dependencies, in the repository itself:
 
 ```toml
 # .legato.toml at the root of the repository
 [setup]
 run = ["cd apps && bun install", "task generate"] # sh -c in the clone, in order
-copy = [".env.local", "apps/*/.env.local"]         # from the repository's primary_dir
-link = ["local.settings.json"]                     # a link to the primary_dir's file
 ```
 
-Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml`: its `[hooks] post_create` are the commands and its `[provision] copy` and `link` the files. Its other sections (`pre_create`, the remove, merge and sync hooks, `path_template`) are Yggdrasil's own and are left alone. `.legato.toml` is read strictly (an unknown key is an error); a path to copy or link must be inside the repository.
+Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml`: its `[hooks] post_create` are the commands. Its other sections are Yggdrasil's own and are left alone. `.legato.toml` is read strictly (an unknown key is an error).
+
+`copy` and `link` (and `.yggdrasil.toml`'s `[provision]`) are still read, but Legato no longer copies or links anything from the repository's `primary_dir`: the list came from the clone, so a branch chose which of the operator's files reached a folder the agent reads. A clone whose file names them gets a `[legato clone setup]` task note pointing at clone hooks.
 
 - **When:** only for a clone the spawn has just made (the clone's execution is the spawn's). Joining a clone, a reload and a resume run nothing.
-- **Files** (`agent_clone_setup.go`, `clonesetup.Provision`): on the host, before the sandbox is made, from the repository's `primary_dir` (`RepositoryPresetService.PrimaryDir`: the first preset naming the repository that has one). Both folders are opened as `os.Root`, so a pattern, or a link in the main checkout, reaches nothing outside them. A file the clone has (tracked) is kept; one the main checkout lacks is logged. Without a `primary_dir` (a worker) nothing is copied or linked. What the clone did not get (no `primary_dir`, a pattern the main checkout lacks, a failure opening a folder; `missedProvisioning`) becomes a task note tagged `[legato clone setup]` at spawn (LEG-237), which a handed-off card's Return carries to the main, and a paragraph of the launch prompt's "Your clone was set up" telling the agent to expect them missing. A failed setup command is noted with the same tag by `legato clone setup`. The linked files are mounted read-only in the sandbox, so the links work there.
-- **Commands** (`legato clone setup`, `clonesetup.Run`): run in the pane before the launch command, as part of the pane's launch (no line is typed; see [Agent states](agent-states.md)), behind the same sandbox prefix (`<bwrap prefix> legato clone setup --base <ref> --primary <dir>; <bwrap prefix> <launch>`), so they run in the agent's sandbox: a command an agent writes into either file on a branch never runs on the host. They run with `sh -c` in the clone, in order, and stop at the first failure, with Yggdrasil's variables (`YG_WORKTREE`, `YG_BRANCH`, `YG_BRANCH_NEW` (no `origin/<branch>`), `YG_TRUNK`, `YG_BASE`, `YG_PRIMARY`, `YG_REPO`, `YG_EVENT=post_create`, `YG_AGENT_OWNED=1`) so a `.yggdrasil.toml`'s hooks work unchanged, and `LEGATO_CLONE=1`, which a hook that only makes sense in a Yggdrasil worktree can test to skip itself. Output goes to the pane and to `.git/legato-setup.log`. The pane's line is `<setup>; echo $? > <clone>/.git/legato-setup.status; <launch>`: the host shell writes how the setup ended, however it ended (the sandbox failing to start included), and `AwaitCloneSetup` waits for that file (or for the pane to go, at most 30 minutes). The launch messages (the kickoff and the prompt) wait for it before their usual wait for the agent's bridge, so none is typed into a setup still running; the web UI keeps the agent under **Starting**, as "Running setup…", until then. The agent tool starts whether or not the setup succeeds; a failure is noted on the task (`legato task note`, forwarded through the broker), and the launch prompt tells the agent where the log is.
+- **Commands** (`legato clone setup`, `clonesetup.Run`): run in the pane before the launch command, as part of the pane's launch (no line is typed; see [Agent states](agent-states.md)), behind the same sandbox prefix (`<bwrap prefix> legato clone setup --base <ref>; <bwrap prefix> <launch>`), so they run in the agent's sandbox: a command an agent writes into either file on a branch never runs on the host. They run with `sh -c` in the clone, in order, and stop at the first failure, with Yggdrasil's variables (`YG_WORKTREE`, `YG_BRANCH`, `YG_BRANCH_NEW` (no `origin/<branch>`), `YG_TRUNK`, `YG_BASE`, `YG_PRIMARY` (empty unless `--primary` is given by hand), `YG_REPO`, `YG_EVENT=post_create`, `YG_AGENT_OWNED=1`) so a `.yggdrasil.toml`'s hooks work unchanged, and `LEGATO_CLONE=1`, which a hook that only makes sense in a Yggdrasil worktree can test to skip itself. Output goes to the pane and to `.git/legato-setup.log`. The pane's line is `<setup>; echo $? > <clone>/.git/legato-setup.status; <launch>`: the host shell writes how the setup ended, however it ended (the sandbox failing to start included), and `AwaitCloneSetup` waits for that file (or for the pane to go, at most 30 minutes). The launch messages (the kickoff and the prompt) wait for it before their usual wait for the agent's bridge, so none is typed into a setup still running; the web UI keeps the agent under **Starting**, as "Running setup…", until then. The agent tool starts whether or not the setup succeeds; a failure is noted on the task (`legato task note`, forwarded through the broker), and the launch prompt tells the agent where the log is.
 
 ## Config
 

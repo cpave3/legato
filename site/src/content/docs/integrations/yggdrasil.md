@@ -59,40 +59,66 @@ legato task worktree clear <task-id>
 
 ## Setting up a fresh checkout
 
-A new clone has no installed dependencies and none of your untracked local files, such as `.env.local`. A repository can say how to make one ready, in a `.legato.toml` file at its root:
+A new clone has no installed dependencies and none of your untracked local files, such as `.env.local`. Legato makes it ready in two stages before the agent starts: your **clone hook** gives it your files, then the repository's **setup commands** install its dependencies.
+
+### Clone hooks
+
+A clone hook is a shell script you set for one repository, in Settings › Repositories › Fresh clones (or `agents.clone_hooks` in `config.yaml`). **It runs on this machine, as you, outside the sandbox**, after Legato makes a clone of the repository and before the agent starts. It writes files to the empty folder `$LEGATO_HOOK_OUT`, and Legato puts them into the clone at the same paths:
+
+```yaml
+agents:
+  clone_hooks:
+    - repo: acme/widget
+      run: |
+        op inject -i ~/.config/widget/env.tpl -o "$LEGATO_HOOK_OUT/.env.local"
+        mkdir -p "$LEGATO_HOOK_OUT/api"
+        cp ~/secrets/widget/local.settings.json "$LEGATO_HOOK_OUT/api/"
+      on_failure: refuse
+```
+
+- Where the secrets come from is the hook's business: 1Password (`op inject`), Azure Key Vault (`az keyvault secret show`), a file of your own. Legato stores none of them.
+- The hook runs in its own folder, never in the clone. It gets `LEGATO_REPO`, `LEGATO_REF`, `LEGATO_BRANCH`, `LEGATO_TASK_ID`, `LEGATO_CLONE_ID` and `LEGATO_HOOK_EVENT` (`create`, or `again` when you run it again). `LEGATO_CLONE_DIR` names the clone for information only: do not run, read or write anything there, since a branch can change it.
+- It gets Legato's environment, not a login shell's. If it needs your shell's, start it with `. ~/.profile`.
+- Legato puts only regular files into the clone, mode `0600`, and only where the clone's git ignores them, so they are never committed. A file the clone already ignores is replaced. Anything else is refused, and Legato says which and why.
+- It may take 10 minutes. What it prints is kept for you in Agent info and on the Remote page (`legato clone hook --log`), never shown to the agent: it may hold a secret.
+- `on_failure: warn` (the default) notes the failure on the task and starts the agent anyway, telling it files may be missing. `refuse` notes it and does not start the agent; the next start runs the hook again.
+- Run it again on a clone from Agent info (**Run hook again**), the Remote page, or `legato clone hook --task <task-id>`. The agents working there are told which files changed.
+- A worker runs the hooks of its own settings. A main never sends one.
+
+See [The sandbox](/legato/security/sandbox/#clone-hooks-run-outside-the-sandbox) for why it runs outside, and what keeps it narrow.
+
+### Setup commands
+
+A repository says how to install its dependencies in a `.legato.toml` file at its root:
 
 ```toml
 [setup]
 run = ["cd apps && bun install", "task generate"] # run in order with sh -c
-copy = [".env.local", "apps/*/.env.local"]         # copied from your main checkout
-link = ["local.settings.json"]                     # linked to your main checkout's file
 ```
 
-- `run`: commands to run in the new clone, in order. They stop at the first one that fails.
-- `copy`: files to copy from the repository's `primary_dir`. Patterns such as `apps/*/.env.local` work.
-- `link`: files to link to the same file in `primary_dir`.
+The commands run in the new clone, in order, and stop at the first one that fails. Legato reads `.legato.toml` strictly, and an unknown key is an error.
 
-A path to copy or link must be inside the repository. Legato reads `.legato.toml` strictly, and an unknown key is an error.
+Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml` instead: its `[hooks] post_create` commands are the commands to run. Legato leaves Yggdrasil's other settings alone.
 
-Without a `.legato.toml`, Legato reads the repository's `.yggdrasil.toml` instead: its `[hooks] post_create` commands are the commands to run, and its `[provision]` `copy` and `link` are the files. Legato leaves Yggdrasil's other settings alone. So a repository already set up for Yggdrasil needs nothing more.
+Legato no longer copies or links files from your main checkout (`copy` and `link` in `.legato.toml`, `[provision]` in `.yggdrasil.toml`): those lists came from the clone, so a branch could choose which of your files an agent got. When a repository still names them, Legato adds a note to the task. Give such files with a clone hook instead.
 
 ### When it runs
 
-Legato makes a checkout ready only when it has just cloned the repository for an agent. Joining a clone that exists, reloading an agent and resuming one run nothing.
+Legato makes a checkout ready only when it has just cloned the repository for an agent. Joining a clone that exists, reloading an agent and resuming one run nothing, except a `refuse` hook that has not worked yet.
 
-1. Legato copies and links the files from your main checkout. Without a `primary_dir`, as on a server, it copies nothing. When it could not copy or link everything the setup names, it adds a `[legato clone setup]` note to the task saying what was left out and why, and tells the agent, so it does not guess why something fails. On a worker the note comes back to the main with the task.
-2. Legato runs the commands in the agent's terminal, in the agent's [sandbox](/legato/security/sandbox/) when it has one, before the agent tool starts.
-3. The agent tool starts, whether the setup worked or not. When it failed, Legato adds a note to the task and tells the agent where the log is.
+1. Legato runs your clone hook, on the host, and puts its files into the clone.
+2. Legato runs the setup commands in the agent's terminal, in the agent's [sandbox](/legato/security/sandbox/) when it has one, before the agent tool starts.
+3. The agent tool starts, whether the setup commands worked or not. When they failed, Legato adds a note to the task and tells the agent where the log is.
 
-The output goes to the terminal and to `.git/legato-setup.log` in the clone. The commands get Yggdrasil's `YG_*` variables, so a `.yggdrasil.toml`'s hooks work unchanged. They also get `LEGATO_CLONE=1`; a hook that makes sense only in a Yggdrasil worktree can test it and skip itself.
+The commands' output goes to the terminal and to `.git/legato-setup.log` in the clone. They get Yggdrasil's `YG_*` variables, so a `.yggdrasil.toml`'s hooks work unchanged. They also get `LEGATO_CLONE=1`; a hook that makes sense only in a Yggdrasil worktree can test it and skip itself.
 
-To run the setup again by hand in a clone, run this in its folder:
+To run the setup commands again by hand in a clone, run this in its folder:
 
 ```bash
 legato clone setup
 ```
 
-`--base <ref>` names the ref the clone was made from (the default branch when you leave it out). `--primary <path>` names the main checkout.
+`--base <ref>` names the ref the clone was made from (the default branch when you leave it out).
 
 ## Fresh clones from the repository cache
 

@@ -424,6 +424,7 @@ legato integration connect burnlite https://burnlite.example.com
 
 ## Clones
 
+- `legato clone hook --clone <id>|--task <task-id> [--show|--log]`: run a job clone's [clone hook](/legato/integrations/yggdrasil/#clone-hooks) again, on this machine and outside the sandbox, and put its files into the clone. The agents working there are told which files changed. `--show` says how it last ran; `--log` prints what it printed, which may hold secrets. An agent cannot run it.
 - `legato clone setup [--base <ref>] [--primary <path>]`: run the setup commands of the clone in the current folder, from its `.legato.toml`, else from the `post_create` hooks of its `.yggdrasil.toml`. Output goes to the terminal and to `.git/legato-setup.log`. Legato runs it for you in a clone it has just made for an agent; run it yourself to set up again. See [Configuration](/legato/reference/configuration/).
 
 ## Commands Legato runs for you
