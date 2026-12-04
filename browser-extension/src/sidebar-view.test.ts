@@ -7,7 +7,7 @@ function handlers(): SidebarHandlers {
   return {
     onFilter: vi.fn(), onToggle: vi.fn(), onOpenWorkflow: vi.fn(), onOpenRun: vi.fn(), onHome: vi.fn(), onFavorite: vi.fn(),
     onImport: vi.fn(), onEdit: vi.fn(), onForm: vi.fn(), onStart: vi.fn(), onTab: vi.fn(), onOpenLegato: vi.fn(), onRetry: vi.fn(),
-    onOptions: vi.fn(), onScopeToggle: vi.fn(), onScopeAllow: vi.fn(), onComposer: vi.fn(), onSend: vi.fn(), onPermission: vi.fn(), onOpenFile: vi.fn(),
+    onOptions: vi.fn(), onComposer: vi.fn(), onSend: vi.fn(), onPermission: vi.fn(), onOpenFile: vi.fn(),
   }
 }
 
@@ -153,5 +153,18 @@ describe("a run", () => {
     const { root } = draw(state({ page, view: { kind: "run", runId: "wr-1" }, tab: "review", run: { id: "wr-1", markdown: "## Findings\n<script>alert(1)</script>" } }))
     expect(root.querySelector("article h2")?.textContent).toBe("Findings")
     expect(root.querySelector("article script")).toBeNull()
+  })
+})
+
+describe("Scope in the sidebar", () => {
+  // A click in the sidebar gives Chrome's activeTab to nothing, so pins
+  // made in a pin mode it started would have no screenshot.
+  it("says how pin mode stands and how to start it on the page, with no switch of its own", () => {
+    const { root } = draw(state({ scope: { origin: "http://localhost:5173", allowed: true, pinMode: true, drafts: 2 } }))
+    const section = [...root.querySelectorAll("section")].find((s) => s.querySelector("h3")?.textContent?.startsWith("Scope"))!
+    expect(section.querySelector("h3")?.textContent).toBe("ScopePin mode on")
+    expect(section.textContent).toContain("2 drafts. Send them from the Scope tray on the page.")
+    expect(section.textContent).toContain("right-click it and choose Scope: turn pin mode on or off")
+    expect(section.querySelector("button")).toBeNull()
   })
 })

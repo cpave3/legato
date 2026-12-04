@@ -206,23 +206,6 @@ async function loadScope(id: number): Promise<void> {
   }
 }
 
-async function scopeAction(action: "toggle" | "allow"): Promise<void> {
-  const id = tabId
-  if (id === undefined || !state.scope) return
-  if (action === "allow") {
-    // Chrome grants only while the click lasts, so before anything waits.
-    const granted = await chrome.permissions.request({ origins: [`${state.scope.origin}/*`] }).catch(() => false)
-    if (!granted) {
-      state.scope = { ...state.scope, error: `Chrome did not allow Scope on ${state.scope.origin}.` }
-      render()
-      return
-    }
-  }
-  const answer = await chrome.runtime.sendMessage({ type: "scopePanel", action, tabId: id }).catch((error: unknown) => ({ ok: false, error: errorText(error) })) as { ok: boolean; scope?: ScopeState; error?: string }
-  if (answer.ok && answer.scope) state.scope = answer.scope
-  else if (state.scope) state.scope = { ...state.scope, error: answer.error ?? "Scope did not answer. Reload the page." }
-  render()
-}
 
 // ---------- Runs ----------
 
@@ -455,8 +438,6 @@ const handlers: SidebarHandlers = {
   onOpenLegato: (path) => { void openLegato(path) },
   onRetry: () => { void refresh() },
   onOptions: () => { void chrome.runtime.openOptionsPage() },
-  onScopeToggle: () => { void scopeAction("toggle") },
-  onScopeAllow: () => { void scopeAction("allow") },
   onComposer: (text) => { state.composer = text },
   onSend: () => {
     const text = state.composer.trim()

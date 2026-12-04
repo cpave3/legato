@@ -10,7 +10,8 @@
     "tabs",
     "sidePanel",
     "scripting",
-    "activeTab"
+    "activeTab",
+    "contextMenus"
   ],
   "optional_host_permissions": [
     "http://*/*",

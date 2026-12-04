@@ -18,7 +18,8 @@ it("may take a screenshot of the tab Scope's shortcut was used on", () => {
 
 // The toolbar button opens the sidebar (setPanelBehavior), so Scope has a
 // command of its own: _execute_action would now open the sidebar.
-it("gives Scope a shortcut of its own, apart from the button", () => {
+it("gives Scope a shortcut and a context-menu item, apart from the button", () => {
+  expect(manifest.permissions).toContain("contextMenus")
   expect(manifest.commands[SCOPE_COMMAND]?.suggested_key?.default).toBe("Alt+Shift+P")
   expect(manifest.commands._execute_action).toBeUndefined()
   expect(manifest.side_panel.default_path).toBe("sidepanel.html")

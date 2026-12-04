@@ -9,6 +9,7 @@ import { discussionStatus, renderDiscussionFeed } from "./discussion-view"
 import { linkFileReferences, type FileReference } from "./file-references"
 import type { PageView, PageWorkflow, WorkflowInput, WorkflowRun, WorkflowRunView } from "./legato"
 import { renderSafeMarkdown } from "./markdown"
+import { SCOPE_MENU_TITLE } from "./scope-menu"
 import { groupWorkflows, launchForm, liveAgentOf, missingInputs, openRunOf, runLike, showRun, splitRuns, type FormValues, type Tone } from "./page-model"
 
 export type SidebarView =
@@ -26,7 +27,6 @@ export type ScopeState = {
   allowed: boolean
   pinMode: boolean
   drafts: number
-  error?: string
 }
 
 export type SidebarState = {
@@ -75,8 +75,6 @@ export type SidebarHandlers = {
   onOpenLegato: (path: string) => void
   onRetry: () => void
   onOptions: () => void
-  onScopeToggle: () => void
-  onScopeAllow: () => void
   onComposer: (text: string) => void
   onSend: () => void
   onPermission: (requestId: string, decision: "allow" | "deny") => void
@@ -212,7 +210,7 @@ function home(doc: Document, state: SidebarState, handlers: SidebarHandlers): Do
   const legato = legatoSection(doc, state, page, handlers)
   if (legato) out.append(legato)
   out.append(workflowsSection(doc, state, page, handlers))
-  const scope = scopeSection(doc, state, handlers)
+  const scope = scopeSection(doc, state)
   if (scope) out.append(scope)
   return out
 }
@@ -349,22 +347,20 @@ function workflowsSection(doc: Document, state: SidebarState, page: PageView, ha
   return section
 }
 
-function scopeSection(doc: Document, state: SidebarState, handlers: SidebarHandlers): HTMLElement | null {
+// Scope is started on the page, from the shortcut or its context menu,
+// which let it take screenshots; the sidebar says how it stands.
+function scopeSection(doc: Document, state: SidebarState): HTMLElement | null {
   const scope = state.scope
   if (!scope) return null
-  const section = h(doc, "section", { class: "sec" })
+  const how = h(doc, "p", { class: "hint" }, "Press ", h(doc, "kbd", {}, "Alt"), "+", h(doc, "kbd", {}, "Shift"), "+", h(doc, "kbd", {}, "P"),
+    " on the page, or right-click it and choose ", h(doc, "b", {}, SCOPE_MENU_TITLE), ".")
   if (!scope.allowed) {
-    section.append(h(doc, "h3", { class: "sec-h" }, "Scope"),
-      h(doc, "div", { class: "notice" }, "Pin comments on elements of this site and send them to an agent.",
-        h(doc, "div", { class: "acts" }, h(doc, "button", { class: "btn small", type: "button", onclick: handlers.onScopeAllow }, `Allow on ${scope.origin.replace(/^https?:\/\//, "")}`))))
-  } else {
-    section.append(h(doc, "h3", { class: "sec-h" }, "Scope",
-      h(doc, "button", { class: "switch right", type: "button", role: "switch", "aria-checked": String(scope.pinMode), onclick: handlers.onScopeToggle }, "Pin mode", h(doc, "i", {}))),
-    h(doc, "p", { class: "empty" }, scope.drafts === 1 ? "1 draft on this site. Send it from the Scope tray on the page." : scope.drafts > 1 ? `${scope.drafts} drafts on this site. Send them from the Scope tray on the page.` : "No drafts on this site."),
-    h(doc, "p", { class: "hint" }, h(doc, "kbd", {}, "Alt"), "+", h(doc, "kbd", {}, "Shift"), "+", h(doc, "kbd", {}, "P"), " turns pin mode on or off."))
+    return h(doc, "section", { class: "sec" }, h(doc, "h3", { class: "sec-h" }, "Scope"),
+      h(doc, "p", { class: "empty" }, "Pin comments on elements of this site and send them to an agent."), how)
   }
-  if (scope.error) section.append(h(doc, "div", { class: "alert", role: "alert" }, scope.error))
-  return section
+  const drafts = scope.drafts === 1 ? "1 draft. Send it from the Scope tray on the page." : scope.drafts > 1 ? `${scope.drafts} drafts. Send them from the Scope tray on the page.` : "No drafts."
+  return h(doc, "section", { class: "sec" }, h(doc, "h3", { class: "sec-h" }, "Scope", h(doc, "span", { class: "right pin-state" }, scope.pinMode ? "Pin mode on" : "Pin mode off")),
+    h(doc, "p", { class: "empty" }, drafts), how)
 }
 
 function field(doc: Document, name: string, input: WorkflowInput, required: boolean, value: string | undefined, handlers: SidebarHandlers): HTMLElement {

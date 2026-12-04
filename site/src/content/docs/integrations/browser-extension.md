@@ -24,7 +24,7 @@ From top to bottom:
   - **Other workflows**: those that take nothing from the page. On a page Legato does not read, this is the whole list.
 
   Each row says which inputs the page fills, such as `repo, pr_number from this page`. A workflow with a run still going on the page says so, and opens that run instead. **Filter workflows** keeps those whose title, name or description hold every word you type.
-- **Scope**, on a site you can pin comments on. See [Scope](/legato/using/scope/).
+- **Scope**, on a site you can pin comments on: whether pin mode is on, and how many drafts the site has. Pin mode starts on the page, with `Alt+Shift+P` or the right-click menu, so that pins get their screenshots. See [Scope](/legato/using/scope/).
 
 The sidebar asks Legato again whenever Legato says cards, runs or agents changed, so it stays current while it is open.
 

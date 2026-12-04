@@ -7,6 +7,7 @@ import { handleScopeAction, type ScopeActionResult } from "./scope-action"
 import { createScopeLive, type LiveSocket } from "./scope-live"
 import { scopeOriginOf, scopeOrigins } from "./scope-origins"
 import { draftsKey } from "./scope-drafts"
+import { SCOPE_MENU, SCOPE_MENU_TITLE } from "./scope-menu"
 import { cropScreenshot } from "./scope-screenshot"
 import { fetchTextOn } from "./scope-source/fetch-text"
 import { resolvePinSource } from "./scope-source/lookup"
@@ -86,9 +87,10 @@ export const handleScopeMessage = createScopeMessageHandler({
   get storage() { return chrome.storage.local },
 })
 
-// The Scope section of the sidebar: how Scope stands on the tab's site, and
-// pin mode toggled from it. The sidebar asks Chrome for the site itself,
-// in its click, before "allow".
+// The Scope section of the sidebar: how Scope stands on the tab's site. It
+// starts nothing: a click in the sidebar gives no activeTab, so pins made
+// in a pin mode it started would have no screenshot. Pin mode starts on the
+// page, from the shortcut or the page's context menu, which give it.
 export type ScopePanelState = { origin: string; allowed: boolean; pinMode: boolean; drafts: number }
 
 async function scopePanelState(tabId: number): Promise<ScopePanelState | null> {
@@ -109,37 +111,36 @@ export async function handleScopePanel(message: unknown): Promise<{ ok: true; sc
   const request = (message ?? {}) as { action?: unknown; tabId?: unknown }
   try {
     if (!Number.isSafeInteger(request.tabId)) throw new Error("A tab is required")
-    const tabId = request.tabId as number
-    if (request.action === "toggle" || request.action === "allow") {
-      const tab = await chrome.tabs.get(tabId)
-      const origin = scopeOriginOf(tab.url)
-      if (!origin) throw new Error("Scope works on http and https pages only.")
-      if (request.action === "allow") await scopeOrigins.add(origin)
-      const answer = await toggleInTab(tabId, request.action === "allow" ? true : undefined) as { ok?: boolean; error?: string } | undefined
-      if (answer && answer.ok === false) throw new Error(answer.error ?? `Scope could not start on ${origin}`)
-    } else if (request.action !== "state") {
-      throw new Error("Unsupported Scope action")
-    }
-    return { ok: true, scope: await scopePanelState(tabId) }
+    if (request.action !== "state") throw new Error("Unsupported Scope action")
+    return { ok: true, scope: await scopePanelState(request.tabId as number) }
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : String(error) }
   }
 }
 
-// The command that allows a site or toggles pin mode. A keyboard command
-// grants activeTab, which a pin's screenshot needs, as the toolbar button
-// did before the button opened the sidebar.
+// What allows a site or toggles pin mode: the command (Alt+Shift+P) and
+// the page's context menu. Both grant activeTab, which a pin's screenshot
+// needs, as the toolbar button did before it opened the sidebar.
 export const SCOPE_COMMAND = "scope-pin-mode"
+
+function runScopeAction(tab: chrome.tabs.Tab): void {
+  void handleScopeAction(tab, {
+    request: (pattern) => chrome.permissions.request({ origins: [pattern] }),
+    isListed: (origin) => scopeOrigins.isAllowed(origin),
+    add: (origin) => scopeOrigins.add(origin),
+    toggle: toggleInTab,
+  }).then((result) => report(tab.id, result))
+}
 
 export function startScope(): void {
   chrome.commands.onCommand.addListener((command, tab) => {
-    if (command !== SCOPE_COMMAND || !tab) return
-    void handleScopeAction(tab, {
-      request: (pattern) => chrome.permissions.request({ origins: [pattern] }),
-      isListed: (origin) => scopeOrigins.isAllowed(origin),
-      add: (origin) => scopeOrigins.add(origin),
-      toggle: toggleInTab,
-    }).then((result) => report(tab.id, result))
+    if (command === SCOPE_COMMAND && tab) runScopeAction(tab)
+  })
+  chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.create({ id: SCOPE_MENU, title: SCOPE_MENU_TITLE, contexts: ["page", "frame", "selection", "link", "image"], documentUrlPatterns: ["http://*/*", "https://*/*"] }, () => void chrome.runtime.lastError)
+  })
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === SCOPE_MENU && tab) runScopeAction(tab)
   })
   const sync = (): void => {
     void scopeOrigins.list().catch((error: unknown) => console.warn("Legato Scope sites:", error instanceof Error ? error.message : String(error)))
