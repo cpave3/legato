@@ -250,13 +250,16 @@ func TestARefusingHookThatFailsStartsNoAgentUntilItWorks(t *testing.T) {
 // A refused start leaves the clone its retry joins: the repository's setup
 // commands, which never ran, run once the hook works, and only then.
 func TestTheSetupOfACloneWhoseHookRefusedRunsOnTheStartThatWorks(t *testing.T) {
+	working := &config.CloneHook{Repo: "acme/widget", Run: `echo OK=1 > "$LEGATO_HOOK_OUT/.env"`, OnFailure: config.CloneHookRefuse}
 	for name, fixHook := range map[string]func(h *hookedService, t *testing.T){
-		"by the next start": func(h *hookedService, t *testing.T) {},
+		"by the next start": func(h *hookedService, t *testing.T) { h.setHook(working) },
 		"by the operator running it again first": func(h *hookedService, t *testing.T) {
+			h.setHook(working)
 			if _, err := h.hooks.Again(context.Background(), h.clone(t).ID); err != nil {
 				t.Fatal(err)
 			}
 		},
+		"by the operator removing the hook": func(h *hookedService, t *testing.T) { h.setHook(nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHookedService(t, &config.CloneHook{Repo: "acme/widget", Run: "exit 1", OnFailure: config.CloneHookRefuse})
@@ -264,7 +267,6 @@ func TestTheSetupOfACloneWhoseHookRefusedRunsOnTheStartThatWorks(t *testing.T) {
 			if err := h.spawn(); err == nil {
 				t.Fatal("started in a clone whose hook failed")
 			}
-			h.setHook(&config.CloneHook{Repo: "acme/widget", Run: `echo OK=1 > "$LEGATO_HOOK_OUT/.env"`, OnFailure: config.CloneHookRefuse})
 			fixHook(h, t)
 			if err := h.spawn(); err != nil {
 				t.Fatal(err)

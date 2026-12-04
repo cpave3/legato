@@ -234,6 +234,9 @@ type CloneHookOutcome struct {
 	// SetupDue: the clone's setup commands have not run yet (a refused
 	// start left it), so this spawn runs them as for a fresh clone.
 	SetupDue bool
+	// HookGone: the repository has no hook now; Record is the last run of
+	// one removed since, of which nothing is said.
+	HookGone bool
 }
 
 // setupDue reports whether a spawn's clone is to be set up although it
@@ -246,12 +249,15 @@ func (o *CloneHookOutcome) setupDue() bool { return o != nil && o.SetupDue }
 // clone that lacks what it must have. Nil when nothing ran. The error is a
 // refusal: the hook refuses and did not work.
 func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh bool, run CloneHookRun) (*CloneHookOutcome, error) {
-	if h == nil || h.opts.Hooks == nil {
+	if h == nil {
 		return nil, nil
 	}
-	hook, ok := h.opts.Hooks(ctx, clone.Repo)
+	hook, ok := config.CloneHook{}, false
+	if h.opts.Hooks != nil {
+		hook, ok = h.opts.Hooks(ctx, clone.Repo)
+	}
 	if !ok {
-		return nil, nil
+		return h.pendingWithoutHook(ctx, clone, fresh), nil
 	}
 	unlock := h.lock(clone.ID)
 	defer unlock()
@@ -280,6 +286,27 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 		h.save(ctx, clone, outcome.Record)
 	}
 	return outcome, nil
+}
+
+// pendingWithoutHook is what a spawn gets for a clone whose repository has
+// no hook now: nothing, unless a refused start left its setup pending (the
+// operator removed the failing hook), when this spawn sets it up.
+func (h *CloneHooks) pendingWithoutHook(ctx context.Context, clone store.JobClone, fresh bool) *CloneHookOutcome {
+	if fresh || clone.Hook == "" {
+		return nil
+	}
+	unlock := h.lock(clone.ID)
+	defer unlock()
+	if current, err := h.opts.Store.JobCloneByID(ctx, clone.ID); err == nil {
+		clone = *current
+	}
+	prev, had := readCloneHookRecord(clone)
+	if !had || !prev.SetupPending {
+		return nil
+	}
+	prev.SetupPending = false
+	h.save(ctx, clone, prev)
+	return &CloneHookOutcome{Repo: clone.Repo, Record: prev, SetupDue: true, HookGone: true}
 }
 
 // handOutSetup is what a spawn that joins a clone whose hook worked gets:
@@ -355,7 +382,7 @@ func (h *CloneHooks) run(ctx context.Context, clone store.JobClone, hook config.
 
 // note is the task note for a hook that did not work; "" for one that did.
 func (o *CloneHookOutcome) note() string {
-	if o == nil || o.Record.OK() {
+	if o == nil || o.HookGone || o.Record.OK() {
 		return ""
 	}
 	then := "The agent was started anyway and told."
@@ -368,7 +395,7 @@ func (o *CloneHookOutcome) note() string {
 
 // prompt tells the agent what the hook gave its clone, or that it failed.
 func (o *CloneHookOutcome) prompt() string {
-	if o == nil {
+	if o == nil || o.HookGone {
 		return ""
 	}
 	given := ""
