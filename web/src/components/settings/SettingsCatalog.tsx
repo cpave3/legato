@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom"
 import { helpSnippet, marked, queryWords, type SearchGroup } from "../../lib/settingsSearch"
-import { quietButton } from "./SettingsUI"
 
 // Mark is text with the parts a query matched highlighted.
 function Mark({ text, words }: { text: string; words: string[] }) {
@@ -40,11 +39,4 @@ export function SettingsSearch({ query, groups, total, active, onSelect }: {
       </ul>
     </section>)}
   </section>
-}
-
-export function SettingsLoadState({ loading, error, stale, onRetry }: { loading: boolean; error: Error | null; stale: boolean; onRetry: () => void }) {
-  return <>
-    {loading && <p role="status" className="text-sm text-lw-text-2">Loading server settings…</p>}
-    {error && <div><p role="alert" className="text-sm text-lw-error">Could not load settings: {error.message}{stale ? " Showing last loaded values." : ""}</p><button className={quietButton + " mt-2"} onClick={onRetry}>Retry settings</button></div>}
-  </>
 }
