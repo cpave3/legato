@@ -124,6 +124,15 @@ export const listForms: Record<string, ListForm> = {
     fields: [{ key: "access", label: "Access", kind: "choice", choices: [["read", "Read only"], ["write", "Read and write"]], optional: true, help: "Read only unless chosen." }],
     empty: "No extra folders.", add: "Add a folder",
   },
+  "agents.clone_hooks": {
+    name: { label: "Repository", placeholder: "owner/name", help: "A GitHub repository. No patterns: each repository's hook is set by name." },
+    fields: [
+      { key: "run", label: "Script", kind: "textarea", placeholder: "op inject -i ~/.config/app/env.tpl -o \"$LEGATO_HOOK_OUT/.env.local\"",
+        help: "Runs on this machine as you, outside the sandbox, after Legato makes a clone of this repository and before the agent starts. Write files to $LEGATO_HOOK_OUT and Legato puts them into the clone, where git must ignore them. Do not run the repository's own scripts: a branch can change them. Its output is kept for you, never shown to the agent." },
+      { key: "on_failure", label: "If it fails", kind: "choice", optional: true, unsetLabel: "Start the agent anyway", choices: [["warn", "Start the agent anyway"], ["refuse", "Do not start the agent"]], help: "Either way the failure is noted on the task." },
+    ],
+    empty: "No clone hooks.", add: "Add a clone hook",
+  },
   "pull_requests.rules": {
     name: { label: "Repository", placeholder: "owner/name or owner/*", help: "A GitHub repository, or a pattern with *: owner/*, */name, or * for all. An exact name beats a pattern, then the pattern with more of the name; case is ignored." },
     fields: [

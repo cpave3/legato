@@ -156,7 +156,7 @@ export interface AgentInfo {
   working_dir?: string
   // The job clone at working_dir, when it is one: its repository and the
   // branch it was made on.
-  clone?: { repo: string; branch?: string }
+  clone?: { id?: number; repo: string; branch?: string }
 }
 
 export interface BackgroundJob {
