@@ -43,6 +43,8 @@ type gitBackend struct {
 	// noWorkflowsPermission refuses workflows pushes for good, as for an
 	// App without the permission.
 	noWorkflowsPermission bool
+	// defaultBranchErr fails the read of the repository's default branch.
+	defaultBranchErr error
 }
 
 func (g *gitBackend) InspectsPushes(_ context.Context, credential string) (string, bool) {
@@ -91,6 +93,9 @@ func (g *gitBackend) pushedSoon(t *testing.T, want int) []string {
 }
 
 func (g *gitBackend) DefaultBranch(_ context.Context, credential, repo string) (string, error) {
+	if g.defaultBranchErr != nil {
+		return "", g.defaultBranchErr
+	}
 	return "main", nil
 }
 
@@ -262,6 +267,31 @@ func TestAPushOutsideTheGrantIsRefusedInGitsOwnWords(t *testing.T) {
 	for _, line := range *seen {
 		if strings.HasPrefix(line, "POST") {
 			t.Fatalf("a refused push reached GitHub: %s", line)
+		}
+	}
+	if backend.revoked != backend.issued {
+		t.Fatalf("issued %d revoked %d", backend.issued, backend.revoked)
+	}
+}
+
+// Without the default branch a push to it would pass as an ordinary
+// git.push, so a push is refused, not guessed at, when it cannot be read.
+func TestAPushIsRefusedWhenTheDefaultBranchCannotBeRead(t *testing.T) {
+	github, repo, seen := fakeGitHubGit(t)
+	backend := gitTestBackend()
+	backend.defaultBranchErr = errors.New("GitHub did not answer")
+	proxy := gitProxy(t, backend, github)
+
+	out, err := pushFrom(t, proxy.URL, "HEAD:refs/heads/legato/abc-fix")
+	if err == nil {
+		t.Fatalf("the push went through:\n%s", out)
+	}
+	if got := run(t, repo, "git", "branch", "--list"); got != "" {
+		t.Fatalf("branches arrived: %q", got)
+	}
+	for _, line := range *seen {
+		if strings.HasPrefix(line, "POST") {
+			t.Fatalf("the push reached GitHub: %s", line)
 		}
 	}
 	if backend.revoked != backend.issued {

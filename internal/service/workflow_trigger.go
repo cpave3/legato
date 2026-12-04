@@ -195,7 +195,13 @@ func (c *WorkflowTriggerCoordinator) processColumn(ctx context.Context, transiti
 	if !matched {
 		return c.update(ctx, request.ID, "skipped", "", `{}`, `[]`, "condition did not match")
 	}
-	inputs, missing := resolveTriggerInputs(definition, task, supplied, c.workflows.repositoryPresets(ctx))
+	presets, err := c.workflows.repositoryPresets(ctx)
+	if err != nil {
+		// Failed where the operator sees it, to retry, rather than waiting
+		// for an input it would have found.
+		return c.update(ctx, request.ID, "failed", "", `{}`, `[]`, err.Error()+"; retry the trigger")
+	}
+	inputs, missing := resolveTriggerInputs(definition, task, supplied, presets)
 	encodedInputs, _ := json.Marshal(inputs)
 	encodedMissing, _ := json.Marshal(missing)
 	if len(missing) > 0 {

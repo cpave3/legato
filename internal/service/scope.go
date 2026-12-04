@@ -446,6 +446,7 @@ func (s *ScopeService) pushLocked(ctx context.Context, taskID, slot string, orig
 		_ = s.store.SetScopeBatchesUndelivered(ctx, batchIDsOf(pins), err.Error())
 		return nil
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the message is queued; pins not marked are pushed again, so the agent may read them twice, the safe side of not at all
 	if err := s.store.MarkScopePinsDelivered(ctx, pinIDsOf(pins), s.stamp()); err != nil {
 		log.Printf("scope: marking pins delivered: %v", err)
 	}

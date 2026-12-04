@@ -445,6 +445,7 @@ func (w *ReeveWatcher) Check(ctx context.Context) int {
 		settings.Settle = ReeveWatchSettleDefault
 	}
 	watches, err := w.opts.Store.ListReeveWatches(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: what is queued is still delivered below, and the next Check lists the watches again
 	if err != nil {
 		log.Printf("reeve: listing watches: %v", err)
 	}
@@ -711,6 +712,7 @@ func (w *ReeveWatcher) deliver(ctx context.Context, settings ReeveWatchSettings)
 		w.markTold(ctx, events)
 		sent = 1
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the events stay queued and the next Check tells them again: the Reeve may hear of them twice, the safe side of not at all
 	if err := w.opts.Store.DeleteReeveWatchEventsThrough(ctx, queued[len(queued)-1].ID); err != nil {
 		log.Printf("reeve: clearing what it was told: %v", err)
 	}

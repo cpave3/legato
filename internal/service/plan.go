@@ -86,6 +86,7 @@ func planBundleImage(bundleDir, root string) func(destination string) (string, e
 		}
 		// Where links lead counts, not where they lie.
 		resolved, err := filepath.EvalSymlinks(named)
+		// codeeval-ignore lost-errors/error-to-success: a path that does not resolve has no link to follow (a missing file, or a dangling link whose target is missing too); reading it reports it missing
 		if err != nil {
 			return named, nil
 		}

@@ -87,7 +87,8 @@ func pageValueFor(name, inputType string, values []PageValue) (PageValue, bool) 
 		if byType && value.Type == inputType {
 			return value, true
 		}
-		if !byType && value.Name == name && (value.Type == inputType || (inputType == "string" && value.Type == "integer")) {
+		typeFits := value.Type == inputType || (inputType == "string" && value.Type == "integer")
+		if !byType && value.Name == name && typeFits {
 			return value, true
 		}
 	}

@@ -62,6 +62,7 @@ func ScopeOverlaps(a, b []string, root string) (bool, []string) {
 
 	var overlaps []string
 	walkErr := filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
+		// codeeval-ignore lost-errors/error-to-success: a walk callback's nil skips an entry that cannot be read and goes on: overlap detection checks what it can rather than refusing every scope
 		if err != nil {
 			return nil
 		}
@@ -78,6 +79,7 @@ func ScopeOverlaps(a, b []string, root string) (bool, []string) {
 			return nil
 		}
 		rel, err := filepath.Rel(abs, p)
+		// codeeval-ignore lost-errors/error-to-success: Rel of a path the walk gave under abs does not fail; if it did, the entry is skipped like an unreadable one
 		if err != nil {
 			return nil
 		}

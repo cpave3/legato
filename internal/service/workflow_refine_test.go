@@ -107,6 +107,7 @@ func (f *fakeRefineAgents) FinishWorkflowAgent(ctx context.Context, attempt stor
 		return nil
 	}
 	session, err := f.db.GetAgentSessionByID(ctx, *attempt.AgentSessionID)
+	// codeeval-ignore lost-errors/error-to-success: a fake: a session that is gone has no agent to stop
 	if err != nil {
 		return nil
 	}

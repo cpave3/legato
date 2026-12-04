@@ -152,6 +152,7 @@ func NewTool[In any](def Definition, handler func(context.Context, In) (Result, 
 	return Tool{Name: def.Name, spec: Spec{Definition: def, InputSchema: rawSchema}, call: call, add: func(server *mcp.Server) {
 		server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			result, err := call(ctx, req.Params.Arguments)
+			// codeeval-ignore lost-errors/error-to-success: the MCP protocol's way: a tool's error is the call's result (IsError), which the model reads; a protocol error would end the call
 			if err != nil {
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 			}
@@ -176,6 +177,7 @@ func NewRelayTool(spec Spec, handler func(context.Context, json.RawMessage) (Res
 	return Tool{Name: spec.Name, spec: spec, call: handler, add: func(server *mcp.Server) {
 		server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			result, err := handler(ctx, req.Params.Arguments)
+			// codeeval-ignore lost-errors/error-to-success: as NewTool's: a tool's error is the call's result (IsError), which the model reads
 			if err != nil {
 				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
 			}

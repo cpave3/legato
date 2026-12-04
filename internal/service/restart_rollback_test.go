@@ -181,3 +181,22 @@ func TestARolledBackRestartIsInAttention(t *testing.T) {
 		t.Fatalf("item = %+v", item)
 	}
 }
+
+// A database that cannot be opened leaves the restart's settings as they
+// are: the file is put back (true), and the error says the settings were
+// not, as the doc promises.
+func TestARollBackThatCannotOpenTheDatabaseSaysSo(t *testing.T) {
+	t.Parallel()
+	f := newRollbackFixture(t)
+	f.begin(t)
+	f.db.Close()
+	refused := func(store.Options) (*store.Store, error) { return nil, errors.New("database is locked") }
+
+	rolled, err := RollBackUnloadable(context.Background(), f.configPath, errors.New("yaml: bad"), refused)
+	if !rolled || err == nil || !strings.Contains(err.Error(), "database is locked") {
+		t.Fatalf("RollBackUnloadable = %v, %v; want true with the open's error", rolled, err)
+	}
+	if got := f.config(t); got != "theme: old\n" {
+		t.Fatalf("config.yaml = %q, want the backup", got)
+	}
+}

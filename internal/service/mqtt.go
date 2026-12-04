@@ -78,6 +78,7 @@ func (p *MQTTPublisher) Run(ctx context.Context) {
 			backoff = time.Second
 			p.connected(ctx, conn, changes)
 			shutdownCtx, done := context.WithTimeout(context.Background(), 2*time.Second)
+			// codeeval-ignore lost-errors/log-and-continue: the broker publishes the retained offline Will when the connection closes, so the state still turns offline
 			if err := conn.Publish(shutdownCtx, p.opts.BaseTopic+"/availability", []byte("offline")); err != nil {
 				log.Print("MQTT: offline publication failed")
 			}

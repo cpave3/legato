@@ -226,6 +226,7 @@ func (m *chimeraStreamManager) runSSELoop(stream *chimeraStream) {
 		} else {
 			failures++
 		}
+		// codeeval-ignore lost-errors/log-and-continue: the loop subscribes again after its delay, and after three empty tries asks the clients to sync (requireSync)
 		if err != nil {
 			log.Printf("chimera SSE stream for %s: %v", stream.taskID, err)
 		}

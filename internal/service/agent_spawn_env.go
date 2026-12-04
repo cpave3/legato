@@ -106,15 +106,17 @@ func (s *agentSpawn) setNativeConversation(env map[string]string, storageKey str
 }
 
 // connect gives the session what it reaches its credentials and Legato
-// through, which wins over what the session inherits.
-func (s *agentSpawn) connect(ctx context.Context) {
+// through, which wins over what the session inherits. A credential
+// environment that cannot be made refuses the spawn: it also sets empty the
+// host's variables that unlock Legato's secrets (HiddenEnv).
+func (s *agentSpawn) connect(ctx context.Context) error {
 	// Credential channels: placeholder keys, the proxy's address and the
 	// session's own SSH agent.
 	// A blind agent has none: nothing it does needs them (LEG-762).
 	if provider := s.a.credentialEnv(); provider != nil && !s.opt.Blind {
 		env, err := provider.SessionEnv(ctx, s.taskID, s.executionID)
 		if err != nil {
-			log.Printf("credentials: session environment for %s: %v", s.taskID, err)
+			return fmt.Errorf("the credential environment for %s: %w", s.taskID, err)
 		}
 		s.addEnv(env)
 	}
@@ -130,6 +132,7 @@ func (s *agentSpawn) connect(ctx context.Context) {
 		}
 		s.addEnv(env)
 	}
+	return nil
 }
 
 // useAccount points the session at its Claude account and refuses settings

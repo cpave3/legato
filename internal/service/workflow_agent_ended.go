@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"math"
+	"time"
 
 	"github.com/cpave3/legato/internal/engine/events"
 	"github.com/cpave3/legato/internal/engine/store"
@@ -21,10 +22,13 @@ func (s *WorkflowService) AgentEnded(ctx context.Context, taskID string) ([]stri
 
 // StartAgentEndedLoop moves runs on when the agent they wait for ends: first
 // any whose agent ended while no Legato was running, then each agent that
-// dies from now on. It returns a function that stops the loop.
+// dies from now on, and every agentEndedSweep any it missed (an event the
+// bus dropped, or a check that failed). It returns a function that stops
+// the loop.
 func (s *WorkflowService) StartAgentEndedLoop(ctx context.Context, bus *events.Bus) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	announce := func(runs []string, err error) {
+		// codeeval-ignore lost-errors/log-and-continue: the runs moved on are still announced; a run left waiting is found again at the next sweep
 		if err != nil {
 			log.Printf("workflows: agent ended: %v", err)
 		}
@@ -32,13 +36,22 @@ func (s *WorkflowService) StartAgentEndedLoop(ctx context.Context, bus *events.B
 			bus.Publish(events.Event{Type: events.EventWorkflowChanged, Payload: events.WorkflowChangedPayload{RunID: runID}})
 		}
 	}
-	announce(s.startAgentEndedSteps(ctx, func(store.WorkflowRun) bool { return true }))
+	sweep := func() { announce(s.startAgentEndedSteps(ctx, func(store.WorkflowRun) bool { return true })) }
+	sweep()
+	every := s.agentEndedSweep
+	if every <= 0 {
+		every = advanceReconcileInterval
+	}
 	died := bus.Subscribe(events.EventAgentDied)
 	go func() {
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
+			case <-ticker.C:
+				sweep()
 			case event := <-died:
 				payload, ok := event.Payload.(events.AgentDiedPayload)
 				// A named slot's agent (a reviewer) is not the task's.

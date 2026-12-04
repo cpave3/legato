@@ -506,7 +506,15 @@ func readsWorkflowTask(text string) bool {
 }
 
 func validValueType(valueType string, file bool) bool {
-	return valueType == "string" || valueType == "integer" || valueType == "boolean" || valueType == "json" || (!file && (valueType == "task" || valueType == "repository")) || (file && valueType == "file")
+	switch valueType {
+	case "string", "integer", "boolean", "json":
+		return true
+	case "task", "repository":
+		return !file
+	case "file":
+		return file
+	}
+	return false
 }
 
 func validTaskField(field string) bool { return slices.Contains(TaskFields, field) }
@@ -601,7 +609,8 @@ func pathType(path []PathPart, inputs map[string]Input, current map[string]Outpu
 	rest := path[len(parts):]
 	expr := pathString(path)
 	taskPath := func(fields []string, rest []PathPart, describe func(string) error) (string, error) {
-		if !validTaskField(fields[0]) || (fields[0] != "metadata" && (len(fields) > 1 || len(rest) > 0)) {
+		deeper := len(fields) > 1 || len(rest) > 0
+		if !validTaskField(fields[0]) || (fields[0] != "metadata" && deeper) {
 			return "", describe(pathString(append(namesOf(fields), rest...)))
 		}
 		if fields[0] == "metadata" {

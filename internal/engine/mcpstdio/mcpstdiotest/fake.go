@@ -98,6 +98,7 @@ func Serve() {
 		}
 		return text(pid), nil, nil
 	})
+	// codeeval-ignore lost-errors/log-and-continue: a fake server for tests: its client closing the pipe ends Run with an error, which is how every test ends it
 	if err := server.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintln(os.Stderr, "fake server:", err)
 	}

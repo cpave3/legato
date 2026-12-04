@@ -190,6 +190,7 @@ func (s *MacroService) freshClone(ctx context.Context, req MacroStart, opts *Age
 		on = branch
 	}
 	note := fmt.Sprintf("The agent's folder %s was gone, so the %s macro started it in a fresh clone of %s on %s, in a new conversation: the earlier one stayed with that folder.", gone, req.Name, repo, on)
+	// codeeval-ignore lost-errors/log-and-continue: the agent starts in the fresh clone either way; the note only tells the operator why
 	if _, err := AddTaskNote(ctx, s.settings.db, req.TaskID, note, "macro"); err != nil {
 		log.Printf("macros: note on %s: %v", req.TaskID, err)
 	}

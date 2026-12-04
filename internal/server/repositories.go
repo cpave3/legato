@@ -33,6 +33,7 @@ func (s *Server) repositories(ctx context.Context) []workflowengine.RepositoryPr
 		return append([]workflowengine.RepositoryPreset(nil), s.workflowRepositories...)
 	}
 	presets, err := s.repositoryPresets.WorkflowPresets(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: a listing that cannot be read leaves the answers that name repositories without them for this request; the next request reads it again
 	if err != nil {
 		log.Printf("repositories: %v", err)
 	}

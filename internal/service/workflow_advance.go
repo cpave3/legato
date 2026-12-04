@@ -161,6 +161,7 @@ func stepPending(view *store.WorkflowRunView, path string) bool {
 func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	announce := func(runs []string, err error) {
+		// codeeval-ignore lost-errors/log-and-continue: the runs advanced are still announced; what failed is due again at the next change or reconcile
 		if err != nil {
 			log.Printf("workflows: advance: %v", err)
 		}
@@ -177,9 +178,11 @@ func (s *WorkflowService) StartAdvanceLoop(ctx context.Context, bus *events.Bus)
 	stopHeld := s.startHeldReleases(ctx, bus)
 	s.startSkillSends(ctx)
 	checkWaits := func() {
+		// codeeval-ignore lost-errors/log-and-continue: each check reads the tables, so the next signal or reconcile finds what this one missed
 		if err := s.CheckAgentWaits(ctx); err != nil {
 			log.Printf("workflows: agent waits: %v", err)
 		}
+		// codeeval-ignore lost-errors/log-and-continue: a timeout not swept now is still past due at the next sweep
 		if _, err := s.SweepTimeouts(ctx, time.Now()); err != nil {
 			log.Printf("workflows: timeouts: %v", err)
 		}

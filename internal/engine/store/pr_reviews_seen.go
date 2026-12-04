@@ -41,7 +41,8 @@ func (s *Store) RecordPRReviews(ctx context.Context, repo string, number int, si
 			if err != nil {
 				return err
 			}
-			if n, _ := result.RowsAffected(); n > 0 && (baselined > 0 || (!since.IsZero() && review.SubmittedAt.After(since))) {
+			newSince := !since.IsZero() && review.SubmittedAt.After(since)
+			if n, _ := result.RowsAffected(); n > 0 && (baselined > 0 || newSince) {
 				fresh = append(fresh, review)
 			}
 		}

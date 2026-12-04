@@ -167,6 +167,7 @@ func (p *prTrackingService) LinkPR(ctx context.Context, taskID string, owner, re
 	if err := p.store.SetTaskBranchPR(ctx, taskID, full, status.HeadBranch, pr); err != nil {
 		return err
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the link is made; where the pull request stands is read again by the next poll
 	if err := p.readStatuses(ctx, full, []int{prNumber}); err != nil {
 		log.Printf("PR tracking: reading %s#%d: %v", full, prNumber, err)
 	}

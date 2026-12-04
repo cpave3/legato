@@ -166,6 +166,7 @@ func offeredRepositories(ctx context.Context, presets *service.RepositoryPresetS
 		return nil
 	}
 	listed, err := presets.List(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: only the warm-up copy: a repository not copied now is copied at its first spawn
 	if err != nil {
 		log.Printf("repositories: listing them to copy: %v", err)
 	}

@@ -172,6 +172,7 @@ func verifiedNamedResource(repositoryRoot, target string, roots []string) (strin
 
 func verifyFileTargetEvidence(path string, inc *store.LearningIncorporation) (bool, string, string, error) {
 	content, err := os.ReadFile(path)
+	// codeeval-ignore lost-errors/error-to-success: a verification result: a target that cannot be read is not verified, with the reason
 	if err != nil {
 		return false, "target cannot be read", "", nil
 	}
@@ -189,6 +190,7 @@ func verifyFileTargetEvidence(path string, inc *store.LearningIncorporation) (bo
 
 	if strings.TrimSpace(inc.TargetDigest) != "" {
 		matches, err := matchesDigest(inc.TargetDigest)
+		// codeeval-ignore lost-errors/error-to-success: a verification result: a malformed recorded digest fails the verification, with the reason
 		if err != nil {
 			return false, err.Error(), "", nil
 		}
@@ -211,6 +213,7 @@ func verifyFileTargetEvidence(path string, inc *store.LearningIncorporation) (bo
 			expected = "sha256:" + expected
 		}
 		matches, err := matchesDigest(expected)
+		// codeeval-ignore lost-errors/error-to-success: a verification result: a malformed expected digest fails the verification, with the reason
 		if err != nil {
 			return false, err.Error(), "", nil
 		}

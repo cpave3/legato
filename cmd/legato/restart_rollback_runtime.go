@@ -42,6 +42,7 @@ func loadConfig() (*config.Config, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		rolled, rbErr := service.RollBackUnloadable(context.Background(), path, err, nil)
+		// codeeval-ignore lost-errors/log-and-continue: printed; with nothing rolled back the load error is returned below, and a rollback that put the file back starts again
 		if rbErr != nil {
 			fmt.Fprintf(os.Stderr, "restart rollback: %v\n", rbErr)
 		}
@@ -113,6 +114,7 @@ func rollBackFailedStart(args []string, code int, configPath string, again func(
 		return false
 	}
 	rolled, err := (&service.RestartRollback{}).RollBackFailedStart(context.Background(), configPath, fmt.Errorf("it exited with status %d before it was healthy; see the log", code))
+	// codeeval-ignore lost-errors/log-and-continue: printed; rolled says what happened and decides what follows
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "restart rollback: %v\n", err)
 	}
@@ -120,6 +122,7 @@ func rollBackFailedStart(args []string, code int, configPath string, again func(
 		return false
 	}
 	fmt.Fprintln(os.Stderr, "Legato did not start after the restart; it is rolled back to the configuration before it. Starting again.")
+	// codeeval-ignore lost-errors/log-and-continue: exec failed after the rollback: printed, and main goes on to exit with the failed start's code
 	if err := again(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

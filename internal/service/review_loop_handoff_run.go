@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"log"
 	"strconv"
 	"strings"
 
@@ -71,7 +71,8 @@ func (s *WorkflowService) StartHandoffReviewLoop(ctx context.Context, req Handof
 	}
 	if err := req.Bind(ctx, created.RunID); err != nil {
 		if _, cancelErr := s.Cancel(ctx, created.RunID, "its handoff binding could not be written: "+err.Error()); cancelErr != nil {
-			log.Printf("workflows: cancelling handoff review run %s: %v", created.RunID, cancelErr)
+			// The run is left without its binding: the caller hears of both.
+			return nil, errors.Join(err, fmt.Errorf("cancelling the run %s: %w", created.RunID, cancelErr))
 		}
 		return nil, err
 	}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -118,13 +119,13 @@ func WriteConfigEditKeeping(ctx context.Context, db *store.Store, path string, e
 func pinsLeaving(ctx context.Context, db *store.Store, old, edited []byte, edits []ConfigEdit) (ConfigEditKeep, error) {
 	out := ConfigEditKeep{}
 	before, err := config.LoadBytes(old)
+	// codeeval-ignore lost-errors/error-to-success: a file that does not load pins nothing Legato runs with, so nothing needs keeping; the edited file is checked below
 	if err != nil {
-		// A file that does not load pins nothing Legato runs with.
 		return out, nil
 	}
 	after, err := config.LoadBytes(edited)
 	if err != nil {
-		return out, nil
+		return out, fmt.Errorf("the edited config.yaml does not load: %w", err)
 	}
 	var doc yaml.Node
 	_ = yaml.Unmarshal(old, &doc)

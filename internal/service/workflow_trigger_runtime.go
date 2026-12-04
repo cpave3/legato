@@ -10,13 +10,8 @@ import (
 
 func (c *WorkflowTriggerCoordinator) StartEventLoop(ctx context.Context, bus *events.Bus) func() {
 	ctx, cancel := context.WithCancel(ctx)
-	if err := c.Reconcile(ctx); err != nil {
-		log.Printf("workflow triggers: startup reconciliation: %v", err)
-	}
-	if err := c.CatchUpSchedules(ctx); err != nil {
-		log.Printf("workflow triggers: missed schedules: %v", err)
-	}
-	go c.scheduleLoop(ctx)
+	caughtUp := c.catchUp(ctx)
+	go c.scheduleLoop(ctx, caughtUp)
 	if bus == nil {
 		return cancel
 	}
@@ -49,9 +44,31 @@ func (c *WorkflowTriggerCoordinator) StartEventLoop(ctx context.Context, bus *ev
 	return cancel
 }
 
-// scheduleLoop ticks the schedules each minute, just after the minute.
-func (c *WorkflowTriggerCoordinator) scheduleLoop(ctx context.Context) {
+// catchUp finishes the requests a start left under way and records the
+// schedules' due times missed while no Legato ran. It says whether both
+// succeeded: the schedule loop tries again on each tick until they do, as
+// nothing else runs them (both are safe to run twice).
+func (c *WorkflowTriggerCoordinator) catchUp(ctx context.Context) bool {
+	ok := true
+	if err := c.Reconcile(ctx); err != nil {
+		log.Printf("workflow triggers: startup reconciliation, trying again in a minute: %v", err)
+		ok = false
+	}
+	if err := c.CatchUpSchedules(ctx); err != nil {
+		log.Printf("workflow triggers: missed schedules, trying again in a minute: %v", err)
+		ok = false
+	}
+	return ok
+}
+
+// scheduleLoop ticks the schedules each minute, just after the minute,
+// first catching up again while the start's catch-up has not succeeded.
+func (c *WorkflowTriggerCoordinator) scheduleLoop(ctx context.Context, caughtUp bool) {
 	for {
+		if !caughtUp {
+			caughtUp = c.catchUp(ctx)
+		}
+		// codeeval-ignore lost-errors/log-and-continue: the next tick, a minute on, fires a due time again while it is within scheduleTickWindow
 		if err := c.TickSchedules(ctx); err != nil {
 			log.Printf("workflow triggers: schedules: %v", err)
 		}

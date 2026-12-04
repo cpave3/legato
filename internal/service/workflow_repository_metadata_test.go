@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/store"
@@ -90,5 +92,38 @@ steps:
 	}
 	if _, err := svc.Start(context.Background(), definition, map[string]string{"repository": "widget"}); err != nil {
 		t.Fatalf("after it was added: %v", err)
+	}
+}
+
+// Presets that cannot be read fail the start with that reason, not as a
+// repository "not found".
+func TestWorkflowRepositoryInputSaysWhenThePresetsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	definition, err := workflowengine.Parse("pick.yaml", []byte(`
+schema_version: 1
+name: pick
+title: Pick
+inputs:
+  repository: {type: repository, required: true}
+steps:
+  - id: checkout
+    title: Checkout
+    type: repo.ensure
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := NewWorkflowService(db, []WorkflowExecutor{&fakeWorkflowExecutor{typeName: "repo.ensure", result: WorkflowExecutionResult{Status: "succeeded"}}})
+	svc.SetRepositorySource(func(context.Context) ([]workflowengine.RepositoryPreset, error) {
+		return nil, errors.New("the presets table is locked")
+	})
+	_, err = svc.Start(context.Background(), definition, map[string]string{"repository": "widget"})
+	if err == nil || !strings.Contains(err.Error(), "the presets table is locked") {
+		t.Fatalf("start = %v; want the presets' failure", err)
 	}
 }

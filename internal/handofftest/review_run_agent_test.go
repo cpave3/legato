@@ -2,6 +2,7 @@ package handofftest
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -183,6 +184,19 @@ func TestAnAgentAuthorIsFoundByLookingAgainBeforeRefusing(t *testing.T) {
 	loops, err := r.runs.Caller.Loops(ctx)
 	if err != nil || len(loops) != 1 || loops[0].AuthorTaskID != "board-1" {
 		t.Fatalf("loops = %+v, %v", loops, err)
+	}
+}
+
+// Looking again failed: the refusal says so, with the failure, rather than
+// claiming Legato looked.
+func TestAFailedLookAgainIsNamedInTheRefusal(t *testing.T) {
+	t.Parallel()
+	r := newReviewRun(t, ReviewPassOptions{})
+	r.runs.Discover.Err = errors.New("github is down")
+	view := r.start(t, agentAuthored)
+	refused(t, view, "Legato could not look again (github is down)")
+	if strings.Contains(view.Steps[0].Error, "even after Legato looked again") {
+		t.Fatalf("error = %q", view.Steps[0].Error)
 	}
 }
 

@@ -136,7 +136,8 @@ func (b *MCPBroker) Sweep(ctx context.Context, executions MCPExecutions) {
 	b.mu.Unlock()
 	for name, c := range conns {
 		st, err := b.conns.Get(ctx, name)
-		if (err != nil && errors.Is(err, store.ErrNotFound)) || (err == nil && (!st.Enabled || st.Revision != c.revision)) {
+		changed := err == nil && (!st.Enabled || st.Revision != c.revision)
+		if errors.Is(err, store.ErrNotFound) || changed {
 			b.mu.Lock()
 			if b.conn[name] == c {
 				delete(b.conn, name)

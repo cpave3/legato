@@ -154,6 +154,18 @@ func oauthRandom() string {
 }
 func oauthFlowSecretName(id string) string { return "oauth-attempt-" + id }
 
+// validOAuthFlowRedirect says a flow's mode and redirect agree: the web
+// UI's flow names none (the server's own callback), the app's its own.
+func validOAuthFlowRedirect(r OAuthFlowRequest) bool {
+	switch r.Mode {
+	case "web":
+		return r.RedirectURI == ""
+	case "app":
+		return validOAuthAppRedirect(r.RedirectURI)
+	}
+	return false
+}
+
 func validOAuthAppRedirect(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.Scheme != "http" || u.Path != "/callback" || u.RawPath != "" || u.RawQuery != "" || u.Fragment != "" {
@@ -165,7 +177,7 @@ func validOAuthAppRedirect(raw string) bool {
 }
 
 func (s *OAuthFlowService) Begin(ctx context.Context, r OAuthFlowRequest) (OAuthFlowBegin, error) {
-	if r.Owner == "" || r.Connection == "" || len(r.Connection) > 100 || (r.Mode != "web" && r.Mode != "app") || (r.Mode == "web" && r.RedirectURI != "") || (r.Mode == "app" && !validOAuthAppRedirect(r.RedirectURI)) {
+	if r.Owner == "" || r.Connection == "" || len(r.Connection) > 100 || !validOAuthFlowRedirect(r) {
 		return OAuthFlowBegin{}, ErrOAuthFlowInput
 	}
 	if s.opts.Connections == nil {

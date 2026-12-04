@@ -51,7 +51,8 @@ func runHandoff(verb string, args []string) int {
 	if verb == "submit" && parsed.Values["file"] == "" {
 		return renderCommandError(command, usageError("missing_file", "submit requires --file path|-"), asJSON)
 	}
-	if verb == "export" && (parsed.Values["packet"] == "" || (parsed.Values["format"] != "github" && parsed.Values["format"] != "maintenance")) {
+	knownFormat := parsed.Values["format"] == "github" || parsed.Values["format"] == "maintenance"
+	if verb == "export" && (parsed.Values["packet"] == "" || !knownFormat) {
 		return renderCommandError(command, usageError("invalid_export", "export requires --packet ID --format github|maintenance"), asJSON)
 	}
 	taskID, name := parsed.Values["task"], parsed.Values["name"]

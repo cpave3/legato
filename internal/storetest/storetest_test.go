@@ -63,6 +63,7 @@ func TestCopyToMakesFoldersAndRefusesAnExistingFile(t *testing.T) {
 	}
 	fake := &recorder{TB: t}
 	func() {
+		// codeeval-ignore lost-errors/empty-handler: the fake's Fatal stops CopyTo by panicking; the test reads fake.failed below, which is what it checks
 		defer func() { recover() }()
 		storetest.CopyTo(fake, path)
 	}()

@@ -291,6 +291,7 @@ func (s *ReviewPassService) setWaiting(taskID, on string) {
 
 func (s *ReviewPassService) waitingOn(taskID string) string {
 	on, err := s.db.ReviewLoopWaiting(context.Background(), taskID)
+	// codeeval-ignore lost-errors/log-and-continue: what a loop waits on is shown on its block only; a failed read shows nothing until the next read
 	if err != nil {
 		log.Printf("review passes: %s: what it waits on: %v", taskID, err)
 	}
@@ -504,6 +505,7 @@ func (s *ReviewPassService) step(ctx context.Context, l ReviewLoop) error {
 		if !l.CountChecks {
 			return nil
 		}
+		// codeeval-ignore lost-errors/log-and-continue: the loop stays clean, so the next tick calls approveSettled again
 		if err := s.approveSettled(ctx, l, loop); err != nil {
 			log.Printf("review passes: %s: %v", l.TaskID, err)
 		}
@@ -730,6 +732,7 @@ func (s *ReviewPassService) startPass(ctx context.Context, l ReviewLoop, loop *s
 	}
 	s.setWaiting(l.TaskID, "")
 	// A new pass: its reviewer has not died yet.
+	// codeeval-ignore lost-errors/log-and-continue: the pass has started; a death count not reset only brings the stuck limit nearer, and the next pass resets it
 	if _, err := s.db.UpdateHostedReviewLoop(ctx, l.TaskID, func(t *store.ReviewLoopTx) error {
 		t.Loop.PassDeaths = 0
 		return nil

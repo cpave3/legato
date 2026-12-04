@@ -168,7 +168,7 @@ func RollBackUnloadable(ctx context.Context, configPath string, loadErr error, o
 	}
 	db, err := open(store.Options{Driver: p.DBDriver, Path: p.DBPath})
 	if err != nil {
-		return true, nil
+		return true, fmt.Errorf("config.yaml is put back, but not the settings the restart changed: %w", err)
 	}
 	defer db.Close()
 	var restoreErr error

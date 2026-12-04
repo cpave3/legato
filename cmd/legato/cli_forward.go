@@ -63,9 +63,15 @@ func asksHostItself(args []string) bool {
 	if len(args) < 2 {
 		return false
 	}
-	return args[0] == "credential" && (args[1] == "get" || args[1] == "exec") ||
-		args[0] == "review-pass" && (args[1] == "feedback" || args[1] == "answer") ||
-		args[0] == "work"
+	switch args[0] {
+	case "credential":
+		return args[1] == "get" || args[1] == "exec"
+	case "review-pass":
+		return args[1] == "feedback" || args[1] == "answer"
+	case "work":
+		return true
+	}
+	return false
 }
 
 // forwardsToHost reports whether runCLI sends args to the host: an agent

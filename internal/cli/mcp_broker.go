@@ -56,6 +56,7 @@ func MCPBrokerOps(build func(BrokerCaller) MCPOptions) map[string]BrokerOp {
 					continue
 				}
 				result, err := tool.Call(ctx, args.Arguments)
+				// codeeval-ignore lost-errors/error-to-success: the MCP protocol's way: a tool's own error is the call's result with is_error, which the model reads
 				if err != nil {
 					// The tool's own error is the call's result, for the model.
 					return map[string]any{"text": err.Error(), "is_error": true}, nil

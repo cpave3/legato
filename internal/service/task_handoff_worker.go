@@ -460,6 +460,7 @@ func (s *HandoffWorkerService) start(ctx context.Context, mainInstanceID, handof
 	}
 	move := func(to, failure string) bool {
 		moved, err := s.db.SetHandoffState(ctx, mainInstanceID, handoffID, store.HandoffPending, to, failure, s.opts.Now().UTC().Format(time.RFC3339))
+		// codeeval-ignore lost-errors/log-and-continue: moved is false, so the caller does not go on as if it moved; the handoff stays pending and ResumePending takes it again once its start claim's lease ends
 		if err != nil {
 			log.Printf("handoff %s: recording %s: %v", handoffID, to, err)
 		}

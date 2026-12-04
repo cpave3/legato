@@ -92,6 +92,9 @@ type WorkflowService struct {
 	// repositories: repositories can be added while Legato runs.
 	repositorySource func(context.Context) ([]workflowengine.RepositoryPreset, error)
 	agentKinds       []string
+	// agentEndedSweep is how often StartAgentEndedLoop looks at every
+	// waiting run again; zero is advanceReconcileInterval. Tests shorten it.
+	agentEndedSweep time.Duration
 	// recordOnly is set in processes that are not a host (the CLI an agent
 	// runs in its pane): a completion records its step, and a host's
 	// advance loop moves the run on (spec LEG-482 §5.4).
@@ -173,15 +176,15 @@ func (s *WorkflowService) SetRepositorySource(source func(context.Context) ([]wo
 }
 
 // repositoryPresets are the presets now.
-func (s *WorkflowService) repositoryPresets(ctx context.Context) []workflowengine.RepositoryPreset {
+func (s *WorkflowService) repositoryPresets(ctx context.Context) ([]workflowengine.RepositoryPreset, error) {
 	if s.repositorySource == nil {
-		return s.repositories
+		return s.repositories, nil
 	}
 	presets, err := s.repositorySource(ctx)
 	if err != nil {
-		log.Printf("workflows: repository presets: %v", err)
+		return nil, fmt.Errorf("reading the repository presets: %w", err)
 	}
-	return presets
+	return presets, nil
 }
 
 // SetAgentKinds names the agent tools agent.run steps may ask for. A run
@@ -274,7 +277,11 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 				inputs[key] = custom
 				continue
 			}
-			preset, ok := findRepositoryPreset(s.repositoryPresets(ctx), value)
+			presets, err := s.repositoryPresets(ctx)
+			if err != nil {
+				return createdRun{}, fmt.Errorf("workflow input %q: %w", key, err)
+			}
+			preset, ok := findRepositoryPreset(presets, value)
 			if !ok {
 				return createdRun{}, fmt.Errorf("workflow input %q: repository preset %q not found", key, value)
 			}
@@ -331,6 +338,7 @@ func (s *WorkflowService) createRun(ctx context.Context, definition *workfloweng
 		if !created {
 			// The attempt's child exists: the task made for this one is
 			// not needed.
+			// codeeval-ignore lost-errors/log-and-continue: the existing child run is returned either way; a task left behind is an unused card in the reserved Workflows workspace
 			if err := s.store.DeleteTask(ctx, taskID); err != nil {
 				log.Printf("workflows: removing the task of a child run not made: %v", err)
 			}
@@ -832,6 +840,7 @@ func (s *WorkflowService) checkAgentKind(step workflowengine.Step, inputs map[st
 		return nil
 	}
 	resolved, err := workflowengine.ResolveFromInputs(raw, inputs)
+	// codeeval-ignore lost-errors/error-to-success: an agent named by an expression that does not resolve from the inputs yet is resolved, and refused if unknown, when the step starts
 	if err != nil {
 		return nil
 	}

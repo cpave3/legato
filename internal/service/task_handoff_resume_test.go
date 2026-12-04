@@ -403,3 +403,22 @@ func TestAnAwayTaskShowsTheWorkersAccount(t *testing.T) {
 		t.Fatalf("an older worker's row = %+v", away)
 	}
 }
+
+// A card with no open handoff is not handled; one whose handoffs cannot be
+// read is an error, not "not handled", which would let the interrupted
+// agent be resumed as an ordinary one.
+func TestResumeInterruptedTellsNoHandoffFromAnUnreadableOne(t *testing.T) {
+	t.Parallel()
+	db := storetest.New(t)
+	s := NewHandoffWorkerService(db, HandoffWorkerOptions{})
+	ctx := context.Background()
+	if handled, err := s.ResumeInterrupted(ctx, "task-1"); handled || err != nil {
+		t.Fatalf("no handoff: %v, %v", handled, err)
+	}
+	if _, err := db.DB().ExecContext(ctx, `ALTER TABLE handoffs RENAME TO handoffs_away`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ResumeInterrupted(ctx, "task-1"); err == nil {
+		t.Fatal("an unreadable handoff gave no error")
+	}
+}

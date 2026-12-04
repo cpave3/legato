@@ -194,6 +194,7 @@ func (s *TaskHandoffService) RemoveWorker(ctx context.Context, workerInstanceID 
 		return out, nil
 	}
 	leaving, err := s.opts.Workers.owedClient(ctx, workerInstanceID)
+	// codeeval-ignore lost-errors/error-to-success: the leave is owed (SetWorkerLeaving above), and WorkerConnections sends owed calls when the worker connects; the take-back itself succeeded
 	if err != nil {
 		return out, nil
 	}

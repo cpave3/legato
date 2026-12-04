@@ -1406,6 +1406,7 @@ func (c *ReviewRunCaller) markStackReady(ctx context.Context, rec *store.ReviewL
 // clearDraftProblem records a layer as ready: GitHub's word now, so any
 // problem turning it into a draft goes (LEG-712).
 func (c *ReviewRunCaller) clearDraftProblem(ctx context.Context, rec *store.ReviewLoop, number int) {
+	// codeeval-ignore lost-errors/log-and-continue: GitHub has the layer ready, which observePRState below reports; only a stale draft problem stays on the record
 	if err := c.engine.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
 	}

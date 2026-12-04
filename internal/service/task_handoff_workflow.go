@@ -160,6 +160,7 @@ func (s *HandoffWorkerService) startWorkflow(ctx context.Context, h *store.Hando
 	}
 	runID, err := runs.StartHandoffRun(ctx, HandoffRunStart{Definition: definition, Key: h.MainInstanceID + "/" + h.HandoffID, TaskID: h.TaskID, Event: s.handoffEvent(ctx, h)})
 	if runID != "" {
+		// codeeval-ignore lost-errors/log-and-continue: the run is keyed by the handoff (Key), so a start again finds this run rather than starting another; h carries it for now
 		if err := s.db.SetHandoffWorkflowRun(ctx, h.MainInstanceID, h.HandoffID, runID); err != nil {
 			log.Printf("handoff %s: recording its run %s: %v", h.HandoffID, runID, err)
 		}

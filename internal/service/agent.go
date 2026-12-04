@@ -980,6 +980,7 @@ func (a *agentService) deliverLaunchMessages(ctx context.Context, executionID, t
 
 	// The agent tool starts once its clone is set up, which takes minutes
 	// the first time the dependencies are fetched.
+	// codeeval-ignore lost-errors/log-and-continue: it fails only on its timeout or an ended ctx: the messages go anyway, as the tool starts after the setup, and a setup still running shows in the pane
 	if err := a.AwaitCloneSetup(ctx, taskID); err != nil {
 		log.Printf("launch messages for %s: %v", session, err)
 	}
@@ -1743,8 +1744,9 @@ func (a *agentService) settleWaitingAttempts(ctx context.Context, s store.AgentS
 		if unreadable {
 			log.Printf("workflow run %s step %s: reading what it waits for as its agent ended: %v; left to the workflow host", attempt.RunID, attempt.Path, err)
 		}
-		if unreadable || slices.Contains(signals, "ended") ||
-			(status == store.AgentSessionInterrupted && len(signals) > 0 && (plainTaskAgent(s) || !workflowAgentStep(attempt.ExecutorType))) {
+		noWorkflowOwnsAgent := plainTaskAgent(s) || !workflowAgentStep(attempt.ExecutorType)
+		waitsThroughInterruption := status == store.AgentSessionInterrupted && len(signals) > 0 && noWorkflowOwnsAgent
+		if unreadable || slices.Contains(signals, "ended") || waitsThroughInterruption {
 			if a.bus != nil {
 				a.bus.PublishWorkflowChanged(attempt.RunID)
 			}
@@ -1863,8 +1865,9 @@ func (a *agentService) SetAgentActivity(ctx context.Context, taskID, activity, w
 		a.bus.PublishAgentActivityChanged(taskID, activity)
 	}
 
-	if (oldActivity == store.ActivityWorking && (activity == store.ActivityWaiting || activity == "")) ||
-		(activity == store.ActivityError && oldActivity != store.ActivityError) {
+	turnEnded := oldActivity == store.ActivityWorking && (activity == store.ActivityWaiting || activity == "")
+	newError := activity == store.ActivityError && oldActivity != store.ActivityError
+	if turnEnded || newError {
 		a.maybeNotify(taskID, activity)
 	}
 	return nil
@@ -2017,6 +2020,7 @@ func (a *agentService) SendPeerMessage(ctx context.Context, senderTaskID, recipi
 	if senderTaskID == "" {
 		return nil
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the message is delivered; the row only draws the link on the graph of agents
 	if err := a.store.RecordPeerMessage(ctx, senderTaskID, recipientTaskID, time.Now()); err != nil {
 		log.Printf("recording peer message %s → %s: %v", senderTaskID, recipientTaskID, err)
 		return nil

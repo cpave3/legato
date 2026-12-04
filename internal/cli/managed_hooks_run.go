@@ -731,6 +731,7 @@ func (s *stateFile) load() (runnerState, error) {
 		return runnerState{}, err
 	}
 	var state runnerState
+	// codeeval-ignore lost-errors/error-to-success: deliberate, as the comment below says: an unreadable state starts again rather than stopping every hook
 	if err := json.Unmarshal(content, &state); err != nil {
 		// A state file that cannot be read starts again rather than
 		// stopping every hook.

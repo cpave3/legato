@@ -61,17 +61,19 @@ type FakeDiscover struct {
 	mu         sync.Mutex
 	calls      []string
 	OnDiscover func(repo string)
+	// Err is what each look returns: a look that failed.
+	Err error
 }
 
 func (f *FakeDiscover) DiscoverRepository(_ context.Context, repo string) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, repo)
-	hook := f.OnDiscover
+	hook, err := f.OnDiscover, f.Err
 	f.mu.Unlock()
 	if hook != nil {
 		hook(repo)
 	}
-	return nil
+	return err
 }
 
 // Calls are the repositories looked in, in order.

@@ -439,6 +439,7 @@ func applyClaudeHookAt(s *store.Store, report ClaudeHookReport, now time.Time, p
 		if hook.AgentID == "" {
 			jobs = listedJobs(jobs, hook.Running, "", now)
 			held, heldGate, err := holdStop(ctx, s, report.ExecutionID, hook.StopID, now)
+			// codeeval-ignore lost-errors/log-and-continue: the Stop then settles as if no gate held it: an agent shown working for ever is the worse failure, and the gate itself still blocks Claude Code's stop
 			if err != nil {
 				log.Printf("managed hooks: holding the stop of %s: %v", report.TaskID, err)
 			}
@@ -533,6 +534,7 @@ func tellBesideActivity(ctx context.Context, s *store.Store, session *store.Agen
 			return false, fmt.Errorf("closing operator items: %w", err)
 		}
 	}
+	// codeeval-ignore lost-errors/log-and-continue: a tool call is progress evidence only; the agent's next call notes it again
 	if err := noteTools(ctx, s, session, hook, now); err != nil {
 		log.Printf("progress of %s: %v", taskID, err)
 	}

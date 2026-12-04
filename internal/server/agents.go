@@ -839,7 +839,8 @@ func (s *Server) taskAgentHandler() http.HandlerFunc {
 			http.Error(w, "session_policy requires a resumable adapter", http.StatusBadRequest)
 			return
 		}
-		if saved == nil && (opts.SessionPolicy == "resume" || (opts.SessionPolicy == "new" && effectiveAdapter == "chimera")) {
+		needsSaved := opts.SessionPolicy == "resume" || (opts.SessionPolicy == "new" && effectiveAdapter == "chimera")
+		if saved == nil && needsSaved {
 			http.Error(w, "the task no longer has a "+effectiveAdapter+" session to "+opts.SessionPolicy, http.StatusConflict)
 			return
 		}

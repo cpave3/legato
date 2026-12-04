@@ -182,6 +182,15 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // check applies the policy to a request, rewriting it where the policy
 // changes it (labels, filters, resolved paths), or refuses it.
+// ownExecRoute says a request to /exec/{id}/{action} is one the proxy allows
+// on an exec it made: inspecting it, starting it, or resizing its terminal.
+func ownExecRoute(get, post bool, action string) bool {
+	if get {
+		return action == "json"
+	}
+	return post && (action == "start" || action == "resize")
+}
+
 func (p *Proxy) check(r *http.Request) error {
 	if r.URL.RawPath != "" {
 		return refuse("escaped characters in the path are not allowed")
@@ -232,7 +241,7 @@ func (p *Proxy) check(r *http.Request) error {
 	case "containers":
 		return p.checkContainers(ctx, r, seg, denied)
 	case "exec":
-		if len(seg) == 3 && ((get && seg[2] == "json") || (post && (seg[2] == "start" || seg[2] == "resize"))) {
+		if len(seg) == 3 && ownExecRoute(get, post, seg[2]) {
 			return p.ownExec(ctx, seg[1])
 		}
 	case "commit":

@@ -142,6 +142,7 @@ func workConditionsTeller(ctx context.Context, db *store.Store, send func(contex
 // cannot be read. It says whether a message was one of them.
 func workItemsHearer(db *store.Store, bus *events.Bus) func(ipc.Message) bool {
 	instance, err := service.InstanceID(context.Background(), db)
+	// codeeval-ignore lost-errors/log-and-continue: without this Legato's instance ID no message can be told as its own, so the hearer below (which checks err) hears none, the safe side
 	if err != nil {
 		log.Printf("work items: other processes are not heard: %v", err)
 	}

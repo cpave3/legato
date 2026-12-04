@@ -412,6 +412,7 @@ func TestTheReevesAnswerEndsTheAgentsWait(t *testing.T) {
 	agents := NewAgentService(db, mt, t.TempDir())
 	f.svc.opts.RunLegato = func(ctx context.Context, args []string) (int, string, error) {
 		if len(args) == 4 && args[0] == "agent" && args[1] == "message" {
+			// codeeval-ignore lost-errors/error-to-success: a fake of RunLegato, whose contract is a command's exit code and output: a refused message is exit 1, not a failure to run
 			if err := agents.SendPeerMessage(ctx, "", args[2], args[3]); err != nil {
 				return 1, err.Error(), nil
 			}

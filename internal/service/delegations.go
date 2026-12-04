@@ -375,6 +375,7 @@ func (s *DelegationService) deliver(ctx context.Context, id string) {
 		return
 	}
 	fail := func(code, message string) {
+		// codeeval-ignore lost-errors/log-and-continue: it stays pending, and ResumeStale checks its route again and records the failure then
 		if err := s.db.SetDelegationFailed(ctx, id, code, message); err != nil {
 			log.Printf("delegation %s: recording failure: %v", id, err)
 		}
@@ -419,6 +420,7 @@ func (s *DelegationService) deliver(ctx context.Context, id string) {
 		executionID = session.ExecutionID
 		enforced = findOut && plan.route != RouteMessage && session.Sandboxed
 	}
+	// codeeval-ignore lost-errors/log-and-continue: it stays pending and ResumeStale delivers it again: the agent may read it twice, the safe side of losing it
 	if err := s.db.SetDelegationDelivered(ctx, id, plan.route, executionID, enforced); err != nil {
 		log.Printf("delegation %s: recording delivery: %v", id, err)
 	}

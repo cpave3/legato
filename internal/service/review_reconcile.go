@@ -241,6 +241,7 @@ func (s *ReviewPassService) told(ctx context.Context, l ReviewLoop, loop *store.
 // fixed records what the reconciler did about a loop, and logs it.
 func (s *ReviewPassService) fixed(ctx context.Context, loop *store.HandoffReview, text string) {
 	log.Printf("review passes: %s: %s", loop.TaskID, text)
+	// codeeval-ignore lost-errors/log-and-continue: the fix is done and logged above; the row is only its note on the loop's page
 	if err := s.db.AddReviewLoopFix(ctx, loop.LoopID, s.now(), text); err != nil {
 		log.Printf("review passes: %s: recording it: %v", loop.TaskID, err)
 	}

@@ -82,6 +82,7 @@ func (a *awayPRs) discover(taskID string, prs PRBranchActions) {
 		for {
 			// Not the connection's context: a discovery under way finishes
 			// when the connection drops.
+			// codeeval-ignore lost-errors/log-and-continue: the branches are tracked already; PR tracking's poll finds their pull requests on its next round
 			if err := prs.DiscoverPRs(context.Background(), taskID); err != nil {
 				log.Printf("task %s: looking for its PRs: %v", taskID, err)
 			}

@@ -289,14 +289,19 @@ func refuseAnswer(item *store.HandoffReviewItem, answer, note string) error {
 // RefuseUnansweredReview refuses to move a reviewed card to Done while an
 // item that must be handled (a blocking finding, a counted comment) is
 // unanswered. Its error is a tagged line for the author.
+//
+// It fails closed: a review it cannot read refuses the move.
 func RefuseUnansweredReview(ctx context.Context, db *store.Store, taskID string) error {
 	loop, err := db.GetHandoffReview(ctx, taskID)
-	if err != nil || loop == nil || (loop.Phase != ReviewPhaseWaitingForAuthor && loop.Phase != ReviewPhaseAuthor) {
+	if err != nil {
+		return fmt.Errorf("reading the review of %s: %w", taskID, err)
+	}
+	if loop == nil || (loop.Phase != ReviewPhaseWaitingForAuthor && loop.Phase != ReviewPhaseAuthor) {
 		return nil
 	}
 	items, err := currentItems(ctx, db, loop)
 	if err != nil {
-		return nil
+		return fmt.Errorf("reading the review items of %s: %w", taskID, err)
 	}
 	open := 0
 	for _, item := range items {
@@ -512,6 +517,7 @@ func (s *ReviewPassService) postAnswers(ctx context.Context, l ReviewLoop) {
 		// again.
 		marker := answerMarker(loop.MarkerKey, item)
 		if ok, err := s.mayWrite(ctx, l, 0); !ok {
+			// codeeval-ignore lost-errors/log-and-continue: it returns, posting nothing: the answers stay unposted and the next tick tries them again
 			if err != nil {
 				log.Printf("review passes: posting the answer to %s: %v", item.ID, err)
 			}

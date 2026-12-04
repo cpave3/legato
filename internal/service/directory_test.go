@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -298,5 +299,22 @@ func TestPresetsFollowTheRepositoriesAsTheyChange(t *testing.T) {
 	repos.presets = append(repos.presets, service.DirectoryPreset{Name: "Notes", Path: filepath.Join(home, "src/notes")})
 	if presets, _ := svc.Presets(context.Background()); len(presets) != 2 || presets[1].Name != "Notes" {
 		t.Fatalf("after one was added: %+v", presets)
+	}
+}
+
+type failingRepositoryDirectories struct{}
+
+func (failingRepositoryDirectories) DirectoryPresets(context.Context) ([]service.DirectoryPreset, error) {
+	return nil, errors.New("the repository presets cannot be read")
+}
+
+// Presets whose repositories cannot be read say so, as a saved preset that
+// cannot be read does, rather than offering a list without them.
+func TestPresetsSayWhenTheRepositoriesCannotBeRead(t *testing.T) {
+	t.Parallel()
+	svc := service.NewDirectoryService(nil, nil, t.TempDir())
+	svc.SetRepositories(failingRepositoryDirectories{})
+	if _, err := svc.Presets(context.Background()); err == nil {
+		t.Fatal("Presets returned no error")
 	}
 }

@@ -105,6 +105,7 @@ func (s *ReviewPassService) draftLayer(ctx context.Context, rec *store.ReviewLoo
 	}
 	// Drafted now, or a draft already: either way no problem stands; a
 	// draft Legato did not make records no conversion.
+	// codeeval-ignore lost-errors/log-and-continue: GitHub holds the draft, which observePRState below reports; a record not written loses only the mark restoreReady acts on, so the operator marks that layer ready on GitHub
 	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, layer.Number, true, at, ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as a draft: %v", rec.ID, layer.Number, err)
 	}
@@ -161,6 +162,7 @@ func (s *ReviewPassService) markReadyAgain(ctx context.Context, rec *store.Revie
 		return
 	}
 	log.Printf("review passes: %s: marked %s#%d ready again: its checks settled", rec.ID, rec.Repo, number)
+	// codeeval-ignore lost-errors/log-and-continue: GitHub has the layer ready, which observePRState below reports; a stale draft mark makes restoreReady find it ready and do nothing
 	if err := s.db.SetReviewLoopPRDraft(ctx, rec.ID, number, false, "", ""); err != nil {
 		log.Printf("review passes: %s: recording #%d as ready: %v", rec.ID, number, err)
 	}

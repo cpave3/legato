@@ -118,8 +118,12 @@ func (s *HandoffWorkerService) resumeAuthor(ctx context.Context, taskID string, 
 // took it (an InterruptedResumeRoute): as ResumeAuthor does, unattended in
 // its clone. A card with no open handoff is not handled.
 func (s *HandoffWorkerService) ResumeInterrupted(ctx context.Context, taskID string) (bool, error) {
-	if _, err := s.db.OpenHandoffForTask(ctx, taskID); err != nil {
+	if _, err := s.db.OpenHandoffForTask(ctx, taskID); errors.Is(err, store.ErrNotFound) {
 		return false, nil
+	} else if err != nil {
+		// Handled, with the error: the agent is not resumed as an ordinary
+		// one while it may be handed off.
+		return true, fmt.Errorf("reading the handoff of %s: %w", taskID, err)
 	}
 	return true, s.resumeAuthor(ctx, taskID, HandedOffRestart{start: StartInterrupted})
 }

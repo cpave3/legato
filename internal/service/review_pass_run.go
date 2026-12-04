@@ -680,11 +680,11 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 		return linked
 	}
 	linked := findLinked()
+	var lookErr error
 	if agentAuthor && linked == "" && c.opts.Discover != nil {
 		// The agent may have opened it since the last poll: look once more.
-		if err := c.opts.Discover.DiscoverRepository(ctx, repo); err != nil {
-			log.Printf("review passes: looking again for the task of %s#%d: %v", repo, number, err)
-		}
+		// A failed look is named in the refusal below.
+		lookErr = c.opts.Discover.DiscoverRepository(ctx, repo)
 		linked = findLinked()
 	}
 	if agentAuthor && linked == "" {
@@ -693,7 +693,10 @@ func (c *ReviewRunCaller) open(ctx context.Context, step ResolvedWorkflowStep, i
 			head = "<head-branch>"
 		}
 		looked := ""
-		if c.opts.Discover != nil {
+		switch {
+		case lookErr != nil:
+			looked = fmt.Sprintf(", and Legato could not look again (%v),", lookErr)
+		case c.opts.Discover != nil:
 			looked = ", even after Legato looked again,"
 		}
 		return nil, reviewRefused(ReviewRefusalNoAuthor, "pull request #%d of %s is not linked to any board task yet%s "+
@@ -781,6 +784,7 @@ func (c *ReviewRunCaller) reviewerCard(ctx context.Context, host, author, linked
 		return host
 	}
 	if free, err := c.engine.db.ReviewSlotFree(ctx, card); err != nil || !free {
+		// codeeval-ignore lost-errors/log-and-continue: falling back to the run's own task is the safe choice: the reviewer still starts, on host
 		if err != nil {
 			log.Printf("review passes: whether %s's reviewer slot is free: %v", card, err)
 		}
@@ -905,10 +909,12 @@ func (c *ReviewRunCaller) Cancel(ctx context.Context, attempt store.WorkflowStep
 	if c.opened(ctx, attempt) == nil {
 		return nil // it never opened: there is no loop to end
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the run's cancel goes on; closeEnded, at the start of each tick, closes an open loop whose run ended cancelled
 	if err := c.engine.endLoop(ctx, attempt.TaskID, ReviewOutcomeCancelled); err != nil {
 		log.Printf("review passes: ending the loop of %s: %v", attempt.TaskID, err)
 	}
 	c.engine.StopReview(ctx, attempt.TaskID)
+	// codeeval-ignore lost-errors/log-and-continue: as above: closeEnded closes the loop of a cancelled run on the next tick
 	if err := c.engine.endLoop(ctx, attempt.TaskID, ReviewOutcomeCancelled); err != nil {
 		log.Printf("review passes: ending the loop of %s: %v", attempt.TaskID, err)
 	}
@@ -1261,7 +1267,8 @@ func reviewRoundDone(items []store.HandoffReviewItem, pushed bool) bool {
 			return false
 		}
 		disputed = disputed || (mustAnswer(item.Kind) && item.Answer == AnswerReplied)
-		checksSettled = checksSettled && (item.Kind == ItemNit || (item.Kind == ItemCheck && item.Answer == AnswerReplied))
+		repliedCheck := item.Kind == ItemCheck && item.Answer == AnswerReplied
+		checksSettled = checksSettled && (item.Kind == ItemNit || repliedCheck)
 	}
 	return pushed || disputed || (checksSettled && checks > 0)
 }
@@ -1616,6 +1623,7 @@ func (c *ReviewRunCaller) finish(ctx context.Context, taskID, outcome string) {
 		// engine's lock.
 		_ = c.engine.opts.Agents.KillAgentInSlot(ctx, c.engine.reviewerTask(ctx, taskID), SlotReviewer)
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the step completes with the outcome in its outputs; closeEnded closes a loop whose step ended on the next tick
 	if err := c.engine.endLoop(ctx, taskID, outcome); err != nil {
 		log.Printf("review passes: ending %s: %v", taskID, err)
 	}
@@ -2166,6 +2174,7 @@ func (c *ReviewRunCaller) approved(ctx context.Context, l ReviewLoop) {
 		if c.engine.failingChecks(ctx, l.TaskID) {
 			// Not approved while a counted check fails: the author handles
 			// it first.
+			// codeeval-ignore lost-errors/log-and-continue: confirmAgain below has the next tick confirm the loop again, which calls checksReopen again
 			if err := c.engine.checksReopen(ctx, l, loop); err != nil {
 				log.Printf("review passes: %s: %v", l.TaskID, err)
 			}

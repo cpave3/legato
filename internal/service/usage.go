@@ -65,6 +65,7 @@ func (s *usageService) Usage(ctx context.Context) (Usage, error) {
 	// one of the whole.
 	first := now.UTC().Truncate(time.Hour).Add(-(usageHours - 1) * time.Hour)
 	buckets, err := s.source.Hourly(ctx, first)
+	// codeeval-ignore lost-errors/error-to-success: deliberate, as the comment above says: the day's total is shown without the hours
 	if err != nil {
 		return usage, nil
 	}

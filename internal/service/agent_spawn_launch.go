@@ -39,8 +39,12 @@ func (s *agentSpawn) buildSandbox(ctx context.Context) error {
 	if opt.Blind {
 		blind = &SandboxBlind{Repository: opt.BlindRepository}
 	}
-	prefix, sockets, err := s.a.sandboxPrefix(ctx, s.taskID, s.execution.TaskID, s.executionID, s.agentKind, s.workDir, s.env, mounts,
-		opt.ReadOnlyCheckout, opt.ThrowawayCheckout, opt.DockerHostNetwork, engram, blind)
+	prefix, sockets, err := s.a.sandboxPrefix(ctx, sandboxLaunch{
+		taskID: s.taskID, attributionTaskID: s.execution.TaskID, executionID: s.executionID, agentKind: s.agentKind,
+		workDir: s.workDir, env: s.env, resources: mounts,
+		readOnly: opt.ReadOnlyCheckout, throwaway: opt.ThrowawayCheckout, dockerHostNetwork: opt.DockerHostNetwork,
+		engram: engram, blind: blind,
+	})
 	if err != nil {
 		return fmt.Errorf("Legato's sandbox: %w", err)
 	}

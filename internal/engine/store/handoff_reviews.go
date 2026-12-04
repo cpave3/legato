@@ -283,7 +283,8 @@ func hostedLoop(ctx context.Context, tx *sqlx.Tx, taskID string, create bool) (*
 	if err != nil {
 		return nil, err
 	}
-	if l != nil && (h.HandoffID == "" || (l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID)) {
+	sameHandoff := l != nil && l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID
+	if l != nil && (h.HandoffID == "" || sameHandoff) {
 		return l, nil // its own loop, closed: history
 	}
 	return newHostedReviewLoop(ctx, tx, taskID, h)

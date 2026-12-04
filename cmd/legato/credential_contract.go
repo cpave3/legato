@@ -222,6 +222,7 @@ func runCredentialGHOpened(args []string) int {
 		}
 		branch = strings.TrimSpace(string(out))
 	}
+	// codeeval-ignore lost-errors/log-and-continue: gh opened the pull request, so the command succeeded; the agent sees on stderr that Legato was not told, and PR tracking's poll finds it
 	if err := session.PROpened(context.Background(), repo, branch); err != nil {
 		fmt.Fprintln(os.Stderr, "legato:", err)
 	}

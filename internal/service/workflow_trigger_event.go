@@ -93,7 +93,13 @@ func (c *WorkflowTriggerCoordinator) processEvent(ctx context.Context, definitio
 	}
 	var record triggerEventRecord
 	_ = json.Unmarshal([]byte(request.EventJSON), &record)
-	inputs, missing := resolveMappedInputs(definition, common.Inputs, record.Context, supplied, c.workflows.repositoryPresets(ctx))
+	presets, err := c.workflows.repositoryPresets(ctx)
+	if err != nil {
+		// Failed where the operator sees it, to retry, rather than waiting
+		// for an input it would have found.
+		return c.update(ctx, request.ID, "failed", "", request.InputsJSON, `[]`, err.Error()+"; retry the trigger")
+	}
+	inputs, missing := resolveMappedInputs(definition, common.Inputs, record.Context, supplied, presets)
 	encodedInputs, _ := json.Marshal(inputs)
 	encodedMissing, _ := json.Marshal(missing)
 	if len(missing) > 0 {

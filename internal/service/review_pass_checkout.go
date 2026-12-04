@@ -133,6 +133,7 @@ func hunkLines(header string) (start, count int, ok bool) {
 }
 
 func (c GitReviewCheckout) Lines(ctx context.Context, dir, sha, path string) (int, bool, error) {
+	// codeeval-ignore lost-errors/error-to-success: cat-file -e exits non-zero when the path is not in the commit: no such file is an answer, not a failure; the read below returns git's errors
 	if _, err := c.git(ctx, dir, "cat-file", "-e", sha+":"+path); err != nil {
 		return 0, false, nil
 	}

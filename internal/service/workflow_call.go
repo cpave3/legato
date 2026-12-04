@@ -407,7 +407,10 @@ func (s *WorkflowService) ReconcileChildRuns(ctx context.Context, olderThan time
 	if s.recordOnly {
 		return
 	}
+	// Each part below stands alone: a read that fails skips its part, which
+	// the advance loop's next reconcile (advanceReconcileInterval) runs again.
 	orphans, err := s.store.ListUncancelledChildrenOfEndedWorkflowRuns(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: the next reconcile reads them again
 	if err != nil {
 		log.Printf("workflows: children of ended runs: %v", err)
 	}
@@ -415,6 +418,7 @@ func (s *WorkflowService) ReconcileChildRuns(ctx context.Context, olderThan time
 		s.cancelChild(ctx, child)
 	}
 	running, err := s.store.ListWorkflowAttemptsByExecutor(ctx, workflowengine.WorkflowRunStepType, "running")
+	// codeeval-ignore lost-errors/log-and-continue: the next reconcile reads them again
 	if err != nil {
 		log.Printf("workflows: running workflow.run steps: %v", err)
 	}
@@ -430,6 +434,7 @@ func (s *WorkflowService) ReconcileChildRuns(ctx context.Context, olderThan time
 		_ = json.Unmarshal([]byte(row.ResolvedInputsJSON), &with)
 		step := ResolvedWorkflowStep{RunID: attempt.RunID, AttemptID: attempt.ID, TaskID: attempt.TaskID, StepID: attempt.Path, Title: row.Title, Type: attempt.ExecutorType, With: with}
 		if err := s.startChild(ctx, step); err != nil {
+			// codeeval-ignore lost-errors/log-and-continue: the step stays running, so the next reconcile starts its child again or fails it
 			if failErr := s.failRecorded(ctx, attempt.RunID, attempt.Path, attempt.ID, err); failErr != nil {
 				log.Printf("workflows: failing step %s of %s: %v", attempt.Path, attempt.RunID, failErr)
 			}
@@ -443,6 +448,7 @@ func (s *WorkflowService) ReconcileChildRuns(ctx context.Context, olderThan time
 		s.driveChild(ctx, attempt)
 	}
 	waiting, err := s.store.ListWaitingWorkflowAttemptsByExecutor(ctx, workflowengine.WorkflowRunStepType)
+	// codeeval-ignore lost-errors/log-and-continue: the next reconcile reads them again
 	if err != nil {
 		log.Printf("workflows: waiting workflow.run steps: %v", err)
 	}

@@ -92,10 +92,12 @@ func (c *SetupChecklist) Status(ctx context.Context) SetupStatus {
 	report, known := c.opts.Checks()
 	checksOK := !known || report.OK()
 	repos, err := c.opts.Repositories(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: the checklist is shown; an item it cannot read shows as not done yet, and the next Status reads it again
 	if err != nil {
 		log.Printf("setup checklist: %v", err)
 	}
 	devices, err := c.opts.Devices(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: as above: shown as not done yet until the next read
 	if err != nil {
 		log.Printf("setup checklist: %v", err)
 	}

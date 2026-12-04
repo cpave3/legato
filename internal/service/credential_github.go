@@ -429,6 +429,7 @@ func (c *CredentialChannels) workflowsRefusal(ctx context.Context, name, repo st
 	owner, repoName, _ := strings.Cut(repo, "/")
 	granted, known, err := bc.jwt.Granted(ctx, secret, map[string]any{"owner": owner, "repo": repoName})
 	if err != nil || !known {
+		// codeeval-ignore lost-errors/log-and-continue: an early refusal only: when the App's permissions cannot be read, GitHub refuses the push itself, as the doc comment says
 		if err != nil {
 			log.Printf("credentials: %s: what the App may do on %s: %v", name, repo, err)
 		}

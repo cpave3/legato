@@ -110,6 +110,7 @@ func (e *refineDraft) CheckCompletion(ctx context.Context, attempt store.Workflo
 // Cancel stops the new author.
 func (e *refineDraft) Cancel(ctx context.Context, attempt store.WorkflowStepAttempt) error {
 	state, err := e.r.stateOfAttempt(attempt)
+	// codeeval-ignore lost-errors/error-to-success: an attempt with no refine state never started its author, so there is nothing to stop
 	if err != nil {
 		return nil
 	}

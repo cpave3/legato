@@ -178,6 +178,7 @@ func observePRState(ctx context.Context, db *store.Store, bus *events.Bus, repo 
 	}
 	row.State, row.Status, row.Unsettled, row.ReadAt = state, string(raw), status.Unsettled(), store.PRStatusTime(at)
 	differs, err := db.RecordPRStatus(ctx, row)
+	// codeeval-ignore lost-errors/log-and-continue: the cache only: differs is false, so nothing is published, and the next read of the pull request writes it again
 	if err != nil {
 		log.Printf("pull requests: %s#%d: %v", repo, pr.PRNumber, err)
 	}

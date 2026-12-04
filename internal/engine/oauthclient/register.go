@@ -34,7 +34,8 @@ func Register(ctx context.Context, client *http.Client, md *Metadata, r Registra
 		return Registration{}, fmt.Errorf("oauth: the authorization server offers no registration")
 	}
 	redirect, err := url.Parse(r.RedirectURI)
-	if err != nil || redirect.Host == "" || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" || (redirect.Scheme != "https" && !(redirect.Scheme == "http" && isLoopback(redirect.Hostname()))) {
+	secure := redirect != nil && (redirect.Scheme == "https" || (redirect.Scheme == "http" && isLoopback(redirect.Hostname())))
+	if err != nil || redirect.Host == "" || redirect.User != nil || redirect.RawQuery != "" || redirect.Fragment != "" || !secure {
 		return Registration{}, fmt.Errorf("oauth: invalid client redirect URI")
 	}
 	applicationType := "web"
