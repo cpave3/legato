@@ -31,6 +31,17 @@ describe("useReviewQueue", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/review/queue?include_capturing=true", expect.anything())
     expect(mockFetch).toHaveBeenCalledTimes(2)
   })
+
+  it("keeps one refresh across renders, so effects that depend on it settle (LEG-797)", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => [] })
+    const { result, rerender } = renderHook(() => useReviewQueue(true), { wrapper: wrapper() })
+    await waitFor(() => expect(result.current.data).toEqual([]))
+    const first = result.current.refresh
+    rerender()
+    expect(result.current.refresh).toBe(first)
+    await result.current.refresh()
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe("useReviewTour", () => {
