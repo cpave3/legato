@@ -108,19 +108,19 @@ export function CloneHookDetails({ clone }: { clone: { id: number } }) {
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer text-sm text-lw-text-2">Clone hook</summary>
-      {open && <div className="mt-2"><Hooked cloneId={clone.id} none="No clone hook is set for this repository, and none has run here." /></div>}
+      {open && <div className="mt-2"><Hooked cloneId={clone.id} titled={false} none="No clone hook is set for this repository, and none has run here." /></div>}
     </details>
   )
 }
 
-function Hooked({ cloneId, none }: { cloneId: number; none?: string }) {
+function Hooked({ cloneId, none, titled = true }: { cloneId: number; none?: string; titled?: boolean }) {
   const { baseUrl } = useServer()
   const { view, error, busy, output, again, show } = useCloneHook(baseUrl, cloneId)
   const shown = view !== null && (view.configured || view.record !== undefined)
   if (!shown && !error) return none && view !== null ? <p className="m-0 text-[13px] text-lw-text-2">{none}</p> : null
   return (
     <section aria-label="Clone hook">
-      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Clone hook</h3>
+      {titled && <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Clone hook</h3>}
       {view?.record && <LastRun record={view.record} />}
       {view?.record === undefined && view?.configured && <p className="m-0 text-[13px] text-lw-text-2">The hook has not run on this clone.</p>}
       <div className="mt-2 flex flex-wrap gap-2">
