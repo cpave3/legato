@@ -10,7 +10,8 @@ import { useTaskActivity } from "../../hooks/useTaskActivity"
 import { useTaskCard } from "../../hooks/useTaskCard"
 import { knownTotals } from "../../lib/agentChanges"
 import type { AgentInfo } from "../../lib/agentWire"
-import { mergeRelated, splitRelated } from "../../lib/relatedWork"
+import { mergeRelated } from "../../lib/relatedWork"
+import { relatedTally } from "../../lib/relatedRuns"
 import type { SidePanel, SidePanelsProps } from "../AgentChatHeader"
 
 // The work related to an agent's task: what its card and its own task have,
@@ -102,12 +103,13 @@ export function useSidePanels({ selectedId, agent, swarmInView, related, link }:
   const { changes } = useAgentChanges(selectedId, "base", agent?.activity)
 
   const unseen = selectedId ? artifacts.unseen[selectedId] ?? 0 : 0
+  const tally = relatedTally(related.work)
   const panels: SidePanelsProps = {
     open: artifactsOpen ? "artifacts" : other,
     // The card itself is always linked, and its pull request when it has one.
     related: {
-      count: related.work.length + related.agents.length + 1 + (related.pullRequest ? 1 : 0),
-      live: splitRelated(related.work).inProgress.length > 0,
+      count: tally.count + related.agents.length + 1 + (related.pullRequest ? 1 : 0),
+      live: tally.live,
     },
     artifacts: { count, fresh: unseen + freshPages },
     changes: knownTotals(changes),
