@@ -28,6 +28,7 @@ var legatoCommandClasses = map[string]legatoCommandClass{
 
 	// Clones.
 	"clone setup": {"never", "Run a clone's setup"},
+	"clone hook":  {"risky", "Run a job clone's hook again on the host, or read its output"},
 
 	// Resources.
 	"resource list":   {"read", "List the resources"},

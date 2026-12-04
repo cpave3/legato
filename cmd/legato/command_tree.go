@@ -178,7 +178,14 @@ func commandTree() *commandDef {
 			[]commandFlag{valueFlag("base", "ref", "The ref the clone was made from; the default branch when left out"),
 				valueFlag("primary", "path", "The repository's main checkout, for YG_PRIMARY")},
 			"legato clone setup", "legato clone setup --base main"),
+		leaf("hook", "Run a job clone's hook again, on the host", runCloneHookCmd, nil,
+			[]commandFlag{valueFlag("clone", "id", "The job clone"), valueFlag("task", "task-id", "Every live clone the task works in"),
+				boolFlag("show", "Show how the hook last ran instead of running it"), boolFlag("log", "Print what the hook last printed, which may hold secrets"), jsonFlag},
+			"legato clone hook --task LEG-12", "legato clone hook --clone 4 --show", "legato clone hook --clone 4 --log"),
 	)
+	clone.Children[1].Description = "Runs the operator's clone hook of the clone's repository (agents.clone_hooks) again, on this machine, as you, outside the sandbox, " +
+		"and puts the files it writes to $LEGATO_HOOK_OUT into the clone, replacing those it has. The agents working there are told which files changed. " +
+		"It prints file names and the exit code, never what the files hold. Refused in an agent session."
 	clone.Children[0].Description = "Runs the setup commands of the clone in the working directory: its .legato.toml ([setup] run), else the post_create hooks of its .yggdrasil.toml, " +
 		"with Yggdrasil's YG_* variables and LEGATO_CLONE=1. Legato runs it in the pane of a clone it has just made, in the agent's sandbox, before the agent tool starts. " +
 		"Output goes to the terminal and to .git/legato-setup.log; a failure is noted on the task (LEGATO_TASK_ID)."
