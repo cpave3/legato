@@ -177,6 +177,8 @@ func agentStageFields(agent service.AgentSession) AgentStageFields {
 // AgentClone is the job clone an agent works in: its repository (owner/name)
 // and the branch it was made on, which the agent may since have changed.
 type AgentClone struct {
+	// ID is the clone's, for /api/job-clones/{id}.
+	ID     int64  `json:"id"`
 	Repo   string `json:"repo"`
 	Branch string `json:"branch,omitempty"`
 }
@@ -212,7 +214,7 @@ func agentClone(agent service.AgentSession) *AgentClone {
 	if agent.CloneRepo == "" {
 		return nil
 	}
-	return &AgentClone{Repo: agent.CloneRepo, Branch: agent.CloneBranch}
+	return &AgentClone{ID: agent.CloneID, Repo: agent.CloneRepo, Branch: agent.CloneBranch}
 }
 
 func (s *Server) spawnAgentHandler() http.HandlerFunc {

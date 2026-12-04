@@ -34,7 +34,7 @@ func (s *agentSpawn) buildSandbox(ctx context.Context) error {
 	if s.engram.booted() {
 		engram = SandboxEngram{Binary: s.engram.Binary, Store: s.engram.Store}
 	}
-	mounts := append(append(s.resources, s.clone.sandboxResources()...), s.hookMounts...)
+	mounts := append(append([]Resource(nil), s.resources...), s.hookMounts...)
 	var blind *SandboxBlind
 	if opt.Blind {
 		blind = &SandboxBlind{Repository: opt.BlindRepository}

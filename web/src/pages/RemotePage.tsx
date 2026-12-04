@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom"
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { CloneHookDetails } from "../components/CloneHookSection"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
@@ -89,6 +90,7 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         <p>Working-tree changes: not checked</p>
         <p>{clone.problem ? "Cache comparison unavailable" : tips(clone.unpushed)}</p>
         {clone.problem && <p className="break-words text-amber-300">{clone.problem}</p>}
+        <CloneHookDetails clone={clone} />
         <Button variant="outline" aria-label={`Remove ${clone.repo}`} disabled={clone.busy || removal.isPending}
           onClick={() => { removal.reset(); setConfirming(clone) }}>Remove clone</Button>
       </li>)}

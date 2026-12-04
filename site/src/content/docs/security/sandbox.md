@@ -203,6 +203,19 @@ Run Docker rootless if you can. The filtered socket is the wall, but if anything
 
 Private registries need a login, and `~/.docker` stays hidden, so agents can pull only public images for now.
 
+## Clone hooks run outside the sandbox
+
+A [clone hook](/legato/integrations/yggdrasil/#clone-hooks) is a script you set for a repository in Settings › Repositories › Fresh clones. **It runs on this machine, as you, outside the sandbox**, so it can reach your secrets and put files such as `.env.local` into a fresh clone before the agent starts.
+
+Legato keeps that path narrow:
+
+- Only you set a hook, in Legato's settings. A file in the repository never names one, so a branch cannot choose what runs. For the Reeve, changing a hook is risky.
+- The hook never runs in the clone. It runs in an empty folder of its own, and Legato copies the files it writes there into the clone. A link a branch committed is replaced, not written through, and Legato refuses any file that git would commit.
+- What the hook prints can hold a secret. It is kept only for you, in Agent info and on the Remote page; never in a note, Legato's log or anything the agent reads.
+- An agent cannot run a hook. It asks you, and you run it again from Agent info or with `legato clone hook`.
+
+Do not run the repository's own scripts (`./dev init`, `npm install`) from a hook: a branch can change them. Put those in the repository's `.legato.toml`, which runs in the sandbox.
+
 ## Run one agent outside
 
 You can start one agent without the sandbox:

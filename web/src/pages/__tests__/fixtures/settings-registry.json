@@ -15,6 +15,7 @@
     "credentials",
     "credential_sources",
     "agents.tmux_options",
+    "agents.clone_hooks",
     "agents.sandbox.mounts",
     "pull_requests.rules",
     "swarm.prompts",
@@ -102,6 +103,13 @@
       "title": "tmux options",
       "class": "change",
       "mode": "new_agents"
+    },
+    {
+      "key": "agents.clone_hooks",
+      "title": "Clone hooks",
+      "class": "risky",
+      "mode": "live",
+      "name_field": "repo"
     },
     {
       "key": "agents.sandbox.mounts",

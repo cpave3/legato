@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -51,15 +52,43 @@ func giveAgentsRepositories(agents service.AgentService, repos *service.Reposito
 	}
 }
 
-// giveAgentsPrimaryDirs tells an agent service where each repository's
-// main checkout is (its primary_dir), which a fresh clone's setup copies
-// and links files from.
-func giveAgentsPrimaryDirs(agents service.AgentService, presets *service.RepositoryPresetService) {
-	if agents == nil || presets == nil {
+// processCloneHooks is each database's clone hooks in this process: one,
+// so a clone's hook never runs twice at once.
+var processCloneHooks sync.Map // *store.Store → *service.CloneHooks
+
+// cloneHooksFor is the operator's clone hooks (agents.clone_hooks), read from
+// the settings at each ask, as Settings has them now. Their folders and logs
+// are under the data folder, which no sandbox sees.
+func cloneHooksFor(cfg *config.Config, db *store.Store) *service.CloneHooks {
+	if h, ok := processCloneHooks.Load(db); ok {
+		return h.(*service.CloneHooks)
+	}
+	hooks := service.NewCloneHooks(service.CloneHooksOptions{Store: db, DataDir: config.ResolveDataDir(cfg),
+		Hooks: func(ctx context.Context, repo string) (config.CloneHook, bool) {
+			agents := cfg.Agents
+			if effective, err := settingsFor(db).Effective(ctx); err == nil && effective != nil {
+				agents = effective.Agents
+			}
+			return agents.CloneHook(repo)
+		}})
+	actual, _ := processCloneHooks.LoadOrStore(db, hooks)
+	return actual.(*service.CloneHooks)
+}
+
+// giveAgentsCloneHooks makes an agent service run the clone hooks on the
+// clones its agents start in, and lets the hooks tell those agents when one
+// runs again.
+func giveAgentsCloneHooks(agents service.AgentService, hooks *service.CloneHooks) {
+	if agents == nil || hooks == nil {
 		return
 	}
-	if setter, ok := agents.(interface{ SetPrimaryDirs(func(string) string) }); ok {
-		setter.SetPrimaryDirs(presets.PrimaryDir)
+	setter, ok := agents.(interface{ SetCloneHooks(*service.CloneHooks) })
+	if !ok {
+		return
+	}
+	setter.SetCloneHooks(hooks)
+	if queuer, ok := agents.(service.AgentMessageQueuer); ok {
+		hooks.SetNotify(queuer.QueueMessage)
 	}
 }
 

@@ -117,7 +117,7 @@ notifications:
 
 `legato serve` gives a board with no columns the columns of `board.columns` when it starts, so a new database has somewhere to put a task.
 
-A clone Legato makes for an agent is set up before the agent starts, from the repository's own `.legato.toml` (or its `.yggdrasil.toml`'s `post_create` hooks): its dependencies installed in the agent's sandbox, with the package caches the sandbox shares. Files a repository copies or links from its main checkout (`.env.local`) come from the repository's `primary_dir`, which a worker usually has none of; give agents such files another way (a resource, or a credential). See [Configuration](/legato/reference/configuration/) § Setting up a fresh clone.
+A clone Legato makes for an agent is set up before the agent starts: the [clone hook](/legato/integrations/yggdrasil/#clone-hooks) you set on this server for its repository gives it your local files (`.env.local`), outside the sandbox, then the repository's own `.legato.toml` (or its `.yggdrasil.toml`'s `post_create` hooks) installs its dependencies in the agent's sandbox, with the package caches the sandbox shares. A server runs its own clone hooks; a main never sends it one.
 
 The skip-permission flags are what let agents work while nobody watches. Use them only where the VM, or the sandbox, is the boundary. Leave them out and every permission request waits for you in the web UI, the phone app and ntfy.
 

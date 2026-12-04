@@ -471,10 +471,13 @@ type AgentsConfig struct {
 	// RepositoryResources gives named resources to every agent working in
 	// a repository; see RepositoryResources.
 	RepositoryResources []RepositoryResources `yaml:"repository_resources"`
-	MCP                 AgentMCPConfig        `yaml:"mcp"`
-	Sandbox             AgentSandboxConfig    `yaml:"sandbox"`
-	History             AgentHistoryConfig    `yaml:"history"`
-	Compact             AgentCompactConfig    `yaml:"compact"`
+	// CloneHooks are the operator's scripts that ready a repository's job
+	// clones on the host; see CloneHook. None by default.
+	CloneHooks []CloneHook        `yaml:"clone_hooks"`
+	MCP        AgentMCPConfig     `yaml:"mcp"`
+	Sandbox    AgentSandboxConfig `yaml:"sandbox"`
+	History    AgentHistoryConfig `yaml:"history"`
+	Compact    AgentCompactConfig `yaml:"compact"`
 }
 
 // AgentCompactConfig configures compaction that Legato starts on its own.
@@ -654,6 +657,13 @@ func LoadBytes(data []byte) (*Config, error) {
 		return nil, fmt.Errorf("parsing raw macros: %w", err)
 	}
 
+	// Clone hooks are shell scripts: their $VARs are the shell's, set when
+	// the hook runs, never Legato's at load.
+	rawCloneHooks, err := extractCloneHooksRaw(data)
+	if err != nil {
+		return nil, fmt.Errorf("parsing raw clone hooks: %w", err)
+	}
+
 	expanded := os.ExpandEnv(string(data))
 
 	if err := validateRemovedSwarmKeys([]byte(expanded)); err != nil {
@@ -664,6 +674,7 @@ func LoadBytes(data []byte) (*Config, error) {
 	}
 
 	cfg.Macros = rawMacros
+	cfg.Agents.CloneHooks = rawCloneHooks
 	// Before auto was a level, risky's auto meant the default: a file
 	// written then keeps that meaning. Risky auto is chosen in Settings.
 	if strings.TrimSpace(cfg.Reeve.Levels.Risky) == "auto" {
@@ -731,6 +742,9 @@ func validate(cfg *Config) error {
 		return err
 	}
 	if err := normalizeAgentGuidance(cfg); err != nil {
+		return err
+	}
+	if err := normalizeCloneHooks(cfg); err != nil {
 		return err
 	}
 	if err := normalizeResources(cfg); err != nil {

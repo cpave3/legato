@@ -40,14 +40,34 @@ func (s *Server) repositories(ctx context.Context) []workflowengine.RepositoryPr
 }
 
 func (s *Server) writeRepositoryError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, service.ErrRepositoryInvalid):
-		s.writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, store.ErrNotFound):
-		s.writeError(w, http.StatusNotFound, "no such repository was added here")
-	default:
-		s.writeError(w, http.StatusInternalServerError, err.Error())
+	s.writeErrorAs(w, err,
+		errorAnswer{service.ErrRepositoryInvalid, http.StatusBadRequest, ""},
+		errorAnswer{store.ErrNotFound, http.StatusNotFound, "no such repository was added here"})
+}
+
+// errorAnswer is how a handler answers one error: its status, and a message
+// in place of the error's own ("" keeps the error's).
+type errorAnswer struct {
+	err     error
+	status  int
+	message string
+}
+
+// writeErrorAs answers err with the first answer whose error it is, else
+// 500 with its own message.
+func (s *Server) writeErrorAs(w http.ResponseWriter, err error, answers ...errorAnswer) {
+	for _, a := range answers {
+		if !errors.Is(err, a.err) {
+			continue
+		}
+		message := a.message
+		if message == "" {
+			message = err.Error()
+		}
+		s.writeError(w, a.status, message)
+		return
 	}
+	s.writeError(w, http.StatusInternalServerError, err.Error())
 }
 
 // repositoriesHandler serves /api/repositories: GET lists every repository

@@ -439,6 +439,9 @@ A card on the board is a task: its ID is the task's. An agent is addressed by it
 | `DELETE` | `/api/repositories/{id}` | risky | Remove a repository |  |
 | `GET` | `/api/job-clones` | read | List the job clones |  |
 | `DELETE` | `/api/job-clones/{id}` | risky | Delete a job clone |  |
+| `GET` | `/api/job-clones/{id}/hook` | read | Show how a job clone's hook last ran |  |
+| `POST` | `/api/job-clones/{id}/hook` | risky | Run a job clone's hook again, on the host |  |
+| `GET` | `/api/job-clones/{id}/hook/log` | risky | Read a job clone hook's output, which may hold secrets |  |
 | `GET` | `/api/resources` | read | List the resources |  |
 | `POST` | `/api/resources` | change | Save a resource |  |
 | `PUT` | `/api/resources/{id}` | change | Edit a resource |  |
