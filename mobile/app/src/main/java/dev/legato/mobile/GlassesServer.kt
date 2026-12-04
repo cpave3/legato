@@ -2,7 +2,6 @@ package dev.legato.mobile
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -28,6 +27,9 @@ class GlassesServer(
     // request, so a client that trickles bytes cannot hold a thread.
     private val readTimeoutMs: Int = 10_000,
     private val maxBody: Int = MAX_BODY,
+    // Told when it stops listening without being stopped: the listening
+    // socket failed, and nothing reaches it any more.
+    private val onLost: (IOException) -> Unit = {},
 ) {
     companion object {
         const val PORT = 8792
@@ -86,9 +88,12 @@ class GlassesServer(
             val client = try {
                 listening.accept()
             } catch (cause: IOException) {
+                // stop() closes the socket under accept; anything else is a lost link.
+                if (!stopped) onLost(cause)
                 return
             }
             if (!slots.tryAcquire()) {
+                // codeeval-ignore lost-errors/empty-handler: a connection over the limit is closed unanswered; a close that fails leaves it to the client's timeout
                 runCatching { client.close() }
                 continue
             }
@@ -121,14 +126,17 @@ class GlassesServer(
                 refusal(cause.status, cause.message ?: "")
             } catch (cause: SocketTimeoutException) {
                 refusal(408, "the request took too long")
+            // codeeval-ignore lost-errors/error-to-success: the client went away mid-request (or stop closed it); there is no one to answer
             } catch (cause: IOException) {
                 return
             } catch (cause: Exception) {
                 refusal(500, "the link failed to answer")
             }
+            // codeeval-ignore lost-errors/empty-handler: an answer the client no longer reads has no one to fail to
             runCatching { write(client, answer) }
         } finally {
             clients -= client
+            // codeeval-ignore lost-errors/empty-handler: the connection is done with; a close that fails changes nothing for the client
             runCatching { client.close() }
         }
     }

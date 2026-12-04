@@ -44,6 +44,10 @@ func Run(run func() int) int {
 		fmt.Fprintf(os.Stderr, "prepare isolated shell startup: %v\n", err)
 		return 1
 	}
+	if err := shadowDesktopTools(filepath.Join(root, "bin")); err != nil {
+		fmt.Fprintf(os.Stderr, "shadow desktop tools: %v\n", err)
+		return 1
+	}
 	os.Unsetenv("LEGATO_CONFIG")
 	// A suite run from inside an agent session must not act as that session
 	// or reach the Legato that runs it.
@@ -74,6 +78,26 @@ func keepGoCaches() {
 			os.Setenv("GOCACHE", filepath.Join(cache, "go-build"))
 		}
 	}
+}
+
+// desktopTools are the programs Legato runs to reach the operator's desktop:
+// the clipboard tools and the URL openers.
+var desktopTools = []string{"wl-copy", "xclip", "xsel", "pbcopy", "xdg-open", "open"}
+
+// shadowDesktopTools puts a no-op of each desktop tool first on PATH, so a
+// test that copies or opens a link reaches nothing outside the test root.
+// wl-copy would otherwise stay alive to serve pastes, holding whatever the
+// suite had open (such as a shared lock) long after it ends.
+func shadowDesktopTools(bin string) error {
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		return err
+	}
+	for _, name := range desktopTools {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\ncat >/dev/null\n"), 0o700); err != nil {
+			return err
+		}
+	}
+	return os.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // removeAll removes the test root even where a suite left folders read-only,

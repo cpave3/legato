@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
+import type { Track } from "../calls"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import type { WidgetApproval } from "./approvals"
 import type { WidgetItem } from "./items"
@@ -9,6 +10,8 @@ const handlers = new Map<string, (e: { payload: unknown }) => void>()
 const invoked: { cmd: string; args?: unknown }[] = []
 let approvals: WidgetApproval[] = []
 let items: WidgetItem[] = []
+// Commands Rust refuses, with what it says.
+const refused = new Map<string, string>()
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, handler: (e: { payload: unknown }) => void) => {
@@ -19,6 +22,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: unknown) => {
     invoked.push({ cmd, args })
+    if (refused.has(cmd)) return Promise.reject(refused.get(cmd))
     if (cmd === "voice_approvals") return Promise.resolve(approvals)
     if (cmd === "voice_items") return Promise.resolve(items)
     return Promise.resolve(null)
@@ -26,6 +30,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 }))
 
 const { Feed } = await import("./Feed")
+// What the widget does with a call; these tests read the calls themselves.
+const track: Track = (_what, call, done) => { void call.then((value) => done?.(value)) }
 
 function emit(name: string, payload: unknown) {
   act(() => handlers.get(name)?.({ payload }))
@@ -50,13 +56,13 @@ const approval: WidgetApproval = {
 }
 
 describe("operator items in the widget's feed", () => {
-  beforeEach(() => { handlers.clear(); invoked.length = 0; approvals = []; items = [] })
+  beforeEach(() => { handlers.clear(); invoked.length = 0; approvals = []; items = []; refused.clear() })
   afterEach(() => cleanup())
 
   it("lists them below the approvals, one line each", async () => {
     approvals = [approval]
     items = [item("att-1")]
-    render(<Feed />)
+    render(<Feed track={track} />)
     const rows = await screen.findAllByRole("listitem")
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveAttribute("data-kind", "approval")
@@ -67,7 +73,7 @@ describe("operator items in the widget's feed", () => {
   })
 
   it("names the server only when there are several", async () => {
-    render(<Feed />)
+    render(<Feed track={track} />)
     emit("voice-items", [item("att-1")])
     expect(screen.getByRole("listitem")).not.toHaveTextContent("tessitura")
     emit("voice-items", [item("att-1"), item("att-2", { title: "Merge PR #181" }, "s2", "vm-1")])
@@ -77,7 +83,7 @@ describe("operator items in the widget's feed", () => {
   })
 
   it("opens the main window on the item, and runs Done", async () => {
-    render(<Feed />)
+    render(<Feed track={track} />)
     emit("voice-items", [item("att-1")])
     const row = screen.getByRole("listitem")
     fireEvent.click(within(row).getByRole("button", { expanded: false }))
@@ -88,8 +94,18 @@ describe("operator items in the widget's feed", () => {
     expect(invoked).toContainEqual({ cmd: "voice_item_done", args: { server: "s1", item: "att-1", revision: "2" } })
   })
 
+  it("says when the main window would not open on it", async () => {
+    refused.set("voice_item_open", "the main window is gone")
+    items = [item("att-1")]
+    render(<Feed track={track} />)
+    const row = await screen.findByRole("listitem")
+    fireEvent.click(within(row).getByRole("button", { expanded: false }))
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }))
+    expect(await within(row).findByRole("alert")).toHaveTextContent("the main window is gone")
+  })
+
   it("opens the main window for a question, which needs the keyboard", async () => {
-    render(<Feed />)
+    render(<Feed track={track} />)
     emit("voice-items", [item("att-q", {
       signal_kind: "operator_question", title: "Which database?",
       actions: [{ id: "option_1", label: "Postgres", kind: "execute" }, { id: "reply", label: "Reply", kind: "execute", requires_text: true }, { id: "done", label: "Done", kind: "execute" }],

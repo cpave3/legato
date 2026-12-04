@@ -25,6 +25,7 @@ func (s *WorkflowService) AgentEnded(ctx context.Context, taskID string) ([]stri
 func (s *WorkflowService) StartAgentEndedLoop(ctx context.Context, bus *events.Bus) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	announce := func(runs []string, err error) {
+		// codeeval-ignore lost-errors/log-and-continue: the runs moved on are still announced; a run left waiting is found again when its agent's next end is heard, or at the next start (no interval: LEG-783)
 		if err != nil {
 			log.Printf("workflows: agent ended: %v", err)
 		}

@@ -57,7 +57,7 @@ func (f *fakeDirectoryService) Display(path string) string {
 func newSpawnApp(t *testing.T, dirs *fakeDirectoryService) (App, *fakeAgentService) {
 	t.Helper()
 	agentSvc := &fakeAgentService{captureErr: true, defaultAdapter: "chimera"}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/home/me/Projects/legato", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/home/me/Projects/legato"})
 	if dirs != nil {
 		app.SetDirectoryService(dirs)
 	}
@@ -220,7 +220,7 @@ func (f *fakeResourceService) Resolve(_ context.Context, names []string) ([]serv
 
 func TestSpawnOverlayGivesTheAgentThePickedResources(t *testing.T) {
 	agentSvc := &fakeAgentService{captureErr: true, defaultAdapter: "chimera"}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/home/me/Projects/legato", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/home/me/Projects/legato"})
 	app.SetResourceService(&fakeResourceService{resources: []service.Resource{
 		{Name: "Obsidian vault", Paths: []service.ResourcePath{{Path: "/home/me/My Vault", Access: "write"}}},
 	}})

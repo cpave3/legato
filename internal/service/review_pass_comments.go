@@ -161,7 +161,8 @@ func (s *ReviewPassService) countPolled(ctx context.Context, l ReviewLoop, loop 
 	// anyone can copy.
 	legato := append(s.legatoLogins(ctx), prAuthor)
 	for _, c := range poll.Comments {
-		if anyLogin(legato, c.Author) || (c.Kind == "review" && (strings.TrimSpace(c.Body) == "" || c.State == "PENDING")) {
+		emptyReview := c.Kind == "review" && (strings.TrimSpace(c.Body) == "" || c.State == "PENDING")
+		if anyLogin(legato, c.Author) || emptyReview {
 			continue
 		}
 		if !countedAssociations[c.Association] && !s.countedBot(c.Author) {

@@ -236,6 +236,7 @@ function useAttempt({ baseUrl, conn, pollEvery, refresh, setNotice }: {
   const waiting = consentUnderWay(attempt)
   useEffect(() => {
     if (!waiting || !attempt) return
+    // codeeval-ignore lost-errors/error-to-success: a poll that fails is asked again on the next tick; the attempt's own state says when consent ends
     const poll = () => void getAuthorization(baseUrl, attempt.id).then((next) => moved(attempt, next)).catch(() => undefined)
     const timer = setInterval(poll, pollEvery)
     return () => clearInterval(timer)

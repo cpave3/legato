@@ -111,6 +111,7 @@ function RepositoryWorkflowInput({ label, required, repositories, value, onChang
   const custom = value !== "" && !preset
   let fields = { repo: "", primary_dir: "", base_branch: "main" }
   if (custom) {
+    // codeeval-ignore lost-errors/empty-handler: a hand-typed value that is not JSON keeps the editable defaults, which the operator fills in
     try { fields = { ...fields, ...JSON.parse(value) } } catch { /* keep editable defaults */ }
   }
   const update = (field: keyof typeof fields, next: string) => onChange(JSON.stringify({ ...fields, [field]: next }))

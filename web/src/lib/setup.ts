@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { okJSON } from "./responseBody"
 
 // One thing on the setup checklist (service.SetupItem).
 export interface SetupItem {
@@ -42,22 +43,15 @@ export interface SetupSummary {
   total: number
 }
 
-async function status(response: Response): Promise<SetupStatus> {
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error || response.statusText)
-  }
-  return response.json()
-}
 
 export async function fetchSetup(baseUrl: string): Promise<SetupStatus> {
-  return status(await apiFetch(baseUrl, "/api/setup"))
+  return okJSON<SetupStatus>(await apiFetch(baseUrl, "/api/setup"))
 }
 
 // setSetupDismissed hides the chip on every device of this Legato, or
 // brings it back.
 export async function setSetupDismissed(baseUrl: string, dismissed: boolean): Promise<SetupStatus> {
-  return status(await apiFetch(baseUrl, "/api/setup/dismissed", {
+  return okJSON<SetupStatus>(await apiFetch(baseUrl, "/api/setup/dismissed", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ dismissed }),

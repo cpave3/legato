@@ -396,6 +396,7 @@ func learningTaskContext(ctx context.Context, db *store.Store, taskID string) (s
 		directory = currentWorkingDirectory()
 	}
 	identity, err := service.ResolveProjectIdentity(codeContext, directory, checkoutInspector())
+	// codeeval-ignore lost-errors/error-to-success: deliberate, as the comment below says: a task with no repository identity is curated with user-scoped evidence only
 	if err != nil {
 		// Task curation remains useful for user-scoped evidence when no repository
 		// identity is attached; project consolidation, by contrast, is strict.

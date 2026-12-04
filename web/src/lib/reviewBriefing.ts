@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { okJSON } from "./responseBody"
 import { contentPolicy, withLead } from "./agentUi"
 
 // A review briefing is the set of HTML pages a branch carries under
@@ -27,22 +28,15 @@ export interface ReviewBriefingPageContent {
   resource_domains: string[]
 }
 
-async function readJSON<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error ?? `request failed (${response.status})`)
-  }
-  return response.json() as Promise<T>
-}
 
 export async function fetchReviewBriefing(baseUrl: string, taskId: string): Promise<ReviewBriefing> {
-  const data = await readJSON<ReviewBriefing>(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/review-briefing`))
+  const data = await okJSON<ReviewBriefing>(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/review-briefing`))
   return { ...data, pages: data.pages ?? [] }
 }
 
 export async function fetchReviewBriefingPage(baseUrl: string, taskId: string, path: string): Promise<ReviewBriefingPageContent> {
   const query = new URLSearchParams({ path })
-  return readJSON(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/review-briefing/page?${query}`))
+  return okJSON(await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/review-briefing/page?${query}`))
 }
 
 // A briefing page takes a place among the artifact panel's tabs under an ID

@@ -13,7 +13,7 @@ import (
 
 func TestLinkingAPRToAnAwayCardIsRefusedInTheStatusBar(t *testing.T) {
 	svc := &awayBoard{}
-	app := NewApp(svc, nil, nil, &fakeTargetedPRService{}, &fakeReportService{}, theme.NewIcons("unicode"), nil, "vi", nil, nil, "", &fakeSwarmService{}, nil)
+	app := NewApp(AppOptions{Board: svc, PRs: &fakeTargetedPRService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Editor: "vi", Swarm: &fakeSwarmService{}})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 160, Height: 40})
 	app, _ = updateApp(app, app.board.Init()())
 	app = pressKey(app, 'p') // link PR
@@ -42,7 +42,7 @@ func (f *handedOffBoard) ArchiveDoneCards(context.Context) (int, error) { return
 const handedOffRefusal = "this task belongs to workstation; return or recall it from there"
 
 func TestDeletingAHandedOffCardOnTheWorkerSaysWhoItBelongsTo(t *testing.T) {
-	app := NewApp(&handedOffBoard{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "vi", nil, nil, "", &fakeSwarmService{}, nil)
+	app := NewApp(AppOptions{Board: &handedOffBoard{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Editor: "vi", Swarm: &fakeSwarmService{}})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 160, Height: 40})
 	app, _ = updateApp(app, overlay.DeleteConfirmedMsg{TaskID: "HO-1"})
 	if bar := app.statusBar.View(); !strings.Contains(bar, handedOffRefusal) {
@@ -51,7 +51,7 @@ func TestDeletingAHandedOffCardOnTheWorkerSaysWhoItBelongsTo(t *testing.T) {
 }
 
 func TestArchivingDoneCardsSaysWhenHandedOffCardsWereKept(t *testing.T) {
-	app := NewApp(&handedOffBoard{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "vi", nil, nil, "", &fakeSwarmService{}, nil)
+	app := NewApp(AppOptions{Board: &handedOffBoard{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Editor: "vi", Swarm: &fakeSwarmService{}})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 160, Height: 40})
 	app, _ = updateApp(app, overlay.ArchiveConfirmedMsg{})
 	if bar := app.statusBar.View(); !strings.Contains(bar, "1 done card kept") {

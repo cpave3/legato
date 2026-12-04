@@ -80,7 +80,7 @@ func normalizeIntegrations(cfg *Config) error {
 		return fmt.Errorf("integrations.argus.url is required")
 	}
 	u, err := url.Parse(argus.URL)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) {
+	if err != nil || u.Host == "" || !secureOrLoopback(u) {
 		return fmt.Errorf("integrations.argus.url %q: want an https address, or http to a loopback address", argus.URL)
 	}
 	switch argus.Delivery = strings.TrimSpace(argus.Delivery); argus.Delivery {
@@ -98,6 +98,11 @@ func normalizeIntegrations(cfg *Config) error {
 		return fmt.Errorf("integrations.argus.agent %q: want claude-code, codex or chimera", argus.Agent)
 	}
 	return nil
+}
+
+// secureOrLoopback says an address is https, or http to this machine.
+func secureOrLoopback(u *url.URL) bool {
+	return u.Scheme == "https" || (u.Scheme == "http" && isLoopbackHost(u.Hostname()))
 }
 
 func isLoopbackHost(host string) bool {

@@ -28,6 +28,7 @@ export function selectionOf(hash: string): Selection | null {
   const rest = address.slice(slash + 1)
   if (rest === "" || rest.split("/").some(part => part === "")) return null
   let parts: string[]
+  // codeeval-ignore lost-errors/error-to-success: an address that does not decode selects nothing, which null says
   try { parts = rest.split("/").map(decodeURIComponent) } catch { return null }
   if (head === "steps") return { kind: "step", path: parts.join("/") }
   if (parts.length !== 1) return null

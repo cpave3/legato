@@ -28,7 +28,7 @@ function parse(raw: string | null): RailSnooze | null | "bad" {
     const value = JSON.parse(raw) as Partial<RailSnooze>
     if (typeof value.until !== "number" || !Array.isArray(value.seen)) return "bad"
     return { until: value.until, seen: value.seen.filter((id): id is string => typeof id === "string") }
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: what is kept but not JSON is a bad entry, which the caller clears
     return "bad"
   }
 }
@@ -66,7 +66,7 @@ export function clearSnooze(baseUrl: string) {
   unsaved.delete(baseUrl)
   try {
     window.localStorage.removeItem(keyOf(baseUrl))
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw; the snooze is cleared from memory either way
     // Nothing kept.
   }
 }

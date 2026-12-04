@@ -16,7 +16,6 @@ import (
 
 	"github.com/cpave3/legato/internal/engine/credential"
 	"github.com/cpave3/legato/internal/engine/events"
-	"github.com/cpave3/legato/internal/engine/oauthclient"
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
@@ -102,10 +101,8 @@ type CaseReplyService struct {
 	db   *store.Store
 	opts CaseReplyOptions
 
-	mu        sync.Mutex // one refresh at a time
-	access    string
-	expiresAt time.Time
-	sendMu    sync.Mutex // one send of each entry at a time
+	tokens *OAuthTokens
+	sendMu sync.Mutex // one send of each entry at a time
 }
 
 func NewCaseReplyService(db *store.Store, opts CaseReplyOptions) *CaseReplyService {
@@ -119,7 +116,10 @@ func NewCaseReplyService(db *store.Store, opts CaseReplyOptions) *CaseReplyServi
 		opts.Integration = "argus"
 	}
 	opts.URL = strings.TrimRight(opts.URL, "/")
-	return &CaseReplyService{db: db, opts: opts}
+	s := &CaseReplyService{db: db, opts: opts, tokens: NewOAuthTokens(db, opts.Secrets, opts.HTTP, opts.Integration)}
+	s.tokens.now = opts.Now
+	s.tokens.onDisconnect = func() { s.changed("") }
+	return s
 }
 
 // Reply records an agent's reply and, in the sending host, tries it at once.
@@ -225,6 +225,7 @@ func (s *CaseReplyService) attempt(ctx context.Context, entry store.CaseReply) a
 	case err != nil:
 		return s.retry(ctx, entry, err.Error())
 	case status >= 200 && status < 300:
+		// codeeval-ignore lost-errors/log-and-continue: Argus has the reply; an entry not marked is sent again with the same Idempotency-Key, which Argus takes once
 		if err := s.db.MarkCaseReplySent(ctx, entry.ID, now); err != nil {
 			log.Printf("case reply %s: %v", entry.ID, err)
 		}
@@ -232,7 +233,7 @@ func (s *CaseReplyService) attempt(ctx context.Context, entry store.CaseReply) a
 		return attemptOutcome{state: store.CaseReplySent}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		// A fresh token was refused: the connection is broken, not the reply.
-		s.disconnect(ctx, fmt.Sprintf("Argus answered %d to a fresh token", status))
+		s.tokens.Disconnect(ctx, fmt.Sprintf("Argus answered %d to a fresh token", status))
 		_ = s.db.HoldCaseReply(ctx, entry.ID, now.Add(caseReplyHold), ErrIntegrationDisconnected.Error())
 		return attemptOutcome{state: store.CaseReplyPending, reason: ErrIntegrationDisconnected.Error()}
 	case status >= 400 && status < 500:
@@ -299,66 +300,11 @@ func problemText(raw []byte) string {
 // accessToken is the access token in hand, or a new one. force refreshes
 // even when the one in hand has not expired.
 func (s *CaseReplyService) accessToken(ctx context.Context, force bool) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if !force && s.access != "" && s.opts.Now().Add(time.Minute).Before(s.expiresAt) {
-		return s.access, nil
-	}
-	in, err := s.db.GetIntegration(ctx, s.opts.Integration)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && in.State != store.IntegrationConnected) {
+	token, err := s.tokens.Token(ctx, force)
+	if errors.Is(err, ErrNotConnected) {
 		return "", ErrIntegrationDisconnected
 	}
-	if err != nil {
-		return "", err
-	}
-	md := &oauthclient.Metadata{Issuer: in.Issuer, TokenEndpoint: in.TokenEndpoint, Resource: in.Resource}
-	refresh, err := s.opts.Secrets.Read(ctx, ArgusRefreshSecret)
-	if err != nil {
-		return "", fmt.Errorf("reading Argus's refresh token: %w", err)
-	}
-	withSecret := oauthclient.WithClientSecret(clientSecret(ctx, s.opts.Secrets, s.opts.Integration))
-	token, err := oauthclient.Refresh(ctx, s.opts.HTTP, md, in.ClientID, refresh, withSecret)
-	if errors.Is(err, oauthclient.ErrInvalidGrant) {
-		// Another process may have rotated it since it was read.
-		if again, readErr := s.opts.Secrets.Read(ctx, ArgusRefreshSecret); readErr == nil && again != refresh {
-			token, err = oauthclient.Refresh(ctx, s.opts.HTTP, md, in.ClientID, again, withSecret)
-		}
-	}
-	if errors.Is(err, oauthclient.ErrInvalidGrant) {
-		s.disconnectLocked(ctx, "Argus refused Legato's refresh token")
-		return "", ErrIntegrationDisconnected
-	}
-	if err != nil {
-		return "", err
-	}
-	// The rotated token is kept before the new access token is used.
-	if token.RefreshToken != "" && token.RefreshToken != refresh {
-		if err := s.opts.Secrets.Write(ctx, ArgusRefreshSecret, token.RefreshToken); err != nil {
-			return "", fmt.Errorf("keeping Argus's new refresh token: %w", err)
-		}
-	}
-	// The token's lifetime, on this service's clock.
-	lifetime := 5 * time.Minute
-	if !token.ExpiresAt.IsZero() {
-		lifetime = time.Until(token.ExpiresAt)
-	}
-	s.access, s.expiresAt = token.AccessToken, s.opts.Now().Add(lifetime)
-	return s.access, nil
-}
-
-func (s *CaseReplyService) disconnect(ctx context.Context, why string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.disconnectLocked(ctx, why)
-}
-
-func (s *CaseReplyService) disconnectLocked(ctx context.Context, why string) {
-	s.access = ""
-	if err := s.db.SetIntegrationState(ctx, s.opts.Integration, store.IntegrationDisconnected); err != nil {
-		log.Printf("integration %s: %v", s.opts.Integration, err)
-	}
-	log.Printf("integration %s disconnected: %s", s.opts.Integration, why)
-	s.changed("")
+	return token, err
 }
 
 func (s *CaseReplyService) changed(taskID string) {

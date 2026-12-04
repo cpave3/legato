@@ -14,7 +14,7 @@ async function readLocalTools(baseUrl: string): Promise<string[] | null> {
     const response = await apiFetch(baseUrl, "/api/adapters")
     if (!response.ok) return null
     return localToolOrder(await response.json())
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: the tools keep their default order; a hand-off does not depend on this Legato's order of them
     return null
   }
 }
@@ -23,7 +23,9 @@ async function readLocalTools(baseUrl: string): Promise<string[] | null> {
 // lacks is a warning; failing to read it here is none.
 async function readHere(baseUrl: string): Promise<{ skills: string[]; mcpConnections: string[] }> {
   const [skills, mcpConnections] = await Promise.all([
+    // codeeval-ignore lost-errors/error-to-success: what a worker lacks is a warning; failing to read this Legato's skills is none
     listSkills(baseUrl).then((list) => list.skills.filter((s) => s.enabled && !s.error).map((s) => s.name)).catch(() => []),
+    // codeeval-ignore lost-errors/error-to-success: what a worker lacks is a warning; failing to read this Legato's connections is none
     listMCPConnections(baseUrl).then((list) => list.filter((c) => c.enabled).map((c) => c.name)).catch(() => []),
   ])
   return { skills, mcpConnections }
@@ -61,9 +63,7 @@ export function useHandOffSources(open: boolean, baseUrl: string, chooseWorker: 
     readLocalTools(baseUrl).then((ordered) => { if (current && ordered) setLocalTools(ordered) })
     readHere(baseUrl).then((found) => { if (current) setHere(found) })
     return () => { current = false }
-    // chooseWorker and setError are state setters, stable for the form's life.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, baseUrl])
+  }, [open, baseUrl, chooseWorker, setError])
 
   return { workers, localTools, here }
 }
@@ -97,11 +97,10 @@ export function useFollowedTool(open: boolean, tools: string[]) {
   useEffect(() => {
     if (!open) setToolChosen(false)
   }, [open])
-  // tools is rebuilt each render; its names say when it changed.
   const toolsKey = tools.join(" ")
   useEffect(() => {
     setTool((chosen) => (toolChosen && tools.includes(chosen) ? chosen : tools[0] ?? ""))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tools is rebuilt each render; its names (toolsKey) say when it changed
   }, [toolsKey, toolChosen])
   const choose = (kind: string) => {
     setTool(kind)

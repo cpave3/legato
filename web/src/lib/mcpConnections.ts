@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 /** Which agents may use which of a connection's tools, and how a use is approved. */
 export interface MCPRule {

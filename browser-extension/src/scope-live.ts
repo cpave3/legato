@@ -1,4 +1,5 @@
 import { socketUrl } from "./legato"
+import { warnFailure } from "./log"
 import type { SentPin } from "./scope-types"
 
 // Sent pins, live: while a tab of a Scope site watches, the service worker
@@ -61,8 +62,12 @@ export function createScopeLive(deps: ScopeLiveDeps) {
     })))
   }
 
+  // Pins not read again stay as the tabs last showed them, until the next
+  // change or reconnect.
+  const warnPins = warnFailure("Legato Scope pins")
+
   const refreshAll = (): void => {
-    for (const origin of origins()) void refresh(origin).catch(() => undefined)
+    for (const origin of origins()) void refresh(origin).catch(warnPins)
   }
 
   const connect = async (): Promise<void> => {
@@ -85,6 +90,7 @@ export function createScopeLive(deps: ScopeLiveDeps) {
       attempts = 0
       stopPinging()
       pinger = deps.setInterval(() => {
+        // codeeval-ignore lost-errors/empty-handler: a send fails only on a closing socket, whose onclose reconnects
         try { current.send(JSON.stringify({ type: "ping" })) } catch { /* closing; onclose reconnects */ }
       }, PING_INTERVAL)
       // After a drop, a change may have been missed.
@@ -94,8 +100,9 @@ export function createScopeLive(deps: ScopeLiveDeps) {
     current.onmessage = (event) => {
       if (socket !== current) return
       let message: { type?: string; origin?: string }
+      // codeeval-ignore lost-errors/error-to-success: a socket message that is not JSON is not one of Legato's
       try { message = JSON.parse(event.data) as typeof message } catch { return }
-      if (message.type === "scope_changed" && typeof message.origin === "string") void refresh(message.origin).catch(() => undefined)
+      if (message.type === "scope_changed" && typeof message.origin === "string") void refresh(message.origin).catch(warnPins)
     }
     current.onclose = () => {
       if (socket !== current) return

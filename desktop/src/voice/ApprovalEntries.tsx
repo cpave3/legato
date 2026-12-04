@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event"
 import { VoiceRing } from "@web-voice/VoiceRing"
 import { approvalLine, detailOf, howToDecide, type ApprovalOption, type WidgetApproval } from "./approvals"
 import type { FeedEntry } from "./Feed"
+import type { Track } from "../calls"
 
 // Approvals in the Legato widget's feed: every paired server's, one line
 // each, opening to what the tray shows, decided with a click or signed with
@@ -32,17 +33,17 @@ const text = (e: unknown) => {
 // The approvals as feed entries: those listed now, and those decided here
 // kept for DECIDED_FOR after their server stops listing them. Newest first
 // is the feed's; each entry draws its own row.
-export function useApprovalEntries(): FeedEntry[] {
+export function useApprovalEntries(track: Track): FeedEntry[] {
   const [list, setList] = useState<WidgetApproval[]>([])
   // Lines decided here, kept a moment after the server stops listing them.
   const [decided, setDecided] = useState<Record<string, { item: WidgetApproval; at: number }>>({})
 
   useEffect(() => {
     let live = true
-    invoke<WidgetApproval[]>("voice_approvals").then((l) => { if (live && l) setList(l) }).catch(() => {})
+    track("list the approvals", invoke<WidgetApproval[]>("voice_approvals"), (l) => { if (live && l) setList(l) })
     const off = listen<WidgetApproval[]>("voice-approvals", (e) => setList(e.payload ?? []))
     return () => { live = false; off.then((f) => f()) }
-  }, [])
+  }, [track])
 
   const listed = new Set(list.map(keyOf))
   const kept = Object.entries(decided).filter(([k]) => !listed.has(k)).map(([, d]) => d)
@@ -124,8 +125,8 @@ function Row({ item, server, open, onToggle, onDecided }: { item: WidgetApproval
     attempt()
   }
 
-  const openInMain = () => { invoke("voice_approval_open", target).catch(() => {}) }
-  const openSheet = () => { invoke("voice_approval_sheet", target).catch(() => {}) }
+  const openInMain = () => { invoke("voice_approval_open", target).catch((e) => set({ kind: "failed", error: text(e) })) }
+  const openSheet = () => { invoke("voice_approval_sheet", target).catch((e) => set({ kind: "failed", error: text(e) })) }
   const busy = phase.kind === "busy" || phase.kind === "plug-in" || phase.kind === "touch"
   const meta = [a.details.task_title, server].filter(Boolean).join(" · ")
   const btn = "h-9 rounded-xl px-3 text-[13px] font-semibold disabled:opacity-50"

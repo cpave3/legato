@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { okJSON } from "./responseBody"
 
 // One check of what Legato needs from its machine (service.DoctorCheck).
 export interface DoctorCheck {
@@ -27,19 +28,12 @@ export function requiredFailed(report: DoctorReport | undefined): DoctorCheck[] 
   return (report?.checks ?? []).filter((check) => check.required && checkFailed(check))
 }
 
-async function report(response: Response): Promise<DoctorReport> {
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error || response.statusText)
-  }
-  return response.json()
-}
 
 export async function fetchDoctor(baseUrl: string): Promise<DoctorReport> {
-  return report(await apiFetch(baseUrl, "/api/doctor"))
+  return okJSON<DoctorReport>(await apiFetch(baseUrl, "/api/doctor"))
 }
 
 // recheckDoctor runs every check again (Check again).
 export async function recheckDoctor(baseUrl: string): Promise<DoctorReport> {
-  return report(await apiFetch(baseUrl, "/api/doctor/check", { method: "POST" }))
+  return okJSON<DoctorReport>(await apiFetch(baseUrl, "/api/doctor/check", { method: "POST" }))
 }

@@ -65,6 +65,7 @@ const group = (name: string) => screen.getByRole("region", { name })
 const rowsOf = (region: HTMLElement) => within(region).queryAllByRole("listitem")
 const row = (region: HTMLElement, title: string) => rowsOf(region).find(item => within(item).queryByRole("link", { name: title }))!
 
+// codeeval-ignore lost-errors/empty-handler: a test environment without storage has nothing to clear
 beforeEach(() => { discovery.errors = []; try { localStorage.clear() } catch { /* no storage */ } })
 afterEach(() => { cleanup(); apiFetch.mockReset(); refresh.mockReset() })
 

@@ -20,6 +20,7 @@ export function graphLink(taskId: string, runId: string): string {
 }
 
 function parseJSON(raw: string | undefined): unknown {
+  // codeeval-ignore lost-errors/error-to-success: a run field that is not JSON holds no values to hide or show
   try { return JSON.parse(raw ?? "") } catch { return null }
 }
 

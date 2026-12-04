@@ -601,6 +601,7 @@ func (s *ReviewPassService) watching(ctx context.Context, l ReviewLoop, loop *st
 		// made meanwhile re-enters once Watch again lets it.
 		return nil
 	}
+	// codeeval-ignore lost-errors/log-and-continue: watching runs on every tick while the loop is approved, so approveSettled is tried again
 	if err := s.approveSettled(ctx, l, loop); err != nil {
 		log.Printf("review passes: %s: %v", l.TaskID, err)
 	}

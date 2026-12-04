@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 
 export interface ThemePreference { id: string; revision: number }
 export const SERVER_THEME_CACHE_KEY = "legato:server-theme-cache"
@@ -13,6 +14,7 @@ export function activateThemeConnection(baseUrl: string | undefined): void {
 
 function readCache(): Record<string, ThemePreference | null> {
   try { return JSON.parse(localStorage.getItem(SERVER_THEME_CACHE_KEY) ?? "{}") ?? {} }
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data), or hold what is not JSON; the theme is then read from the server
   catch { return {} }
 }
 
@@ -22,6 +24,7 @@ export function themeConnectionIdentity(baseUrl: string): string {
 
 export function activeThemeConnection(): string {
   if (mountedConnection !== undefined) return mountedConnection
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
   try { return localStorage.getItem("legato:active-server") ?? "" } catch { return "" }
 }
 
@@ -53,7 +56,7 @@ export function forgetServerTheme(baseUrl: string): void {
     const cache = readCache()
     delete cache[identity]
     localStorage.setItem(SERVER_THEME_CACHE_KEY, JSON.stringify(cache))
-  } catch { /* The in-memory invalidation still takes effect. */ }
+  } catch { /* The in-memory invalidation still takes effect. */ } // codeeval-ignore lost-errors/empty-handler: storage can throw; the in-memory invalidation still takes effect
 }
 
 export async function fetchThemePreference(baseUrl: string): Promise<ThemePreference> {
@@ -69,7 +72,7 @@ export async function saveThemePreference(baseUrl: string, id: string, revision:
   })
   if (!response.ok) {
     if (response.status === 409) throw new Error("The server theme changed elsewhere. Reload the preference and try again.")
-    const body = await response.json().catch(() => null)
+    const body = await jsonOrNull(response)
     throw new Error(body?.error || "Could not save the server theme preference. Try again.")
   }
   return response.json()

@@ -61,6 +61,7 @@ private fun origin(url: String): String? = try {
         val suffix = if (port == -1 || port == (if (scheme == "https") 443 else 80)) "" else ":$port"
         "$scheme://$host$suffix"
     }
+// codeeval-ignore lost-errors/error-to-success: what is not an address has no origin, which null says
 } catch (cause: Exception) {
     null
 }

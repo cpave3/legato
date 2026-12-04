@@ -93,6 +93,18 @@ class GlassesLinkService : Service() {
                 }
             },
             refusal = GlassesHttp::error,
+            onLost = { cause ->
+                Log.w(TAG, "The glasses link stopped listening", cause)
+                GlassesLinkStatus.set(GlassesLinkState.Failed("The glasses link stopped listening: ${cause.message ?: cause}"))
+                // Only a running link is lost (stop() tells nothing), so the
+                // one this service holds is this one: it is let go, as one
+                // that could not listen is.
+                main.post {
+                    server?.stop()
+                    server = null
+                    stopSelf()
+                }
+            },
         )
         server = link
         GlassesLinkStatus.set(GlassesLinkState.Starting)

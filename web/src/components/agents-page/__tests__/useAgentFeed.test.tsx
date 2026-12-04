@@ -13,7 +13,7 @@ const onMessage = () => {}
 
 it("keeps the list of the read that asked last, whichever answers last", async () => {
   const answers: ((id: string) => void)[] = []
-  apiFetch.mockImplementation(() => new Promise((resolve) => answers.push((id) => resolve({ status: 200, json: () => Promise.resolve([{ task_id: id }]) }))))
+  apiFetch.mockImplementation(() => new Promise((resolve) => answers.push((id) => resolve({ ok: true, status: 200, json: () => Promise.resolve([{ task_id: id }]) }))))
   const { result } = renderHook(() => useAgentFeed(null, onMessage))
   const shown = () => result.current.agents.map((agent) => agent.task_id)
   act(() => listeners.forEach((listener) => listener({ type: "work_items_changed" } as WSMessage)))
@@ -22,4 +22,15 @@ it("keeps the list of the read that asked last, whichever answers last", async (
   expect(shown()).toEqual(["new"])
   await act(async () => answers[0]("old"))
   expect(shown()).toEqual(["new"])
+})
+
+it("keeps the list it has when a read is refused, rather than taking the refusal for agents", async () => {
+  apiFetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([{ task_id: "T-1" }]) })
+  const { result } = renderHook(() => useAgentFeed(null, onMessage))
+  await waitFor(() => expect(result.current.agents.map((agent) => agent.task_id)).toEqual(["T-1"]))
+
+  apiFetch.mockResolvedValueOnce({ ok: false, status: 500, json: () => Promise.resolve({ error: "database is locked" }) })
+  await act(async () => { await result.current.fetchAgents() })
+
+  expect(result.current.agents.map((agent) => agent.task_id)).toEqual(["T-1"])
 })

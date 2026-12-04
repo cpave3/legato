@@ -25,7 +25,7 @@ export async function coordinateFrontendUpdate(
   let serverBuildID: string | null
   try {
     serverBuildID = await dependencies.fetchBuildID()
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: a build ID that cannot be read leaves this page as it is; the next connection asks again
     return
   }
   if (!serverBuildID || serverBuildID === 'frontend-unavailable' || serverBuildID === browserBuildID) {

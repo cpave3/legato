@@ -313,7 +313,7 @@ function Graph({ graph, selectedId = null, onSelect, direction = "LR", extras, r
   // The layout is computed once per graph and direction; a new graph with
   // the same shape keeps its places.
   const shape = useMemo(() => JSON.stringify([direction, run, graph.nodes.map(node => [node.id, node.kind]), graph.edges.map(edge => edge.id)]), [graph, direction, run])
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- shape stands for graph, direction and run
   const placed = useMemo(() => layout(graph, direction, run), [shape])
   const [selected, setSelected] = useState<string | null>(selectedId)
   useEffect(() => { setSelected(selectedId) }, [selectedId])

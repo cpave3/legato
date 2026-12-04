@@ -25,6 +25,7 @@ export function fetchTextOn(origin: string, options: { timeoutMs?: number; maxBy
       if (done) break
       size += value.byteLength
       if (size > maxBytes) {
+        // codeeval-ignore lost-errors/error-to-success: the size error thrown next is the failure that matters; a cancel that fails changes nothing
         await reader.cancel().catch(() => undefined)
         throw new Error(`${url} is over ${maxBytes} bytes`)
       }

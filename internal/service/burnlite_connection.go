@@ -191,6 +191,7 @@ func (b *BurnliteConnections) Current(ctx context.Context) (BurnliteLink, error)
 			return BurnliteLink{State: "none"}, err
 		}
 		md, err := b.flows.AuthorizationMetadata(ctx, c.Name)
+		// codeeval-ignore lost-errors/error-to-success: Burnlite's metadata cannot be read now, so the MCP connection cannot be adopted yet: the board has none, and the next read tries again
 		if err != nil {
 			return BurnliteLink{State: "none"}, nil
 		}
@@ -229,6 +230,7 @@ func (b *BurnliteConnections) Status(ctx context.Context) (BurnliteLink, error) 
 		return link, err
 	}
 	granted, requested, err := b.flows.Scopes(ctx, link.Connection)
+	// codeeval-ignore lost-errors/error-to-success: deliberate, as the comment below says: the connection's state is known, only its scopes are not, and they are shown as unknown
 	if err != nil {
 		// The authorization ended between the two reads, or its record is
 		// unreadable: say nothing of its scopes.

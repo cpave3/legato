@@ -376,7 +376,7 @@ func normalizeCredentialChannels(c *CredentialChannelsConfig) error {
 		c.HTTPProxy.Listen = "127.0.0.1:0"
 	}
 	host, port, err := net.SplitHostPort(c.HTTPProxy.Listen)
-	if ip := net.ParseIP(host); err != nil || port == "" || ((ip == nil || !ip.IsLoopback()) && host != "localhost") {
+	if err != nil || port == "" || !isLoopbackHost(host) {
 		return fmt.Errorf("credential_channels.http_proxy.listen %q: want a loopback address and port, such as 127.0.0.1:0", c.HTTPProxy.Listen)
 	}
 	c.SSHAgent.KnownHosts = strings.TrimSpace(c.SSHAgent.KnownHosts)

@@ -335,6 +335,7 @@ func (a *agentService) DismissInterruptedAgent(ctx context.Context, taskID strin
 	}
 	a.failInterruptedStep(ctx, open, workflowDismissedReason)
 	if session.ExecutionID != "" {
+		// codeeval-ignore lost-errors/log-and-continue: the agent is dismissed; a run not marked only stays listed as interrupted in session history
 		if err := a.store.DismissConversationRuns(ctx, session.ExecutionID); err != nil {
 			log.Printf("session history: marking the runs of %s dismissed: %v", session.ExecutionID, err)
 		}

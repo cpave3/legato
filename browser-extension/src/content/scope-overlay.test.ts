@@ -221,3 +221,136 @@ describe("a page that changes", () => {
     expect(root.querySelector<HTMLElement>(".marker")!.dataset.lost).toBe("false")
   })
 })
+
+describe("the pin popover", () => {
+  const pinSave = async (root: ShadowRoot) => {
+    document.querySelector("#save")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(root.querySelector(".popover textarea")).not.toBeNull())
+    return root.querySelector<HTMLTextAreaElement>(".popover textarea")!
+  }
+
+  it("saves with Ctrl+Enter and cancels with Escape, which leaves pin mode on", async () => {
+    const { overlay, root, store } = setup()
+    overlay.setPinMode(true)
+    let text = await pinSave(root)
+    text.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }))
+    expect(root.querySelector(".popover")).toBeNull()
+    expect(root.querySelector(".marker")).toBeNull()
+    expect(overlay.pinMode()).toBe(true)
+    text = await pinSave(root)
+    text.value = "Bolder"
+    text.dispatchEvent(new Event("input"))
+    text.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }))
+    await vi.waitFor(async () => expect((await store.list()).map((d) => d.pin.comment)).toEqual(["Bolder"]))
+  })
+
+  it("closes on the page's Escape before leaving pin mode", async () => {
+    const { overlay, root } = setup()
+    overlay.setPinMode(true)
+    await pinSave(root)
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+    expect(root.querySelector(".popover")).toBeNull()
+    expect(overlay.pinMode()).toBe(true)
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
+    expect(overlay.pinMode()).toBe(false)
+  })
+
+  it("says why there is no screenshot, and keeps the pin", async () => {
+    const { overlay, root, deps } = setup()
+    deps.capture.mockImplementationOnce(async () => ({ pin: draft("x", "").pin, screenshotError: "the tab is not visible" }))
+    overlay.setPinMode(true)
+    await pinSave(root)
+    expect(root.querySelector(".tray .status")!.textContent).toBe("No screenshot: the tab is not visible")
+    expect(root.querySelector(".marker")).not.toBeNull()
+  })
+
+  it("shows a capture that failed as an error, with no marker", async () => {
+    const { overlay, root, deps } = setup()
+    deps.capture.mockRejectedValueOnce(new Error("Chrome refused"))
+    overlay.setPinMode(true)
+    document.querySelector("#save")!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(root.querySelector(".tray .status")!.textContent).toBe("Chrome refused"))
+    expect(root.querySelector<HTMLElement>(".tray .status")!.dataset.kind).toBe("error")
+    expect(root.querySelector(".marker")).toBeNull()
+    expect(overlay.host.style.visibility).toBe("")
+  })
+
+  it("edits a draft from its marker", async () => {
+    const { root, overlay, store } = setup([draft("a", "Too much padding")])
+    await overlay.refresh()
+    root.querySelector<HTMLButtonElement>(".marker")!.click()
+    expect(root.querySelector(".popover .meta")!.textContent).toBe("#save")
+    const text = root.querySelector<HTMLTextAreaElement>(".popover textarea")!
+    text.value = "Less padding"
+    text.dispatchEvent(new Event("input"))
+    root.querySelector<HTMLButtonElement>(".popover [data-action='save']")!.click()
+    await vi.waitFor(async () => expect((await store.list())[0].pin.comment).toBe("Less padding"))
+    await vi.waitFor(() => expect(root.querySelector(".popover")).toBeNull())
+    expect(root.querySelector(".marker")!.getAttribute("aria-label")).toBe("Pin 1: Less padding")
+  })
+})
+
+describe("the tray", () => {
+  it("is hidden with nothing to show, and invites a click while pinning", async () => {
+    const { overlay, root } = setup()
+    const tray = root.querySelector<HTMLElement>(".tray")!
+    expect(tray.dataset.visible).toBe("false")
+    overlay.setPinMode(true)
+    expect(tray.dataset.visible).toBe("true")
+    expect(tray.querySelector(".empty")!.textContent).toBe("Click an element on the page to pin it.")
+    expect(tray.querySelector("[data-action='pin-mode']")!.textContent).toBe("Pinning")
+    overlay.setPinMode(false)
+    expect(tray.querySelector(".empty")!.textContent).toBe("No drafts.")
+  })
+
+  it("has no Send without a way to send, and says 1 draft", async () => {
+    const { overlay, root } = setup([draft("a", "Too much padding")])
+    await overlay.refresh()
+    expect(root.querySelector<HTMLElement>(".tray .send")!.style.display).toBe("none")
+    expect(root.querySelector(".tray .title")!.textContent).toBe("Scope · 1 draft")
+  })
+
+  it("leaves a comment being typed alone when it redraws", async () => {
+    const { overlay, root } = setup([draft("a", "Too much padding")])
+    await overlay.refresh()
+    const text = root.querySelector<HTMLTextAreaElement>(".tray .draft textarea")!
+    text.focus()
+    text.value = "Half typ"
+    await overlay.refresh()
+    expect(root.querySelector<HTMLTextAreaElement>(".tray .draft textarea")).toBe(text)
+    expect(text.value).toBe("Half typ")
+  })
+
+  it("expands again after collapsing", async () => {
+    const { root, overlay } = setup([draft("a", "Too much padding")])
+    await overlay.refresh()
+    const collapse = root.querySelector<HTMLButtonElement>(".tray [data-action='collapse']")!
+    collapse.click()
+    expect(collapse.getAttribute("aria-label")).toBe("Expand")
+    collapse.click()
+    expect(root.querySelector<HTMLElement>(".tray")!.dataset.collapsed).toBe("false")
+    expect(collapse.getAttribute("aria-label")).toBe("Collapse")
+  })
+
+  it("keeps its own presses from the page", () => {
+    const { root } = setup()
+    const page = vi.fn()
+    document.addEventListener("pointerdown", page)
+    root.querySelector(".tray")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, composed: true }))
+    expect(page).not.toHaveBeenCalled()
+    document.removeEventListener("pointerdown", page)
+  })
+})
+
+describe("destroy", () => {
+  it("takes the overlay off the page and gives the page its clicks back", () => {
+    const { overlay } = setup()
+    const page = vi.fn()
+    document.querySelector("#save")!.addEventListener("click", page)
+    overlay.setPinMode(true)
+    overlay.destroy()
+    expect(overlay.host.isConnected).toBe(false)
+    document.querySelector<HTMLButtonElement>("#save")!.click()
+    expect(page).toHaveBeenCalledOnce()
+  })
+})

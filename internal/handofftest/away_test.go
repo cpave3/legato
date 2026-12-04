@@ -38,7 +38,6 @@ func TestAnAwayTaskIsReadOnlyOnTheMainFromEverySurface(t *testing.T) {
 	refused("workspace", main.Board.UpdateTaskWorkspace(ctx, taskID, nil))
 	refused("delete", main.Board.DeleteTask(ctx, taskID))
 	refused("archive", main.Board.ArchiveTask(ctx, taskID))
-	// The agent service.
 	agents := service.NewAgentService(main.Store, NewFakeTmux(), main.Dir)
 	refused("agent start", agents.SpawnAgent(ctx, taskID, 0, 0))
 	// The CLI (and agents, whose legato task update reaches it).

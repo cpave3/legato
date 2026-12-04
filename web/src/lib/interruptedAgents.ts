@@ -59,14 +59,14 @@ async function post(baseUrl: string, path: string, body?: unknown): Promise<unkn
   if (response.ok) {
     try {
       return JSON.parse(text)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/error-to-success: a success with an empty body (nothing to say) is still a success
       return {}
     }
   }
   let reason = text.trim()
   try {
     reason = (JSON.parse(text) as { error?: string }).error ?? reason
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: a refusal that is not JSON is the reason itself, which is thrown
     // Not JSON: the text is the reason.
   }
   throw new Error(reason || "The request failed")

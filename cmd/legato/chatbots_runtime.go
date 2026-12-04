@@ -107,6 +107,7 @@ func startChatBots(cfg *config.Config, db *store.Store, triggers *service.Workfl
 // leaves the message as it is (the platform was answered already).
 func chatClick(ctx context.Context, bots *service.ChatBots, triggers *service.WorkflowTriggerCoordinator, e service.ChatEvent) {
 	outcome, err := triggers.ChatButton(ctx, e)
+	// codeeval-ignore lost-errors/log-and-continue: the platform has its answer already; a click no trigger took leaves the message as it is, as for any refused click
 	if err != nil {
 		log.Printf("chat bots: %s click on message %s: %v", e.Bot, e.MessageID, err)
 	}

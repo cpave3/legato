@@ -27,6 +27,7 @@ func SwarmValidatePlan(planPath string, validateOpts swarm.ValidateOptions) (*Pl
 	if err != nil {
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
+	// codeeval-ignore lost-errors/error-to-success: validation failures are the result (Valid false, with the error), as the doc comment says; only I/O errors are Go errors
 	if err := swarm.ValidatePlan(plan, validateOpts); err != nil {
 		return &PlanValidationResult{Valid: false, Error: err.Error()}, nil
 	}
@@ -263,13 +264,6 @@ func parentOf(sw service.SwarmService, subtaskID string) string {
 // current step is terminal.
 func SwarmNextStep(sw service.SwarmService, parentID string) error {
 	return sw.NextStep(context.Background(), parentID)
-}
-
-// SwarmStartFromCLI is the CLI entry point for `legato swarm start <parent-id> <working-dir>`.
-// Used by callers that want to start a swarm without going through the TUI overlay
-// (e.g. tests or scripts).
-func SwarmStartFromCLI(sw service.SwarmService, parentID, workingDir string) error {
-	return sw.StartSwarm(context.Background(), parentID, workingDir)
 }
 
 // SwarmCancel terminates an entire swarm, kills the conductor and every live

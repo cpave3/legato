@@ -17,6 +17,7 @@ export function createLock(): Lock {
   const tails = new Map<string, Promise<unknown>>()
   return <T>(key: string, change: () => Promise<T>): Promise<T> => {
     const run = (tails.get(key) ?? Promise.resolve()).then(change)
+    // codeeval-ignore lost-errors/error-to-success: run is returned, so its caller sees the failure; the tail only orders the next change after it
     const tail = run.catch(() => undefined)
     tails.set(key, tail)
     void tail.then(() => { if (tails.get(key) === tail) tails.delete(key) })

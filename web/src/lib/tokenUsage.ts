@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // Token usage (LEG-734): GET /api/report/usage, what agents' model requests
 // used, cut by what Legato knows they were for. See docs/ai/token-usage.md.
@@ -81,10 +82,7 @@ export interface UsageReport {
 
 export async function fetchUsageReport(baseUrl: string, query: Record<string, string>, signal?: AbortSignal): Promise<UsageReport> {
   const response = await apiFetch(baseUrl, `/api/report/usage?${new URLSearchParams(query)}`, { signal })
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error || `Request failed (${response.status})`)
-  }
+  await ok(response)
   const report = await response.json() as UsageReport
   if (!report?.totals || !Array.isArray(report.rows)) throw new Error("The usage report could not be read")
   return report

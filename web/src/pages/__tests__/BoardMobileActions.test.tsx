@@ -28,6 +28,7 @@ function mobileBoard() {
 describe("Board on a phone", () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    // codeeval-ignore lost-errors/empty-handler: a test environment without storage has nothing to clear
     try { localStorage.clear() } catch { /* not available */ }
     mockFetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
@@ -74,6 +75,7 @@ describe("Board on a phone", () => {
   })
 
   it("starts a new task in the column shown when the board opens", () => {
+    // codeeval-ignore lost-errors/empty-handler: without storage the board opens on its first column, which the test then shows
     try { localStorage.setItem("legato.mobile-board.column", "Done") } catch { /* not available */ }
     mobileBoard()
     fireEvent.click(screen.getByRole("button", { name: "New card" }))

@@ -148,6 +148,7 @@ async function call(phone: Phone, path: string, fetchFn: typeof fetch, timeoutMs
 
 // The {"error": "…"} of a refusal, or "".
 async function errorOf(response: Response): Promise<string> {
+  // codeeval-ignore lost-errors/error-to-success: a refusal without a JSON body gave no words; the caller then names the status instead
   const body = (await response.json().catch(() => undefined)) as { error?: unknown } | undefined
   return typeof body?.error === "string" ? body.error.trim() : ""
 }
@@ -167,6 +168,7 @@ export async function fetchInstances(phone: Phone, fetchFn: typeof fetch = fetch
   const answer = await call(phone, "/v1/instances", fetchFn, CALL_TIMEOUT_MS)
   if (!("response" in answer)) return answer
   if (!answer.response.ok) return { ok: false, problem: `The Legato app answered ${answer.response.status}` }
+  // codeeval-ignore lost-errors/error-to-success: a body that is not JSON fails the check below, which says the answer was not a list of instances
   const body: unknown = await answer.response.json().catch(() => undefined)
   const valid =
     Array.isArray(body) &&
@@ -185,6 +187,7 @@ export async function fetchAgents(
   const answer = await call(phone, `${instancePath(instance)}/api/agents?view=compact&status=running`, fetchFn, timeoutMs)
   if (!("response" in answer)) return answer
   if (!answer.response.ok) return await failed(answer.response)
+  // codeeval-ignore lost-errors/error-to-success: a body that is not JSON fails the check below, which says the answer was not a list of agents
   const body: unknown = await answer.response.json().catch(() => undefined)
   if (!Array.isArray(body)) return { ok: false, problem: "Legato's answer was not a list of agents" }
   return { ok: true, agents: body as Agent[] }
@@ -205,6 +208,7 @@ export async function fetchConversation(
     return { ok: false, problem: "Legato can't read this agent's conversation yet: it is starting, or it runs in a terminal." }
   if (response.status === 404) return { ok: false, problem: "The agent is no longer running." }
   if (!response.ok) return await failed(response)
+  // codeeval-ignore lost-errors/error-to-success: a body that is not JSON fails the check below, which says the answer was not a conversation
   const body = (await response.json().catch(() => undefined)) as Conversation | undefined
   if (!body || !Array.isArray(body.entries)) return { ok: false, problem: "Legato's answer was not a conversation" }
   return { ok: true, conversation: body }
@@ -277,6 +281,7 @@ export async function fetchApprovals(phone: Phone, instance: string, fetchFn: ty
   const answer = await call(phone, `${instancePath(instance)}/api/approvals?status=pending`, fetchFn, CALL_TIMEOUT_MS)
   if (!("response" in answer)) return answer
   if (!answer.response.ok) return await failed(answer.response)
+  // codeeval-ignore lost-errors/error-to-success: a body that is not JSON fails the check below, which says the answer was not a list of approvals
   const body = (await answer.response.json().catch(() => undefined)) as { approvals?: unknown } | undefined
   if (!Array.isArray(body?.approvals)) return { ok: false, problem: "Legato's answer was not a list of approvals" }
   return { ok: true, approvals: body.approvals as Approval[] }

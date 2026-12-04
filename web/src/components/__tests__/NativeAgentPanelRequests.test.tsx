@@ -195,6 +195,19 @@ describe("NativeAgentPanel and prompts only the terminal shows", () => {
     return screen.getByRole("region", { name: cardName })
   }
 
+  it("says why the terminal could not be opened from the card", async () => {
+    mockSnapshot({ status: "idle" })
+    const onDowngradeChimera = vi.fn().mockRejectedValue(new Error("no tmux session"))
+    render(<NativeAgentPanel agentId="task-1" agentKind="codex" onDowngradeChimera={onDowngradeChimera} />)
+    await screen.findByText("Session ready — send a message to start")
+    terminalAsks(menu)
+
+    fireEvent.click(within(screen.getByRole("region", { name: cardName })).getByRole("button", { name: "Open terminal" }))
+
+    expect(onDowngradeChimera).toHaveBeenCalledOnce()
+    expect(await screen.findByText("no tmux session")).not.toBeNull()
+  })
+
   it("asks what the terminal is showing, shows it, and answers with the keys read off it", async () => {
     mockSnapshot({ status: "idle" })
     render(<NativeAgentPanel agentId="task-1" agentKind="codex" />)

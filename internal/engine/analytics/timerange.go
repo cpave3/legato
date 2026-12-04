@@ -69,18 +69,6 @@ func ThisMonth() TimeRange {
 	}
 }
 
-// Last7Days returns a TimeRange for the past 7 days.
-func Last7Days() TimeRange {
-	now := time.Now().Local()
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -6)
-	return TimeRange{
-		Start:  start,
-		End:    now,
-		Label:  "Last 7 Days",
-		Period: PeriodDay,
-	}
-}
-
 // Last30Days returns a TimeRange for the past 30 days.
 func Last30Days() TimeRange {
 	now := time.Now().Local()

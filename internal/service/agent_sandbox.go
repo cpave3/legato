@@ -108,55 +108,74 @@ func (a *agentService) CheckoutOverlayAvailable() bool {
 	return ok && overlays.SupportsOverlay()
 }
 
+// sandboxLaunch is the agent a sandbox is made for: its session, what it is
+// given, and how it may touch its checkout.
+type sandboxLaunch struct {
+	taskID string
+	// attributionTaskID is the task the agent's execution concerns: a
+	// workflow agent's may differ from taskID, and that task's job clone is
+	// the agent's to work in too.
+	attributionTaskID string
+	executionID       string
+	agentKind         string
+	workDir           string
+	env               map[string]string // the session's variables
+	resources         []Resource
+	// readOnly mounts the checkout read-only; with throwaway too, beneath a
+	// throwaway layer where the backend has overlays.
+	readOnly, throwaway bool
+	dockerHostNetwork   bool          // the agent's containers may use the host's network
+	engram              SandboxEngram // zero for a session with no engram
+	blind               *SandboxBlind // nil for any session but a blind one
+}
+
 // sandboxPrefix is the command line that starts an agent's launch command
-// in its sandbox, ending in "--". attributionTaskID is the task the agent's
-// execution concerns: a workflow agent's may differ from taskID, and that
-// task's job clone is the agent's to work in too.
-func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTaskID, executionID, agentKind, workDir string, env map[string]string, resources []Resource, readOnly, throwaway, dockerHostNetwork bool, engram SandboxEngram, blind *SandboxBlind) (string, []string, error) {
+// in its sandbox, ending in "--".
+func (a *agentService) sandboxPrefix(ctx context.Context, l sandboxLaunch) (string, []string, error) {
 	backend := a.sandbox.Backend
 	if err := backend.Available(); err != nil {
 		return "", nil, err
 	}
 	in := a.sandbox.Base
-	in.WorkDir, in.ExecutionID, in.TaskID, in.AgentKind = workDir, executionID, taskID, agentKind
-	in.ReadOnlyCheckout = readOnly
+	in.WorkDir, in.ExecutionID, in.TaskID, in.AgentKind = l.workDir, l.executionID, l.taskID, l.agentKind
+	in.ReadOnlyCheckout = l.readOnly
 	// Without overlays, a throwaway checkout is the plain read-only one.
-	in.ThrowawayCheckout = readOnly && throwaway && a.CheckoutOverlayAvailable()
-	in.BrokerSocket = env["LEGATO_BROKER_SOCKET"]
+	in.ThrowawayCheckout = l.readOnly && l.throwaway && a.CheckoutOverlayAvailable()
+	in.BrokerSocket = l.env["LEGATO_BROKER_SOCKET"]
 	if in.RuntimeDir != "" {
 		// The options then go through a private file (argsFileCommand),
 		// so a placeholder never reaches bwrap's command line.
-		in.SessionEnv = sessionEnvValues(env)
+		in.SessionEnv = sessionEnvValues(l.env)
 	}
-	if file := env["LEGATO_CHIMERA_SECRET_FILE"]; file != "" {
+	if file := l.env["LEGATO_CHIMERA_SECRET_FILE"]; file != "" {
 		in.ChimeraSecretDir = filepath.Dir(file)
 	}
-	if sock := env["SSH_AUTH_SOCK"]; sock != "" && in.RuntimeDir != "" && strings.HasPrefix(sock, filepath.Join(in.RuntimeDir, "ssh")+"/") {
+	if sock := l.env["SSH_AUTH_SOCK"]; sock != "" && in.RuntimeDir != "" && strings.HasPrefix(sock, filepath.Join(in.RuntimeDir, "ssh")+"/") {
 		in.SSHSocket = sock
 	}
 	// The folder of the role prompt, brief and first message.
 	for _, name := range []string{"LEGATO_ROLE_PROMPT_FILE", "LEGATO_BRIEF_FILE", "LEGATO_PROMPT_FILE"} {
-		if file := env[name]; file != "" {
+		if file := l.env[name]; file != "" {
 			in.AgentFilesDir = filepath.Dir(file)
 			break
 		}
 	}
 	// The execution's skills, when it was given any.
-	if dir := a.capabilityFolders.Dir(executionID); dir != "" {
+	if dir := a.capabilityFolders.Dir(l.executionID); dir != "" {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			in.CapabilitiesDir = dir
 		}
 	}
-	if dir, err := EnsurePastedImageDir(taskID); err == nil {
+	if dir, err := EnsurePastedImageDir(l.taskID); err == nil {
 		in.PastedImagesDir = dir
 	} else {
 		// The agent still starts; only images pasted for it will not show.
-		log.Printf("sandbox: the pasted images folder of %s: %v", taskID, err)
+		log.Printf("sandbox: the pasted images folder of %s: %v", l.taskID, err)
 	}
-	in.ToolState = toolStateDirs(agentKind, env, in.Home)
-	in = withClaudeAccounts(in, agentKind, env["CLAUDE_CONFIG_DIR"], os.Getenv("CLAUDE_CONFIG_DIR"), a.claudeAccounts)
-	if blind != nil {
-		prepared, err := prepareBlind(in, *blind)
+	in.ToolState = toolStateDirs(l.agentKind, l.env, in.Home)
+	in = withClaudeAccounts(in, l.agentKind, l.env["CLAUDE_CONFIG_DIR"], os.Getenv("CLAUDE_CONFIG_DIR"), a.claudeAccounts)
+	if l.blind != nil {
+		prepared, err := prepareBlind(in, *l.blind)
 		if err != nil {
 			return "", nil, fmt.Errorf("a blind agent's sandbox: %w", err)
 		}
@@ -169,27 +188,27 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 			return "", nil, err
 		}
 	}
-	in.GitCommonDir = gitCommonDir(ctx, workDir)
-	jobDir, err := a.taskJobClone(ctx, in.DataDir, workDir, taskID, attributionTaskID)
+	in.GitCommonDir = gitCommonDir(ctx, l.workDir)
+	jobDir, err := a.taskJobClone(ctx, in.DataDir, l.workDir, l.taskID, l.attributionTaskID)
 	if err != nil {
 		return "", nil, err
 	}
 	in.JobDir = jobDir
 	in.Extra = append([]SandboxPath{}, in.Extra...)
-	for _, resource := range resources {
+	for _, resource := range l.resources {
 		for _, p := range resource.Paths {
 			in.Extra = append(in.Extra, SandboxPath(p))
 		}
 	}
 	if in.RuntimeDir != "" {
-		in.SSHConfigDir = filepath.Join(in.RuntimeDir, "sandbox", executionID, "ssh")
+		in.SSHConfigDir = filepath.Join(in.RuntimeDir, "sandbox", l.executionID, "ssh")
 		copies, err := writeSandboxSSHConfig("/etc/ssh", in.SSHConfigDir)
 		if err != nil {
 			return "", nil, err
 		}
 		in.SSHConfig = copies
 	}
-	if gh, ok := sandboxGH(in.CredentialWrapperDir, env["PATH"], filepath.Join(in.RuntimeDir, "sandbox", executionID, "gh-real")); ok {
+	if gh, ok := sandboxGH(in.CredentialWrapperDir, l.env["PATH"], filepath.Join(in.RuntimeDir, "sandbox", l.executionID, "gh-real")); ok {
 		if err := os.WriteFile(gh.RealMount, nil, 0o600); err != nil {
 			return "", nil, err
 		}
@@ -198,28 +217,28 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	// An engram session's binary, at a path of the execution's own whose
 	// folder goes first on its PATH.
 	pathFirst := ""
-	if engram.Store != "" && in.RuntimeDir == "" {
+	if l.engram.Store != "" && in.RuntimeDir == "" {
 		return "", nil, errors.New("an engram session needs Legato's runtime folder for its engram binary")
 	}
-	if engram.Store != "" {
-		binDir := filepath.Join(in.RuntimeDir, "sandbox", executionID, "bin")
-		engram.BinMount = filepath.Join(binDir, "engram")
+	if l.engram.Store != "" {
+		binDir := filepath.Join(in.RuntimeDir, "sandbox", l.executionID, "bin")
+		l.engram.BinMount = filepath.Join(binDir, "engram")
 		if err := os.MkdirAll(binDir, 0o700); err != nil {
 			return "", nil, err
 		}
-		if err := os.WriteFile(engram.BinMount, nil, 0o600); err != nil {
+		if err := os.WriteFile(l.engram.BinMount, nil, 0o600); err != nil {
 			return "", nil, err
 		}
 		pathFirst = binDir
 	}
-	in.Engram = engram
-	az, err := sandboxAz(in, executionID)
+	in.Engram = l.engram
+	az, err := sandboxAz(in, l.executionID)
 	if err != nil {
 		return "", nil, err
 	}
 	in.Az = az
 	if a.sandbox.Docker != nil {
-		in.DockerSocket = a.sandbox.Docker.SocketPath(executionID)
+		in.DockerSocket = a.sandbox.Docker.SocketPath(l.executionID)
 	}
 	// The scratch folder exists before the plan is made, so a plan whose
 	// mounts hold it covers it on the first spawn too.
@@ -250,18 +269,18 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	}
 	if a.sandbox.Docker != nil {
 		// What the proxy lets this agent's containers mount.
-		if err := a.sandbox.Docker.WriteView(executionID, plan, dockerHostNetwork); err != nil {
+		if err := a.sandbox.Docker.WriteView(l.executionID, plan, l.dockerHostNetwork); err != nil {
 			return "", nil, err
 		}
 	}
-	for k, v := range sandboxGitFetches(env) {
+	for k, v := range sandboxGitFetches(l.env) {
 		plan.Setenv[k] = v
 	}
 	if in.SSHSocket == "" {
 		// The person's own agent (1Password's) is not this session's.
 		plan.Unsetenv = append(plan.Unsetenv, "SSH_AUTH_SOCK")
 	}
-	if env["GH_TOKEN"] != GHSignedOut {
+	if l.env["GH_TOKEN"] != GHSignedOut {
 		plan.Unsetenv = append(plan.Unsetenv, "GH_TOKEN")
 	}
 	// The scratch folders on disk: private, as an agent may write a token
@@ -269,7 +288,7 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 	scratch := scratchFor(in)
 	var private []string
 	if scratch.Root != "" {
-		private = []string{scratch.Root, scratch.Dir(executionID), scratch.Tmp(executionID), scratch.Home(executionID)}
+		private = []string{scratch.Root, scratch.Dir(l.executionID), scratch.Tmp(l.executionID), scratch.Home(l.executionID)}
 	}
 	for _, m := range plan.Mounts {
 		if m.Kind == sandbox.Overlay && m.Upper != "" {
@@ -307,7 +326,7 @@ func (a *agentService) sandboxPrefix(ctx context.Context, taskID, attributionTas
 		return "PATH=" + shellWord(pathFirst) + `:"$PATH" ` + line
 	}
 	if in.RuntimeDir != "" && len(args) >= 2 && args[len(args)-1] == "--" {
-		file := filepath.Join(in.RuntimeDir, "sandbox", executionID, "bwrap.args")
+		file := filepath.Join(in.RuntimeDir, "sandbox", l.executionID, "bwrap.args")
 		line, err := argsFileCommand(args[0], args[1:len(args)-1], file)
 		return withPath(line), sandboxSockets(in), err
 	}

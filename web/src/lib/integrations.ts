@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 import type { ChatBotStatus } from "./chatBots"
 
 /** A scoped token an integration uses; the token itself is never sent. */
@@ -65,17 +66,6 @@ export interface IntegrationsOverview {
   chat_bots?: ChatBotStatus[]
 }
 
-// The server's {error} for a refusal, else its status.
-async function ok(resp: Response): Promise<Response> {
-  if (resp.ok) return resp
-  let message = `${resp.status} ${resp.statusText}`.trim()
-  try {
-    const body = await resp.json()
-    if (body?.error) message = body.error
-  } catch { /* not JSON */ }
-  throw new Error(message)
-}
-
 /** Starts connecting to the Burnlite at url; returns where the person consents. */
 export async function connectBurnlite(baseUrl: string, url: string): Promise<string> {
   const resp = await ok(await apiFetch(baseUrl, "/api/settings/integrations/burnlite/connect", {
@@ -115,13 +105,5 @@ export function parseProjectKeys(text: string): string[] {
 /** What the server has of integrations: its tokens, Argus and Burnlite. */
 export async function fetchIntegrations(baseUrl: string): Promise<IntegrationsOverview> {
   const resp = await apiFetch(baseUrl, "/api/settings/integrations")
-  if (!resp.ok) {
-    let message = `${resp.status} ${resp.statusText}`
-    try {
-      const body = await resp.json()
-      if (body?.error) message = body.error
-    } catch { /* not JSON */ }
-    throw new Error(message)
-  }
-  return resp.json()
+  return (await ok(resp)).json()
 }

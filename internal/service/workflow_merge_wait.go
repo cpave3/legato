@@ -258,6 +258,7 @@ func (s *WorkflowService) ResumeAgent(ctx context.Context, runID, macro string) 
 		log.Printf("workflows: run %s: the resumed agent of %s: %v", runID, view.ResumeTaskID, err)
 		return result, nil
 	}
+	// codeeval-ignore lost-errors/log-and-continue: the agent is resumed, which is what was asked; without the record a step that ends does not stop it for the operator (stopResumedAgent)
 	if err := s.store.RecordWorkflowAttemptAgent(ctx, waiting.ID, *session); err != nil {
 		log.Printf("workflows: run %s: recording the resumed agent of %s: %v", runID, view.ResumeTaskID, err)
 	}

@@ -1,4 +1,5 @@
 import { useCallback, type RefObject } from "react"
+import { ok } from "../lib/responseBody"
 import { modelSettingsResponse } from "../lib/modelSettings"
 import { postAgentJson } from "../lib/nativeAgentApi"
 import type { NativeSyncState } from "../lib/nativeAgentSync"
@@ -23,9 +24,12 @@ export function useSessionSettings({ agentId, baseUrl, syncState, syncStateRef, 
   const { model } = syncState
 
   const handleModeChange = useCallback((mode: string) => {
-    postAgentJson(baseUrl, agentId, "modes", { mode }).then(() => setMode(mode)).catch(() => {})
+    // The mode changes only once the agent took it; a refusal says why.
+    postAgentJson(baseUrl, agentId, "modes", { mode }).then(ok).then(() => setMode(mode)).catch((reason) => {
+      replaceSyncState({ ...syncStateRef.current, error: reasonText(reason) })
+    })
     closeModes()
-  }, [agentId, baseUrl, setMode, closeModes])
+  }, [agentId, baseUrl, setMode, closeModes, replaceSyncState, syncStateRef])
 
   const handleModelChange = useCallback((ref: string) => {
     if (ref === model) return

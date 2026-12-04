@@ -61,7 +61,6 @@ func TestEphemeralTaskExcludedFromListByStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create an ephemeral task
 	_, err := s.CreateEphemeralTask(ctx, "ephemeral session")
 	if err != nil {
 		t.Fatal(err)
@@ -91,13 +90,11 @@ func TestEphemeralTaskExcludedFromWorkspaceQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create an ephemeral task
 	_, err := s.CreateEphemeralTask(ctx, "ephemeral")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Unassigned view
 	tasks, err := s.ListTasksByStatusAndWorkspace(ctx, "Backlog", WorkspaceView{Kind: ViewUnassigned})
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +103,6 @@ func TestEphemeralTaskExcludedFromWorkspaceQueries(t *testing.T) {
 		t.Errorf("expected 0 tasks in unassigned view, got %d", len(tasks))
 	}
 
-	// All view
 	tasks, err = s.ListTasksByStatusAndWorkspace(ctx, "Backlog", WorkspaceView{Kind: ViewAll})
 	if err != nil {
 		t.Fatal(err)

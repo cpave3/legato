@@ -235,6 +235,13 @@ function mergeStateStep(loop: ShippingLoop, ciDone: boolean): ReadyStep {
   return { label: "Merge state", state: !anyDraft(loop) && ciDone ? "done" : "" }
 }
 
+// draftState is the Out of draft step's: done when no layer is a draft,
+// else now once checks pass and review is done.
+function draftState(loop: ShippingLoop, due: boolean): StepState {
+  if (!anyDraft(loop)) return "done"
+  return due ? "now" : ""
+}
+
 // readySteps are what is left between now and ready, each done, under way,
 // failing, the operator's, or still to come.
 export function readySteps(loop: ShippingLoop): ReadyStep[] {
@@ -244,7 +251,7 @@ export function readySteps(loop: ShippingLoop): ReadyStep[] {
   return [
     ...reviewSteps(loop, reviewed),
     ci,
-    { label: "Out of draft", state: anyDraft(loop) ? (ciDone && reviewed ? "now" : "") : "done" },
+    { label: "Out of draft", state: draftState(loop, ciDone && reviewed) },
     ...(reviewed ? [mergeStateStep(loop, ciDone)] : []),
     ...(loop.author?.state === "reeve" ? [{ label: "Reeve", state: "now" as const }] : []),
     ...(loop.needs_you ? [{ label: "You", state: "you" as const }] : []),

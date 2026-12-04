@@ -24,6 +24,7 @@ type Script = chrome.scripting.RegisteredContentScript
 export function scopeOriginOf(url: string | undefined): string | null {
   if (!url) return null
   let parsed: URL
+  // codeeval-ignore lost-errors/error-to-success: what is not an address is no http(s) page
   try { parsed = new URL(url) } catch { return null }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null
   return parsed.origin
@@ -65,6 +66,7 @@ export function createScopeOrigins(deps: ScopeOriginDeps) {
   let queue: Promise<unknown> = Promise.resolve()
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
     const next = queue.then(work)
+    // codeeval-ignore lost-errors/error-to-success: next is returned, so its caller sees the failure; the queue only orders the next change after it
     queue = next.catch(() => undefined)
     return next
   }

@@ -386,6 +386,7 @@ func (d *WorkDecision) opensGitHub() bool {
 // it was.
 func (e *WorkEngine) tellActed(ctx context.Context, taskID string) {
 	revision, err := e.db.WorkRevision(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: the change is still told, with no revision; the engine's next write tells its revision
 	if err != nil {
 		log.Printf("work items: %s: %v", taskID, err)
 	}

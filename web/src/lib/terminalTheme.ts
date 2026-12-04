@@ -92,7 +92,7 @@ export function terminalTheme(): TerminalThemeOption {
   let id: string | null = null
   try {
     id = localStorage.getItem(TERMINAL_THEME_KEY)
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the default is used then
     // A private window, or storage turned off.
   }
   const saved = terminalThemes.find((option) => option.id === id)
@@ -108,6 +108,7 @@ export function setTerminalTheme(id: TerminalThemeId): void {
 
 export function terminalThemePreference(): TerminalThemeId {
   let id: string | null = null
+  // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the default is used then
   try { id = localStorage.getItem(TERMINAL_THEME_KEY) } catch { /* Storage unavailable. */ }
   return terminalThemes.some(option => option.id === id) ? id as TerminalThemeId : "app"
 }

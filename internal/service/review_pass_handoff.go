@@ -134,10 +134,19 @@ func (c *HandoffReviewCaller) openLoop(ctx context.Context, h *store.Handoff, en
 // the repository (ready_after_review on a draft rule, LEG-456). A handoff
 // that has a loop already (its run's, or one it owns, which adoptLoops
 // gives a run) starts none.
+// handoffHasLoop says a card's current loop is one a handoff keeps: open,
+// or the handoff's own.
+func handoffHasLoop(l *store.ReviewLoop, h *store.Handoff) bool {
+	if l == nil {
+		return false
+	}
+	return l.State == store.ReviewLoopOpenState || (l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID)
+}
+
 func (c *HandoffReviewCaller) startRun(ctx context.Context, h *store.Handoff) error {
 	if l, err := c.db.CurrentReviewLoop(ctx, h.TaskID); err != nil {
 		return err
-	} else if l != nil && (l.State == store.ReviewLoopOpenState || (l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID)) {
+	} else if handoffHasLoop(l, h) {
 		return nil
 	}
 	columns := handoffColumnsJSON(c.config())
@@ -230,7 +239,7 @@ func (c *HandoffReviewCaller) OpenWaiting(ctx context.Context) {
 		// handoff was named on it) or a closed loop of this handoff has its
 		// loop.
 		l, err := c.db.CurrentReviewLoop(ctx, h.TaskID)
-		if err != nil || (l != nil && (l.State == store.ReviewLoopOpenState || (l.HandoffID == h.HandoffID && l.MainInstanceID == h.MainInstanceID))) {
+		if err != nil || handoffHasLoop(l, h) {
 			continue
 		}
 		if err := c.openLoop(ctx, h, true); err != nil {

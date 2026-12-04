@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 
 // A libretto studio, as Legato's panel talks to it. libretto serves the
 // studio on the machine Legato runs on; the page reaches it through Legato's
@@ -131,12 +132,12 @@ export function studioAddress(itemId: string, path: string): string {
 async function studioCall(baseUrl: string, itemId: string, path: string, init?: RequestInit): Promise<Response> {
   const res = await apiFetch(baseUrl, studioAddress(itemId, path), init)
   if (res.ok) return res
-  const body = await res.json().catch(() => null) as { error?: string; code?: string } | null
+  const body = await jsonOrNull(res) as { error?: string; code?: string } | null
   throw new StudioError(body?.code ?? "studio_failed", body?.error ?? `The studio answered ${res.status}.`)
 }
 
 async function projectFrom(res: Response): Promise<StudioProject> {
-  const project = await res.json().catch(() => null) as StudioProject | null
+  const project = await jsonOrNull(res) as StudioProject | null
   if (!project || !Array.isArray(project.scenes)) throw new StudioError("studio_failed", "The studio's answer could not be read.")
   // A studio at a higher level may mean something else by the same words.
   if (project.api > STUDIO_API) {
@@ -312,7 +313,7 @@ export function focusedScene(content: string | undefined): string | null {
   try {
     const parsed = JSON.parse(content ?? "") as { scene?: unknown }
     return typeof parsed.scene === "string" && parsed.scene !== "" ? parsed.scene : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: content that is not JSON names no scene, which null says
     return null
   }
 }

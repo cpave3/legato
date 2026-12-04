@@ -209,7 +209,8 @@ func checkChatButtons(value any) error {
 		}
 		if style, present := button["style"]; present {
 			s, ok := style.(string)
-			if !ok || !(s == ChatButtonStylePrimary || s == ChatButtonStyleDanger || s == chatButtonStyleDefault || HasExpression(s)) {
+			knownStyle := s == ChatButtonStylePrimary || s == ChatButtonStyleDanger || s == chatButtonStyleDefault || HasExpression(s)
+			if !ok || !knownStyle {
 				return fmt.Errorf("%s: style must be primary or danger, or left out", at)
 			}
 		}

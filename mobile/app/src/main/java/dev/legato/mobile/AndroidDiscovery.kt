@@ -41,6 +41,7 @@ class AndroidDiscovery(context: Context, private val onChange: (List<DiscoveredS
     fun stop() {
         val l = listener ?: return
         listener = null
+        // codeeval-ignore lost-errors/empty-handler: stopping throws when discovery never started or already ended; either way it is stopped
         runCatching { nsd.stopServiceDiscovery(l) }
         waiting.clear()
         found.clear()
@@ -54,11 +55,11 @@ class AndroidDiscovery(context: Context, private val onChange: (List<DiscoveredS
             return
         }
         resolving = true
-        @Suppress("DEPRECATION")
+        @Suppress("DEPRECATION") // its replacement, registerServiceInfoCallback, needs Android 14; minSdk is 29
         nsd.resolveService(info, object : NsdManager.ResolveListener {
             override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = main.post { next() }.let {}
             override fun onServiceResolved(resolved: NsdServiceInfo) = main.post {
-                @Suppress("DEPRECATION")
+                @Suppress("DEPRECATION") // its replacement, hostAddresses, needs Android 14; minSdk is 29
                 val host = resolved.host?.hostAddress
                 if (listener != null && host != null) {
                     val scheme = resolved.attributes["scheme"]?.toString(Charsets.UTF_8)

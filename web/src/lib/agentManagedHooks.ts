@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // An agent's managed hooks, as its spawn decided them, and their recent runs:
 // GET /api/agents/{task_id}/managed-hooks (docs/ai/managed-hooks.md § Runs).

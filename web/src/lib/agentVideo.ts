@@ -67,7 +67,7 @@ export function parseVideoManifest(content: string | undefined): VideoManifest |
   let parsed: unknown
   try {
     parsed = JSON.parse(content)
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: content that is not JSON is no video manifest, which null says
     return null
   }
   if (!parsed || typeof parsed !== "object") return null
@@ -97,7 +97,7 @@ export function videoAddress(baseUrl: string, item: Pick<AgentUIItem, "video">):
   try {
     const address = new URL(url, origin)
     return address.origin === new URL(origin).origin && address.pathname.startsWith(VIDEO_ROUTE) ? address.href : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: what is not an address is no video Legato gave out, which null says
     return null
   }
 }
@@ -111,7 +111,7 @@ export function posterAddress(baseUrl: string, item: Pick<AgentUIItem, "video">)
   try {
     const address = new URL(url, origin)
     return address.origin === new URL(origin).origin && address.pathname.startsWith(IMAGE_ROUTE) ? address.href : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: what is not an address is no poster Legato gave out, which null says
     return null
   }
 }
@@ -241,6 +241,8 @@ export function onScreen(moment: VideoMoment): string {
   return source.title || "a title card"
 }
 
+const diffMarks = new Map([["add", "+"], ["del", "-"]])
+
 // describeMoment describes a moment for a reader who cannot see the video:
 // the agent that is asked a question about it. The code is the manifest's
 // own copy, so the description holds even after the files change.
@@ -283,7 +285,7 @@ export function describeMoment(moment: VideoMoment): string {
     lines.push("", `On screen: ${what}${range}${lit}.`, "", "```")
     for (const row of rows.slice(first, last + 1)) {
       const isLit = moment.highlighted && row.n >= moment.highlighted[0] && row.n <= moment.highlighted[1]
-      const mark = row.mark === "add" ? "+" : row.mark === "del" ? "-" : isLit ? ">" : " "
+      const mark = diffMarks.get(row.mark ?? "") ?? (isLit ? ">" : " ")
       lines.push(`${mark} ${String(row.n).padStart(4)}  ${row.text}`)
     }
     lines.push("```")

@@ -120,6 +120,7 @@ export function usePastedImages(agentId: string, text: string, insert: (path: st
     // Text alone is the message box's. A paste with nothing in it may be an
     // image that WebKitGTK did not put in the event.
     if (text !== "" || clipboard.types?.length > 0) return
+    // codeeval-ignore lost-errors/empty-handler: reading the clipboard is a second look for an image the paste event left out; refused, the paste stays empty as the browser gave it
     imageOnClipboard().then((onClipboard) => {
       if (onClipboard.length === 0) return
       setError(null)

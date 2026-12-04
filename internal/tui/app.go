@@ -406,39 +406,59 @@ func (a *App) SetSparklineWindow(window time.Duration, buckets int) {
 	}
 }
 
-// NewApp creates a new root application model. Pass nil for swarmSvc to
-// disable swarm UI (S keybinding is no-op, swarm panels hidden). A nil bus
-// (the interface itself, not a nil *events.Bus inside it) subscribes to
-// nothing.
-func NewApp(svc service.BoardService, syncSvc service.SyncService, agentSvc service.AgentService, prSvc service.PRTrackingService, reportSvc service.ReportService, icons theme.Icons, bus service.EventStream, editor string, workspaces []service.Workspace, tmux service.TmuxManager, workDir string, swarmSvc service.SwarmService, macrosList []config.Macro, reviewServices ...review.Service) App {
+// AppOptions are what the root application model is made from. A service
+// left nil turns its part of the UI off.
+type AppOptions struct {
+	Board   service.BoardService
+	Sync    service.SyncService // nil: no sync, import or remote search
+	Agents  service.AgentService
+	PRs     service.PRTrackingService
+	Reports service.ReportService
+	Icons   theme.Icons
+	// Events is the event bus the app listens to. nil (the interface
+	// itself, not a nil *events.Bus inside it) subscribes to nothing.
+	Events     service.EventStream
+	Editor     string // resolved with config.ResolveEditor
+	Workspaces []service.Workspace
+	Tmux       service.TmuxManager
+	WorkDir    string
+	// Swarm nil disables the swarm UI (the S binding does nothing, swarm
+	// panels are hidden).
+	Swarm  service.SwarmService
+	Macros []config.Macro
+	Review review.Service
+}
+
+// NewApp creates a new root application model.
+func NewApp(opts AppOptions) App {
 	clip := clipboard.New()
-	b := board.New(svc, icons)
-	b.SetWorkspaces(workspaces)
+	b := board.New(opts.Board, opts.Icons)
+	b.SetWorkspaces(opts.Workspaces)
 	app := App{
-		svc:          svc,
-		syncSvc:      syncSvc,
-		providerSync: service.NewProviderSyncService(syncSvc, prSvc),
-		agentSvc:     agentSvc,
-		prSvc:        prSvc,
+		svc:          opts.Board,
+		syncSvc:      opts.Sync,
+		providerSync: service.NewProviderSyncService(opts.Sync, opts.PRs),
+		agentSvc:     opts.Agents,
+		prSvc:        opts.PRs,
 		board:        b,
-		agentView:    agents.New(icons),
-		reportView:   report.New(reportSvc),
+		agentView:    agents.New(opts.Icons),
+		reportView:   report.New(opts.Reports),
 		statusBar:    statusbar.New(),
 		clip:         clip,
 		openURL:      clipboard.OpenURL,
-		editor:       editor,
+		editor:       opts.Editor,
 		active:       viewBoard,
-		eventBus:     bus,
-		tmux:         tmux,
-		workDir:      workDir,
-		swarmSvc:     swarmSvc,
-		macros:       macrosList,
+		eventBus:     opts.Events,
+		tmux:         opts.Tmux,
+		workDir:      opts.WorkDir,
+		swarmSvc:     opts.Swarm,
+		macros:       opts.Macros,
 		hotkeys:      hotkey.DefaultRegistry(),
 	}
-	if len(reviewServices) > 0 && reviewServices[0] != nil {
-		app.SetReviewService(reviewServices[0])
+	if opts.Review != nil {
+		app.SetReviewService(opts.Review)
 	}
-	if bus != nil {
+	if bus := opts.Events; bus != nil {
 		app.eventSubs = []<-chan events.Event{
 			bus.Subscribe(events.EventSyncStarted),
 			bus.Subscribe(events.EventSyncCompleted),

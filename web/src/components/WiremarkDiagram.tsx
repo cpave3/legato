@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useId, useSyncExternalStore } from "react"
 
 import { appTheme, subscribeTheme } from "../lib/appTheme"
+import { useRenderedDiagram } from "./useRenderedDiagram"
 
 let wiremarkPromise: Promise<typeof import("@wiremark/core")> | undefined
 
@@ -33,41 +34,10 @@ function namespaceSVG(svg: string, namespace: string) {
 export function WiremarkDiagram({ source }: { source: string }) {
   const theme = useSyncExternalStore(subscribeTheme, () => appTheme().polarity)
   const namespace = `wiremark-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [expanded, setExpanded] = useState(false)
-
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    let current = true
-    container.replaceChildren()
-    setError(null)
-    setExpanded(false)
-
-    void loadWiremark()
-      .then(({ render }) => render(source, { theme: theme as "light" | "dark", interactive: true }))
-      .then(({ svg }) => {
-        if (current) container.innerHTML = namespaceSVG(svg, namespace)
-      })
-      .catch(cause => {
-        if (current) setError(cause instanceof Error ? cause.message : String(cause))
-      })
-
-    return () => {
-      current = false
-    }
-  }, [namespace, source, theme])
-
-  useEffect(() => {
-    if (!expanded) return
-    const collapse = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false)
-    }
-    document.addEventListener("keydown", collapse)
-    return () => document.removeEventListener("keydown", collapse)
-  }, [expanded])
+  const { containerRef, failure, expanded, setExpanded } = useRenderedDiagram(useCallback(() => loadWiremark()
+    .then(({ render }) => render(source, { theme: theme as "light" | "dark", interactive: true }))
+    .then(({ svg }) => ({ svg: namespaceSVG(svg, namespace) })), [namespace, source, theme]))
+  const error = failure && (failure.cause instanceof Error ? failure.cause.message : String(failure.cause))
 
   return <div
     role={expanded ? "dialog" : undefined}

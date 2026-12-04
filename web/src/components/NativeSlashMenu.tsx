@@ -57,6 +57,9 @@ export function NativeSlashMenu({
   const panelRef = useRef<HTMLDivElement>(null)
   useMenuLayer({ open: true, onClose, containerRef: panelRef, triggerRef: anchorRef, placement: "above", keyboard: false, dismissOnOutside: true })
 
+  let emptyText = "No matching commands or skills"
+  if (empty) emptyText = errors.length ? "Catalog unavailable" : "No commands or skills available for this agent"
+
   // Keep the highlighted row in view as the arrows move it.
   useEffect(() => {
     const row = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)
@@ -98,7 +101,7 @@ export function NativeSlashMenu({
         className="min-h-0 max-h-[min(22rem,45vh)] overflow-y-auto overscroll-contain p-1"
       >
         {matches.length === 0 ? (
-          !loading && <div className="px-2.5 py-3 text-sm text-lw-text-2">{empty ? errors.length ? "Catalog unavailable" : "No commands or skills available for this agent" : "No matching commands or skills"}</div>
+          !loading && <div className="px-2.5 py-3 text-sm text-lw-text-2">{emptyText}</div>
         ) : matches.map(({ item, matched }, i) => {
           const selected = i === active
           return (

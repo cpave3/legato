@@ -715,16 +715,6 @@ func TestValidateSwarmConfigRejectsInvalidProfiles(t *testing.T) {
 	}
 }
 
-// contains is a helper to avoid importing strings just for this.
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
 func TestSSHAgentSocketOverride(t *testing.T) {
 	// Save and restore SSH_AUTH_SOCK
 	original := os.Getenv("SSH_AUTH_SOCK")

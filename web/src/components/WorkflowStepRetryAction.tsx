@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react"
 import type { WorkflowStepRun } from "../lib/workflow"
 import { Button } from "./ui/Button"
 
+// codeeval-ignore lost-errors/error-to-success: the server stores resolved inputs as JSON; without them no path is named, and the retry still asks before it forces
 function expectedPath(step:WorkflowStepRun){try{return String(JSON.parse(step.resolved_inputs_json).expected_path??"")}catch{return ""}}
 
 // Runs a failed step again. Retrying a worktree removal asks first, and can

@@ -29,10 +29,13 @@ object QrDecoder {
 
     private fun read(source: LuminanceSource): String? = try {
         QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+    // codeeval-ignore lost-errors/error-to-success: no code in this frame is the usual answer; the camera sends the next
     } catch (_: NotFoundException) {
         null
+    // codeeval-ignore lost-errors/error-to-success: a code misread in this frame is read again from the next
     } catch (_: ChecksumException) {
         null
+    // codeeval-ignore lost-errors/error-to-success: a code misread in this frame is read again from the next
     } catch (_: FormatException) {
         null
     }

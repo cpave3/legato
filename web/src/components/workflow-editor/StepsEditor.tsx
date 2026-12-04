@@ -356,7 +356,9 @@ function richControlOf({ spec, name, value, text, onChange, set, options, groups
   const withValue = (control: React.ReactNode) => groups ? <div className="flex flex-wrap items-center gap-2">{control}{useValue}</div> : control
   if (spec.kind === "boolean") {
     const on = value === true
-    return withValue(<button type="button" role="switch" aria-checked={on} aria-label={name} className="flex min-h-9 items-center gap-2 self-start text-sm text-lw-text" onClick={() => onChange(on ? (spec.required ? false : undefined) : true)}>
+    // Off is false where the field is required, else the field left out.
+    const off = spec.required ? false : undefined
+    return withValue(<button type="button" role="switch" aria-checked={on} aria-label={name} className="flex min-h-9 items-center gap-2 self-start text-sm text-lw-text" onClick={() => onChange(on ? off : true)}>
       <span aria-hidden className={`relative h-5 w-9 rounded-full transition-colors ${on ? "bg-lw-accent" : "bg-lw-line-strong"}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-lw-surface transition-all ${on ? "left-[1.125rem]" : "left-0.5"}`} /></span>
       {spec.label}
     </button>)

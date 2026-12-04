@@ -102,7 +102,7 @@ mod mac {
     extern "C" {
         fn legato_touchid_available(err: *mut u8, err_cap: isize) -> i32;
         fn legato_touchid_create(blob: *mut u8, blob_cap: isize, blob_len: *mut isize, public: *mut u8, err: *mut u8, err_cap: isize) -> i32;
-        #[allow(clippy::too_many_arguments)]
+        #[allow(clippy::too_many_arguments, reason = "it binds the C signature of the Swift function in touchid/")]
         fn legato_touchid_sign(
             blob: *const u8,
             blob_len: isize,

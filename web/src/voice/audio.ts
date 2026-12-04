@@ -182,6 +182,7 @@ export function browserAudio(baseUrl: string): AudioPort {
         try {
           return { ctx, source: ctx.createMediaStreamSource(stream) }
         } catch (err) {
+          // codeeval-ignore lost-errors/empty-handler: the context is discarded for the error rethrown below; a close that fails leaves nothing to release
           ctx.close().catch(() => {})
           throw err
         }
@@ -208,6 +209,7 @@ export function browserAudio(baseUrl: string): AudioPort {
         if (ctx.state === "suspended") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 1000))])
       } catch (err) {
         stream.getTracks().forEach((t) => t.stop())
+        // codeeval-ignore lost-errors/empty-handler: the context is discarded for the error rethrown below; a close that fails leaves nothing to release
         ctx?.close().catch(() => {})
         throw err
       }
@@ -216,6 +218,7 @@ export function browserAudio(baseUrl: string): AudioPort {
         processor.disconnect()
         source.disconnect()
         stream.getTracks().forEach((t) => t.stop())
+        // codeeval-ignore lost-errors/empty-handler: closing a context that is closing already throws; there is nothing left to release
         live.close().catch(() => {})
       }
       stop = release

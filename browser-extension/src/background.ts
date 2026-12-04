@@ -1,5 +1,6 @@
 import type { GitHubPullRequestContext } from "./review-context"
 import { LegatoClient } from "./legato"
+import { warnFailure } from "./log"
 import { badgeOf } from "./page-model"
 import { hasOriginPermission } from "./permissions"
 import { saveDiscussionDraft } from "./review-context"
@@ -58,6 +59,7 @@ export async function applyBadge(action: BadgeAction, tabId: number, badge: Badg
  * badge only while the sidebar shows them. */
 export function readsBadge(url: string | undefined, providerOrigins: string[]): boolean {
   let parsed: URL
+  // codeeval-ignore lost-errors/error-to-success: what is not an address is no page Legato reads
   try { parsed = new URL(url ?? "") } catch { return false }
   if (parsed.protocol === "https:" && parsed.hostname === "github.com") return true
   return providerOrigins.includes(parsed.origin)
@@ -143,7 +145,7 @@ const panels = createPanelTracker()
 const handleMessage = createMessageHandler({ syncTicketSites: () => syncTicketSites(), applyBadge: browserBadge })
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   // The toolbar button opens the sidebar on every page.
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined)
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(warnFailure("Legato toolbar button"))
 
   chrome.runtime.onConnect.addListener((port) => {
     const match = port.name.match(/^sidepanel:(\d+)$/)
@@ -165,6 +167,7 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
     void openPanelFromGesture(tabId, {
       open: (id) => chrome.sidePanel.open({ tabId: id }),
       persist: (id) => draft ? saveDiscussionDraft(id, draft) : Promise.resolve(),
+      // codeeval-ignore lost-errors/error-to-success: a sidebar still opening has no listener yet; it takes the kept draft when it loads
       notify: (id) => { void chrome.runtime.sendMessage({ type: "sidebarDraft", tabId: id }).catch(() => undefined) },
     }, { alreadyOpen: panels.isOpen(sender.tab?.windowId) }).then(() => sendResponse({ ok: true })).catch((error: unknown) => {
       sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
@@ -202,7 +205,7 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   chrome.permissions.onRemoved.addListener(() => syncSites(false))
 
   chrome.tabs.onCreated.addListener((tab) => {
-    if (tab.id !== undefined) void recordTabCreated(tab.id, Date.now())
+    if (tab.id !== undefined) void recordTabCreated(tab.id, Date.now()).catch(warnFailure("Legato tab history"))
   })
 
   chrome.tabs.onActivated.addListener((activeInfo) => {
@@ -215,16 +218,18 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
         url: tab.url,
         activatedAt,
       })
-    }).catch(() => undefined)
+    }).catch(warnFailure("Legato tab history"))
   })
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
     if (changeInfo.status === "complete" || changeInfo.url) {
+      // codeeval-ignore lost-errors/error-to-success: Legato not running is ordinary and would warn on every page load; the badge is a hint, and the sidebar says what is wrong
       void refreshBadge(tabId, tab.url).catch(() => undefined)
     }
     if (!changeInfo.url || tab.windowId === undefined) return
     if (!stripStreamDeckMarker(changeInfo.url).marked) return
     const fallbackCreatedAt = Date.now()
+    // codeeval-ignore lost-errors/log-and-continue: the end of an event handler; the new tab is left open as it is (failing open), and no one else is waiting
     void Promise.all([
       loadConfig(),
       loadWindowHistory(tab.windowId),

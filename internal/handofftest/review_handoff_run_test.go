@@ -175,3 +175,27 @@ func TestAHandoffsReviewLoopRunRefusesASteward(t *testing.T) {
 		t.Fatalf("%d runs after the refusal; want %d", len(after), len(before))
 	}
 }
+
+// A binding that cannot be written cancels the run it made; when that
+// cancel fails too, the caller hears of both, since the run is left
+// without its binding.
+func TestAHandoffReviewRunWhoseCancelFailsSaysSo(t *testing.T) {
+	t.Parallel()
+	r := newReviewed(t, ReviewPassOptions{})
+	ctx := context.Background()
+	runs := StartReviewRuns(t, r.worker)
+	db := r.worker.Store.DB()
+	_, err := runs.Workflows.StartHandoffReviewLoop(ctx, service.HandoffReviewLoopStart{Repo: "acme/widget", Card: r.card,
+		Bind: func(context.Context, string) error {
+			if _, err := db.ExecContext(ctx, `ALTER TABLE workflow_runs RENAME TO workflow_runs_away`); err != nil {
+				t.Fatal(err)
+			}
+			return errors.New("the binding cannot be written")
+		}})
+	if _, renameErr := db.ExecContext(ctx, `ALTER TABLE workflow_runs_away RENAME TO workflow_runs`); renameErr != nil {
+		t.Fatal(renameErr)
+	}
+	if err == nil || !strings.Contains(err.Error(), "the binding cannot be written") || !strings.Contains(err.Error(), "cancelling the run") {
+		t.Fatalf("err = %v; want the binding's failure and the cancel's", err)
+	}
+}

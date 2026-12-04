@@ -179,7 +179,3 @@ steps:
 
 // BuiltInRefine is the built-in refine, parsed anew each call.
 func BuiltInRefine() *Definition { return parseBuiltIn(RefineWorkflowName, refineYAML) }
-
-// RefineYAML is the built-in refine's file, for an operator who copies it
-// under another name to change it.
-func RefineYAML() string { return refineYAML }

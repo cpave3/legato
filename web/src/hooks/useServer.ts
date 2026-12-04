@@ -38,7 +38,7 @@ function readServers(): ServerEntry[] {
   try {
     const raw = localStorage.getItem(SERVERS_KEY)
     if (raw) return JSON.parse(raw)
-  } catch { /* ignore corrupt data */ }
+  } catch { /* ignore corrupt data */ } // codeeval-ignore lost-errors/empty-handler: storage can throw, or hold what is not JSON; the server list then starts empty
   return []
 }
 

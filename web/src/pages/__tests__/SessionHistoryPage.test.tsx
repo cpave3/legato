@@ -198,3 +198,67 @@ it("offers no move to another account for a session of another tool", async () =
   await within(panel).findByRole("button", { name: "Restore" })
   expect(within(panel).queryByRole("button", { name: "Restore on account…" })).toBeNull()
 })
+
+it("says when there are no sessions, and when none matches the filters", async () => {
+  vi.mocked(fetch).mockImplementation(async () => json({ sessions: [] }))
+  page()
+  expect(await screen.findByText("No sessions yet.")).toBeTruthy()
+  fireEvent.change(screen.getByRole("combobox", { name: "State" }), { target: { value: "running" } })
+  expect(await screen.findByText("No session matches.")).toBeTruthy()
+  expect(urls().some((u) => u.includes("state=running"))).toBe(true)
+})
+
+it("shows more from where the page ends", async () => {
+  vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => String(input).includes("cursor=c2")
+    ? json({ sessions: [recovered] }) : json({ sessions: [ended], next_cursor: "c2" }))
+  page()
+  await screen.findByRole("listitem", { name: "scn testing gh app" })
+  expect(screen.queryByRole("listitem", { name: "Older work" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Show more" }))
+  expect(await screen.findByRole("listitem", { name: "Older work" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Show more" })).toBeNull()
+})
+
+it("says why the history could not be loaded", async () => {
+  vi.mocked(fetch).mockImplementation(async () => json({ error: "the store is locked" }, 500))
+  page()
+  expect(await screen.findByText("Could not load the history: the store is locked")).toBeTruthy()
+})
+
+it("opens a session from the list and closes it again", async () => {
+  page()
+  fireEvent.click(within(await screen.findByRole("listitem", { name: "scn testing gh app" })).getByRole("button"))
+  const panel = await screen.findByRole("complementary", { name: "Session" })
+  expect(await within(panel).findByRole("heading", { name: "scn testing gh app" })).toBeTruthy()
+  expect(within(screen.getByRole("listitem", { name: "scn testing gh app" })).getByRole("button").getAttribute("aria-current")).toBe("true")
+  fireEvent.click(within(panel).getByRole("button", { name: "Close session" }))
+  await waitFor(() => expect(screen.queryByRole("complementary", { name: "Session" })).toBeNull())
+})
+
+it("keeps Forget for a running session, says its transcript is gone and why it cannot be restored", async () => {
+  detailOverride = { ...detail, state: "running", end_reason: undefined, restorable: false, reason: "its agent is running", transcript_state: "missing",
+    runs: [{ execution_id: "ex-2", started_at: "2026-11-20T10:00:00Z", sandboxed: false, engram: "scribe", resources: ["docs", "notes"] }] }
+  page("/agents/history?session=7")
+  const panel = await screen.findByRole("complementary", { name: "Session" })
+  const forget = await within(panel).findByRole("button", { name: "Forget" })
+  expect(forget.hasAttribute("disabled")).toBe(true)
+  expect(forget.getAttribute("title")).toBe("Stop or dismiss its agent first")
+  expect(within(panel).getByText("Its transcript is gone from Claude Code's folder.")).toBeTruthy()
+  expect(within(panel).getByText("Cannot restore: its agent is running")).toBeTruthy()
+  const runs = within(panel).getByRole("region", { name: "Runs" })
+  expect(within(runs).getByText("running")).toBeTruthy()
+  expect(within(runs).getByText("not sandboxed")).toBeTruthy()
+  expect(within(runs).getByText("engram scribe")).toBeTruthy()
+  expect(within(runs).getByText("docs, notes")).toBeTruthy()
+  expect(within(panel).queryByRole("button", { name: /Restore/ })).toBeNull()
+})
+
+it("starts fresh in a new task when its task cannot take it", async () => {
+  detailOverride = { ...detail, slot: "reviewer", restorable: false, reason: "its folder is gone", can_start_fresh: true }
+  page("/agents/history?session=7")
+  const fresh = await screen.findByRole("region", { name: "Start fresh" })
+  fireEvent.click(within(fresh).getByRole("button", { name: "Start fresh" }))
+  await screen.findByTestId("where")
+  const restore = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith("/restore"))
+  expect(JSON.parse(String(restore?.[1]?.body))).toEqual({ target: "new_task", fresh: true, working_dir: "/home/me/scn" })
+})

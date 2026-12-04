@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 /** ChatBotState is how a chat bot's connection stands. elsewhere: another
  * Legato process on this machine holds the connection. */
@@ -16,16 +17,6 @@ export interface ChatBotStatus {
   last_error?: string
   since: string
   next_attempt?: string
-}
-
-async function ok(resp: Response): Promise<Response> {
-  if (resp.ok) return resp
-  let message = `${resp.status} ${resp.statusText}`.trim()
-  try {
-    const body = await resp.json()
-    if (body?.error) message = body.error
-  } catch { /* not JSON */ }
-  throw new Error(message)
 }
 
 /** Every chat bot's status. */

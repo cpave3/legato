@@ -20,6 +20,7 @@ const DEFAULT_KEY_PATTERN = "^[A-Z][A-Z0-9_]*-[0-9]+$"
 export function webOrigin(value: unknown): string | null {
   if (typeof value !== "string") return null
   let url: URL
+  // codeeval-ignore lost-errors/error-to-success: what is not an address is no origin
   try { url = new URL(value) } catch { return null }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null
   if (url.username || url.password) return null

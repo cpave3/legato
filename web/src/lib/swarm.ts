@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 
 export interface SwarmStartBody {
   parent_task_id: string
@@ -81,11 +82,8 @@ export interface SwarmStatusData {
 }
 
 async function parseError(res: Response): Promise<string> {
-  try {
-    const body = await res.json()
-    if (body.error) return body.error
-  } catch { /* fall through */ }
-  return `${res.status} ${res.statusText}`
+  const body = await jsonOrNull(res)
+  return body?.error || `${res.status} ${res.statusText}`
 }
 
 export async function startSwarm(baseUrl: string, parentTaskID: string, workingDir: string): Promise<void> {
@@ -97,15 +95,6 @@ export async function startSwarm(baseUrl: string, parentTaskID: string, workingD
   if (!res.ok) throw new Error(await parseError(res))
 }
 
-export async function dispatchWorker(baseUrl: string, subtaskID: string): Promise<void> {
-  const res = await apiFetch(baseUrl, "/api/swarm/dispatch", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ subtask_id: subtaskID } satisfies SwarmWorkerActionBody),
-  })
-  if (!res.ok) throw new Error(await parseError(res))
-}
-
 export async function messageWorker(baseUrl: string, taskID: string, text: string, urgent?: boolean): Promise<void> {
   const res = await apiFetch(baseUrl, "/api/swarm/message", {
     method: "POST",
@@ -113,23 +102,6 @@ export async function messageWorker(baseUrl: string, taskID: string, text: strin
     body: JSON.stringify({ task_id: taskID, text, urgent } satisfies SwarmMessageBody),
   })
   if (!res.ok) throw new Error(await parseError(res))
-}
-
-export interface SwarmBroadcastBody {
-  parent_task_id: string
-  text: string
-  urgent?: boolean
-}
-
-export async function broadcast(baseUrl: string, parentTaskID: string, text: string, urgent?: boolean): Promise<number> {
-  const res = await apiFetch(baseUrl, "/api/swarm/broadcast", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ parent_task_id: parentTaskID, text, urgent } satisfies SwarmBroadcastBody),
-  })
-  if (!res.ok) throw new Error(await parseError(res))
-  const data = await res.json()
-  return data.count ?? 0
 }
 
 export async function closeWorker(baseUrl: string, subtaskID: string): Promise<void> {
@@ -168,13 +140,6 @@ export async function peekInbox(baseUrl: string, parentID: string): Promise<Inbo
   if (!res.ok) throw new Error(await parseError(res))
   const data = await res.json()
   return data.entries ?? []
-}
-
-export async function getPendingPlan(baseUrl: string, parentID: string): Promise<PendingPlanData | null> {
-  const res = await apiFetch(baseUrl, `/api/swarm/pending-plan/${encodeURIComponent(parentID)}`)
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(await parseError(res))
-  return res.json()
 }
 
 export async function getAllPendingPlans(baseUrl: string): Promise<PendingPlanData[]> {

@@ -60,6 +60,7 @@ export function useGraphRead(baseUrl: string, agents: AgentInfo[], moved: number
   useEffect(() => {
     let live = true
     const listed = new Set(agents.map((agent) => agent.task_id))
+    // codeeval-ignore lost-errors/empty-handler: the graph draws from the agent list alone; the links Legato records come with the next read
     apiFetch(baseUrl, "/api/agents/graph")
       .then((res) => (res.ok ? res.json() : null))
       .then((body: AgentGraphData | null) => {
@@ -95,8 +96,7 @@ export function useGraphLayout(agents: AgentInfo[], data: AgentGraphData | null,
     const next = layoutAgentGraph(agents, data, { now, direction, unfolded, collapsed, pending, memory: memory.current })
     memory.current = next.memory
     return next
-    // compacted lays the graph out again after Fit let go of held places.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- compacted lays the graph out again after Fit let go of held places
   }, [agents, data, read, now, direction, unfolded, collapsed, pending, compacted])
   const fitGraph = useCallback(() => {
     if (memory.current) memory.current = compactGraphMemory(memory.current)

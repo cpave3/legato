@@ -11,6 +11,7 @@ function relay(level: string, args: unknown[]): void {
     .map((a) => (typeof a === "string" ? a : a instanceof Error ? `${a.name}: ${a.message}` : safeJSON(a)))
     .join(" ")
   // The relay's own failures are not logged, or they would loop.
+  // codeeval-ignore lost-errors/error-to-success: logging a failed relay would relay it again, in a loop; the line is still in the WebView's own console
   void fetch(LOG_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

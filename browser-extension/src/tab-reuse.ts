@@ -34,6 +34,7 @@ function origin(value: string): string | null {
   try {
     const url = new URL(value)
     return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null
+  // codeeval-ignore lost-errors/error-to-success: what is not an address has no origin to reuse a tab for
   } catch {
     return null
   }
@@ -58,6 +59,7 @@ export async function handleMarkedTab(input: ReuseInput, tabs: TabsEffects): Pro
   const decision = decideTabReuse(input)
   if (decision.kind === "keep") {
     if (decision.cleanUrl && decision.cleanUrl !== input.destination) {
+      // codeeval-ignore lost-errors/error-to-success: only the marker is left in the address of a tab that opened as asked
       await tabs.update(input.newTabId, { url: decision.cleanUrl }).catch(() => undefined)
     }
     return
@@ -65,8 +67,10 @@ export async function handleMarkedTab(input: ReuseInput, tabs: TabsEffects): Pro
   try {
     await tabs.update(decision.priorTabId, { url: decision.cleanUrl, active: true })
   } catch {
+    // codeeval-ignore lost-errors/error-to-success: fails open: the new tab already shows the page, only with the marker in its address
     await tabs.update(input.newTabId, { url: decision.cleanUrl }).catch(() => undefined)
     return
   }
+  // codeeval-ignore lost-errors/error-to-success: the page is open in the earlier tab; a new tab that will not close is only one tab too many
   await tabs.remove(input.newTabId).catch(() => undefined)
 }

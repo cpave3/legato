@@ -16,7 +16,7 @@ function read(): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(TASKS_COLLAPSED_KEY) ?? "[]")
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then, as when nothing was kept
     return []
   }
 }
@@ -24,7 +24,7 @@ function read(): string[] {
 function write(list: string[]) {
   try {
     localStorage.setItem(TASKS_COLLAPSED_KEY, JSON.stringify(list))
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     // Not remembered: a private window or blocked storage.
   }
 }

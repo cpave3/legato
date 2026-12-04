@@ -297,6 +297,7 @@ func (s *TaskHandoffService) HandOff(ctx context.Context, req TaskHandoffRequest
 	// of this main's tasks has no connection to refresh it, and an advert
 	// from pairing may refuse what the worker now takes. A failed read
 	// keeps the stored one.
+	// codeeval-ignore lost-errors/log-and-continue: documented above: a failed read keeps the stored advert, which the checks below use
 	if err := s.opts.Workers.RefreshAdvert(ctx, client); err != nil {
 		log.Printf("handoff: %s's advert: %v", name, err)
 	}

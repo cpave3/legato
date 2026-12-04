@@ -23,6 +23,7 @@ export function AutoRunNotice() {
     const unsubscribe = subscribe((message) => {
       if (message.type !== "approvals_changed" || message.kind !== "approved" || !message.item_id) return
       const approvalId = message.item_id
+      // codeeval-ignore lost-errors/empty-handler: the notice is a passing hint; the approval is in the tray and its run in the Reeve's list
       fetchReeveAuto(baseUrl).then((auto) => {
         const run = auto.recent.find((r) => r.approval_id === approvalId)
         if (!live || !run || seen.current.has(run.id)) return

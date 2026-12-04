@@ -22,6 +22,7 @@ export function loadLegatoFonts(doc: Document): void {
   loaded.add(fonts)
   for (const [family, weight, file] of faces) {
     const face = new FontFace(family, `url("${getURL(`fonts/${file}`)}")`, { weight, style: "normal", display: "swap" })
+    // codeeval-ignore lost-errors/error-to-success: a face that does not load leaves the next font in the stack in its place
     void face.load().then((ready) => fonts.add(ready)).catch(() => undefined)
   }
 }

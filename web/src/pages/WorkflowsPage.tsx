@@ -49,12 +49,13 @@ function storedTab(): WorkflowTab | null {
   try {
     const value = localStorage.getItem(TAB_KEY)
     return value === "runs" || value === "workflows" ? value : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return null
   }
 }
 
 function storeTab(tab: WorkflowTab) {
+  // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
   try { localStorage.setItem(TAB_KEY, tab) } catch { /* the tab is only remembered where storage works */ }
 }
 

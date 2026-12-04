@@ -113,6 +113,13 @@ export function TriggerCard({ kind, trigger, text, values, diagnostics, options,
 // and whether other bots' messages count. A button trigger matches the
 // clicked button's value instead, by who clicked, and counts runs by the
 // message, so it has neither of the last two.
+function patternLabel(mode: string, button: boolean): string {
+  if (mode !== "regex") return "Words (any case)"
+  return button ? "Regex; named groups are event.match.<name>" : "Regex"
+}
+
+const operatorLabels: Record<Operator, string> = { equals: "is", not_equals: "is not", in: "is one of", exists: "exists" }
+
 function ChatFields({ kind, trigger, bots, set, at }: { kind: string; trigger: Record<string, unknown>; bots: string[]; set: (sub: YamlPath, value: unknown) => void; at: (sub: YamlPath) => WorkflowDiagnostic[] }) {
   const invalid = (sub: YamlPath) => at(sub).length > 0 ? { "aria-invalid": true as const } : {}
   const button = kind === "chat.button"
@@ -147,7 +154,7 @@ function ChatFields({ kind, trigger, bots, set, at }: { kind: string; trigger: R
           <option value="">{button ? "Any button" : "Any text"}</option><option value="contains">Contains</option><option value="regex">Matches the regex</option>
         </select>
       </label>
-      {match.mode && <label className={labelClass}>{match.mode === "regex" ? (button ? "Regex; named groups are event.match.<name>" : "Regex") : "Words (any case)"}
+      {match.mode && <label className={labelClass}>{patternLabel(match.mode, button)}
         <CommitField aria-label={`${matchLabel} of the ${kind} trigger`} value={match.pattern} onCommit={value => set([matchKey], withTextTest(trigger[matchKey], match.mode, match.mode, value))} {...invalid([matchKey])} />
       </label>}
     </div>
@@ -282,7 +289,7 @@ function ConditionLeaf({ condition, label, onChange, onRemove }: { condition: Co
     <CommitField aria-label={`${label}: field`} list="condition-fields" value={condition.field ?? ""} onCommit={field => onChange({ ...condition, field })} />
     <datalist id="condition-fields">{conditionFields.map(field => <option key={field} value={field} />)}</datalist>
     <select aria-label={`${label}: compare`} className={fieldClass} value={operator} onChange={event => onChange(withOperator(condition, event.target.value as Operator, operator === "in" || event.target.value === "in" || event.target.value === "exists" ? undefined : value))}>
-      {OPERATORS.map(op => <option key={op} value={op}>{op === "not_equals" ? "is not" : op === "equals" ? "is" : op === "in" ? "is one of" : "exists"}</option>)}
+      {OPERATORS.map(op => <option key={op} value={op}>{operatorLabels[op]}</option>)}
     </select>
     {operator === "exists"
       ? <select aria-label={`${label}: value`} className={fieldClass} value={String(value !== false)} onChange={event => onChange(withOperator(condition, "exists", event.target.value === "true"))}>

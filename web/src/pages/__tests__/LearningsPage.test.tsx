@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom"
 import { LearningsPage } from "../LearningsPage"
 import { LearningDetailPage } from "../LearningDetailPage"
@@ -24,6 +24,41 @@ describe("learning curation pages", () => {
     expect(screen.getAllByText("user").length).toBeGreaterThan(0)
     expect(screen.getByText("preference")).toBeTruthy()
     expect(screen.getByRole("link", { name: /Prefer table tests/ }).getAttribute("href")).toBe("/learning/learn-1")
+  })
+
+  it("draws each learning's project, category, tags and prompt state", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => response([
+      { ...learning, id: "a", claim: "Project rule", scope: "project", project_key: "github.com/acme/app", category: "testing", tags: ["go", "tables"], status: "validated", prompt_enabled: true },
+      { ...learning, id: "b", claim: "Off rule", status: "incorporated", prompt_enabled: false },
+      { ...learning, id: "c", claim: "Stale rule", status: "stale", prompt_enabled: true },
+    ])))
+    render(<MemoryRouter><LearningsPage /></MemoryRouter>)
+    const project = (await screen.findByText("Project rule")).closest("li")!
+    expect(within(project).getByText("project · github.com/acme/app")).toBeTruthy()
+    expect(within(project).getByText("testing")).toBeTruthy()
+    expect(within(project).getByText("#go")).toBeTruthy()
+    expect(within(project).getByText("#tables")).toBeTruthy()
+    expect(within(project).getByText("prompt enabled")).toBeTruthy()
+    expect(within(project).getByText("rev 3")).toBeTruthy()
+    expect(within(screen.getByText("Off rule").closest("li")!).getByText("prompt disabled")).toBeTruthy()
+    expect(within(screen.getByText("Stale rule").closest("li")!).queryByText(/^prompt /)).toBeNull()
+    expect(screen.queryByText(/ search$/)).toBeNull()
+  })
+
+  it.each([
+    { body: { rendered: "Use table tests.", project_key: "github.com/acme/app", included: [{ id: "a", revision: 1 }], excluded: [] }, repository: "Repository: github.com/acme/app · 1 enabled learning(s)", text: "Use table tests." },
+    { body: { rendered: "", included: [], excluded: [] }, repository: "Repository: user scope only · 0 enabled learning(s)", text: "No enabled learnings would be injected." },
+  ])("previews the prompt a task would get ($text)", async ({ body, repository, text }) => {
+    const fetchMock = vi.fn((url: string) => url.includes("prompt-preview") ? response(body) : response([]))
+    vi.stubGlobal("fetch", fetchMock)
+    render(<MemoryRouter><LearningsPage /></MemoryRouter>)
+    fireEvent.change(screen.getByLabelText("Prompt preview task"), { target: { value: " task-7 " } })
+    fireEvent.click(screen.getByRole("button", { name: "Preview prompt" }))
+    expect(await screen.findByText(repository)).toBeTruthy()
+    expect(screen.getByText(text)).toBeTruthy()
+    expect(fetchMock.mock.calls.map(call => call[0]).find(url => url.includes("prompt-preview"))).toContain("task_id=task-7")
+    fireEvent.change(screen.getByLabelText("Prompt preview task"), { target: { value: "task-8" } })
+    expect(screen.queryByText(repository)).toBeNull()
   })
 
   it.each(["server", "learning"])("ignores an old load after switching %s", async identity => {

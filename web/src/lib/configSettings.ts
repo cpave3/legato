@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { serverError } from "./responseBody"
 
 // A setting of the registry with its value and where it comes from
 // (GET /api/config/settings, service.SettingValue).
@@ -37,14 +38,9 @@ export interface ConfigSetting {
   updated_by?: string
 }
 
-async function failed(response: Response): Promise<Error> {
-  const body = await response.json().catch(() => null) as { error?: string } | null
-  return new Error(body?.error || response.statusText)
-}
-
 export async function fetchConfigSettings(baseUrl: string): Promise<{ settings: ConfigSetting[]; file_only: string[]; file_only_values: Record<string, string> }> {
   const response = await apiFetch(baseUrl, "/api/config/settings")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   const body = await response.json() as { settings?: ConfigSetting[]; file_only?: string[]; file_only_values?: Record<string, string> }
   return { settings: body.settings ?? [], file_only: body.file_only ?? [], file_only_values: body.file_only_values ?? {} }
 }
@@ -55,13 +51,13 @@ export async function setConfigSetting(baseUrl: string, key: string, value: unkn
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ value }),
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
 export async function resetConfigSetting(baseUrl: string, key: string): Promise<ConfigSetting> {
   const response = await apiFetch(baseUrl, `/api/config/settings/${encodeURIComponent(key)}`, { method: "DELETE" })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -92,7 +88,7 @@ export interface ConfigList {
 
 export async function fetchConfigLists(baseUrl: string): Promise<ConfigList[]> {
   const response = await apiFetch(baseUrl, "/api/config/lists")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   const body = await response.json() as { lists: ConfigList[] }
   return body.lists ?? []
 }
@@ -103,13 +99,13 @@ export async function saveConfigListEntry(baseUrl: string, list: string, name: s
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ value }),
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
 export async function removeConfigListEntry(baseUrl: string, list: string, name: string): Promise<{ status?: string }> {
   const response = await apiFetch(baseUrl, `/api/config/lists/${encodeURIComponent(list)}/${encodeURIComponent(name)}`, { method: "DELETE" })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -121,7 +117,7 @@ export interface SettingsMove {
 
 export async function fetchMovable(baseUrl: string): Promise<SettingsMove> {
   const response = await apiFetch(baseUrl, "/api/config/move")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -132,14 +128,14 @@ export async function moveSettings(baseUrl: string, move: SettingsMove): Promise
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(move),
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
 }
 
 // exportSettings fetches the settings set on the server as YAML shaped like
 // config.yaml (GET /api/config/export); pinned adds config.yaml's own.
 export async function exportSettings(baseUrl: string, pinned: boolean): Promise<string> {
   const response = await apiFetch(baseUrl, `/api/config/export${pinned ? "?pinned=1" : ""}`)
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.text()
 }
 
@@ -160,6 +156,6 @@ export async function importSettings(baseUrl: string, text: string): Promise<Imp
     headers: { "Content-Type": "application/yaml" },
     body: text,
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }

@@ -8,6 +8,7 @@ import org.junit.Test
 class PageContractTest {
     @Test
     fun `theme bootstrap delivery and acknowledgement run only on the server top frame without echo`() {
+        // codeeval-ignore lost-errors/error-to-success: no node to run is a skipped test, not a failed one
         org.junit.Assume.assumeTrue(runCatching { ProcessBuilder("node", "--version").start().waitFor() == 0 }.getOrDefault(false))
         for (id in listOf("legato", "dracula", "ocular-light", "ocular-dark", "ocular-light-vivid", "ocular-dark-vivid"))
         for (follow in listOf(false, true))

@@ -1,5 +1,6 @@
 import { z } from "zod"
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // How the operator's clone hook last ran on a job clone: its state, exit code
 // and the names of the files it gave, never what they hold (GET and POST

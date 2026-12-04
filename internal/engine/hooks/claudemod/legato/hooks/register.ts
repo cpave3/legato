@@ -299,7 +299,11 @@ const contextOf = async ($: EngineInterface): Promise<{ tokens?: number; window:
     const { context } = await $.session.usage()
 
     return { tokens: context.tokens, window: context.window }
-  } catch {
+  } catch (error) {
+    // Without it the turn is reported with no context fill; a hook must
+    // never fail the session over a figure.
+    report($, 'reading the context')(error)
+
     return undefined
   }
 }
@@ -690,6 +694,16 @@ const report =
     $.ui.log(`legato: ${what} failed: ${String(error)}`, { to: 'debug' })
   }
 
+// A failure logged as report logs it, with the fallback given in its place: a
+// hook must never fail the session over what it could not read.
+const recover =
+  <T>($: EngineInterface, what: string, fallback: T) =>
+  (error: unknown): T => {
+    report($, what)(error)
+
+    return fallback
+  }
+
 // The session would not take these messages: Legato is told, by the words
 // sent, so the person sees them as not sent and can send them again.
 const notSent =
@@ -791,7 +805,10 @@ const estimatedContext = async ($: EngineInterface): Promise<number | undefined>
     const { context } = await $.session.usage({ breakdown: 'summary' })
 
     return context.breakdown?.totalTokens
-  } catch {
+  } catch (error) {
+    // Without it a compaction is reported without a size.
+    report($, 'estimating the context')(error)
+
     return undefined
   }
 }
@@ -842,9 +859,8 @@ const run = async ($: EngineInterface, command: Command): Promise<void> => {
   // Sent while a turn runs, as Legato knew it or as the session has it: it
   // waits to join that turn. A command waits behind the turn, as the engine
   // runs a plugin's prompt only once the session is idle.
-  const isNote =
-    (command.type === 'queue' || (command.type === 'submit' && !command.text.trim().startsWith('/'))) &&
-    turnId !== undefined
+  const isPrompt = command.type === 'submit' && !command.text.trim().startsWith('/')
+  const isNote = (command.type === 'queue' || isPrompt) && turnId !== undefined
 
   if (isNote) {
     heldNotes.push(command.text)
@@ -894,7 +910,10 @@ const handle = ($: EngineInterface, line: string): void => {
 
   try {
     command = JSON.parse(line) as Command
-  } catch {
+  } catch (error) {
+    // The line is skipped; the bridge's next commands still reach the session.
+    report($, 'reading a command from the bridge')(error)
+
     return
   }
 
@@ -1018,11 +1037,13 @@ export const register: Register = on => {
       return started
     }
 
-    if (!isBackground && (await isHandedOver($, held).catch(() => false))) {
+    // A store that cannot be read is taken as no hand-over: the session serves its own task.
+    if (!isBackground && (await isHandedOver($, held).catch(recover($, 'reading the hand-over notes', false)))) {
       return started
     }
 
-    const env = isBackground ? await adopt($).catch(() => undefined) : held
+    // A background session that cannot find its task runs outside Legato, as one with no note does.
+    const env = isBackground ? await adopt($).catch(recover($, 'finding the background session\'s task', undefined)) : held
     const taskId = env?.LEGATO_TASK_ID
 
     if (env === undefined || taskId === undefined) {
@@ -1146,7 +1167,7 @@ export const register: Register = on => {
 
     if (isCollecting) {
       const [model, context] = await Promise.all([
-        $.session.model().catch(() => undefined),
+        $.session.model().catch(recover($, 'reading the model', undefined)),
         contextOf($),
       ])
 

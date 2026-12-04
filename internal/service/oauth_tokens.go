@@ -27,6 +27,9 @@ type OAuthTokens struct {
 	http    *http.Client
 	name    string
 	now     func() time.Time
+	// onDisconnect, when set, is told each time the connection is marked
+	// disconnected, under the lock.
+	onDisconnect func()
 
 	mu        sync.Mutex
 	access    string
@@ -78,11 +81,7 @@ func (t *OAuthTokens) Token(ctx context.Context, force bool) (string, error) {
 		}
 	}
 	if errors.Is(err, oauthclient.ErrInvalidGrant) {
-		t.access = ""
-		if err := t.db.SetIntegrationState(ctx, t.name, store.IntegrationDisconnected); err != nil {
-			log.Printf("integration %s: %v", t.name, err)
-		}
-		log.Printf("integration %s disconnected: it refused Legato's refresh token", t.name)
+		t.disconnectLocked(ctx, "it refused Legato's refresh token")
 		return "", fmt.Errorf("%s refused Legato's refresh token: %w", t.name, ErrNotConnected)
 	}
 	if err != nil {
@@ -100,4 +99,25 @@ func (t *OAuthTokens) Token(ctx context.Context, force bool) (string, error) {
 	}
 	t.access, t.expiresAt = token.AccessToken, t.now().Add(lifetime)
 	return t.access, nil
+}
+
+// Disconnect marks the integration disconnected, which Attention reports,
+// and drops the access token in hand: for a caller whose fresh token the
+// integration refused.
+func (t *OAuthTokens) Disconnect(ctx context.Context, why string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.disconnectLocked(ctx, why)
+}
+
+func (t *OAuthTokens) disconnectLocked(ctx context.Context, why string) {
+	t.access = ""
+	// codeeval-ignore lost-errors/log-and-continue: the token in hand is already dropped and the caller returns ErrNotConnected; an unmarked state only delays Attention's report, and the next refresh, refused again, marks it again.
+	if err := t.db.SetIntegrationState(ctx, t.name, store.IntegrationDisconnected); err != nil {
+		log.Printf("integration %s: %v", t.name, err)
+	}
+	log.Printf("integration %s disconnected: %s", t.name, why)
+	if t.onDisconnect != nil {
+		t.onDisconnect()
+	}
 }

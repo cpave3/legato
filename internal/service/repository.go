@@ -666,6 +666,7 @@ func (s *RepositoryService) SweepJobClones(ctx context.Context) error {
 	now := s.opts.Now()
 	for _, clone := range clones {
 		if inUse(clone, running) {
+			// codeeval-ignore lost-errors/log-and-continue: the clone is in use, so it is kept whatever its record says; the next sweep touches it again
 			if err := s.opts.Store.TouchJobClone(ctx, clone.ID, now); err != nil {
 				log.Printf("repositories: recording the use of %s: %v", clone.Path, err)
 			}
@@ -684,6 +685,7 @@ func (s *RepositoryService) SweepJobClones(ctx context.Context) error {
 		}
 		if clone.RemoveAfter != nil {
 			if !now.Before(*clone.RemoveAfter) {
+				// codeeval-ignore lost-errors/log-and-continue: the clone stays recorded, and the next sweep tries to remove it again
 				if err := s.removeJobClone(ctx, clone); err != nil {
 					log.Printf("repositories: %v", err)
 				}
@@ -709,6 +711,7 @@ func (s *RepositoryService) SweepJobClones(ctx context.Context) error {
 		}
 		tips, err := s.opts.Git.UnpushedTips(ctx, clone.Path, s.CachePath(clone.Repo))
 		if err == nil && len(tips) == 0 {
+			// codeeval-ignore lost-errors/log-and-continue: the clone stays recorded, and the next sweep finds it again with no unpushed tips and removes it
 			if err := s.removeJobClone(ctx, clone); err != nil {
 				log.Printf("repositories: %v", err)
 			}

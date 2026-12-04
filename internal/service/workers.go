@@ -296,6 +296,7 @@ func (s *WorkerService) Pair(ctx context.Context, req WorkerPairRequest) (Worker
 	}
 	// The advert is not needed to pair: a worker too old to advertise
 	// pairs all the same, and the next connection reads it again.
+	// codeeval-ignore lost-errors/log-and-continue: documented above: pairing does not need the advert, and the next connection reads it again
 	if err := s.RefreshAdvert(ctx, client); err != nil {
 		log.Printf("workers: %s's advert: %v", secret.Name, err)
 	}

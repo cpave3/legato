@@ -23,7 +23,7 @@ function parsePairURI(text: string): PairData | null {
     if (serverUrl && token) {
       return { url: serverUrl, token }
     }
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: what is not an address is no pairing code; the scanner says so
     // Not a valid URI.
   }
   return null
@@ -48,6 +48,7 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
         (decodedText) => {
           const data = parsePairURI(decodedText)
           if (data) {
+            // codeeval-ignore lost-errors/empty-handler: the camera may have stopped already; the code read is used either way
             scanner.stop().catch(() => {})
             onScan(data)
           } else {
@@ -66,6 +67,7 @@ export function QRScanner({ onScan, onClose }: QRScannerProps) {
       })
 
     return () => {
+      // codeeval-ignore lost-errors/empty-handler: a camera that never started, or stopped already, has nothing to release
       scanner.stop().catch(() => {})
     }
   }, [onScan])

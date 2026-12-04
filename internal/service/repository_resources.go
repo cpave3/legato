@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -81,14 +82,18 @@ func (a *agentService) spawnProjectKey(ctx context.Context, taskID, workDir, clo
 		return repositoryIdentity(repo).Key, nil
 	}
 	task, err := a.store.GetTask(ctx, taskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil // no task, so no code context: no project
+	}
 	if err != nil {
-		return "", nil
+		return "", fmt.Errorf("reading task %s: %w", taskID, err)
 	}
 	codeContext, err := store.ParseCodeContext(task.CodeContext)
 	if err != nil {
 		return "", fmt.Errorf("parsing task code context: %w", err)
 	}
 	identity, err := ResolveProjectIdentity(codeContext, workDir, a.checkoutInspector)
+	// codeeval-ignore lost-errors/error-to-success: documented above: a folder with no project identity (no repository, no origin) has none, ""
 	if err != nil {
 		return "", nil
 	}

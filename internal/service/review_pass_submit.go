@@ -118,6 +118,7 @@ func (s *ReviewPassService) Submit(ctx context.Context, taskID, executionID stri
 		return ReviewSubmitResult{}, &ReviewSubmissionError{Problems: problems}
 	}
 	moved, err := s.headsMoved(ctx, pass, prs)
+	// codeeval-ignore lost-errors/log-and-continue: GitHub did not answer: mayWrite's check of the heads before posting decides
 	if err != nil {
 		// GitHub did not answer: the check before posting decides.
 		log.Printf("review passes: %s: reading the heads of pass %d at submit: %v", taskID, pass.Pass, err)

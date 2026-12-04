@@ -31,6 +31,22 @@ export function useWebSocket() {
   return useContext(WebSocketContext)
 }
 
+// deliver gives a frame's message to every handler. One handler's failure
+// must not keep the message from the rest, nor vanish: it is reported, and
+// the next handler runs.
+function deliver(handlers: Iterable<MessageHandler>, data: string) {
+  let msg: WSMessage
+  // codeeval-ignore lost-errors/error-to-success: the server sends JSON; a frame that is not is no message for any handler
+  try { msg = JSON.parse(data) } catch { return }
+  for (const handler of handlers) {
+    try {
+      handler(msg)
+    } catch (error) { // codeeval-ignore lost-errors/log-and-continue: each handler is its own page part; the failure is reported and the others still get the message
+      console.error("A WebSocket message handler failed:", error)
+    }
+  }
+}
+
 export function useWebSocketProvider(wsUrl: string) {
   const [connected, setConnected] = useState(false)
   const [lost, setLost] = useState(false)
@@ -96,14 +112,7 @@ export function useWebSocketProvider(wsUrl: string) {
       reconnectTimeoutRef.current = setTimeout(connect, delay)
     }
 
-    ws.onmessage = (event) => {
-      try {
-        const msg: WSMessage = JSON.parse(event.data)
-        handlersRef.current.forEach((handler) => handler(msg))
-      } catch {
-        // ignore malformed messages
-      }
-    }
+    ws.onmessage = (event) => deliver(handlersRef.current, event.data)
 
     wsRef.current = ws
   }, [])

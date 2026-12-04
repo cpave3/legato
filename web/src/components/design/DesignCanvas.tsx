@@ -34,8 +34,7 @@ function useFitWhenSized(viewport: RefObject<HTMLDivElement | null>, frames: Des
     const observer = new ResizeObserver(() => { if (tryFit()) observer.disconnect() })
     observer.observe(el)
     return () => observer.disconnect()
-    // fit changes with the layout, which shape names.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fit is made anew each render; shape names the layout it fits
   }, [shape])
 }
 
@@ -55,8 +54,7 @@ function useAutoFit(viewport: RefObject<HTMLDivElement | null>, frames: DesignFr
   useEffect(() => {
     const last = fitted.current
     if (last && last.x === view.x && last.y === view.y && last.scale === view.scale) fitted.current = fit()
-    // Only a change of the world's size refits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of the world's size refits, not a move of the view
   }, [world.width, world.height])
 }
 
@@ -65,8 +63,7 @@ function useCentreOnFocus(focus: CanvasProps["focus"], places: FramePlace[], cen
   useEffect(() => {
     const point = focus && pinPoint(places, focus.comment)
     if (point) centreOn(point)
-    // Only a new focus moves the view.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new focus (seq) moves the view, not a new layout
   }, [focus?.seq])
 }
 

@@ -162,25 +162,18 @@ func (m Model) View() string {
 	// Header with period nav
 	header := m.renderHeader(contentWidth)
 
-	// Summary panel
 	summary := m.renderSummary(contentWidth)
 
-	// Daily chart
 	chart := m.renderDailyChart(contentWidth)
 
-	// Task table
 	taskTable := m.renderTaskTable(contentWidth)
 
-	// Workspace breakdown
 	workspace := m.renderWorkspaces(contentWidth)
 
-	// Swarm breakdown
 	swarms := m.renderSwarms(contentWidth)
 
-	// Directory breakdown
 	directory := m.renderDirectories(contentWidth)
 
-	// Hints
 	hints := m.renderHints(contentWidth)
 
 	sections := []string{header}

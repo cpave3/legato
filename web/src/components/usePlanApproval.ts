@@ -57,7 +57,7 @@ export function usePendingPlan(onShow: () => void) {
     try {
       const next = newPendingPlan(await getAllPendingPlans(baseUrl), currentPlanIdRef.current)
       if (next) showPlan(next)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: discovery runs again on the next plan event and reconnect; a plan proposed meanwhile comes with it
       // ignore discovery errors
     }
   }, [baseUrl, showPlan])

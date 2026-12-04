@@ -290,6 +290,7 @@ func (s *WorkflowService) ObserveCompaction(ctx context.Context, agent WatchedAg
 // this process heard end.
 func (s *WorkflowService) settleCompactions(ctx context.Context) {
 	executor, attempts, err := s.compactingAttempts(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: the outcome stays noted, and CheckCompactions settles it at its next interval
 	if err != nil {
 		log.Printf("workflows: compactions: %v", err)
 	}

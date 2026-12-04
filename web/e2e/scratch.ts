@@ -50,6 +50,7 @@ export async function startScratch(): Promise<ScratchState> {
     return await start(dirs, started => { pid = started })
   } catch (err) {
     // A setup that fails leaves nothing behind.
+    // codeeval-ignore lost-errors/empty-handler: a setup that failed may have no process left to kill; its folders are removed either way
     if (pid) try { process.kill(-pid, "SIGKILL") } catch { /* gone */ }
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
     throw err
@@ -121,7 +122,7 @@ function seed(state: ScratchState) {
 async function answers(url: string): Promise<boolean> {
   try {
     return (await fetch(url)).ok
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: a server that is not up yet refuses the connection; the caller keeps asking until it answers or times out
     return false
   }
 }
@@ -169,13 +170,16 @@ export async function stopScratch() {
   const state = scratchState()
   if (state.pid) {
     // The wrapper execs legato, so the process group is the server's.
+    // codeeval-ignore lost-errors/empty-handler: the scratch server may have exited already; there is nothing left to stop
     try { process.kill(-state.pid, "SIGTERM") } catch { /* already gone */ }
     for (let i = 0; i < 40; i++) {
       try { process.kill(state.pid, 0) } catch { break }
       await new Promise(done => setTimeout(done, 100))
     }
+    // codeeval-ignore lost-errors/empty-handler: the scratch server stopped on SIGTERM; there is nothing left to kill
     try { process.kill(-state.pid, "SIGKILL") } catch { /* stopped */ }
   }
+  // codeeval-ignore lost-errors/empty-handler: a run that started no agent has no tmux server of its own to stop
   try { execFileSync(state.wrapper, ["tmux", "kill-server"], { stdio: "ignore" }) } catch { /* no tmux server ran */ }
   rmSync(state.dir, { recursive: true, force: true })
   rmSync(state.tmuxDir, { recursive: true, force: true })

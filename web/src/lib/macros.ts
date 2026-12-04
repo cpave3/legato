@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { apiFetch, serverError } from "./api"
+import { apiFetch } from "./api"
+import { serverError } from "./responseBody"
 
 // A macro: named text for an agent. Started on a task or a pull request it
 // also starts the task's agent when none is running.

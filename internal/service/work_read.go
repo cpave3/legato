@@ -175,7 +175,8 @@ func (e *WorkEngine) WorkItemID(ctx context.Context, name string) (string, error
 // runningSession is the session of a running execution.
 func (e *WorkEngine) runningSession(ctx context.Context, executionID string) (*store.AgentSession, error) {
 	execution, err := e.db.GetExecution(ctx, executionID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && (execution.Status != store.ExecutionRunning || execution.AgentSessionID == nil)) {
+	notRunning := err == nil && (execution.Status != store.ExecutionRunning || execution.AgentSessionID == nil)
+	if errors.Is(err, store.ErrNotFound) || notRunning {
 		return nil, fmt.Errorf("%w: no running agent has the execution %q", ErrConditionNotAllowed, executionID)
 	}
 	if err != nil {

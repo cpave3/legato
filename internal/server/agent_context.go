@@ -162,6 +162,7 @@ func (w *contextWatcher) follow(ctx context.Context, taskID string, watch *conte
 		if received {
 			failures = 0
 		} else if failures++; failures >= contextWatchAttempts {
+			// codeeval-ignore lost-errors/log-and-continue: after contextWatchAttempts failures the watch is dropped (forget), and the next reconcile of native agents follows it again
 			if err != nil {
 				log.Printf("agent context for %s: %v", taskID, err)
 			}

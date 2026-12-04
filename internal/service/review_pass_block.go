@@ -44,8 +44,16 @@ type ReviewLink struct {
 // InReview says the review is under way: a pass runs, waits for a
 // reviewer, waits for the author, or is clean and waits for checks.
 func (b *ReviewLoopBlock) InReview() bool {
-	return b != nil && (b.Phase == ReviewPhaseReviewing || b.Phase == ReviewPhaseWaitingForReviewer || b.Phase == ReviewPhaseWaitingForAuthor ||
-		(b.Phase == ReviewPhaseClean && b.ChecksPending > 0))
+	if b == nil {
+		return false
+	}
+	switch b.Phase {
+	case ReviewPhaseReviewing, ReviewPhaseWaitingForReviewer, ReviewPhaseWaitingForAuthor:
+		return true
+	case ReviewPhaseClean:
+		return b.ChecksPending > 0
+	}
+	return false
 }
 
 // Stuck says the review needs the person.
@@ -251,6 +259,7 @@ func (s *ReviewPassService) StopReview(ctx context.Context, taskID string) {
 		return s.db.EndHandoffReview(ctx, taskID, ReviewOutcomeClosed, "the review loop ended before the pass was posted", s.now())
 	}
 	endedFirst, err := end()
+	// codeeval-ignore lost-errors/log-and-continue: end runs again below, once the engine is free, and that failure ends StopReview
 	if err != nil {
 		log.Printf("review passes: ending the loop of %s: %v", taskID, err)
 	}

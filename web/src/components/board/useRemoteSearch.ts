@@ -50,9 +50,7 @@ export function useRemoteSearch(open: boolean, baseUrl: string, query: string, h
         setLoading(false)
       }
     },
-    // setError is a state setter, stable for the dialog's life.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseUrl]
+    [baseUrl, setError]
   )
 
   useEffect(() => {
@@ -61,10 +59,10 @@ export function useRemoteSearch(open: boolean, baseUrl: string, query: string, h
     return () => clearTimeout(t)
   }, [open, query, doSearch, hasProviders])
 
-  const clear = () => {
+  const clear = useCallback(() => {
     setResults([])
     setCursor(0)
-  }
+  }, [])
   return { results, cursor, setCursor, loading, clear }
 }
 

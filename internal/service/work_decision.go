@@ -526,7 +526,8 @@ func (f *WorkFacts) offerBriefs(time.Time) []workOffer {
 // gate does.
 func briefDone(f *WorkFacts, d *WorkDecision, _ time.Time) bool {
 	return !slices.ContainsFunc(f.Briefs, func(brief WorkBriefFact) bool {
-		return brief.ID == d.thread() && brief.State == BriefReady && (brief.HoldsGate || (brief.Pending > 0 && !brief.Dismissed))
+		openItems := brief.Pending > 0 && !brief.Dismissed
+		return brief.ID == d.thread() && brief.State == BriefReady && (brief.HoldsGate || openItems)
 	})
 }
 

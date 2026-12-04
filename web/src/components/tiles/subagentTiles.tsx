@@ -43,7 +43,7 @@ const viewKey = "legato:subagent-view"
 export function savedSubagentView(): SubagentView {
   try {
     return localStorage.getItem(viewKey) === "tiles" ? "tiles" : "inline"
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return "inline"
   }
 }
@@ -51,7 +51,7 @@ export function savedSubagentView(): SubagentView {
 export function saveSubagentView(view: SubagentView) {
   try {
     localStorage.setItem(viewKey, view)
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     // The choice holds for this page only.
   }
 }
@@ -63,6 +63,17 @@ function isSubagentCall(tool: NativeToolItem | undefined): tool is NativeToolIte
 export function subagentTiles(items: NativeConversationItem[], jobs?: BackgroundJob[]): DeckTile[] {
   const nodes = subagentTree(jobs)
   return items.flatMap((item) => isSubagentCall(item.tool) ? [subagentTile(item.tool, subagentLive(item.tool, nodes))] : [])
+}
+
+// subagentSummary is the line a subagent's tile shows: its error, what it
+// waits on, its latest activity, else how far it has got.
+function subagentSummary(tool: NativeToolItem, live: SubagentLive, last: { text: string } | undefined): string {
+  if (tool.error) return tool.error
+  if (live.status === "background") return live.label
+  if (last) return last.text
+  if (live.status === "spawning") return "Spawning…"
+  if (live.status === "running") return "Starting…"
+  return "No live activity captured"
 }
 
 function subagentTile(tool: NativeToolItem, live: SubagentLive): DeckTile {
@@ -85,7 +96,7 @@ function subagentTile(tool: NativeToolItem, live: SubagentLive): DeckTile {
     startedAt: subagent?.startedAt,
     endedAt: node ? undefined : subagent?.endedAt,
     count: tools > 0 ? `${tools} ${tools === 1 ? "tool" : "tools"}` : undefined,
-    summary: tool.error || (status === "background" ? live.label : last ? last.text : status === "spawning" ? "Spawning…" : status === "running" ? "Starting…" : "No live activity captured"),
+    summary: subagentSummary(tool, live, last),
     detail: prompt ? <p className="m-0 whitespace-pre-wrap rounded-md border border-lw-line bg-[var(--theme-canvas,#121216)] px-2.5 py-1.5 text-xs text-lw-text-2">{prompt}</p> : undefined,
     body: tool.error
       ? <p className="m-0 text-xs text-lw-error">{tool.error}</p>

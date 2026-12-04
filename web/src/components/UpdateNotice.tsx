@@ -6,7 +6,7 @@ const laterKey = "legato:update-later"
 function putOff(): string {
   try {
     return localStorage.getItem(laterKey) ?? ""
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return ""
   }
 }
@@ -34,7 +34,7 @@ export function UpdateNotice({ status, baseUrl }: { status: UpdateStatus | null 
   const putOffThis = () => {
     try {
       localStorage.setItem(laterKey, status.latest!)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw; the update is then put off for this page only
       // Hidden for this page only.
     }
     setLater(status.latest!)

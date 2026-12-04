@@ -192,6 +192,6 @@ export function errorText(reason: unknown): string {
   try {
     const parsed = JSON.parse(text) as { error?: unknown }
     if (typeof parsed.error === "string") return parsed.error
-  } catch { /* plain text */ }
+  } catch { /* plain text */ } // codeeval-ignore lost-errors/empty-handler: text that is not JSON is the reason itself, which is returned
   return text
 }

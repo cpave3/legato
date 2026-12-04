@@ -61,9 +61,7 @@ export function ImportRemoteModal({ open, workspaces = [], view = "all", default
     setColumn("")
     setError("")
     setImportingID("")
-    // clear only sets state.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, startWorkspace])
+  }, [open, startWorkspace, clear])
 
   const handleImport = useCallback(async (r: RemoteSearchResult) => {
     if (importingID) return

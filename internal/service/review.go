@@ -1145,6 +1145,15 @@ type ReviewFindingInput struct {
 	LineEnd    *int   `json:"line_end,omitempty"`
 }
 
+// validLineRange says a finding's lines are both left out, or both given
+// with the first at least 1 and the last not before it.
+func validLineRange(start, end *int) bool {
+	if start == nil || end == nil {
+		return start == nil && end == nil
+	}
+	return *start >= 1 && *end >= *start
+}
+
 func (r *ReviewService) CreateFinding(ctx context.Context, tourID string, input ReviewFindingInput) (*store.ReviewFinding, error) {
 	input.Body = strings.TrimSpace(input.Body)
 	if input.Body == "" {
@@ -1168,7 +1177,7 @@ func (r *ReviewService) CreateFinding(ctx context.Context, tourID string, input 
 		}
 		input.StepID = step.ID
 	}
-	if (input.LineStart == nil) != (input.LineEnd == nil) || (input.LineStart != nil && (*input.LineStart < 1 || *input.LineEnd < *input.LineStart)) {
+	if !validLineRange(input.LineStart, input.LineEnd) {
 		return nil, fmt.Errorf("finding line range is invalid")
 	}
 	finding := &store.ReviewFinding{ID: generateReviewID("rf-"), TaskID: tour.TaskID, TourID: tourID,

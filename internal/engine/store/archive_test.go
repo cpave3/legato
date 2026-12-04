@@ -194,7 +194,6 @@ func TestListTasksByStatusAndWorkspace_ExcludesArchived(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
 
-	// Create a workspace
 	wsID, err := s.CreateWorkspace(ctx, Workspace{Name: "ws1", SortOrder: 0})
 	if err != nil {
 		t.Fatal(err)

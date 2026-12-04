@@ -33,6 +33,7 @@ func openStore(cfg *config.Config) (*store.Store, error) {
 	// Every process (the TUI, serve, a short-lived CLI command) reads the
 	// effective configuration: the file, then the settings kept in the
 	// database for what the file does not pin.
+	// codeeval-ignore lost-errors/log-and-continue: deliberate (ApplySettings' doc): a database value never stops Legato from starting; cfg is then as config.yaml has it
 	if err := service.ApplySettings(context.Background(), db, cfg, settingSecrets(cfg, db)); err != nil {
 		log.Printf("settings: %v", err)
 	}

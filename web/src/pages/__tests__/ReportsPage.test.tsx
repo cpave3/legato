@@ -186,6 +186,36 @@ describe("ReportsPage", () => {
     expect(screen.getByText("workflow agent")).toBeTruthy()
   })
 
+  it("draws every breakdown's rows, ratio points and a second click's ascending sort", async () => {
+    const base = reportFixture().report
+    mockedApiFetch.mockResolvedValue(jsonResponse(reportFixture({
+      by_workspace: [...base.by_workspace, { workspace_id: null, workspace_name: "", workspace_color: "", working_seconds: 60, waiting_seconds: 0, error_seconds: 0, task_count: 1 }],
+      by_execution: [{ ...base.by_execution[0], subagent_coverage: "none" }],
+    })))
+    renderPage()
+    await screen.findByRole("heading", { name: "This Week" })
+    const metric = (name: string) => within(screen.getByRole("heading", { name }).closest("article")!)
+    expect(metric("Active ratio").getByText("86%")).toBeTruthy()
+    expect(metric("Active ratio").getByText(/11 pts vs previous period/)).toBeTruthy()
+    expect(metric("Tasks completed").getByText("4 created")).toBeTruthy()
+
+    const tasks = screen.getByRole("table", { name: "Tasks breakdown" })
+    expect(within(tasks).getAllByRole("row")[2].textContent).toBe("task-2Write docsLegatoLocal30m15m—45m")
+    fireEvent.click(within(tasks).getByRole("button", { name: "Sort by Working" }))
+    expect(within(tasks).getByRole("columnheader", { name: /Working/ }).getAttribute("aria-sort")).toBe("ascending")
+    expect(within(tasks).getAllByRole("row")[1].textContent).toContain("task-2")
+
+    fireEvent.click(screen.getByRole("tab", { name: "Workspaces 2" }))
+    const workspaces = screen.getByRole("table", { name: "Workspaces breakdown" })
+    expect(within(workspaces).getAllByRole("row").map(row => row.textContent)).toEqual(["WorkspaceTasksWorkingWaitingErrorTotal", "Legato22h 30m25m—2h 55m", "Unassigned11m——1m"])
+
+    fireEvent.click(screen.getByRole("tab", { name: "Swarms 1" }))
+    expect(within(screen.getByRole("table", { name: "Swarms breakdown" })).getAllByRole("row")[1].textContent).toBe("Reporting swarm2h20m—1h2.3x34")
+
+    fireEvent.click(screen.getByRole("tab", { name: "Executions 1" }))
+    expect(within(screen.getByRole("table", { name: "Executions breakdown" })).getAllByRole("row")[1].textContent).toBe("ex-1workflow agentsucceededBuild reports2hNot reported10m—1h 20m")
+  })
+
   it("keeps a sort chosen the moment the breakdown appears", async () => {
     // The click lands in the microtask after the table's commit, before
     // React's scheduler has run that commit's effects (it yields first, since

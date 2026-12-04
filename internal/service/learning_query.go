@@ -107,6 +107,7 @@ func (s *LearningService) projectIdentityForTask(task *store.Task) (ProjectIdent
 		resolver = NewProjectIdentityResolver(nil)
 	}
 	identity, err := resolver.Resolve(codeContext, directory)
+	// codeeval-ignore lost-errors/error-to-success: a task whose folder has no project identity has none (ok false), as learningTaskContext treats it; callers that need one refuse on !ok
 	if err != nil {
 		return ProjectIdentity{}, false, nil
 	}

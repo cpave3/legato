@@ -344,22 +344,6 @@ func (s *UsagePolicyService) evaluateScope(cfg config.UsageConfig, snap Subscrip
 	return next, &store.UsageProfileSwitch{Scope: switchScope, From: previousProfile.Name, To: next.Profile.Name, Since: now.Format(time.RFC3339Nano), Reason: reason.Text}, nil
 }
 
-// UsageDefaults reads the committed profile; it never evaluates policy or
-// reads a subscription. Existing work must retain its saved agent identity.
-func UsageDefaults(ctx context.Context, db *store.Store) (config.UsageProfile, error) {
-	text, err := db.ActiveUsageProfile(ctx)
-	if err != nil {
-		return config.UsageProfile{}, err
-	}
-	var state UsageProfileState
-	if text != "" {
-		if err = json.Unmarshal([]byte(text), &state); err != nil {
-			return config.UsageProfile{}, err
-		}
-	}
-	return state.Profile, nil
-}
-
 // UsagePolicyScope is one repository scope as Settings and the Usage card
 // show it.
 type UsagePolicyScope struct {

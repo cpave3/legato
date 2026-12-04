@@ -232,7 +232,7 @@ export function writeRailFolded(folded: boolean, page: RailPage = "") {
   try {
     if (folded === (page !== "")) window.localStorage.removeItem(foldedKey(page))
     else window.localStorage.setItem(foldedKey(page), folded ? "1" : "0")
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw; the rail is then as the page has it each time
     // Without storage the rail is as the page has it each time.
   }
 }

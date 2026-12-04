@@ -20,7 +20,7 @@ function frameRequests(page: Page): Request[] {
     let frame
     try {
       frame = request.frame()
-    } catch {
+    } catch { // codeeval-ignore lost-errors/error-to-success: a service worker's request has no frame, and so is no request of the page under test
       // A service worker's request has no frame.
       return
     }

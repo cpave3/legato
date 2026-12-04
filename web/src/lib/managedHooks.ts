@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 import { setFolderItemEnabled } from "./folderItems"
 
 // Something a hook needs from the host, as its HOOK.yaml says, and whether

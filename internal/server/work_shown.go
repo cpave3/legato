@@ -20,6 +20,7 @@ func readWork[T any](ctx context.Context, items WorkItems, ids []string, read fu
 		return nil
 	}
 	work, err := read(items, ctx, ids)
+	// codeeval-ignore lost-errors/log-and-continue: documented above: while the engine cannot be read an answer says nothing of the work, and nothing works a state out instead
 	if err != nil {
 		log.Printf("work items: %v", err)
 	}

@@ -154,6 +154,7 @@ func (s *EngramService) place(ctx context.Context, req EngramPickerRequest) (*En
 			return nil, nil, nil
 		}
 		place, err := cli.Place(ctx, strings.TrimSpace(req.Dir))
+		// codeeval-ignore lost-errors/error-to-success: deliberate, as the comment below says: a folder engram cannot name has no place, so no bindings
 		if err != nil {
 			// A folder engram cannot name (one that does not exist yet)
 			// has no place: no bindings, nothing to remember.

@@ -2,6 +2,7 @@
 // section, the script registrations, and the messages of the options page
 // and the content script.
 import { LegatoClient } from "./legato"
+import { warnFailure } from "./log"
 import { hasOriginPermission } from "./permissions"
 import { handleScopeAction, type ScopeActionResult } from "./scope-action"
 import { createScopeLive, type LiveSocket } from "./scope-live"
@@ -18,11 +19,13 @@ import { hostPatternFor, normalizeTicketProviders, TICKET_PROVIDERS_KEY } from "
 // An origin's access is given back on Remove, unless the extension still
 // needs it for Legato itself or for a ticket site.
 async function releasePermission(origin: string): Promise<void> {
+  // codeeval-ignore lost-errors/error-to-success: loadConfig throws only for a stored address that is not a valid origin, which names no origin to keep
   const config = await loadConfig().catch(() => undefined)
   if (config && new URL(config.baseUrl).origin === origin) return
   const providers = normalizeTicketProviders((await chrome.storage.local.get(TICKET_PROVIDERS_KEY))[TICKET_PROVIDERS_KEY])
   if (providers.some((provider) => provider.web_origin === origin)) return
-  await chrome.permissions.remove({ origins: [hostPatternFor(origin)] }).catch(() => false)
+  // The site is removed either way; the access Chrome kept is reported.
+  await chrome.permissions.remove({ origins: [hostPatternFor(origin)] }).catch(warnFailure(`Legato Scope could not give back access to ${origin}`))
 }
 
 // Pin mode is toggled in the tab. A tab that was open before the script was
@@ -37,15 +40,23 @@ async function toggleInTab(tabId: number, force?: boolean): Promise<unknown> {
   }
 }
 
+function problemOf(result: ScopeActionResult): string {
+  switch (result.kind) {
+    case "denied": return `Chrome did not allow Scope on ${result.origin}.`
+    case "error": return `Scope could not start on ${result.origin}: ${result.message}`
+    case "unsupported": return "Scope works on http and https pages only."
+    default: return ""
+  }
+}
+
 // The button says what went wrong on its badge and its tooltip.
 function report(tabId: number | undefined, result: ScopeActionResult): void {
   if (tabId === undefined) return
-  const problem = result.kind === "denied" ? `Chrome did not allow Scope on ${result.origin}.`
-    : result.kind === "error" ? `Scope could not start on ${result.origin}: ${result.message}`
-      : result.kind === "unsupported" ? "Scope works on http and https pages only."
-        : ""
-  void chrome.action.setBadgeText({ tabId, text: problem ? "!" : "" }).catch(() => undefined)
-  if (problem) void chrome.action.setTitle({ tabId, title: problem }).catch(() => undefined)
+  const problem = problemOf(result)
+  // A tab that has closed has no badge; the problem then reaches the console only.
+  const warnBadge = warnFailure(`Legato Scope badge${problem ? ` (${problem})` : ""}`)
+  void chrome.action.setBadgeText({ tabId, text: problem ? "!" : "" }).catch(warnBadge)
+  if (problem) void chrome.action.setTitle({ tabId, title: problem }).catch(warnBadge)
 }
 
 // The configured Legato, once the person has let the extension reach it.
@@ -100,6 +111,7 @@ async function scopePanelState(tabId: number): Promise<ScopePanelState | null> {
   const allowed = await scopeOrigins.isAllowed(origin)
   let pinMode = false
   if (allowed) {
+    // codeeval-ignore lost-errors/error-to-success: a tab with no Scope script yet (opened before it was registered) is not in pin mode
     const answer = await chrome.tabs.sendMessage(tabId, { type: "scopePinState" }).catch(() => undefined) as { pinMode?: unknown } | undefined
     pinMode = answer?.pinMode === true
   }
@@ -143,7 +155,7 @@ export function startScope(): void {
     if (info.menuItemId === SCOPE_MENU && tab) runScopeAction(tab)
   })
   const sync = (): void => {
-    void scopeOrigins.list().catch((error: unknown) => console.warn("Legato Scope sites:", error instanceof Error ? error.message : String(error)))
+    void scopeOrigins.list().catch(warnFailure("Legato Scope sites"))
   }
   chrome.runtime.onInstalled.addListener(sync)
   chrome.runtime.onStartup.addListener(sync)

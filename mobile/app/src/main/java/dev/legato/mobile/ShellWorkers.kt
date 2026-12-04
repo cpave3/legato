@@ -27,6 +27,7 @@ class WorkerPairing(val address: String, val phrase: JSONArray, val expiresAt: A
 class WorkerPairingClient(private val http: ServerHttp, private val address: String) {
     fun open(): WorkerPairing {
         val (status, text) = http.call("POST", "/api/pairing", JSONObject().put("purpose", "main"))
+        // codeeval-ignore lost-errors/error-to-success: an answer that is not JSON is refused below with a ServerError that says so, or that names the status
         val json = runCatching { JSONObject(text) }.getOrNull()
         if (status !in 200..299) {
             throw ServerError(json?.optString("error")?.takeIf { it.isNotBlank() } ?: "The server answered $status.")
@@ -35,6 +36,7 @@ class WorkerPairingClient(private val http: ServerHttp, private val address: Str
         // A server from before handoff ignores the purpose and opens a
         // phone's request, which no main can use: take it back.
         if (json.opt("purpose") != "main") {
+            // codeeval-ignore lost-errors/empty-handler: taking back the phone's request is best effort (it expires on its own); the error thrown next is what the person sees
             runCatching { http.call("DELETE", "/api/pairing", null) }
             throw ServerError("This server is too old to be a worker. Update Legato on it, then try again.")
         }

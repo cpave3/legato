@@ -187,7 +187,8 @@ func (f *WorkFacts) landable() []*WorkPRFact {
 	for range open {
 		for _, pr := range open {
 			base := func(base *WorkPRFact) bool { return held[base] && pr.stackedOn(base) }
-			held[pr] = held[pr] || f.waitsFor(pr, false) || ((f.waitsFor(pr, true) || slices.ContainsFunc(open, base)) && f.finished(pr))
+			heldByReview := f.waitsFor(pr, true) || slices.ContainsFunc(open, base)
+			held[pr] = held[pr] || f.waitsFor(pr, false) || (heldByReview && f.finished(pr))
 		}
 	}
 	return slices.DeleteFunc(open, func(pr *WorkPRFact) bool { return held[pr] })
@@ -210,7 +211,10 @@ func (f *WorkFacts) finished(pr *WorkPRFact) bool {
 	if pr.failing() != "" {
 		return false
 	}
-	return pr.Verdict.State == PRReady || (pr.onlyReviewLeft() && (len(pr.ApprovedBy) > 0 || f.reviewOwed(pr)))
+	if pr.Verdict.State == PRReady {
+		return true
+	}
+	return pr.onlyReviewLeft() && (len(pr.ApprovedBy) > 0 || f.reviewOwed(pr))
 }
 
 // reviewOwed says someone else owes a pull request its review.

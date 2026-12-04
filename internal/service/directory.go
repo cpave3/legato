@@ -143,6 +143,7 @@ func (s *DirectoryService) configuredPresets(ctx context.Context) []DirectoryPre
 		return append([]DirectoryPreset(nil), s.configured...)
 	}
 	listed, err := s.repositories.DirectoryPresets(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: only the repositories' folders are missing then; the saved presets and the suggestions still come, and the next ask reads the repositories again
 	if err != nil {
 		log.Printf("directories: the repositories' folders: %v", err)
 	}
@@ -249,6 +250,7 @@ func (s *DirectoryService) Suggest(ctx context.Context, query string, limit int)
 	}
 
 	entries, err := os.ReadDir(dir)
+	// codeeval-ignore lost-errors/error-to-success: a typed folder that cannot be listed (not there yet, or not readable) has no suggestions: an answer for the person typing, not a failure
 	if err != nil {
 		return result, nil
 	}

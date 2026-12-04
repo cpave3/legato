@@ -12,6 +12,7 @@ export function viteFileOf(pathname: string): string | null {
   let path: string
   try {
     path = decodeURIComponent(pathname)
+  // codeeval-ignore lost-errors/error-to-success: a path that does not decode names no project file
   } catch {
     return null
   }
@@ -28,6 +29,7 @@ function fileUrlPath(url: URL): string | null {
   let path: string
   try {
     path = decodeURIComponent(url.pathname)
+  // codeeval-ignore lost-errors/error-to-success: a path that does not decode names no file
   } catch {
     return null
   }
@@ -70,6 +72,7 @@ export const viteResolver: SourceResolver = {
     let url: URL
     try {
       url = new URL(frame.url)
+    // codeeval-ignore lost-errors/error-to-success: a frame that is not an address is not this resolver's to place
     } catch {
       return null
     }

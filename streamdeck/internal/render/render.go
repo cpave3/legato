@@ -118,7 +118,6 @@ func Agent(activity, lane, taskID string, workingSeconds, waitingSeconds, contex
 			barWidth, color)
 	}
 
-	// ID text
 	idText := escapeXML(lastChars(taskID, 4))
 	idBar := fmt.Sprintf(`<text x="72" y="130" fill="#a1a1aa" font-family="monospace" font-size="18" font-weight="700" text-anchor="middle">%s</text>`,
 		idText)

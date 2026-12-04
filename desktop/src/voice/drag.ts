@@ -21,6 +21,7 @@ export function useWidgetDrag() {
   const swallow = useRef(false)
 
   const send = (g: Grip, cmd: string, args?: Record<string, number>) => {
+    // codeeval-ignore lost-errors/empty-handler: one move at a time must go on after a failed one; a move that fails leaves the widget where it was, which the person sees
     g.queue = g.queue.then(() => invoke(cmd, args)).catch(() => {})
     return g.queue
   }
@@ -47,6 +48,7 @@ export function useWidgetDrag() {
       if (!g.dragging) {
         if (Math.hypot(dx, dy) < DRAG_FROM) return
         g.dragging = true
+        // codeeval-ignore lost-errors/empty-handler: without the capture the drag still follows moves over the widget; the pointer may already be gone
         try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* jsdom, or the pointer is gone */ }
         send(g, "voice_widget_drag_start")
       }

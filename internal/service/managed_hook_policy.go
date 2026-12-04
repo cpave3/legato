@@ -313,6 +313,7 @@ func (a *agentService) decideManagedHooks(ctx context.Context, req CapabilityReq
 		return nil, false
 	}
 	hooks, chosen := executionHookRecords(set)
+	// codeeval-ignore lost-errors/log-and-continue: the hooks are given and run either way (capabilities never stop a spawn); without the record the hooks page shows none and holdStop holds no Stop for them
 	if err := a.store.RecordExecutionManagedHooks(ctx, store.ManagedHooksOwner{ExecutionID: req.ExecutionID, TaskID: req.TaskID, Slot: req.Slot}, hooks, chosen); err != nil {
 		log.Printf("managed hooks: recording for %s (%s): %v", req.TaskID, req.ExecutionID, err)
 	}

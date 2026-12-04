@@ -274,6 +274,7 @@ func (w *ApprovalWatcher) follow(ctx context.Context, watch *approvalWatch) {
 		if received {
 			failures = 0
 		} else if failures++; failures >= approvalWatchAttempts {
+			// codeeval-ignore lost-errors/log-and-continue: after approvalWatchAttempts failures the watch is dropped (forget) and the next Reconcile follows a live agent again
 			if err != nil {
 				log.Printf("approvals: following %s: %v", watch.AgentID(), err)
 			}

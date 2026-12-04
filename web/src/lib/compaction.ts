@@ -3,6 +3,7 @@
 // POST /api/agents/{id}/compact. The agent's events say how it went.
 
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 
 // compactCommand reads "/compact" and "/compact <focus>" typed in the
 // composer: the focus is what the summary should keep, which only Claude
@@ -67,12 +68,6 @@ export async function compactAgent(baseUrl: string, agentId: string, instruction
     body: JSON.stringify(instructions ? { instructions } : {}),
   })
   if (res.ok) return
-  let reason = `Legato did not compact the agent (${res.status})`
-  try {
-    const body = await res.json()
-    if (typeof body?.error === "string" && body.error) reason = body.error
-  } catch {
-    // The status says enough.
-  }
-  throw new Error(reason)
+  const body = await jsonOrNull(res)
+  throw new Error(typeof body?.error === "string" && body.error ? body.error : `Legato did not compact the agent (${res.status})`)
 }

@@ -13,7 +13,7 @@ export function useServerTint(url: string): string {
         if (!response.ok) return ""
         const meta = await response.json()
         return typeof meta?.tint === "string" ? meta.tint : ""
-      } catch {
+      } catch { // codeeval-ignore lost-errors/error-to-success: another server that cannot be reached has no tint to show; its row says it is unreachable
         return ""
       }
     },
@@ -34,7 +34,7 @@ export function useServerVersion(url: string): string {
         if (!response.ok) return ""
         const meta = await response.json()
         return typeof meta?.version === "string" ? meta.version : ""
-      } catch {
+      } catch { // codeeval-ignore lost-errors/error-to-success: another server that cannot be reached has no version to show; its row says it is unreachable
         return ""
       }
     }

@@ -191,9 +191,11 @@ export function fieldApplies(field: FormField, name: string, value: Record<strin
   return !field.when || field.when.key.split(".").reduce<unknown>((node, key) => node !== null && typeof node === "object" ? (node as Record<string, unknown>)[key] : undefined, value) === field.when.is
 }
 
+const nameLabels = new Map([["pattern", "Pattern"], ["vault", "Vault"], ["path", "Path"]])
+
 export function formFor(listKey: string, nameField?: string): ListForm {
   return listForms[listKey] ?? {
-    name: { label: nameField === "pattern" ? "Pattern" : nameField === "vault" ? "Vault" : nameField === "path" ? "Path" : "Name" },
+    name: { label: nameLabels.get(nameField ?? "") ?? "Name" },
     fields: [], empty: "None yet.", add: "Add",
   }
 }

@@ -78,6 +78,34 @@ describe("useWebSocketProvider", () => {
     expect(FakeWebSocket.made.length).toBe(2)
   })
 
+  it("gives every handler a message even when one throws, and reports what it threw", () => {
+    const reported = vi.spyOn(console, "error").mockImplementation(() => {})
+    const { result } = renderHook(() => useWebSocketProvider("ws://localhost/ws"))
+    const broken = new Error("handler broke")
+    const seen: unknown[] = []
+    act(() => {
+      result.current.subscribe(() => { throw broken })
+      result.current.subscribe((message) => { seen.push(message) })
+    })
+    act(() => latest().open())
+
+    act(() => latest().onmessage?.({ data: JSON.stringify({ type: "agents_changed" }) }))
+
+    expect(seen).toEqual([{ type: "agents_changed" }])
+    expect(reported).toHaveBeenCalledWith(expect.any(String), broken)
+  })
+
+  it("drops a frame that is not JSON without calling any handler", () => {
+    const { result } = renderHook(() => useWebSocketProvider("ws://localhost/ws"))
+    const handler = vi.fn()
+    act(() => { result.current.subscribe(handler) })
+    act(() => latest().open())
+
+    act(() => latest().onmessage?.({ data: "not json" }))
+
+    expect(handler).not.toHaveBeenCalled()
+  })
+
   it("counts the connection as lost only after ten seconds without one", () => {
     const { result } = renderHook(() => useWebSocketProvider("ws://localhost/ws"))
     act(() => latest().open())

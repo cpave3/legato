@@ -423,8 +423,11 @@ func (s *WorkflowService) agentOutputs(ctx context.Context, step store.WorkflowS
 	branch, _, _ := gitrepo.Head(workingDir)
 	out["branch"], out["top_branch"] = branch, branch
 	clone, err := s.store.JobCloneByPath(ctx, workingDir)
+	if errors.Is(err, store.ErrNotFound) {
+		return out, nil // not a job clone: no clone, stack or pull requests
+	}
 	if err != nil {
-		return out, nil
+		return out, fmt.Errorf("reading the clone at %s: %w", workingDir, err)
 	}
 	out["clone_id"] = clone.ID
 	var stack []TaskStackBranch
@@ -586,8 +589,9 @@ func (s *WorkflowService) fillRecordedOutputs(ctx context.Context, advance *stor
 	}
 	encoded, _ := json.Marshal(outputs)
 	if err := s.store.MergeWorkflowStepOutputs(ctx, advance.Step.RunID, advance.Step.Path, string(encoded)); err != nil {
-		log.Printf("workflow run %s step %s: filling its outputs: %v", advance.Step.RunID, advance.Step.Path, err)
-		return true, nil
+		// The advance stays due, for a later reconcile: the run does not
+		// move on without the outputs a later step may read.
+		return false, fmt.Errorf("workflow run %s step %s: filling its outputs: %w", advance.Step.RunID, advance.Step.Path, err)
 	}
 	advance.Step.OutputsJSON = string(encoded)
 	return true, nil

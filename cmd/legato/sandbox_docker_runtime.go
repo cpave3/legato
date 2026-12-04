@@ -78,6 +78,7 @@ func startDockerHost(ctx context.Context, cfg *config.Config, db *store.Store, b
 	upstream, _ := dockerUpstream(cfg)
 	h := &dockerHost{cfg: cfg, db: db, docker: docker, upstream: upstream, servers: map[string]*http.Server{},
 		lockPath: filepath.Join(config.ResolveDataDir(cfg), dockerProxyLock)}
+	// codeeval-ignore lost-errors/log-and-continue: Docker may start after Legato: the sockets pass requests on once it answers, as the log line says
 	if err := upstream.Ping(ctx); err != nil {
 		log.Printf("docker: %s does not answer yet (%v); sandboxed agents' Docker sockets will pass requests to it once it does", upstream, err)
 	}

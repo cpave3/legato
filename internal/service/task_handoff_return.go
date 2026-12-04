@@ -145,6 +145,7 @@ func (s *HandoffWorkerService) stopAgent(ctx context.Context, h *store.Handoff) 
 	}
 	// Every slot: the author's and a reviewer's.
 	if stopper, ok := s.opts.Agents.(TaskAgentsStopper); ok {
+		// codeeval-ignore lost-errors/log-and-continue: the handoff ends as the main asked; an agent tmux could not stop is listed running on this worker for the operator to stop
 		if err := stopper.StopTaskAgents(ctx, h.TaskID); err != nil {
 			log.Printf("handoff %s: stopping its agents: %v", h.HandoffID, err)
 		}

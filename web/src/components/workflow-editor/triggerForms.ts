@@ -19,16 +19,6 @@ export function operatorOf(condition: Condition): Operator {
   return OPERATORS.find(op => op in condition) ?? "equals"
 }
 
-/** scalar reads a typed value as YAML would: true, false and numbers are
- * themselves, anything else text. */
-export function scalar(text: string): unknown {
-  const value = text.trim()
-  if (value === "true") return true
-  if (value === "false") return false
-  if (value !== "" && /^-?\d+(\.\d+)?$/.test(value)) return Number(value)
-  return value
-}
-
 export function scalarText(value: unknown): string {
   if (value === undefined || value === null) return ""
   return typeof value === "string" ? value : String(value)

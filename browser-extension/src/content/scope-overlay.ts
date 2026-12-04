@@ -1,6 +1,10 @@
 import type { ClearedStore, DraftStore } from "../scope-drafts"
-import { MAX_PINS_PER_BATCH, type Box, type PinTarget, type ScopeBatchResult, type ScopeDraft, type ScopePin, type SentPin, type SentPinState } from "../scope-types"
+import type { PinTarget, ScopeBatchResult, ScopeDraft, ScopePin, SentPin } from "../scope-types"
 import { LEGATO_MONO, LEGATO_SANS, loadLegatoFonts } from "./fonts"
+import { createMarkerLayer, createPopoverSlot, domBuilders, pinPopover, sentControls, sentPopover, type Marker, type MarkerLayer, type PinEditor, type PopoverSlot, type Say } from "./scope-overlay-parts"
+import { STATE_GLYPHS, STATE_LABELS, describeElement, isResolved, messageOf, pathOf, sentTarget, visibleSent, type OverlayState } from "./scope-overlay-pins"
+import { createEditTracker, flushEdits, sendBatch, sendDrafts } from "./scope-overlay-send"
+import { createTray } from "./scope-overlay-tray"
 
 // screenshotError says why a pin has no screenshot when Chrome refused one;
 // the pin is kept without it.
@@ -43,10 +47,7 @@ export type ScopeOverlay = {
   destroy: () => void
 }
 
-// What the person interacts with: a marker on the page, and the element it
-// is on (null when it cannot be found any more).
-type Marker = { key: string; label: string; anchor: Element | null; box: Box; button: HTMLButtonElement; target?: PinTarget }
-
+// The page's presses and clicks pin mode keeps from the page.
 const BLOCKED = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick"]
 
 // The web app's lw- colours (web/src/index.css) and Geist, as the sidebar has them.
@@ -121,21 +122,9 @@ button.act:disabled { opacity: .5; cursor: default; }
 .send { display: flex; justify-content: flex-end; }
 `
 
-const RESOLVED = new Set<SentPinState>(["fixed", "wont_fix"])
-const STATE_LABELS: Record<SentPinState, string> = { sent: "Sent", delivered: "Delivered", fixed: "Fixed", wont_fix: "Won't fix" }
-const STATE_GLYPHS: Record<SentPinState, string> = { sent: "↑", delivered: "→", fixed: "✓", wont_fix: "✕" }
+const PAGE_PRESSES = ["pointerdown", "mousedown", "touchstart", "focusin", "keydown"]
 
-function pathOf(url: string): string {
-  try {
-    const parsed = new URL(url)
-    return `${parsed.pathname}${parsed.search}`
-  } catch {
-    return url
-  }
-}
-
-export function createScopeOverlay(doc: Document, win: Window, deps: ScopeOverlayDeps): ScopeOverlay {
-  loadLegatoFonts(doc)
+function buildLayer(doc: Document) {
   const host = doc.createElement("legato-scope")
   host.style.cssText = "all: initial; position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;"
   const root = host.attachShadow({ mode: "closed" })
@@ -145,524 +134,236 @@ export function createScopeOverlay(doc: Document, win: Window, deps: ScopeOverla
   layer.className = "layer"
   const outline = doc.createElement("div")
   outline.className = "outline"
-  const markers = doc.createElement("div")
+  const markerBox = doc.createElement("div")
   root.append(style, layer)
-  layer.append(outline, markers)
+  layer.append(outline, markerBox)
+  // The overlay's own presses stay its own: a page's modal would hear them
+  // as a press outside it.
+  for (const type of PAGE_PRESSES) layer.addEventListener(type, (event) => event.stopPropagation())
+  return { host, root, layer, outline, markerBox }
+}
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] => {
-    const node = doc.createElement(tag)
-    if (className) node.className = className
-    if (text) node.textContent = text
-    return node
+const isElement = (node: unknown): node is Element => (node as Node | null)?.nodeType === 1
+
+function targetOf(event: Event): Element | null {
+  const first = event.composedPath()[0]
+  if (isElement(first)) return first
+  return isElement(event.target) ? event.target : null
+}
+
+// A press on the page in pin mode is kept from the page; a click pins its
+// element, unless a popover is open. Presses on the overlay are its own.
+function pressedElement(event: Event, host: HTMLElement, popoverOpen: boolean): Element | null {
+  if (event.composedPath().includes(host)) return null
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  if (event.type !== "click" || popoverOpen) return null
+  return targetOf(event)
+}
+
+// Outlines the element under the pointer, and nothing over the overlay.
+function outlineUnder(event: Event, host: HTMLElement, outline: HTMLElement): void {
+  if (event.composedPath().includes(host)) { outline.style.display = "none"; return }
+  const target = targetOf(event)
+  if (!target) return
+  const rect = target.getBoundingClientRect()
+  outline.style.display = "block"
+  outline.style.left = `${rect.left}px`
+  outline.style.top = `${rect.top}px`
+  outline.style.width = `${rect.width}px`
+  outline.style.height = `${rect.height}px`
+}
+
+type PageHandlers = { block: (event: Event) => void; hover: (event: Event) => void; keydown: (event: KeyboardEvent) => void; schedule: () => void }
+
+// The page's events the overlay takes; answers what gives them back.
+function listenToPage(win: Window, handlers: PageHandlers): () => void {
+  for (const type of BLOCKED) win.addEventListener(type, handlers.block, { capture: true })
+  win.addEventListener("pointermove", handlers.hover, { capture: true, passive: true })
+  win.addEventListener("keydown", handlers.keydown, { capture: true })
+  win.addEventListener("scroll", handlers.schedule, { capture: true, passive: true })
+  win.addEventListener("resize", handlers.schedule, { passive: true })
+  return () => {
+    for (const type of BLOCKED) win.removeEventListener(type, handlers.block, { capture: true })
+    win.removeEventListener("pointermove", handlers.hover, { capture: true })
+    win.removeEventListener("keydown", handlers.keydown, { capture: true })
+    win.removeEventListener("scroll", handlers.schedule, { capture: true })
+    win.removeEventListener("resize", handlers.schedule)
   }
-  const button = (label: string, action: string, accent = false): HTMLButtonElement => {
-    const node = el("button", accent ? "act accent" : "act", label)
-    node.type = "button"
-    node.dataset.action = action
-    return node
+}
+
+// Captures a clicked element's context with the overlay hidden, or says why
+// it could not.
+async function captureHidden(host: HTMLElement, capture: () => Promise<CapturedPin>, say: Say): Promise<CapturedPin | null> {
+  host.style.visibility = "hidden"
+  try {
+    return await capture()
+  } catch (error) {
+    say(messageOf(error), "error")
+    return null
+  } finally {
+    host.style.visibility = ""
+  }
+}
+
+// Reads the drafts and the cleared sent pins as stored.
+async function readStored(state: OverlayState, deps: ScopeOverlayDeps, drafts = true): Promise<void> {
+  if (drafts) state.drafts = await deps.store.list()
+  if (deps.sent) state.cleared = new Set(await deps.sent.cleared.list())
+}
+
+type MarkerOpeners = { draft: (draft: ScopeDraft, marker: Marker) => void; sent: (pin: SentPin, marker: Marker) => void }
+
+// The markers of this page: its drafts, numbered as in the tray, then its
+// sent pins with their states. A pin being placed keeps its marker.
+function drawMarkers(markers: MarkerLayer, popover: PopoverSlot, state: OverlayState, page: { href: string; locate: ScopeOverlayDeps["locate"]; open: MarkerOpeners }): void {
+  markers.keepOnly(popover.pending())
+  const here = pathOf(page.href)
+  state.drafts.forEach((draft, index) => {
+    if (pathOf(draft.pin.page.url) !== here) return
+    const { target } = draft.pin
+    const marker = markers.add({ key: draft.id, label: String(index + 1), anchor: page.locate(target), box: target.box, target })
+    marker.button.setAttribute("aria-label", `Pin ${index + 1}: ${draft.pin.comment}`)
+    marker.button.title = draft.pin.comment
+    page.open.draft(draft, marker)
+  })
+  for (const pin of visibleSent(state).filter((sent) => pathOf(sent.url) === here)) {
+    const target = sentTarget(pin)
+    const marker = markers.add({ key: `sent:${pin.id}`, label: STATE_GLYPHS[pin.state], anchor: page.locate(target), box: pin.box, target })
+    marker.button.dataset.state = pin.state
+    marker.button.setAttribute("aria-label", `${STATE_LABELS[pin.state]}: ${pin.comment}`)
+    marker.button.title = pin.note ? `${pin.comment}\n— ${pin.note}` : pin.comment
+    page.open.sent(pin, marker)
+  }
+}
+
+export function createScopeOverlay(doc: Document, win: Window, deps: ScopeOverlayDeps): ScopeOverlay {
+  loadLegatoFonts(doc)
+  const { host, root, layer, outline, markerBox } = buildLayer(doc)
+  const build = domBuilders(doc)
+  const state: OverlayState = { pinning: false, drafts: [], sentPins: [], cleared: new Set(), sending: false, destroyed: false }
+  const markers = createMarkerLayer(build, win, markerBox)
+  const popover = createPopoverSlot(layer, win, markers)
+  const edits = createEditTracker()
+  const sent = deps.sent
+
+  const redraw = (): void => {
+    drawMarkers(markers, popover, state, { href: win.location.href, locate: deps.locate, open: { draft: openDraft, sent: (pin, marker) => marker.button.addEventListener("click", () => openSent(pin, marker.button)) } })
+    tray.render(state)
+  }
+  const refresh = async (drafts = true): Promise<void> => {
+    await readStored(state, deps, drafts)
+    if (!state.destroyed) redraw()
+  }
+  const say: Say = (message, kind, quiet) => {
+    tray.say(message, kind, quiet)
+    tray.render(state)
   }
 
-  // The tray: every draft of the site, with pin mode's switch.
-  const tray = el("section", "tray panel")
-  tray.setAttribute("aria-label", "Legato Scope")
-  tray.dataset.collapsed = "false"
-  const header = el("header")
-  const mark = el("span", "mark", "♩")
-  mark.setAttribute("aria-hidden", "true")
-  const title = el("span", "title")
-  const pinToggle = button("Pin", "pin-mode")
-  pinToggle.title = "Pin mode: click an element to pin it (Esc to stop)"
-  const collapse = button("▾", "collapse")
-  collapse.setAttribute("aria-label", "Collapse")
-  header.append(mark, title, pinToggle, collapse)
-  const body = el("div", "body")
-  const list = el("div", "drafts")
-  const status = el("div", "status")
-  status.setAttribute("role", "status")
-  const sendRow = el("div", "send")
-  const sendButton = button("Send", "send", true)
-  sendRow.append(sendButton)
-  const sentHeader = el("div", "section")
-  const clearResolved = button("Clear resolved", "clear-resolved")
-  sentHeader.append(el("span", "", "Sent"), clearResolved)
-  const sentList = el("div", "sent-list")
-  body.append(list, sendRow, sentHeader, sentList, status)
-  tray.append(header, body)
-  layer.append(tray)
-
-  let pinning = false
-  let drafts: ScopeDraft[] = []
-  // Changes to drafts made in the panel and not stored yet: Send waits for
-  // them, so it never sends a comment older than the one shown.
-  const edits = new Set<Promise<unknown>>()
-  const track = (change: Promise<unknown>): void => {
-    edits.add(change)
-    void change.catch(() => undefined).finally(() => edits.delete(change))
-  }
-  let markerList: Marker[] = []
-  let popover: HTMLElement | null = null
-  let pending: { captured: CapturedPin; element: Element; marker: Marker } | null = null
-  let destroyed = false
-  let sentPins: SentPin[] = []
-  let cleared = new Set<string>()
-  let sending = false
-
-  const ours = (event: Event): boolean => event.composedPath().includes(host)
-  const targetOf = (event: Event): Element | null => {
-    const isElement = (node: unknown): node is Element => (node as Node | null)?.nodeType === 1
-    const first = event.composedPath()[0]
-    return isElement(first) ? first : isElement(event.target) ? event.target : null
-  }
-
-  // Where a marker goes: the top left corner of its element, or its saved
-  // place in the page when the element is gone.
-  const place = (marker: Marker): void => {
-    let left: number
-    let top: number
-    if (marker.anchor?.isConnected) {
-      const rect = marker.anchor.getBoundingClientRect()
-      left = rect.left
-      top = rect.top
-      marker.button.dataset.lost = "false"
-    } else {
-      left = marker.box.x - win.scrollX
-      top = marker.box.y - win.scrollY
-      marker.button.dataset.lost = "true"
-    }
-    marker.button.style.left = `${Math.round(left - 10)}px`
-    marker.button.style.top = `${Math.round(top - 10)}px`
-  }
-  const reposition = (): void => { for (const marker of markerList) place(marker) }
-  let frame = false
-  const schedule = (): void => {
-    if (frame || destroyed) return
-    frame = true
-    const run = () => { frame = false; reposition() }
-    if (typeof win.requestAnimationFrame === "function") win.requestAnimationFrame(run)
-    else win.setTimeout(run, 16)
-  }
-
-  // Closing drops a pin being placed, unless it is the one being opened.
-  const closePopover = (keep?: Marker): void => {
-    popover?.remove()
-    popover = null
-    if (pending && pending.marker !== keep) {
-      pending.marker.button.remove()
-      markerList = markerList.filter((marker) => marker !== pending!.marker)
-      pending = null
-    }
-  }
-
-  const openPopover = (marker: Marker, options: { comment: string; meta: string; onSave: (comment: string) => Promise<void>; onDelete?: () => Promise<void> }): void => {
-    closePopover(marker)
-    const panel = el("div", "popover panel")
-    panel.setAttribute("role", "dialog")
-    panel.setAttribute("aria-label", `Pin ${marker.label}`)
-    const meta = el("div", "meta mono", options.meta)
-    const text = el("textarea")
-    text.placeholder = "What should change here?"
-    text.value = options.comment
-    const row = el("div", "row")
-    const save = button("Save", "save", true)
-    const cancel = button("Cancel", "cancel")
-    save.disabled = !text.value.trim()
-    text.addEventListener("input", () => { save.disabled = !text.value.trim() })
-    text.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !save.disabled) save.click()
-      if (event.key === "Escape") { event.stopPropagation(); cancel.click() }
+  const openPin = (marker: Marker, editor: PinEditor): void => {
+    popover.close(marker)
+    const { panel, text } = pinPopover(build, marker.label, editor, {
+      done: () => { popover.settle(marker); popover.close(); return refresh() },
+      cancel: () => popover.close(),
     })
-    save.addEventListener("click", () => {
-      const comment = text.value.trim()
-      if (!comment) return
-      save.disabled = true
-      void options.onSave(comment).then(() => {
-        if (pending?.marker === marker) pending = null
-        closePopover()
-        return refresh()
-      })
-    })
-    cancel.addEventListener("click", () => closePopover())
-    if (options.onDelete) {
-      const remove = button("Delete", "delete")
-      remove.addEventListener("click", () => { void options.onDelete!().then(() => { closePopover(); return refresh() }) })
-      row.append(remove)
-    }
-    row.append(cancel, save)
-    panel.append(meta, text, row)
-    layer.append(panel)
-    popover = panel
-    const rect = marker.button.getBoundingClientRect()
-    const left = Math.max(8, Math.min(rect.left + 28, win.innerWidth - 288))
-    const top = Math.max(8, Math.min(rect.top, win.innerHeight - 180))
-    panel.style.left = `${left}px`
-    panel.style.top = `${top}px`
+    popover.show(panel, marker.button, 180)
     text.focus()
   }
-
-  const makeMarker = (key: string, label: string, anchor: Element | null, box: Box, target?: PinTarget): Marker => {
-    const node = el("button", "marker", label)
-    node.type = "button"
-    const marker: Marker = { key, label, anchor, box, button: node, target }
-    markers.append(node)
-    markerList.push(marker)
-    place(marker)
-    return marker
+  function openDraft(draft: ScopeDraft, marker: Marker): void {
+    marker.button.addEventListener("click", () => openPin(marker, {
+      comment: draft.pin.comment,
+      meta: draft.pin.target.selectors[0] ?? "",
+      onSave: (comment) => deps.store.update(draft.id, comment),
+      onDelete: () => deps.store.remove(draft.id),
+    }))
+  }
+  const controls = (pin: SentPin) => (sent ? sentControls(pin, sent, () => popover.close(), say) : null)
+  function openSent(pin: SentPin, anchor: Element): void {
+    popover.close()
+    popover.show(sentPopover(build, pin, controls(pin), () => popover.close()), anchor, 220)
   }
 
   const capturePin = async (element: Element): Promise<void> => {
     outline.style.display = "none"
-    host.style.visibility = "hidden"
-    let captured: CapturedPin
-    try {
-      captured = await deps.capture(element)
-    } catch (error) {
-      say(error instanceof Error ? error.message : String(error), "error")
-      return
-    } finally {
-      host.style.visibility = ""
-    }
-    if (destroyed) return
+    const captured = await captureHidden(host, () => deps.capture(element), say)
+    if (!captured || state.destroyed) return
     if (captured.screenshotError) say(`No screenshot: ${captured.screenshotError}`, "error")
-    const marker = makeMarker("pending", String(drafts.length + 1), element, captured.pin.target.box)
+    const marker = markers.add({ key: "pending", label: String(state.drafts.length + 1), anchor: element, box: captured.pin.target.box })
     marker.button.dataset.pending = "true"
-    pending = { captured, element, marker }
-    openPopover(marker, {
+    popover.hold(marker)
+    openPin(marker, {
       comment: "",
-      meta: describe(element),
-      onSave: async (comment) => {
-        const id = deps.newId()
-        await deps.store.add({
-          id,
-          createdAt: deps.now(),
-          hasScreenshot: false,
-          pin: { ...captured.pin, comment },
-        }, captured.screenshot || undefined)
-      },
+      meta: describeElement(element),
+      onSave: (comment) => deps.store.add({ id: deps.newId(), createdAt: deps.now(), hasScreenshot: false, pin: { ...captured.pin, comment } }, captured.screenshot || undefined),
     })
-  }
-
-  const describe = (element: Element): string => {
-    const tag = element.tagName.toLowerCase()
-    const id = element.id ? `#${element.id}` : ""
-    const classes = [...element.classList].slice(0, 2).map((name) => `.${name}`).join("")
-    return `${tag}${id}${classes}`
-  }
-
-  const block = (event: Event): void => {
-    if (!pinning || ours(event)) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
-    if (event.type !== "click" || popover) return
-    const target = targetOf(event)
-    if (target) void capturePin(target)
-  }
-  const hover = (event: Event): void => {
-    if (!pinning || popover) return
-    if (ours(event)) { outline.style.display = "none"; return }
-    const target = targetOf(event)
-    if (!target) return
-    const rect = target.getBoundingClientRect()
-    outline.style.display = "block"
-    outline.style.left = `${rect.left}px`
-    outline.style.top = `${rect.top}px`
-    outline.style.width = `${rect.width}px`
-    outline.style.height = `${rect.height}px`
-  }
-  const keydown = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape") return
-    if (popover) { closePopover(); return }
-    if (pinning) setPinMode(false)
-  }
-
-  for (const type of BLOCKED) win.addEventListener(type, block, { capture: true })
-  win.addEventListener("pointermove", hover, { capture: true, passive: true })
-  win.addEventListener("keydown", keydown, { capture: true })
-  win.addEventListener("scroll", schedule, { capture: true, passive: true })
-  win.addEventListener("resize", schedule, { passive: true })
-
-  // A quiet message is shown when the tray is, but does not open it: Legato
-  // being unreachable is news on a page only when there is something to send.
-  const say = (message: string, kind: "info" | "error" | "success" = "info", quiet = false): void => {
-    status.dataset.quiet = String(quiet)
-    status.textContent = message
-    status.dataset.kind = kind
-    renderTray()
-  }
-
-  const visibleSent = (): SentPin[] => sentPins.filter((pin) => !(RESOLVED.has(pin.state) && cleared.has(pin.id)))
-
-  const renderTray = (): void => {
-    const count = drafts.length
-    const shown = visibleSent()
-    const batch = Math.min(count, MAX_PINS_PER_BATCH)
-    sendRow.style.display = deps.sent && count > 0 ? "flex" : "none"
-    sendButton.textContent = sending ? "Sending…" : batch === 1 ? "Send 1 pin" : `Send ${batch} pins`
-    sendButton.disabled = sending || count === 0
-    sentHeader.style.display = shown.length > 0 ? "flex" : "none"
-    clearResolved.style.display = shown.some((pin) => RESOLVED.has(pin.state)) ? "inline-block" : "none"
-    sentList.replaceChildren(...shown.map((pin) => sentRow(pin)))
-    title.replaceChildren("Scope ", el("small", "", count === 1 ? "· 1 draft" : `· ${count} drafts`))
-    pinToggle.setAttribute("aria-pressed", String(pinning))
-    pinToggle.textContent = pinning ? "Pinning" : "Pin"
-    tray.dataset.visible = String(pinning || count > 0 || shown.length > 0 || (Boolean(status.textContent) && status.dataset.quiet !== "true"))
-    const rows = new Map([...list.querySelectorAll<HTMLElement>(".draft")].map((row) => [row.dataset.id!, row]))
-    const next: HTMLElement[] = []
-    drafts.forEach((draft, index) => {
-      let row = rows.get(draft.id)
-      if (!row) {
-        row = el("div", "draft")
-        row.dataset.id = draft.id
-        const num = el("span", "num")
-        const page = el("span", "page mono")
-        const text = el("textarea")
-        text.setAttribute("aria-label", "Comment")
-        text.addEventListener("change", () => {
-          const comment = text.value.trim()
-          if (comment) track(deps.store.update(draft.id, comment).then(refresh))
-        })
-        const actions = el("div", "row")
-        const remove = button("Delete", "delete")
-        remove.addEventListener("click", () => { track(deps.store.remove(draft.id).then(refresh)) })
-        actions.append(remove)
-        row.append(num, page, text, actions)
-      }
-      row.querySelector(".num")!.textContent = String(index + 1)
-      row.querySelector(".page")!.textContent = pathOf(draft.pin.page.url)
-      const text = row.querySelector("textarea")!
-      if (root.activeElement !== text) text.value = draft.pin.comment
-      next.push(row)
-    })
-    if (next.length === 0) next.push(el("p", "empty", pinning ? "Click an element on the page to pin it." : "No drafts."))
-    list.replaceChildren(...next)
-  }
-
-  const renderMarkers = (): void => {
-    const kept = pending ? [pending.marker] : []
-    for (const marker of markerList) if (!kept.includes(marker)) marker.button.remove()
-    markerList = kept
-    const here = pathOf(win.location.href)
-    drafts.forEach((draft, index) => {
-      if (pathOf(draft.pin.page.url) !== here) return
-      const marker = makeMarker(draft.id, String(index + 1), deps.locate(draft.pin.target), draft.pin.target.box, draft.pin.target)
-      marker.button.setAttribute("aria-label", `Pin ${index + 1}: ${draft.pin.comment}`)
-      marker.button.title = draft.pin.comment
-      marker.button.addEventListener("click", () => openPopover(marker, {
-        comment: draft.pin.comment,
-        meta: draft.pin.target.selectors[0] ?? "",
-        onSave: (comment) => deps.store.update(draft.id, comment),
-        onDelete: () => deps.store.remove(draft.id),
-      }))
-    })
-    renderSentMarkers()
-  }
-
-  // A sent pin's popover: its comment and the agent's note, and what can be
-  // done with it in its state.
-  const openSentPopover = (pin: SentPin, anchor: Element): void => {
-    closePopover()
-    const panel = el("div", "popover panel")
-    panel.setAttribute("role", "dialog")
-    panel.setAttribute("aria-label", `Sent pin: ${STATE_LABELS[pin.state]}`)
-    const meta = el("div", "meta mono", `${STATE_LABELS[pin.state]} · ${pathOf(pin.url)}`)
-    panel.append(meta, el("div", "comment", pin.comment))
-    if (pin.note) panel.append(el("div", "note", pin.note))
-    const row = el("div", "row")
-    const close = button("Close", "cancel")
-    close.addEventListener("click", () => closePopover())
-    if (RESOLVED.has(pin.state) && deps.sent) {
-      const text = el("textarea")
-      text.placeholder = "What is still wrong?"
-      const reopen = button("Reopen", "reopen", true)
-      reopen.disabled = true
-      text.addEventListener("input", () => { reopen.disabled = !text.value.trim() })
-      reopen.addEventListener("click", () => {
-        const comment = text.value.trim()
-        if (!comment) return
-        reopen.disabled = true
-        void act(() => deps.sent!.reopen(pin.id, comment), "Reopened. The pin is back with Legato.")
-      })
-      panel.append(text)
-      row.append(close, reopen)
-    } else if (pin.state === "sent" && deps.sent) {
-      const withdraw = button("Withdraw", "withdraw")
-      withdraw.addEventListener("click", () => { void act(() => deps.sent!.withdraw(pin.id), "Withdrawn.") })
-      row.append(withdraw, close)
-    } else {
-      row.append(close)
-    }
-    panel.append(row)
-    layer.append(panel)
-    popover = panel
-    const rect = anchor.getBoundingClientRect()
-    panel.style.left = `${Math.max(8, Math.min(rect.left + 28, win.innerWidth - 288))}px`
-    panel.style.top = `${Math.max(8, Math.min(rect.top, win.innerHeight - 220))}px`
-  }
-
-  const act = async (work: () => Promise<void>, done: string): Promise<void> => {
-    try {
-      await work()
-      closePopover()
-      say(done, "success")
-    } catch (error) {
-      say(error instanceof Error ? error.message : String(error), "error")
-    }
-  }
-
-  const sentRow = (pin: SentPin): HTMLElement => {
-    const row = el("div", "sent")
-    row.dataset.id = pin.id
-    const head = el("div", "head")
-    const chip = el("span", "chip", STATE_LABELS[pin.state])
-    chip.dataset.state = pin.state
-    head.append(chip, el("span", "page mono", pathOf(pin.url)))
-    if (RESOLVED.has(pin.state) && deps.sent) {
-      const reopen = button("Reopen…", "reopen")
-      reopen.addEventListener("click", () => openSentPopover(pin, row))
-      head.append(reopen)
-    } else if (pin.state === "sent" && deps.sent) {
-      const withdraw = button("Withdraw", "withdraw")
-      withdraw.addEventListener("click", () => { void act(() => deps.sent!.withdraw(pin.id), "Withdrawn.") })
-      head.append(withdraw)
-    }
-    row.append(head, el("div", "comment", pin.comment))
-    if (pin.note) row.append(el("div", "note", pin.note))
-    return row
-  }
-
-  const renderSentMarkers = (): void => {
-    const here = pathOf(win.location.href)
-    for (const pin of visibleSent()) {
-      if (pathOf(pin.url) !== here) continue
-      const target: PinTarget = { selectors: pin.selectors ?? (pin.selector ? [pin.selector] : []), text: pin.text ?? "", box: pin.box }
-      const marker = makeMarker(`sent:${pin.id}`, STATE_GLYPHS[pin.state], deps.locate(target), pin.box, target)
-      marker.button.dataset.state = pin.state
-      marker.button.setAttribute("aria-label", `${STATE_LABELS[pin.state]}: ${pin.comment}`)
-      marker.button.title = pin.note ? `${pin.comment}\n— ${pin.note}` : pin.comment
-      marker.button.addEventListener("click", () => openSentPopover(pin, marker.button))
-    }
-  }
-
-  // A comment typed in the panel and not saved yet (its textarea still has
-  // focus) is saved first.
-  const flushEdits = async (): Promise<void> => {
-    for (const row of list.querySelectorAll<HTMLElement>(".draft")) {
-      const draft = drafts.find((candidate) => candidate.id === row.dataset.id)
-      const comment = row.querySelector("textarea")?.value.trim()
-      if (draft && comment && comment !== draft.pin.comment) track(deps.store.update(draft.id, comment))
-    }
-    await Promise.allSettled([...edits])
-    drafts = await deps.store.list()
-  }
-
-  const send = async (): Promise<void> => {
-    if (!deps.sent || sending || drafts.length === 0) return
-    sending = true
-    try {
-      await flushEdits()
-    } catch (error) {
-      sending = false
-      say(error instanceof Error ? error.message : String(error), "error")
-      return
-    }
-    const batch = drafts.slice(0, MAX_PINS_PER_BATCH)
-    if (batch.length === 0) {
-      sending = false
-      await refresh()
-      return
-    }
-    say("Sending…")
-    try {
-      const pins = await Promise.all(batch.map(async (draft): Promise<ScopePin> => {
-        const screenshot = draft.hasScreenshot ? await deps.store.screenshot(draft.id) : undefined
-        return screenshot ? { ...draft.pin, screenshot } : { ...draft.pin }
-      }))
-      const result = await deps.sent.send(pins)
-      await deps.store.removeMany(batch.map((draft) => draft.id))
-      const left = drafts.length - batch.length
-      const lines = [batch.length === 1 ? "Sent 1 pin to Legato." : `Sent ${batch.length} pins to Legato.`]
-      if (!result.subscribed) lines.push(`They wait in Legato's pool until an agent subscribes to ${win.location.origin}.`)
-      else if (result.delivered) lines.push("The agent subscribed to this site has them.")
-      else lines.push("An agent is subscribed to this site; it gets them next.")
-      if (left > 0) lines.push(left === 1 ? "1 draft left: send again." : `${left} drafts left: send again.`)
-      sending = false
-      say(lines.join("\n"), "success")
-    } catch (error) {
-      sending = false
-      say(error instanceof Error ? error.message : String(error), "error")
-    }
-    await refresh()
-  }
-  sendButton.addEventListener("click", () => { void send() })
-  clearResolved.addEventListener("click", () => {
-    const ids = visibleSent().filter((pin) => RESOLVED.has(pin.state)).map((pin) => pin.id)
-    for (const id of ids) cleared.add(id)
-    void deps.sent?.cleared.add(ids)
-    renderMarkers()
-    renderTray()
-  })
-
-  const refresh = async (): Promise<void> => {
-    drafts = await deps.store.list()
-    if (deps.sent) cleared = new Set(await deps.sent.cleared.list())
-    if (destroyed) return
-    renderMarkers()
-    renderTray()
   }
 
   const setPinMode = (on?: boolean): boolean => {
-    const was = pinning
-    pinning = on ?? !pinning
-    if (pinning !== was) deps.onPinMode?.(pinning)
-    if (!pinning) outline.style.display = "none"
-    renderTray()
-    return pinning
+    const was = state.pinning
+    state.pinning = on ?? !was
+    if (state.pinning !== was) deps.onPinMode?.(state.pinning)
+    if (!state.pinning) outline.style.display = "none"
+    tray.render(state)
+    return state.pinning
   }
 
-  pinToggle.addEventListener("click", () => setPinMode())
-  collapse.addEventListener("click", () => {
-    const collapsed = tray.dataset.collapsed !== "true"
-    tray.dataset.collapsed = String(collapsed)
-    collapse.textContent = collapsed ? "▴" : "▾"
-    collapse.setAttribute("aria-label", collapsed ? "Expand" : "Collapse")
+  const tray = createTray(build, root, {
+    canSend: Boolean(sent),
+    controls,
+    onReopen: openSent,
+    onPinToggle: () => setPinMode(),
+    onSend: () => {
+      if (sent) void sendDrafts(state, {
+        flush: async () => { state.drafts = await flushEdits(tray.unsaved(state.drafts), edits, deps.store) },
+        send: (drafts) => sendBatch(deps.store, sent.send, drafts, win.location.origin),
+        say,
+        refresh,
+      })
+    },
+    onClearResolved: () => {
+      const ids = visibleSent(state).filter(isResolved).map((pin) => pin.id)
+      ids.forEach((id) => state.cleared.add(id))
+      void sent?.cleared.add(ids)
+      redraw()
+    },
+    onComment: (id, comment) => edits.track(deps.store.update(id, comment).then(() => refresh())),
+    onRemove: (id) => edits.track(deps.store.remove(id).then(() => refresh())),
   })
-  // The overlay's own presses stay its own: a page's modal would hear them
-  // as a press outside it.
-  for (const type of ["pointerdown", "mousedown", "touchstart", "focusin", "keydown"]) {
-    layer.addEventListener(type, (event) => event.stopPropagation())
-  }
+  layer.append(tray.element)
+
+  const stopListening = listenToPage(win, {
+    block: (event) => {
+      const target = state.pinning ? pressedElement(event, host, popover.isOpen()) : null
+      if (target) void capturePin(target)
+    },
+    hover: (event) => { if (state.pinning && !popover.isOpen()) outlineUnder(event, host, outline) },
+    keydown: (event) => {
+      if (event.key !== "Escape") return
+      if (popover.isOpen()) popover.close()
+      else if (state.pinning) setPinMode(false)
+    },
+    schedule: markers.schedule,
+  })
 
   doc.documentElement.append(host)
-  renderTray()
+  tray.render(state)
 
   return {
     host,
     root,
     setPinMode,
-    pinMode: () => pinning,
-    refresh,
-    relocate: () => {
-      for (const marker of markerList) {
-        if (marker.target && !marker.anchor?.isConnected) marker.anchor = deps.locate(marker.target)
-      }
-      reposition()
-    },
+    pinMode: () => state.pinning,
+    refresh: () => refresh(),
+    relocate: () => markers.relocate(deps.locate),
     setSent: (pins) => {
-      sentPins = pins
-      void (async () => {
-        if (deps.sent) cleared = new Set(await deps.sent.cleared.list())
-        if (destroyed) return
-        renderMarkers()
-        renderTray()
-      })()
+      state.sentPins = pins
+      void refresh(false)
     },
     setSentError: (message) => say(message, "error", true),
     destroy: () => {
-      destroyed = true
-      for (const type of BLOCKED) win.removeEventListener(type, block, { capture: true })
-      win.removeEventListener("pointermove", hover, { capture: true })
-      win.removeEventListener("keydown", keydown, { capture: true })
-      win.removeEventListener("scroll", schedule, { capture: true })
-      win.removeEventListener("resize", schedule)
+      state.destroyed = true
+      markers.stop()
+      stopListening()
       host.remove()
     },
   }

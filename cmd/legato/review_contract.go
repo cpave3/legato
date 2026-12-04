@@ -120,26 +120,10 @@ func runReviewChapterEditContract(args []string) int {
 	if parsed.Present["clear-narration"] {
 		a.Narration = stringPointer("")
 	}
-	if parsed.Present["risk"] {
-		if parsed.Present["clear-risk"] || !validRisk(parsed.Values["risk"]) {
-			return renderCommandError(command, usageError("invalid_risk", "--risk must be low, medium, high, or unsure and cannot be combined with --clear-risk"), jsonMode)
-		}
-		a.Risk = stringPointer(parsed.Values["risk"])
+	var flagErr *commandError
+	if a.Risk, a.OrderHint, a.ClearOrderHint, flagErr = parseRiskAndOrder(parsed); flagErr != nil {
+		return renderCommandError(command, flagErr, jsonMode)
 	}
-	if parsed.Present["clear-risk"] {
-		a.Risk = stringPointer("")
-	}
-	if parsed.Present["order"] {
-		if parsed.Present["clear-order"] {
-			return renderCommandError(command, usageError("conflicting_input", "--order conflicts with --clear-order"), jsonMode)
-		}
-		order, err := parseOrder(parsed.Values["order"])
-		if err != nil {
-			return renderCommandError(command, err, jsonMode)
-		}
-		a.OrderHint = order
-	}
-	a.ClearOrderHint = parsed.Present["clear-order"]
 	if parsed.Present["include"] {
 		include, err := parseChapterIncludes(parsed.Values["include"])
 		if err != nil {
@@ -150,16 +134,9 @@ func runReviewChapterEditContract(args []string) int {
 	if a.Title == nil && a.Narration == nil && a.Risk == nil && a.OrderHint == nil && !a.ClearOrderHint && !a.ReplaceIncludes {
 		return renderCommandError(command, usageError("no_changes", "chapter edit requires at least one field to change"), jsonMode)
 	}
-	svc, tourID, closeStore, code := selectedReviewService(command, parsed, jsonMode)
-	if svc == nil {
-		return code
-	}
-	defer closeStore()
-	id, err := cli.ReviewChapterEdit(svc, tourID, parsed.Positionals[0], a)
-	if err != nil {
-		return renderCommandError(command, reviewCommandError(err), jsonMode)
-	}
-	return writeCommandSuccess(command, map[string]any{"chapter_id": id}, "", jsonMode)
+	return runReviewEdit(command, parsed, "chapter_id", func(svc *service.ReviewService, tourID string) (string, error) {
+		return cli.ReviewChapterEdit(svc, tourID, parsed.Positionals[0], a)
+	})
 }
 
 func parseChapterIncludes(value string) ([]service.ChapterInclude, *commandError) {
@@ -240,26 +217,10 @@ func runReviewAnnotationEditContract(args []string) int {
 		}
 		a.Text = stringPointer(parsed.Values["text"])
 	}
-	if parsed.Present["risk"] {
-		if parsed.Present["clear-risk"] || !validRisk(parsed.Values["risk"]) {
-			return renderCommandError(command, usageError("invalid_risk", "--risk must be low, medium, high, or unsure and cannot be combined with --clear-risk"), jsonMode)
-		}
-		a.Risk = stringPointer(parsed.Values["risk"])
+	var flagErr *commandError
+	if a.Risk, a.OrderHint, a.ClearOrderHint, flagErr = parseRiskAndOrder(parsed); flagErr != nil {
+		return renderCommandError(command, flagErr, jsonMode)
 	}
-	if parsed.Present["clear-risk"] {
-		a.Risk = stringPointer("")
-	}
-	if parsed.Present["order"] {
-		if parsed.Present["clear-order"] {
-			return renderCommandError(command, usageError("conflicting_input", "--order conflicts with --clear-order"), jsonMode)
-		}
-		order, err := parseOrder(parsed.Values["order"])
-		if err != nil {
-			return renderCommandError(command, err, jsonMode)
-		}
-		a.OrderHint = order
-	}
-	a.ClearOrderHint = parsed.Present["clear-order"]
 	if parsed.Present["file"] {
 		a.FilePath = stringPointer(parsed.Values["file"])
 	}
@@ -284,14 +245,47 @@ func runReviewAnnotationEditContract(args []string) int {
 	if a.Text == nil && a.Risk == nil && a.OrderHint == nil && !a.ClearOrderHint && a.FilePath == nil && a.Hunk == nil && a.LineStart == nil && !a.ClearLines {
 		return renderCommandError(command, usageError("no_changes", "annotation edit requires at least one field to change"), jsonMode)
 	}
+	return runReviewEdit(command, parsed, "annotation_id", func(svc *service.ReviewService, tourID string) (string, error) {
+		return cli.ReviewAnnotationEdit(svc, tourID, parsed.Positionals[0], a)
+	})
+}
+
+// parseRiskAndOrder reads --risk/--clear-risk and --order/--clear-order,
+// which chapter and annotation edits both take: a cleared risk is "", and
+// neither flag of a pair may come with its --clear-.
+func parseRiskAndOrder(parsed parsedArgs) (risk *string, order *int, clearOrder bool, err *commandError) {
+	if parsed.Present["risk"] {
+		if parsed.Present["clear-risk"] || !validRisk(parsed.Values["risk"]) {
+			return nil, nil, false, usageError("invalid_risk", "--risk must be low, medium, high, or unsure and cannot be combined with --clear-risk")
+		}
+		risk = stringPointer(parsed.Values["risk"])
+	}
+	if parsed.Present["clear-risk"] {
+		risk = stringPointer("")
+	}
+	if parsed.Present["order"] {
+		if parsed.Present["clear-order"] {
+			return nil, nil, false, usageError("conflicting_input", "--order conflicts with --clear-order")
+		}
+		if order, err = parseOrder(parsed.Values["order"]); err != nil {
+			return nil, nil, false, err
+		}
+	}
+	return risk, order, parsed.Present["clear-order"], nil
+}
+
+// runReviewEdit applies a parsed edit to the selected review and reports
+// the edited item's ID under key.
+func runReviewEdit(command string, parsed parsedArgs, key string, edit func(svc *service.ReviewService, tourID string) (string, error)) int {
+	jsonMode := parsed.Present["json"]
 	svc, tourID, closeStore, code := selectedReviewService(command, parsed, jsonMode)
 	if svc == nil {
 		return code
 	}
 	defer closeStore()
-	id, err := cli.ReviewAnnotationEdit(svc, tourID, parsed.Positionals[0], a)
+	id, err := edit(svc, tourID)
 	if err != nil {
 		return renderCommandError(command, reviewCommandError(err), jsonMode)
 	}
-	return writeCommandSuccess(command, map[string]any{"annotation_id": id}, "", jsonMode)
+	return writeCommandSuccess(command, map[string]any{key: id}, "", jsonMode)
 }

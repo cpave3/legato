@@ -11,6 +11,7 @@ export const THEME_MODE_KEY = "legato:theme-mode"
 export const EFFECTIVE_THEME_KEY = "legato:effective-app-theme"
 
 function stored(key: string): string | null {
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
   try { return localStorage.getItem(key) } catch { return null }
 }
 
@@ -88,6 +89,7 @@ export function applyAppTheme(): void {
     applied.add(key)
   }
   if (!shellThemeCapability()) {
+    // codeeval-ignore lost-errors/empty-handler: rendering does not need storage; the next page load only paints the default theme first
     try { localStorage.setItem(EFFECTIVE_THEME_KEY, theme.id) } catch { /* Rendering does not require storage. */ }
   }
   root.dataset.theme = theme.id

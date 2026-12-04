@@ -30,6 +30,7 @@ export function PairForm({ onPaired, onCancel }: Props) {
   const [nearby, setNearby] = useState<{ name: string; url: string }[]>([])
   useEffect(() => {
     let stop = false
+    // codeeval-ignore lost-errors/empty-handler: the list of servers nearby is a convenience, asked again in 1.5 s; the address can always be typed
     const look = () => api.discovered().then((list) => { if (!stop) setNearby(list) }).catch(() => {})
     look()
     const id = setInterval(look, 1500)

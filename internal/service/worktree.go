@@ -66,7 +66,7 @@ func (w *WorktreeWorkflow) Create(ctx context.Context, taskID, primaryDir, branc
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		return nil, fmt.Errorf("locking worktree creation: %w", err)
 	}
-	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) //nolint:errcheck
+	defer syscall.Flock(int(lock.Fd()), syscall.LOCK_UN) //nolint:errcheck // the deferred Close releases the lock too
 
 	task, err := w.store.GetTask(ctx, taskID)
 	if err != nil {

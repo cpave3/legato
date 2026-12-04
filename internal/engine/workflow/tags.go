@@ -103,7 +103,7 @@ func SetTags(text string, tags []string) (string, error) {
 	var check struct {
 		Tags []string `yaml:"tags"`
 	}
-	if err := yaml.Unmarshal([]byte(result), &check); err != nil || !slices.Equal(check.Tags, tags) && (len(check.Tags) > 0 || len(tags) > 0) {
+	if err := yaml.Unmarshal([]byte(result), &check); err != nil || !slices.Equal(check.Tags, tags) {
 		return "", fmt.Errorf("the tags could not be written into this file: edit it to change them")
 	}
 	return result, nil

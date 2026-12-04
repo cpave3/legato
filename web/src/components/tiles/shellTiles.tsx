@@ -24,12 +24,27 @@ function tileState(shell: NativeBackgroundShell): TileState {
   return shell.exitCode !== undefined && shell.exitCode !== 0 ? "error" : "done"
 }
 
+// shellEnding is how a shell ended, or nothing while it runs.
+function shellEnding(shell: NativeBackgroundShell): string | undefined {
+  if (shell.status === "killed") return "killed"
+  if (shell.status !== "exited") return undefined
+  return shell.exitCode !== undefined ? `exit ${shell.exitCode}` : "ended"
+}
+
+// shellSummary is the line a shell's tile shows: the last it printed, else
+// what is known of it.
+function shellSummary(shell: NativeBackgroundShell, state: TileState, ending: string | undefined): string {
+  if (!shell.output?.available) return ending ?? "running"
+  const printed = lastLine(shell.output.text)
+  if (printed) return printed
+  return state === "running" ? "No output yet" : ending ?? ""
+}
+
 function shellTile(shell: NativeBackgroundShell): DeckTile {
   const command = shell.command.trim()
   const firstLine = command.split("\n")[0] || "Background shell"
   const state = tileState(shell)
-  const printed = shell.output?.available ? lastLine(shell.output.text) : ""
-  const ending = shell.status === "exited" ? shell.exitCode !== undefined ? `exit ${shell.exitCode}` : "ended" : shell.status === "killed" ? "killed" : undefined
+  const ending = shellEnding(shell)
   return {
     id: shellTileId(shell.shellId),
     title: shell.description || firstLine,
@@ -38,7 +53,7 @@ function shellTile(shell: NativeBackgroundShell): DeckTile {
     startedAt: shell.startedAt,
     endedAt: shell.endedAt,
     count: ending,
-    summary: printed || (shell.output?.available ? (state === "running" ? "No output yet" : ending ?? "") : ending ?? "running"),
+    summary: shellSummary(shell, state, ending),
     detail: command.includes("\n") || shell.description
       ? <pre className="m-0 whitespace-pre-wrap break-words rounded-md border border-lw-line bg-[var(--theme-canvas,#121216)] px-2.5 py-1.5 font-lw-mono text-xs text-lw-text-2">{command}</pre>
       : undefined,

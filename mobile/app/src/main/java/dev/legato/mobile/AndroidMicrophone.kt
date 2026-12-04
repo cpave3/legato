@@ -26,7 +26,8 @@ class AndroidMicrophone(
 
     override fun start() {
         val output = File.createTempFile("dictation", ".m4a", context.cacheDir)
-        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        // MediaRecorder(context) needs Android 12 (API 31); minSdk is 29.
+        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder() // only before Android 12
         try {
             recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
             recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
@@ -56,6 +57,7 @@ class AndroidMicrophone(
         return try {
             recorder.stop()
             output?.readBytes()
+        // codeeval-ignore lost-errors/error-to-success: stop() throws when nothing was recorded (a tap too short), which null says
         } catch (cause: RuntimeException) {
             // stop() throws when nothing was recorded (a tap too short).
             null
@@ -134,7 +136,9 @@ class AndroidAudioStream(
         this.reader = null
         reader?.interrupt()
         // stop() releases a blocked read, so the reader ends before release.
+        // codeeval-ignore lost-errors/empty-handler: stopping a recorder that already stopped throws; release() follows either way
         runCatching { record.stop() }
+        // codeeval-ignore lost-errors/empty-handler: an interrupted wait for the reader only shortens it; release() follows either way
         runCatching { reader?.join(500) }
         record.release()
     }

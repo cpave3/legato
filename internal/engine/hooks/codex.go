@@ -228,7 +228,6 @@ func (a *CodexAdapter) InstallHooks(projectDir string) error {
 		}
 	}
 
-	// Merge into hooks.json.
 	return a.mergeHooksJSON(codexDir, hooksDir)
 }
 
@@ -363,6 +362,7 @@ func (a *CodexAdapter) unmergeHooksJSON(codexDir, hooksDir string) error {
 	}
 
 	out, err := json.MarshalIndent(cfg, "", "  ")
+	// codeeval-ignore lost-errors/error-to-success: cfg is a struct of strings and slices, which always marshals; on the impossible failure the file is left as it was
 	if err != nil {
 		return nil
 	}

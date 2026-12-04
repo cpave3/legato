@@ -36,8 +36,7 @@ export function AnswerDialog(props: DecisionDialogProps) {
     if (!signed) return
     onClose()
     showApproval(signed)
-    // Once it is known to need a signature.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it is known to need a signature; a new onClose is not a reason to close again
   }, [signed])
   const done = async () => {
     await Promise.all([asked.refresh(), readWorkAgain(client, baseUrl)])

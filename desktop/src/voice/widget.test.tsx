@@ -9,6 +9,8 @@ const handlers = new Map<string, (e: { payload: unknown }) => void>()
 const invoked: { cmd: string; args?: unknown }[] = []
 let savedTheme = "legato"
 let status = { ready: true, reason: "", setting: "", main: "tessitura" }
+// Commands Rust refuses, with what it says.
+const refused = new Map<string, string>()
 
 vi.mock("@tauri-apps/api/event", () => ({
   listen: (name: string, handler: (e: { payload: unknown }) => void) => {
@@ -19,6 +21,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (cmd: string, args?: unknown) => {
     invoked.push({ cmd, args })
+    if (refused.has(cmd)) return Promise.reject(refused.get(cmd))
     if (cmd === "app_theme") return Promise.resolve(savedTheme)
     if (cmd === "voice_status") return Promise.resolve(status)
     if (cmd === "voice_key_info") return Promise.resolve({ key: "Meta+Alt+Space" })
@@ -194,6 +197,7 @@ describe("the widget page", () => {
   beforeEach(() => {
     handlers.clear()
     invoked.length = 0
+    refused.clear()
     status = { ready: true, reason: "", setting: "", main: "tessitura" }
   })
   afterEach(cleanup)
@@ -241,6 +245,23 @@ describe("the widget page", () => {
     expect(screen.getByLabelText("Key: Meta, Alt, Space")).toBeInTheDocument()
     fireEvent.click(screen.getByTestId("voice-capsule"))
     expect(actions()).toEqual(["talk"])
+  })
+
+  it("says when a press fails, until the same press works", async () => {
+    refused.set("voice_action", "the main is gone")
+    render(<Widget />)
+    await screen.findByText(/tessitura · ready/)
+    fireEvent.click(screen.getByTestId("voice-capsule"))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not start talking: the main is gone")
+    refused.delete("voice_action")
+    fireEvent.click(screen.getByTestId("voice-capsule"))
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  })
+
+  it("says when it cannot ask whether the main can listen", async () => {
+    refused.set("voice_status", "no main is chosen")
+    render(<Widget />)
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not ask whether the main can listen: no main is chosen")
   })
 
   it("shows why it is not ready, and Open settings opens the main's setting", async () => {

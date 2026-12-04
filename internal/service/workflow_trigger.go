@@ -195,7 +195,13 @@ func (c *WorkflowTriggerCoordinator) processColumn(ctx context.Context, transiti
 	if !matched {
 		return c.update(ctx, request.ID, "skipped", "", `{}`, `[]`, "condition did not match")
 	}
-	inputs, missing := resolveTriggerInputs(definition, task, supplied, c.workflows.repositoryPresets(ctx))
+	presets, err := c.presetsFor(ctx, definition)
+	if err != nil {
+		// Failed where the operator sees it, to retry, rather than waiting
+		// for an input it would have found.
+		return c.update(ctx, request.ID, "failed", "", request.InputsJSON, `[]`, err.Error()+"; retry the trigger")
+	}
+	inputs, missing := resolveTriggerInputs(definition, task, supplied, presets)
 	encodedInputs, _ := json.Marshal(inputs)
 	encodedMissing, _ := json.Marshal(missing)
 	if len(missing) > 0 {
@@ -221,6 +227,18 @@ func (c *WorkflowTriggerCoordinator) processColumn(ctx context.Context, transiti
 		}
 	}
 	return c.update(ctx, request.ID, "started", view.Run.ID, string(encodedInputs), `[]`, "")
+}
+
+// presetsFor are the repository presets a trigger's inputs may default from.
+// Only a repository input reads them, so a workflow without one does not
+// fail when they cannot be read.
+func (c *WorkflowTriggerCoordinator) presetsFor(ctx context.Context, definition *workflowengine.Definition) ([]workflowengine.RepositoryPreset, error) {
+	for _, spec := range definition.Inputs {
+		if spec.Type == "repository" {
+			return c.workflows.repositoryPresets(ctx)
+		}
+	}
+	return nil, nil
 }
 
 func resolveTriggerInputs(definition *workflowengine.Definition, task map[string]any, supplied map[string]string, presets []workflowengine.RepositoryPreset) (map[string]string, []string) {

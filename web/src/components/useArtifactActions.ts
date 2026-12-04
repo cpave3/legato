@@ -3,14 +3,10 @@ import { useToast } from "../hooks/useToast"
 import { useConfirm } from "./ui/useConfirm"
 import { buildStandaloneDocument, deleteAgentUIItem, inlineImages, itemImages, type AgentUIItem } from "../lib/agentUi"
 import { artifactFileName, artifactLabel, artifactMediaType } from "../lib/artifactPanel"
+import { saveBlob } from "../lib/saveFile"
 
 function save(item: AgentUIItem, saved: string) {
-  const url = URL.createObjectURL(new Blob([saved], { type: artifactMediaType(item) }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = artifactFileName(item)
-  link.click()
-  URL.revokeObjectURL(url)
+  saveBlob(new Blob([saved], { type: artifactMediaType(item) }), artifactFileName(item))
 }
 
 type Toast = ReturnType<typeof useToast>

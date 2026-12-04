@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -298,5 +299,29 @@ func TestPresetsFollowTheRepositoriesAsTheyChange(t *testing.T) {
 	repos.presets = append(repos.presets, service.DirectoryPreset{Name: "Notes", Path: filepath.Join(home, "src/notes")})
 	if presets, _ := svc.Presets(context.Background()); len(presets) != 2 || presets[1].Name != "Notes" {
 		t.Fatalf("after one was added: %+v", presets)
+	}
+}
+
+type failingRepositoryDirectories struct{}
+
+func (failingRepositoryDirectories) DirectoryPresets(context.Context) ([]service.DirectoryPreset, error) {
+	return nil, errors.New("the repository presets cannot be read")
+}
+
+// A failure to read the repositories' folders costs only those: the presets
+// the operator saved, and the suggestions, still come.
+func TestPresetsKeepTheSavedOnesWhenTheRepositoriesCannotBeRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	home := directoryTree(t, "Projects/mine")
+	svc := service.NewDirectoryService(newTestStoreForReport(t), nil, home)
+	svc.SetRepositories(failingRepositoryDirectories{})
+	saved, err := svc.SavePreset(ctx, "~/Projects/mine", "mine")
+	if err != nil {
+		t.Fatalf("SavePreset: %v", err)
+	}
+	presets, err := svc.Presets(ctx)
+	if err != nil || len(presets) != 1 || presets[0].Path != saved.Path {
+		t.Fatalf("Presets = %+v, %v; want the saved preset", presets, err)
 	}
 }

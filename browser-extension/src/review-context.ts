@@ -3,6 +3,7 @@ export type GitHubPullRequestContext = { repository: string; pullRequestNumber: 
 
 export function parseGitHubPullRequestUrl(href: string): GitHubPullRequestContext | null {
   let url: URL
+  // codeeval-ignore lost-errors/error-to-success: what is not an address names no pull request
   try { url = new URL(href) } catch { return null }
   if (url.protocol !== "https:" || url.hostname !== "github.com") return null
   const match = url.pathname.match(/^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)(?:\/|$)/)

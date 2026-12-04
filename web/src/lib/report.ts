@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { textOrEmpty } from "./responseBody"
 
 export type ReportPeriodKind = "day" | "week" | "month"
 
@@ -65,7 +66,7 @@ export interface ReportEnvelope {
 export interface ReportRequest { period: ReportPeriodKind; offset: number; signal?: AbortSignal }
 
 async function responseError(response: Response): Promise<Error> {
-  const text = await response.text().catch(() => "")
+  const text = await textOrEmpty(response)
   try {
     const decoded = JSON.parse(text) as { error?: string }
     return new Error(decoded.error || `Request failed (${response.status})`)

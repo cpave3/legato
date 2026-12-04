@@ -199,3 +199,22 @@ func TestClaudeCodeAdapter_InstallWritesNothingWhereNothingWasInstalled(t *testi
 		t.Fatalf(".claude was made: %v", err)
 	}
 }
+
+// A project with no settings.json has nothing to uninstall; one whose
+// settings.json cannot be read says so, rather than leaving Legato's hooks
+// in it as if it had none.
+func TestClaudeCodeUninstallSaysWhenSettingsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	adapter := hooks.NewClaudeCodeAdapter("legato")
+	if err := adapter.UninstallHooks(t.TempDir()); err != nil {
+		t.Fatalf("no settings.json: %v", err)
+	}
+	project := t.TempDir()
+	// A folder where the file belongs cannot be read as one.
+	if err := os.MkdirAll(filepath.Join(project, ".claude", "settings.json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := adapter.UninstallHooks(project); err == nil {
+		t.Fatal("an unreadable settings.json gave no error")
+	}
+}

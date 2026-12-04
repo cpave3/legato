@@ -51,8 +51,7 @@ export function ApprovalFocus() {
   const askingIds = asking.map((approval) => `${approval.id}:${approval.revision}`).join(",")
   useEffect(() => {
     if (asking.length > 0) setLastAsking((shown) => (shown.map((a) => `${a.id}:${a.revision}`).join(",") === askingIds ? shown : asking))
-    // asking is rebuilt each render; its ids say when it changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asking is rebuilt each render; its ids say when it changed
   }, [askingIds])
   const leaveFocus = () => setFocusMode(false)
   const focusRef = useRef<HTMLDivElement>(null)

@@ -193,3 +193,35 @@ func TestTheAdvanceLoopMovesRecordedSteps(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// Outputs a host fills that cannot be kept leave the advance due rather
+// than moving the run on without them: a later step reading stale pull
+// requests could skip a review.
+func TestAnAdvanceWhoseOutputsCannotBeKeptStaysDue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db, agents, definition := advanceFixture(t, twoAgentSteps)
+	host := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{agents}, t.TempDir())
+	view, err := host.Start(ctx, definition, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane := NewWorkflowServiceWithOutputs(db, []WorkflowExecutor{agents}, t.TempDir())
+	pane.SetRecordOnly()
+	if _, err := pane.Complete(ctx, view.Run.ID, "one", view.Attempts[0].ID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB().ExecContext(ctx, `CREATE TRIGGER outputs_locked BEFORE UPDATE OF outputs_json ON workflow_steps BEGIN SELECT RAISE(ABORT, 'outputs locked'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.AdvanceDue(ctx); err == nil {
+		t.Fatal("the advance reported no error")
+	}
+	after, err := host.Show(ctx, view.Run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents.starts) != 1 || !after.Steps[0].AdvanceDue {
+		t.Fatalf("starts=%d first step %+v; want the advance still due", len(agents.starts), after.Steps[0])
+	}
+}

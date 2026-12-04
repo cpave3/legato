@@ -1,4 +1,5 @@
-import { apiFetch, ok } from "./api"
+import { apiFetch } from "./api"
+import { ok } from "./responseBody"
 
 // Guidance Legato adds to the launch prompt of every agent that works in a
 // repository, whichever checkout or worktree it is in. That of config.yaml

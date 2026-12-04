@@ -139,8 +139,7 @@ export function useSheetAutoOpen({ open, blocked, onOpen }: {
     }
     clearSnooze(baseUrl)
     onOpenRef.current()
-    // candidates is read through key.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- candidates is rebuilt each render; key says when it changed
   }, [open, blocked, key, focusMode, typing, modal, location.pathname, baseUrl, tick])
 }
 

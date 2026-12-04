@@ -118,6 +118,7 @@ export function useVoiceRecorder({ agentId, agentKind, baseUrl, transcriptionOnl
       streamRef.current = null
     }
     if (audioCtxRef.current) {
+      // codeeval-ignore lost-errors/empty-handler: closing an audio context that is closing already throws; there is nothing left to release
       audioCtxRef.current.close().catch(() => {})
       audioCtxRef.current = null
     }

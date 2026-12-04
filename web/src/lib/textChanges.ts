@@ -46,12 +46,13 @@ export function textChanges(before: string, after: string): TextChange[] {
   let i = 0
   let j = 0
   let at = prefix
+  const same = (a: number, b: number) => a < n && b < m && old[a] === fresh[b]
   while (i < n || j < m) {
-    if (i < n && j < m && old[i] === fresh[j]) { at += old[i].length; i++; j++; continue }
+    if (same(i, j)) { at += old[i].length; i++; j++; continue }
     // A run of lines that differ: one change.
     const from = at
     let insert = ""
-    while ((i < n || j < m) && !(i < n && j < m && old[i] === fresh[j])) {
+    while ((i < n || j < m) && !same(i, j)) {
       if (j < m && (i >= n || table[i][j + 1] >= table[i + 1][j])) { insert += fresh[j]; j++ }
       else { at += old[i].length; i++ }
     }

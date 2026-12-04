@@ -639,7 +639,9 @@ starts with it on, and stopped when it is turned off. Switching on asks for
 notification is hidden. The service builds its own `ConnectionStore`, read on
 every request, so a server paired later works at once. Should Android refuse
 to start it from the background (a sticky restart, say), the screen says to
-open the app.
+open the app. Should the link stop listening (its socket lost), the Glasses
+screen says so ("The glasses link stopped listening: …") and the service stops;
+turning the switch off and on starts it again.
 
 **Where it listens.** `http://127.0.0.1:8792` (`GlassesServer`), on loopback
 only. The port is fixed because the glasses' packed network whitelist is fixed

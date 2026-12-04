@@ -156,3 +156,27 @@ it("redraws an open diagram with readable colors when the app theme changes", as
     themeVariables: expect.objectContaining({ darkMode: false, primaryTextColor: "#252B33" }),
   }))
 })
+
+it("collapses an expanded diagram when its source changes", async () => {
+  renderDiagram.mockResolvedValueOnce({ svg: "<svg><text>First</text></svg>" }).mockResolvedValueOnce({ svg: "<svg><text>Second</text></svg>" })
+  const { rerender } = render(<MermaidDiagram source="graph LR; A-->B" />)
+  await screen.findByText("First")
+  fireEvent.click(screen.getByRole("button", { name: "Expand Mermaid diagram" }))
+  expect(screen.getByRole("dialog", { name: "Expanded Mermaid diagram" })).toBeTruthy()
+
+  rerender(<MermaidDiagram source="graph LR; B-->C" />)
+
+  expect(await screen.findByText("Second")).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "Expanded Mermaid diagram" })).toBeNull()
+})
+
+it("drops the failure when a later source renders", async () => {
+  renderDiagram.mockRejectedValueOnce(new Error("Parse error")).mockResolvedValueOnce({ svg: "<svg><text>Fixed</text></svg>" })
+  const { rerender } = render(<MermaidDiagram source="not valid" />)
+  expect(await screen.findByRole("alert")).toBeTruthy()
+
+  rerender(<MermaidDiagram source="graph LR; A-->B" />)
+
+  expect(await screen.findByText("Fixed")).toBeTruthy()
+  expect(screen.queryByRole("alert")).toBeNull()
+})

@@ -413,7 +413,7 @@ func (f *restoringBoard) RestoreTask(_ context.Context, id string) error {
 
 func TestRestoringAnArchivedTask(t *testing.T) {
 	svc := &restoringBoard{}
-	app := NewApp(svc, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: svc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	app.activeOverlay, app.overlayType = overlay.NewArchived([]service.Card{{ID: "OLD-1"}}), overlayArchived
 
 	svc.err = errors.New("no such task")
@@ -446,7 +446,7 @@ func TestResultsReachOnlyTheirOwnOverlay(t *testing.T) {
 		{"search results", App.openSearchOverlay, SearchResultsMsg{Results: []service.Card{{ID: "REX-9", Title: "Found card"}}}, "Found card"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := NewApp(&fakeBoardService{}, &fakeSyncService{}, nil, &fakeTargetedPRService{}, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+			app := NewApp(AppOptions{Board: &fakeBoardService{}, Sync: &fakeSyncService{}, PRs: &fakeTargetedPRService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 			app, _ = updateApp(app, tea.WindowSizeMsg{Width: 120, Height: 40})
 			model, _ := tc.open(app)
 			app = model.(App)

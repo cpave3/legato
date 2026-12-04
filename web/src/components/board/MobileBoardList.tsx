@@ -10,7 +10,7 @@ const swipeDistance = 60
 function rememberedColumn(): string | null {
   try {
     return localStorage.getItem(storageKey)
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return null
   }
 }
@@ -85,7 +85,7 @@ export function MobileBoardList({
     setShown(next)
     try {
       localStorage.setItem(storageKey, columns[next].name)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
       // Remembering the column is a convenience; private browsing must not break the board.
     }
   }

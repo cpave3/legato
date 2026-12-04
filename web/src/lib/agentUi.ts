@@ -1,5 +1,6 @@
 import { appTheme } from "./appTheme"
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 import type { NativeToolItem } from "./nativeAgentSync"
 
 // What an agent asked Legato to show, through its `legato mcp serve` tools:
@@ -58,7 +59,7 @@ export function itemImages(baseUrl: string, item: Pick<AgentUIItem, "images">): 
     try {
       const address = new URL(url, origin)
       return address.origin === new URL(origin).origin && address.pathname.startsWith(IMAGE_ROUTE) ? [{ name, address: address.href }] : []
-    } catch {
+    } catch { // codeeval-ignore lost-errors/error-to-success: what is not an address is no image Legato gave out, and is left out
       return []
     }
   })
@@ -142,7 +143,7 @@ export interface UIComponent {
 
 async function readJSON<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
+    const body = await jsonOrNull(response) as { error?: string } | null
     throw new AgentUIError(body?.error ?? `request failed (${response.status})`, response.status)
   }
   return response.json() as Promise<T>
@@ -176,7 +177,7 @@ export function parseUIComponents(content: string | undefined): UIComponent[] {
   try {
     const parsed: unknown = JSON.parse(content)
     return Array.isArray(parsed) ? parsed as UIComponent[] : []
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: content that is not JSON holds no components; the item is shown empty
     return []
   }
 }
@@ -655,7 +656,7 @@ function imageSources(images: ItemImage[]): string[] {
     try {
       const url = new URL(address)
       if ((url.protocol === "http:" || url.protocol === "https:") && url.pathname.startsWith(IMAGE_ROUTE)) sources.add(`${url.origin}${IMAGE_ROUTE}`)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: what is not an address names nothing to allow
       // Not an address: nothing to allow.
     }
   }

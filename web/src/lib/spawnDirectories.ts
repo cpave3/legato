@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 
 // Where an agent can be started on the machine Legato runs on: the directory
 // presets, and the directories that complete a path as it is typed. The
@@ -45,7 +46,7 @@ export interface DirectorySuggestions {
 export async function fetchDirectoryPresets(baseUrl: string): Promise<DirectoryPresets | null> {
   const response = await apiFetch(baseUrl, "/api/directories/presets")
   if (!response.ok) return null
-  const listed = await response.json().catch(() => null)
+  const listed = await jsonOrNull(response)
   if (!Array.isArray(listed?.presets) || typeof listed?.default?.display !== "string") return null
   return listed
 }
@@ -63,7 +64,7 @@ export async function saveDirectoryPreset(baseUrl: string, path: string): Promis
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path }),
   })
-  const body = await response.json().catch(() => null)
+  const body = await jsonOrNull(response)
   if (!response.ok) throw new Error(body?.error ?? "The preset was not saved")
   return body
 }

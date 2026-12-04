@@ -36,7 +36,7 @@ export function useShipping() {
     const run = (async () => {
       try {
         const result = await refreshShipping(baseUrl)
-        client.setQueryData(key, { loops: result.loops })
+        client.setQueryData(queryKeys.shipping(baseUrl), { loops: result.loops })
         setRefreshErrors(result.errors ?? [])
         const at = Date.parse(result.refreshed_at)
         setGithubReadAt(Number.isNaN(at) ? Date.now() : at)
@@ -49,8 +49,6 @@ export function useShipping() {
     })()
     inFlight.current = run
     return run
-    // key is derived from baseUrl.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseUrl, client])
 
   // Read GitHub when the page opens, when it is shown again after a while,

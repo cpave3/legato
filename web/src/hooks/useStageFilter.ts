@@ -8,7 +8,7 @@ export const STAGE_FILTER_KEY = "legato.agents.stage"
 function remembered(): WorkStage | null {
   try {
     return parseStageFilter(localStorage.getItem(STAGE_FILTER_KEY))
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return null
   }
 }
@@ -28,7 +28,7 @@ export function useStageFilter(): { stage: WorkStage | null; setStage: (stage: W
     try {
       if (next) localStorage.setItem(STAGE_FILTER_KEY, next)
       else localStorage.removeItem(STAGE_FILTER_KEY)
-    } catch { /* not remembered */ }
+    } catch { /* not remembered */ } // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     setParams((current) => {
       const updated = new URLSearchParams(current)
       if (next) updated.set("stage", next)

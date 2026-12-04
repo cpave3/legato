@@ -433,7 +433,8 @@ func AgentState(s *store.Store, report AgentStateReport, pushNotifier, osNotifie
 		if subagent == nil {
 			return fmt.Errorf("resolving Chimera session %q for task %s: subagent not found", report.SessionID, report.TaskID)
 		}
-		if report.Activity == store.ActivityError || (report.Activity == "" && (report.Event == "" || report.Event == "SessionEnd")) {
+		finished := report.Activity == "" && (report.Event == "" || report.Event == "SessionEnd")
+		if report.Activity == store.ActivityError || finished {
 			service.MaybeNotifyAgent(s, pushNotifier, osNotifier, service.NotificationContext{TaskID: report.TaskID, Actor: subagent.Purpose}, report.Activity)
 		}
 		return nil
@@ -466,8 +467,9 @@ func settleActivity(ctx context.Context, s *store.Store, session *store.AgentSes
 			return fmt.Errorf("recording execution activity: %w", err)
 		}
 	}
-	if (session.Activity == store.ActivityWorking && (activity == store.ActivityWaiting || activity == "")) ||
-		(activity == store.ActivityError && session.Activity != store.ActivityError) {
+	turnEnded := session.Activity == store.ActivityWorking && (activity == store.ActivityWaiting || activity == "")
+	newError := activity == store.ActivityError && session.Activity != store.ActivityError
+	if turnEnded || newError {
 		service.MaybeNotify(s, pushNotifier, osNotifier, taskID, activity)
 	}
 	ipc.Broadcast(ipc.Message{Type: "agent_state", TaskID: taskID, Status: activity})

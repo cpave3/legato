@@ -687,7 +687,10 @@ func (f *WorkFacts) movedLayer(loop *WorkLoopFact) *WorkPRFact {
 // movedPast says a pull request is past the head a loop approved.
 func (pr *WorkPRFact) movedPast(loop *WorkLoopFact) bool {
 	layer := loop.layer(pr)
-	return layer != nil && layer.CleanHead != "" && (pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead))
+	if layer == nil || layer.CleanHead == "" {
+		return false
+	}
+	return pr.Stale || (pr.Head != "" && pr.Head != layer.CleanHead)
 }
 
 // passAt is the pass a loop is at: the one to come while it waits for it.

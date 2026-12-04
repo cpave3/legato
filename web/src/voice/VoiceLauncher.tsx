@@ -140,7 +140,7 @@ export function VoiceLauncher({ baseUrl, audio: givenAudio, socket }: VoiceLaunc
     let task = ""
     try {
       task = (await fetchReeve(baseUrl)).current?.task_id ?? ""
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: the Agents page still opens, without the Reeve's conversation selected
       // The Agents page still opens.
     }
     if (mine !== openingRef.current) return

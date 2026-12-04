@@ -162,6 +162,7 @@ func (s *agentSpawn) findRepository(ctx context.Context) error {
 func (s *agentSpawn) findResources(ctx context.Context) {
 	if repo, ok := strings.CutPrefix(s.repositoryKey, "repo:"); ok && s.a.repoResources != nil {
 		given, err := s.a.repoResources.ResourcesForRepository(ctx, repo)
+		// codeeval-ignore lost-errors/log-and-continue: the agent starts without the repository's resources, the safe side (they grant access); the next spawn reads them again
 		if err != nil {
 			log.Printf("reading the resources of %s: %v", repo, err)
 		}
@@ -200,6 +201,7 @@ func (s *agentSpawn) repositorySections(ctx context.Context) string {
 	guidance, mode := "", ""
 	if s.a.guidance != nil {
 		text, err := s.a.guidance.GuidanceFor(ctx, repo)
+		// codeeval-ignore lost-errors/log-and-continue: the agent starts without the repository's guidance in its prompt; the next spawn reads it again
 		if err != nil {
 			log.Printf("reading the guidance for %s: %v", repo, err)
 		}

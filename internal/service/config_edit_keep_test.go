@@ -216,3 +216,25 @@ func TestTheReeveIsToldWhatWasKeptWithoutTheOlderValues(t *testing.T) {
 		t.Fatalf("report = %q", got)
 	}
 }
+
+// An edit that leaves a config.yaml Legato cannot load is refused: nothing
+// is kept and the file is not written, rather than writing it as if it
+// pinned nothing.
+func TestAConfigEditThatDoesNotLoadIsRefused(t *testing.T) {
+	_, db, path := newMoveFixture(t, "icons: nerdfonts\n")
+	ctx := context.Background()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits := []ConfigEdit{{Key: "github.auth", Value: "nonsense"}}
+	if _, err := ConfigEditKeeps(ctx, db, path, edits); err == nil {
+		t.Fatal("ConfigEditKeeps took an edit that does not load")
+	}
+	if _, _, err := WriteConfigEditKeeping(ctx, db, path, edits, "reeve"); err == nil {
+		t.Fatal("WriteConfigEditKeeping wrote an edit that does not load")
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatalf("config.yaml = %q, want it as it was", after)
+	}
+}

@@ -28,3 +28,17 @@ it("locks a fixed task, uses its initial directory, and skips the task picker re
   await waitFor(() => expect(startSwarm).toHaveBeenCalledWith("", "T-1", "/trees/t-1"))
   expect(started).toHaveBeenCalled()
 })
+
+it("says why the task picker is empty when the tasks could not be read", async () => {
+  apiFetch.mockResolvedValue(new Response(JSON.stringify({ error: "database is locked" }), { status: 500 }))
+  render(<StartSwarmModal open onClose={() => {}} />)
+
+  expect(await screen.findByText("Could not list the tasks: database is locked")).toBeTruthy()
+})
+
+it("says why the task picker is empty when the server cannot be reached", async () => {
+  apiFetch.mockRejectedValue(new TypeError("Failed to fetch"))
+  render(<StartSwarmModal open onClose={() => {}} />)
+
+  expect(await screen.findByText("Could not list the tasks: Failed to fetch")).toBeTruthy()
+})

@@ -264,13 +264,13 @@ function Graph({ layout, direction, selectedId, onSelect, onOpen, onToggleFold, 
   }, [flow, direction, layout])
   useEffect(() => {
     if (fit) fitAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fits when Fit is pressed (fit counts), not each time the layout changes
   }, [fit])
   useEffect(() => {
     if (!focusOn) return
     const node = layout.nodes.find((item) => item.id === focusOn.id)
     if (node) void flow.setCenter(node.x + node.width / 2, node.y + node.height / 2, { zoom: Math.max(flow.getZoom(), 0.9) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request (n) moves the view, not a new layout
   }, [focusOn?.n])
 
   return <div ref={frame} onKeyDown={onKeyDown} className="relative h-full min-h-[18rem] w-full" style={{ "--xy-background-color": "var(--color-lw-ground)", "--xy-controls-button-background-color": "var(--color-lw-surface)", "--xy-controls-button-color": "var(--color-lw-text)", "--xy-controls-button-border-color": "var(--color-lw-line)" } as React.CSSProperties}>

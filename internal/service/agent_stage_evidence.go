@@ -272,6 +272,7 @@ func (s *WorkStageService) Pushed(ctx context.Context, push GitPush) {
 	}
 	for _, row := range rows {
 		if row.Repo == push.Repo && pushed[row.Branch] && row.PR != nil && row.PR.PRNumber > 0 && row.PR.State == "OPEN" {
+			// codeeval-ignore lost-errors/log-and-continue: a stage is evidence for the work view only; the agent's next push or stage report records it again
 			if _, err := s.Milestone(ctx, place, WorkMilestone{Stage: store.WorkStageReviewing,
 				Reason: fmt.Sprintf("pushed to PR #%d", row.PR.PRNumber), ExecutionID: push.ExecutionID}); err != nil {
 				log.Printf("stage milestone for %s: %v", AgentSlotKey(place.TaskID, place.Slot), err)

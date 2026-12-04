@@ -25,6 +25,7 @@ func (s *Server) tint(ctx context.Context) string {
 		return ""
 	}
 	tint, err := s.tints.Tint(ctx)
+	// codeeval-ignore lost-errors/log-and-continue: documented: a tint that cannot be read is none, a colour on the page, never a reason to fail the page
 	if err != nil {
 		log.Printf("tint: %v", err)
 	}

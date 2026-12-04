@@ -81,11 +81,11 @@ func (p *HTTPProxy) serveGit(w http.ResponseWriter, r *http.Request, c ProxyCred
 		return
 	}
 	owner, name, tail := parts[0], strings.TrimSuffix(parts[1], ".git"), parts[2]
-	if !repoPart.MatchString(owner) || !repoPart.MatchString(name) || owner == "." || owner == ".." || name == "." || name == ".." {
+	repo := owner + "/" + name
+	if !validRepo(repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not a repository name"})
 		return
 	}
-	repo := owner + "/" + name
 	push := r.Method == http.MethodPost && tail == "git-receive-pack"
 	advertise := r.Method == http.MethodGet && tail == "info/refs" && r.URL.Query().Get("service") == "git-receive-pack"
 	if !push && !advertise {
@@ -150,9 +150,15 @@ func (p *HTTPProxy) serveGit(w http.ResponseWriter, r *http.Request, c ProxyCred
 		}
 		body = spool
 	}
+	// Without the default branch a push to it would be classified as an
+	// ordinary git.push, so the push is refused rather than guessed at.
 	defaultBranch, err := gb.DefaultBranch(ctx, c.Name, repo)
 	if err != nil {
+		p.dropPushToken(key)
+		_, _ = io.Copy(io.Discard, r.Body)
 		log.Printf("credentials: proxy %s: the default branch of %s: %v", c.Name, repo, err)
+		http.Error(w, "Legato could not read the default branch of "+repo+", so it cannot check this push; push again", http.StatusBadGateway)
+		return
 	}
 	reasons := map[string]string{}
 	var messages []string
@@ -401,14 +407,8 @@ func (p *HTTPProxy) serveToken(w http.ResponseWriter, r *http.Request, c ProxyCr
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST {repo, operation}"})
 		return
 	}
-	placeholder := c.placeholderIn(r)
-	owner, execution, found, err := p.Backend.ResolvePlaceholder(ctx, placeholder)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check the key: " + err.Error()})
-		return
-	}
-	if placeholder == "" || !found || owner != c.Name {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this request carries no key Legato gave this agent for " + c.Name})
+	execution, ok := p.agentKey(w, r, c)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -422,8 +422,7 @@ func (p *HTTPProxy) serveToken(w http.ResponseWriter, r *http.Request, c ProxyCr
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "want {repo, operation}"})
 		return
 	}
-	repoOwner, repoName, ok := strings.Cut(in.Repo, "/")
-	if !ok || !repoPart.MatchString(repoOwner) || !repoPart.MatchString(repoName) {
+	if !validRepo(in.Repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "repo: want owner/name"})
 		return
 	}
@@ -442,20 +441,7 @@ func (p *HTTPProxy) serveToken(w http.ResponseWriter, r *http.Request, c ProxyCr
 	}
 	use := ProxyUse{Execution: execution, Credential: c.Name, Method: "TOKEN", Path: in.Repo,
 		Classified: Classified{Operation: in.Operation, Resource: resource, Amounts: map[string]int64{"requests": 1}}}
-	decision, err := p.Backend.Authorize(ctx, use)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check this use: " + err.Error()})
-		return
-	}
-	if !decision.Allowed {
-		out := map[string]string{"error": firstOr(decision.Reason, "not allowed"), "operation": use.Operation, "resource": use.Resource, "status": "denied"}
-		if decision.Pending {
-			out["status"] = "pending"
-		}
-		if decision.ApprovalID != "" {
-			out["approval"] = decision.ApprovalID
-		}
-		writeJSON(w, http.StatusForbidden, out)
+	if !p.allowed(w, r, use) {
 		return
 	}
 	token, _, err := p.Backend.Key(ctx, use)
@@ -477,14 +463,8 @@ func (p *HTTPProxy) servePROpened(w http.ResponseWriter, r *http.Request, c Prox
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST {repo, branch}"})
 		return
 	}
-	placeholder := c.placeholderIn(r)
-	owner, execution, found, err := p.Backend.ResolvePlaceholder(ctx, placeholder)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check the key: " + err.Error()})
-		return
-	}
-	if placeholder == "" || !found || owner != c.Name {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this request carries no key Legato gave this agent for " + c.Name})
+	execution, ok := p.agentKey(w, r, c)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -495,8 +475,7 @@ func (p *HTTPProxy) servePROpened(w http.ResponseWriter, r *http.Request, c Prox
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "want {repo, branch}"})
 		return
 	}
-	repoOwner, repoName, ok := strings.Cut(in.Repo, "/")
-	if !ok || !repoPart.MatchString(repoOwner) || !repoPart.MatchString(repoName) {
+	if !validRepo(in.Repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "repo: want owner/name"})
 		return
 	}
@@ -527,19 +506,13 @@ type PRBackend interface {
 // pr.ready on the repository.
 func (p *HTTPProxy) servePRReady(w http.ResponseWriter, r *http.Request, c ProxyCredential) {
 	ctx := r.Context()
-	pb, ok := p.Backend.(PRBackend)
-	if !ok || r.Method != http.MethodPost {
+	pb, isPRBackend := p.Backend.(PRBackend)
+	if !isPRBackend || r.Method != http.MethodPost {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Legato does not change pull requests for " + c.Name})
 		return
 	}
-	placeholder := c.placeholderIn(r)
-	owner, execution, found, err := p.Backend.ResolvePlaceholder(ctx, placeholder)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check the key: " + err.Error()})
-		return
-	}
-	if placeholder == "" || !found || owner != c.Name {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this request carries no key Legato gave this agent for " + c.Name})
+	execution, ok := p.agentKey(w, r, c)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -552,27 +525,13 @@ func (p *HTTPProxy) servePRReady(w http.ResponseWriter, r *http.Request, c Proxy
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "want {repo, number or branch, undo}"})
 		return
 	}
-	repoOwner, repoName, ok := strings.Cut(in.Repo, "/")
-	if !ok || !repoPart.MatchString(repoOwner) || !repoPart.MatchString(repoName) {
+	if !validRepo(in.Repo) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "repo: want owner/name"})
 		return
 	}
 	use := ProxyUse{Execution: execution, Credential: c.Name, Method: "READY", Path: in.Repo,
 		Classified: Classified{Operation: OperationPRReady, Resource: "github:" + in.Repo, Amounts: map[string]int64{"requests": 1}}}
-	decision, err := p.Backend.Authorize(ctx, use)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check this use: " + err.Error()})
-		return
-	}
-	if !decision.Allowed {
-		out := map[string]string{"error": firstOr(decision.Reason, "not allowed"), "operation": use.Operation, "resource": use.Resource, "status": "denied"}
-		if decision.Pending {
-			out["status"] = "pending"
-		}
-		if decision.ApprovalID != "" {
-			out["approval"] = decision.ApprovalID
-		}
-		writeJSON(w, http.StatusForbidden, out)
+	if !p.allowed(w, r, use) {
 		return
 	}
 	number, err := pb.SetPullRequestReady(ctx, execution, c.Name, in.Repo, in.Number, in.Branch, in.Undo)
@@ -581,6 +540,53 @@ func (p *HTTPProxy) servePRReady(w http.ResponseWriter, r *http.Request, c Proxy
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"number": strconv.Itoa(number)})
+}
+
+// agentKey is the execution whose key for c the request carries. A request
+// with no such key, or one Legato cannot check, is answered here.
+func (p *HTTPProxy) agentKey(w http.ResponseWriter, r *http.Request, c ProxyCredential) (Execution, bool) {
+	placeholder := c.placeholderIn(r)
+	owner, execution, found, err := p.Backend.ResolvePlaceholder(r.Context(), placeholder)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check the key: " + err.Error()})
+		return Execution{}, false
+	}
+	if placeholder == "" || !found || owner != c.Name {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "this request carries no key Legato gave this agent for " + c.Name})
+		return Execution{}, false
+	}
+	return execution, true
+}
+
+// validRepo reports whether repo is a GitHub owner/name: each part a name
+// GitHub allows, and neither . nor .., which name no repository.
+func validRepo(repo string) bool {
+	owner, name, ok := strings.Cut(repo, "/")
+	return ok && repoPart.MatchString(owner) && repoPart.MatchString(name) &&
+		owner != "." && owner != ".." && name != "." && name != ".."
+}
+
+// allowed asks the broker for a use a helper endpoint makes. A use it
+// cannot check or does not allow is answered here: 403 with the reason,
+// the operation and resource, and whether the operator was asked.
+func (p *HTTPProxy) allowed(w http.ResponseWriter, r *http.Request, use ProxyUse) bool {
+	decision, err := p.Backend.Authorize(r.Context(), use)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Legato could not check this use: " + err.Error()})
+		return false
+	}
+	if decision.Allowed {
+		return true
+	}
+	out := map[string]string{"error": firstOr(decision.Reason, "not allowed"), "operation": use.Operation, "resource": use.Resource, "status": "denied"}
+	if decision.Pending {
+		out["status"] = "pending"
+	}
+	if decision.ApprovalID != "" {
+		out["approval"] = decision.ApprovalID
+	}
+	writeJSON(w, http.StatusForbidden, out)
+	return false
 }
 
 // validBranchName reports whether a branch name follows git's rules for a

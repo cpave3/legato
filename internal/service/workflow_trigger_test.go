@@ -3,10 +3,12 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/cpave3/legato/internal/engine/events"
@@ -510,5 +512,66 @@ steps:
 	want := map[string]string{"task": "AB-200", "label": "bug", "reviewer": "bo", "branch": "main", "title": "fix AB-200: Triage"}
 	if !reflect.DeepEqual(inputs, want) {
 		t.Fatalf("inputs = %v, want %v (a missing whole value is left out)", inputs, want)
+	}
+}
+
+// A column trigger needs the repository presets only to default a repository
+// input. When they cannot be read, a workflow with one fails where the
+// operator can retry it; a workflow without one starts as it would have.
+func TestColumnTriggerNeedsThePresetsOnlyForARepositoryInput(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, inputs, status string
+	}{
+		{"without a repository input", `{task: {type: task, required: true}}`, "started"},
+		{"with a repository input", `{task: {type: task, required: true}, repository: {type: repository}}`, "failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			db, err := storetest.Open(t, filepath.Join(t.TempDir(), "test.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			for i, name := range []string{"Backlog", "Triaged"} {
+				if err := db.CreateColumnMapping(ctx, store.ColumnMapping{ColumnName: name, RemoteStatuses: `[]`, SortOrder: i}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := db.CreateTask(ctx, store.Task{ID: "AB-125", Title: "Triage", Status: "Backlog"}); err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			os.WriteFile(filepath.Join(dir, "triage.yaml"), []byte(`schema_version: 1
+name: triage
+title: Triage
+inputs: `+tc.inputs+`
+on:
+  task.entered_column:
+    column: Triaged
+    inputs: {task: "${{ event.task }}"}
+steps:
+  - {id: run, title: Run, type: agent.run, with: {prompt: triage}}
+`), 0o600)
+			executor := &fakeWorkflowExecutor{typeName: "agent.run", result: WorkflowExecutionResult{Status: "waiting_agent"}}
+			workflows := NewWorkflowService(db, []WorkflowExecutor{executor})
+			workflows.SetRepositorySource(func(context.Context) ([]workflowengine.RepositoryPreset, error) {
+				return nil, errors.New("the presets table is locked")
+			})
+			coordinator := NewWorkflowTriggerCoordinator(db, workflows, func() workflowengine.DiscoveryResult { return workflowengine.DiscoverPaths(dir) })
+			if err := NewBoardService(db, events.New()).MoveCard(ctx, "AB-125", "Triaged"); err != nil {
+				t.Fatal(err)
+			}
+			if err := coordinator.CaptureLatestForTask(ctx, "AB-125"); err != nil {
+				t.Fatal(err)
+			}
+			requests, _ := db.ListWorkflowTriggerRequests(ctx, "")
+			if len(requests) != 1 || requests[0].Status != tc.status {
+				t.Fatalf("requests = %+v; want one %s", requests, tc.status)
+			}
+			if tc.status == "failed" && !strings.Contains(requests[0].Error, "retry the trigger") {
+				t.Fatalf("error = %q; want it to say to retry", requests[0].Error)
+			}
+		})
 	}
 }

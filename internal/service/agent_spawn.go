@@ -409,7 +409,9 @@ func (s *agentSpawn) start(ctx context.Context, width, height int) error {
 	if err := s.recordEngram(ctx); err != nil {
 		return err
 	}
-	s.connect(ctx)
+	if err := s.connect(ctx); err != nil {
+		return err
+	}
 	if err := s.useAccount(); err != nil {
 		return err
 	}
@@ -565,6 +567,7 @@ func (s *agentSpawn) recordEngram(ctx context.Context) error {
 	}
 	db := s.a.store
 	if !s.engram.booted() {
+		// codeeval-ignore lost-errors/log-and-continue: the agent starts without the engram either way; the row only says why on the execution
 		if err := db.SetExecutionEngramFailure(ctx, s.executionID, s.engram.name, s.engram.failed); err != nil {
 			log.Printf("engram: recording that %s did not boot for %s: %v", s.engram.name, s.taskID, err)
 		}

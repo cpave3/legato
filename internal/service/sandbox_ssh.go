@@ -23,6 +23,7 @@ type SSHConfigCopy struct {
 // hosts file, where the sandbox mounts the one Legato's SSH agent uses.
 func writeSandboxSSHConfig(etcSSH, dir string) ([]SSHConfigCopy, error) {
 	main := filepath.Join(etcSSH, "ssh_config")
+	// codeeval-ignore lost-errors/error-to-success: no system ssh_config (or one ssh could not read either): nothing to copy, and ssh in the sandbox uses its defaults
 	if _, err := os.Stat(main); err != nil {
 		return nil, nil
 	}
@@ -34,11 +35,13 @@ func writeSandboxSSHConfig(etcSSH, dir string) ([]SSHConfigCopy, error) {
 	var walk func(path string, depth int) error
 	walk = func(path string, depth int) error {
 		real, err := filepath.EvalSymlinks(path)
+		// codeeval-ignore lost-errors/error-to-success: an Include that names no readable file is one ssh skips too; a file seen already or too deep is not copied twice
 		if err != nil || seen[real] || depth > 16 {
 			return nil
 		}
 		seen[real] = true
 		data, err := os.ReadFile(real)
+		// codeeval-ignore lost-errors/error-to-success: a file ssh could not read either is left out of the copy, as ssh would leave it out
 		if err != nil {
 			return nil
 		}

@@ -5,7 +5,7 @@ const showEmptyKey = "legato:board-show-empty"
 function initialShowEmpty(): boolean {
   try {
     return localStorage.getItem(showEmptyKey) === "true"
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return false
   }
 }
@@ -16,7 +16,7 @@ export function useShowEmpty() {
   useEffect(() => {
     try {
       localStorage.setItem(showEmptyKey, String(showEmpty))
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
       // Remembering the choice is a convenience; the board works without it.
     }
   }, [showEmpty])

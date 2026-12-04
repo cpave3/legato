@@ -825,11 +825,14 @@ func (s *Store) PlaceUsageSpan(ctx context.Context, executionID, attemptID strin
 	defer tx.Rollback()
 	var span UsageSpan
 	err = tx.GetContext(ctx, &span, `SELECT `+usageSpanColumns+` FROM usage_spans WHERE execution_id = ? AND role <> 'hook' ORDER BY started_ms DESC, id DESC LIMIT 1`, executionID)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && (span.AttemptID != "" || span.StepPath != "")) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
+	}
+	if span.AttemptID != "" || span.StepPath != "" {
+		return nil
 	}
 	span.AttemptID = attemptID
 	if err := fillUsageWorkflow(ctx, tx, &span); err != nil {

@@ -122,6 +122,7 @@ func (s *TaskStackService) RecordTask(ctx context.Context, taskID string) error 
 // List returns a task's stacks, oldest clone first, reading those whose
 // clones still exist again first.
 func (s *TaskStackService) List(ctx context.Context, taskID string) ([]TaskStack, error) {
+	// codeeval-ignore lost-errors/log-and-continue: the stacks recorded before are listed; those not read again now are read when the agent ends or the clone goes
 	if err := s.RecordTask(ctx, taskID); err != nil {
 		log.Printf("stacks: %v", err)
 	}

@@ -108,6 +108,7 @@ func GitCredentialHelper(ctx context.Context, action string, in io.Reader, out, 
 		return nil
 	}
 	proxy, err := url.Parse(session.APIURL)
+	// codeeval-ignore lost-errors/error-to-success: a credential helper answers nothing for a host it does not serve, and a session with no proxy address serves none: git then asks its next helper or refuses
 	if err != nil {
 		return nil
 	}

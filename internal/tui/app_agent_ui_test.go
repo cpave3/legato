@@ -56,7 +56,7 @@ func messagesOf(cmd tea.Cmd) []tea.Msg {
 }
 
 func newAgentUIApp(bus service.EventStream, ui AgentUIService, webURL string) App {
-	app := NewApp(&fakeBoardService{}, nil, &fakeAgentService{agents: twoAgents()}, nil, &fakeReportService{}, theme.NewIcons("unicode"), bus, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: &fakeAgentService{agents: twoAgents()}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Events: bus})
 	if ui != nil {
 		app.SetAgentUIService(ui, webURL)
 	}
