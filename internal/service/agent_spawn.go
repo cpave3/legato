@@ -359,15 +359,28 @@ func (s *agentSpawn) openClone(ctx context.Context) error {
 	if opt.SessionPolicy == "resume" && opt.ResumeWorkingDir != "" && !samePath(clone.Path, opt.ResumeWorkingDir) {
 		return fmt.Errorf("%w: the saved conversation is in %s, not in the clone at %s", ErrTaskResumeConflict, opt.ResumeWorkingDir, clone.Path)
 	}
-	s.clone = a.prepareFreshClone(clone, s.executionID, clone.Repo, opt.Ref)
-	if note := s.clone.note(); note != "" {
-		// On the card, so the operator (and a main, on Return) sees
-		// why the agent lacks what the setup should have given it.
+	// The operator's hook first, on the host: the files it gives (.env)
+	// are there before the setup's commands run in the sandbox.
+	isFresh := clone.ExecutionID == s.executionID
+	hook, refused := a.hooks().ForSpawn(ctx, clone, isFresh, CloneHookRun{TaskID: s.taskID, ExecutionID: s.executionID})
+	s.clone = a.prepareFreshClone(clone, s.executionID, opt.Ref)
+	if hook != nil && s.clone == nil {
+		s.clone = &cloneSetup{}
+	}
+	if s.clone != nil {
+		s.clone.hook = hook
+	}
+	// On the card, so the operator (and a main, on Return) sees why the
+	// agent lacks what it should have been given.
+	for _, note := range []string{hook.note(), s.clone.note()} {
+		if note == "" {
+			continue
+		}
 		if _, err := AddTaskNote(ctx, a.store, s.taskID, note, "legato"); err != nil {
 			log.Printf("noting the clone setup of %s: %v", s.taskID, err)
 		}
 	}
-	return nil
+	return refused
 }
 
 // findPeers finds the agents already in the worktree. An agent in a

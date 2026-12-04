@@ -468,11 +468,12 @@ type agentService struct {
 	resourceResolver         ResourceResolver
 	interruptedListeners     []func()
 	sessionEnvMu             sync.Mutex
-	sessionEnv               SessionEnvProvider       // credential channels; nil without any
-	brokerEnv                SessionEnvProvider       // the host broker's socket and a token; nil without one
-	repos                    JobCloner                // makes clones for agents spawned with a repository; nil without one
-	engrams                  AgentEngrams             // boots engrams for agents started as one; nil without
-	primaryDir               func(repo string) string // a repository's main checkout, for a fresh clone's setup; nil without
+	sessionEnv               SessionEnvProvider // credential channels; nil without any
+	brokerEnv                SessionEnvProvider // the host broker's socket and a token; nil without one
+	repos                    JobCloner          // makes clones for agents spawned with a repository; nil without one
+	engrams                  AgentEngrams       // boots engrams for agents started as one; nil without
+	cloneHooksMu             sync.Mutex
+	cloneHooks               *CloneHooks // the operator's clone hooks, run on a fresh clone; nil without
 	setupsMu                 sync.Mutex
 	setups                   map[string]string // task -> the status file of its clone's setup, while it runs
 	sandbox                  *SandboxSettings  // nil: agents run unsandboxed

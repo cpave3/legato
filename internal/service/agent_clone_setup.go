@@ -14,11 +14,18 @@ import (
 	"github.com/cpave3/legato/internal/engine/store"
 )
 
-// SetPrimaryDirs tells the agent service where each repository's main
-// checkout is (its primary_dir), the folder a fresh clone's setup copies
-// and links files from. A repository without one has none.
-func (a *agentService) SetPrimaryDirs(primaryDir func(repo string) string) {
-	a.primaryDir = primaryDir
+// SetCloneHooks gives the agent service the operator's clone hooks, which
+// it runs on a clone it has just made, before the agent starts.
+func (a *agentService) SetCloneHooks(hooks *CloneHooks) {
+	a.cloneHooksMu.Lock()
+	defer a.cloneHooksMu.Unlock()
+	a.cloneHooks = hooks
+}
+
+func (a *agentService) hooks() *CloneHooks {
+	a.cloneHooksMu.Lock()
+	defer a.cloneHooksMu.Unlock()
+	return a.cloneHooks
 }
 
 // cloneSetup is how a clone Legato has just made is made ready, before the
@@ -29,20 +36,19 @@ type cloneSetup struct {
 	// command runs the setup's commands in the pane: run in the agent's
 	// sandbox, before the agent tool.
 	command string
-	// linked are the main checkout's files the clone links to, which the
-	// sandbox must show for the links to work.
-	linked []string
-	// missed says what the setup asked for from the main checkout and the
-	// clone did not get, and why; empty when it got everything.
-	missed string
+	// ignored names what the file asks for that Legato no longer does:
+	// files copied or linked from the repository's main checkout, which
+	// clone hooks give now.
+	ignored []string
+	// hook is what the operator's clone hook did, nil when none ran.
+	hook *CloneHookOutcome
 }
 
 // prepareFreshClone reads the setup of a clone this spawn has just made
-// (one joined, made by an earlier execution, was set up then) and does the
-// part that takes files from the repository's main checkout, on the host:
-// the files to copy and link. The commands are run in the pane, where the
-// agent will be. Nil when there is nothing to do.
-func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, repo, ref string) *cloneSetup {
+// (one joined, made by an earlier execution, was set up then). Its commands
+// are run in the pane, where the agent will be. Nil when there is nothing
+// to do.
+func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, ref string) *cloneSetup {
 	if clone.ExecutionID != executionID {
 		return nil
 	}
@@ -50,28 +56,17 @@ func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, repo
 	if errors.Is(err, clonesetup.ErrNoSetup) {
 		return nil
 	}
-	primary := ""
-	if a.primaryDir != nil {
-		primary = a.primaryDir(repo)
-	}
 	prepared := &cloneSetup{file: setup.File}
 	if err != nil {
 		// The command in the pane says what is wrong with the file, and
 		// notes it on the task.
 		log.Printf("clone setup of %s: %v", clone.Path, err)
-	} else if setup.Empty() {
-		return nil
 	} else {
-		report, provisionErr := clonesetup.Provision(setup, primary, clone.Path)
-		if provisionErr != nil {
-			log.Printf("clone setup of %s: %v", clone.Path, provisionErr)
-		}
-		for _, note := range report.Notes {
-			log.Printf("clone setup of %s: %s", clone.Path, note)
-		}
-		prepared.linked = report.Linked
-		prepared.missed = missedProvisioning(setup, repo, primary, report, provisionErr)
+		prepared.ignored = append(append(prepared.ignored, setup.Copy...), setup.Link...)
 		if len(setup.Run) == 0 {
+			if len(prepared.ignored) == 0 {
+				return nil
+			}
 			return prepared
 		}
 	}
@@ -83,77 +78,36 @@ func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, repo
 	if ref != "" {
 		prepared.command += " --base " + shellWord(ref)
 	}
-	if primary != "" {
-		prepared.command += " --primary " + shellWord(primary)
-	}
 	return prepared
-}
-
-// sandboxResources are the paths the clone's setup needs the sandbox to
-// show: the files it links to, read-only.
-func (c *cloneSetup) sandboxResources() []Resource {
-	if c == nil || len(c.linked) == 0 {
-		return nil
-	}
-	r := Resource{Name: "clone setup"}
-	for _, p := range c.linked {
-		r.Paths = append(r.Paths, ResourcePath{Path: p, Access: "read"})
-	}
-	return []Resource{r}
-}
-
-// missedProvisioning says what of the setup's copy and link the clone did
-// not get from the main checkout, and why; "" when it got it all. A file the
-// clone has of its own is no miss.
-func missedProvisioning(setup clonesetup.Setup, repo, primary string, report clonesetup.Report, err error) string {
-	if len(setup.Copy) == 0 && len(setup.Link) == 0 {
-		return ""
-	}
-	wanted := strings.Join(append(append([]string(nil), setup.Copy...), setup.Link...), ", ")
-	switch {
-	case primary == "":
-		return fmt.Sprintf("this Legato has no main checkout of %s (no primary_dir in its repository presets), so %s were not copied or linked from it", repo, wanted)
-	case err != nil:
-		return fmt.Sprintf("%s were not copied or linked from %s: %v", wanted, primary, err)
-	}
-	var missed []string
-	for _, note := range report.Notes {
-		if !strings.HasSuffix(note, "the clone has its own, kept") {
-			missed = append(missed, note)
-		}
-	}
-	if len(missed) == 0 {
-		return ""
-	}
-	return fmt.Sprintf("not everything was copied or linked from %s: %s", primary, strings.Join(missed, "; "))
 }
 
 // cloneSetupNoteTag opens the note a clone's setup leaves on its task.
 const cloneSetupNoteTag = "[legato clone setup] "
 
-// note is the task note for what the clone did not get; "" for none.
+// note is the task note for what the clone's file asks for that Legato no
+// longer does; "" for none.
 func (c *cloneSetup) note() string {
-	if c == nil || c.missed == "" {
+	if c == nil || len(c.ignored) == 0 {
 		return ""
 	}
-	return cloneSetupNoteTag + "The setup in " + c.file + " was not fully done: " + c.missed + ". The agent was told."
+	return cloneSetupNoteTag + c.file + " asks for " + strings.Join(c.ignored, ", ") +
+		" to be copied or linked from the repository's main checkout, which Legato no longer does: the operator's clone hook gives a clone such files (Settings › Repositories › Clone hooks)."
 }
 
 // prompt tells the agent its clone was set up and where the record is, and
-// what the setup could not give it.
+// what its clone hook gave it.
 func (c *cloneSetup) prompt(clonePath string) string {
 	if c == nil {
 		return ""
 	}
 	var parts []string
+	if hook := c.hook.prompt(); hook != "" {
+		parts = append(parts, hook)
+	}
 	if c.command != "" {
 		parts = append(parts, "Before you started, Legato ran the setup in this repository's "+c.file+
 			" in your working directory (installing its dependencies, say). What it wrote is in "+
 			filepath.Join(clonePath, ".git", "legato-setup.log")+". If that log ends in a failure, fix what you need of it before you rely on the setup, or tell the operator.")
-	}
-	if c.missed != "" {
-		parts = append(parts, "The setup in "+c.file+" also takes files from the repository's main checkout, but "+c.missed+
-			". Expect them to be missing: if the work needs them, make what you can (from an example file, say) or tell the operator, rather than guess why something fails.")
 	}
 	if len(parts) == 0 {
 		return ""

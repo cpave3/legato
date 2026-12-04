@@ -1070,7 +1070,7 @@ func runServeCmd(args []string) int {
 	repos := newRepositoryService(cfg, db)
 	giveAgentsRepositories(agentSvc, repos)
 	repoPresets := newRepositoryPresetService(cfg, db, repos)
-	giveAgentsPrimaryDirs(agentSvc, repoPresets)
+	giveAgentsCloneHooks(agentSvc, cloneHooksFor(cfg, db))
 	srv.SetRepositoryPresetService(repoPresets)
 	srv.SetRepositoryGuidanceService(repositoryGuidance(cfg, db))
 	srv.SetSkillService(skillService(cfg, db))
@@ -1501,7 +1501,7 @@ func runTUI() int {
 	taskStacks := wireTaskStacks(db, bus, repos)
 	giveAgentsRepositories(agentSvc, repos)
 	repoPresets := newRepositoryPresetService(cfg, db, repos)
-	giveAgentsPrimaryDirs(agentSvc, repoPresets)
+	giveAgentsCloneHooks(agentSvc, cloneHooksFor(cfg, db))
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, PR: prSvc, PRErr: ghErr, WorkDir: wd, Repos: repos, Presets: repoPresets}); workflowErr == nil {
 		tuiWorkflowSvc = built
 		// A `legato serve` on the same database hosts the web UI while

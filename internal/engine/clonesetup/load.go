@@ -1,8 +1,10 @@
 // Package clonesetup reads how a repository wants a fresh clone made ready
-// (its dependencies installed, its local files in place) and does it. The
-// steps come from the repository's own .legato.toml, else from the
-// post_create hooks and provisioning of its .yggdrasil.toml. It knows
-// nothing of Legato beyond the names of those files.
+// (its dependencies installed) and runs the commands. The steps come from
+// the repository's own .legato.toml, else from the post_create hooks of its
+// .yggdrasil.toml. It knows nothing of Legato beyond the names of those
+// files. The files a file asks to copy or link from a main checkout are read
+// only so a caller can say they are no longer given: a branch must not
+// choose which of the operator's files reach a clone.
 package clonesetup
 
 import (
@@ -33,14 +35,12 @@ type Setup struct {
 	File string
 	// Run are shell commands, run in order in the clone.
 	Run []string
-	// Copy and Link are paths, relative to the clone, of files taken from
-	// the repository's main checkout: copied, or linked to.
+	// Copy and Link are paths, relative to the clone, of files the file
+	// asks to take from the repository's main checkout. Nothing gives them
+	// any more; they are read to say so.
 	Copy []string
 	Link []string
 }
-
-// Empty reports whether the setup has nothing to do.
-func (s Setup) Empty() bool { return len(s.Run) == 0 && len(s.Copy) == 0 && len(s.Link) == 0 }
 
 type legatoFile struct {
 	Setup struct {
