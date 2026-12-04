@@ -118,13 +118,15 @@ func TestRunAnotherPassStartsAPassOnlyWhileTheLoopWaitsForItsAuthor(t *testing.T
 	}
 }
 
-func TestAMergedPullRequestEndsTheRunClosed(t *testing.T) {
+// A pull request merged while its author fixes ends the run merged, not
+// closed (LEG-787).
+func TestAMergedPullRequestEndsTheRunMerged(t *testing.T) {
 	t.Parallel()
 	r, view := afterPassOne(t, ReviewPassOptions{})
 	r.worker.ReviewGitHub.MergePR(12)
 	r.tick()
 	got := r.show(t, view.Run.ID)
-	if got.Run.Status != "succeeded" || outputs(t, got, "review")["outcome"] != service.ReviewOutcomeClosed {
+	if got.Run.Status != "succeeded" || outputs(t, got, "review")["outcome"] != service.ReviewOutcomeMerged {
 		t.Fatalf("run %q, outputs %+v", got.Run.Status, outputs(t, got, "review"))
 	}
 	if len(r.runs.Clones.removed) != 1 {

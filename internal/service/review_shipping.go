@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -148,6 +149,25 @@ type ShippingLoop struct {
 	// UpdatedAt is when the loop last changed, ClosedAt when it closed.
 	UpdatedAt string `json:"updated_at,omitempty"`
 	ClosedAt  string `json:"closed_at,omitempty"`
+	// Replaced are the ended loops of the same card and repository that
+	// this one, opened after them, replaced: a review-loop run again on the
+	// card's pull requests keeps a loop of its own (LEG-787). They are
+	// listed here, newest first, and not as rows.
+	Replaced []ShippingReplaced `json:"replaced,omitempty"`
+	// created is when the loop opened.
+	created string
+}
+
+// ShippingReplaced is an ended loop a newer loop of its card replaced: how
+// it ended, and where it is.
+type ShippingReplaced struct {
+	LoopID   string `json:"loop_id"`
+	RunID    string `json:"run_id,omitempty"`
+	Link     string `json:"link"`
+	Outcome  string `json:"outcome,omitempty"`
+	Summary  string `json:"summary"`
+	ClosedAt string `json:"closed_at,omitempty"`
+	PRs      []int  `json:"prs"`
 }
 
 // ShippingTask is a board task by its ID and title.
@@ -225,8 +245,50 @@ func (c *ReviewRunCaller) Shipping(ctx context.Context) (ShippingView, error) {
 	sort.SliceStable(ended, func(i, j int) bool { return ended[i].ClosedAt > ended[j].ClosedAt })
 	// The loops GitHub just said merged or closed head the ended ones.
 	ended = append(settling, ended...)
-	view.Loops = append(append(view.Loops, waiting...), ended...)
+	view.Loops = foldReplaced(append(append(view.Loops, waiting...), ended...))
 	return view, c.showWork(ctx, view.Loops)
+}
+
+// foldReplaced lists each ended loop that a newer loop of the same card and
+// repository replaced under the card's newest loop, in place of a row of
+// its own. Open loops, and those waiting for a merge, are always rows; a
+// loop tied to no card is never folded.
+func foldReplaced(loops []ShippingLoop) []ShippingLoop {
+	group := func(l *ShippingLoop) string {
+		if l.Task == nil {
+			return ""
+		}
+		return l.Task.ID + " " + strings.ToLower(l.Repo)
+	}
+	newest := map[string]int{}
+	for i := range loops {
+		key := group(&loops[i])
+		if j, seen := newest[key]; key != "" && (!seen || loops[i].created > loops[j].created) {
+			newest[key] = i
+		}
+	}
+	out := make([]ShippingLoop, 0, len(loops))
+	replaced := map[string][]ShippingReplaced{}
+	for i := range loops {
+		loop := &loops[i]
+		j, ok := newest[group(loop)]
+		if !ok || j == i || loop.active() || loops[j].created <= loop.created {
+			out = append(out, *loop)
+			continue
+		}
+		prs := make([]int, 0, len(loop.Layers))
+		for _, layer := range loop.Layers {
+			prs = append(prs, layer.Number)
+		}
+		replaced[loops[j].LoopID] = append(replaced[loops[j].LoopID], ShippingReplaced{LoopID: loop.LoopID, RunID: loop.RunID,
+			Link: loop.Link, Outcome: loop.Outcome, Summary: loop.Summary, ClosedAt: loop.ClosedAt, PRs: prs})
+	}
+	for k := range out {
+		earlier := replaced[out[k].LoopID]
+		sort.SliceStable(earlier, func(a, b int) bool { return earlier[a].ClosedAt > earlier[b].ClosedAt })
+		out[k].Replaced = earlier
+	}
+	return out
 }
 
 // ShippingOf are the given loops as Shipping lists them, oldest first.
@@ -314,7 +376,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	db := c.engine.db
 	_, link := reviewLoopName(rec)
 	loop := ShippingLoop{LoopID: rec.ID, Repo: rec.Repo, Link: link, Open: rec.State == store.ReviewLoopOpenState,
-		Pass: rec.Pass, MaxPasses: rec.MaxPasses, UpdatedAt: rec.UpdatedAt, ClosedAt: rec.ClosedAt, Layers: []ShippingLayer{}}
+		Pass: rec.Pass, MaxPasses: rec.MaxPasses, UpdatedAt: rec.UpdatedAt, ClosedAt: rec.ClosedAt, Layers: []ShippingLayer{}, created: rec.CreatedAt}
 	if !loop.Open {
 		loop.Outcome = rec.Outcome
 	}
@@ -347,9 +409,12 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 	if rec.ReviewerTier != "" {
 		loop.Reviewer += ":" + rec.ReviewerTier
 	}
-	if loop.Open && len(loop.Actions) > 0 {
-		loop.Step = waitingLoopStep(ctx, db, rec.RunID)
-		if loop.Step == "" {
+	if loop.Open {
+		// The step its run waits at, whether or not the loop has actions
+		// now: an approved loop at its brief gate has none (LEG-787).
+		var onLoop bool
+		loop.Step, onLoop = waitingRunStep(ctx, db, rec.RunID)
+		if !onLoop {
 			loop.Actions = nil
 		}
 	}
@@ -372,7 +437,7 @@ func (c *ReviewRunCaller) shippingLoop(ctx context.Context, rec *store.ReviewLoo
 		loop.Phase, loop.Open, loop.Settling, loop.Step, loop.Outcome = ShippingEnded, false, true, "", outcome
 	}
 	if !loop.Open {
-		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome), nil, nil
+		loop.Summary, loop.Actions, loop.Steward = closedSummary(loop.Phase, loop.Outcome, loop.Layers), nil, nil
 	}
 	loop.HeadMoved = moved && loop.approved()
 	loop.Passes, loop.Brief = shippingProgress(ctx, db, rec.ID, loop.active())
@@ -500,10 +565,17 @@ func shippingPhase(rec *store.ReviewLoop, d ReviewRunDetails, chain []store.Work
 	return ShippingReviewing
 }
 
-// closedSummary is what a closed loop's row says.
-func closedSummary(phase, outcome string) string {
+// closedSummary is what a closed loop's row says. A loop that ended because
+// its pull requests merged or closed says what each became, as GitHub last
+// said (LEG-787), and its outcome's word while one was never read ended.
+func closedSummary(phase, outcome string, layers []ShippingLayer) string {
 	if phase == ShippingWaitingForMerge {
 		return "Approved · waiting for the merge"
+	}
+	if outcome == ReviewOutcomeMerged || outcome == ReviewOutcomeClosed {
+		if said := layersSummary(layers); said != "" {
+			return said
+		}
 	}
 	words := map[string]string{
 		ReviewOutcomeApproved: "Approved", ReviewOutcomeMerged: "Merged", ReviewOutcomeClosed: "Closed, not merged",
@@ -513,6 +585,30 @@ func closedSummary(phase, outcome string) string {
 		return w
 	}
 	return "Ended"
+}
+
+// layersSummary says what became of a loop's pull requests: Merged, Closed,
+// not merged, or each by number when some merged and some closed; "" while
+// one is not known to have ended.
+func layersSummary(layers []ShippingLayer) string {
+	counts, each := map[string]int{}, make([]string, 0, len(layers))
+	for _, layer := range layers {
+		words := map[string]string{"merged": "merged", "closed": "closed, not merged"}[layer.State]
+		if words == "" {
+			return ""
+		}
+		counts[layer.State]++
+		each = append(each, fmt.Sprintf("#%d %s", layer.Number, words))
+	}
+	switch {
+	case len(layers) == 0:
+		return ""
+	case counts["merged"] == len(layers):
+		return "Merged"
+	case counts["closed"] == len(layers):
+		return "Closed, not merged"
+	}
+	return strings.Join(each, " · ")
 }
 
 // runLive says a run's status is not an end.
@@ -536,6 +632,34 @@ func (c *ReviewRunCaller) runChain(ctx context.Context, runID string) []store.Wo
 		id = view.Run.ParentRunID
 	}
 	return chain
+}
+
+// waitingRunStep is the path of the step a run waits at, and whether it
+// waits on its review loop (so the loop's actions go to it): the run's
+// current step while an attempt of it waits, else its newest waiting
+// review step; "" when none waits.
+func waitingRunStep(ctx context.Context, db *store.Store, runID string) (string, bool) {
+	if runID == "" {
+		return "", false
+	}
+	view, err := db.GetWorkflowRun(ctx, runID)
+	if err != nil {
+		return "", false
+	}
+	path := ""
+	for i := len(view.Attempts) - 1; i >= 0; i-- {
+		attempt := view.Attempts[i]
+		if attempt.Status != WorkflowStepWaiting {
+			continue
+		}
+		if attempt.Path == view.Run.CurrentStepID {
+			return attempt.Path, reviewWaitingSteps[attempt.ExecutorType]
+		}
+		if path == "" && reviewWaitingSteps[attempt.ExecutorType] {
+			path = attempt.Path
+		}
+	}
+	return path, path != ""
 }
 
 // waitingLoopStep is the path of a run's newest waiting step that waits on

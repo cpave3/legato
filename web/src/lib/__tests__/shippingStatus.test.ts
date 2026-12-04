@@ -102,6 +102,13 @@ describe("a row's look and words", () => {
     expect(shippingStatus(merged)).toMatchObject({ tone: "merged", label: "Merged" })
     expect(shippingStatus(loop({ open: false, phase: "ended", outcome: "closed", work: undefined })).label).toBe("Closed, not merged")
   })
+
+  // LEG-787: the server sums up what became of each pull request; the row
+  // says that, not the outcome's word.
+  it("says what became of each pull request, as the server sums it up", () => {
+    expect(shippingStatus(loop({ open: false, phase: "ended", outcome: "closed", summary: "#7 merged · #8 closed, not merged", work: undefined })).label).toBe("#7 merged · #8 closed, not merged")
+    expect(shippingStatus(loop({ open: false, phase: "ended", outcome: "closed", summary: "Merged", work: undefined }))).toMatchObject({ tone: "merged", label: "Merged" })
+  })
 })
 
 describe("a failure behind a draft", () => {

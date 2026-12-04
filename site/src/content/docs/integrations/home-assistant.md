@@ -62,7 +62,7 @@ If `base_topic` is empty, Legato uses `legato/<persistent-instance-id>`. The def
 | --- | --- |
 | Agents running | All sessions with status `running`, regardless of activity. |
 | Agents working | Running agents that work, or wait on the Reeve's answer. |
-| Agents waiting | Running agents that need you: waiting, or with a question, an action or a plan for you, or whose question the Reeve has not answered. |
+| Agents waiting | Running agents that need you: waiting, or with a question, an action or a plan for you. |
 | Agents idle | Running agents whose turn it is to hear from you, and finished ones. |
 | Agents background | Running agents that wait on work they started. |
 | Agents error | Running agents that stopped on an error. |
