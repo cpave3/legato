@@ -127,8 +127,9 @@ export function refusalOf(view: WorkflowRunView): { error: string; link?: string
  * card's than the run's task (an agent started on workflow.inputs.task). */
 export function liveAgentOf(view: WorkflowRunView | undefined): string | undefined {
   if (!view || !isOpenRun(view.run)) return undefined
-  const live = [...(view.attempts ?? [])].reverse().find((attempt) => !attempt.ended_at && (attempt.agent_id || attempt.task_id))
-  return live ? live.agent_id || live.task_id : undefined
+  // agent_id is set only for an attempt with an agent session; every
+  // attempt has a task_id, a step with no agent (a merge wait) too.
+  return [...(view.attempts ?? [])].reverse().find((attempt) => !attempt.ended_at && attempt.agent_id)?.agent_id
 }
 
 /** What makes two answers the same page: its kind and its name. A move

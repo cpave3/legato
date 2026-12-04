@@ -149,6 +149,13 @@ describe("liveAgentOf", () => {
     expect(liveAgentOf(view)).toBe("LEG-7")
   })
 
+  // Every attempt carries the run's bookkeeping task; only one with an
+  // agent session has agent_id.
+  it("is none for a step with no agent, such as a merge wait", () => {
+    const view = { run: run("a", "running", { task_id: "wf-card" }), attempts: [{ id: "1", step_id: "wait", status: "waiting", executor_type: "github.pr.wait", task_id: "wf-card" }] }
+    expect(liveAgentOf(view)).toBeUndefined()
+  })
+
   it("is none when every attempt ended, or the run did", () => {
     expect(liveAgentOf({ run: run("a", "running", { task_id: "wf-card" }), attempts: [attempt("1", { agent_id: "x", ended_at: "t" })] })).toBeUndefined()
     expect(liveAgentOf({ run: run("a", "succeeded"), attempts: [attempt("1", { agent_id: "x" })] })).toBeUndefined()
