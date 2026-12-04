@@ -11,7 +11,8 @@ import { Button } from "../ui/Button"
 import { useConfirm } from "../ui/useConfirm"
 import { ReviewLoopFacts } from "../ReviewLoopFacts"
 import { NowPanel } from "./NowPanel"
-import { askedTone, useBusyCall } from "./nowState"
+import { askedTone } from "./nowState"
+import { useAction } from "../../hooks/useAction"
 
 // ReviewsPosted lists a loop's reviews on GitHub, one per pass and PR.
 export function ReviewsPosted({ details, linkClass }: { details: ReviewRunDetails; linkClass: string }) {
@@ -52,7 +53,7 @@ function MessageComposer({ busy, onSend, onCancel }: { busy: boolean; onSend: (t
 // Watch again, End).
 export function ReviewLoopNow({ view, step, runId, refresh, now }: { view: WorkflowRunView; step: WorkflowStepRun; runId: string; refresh: () => Promise<void>; now: number }) {
   const { baseUrl } = useServer()
-  const { run, busy, error } = useBusyCall()
+  const { run, busy, error } = useAction()
   const [writing, setWriting] = useState(false)
   const { confirm, dialog } = useConfirm()
   const path = stepPathOf(step)
@@ -94,7 +95,7 @@ const loopEndings = new Map([["ended", "by End"], ["stuck", "stuck"], ["cancelle
 // idleness. Stop stops it.
 export function AuthorLeftRunning({ view }: { view: WorkflowRunView }) {
   const { baseUrl } = useServer()
-  const { run, busy, error } = useBusyCall()
+  const { run, busy, error } = useAction()
   const [stopped, setStopped] = useState(false)
   const loop = Object.values(view.details ?? {}).find(details => (details as ReviewRunDetails | null)?.author_left_running) as ReviewRunDetails | undefined
   if (!loop?.author_task) return null

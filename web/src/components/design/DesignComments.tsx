@@ -2,7 +2,8 @@ import { useState } from "react"
 import { cn } from "../../lib/utils"
 import type { DesignComment, DesignFrame } from "../../lib/design"
 import { Button } from "../ui/Button"
-import { orderComments, submitOnModEnter, useAction } from "./commentHelpers"
+import { orderComments, submitOnModEnter } from "./commentHelpers"
+import { useAction } from "../../hooks/useAction"
 
 const HINT_SHOWN = 120
 

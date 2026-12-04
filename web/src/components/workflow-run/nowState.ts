@@ -1,8 +1,8 @@
 // What the Now panel's states share: the fold over a run's graph, whether a
 // step asks, and calls that say why they failed.
-import { createContext, useState } from "react"
+import { createContext } from "react"
 import { useServer } from "../../hooks/useServer"
-import { reasonText } from "../../lib/nativeAgentView"
+import { useAction } from "../../hooks/useAction"
 import { workflowStepAction, type WorkflowRunView, type WorkflowStepRun } from "../../lib/workflow"
 import { stepPathOf } from "../../lib/workflowRunTree"
 import type { Tone } from "../../lib/workflowView"
@@ -21,25 +21,11 @@ export function askedTone(view: WorkflowRunView, step: WorkflowStepRun, tone: To
   return view.work?.decisions?.some(d => d.run?.step === stepPathOf(step) && !d.last_known) ? "needs" : tone
 }
 
-// useBusyCall runs one call at a time and says why it failed.
-export function useBusyCall() {
-  const [error, setError] = useState("")
-  const [busy, setBusy] = useState(false)
-  async function run(call: () => Promise<unknown>): Promise<boolean> {
-    setError("")
-    setBusy(true)
-    try { await call(); return true }
-    catch (reason) { setError(reasonText(reason)); return false }
-    finally { setBusy(false) }
-  }
-  return { run, busy, error }
-}
-
 // useStepAction takes an action on a step (StepAction on the server), and
 // says why one was refused.
 export function useStepAction(runId: string, step: string, refresh: () => Promise<void>) {
   const { baseUrl } = useServer()
-  const { run, busy, error } = useBusyCall()
+  const { run, busy, error } = useAction()
   const act = (action: string) => run(async () => { await workflowStepAction(baseUrl, runId, step, action); await refresh() })
   return { act, busy, error }
 }

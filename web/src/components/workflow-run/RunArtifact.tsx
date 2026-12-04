@@ -9,14 +9,14 @@ import { workflowArtifactFilename } from "../../lib/workflow-artifact"
 import { Button } from "../ui/Button"
 import { LoadingState } from "../ui/LoadingState"
 import { WorkflowMarkdownPreview } from "../WorkflowMarkdownPreview"
-import { useBusyCall } from "./nowState"
+import { useAction } from "../../hooks/useAction"
 import { formatBytes } from "./runParts"
 
 // ArtifactPreview reads a Markdown artifact the first time it is opened.
 function ArtifactPreview({ artifact }: { artifact: WorkflowArtifact }) {
   const { baseUrl } = useServer()
   const [text, setText] = useState<string | null>(null)
-  const { run, busy: loading, error } = useBusyCall()
+  const { run, busy: loading, error } = useAction()
   const load = () => run(async () => { const blob = await fetchWorkflowArtifact(baseUrl, artifact.id); setText(await blob.text()) })
   let body = <div className="overflow-x-auto px-4 pb-4 sm:px-6"><WorkflowMarkdownPreview markdown={text ?? ""} /></div>
   if (loading) body = <LoadingState label="Loading preview…" size="inline" className="px-3 pb-3" />
@@ -29,7 +29,7 @@ function ArtifactPreview({ artifact }: { artifact: WorkflowArtifact }) {
 
 export function Artifact({ artifact, step }: { artifact: WorkflowArtifact; step?: string }) {
   const { baseUrl } = useServer()
-  const { run, busy: downloading, error: downloadError } = useBusyCall()
+  const { run, busy: downloading, error: downloadError } = useAction()
   const filename = workflowArtifactFilename(artifact.original_path, artifact.output_key)
   const download = () => run(async () => saveBlob(await fetchWorkflowArtifact(baseUrl, artifact.id), filename))
   const markdown = artifact.media_type === "text/markdown"
