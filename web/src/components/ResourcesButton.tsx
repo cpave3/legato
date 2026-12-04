@@ -47,6 +47,7 @@ export function ResourcesButton({ agentId, baseUrl, sandboxed = false }: Resourc
   // Count what the agent has from the start, so the button says so.
   useEffect(() => {
     let current = true
+    // codeeval-ignore lost-errors/empty-handler: the count on the button is a hint; opening it reads the resources again and says why when it cannot
     attachedResources(baseUrl, agentId).then((given) => { if (current) setAttached(given) }, () => {})
     return () => { current = false }
   }, [agentId, baseUrl])

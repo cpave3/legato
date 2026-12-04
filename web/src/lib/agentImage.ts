@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull, ok } from "./responseBody"
 
 // The kinds of image file the server gives out (agentImageTypes in
 // internal/server/agent_image.go). The server decides by a file's content;
@@ -15,11 +16,7 @@ export function isImagePath(path: string): boolean {
 // working directory. It fails with the server's own reason.
 export async function fetchAgentImage(baseUrl: string, taskId: string, path: string): Promise<Blob> {
   const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(taskId)}/image?path=${encodeURIComponent(path)}`)
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error ?? `request failed (${response.status})`)
-  }
-  return response.blob()
+  return (await ok(response)).blob()
 }
 
 // uploadAgentImage gives Legato an image the person pasted for an agent.
@@ -31,7 +28,7 @@ export async function uploadAgentImage(baseUrl: string, taskId: string, image: B
     headers: { "Content-Type": image.type || "application/octet-stream" },
     body: image,
   })
-  const body = await response.json().catch(() => null) as { path?: string; error?: string } | null
+  const body = await jsonOrNull(response) as { path?: string; error?: string } | null
   if (!response.ok || !body?.path) throw new Error(body?.error ?? `request failed (${response.status})`)
   return body.path
 }

@@ -1,6 +1,7 @@
 import type { PullStatus } from "./pullStatus"
 import type { DocumentImage } from "./documentImages"
 import { apiFetch } from "./api"
+import { textOrEmpty } from "./responseBody"
 
 export type ReviewStatus = "capturing" | "ready" | "reviewed"
 export type ReviewRisk = "" | "low" | "medium" | "high" | "unsure"
@@ -383,7 +384,7 @@ export interface FileDiff {
 
 async function expectJSON<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const message = await response.text().catch(() => "")
+    const message = await textOrEmpty(response)
     throw new Error(message || response.statusText || `Request failed (${response.status})`)
   }
   return response.json() as Promise<T>
@@ -391,7 +392,7 @@ async function expectJSON<T>(response: Response): Promise<T> {
 
 async function expectOK(response: Response): Promise<void> {
   if (!response.ok) {
-    const message = await response.text().catch(() => "")
+    const message = await textOrEmpty(response)
     throw new Error(message || response.statusText || `Request failed (${response.status})`)
   }
 }

@@ -67,7 +67,7 @@ export async function readSpawnWarning(response: Response): Promise<string> {
   try {
     const body = await response.clone().json()
     return typeof body?.engram_warning === "string" ? body.engram_warning : ""
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: a spawn answer that is not JSON carries no engram warning
     return ""
   }
 }

@@ -72,7 +72,7 @@ function rememberedLayout(): EnsembleLayout {
   try {
     const kept = localStorage.getItem(ENSEMBLE_LAYOUT_KEY)
     return kept === "stage" || kept === "graph" ? kept : "tiles"
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return "tiles"
   }
 }
@@ -108,6 +108,7 @@ export function AgentEnsemble({ agents, contexts = {}, onOpen, onSpawn, onShowLi
   useEffect(() => { if (asked) setLayoutState(asked) }, [asked])
   const setLayout = (next: EnsembleLayout) => {
     setLayoutState(next)
+    // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     try { localStorage.setItem(ENSEMBLE_LAYOUT_KEY, next) } catch { /* not remembered */ }
     onLayout?.(next)
   }
@@ -209,7 +210,7 @@ export const ENSEMBLE_FINISHED_KEY = "legato.ensemble.finished"
 function rememberedFinishedOpen(): boolean {
   try {
     return localStorage.getItem(ENSEMBLE_FINISHED_KEY) === "open"
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return false
   }
 }
@@ -239,6 +240,7 @@ function StageBand({ stage, agents, contexts, approvals, onDecide, onOpen, onSen
   const [open, setOpenState] = useState(() => (finished ? rememberedFinishedOpen() : true) || needs > 0)
   const setOpen = (next: boolean) => {
     setOpenState(next)
+    // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     if (finished) try { localStorage.setItem(ENSEMBLE_FINISHED_KEY, next ? "open" : "closed") } catch { /* not remembered */ }
   }
   // An agent coming to need the operator opens its band; the operator may
@@ -500,6 +502,12 @@ function nowLine(agent: AgentInfo, conversation: AgentConversation | null): { to
   return call && call.kind === "tool" ? { tool: call.tool, text: call.text } : null
 }
 
+function permissionAsk(permission: AgentConversation["permission"] | undefined): string {
+  if (!permission) return ""
+  if (permission.plan) return "Asks you to approve a plan"
+  return `Wants to run: ${permission.command || permission.reason || permission.tool}`
+}
+
 // NeedsBox is what an agent waits on the operator for, with the way to
 // answer: Allow and Deny for an approval, Answer for a question, Review plan
 // for a plan, else Open.
@@ -515,7 +523,7 @@ function NeedsBox({ agent, conversation, approval, onDecide, onOpen, touch }: {
   const permission = conversation?.permission
   const question = conversation?.question
   const asked = approval?.title
-    || (permission ? (permission.plan ? "Asks you to approve a plan" : `Wants to run: ${permission.command || permission.reason || permission.tool}`) : "")
+    || permissionAsk(permission)
     || question?.text
     || (agent.plan_pending ? "Plan to approve" : needsYouReason(agent, reeve))
   // What the approval would allow, which its title does not say: the

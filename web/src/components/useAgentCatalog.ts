@@ -7,6 +7,7 @@ import {
 
 // A list an agent endpoint answers; nothing when it fails.
 function fetchList<T>(baseUrl: string, path: string, set: (list: T[]) => void) {
+  // codeeval-ignore lost-errors/empty-handler: a list the agent cannot give (an older agent tool) leaves its picker empty, as when it has none
   apiFetch(baseUrl, path)
     .then((r) => r.ok ? r.json() : [])
     .then((data: unknown) => set(listOrEmpty<T>(data)))

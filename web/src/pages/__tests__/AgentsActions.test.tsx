@@ -388,14 +388,14 @@ describe("Notifications", () => {
     expect(JSON.parse(String(requests("/api/agents/TASK-2/notify")[0]?.body))).toEqual({ enabled: true })
   })
 
-  it("turns the selected agent's off from its header, and drops a refusal", async () => {
+  it("turns the selected agent's off from its header, and says why when it is refused", async () => {
     agents = [agent("TASK-1", { notify_enabled: true })]
-    answers["/api/agents/TASK-1/notify"] = () => new Response("no", { status: 500 })
+    answers["/api/agents/TASK-1/notify"] = () => new Response("ntfy is not configured", { status: 500 })
     await openSelected("TASK-1")
     chooseInHeader("Disable notify")
     await waitFor(() => expect(requests("/api/agents/TASK-1/notify").length).toBe(1))
     expect(JSON.parse(String(requests("/api/agents/TASK-1/notify")[0]?.body))).toEqual({ enabled: false })
-    expect(addToast).not.toHaveBeenCalled()
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("ntfy is not configured", "error"))
   })
 })
 

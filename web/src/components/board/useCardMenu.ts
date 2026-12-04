@@ -51,6 +51,7 @@ export function useCardMenu(columns: BoardColumn[]) {
     // second. With none, the review is an agent's only when Legato's author
     // App opened the pull request, and a stack's only when it opened every
     // layer (the menu's mode for the stack).
+    // codeeval-ignore lost-errors/error-to-success: a lookup that fails offers to start a loop; starting one refuses a pull request a loop holds, naming that loop
     const found = await lookupReviewLoop(baseUrl, pr.repo, pr.pr_number).catch(() => null)
     if (found?.loop) navigate(found.loop.link)
     else setReviewLoop({ pr, scope, agentAuthor: found?.agent_author === true && (scope !== "stack" || stackAgent === true) })

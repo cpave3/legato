@@ -20,7 +20,7 @@ export function CopyablePre({ children, className }: { children: ReactNode; clas
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: no clipboard (a page over plain HTTP); the button does not say Copied, and the text can still be selected
       // No clipboard (a page over plain HTTP): the text can still be selected.
     }
   }

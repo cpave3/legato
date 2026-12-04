@@ -110,3 +110,18 @@ it("redraws an open wireframe using the light renderer when the app theme change
   await act(() => setAppTheme("ocular-light"))
   await waitFor(() => expect(renderWiremark).toHaveBeenLastCalledWith("Wireframe mobile", { theme: "light", interactive: true }))
 })
+
+it("collapses an expanded mockup when its source changes", async () => {
+  renderWiremark
+    .mockReturnValueOnce({ svg: "<svg><text>First mockup</text></svg>", diagnostics: [] })
+    .mockReturnValueOnce({ svg: "<svg><text>Second mockup</text></svg>", diagnostics: [] })
+  const { rerender } = render(<WiremarkDiagram source="Wireframe mobile" />)
+  await screen.findByText("First mockup")
+  fireEvent.click(screen.getByRole("button", { name: "Expand Wiremark mockup" }))
+  expect(screen.getByRole("dialog", { name: "Expanded Wiremark mockup" })).toBeTruthy()
+
+  rerender(<WiremarkDiagram source="Wireframe landscape" />)
+
+  expect(await screen.findByText("Second mockup")).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "Expanded Wiremark mockup" })).toBeNull()
+})

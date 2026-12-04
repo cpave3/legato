@@ -7,6 +7,7 @@ import { elapsed } from "./workflowView"
 import { stepPathOf } from "./workflowRunTree"
 
 function parse(raw: string | undefined): Record<string, unknown> {
+  // codeeval-ignore lost-errors/error-to-success: a run field that is not JSON holds no values
   try { const value = JSON.parse(raw ?? ""); return value && typeof value === "object" && !Array.isArray(value) ? value : {} } catch { return {} }
 }
 

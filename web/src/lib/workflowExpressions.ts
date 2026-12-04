@@ -205,7 +205,8 @@ function pathType(path: PathPart[], definition: Definition, location: Expression
   const reads = (prefix: string) => context.roots.some(root => root.pattern.startsWith(prefix))
   const expression = pathString(path)
   const taskPath = (fields: string[], after: PathPart[], problem: string): { type: string } | { error: string } => {
-    if (!taskFields.includes(fields[0]) || (fields[0] !== "metadata" && (fields.length > 1 || after.length > 0))) return { error: problem }
+    const deeper = fields.length > 1 || after.length > 0
+    if (!taskFields.includes(fields[0]) || (fields[0] !== "metadata" && deeper)) return { error: problem }
     return { type: fields[0] === "metadata" ? "json" : "string" }
   }
   if (names[0] === "workflow" && names[1] === "task" && names.length >= 2) {

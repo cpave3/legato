@@ -20,7 +20,7 @@ export function useSwarmEvents() {
         ...prev,
         [parentID]: { status, lastChangedAt: Date.now() },
       }))
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: the swarm's state is read again on its next event; the last one read stays meanwhile
       // ignore
     }
   }, [baseUrl])
@@ -60,7 +60,7 @@ export function useSwarmInbox(parentId: string | null) {
     try {
       const data = await peekInbox(baseUrl, parentId)
       setEntries(data)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: the inbox is read again on its next event; the last entries read stay meanwhile
       // ignore
     }
   }, [parentId, baseUrl])

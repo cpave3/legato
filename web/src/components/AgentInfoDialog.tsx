@@ -26,12 +26,12 @@ async function copyText(text: string, element: HTMLElement | null): Promise<bool
       await navigator.clipboard.writeText(text)
       return true
     }
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: a refused clipboard falls through to the copy command, whose answer the caller shows
     // Refused: fall through to the copy command.
   }
   try {
     return typeof document.execCommand === "function" && document.execCommand("copy")
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: false is the copy failing, which the caller shows as such
     return false
   }
 }

@@ -15,7 +15,7 @@ export function ApprovalNotificationSettings() {
   const ask = async () => {
     try {
       setPermission(await Notification.requestPermission())
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: an old browser takes a callback instead; the permission shown stays as the browser has it
       // An old browser: requestPermission takes a callback instead.
     }
   }

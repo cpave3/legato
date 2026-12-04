@@ -6,6 +6,7 @@ import { suggestDelayMs } from "../../lib/spawnSuggestions"
 type Answer = (picker: EngramPicker) => void
 
 function askEngrams(baseUrl: string, place: EngramPlace, signal: AbortSignal, onAnswer: Answer) {
+  // codeeval-ignore lost-errors/empty-handler: the engram picker is optional; without an answer the agent starts without an engram, as when none fits
   fetchEngramPicker(baseUrl, place, signal)
     .then((picker) => { if (!signal.aborted) onAnswer(picker) })
     .catch(() => {})

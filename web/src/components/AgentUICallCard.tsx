@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Clapperboard, Maximize2, Mic, PanelRight } from "lucide-react"
 import { useAgentUIItem } from "../hooks/useAgentUI"
 import { useProposeMessage } from "../hooks/useProposeMessage"
-import type { LegatoUICall } from "../lib/agentUi"
+import type { LegatoUICall, LegatoUITool } from "../lib/agentUi"
 import { AgentUIItemView } from "./AgentUIItemView"
 
 interface AgentUICallCardProps {
@@ -11,6 +11,12 @@ interface AgentUICallCardProps {
   agentId: string
   // Open an item in the side panel.
   onOpen?: (itemId: string, revision: number) => void
+}
+
+const preparing: Partial<Record<LegatoUITool, string>> = {
+  show_video: "Preparing a video…",
+  show_studio: "Opening a studio…",
+  show_artifact: "Preparing an artifact…",
 }
 
 // AgentUICallCard is what the conversation draws in place of a tool row when
@@ -22,7 +28,7 @@ export function AgentUICallCard({ call, agentId, onOpen }: AgentUICallCardProps)
     return (
       <div role="status" className="mx-4 my-1.5 flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2 text-xs text-zinc-500">
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-400" />
-        {call.tool === "show_video" ? "Preparing a video…" : call.tool === "show_studio" ? "Opening a studio…" : call.tool === "show_artifact" ? "Preparing an artifact…" : "Preparing a card…"}
+        {preparing[call.tool] ?? "Preparing a card…"}
       </div>
     )
   }

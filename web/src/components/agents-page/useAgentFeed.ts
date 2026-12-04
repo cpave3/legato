@@ -27,12 +27,13 @@ export function useAgentFeed(selectedId: string | null, onMessage: (message: WSM
         window.location.reload()
         return
       }
+      // A refusal keeps the list there is: its body is no list of agents.
+      if (!res.ok) return
       const data: AgentInfo[] = await res.json()
       if (read < shown.current) return
       shown.current = read
       setAgents(data)
-    } catch {
-      // ignore fetch errors
+    } catch { // codeeval-ignore lost-errors/empty-handler: the server is away; the list stays as it was, the connection badge says so, and the next agents_changed reads it again
     }
   }, [baseUrl])
 

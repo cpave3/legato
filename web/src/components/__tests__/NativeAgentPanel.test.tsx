@@ -2453,6 +2453,28 @@ describe("NativeAgentPanel", () => {
       expect(fetchSpy).toHaveBeenCalledWith(expect.stringContaining("/chimera/modes"), expect.objectContaining({ method: "POST" }))
     })
   })
+
+  it("says why a mode change was refused", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.includes("/snapshot")) return new Response(JSON.stringify({ id: "session-1", status: "idle", model: { providerId: "manticore", modelId: "glm" }, mode: "build", messages: [], toolCalls: [] }), { status: 200 })
+      if (url.endsWith("/chimera/models")) return new Response(JSON.stringify([{ ref: "manticore/glm", isDefault: true }]), { status: 200 })
+      if (url.endsWith("/chimera/modes") && init?.method === "POST") return new Response(JSON.stringify({ error: "the agent is busy" }), { status: 409 })
+      if (url.endsWith("/chimera/modes")) return new Response(JSON.stringify([
+        { name: "build", description: "Build mode", cycle: false },
+        { name: "plan", description: "Plan mode", cycle: false },
+      ]), { status: 200 })
+      return new Response("[]", { status: 200 })
+    })
+
+    const view = render(<NativeAgentPanel agentId="task-1" />)
+    await waitFor(() => expect(screen.queryByText("Loading Chimera session…")).toBeNull())
+
+    fireEvent.click(within(view.container).getByTitle("Change mode"))
+    fireEvent.click(await within(view.container).findByRole("button", { name: /plan/i }))
+
+    expect(await within(view.container).findByText(/the agent is busy/)).not.toBeNull()
+  })
 })
 
 describe("NativeAgentPanel sub-agent tiles", () => {

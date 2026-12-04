@@ -20,7 +20,7 @@ export function useAgentPreview(agentId: string | null, enabled: boolean) {
       const response = await apiFetch(baseUrl, `/api/agents/${encodeURIComponent(agentId)}/preview`)
       if (!response.ok) return
       setPreview(await response.json() as AgentPreviewData)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: the last preview stays while the agent or server reconnects; the next tick reads it again
       // Keep the last successful preview while the agent or server reconnects.
     }
   }, [agentId, baseUrl, enabled, visible])

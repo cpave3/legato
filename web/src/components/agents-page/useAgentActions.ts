@@ -6,6 +6,7 @@ import type { AgentInfo } from "../../lib/agentWire"
 import { hostNetworkSwitchLabel, reloadAgent, sandboxSwitchLabel, setAgentHostNetwork, switchAgentSandbox, type SandboxSwitch } from "../../lib/agentReload"
 import { reloadQuestion, useAgentAccountMove } from "./useAgentAccountMove"
 import { killQuestion } from "../../lib/killQuestion"
+import { reasonText } from "../../lib/nativeAgentView"
 import { useConfirm, type ConfirmOptions } from "../ui/useConfirm"
 
 // What is asked before an agent's containers get or lose the host network.
@@ -113,10 +114,10 @@ export function useAgentActions(fetchAgents: () => Promise<void>, dockerInSandbo
     try {
       await toggleAgentNotify(baseUrl, agent.task_id, !agent.notify_enabled)
       fetchAgents()
-    } catch {
-      // ignore
+    } catch (error) {
+      addToast(reasonText(error), "error")
     }
-  }, [baseUrl, fetchAgents])
+  }, [baseUrl, fetchAgents, addToast])
 
   return { kill, reload, sandboxSwitchOf, hostNetworkSwitchOf, accountMoveOf, upgrade, downgrade, toggleNotify, confirmDialog, accountDialog }
 }

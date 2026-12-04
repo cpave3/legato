@@ -8,7 +8,7 @@ export const APPROVAL_NOTIFICATIONS_KEY = "legato:approval-notifications"
 export function approvalNotificationsEnabled(): boolean {
   try {
     return localStorage.getItem(APPROVAL_NOTIFICATIONS_KEY) !== "false"
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then: notifications are on
     return true
   }
 }
@@ -16,7 +16,7 @@ export function approvalNotificationsEnabled(): boolean {
 export function setApprovalNotificationsEnabled(on: boolean) {
   try {
     localStorage.setItem(APPROVAL_NOTIFICATIONS_KEY, on ? "true" : "false")
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw; the setting then lasts as long as the page
     // Storage blocked: the setting lasts as long as the page.
   }
   window.dispatchEvent(new Event("legato:approval-notifications"))

@@ -317,7 +317,7 @@ export async function workerReviewPasses(baseUrl: string, workerId: string): Pro
     if (!res.ok) return null
     const body = await res.json()
     return (body.review_passes as ReviewPassesAdvert | null) ?? null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: a worker too old to say, or not reachable, is offered without review passes; the hand-off says when it cannot reach the worker
     return null
   }
 }
@@ -348,7 +348,7 @@ export function workerHistoryURL(away: Pick<AwayOn, "url" | "worker_task_id">): 
     const origin = new URL(away.url).origin
     if (origin === "null") return undefined
     return `${origin}/agents/history?task=${encodeURIComponent(away.worker_task_id)}`
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: an away card's address that is not an address gives no history link
     return undefined
   }
 }

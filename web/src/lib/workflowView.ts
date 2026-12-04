@@ -160,7 +160,7 @@ function parseObject(raw: string | undefined): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(raw ?? "")
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: a run field that is not JSON holds no object, which null says
     return null
   }
 }

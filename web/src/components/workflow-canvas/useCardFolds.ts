@@ -6,6 +6,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery"
 // page's own key, else the page's defaults, else open.
 export function useCardFolds(key: string, defaults: Record<string, boolean>) {
   const [saved, setSaved] = useState<Record<string, boolean>>(() => {
+    // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     try { const value = JSON.parse(localStorage.getItem(key) ?? "{}"); return value && typeof value === "object" ? value : {} } catch { return {} }
   })
   // The defaults by value, so a page's fresh object each render keeps
@@ -16,6 +17,7 @@ export function useCardFolds(key: string, defaults: Record<string, boolean>) {
     const was = current[card] ?? (JSON.parse(shape) as Record<string, boolean>)[card] ?? false
     if (next(was) === was) return current
     const changed = { ...current, [card]: next(was) }
+    // codeeval-ignore lost-errors/empty-handler: storage can throw; the folds are then kept for this visit only
     try { localStorage.setItem(key, JSON.stringify(changed)) } catch { /* kept for this visit only */ }
     return changed
   }), [key, shape])

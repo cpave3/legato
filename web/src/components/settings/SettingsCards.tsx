@@ -11,14 +11,17 @@ import { animatedAgentActivityEnabled, setAnimatedAgentActivityEnabled } from ".
 import { useServer } from "../../hooks/useServer"
 import { useToast } from "../../hooks/useToast"
 import { apiFetch } from "../../lib/api"
+import { textOrEmpty } from "../../lib/responseBody"
 
 // The cards of Settings that are not a registry setting or a list, drawn
 // where the catalog (lib/settingsCatalog.ts) places them.
 
 function stored(key: string, fallback: string): string {
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
   try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
 }
 function store(key: string, value: string) {
+  // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
   try { localStorage.setItem(key, value) } catch { /* Private windows keep nothing; the choice holds until reload. */ }
 }
 
@@ -168,7 +171,7 @@ export function DevelopmentCard({ baseUrl }: { baseUrl: string }) {
     sessionStorage.setItem("legato:post-rebuild-redirect", "/agents")
     try {
       const response = await apiFetch(baseUrl, "/api/hot-reload/build", { method: "POST" })
-      if (!response.ok) throw new Error(await response.text().catch(() => "Failed to start full rebuild"))
+      if (!response.ok) throw new Error(await textOrEmpty(response) || "Failed to start full rebuild")
       addToast("Full rebuild started", "success")
     } catch (error) {
       addToast(error instanceof Error ? error.message : "Failed to start full rebuild", "error")

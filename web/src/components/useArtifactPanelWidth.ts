@@ -9,7 +9,7 @@ function storedWidth(): number {
   try {
     const stored = Number(localStorage.getItem(WIDTH_KEY))
     if (Number.isFinite(stored) && stored >= MIN_WIDTH_REM && stored <= MAX_WIDTH_REM) return stored
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the default is used then
     // Storage can be unavailable; the default width is fine.
   }
   return DEFAULT_WIDTH_REM
@@ -28,7 +28,7 @@ export function useArtifactPanelWidth(mobile: boolean) {
   useEffect(() => {
     try {
       localStorage.setItem(WIDTH_KEY, String(widthRem))
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
       // Not remembered; nothing else depends on it.
     }
   }, [widthRem])

@@ -2,7 +2,7 @@ import type { BackgroundJob } from "../../lib/agentWire"
 import { toolDisplayName } from "../../lib/mcpToolName"
 import type { NativeSubagentState } from "../../lib/nativeAgentSync"
 import { cn } from "../../lib/utils"
-import type { DeckTile } from "./TileDeck"
+import type { DeckTile, TileState } from "./TileDeck"
 
 // The newest activity a tile shows.
 const tileActivityLimit = 60
@@ -48,6 +48,17 @@ export function SubagentShells({ shells }: { shells: BackgroundJob[] }) {
   )
 }
 
+const linkTones: Record<TileState, string> = {
+  running: "bg-lw-live",
+  background: "border border-lw-live",
+  done: "bg-lw-done",
+  error: "bg-lw-error",
+  killed: "bg-lw-text-2",
+  interrupted: "bg-lw-text-2",
+  spawning: "bg-lw-needs",
+  waiting: "bg-lw-needs",
+}
+
 // SubagentLink stands in the conversation for a subagent shown as a tile:
 // it names it and opens its tile. A background shell's call has one too.
 export function SubagentLink({ tile, highlighted, onOpen, onHighlight, kind = "subagent" }: {
@@ -57,8 +68,7 @@ export function SubagentLink({ tile, highlighted, onOpen, onHighlight, kind = "s
   onOpen: () => void
   onHighlight: (id: string | null) => void
 }) {
-  const tone = tile.state === "running" ? "bg-lw-live" : tile.state === "background" ? "border border-lw-live" : tile.state === "done" ? "bg-lw-done" : tile.state === "error" ? "bg-lw-error"
-    : tile.state === "killed" || tile.state === "interrupted" ? "bg-lw-text-2" : "bg-lw-needs"
+  const tone = linkTones[tile.state]
   return (
     <button
       type="button"

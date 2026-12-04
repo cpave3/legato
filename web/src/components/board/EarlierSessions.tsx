@@ -17,6 +17,7 @@ export function EarlierSessions({ taskId, headingClass }: { taskId: string; head
   useEffect(() => {
     let current = true
     setSessions([])
+    // codeeval-ignore lost-errors/empty-handler: earlier sessions are a footnote to the card; with none read the card shows none, as for a task with no history
     fetchSessions(baseUrl, { task: taskId, limit: SHOWN + 1 })
       .then((page) => { if (current) setSessions(page.sessions) })
       .catch(() => { /* no history to show */ })

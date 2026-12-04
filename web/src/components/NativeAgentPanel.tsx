@@ -89,13 +89,9 @@ function PermissionCard({
   const submitting = permission.status === "submitting"
   const isPlan = Boolean(permission.plan)
   const takenOption = permission.options?.find((option) => option.id === permission.option)?.label
-  const resolvedLabel = permission.status === "allowed"
-    ? (takenOption ? `Allowed · ${takenOption}` : "Allowed")
-    : permission.status === "denied"
-      ? "Denied"
-      : permission.status === "expired"
-        ? "Expired"
-        : null
+  const allowedLabel = takenOption ? `Allowed · ${takenOption}` : "Allowed"
+  const resolvedLabels: Partial<Record<string, string>> = { allowed: allowedLabel, denied: "Denied", expired: "Expired" }
+  const resolvedLabel = resolvedLabels[permission.status] ?? null
 
   return (
     <section aria-label={`Permission request for ${toolDisplayName(permission.tool)}`} className="mx-4 my-2 min-w-0 rounded-lg border border-yellow-600/40 bg-yellow-900/10 p-3">
@@ -352,7 +348,7 @@ export function NativeAgentPanel({ agentId, reeve, sandboxed, onKill, onRename, 
         onOpenUIItem={onOpenUIItem}
         onPermission={handlePermission}
         onQuestion={handleQuestion}
-        terminal={<TerminalPromptCard asking={terminalAsking} prompt={terminalPrompt} agentKind={agentKind} onChoose={terminal.choose} pending={terminal.pending} notice={terminal.notice} onDowngradeChimera={onDowngradeChimera} />}
+        terminal={<TerminalPromptCard asking={terminalAsking} prompt={terminalPrompt} agentKind={agentKind} onChoose={terminal.choose} pending={terminal.pending} notice={terminal.notice} onDowngradeChimera={onDowngradeChimera} onDowngradeFailed={failWith} />}
         isScrolledUp={isScrolledUp}
         onScrollToBottom={scrollToBottom}
       />
@@ -440,7 +436,7 @@ function SubagentDeck({ subagents, beside }: { subagents: ReturnType<typeof useS
 
 // What the agent's terminal asks, when the panel shows it, at the end of the
 // conversation.
-function TerminalPromptCard({ asking, prompt, agentKind, onChoose, pending, notice, onDowngradeChimera }: {
+function TerminalPromptCard({ asking, prompt, agentKind, onChoose, pending, notice, onDowngradeChimera, onDowngradeFailed }: {
   asking: boolean
   prompt: PromptState | null
   agentKind?: string
@@ -448,6 +444,7 @@ function TerminalPromptCard({ asking, prompt, agentKind, onChoose, pending, noti
   pending: boolean
   notice?: string
   onDowngradeChimera?: () => Promise<void>
+  onDowngradeFailed: (reason: unknown) => void
 }) {
   if (!asking || !prompt) return null
   return (
@@ -457,7 +454,7 @@ function TerminalPromptCard({ asking, prompt, agentKind, onChoose, pending, noti
               onChoose={onChoose}
               pending={pending}
               notice={notice}
-              onOpenTerminal={onDowngradeChimera ? () => { void onDowngradeChimera().catch(() => {}) } : undefined}
+              onOpenTerminal={onDowngradeChimera ? () => { void onDowngradeChimera().catch(onDowngradeFailed) } : undefined}
             />
   )
 }

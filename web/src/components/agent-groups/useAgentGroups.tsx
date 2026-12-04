@@ -4,6 +4,7 @@ import { useServer } from "../../hooks/useServer"
 import { useToast } from "../../hooks/useToast"
 import { useConfirm } from "../ui/useConfirm"
 import { apiFetch } from "../../lib/api"
+import { jsonOrNull } from "../../lib/responseBody"
 import { agentGroupLayout, groupedListOrder, hasGroups } from "../../lib/agentGroups"
 import { agentListOrder } from "../../lib/agentTasks"
 import { useTaskCollapse, type TaskCollapse } from "./useTaskCollapse"
@@ -42,7 +43,7 @@ function readList(key: string): string[] {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "[]")
     return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then, as when nothing was kept
     return []
   }
 }
@@ -50,7 +51,7 @@ function readList(key: string): string[] {
 function writeList(key: string, list: string[]) {
   try {
     localStorage.setItem(key, JSON.stringify(list))
-  } catch {
+  } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     // Not remembered: a private window or blocked storage.
   }
 }
@@ -59,7 +60,7 @@ function readMode(): AgentListMode | null {
   try {
     const mode = localStorage.getItem(MODE_KEY)
     return mode === "group" || mode === "status" ? mode : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
     return null
   }
 }
@@ -79,7 +80,7 @@ function useStoredList(key: string): [string[], (update: (list: string[]) => str
 
 async function check(response: Response) {
   if (!response.ok) {
-    const body = await response.json().catch(() => null)
+    const body = await jsonOrNull(response)
     throw new Error(body?.error ?? `Request failed (${response.status})`)
   }
 }
@@ -105,6 +106,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
   useEffect(() => {
     let live = true
     // Without the defaults the list still works: it shows the groups in use.
+    // codeeval-ignore lost-errors/empty-handler: without the server's default groups the list still works: it shows the groups in use
     Promise.resolve()
       .then(() => apiFetch(baseUrl, "/api/agent-groups"))
       .then((response) => (response.ok ? response.json() : null))
@@ -170,6 +172,7 @@ export function useAgentGroups({ agents, onChanged }: { agents: AgentInfo[]; onC
 
   const chooseMode = useCallback((next: AgentListMode) => {
     setChosenMode(next)
+    // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
     try { localStorage.setItem(MODE_KEY, next) } catch { /* not remembered */ }
   }, [])
 

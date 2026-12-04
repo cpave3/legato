@@ -10,7 +10,7 @@ import schemaJSON from "../generated/workflow-v2.schema.json"
 // edits (LEG-484); a file that says schema_version: 1 is read against
 // version 1's (schemaFor).
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a schema is generated JSON walked by keyword ($ref, properties, items...), which no type here models
 export type Schema = Record<string, any>
 export const workflowSchema: Schema = schemaJSON as Schema
 export const workflowSchemaV1: Schema = schemaV1JSON as Schema
@@ -239,7 +239,9 @@ function parentPath(lines: string[], col: number, ownDashes: number[]): YamlPath
       atDash = true
       continue
     }
-    const parentKey = info.key && info.rest === "" && (info.keyCol < target || (atDash && info.dashes.length === 0 && info.keyCol === target))
+    // Below a dash, the key at the item's own column holds the list.
+    const holdsTheList = atDash && info.dashes.length === 0 && info.keyCol === target
+    const parentKey = info.key && info.rest === "" && (info.keyCol < target || holdsTheList)
     if (parentKey) {
       path.unshift(info.key!)
       if (info.dashes.length > 0) {
@@ -309,7 +311,7 @@ export function completionsAt(text: string, offset: number): { from: number; opt
 export function lenientValues(text: string): unknown {
   try {
     return parseDocument(text).toJS({ maxAliasCount: 50 }) ?? {}
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: text that does not parse has no values yet; the editor reports the parse errors itself
     return {}
   }
 }

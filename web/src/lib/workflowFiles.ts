@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 import type { WorkflowDefinition } from "./workflow"
 import type { WorkflowGraphModel } from "./workflow"
 
@@ -42,8 +43,7 @@ export class WorkflowFileError extends Error {
 
 async function call<T>(baseUrl: string, path: string, init?: RequestInit): Promise<T> {
   const response = await apiFetch(baseUrl, path, init)
-  let body: Record<string, unknown> = {}
-  try { body = await response.json() } catch { /* not JSON */ }
+  const body: Record<string, unknown> = (await jsonOrNull(response)) ?? {}
   if (!response.ok) throw new WorkflowFileError(response.status, body)
   return body as T
 }

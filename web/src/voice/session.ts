@@ -157,7 +157,7 @@ export class VoiceSessionClient {
       if (typeof ev.data !== "string") return
       try {
         this.receive(JSON.parse(ev.data) as VoiceOut)
-      } catch {
+      } catch { // codeeval-ignore lost-errors/empty-handler: a frame that is not JSON is no message of the protocol
         // Not a message of the protocol.
       }
     }
@@ -257,7 +257,7 @@ export class VoiceSessionClient {
     this.sendJSON({ type: "playing", line: line.id })
     try {
       await this.opts.audio.play(line.url)
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: a line that cannot play is skipped, as one that ended; the conversation goes on
       // A line that cannot play is skipped, as one that ended.
     }
     this.playing = false

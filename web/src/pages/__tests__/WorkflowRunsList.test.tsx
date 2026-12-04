@@ -17,6 +17,7 @@ vi.mock("../../hooks/useWorkflow", () => ({ useWorkflows, useWorkflowMap: () => 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
 
 describe("workflow runs", () => {
+  // codeeval-ignore lost-errors/empty-handler: a test environment without storage has nothing to clear
   beforeEach(() => { try { localStorage.clear() } catch { /* no storage */ } })
 
   it("opens on the runs, without loading the definitions, and counts those that need the operator", () => {

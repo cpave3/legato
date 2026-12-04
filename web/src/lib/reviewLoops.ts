@@ -50,7 +50,7 @@ export function useReviewLoops(baseUrl: string, prs: { repo: string; pr_number: 
       const at = key.lastIndexOf("#")
       try {
         return [key, await lookupReviewLoop(baseUrl, key.slice(0, at), Number(key.slice(at + 1)))] as const
-      } catch {
+      } catch { // codeeval-ignore lost-errors/error-to-success: one pull request whose loop cannot be read is left out; starting a loop refuses one a loop holds, naming it
         return null
       }
     })).then(results => {

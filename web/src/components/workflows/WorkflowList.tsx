@@ -17,10 +17,12 @@ type GroupBy = "tags" | "none"
 const GROUP_KEY = "legato:workflows-group"
 
 function storedGroup(): GroupBy {
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then
   try { return localStorage.getItem(GROUP_KEY) === "none" ? "none" : "tags" } catch { return "tags" }
 }
 
 function storeGroup(group: GroupBy) {
+  // codeeval-ignore lost-errors/empty-handler: storage can throw (a private window, blocked site data); the choice is then only not remembered
   try { localStorage.setItem(GROUP_KEY, group) } catch { /* remembered only where storage works */ }
 }
 

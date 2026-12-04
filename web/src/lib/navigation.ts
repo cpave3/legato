@@ -58,7 +58,7 @@ export function externalHref(navigation: { kind: string; target: string }): stri
   try {
     const url = new URL(navigation.target)
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : null
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: what is not an address is no external link, which null says
     return null
   }
 }

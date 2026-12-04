@@ -132,13 +132,23 @@ function SortButton({ label, field, sort, onSort }: { label: string; field: stri
 const th = "whitespace-nowrap px-3 py-2 text-left text-xs font-medium text-zinc-500"
 const td = "whitespace-nowrap px-3 py-2 text-sm text-zinc-300"
 
+function breakdownRows(active: Breakdown, report: ReportEnvelope["report"]) {
+  switch (active) {
+    case "tasks": return report.by_task
+    case "workspaces": return report.by_workspace
+    case "projects": return report.by_directory
+    case "swarms": return report.by_swarm
+    default: return report.by_execution
+  }
+}
+
 function BreakdownTable({ active, envelope }: { active: Breakdown; envelope: ReportEnvelope }) {
   // Each tab mounts its own table (keyed on the tab), so it starts on the
   // default sort. An effect that reset the sort ran after mount and could
   // overwrite a sort clicked before it ran.
   const [sort, setSort] = useState({ field: "working_seconds", direction: "desc" as SortDirection })
   const onSort = (field: string) => setSort(current => ({ field, direction: current.field === field && current.direction === "desc" ? "asc" : "desc" }))
-  const rows = active === "tasks" ? envelope.report.by_task : active === "workspaces" ? envelope.report.by_workspace : active === "projects" ? envelope.report.by_directory : active === "swarms" ? envelope.report.by_swarm : envelope.report.by_execution
+  const rows = breakdownRows(active, envelope.report)
   const sorted = [...rows].sort((a, b) => {
     const value = (row: unknown) => {
       const record = row as Record<string, unknown>

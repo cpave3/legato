@@ -100,7 +100,7 @@ async function errorText(resp: Response): Promise<string> {
   try {
     const body = JSON.parse(text)
     if (typeof body.error === "string") return resp.status === 409 ? "Already decided somewhere else." : body.error
-  } catch { /* not JSON */ }
+  } catch { /* not JSON */ } // codeeval-ignore lost-errors/empty-handler: a refusal that is not JSON is its own text, which is returned
   return text || `HTTP ${resp.status}`
 }
 

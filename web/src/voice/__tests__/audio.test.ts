@@ -100,6 +100,7 @@ describe("the browser's audio", () => {
   it("releases a microphone granted after capture was stopped", async () => {
     const mic = stubMicrophone()
     const audio = browserAudio("")
+    // codeeval-ignore lost-errors/empty-handler: the test asks only that the late microphone is released; how the stopped capture settles is not under test
     const started = audio.startCapture(() => {}).catch(() => {})
     audio.stopCapture()
     mic.grant()

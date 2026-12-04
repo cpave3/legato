@@ -16,6 +16,7 @@ export function WorkflowTriggerInputModal({baseUrl,request,repositories,onClose,
   const [busy,setBusy]=useState(false)
   const confirming=request.status==="waiting_confirmation"
   let definition:DefinitionSummary={}
+  // codeeval-ignore lost-errors/empty-handler: stored definitions are validated by the server; without one the modal shows no description
   try{definition=JSON.parse(request.definition_json??"{}") as DefinitionSummary}catch{/* stored definitions are validated by the backend */}
   useEffect(()=>{if(repositories.length===1){const item=repositories[0];setPreset(item.name);setRepo(item.repo);setPrimaryDir(item.primary_dir);setBaseBranch(item.base_branch??"main")}},[repositories])
   async function submit(){setBusy(true);setError("");const repository=preset||JSON.stringify({repo,primary_dir:primaryDir,base_branch:baseBranch});const body=confirming?{confirm:true}:{inputs:{repository},remember};try{const response=await apiFetch(baseUrl,`/api/workflow-triggers/${encodeURIComponent(request.id)}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(!response.ok)throw new Error(await response.text());onStarted(await response.json() as WorkflowTriggerRequest)}catch(e){setError(e instanceof Error?e.message:String(e));setBusy(false)}}

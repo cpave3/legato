@@ -53,7 +53,7 @@ import { SettingsSectionView } from "../components/settings/SettingsSection"
 import { ShowKeysContext, storeShowKeys, storedShowKeys } from "../components/settings/showKeys"
 import { Toggle } from "../components/settings/SettingsUI"
 import { AppAppearanceCard, BoardColumnsCard, DevelopmentCard, KeyboardCard, ManagedClonesCard, PairBrowserCard, PairPhoneCard, ServersCard, TLSCard, TintCard } from "../components/settings/SettingsCards"
-import type { ConfigSetting } from "../lib/configSettings"
+import type { ConfigList, ConfigSetting } from "../lib/configSettings"
 import { findSection, groupElementId, groupHasContent, leadGroup, navGroups, sectionGroups, settingsDestination, settingsSections, slug, type SettingsSection } from "../lib/settingsCatalog"
 
 // The state a section shows beside its name in the nav.
@@ -99,6 +99,13 @@ function SectionLink({ section, current, state, phone, onClick, count }: { secti
       : <StateMark state={state} phone={phone} />}
     {phone && !state && <ChevronRight size={14} aria-hidden className="ml-auto text-lw-faint" />}
   </Link>
+}
+
+// catalogEntries is what search looks through. It reads the queries' data,
+// which keeps its identity until a refetch, so a memo keyed on it holds;
+// the page's fileOnly and lists are new each render while there is none.
+function catalogEntries(registry: ConfigSetting[], catalog: { file_only?: string[]; file_only_values?: Record<string, string> } | undefined, lists: ConfigList[] | undefined, hotReload: boolean) {
+  return searchEntries(registry, catalog?.file_only ?? [], catalog?.file_only_values ?? {}, lists ?? [], hotReload)
 }
 
 export function SettingsPage() {
@@ -200,6 +207,7 @@ export function SettingsPage() {
   const header = useRef<HTMLElement>(null)
   const { hash, key: destinationRevision } = useLocation()
   let target = hash.slice(1)
+  // codeeval-ignore lost-errors/empty-handler: an invalid fragment stays as typed, and the unavailable-target notice shows it
   try { target = decodeURIComponent(target) } catch { /* An invalid fragment stays visible in the unavailable-target notice. */ }
   const wide = useMediaQuery("(min-width: 1024px)")
   const destination = settingsDestination(target, registry, fileOnly)
@@ -219,9 +227,9 @@ export function SettingsPage() {
   const searchBox = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const searching = search.trim() !== ""
-  const found = useMemo(() => searchSettings(searchEntries(registry, fileOnly, fileOnlyValues, lists, Boolean(settings.data?.hot_reload_enabled)), search),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [registry, configSettings.data, lists, settings.data?.hot_reload_enabled, search])
+  const hotReload = Boolean(settings.data?.hot_reload_enabled)
+  const found = useMemo(() => searchSettings(catalogEntries(registry, configSettings.data, configLists.data, hotReload), search),
+    [registry, configSettings.data, configLists.data, hotReload, search])
   const flat = found.groups.flatMap((g) => g.results)
   const clearSearch = () => { setSearch(""); setActive(0) }
   // `/` focuses search from anywhere on the page but a field.

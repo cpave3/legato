@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { jsonOrNull } from "./responseBody"
 import { getToken } from "./auth"
 import { shellWorkers } from "./mobileShell"
 
@@ -226,7 +227,7 @@ function readBrowserServers(): { name: string; url: string }[] {
   try {
     const list = JSON.parse(localStorage.getItem("legato:servers") ?? "[]")
     return Array.isArray(list) ? list.filter((s) => s && typeof s.url === "string" && typeof s.name === "string") : []
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw, or hold what is not JSON; the list of other servers is then empty
     return []
   }
 }
@@ -246,9 +247,10 @@ async function openMainRequest(candidate: WorkerCandidate): Promise<{ address: s
   } catch (reason) {
     throw new Error(`Could not reach ${candidate.name}: ${reason instanceof Error ? reason.message : String(reason)}`)
   }
-  const body = await res.json().catch(() => null)
+  const body = await jsonOrNull(res)
   if (!res.ok) throw new Error(body?.error ?? `The server answered ${res.status}.`)
   if (body?.purpose !== "main") {
+    // codeeval-ignore lost-errors/error-to-success: withdrawing the pairing request is a courtesy to a server too old to pair; the error below says what to do
     await apiFetch(candidate.url, "/api/pairing", { method: "DELETE" }).catch(() => undefined)
     throw new Error("This server is too old to be a worker. Update Legato on it, then try again.")
   }

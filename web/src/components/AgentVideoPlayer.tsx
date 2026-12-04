@@ -76,6 +76,7 @@ export function AgentVideoPlayer({ item, fill = false }: AgentVideoPlayerProps) 
     if (!video) return
     video.currentTime = toMs / 1000
     setMs(toMs)
+    // codeeval-ignore lost-errors/empty-handler: a browser that will not play without a tap leaves the video paused at the new time, where its play button still works
     void video.play()?.catch(() => {})
   }
 

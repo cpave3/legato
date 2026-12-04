@@ -3,6 +3,8 @@ import { useServer } from "../hooks/useServer"
 import { useSettings } from "../hooks/useSettings"
 import { useToast } from "../hooks/useToast"
 import { apiFetch } from "../lib/api"
+import { reasonText } from "../lib/nativeAgentView"
+import { okJSON } from "../lib/responseBody"
 import { startSwarm } from "../lib/swarm"
 import { cn } from "../lib/utils"
 import { RepositoryPresetSelect, type RepositoryPreset } from "./RepositoryPresetSelect"
@@ -50,18 +52,15 @@ export function StartSwarmModal({
 
     if (!preSelectedParentId) {
       apiFetch(baseUrl, "/api/tasks")
-        .then(async (res) => {
-          if (!res.ok) return
-          const data: Record<string, { key: string; title: string; status: string }[]> = await res.json()
+        .then(okJSON<Record<string, { key: string; title: string; status: string }[]>>)
+        .then((data) => {
           const allCards: ParentCard[] = []
           for (const col of Object.values(data)) {
             for (const c of col) allCards.push(c)
           }
           setCards(allCards)
         })
-        .catch(() => {
-          // Keep the picker empty while the server reconnects.
-        })
+        .catch((reason) => setError(`Could not list the tasks: ${reasonText(reason)}`))
     }
 
     setTimeout(() => inputRef.current?.focus(), 50)

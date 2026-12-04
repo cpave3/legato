@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { serverError } from "./responseBody"
 
 // One session of the Reeve (store.ReeveSession).
 export interface ReeveSession {
@@ -34,14 +35,9 @@ export interface ReeveStart {
   brief?: string
 }
 
-async function failed(response: Response): Promise<Error> {
-  const body = await response.json().catch(() => null) as { error?: string } | null
-  return new Error(body?.error || response.statusText)
-}
-
 export async function fetchReeve(baseUrl: string): Promise<ReeveOverview> {
   const response = await apiFetch(baseUrl, "/api/reeve")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -51,7 +47,7 @@ async function post(baseUrl: string, path: string, body?: unknown, method = "POS
     headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -68,7 +64,7 @@ export async function storeReeveSecret(baseUrl: string, approvalId: string, valu
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ value }),
   })
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   const body = await response.json() as { ref: string }
   return body.ref
 }
@@ -84,7 +80,7 @@ export interface ReevePeer {
 
 export async function listReevePeers(baseUrl: string): Promise<ReevePeer[]> {
   const response = await apiFetch(baseUrl, "/api/reeve/peers")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return ((await response.json()) as { peers?: ReevePeer[] }).peers ?? []
 }
 
@@ -109,7 +105,7 @@ export interface PeerApproval {
 
 export async function fetchPeerApprovals(baseUrl: string): Promise<PeerApproval[]> {
   const response = await apiFetch(baseUrl, "/api/reeve/peers/approvals")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return ((await response.json()) as { approvals?: PeerApproval[] }).approvals ?? []
 }
 
@@ -193,7 +189,7 @@ export interface ReeveEngram {
 
 export async function fetchReeveEngram(baseUrl: string): Promise<ReeveEngram> {
   const response = await apiFetch(baseUrl, "/api/reeve/engram")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return response.json()
 }
 
@@ -231,7 +227,7 @@ export interface ReeveAuto {
 
 export async function fetchReeveAuto(baseUrl: string): Promise<ReeveAuto> {
   const response = await apiFetch(baseUrl, "/api/reeve/auto")
-  if (!response.ok) throw await failed(response)
+  if (!response.ok) throw await serverError(response)
   return await response.json() as ReeveAuto
 }
 

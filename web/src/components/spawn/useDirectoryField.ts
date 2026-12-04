@@ -22,6 +22,7 @@ import {
 // what ends the wait of a list that is held for it. An answer for a path
 // typed over is dropped: the next path aborts it.
 function askSuggestions(baseUrl: string, path: string, signal: AbortSignal, dispatch: Dispatch<PathFieldEvent>) {
+  // codeeval-ignore lost-errors/error-to-success: a path with no suggestions is still typed and spawned in; the spawn says if it is not a directory
   fetchDirectorySuggestions(baseUrl, path, signal)
     .catch(() => null)
     .then((result) => {
@@ -62,8 +63,7 @@ export function useSuggestionListPlace(fieldRef: RefObject<HTMLDivElement | null
   const shownCount = view.shown.length
   useLayoutEffect(() => {
     setListHeight(shownCount > 0 ? listRef.current?.scrollHeight ?? 0 : 0)
-    // shownKey stands for shown: the same suggestions are the same height.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- shownKey stands for shown: the same suggestions are the same height
   }, [view.shownKey, place?.room])
 
   useEffect(() => {
@@ -118,6 +118,7 @@ export function useDirectoryField({ openKey, baseUrl, initialWorkingDir, setting
     if (!openKey) return
     let current = true
     setSavePath(false)
+    // codeeval-ignore lost-errors/error-to-success: without the presets the field still takes a typed path; the spawn says if it is not a directory
     fetchDirectoryPresets(baseUrl)
       .catch(() => null)
       .then((listed) => {

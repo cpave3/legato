@@ -76,6 +76,7 @@ export type WorkflowDayCount = { runs:number; failed:number }
 // runs is the same summary GET /api/workflows gives, here because these
 // stats refresh on every run change and the definitions do not.
 export type WorkflowStats = { days:string[]; workflows:Record<string,{ last?:WorkflowRun; days:WorkflowDayCount[]; runs?:WorkflowRunSummary }> }
+// codeeval-ignore lost-errors/error-to-success: a browser that cannot say its zone gets the server's days
 export const viewerTimeZone=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch{return ""}}
 export const fetchWorkflowStats=(baseUrl:string)=>{const zone=viewerTimeZone();return apiFetch(baseUrl,`/api/workflow-stats${zone?`?${new URLSearchParams({tz:zone})}`:""}`).then(decode<WorkflowStats>)}
 // setWorkflowTags writes a workflow's tags into its file.

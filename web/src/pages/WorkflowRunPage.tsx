@@ -382,6 +382,8 @@ function ReviewLoopNow({ view, step, runId, refresh, now }: { view: WorkflowRunV
   </NowPanel>
 }
 
+const loopEndings = new Map([["ended", "by End"], ["stuck", "stuck"], ["cancelled", "cancelled"]])
+
 // AuthorLeftRunning says a review loop's author agent still runs after the
 // loop went stuck and was ended, was ended, cancelled, or its run failed
 // (spec LEG-559 story 23): Legato stops it only after a merge, a close or
@@ -400,7 +402,7 @@ function AuthorLeftRunning({ view }: { view: WorkflowRunView }) {
     catch (c) { setError(c instanceof Error ? c.message : String(c)); setState("") }
   }
   return <section aria-label="Author agent" className="mt-3 rounded-xl border border-lw-line bg-lw-surface p-4 text-[13px] text-lw-text-2">
-    <p><span className="font-medium text-lw-text">{task}'s agent was left running.</span> The review loop ended {loop.outcome === "ended" ? "by End" : loop.outcome === "stuck" ? "stuck" : loop.outcome === "cancelled" ? "cancelled" : "with its run failed"}, so Legato did not stop the author.</p>
+    <p><span className="font-medium text-lw-text">{task}'s agent was left running.</span> The review loop ended {loopEndings.get(loop.outcome ?? "") ?? "with its run failed"}, so Legato did not stop the author.</p>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <Button asChild variant="outline" size="sm"><Link to={agentLink(task, view.run.id)}>Open agent</Link></Button>
       {state === "stopped" ? <span role="status">Stopped.</span> : <Button variant="ghost" size="sm" disabled={state === "busy"} onClick={() => { void stop() }}>Stop</Button>}

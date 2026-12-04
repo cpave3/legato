@@ -24,7 +24,7 @@ export function documentImages(baseUrl: string, images: DocumentImage[] | undefi
       const address = new URL(url, origin)
       const kept = address.origin === new URL(origin).origin && IMAGE_ROUTES.some((route) => url.startsWith(route) && address.pathname.startsWith(route))
       return kept ? [{ name, address: address.href }] : []
-    } catch {
+    } catch { // codeeval-ignore lost-errors/error-to-success: what is not an address is no image Legato gave out, and is left out
       return []
     }
   })

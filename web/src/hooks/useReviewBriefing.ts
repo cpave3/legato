@@ -45,7 +45,7 @@ function storedSeen(taskId: string): Seen {
   try {
     const stored = JSON.parse(localStorage.getItem(SEEN_KEY + taskId) ?? "{}") as unknown
     return stored && typeof stored === "object" ? stored as Seen : {}
-  } catch {
+  } catch { // codeeval-ignore lost-errors/error-to-success: storage can throw (a private window, blocked site data); the default is used then: every page is unseen
     return {}
   }
 }
@@ -64,7 +64,7 @@ export function useUnseenBriefingPages(taskId: string | null | undefined, pages:
     const seen = Object.fromEntries(pages.map((page) => [page.path, page.version]))
     try {
       localStorage.setItem(SEEN_KEY + taskId, JSON.stringify(seen))
-    } catch {
+    } catch { // codeeval-ignore lost-errors/empty-handler: storage can throw; the unseen mark then comes back on the next visit, nothing more
       // Not remembered: the mark comes back on the next visit, nothing more.
     }
     setState({ taskId, seen })
