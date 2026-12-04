@@ -76,6 +76,33 @@ describe("AuditPage", () => {
     expect(await within(standing).findByText(/No standing grants/)).toBeTruthy()
   })
 
+  it("says nothing is recorded yet, or for these filters, and filters by the task typed", async () => {
+    const fallback = apiFetch.getMockImplementation()!
+    apiFetch.mockImplementation((base, path, init) => path.includes("audit?") ? json({ entries: [] }) : fallback(base, path, init))
+    render(<MemoryRouter><AuditPage /></MemoryRouter>)
+    expect(await screen.findByText("Nothing recorded yet.")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Load older" })).toBeNull()
+    const task = screen.getByRole("textbox", { name: "Agent's task ID" })
+    fireEvent.change(task, { target: { value: " AG-1 " } })
+    fireEvent.keyDown(task, { key: "Enter" })
+    expect(await screen.findByText("Nothing recorded for these filters.")).toBeTruthy()
+    expect(calls("/api/credentials/audit?").some((c) => c.includes("task=AG-1&") || c.endsWith("task=AG-1"))).toBe(true)
+  })
+
+  it("names the row where the chain breaks, and shows a row's decision and agent tool", async () => {
+    const fallback = apiFetch.getMockImplementation()!
+    const decided = { seq: 3, at: "2026-10-29T09:54:21.000Z", event: "deny", credential: "github", operation: "git.push", task_id: "AG-7", agent_kind: "codex", decided_by: "web", approval_id: "ap-1", amount: "1", detail: "no" }
+    apiFetch.mockImplementation((base, path, init) => path.endsWith("/verify") ? json({ intact: false, broken_at: 42 })
+      : path.includes("audit?") ? json({ entries: [decided, { seq: 2, at: decided.at, event: "request" }] }) : fallback(base, path, init))
+    render(<MemoryRouter><AuditPage /></MemoryRouter>)
+    expect(await screen.findByText("✕ Chain broken at #42")).toBeTruthy()
+    const row = await screen.findByRole("row", { name: /AG-7/ })
+    expect(within(row).getByText("by web · ap-1 · 1 · no")).toBeTruthy()
+    expect(within(row).getByText("Codex")).toBeTruthy()
+    const bare = screen.getByRole("row", { name: /request/ })
+    expect(within(bare).getAllByText("—").length).toBeGreaterThanOrEqual(5)
+  })
+
   it("asks again for one credential's rows when it is chosen", async () => {
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
     await screen.findByRole("row", { name: /AG-10102/ })
