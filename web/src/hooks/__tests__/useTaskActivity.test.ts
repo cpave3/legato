@@ -93,6 +93,25 @@ describe("useTaskActivity", () => {
     await waitFor(() => expect(result.current.items.length).toBe(3))
   })
 
+  // Whether a run needs the operator is the state engine's to say: it can
+  // change with no step of the run moving, and only work_items_changed says so.
+  it("reads the runs again when the work items change", async () => {
+    let handler: ((message: WSMessage) => void) | undefined
+    mockSubscribe.mockImplementation((next) => { handler = next; return () => undefined })
+    const runs = (needs: boolean) => ({
+      ok: true,
+      json: async () => ({ reviews: [], plans: [], workflow_runs: [{ run: { id: "wr-1", workflow_title: "Triage", workflow_name: "triage", status: "running", created_at: "", needs_attention: needs, attention_reason: needs ? "agent waiting for input" : undefined }, artifacts: [] }] }),
+    })
+    mockFetch.mockResolvedValueOnce(runs(false)).mockResolvedValueOnce(runs(true))
+
+    const { result } = renderHook(() => useTaskActivity("T-1"))
+    await waitFor(() => expect(result.current.items[0]?.run?.needs_attention).toBe(false))
+
+    act(() => handler?.({ type: "work_items_changed" } as WSMessage))
+    await waitFor(() => expect(result.current.items[0]?.run?.needs_attention).toBe(true))
+    expect(result.current.items[0]?.run?.attention_reason).toBe("agent waiting for input")
+  })
+
   it("does not refetch for plan/review events targeting a different task", async () => {
     let handler: ((message: WSMessage) => void) | undefined
     mockSubscribe.mockImplementation((next) => { handler = next; return () => undefined })

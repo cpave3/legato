@@ -1005,6 +1005,12 @@ func (s *Server) taskActivityHandler() http.HandlerFunc {
 			s.writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		// Its runs say they need the operator as every list of runs does.
+		runs := make([]*store.WorkflowRun, len(activity.WorkflowRuns))
+		for i := range activity.WorkflowRuns {
+			runs[i] = &activity.WorkflowRuns[i].Run
+		}
+		s.showRuns(r.Context(), runs...)
 		s.writeJSON(w, http.StatusOK, activity)
 	}
 }

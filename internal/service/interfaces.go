@@ -228,7 +228,12 @@ type TaskCaseReplyItem struct {
 	CreatedAt string `json:"created_at"`
 }
 type TaskWorkflowActivity struct {
-	Run       store.WorkflowRun        `json:"run"`
+	// Run carries its top-level steps (Run.Steps), which Related work draws.
+	Run store.WorkflowRun `json:"run"`
+	// Workflow is the title of the run's workflow, else its name: what
+	// Related work names a run inside another by, where the run's own titles
+	// share their task's key.
+	Workflow  string                   `json:"workflow"`
 	Artifacts []store.WorkflowArtifact `json:"artifacts"`
 }
 type TaskActivityService interface {

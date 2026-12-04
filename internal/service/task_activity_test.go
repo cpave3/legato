@@ -221,3 +221,39 @@ func TestTaskActivityListsTheTasksDesigns(t *testing.T) {
 		t.Fatalf("design = %+v", d)
 	}
 }
+
+// Related work draws each run's steps and names it by its workflow, so the
+// activity carries both: the top-level steps, as the runs list has them, and
+// the workflow's own title, else its name.
+func TestTaskActivityGivesEachRunItsStepsAndItsWorkflowsTitle(t *testing.T) {
+	t.Parallel()
+	db := newActivityStore(t, "card")
+	ctx := context.Background()
+	titled := activityRun("wr-titled", "card", "")
+	titled.DefinitionJSON = `{"title":"Ticket to merged PR"}`
+	steps := []store.WorkflowStep{
+		{RunID: "wr-titled", StepID: "plan", Title: "Plan", ExecutorType: "agent.run", DefinitionJSON: "{}", Status: "succeeded"},
+		{RunID: "wr-titled", StepID: "build", Title: "Build", StepOrder: 1, ExecutorType: "agent.run", DefinitionJSON: "{}", Status: "pending"},
+	}
+	if err := db.CreateWorkflowRun(ctx, titled, steps); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CreateWorkflowRun(ctx, activityRun("wr-bare", "card", ""), activitySteps("wr-bare")); err != nil {
+		t.Fatal(err)
+	}
+	activity, err := NewBoardService(db, nil).(TaskActivityService).TaskActivity(ctx, "card")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]TaskWorkflowActivity{}
+	for _, run := range activity.WorkflowRuns {
+		got[run.Run.ID] = run
+	}
+	titledRun := got["wr-titled"]
+	if titledRun.Workflow != "Ticket to merged PR" || len(titledRun.Run.Steps) != 2 || titledRun.Run.Steps[0].Title != "Plan" || titledRun.Run.Steps[1].Status != "pending" {
+		t.Errorf("titled run: workflow %q, steps %+v", titledRun.Workflow, titledRun.Run.Steps)
+	}
+	if bare := got["wr-bare"]; bare.Workflow != "flow" || len(bare.Run.Steps) != 1 {
+		t.Errorf("bare run: workflow %q, steps %+v", bare.Workflow, bare.Run.Steps)
+	}
+}

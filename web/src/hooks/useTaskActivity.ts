@@ -61,7 +61,9 @@ export function useTaskActivity(taskId: string): AsyncState {
       if (TASK_CHANGES.has(message.type) && message.task_id === taskId) return void refresh()
       // workflow_changed carries no task_id; refetch so workflow-spawned agents
       // reflect step transitions. The activity endpoint filters to this task.
-      if (isRunChange(message)) refreshRuns()
+      // Whether a run needs the operator is the state engine's, which can
+      // change with no step moving: work_items_changed says it did.
+      if (isRunChange(message) || message.type === "work_items_changed") refreshRuns()
     })
     return () => {
       refreshRuns.cancel()

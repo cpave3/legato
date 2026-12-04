@@ -112,15 +112,20 @@ export function ReviewQueuePage() {
   const plan = removalPlan(items.filter((item) => selection.selected.has(reviewQueueKey(item))))
   const current = focused && shown.some((item) => reviewQueueKey(item) === focused) ? focused : null
 
-  // Completed or removed from the brief page: say so here, with Undo.
+  // Completed or removed from the brief page: say so here, with Undo, once
+  // for that navigation (LEG-797). The router clears the state in a
+  // transition, which the toast's render can keep from committing, so
+  // the effect must not show it again whatever else changes meanwhile.
   const left = (location.state as { left?: { loopId: string; label: string } } | null)?.left
   const { show } = toast
   const { restore } = actions
+  const handledLeft = useRef<string | null>(null)
   useEffect(() => {
-    if (!left) return
+    if (!left || handledLeft.current === location.key) return
+    handledLeft.current = location.key
     show(`${left.label} left your queue. Its loop goes on.`, () => void restore([left.loopId]))
     navigate(location.pathname, { replace: true, state: null })
-  }, [left, show, restore, navigate, location.pathname])
+  }, [left, show, restore, navigate, location.pathname, location.key])
 
   useWindowKeys((key) => {
     const at = shown.findIndex((item) => reviewQueueKey(item) === current)

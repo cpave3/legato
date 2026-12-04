@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { RelatedWorkPanel } from "../RelatedWorkPanel"
-import type { RelatedWorkItem } from "../../lib/task-activity"
+import type { RelatedRun, RelatedWorkItem } from "../../lib/task-activity"
 import type { CardDetail } from "../../lib/board-types"
 import type { RelatedAgent } from "../../lib/related-agents"
 import { pull } from "../../lib/__tests__/fixtures/pullStatuses"
@@ -35,8 +35,9 @@ describe("RelatedWorkPanel", () => {
     const progress = screen.getByRole("group", { name: "In progress" })
     const review = within(progress).getByRole("link", { name: /Default review/ })
     expect(review.getAttribute("href")).toBe("/review/rt-1")
-    expect(review.textContent).toContain("capturing")
-    expect(review.textContent).toContain("Recording changes as the agent works")
+    // Review capture is a quiet line beside the work.
+    expect(review.textContent).toContain("Recording changes")
+    expect(review.getAttribute("title")).toContain("Moves to Review when the agent finishes")
   })
 
   it("links the agent's card, its pull request and the rest of its work", () => {
@@ -132,6 +133,79 @@ describe("RelatedWorkPanel", () => {
     expect(onOpenAgent).toHaveBeenCalledWith("LEG-423")
     const task = within(group).getByRole("link", { name: /Linked task · LEG-500/ })
     expect(task.getAttribute("href")).toBe("/board?highlight_task=LEG-500")
+  })
+
+  describe("workflow runs", () => {
+    const steps = (...statuses: string[]) => statuses.map((status, i) => ({ step_id: `s${i}`, title: ["Plan", "Author fixes", "Close"][i] ?? `Step ${i}`, status }))
+    let minute = 0
+    const run = (id: string, workflow: string, over: Partial<RelatedRun> = {}): RelatedWorkItem => {
+      const r: RelatedRun = { id, title: `AG-10100 ${workflow}`, workflow, status: "running", created_at: `2026-12-03 10:${String(minute++).padStart(2, "0")}:00`, steps: steps("succeeded", "waiting"), current_step_id: "s1", ...over }
+      return { kind: "workflow_run", id, title: r.title, status: r.status, href: `/workflows/runs/${id}`, run: r }
+    }
+    // Autopilot fix from Slack → One-off task → Review loop, newest first.
+    const chain = () => [
+      run("wr-loop", "Review loop", { parent_run_id: "wr-oneoff", parent_step_path: "s1", steps: steps("succeeded", "waiting_agent", "pending") }),
+      run("wr-oneoff", "One-off task", { parent_run_id: "wr-slack", parent_step_path: "s1" }),
+      run("wr-slack", "Autopilot fix from Slack", { title: "Autopilot fix from Slack" }),
+    ]
+
+    it("draws a run and the runs it started as one card with one state, the innermost saying what it does", () => {
+      show({ items: chain() })
+      const progress = screen.getByRole("group", { name: "In progress" })
+      const cards = within(progress).getAllByRole("article")
+      expect(cards).toHaveLength(1)
+      const work = cards[0]
+      expect(work.getAttribute("aria-label")).toBe("Autopilot fix from Slack")
+      expect(within(work).getAllByText("Running")).toHaveLength(1)
+      expect(work.textContent).toContain("3 runs")
+      // Each run inside is named by its workflow and opens its run.
+      expect(within(work).getByRole("link", { name: "One-off task" }).getAttribute("href")).toBe("/workflows/runs/wr-oneoff")
+      const loop = within(work).getByRole("link", { name: "Review loop, running" })
+      expect(loop.getAttribute("href")).toBe("/workflows/runs/wr-loop")
+      expect(loop.getAttribute("title")).toBe("AG-10100 Review loop")
+      expect(work.textContent).toContain("An agent is working on “Author fixes”")
+      expect(within(work).getByRole("img", { name: "Step 2 of 3" })).toBeTruthy()
+    })
+
+    it("puts what a run inside asks of the operator on the card, with the way to it", () => {
+      const items = chain().map((item) => item.id === "wr-oneoff" ? { ...item, run: { ...item.run!, needs_attention: true, attention_reason: "manual action required: Merge" } } : item)
+      show({ items })
+      const work = within(screen.getByRole("group", { name: "In progress" })).getByRole("article")
+      expect(within(work).getByText("Needs you")).toBeTruthy()
+      expect(work.textContent).toContain("“Merge” waits for you to run it")
+      expect(within(work).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/workflows/runs/wr-oneoff")
+    })
+
+    it("folds a run's finished runs into one line that opens", () => {
+      show({
+        items: [
+          run("wr-build", "Build", { parent_run_id: "wr-top" }),
+          run("wr-b", "Design first", { parent_run_id: "wr-top", status: "succeeded" }),
+          run("wr-a", "Refine the plan", { parent_run_id: "wr-top", status: "succeeded" }),
+          run("wr-top", "Ticket to merged PR"),
+        ],
+      })
+      const work = within(screen.getByRole("group", { name: "In progress" })).getByRole("article")
+      expect(within(work).queryByRole("link", { name: /Refine the plan/ })).toBeNull()
+      const fold = within(work).getByRole("button", { name: /2 finished runs/ })
+      expect(fold.getAttribute("aria-expanded")).toBe("false")
+      fireEvent.click(fold)
+      expect(within(work).getByRole("link", { name: "Refine the plan, done" })).toBeTruthy()
+      expect(within(work).getByRole("link", { name: "Design first, done" })).toBeTruthy()
+    })
+
+    it("lists a finished piece of work once under Linked, its runs inside on request", () => {
+      const done = chain().map((item) => ({ ...item, status: "succeeded", run: { ...item.run!, status: "succeeded", steps: steps("succeeded") } }))
+      show({ items: done })
+      expect(screen.queryByRole("group", { name: "In progress" })).toBeNull()
+      const linked = screen.getByRole("group", { name: "Linked" })
+      const row = within(linked).getByRole("link", { name: /Autopilot fix from Slack/ })
+      expect(row.getAttribute("href")).toBe("/workflows/runs/wr-slack")
+      expect(row.textContent).toContain("Workflow · 3 runs")
+      expect(within(linked).queryByRole("link", { name: /Review loop/ })).toBeNull()
+      fireEvent.click(within(linked).getByRole("button", { name: "Runs inside" }))
+      expect(within(linked).getByRole("link", { name: "Review loop, done" })).toBeTruthy()
+    })
   })
 
   it("closes", () => {

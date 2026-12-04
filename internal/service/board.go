@@ -203,13 +203,16 @@ func (b *boardService) TaskActivity(ctx context.Context, id string) (*TaskActivi
 	if err != nil {
 		return nil, err
 	}
+	if err := b.store.AttachWorkflowStepSummaries(ctx, runs); err != nil {
+		return nil, err
+	}
 	activity := &TaskActivity{Reviews: reviews, Plans: plans, WorkflowRuns: make([]TaskWorkflowActivity, 0, len(runs))}
 	for _, run := range runs {
 		view, viewErr := b.store.GetWorkflowRun(ctx, run.ID)
 		if viewErr != nil {
 			return nil, viewErr
 		}
-		activity.WorkflowRuns = append(activity.WorkflowRuns, TaskWorkflowActivity{Run: run, Artifacts: view.Artifacts})
+		activity.WorkflowRuns = append(activity.WorkflowRuns, TaskWorkflowActivity{Run: run, Workflow: workflowTitle(run), Artifacts: view.Artifacts})
 	}
 	if activity.Designs, err = taskDesigns(ctx, b.store, id); err != nil {
 		return nil, err
@@ -218,6 +221,18 @@ func (b *boardService) TaskActivity(ctx context.Context, id string) (*TaskActivi
 		return nil, err
 	}
 	return activity, nil
+}
+
+// workflowTitle is the title of a run's workflow, as its definition has it,
+// else the workflow's name.
+func workflowTitle(run store.WorkflowRun) string {
+	var definition struct {
+		Title string `json:"title"`
+	}
+	if json.Unmarshal([]byte(run.DefinitionJSON), &definition) == nil && strings.TrimSpace(definition.Title) != "" {
+		return definition.Title
+	}
+	return run.WorkflowName
 }
 
 // taskDesigns is a task's designs as its activity lists them, newest first.

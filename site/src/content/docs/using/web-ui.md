@@ -43,6 +43,8 @@ On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**,
 
 When the connection drops, the UI first says "Reconnecting…" and keeps the page as it is. After 10 seconds without a connection, a **Connection Lost** dialog offers **Retry** and a way to switch servers.
 
+If a page fails to draw, Legato shows its error in place of the page, with **Try again** and **Reload**; the navigation stays, and going to another page leaves the error behind.
+
 Dialogs keep keyboard focus inside their controls and return focus to the control that opened them. Escape closes the top dialog or picker first. A dialog cannot close while an operation that requires waiting is in progress.
 
 ## Board
@@ -144,6 +146,8 @@ An agent can show you things through its [MCP tools](/legato/agent-tools/mcp-too
 HTML an agent wrote runs in a closed frame that cannot reach the network beyond the hosts in `agents.mcp.resource_domains`. A card can offer text for your message box, but it never sends anything for you.
 
 The **Related** switch beside **Artifacts** shows the task's card, its pull request, and its plans, reviews and workflow runs. An agent a workflow started shows the card it works for, not the run's own task. Its workflow runs are every run the card takes part in: a run given the card as its `task` input, a run whose step started or messaged the card's agent (with `task:` or `on:`, a card the run made with `ticket.import` among them), and the runs above each of those that started it with `workflow.run`. A run below one of them that names no card, such as the review loop of a run for the card, is listed too.
+
+A run and the runs its steps started are one piece of work, shown as one card under **In progress**. The card names the top run, with one state for all of it: **Needs you** when any run inside waits for you, else the state of the innermost run. The runs inside hang from it as a tree, each named by its workflow with the step it is at (`3/4`). A ring on the line marks a run that waits on the run it started; the innermost run has its state on the line, says what it is doing, and shows its steps. When a run inside needs you, the card says why and **Open run** opens that run. Two or more finished runs inside fold into one line, and a line deeper than four runs folds its middle into **N runs between**; click either to open it. A review being recorded is one line, **Recording changes**. Finished work is one row under **Linked**, with **Runs inside** to list its runs. The **Related** count counts each piece of work once.
 
 The **Changes** switch shows what the agent's work has changed: each file with the lines added and removed, the totals, and what isn't committed yet apart from what is. The totals are on the switch too. **Compared with** chooses what the work is compared with: where the branch left the repository's base branch, or the commit that was checked out when Legato started the agent. Legato reads the files again when you open the agent, when it stops working, and when you press **Refresh**. For a task away on a worker the files are on the worker, so open the agent there.
 
