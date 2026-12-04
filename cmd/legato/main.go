@@ -1091,6 +1091,7 @@ func runServeCmd(args []string) int {
 	srv.SetTaskStackService(wireTaskStacks(db, bus, repos))
 	srv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
 	srv.SetReviewLoops(service.NewReviewLoopLookup(db))
+	srv.SetPages(pagesFor(db, syncSvc))
 	repos.SetCacheListener(srv.BroadcastRepositoryCache)
 	if built, workflowErr := buildWorkflowService(db, cfg, workflowRuntimeOptions{Bus: bus, Board: boardSvc, Sync: syncSvc, Agents: agentSvc, WorkDir: wd, Repos: repos, Presets: repoPresets}); workflowErr == nil {
 		workflowSvc = built
@@ -1616,6 +1617,7 @@ func runTUI() int {
 			webSrv.SetTaskStackService(taskStacks)
 			webSrv.SetRelatedAgentsService(service.NewRelatedAgentsService(db))
 			webSrv.SetReviewLoops(service.NewReviewLoopLookup(db))
+			webSrv.SetPages(pagesFor(db, syncSvc))
 			webSrv.SetReviewAuthors(tuiReviewAuthors)
 			if graph := agentGraphFor(db, agentSvc, tuiWorkflowSvc); graph != nil {
 				webSrv.SetAgentGraphService(graph)

@@ -54,6 +54,10 @@ type Definition struct {
 	// ChatHelp lists the workflow in ${{ event.commands }} of the chat
 	// triggers on the bots its own chat triggers run on.
 	ChatHelp bool `yaml:"chat_help,omitempty" json:"chat_help,omitempty"`
+	// Page says which pages the browser extension's sidebar offers the
+	// workflow on (LEG-795); without it, any page whose values fill its
+	// inputs.
+	Page *Page `yaml:"page,omitempty" json:"page,omitempty"`
 	// Outputs are the run's own outputs, computed from its steps when it
 	// succeeds (ResolveOutputs), which a workflow.run step that calls it
 	// returns (LEG-489).
@@ -268,6 +272,9 @@ func (d *Definition) problems() []*PathError {
 	}
 	if err := d.hooksOffProblem(); err != nil {
 		add("managed_hooks.off", err)
+	}
+	if err := d.pageProblem(); err != nil {
+		add("page", err)
 	}
 	if err := d.reservedNameProblem(); err != nil {
 		add("name", err)

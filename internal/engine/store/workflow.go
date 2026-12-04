@@ -1206,6 +1206,12 @@ func (s *Store) ListSucceededAgentStepsWithoutArtifacts(ctx context.Context, run
 	return steps, err
 }
 
+// AttachWorkflowStepSummaries fills each run's Steps, as ListWorkflowRuns
+// does with WithSteps, for runs read another way.
+func (s *Store) AttachWorkflowStepSummaries(ctx context.Context, runs []WorkflowRun) error {
+	return s.attachStepSummaries(ctx, runs)
+}
+
 func (s *Store) attachStepSummaries(ctx context.Context, runs []WorkflowRun) error {
 	if len(runs) == 0 {
 		return nil

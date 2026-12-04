@@ -9,6 +9,8 @@ description: >-
   card moves to Done. Use it when you want to change what this worker does
   with handed-off work; add default: true to make it the process for every
   handoff that names none.
+# Only a handoff starts it, so the browser extension's sidebar never offers it.
+page: {off: true}
 inputs:
   task: {type: task, required: true}
 on:

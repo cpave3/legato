@@ -1355,6 +1355,25 @@
       ],
       "type": "object"
     },
+    "page": {
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "description": "The kinds of page that offer it, such as github.pr, jira.issue or site:localhost:5173",
+          "items": {
+            "pattern": "^(?:[a-z][a-z0-9-]*\\.[a-z][a-z0-9_-]*|site:[A-Za-z0-9.-]+(?::\\d+)?)$",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "off": {
+          "description": "Offer it on no page: a workflow only Legato starts",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "step": {
       "additionalProperties": false,
       "allOf": [
@@ -8361,6 +8380,14 @@
       },
       "description": "The run's own outputs, by name: computed when it succeeds, and returned by a workflow.run step that calls it",
       "type": "object"
+    },
+    "page": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/page"
+        }
+      ],
+      "description": "Which pages the browser extension's sidebar offers the workflow on; without it, any page whose values fill its inputs by name and type"
     },
     "run_title": {
       "description": "Each run's title; may read the inputs",

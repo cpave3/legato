@@ -70,6 +70,7 @@ var routeBodies = map[string]string{
 	"POST /api/tasks/{id}/link-pr":                 `{"owner": "…", "repo": "…", "pr_number": 12}`,
 	"POST /api/agents/spawn":                       `{"title": "…", "agent_kind": "claude-code", "tier": "…", "working_dir": "…", "prompt": "…", "hooks_off": ["…"]}`,
 	"PUT /api/workflows/{name}/triggers/{trigger}": `{"enabled": false}`,
+	"PUT /api/page-favorites/{kind}":               `{"workflows": ["review-loop", "discuss-pr"]}`,
 	"POST /api/workflow-templates/{template}":      `{"name": "…", "folder": "global"}`,
 	"POST /api/workflow-drafts":                    `{"yaml": "schema_version: 2\nname: …"}`,
 	"PUT /api/workflows/{name}/file":               `{"yaml": "schema_version: 2\nname: …", "digest": "sha256:…", "confirm_triggers": false}`,
