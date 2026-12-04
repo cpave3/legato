@@ -132,6 +132,7 @@ export function resolveSelector(doc: Document, selector: string): Element | null
     return found.length === 1 ? found[0] : null
   }
   let matches: NodeListOf<Element>
+  // codeeval-ignore lost-errors/error-to-success: a selector the browser cannot parse finds no element, which null says
   try { matches = doc.querySelectorAll(selector) } catch { return null }
   return matches.length === 1 ? matches[0] : null
 }

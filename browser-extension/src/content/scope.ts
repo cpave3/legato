@@ -120,6 +120,7 @@ export function bootScope(doc: Document = document, win: Window = window): Promi
       newId,
       now: () => new Date().toISOString(),
       // The sidebar's Scope section reads the state again.
+      // codeeval-ignore lost-errors/error-to-success: with no sidebar open no one listens; an opened sidebar reads the state itself
       onPinMode: (on) => { void chrome.runtime.sendMessage({ type: "legato:scopeChanged", pinMode: on }).catch(() => undefined) },
       sent: {
         send: async (pins: ScopePin[]) => (await ask({ type: "scopeSend", pins })).result as ScopeBatchResult,

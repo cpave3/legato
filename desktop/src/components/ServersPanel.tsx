@@ -25,7 +25,7 @@ export function ServersPanel({ servers, statuses, startPairing, updates, onChang
   const [error, setError] = useState("")
   const [note, setNote] = useState("")
   const [touchId, setTouchId] = useState<TouchId | null>(null)
-  useEffect(() => { api.touchId().then(setTouchId).catch(() => {}) }, [])
+  useEffect(() => { api.touchId().then(setTouchId).catch((e) => setError(`Could not ask about Touch ID: ${errorText(e)}`)) }, [])
 
   const loadKeys = useCallback(async () => {
     try { setKeys(await api.keys()) } catch (e) { setError(errorText(e)) }

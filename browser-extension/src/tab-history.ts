@@ -32,11 +32,13 @@ const activationWrites = new Map<number, Promise<void>>()
 
 export function queueActivation(snapshot: ActiveTabSnapshot): Promise<void> {
   const priorWrite = activationWrites.get(snapshot.windowId) ?? Promise.resolve()
+  // codeeval-ignore lost-errors/error-to-success: the earlier write's failure went to its own caller; this one runs after it either way
   const write = priorWrite.catch(() => undefined).then(async () => {
     const history = await loadWindowHistory(snapshot.windowId)
     await saveWindowHistory(snapshot.windowId, recordActivation(history, snapshot))
   })
   activationWrites.set(snapshot.windowId, write)
+  // codeeval-ignore lost-errors/error-to-success: write is returned, so its caller sees the failure; this copy only tidies the map
   void write.finally(() => {
     if (activationWrites.get(snapshot.windowId) === write) activationWrites.delete(snapshot.windowId)
   }).catch(() => undefined)
@@ -48,6 +50,7 @@ const creationWrites = new Map<number, Promise<void>>()
 export function recordTabCreated(tabId: number, createdAt: number): Promise<void> {
   const write = chrome.storage.session.set({ [creationKey(tabId)]: createdAt })
   creationWrites.set(tabId, write)
+  // codeeval-ignore lost-errors/error-to-success: write is returned, so its caller sees the failure; this copy only tidies the map
   void write.finally(() => {
     if (creationWrites.get(tabId) === write) creationWrites.delete(tabId)
   }).catch(() => undefined)
@@ -55,6 +58,7 @@ export function recordTabCreated(tabId: number, createdAt: number): Promise<void
 }
 
 export async function consumeTabCreated(tabId: number, fallback: number): Promise<number> {
+  // codeeval-ignore lost-errors/error-to-success: waits only for the write to settle; its failure went to its own caller, and the fallback time stands in
   await creationWrites.get(tabId)?.catch(() => undefined)
   const stored = await chrome.storage.session.get(creationKey(tabId))
   await chrome.storage.session.remove(creationKey(tabId))

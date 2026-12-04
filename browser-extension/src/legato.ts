@@ -194,6 +194,7 @@ export class LegatoClient {
     try {
       const body = (await response.json()) as { loop?: ActiveReviewLoop | null }
       return "loop" in body ? body.loop ?? null : undefined
+    // codeeval-ignore lost-errors/error-to-success: an older Legato answers this address with its web UI's page, which is not JSON; undefined says it has no such lookup
     } catch {
       return undefined
     }

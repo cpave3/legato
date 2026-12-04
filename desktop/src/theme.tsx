@@ -87,6 +87,7 @@ export function ThemeSection() {
     unlisten.then(() => invoke<Appearance>("app_theme_selection")).then(saved => {
       if (active && !changed) setAppearance(saved)
     }).catch(e => { if (active) setError(errorText(e)) })
+    // codeeval-ignore lost-errors/empty-handler: on unmount a listener that will not stop can only call a setter guarded by active, which is now false
     return () => { active = false; mounted.current = false; void unlisten.then(stop => stop()).catch(() => {}) }
   }, [])
   const readSaved = async () => {

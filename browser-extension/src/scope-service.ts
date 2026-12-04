@@ -1,4 +1,5 @@
 import { LegatoRequestError } from "./legato"
+import { warnFailure } from "./log"
 import { createClearedStore, createDraftStore, createLock, isDraft, type StorageAreaLike } from "./scope-drafts"
 import { scopeOriginOf, type ScopeOrigin } from "./scope-origins"
 import { MAX_PINS_PER_BATCH, MAX_SCREENSHOT_BYTES, type Box, type PinSource, type ScopeBatch, type ScopeBatchResult, type ScopePin, type SentPin } from "./scope-types"
@@ -71,6 +72,10 @@ export function scopeErrorText(error: unknown): string {
   }
   return error instanceof Error ? error.message : String(error)
 }
+
+// The batch, reopen or withdraw has been done; pins not read again after it
+// stay as the tabs last showed them until the next change.
+const warnPins = warnFailure("Legato Scope pins")
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 
@@ -187,7 +192,7 @@ export function createScopeMessageHandler(deps: ScopeServiceDeps) {
           const pins = validPins(request.pins, origin)
           const { api } = await deps.legato()
           const result = await api.sendScopeBatch({ origin, pins })
-          void deps.live.refresh(origin).catch(() => undefined)
+          void deps.live.refresh(origin).catch(warnPins)
           return { ok: true, result }
         }
         case "scopeWatch": {
@@ -202,14 +207,14 @@ export function createScopeMessageHandler(deps: ScopeServiceDeps) {
           if (typeof request.comment !== "string" || !request.comment.trim()) throw new Error("A reopened pin needs a comment")
           const { api } = await deps.legato()
           await api.reopenScopePin(id, request.comment.trim())
-          void deps.live.refresh(origin).catch(() => undefined)
+          void deps.live.refresh(origin).catch(warnPins)
           return { ok: true }
         }
         case "scopeWithdraw": {
           const { origin } = await scopeTab(sender)
           const { api } = await deps.legato()
           await api.withdrawScopePin(pinId(request.id))
-          void deps.live.refresh(origin).catch(() => undefined)
+          void deps.live.refresh(origin).catch(warnPins)
           return { ok: true }
         }
         case "scopeDraftAdd": {

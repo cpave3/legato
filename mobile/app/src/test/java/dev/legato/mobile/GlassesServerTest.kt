@@ -2,6 +2,8 @@ package dev.legato.mobile
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -9,6 +11,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class GlassesServerTest {
     private val seen = CopyOnWriteArrayList<GlassesRequest>()
@@ -29,6 +33,25 @@ class GlassesServerTest {
     @After
     fun stop() = servers.forEach { it.stop() }
 
+    @Test
+    fun `says when it stops listening without being stopped`() {
+        val lost = LinkedBlockingQueue<IOException>()
+        val server = GlassesServer(handler = { GlassesResponse(200, emptyMap(), ByteArray(0)) }, port = 0, onLost = { lost += it })
+            .also { it.start(); servers += it }
+        // The listening socket failing under it, as when the system takes it away.
+        (GlassesServer::class.java.getDeclaredField("socket").apply { isAccessible = true }.get(server) as ServerSocket).close()
+        assertNotNull(lost.poll(2, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `a stop is not a lost link`() {
+        val lost = LinkedBlockingQueue<IOException>()
+        val server = GlassesServer(handler = { GlassesResponse(200, emptyMap(), ByteArray(0)) }, port = 0, onLost = { lost += it })
+        server.start()
+        server.stop()
+        assertNull(lost.poll(300, TimeUnit.MILLISECONDS))
+    }
+
     // Writes the parts with a pause between them and reads the whole answer.
     private fun exchange(server: GlassesServer, vararg parts: ByteArray, pauseMs: Long = 50): String =
         Socket(InetAddress.getLoopbackAddress(), server.boundPort).use { socket ->
@@ -40,6 +63,7 @@ class GlassesServerTest {
                     out.flush()
                     Thread.sleep(pauseMs)
                 }
+            // codeeval-ignore lost-errors/empty-handler: the server may answer and close before every part is sent; the answer is what is checked
             } catch (cause: IOException) {
                 // The server may answer and close before every part is sent.
             }
@@ -171,10 +195,12 @@ class GlassesServerTest {
             Thread.sleep(100)
 
             server.stop()
+            // codeeval-ignore lost-errors/empty-handler: the stopped server may have closed the connection; what it answered is what is checked
             runCatching {
                 out.write(body, 5, body.size - 5)
                 out.flush()
             }
+            // codeeval-ignore lost-errors/error-to-success: a connection the stopped server reset answered nothing, which "" says
             val answer = runCatching { socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1) }.getOrDefault("")
 
             Thread.sleep(200)

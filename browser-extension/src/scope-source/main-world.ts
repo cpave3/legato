@@ -12,6 +12,7 @@ export function readProbedComponent(doc: Document, adapters?: FrameworkAdapter[]
     try {
       const reading = adapter.read(element)
       if (reading) return reading
+    // codeeval-ignore lost-errors/empty-handler: this runs in the page's own world, whose framework internals may be anything; an adapter that cannot read them gives way to the next
     } catch {
       // An adapter that cannot read the page gives way to the next.
     }

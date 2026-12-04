@@ -76,6 +76,7 @@ export class Display {
 export async function readDevice(bridge: GlassesBridge, glasses: State["glasses"]): Promise<void> {
   // Within a limit: every press waits behind it in the queue.
   const late = new Promise<null>((done) => setTimeout(() => done(null), DEVICE_TIMEOUT_MS))
+  // codeeval-ignore lost-errors/error-to-success: the battery is a nicety; no answer is the same as a late one, and the row is drawn without it
   const device = await Promise.race([bridge.getDeviceInfo().catch(() => null), late])
   if (!device || !DeviceModel.isGlasses(device.model)) return
   glasses.sn = device.sn

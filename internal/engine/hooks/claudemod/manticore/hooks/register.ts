@@ -72,7 +72,13 @@ const readTarget = async ($: EngineInterface): Promise<Target | undefined> => {
 }
 
 const targetOf = ($: EngineInterface): Promise<Target | undefined> => {
-  target ??= readTarget($).catch(() => undefined)
+  // A session whose variables cannot be read reports nothing, as one Legato
+  // set no Manticore on; it says why for --debug and runs on.
+  target ??= readTarget($).catch((error: unknown) => {
+    $.ui.log(`legato-manticore: reading where reports go failed: ${String(error)}`, { to: 'debug' })
+
+    return undefined
+  })
 
   return target
 }

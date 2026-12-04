@@ -135,6 +135,7 @@ private fun samePage(one: String, other: String): Boolean = try {
     val a = URI(one)
     val b = URI(other)
     allowNavigation(one, other) && (a.rawPath ?: "") == (b.rawPath ?: "")
+// codeeval-ignore lost-errors/error-to-success: what is not an address is not the same page; the server's own page is opened instead
 } catch (cause: Exception) {
     false
 }

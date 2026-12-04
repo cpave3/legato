@@ -854,6 +854,21 @@ test('context usage is reported after each model request of a turn', async ($, o
   await clock.settle()
 })
 
+test('a line from the bridge that is not a command is logged for --debug, and the session goes on', async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, LEGATO_SESSION)
+  const { logs, events, exit } = world(on, { lines: [READY, 'not a command'] })
+
+  await $.session.start(INTERACTIVE)
+  await clock.settle()
+
+  expect(logs.join('\n')).toContain('legato: reading a command from the bridge failed')
+  expect(events().filter(event => event.type === 'hello')).toHaveLength(1)
+
+  exit()
+  await clock.settle()
+})
+
 const STEP = { turnId: 'turn-1', index: 0, model: 'claude-opus-5-5', effort: 'medium', messageCount: 1 } as const
 
 test('a model and effort chosen in Legato are what each request of the session uses', async ($, on) => {

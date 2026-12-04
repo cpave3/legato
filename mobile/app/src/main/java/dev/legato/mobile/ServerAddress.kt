@@ -63,6 +63,7 @@ data class PhraseCode(val baseUrl: String, val words: List<String>)
 fun parsePhraseUri(value: String): PhraseCode? {
     val uri = try {
         URI(value.trim())
+    // codeeval-ignore lost-errors/error-to-success: what is not an address is not a pairing link, which null says
     } catch (cause: URISyntaxException) {
         return null
     }
@@ -100,6 +101,7 @@ private val approvalId = Regex("^ap-[0-9a-f]{8}$|^[A-Za-z0-9-]{1,64}$")
 fun parseApprovalUri(value: String): ApprovalLink? {
     val uri = try {
         URI(value.trim())
+    // codeeval-ignore lost-errors/error-to-success: what is not an address is not an approval link, which null says
     } catch (cause: URISyntaxException) {
         return null
     }
@@ -110,6 +112,7 @@ fun parseApprovalUri(value: String): ApprovalLink? {
     if (!approvalId.matches(id)) return null
     val baseUrl = try {
         normalizeServerUrl(url)
+    // codeeval-ignore lost-errors/error-to-success: a link naming no valid server is not an approval link, which null says
     } catch (cause: IllegalArgumentException) {
         return null
     }

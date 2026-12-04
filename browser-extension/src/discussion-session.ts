@@ -91,6 +91,7 @@ export function createDiscussionSession(target: Target, deps: Dependencies, onCh
 
   const handle = (raw: string): void => {
     let message: { type?: string; agent_id?: string; content?: string }
+    // codeeval-ignore lost-errors/error-to-success: a socket message that is not JSON is not one of Legato's, so it is not this session's
     try { message = JSON.parse(raw) as typeof message } catch { return }
     if (message.agent_id !== target.taskId) return
     if (message.type === "chimera_sync_required") {
@@ -99,6 +100,7 @@ export function createDiscussionSession(target: Target, deps: Dependencies, onCh
     }
     if (message.type !== "chimera_event") return
     let event: NativeEvent
+    // codeeval-ignore lost-errors/error-to-success: an event that cannot be read is skipped; run_finished and chimera_sync_required read the conversation again whole
     try { event = JSON.parse(message.content || "{}") as NativeEvent } catch { return }
     if (pending) pending.push(event)
     else sync = reduceNativeEvent(sync, event)

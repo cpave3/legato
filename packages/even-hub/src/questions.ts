@@ -154,6 +154,14 @@ export function questionPage(asked: Asked, who: string, at: number, of: number, 
 }
 
 // The `card`th card of a question's deck.
+// optionMark is the box before an option: ticked or not where any may be
+// chosen; where one is, a dot on the chosen one unless an answer of the
+// operator's own replaces it.
+function optionMark(multiSelect: boolean, chosen: boolean, ownAnswer: boolean): string {
+  if (multiSelect) return chosen ? "■ " : "□ "
+  return chosen && !ownAnswer ? "● " : ""
+}
+
 export function optionPage(asked: Asked, who: string, card: number, draft: Draft): OptionPage {
   const q = asked.question
   const cards = cardsOf(q)
@@ -172,7 +180,7 @@ export function optionPage(asked: Asked, who: string, card: number, draft: Draft
       const { label, description } = q.options[c.index]
       const { text, recommended: star } = recommended(label)
       const chosen = draft.chosen.includes(label)
-      const mark = q.multiSelect ? (chosen ? "■ " : "□ ") : chosen && !draft.other.trim() ? "● " : ""
+      const mark = optionMark(Boolean(q.multiSelect), chosen, draft.other.trim() !== "")
       return page(`${mark}${star ? "★ " : ""}${text}`, description ?? "", `Swipe: options · Tap: ${q.multiSelect ? "tick" : "choose"} · Double tap: back`)
     }
     case "other": {

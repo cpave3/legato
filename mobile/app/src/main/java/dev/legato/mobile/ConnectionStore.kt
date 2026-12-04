@@ -42,6 +42,7 @@ class ConnectionStore(private val text: Text, private val vault: TokenVault) {
     fun load(): List<Connection> {
         val array = try {
             JSONArray(text.read() ?: return emptyList())
+        // codeeval-ignore lost-errors/error-to-success: saved servers that will not read are as none saved: the person pairs again, as for a token whose key is gone
         } catch (cause: Exception) {
             return emptyList()
         }

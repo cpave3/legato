@@ -45,6 +45,7 @@ export async function startGlance(bridge: GlassesBridge, legato: LegatoClient, o
       return display.draw(page)
     },
     enqueue(work: () => Promise<void>) {
+      // codeeval-ignore lost-errors/log-and-continue: the queue must go on after a failed piece of work, or every later press waits behind it for ever; each call's own problems are shown on its page, so what reaches here is unexpected and is logged
       queue = queue.then(work).catch((err: unknown) => console.error("[legato-even-hub]", err))
       return queue
     },

@@ -164,8 +164,12 @@ export function renderSidebar(root: HTMLElement, state: SidebarState, handlers: 
   root.replaceChildren(sb)
 }
 
+const connTones: Record<SidebarState["conn"], "ok" | "wait" | "error"> = {
+  ok: "ok", unreadable: "ok", loading: "wait", unreachable: "error", token: "error", permission: "error", error: "error",
+}
+
 function top(doc: Document, state: SidebarState, handlers: SidebarHandlers): HTMLElement {
-  const tone = state.conn === "ok" ? "ok" : state.conn === "loading" ? "wait" : state.conn === "unreadable" ? "ok" : "error"
+  const tone = connTones[state.conn]
   return h(doc, "div", { class: "sb-top" },
     h(doc, "span", { class: "server", "data-tone": tone, title: "Legato server" }, h(doc, "i", {}), state.server),
     h(doc, "button", { class: "iconbtn", type: "button", "aria-label": "Options", title: "Options", onclick: handlers.onOptions }, icon(doc, "gear", 15)))
@@ -215,11 +219,17 @@ function home(doc: Document, state: SidebarState, handlers: SidebarHandlers): Do
   return out
 }
 
+function problemHeading(state: SidebarState): string {
+  switch (state.conn) {
+    case "token": return "Legato refused the token."
+    case "permission": return `The extension may not reach ${state.server} yet.`
+    case "unreachable": return `Legato isn't answering at ${state.server}.`
+    default: return "Legato could not answer for this page."
+  }
+}
+
 function connectionProblem(doc: Document, state: SidebarState, handlers: SidebarHandlers): HTMLElement {
-  const heading = state.conn === "token" ? "Legato refused the token."
-    : state.conn === "permission" ? `The extension may not reach ${state.server} yet.`
-      : state.conn === "unreachable" ? `Legato isn't answering at ${state.server}.`
-        : "Legato could not answer for this page."
+  const heading = problemHeading(state)
   const detail = state.conn === "token" ? "Paste the token from Legato's data folder in Options."
     : state.conn === "permission" ? "Save the Legato address in Options and allow it there."
       // The heading says Legato is not answering; the advice follows.

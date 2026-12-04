@@ -64,6 +64,7 @@ class PhrasePairing(
                 .put("phone", b64e.encodeToString(phone)),
         )
         refuseUnlessOk(second)
+        // codeeval-ignore lost-errors/error-to-success: a confirmation that does not decode fails the check below, which refuses the server as not genuine
         val confirmation = runCatching { b64d.decode(second.body.getString("confirmation")) }.getOrNull()
         if (confirmation == null || !keys.confirms(confirmation)) {
             throw PairingFailure.NotGenuine("The server could not prove it knows the words. Something may be pretending to be it.")
@@ -113,8 +114,10 @@ object CertificatePin {
         CertificateFactory.getInstance("X.509")
             .generateCertificates(ByteArrayInputStream(pem.toByteArray()))
             .filterIsInstance<X509Certificate>()
+    // codeeval-ignore lost-errors/error-to-success: a pin that does not parse pins nothing, so trusts() trusts no server with it
     } catch (_: GeneralSecurityException) {
         emptyList()
+    // codeeval-ignore lost-errors/error-to-success: a pin that does not parse pins nothing, so trusts() trusts no server with it
     } catch (_: JSONException) {
         emptyList()
     }
@@ -128,6 +131,7 @@ object CertificatePin {
         val leaf = chain.firstOrNull() ?: return false
         try {
             leaf.checkValidity(Date(now))
+        // codeeval-ignore lost-errors/error-to-success: a certificate outside its dates is not trusted, which false says
         } catch (_: GeneralSecurityException) {
             return false
         }
@@ -139,6 +143,7 @@ object CertificatePin {
     private fun signedBy(cert: X509Certificate, issuer: X509Certificate): Boolean = try {
         cert.verify(issuer.publicKey)
         true
+    // codeeval-ignore lost-errors/error-to-success: a signature that does not verify is not the pin's, which false says
     } catch (_: GeneralSecurityException) {
         false
     }

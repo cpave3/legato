@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
 import { canMarkDone, itemKind, type WidgetItem } from "./items"
 import type { FeedEntry } from "./Feed"
+import type { Track } from "../calls"
 
 // What agents posted for the person in the Legato widget's feed: each
 // server's operator items, one line each, opening to what it blocks, with
@@ -11,14 +12,14 @@ import type { FeedEntry } from "./Feed"
 
 const keyOf = (w: WidgetItem) => `${w.server}/${w.item.id}`
 
-export function useItemEntries(): FeedEntry[] {
+export function useItemEntries(track: Track): FeedEntry[] {
   const [list, setList] = useState<WidgetItem[]>([])
   useEffect(() => {
     let live = true
-    invoke<WidgetItem[]>("voice_items").then((l) => { if (live && l) setList(l) }).catch(() => {})
+    track("list what agents posted", invoke<WidgetItem[]>("voice_items"), (l) => { if (live && l) setList(l) })
     const off = listen<WidgetItem[]>("voice-items", (e) => setList(e.payload ?? []))
     return () => { live = false; off.then((f) => f()) }
-  }, [])
+  }, [track])
   const servers = new Set(list.map((w) => w.server))
   return list.map((w) => ({
     kind: "item",
@@ -35,12 +36,13 @@ function Row({ item, server, open, onToggle }: { item: WidgetItem; server: strin
   const [error, setError] = useState("")
   const meta = [it.task_id, server].filter(Boolean).join(" · ")
   const btn = "h-9 rounded-xl px-3 text-[13px] font-semibold disabled:opacity-50"
-  const openInMain = () => { invoke("voice_item_open", { server: item.server, kind: it.navigation.kind, target: it.navigation.target }).catch(() => {}) }
+  const failed = (e: unknown) => { setPhase("failed"); setError(typeof e === "string" ? e : String(e)) }
+  const openInMain = () => { invoke("voice_item_open", { server: item.server, kind: it.navigation.kind, target: it.navigation.target }).catch(failed) }
   const markDone = () => {
     setPhase("busy")
     invoke("voice_item_done", { server: item.server, item: it.id, revision: it.source_revision })
       .then(() => setPhase("done"))
-      .catch((e) => { setPhase("failed"); setError(typeof e === "string" ? e : String(e)) })
+      .catch(failed)
   }
   const question = it.signal_kind === "operator_question"
   return (

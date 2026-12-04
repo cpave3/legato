@@ -41,6 +41,7 @@ export function validateReading(value: unknown, origin: string): ComponentReadin
     let url: URL
     try {
       url = new URL(frame.url)
+    // codeeval-ignore lost-errors/error-to-success: a frame that is not an address makes the page's reading invalid, which null says
     } catch {
       return null
     }
@@ -64,6 +65,7 @@ export async function resolvePinSource(reading: unknown, context: LookupContext)
   }
   for (const frame of valid.frames) {
     for (const resolver of context.resolvers ?? RESOLVERS) {
+      // codeeval-ignore lost-errors/error-to-success: a resolver that cannot place a frame (a fetch refused, a map unreadable) gives way to the next; the pin is sent without a source at worst
       const place = await resolver.resolve(frame, context).catch(() => null)
       if (!place) continue
       const exact = place.line !== undefined

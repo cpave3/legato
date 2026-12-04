@@ -68,6 +68,9 @@ type Call =
   | { route: "approvals" }
   | { route: "decide"; id: string }
 
+// The body field a POST carries its value in; "content" unless named here.
+const bodyFields: Partial<Record<Call["route"], string>> = { transcribe: "pcm", reeve: "text", decide: "decision" }
+
 // The Legato calls the glasses make through an instance, by method, path
 // and query. A task ID is one path segment.
 function legatoCall(method: string, rest: string, query: URLSearchParams): Call | undefined {
@@ -129,7 +132,7 @@ export async function answerPhone(request: PhoneRequest, phone: FakePhone): Prom
     } catch {
       return json(400, { error: "the body is not JSON" })
     }
-    const name = call.route === "transcribe" ? "pcm" : call.route === "reeve" ? "text" : call.route === "decide" ? "decision" : "content"
+    const name = bodyFields[call.route] ?? "content"
     const value = (sent as Record<string, unknown> | null)?.[name]
     if (typeof value !== "string") return json(400, { error: `${name} must be a string` })
     field = value

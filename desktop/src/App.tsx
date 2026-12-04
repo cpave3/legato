@@ -13,6 +13,7 @@ import { TitleBar } from "./components/TitleBar"
 import { TrustScreen } from "./components/TrustScreen"
 import { useUpdates } from "./components/Updates"
 import { failedAtStart, recovered, screenFor, type Failed } from "./pageState"
+import { problemLines, useCalls } from "./calls"
 
 type Panel = null | { kind: "manage"; pairing: boolean } | { kind: "approvals" }
 type Sheet = null | { server: Server; id: string }
@@ -21,6 +22,7 @@ type Importing = null | { request: ImportRequest; failure?: string }
 const ACTIVE = "legato-desktop:active"
 
 function remembered(): string | undefined {
+  // codeeval-ignore lost-errors/error-to-success: storage can throw (blocked site data); the first server is shown then
   try { return localStorage.getItem(ACTIVE) ?? undefined } catch { return undefined }
 }
 
@@ -33,6 +35,8 @@ export function App() {
   const [importing, setImporting] = useState<Importing>(null)
   const updates = useUpdates()
   const [themeError, setThemeError] = useState("")
+  // What the app asked of Rust that failed, until the same call works.
+  const [problems, track] = useCalls()
   // Whether each server's page will load here (see api.pageTrusted).
   const [pages, setPages] = useState<Record<string, "trusted" | "untrusted">>({})
 
@@ -83,7 +87,7 @@ export function App() {
   // The sheet closed: its server's page is told how it came out, so its
   // tray stops waiting on it.
   const closeSheet = (outcome: SheetOutcome) => {
-    if (sheet) api.pageApprovalDone(sheet.server.id, sheet.id, outcome).catch(() => {})
+    if (sheet) track("tell the page how the approval went", api.pageApprovalDone(sheet.server.id, sheet.id, outcome))
     setSheet(null)
   }
 
@@ -112,7 +116,7 @@ export function App() {
       const now: Failed = { ...failedRef.current }
       for (const id of failedAtStart(made.current, statusesRef.current, next)) now[id] ??= ""
       for (const id of recovered(now, next)) {
-        api.loadServerPage(id, now[id]).catch(() => {})
+        track("load a server's page again", api.loadServerPage(id, now[id]))
         delete now[id]
       }
       statusesRef.current = next
@@ -121,7 +125,7 @@ export function App() {
       setStatuses(next)
       setThemeError(list.filter(s => s.theme_error).map(s => `${known.current.find(server => server.id === s.id)?.name ?? s.id}: ${s.theme_error}`).join("; "))
     } catch (e) { setThemeError(errorText(e)) }
-  }, [])
+  }, [track])
   useEffect(() => {
     refresh()
     const id = setInterval(refresh, 3000)
@@ -145,7 +149,7 @@ export function App() {
     setImporting(null)
     setPanel(null)
     select(server.id)
-    api.openTaskInPage(server.id, task).catch(() => {})
+    track("open the imported task", api.openTaskInPage(server.id, task))
   }
   useEffect(() => {
     if (servers === null) return
@@ -197,14 +201,15 @@ export function App() {
     if (!servers) return
     if (current && !panel && page === "trusted" && screen === "page") {
       made.current.add(current.id)
-      api.showServer(current.id).catch(() => {})
+      track("show the server's page", api.showServer(current.id))
     }
-    api.setContentVisible(!overlay).catch(() => {})
+    track("show or hide the server's page", api.setContentVisible(!overlay))
   }, [servers, current, panel, overlay, page, screen])
 
   const select = (id: string) => {
     setActive(id)
     setPanel(null)
+    // codeeval-ignore lost-errors/empty-handler: storage can throw; the server is then only not remembered
     try { localStorage.setItem(ACTIVE, id) } catch { /* only a convenience */ }
   }
 
@@ -249,6 +254,7 @@ export function App() {
       />
       <main className="content">
         {themeError && <p className="error" role="alert">{themeError}</p>}
+        {problemLines(problems).map((line) => <p key={line} className="error" role="alert">{line}</p>)}
         {panel?.kind === "approvals" ? (
           <ApprovalsPanel
             servers={servers}
@@ -256,7 +262,7 @@ export function App() {
             onSign={(server, id) => setSheet({ server, id })}
             onOpen={(server, id) => {
               select(server.id)
-              api.openApprovalInPage(server.id, id).catch(() => {})
+              track("open the approval in its page", api.openApprovalInPage(server.id, id))
             }}
             onClose={() => setPanel(null)}
           />

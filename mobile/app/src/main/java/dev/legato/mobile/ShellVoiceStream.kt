@@ -95,6 +95,7 @@ class ShellVoiceStream(
         generation++
         if (!streaming) return
         streaming = false
+        // codeeval-ignore lost-errors/empty-handler: a recorder that already stopped throws; the stream is told it stopped either way
         runCatching { recorder.stop() }
         focus.abandon()
         tell(JSONObject().put("type", "stream-stopped"))

@@ -1,4 +1,5 @@
 import { matchesKeyPattern, normalizeTicketProviders, TICKET_PROVIDERS_KEY, type TicketProvider } from "../ticket-providers"
+import { warnFailure } from "../log"
 
 // The ticket content script, registered on each ticket provider's site
 // Legato reports (ticket-sites.ts). It draws nothing (LEG-795): the sidebar
@@ -41,6 +42,7 @@ export function parseTicketKey(provider: TicketProvider, href: string, doc: Docu
   const reader = pages[provider.name]
   if (!reader) return null
   let url: URL
+  // codeeval-ignore lost-errors/error-to-success: what is not an address names no ticket
   try { url = new URL(href) } catch { return null }
   if (url.origin !== provider.web_origin) return null
   const key = reader.keyIn(url, doc)
@@ -61,7 +63,10 @@ type Runtime = {
 // drawer that opens with it changes the page, so a change to the page is
 // when to look again.
 export async function initializeTicketContentScript(doc: Document = document, win: Window = window, runtime: Runtime = chrome.runtime as unknown as Runtime): Promise<() => void> {
-  const provider = providerForOrigin(await storedProviders().catch(() => []), win.location.origin)
+  const provider = providerForOrigin(await storedProviders().catch((error: unknown) => {
+    warnFailure("Legato ticket sites")(error)
+    return []
+  }), win.location.origin)
   if (!provider) return () => undefined
   const read = (): string | null => parseTicketKey(provider, win.location.href, doc)
   let last = read()
@@ -79,6 +84,7 @@ export async function initializeTicketContentScript(doc: Document = document, wi
       const key = read()
       if (key === last) return
       last = key
+      // codeeval-ignore lost-errors/error-to-success: with no sidebar open no one listens; an opened sidebar asks for the key itself
       void runtime.sendMessage({ type: "legato:pageKeyChanged", key }).catch(() => undefined)
     })
   }

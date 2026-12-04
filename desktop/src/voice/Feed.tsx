@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useApprovalEntries } from "./ApprovalEntries"
 import { useItemEntries } from "./ItemEntries"
+import type { Track } from "../calls"
 
 // The Legato widget's feed, under the voice: what needs the person while
 // the desktop app is not in front. Each kind of item is a source of
@@ -28,11 +29,12 @@ export function newestFirst(entries: FeedEntry[]): FeedEntry[] {
   return entries.map((e, i) => ({ e, i })).sort((a, b) => b.e.at - a.e.at || a.i - b.i).map(({ e }) => e)
 }
 
-export function Feed() {
+// track says on the widget when the feed could not read what waits.
+export function Feed({ track }: { track: Track }) {
   // Each kind's entries, newest first within a kind: approvals, which hold
   // an agent mid-turn, then what agents posted for the person. A later kind
   // adds its hook here.
-  const entries = [...newestFirst(useApprovalEntries()), ...newestFirst(useItemEntries())]
+  const entries = [...newestFirst(useApprovalEntries(track)), ...newestFirst(useItemEntries(track))]
   const [open, setOpen] = useState<string | null>(null)
   if (!entries.length) return null
   const waiting = entries.filter((e) => e.waiting).length

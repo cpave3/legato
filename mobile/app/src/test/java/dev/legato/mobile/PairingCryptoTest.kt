@@ -4,8 +4,8 @@ import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.security.MessageDigest
 
@@ -73,20 +73,16 @@ class PairingCryptoTest {
     @Test
     fun aSealedTextDoesNotOpenWithTheWrongKey() {
         val f = JSONObject(javaClass.getResource("/pairing-exchange.json")!!.readText())
-        try {
+        assertThrows("opened with the wrong key", PairingException::class.java) {
             Pairing.open(ByteArray(16), Pairing.LABEL_SERVER, hex(f.getString("server_sealed")))
-            fail("opened with the wrong key")
-        } catch (_: PairingException) {
         }
     }
 
     @Test
     fun aShareThatIsNotAPointIsRefused() {
         val phone = Spake2.start(Spake2.Party.A, Pairing.protocol, ByteArray(32) { 1 }, SecureRandomBytes)
-        try {
+        assertThrows("a garbage share was accepted", PairingException::class.java) {
             phone.finish(byteArrayOf(4, 1, 2, 3))
-            fail("a garbage share was accepted")
-        } catch (_: PairingException) {
         }
     }
 

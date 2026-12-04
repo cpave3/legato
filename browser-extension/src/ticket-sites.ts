@@ -74,6 +74,7 @@ export function createTicketSiteSync(deps: TicketSiteDeps) {
   }
   return (options: { refresh?: boolean } = {}): Promise<TicketSitesResult> => {
     const next = queue.then(() => run(options.refresh ?? true))
+    // codeeval-ignore lost-errors/error-to-success: next is returned, so its caller sees the failure; the queue only orders the next run after it
     queue = next.catch(() => undefined)
     return next
   }

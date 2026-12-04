@@ -39,6 +39,7 @@ private fun readExpoConnections(context: Context): String? {
                 if (row.moveToFirst()) row.getString(0) else null
             }
         }
+    // codeeval-ignore lost-errors/log-and-continue: the Expo app's servers are a one-time import; one that will not read leaves the person to pair again, and the cause is logged
     } catch (cause: Exception) {
         Log.w(TAG, "Could not read the Expo app's servers", cause)
         null
@@ -64,6 +65,7 @@ class SecureStoreVault(context: Context) : TokenVault {
             val iv = Base64.decode(item.getString("iv"), Base64.DEFAULT)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(item.getInt("tlen"), iv))
             String(cipher.doFinal(Base64.decode(item.getString("ct"), Base64.DEFAULT)), Charsets.UTF_8)
+        // codeeval-ignore lost-errors/log-and-continue: a token that will not read is as none saved: the server shows as needing pairing again, and the cause is logged
         } catch (cause: Exception) {
             // A token whose key is gone (the app was reinstalled) cannot be
             // read; the person pairs again.

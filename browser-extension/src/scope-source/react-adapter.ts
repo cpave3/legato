@@ -73,10 +73,12 @@ function moduleUrlFor(fileName: string, win: Window): string | null {
     try {
       const url = new URL(href ?? "", win.location.href)
       if (url.origin === origin) loaded.add(url.pathname)
+    // codeeval-ignore lost-errors/empty-handler: a resource name that is not an address names no module
     } catch { /* not a URL */ }
   }
   try {
     for (const entry of win.performance.getEntriesByType("resource")) add(entry.name)
+  // codeeval-ignore lost-errors/empty-handler: without resource timing no module is known to be loaded; the scripts still are
   } catch { /* no resource timing */ }
   for (const script of Array.from(win.document.scripts)) add(script.src)
   let best = ""
@@ -104,6 +106,7 @@ function sourceFrame(source: unknown, win: Window): RawFrame | null {
 function isDependency(frame: RawFrame): boolean {
   try {
     return new URL(frame.url).pathname.includes("/node_modules/")
+  // codeeval-ignore lost-errors/error-to-success: a frame no resolver can place waits behind the project's frames, as a dependency's does
   } catch {
     return true
   }

@@ -19,6 +19,7 @@ class ServerError(message: String) : Exception(message)
 
 private fun read(answer: Pair<Int, String>): JSONObject {
     val (status, text) = answer
+    // codeeval-ignore lost-errors/error-to-success: an answer that is not JSON is refused just below with a ServerError that says so, or that names the status
     val json = runCatching { JSONObject(text) }.getOrNull()
     if (status !in 200..299) throw ServerError(json?.optString("error")?.takeIf { it.isNotBlank() } ?: "The server answered $status.")
     return json ?: throw ServerError("The server's answer does not read.")

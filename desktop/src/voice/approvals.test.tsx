@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
+import type { Track } from "../calls"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
 import { approvalLine, detailOf, howToDecide, type WidgetApproval } from "./approvals"
 
@@ -25,6 +26,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 }))
 
 const { Feed } = await import("./Feed")
+// What the widget does with a call; these tests read the calls themselves.
+const track: Track = (_what, call, done) => { void call.then((value) => done?.(value)) }
 
 function emit(name: string, payload: unknown) {
   act(() => handlers.get(name)?.({ payload }))
@@ -138,7 +141,7 @@ describe("the feed under the voice", () => {
   const calls = (cmd: string) => invoked.filter((i) => i.cmd === cmd).map((i) => i.args)
 
   it("draws nothing while none waits, and each as it arrives", async () => {
-    render(<Feed />)
+    render(<Feed track={track} />)
     await act(async () => {})
     expect(screen.queryByTestId("widget-feed")).not.toBeInTheDocument()
     emit("voice-approvals", [hostCommand, credential])
@@ -154,7 +157,7 @@ describe("the feed under the voice", () => {
 
   it("lists several items newest first, each with its kind", async () => {
     pending = [credential, hostCommand, permission]
-    render(<Feed />)
+    render(<Feed track={track} />)
     await screen.findByText("Use github")
     const ids = screen.getAllByTestId(/^feed-item-/).map((el) => el.getAttribute("data-testid"))
     expect(ids).toEqual(["feed-item-approval-s1/ap-1", "feed-item-approval-s2/ap-3", "feed-item-approval-s1/ap-2"])
@@ -164,14 +167,14 @@ describe("the feed under the voice", () => {
 
   it("reads those already waiting when it starts", async () => {
     pending = [permission]
-    render(<Feed />)
+    render(<Feed track={track} />)
     expect(await screen.findByText("Run a command")).toBeInTheDocument()
     expect(screen.getByText("1 needs you")).toBeInTheDocument()
   })
 
   it("names the server only when approvals come from more than one", async () => {
     pending = [credential]
-    render(<Feed />)
+    render(<Feed track={track} />)
     await screen.findByText("Use github")
     expect(screen.queryByText(/tessitura/)).not.toBeInTheDocument()
     emit("voice-approvals", [credential, permission])
@@ -181,7 +184,7 @@ describe("the feed under the voice", () => {
 
   it("opens a line on its detail and decides it with the tray's options", async () => {
     pending = [credential]
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Use github"))
     expect(screen.getByText("cpave3/legato")).toBeInTheDocument()
     expect(screen.getByText("Push the fix")).toBeInTheDocument()
@@ -193,7 +196,7 @@ describe("the feed under the voice", () => {
 
   it("denies with no note, or opens the tray for one", async () => {
     pending = [permission]
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Run a command"))
     fireEvent.click(screen.getByRole("button", { name: "Deny" }))
     await act(async () => {})
@@ -201,7 +204,7 @@ describe("the feed under the voice", () => {
     expect(screen.getByText("Denied")).toBeInTheDocument()
 
     cleanup()
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Run a command"))
     fireEvent.click(screen.getByRole("button", { name: "Deny with a note…" }))
     expect(calls("voice_approval_open")).toEqual([{ server: "s2", approval: "ap-3" }])
@@ -210,7 +213,7 @@ describe("the feed under the voice", () => {
   it("says when another decision came first", async () => {
     pending = [permission]
     answers.voice_approval_decide = () => Promise.reject("approval is no longer pending")
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Run a command"))
     fireEvent.click(screen.getByRole("button", { name: "Allow once" }))
     await act(async () => {})
@@ -219,7 +222,7 @@ describe("the feed under the voice", () => {
 
   it("sends a question or a secret to the main window", async () => {
     pending = [question]
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Which database?"))
     expect(screen.queryByRole("button", { name: "Deny" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Answer in Legato" }))
@@ -231,7 +234,7 @@ describe("the feed under the voice", () => {
     let touched: () => void = () => {}
     answers.prepare = () => Promise.resolve({ request: { options: hostCommand.approval.options }, device: "dev-1", with: "security-key" })
     answers.sign = () => new Promise((resolve) => { touched = () => resolve({ device: "dev-1", message_sha256: "ab", signature: "cd", verified: false, counter: 3 }) })
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Run a command on the host"))
     expect(screen.getByText("$ dnf upgrade -y")).toBeInTheDocument()
     expect(screen.getByText("host as root")).toBeInTheDocument()
@@ -254,7 +257,7 @@ describe("the feed under the voice", () => {
         ? Promise.resolve({ request: { options: hostCommand.approval.options }, device: "dev-1", with: "touch-id" })
         : Promise.reject("Plug in a key this server knows."))
       answers.sign = () => new Promise(() => {})
-      render(<Feed />)
+      render(<Feed track={track} />)
       await act(async () => {})
       fireEvent.click(screen.getByText("Run a command on the host"))
       fireEvent.click(screen.getByRole("button", { name: "◈ Approve" }))
@@ -270,7 +273,7 @@ describe("the feed under the voice", () => {
 
   it("can open the main window's sheet on a signed one", async () => {
     pending = [hostCommand]
-    render(<Feed />)
+    render(<Feed track={track} />)
     fireEvent.click(await screen.findByText("Run a command on the host"))
     fireEvent.click(screen.getByRole("button", { name: "Open the sheet" }))
     expect(calls("voice_approval_sheet")).toEqual([{ server: "s1", approval: "ap-1" }])
@@ -278,7 +281,7 @@ describe("the feed under the voice", () => {
 
   it("never takes focus: a press does not move focus into the widget", async () => {
     pending = [credential]
-    render(<Feed />)
+    render(<Feed track={track} />)
     const line = await screen.findByText("Use github")
     const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
     line.dispatchEvent(down)

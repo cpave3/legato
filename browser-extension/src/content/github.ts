@@ -41,6 +41,7 @@ if (typeof chrome !== "undefined" && chrome.runtime?.id) {
     return true
   })
   void resumePendingJump(window).then((result) => {
+    // codeeval-ignore lost-errors/error-to-success: the jump has happened; with no sidebar open no one listens for its result
     if (result) void chrome.runtime.sendMessage({ type: "legato:jumpResult", result }).catch(() => undefined)
   })
 }

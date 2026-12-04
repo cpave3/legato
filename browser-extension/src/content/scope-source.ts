@@ -23,6 +23,7 @@ export async function lookupSource(
   let timer: number | undefined
   try {
     const answer = await Promise.race([
+      // codeeval-ignore lost-errors/error-to-success: the source is a best-effort extra; no answer is no source, as when the timer wins
       ask({ type: "scopeSource" }).catch(() => undefined),
       new Promise<undefined>((resolve) => { timer = setTimeout(resolve, timeoutMs) as unknown as number }),
     ]) as { ok?: unknown; source?: unknown } | undefined

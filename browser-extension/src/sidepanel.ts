@@ -55,6 +55,7 @@ function render(): void {
     if (next) {
       next.focus()
       if (selection && selection[0] !== null) {
+        // codeeval-ignore lost-errors/empty-handler: a number field has no selection to put back; its focus is
         try { next.setSelectionRange(selection[0], selection[1]) } catch { /* a number field has no selection */ }
       }
     }
@@ -72,6 +73,7 @@ function toast(text: string, link?: string, linkLabel?: string): void {
 
 async function follow(id: number | undefined): Promise<void> {
   if (id === undefined) return
+  // codeeval-ignore lost-errors/error-to-success: a tab that has closed has no page to follow
   const tab = await chrome.tabs.get(id).catch(() => undefined)
   if (!tab) return
   const changed = id !== tabId || (tab.url ?? "") !== tabUrl
@@ -86,6 +88,7 @@ async function follow(id: number | undefined): Promise<void> {
     leavePage()
   }
   await refresh()
+  // codeeval-ignore lost-errors/error-to-success: a draft that cannot be read is not offered; its text is still in the comment form it came from
   const draft = await takeDiscussionDraft(id).catch(() => null)
   if (draft) offerDraft(draft)
 }
@@ -100,6 +103,7 @@ async function pageKey(id: number): Promise<string | undefined> {
   try {
     const answer = await chrome.tabs.sendMessage(id, { type: "legato:pageKey" }) as { key?: unknown } | undefined
     return typeof answer?.key === "string" ? answer.key : undefined
+  // codeeval-ignore lost-errors/error-to-success: a tab with no ticket script (most pages) has no key; the address alone names the page
   } catch {
     return undefined
   }
@@ -147,7 +151,7 @@ async function refresh(): Promise<void> {
     if (mine !== generation) return
     const status = error instanceof LegatoRequestError ? error.status : 0
     Object.assign(state, {
-      conn: status === 401 ? "token" : status === 400 ? "unreadable" : status ? "error" : "unreachable",
+      conn: connOfStatus(status),
       error: errorText(error), page: undefined,
     })
     setBadge(null)
@@ -158,6 +162,7 @@ async function refresh(): Promise<void> {
 
 function setBadge(page: PageView | null): void {
   if (tabId === undefined) return
+  // codeeval-ignore lost-errors/error-to-success: the badge is a hint beside what the sidebar itself shows; a closed tab has none
   void chrome.runtime.sendMessage({ type: "pageBadge", tabId, badge: badgeOf(page) }).catch(() => undefined)
 }
 
@@ -182,6 +187,7 @@ function connectSocket(): void {
     try {
       const message = JSON.parse(String(event.data)) as { type?: string }
       if (message.type && LIVE_TYPES.has(message.type)) refreshSoon()
+    // codeeval-ignore lost-errors/empty-handler: a socket message that is not JSON is not one of Legato's
     } catch { /* not ours */ }
   }
   ws.onclose = () => {
@@ -231,6 +237,14 @@ function openRun(id: string, tab?: RunTab): void {
   void loadRun(id)
 }
 
+// connOfStatus is what a failed page read says of the connection: no status
+// is no answer at all.
+function connOfStatus(status: number): SidebarState["conn"] {
+  if (status === 401) return "token"
+  if (status === 400) return "unreadable"
+  return status ? "error" : "unreachable"
+}
+
 async function loadRun(id: string): Promise<void> {
   window.clearTimeout(runTimer)
   try {
@@ -245,7 +259,8 @@ async function loadRun(id: string): Promise<void> {
       if (!tabChosen && state.tab === "steps") state.tab = "review"
     }
     const agent = liveAgentOf(view)
-    if (agent && (state.tab === "conversation" || (!tabChosen && view.run.needs_attention))) {
+    const showConversation = state.tab === "conversation" || (!tabChosen && view.run.needs_attention)
+    if (agent && showConversation) {
       if (!tabChosen) state.tab = "conversation"
       followConversation(agent)
     }
