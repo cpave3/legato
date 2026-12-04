@@ -22,8 +22,11 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-function stub() {
-  const tab = { id: 7, url: PR, title: "PR", windowId: 1, active: true }
+function stub(url = PR) {
+  const tab = { id: 7, url, title: "PR", windowId: 1, active: true }
+  const scope = { origin: "http://localhost:5173", allowed: true, pinMode: false, drafts: 0 }
+  const messages: Array<(message: unknown, sender: { tab?: { id?: number } }) => void> = []
+  const scopeReads = { count: 0 }
   const listeners: { updated: Array<(id: number, change: { url?: string }, t: typeof tab) => void> } = { updated: [] }
   vi.stubGlobal("chrome", {
     storage: {
@@ -40,7 +43,15 @@ function stub() {
       onUpdated: { addListener: (l: (typeof listeners.updated)[number]) => listeners.updated.push(l) },
     },
     windows: { getCurrent: async () => ({ id: 1 }) },
-    runtime: { connect: () => ({}), sendMessage: async () => ({ ok: true }), onMessage: { addListener() {} } },
+    runtime: {
+      connect: () => ({}),
+      sendMessage: async (message: { type?: string }) => {
+        if (message.type !== "scopePanel") return { ok: true }
+        scopeReads.count++
+        return { ok: true, scope: { ...scope } }
+      },
+      onMessage: { addListener: (l: (typeof messages)[number]) => messages.push(l) },
+    },
   })
   const sockets: Array<{ url: string; onopen: (() => void) | null; sent: string[] }> = []
   vi.stubGlobal("WebSocket", class { onopen: (() => void) | null = null; onmessage = null; onclose = null; sent: string[] = []; constructor(readonly url: string) { sockets.push(this) } send(data: string) { this.sent.push(data) } close() {} })
@@ -51,7 +62,7 @@ function stub() {
     return new Response(JSON.stringify(body), { status: 200 })
   }))
   document.body.innerHTML = `<div id="app"></div><div id="jump-notice" hidden></div>`
-  return { tab, listeners, fetched, sockets }
+  return { tab, listeners, fetched, sockets, scope, messages, scopeReads }
 }
 
 it("talks to the run's live agent, and keeps the run and its draft on a move within the pull request", async () => {
@@ -79,4 +90,20 @@ it("talks to the run's live agent, and keeps the run and its draft on a move wit
 
   expect(document.querySelector(".runh h2")?.textContent).toContain("Discuss pull request")
   expect(document.querySelector<HTMLTextAreaElement>("[data-focus='composer']")?.value).toBe("Why the archive filter?")
+})
+
+it("shows pin mode as the page turns it on or off, however it was turned", async () => {
+  const { scope, messages, scopeReads } = stub("http://localhost:5173/settings")
+  await import("./sidepanel")
+  await vi.waitFor(() => expect(document.querySelector(".pin-state")?.textContent).toBe("Pin mode off"))
+
+  // The right-click menu turned it on; the page's content script says so.
+  scope.pinMode = true
+  for (const listener of messages) listener({ type: "legato:scopeChanged", pinMode: true }, { tab: { id: 7 } })
+  await vi.waitFor(() => expect(document.querySelector(".pin-state")?.textContent).toBe("Pin mode on"))
+  expect(scopeReads.count).toBe(2)
+
+  // Another tab's page is not this one's.
+  for (const listener of messages) listener({ type: "legato:scopeChanged", pinMode: false }, { tab: { id: 9 } })
+  expect(scopeReads.count).toBe(2)
 })

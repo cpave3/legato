@@ -465,6 +465,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
   if (request.type === "sidebarDraft" && request.tabId !== undefined && request.tabId === tabId) {
     void takeDiscussionDraft(request.tabId).then((draft) => { if (draft) offerDraft(draft) })
   }
+  // Pin mode turned on or off on the tab's page (the shortcut, the menu,
+  // the tray, Esc).
+  if (request.type === "legato:scopeChanged" && sender.tab?.id === tabId && tabId !== undefined) void loadScope(tabId)
   // A ticket page's drawer opened another ticket, or closed.
   if (request.type === "legato:pageKeyChanged" && sender.tab?.id === tabId) refreshSoon()
   // A jump the page finished after loading Files changed.
@@ -473,6 +476,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
 })
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && "legatoConfig" in changes) { socketFor = ""; void refresh() }
+  // A draft added, changed or sent on the tab's site.
+  if (area === "local" && state.scope && tabId !== undefined && `scopeDrafts:${state.scope.origin}` in changes) void loadScope(tabId)
 })
 window.addEventListener("unload", () => { leaveRun(); socket?.close() })
 

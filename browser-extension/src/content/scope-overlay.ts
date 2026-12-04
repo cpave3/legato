@@ -15,6 +15,8 @@ export type ScopeOverlayDeps = {
   locate: (target: PinTarget) => Element | null
   newId: () => string
   now: () => string
+  // Told each time pin mode turns on or off, however it was turned.
+  onPinMode?: (on: boolean) => void
   // Sending drafts and acting on sent pins, through the service worker.
   sent?: {
     send: (pins: ScopePin[]) => Promise<ScopeBatchResult>
@@ -608,7 +610,9 @@ export function createScopeOverlay(doc: Document, win: Window, deps: ScopeOverla
   }
 
   const setPinMode = (on?: boolean): boolean => {
+    const was = pinning
     pinning = on ?? !pinning
+    if (pinning !== was) deps.onPinMode?.(pinning)
     if (!pinning) outline.style.display = "none"
     renderTray()
     return pinning

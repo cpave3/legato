@@ -119,6 +119,8 @@ export function bootScope(doc: Document = document, win: Window = window): Promi
       locate: (target) => locateTarget(doc, target),
       newId,
       now: () => new Date().toISOString(),
+      // The sidebar's Scope section reads the state again.
+      onPinMode: (on) => { void chrome.runtime.sendMessage({ type: "legato:scopeChanged", pinMode: on }).catch(() => undefined) },
       sent: {
         send: async (pins: ScopePin[]) => (await ask({ type: "scopeSend", pins })).result as ScopeBatchResult,
         reopen: async (id, comment) => { await ask({ type: "scopeReopen", id, comment }) },
