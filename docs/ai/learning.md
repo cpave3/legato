@@ -13,7 +13,7 @@ The implementation follows Legato's normal layer boundaries:
 - `cmd/legato/learning_migration.go` — the one-time install of `learn` workflows from the deprecated `learning.enabled` and `learning.transition_columns`.
 - `internal/cli/learning.go` and `cmd/legato/learning_cmd.go` — the public `legato learn` command family and workflow callbacks.
 - `internal/server/learning.go` — authenticated HTTP API.
-- `web/src/pages/LearningsPage.tsx` and `LearningDetailPage.tsx` — browser list/search/detail and decision UI.
+- `web/src/pages/LearningsPage.tsx` and `LearningDetailPage.tsx` — browser list/search/detail and decision UI. Their parts are in `web/src/components/learning/`: the list's filters, rows and prompt preview, the detail's summary, draft conflict, curate form, prompt activation and provenance, the hooks that load and decide (`useLearningList`, `usePromptPreview`, `useLearningDetail` with its draft in `useLearningDraft`), and pure reads of a learning (`learningParts.ts`).
 
 The `LearningService` owns policy. CLI, HTTP, workflows, and agent launch code call that service rather than mutating learning tables directly. Learning curation—including stale records—stays in the Learning ledger and does not increment Attention.
 
