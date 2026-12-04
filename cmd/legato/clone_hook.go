@@ -25,20 +25,9 @@ func runCloneHookCmd(args []string) int {
 	if parseErr != nil {
 		return renderCommandError(command, parseErr, jsonMode)
 	}
-	if len(parsed.Positionals) != 0 {
-		return renderCommandError(command, usageError("unexpected_argument", "clone hook accepts no positional arguments"), jsonMode)
-	}
-	if _, _, ok := brokerSession(); ok || sandboxed() {
-		return renderCommandError(command, &commandError{Code: "clone_hook_in_session", Exit: exitForbidden,
-			Message: "a clone hook runs on the host, outside the sandbox, so an agent session cannot run it: ask the operator to run it again"}, jsonMode)
-	}
-	clone, task := strings.TrimSpace(parsed.Values["clone"]), strings.TrimSpace(parsed.Values["task"])
-	if (clone == "") == (task == "") {
-		return renderCommandError(command, usageError("missing_argument", "clone hook needs --clone <id> or --task <task-id>"), jsonMode)
-	}
-	show, logs := parsed.Present["show"], parsed.Present["log"]
-	if show && logs {
-		return renderCommandError(command, usageError("invalid_input", "--show and --log go apart"), jsonMode)
+	req, reqErr := cloneHookRequestOf(parsed)
+	if reqErr != nil {
+		return renderCommandError(command, reqErr, jsonMode)
 	}
 	cfg, db, code := openCommandStoreWithConfig(command, jsonMode)
 	if db == nil {
@@ -47,38 +36,20 @@ func runCloneHookCmd(args []string) int {
 	defer db.Close()
 	ctx := context.Background()
 	hooks := cloneHooksFor(cfg, db)
-	ids, idErr := namedJobClones(ctx, db, clone, task)
+	ids, idErr := namedJobClones(ctx, db, req.clone, req.task)
 	if idErr != nil {
 		return renderCommandError(command, idErr, jsonMode)
 	}
-	if logs {
-		var out []string
-		for _, id := range ids {
-			data, err := hooks.Log(ctx, id)
-			if err != nil {
-				return renderCommandError(command, cloneHookError(err, id), jsonMode)
-			}
-			out = append(out, string(data))
-		}
-		if jsonMode {
-			return writeCommandSuccess(command, map[string]any{"logs": out}, "", true)
-		}
-		fmt.Fprint(os.Stdout, strings.Join(out, "\n"))
-		return exitOK
+	if req.logs {
+		return printCloneHookLogs(ctx, command, hooks, ids, jsonMode)
 	}
-	if !show {
+	if !req.show {
 		hooks.SetNotify(newCloneHookNotifier(cfg, db))
 	}
 	views := []service.CloneHookView{}
 	var text []string
 	for _, id := range ids {
-		var view service.CloneHookView
-		var err error
-		if show {
-			view, err = hooks.View(ctx, id)
-		} else {
-			view, err = hooks.Again(ctx, id)
-		}
+		view, err := cloneHookViewOf(ctx, hooks, id, req.show)
 		if err != nil {
 			return renderCommandError(command, cloneHookError(err, id), jsonMode)
 		}
@@ -86,6 +57,58 @@ func runCloneHookCmd(args []string) int {
 		text = append(text, cloneHookText(view))
 	}
 	return writeCommandSuccess(command, map[string]any{"clones": views}, strings.Join(text, "\n"), jsonMode)
+}
+
+// cloneHookRequest is what `legato clone hook` was asked.
+type cloneHookRequest struct {
+	clone, task string
+	show, logs  bool
+}
+
+// cloneHookRequestOf checks the command's arguments, and refuses it in an
+// agent session.
+func cloneHookRequestOf(parsed parsedArgs) (cloneHookRequest, *commandError) {
+	if len(parsed.Positionals) != 0 {
+		return cloneHookRequest{}, usageError("unexpected_argument", "clone hook accepts no positional arguments")
+	}
+	if _, _, ok := brokerSession(); ok || sandboxed() {
+		return cloneHookRequest{}, &commandError{Code: "clone_hook_in_session", Exit: exitForbidden,
+			Message: "a clone hook runs on the host, outside the sandbox, so an agent session cannot run it: ask the operator to run it again"}
+	}
+	req := cloneHookRequest{clone: strings.TrimSpace(parsed.Values["clone"]), task: strings.TrimSpace(parsed.Values["task"]),
+		show: parsed.Present["show"], logs: parsed.Present["log"]}
+	if (req.clone == "") == (req.task == "") {
+		return cloneHookRequest{}, usageError("missing_argument", "clone hook needs --clone <id> or --task <task-id>")
+	}
+	if req.show && req.logs {
+		return cloneHookRequest{}, usageError("invalid_input", "--show and --log go apart")
+	}
+	return req, nil
+}
+
+// cloneHookViewOf shows a clone's hook, or runs it again.
+func cloneHookViewOf(ctx context.Context, hooks *service.CloneHooks, id int64, show bool) (service.CloneHookView, error) {
+	if show {
+		return hooks.View(ctx, id)
+	}
+	return hooks.Again(ctx, id)
+}
+
+// printCloneHookLogs prints what each clone's hook last printed.
+func printCloneHookLogs(ctx context.Context, command string, hooks *service.CloneHooks, ids []int64, jsonMode bool) int {
+	var out []string
+	for _, id := range ids {
+		data, err := hooks.Log(ctx, id)
+		if err != nil {
+			return renderCommandError(command, cloneHookError(err, id), jsonMode)
+		}
+		out = append(out, string(data))
+	}
+	if jsonMode {
+		return writeCommandSuccess(command, map[string]any{"logs": out}, "", true)
+	}
+	fmt.Fprint(os.Stdout, strings.Join(out, "\n"))
+	return exitOK
 }
 
 // newCloneHookNotifier is how the operator's command tells a clone's agents

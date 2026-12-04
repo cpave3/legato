@@ -183,9 +183,11 @@ func (h *CloneHooks) dir(id int64) string {
 
 func (h *CloneHooks) logPath(id int64) string { return filepath.Join(h.dir(id), "hook.log") }
 
-// CloneHookRun is who a spawn runs a hook for.
+// CloneHookRun is who a hook runs for, and why.
 type CloneHookRun struct {
 	TaskID, ExecutionID string
+	// Event is CloneHookCreate or CloneHookAgain; ForSpawn sets it.
+	Event string
 }
 
 // CloneHookOutcome is what a spawn's hook did, for its note and its prompt.
@@ -210,7 +212,7 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 	}
 	unlock := h.lock(clone.ID)
 	defer unlock()
-	event := CloneHookCreate
+	run.Event = CloneHookCreate
 	if !fresh {
 		if hook.OnFailure != config.CloneHookRefuse {
 			return nil, nil
@@ -222,9 +224,9 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 		if record, ok := readCloneHookRecord(clone); ok && record.OK() {
 			return nil, nil
 		}
-		event = CloneHookAgain
+		run.Event = CloneHookAgain
 	}
-	record := h.run(ctx, clone, hook, event, run)
+	record := h.run(ctx, clone, hook, run)
 	outcome := &CloneHookOutcome{Repo: clone.Repo, OnFailure: hook.OnFailure, Record: record}
 	if !record.OK() && hook.OnFailure == config.CloneHookRefuse {
 		return outcome, fmt.Errorf("the clone hook of %s %s, and it refuses to start an agent then; its output is in Agent info and Remote › Job clones", clone.Repo, record.what())
@@ -233,7 +235,8 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 }
 
 // run runs the hook on a clone, places what it wrote, and records it.
-func (h *CloneHooks) run(ctx context.Context, clone store.JobClone, hook config.CloneHook, event string, who CloneHookRun) CloneHookRecord {
+func (h *CloneHooks) run(ctx context.Context, clone store.JobClone, hook config.CloneHook, who CloneHookRun) CloneHookRecord {
+	event := who.Event
 	dir := h.dir(clone.ID)
 	out := filepath.Join(dir, "out")
 	record := CloneHookRecord{Event: event, StartedAt: h.opts.Now().UTC()}
@@ -241,6 +244,10 @@ func (h *CloneHooks) run(ctx context.Context, clone store.JobClone, hook config.
 		// Its files live only in the clone.
 		_ = os.RemoveAll(out)
 		data, _ := json.Marshal(record)
+		// The caller decides warn or refuse from the record returned, not
+		// the row; a row not written only makes a refusing hook run again on
+		// the next start, the safe side.
+		// codeeval-ignore lost-errors/log-and-continue: the outcome is returned to the caller; the row is a record of it
 		if err := h.opts.Store.RecordJobCloneHook(ctx, clone.ID, string(data)); err != nil {
 			log.Printf("clone hook of %s: recording it: %v", clone.Path, err)
 		}
@@ -370,7 +377,7 @@ func (h *CloneHooks) Again(ctx context.Context, id int64) (CloneHookView, error)
 	}
 	h.Sweep(ctx)
 	unlock := h.lock(clone.ID)
-	record := h.run(ctx, *clone, hook, CloneHookAgain, CloneHookRun{})
+	record := h.run(ctx, *clone, hook, CloneHookRun{Event: CloneHookAgain})
 	unlock()
 	if current, err := h.opts.Store.JobCloneByID(ctx, id); err == nil {
 		clone = current

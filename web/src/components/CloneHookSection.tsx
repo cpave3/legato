@@ -113,29 +113,44 @@ export function CloneHookDetails({ clone }: { clone: { id: number } }) {
   )
 }
 
+function Actions({ view, busy, outputShown, onAgain, onShow }: {
+  view: CloneHookView; busy: boolean; outputShown: boolean; onAgain: () => void; onShow: () => void
+}) {
+  const again = view.record ? "Run hook again" : "Run hook"
+  return (
+    <>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {view.configured && <Button size="sm" variant="outline" disabled={busy} onClick={onAgain}>{busy ? "Running…" : again}</Button>}
+        {view.has_log && !outputShown && <Button size="sm" variant="ghost" disabled={busy} onClick={onShow}>Show output</Button>}
+      </div>
+      {view.configured && <p className="mb-0 mt-1 text-xs text-lw-faint">Runs on this machine as you, outside the sandbox.</p>}
+    </>
+  )
+}
+
+function Output({ text }: { text: string }) {
+  return (
+    <pre aria-label="Hook output" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-lw-raised p-2 font-lw-mono text-xs text-lw-text">
+      {text || "(no output)"}
+    </pre>
+  )
+}
+
 function Hooked({ cloneId, none, titled = true }: { cloneId: number; none?: string; titled?: boolean }) {
   const { baseUrl } = useServer()
   const { view, error, busy, output, again, show } = useCloneHook(baseUrl, cloneId)
   const shown = view !== null && (view.configured || view.record !== undefined)
-  if (!shown && !error) return none && view !== null ? <p className="m-0 text-[13px] text-lw-text-2">{none}</p> : null
+  if (!shown) {
+    if (error) return <p role="alert" className="m-0 text-xs text-lw-error">{error}</p>
+    return none && view !== null ? <p className="m-0 text-[13px] text-lw-text-2">{none}</p> : null
+  }
   return (
     <section aria-label="Clone hook">
       {titled && <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint">Clone hook</h3>}
-      {view?.record && <LastRun record={view.record} />}
-      {view?.record === undefined && view?.configured && <p className="m-0 text-[13px] text-lw-text-2">The hook has not run on this clone.</p>}
-      <div className="mt-2 flex flex-wrap gap-2">
-        {view?.configured && <Button size="sm" variant="outline" disabled={busy} onClick={() => void again()}>
-          {busy ? "Running…" : view.record ? "Run hook again" : "Run hook"}
-        </Button>}
-        {view?.has_log && output === null && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void show()}>Show output</Button>}
-      </div>
-      {view?.configured && <p className="mb-0 mt-1 text-xs text-lw-faint">Runs on this machine as you, outside the sandbox.</p>}
-      {output !== null && (
-        <pre aria-label="Hook output" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-lw-raised p-2 font-lw-mono text-xs text-lw-text">
-          {output || "(no output)"}
-        </pre>
-      )}
-      {view && view.told.length > 0 && <p role="status" className="mb-0 mt-1 text-xs text-lw-text-2">Told {view.told.join(", ")} which files changed.</p>}
+      {view.record ? <LastRun record={view.record} /> : <p className="m-0 text-[13px] text-lw-text-2">The hook has not run on this clone.</p>}
+      <Actions view={view} busy={busy} outputShown={output !== null} onAgain={() => void again()} onShow={() => void show()} />
+      {output !== null && <Output text={output} />}
+      {view.told.length > 0 && <p role="status" className="mb-0 mt-1 text-xs text-lw-text-2">Told {view.told.join(", ")} which files changed.</p>}
       {error && <p role="alert" className="mb-0 mt-1 text-xs text-lw-error">{error}</p>}
     </section>
   )

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -35,14 +34,9 @@ func (s *Server) cloneHookID(w http.ResponseWriter, r *http.Request) (int64, boo
 }
 
 func (s *Server) writeCloneHookError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, service.ErrNoCloneHook):
-		s.writeError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, store.ErrNotFound):
-		s.writeError(w, http.StatusNotFound, "no such job clone, or its hook has not run")
-	default:
-		s.writeError(w, http.StatusInternalServerError, err.Error())
-	}
+	s.writeErrorAs(w, err,
+		errorAnswer{service.ErrNoCloneHook, http.StatusConflict, ""},
+		errorAnswer{store.ErrNotFound, http.StatusNotFound, "no such job clone, or its hook has not run"})
 }
 
 // cloneHookHandler serves /api/job-clones/{id}/hook: GET is how the
