@@ -46,6 +46,7 @@ var entryListDefs = []EntryList{
 	{Key: "credentials", Title: "Credentials", Class: ClassRisky, Mode: ModeRestart, NameField: "name"},
 	{Key: "credential_sources", Title: "Credential sources", Class: ClassRisky, Mode: ModeRestart, NameField: "vault"},
 	{Key: "agents.tmux_options", Title: "tmux options", Class: ClassChange, Mode: ModeNewAgents},
+	{Key: "agents.clone_hooks", Title: "Clone hooks", Class: ClassRisky, Mode: ModeLive, NameField: "repo"},
 	{Key: "agents.sandbox.mounts", Title: "Extra folders", Class: ClassRisky, Mode: ModeRestart, NameField: "path"},
 	{Key: "pull_requests.rules", Title: "Pull requests", Class: ClassRisky, Mode: ModeLive, NameField: "match"},
 	{Key: "swarm.prompts", Title: "Role prompts", Class: ClassChange, Mode: ModeRestart},
