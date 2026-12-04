@@ -6,12 +6,15 @@ import type { SidePanelsProps } from "../AgentChatHeader"
 import { nativePanelFacts } from "./agentHeader"
 import type { SelectedControls } from "./useSelectedControls"
 
+// What a native panel shows beside its conversation.
+export type SessionSide = { panels: SidePanelsProps; onOpenUIItem: (itemId: string, revision: number) => void; pullRequest?: number }
+
 // The selected agent on its own: its native panel, or its terminal.
 export function AgentSession({ selectedId, agent, controls, side, resyncRef, voiceEnabled, workflowRun, terminalAttach }: {
   selectedId: string
   agent: AgentInfo | undefined
   controls: SelectedControls
-  side: { panels: SidePanelsProps; onOpenUIItem: (itemId: string, revision: number) => void; pullRequest?: number }
+  side: SessionSide
   resyncRef: RefObject<(() => void) | null>
   voiceEnabled: boolean
   workflowRun?: string
