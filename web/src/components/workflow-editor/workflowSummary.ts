@@ -18,6 +18,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** summaryLine is "Starts when a card enters Review · asks for 2 inputs ·
  * 3 steps"; empty for text that is not a workflow. */
 export function summaryLine(text: string): string {
+  // codeeval-ignore lost-errors/error-to-success: text that is not a workflow yet (mid-edit) has no summary; the editor shows its own errors
   try { return summaryOf(text) } catch { return "" }
 }
 

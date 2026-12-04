@@ -183,4 +183,67 @@ describe("sent pins on the page", () => {
     // It does not open the tray on a page with nothing to send.
     expect(tray(root).dataset.visible).toBe("false")
   })
+
+  it("withdraws a sent pin from its marker, and offers only Close once delivered", async () => {
+    const { overlay, root, actions } = setup()
+    overlay.setSent([sent("sp-1", "delivered"), sent("sp-2", "sent", { note: "Looking" })])
+    await vi.waitFor(() => expect(root.querySelectorAll(".marker[data-state]")).toHaveLength(2))
+    const [delivered, waiting] = [...root.querySelectorAll<HTMLButtonElement>(".marker[data-state]")]
+    expect(waiting.title).toBe("Comment sp-2\n— Looking")
+    delivered.click()
+    const popover = root.querySelector(".popover")!
+    expect(popover.getAttribute("aria-label")).toBe("Sent pin: Delivered")
+    expect([...popover.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Close"])
+    popover.querySelector<HTMLButtonElement>("[data-action='cancel']")!.click()
+    expect(root.querySelector(".popover")).toBeNull()
+    waiting.click()
+    expect(root.querySelector(".popover .note")!.textContent).toBe("Looking")
+    root.querySelector<HTMLButtonElement>(".popover [data-action='withdraw']")!.click()
+    await vi.waitFor(() => expect(actions.withdraw).toHaveBeenCalledWith("sp-2"))
+    await vi.waitFor(() => expect(status(root).textContent).toBe("Withdrawn."))
+    expect(root.querySelector(".popover")).toBeNull()
+  })
+
+  it("opens the reopen popover from a resolved pin's row, and shows a refused reopen", async () => {
+    const { overlay, root, actions } = setup()
+    actions.reopen.mockRejectedValueOnce(new Error("Legato refused"))
+    overlay.setSent([sent("sp-1", "fixed")])
+    await vi.waitFor(() => expect(root.querySelectorAll(".tray .sent")).toHaveLength(1))
+    root.querySelector<HTMLButtonElement>(".tray .sent [data-action='reopen']")!.click()
+    const text = root.querySelector<HTMLTextAreaElement>(".popover textarea")!
+    const reopen = root.querySelector<HTMLButtonElement>(".popover [data-action='reopen']")!
+    expect(reopen.disabled).toBe(true)
+    text.value = "Still clipped"
+    text.dispatchEvent(new Event("input"))
+    reopen.click()
+    await vi.waitFor(() => expect(status(root).dataset.kind).toBe("error"))
+    expect(status(root).textContent).toBe("Legato refused")
+    expect(root.querySelector(".popover")).not.toBeNull()
+  })
+})
+
+describe("what Send says", () => {
+  it("names 1 pin, says Sending… while it sends, and that a subscribed agent gets it next", async () => {
+    let finish: (result: ScopeBatchResult) => void = () => undefined
+    const { overlay, root, actions } = setup([draft("a", "Too much padding")])
+    actions.send.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    await overlay.refresh()
+    const send = root.querySelector<HTMLButtonElement>(".tray [data-action='send']")!
+    expect(send.textContent).toBe("Send 1 pin")
+    send.click()
+    await vi.waitFor(() => expect(send.textContent).toBe("Sending…"))
+    expect(send.disabled).toBe(true)
+    expect(status(root).textContent).toBe("Sending…")
+    finish({ batch_id: "sb-1", pin_ids: ["sp-1"], subscribed: true, delivered: false })
+    await vi.waitFor(() => expect(status(root).textContent).toBe("Sent 1 pin to Legato.\nAn agent is subscribed to this site; it gets them next."))
+    expect(status(root).dataset.kind).toBe("success")
+  })
+
+  it("says the subscribed agent has them, and that 1 draft is left", async () => {
+    const drafts = Array.from({ length: 21 }, (_, index) => draft(`d${index}`, `Comment ${index}`))
+    const { overlay, root } = setup(drafts)
+    await overlay.refresh()
+    root.querySelector<HTMLButtonElement>(".tray [data-action='send']")!.click()
+    await vi.waitFor(() => expect(status(root).textContent).toBe("Sent 20 pins to Legato.\nThe agent subscribed to this site has them.\n1 draft left: send again."))
+  })
 })

@@ -147,8 +147,7 @@ export default function WorkflowYamlEditor({ value, onChange, serverDiagnostics 
     })
     view.current = new EditorView({ state, parent: host.current! })
     return () => { view.current?.destroy(); view.current = null }
-    // The editor is made once; value and diagnostics reach it below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the editor is made once; value and diagnostics reach it below
   }, [readOnly, sharedHistory, fragment])
 
   // A value from outside (a form edit, an undo, a reload) reaches the text
@@ -173,7 +172,7 @@ export default function WorkflowYamlEditor({ value, onChange, serverDiagnostics 
     const from = Math.min(jumpTo.from, length)
     const to = Math.min(jumpTo.to, length)
     current.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "start", yMargin: 24 }) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new jump (seq) moves the selection
   }, [jumpTo?.seq])
 
   return <div ref={host} className="h-full min-h-0 overflow-hidden" />

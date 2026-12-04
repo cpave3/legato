@@ -113,21 +113,12 @@ export function shapeProblem(values: unknown): string | null {
 
 // --- Reads ----------------------------------------------------------------
 
-export function metadata(values: WorkflowValues) {
-  const { schema_version, name, title, description, run_title, after_start, managed_hooks } = values
-  return { schema_version, name, title, description, run_title, after_start, managed_hooks }
-}
-
 export function inputsOf(values: WorkflowValues): Record<string, Record<string, unknown>> {
   return values.inputs && typeof values.inputs === "object" ? values.inputs : {}
 }
 
 export function stepsOf(values: WorkflowValues): (Record<string, unknown> & { id?: string })[] {
   return Array.isArray(values.steps) ? values.steps : []
-}
-
-export function stepById(values: WorkflowValues, id: string) {
-  return stepsOf(values).find(step => step?.id === id)
 }
 
 export function triggersOf(values: WorkflowValues): Record<string, Record<string, unknown> | null> {
@@ -325,7 +316,8 @@ function rewrite(text: string, doc: Document, path: YamlPath, value: unknown): s
     const below = lineStart(text, range(node)[0]) !== lineStart(text, colon)
     const onKeyLine = below ? /^[ \t]*(#.*)$/.exec(keyLine)?.[1] : undefined
     if (onKeyLine) comments.push(onKeyLine)
-    if (isScalar(node) || ((isMap(node) || isSeq(node)) && node.flow)) {
+    const flowCollection = (isMap(node) || isSeq(node)) && node.flow
+    if (isScalar(node) || flowCollection) {
       // A scalar that is not a block, or a flow collection, on one line or
       // several: it ends at its value; a comment after that is its own.
       to = range(node)[1]
@@ -841,7 +833,15 @@ function triggerShape(trigger: unknown): string | null {
 }
 
 const js = (node: unknown) => {
+  // codeeval-ignore lost-errors/error-to-success: a node that cannot be read as a value has none; the document's own checks report its errors
   try { return (node as { toJSON?: () => unknown } | null)?.toJSON?.() ?? (isScalar(node) ? node.value : node ?? null) } catch { return undefined }
+}
+
+// notEditableProblem is why the builder cannot edit a top-level section
+// that is not an ordinary block: a flow collection, or not a collection.
+function notEditableProblem(key: string, value: unknown): string {
+  if (key === "steps") return isSeq(value) ? "steps is a flow list: edit it as YAML" : "steps is not a list of steps"
+  return isMap(value) ? `${key} is a flow mapping: edit it as YAML` : `${key} is not a mapping`
 }
 
 /** itemsOf lists a file's items in the file's order, nested steps after
@@ -875,8 +875,7 @@ export function itemsOf(text: string): { file: string | null; fileLine?: number;
     }
     let problem = yamlProblem(value, false) ?? yamlProblem(pair.key, false)
     if (!problem && container && value != null && !(isScalar(value) && value.value === null)) {
-      problem = key === "steps" ? (isSeq(value) ? "steps is a flow list: edit it as YAML" : "steps is not a list of steps")
-        : isMap(value) ? `${key} is a flow mapping: edit it as YAML` : `${key} is not a mapping`
+      problem = notEditableProblem(key, value)
     }
     items.push({ item: { kind: "about", key }, range: pairRange(text, pair), problem })
   }
