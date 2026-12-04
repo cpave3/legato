@@ -27,7 +27,9 @@ vi.mock("../../lib/review", async (importOriginal) => ({
 vi.mock("../../hooks/useReview", () => ({
   useReviewQueue: (includeCapturing = false) => {
     mocks.hookCalls.push(includeCapturing)
-    return { data: mocks.items, loading: false, error: null, refresh: mocks.refresh }
+    if (mocks.hookCalls.length > 200) throw new Error("the review queue keeps rendering")
+    // A new refresh on every call, as the real hook gives (LEG-797).
+    return { data: mocks.items, loading: false, error: null, refresh: () => mocks.refresh() }
   },
 }))
 
@@ -153,7 +155,10 @@ describe("ReviewQueuePage", () => {
 
   it("offers Undo when the brief page completed an entry", async () => {
     renderPage("/review", { left: { loopId: "rl-9", label: "LEG-9" } })
-    const toast = await screen.findByRole("status")
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(mocks.hookCalls.length).toBeLessThan(20)
+    expect(screen.getAllByRole("status")).toHaveLength(1)
+    const toast = screen.getByRole("status")
     expect(toast.textContent).toContain("LEG-9 left your queue. Its loop goes on.")
     fireEvent.click(within(toast).getByRole("button", { name: "Undo" }))
     await waitFor(() => expect(mocks.restoreReviewBriefs).toHaveBeenCalledWith("http://legato.test", ["rl-9"]))

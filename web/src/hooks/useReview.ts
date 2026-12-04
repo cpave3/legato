@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { useServer } from "./useServer"
 import {
@@ -19,18 +20,22 @@ interface AsyncReviewState<T> {
   refresh: () => Promise<void>
 }
 
-function queryState<T>(query: UseQueryResult<T, Error>): AsyncReviewState<T> {
+// useQueryState keeps one refresh per query observer (refetch is bound
+// once), so effects that depend on it do not run on every render (LEG-797).
+function useQueryState<T>(query: UseQueryResult<T, Error>): AsyncReviewState<T> {
+  const { refetch } = query
+  const refresh = useCallback(async () => { await refetch() }, [refetch])
   return {
     data: query.data ?? null,
     loading: query.isPending,
     error: query.error?.message ?? null,
-    refresh: async () => { await query.refetch() },
+    refresh,
   }
 }
 
 export function useReviewQueue(includeCapturing = false): AsyncReviewState<ReviewQueueItem[]> {
   const { baseUrl } = useServer()
-  return queryState(useQuery<ReviewQueueItem[], Error>({
+  return useQueryState(useQuery<ReviewQueueItem[], Error>({
     queryKey: queryKeys.reviewQueue(baseUrl, includeCapturing),
     queryFn: () => fetchReviewQueue(baseUrl, includeCapturing),
   }))
@@ -38,7 +43,7 @@ export function useReviewQueue(includeCapturing = false): AsyncReviewState<Revie
 
 export function useReviewTour(tourId: string): AsyncReviewState<ReviewTourView> {
   const { baseUrl } = useServer()
-  return queryState(useQuery<ReviewTourView, Error>({
+  return useQueryState(useQuery<ReviewTourView, Error>({
     queryKey: queryKeys.reviewTour(baseUrl, tourId),
     queryFn: () => fetchReviewTour(baseUrl, tourId),
     enabled: Boolean(tourId),
@@ -48,7 +53,7 @@ export function useReviewTour(tourId: string): AsyncReviewState<ReviewTourView> 
 // useReviewBriefEntry reads a review loop's brief entry.
 export function useReviewBriefEntry(loopId: string): AsyncReviewState<ReviewBriefEntry> {
   const { baseUrl } = useServer()
-  return queryState(useQuery<ReviewBriefEntry, Error>({
+  return useQueryState(useQuery<ReviewBriefEntry, Error>({
     queryKey: queryKeys.reviewBrief(baseUrl, loopId),
     queryFn: () => fetchReviewBriefEntry(baseUrl, loopId),
     enabled: Boolean(loopId),
@@ -60,7 +65,7 @@ export function useReviewBriefEntry(loopId: string): AsyncReviewState<ReviewBrie
 // tab). A later revision is another query, so it never shows the old one's.
 export function useReviewBriefDiff(loopId: string, briefId: string, enabled: boolean): AsyncReviewState<ReviewBriefLayerDiff[]> {
   const { baseUrl } = useServer()
-  return queryState(useQuery<ReviewBriefLayerDiff[], Error>({
+  return useQueryState(useQuery<ReviewBriefLayerDiff[], Error>({
     queryKey: queryKeys.reviewBriefDiff(baseUrl, loopId, briefId),
     queryFn: () => fetchReviewBriefDiff(baseUrl, loopId),
     enabled: Boolean(loopId) && Boolean(briefId) && enabled,

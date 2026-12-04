@@ -28,6 +28,7 @@ import { SetupChip } from "../SetupChip"
 import { VoiceLauncher } from "../../voice/VoiceLauncher"
 import { ReeveNameContext } from "../../lib/reeveName"
 import { NeedsYouRail } from "../attention/NeedsYouRail"
+import { PageErrorBoundary } from "./PageErrorBoundary"
 import { useFocusMode } from "../../lib/focusMode"
 import { LoadingState } from "../ui/LoadingState"
 import { MainWidthContext } from "../../hooks/useMainWidth"
@@ -110,10 +111,13 @@ export function Layout() {
         {focusMode && <FocusStandby />}
         <MainWidthContext.Provider value={mainWidth}>
           {/* Most pages are chunks of their own (lazyPages.ts): the
-              navigation stays while one loads. */}
-          <Suspense fallback={<LoadingState label="Loading the page" />}>
-            <Outlet />
-          </Suspense>
+              navigation stays while one loads, and while one that failed
+              to draw shows its error (LEG-797). */}
+          <PageErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<LoadingState label="Loading the page" />}>
+              <Outlet />
+            </Suspense>
+          </PageErrorBoundary>
         </MainWidthContext.Provider>
       </main>
       <NeedsYouRail />

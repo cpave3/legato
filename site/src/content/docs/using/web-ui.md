@@ -43,6 +43,8 @@ On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**,
 
 When the connection drops, the UI first says "Reconnecting…" and keeps the page as it is. After 10 seconds without a connection, a **Connection Lost** dialog offers **Retry** and a way to switch servers.
 
+If a page fails to draw, Legato shows its error in place of the page, with **Try again** and **Reload**; the navigation stays, and going to another page leaves the error behind.
+
 Dialogs keep keyboard focus inside their controls and return focus to the control that opened them. Escape closes the top dialog or picker first. A dialog cannot close while an operation that requires waiting is in progress.
 
 ## Board
