@@ -361,7 +361,6 @@ func (c *Client) connectLoop(ctx context.Context) {
 		// We have a healthy server. Reset backoff.
 		backoff = time.Second
 
-		// Resolve token.
 		token, err := c.resolveToken()
 		if err != nil {
 			log.Printf("legato: cannot resolve token: %v (will retry)", err)

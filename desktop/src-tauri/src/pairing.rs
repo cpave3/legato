@@ -5,9 +5,10 @@
 //! (written by `go test ./internal/engine/pairing -update`) holds both sides
 //! to the same values.
 
-// aes-gcm 0.10 and p256 0.13 take keys and nonces through generic-array
-// 0.14's from_slice, which it now marks deprecated.
-#![allow(deprecated)]
+#![allow(
+    deprecated,
+    reason = "aes-gcm 0.10 and p256 0.13 take keys and nonces through generic-array 0.14's from_slice, which it now marks deprecated"
+)]
 
 use std::collections::HashMap;
 use std::fmt;

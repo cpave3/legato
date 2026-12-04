@@ -87,7 +87,6 @@ func TestModel_TaskScrolling(t *testing.T) {
 	m.width = 120
 	m.height = 40
 
-	// Load report
 	m, _ = m.Update(ReportLoadedMsg{Report: sampleReport()})
 
 	if m.taskScroll != 0 {

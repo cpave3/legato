@@ -120,7 +120,7 @@ export function mergeShells(native: NativeBackgroundShell[], stored: NativeBackg
 }
 
 // The escape sequences a terminal program writes for colour and the cursor.
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- the sequences are made of control characters: ESC (\x1b) and BEL (\x07)
 const terminalEscapes = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g
 
 // plainOutput is output as text, without the terminal's escape sequences or

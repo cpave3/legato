@@ -1134,7 +1134,6 @@ func TestPollAllIncludesResolvedPRs(t *testing.T) {
 	ctx := context.Background()
 	createPRTask(t, s, "task1")
 
-	// Set pr_meta with a PR number (resolved PR)
 	prMeta := `{"branch":"feature/resolved","pr_number":99,"state":"OPEN","repo":"o/r"}`
 	if err := s.UpdatePRMeta(ctx, "task1", &prMeta); err != nil {
 		t.Fatal(err)

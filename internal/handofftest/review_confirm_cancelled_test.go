@@ -102,7 +102,6 @@ func TestARunCancelledBetweenItsCleanPostAndConfirmIsNotApprovedAfterTheUpgrade(
 			t.Fatalf("step %s has outputs %s", step.StepID, step.OutputsJSON)
 		}
 	}
-	// The review block.
 	block := worker.Reviews.ReviewBlock(ctx, task)
 	if block == nil || block.Phase != service.ReviewPhaseEnded || strings.Contains(block.Summary(), "pproved") {
 		t.Fatalf("the review block = %+v (%q); want it ended, not approved", block, block.Summary())

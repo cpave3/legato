@@ -348,7 +348,6 @@ func TestQueryWorkspaceBreakdown(t *testing.T) {
 
 	base := time.Date(2026, 3, 20, 10, 0, 0, 0, time.UTC)
 
-	// Create workspaces
 	_, err := db.Exec("INSERT INTO workspaces (id, name, color, sort_order) VALUES (1, 'frontend', '#4A9EEF', 0)")
 	if err != nil {
 		t.Fatal(err)

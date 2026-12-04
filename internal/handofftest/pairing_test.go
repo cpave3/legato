@@ -27,7 +27,6 @@ func TestAMainPairsWithAWorkerEndToEnd(t *testing.T) {
 
 	paired := Pair(t, main, worker)
 
-	// The main lists the worker.
 	workers, err := main.Workers.List(ctx)
 	if err != nil {
 		t.Fatal(err)

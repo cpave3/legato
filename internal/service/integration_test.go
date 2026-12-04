@@ -53,7 +53,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		}
 	}
 
-	// 1. ListColumns
 	cols, err := svc.ListColumns(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +61,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Fatalf("expected 3 columns, got %d", len(cols))
 	}
 
-	// 2. ListCards
 	cards, err := svc.ListCards(ctx, "Backlog")
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +69,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Fatalf("expected 2 backlog cards, got %d", len(cards))
 	}
 
-	// 3. GetCard
 	detail, err := svc.GetCard(ctx, "INT-1")
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +77,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Fatalf("expected 'Alpha task', got %q", detail.Title)
 	}
 
-	// 4. MoveCard
 	if err := svc.MoveCard(ctx, "INT-1", "Doing"); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +89,7 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Errorf("expected 2 doing cards after move, got %d", len(doing))
 	}
 
-	// 5. PlaceCard — move INT-1 to the top of Doing
+	// INT-1 to the top of Doing.
 	if err := svc.PlaceCard(ctx, "INT-1", doing[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +98,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Errorf("expected INT-1 at position 0, got %s", doing[0].ID)
 	}
 
-	// 6. SearchCards
 	results, err := svc.SearchCards(ctx, "beta")
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +106,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Errorf("search for 'beta' returned %v", results)
 	}
 
-	// 7. ExportCardContext — description format
 	descOut, err := svc.ExportCardContext(ctx, "INT-1", ExportFormatDescription)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +114,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Error("description export should not be empty")
 	}
 
-	// 8. ExportCardContext — full format
 	fullOut, err := svc.ExportCardContext(ctx, "INT-1", ExportFormatFull)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +122,6 @@ func TestIntegration_BoardServiceEndToEnd(t *testing.T) {
 		t.Error("full export should not be empty")
 	}
 
-	// 9. CreateTask
 	newCard, err := svc.CreateTask(ctx, "New local task", "", "Backlog", "Low", nil)
 	if err != nil {
 		t.Fatal(err)

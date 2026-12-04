@@ -894,11 +894,9 @@ fn make_voice_widget(app: &AppHandle) -> tauri::Result<()> {
     let wayland = window.gtk_window().map(|w| { use gtk::prelude::*; WidgetExt::display(&w).type_().name() == "GdkWaylandDisplay" }).unwrap_or(false);
     #[cfg(not(target_os = "linux"))]
     let wayland = false;
-    #[allow(unused_mut)]
-    let mut layered = false;
     #[cfg(target_os = "linux")]
-    if wayland {
-        layered = match voicewidget::layer_shell::LayerShell::load() {
+    let layered = if wayland {
+        match voicewidget::layer_shell::LayerShell::load() {
             Ok(shell) => match window.gtk_window().map_err(|e| e.to_string()).and_then(|gtk| shell.attach(&gtk, voicewidget::FIRST_SIZE)) {
                 Ok(()) => {
                     *app.state::<Desktop>().layer_shell.lock().unwrap() = Some(std::sync::Arc::new(shell));
@@ -913,8 +911,12 @@ fn make_voice_widget(app: &AppHandle) -> tauri::Result<()> {
                 println!("[voice widget] no layer shell ({e}); the widget is an ordinary window");
                 false
             }
-        };
-    }
+        }
+    } else {
+        false
+    };
+    #[cfg(not(target_os = "linux"))]
+    let layered = false;
     let placement = voicewidget::placement(wayland, layered);
     println!("[voice widget] placed as {placement:?}");
     *app.state::<Desktop>().widget_placement.lock().unwrap() = placement;

@@ -78,8 +78,7 @@ export function SandboxedHtml({ html, title, resourceDomains, fill = false, maxH
   const frameDocument = useMemo(() => {
     const built = givenDocument ?? buildSandboxDocument({ html, resourceDomains, fill, images })
     return canPlayVideo(null) ? built : withoutVideos(built)
-    // The builder reads the app theme; iframe documents cannot inherit host CSS.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- theme: the builder reads the app theme, since a frame's document cannot inherit the host's CSS
   }, [givenDocument, html, resourceDomains, fill, images, theme])
   const handlers = useRef({ onOverflow, onProposeMessage, onOpenPage })
   useEffect(() => {

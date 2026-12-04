@@ -19,7 +19,7 @@ function useCentreOn(flow: Flow, centerOn: { id: string; n: number } | null | un
     if (!at) return
     if (canvas) { void flow.setViewport(centerView(at, frameSize(), insets(), Math.max(flow.getZoom(), focusZoom))); return }
     void flow.setCenter(at.x + at.width / 2, at.y + at.height / 2, { zoom: Math.max(flow.getZoom(), 0.9) })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request (n) moves the view, not a new layout
   }, [centerOn?.n])
 }
 
@@ -34,7 +34,7 @@ function useKeepInView(flow: Flow, selected: string | null, rect: RectOf, canvas
     if (!at || size.width === 0) return
     const view = flow.getViewport()
     if (!inView(at, view, size, insets)) void flow.setViewport(centerView(at, size, insets, view.zoom))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection or a side panel opening moves the view, not a new layout
   }, [selected, insets.left, insets.right])
 }
 
@@ -49,8 +49,7 @@ function useStartView(tops: Rect[], direction: "LR" | "TB", focusId: string | nu
     if (tops.length === 0) return
     const focus = focusId ? rect(focusId) : null
     void view.setViewport(openingView(tops, frameSize(), { insets: insets(), floor, focus }))
-    // frameSize reads the frame's ref, which is current whenever this runs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- frameSize and insets read refs, which are current whenever this runs
   }, [tops, floor, rect, focusId])
 }
 

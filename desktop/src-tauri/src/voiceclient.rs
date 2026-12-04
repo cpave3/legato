@@ -479,7 +479,7 @@ pub async fn run(
     run_with(socket, device, lines, commands, audio, microphone, Liveness::default(), ui).await
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, reason = "run's arguments and the liveness timings, which tests shorten")]
 pub async fn run_with(
     mut socket: Socket,
     device: &str,
