@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom"
 import { useServer } from "../../hooks/useServer"
 import type { useWorkflows } from "../../hooks/useWorkflow"
 import { setWorkflowTrigger } from "../../lib/workflow"
-import { messageOf } from "./useWorkflowDocument"
+import { reasonText } from "../../lib/nativeAgentView"
 
 export type TurningOn = "ask" | "busy" | "done" | null
 
@@ -32,7 +32,7 @@ export function useSavedNotice(workflows: ReturnType<typeof useWorkflows>, name:
       setTurningOn("done")
     } catch (reason) {
       setTurningOn(null)
-      setError(messageOf(reason))
+      setError(reasonText(reason))
     }
   }
   return {

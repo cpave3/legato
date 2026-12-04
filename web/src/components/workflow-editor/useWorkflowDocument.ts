@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { useServer } from "../../hooks/useServer"
+import { reasonText } from "../../lib/nativeAgentView"
 import { fetchWorkflowFile, type WorkflowFile } from "../../lib/workflowFiles"
 import { useEditHistory } from "./useEditHistory"
 
 export type Draft = { text: string; digest: string }
 
-export const messageOf = (reason: unknown): string => (reason instanceof Error ? reason.message : String(reason))
-
 // A draft is the unsaved text kept in this browser, so that leaving the
 // page by any way (another section, browser Back, a reload) loses nothing.
-const draftKey = (baseUrl: string, name: string) => `legato:workflow-draft:${baseUrl}:${name}`
+// A new workflow's is kept under "new".
+const draftKey = (baseUrl: string, mode: "new" | "edit", name: string) => `legato:workflow-draft:${baseUrl}:${mode === "new" ? "new" : name}`
+
+// A new workflow starts on the start page (LEG-514), unless it was sent
+// here with what to start from (the Workflows tab's start page does so).
+function sentStartOf(mode: "new" | "edit", state: unknown): string | null {
+  if (mode !== "new") return null
+  return (state as { start?: string } | null)?.start ?? null
+}
 
 function readDraft(key: string): Draft | null {
   try {
@@ -73,7 +80,7 @@ function useWorkflowFile(mode: "new" | "edit", name: string, opened: (yaml: stri
       setSaved(loaded.yaml)
       setDigest(loaded.digest)
       opened(loaded.yaml)
-    }, reason => { if (current) setLoadError(messageOf(reason)) })
+    }, reason => { if (current) setLoadError(reasonText(reason)) })
     return () => { current = false }
   }, [baseUrl, mode, name, attempt, opened])
   return { file, loadError, retry: () => setAttempt(n => n + 1), saved, setSaved, digest, setDigest }
@@ -86,12 +93,10 @@ function useWorkflowFile(mode: "new" | "edit", name: string, opened: (yaml: stri
 export function useWorkflowDocument(mode: "new" | "edit", name: string) {
   const { baseUrl } = useServer()
   const location = useLocation()
-  // A new workflow starts on the start page (LEG-514), unless it was sent
-  // here with what to start from (the Workflows tab's start page does so).
-  const sentStart = mode === "new" ? (location.state as { start?: string } | null)?.start ?? null : null
+  const sentStart = sentStartOf(mode, location.state)
   const [startText, setStartText] = useState<string | null>(sentStart)
   const history = useEditHistory(sentStart)
-  const key = draftKey(baseUrl, mode === "new" ? "new" : name)
+  const key = draftKey(baseUrl, mode, name)
   const drafts = useDraftOffer(key)
   const { reset } = history
   const { offer } = drafts

@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useServer } from "../../hooks/useServer"
 import { queryKeys } from "../../lib/query"
 import { createWorkflowFile, deleteWorkflowFile, saveWorkflowFile, upgradeWorkflowFile, WorkflowFileError, type WorkflowCheck, type WorkflowDiagnostic } from "../../lib/workflowFiles"
-import { messageOf, type WorkflowDocument } from "./useWorkflowDocument"
+import { reasonText } from "../../lib/nativeAgentView"
+import type { WorkflowDocument } from "./useWorkflowDocument"
 
 export type Conflict = { yaml: string; digest: string }
 
@@ -27,7 +28,7 @@ function saveRefusal(reason: unknown): { conflict?: Conflict; triggers?: string[
 
 function deleteRefusal(reason: unknown): string {
   if (reason instanceof WorkflowFileError && reason.code === "stale") return "The file changed on disk since you opened it: reload the page before deleting it."
-  return messageOf(reason)
+  return reasonText(reason)
 }
 
 type SaveOptions = {
@@ -72,7 +73,7 @@ export function useWorkflowSave(doc: WorkflowDocument, { folder, forget, onSaved
     const { conflict, triggers } = saveRefusal(reason)
     if (conflict) setConflict(conflict)
     else if (triggers) setTriggers(triggers)
-    else setError(messageOf(reason))
+    else setError(reasonText(reason))
   }
 
   const save = async (confirmTriggers = false) => {
@@ -141,7 +142,7 @@ export function useUpgrade(doc: WorkflowDocument, checked: WorkflowCheck | null,
       if (result.changed) push(result.yaml, label)
       setUpgraded(result.notes.length > 0 ? { text: result.yaml, notes: result.notes } : null)
     } catch (err) {
-      setError(`Could not upgrade the file: ${messageOf(err)}`)
+      setError(`Could not upgrade the file: ${reasonText(err)}`)
     } finally {
       setUpgrading(false)
     }

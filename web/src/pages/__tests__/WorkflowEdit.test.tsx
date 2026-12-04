@@ -196,6 +196,18 @@ it("keeps unsaved text as a draft when the page is left, and offers it back", as
   expect(editor().value).toContain("title: Kept")
 })
 
+it("saves a restored draft over the version it was begun at", async () => {
+  const kept = fileText.replace("title: Review", "title: Kept")
+  localStorage.setItem("legato:workflow-draft::review", JSON.stringify({ text: kept, digest: "sha256:draft" }))
+  renderAt("/workflows/review/edit")
+  const offer = await screen.findByRole("alertdialog", { name: "Unsaved changes" })
+  fireEvent.click(within(offer).getByRole("button", { name: "Restore them" }))
+  const save = screen.getByRole("button", { name: "Save" })
+  await waitFor(() => expect(save).toHaveProperty("disabled", false))
+  fireEvent.click(save)
+  await waitFor(() => expect(puts).toEqual([{ yaml: kept, digest: "sha256:draft", confirm_triggers: false }]))
+})
+
 it("asks before a link elsewhere in the app takes the page away", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true)
   renderAt("/workflows/review/edit")
