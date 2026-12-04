@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/cpave3/legato/config"
@@ -74,6 +75,10 @@ type CloneHookRecord struct {
 	Skipped    []clonehook.Skipped `json:"skipped,omitempty"`
 	// Problem is why Legato could not run the hook or place its files.
 	Problem string `json:"problem,omitempty"`
+	// SetupPending: no agent has started in the clone since it was made,
+	// because the hook refused, so the repository's setup commands are
+	// still to run on the first start that works.
+	SetupPending bool `json:"setup_pending,omitempty"`
 }
 
 // OK reports whether the clone got everything the hook gave.
@@ -165,6 +170,9 @@ func (h *CloneHooks) SetNotify(notify func(ctx context.Context, taskID, message 
 	h.notify = notify
 }
 
+// lock holds a clone's hook for one run: in this process, and against every
+// other Legato process on the data folder (the operator's command, the
+// server), since all of them run it in the same folder.
 func (h *CloneHooks) lock(id int64) func() {
 	h.mu.Lock()
 	l, ok := h.locks[id]
@@ -174,7 +182,33 @@ func (h *CloneHooks) lock(id int64) func() {
 	}
 	h.mu.Unlock()
 	l.Lock()
-	return l.Unlock
+	file, err := h.lockFile(id)
+	if err != nil {
+		log.Printf("clone hook of clone %d: locking it against other processes: %v", id, err)
+		return l.Unlock
+	}
+	return func() {
+		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
+		_ = file.Close()
+		l.Unlock()
+	}
+}
+
+// lockFile opens and locks the clone's hook.lock, waiting for another
+// process's run to end.
+func (h *CloneHooks) lockFile(id int64) (*os.File, error) {
+	if err := os.MkdirAll(h.dir(id), 0o700); err != nil {
+		return nil, err
+	}
+	file, err := os.OpenFile(filepath.Join(h.dir(id), "hook.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
 }
 
 func (h *CloneHooks) dir(id int64) string {
@@ -188,6 +222,8 @@ type CloneHookRun struct {
 	TaskID, ExecutionID string
 	// Event is CloneHookCreate or CloneHookAgain; ForSpawn sets it.
 	Event string
+	// SetupPending is carried into the record (CloneHookRecord.SetupPending).
+	SetupPending bool
 }
 
 // CloneHookOutcome is what a spawn's hook did, for its note and its prompt.
@@ -195,7 +231,14 @@ type CloneHookOutcome struct {
 	Repo      string
 	OnFailure string
 	Record    CloneHookRecord
+	// SetupDue: the clone's setup commands have not run yet (a refused
+	// start left it), so this spawn runs them as for a fresh clone.
+	SetupDue bool
 }
+
+// setupDue reports whether a spawn's clone is to be set up although it
+// joined it.
+func (o *CloneHookOutcome) setupDue() bool { return o != nil && o.SetupDue }
 
 // ForSpawn runs the hook of the clone a spawn opened, when its repository
 // has one: on a clone this spawn made (fresh), and on one it joined whose
@@ -212,17 +255,16 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 	}
 	unlock := h.lock(clone.ID)
 	defer unlock()
-	run.Event = CloneHookCreate
+	run.Event, run.SetupPending = CloneHookCreate, fresh
 	if !fresh {
-		if hook.OnFailure != config.CloneHookRefuse {
-			return nil, nil
-		}
 		// Read again under the lock: another spawn may have run it.
 		if current, err := h.opts.Store.JobCloneByID(ctx, clone.ID); err == nil {
 			clone = *current
 		}
-		if record, ok := readCloneHookRecord(clone); ok && record.OK() {
-			return nil, nil
+		prev, had := readCloneHookRecord(clone)
+		run.SetupPending = had && prev.SetupPending
+		if (had && prev.OK()) || (hook.OnFailure != config.CloneHookRefuse && !run.SetupPending) {
+			return h.handOutSetup(ctx, clone, hook, prev, run.SetupPending), nil
 		}
 		run.Event = CloneHookAgain
 	}
@@ -231,7 +273,36 @@ func (h *CloneHooks) ForSpawn(ctx context.Context, clone store.JobClone, fresh b
 	if !record.OK() && hook.OnFailure == config.CloneHookRefuse {
 		return outcome, fmt.Errorf("the clone hook of %s %s, and it refuses to start an agent then; its output is in Agent info and Remote › Job clones", clone.Repo, record.what())
 	}
+	// This start sets the clone up: nothing is pending after it.
+	outcome.SetupDue = record.SetupPending
+	if record.SetupPending {
+		outcome.Record.SetupPending = false
+		h.save(ctx, clone, outcome.Record)
+	}
 	return outcome, nil
+}
+
+// handOutSetup is what a spawn that joins a clone whose hook worked gets:
+// nothing, unless no agent has started there yet (a refused start), when
+// this spawn sets it up and the clone is pending no more.
+func (h *CloneHooks) handOutSetup(ctx context.Context, clone store.JobClone, hook config.CloneHook, prev CloneHookRecord, pending bool) *CloneHookOutcome {
+	if !pending {
+		return nil
+	}
+	prev.SetupPending = false
+	h.save(ctx, clone, prev)
+	return &CloneHookOutcome{Repo: clone.Repo, OnFailure: hook.OnFailure, Record: prev, SetupDue: true}
+}
+
+// save keeps a clone's record. The caller decides warn or refuse from the
+// record it has, not the row; a row not written only makes a refusing hook
+// run again on the next start, the safe side.
+func (h *CloneHooks) save(ctx context.Context, clone store.JobClone, record CloneHookRecord) {
+	data, _ := json.Marshal(record)
+	// codeeval-ignore lost-errors/log-and-continue: the outcome is returned to the caller; the row is a record of it
+	if err := h.opts.Store.RecordJobCloneHook(ctx, clone.ID, string(data)); err != nil {
+		log.Printf("clone hook of %s: recording it: %v", clone.Path, err)
+	}
 }
 
 // run runs the hook on a clone, places what it wrote, and records it.
@@ -239,18 +310,11 @@ func (h *CloneHooks) run(ctx context.Context, clone store.JobClone, hook config.
 	event := who.Event
 	dir := h.dir(clone.ID)
 	out := filepath.Join(dir, "out")
-	record := CloneHookRecord{Event: event, StartedAt: h.opts.Now().UTC()}
+	record := CloneHookRecord{Event: event, StartedAt: h.opts.Now().UTC(), SetupPending: who.SetupPending}
 	defer func() {
 		// Its files live only in the clone.
 		_ = os.RemoveAll(out)
-		data, _ := json.Marshal(record)
-		// The caller decides warn or refuse from the record returned, not
-		// the row; a row not written only makes a refusing hook run again on
-		// the next start, the safe side.
-		// codeeval-ignore lost-errors/log-and-continue: the outcome is returned to the caller; the row is a record of it
-		if err := h.opts.Store.RecordJobCloneHook(ctx, clone.ID, string(data)); err != nil {
-			log.Printf("clone hook of %s: recording it: %v", clone.Path, err)
-		}
+		h.save(ctx, clone, record)
 		log.Printf("clone hook of %s (clone %d, %s): %s", clone.Repo, clone.ID, event, record.State)
 	}()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -377,7 +441,12 @@ func (h *CloneHooks) Again(ctx context.Context, id int64) (CloneHookView, error)
 	}
 	h.Sweep(ctx)
 	unlock := h.lock(clone.ID)
-	record := h.run(ctx, *clone, hook, CloneHookRun{Event: CloneHookAgain})
+	// Read under the lock, and keep what the clone's next start owes it.
+	if current, err := h.opts.Store.JobCloneByID(ctx, id); err == nil {
+		clone = current
+	}
+	prev, _ := readCloneHookRecord(*clone)
+	record := h.run(ctx, *clone, hook, CloneHookRun{Event: CloneHookAgain, SetupPending: prev.SetupPending})
 	unlock()
 	if current, err := h.opts.Store.JobCloneByID(ctx, id); err == nil {
 		clone = current

@@ -44,12 +44,13 @@ type cloneSetup struct {
 	hook *CloneHookOutcome
 }
 
-// prepareFreshClone reads the setup of a clone this spawn has just made
-// (one joined, made by an earlier execution, was set up then). Its commands
+// prepareFreshClone reads the setup of a clone this spawn has just made, or
+// of one whose first start a refusing clone hook stopped (fresh). One joined
+// after an agent started there was set up then. Its commands
 // are run in the pane, where the agent will be. Nil when there is nothing
 // to do.
-func (a *agentService) prepareFreshClone(clone store.JobClone, executionID, ref string) *cloneSetup {
-	if clone.ExecutionID != executionID {
+func (a *agentService) prepareFreshClone(clone store.JobClone, fresh bool, ref string) *cloneSetup {
+	if !fresh {
 		return nil
 	}
 	setup, err := clonesetup.Load(clone.Path)

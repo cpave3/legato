@@ -363,7 +363,7 @@ func (s *agentSpawn) openClone(ctx context.Context) error {
 	// are there before the setup's commands run in the sandbox.
 	isFresh := clone.ExecutionID == s.executionID
 	hook, refused := a.hooks().ForSpawn(ctx, clone, isFresh, CloneHookRun{TaskID: s.taskID, ExecutionID: s.executionID})
-	s.clone = a.prepareFreshClone(clone, s.executionID, opt.Ref)
+	s.clone = a.prepareFreshClone(clone, isFresh || hook.setupDue(), opt.Ref)
 	if hook != nil && s.clone == nil {
 		s.clone = &cloneSetup{}
 	}

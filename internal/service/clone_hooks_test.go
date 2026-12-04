@@ -247,6 +247,76 @@ func TestARefusingHookThatFailsStartsNoAgentUntilItWorks(t *testing.T) {
 	}
 }
 
+// A refused start leaves the clone its retry joins: the repository's setup
+// commands, which never ran, run once the hook works, and only then.
+func TestTheSetupOfACloneWhoseHookRefusedRunsOnTheStartThatWorks(t *testing.T) {
+	for name, fixHook := range map[string]func(h *hookedService, t *testing.T){
+		"by the next start": func(h *hookedService, t *testing.T) {},
+		"by the operator running it again first": func(h *hookedService, t *testing.T) {
+			if _, err := h.hooks.Again(context.Background(), h.clone(t).ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHookedService(t, &config.CloneHook{Repo: "acme/widget", Run: "exit 1", OnFailure: config.CloneHookRefuse})
+			h.cloner.files = map[string]string{".legato.toml": "[setup]\nrun = [\"pnpm install\"]\n"}
+			if err := h.spawn(); err == nil {
+				t.Fatal("started in a clone whose hook failed")
+			}
+			h.setHook(&config.CloneHook{Repo: "acme/widget", Run: `echo OK=1 > "$LEGATO_HOOK_OUT/.env"`, OnFailure: config.CloneHookRefuse})
+			fixHook(h, t)
+			if err := h.spawn(); err != nil {
+				t.Fatal(err)
+			}
+			if lines := h.tmux.sentLinesFor("legato-task-1"); len(lines) == 0 || !strings.Contains(lines[0], "clone setup") {
+				t.Fatalf("the setup did not run on the start that worked: %v", lines)
+			}
+
+			// The agent after it joins a clone that is set up.
+			h.tmux.Kill("legato-task-1")
+			if err := h.spawn(); err != nil {
+				t.Fatal(err)
+			}
+			if lines := h.tmux.sentLinesFor("legato-task-1"); strings.Contains(lines[len(lines)-1], "clone setup") {
+				t.Errorf("the setup ran again in a joined clone: %v", lines)
+			}
+		})
+	}
+}
+
+// Two Legato processes on one data folder (the operator's command and the
+// server) never run one clone's hook at once: they share its folder.
+func TestOneClonesHookRunsOnceAtATimeAcrossProcesses(t *testing.T) {
+	h := newHookedService(t, nil)
+	if err := h.spawn(); err != nil {
+		t.Fatal(err)
+	}
+	id := h.clone(t).ID
+	marks := filepath.Join(t.TempDir(), "marks")
+	h.setHook(&config.CloneHook{Repo: "acme/widget", Run: `echo start >> ` + marks + `; sleep 0.4; echo end >> ` + marks})
+	other := NewCloneHooks(CloneHooksOptions{Store: h.store, DataDir: h.hooks.opts.DataDir, Hooks: h.hooks.opts.Hooks})
+
+	var wg sync.WaitGroup
+	for _, hooks := range []*CloneHooks{h.hooks, other} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := hooks.Again(context.Background(), id); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	data, err := os.ReadFile(marks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(string(data)); strings.Join(got, " ") != "start end start end" {
+		t.Errorf("the runs overlapped: %v", got)
+	}
+}
+
 func TestAJoinedCloneWhoseHookWorkedDoesNotRunItAgain(t *testing.T) {
 	h := newHookedService(t, &config.CloneHook{Repo: "acme/widget", Run: `date +%s%N >> "$LEGATO_HOOK_OUT/.env"`, OnFailure: config.CloneHookRefuse})
 	if err := h.spawn(); err != nil {
