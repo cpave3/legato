@@ -127,6 +127,7 @@ type AgentSession struct {
 	WorkingDir string
 	// CloneRepo and CloneBranch are the job clone at WorkingDir, when it is
 	// one: its repository and the branch it was made on.
+	CloneID     int64
 	CloneRepo   string
 	CloneBranch string
 	// OpenItems counts the agent's open operator items (for_operator), and
@@ -1525,6 +1526,7 @@ func (a *agentService) ListAgents(ctx context.Context) ([]AgentSession, error) {
 			CardTaskID:        s.TaskID,
 			Reeve:             IsReeveTask(ctx, a.store, s.TaskID),
 			WorkingDir:        s.WorkingDir,
+			CloneID:           s.CloneID,
 			CloneRepo:         s.CloneRepo,
 			CloneBranch:       s.CloneBranch,
 			OpenItems:         s.OpenItems,

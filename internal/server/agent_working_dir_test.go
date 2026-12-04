@@ -9,6 +9,7 @@ func TestTheAgentsSayWhereTheyWereStarted(t *testing.T) {
 	srv := agentsServer()
 	list := srv.agents.(*manyAgents).list
 	list[0].WorkingDir = "/home/me/jobs/ex-1/widget"
+	list[0].CloneID = 7
 	list[0].CloneRepo = "acme/widget"
 	list[0].CloneBranch = "legato/t-1"
 
@@ -17,7 +18,7 @@ func TestTheAgentsSayWhereTheyWereStarted(t *testing.T) {
 		t.Fatalf("working_dir = %v", full[0]["working_dir"])
 	}
 	clone, _ := full[0]["clone"].(map[string]any)
-	if clone["repo"] != "acme/widget" || clone["branch"] != "legato/t-1" {
+	if clone["id"] != float64(7) || clone["repo"] != "acme/widget" || clone["branch"] != "legato/t-1" {
 		t.Fatalf("clone = %v", full[0]["clone"])
 	}
 	if _, ok := full[1]["clone"]; ok {
