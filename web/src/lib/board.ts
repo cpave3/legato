@@ -1,9 +1,9 @@
 import { apiFetch } from "./api"
+import { jsonOrNull, textOrEmpty } from "./responseBody"
 import type {
   BoardResponse,
   BoardCard,
   CardDetail,
-  Workspace,
   RemoteSearchResult,
   RepoDetectResponse,
   PRPreviewResponse,
@@ -27,7 +27,7 @@ export async function syncBoard(baseUrl: string): Promise<ProviderSyncResult> {
   const res = await apiFetch(baseUrl, "/api/board/sync", { method: "POST" })
   if (res.status === 409) throw new ProviderSyncConflictError("Provider sync is already running")
   if (!res.ok) {
-    const message = await res.text().catch(() => "")
+    const message = await textOrEmpty(res)
     throw new Error(message || `syncBoard failed: ${res.status}`)
   }
   return res.json() as Promise<ProviderSyncResult>
@@ -50,12 +50,6 @@ export async function fetchCardFull(baseUrl: string, id: string): Promise<string
   const res = await apiFetch(baseUrl, `/api/tasks/${encodeURIComponent(id)}?format=full`)
   if (!res.ok) throw new Error(`fetchCardFull failed: ${res.status}`)
   return res.text()
-}
-
-export async function fetchWorkspaces(baseUrl: string): Promise<Workspace[]> {
-  const res = await apiFetch(baseUrl, "/api/workspaces")
-  if (!res.ok) throw new Error(`fetchWorkspaces failed: ${res.status}`)
-  return res.json() as Promise<Workspace[]>
 }
 
 export async function createTask(
@@ -117,7 +111,7 @@ export async function createWorktree(baseUrl: string, taskId: string, body: { pr
 // gave some (a worker refusing to archive or delete a card its main handed
 // it), else what failed and the status.
 async function refusedWith(res: Response, what: string): Promise<Error> {
-  const body = await res.json().catch(() => null)
+  const body = await jsonOrNull(res)
   return new Error(typeof body?.error === "string" && body.error ? body.error : `${what} failed: ${res.status}`)
 }
 
@@ -188,21 +182,10 @@ export async function linkPR(
   if (!res.ok) throw new Error(`linkPR failed: ${res.status}`)
 }
 
-export async function unlinkPR(baseUrl: string, taskId: string): Promise<void> {
-  const res = await apiFetch(baseUrl, `/api/tasks/${encodeURIComponent(taskId)}/unlink-pr`, {
-    method: "POST",
-  })
-  if (!res.ok) throw new Error(`unlinkPR failed: ${res.status}`)
-}
-
 // The server's own words for a refusal ({error}), else the fallback.
 async function serverError(res: Response, fallback: string): Promise<Error> {
-  try {
-    const body = await res.json()
-    if (body && typeof body.error === "string" && body.error) return new Error(body.error)
-  } catch {
-    // Not JSON: the fallback says enough.
-  }
+  const body = await jsonOrNull(res)
+  if (body && typeof body.error === "string" && body.error) return new Error(body.error)
   return new Error(fallback)
 }
 

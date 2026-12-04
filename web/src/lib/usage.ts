@@ -143,8 +143,10 @@ export function reasonPhrase(reason?: string): string {
   }
 }
 
+const providerTools = new Map([["claude", "Claude Code"], ["codex", "Codex"], ["opencode", "OpenCode Go"]])
+
 export function reasonSentence(provider: string, reason?: string, accountLabel?: string): string {
-  const tool = accountLabel || (provider === "claude" ? "Claude Code" : provider === "codex" ? "Codex" : provider === "opencode" ? "OpenCode Go" : provider)
+  const tool = accountLabel || (providerTools.get(provider) ?? provider)
   switch (reason) {
     case "not_read": return "Not read yet."
     case "not_signed_in": return `Sign in to ${tool} on this machine.`
@@ -176,12 +178,6 @@ export function spanText(ms: number): string {
 export function agoText(iso: string, now: Date): string {
   const ms = now.getTime() - new Date(iso).getTime()
   return ms < 60000 ? "just now" : `${spanText(ms)} ago`
-}
-
-export function resetText(iso: string | undefined, now: Date): string {
-  if (!iso) return ""
-  const ms = new Date(iso).getTime() - now.getTime()
-  return ms > 0 ? `resets in ${spanText(ms)}` : `reset ${spanText(-ms)} ago`
 }
 
 // The largest unit only, for a corner of the card: "2m", "3h", "now".

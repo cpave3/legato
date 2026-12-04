@@ -941,19 +941,6 @@ func TestImportRemoteTaskNotFound(t *testing.T) {
 	}
 }
 
-func statusToColumn(status string, mappings []store.ColumnMapping) string {
-	for _, m := range mappings {
-		var statuses []string
-		json.Unmarshal([]byte(m.RemoteStatuses), &statuses)
-		for _, s := range statuses {
-			if strings.EqualFold(s, status) {
-				return m.ColumnName
-			}
-		}
-	}
-	return ""
-}
-
 func TestImportRemoteTaskDownloadsAttachments(t *testing.T) {
 	t.Parallel()
 	svc, _, provider, _ := newTestSync(t)
@@ -1009,7 +996,6 @@ func TestPushSyncCardMove(t *testing.T) {
 		t.Errorf("status = %q, want Doing", task.Status)
 	}
 
-	// local_move_at should be set in remote_meta
 	meta := getRemoteMeta(t, s, "TEST-1")
 	if meta["local_move_at"] == "" {
 		t.Error("local_move_at should be set in remote_meta")

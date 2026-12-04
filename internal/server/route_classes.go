@@ -163,15 +163,6 @@ func pathTail(path, prefix string) string {
 	return strings.TrimPrefix(path, prefix)
 }
 
-// RouteClasses lists the table, for the Reeve's view of the API.
-func RouteClasses() []RouteInfo {
-	out := make([]RouteInfo, 0, len(routeClassTable))
-	for _, e := range routeClassTable {
-		out = append(out, RouteInfo{Method: e.Method, Pattern: e.Pattern, Class: e.Class, Description: e.Description, Known: true})
-	}
-	return out
-}
-
 // stopsAWorkflowRun reports whether a workflow step's action (or its
 // Attention item's) ends the run as Cancel does: Stop on a step paused
 // after a failure, or a gate's Stop.

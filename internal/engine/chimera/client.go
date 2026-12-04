@@ -20,8 +20,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
-	"time"
 )
 
 // Client is the narrow Chimera protocol client.
@@ -499,12 +497,6 @@ func (c *Client) ListModels(ctx context.Context, sessionID string) ([]ModelEntry
 // already in progress (HTTP 409).
 var ErrBusy = fmt.Errorf("run already in progress")
 
-// afterShortDelay returns a channel that fires after a brief pause,
-// used for SSE reconnection backoff.
-func afterShortDelay() <-chan time.Time {
-	return time.After(2 * time.Second)
-}
-
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	resp, err := c.do(ctx, http.MethodGet, path, nil)
 	if err != nil {
@@ -653,82 +645,4 @@ func ParseLockfile(data []byte) (*Lockfile, error) {
 		return nil, fmt.Errorf("parsing chimera lockfile: %w", err)
 	}
 	return &lf, nil
-}
-
-// EventSubscriber manages a background SSE subscription with graceful
-// shutdown. It ensures events are delivered to the handler without
-// blocking the caller and handles reconnection.
-type EventSubscriber struct {
-	client    *Client
-	sessionID string
-	handler   func(EventEnvelope)
-	mu        sync.Mutex
-	lastID    string
-	cancel    context.CancelFunc
-}
-
-// NewEventSubscriber creates a subscriber that tracks the last event ID
-// for gap-free replay on reconnect.
-func NewEventSubscriber(client *Client, sessionID string, handler func(EventEnvelope)) *EventSubscriber {
-	return &EventSubscriber{
-		client:    client,
-		sessionID: sessionID,
-		handler:   handler,
-	}
-}
-
-// Start begins the SSE subscription in a background goroutine.
-// The subscription runs until Stop is called.
-func (s *EventSubscriber) Start(ctx context.Context) {
-	ctx, cancel := context.WithCancel(ctx)
-	s.mu.Lock()
-	s.cancel = cancel
-	s.mu.Unlock()
-
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-			}
-			err := s.client.Subscribe(ctx, s.sessionID, s.getLastID(), func(env EventEnvelope) {
-				s.setLastID(env.EventID)
-				s.handler(env)
-			})
-			if err != nil && ctx.Err() == nil {
-				// Reconnect after a brief pause on error.
-				select {
-				case <-ctx.Done():
-					return
-				case <-afterShortDelay():
-				}
-			} else {
-				return
-			}
-		}
-	}()
-}
-
-// Stop cancels the SSE subscription.
-func (s *EventSubscriber) Stop() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cancel != nil {
-		s.cancel()
-	}
-}
-
-func (s *EventSubscriber) getLastID() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.lastID
-}
-
-func (s *EventSubscriber) setLastID(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if id != "" {
-		s.lastID = id
-	}
 }

@@ -1,4 +1,5 @@
 import { apiFetch } from "./api"
+import { okJSON } from "./responseBody"
 
 export interface Learning {
   id: string
@@ -53,14 +54,6 @@ export interface LearningView {
   incorporations: LearningIncorporation[]
 }
 
-async function json<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    const body = await response.json().catch(() => null) as { error?: string } | null
-    throw new Error(body?.error || `Request failed (${response.status})`)
-  }
-  return response.json() as Promise<T>
-}
-
 export interface LearningSearchResult {
   items: Learning[]
   mode: "lexical" | "hybrid"
@@ -79,19 +72,19 @@ export function fetchLearnings(baseUrl: string, filters: { query?: string; statu
   const endpoint = filters.query ? "/api/learnings/search" : "/api/learnings"
   const suffix = params.size ? `?${params}` : ""
   return apiFetch(baseUrl, endpoint + suffix).then(async response => {
-    if (filters.query) return json<LearningSearchResult>(response)
-    return { items: await json<Learning[]>(response), mode: "lexical", semantic_status: "disabled" }
+    if (filters.query) return okJSON<LearningSearchResult>(response)
+    return { items: await okJSON<Learning[]>(response), mode: "lexical", semantic_status: "disabled" }
   })
 }
 
 export function fetchLearning(baseUrl: string, id: string) {
-  return apiFetch(baseUrl, `/api/learnings/${encodeURIComponent(id)}`).then(json<LearningView>)
+  return apiFetch(baseUrl, `/api/learnings/${encodeURIComponent(id)}`).then(okJSON<LearningView>)
 }
 
 export function setLearningPromptEnabled(baseUrl: string, learningId: string, revision: number, enabled: boolean) {
   return apiFetch(baseUrl, `/api/learnings/${encodeURIComponent(learningId)}/prompt`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, enabled }),
-  }).then(json<LearningView>)
+  }).then(okJSON<LearningView>)
 }
 
 export interface LearningPromptPreview {
@@ -103,25 +96,7 @@ export interface LearningPromptPreview {
 
 export function fetchLearningPromptPreview(baseUrl: string, taskId: string) {
   const params = new URLSearchParams({ task_id: taskId })
-  return apiFetch(baseUrl, `/api/learnings/prompt-preview?${params}`).then(json<LearningPromptPreview>)
-}
-
-export function proposeIncorporation(baseUrl: string, learningId: string, body: { revision: number; destination: string; target: string; action?: string }) {
-  return apiFetch(baseUrl, `/api/learnings/${encodeURIComponent(learningId)}/incorporations`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then(json<LearningIncorporation>)
-}
-
-export function submitIncorporation(baseUrl: string, id: string, body: { revision: number; references: string[]; verification_kind: string; result?: string }) {
-  return apiFetch(baseUrl, `/api/learning-incorporations/${encodeURIComponent(id)}/submit`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  }).then(json<LearningIncorporation>)
-}
-
-export function verifyIncorporationTarget(baseUrl: string, id: string, revision: number) {
-  return apiFetch(baseUrl, `/api/learning-incorporations/${encodeURIComponent(id)}/verify-target`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision, repository_root: "." }),
-  }).then(json<LearningIncorporation>)
+  return apiFetch(baseUrl, `/api/learnings/prompt-preview?${params}`).then(okJSON<LearningPromptPreview>)
 }
 
 export function decideLearning(baseUrl: string, id: string, action: "accept" | "edit" | "reject", body: { revision: number; claim?: string; rationale?: string; scope?: string; project_key?: string; category?: string; tags?: string[] }) {
@@ -129,5 +104,5 @@ export function decideLearning(baseUrl: string, id: string, action: "accept" | "
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  }).then(json<LearningView>)
+  }).then(okJSON<LearningView>)
 }

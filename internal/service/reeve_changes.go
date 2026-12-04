@@ -782,6 +782,7 @@ func (c *ChangeSetService) run(ctx context.Context, set store.ReeveChangeSet, no
 		state = store.ChangeSetRestarting
 	}
 	raw, _ := json.Marshal(results)
+	// codeeval-ignore lost-errors/log-and-continue: the calls are applied and the Reeve is told below; a set not marked only stays running on its page, and running is claimed, so it never runs twice
 	if err := c.opts.Store.FinishReeveChangeSet(ctx, set.ID, state, string(raw)); err != nil {
 		log.Printf("reeve: change set %s: %v", set.ID, err)
 	}
@@ -903,11 +904,6 @@ func LegatoEvent(text string) (label, summary string, ok bool) {
 	return label, summary, true
 }
 
-// ChangeSetReport is the message that tells the Reeve what each call did.
-func ChangeSetReport(id, reason string, calls []ProposedCall, results []CallResult, restarting bool) string {
-	return ChangeSetTag + " " + changeSetReportBody(id, reason, calls, results, restarting)
-}
-
 // changeSetReportBody is what each call of a set did: its first line the
 // set, its reason and how many calls ran, then a line for each call.
 func changeSetReportBody(id, reason string, calls []ProposedCall, results []CallResult, restarting bool) string {
@@ -943,7 +939,8 @@ func changeSetReportBody(id, reason string, calls []ProposedCall, results []Call
 		// A failure says why. A host call's output is reported when it
 		// ran too: it is what the Reeve asked for. Other calls' output is
 		// not (a legato command's may hold a token).
-		if r.Detail != "" && (r.State == "failed" || (i < len(calls) && (isHostCall(calls[i].Kind) || calls[i].Kind == CallConfigEdit))) {
+		outputShown := i < len(calls) && (isHostCall(calls[i].Kind) || calls[i].Kind == CallConfigEdit)
+		if r.Detail != "" && (r.State == "failed" || outputShown) {
 			fmt.Fprintf(&b, ": %s", r.Detail)
 		}
 		b.WriteString("\n")

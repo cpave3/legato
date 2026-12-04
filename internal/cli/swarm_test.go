@@ -541,5 +541,3 @@ func (m *noopTmux) PipeOutput(name string) (io.Reader, func(), error) {
 	return strings.NewReader(""), func() {}, nil
 }
 func (m *noopTmux) SetEnv(s, k, v string) error { return nil }
-
-func strPtr(s string) *string { return &s }

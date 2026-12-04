@@ -228,10 +228,6 @@ func parseBuiltIn(name, text string) *Definition {
 	return definition
 }
 
-// ReviewLoopYAML is the built-in review-loop's file, for an operator who
-// copies it under another name to change it.
-func ReviewLoopYAML() string { return reviewLoopYAML }
-
 // reservedNameProblem refuses a file that takes a built-in's reserved name.
 func (d *Definition) reservedNameProblem() error {
 	if !reservedWorkflowNames[strings.TrimSpace(d.Name)] || strings.HasPrefix(d.Source, builtInSourcePrefix) {

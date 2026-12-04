@@ -17,9 +17,6 @@ import (
 func WorkflowDefinitions(folders []workflowengine.Folder) workflowengine.DiscoveryResult {
 	return workflowengine.WithBuiltIns(workflowengine.DiscoverFolders(folders), service.BuiltInWorkflows()...)
 }
-func WorkflowValidate(path string, data []byte) (*workflowengine.Definition, error) {
-	return workflowengine.Parse(path, data)
-}
 func WorkflowRun(ctx context.Context, svc *service.WorkflowService, definition *workflowengine.Definition, inputs map[string]string, w io.Writer) error {
 	view, err := svc.Start(ctx, definition, inputs)
 	if err != nil {
@@ -67,6 +64,7 @@ func workflowWork(ctx context.Context, work WorkflowWork, runIDs ...string) map[
 		return nil
 	}
 	shown, err := work.RunWork(ctx, runIDs)
+	// codeeval-ignore lost-errors/log-and-continue: the run is still shown, without which of its steps need the operator; stderr says so
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "legato: which runs need you could not be read: %v\n", err)
 	}
