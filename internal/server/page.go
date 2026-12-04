@@ -93,30 +93,7 @@ func (s *Server) pageFavoritesHandler() http.HandlerFunc {
 		for _, definition := range s.discoverWorkflowsIn(r.Context()).Definitions {
 			titles[definition.Name] = definition.Title
 		}
-		kinds := s.pages.Kinds(r.Context())
-		known := map[string]bool{}
-		for _, kind := range kinds {
-			known[kind.ID] = true
-		}
-		for kind := range favorites {
-			if !known[kind] {
-				site := strings.TrimPrefix(kind, "site:")
-				kinds = append(kinds, service.PageKind{ID: kind, Site: site, Label: "Page", Plural: site})
-				known[kind] = true
-			}
-		}
-		out := make([]pageKindFavorites, 0, len(kinds))
-		for _, kind := range kinds {
-			listed := pageKindFavorites{PageKind: kind, Favorites: []pageFavorite{}}
-			for _, name := range favorites[kind.ID] {
-				title, ok := titles[name]
-				if !ok {
-					title = name
-				}
-				listed.Favorites = append(listed.Favorites, pageFavorite{Name: name, Title: title, Missing: !ok})
-			}
-			out = append(out, listed)
-		}
+		out := listedFavorites(s.pages.Kinds(r.Context()), favorites, titles)
 		s.writeJSON(w, http.StatusOK, map[string]any{"kinds": out})
 	}
 }
@@ -155,4 +132,34 @@ func (s *Server) pageKindFavoritesHandler() http.HandlerFunc {
 			s.writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "workflows": body.Workflows})
 		}
 	}
+}
+
+// listedFavorites is every kind with its favourites, titled: the kinds
+// Legato reads, then any other site that has favourites. A favourite with
+// no workflow of its name now is marked missing.
+func listedFavorites(kinds []service.PageKind, favorites map[string][]string, titles map[string]string) []pageKindFavorites {
+	known := map[string]bool{}
+	for _, kind := range kinds {
+		known[kind.ID] = true
+	}
+	for kind := range favorites {
+		if !known[kind] {
+			site := strings.TrimPrefix(kind, "site:")
+			kinds = append(kinds, service.PageKind{ID: kind, Site: site, Label: "Page", Plural: site})
+			known[kind] = true
+		}
+	}
+	out := make([]pageKindFavorites, 0, len(kinds))
+	for _, kind := range kinds {
+		listed := pageKindFavorites{PageKind: kind, Favorites: []pageFavorite{}}
+		for _, name := range favorites[kind.ID] {
+			title, ok := titles[name]
+			if !ok {
+				title = name
+			}
+			listed.Favorites = append(listed.Favorites, pageFavorite{Name: name, Title: title, Missing: !ok})
+		}
+		out = append(out, listed)
+	}
+	return out
 }

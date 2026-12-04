@@ -460,56 +460,72 @@ function runView(doc: Document, state: SidebarState, handlers: SidebarHandlers):
     return [body]
   }
   const steps = current.view?.steps ?? []
+  // The run's own steps once read, else those it was listed with.
   const withSteps = { ...run, steps: steps.length ? steps.map((step) => ({ step_id: step.step_id, title: step.title, status: step.status })) : (listed?.steps ?? run.steps) }
   const shown = showRun(withSteps)
-  body.append(h(doc, "div", { class: "runh" },
+  const tabs = runTabs(run, current.markdown)
+  const tab = tabs.includes(state.tab) ? state.tab : "steps"
+  body.append(runHeader(doc, run, shown))
+  if (tabs.length > 1) body.append(runTabBar(doc, tabs, tab, state.conversation ? discussionStatus(state.conversation).tone === "needs" : shown.tone === "needs", handlers))
+  if (current.error) body.append(h(doc, "section", { class: "sec" }, h(doc, "div", { class: "alert", role: "alert" }, current.error)))
+  if (tab === "conversation") {
+    body.append(conversationFeed(doc, state.conversation, handlers))
+    return [body, composer(doc, state, handlers)]
+  }
+  body.append(tab === "review" ? reviewArticle(doc, current.markdown ?? "", handlers) : stepList(doc, steps, withSteps))
+  const foot = h(doc, "div", { class: "sb-foot" },
+    h(doc, "button", { class: "btn block", type: "button", onclick: () => handlers.onOpenLegato(`/workflows/runs/${encodeURIComponent(run.id)}`) }, "Open in Legato", icon(doc, "ext", 11)))
+  return [body, foot]
+}
+
+function runHeader(doc: Document, run: WorkflowRun, shown: ReturnType<typeof showRun>): HTMLElement {
+  return h(doc, "div", { class: "runh" },
     h(doc, "h2", {}, run.workflow_title || run.workflow_name, pill(doc, shown.tone, shown.label)),
     h(doc, "div", { class: "meta" }, `${run.id} · started ${ago(run.started_at ?? run.created_at)} ago`),
     shown.segments.length ? stepbar(doc, shown.segments, "steps") : null,
-    shown.now ? h(doc, "div", { class: "now" }, shown.now) : null))
-  const tabs = runTabs(run, current.markdown)
-  const tab = tabs.includes(state.tab) ? state.tab : "steps"
-  const conversationNeeds = state.conversation ? discussionStatus(state.conversation).tone === "needs" : shown.tone === "needs"
-  if (tabs.length > 1) {
-    body.append(h(doc, "div", { class: "tabs", role: "tablist" }, ...tabs.map((name) =>
-      h(doc, "button", { type: "button", role: "tab", "aria-selected": String(name === tab), onclick: () => handlers.onTab(name) },
-        tabLabels[name], name === "conversation" && conversationNeeds ? h(doc, "span", { class: "dot", "aria-label": "needs you" }) : null))))
-  }
-  if (current.error) body.append(h(doc, "section", { class: "sec" }, h(doc, "div", { class: "alert", role: "alert" }, current.error)))
-  let composer: HTMLElement | null = null
-  if (tab === "steps") {
-    body.append(h(doc, "section", { class: "sec" }, h(doc, "ol", { class: "steps" }, ...steps.map((step) => {
-      const mark = stepMark({ step_id: step.step_id, title: step.title, status: step.status }, runLike(withSteps))
-      return h(doc, "li", { "data-tone": mark.tone ?? "todo" }, h(doc, "span", { class: "g", "aria-hidden": "true" }, mark.glyph),
-        h(doc, "div", {}, h(doc, "div", { class: "t" }, step.title || step.step_id), step.error ? h(doc, "div", { class: "d" }, step.error) : null))
-    }))))
-  } else if (tab === "review") {
-    const article = h(doc, "article", {})
-    renderSafeMarkdown(article, current.markdown ?? "")
-    linkFileReferences(article, handlers.onOpenFile)
-    body.append(h(doc, "section", { class: "sec" }, article))
-  } else {
-    const conversation = state.conversation
-    const feed = h(doc, "div", { class: "feed", "aria-live": "polite" })
-    if (conversation) {
-      renderDiscussionFeed(feed, conversation.items, { onPermission: handlers.onPermission, onOpenFile: handlers.onOpenFile })
-      if (conversation.error) feed.append(h(doc, "div", { class: "alert", role: "alert" }, conversation.error))
-      if (!conversation.items.length && !conversation.error) feed.append(h(doc, "p", { class: "empty" }, conversation.loading ? "Loading the conversation…" : "Nothing said yet."))
-    }
-    body.append(feed)
-    const busy = Boolean(conversation?.busy)
-    composer = h(doc, "form", { class: "composer", onsubmit: (event) => { event.preventDefault(); handlers.onSend() } },
-      h(doc, "textarea", { rows: "2", placeholder: "Ask the agent…", "aria-label": "Message to the agent", "data-focus": "composer",
-        oninput: (event) => handlers.onComposer((event.target as HTMLTextAreaElement).value),
-        onkeydown: (event) => {
-          const key = event as KeyboardEvent
-          if (key.key === "Enter" && !key.shiftKey && !key.isComposing) { event.preventDefault(); handlers.onSend() }
-        } }),
-      h(doc, "div", { class: "cf" }, h(doc, "span", {}, "Enter sends · Shift+Enter for a new line"),
-        h(doc, "button", { class: "btn small primary", type: "submit", disabled: !conversation?.connected }, busy ? "Queue" : "Send")))
-    ;(composer.querySelector("textarea") as HTMLTextAreaElement).value = state.composer
-  }
-  const foot = h(doc, "div", { class: "sb-foot" },
-    h(doc, "button", { class: "btn block", type: "button", onclick: () => handlers.onOpenLegato(`/workflows/runs/${encodeURIComponent(run.id)}`) }, "Open in Legato", icon(doc, "ext", 11)))
-  return composer ? [body, composer] : [body, foot]
+    shown.now ? h(doc, "div", { class: "now" }, shown.now) : null)
+}
+
+function runTabBar(doc: Document, tabs: RunTab[], selected: RunTab, conversationNeeds: boolean, handlers: SidebarHandlers): HTMLElement {
+  return h(doc, "div", { class: "tabs", role: "tablist" }, ...tabs.map((name) =>
+    h(doc, "button", { type: "button", role: "tab", "aria-selected": String(name === selected), onclick: () => handlers.onTab(name) },
+      tabLabels[name], name === "conversation" && conversationNeeds ? h(doc, "span", { class: "dot", "aria-label": "needs you" }) : null)))
+}
+
+function stepList(doc: Document, steps: NonNullable<WorkflowRunView["steps"]>, run: WorkflowRun): HTMLElement {
+  return h(doc, "section", { class: "sec" }, h(doc, "ol", { class: "steps" }, ...steps.map((step) => {
+    const mark = stepMark({ step_id: step.step_id, title: step.title, status: step.status }, runLike(run))
+    return h(doc, "li", { "data-tone": mark.tone ?? "todo" }, h(doc, "span", { class: "g", "aria-hidden": "true" }, mark.glyph),
+      h(doc, "div", {}, h(doc, "div", { class: "t" }, step.title || step.step_id), step.error ? h(doc, "div", { class: "d" }, step.error) : null))
+  })))
+}
+
+function reviewArticle(doc: Document, markdown: string, handlers: SidebarHandlers): HTMLElement {
+  const article = h(doc, "article", {})
+  renderSafeMarkdown(article, markdown)
+  linkFileReferences(article, handlers.onOpenFile)
+  return h(doc, "section", { class: "sec" }, article)
+}
+
+function conversationFeed(doc: Document, conversation: ConversationState | undefined, handlers: SidebarHandlers): HTMLElement {
+  const feed = h(doc, "div", { class: "feed", "aria-live": "polite" })
+  if (!conversation) return feed
+  renderDiscussionFeed(feed, conversation.items, { onPermission: handlers.onPermission, onOpenFile: handlers.onOpenFile })
+  if (conversation.error) feed.append(h(doc, "div", { class: "alert", role: "alert" }, conversation.error))
+  else if (!conversation.items.length) feed.append(h(doc, "p", { class: "empty" }, conversation.loading ? "Loading the conversation…" : "Nothing said yet."))
+  return feed
+}
+
+function composer(doc: Document, state: SidebarState, handlers: SidebarHandlers): HTMLElement {
+  const box = h(doc, "textarea", { rows: "2", placeholder: "Ask the agent…", "aria-label": "Message to the agent", "data-focus": "composer",
+    oninput: (event) => handlers.onComposer((event.target as HTMLTextAreaElement).value),
+    onkeydown: (event) => {
+      const key = event as KeyboardEvent
+      if (key.key === "Enter" && !key.shiftKey && !key.isComposing) { event.preventDefault(); handlers.onSend() }
+    } }) as HTMLTextAreaElement
+  box.value = state.composer
+  return h(doc, "form", { class: "composer", onsubmit: (event) => { event.preventDefault(); handlers.onSend() } },
+    box,
+    h(doc, "div", { class: "cf" }, h(doc, "span", {}, "Enter sends · Shift+Enter for a new line"),
+      h(doc, "button", { class: "btn small primary", type: "submit", disabled: !state.conversation?.connected }, state.conversation?.busy ? "Queue" : "Send")))
 }

@@ -100,10 +100,6 @@ func ticketKind(provider TicketProviderInfo) PageKind {
 	return PageKind{ID: provider.Name + "." + noun, Site: label, Label: label + " " + noun, Plural: label + " " + noun + "s"}
 }
 
-func siteKind(host string) PageKind {
-	return PageKind{ID: "site:" + host, Site: host, Label: "Page", Plural: host}
-}
-
 // ReadPage reads an address: its kind, the values it gives and how the
 // sidebar names it. key is a ticket key the extension read from the page
 // itself (Burnlite's open drawer), checked against the provider's pattern.
@@ -133,7 +129,7 @@ func ReadPage(raw, key string, providers []TicketProviderInfo) ReadPageResult {
 		}
 	}
 	host := strings.ToLower(u.Host)
-	return ReadPageResult{Kind: siteKind(host), ID: host}
+	return ReadPageResult{Kind: PageKind{ID: "site:" + host, Site: host, Label: "Page", Plural: host}, ID: host}
 }
 
 func readGitHub(u *url.URL) (ReadPageResult, bool) {

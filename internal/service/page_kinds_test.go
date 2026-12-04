@@ -20,7 +20,7 @@ func TestReadPageKnowsGitHubsPages(t *testing.T) {
 			{Name: "repo", Type: "string", Value: "cpave3/legato"}, {Name: "pr_number", Type: "integer", Value: "567"}}},
 		"https://github.com/cpave3/legato/issues/812": {"github.issue", "cpave3/legato #812", []PageValue{
 			{Name: "repo", Type: "string", Value: "cpave3/legato"}, {Name: "issue_number", Type: "integer", Value: "812"}}},
-		"https://github.com/cpave3/legato": {"github.repo", "cpave3/legato", []PageValue{{Name: "repo", Type: "string", Value: "cpave3/legato"}}},
+		"https://github.com/cpave3/legato":               {"github.repo", "cpave3/legato", []PageValue{{Name: "repo", Type: "string", Value: "cpave3/legato"}}},
 		"https://github.com/cpave3/legato/tree/main/web": {"github.repo", "cpave3/legato", []PageValue{{Name: "repo", Type: "string", Value: "cpave3/legato"}}},
 		"https://github.com/notifications":               {"site:github.com", "github.com", nil},
 		"https://github.com/settings/profile":            {"site:github.com", "github.com", nil},
