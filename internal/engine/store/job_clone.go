@@ -25,6 +25,9 @@ type JobClone struct {
 	// Slot is the slot of its task it was made for: SlotMain, or a named
 	// slot, whose clone the task's next agent never joins.
 	Slot string
+	// Hook is how the operator's clone hook last ran on it, as JSON; ""
+	// when none ran.
+	Hook string
 }
 
 type jobCloneRow struct {
@@ -39,6 +42,7 @@ type jobCloneRow struct {
 	RemoveAfter sql.NullString `db:"remove_after"`
 	LastUsedAt  sql.NullString `db:"last_used_at"`
 	Slot        string         `db:"slot"`
+	Hook        sql.NullString `db:"hook"`
 }
 
 func (r jobCloneRow) clone() (JobClone, error) {
@@ -46,7 +50,7 @@ func (r jobCloneRow) clone() (JobClone, error) {
 	if err != nil {
 		return JobClone{}, err
 	}
-	c := JobClone{ID: r.ID, ExecutionID: r.ExecutionID, TaskID: r.TaskID, Repo: r.Repo, Ref: r.Ref, Branch: r.Branch, Path: r.Path, CreatedAt: created, LastUsedAt: created, Slot: r.Slot}
+	c := JobClone{ID: r.ID, ExecutionID: r.ExecutionID, TaskID: r.TaskID, Repo: r.Repo, Ref: r.Ref, Branch: r.Branch, Path: r.Path, CreatedAt: created, LastUsedAt: created, Slot: r.Slot, Hook: r.Hook.String}
 	if r.LastUsedAt.Valid {
 		if c.LastUsedAt, err = time.Parse(executionTimestamp, r.LastUsedAt.String); err != nil {
 			return JobClone{}, err
@@ -62,7 +66,7 @@ func (r jobCloneRow) clone() (JobClone, error) {
 	return c, nil
 }
 
-const jobCloneColumns = `id, execution_id, task_id, repo, ref, branch, path, created_at, remove_after, last_used_at, slot`
+const jobCloneColumns = `id, execution_id, task_id, repo, ref, branch, path, created_at, remove_after, last_used_at, slot, hook`
 
 // ListJobCloneHolds returns the execution identities and working folders
 // held by undismissed sessions. Running sessions bridge the startup window
@@ -192,6 +196,21 @@ func (s *Store) KeepJobCloneUntil(ctx context.Context, id int64, until time.Time
 		return err
 	}
 	return expectOneRow(result)
+}
+
+// RecordJobCloneHook keeps how the clone hook last ran on a live clone;
+// ErrNotFound for one removed or never made.
+func (s *Store) RecordJobCloneHook(ctx context.Context, id int64, record string) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE job_clones SET hook = ? WHERE id = ? AND removed_at IS NULL`, record, id)
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n != 1 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // MarkJobCloneRemoved records that a clone's folder was removed.

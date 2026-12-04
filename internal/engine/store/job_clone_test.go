@@ -104,3 +104,28 @@ func TestAJobCloneHoldsTheTasksThatJoinedIt(t *testing.T) {
 		t.Fatalf("JobCloneByID of nothing: %v", err)
 	}
 }
+
+func TestAJobCloneKeepsHowItsHookLastRan(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ctx := context.Background()
+	id, err := s.CreateJobClone(ctx, JobClone{ExecutionID: "ex-1", TaskID: "task1", Repo: "acme/widget", Path: "/data/jobs/ex-1/widget", CreatedAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.JobCloneByID(ctx, id); err != nil || got.Hook != "" {
+		t.Fatalf("a new clone's hook = %q, %v", got.Hook, err)
+	}
+	if err := s.RecordJobCloneHook(ctx, id, `{"state":"ok"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.JobCloneByID(ctx, id); err != nil || got.Hook != `{"state":"ok"}` {
+		t.Fatalf("hook = %q, %v", got.Hook, err)
+	}
+	if err := s.MarkJobCloneRemoved(ctx, id, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordJobCloneHook(ctx, id, `{}`); !errors.Is(err, ErrNotFound) {
+		t.Errorf("recording on a removed clone: %v", err)
+	}
+}
