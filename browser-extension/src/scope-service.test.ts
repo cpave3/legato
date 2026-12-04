@@ -83,14 +83,14 @@ describe("a pin's screenshot", () => {
   })
 
   // captureVisibleTab needs activeTab (or <all_urls>): Chrome gives it when
-  // the toolbar button or the shortcut is used on the page, not for the
+  // the Scope shortcut is used on the page, not for the
   // site's access alone.
   it("says how to get a screenshot when Chrome refuses one", async () => {
     const d = deps({ captureTab: vi.fn(async () => { throw new Error("Either the '<all_urls>' or 'activeTab' permission is required.") }) })
     const answer = await createScopeMessageHandler(d)({ type: "scopeCapture", box, viewport }, tab) as { ok: boolean; error: string }
     expect(answer.ok).toBe(false)
     expect(answer.error).toContain("Chrome did not let Scope take a screenshot")
-    expect(answer.error).toContain("toolbar button")
+    expect(answer.error).toContain("Scope shortcut")
   })
 
   it("answers without a screenshot when the element is not in view", async () => {

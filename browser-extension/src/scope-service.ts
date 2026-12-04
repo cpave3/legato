@@ -161,13 +161,13 @@ export function createScopeMessageHandler(deps: ScopeServiceDeps) {
           const box = validBox(request.box)
           const viewport = validViewport(request.viewport)
           if (windowId === undefined) throw new Error("The tab has no window")
-          // Chrome takes one only with activeTab, which the toolbar button
-          // and its shortcut give for the page they were used on.
+          // Chrome takes one only with activeTab, which the Scope shortcut
+          // gives for the page it was used on.
           let captured: string
           try {
             captured = await deps.captureTab(windowId)
           } catch (error) {
-            throw new Error(`Chrome did not let Scope take a screenshot (${error instanceof Error ? error.message : String(error)}). Click the extension's toolbar button or press its shortcut on this page, then pin again.`)
+            throw new Error(`Chrome did not let Scope take a screenshot (${error instanceof Error ? error.message : String(error)}). Press the Scope shortcut on this page (Alt+Shift+P unless you changed it), then pin again.`)
           }
           const screenshot = await deps.crop(captured, box, viewport)
           return screenshot ? { ok: true, screenshot } : { ok: true }

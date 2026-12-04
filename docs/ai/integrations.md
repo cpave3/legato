@@ -427,7 +427,7 @@ Burnlite (a ticket provider; see [Sync](sync.md) § Burnlite) is connected from 
 - `POST /api/settings/integrations/burnlite/connect` `{url}` begins a connection whose browser comes back to this server, `<scheme>://<host it was reached at>/oauth/callback`, and answers `{authorize_url}`, which the page opens. `400` for an address that is not one or where discovery fails, `409` when the secret store is unlocked by a passphrase.
 - `GET /oauth/callback` takes no token: it finds the attempt by its `state` (kept in memory for 10 minutes, once), exchanges the code, adopts the tokens as the shared connection's and redirects to `/settings?integration=burnlite&result=connected#burnlite` (with `&mcp_created=<name>` when it made the MCP connection), or `result=failed&error=<message>`.
 - `PUT /api/settings/integrations/burnlite` `{projects}` saves the project keys (`409` when `burnlite.projects` is set, `400` for a key that is not one); `DELETE` disconnects the board and agents both and answers `{disconnected, upstream}` (`revoked`, `not_supported`, `failed`, `none`).
-- `GET /api/ticket-providers` lists the connected providers that have a site (`name`, `label`, `web_origin`, `key_pattern`), which the browser extension registers its import button on.
+- `GET /api/ticket-providers` lists the connected providers that have a site (`name`, `label`, `web_origin`, `key_pattern`), which the browser extension registers its ticket content script on: it tells the sidebar the key a page shows (Burnlite's drawer), and Legato's page registry reads those sites' pages (`service.ReadPage`).
 
 ## Configuration
 

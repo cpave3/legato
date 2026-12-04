@@ -47,7 +47,7 @@ type Marker = { key: string; label: string; anchor: Element | null; box: Box; bu
 
 const BLOCKED = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "auxclick"]
 
-// The web app's lw- colours (web/src/index.css) and Geist, as in legato-fab.ts.
+// The web app's lw- colours (web/src/index.css) and Geist, as the sidebar has them.
 const STYLE = `
 :host { all: initial; }
 * { box-sizing: border-box; }

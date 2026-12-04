@@ -1,10 +1,12 @@
-// Scope in the service worker: the toolbar button, the script registrations,
-// and the messages of the options page and the content script.
+// Scope in the service worker: its keyboard command, the sidebar's Scope
+// section, the script registrations, and the messages of the options page
+// and the content script.
 import { LegatoClient } from "./legato"
 import { hasOriginPermission } from "./permissions"
 import { handleScopeAction, type ScopeActionResult } from "./scope-action"
 import { createScopeLive, type LiveSocket } from "./scope-live"
-import { scopeOrigins } from "./scope-origins"
+import { scopeOriginOf, scopeOrigins } from "./scope-origins"
+import { draftsKey } from "./scope-drafts"
 import { cropScreenshot } from "./scope-screenshot"
 import { fetchTextOn } from "./scope-source/fetch-text"
 import { resolvePinSource } from "./scope-source/lookup"
@@ -42,7 +44,7 @@ function report(tabId: number | undefined, result: ScopeActionResult): void {
       : result.kind === "unsupported" ? "Scope works on http and https pages only."
         : ""
   void chrome.action.setBadgeText({ tabId, text: problem ? "!" : "" }).catch(() => undefined)
-  void chrome.action.setTitle({ tabId, title: problem || "Legato integration · Scope: toggle pin mode" }).catch(() => undefined)
+  if (problem) void chrome.action.setTitle({ tabId, title: problem }).catch(() => undefined)
 }
 
 // The configured Legato, once the person has let the extension reach it.
@@ -84,11 +86,54 @@ export const handleScopeMessage = createScopeMessageHandler({
   get storage() { return chrome.storage.local },
 })
 
+// The Scope section of the sidebar: how Scope stands on the tab's site, and
+// pin mode toggled from it. The sidebar asks Chrome for the site itself,
+// in its click, before "allow".
+export type ScopePanelState = { origin: string; allowed: boolean; pinMode: boolean; drafts: number }
+
+async function scopePanelState(tabId: number): Promise<ScopePanelState | null> {
+  const tab = await chrome.tabs.get(tabId)
+  const origin = scopeOriginOf(tab.url)
+  if (!origin) return null
+  const allowed = await scopeOrigins.isAllowed(origin)
+  let pinMode = false
+  if (allowed) {
+    const answer = await chrome.tabs.sendMessage(tabId, { type: "scopePinState" }).catch(() => undefined) as { pinMode?: unknown } | undefined
+    pinMode = answer?.pinMode === true
+  }
+  const drafts = (await chrome.storage.local.get(draftsKey(origin)))[draftsKey(origin)]
+  return { origin, allowed, pinMode, drafts: Array.isArray(drafts) ? drafts.length : 0 }
+}
+
+export async function handleScopePanel(message: unknown): Promise<{ ok: true; scope: ScopePanelState | null } | { ok: false; error: string }> {
+  const request = (message ?? {}) as { action?: unknown; tabId?: unknown }
+  try {
+    if (!Number.isSafeInteger(request.tabId)) throw new Error("A tab is required")
+    const tabId = request.tabId as number
+    if (request.action === "toggle" || request.action === "allow") {
+      const tab = await chrome.tabs.get(tabId)
+      const origin = scopeOriginOf(tab.url)
+      if (!origin) throw new Error("Scope works on http and https pages only.")
+      if (request.action === "allow") await scopeOrigins.add(origin)
+      const answer = await toggleInTab(tabId, request.action === "allow" ? true : undefined) as { ok?: boolean; error?: string } | undefined
+      if (answer && answer.ok === false) throw new Error(answer.error ?? `Scope could not start on ${origin}`)
+    } else if (request.action !== "state") {
+      throw new Error("Unsupported Scope action")
+    }
+    return { ok: true, scope: await scopePanelState(tabId) }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+// The command that allows a site or toggles pin mode. A keyboard command
+// grants activeTab, which a pin's screenshot needs, as the toolbar button
+// did before the button opened the sidebar.
+export const SCOPE_COMMAND = "scope-pin-mode"
+
 export function startScope(): void {
-  // The extension has no popup, and the side panel opens only from the
-  // GitHub widgets (sidePanel.open), not from the button, so the button's
-  // click comes here.
-  chrome.action.onClicked.addListener((tab) => {
+  chrome.commands.onCommand.addListener((command, tab) => {
+    if (command !== SCOPE_COMMAND || !tab) return
     void handleScopeAction(tab, {
       request: (pattern) => chrome.permissions.request({ origins: [pattern] }),
       isListed: (origin) => scopeOrigins.isAllowed(origin),

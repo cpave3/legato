@@ -75,7 +75,7 @@ A search by name looks in the open tasks of your projects. A search by key also 
 
 Import a milestone by its key, such as `EST-3`, the same way. Its card has the milestone's name, and its description is the milestone's description followed by a **Tasks** list: a line for each task in the milestone, with its key (a link to Burnlite), its name and its state, ticked when it is closed. Each sync brings the list up to date, as tasks are added to the milestone, leave it, are claimed or are closed. The tasks themselves are not imported: import any you want as cards of their own.
 
-The [browser extension](/legato/integrations/browser-extension/) can also import the task or milestone you have open in Burnlite.
+The [browser extension](/legato/integrations/browser-extension/)'s sidebar can also import the task or milestone you have open in Burnlite, and start the workflows that take it.
 
 A [workflow](/legato/using/workflows/#tickets-and-cards-as-data) can import tasks and milestones with `ticket.import`, and list them with `tickets.list`: a milestone's frontier, a project's tasks by label, or the milestones ready to build.
 

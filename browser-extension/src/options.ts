@@ -6,6 +6,8 @@ import { renderScopeOrigins, type ScopeOriginsResult } from "./scope-origins-vie
 import { clearToken, loadConfig, saveConfig } from "./storage"
 import type { TicketSite, TicketSitesResult } from "./ticket-sites"
 import { allowTicketSite, renderTicketSites } from "./ticket-sites-view"
+import { renderFavorites, type FavoritesResult } from "./favorites-view"
+import { hasOriginPermission } from "./permissions"
 
 const form = document.querySelector<HTMLFormElement>("#settings-form")!
 const status = document.querySelector<HTMLParagraphElement>("#status")!
@@ -14,13 +16,6 @@ const scopeOrigins = document.querySelector<HTMLDivElement>("#scope-origins")!
 const fields = {
   baseUrl: document.querySelector<HTMLInputElement>("#base-url")!,
   token: document.querySelector<HTMLInputElement>("#token")!,
-  workflowName: document.querySelector<HTMLInputElement>("#workflow-name")!,
-  discussWorkflowName: document.querySelector<HTMLInputElement>("#discuss-workflow-name")!,
-  reviewPassesWorkflowName: document.querySelector<HTMLInputElement>("#review-passes-workflow-name")!,
-  repoInput: document.querySelector<HTMLInputElement>("#repo-input")!,
-  pullRequestInput: document.querySelector<HTMLInputElement>("#pr-input")!,
-  primaryDirInput: document.querySelector<HTMLInputElement>("#primary-dir-input")!,
-  reviewArtifactKey: document.querySelector<HTMLInputElement>("#review-artifact-key")!,
 }
 
 function show(message: string, kind: "success" | "error"): void {
@@ -32,12 +27,12 @@ function show(message: string, kind: "success" | "error"): void {
 const openImportsInDesktop = document.querySelector<HTMLInputElement>("#open-imports-in-desktop")!
 
 function readForm(): ExtensionConfig {
-  const values = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value]))
-  return { ...values, openImportsInDesktop: openImportsInDesktop.checked } as ExtensionConfig
+  return { baseUrl: fields.baseUrl.value, token: fields.token.value, openImportsInDesktop: openImportsInDesktop.checked }
 }
 
 function fill(config: ExtensionConfig): void {
-  for (const [key, input] of Object.entries(fields)) input.value = config[key as keyof typeof fields]
+  fields.baseUrl.value = config.baseUrl
+  fields.token.value = config.token
   openImportsInDesktop.checked = config.openImportsInDesktop
 }
 
@@ -85,6 +80,7 @@ form.addEventListener("submit", (event) => {
       const discovery = await new LegatoClient(config.baseUrl, config.token).discover()
       show(`Connected. Found ${discovery.definitions?.length ?? 0} workflow(s).`, "success")
       showTicketSites(await syncTicketSites())
+      showFavorites(await loadFavorites())
     } catch (error) {
       show(error instanceof Error ? error.message : String(error), "error")
     }
@@ -120,7 +116,32 @@ function showScopeOrigins(result: ScopeOriginsResult): void {
   })
 }
 
+// Favourite workflows, which Legato keeps per kind of page; the sidebar's
+// star adds them.
+const favorites = document.querySelector<HTMLDivElement>("#favorites")!
+
+async function loadFavorites(): Promise<FavoritesResult> {
+  try {
+    const config = await loadConfig()
+    if (!(await hasOriginPermission(config.baseUrl))) return { kinds: [], error: "Save the Legato address above and allow it first." }
+    return { kinds: await new LegatoClient(config.baseUrl, config.token).pageFavorites() }
+  } catch (error) {
+    return { kinds: [], error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+function showFavorites(result: FavoritesResult): void {
+  renderFavorites(favorites, result, (kind, workflows) => {
+    void (async () => {
+      const config = await loadConfig()
+      await new LegatoClient(config.baseUrl, config.token).setPageFavorites(kind, workflows)
+      return loadFavorites()
+    })().catch((error: unknown) => ({ kinds: [], error: error instanceof Error ? error.message : String(error) })).then(showFavorites)
+  })
+}
+
 void initialize()
+void loadFavorites().then(showFavorites)
 void syncTicketSites().then(showTicketSites)
 void scopeOriginsRequest({ type: "listScopeOrigins" }).then(showScopeOrigins)
 // The toolbar button adds sites while this page is open.

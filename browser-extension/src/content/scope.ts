@@ -7,9 +7,9 @@ import { captureStyles, createStyleReader } from "./scope-styles"
 import { createScopeOverlay, type CapturedPin, type ScopeOverlay } from "./scope-overlay"
 
 // The Scope content script. The service worker registers it on each origin
-// the person allowed from the toolbar button (scope-origins.ts), and puts it
-// into a tab that was open before. Pin mode is toggled by the button's
-// message; the drafts live in chrome.storage.local.
+// the person allowed from the sidebar or the Scope shortcut
+// (scope-origins.ts), and puts it into a tab that was open before. Pin mode
+// is toggled by their message; the drafts live in chrome.storage.local.
 
 // ready is the overlay, or null on an origin Scope is not allowed on; retry
 // boots again after such a refusal, as the origin may have been allowed
@@ -87,6 +87,11 @@ export function bootScope(doc: Document = document, win: Window = window): Promi
   }
   chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
     const request = message as { type?: string; force?: unknown }
+    // The sidebar's Pin mode switch shows whether it is on.
+    if (request?.type === "scopePinState") {
+      void ready.then((overlay) => sendResponse({ ok: true, pinMode: overlay?.pinMode() ?? false }))
+      return true
+    }
     if (request?.type !== "scopeTogglePin") return false
     void retry().then((overlay) => {
       if (!overlay) sendResponse({ ok: false, error: `Scope is not allowed on ${origin}` })

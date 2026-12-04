@@ -19,7 +19,7 @@ Scope does nothing on a site until you allow it. You allow one origin at a time,
 
 1. [Build and load the extension](/legato/integrations/browser-extension/#build-and-load-it), and connect it to Legato.
 2. Open a page of your site.
-3. Click the extension's button in Chrome's toolbar, or press `Alt+Shift+P`.
+3. Press `Alt+Shift+P`, or open the [sidebar](/legato/integrations/browser-extension/#the-sidebar) with the extension's button and click **Allow on** the site under **Scope**.
 4. Chrome asks for access to that one site. Allow it.
 
 Pin mode turns on at once. From then on Scope runs on every page of that site, including after Chrome restarts. You can allow several sites.
@@ -28,11 +28,11 @@ To change the shortcut, open `chrome://extensions/shortcuts`. To stop Scope on a
 
 ## Pin comments
 
-1. On an allowed site, click the toolbar button or press the shortcut to turn pin mode on.
+1. On an allowed site, press the shortcut, or turn on **Pin mode** under **Scope** in the sidebar.
 2. Move the pointer over the page. The element under it is outlined.
 3. Click the element. A numbered marker appears on it, with a comment box.
 4. Write what should change, and click **Save** (or press Ctrl+Enter, ⌘+Enter on a Mac).
-5. Press **Esc**, or the button again, to leave pin mode.
+5. Press **Esc**, or the shortcut again, to leave pin mode.
 
 In pin mode, your clicks do not reach the page: a link does not open and a button does not act, so you can pin a menu item or a submit button. Leave pin mode to use the page again.
 
@@ -50,7 +50,7 @@ When you place a pin, Scope records:
 - a screenshot of the element and the area around it, with the element outlined, at most 1024 pixels wide and 500 KB;
 - on a React app served by Vite's dev server, the component that drew the element: its name, the file, line and column of the JSX that made the element, and the components that rendered it.
 
-The Scope panel is hidden while the screenshot is taken, so it is not in the picture. Chrome lets Scope take a screenshot of a page only after you click the toolbar button or press the shortcut on that page. When you turned pin mode on from the panel instead, a pin may have no screenshot; the panel says so. Use the button or the shortcut, then pin again.
+The Scope panel is hidden while the screenshot is taken, so it is not in the picture. Chrome lets Scope take a screenshot of a page only after you press the shortcut on that page. When you turned pin mode on from the panel or the sidebar instead, a pin may have no screenshot; the panel says so. Press the shortcut, then pin again.
 
 ### The component source
 
@@ -103,5 +103,5 @@ The Scope panel shows what went wrong:
 - **Could not reach Legato**: check that Legato is running and that the Legato URL in the extension's options is right. With HTTPS, Chrome must trust Legato's certificate; the message says how.
 - **Legato refused the extension's token**: open the extension's options, check the bearer token and save.
 - **Too large**: a batch takes at most 20 pins, and a screenshot at most 500 KB.
-- **No screenshot**: click the toolbar button or press the shortcut on the page, then pin the element again.
-- **The toolbar button shows `!`**: hover over it to see why. Scope works on `http` and `https` pages only, and only where you allowed access.
+- **No screenshot**: press the shortcut on the page, then pin the element again.
+- **The toolbar button shows `!` after the shortcut**: hover over it to see why. Scope works on `http` and `https` pages only, and only where you allowed access.

@@ -260,6 +260,10 @@ Migration 101 adds `tasks.kind` (`""`, or `reeve` for a Reeve session's hidden t
 
 Migration 067 adds `directory_presets`: the directories the person saved from a spawn dialog (`path`, the identity and absolute; `name`; `created_at`). Saving a path again renames it and keeps its place. The spawn dialogs list them after the `repositories` of the configuration, through `service.DirectoryService`; a saved directory that the configuration also names is listed once, as the configured one.
 
+### Workflow favourites
+
+`workflow_favorites` (`kind`, `workflow`, `position`; key `kind, workflow`): the operator's favourite workflows on each kind of page the browser extension's sidebar reads (`github.pr`, `jira.issue`, `site:<host>`, ...), in order (LEG-795). A kind is a name of the page registry (`service.PageKinds`), not a row, so a site the registry learns needs no migration. `SetWorkflowFavorites` replaces a kind's list in one transaction; an empty list forgets the kind. Served by `GET /api/page-favorites` and `PUT /api/page-favorites/{kind}`.
+
 ### Resources
 
 Migration 068 adds `resources` (`id`, `name` unique ignoring case) and `resource_paths` (`resource_id`, `position`, `path`, `access` of `read` or `write`): the files and folders the person saved to give agents. Resources of the configuration are not stored. `execution_resources` (`execution_id`, `name`) records the resources an execution was given, at launch or later, by name. See [Resources](resources.md).

@@ -143,7 +143,7 @@ When one of your servers should hand tasks to another ([handoff](/legato/using/h
 
 ## Import tickets from the browser
 
-The [browser extension](/legato/integrations/browser-extension/#import-into-the-desktop-app) can hand the tickets you import from Jira or Burnlite to the app. Select **Open ticket imports in the Legato desktop app** in the extension's options. When you import a ticket, the app comes to the front and asks which server to import it into. It then shows that server's board with the new card picked out.
+The [browser extension](/legato/integrations/browser-extension/#import-into-the-desktop-app) can hand the tickets you import from Jira or Burnlite to the app. Select **Open ticket imports in the Legato desktop app** in the extension's options. When you click **Import to Legato** in its sidebar, the app comes to the front and asks which server to import it into. It then shows that server's board with the new card picked out.
 
 Select **Don't ask again** to always import into the server in front. To be asked again, open **Servers & keys** and select **Ask which server to import a ticket into**.
 

@@ -1,67 +1,21 @@
-import { prepareGitHubWorkflow, pullRequestInputs, type GitHubPullRequestContext, type PreparedWorkflow, type PullRequestPurpose } from "./actions"
-import type { ExtensionConfig } from "./config"
-import { LegatoClient, type ActiveReviewLoop, type WorkflowDiscovery, type WorkflowRun, type WorkflowRunView } from "./legato"
+import type { GitHubPullRequestContext } from "./review-context"
+import { LegatoClient } from "./legato"
+import { badgeOf } from "./page-model"
 import { hasOriginPermission } from "./permissions"
-import { cacheReviewContext, clearReviewContext, loadReviewContext, parseGitHubPullRequestUrl, saveDiscussionDraft, savePanelView, saveReviewContext, type PanelView } from "./review-context"
-import type { DiscussionRef } from "./discussion-panel"
-import { loadReviewModel, type ReviewPanelModel } from "./review-model"
-import { handleScopeMessage, startScope } from "./scope-runtime"
+import { saveDiscussionDraft } from "./review-context"
+import { handleScopeMessage, handleScopePanel, startScope } from "./scope-runtime"
 import { isScopeMessage } from "./scope-service"
 import { loadConfig } from "./storage"
+import { normalizeTicketProviders, TICKET_PROVIDERS_KEY } from "./ticket-providers"
 import { syncTicketSites, type TicketSitesResult } from "./ticket-sites"
 import { consumeTabCreated, loadWindowHistory, predecessorFor, queueActivation, recordTabCreated } from "./tab-history"
 import { handleMarkedTab, stripStreamDeckMarker } from "./tab-reuse"
 
-type MessageSender = { tab?: { id?: number } }
-type MessageResponse = {
-  ok: true; prepared?: PreparedWorkflow; runUrl?: string; agentUrl?: string; taskUrl?: string; desktopLink?: string
-  navigationWarning?: string; review?: ReviewPanelModel; discussion?: DiscussionRef | null; activeLoop?: boolean
-} | ({ ok: true } & TicketSitesResult) | { ok: false; error: string }
+// The service worker: the toolbar button opens the sidebar (the extension's
+// one home, LEG-795); it keeps each tab's badge, the ticket sites' and Scope's
+// script registrations, and hands Stream Deck links to an open Legato tab.
 
-type Dependencies = {
-  loadConfig: () => Promise<ExtensionConfig>
-  hasPermission: (baseUrl: string) => Promise<boolean>
-  discover: (config: ExtensionConfig) => Promise<WorkflowDiscovery>
-  start: (config: ExtensionConfig, prepared: PreparedWorkflow) => Promise<WorkflowRunView>
-  openRun: (url: string) => Promise<void>
-  importTicket: (config: ExtensionConfig, provider: string, ticketId: string) => Promise<{ id: string }>
-  openTask: (url: string) => Promise<void>
-  loadReviewModel: (tabId: number, selectedRunId?: string) => Promise<ReviewPanelModel>
-  getTabUrl: (tabId: number) => Promise<string | undefined>
-  saveReviewContext: (tabId: number, context: GitHubPullRequestContext) => Promise<void>
-  listRuns: (config: ExtensionConfig, workflow: string, inputs: Record<string, string>) => Promise<WorkflowRun[]>
-  // The review loop that holds a pull request (null: none; undefined: an
-  // older Legato that cannot say).
-  activeLoop: (config: ExtensionConfig, repo: string, pr: number) => Promise<ActiveReviewLoop | null | undefined>
-  syncTicketSites: () => Promise<TicketSitesResult>
-}
-
-const defaultDependencies: Dependencies = {
-  loadConfig,
-  hasPermission: hasOriginPermission,
-  discover: (config) => new LegatoClient(config.baseUrl, config.token).discover(),
-  start: (config, prepared) => new LegatoClient(config.baseUrl, config.token).startWorkflow(prepared.workflowName, prepared.inputs),
-  openRun: openLegatoUrl,
-  importTicket: (config, provider, ticketId) => new LegatoClient(config.baseUrl, config.token).importRemoteTicket(ticketId, provider),
-  openTask: openLegatoUrl,
-  loadReviewModel,
-  getTabUrl: async (tabId) => (await chrome.tabs.get(tabId)).url,
-  saveReviewContext,
-  listRuns: (config, workflow, inputs) => new LegatoClient(config.baseUrl, config.token).listWorkflowRuns(workflow, inputs),
-  activeLoop: (config, repo, pr) => new LegatoClient(config.baseUrl, config.token).activeReviewLoop(repo, pr),
-  syncTicketSites: () => syncTicketSites(),
-}
-
-async function openLegatoUrl(url: string): Promise<void> {
-  const matching = await chrome.tabs.query({ url: `${new URL(url).origin}/*` })
-  const existing = matching.find((tab) => tab.id !== undefined)
-  if (existing?.id !== undefined) {
-    await chrome.tabs.update(existing.id, { url, active: true })
-    if (existing.windowId !== undefined) await chrome.windows.update(existing.windowId, { focused: true })
-  } else {
-    await chrome.tabs.create({ url, active: true })
-  }
-}
+export type Badge = ReturnType<typeof badgeOf>
 
 function validGitHubContext(value: unknown): value is GitHubPullRequestContext {
   if (!value || typeof value !== "object") return false
@@ -72,200 +26,77 @@ function validGitHubContext(value: unknown): value is GitHubPullRequestContext {
     && (candidate.pullRequestNumber ?? 0) > 0
 }
 
-type TicketContext = { provider: string; ticketId: string }
-
-function validTicketContext(value: unknown): value is TicketContext {
+function validBadge(value: unknown): value is Badge {
   if (!value || typeof value !== "object") return false
-  const candidate = value as { provider?: unknown; ticketId?: unknown }
-  return typeof candidate.provider === "string" && /^[a-z][a-z0-9-]*$/.test(candidate.provider)
-    && typeof candidate.ticketId === "string" && /^[A-Z][A-Z0-9_]*-\d+$/.test(candidate.ticketId)
+  const badge = value as Partial<Badge>
+  return typeof badge.text === "string" && badge.text.length <= 4 && typeof badge.title === "string"
+    && (badge.tone === null || badge.tone === "needs" || badge.tone === "live")
 }
 
-const pullRequestMessages = new Set([
-  "prepareGitHubWorkflow", "startPreparedWorkflow", "detectGitHubReview", "detectGitHubDiscussion",
-])
+// The badge's colours: Legato's needs-you amber and running green.
+const BADGE_COLORS = { needs: "#f0b44c", live: "#3ecf8e" } as const
 
-function purposeOf(value: unknown): PullRequestPurpose {
-  if (value === undefined || value === "review") return "review"
-  if (value === "discuss") return "discuss"
-  if (value === "passes") return "passes"
-  if (value === "passes-pr") return "passes-pr"
-  throw new Error("Unsupported pull request action")
+type BadgeAction = {
+  setBadgeText: (details: { tabId: number; text: string }) => Promise<void>
+  setBadgeBackgroundColor: (details: { tabId: number; color: string }) => Promise<void>
+  setBadgeTextColor?: (details: { tabId: number; color: string }) => Promise<void>
+  setTitle: (details: { tabId: number; title: string }) => Promise<void>
 }
 
-function agentUrlFor(config: ExtensionConfig, taskId: string): string {
-  return `${config.baseUrl}/agents?task=${encodeURIComponent(taskId)}`
-}
-
-// The newest discussion of this pull request whose run has not ended. Its
-// agent lives as long as the run waits on it.
-// A finished review whose agent is still running comes first: that agent has
-// read the change set closely already.
-async function findDiscussion(deps: Dependencies, config: ExtensionConfig, context: GitHubPullRequestContext): Promise<DiscussionRef | null> {
-  const discovery = await deps.discover(config)
-  if (discovery.definitions?.some((definition) => definition.name === config.workflowName)) {
-    const review = prepareGitHubWorkflow(config, context, discovery, "review")
-    const reviewed = (await deps.listRuns(config, review.workflowName, review.inputs)).find(waitsOnItsAgent)
-    if (reviewed) return discussionRef(config, reviewed)
+/** Shows a page's badge on its tab. */
+export async function applyBadge(action: BadgeAction, tabId: number, badge: Badge): Promise<void> {
+  await action.setBadgeText({ tabId, text: badge.text })
+  if (badge.tone) {
+    await action.setBadgeBackgroundColor({ tabId, color: BADGE_COLORS[badge.tone] })
+    await action.setBadgeTextColor?.({ tabId, color: "#111114" })
   }
-  const prepared = prepareGitHubWorkflow(config, context, discovery, "discuss")
-  const runs = await deps.listRuns(config, prepared.workflowName, prepared.inputs)
-  const live = runs.find((run) => (run.status === "running" || run.status === "waiting") && run.task_id)
-  return live ? discussionRef(config, live) : null
+  await action.setTitle({ tabId, title: badge.title })
 }
 
-function discussionRef(config: ExtensionConfig, run: WorkflowRun): DiscussionRef {
-  return { runId: run.id, taskId: run.task_id!, agentUrl: agentUrlFor(config, run.task_id!) }
+/** Whether the service worker asks Legato for a page's badge by itself: a
+ * GitHub page or a ticket provider's, which Legato reads. Other pages get a
+ * badge only while the sidebar shows them. */
+export function readsBadge(url: string | undefined, providerOrigins: string[]): boolean {
+  let parsed: URL
+  try { parsed = new URL(url ?? "") } catch { return false }
+  if (parsed.protocol === "https:" && parsed.hostname === "github.com") return true
+  return providerOrigins.includes(parsed.origin)
 }
 
-// Whether a run is paused on a step that waits for its agent to end, which
-// means the agent is still running.
-function waitsOnItsAgent(run: WorkflowRun): boolean {
-  if (run.status !== "waiting" || !run.task_id || !run.definition_json) return false
-  try {
-    const definition = JSON.parse(run.definition_json) as { steps?: Array<{ id?: string; trigger?: string }> }
-    return definition.steps?.find((step) => step.id === run.current_step_id)?.trigger === "agent_ended"
-  } catch {
-    return false
-  }
+type Dependencies = {
+  syncTicketSites: () => Promise<TicketSitesResult>
+  applyBadge: (tabId: number, badge: Badge) => Promise<void>
 }
 
-export function createMessageHandler(deps: Dependencies = defaultDependencies) {
-  const active = new Set<string>()
-  return async (message: unknown, sender: MessageSender): Promise<MessageResponse> => {
+type MessageResponse = { ok: true } | ({ ok: true } & TicketSitesResult) | { ok: false; error: string }
+
+export function createMessageHandler(deps: Dependencies) {
+  return async (message: unknown): Promise<MessageResponse> => {
     try {
-      if (!message || typeof message !== "object") throw new Error("Unsupported extension message")
-      const request = message as { type?: string; context?: unknown; tabId?: unknown; selectedRunId?: unknown; purpose?: unknown }
-      if (request.type === "getReviewModel") {
-        if (!Number.isSafeInteger(request.tabId)) throw new Error("A valid GitHub tab is required")
-        if (request.selectedRunId !== undefined && typeof request.selectedRunId !== "string") throw new Error("Invalid selected review run")
-        const tabId = request.tabId as number
-        const context = parseGitHubPullRequestUrl((await deps.getTabUrl(tabId)) ?? "")
-        if (!context) throw new Error("No GitHub pull request context is available for this tab")
-        await deps.saveReviewContext(tabId, context)
-        return { ok: true, review: await deps.loadReviewModel(tabId, request.selectedRunId as string | undefined) }
-      }
-      if (request.type === "getDiscussion") {
-        if (!Number.isSafeInteger(request.tabId)) throw new Error("A valid GitHub tab is required")
-        const context = parseGitHubPullRequestUrl((await deps.getTabUrl(request.tabId as number)) ?? "")
-        if (!context) throw new Error("No GitHub pull request context is available for this tab")
-        const config = await deps.loadConfig()
-        if (!(await deps.hasPermission(config.baseUrl))) throw new Error("Open extension options and grant access to the configured Legato origin")
-        return { ok: true, discussion: await findDiscussion(deps, config, context) }
-      }
+      const request = (message ?? {}) as { type?: string; tabId?: unknown; badge?: unknown }
       if (request.type === "syncTicketSites") return { ok: true, ...(await deps.syncTicketSites()) }
-      const ticket = request.type === "importTicket"
-      const github = pullRequestMessages.has(request.type ?? "")
-      if (ticket && !validTicketContext(request.context)) throw new Error("Invalid ticket context")
-      if (github && !validGitHubContext(request.context)) throw new Error("Invalid GitHub pull request context")
-      if (!ticket && !github) throw new Error("Unsupported extension message")
-      const purpose = purposeOf(request.purpose)
-
-      const tabId = sender.tab?.id
-      if (tabId === undefined) throw new Error("The action must originate from a browser tab")
-      if (request.type === "detectGitHubReview") {
-        const context = request.context as GitHubPullRequestContext
-        await deps.saveReviewContext(tabId, context)
-        return { ok: true, review: await deps.loadReviewModel(tabId) }
+      if (request.type === "pageBadge") {
+        if (!Number.isSafeInteger(request.tabId) || !validBadge(request.badge)) throw new Error("Invalid badge")
+        await deps.applyBadge(request.tabId as number, request.badge)
+        return { ok: true }
       }
-      const mutates = request.type === "startPreparedWorkflow" || ticket
-      const ticketContext = request.context as TicketContext
-      const actionKey = ticket ? `ticket:${ticketContext.provider}:${ticketContext.ticketId}` : `tab:${tabId}`
-      if (mutates && active.has(actionKey)) return { ok: false, error: ticket ? "This ticket is already being imported" : "A Legato action is already running for this tab" }
-      if (mutates) active.add(actionKey)
-      try {
-        const config = await deps.loadConfig()
-        // The desktop app imports it, into the server the person picks there;
-        // the page opens the link, as only a page can.
-        if (ticket && config.openImportsInDesktop) {
-          const query = new URLSearchParams({ provider: ticketContext.provider, key: ticketContext.ticketId })
-          return { ok: true, desktopLink: `legato-desktop://import?${query}` }
-        }
-        if (!(await deps.hasPermission(config.baseUrl))) {
-          throw new Error("Open extension options and grant access to the configured Legato origin")
-        }
-        if (ticket) {
-          const task = await deps.importTicket(config, ticketContext.provider, ticketContext.ticketId)
-          const taskUrl = `${config.baseUrl}/board?highlight_task=${encodeURIComponent(task.id)}`
-          try {
-            await deps.openTask(taskUrl)
-            return { ok: true, taskUrl }
-          } catch {
-            return { ok: true, taskUrl, navigationWarning: "Ticket imported, but Chrome could not open the task. Open Legato to view it." }
-          }
-        }
-
-        const context = request.context as GitHubPullRequestContext
-        if (request.type === "detectGitHubDiscussion") return { ok: true, discussion: await findDiscussion(deps, config, context) }
-        const prepared = prepareGitHubWorkflow(config, context, await deps.discover(config), purpose)
-        if (request.type === "prepareGitHubWorkflow") return { ok: true, prepared }
-        // One review loop per pull request: the one going is opened instead,
-        // whichever caller started it (a run, a workflow it called, a
-        // handoff). An older Legato that cannot say is asked for this
-        // workflow's runs on the pull request.
-        const loop = purpose === "passes" || purpose === "passes-pr"
-        if (loop) {
-          const holder = await deps.activeLoop(config, prepared.repository, prepared.pullRequestNumber)
-          if (holder?.link) return openActiveLoop(deps, `${config.baseUrl}${holder.link}`)
-          if (holder === undefined) {
-            const live = (await deps.listRuns(config, prepared.workflowName, pullRequestInputs(config, prepared))).find((run) => run.status === "running" || run.status === "waiting")
-            if (live) return openActiveLoop(deps, `${config.baseUrl}/workflows/runs/${encodeURIComponent(live.id)}`)
-          }
-        }
-        const view = await deps.start(config, prepared)
-        if (loop && view.run.status === "failed") {
-          const refusal = view.steps?.find((step) => step.status === "failed")?.error || view.run.error || "Legato refused the review loop"
-          const active = /already has an active review loop: .* \((\/[^)\s]*)\)/.exec(refusal)
-          if (active) return openActiveLoop(deps, `${config.baseUrl}${active[1]}`)
-          throw new Error(refusal)
-        }
-        // A discussion is followed in the side panel, which the widget opened
-        // when the person confirmed; the PR stays in front.
-        if (purpose === "discuss" && view.run.task_id) return { ok: true, agentUrl: agentUrlFor(config, view.run.task_id) }
-        const runUrl = `${config.baseUrl}/workflows/runs/${encodeURIComponent(view.run.id)}`
-        try {
-          await deps.openRun(runUrl)
-          return { ok: true, runUrl }
-        } catch {
-          return { ok: true, runUrl, navigationWarning: "Workflow started, but Chrome could not open the run. Open Legato to view it." }
-        }
-      } finally {
-        if (mutates) active.delete(actionKey)
-      }
+      throw new Error("Unsupported extension message")
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
   }
 }
 
-// Opens the review loop already going on a pull request: a run's page, or a
-// handed-off card.
-async function openActiveLoop(deps: Dependencies, runUrl: string): Promise<MessageResponse> {
-  const warning = "A review loop is already running on this pull request; it is open in Legato."
-  try {
-    await deps.openRun(runUrl)
-    return { ok: true, runUrl, activeLoop: true, navigationWarning: warning }
-  } catch {
-    return { ok: true, runUrl, activeLoop: true, navigationWarning: `A review loop is already running on this pull request: ${runUrl}` }
-  }
-}
-
-export function openReviewPanelFromGesture(
+/** Opens the sidebar for Ask Legato. Chrome opens a side panel only while
+ * the click lasts, so it is asked first; the draft is kept, then the panel
+ * is told. An open panel is not opened again, which would close it. */
+export function openPanelFromGesture(
   tabId: number,
-  context: GitHubPullRequestContext,
-  effects: {
-    cache: (tabId: number, context: GitHubPullRequestContext) => void
-    persist: (tabId: number, context: GitHubPullRequestContext) => Promise<void>
-    open: (tabId: number) => Promise<void>
-    notify: (tabId: number) => void
-  },
-  // Opening a panel that is already open closes it in Chrome, so an open
-  // panel is only told what changed.
+  effects: { open: (tabId: number) => Promise<void>; persist: (tabId: number) => Promise<void>; notify: (tabId: number) => void },
   options: { alreadyOpen?: boolean } = {},
 ): Promise<void> {
-  effects.cache(tabId, context)
   const opening = options.alreadyOpen ? Promise.resolve() : effects.open(tabId)
-  return effects.persist(tabId, context).then(() => {
+  return effects.persist(tabId).then(() => {
     effects.notify(tabId)
     return opening
   })
@@ -292,33 +123,49 @@ export function createPanelTracker() {
   }
 }
 
+const browserBadge = (tabId: number, badge: Badge): Promise<void> => applyBadge(chrome.action as unknown as BadgeAction, tabId, badge)
+
+// A GitHub or ticket page's badge, asked of Legato when the page loads.
+async function refreshBadge(tabId: number, url: string | undefined): Promise<void> {
+  const stored = await chrome.storage.local.get(TICKET_PROVIDERS_KEY)
+  const origins = normalizeTicketProviders(stored[TICKET_PROVIDERS_KEY]).map((provider) => provider.web_origin)
+  if (!readsBadge(url, origins)) {
+    await browserBadge(tabId, badgeOf(null))
+    return
+  }
+  const config = await loadConfig()
+  if (!(await hasOriginPermission(config.baseUrl))) return
+  const page = await new LegatoClient(config.baseUrl, config.token).page(url!)
+  await browserBadge(tabId, badgeOf(page))
+}
+
 const panels = createPanelTracker()
-const handleMessage = createMessageHandler()
+const handleMessage = createMessageHandler({ syncTicketSites: () => syncTicketSites(), applyBadge: browserBadge })
 if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
+  // The toolbar button opens the sidebar on every page.
+  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined)
+
   chrome.runtime.onConnect.addListener((port) => {
     const match = port.name.match(/^sidepanel:(\d+)$/)
     if (!match) return
     port.onDisconnect.addListener(panels.opened(Number(match[1])))
   })
 
+  // Ask Legato in a pull request's comment form: the sidebar opens with the
+  // file and lines for the agent answering there.
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    const request = message as { type?: string; context?: unknown; view?: unknown; draft?: unknown }
+    const request = message as { type?: string; context?: unknown; draft?: unknown }
     if (request.type !== "openReviewPanel") return false
-    const view: PanelView = request.view === "discussion" ? "discussion" : "review"
     const draft = typeof request.draft === "string" && request.draft.length <= 2_000 ? request.draft : undefined
     const tabId = sender.tab?.id
     if (tabId === undefined || !validGitHubContext(request.context)) {
       sendResponse({ ok: false, error: "A valid GitHub pull request tab is required" })
       return false
     }
-    const context = request.context
-    void openReviewPanelFromGesture(tabId, context, {
-      cache: cacheReviewContext,
-      persist: (id, saved) => Promise.all([
-        saveReviewContext(id, saved), savePanelView(id, view), draft ? saveDiscussionDraft(id, draft) : undefined,
-      ]).then(() => undefined),
+    void openPanelFromGesture(tabId, {
       open: (id) => chrome.sidePanel.open({ tabId: id }),
-      notify: (id) => { void chrome.runtime.sendMessage({ type: "reviewContextUpdated", tabId: id }).catch(() => undefined) },
+      persist: (id) => draft ? saveDiscussionDraft(id, draft) : Promise.resolve(),
+      notify: (id) => { void chrome.runtime.sendMessage({ type: "sidebarDraft", tabId: id }).catch(() => undefined) },
     }, { alreadyOpen: panels.isOpen(sender.tab?.windowId) }).then(() => sendResponse({ ok: true })).catch((error: unknown) => {
       sendResponse({ ok: false, error: error instanceof Error ? error.message : String(error) })
     })
@@ -326,12 +173,17 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   })
 
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
-    if ((message as { type?: string }).type === "openReviewPanel") return false
+    const type = (message as { type?: string }).type
+    if (type === "openReviewPanel" || type === "sidebarDraft" || type?.startsWith("legato:")) return false
+    if (type === "scopePanel") {
+      void handleScopePanel(message).then(sendResponse)
+      return true
+    }
     if (isScopeMessage(message)) {
       void handleScopeMessage(message, sender).then(sendResponse)
       return true
     }
-    void handleMessage(message, sender).then(sendResponse)
+    void handleMessage(message).then(sendResponse)
     return true
   })
 
@@ -367,14 +219,10 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   })
 
   chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    if (changeInfo.status === "complete" || changeInfo.url) {
+      void refreshBadge(tabId, tab.url).catch(() => undefined)
+    }
     if (!changeInfo.url || tab.windowId === undefined) return
-    void loadReviewContext(tabId).then((stored) => {
-      if (!stored) return
-      const next = parseGitHubPullRequestUrl(changeInfo.url!)
-      if (!next || next.repository.toLowerCase() !== stored.repository.toLowerCase() || next.pullRequestNumber !== stored.pullRequestNumber) {
-        void clearReviewContext(tabId).then(() => { void chrome.runtime.sendMessage({ type: "reviewContextUpdated", tabId }).catch(() => undefined) })
-      }
-    })
     if (!stripStreamDeckMarker(changeInfo.url).marked) return
     const fallbackCreatedAt = Date.now()
     void Promise.all([
@@ -395,3 +243,6 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
     })
   })
 }
+
+
+
