@@ -141,9 +141,11 @@ describe("the launch form", () => {
 
 describe("a run", () => {
   it("has Review for its Markdown and Conversation while its agent may answer", () => {
-    expect(runTabs(run("a", "running", { task_id: "t" }), undefined)).toEqual(["steps", "conversation"])
-    expect(runTabs(run("a", "succeeded", { task_id: "t" }), "# Review")).toEqual(["steps", "review"])
-    expect(runTabs(run("a", "running"), undefined)).toEqual(["steps"])
+    const live = [{ id: "1", step_id: "implement", status: "running", agent_id: "LEG-7" }]
+    expect(runTabs({ run: run("a", "running", { task_id: "wf-card" }), attempts: live }, undefined)).toEqual(["steps", "conversation"])
+    expect(runTabs({ run: run("a", "succeeded"), attempts: live }, "# Review")).toEqual(["steps", "review"])
+    // A run whose task has no live attempt has no one to talk to.
+    expect(runTabs({ run: run("a", "running", { task_id: "wf-card" }), attempts: [] }, undefined)).toEqual(["steps"])
   })
 
   it("draws a review as safe Markdown", () => {

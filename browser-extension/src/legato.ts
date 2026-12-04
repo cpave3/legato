@@ -32,7 +32,13 @@ export type WorkflowRun = {
   completed_at?: string
 }
 export type WorkflowStepRun = { step_id: string; path?: string; title: string; status: string; error?: string; error_code?: string; error_link?: string }
-export type WorkflowAttempt = { id: string; step_id: string; status: string; error?: string; needs_attention?: boolean; attention_reason?: string }
+export type WorkflowAttempt = {
+  id: string; step_id: string; status: string; error?: string; needs_attention?: boolean; attention_reason?: string
+  executor_type?: string
+  /** The agent its session is (a named slot's with its suffix); the task its session runs on. */
+  agent_id?: string; task_id?: string
+  ended_at?: string
+}
 export type WorkflowArtifact = {
   id: string; run_id: string; step_id: string; attempt_id: string; output_key: string
   original_path?: string; media_type: string; size_bytes: number; digest: string; created_at: string

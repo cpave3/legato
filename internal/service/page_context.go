@@ -201,8 +201,8 @@ func prCard(ctx context.Context, db *store.Store, repo string, number int) strin
 	return ""
 }
 
-// pageRuns are the runs on a page's work: those whose inputs name it, and
-// the card's.
+// pageRuns are the runs on a page's work: those whose inputs name it (its
+// pull request, issue, repository or ticket), and the card's.
 func (p *PageService) pageRuns(ctx context.Context, read ReadPageResult, task *PageTask) ([]store.WorkflowRun, error) {
 	var filters []map[string]string
 	switch {
@@ -212,6 +212,9 @@ func (p *PageService) pageRuns(ctx context.Context, read ReadPageResult, task *P
 		filters = append(filters, map[string]string{"repo": read.Repo, "issue_number": strconv.Itoa(read.Issue)})
 	case read.Repo != "":
 		filters = append(filters, map[string]string{"repo": read.Repo})
+	case read.Ticket != nil:
+		// A run the page's ticket value started, as FitWorkflow fills it.
+		filters = append(filters, map[string]string{"ticket": read.Ticket.Key})
 	}
 	byID := map[string]store.WorkflowRun{}
 	for _, inputs := range filters {

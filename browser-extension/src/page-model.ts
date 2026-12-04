@@ -122,6 +122,21 @@ export function refusalOf(view: WorkflowRunView): { error: string; link?: string
   return { error: refused?.error || view.run.error || "The workflow could not start", link: refused?.error_link || undefined }
 }
 
+/** The agent a run's conversation is with: the newest attempt whose agent
+ * may still answer. It is the attempt's own agent, which may be another
+ * card's than the run's task (an agent started on workflow.inputs.task). */
+export function liveAgentOf(view: WorkflowRunView | undefined): string | undefined {
+  if (!view || !isOpenRun(view.run)) return undefined
+  const live = [...(view.attempts ?? [])].reverse().find((attempt) => !attempt.ended_at && (attempt.agent_id || attempt.task_id))
+  return live ? live.agent_id || live.task_id : undefined
+}
+
+/** What makes two answers the same page: its kind and its name. A move
+ * within it (Files changed, an anchor) keeps the open run and its draft. */
+export function pageIdentity(view: PageView | undefined): string {
+  return view ? `${view.kind.id}|${view.id}` : ""
+}
+
 /** The Markdown a run wrote for the operator to read: the output named
  * review, else the newest Markdown artifact. */
 export function readableArtifact(artifacts: WorkflowArtifact[] | null | undefined): WorkflowArtifact | null {
@@ -129,6 +144,13 @@ export function readableArtifact(artifacts: WorkflowArtifact[] | null | undefine
   return markdown.find((artifact) => artifact.output_key === "review")
     ?? [...markdown].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
     ?? null
+}
+
+/** The Markdown to read for a run's Review, when it is not the one shown:
+ * a later review output, or newer Markdown, replaces what was read first. */
+export function artifactToRead(artifacts: WorkflowArtifact[] | null | undefined, shownId: string | undefined): WorkflowArtifact | null {
+  const artifact = readableArtifact(artifacts)
+  return artifact && artifact.id !== shownId ? artifact : null
 }
 
 /** The toolbar badge for a page: amber, the runs that need the operator;

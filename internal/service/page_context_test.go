@@ -125,6 +125,21 @@ func TestATicketNotOnTheBoardIsImportedByTheRunThatTakesIt(t *testing.T) {
 	}
 }
 
+func TestATicketsPageFindsTheRunsStartedWithItsKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := storetest.New(t)
+	pageRun(t, db, "wr-1", "estimate", `{"ticket":"AG-9804"}`, "")
+	pageRun(t, db, "wr-2", "estimate", `{"ticket":"AG-1"}`, "")
+	view, err := NewPageService(db, fixedProviders(testProviders)).Page(ctx, PageQuery{URL: "https://acme.atlassian.net/browse/AG-9804", Definitions: pageDefinitions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Runs) != 1 || view.Runs[0].ID != "wr-1" {
+		t.Fatalf("runs = %+v", view.Runs)
+	}
+}
+
 func TestATicketKeyAnotherProviderHoldsIsNotThisTicketsCard(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

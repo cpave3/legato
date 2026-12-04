@@ -5,10 +5,10 @@ import { browserDependencies, createDiscussionSession, type DiscussionState } fr
 import { showInPullRequest, type JumpReply } from "./file-jump"
 import type { FileReference } from "./file-references"
 import { LegatoClient, LegatoRequestError, socketUrl, type PageView } from "./legato"
-import { badgeOf, importBeforeStart, isOpenRun, missingInputs, readableArtifact, refusalOf, showRun, startInputs, toggledFavorites } from "./page-model"
+import { badgeOf, importBeforeStart, isOpenRun, liveAgentOf, missingInputs, pageIdentity, artifactToRead, refusalOf, showRun, startInputs, toggledFavorites } from "./page-model"
 import { hasOriginPermission } from "./permissions"
 import { takeDiscussionDraft } from "./review-context"
-import { renderSidebar, runTabs, type RunTab, type ScopeState, type SidebarHandlers, type SidebarState } from "./sidebar-view"
+import { renderSidebar, type RunTab, type ScopeState, type SidebarHandlers, type SidebarState } from "./sidebar-view"
 import { loadConfig } from "./storage"
 import type { ExtensionConfig } from "./config"
 
@@ -23,6 +23,7 @@ let tabUrl = ""
 let config: ExtensionConfig | undefined
 let generation = 0
 let tabChosen = false
+let following: number | undefined
 let pendingDraft: string | null = null
 let session: ReturnType<typeof createDiscussionSession> | undefined
 let sessionTask = ""
@@ -42,14 +43,13 @@ function render(): void {
   const active = document.activeElement as HTMLInputElement | HTMLTextAreaElement | null
   const focus = active?.dataset?.focus
   const selection = focus && "selectionStart" in active! ? [active.selectionStart, active.selectionEnd] : null
+  // .sb-body is what scrolls; the feed grows inside it.
   const scroller = root.querySelector<HTMLElement>(".sb-body")
   const scroll = scroller?.scrollTop ?? 0
-  const feed = root.querySelector<HTMLElement>(".feed")
-  const nearBottom = feed ? feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80 : true
+  const nearBottom = scroller ? scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80 : true
   renderSidebar(root, state, handlers)
   const body = root.querySelector<HTMLElement>(".sb-body")
-  if (body) body.scrollTop = scroll
-  if (state.view.kind === "run" && state.tab === "conversation" && nearBottom && body) body.scrollTop = body.scrollHeight
+  if (body) body.scrollTop = state.view.kind === "run" && state.tab === "conversation" && nearBottom ? body.scrollHeight : scroll
   if (focus) {
     const next = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-focus="${CSS.escape(focus)}"]`)
     if (next) {
@@ -79,11 +79,21 @@ async function follow(id: number | undefined): Promise<void> {
   state.pageTitle = tab.title ?? ""
   if (!changed) { render(); return }
   tabUrl = tab.url ?? ""
-  leaveRun()
-  Object.assign(state, { view: { kind: "home" }, page: undefined, filter: "", form: {}, launchError: undefined, importError: undefined, scope: undefined, finishedOpen: false })
+  // Another tab is another page at once; a move within a tab is only when
+  // Legato names another page (refresh).
+  if (id !== following) {
+    following = id
+    leavePage()
+  }
   await refresh()
   const draft = await takeDiscussionDraft(id).catch(() => null)
   if (draft) offerDraft(draft)
+}
+
+// Back to the page's home, the open run and its draft let go.
+function leavePage(): void {
+  leaveRun()
+  Object.assign(state, { view: { kind: "home" }, page: undefined, filter: "", form: {}, launchError: undefined, importError: undefined, scope: undefined, finishedOpen: false })
 }
 
 async function pageKey(id: number): Promise<string | undefined> {
@@ -112,7 +122,8 @@ async function refresh(): Promise<void> {
   }
   state.server = new URL(config.baseUrl).host
   if (!/^https?:/.test(tabUrl)) {
-    Object.assign(state, { conn: "unreadable", page: undefined })
+    leavePage()
+    Object.assign(state, { conn: "unreadable" })
     setBadge(null)
     render()
     return
@@ -128,6 +139,7 @@ async function refresh(): Promise<void> {
   try {
     const page = await client().page(tabUrl, await pageKey(id))
     if (mine !== generation) return
+    if (state.page && pageIdentity(state.page) !== pageIdentity(page)) leavePage()
     Object.assign(state, { conn: "ok", error: undefined, page })
     setBadge(page)
     connectSocket()
@@ -242,12 +254,18 @@ async function loadRun(id: string): Promise<void> {
     const view = await client().workflowRun(id)
     if (state.run?.id !== id) return
     state.run = { ...state.run, view, error: undefined }
-    const artifact = readableArtifact(view.artifacts)
-    if (artifact && state.run.markdown === undefined) {
-      state.run.markdown = await client().artifactText(artifact.id)
+    const artifact = artifactToRead(view.artifacts, state.run.markdownId)
+    if (artifact) {
+      const markdown = await client().artifactText(artifact.id)
+      if (state.run?.id !== id) return
+      state.run = { ...state.run, markdown, markdownId: artifact.id }
       if (!tabChosen && state.tab === "steps") state.tab = "review"
     }
-    if (state.tab === "conversation" || (runTabs(view.run, state.run.markdown).includes("conversation") && view.run.needs_attention)) followConversation(view.run.task_id)
+    const agent = liveAgentOf(view)
+    if (agent && (state.tab === "conversation" || (!tabChosen && view.run.needs_attention))) {
+      if (!tabChosen) state.tab = "conversation"
+      followConversation(agent)
+    }
     if (isOpenRun(view.run)) runTimer = window.setTimeout(() => { void loadRun(id) }, 4_000)
   } catch (error) {
     if (state.run?.id === id) state.run = { ...state.run, error: errorText(error) }
@@ -255,12 +273,12 @@ async function loadRun(id: string): Promise<void> {
   render()
 }
 
-function followConversation(taskId: string | undefined): void {
-  if (!taskId || !config || sessionTask === taskId) return
+function followConversation(agentId: string | undefined): void {
+  if (!agentId || !config || sessionTask === agentId) return
   session?.stop()
-  sessionTask = taskId
+  sessionTask = agentId
   state.conversation = { connected: false, loading: true, busy: false, items: [] }
-  session = createDiscussionSession({ baseUrl: config.baseUrl, token: config.token, taskId }, browserDependencies, (next: DiscussionState) => {
+  session = createDiscussionSession({ baseUrl: config.baseUrl, token: config.token, taskId: agentId }, browserDependencies, (next: DiscussionState) => {
     state.conversation = { connected: next.connected, loading: next.loading, busy: next.busy, items: next.items, error: next.error ?? undefined }
     render()
   })
@@ -277,8 +295,8 @@ function offerDraft(draft: string): void {
     return
   }
   pendingDraft = null
+  // Its agent is followed once the run is read (loadRun).
   openRun(run.id, "conversation")
-  followConversation(run.task_id)
   state.composer = state.composer.trim() ? `${state.composer.trim()}\n${draft}` : draft
   render()
   root.querySelector<HTMLTextAreaElement>("[data-focus='composer']")?.focus()
@@ -429,8 +447,7 @@ const handlers: SidebarHandlers = {
     tabChosen = true
     state.tab = tab
     if (tab === "conversation") {
-      const run = state.run?.view?.run ?? state.page?.runs.find((candidate) => candidate.id === state.run?.id)
-      followConversation(run?.task_id)
+      followConversation(liveAgentOf(state.run?.view))
       if (pendingDraft) { state.composer = pendingDraft; pendingDraft = null }
     }
     render()

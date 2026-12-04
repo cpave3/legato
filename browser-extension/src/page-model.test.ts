@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { PageView, PageWorkflow, WorkflowRun } from "./legato"
-import { badgeOf, groupWorkflows, importBeforeStart, launchForm, missingInputs, openRunOf, readableArtifact, refusalOf, showRun, startInputs, toggledFavorites } from "./page-model"
+import { artifactToRead, badgeOf, groupWorkflows, importBeforeStart, launchForm, liveAgentOf, missingInputs, openRunOf, pageIdentity, readableArtifact, refusalOf, showRun, startInputs, toggledFavorites } from "./page-model"
 
 function workflow(name: string, fit: PageWorkflow["fit"], extra: Partial<PageWorkflow> = {}): PageWorkflow {
   return { name, title: name, fit, fills: [], asks: [], inputs: {}, ...extra }
@@ -135,5 +135,41 @@ describe("toggledFavorites", () => {
   it("adds a workflow at the end, or takes it away", () => {
     expect(toggledFavorites(["a"], "b")).toEqual(["a", "b"])
     expect(toggledFavorites(["a", "b"], "a")).toEqual(["b"])
+  })
+})
+
+describe("liveAgentOf", () => {
+  const attempt = (id: string, extra: Record<string, string | undefined>) => ({ id, step_id: id, status: "running", ...extra })
+
+  it("is the live attempt's agent, not the run's task", () => {
+    const view = { run: run("a", "running", { task_id: "wf-card" }), attempts: [
+      attempt("1", { agent_id: "old", task_id: "old", ended_at: "2026-12-04T00:01:00Z" }),
+      attempt("2", { agent_id: "LEG-7", task_id: "LEG-7" }),
+    ] }
+    expect(liveAgentOf(view)).toBe("LEG-7")
+  })
+
+  it("is none when every attempt ended, or the run did", () => {
+    expect(liveAgentOf({ run: run("a", "running", { task_id: "wf-card" }), attempts: [attempt("1", { agent_id: "x", ended_at: "t" })] })).toBeUndefined()
+    expect(liveAgentOf({ run: run("a", "succeeded"), attempts: [attempt("1", { agent_id: "x" })] })).toBeUndefined()
+  })
+})
+
+describe("pageIdentity", () => {
+  it("is the same for a pull request's Conversation and its Files changed", () => {
+    expect(pageIdentity(page())).toBe("github.pr|cpave3/legato #567")
+    expect(pageIdentity(undefined)).toBe("")
+  })
+})
+
+describe("artifactToRead", () => {
+  const artifact = (id: string, key: string, created: string) => ({ id, run_id: "r", step_id: "s", attempt_id: "a", output_key: key, media_type: "text/markdown", size_bytes: 1, digest: "d", created_at: created })
+
+  it("reads the final review once it comes after notes, and nothing again while it is shown", () => {
+    const notes = artifact("1", "notes", "2026-12-04T00:01:00Z")
+    expect(artifactToRead([notes], undefined)?.id).toBe("1")
+    expect(artifactToRead([notes], "1")).toBeNull()
+    expect(artifactToRead([notes, artifact("2", "review", "2026-12-04T00:05:00Z")], "1")?.id).toBe("2")
+    expect(artifactToRead([notes, artifact("2", "review", "2026-12-04T00:05:00Z")], "2")).toBeNull()
   })
 })

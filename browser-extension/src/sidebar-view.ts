@@ -9,7 +9,7 @@ import { discussionStatus, renderDiscussionFeed } from "./discussion-view"
 import { linkFileReferences, type FileReference } from "./file-references"
 import type { PageView, PageWorkflow, WorkflowInput, WorkflowRun, WorkflowRunView } from "./legato"
 import { renderSafeMarkdown } from "./markdown"
-import { groupWorkflows, isOpenRun, launchForm, missingInputs, openRunOf, runLike, showRun, splitRuns, type FormValues, type Tone } from "./page-model"
+import { groupWorkflows, launchForm, liveAgentOf, missingInputs, openRunOf, runLike, showRun, splitRuns, type FormValues, type Tone } from "./page-model"
 
 export type SidebarView =
   | { kind: "home" }
@@ -51,7 +51,9 @@ export type SidebarState = {
   /** Legato refused the import: the key is a task from another provider. */
   importTaken?: boolean
   toast?: { text: string; link?: string; linkLabel?: string }
-  run?: { id: string; view?: WorkflowRunView; markdown?: string; error?: string }
+  /** markdownId is the artifact the review shows, read again when the run
+   * names another. */
+  run?: { id: string; view?: WorkflowRunView; markdown?: string; markdownId?: string; error?: string }
   tab: RunTab
   conversation?: ConversationState
   composer: string
@@ -440,12 +442,12 @@ function launch(doc: Document, state: SidebarState, page: PageView, workflow: Pa
 
 const tabLabels: Record<RunTab, string> = { steps: "Steps", review: "Review", conversation: "Conversation" }
 
-/** The tabs a run has: Review when it wrote Markdown, Conversation while its
- * agent may still answer. */
-export function runTabs(run: WorkflowRun | undefined, markdown: string | undefined): RunTab[] {
+/** The tabs a run has: Review when it wrote Markdown, Conversation while an
+ * attempt's agent may still answer. */
+export function runTabs(view: WorkflowRunView | undefined, markdown: string | undefined): RunTab[] {
   const tabs: RunTab[] = ["steps"]
   if (markdown !== undefined) tabs.push("review")
-  if (run?.task_id && isOpenRun(run)) tabs.push("conversation")
+  if (liveAgentOf(view)) tabs.push("conversation")
   return tabs
 }
 
@@ -463,7 +465,7 @@ function runView(doc: Document, state: SidebarState, handlers: SidebarHandlers):
   // The run's own steps once read, else those it was listed with.
   const withSteps = { ...run, steps: steps.length ? steps.map((step) => ({ step_id: step.step_id, title: step.title, status: step.status })) : (listed?.steps ?? run.steps) }
   const shown = showRun(withSteps)
-  const tabs = runTabs(run, current.markdown)
+  const tabs = runTabs(current.view, current.markdown)
   const tab = tabs.includes(state.tab) ? state.tab : "steps"
   body.append(runHeader(doc, run, shown))
   if (tabs.length > 1) body.append(runTabBar(doc, tabs, tab, state.conversation ? discussionStatus(state.conversation).tone === "needs" : shown.tone === "needs", handlers))
