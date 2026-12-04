@@ -66,7 +66,7 @@ func TestPlanVerdictsReachTheConductorAndTheBus(t *testing.T) {
 			bus := events.New()
 			changed := bus.Subscribe(events.EventSwarmChanged)
 			socket, verdicts := verdictListener(t)
-			app := NewApp(&fakeBoardService{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), bus, "vi", nil, nil, "", &fakeSwarmService{}, nil)
+			app := NewApp(AppOptions{Board: &fakeBoardService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Events: bus, Editor: "vi", Swarm: &fakeSwarmService{}})
 			tc.send(app, socket)
 			v := receive(t, verdicts)
 			if v.Type != "plan_verdict" || v.TaskID != "P-1" || v.Status != tc.wantStatus || v.Notes != tc.wantNotes || v.PlanPath != tc.wantPath {

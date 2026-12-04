@@ -37,10 +37,10 @@ func (f *fakeReeve) Ask(_ context.Context, brief, _ string) (string, error) {
 }
 
 func reeveApp(reeve *fakeReeve) App {
-	app := NewApp(&fakeBoardService{}, nil, &fakeAgentService{agents: []service.AgentSession{
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: &fakeAgentService{agents: []service.AgentSession{
 		{ID: 1, TaskID: "T-1", Title: "Fix the sync", AgentKind: "codex", Status: "running", Activity: "waiting"},
 		{ID: 2, TaskID: "rv-1", Title: "The Reeve", AgentKind: "claude-code", Status: "running", Reeve: true},
-	}}, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	}}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	app.SetReeve(reeve)
 	updated, _ := app.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	return updated.(App)
@@ -133,7 +133,7 @@ func TestKillingTheReevesAgentEndsItsSession(t *testing.T) {
 		{ID: 1, TaskID: "T-1", Title: "Fix the sync", AgentKind: "codex", Status: "running"},
 		{ID: 2, TaskID: "rv-1", Title: "The Reeve", AgentKind: "claude-code", Status: "running", Reeve: true},
 	}}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	app.SetReeve(reeve)
 
 	updated, cmd := app.Update(agents.KillAgentMsg{TaskID: "rv-1"})

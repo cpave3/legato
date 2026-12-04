@@ -31,7 +31,7 @@ func (r *restartingAgents) RestartAgentSwitchingSandbox(_ context.Context, taskI
 }
 
 func reloadApp(svc service.AgentService) App {
-	return NewApp(&fakeBoardService{}, nil, svc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	return NewApp(AppOptions{Board: &fakeBoardService{}, Agents: svc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 }
 
 func TestReloadingAnAgentRestartsItAndSaysSo(t *testing.T) {

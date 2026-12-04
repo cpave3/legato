@@ -456,97 +456,161 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	if err != nil {
 		return sandbox.Plan{}, err
 	}
-	for _, path := range chimeraProtectedDirs(in) {
-		if err := checkProtectedDir(in.FS, path); err != nil {
+	if err := checkChimeraProtectedDirs(in); err != nil {
+		return sandbox.Plan{}, err
+	}
+	b := newPlanBuilder(withRealPaths(in))
+	b.systemMounts()
+	for _, step := range []func() error{b.stateMounts, b.toolMounts, b.dataMounts, b.extraMounts, b.checkoutMounts} {
+		if err := step(); err != nil {
 			return sandbox.Plan{}, err
 		}
 	}
-	if in.AgentKind == "chimera" {
-		if tree, ok := in.FS.(interface{ CheckHookTree(string) error }); ok {
-			if err := tree.CheckHookTree(filepath.Join(in.Home, ".chimera/hooks")); err != nil {
-				return sandbox.Plan{}, err
-			}
-		}
+	b.sessionMounts()
+	b.wrapperMounts()
+	if err := b.engramMounts(); err != nil {
+		return sandbox.Plan{}, err
 	}
-	// Every path is checked and mounted where it really is, so a link (a
-	// /home that is var/home) can neither hide a credential from the check
-	// nor clash with the system's own links.
-	if resolver, ok := in.FS.(interface{ Real(string) string }); ok {
-		real := func(p string) string {
-			if p == "" {
-				return p
-			}
-			return resolver.Real(p)
-		}
-		in.Home, in.WorkDir, in.DataDir, in.ConfigPath = real(in.Home), real(in.WorkDir), real(in.DataDir), real(in.ConfigPath)
-		in.ScratchDir = real(in.ScratchDir)
-		in.JobDir = real(in.JobDir)
-		in.BinaryPath, in.GitCommonDir, in.AgentFilesDir, in.PastedImagesDir = real(in.BinaryPath), real(in.GitCommonDir), real(in.AgentFilesDir), real(in.PastedImagesDir)
-		in.ChimeraSecretDir = real(in.ChimeraSecretDir)
-		in.CapabilitiesDir, in.SkillsDir, in.ManagedHooksDir, in.PluginsDir = real(in.CapabilitiesDir), real(in.SkillsDir), real(in.ManagedHooksDir), real(in.PluginsDir)
-		in.RepoCache = real(in.RepoCache)
-		in.CredentialWrapperDir, in.GHConfigDir = real(in.CredentialWrapperDir), real(in.GHConfigDir)
-		in.SSHConfigDir, in.KnownHosts = real(in.SSHConfigDir), real(in.KnownHosts)
-		installs := make(map[string][]string, len(in.ToolInstalls))
-		for kind, paths := range in.ToolInstalls {
-			for _, p := range paths {
-				installs[kind] = append(installs[kind], real(p))
-			}
-		}
-		in.ToolInstalls = installs
-		in.ToolState = realPaths(in.ToolState, real)
-		in.ClaudeConfigDir = real(in.ClaudeConfigDir)
-		in.ProtectedClaudeAccounts = realPaths(in.ProtectedClaudeAccounts, real)
-		in.GH.Wrapper, in.GH.Real, in.GH.RealMount = real(in.GH.Wrapper), real(in.GH.Real), real(in.GH.RealMount)
-		in.GH.Overlays = realPaths(in.GH.Overlays, real)
-		in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
-		in.Blind = in.Blind.resolved(real)
-		extra := make([]SandboxPath, len(in.Extra))
-		for i, e := range in.Extra {
-			extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
-		}
-		in.Extra = extra
-	}
-	no := forbidden(in)
-	scratchRoot := scratchFor(in).Root
-	check := func(path string) error {
-		if err := inProtectedClaudeAccount(in.ProtectedClaudeAccounts, path); err != nil {
+	b.mounts = append(b.mounts, linkTargetMounts(b.in, b.mounts, b.no)...)
+	b.dropOthersScratch()
+	b.order(b.hides())
+	b.setEnv()
+	return b.plan, nil
+}
+
+// checkChimeraProtectedDirs refuses a Chimera sandbox whose mods or hooks
+// folder could be replaced from inside.
+func checkChimeraProtectedDirs(in SandboxPlanInput) error {
+	for _, path := range chimeraProtectedDirs(in) {
+		if err := checkProtectedDir(in.FS, path); err != nil {
 			return err
 		}
-		// The scratch folder before the exemptions: one inside the
-		// repository cache is no less private.
-		if inOthersScratch(in, scratchRoot, path) {
-			return fmt.Errorf("%s is in the sandboxes' scratch folder, which holds other agents' /tmp and home", path)
-		}
-		if allowedInside(in, path) {
-			return nil
-		}
-		for _, f := range no {
-			if within(path, f) {
-				return fmt.Errorf("%s holds credentials or Legato's own state, which an agent in the sandbox must not see", path)
-			}
-		}
+	}
+	if in.AgentKind != "chimera" {
 		return nil
 	}
-	scratch := scratchFor(in)
-	plan := sandbox.Plan{Home: in.Home, Chdir: in.WorkDir, Setenv: map[string]string{
+	if tree, ok := in.FS.(interface{ CheckHookTree(string) error }); ok {
+		return tree.CheckHookTree(filepath.Join(in.Home, ".chimera/hooks"))
+	}
+	return nil
+}
+
+// withRealPaths is in with every path where it really is, so a link (a
+// /home that is var/home) can neither hide a credential from the check nor
+// clash with the system's own links. An FS that cannot say leaves in as it
+// is.
+func withRealPaths(in SandboxPlanInput) SandboxPlanInput {
+	resolver, ok := in.FS.(interface{ Real(string) string })
+	if !ok {
+		return in
+	}
+	real := func(p string) string {
+		if p == "" {
+			return p
+		}
+		return resolver.Real(p)
+	}
+	in.Home, in.WorkDir, in.DataDir, in.ConfigPath = real(in.Home), real(in.WorkDir), real(in.DataDir), real(in.ConfigPath)
+	in.ScratchDir = real(in.ScratchDir)
+	in.JobDir = real(in.JobDir)
+	in.BinaryPath, in.GitCommonDir, in.AgentFilesDir, in.PastedImagesDir = real(in.BinaryPath), real(in.GitCommonDir), real(in.AgentFilesDir), real(in.PastedImagesDir)
+	in.ChimeraSecretDir = real(in.ChimeraSecretDir)
+	in.CapabilitiesDir, in.SkillsDir, in.ManagedHooksDir, in.PluginsDir = real(in.CapabilitiesDir), real(in.SkillsDir), real(in.ManagedHooksDir), real(in.PluginsDir)
+	in.RepoCache = real(in.RepoCache)
+	in.CredentialWrapperDir, in.GHConfigDir = real(in.CredentialWrapperDir), real(in.GHConfigDir)
+	in.SSHConfigDir, in.KnownHosts = real(in.SSHConfigDir), real(in.KnownHosts)
+	installs := make(map[string][]string, len(in.ToolInstalls))
+	for kind, paths := range in.ToolInstalls {
+		for _, p := range paths {
+			installs[kind] = append(installs[kind], real(p))
+		}
+	}
+	in.ToolInstalls = installs
+	in.ToolState = realPaths(in.ToolState, real)
+	in.ClaudeConfigDir = real(in.ClaudeConfigDir)
+	in.ProtectedClaudeAccounts = realPaths(in.ProtectedClaudeAccounts, real)
+	in.GH.Wrapper, in.GH.Real, in.GH.RealMount = real(in.GH.Wrapper), real(in.GH.Real), real(in.GH.RealMount)
+	in.GH.Overlays = realPaths(in.GH.Overlays, real)
+	in.Engram.Binary, in.Engram.Store = real(in.Engram.Binary), real(in.Engram.Store)
+	in.Blind = in.Blind.resolved(real)
+	extra := make([]SandboxPath, len(in.Extra))
+	for i, e := range in.Extra {
+		extra[i] = SandboxPath{Path: real(e.Path), Access: e.Access}
+	}
+	in.Extra = extra
+	return in
+}
+
+// planBuilder makes one sandbox's plan: its mounts in the order they are
+// added, then the covers over what they hold that the sandbox must not see.
+type planBuilder struct {
+	in      SandboxPlanInput // every path where it really is
+	no      []string         // the forbidden paths
+	scratch SandboxScratch
+	plan    sandbox.Plan
+	mounts  []sandbox.Mount
+}
+
+func newPlanBuilder(in SandboxPlanInput) *planBuilder {
+	b := &planBuilder{in: in, no: forbidden(in), scratch: scratchFor(in)}
+	b.plan = sandbox.Plan{Home: in.Home, Chdir: in.WorkDir, Setenv: map[string]string{
 		"LEGATO_SANDBOXED": "1", "TMPDIR": "/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1",
 	}}
-	if scratch.Root != "" {
-		plan.HomeSource = scratch.Home(in.ExecutionID)
+	if b.scratch.Root != "" {
+		b.plan.HomeSource = b.scratch.Home(in.ExecutionID)
 	}
-	var mounts []sandbox.Mount
-	add := func(path string, kind sandbox.Kind) {
-		info := in.FS.Probe(path)
-		if !info.Exists {
-			return
-		}
-		if info.Link != "" {
-			mounts = append(mounts, sandbox.Mount{Kind: sandbox.Symlink, Path: path, Target: info.Link})
-			return
-		}
-		mounts = append(mounts, sandbox.Mount{Kind: kind, Path: path})
+	b.plan.NoNetwork = in.Action
+	return b
+}
+
+// add mounts path as kind, or as the link it is, when it exists.
+func (b *planBuilder) add(path string, kind sandbox.Kind) {
+	info := b.in.FS.Probe(path)
+	if !info.Exists {
+		return
 	}
+	if info.Link != "" {
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.Symlink, Path: path, Target: info.Link})
+		return
+	}
+	b.mounts = append(b.mounts, sandbox.Mount{Kind: kind, Path: path})
+}
+
+// check refuses a path the sandbox must not see.
+func (b *planBuilder) check(path string) error {
+	in := b.in
+	if err := inProtectedClaudeAccount(in.ProtectedClaudeAccounts, path); err != nil {
+		return err
+	}
+	// The scratch folder before the exemptions: one inside the repository
+	// cache is no less private.
+	if inOthersScratch(in, b.scratch.Root, path) {
+		return fmt.Errorf("%s is in the sandboxes' scratch folder, which holds other agents' /tmp and home", path)
+	}
+	if allowedInside(in, path) {
+		return nil
+	}
+	for _, f := range b.no {
+		if within(path, f) {
+			return fmt.Errorf("%s holds credentials or Legato's own state, which an agent in the sandbox must not see", path)
+		}
+	}
+	return nil
+}
+
+// checkAdd mounts path as kind once check allows it.
+func (b *planBuilder) checkAdd(path string, kind sandbox.Kind) error {
+	if err := b.check(path); err != nil {
+		return err
+	}
+	b.add(path, kind)
+	return nil
+}
+
+// systemMounts are the system's folders, the ssh configuration, the
+// execution's own /tmp and, with the default mounts, the toolchains.
+func (b *planBuilder) systemMounts() {
+	in := b.in
 	for _, p := range systemPaths {
 		// The home folder starts empty. A /home that holds it is made again
 		// as the link it is on a host where it is one (var/home); a /home
@@ -554,95 +618,128 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		if within(in.Home, p) && in.FS.Probe(p).Link == "" {
 			continue
 		}
-		add(p, sandbox.ReadOnly)
+		b.add(p, sandbox.ReadOnly)
 	}
-	mounts = append(mounts, sshConfigMounts(in)...)
+	b.mounts = append(b.mounts, sshConfigMounts(in)...)
 	// /tmp is the execution's own, on the host's disk, so the host can read
 	// what an agent writes there (a screenshot it shows), and none of it is
 	// held in memory.
-	mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: scratch.Tmp(in.ExecutionID), Dest: "/tmp"})
-	if in.DefaultMounts {
-		for _, p := range systemToolchains {
-			add(p, sandbox.ReadOnly)
-		}
-		for _, rel := range toolchainsRO {
-			add(filepath.Join(in.Home, rel), sandbox.ReadOnly)
-		}
-		for _, rel := range toolchainsRW {
-			add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
-		}
-		if nuget, ok := nugetPackagesEnv(in.Home, mounts); ok {
-			plan.Setenv["NUGET_PACKAGES"] = nuget
-		}
+	b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: b.scratch.Tmp(in.ExecutionID), Dest: "/tmp"})
+	if !in.DefaultMounts {
+		return
 	}
+	for _, p := range systemToolchains {
+		b.add(p, sandbox.ReadOnly)
+	}
+	for _, rel := range toolchainsRO {
+		b.add(filepath.Join(in.Home, rel), sandbox.ReadOnly)
+	}
+	for _, rel := range toolchainsRW {
+		b.add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
+	}
+	if nuget, ok := nugetPackagesEnv(in.Home, b.mounts); ok {
+		b.plan.Setenv["NUGET_PACKAGES"] = nuget
+	}
+}
+
+// stateMounts are the agent tool's state: a blind session's login and
+// settings, a Claude account's, or the tool's usual folders; then Chimera's
+// mods and hooks, read-only.
+func (b *planBuilder) stateMounts() error {
+	in := b.in
 	statePaths := agentState[in.AgentKind]
 	if in.Blind != nil {
 		// Its login and settings only, never the whole of the tool's state.
-		if err := blindStateMounts(in, add, check, &mounts); err != nil {
-			return sandbox.Plan{}, err
+		if err := blindStateMounts(in, b.add, b.check, &b.mounts); err != nil {
+			return err
 		}
 		statePaths = nil
 	} else if usesClaudeAccount(in) {
-		if err := claudeAccountStateMounts(in, add, check); err != nil {
-			return sandbox.Plan{}, err
+		if err := claudeAccountStateMounts(in, b.add, b.check); err != nil {
+			return err
 		}
 		statePaths = nil
 	}
 	for _, rel := range statePaths {
-		add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
+		b.add(filepath.Join(in.Home, rel), sandbox.ReadWrite)
 	}
 	for _, path := range chimeraProtectedDirs(in) {
-		add(path, sandbox.ReadOnly)
+		b.add(path, sandbox.ReadOnly)
 	}
+	return nil
+}
+
+// toolMounts are the tool's state beyond its usual folders, read-write, and
+// its own installation, read-only.
+func (b *planBuilder) toolMounts() error {
+	in := b.in
 	for _, path := range in.ToolState {
 		path = filepath.Clean(path)
-		usual := path == in.ClaudeConfigDir
-		for _, rel := range agentState[in.AgentKind] {
-			usual = usual || path == filepath.Join(in.Home, rel)
-		}
-		if usual {
+		if b.usualToolState(path) {
 			continue
 		}
-		if err := check(path); err != nil {
-			return sandbox.Plan{}, err
+		if err := b.checkAdd(path, sandbox.ReadWrite); err != nil {
+			return err
 		}
-		add(path, sandbox.ReadWrite)
 	}
 	for _, path := range in.ToolInstalls[in.AgentKind] {
-		path = filepath.Clean(path)
-		if err := check(path); err != nil {
-			return sandbox.Plan{}, err
-		}
-		add(path, sandbox.ReadOnly)
-	}
-	plan.NoNetwork = in.Action
-	for _, path := range dataFolderMounts(in) {
-		add(path, sandbox.ReadOnly)
-	}
-	if !in.Action && in.DataDir != "" {
-		if err := repositoryCacheMount(in, add); err != nil {
-			return sandbox.Plan{}, err
+		if err := b.checkAdd(filepath.Clean(path), sandbox.ReadOnly); err != nil {
+			return err
 		}
 	}
-	for _, extra := range in.Extra {
-		path := filepath.Clean(extra.Path)
-		if err := check(path); err != nil {
-			return sandbox.Plan{}, err
+	return nil
+}
+
+// usualToolState says whether path is a state folder stateMounts handles.
+func (b *planBuilder) usualToolState(path string) bool {
+	if path == b.in.ClaudeConfigDir {
+		return true
+	}
+	for _, rel := range agentState[b.in.AgentKind] {
+		if path == filepath.Join(b.in.Home, rel) {
+			return true
 		}
+	}
+	return false
+}
+
+// dataMounts are the parts of Legato's data folder a session sees.
+func (b *planBuilder) dataMounts() error {
+	for _, path := range dataFolderMounts(b.in) {
+		b.add(path, sandbox.ReadOnly)
+	}
+	if b.in.Action || b.in.DataDir == "" {
+		return nil
+	}
+	return repositoryCacheMount(b.in, b.add)
+}
+
+// extraMounts are the configured mounts and resources.
+func (b *planBuilder) extraMounts() error {
+	for _, extra := range b.in.Extra {
 		kind := sandbox.ReadOnly
 		if extra.Access == "write" {
 			kind = sandbox.ReadWrite
 		}
-		add(path, kind)
+		if err := b.checkAdd(filepath.Clean(extra.Path), kind); err != nil {
+			return err
+		}
 	}
-	if err := check(filepath.Clean(in.WorkDir)); err != nil {
-		return sandbox.Plan{}, err
+	return nil
+}
+
+// checkoutMounts are the working directory and its git folder, writable
+// unless the checkout is read-only or thrown away.
+func (b *planBuilder) checkoutMounts() error {
+	in := b.in
+	if err := b.check(filepath.Clean(in.WorkDir)); err != nil {
+		return err
 	}
 	// A linked worktree's files often link into its main checkout (an
 	// untracked settings file), so the main checkout is seen read-only,
 	// mounted first so the worktree and the main .git stay writable on top.
-	if main := mainCheckout(in); main != "" && !within(in.GitCommonDir, in.WorkDir) && check(main) == nil {
-		add(main, sandbox.ReadOnly)
+	if main := mainCheckout(in); main != "" && !within(in.GitCommonDir, in.WorkDir) && b.check(main) == nil {
+		b.add(main, sandbox.ReadOnly)
 	}
 	checkout := sandbox.ReadWrite
 	if in.ReadOnlyCheckout {
@@ -651,105 +748,140 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 			checkout = sandbox.Overlay
 		}
 	}
-	add(in.WorkDir, checkout)
-	if in.GitCommonDir != "" && !within(in.GitCommonDir, in.WorkDir) {
-		if err := check(in.GitCommonDir); err != nil {
-			return sandbox.Plan{}, err
-		}
-		add(in.GitCommonDir, checkout)
+	b.add(in.WorkDir, checkout)
+	if in.GitCommonDir == "" || within(in.GitCommonDir, in.WorkDir) {
+		return nil
 	}
+	return b.checkAdd(in.GitCommonDir, checkout)
+}
+
+// sessionMounts are the session's own files and sockets, read-only.
+func (b *planBuilder) sessionMounts() {
+	in := b.in
 	for _, p := range []string{in.AgentFilesDir, in.PastedImagesDir, in.CapabilitiesDir, in.CredentialWrapperDir, in.GHConfigDir, in.BinaryPath} {
 		if p != "" {
-			add(p, sandbox.ReadOnly)
+			b.add(p, sandbox.ReadOnly)
 		}
 	}
 	if in.BrokerSocket != "" {
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.BrokerSocket)})
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.BrokerSocket)})
 	}
 	if in.SSHSocket != "" {
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: sshSocketMount(in)})
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: sshSocketMount(in)})
 	}
 	if in.DockerSocket != "" {
 		// The folder, so a socket made again by another serving process is
 		// seen without a reload.
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.DockerSocket)})
-		plan.Setenv["DOCKER_HOST"] = "unix://" + in.DockerSocket
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: filepath.Dir(in.DockerSocket)})
+		b.plan.Setenv["DOCKER_HOST"] = "unix://" + in.DockerSocket
 	}
+}
+
+// wrapperMounts put Legato's gh and az wrappers over every real command of
+// their name, with the real one where the wrapper finds it.
+func (b *planBuilder) wrapperMounts() {
 	for _, w := range []struct {
 		SandboxWrapper
 		env string
-	}{{in.GH, "LEGATO_GH_REAL"}, {in.Az, "LEGATO_AZ_REAL"}} {
-		if w.Wrapper == "" || w.Real == "" || w.RealMount == "" || !in.FS.Probe(w.Wrapper).Exists || !in.FS.Probe(w.Real).Exists {
+	}{{b.in.GH, "LEGATO_GH_REAL"}, {b.in.Az, "LEGATO_AZ_REAL"}} {
+		if w.Wrapper == "" || w.Real == "" || w.RealMount == "" || !b.in.FS.Probe(w.Wrapper).Exists || !b.in.FS.Probe(w.Real).Exists {
 			continue
 		}
 		// The real command first, before its own path is covered by the wrapper.
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: w.Real, Dest: w.RealMount})
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: w.Real, Dest: w.RealMount})
 		for _, path := range w.Overlays {
-			if in.FS.Probe(path).Exists {
-				mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: w.Wrapper, Dest: path})
+			if b.in.FS.Probe(path).Exists {
+				b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: w.Wrapper, Dest: path})
 			}
 		}
-		plan.Setenv[w.env] = w.RealMount
+		b.plan.Setenv[w.env] = w.RealMount
 		if w.env == "LEGATO_AZ_REAL" {
 			// az keeps its account in the sandbox's own ~/.azure.
-			plan.Unsetenv = append(plan.Unsetenv, "AZURE_CONFIG_DIR")
+			b.plan.Unsetenv = append(b.plan.Unsetenv, "AZURE_CONFIG_DIR")
 		}
 	}
-	if in.Engram.Store != "" {
-		store := filepath.Clean(in.Engram.Store)
-		if !in.FS.Probe(store).Exists {
-			return sandbox.Plan{}, fmt.Errorf("engram's store %s is missing", store)
-		}
-		if err := check(store); err != nil {
-			return sandbox.Plan{}, err
-		}
-		mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: store})
-		if in.Engram.Binary != "" && in.Engram.BinMount != "" && in.FS.Probe(in.Engram.Binary).Exists {
-			mounts = append(mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: in.Engram.Binary, Dest: in.Engram.BinMount})
-		}
+}
+
+// engramMounts are an engram session's whole store, read-write, and its
+// binary, read-only.
+func (b *planBuilder) engramMounts() error {
+	in := b.in
+	if in.Engram.Store == "" {
+		return nil
 	}
-	mounts = append(mounts, linkTargetMounts(in, mounts, no)...)
-	// Nothing at or inside the scratch folder is mounted by its path but
-	// this execution's own: a default mount that is the scratch folder (a
-	// cache, /opt) would show every execution the others' /tmp and home.
-	if root := scratch.Root; root != "" {
-		kept := mounts[:0]
-		for _, m := range mounts {
-			if m.Dest == "" && inOthersScratch(in, root, m.Path) {
-				continue
-			}
-			kept = append(kept, m)
-		}
-		mounts = kept
+	store := filepath.Clean(in.Engram.Store)
+	if !in.FS.Probe(store).Exists {
+		return fmt.Errorf("engram's store %s is missing", store)
 	}
-	// Hide each forbidden path that a mount above holds.
+	if err := b.check(store); err != nil {
+		return err
+	}
+	b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadWrite, Path: store})
+	if in.Engram.Binary != "" && in.Engram.BinMount != "" && in.FS.Probe(in.Engram.Binary).Exists {
+		b.mounts = append(b.mounts, sandbox.Mount{Kind: sandbox.ReadOnly, Path: in.Engram.Binary, Dest: in.Engram.BinMount})
+	}
+	return nil
+}
+
+// dropOthersScratch: nothing at or inside the scratch folder is mounted by
+// its path but this execution's own: a default mount that is the scratch
+// folder (a cache, /opt) would show every execution the others' /tmp and
+// home.
+func (b *planBuilder) dropOthersScratch() {
+	root := b.scratch.Root
+	if root == "" {
+		return
+	}
+	kept := b.mounts[:0]
+	for _, m := range b.mounts {
+		if m.Dest == "" && inOthersScratch(b.in, root, m.Path) {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	b.mounts = kept
+}
+
+// hides cover each forbidden path that a mount holds, and Chimera's secret
+// folder.
+func (b *planBuilder) hides() []sandbox.Mount {
 	var hides []sandbox.Mount
 	seen := map[string]bool{}
-	for _, f := range no {
-		info := in.FS.Probe(f)
+	for _, f := range b.no {
+		info := b.in.FS.Probe(f)
 		// The scratch folder is covered even inside an exempt mount (the
 		// repository cache).
-		if !info.Exists || (allowedInside(in, f) && !coveredInsideExemptMounts(in, scratchRoot, f)) || seen[f] {
+		if !info.Exists || (allowedInside(b.in, f) && !coveredInsideExemptMounts(b.in, b.scratch.Root, f)) || seen[f] {
 			continue
 		}
 		seen[f] = true
-		for _, m := range mounts {
-			if !binds(m.Kind) {
-				continue
+		if b.heldByAMount(f) {
+			kind := sandbox.Hide
+			if info.Dir {
+				kind = sandbox.HideDir
 			}
-			if m.Dest == "" && within(f, m.Path) && f != m.Path {
-				kind := sandbox.Hide
-				if info.Dir {
-					kind = sandbox.HideDir
-				}
-				hides = append(hides, sandbox.Mount{Kind: kind, Path: f})
-				break
-			}
+			hides = append(hides, sandbox.Mount{Kind: kind, Path: f})
 		}
 	}
-	if in.ChimeraSecretDir != "" {
-		hides = append(hides, sandbox.Mount{Kind: sandbox.HideDir, Path: in.ChimeraSecretDir})
+	if b.in.ChimeraSecretDir != "" {
+		hides = append(hides, sandbox.Mount{Kind: sandbox.HideDir, Path: b.in.ChimeraSecretDir})
 	}
+	return hides
+}
+
+// heldByAMount says whether a mount binds a folder that holds path.
+func (b *planBuilder) heldByAMount(path string) bool {
+	for _, m := range b.mounts {
+		if binds(m.Kind) && m.Dest == "" && within(path, m.Path) && path != m.Path {
+			return true
+		}
+	}
+	return false
+}
+
+// order puts the mounts, then hides, in the plan in the order bwrap needs,
+// each overlay with its throwaway layer.
+func (b *planBuilder) order(hides []sandbox.Mount) {
 	// bwrap mounts in order and a later mount covers an earlier one, so
 	// every mount and cover goes after everything that holds it: ordered by
 	// the depth of its path inside, the order above kept between equals. A
@@ -758,18 +890,27 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 	// data folder, inside a mounted home), and before any mount inside it
 	// (the job clone, Legato's mod and its repository cache are in the data
 	// folder), which it would otherwise cover in turn.
-	plan.Mounts = append(mounts, hides...)
-	sort.SliceStable(plan.Mounts, func(i, j int) bool {
-		return mountDepth(plan.Mounts[i]) < mountDepth(plan.Mounts[j])
+	b.plan.Mounts = append(b.mounts, hides...)
+	sort.SliceStable(b.plan.Mounts, func(i, j int) bool {
+		return mountDepth(b.plan.Mounts[i]) < mountDepth(b.plan.Mounts[j])
 	})
+	if b.scratch.Root == "" {
+		return
+	}
 	// A throwaway layer is on disk too, one folder per overlay.
 	n := 0
-	for i := range plan.Mounts {
-		if plan.Mounts[i].Kind == sandbox.Overlay && scratch.Root != "" {
-			plan.Mounts[i].Upper, plan.Mounts[i].Work = scratch.overlay(in.ExecutionID, n)
+	for i := range b.plan.Mounts {
+		if b.plan.Mounts[i].Kind == sandbox.Overlay {
+			b.plan.Mounts[i].Upper, b.plan.Mounts[i].Work = b.scratch.overlay(b.in.ExecutionID, n)
 			n++
 		}
 	}
+}
+
+// setEnv sets the git identity and the session's own secrets, and unsets
+// those the pane inherits.
+func (b *planBuilder) setEnv() {
+	in, plan := b.in, &b.plan
 	if in.GitIdentity[0] != "" {
 		plan.Setenv["GIT_AUTHOR_NAME"], plan.Setenv["GIT_COMMITTER_NAME"] = in.GitIdentity[0], in.GitIdentity[0]
 	}
@@ -791,7 +932,6 @@ func BuildSandboxPlan(in SandboxPlanInput) (sandbox.Plan, error) {
 		plan.Unsetenv = slices.DeleteFunc(plan.Unsetenv, func(name string) bool { return name == "DOCKER_HOST" })
 		plan.Unsetenv = append(plan.Unsetenv, "DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH", "DOCKER_CONFIG")
 	}
-	return plan, nil
 }
 
 // realPaths is each of paths where it really is, in the same order.

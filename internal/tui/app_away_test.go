@@ -60,7 +60,7 @@ func (f *awayBoard) UpdateTaskWorkspace(_ context.Context, id string, _ *int) er
 func newAwayApp(t *testing.T) (App, *awayBoard) {
 	t.Helper()
 	svc := &awayBoard{}
-	app := NewApp(svc, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "vi", nil, nil, "", &fakeSwarmService{}, nil)
+	app := NewApp(AppOptions{Board: svc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Editor: "vi", Swarm: &fakeSwarmService{}})
 	app.SetWorktreeService(&fakeWorktreeService{})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 160, Height: 40})
 	app, _ = updateApp(app, app.board.Init()())

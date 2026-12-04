@@ -230,7 +230,7 @@ func (f *fakeSyncService) PushMove(_ context.Context, taskID, targetColumn strin
 
 func TestMoveSelectedUsesSyncAwareMove(t *testing.T) {
 	syncSvc := &fakeSyncService{}
-	app := NewApp(&fakeBoardService{}, syncSvc, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Sync: syncSvc, Icons: theme.NewIcons("unicode")})
 
 	_, _ = app.handleMoveSelected(overlay.MoveSelectedMsg{TaskID: "REX-1", TargetColumn: "Triage"})
 
@@ -242,7 +242,7 @@ func TestMoveSelectedUsesSyncAwareMove(t *testing.T) {
 func TestCardMovedEventReloadsBoard(t *testing.T) {
 	bus := events.New()
 	boardSvc := &fakeBoardService{}
-	app := NewApp(boardSvc, nil, nil, nil, nil, theme.NewIcons("unicode"), bus, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Icons: theme.NewIcons("unicode"), Events: bus})
 
 	if app.cardMoveSub == nil {
 		t.Fatal("card move subscription not configured")
@@ -344,20 +344,20 @@ func (f *fakeSwarmService) HandleAgentDied(_ context.Context, _, _, _ string)   
 func (f *fakeSwarmService) StartEventLoop(_ context.Context) func()             { return func() {} }
 
 func newTestApp() App {
-	return NewApp(&fakeBoardService{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	return NewApp(AppOptions{Board: &fakeBoardService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 }
 
 func newTestAppWithBoardService(svc *fakeBoardService) App {
-	return NewApp(svc, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	return NewApp(AppOptions{Board: svc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 }
 
 func newTestAppWithSwarm() App {
-	return NewApp(&fakeBoardService{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", &fakeSwarmService{}, nil)
+	return NewApp(AppOptions{Board: &fakeBoardService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Swarm: &fakeSwarmService{}})
 }
 
 func newTestAppWithRecordingSwarm() (App, *fakeSwarmService) {
 	svc := &fakeSwarmService{}
-	return NewApp(&fakeBoardService{}, nil, nil, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", svc, nil), svc
+	return NewApp(AppOptions{Board: &fakeBoardService{}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), Swarm: svc}), svc
 }
 
 func updateApp(a App, msg tea.Msg) (App, tea.Cmd) {
@@ -398,10 +398,10 @@ func (f *fakeReviewService) ReviewBadgeStates(context.Context) (map[string]servi
 
 func TestCreateOverlayPrefersConfiguredWorkspaceDefault(t *testing.T) {
 	workID, personalID := 1, 2
-	app := NewApp(&fakeBoardService{}, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", []service.Workspace{
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Icons: theme.NewIcons("unicode"), Workspaces: []service.Workspace{
 		{ID: workID, Name: "Work"},
 		{ID: personalID, Name: "Personal"},
-	}, nil, "", nil, nil)
+	}})
 	app.SetWorkspaceDefaults(&personalID, &workID)
 
 	model, _ := app.openCreateOverlay()
@@ -420,10 +420,10 @@ func TestCreateOverlayPrefersConfiguredWorkspaceDefault(t *testing.T) {
 
 func TestImportOverlayPrefillsConfiguredImportWorkspace(t *testing.T) {
 	workID, personalID := 1, 2
-	app := NewApp(&fakeBoardService{}, &fakeSyncService{}, nil, nil, nil, theme.NewIcons("unicode"), nil, "", []service.Workspace{
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Sync: &fakeSyncService{}, Icons: theme.NewIcons("unicode"), Workspaces: []service.Workspace{
 		{ID: workID, Name: "Work"},
 		{ID: personalID, Name: "Personal"},
-	}, nil, "", nil, nil)
+	}})
 	app.SetWorkspaceDefaults(&personalID, &workID)
 
 	model, _ := app.openImportOverlay()
@@ -482,7 +482,7 @@ func TestReviewQuestionInputTakesGlobalHelpKey(t *testing.T) {
 
 func TestTargetedPRActionClearsProgressOnError(t *testing.T) {
 	prSvc := &fakeTargetedPRService{err: errors.New("GitHub API: rate_limit")}
-	app := NewApp(&fakeBoardService{}, nil, nil, prSvc, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, PRs: prSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	model, cmd := app.runTargetedPRAction("REX-1", true)
 	app = model.(App)
 	updated, expiryCmd := app.Update(cmd())
@@ -509,7 +509,7 @@ func TestTargetedPRActionClearsProgressAndShowsOutcome(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			prSvc := &fakeTargetedPRService{status: test.meta}
-			app := NewApp(&fakeBoardService{}, nil, nil, prSvc, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+			app := NewApp(AppOptions{Board: &fakeBoardService{}, PRs: prSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 			model, cmd := app.runTargetedPRAction("REX-1", true)
 			app = model.(App)
 			if !strings.Contains(app.statusBar.View(), "rediscovering") {
@@ -532,7 +532,7 @@ func TestTargetedPRActionClearsProgressAndShowsOutcome(t *testing.T) {
 
 func TestAppRoutesControlPRShortcutsWithoutOverridingReports(t *testing.T) {
 	prSvc := &fakeTargetedPRService{}
-	app := NewApp(&fakeBoardService{}, nil, nil, prSvc, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, PRs: prSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	load := app.board.Init()
 	loaded, _ := app.Update(load())
 	app = loaded.(App)
@@ -1103,7 +1103,7 @@ func TestWorktreeHookRefreshShowsIconWithoutClearingPendingProgress(t *testing.T
 		createStarted: make(chan string, 1),
 		createRelease: make(chan struct{}),
 	}
-	app := NewApp(boardSvc, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Icons: theme.NewIcons("unicode")})
 	app.SetWorktreeService(worktrees)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app, _ = updateApp(app, app.board.Init()())
@@ -1132,7 +1132,7 @@ func TestWorktreeHookRefreshShowsIconWithoutClearingPendingProgress(t *testing.T
 }
 
 func TestImportKeyOpensOverlayWhenSyncAvailable(t *testing.T) {
-	app := NewApp(&fakeBoardService{}, &fakeSyncService{}, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Sync: &fakeSyncService{}, Icons: theme.NewIcons("unicode")})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1161,7 +1161,7 @@ func TestImportSelectedShowsProgressWhileRequestIsPending(t *testing.T) {
 		importRelease: make(chan struct{}),
 		board:         boardSvc,
 	}
-	app := NewApp(boardSvc, syncSvc, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Sync: syncSvc, Icons: theme.NewIcons("unicode")})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app, _ = updateApp(app, board.OpenImportMsg{})
 
@@ -1193,7 +1193,7 @@ func TestImportSelectedShowsProgressWhileRequestIsPending(t *testing.T) {
 func TestImportSuccessKeepsProgressUntilTicketAppearsOnBoard(t *testing.T) {
 	boardSvc := &fakeBoardService{}
 	syncSvc := &fakeSyncService{board: boardSvc}
-	app := NewApp(boardSvc, syncSvc, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Sync: syncSvc, Icons: theme.NewIcons("unicode")})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app, _ = updateApp(app, board.OpenImportMsg{})
 
@@ -1219,7 +1219,7 @@ func TestImportSuccessKeepsProgressUntilTicketAppearsOnBoard(t *testing.T) {
 func TestImportFailureClearsProgressAndShowsError(t *testing.T) {
 	boardSvc := &fakeBoardService{}
 	syncSvc := &fakeSyncService{importErr: errors.New("jira timed out")}
-	app := NewApp(boardSvc, syncSvc, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Sync: syncSvc, Icons: theme.NewIcons("unicode")})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 	app, _ = updateApp(app, board.OpenImportMsg{})
 
@@ -1238,7 +1238,7 @@ func TestImportFailureClearsProgressAndShowsError(t *testing.T) {
 }
 
 func TestImportCancelledClosesOverlay(t *testing.T) {
-	app := NewApp(&fakeBoardService{}, &fakeSyncService{}, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Sync: &fakeSyncService{}, Icons: theme.NewIcons("unicode")})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1254,7 +1254,6 @@ func TestImportCancelledClosesOverlay(t *testing.T) {
 
 func TestTitleEditOverlayOpenAndClose(t *testing.T) {
 	app := initTestApp()
-	// Open title edit overlay from detail
 	app, _ = updateApp(app, detail.OpenTitleEditOverlay{TaskID: "REX-1", Title: "Test"})
 	if app.overlayType != overlayTitleEdit {
 		t.Fatalf("overlayType = %d, want overlayTitleEdit", app.overlayType)
@@ -1590,7 +1589,7 @@ func TestDurationDataFlowsToBoard(t *testing.T) {
 		},
 	}
 
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Icons: theme.NewIcons("unicode")})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1669,7 +1668,7 @@ func TestReportLoadedMsgForwardedRegardlessOfView(t *testing.T) {
 func TestAKeyOpensTaskSpawnOverlay(t *testing.T) {
 	// CaptureOutput error means agent is not running; overlay opens instead of spawning
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/workspace", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/workspace"})
 	// Init + load board data
 	cmd := app.Init()
 	if cmd != nil {
@@ -1700,7 +1699,7 @@ func TestAKeySwitchesToAgentViewWhenRunning(t *testing.T) {
 			{TaskID: "REX-1", Status: "running"},
 		},
 	}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1725,7 +1724,7 @@ func TestAKeySwitchesToAgentViewWhenRunning(t *testing.T) {
 func TestTaskAgentSpawnDefaultsToRememberedDirectory(t *testing.T) {
 	boardSvc := &fakeBoardService{codeContext: &service.CodeContextView{WorkingDir: "/repos/remembered"}}
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(boardSvc, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/global", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/global"})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 
 	model, _ := app.openAgentSpawnOverlay("REX-1", "Test")
@@ -1739,7 +1738,7 @@ func TestTaskAgentSpawnDefaultsToRememberedDirectory(t *testing.T) {
 func TestTaskAgentSpawnWorktreePrecedesRememberedDirectory(t *testing.T) {
 	boardSvc := &fakeBoardService{codeContext: &service.CodeContextView{WorkingDir: "/repos/remembered"}}
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(boardSvc, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/global", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/global"})
 	app.SetWorktreeService(&fakeWorktreeService{path: "/trees/task-1\n"})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 
@@ -1754,7 +1753,7 @@ func TestTaskAgentSpawnWorktreePrecedesRememberedDirectory(t *testing.T) {
 func TestTaskAgentSpawnFallsBackToGlobalDirectory(t *testing.T) {
 	boardSvc := &fakeBoardService{cardError: errors.New("unavailable")}
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(boardSvc, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/global", nil, nil)
+	app := NewApp(AppOptions{Board: boardSvc, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/global"})
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 
 	model, _ := app.openAgentSpawnOverlay("REX-1", "Test")
@@ -1766,7 +1765,7 @@ func TestTaskAgentSpawnFallsBackToGlobalDirectory(t *testing.T) {
 
 func TestAgentSpawnSubmitForTask(t *testing.T) {
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/workspace", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/workspace"})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1811,7 +1810,7 @@ func TestAgentSpawnSubmitForTask(t *testing.T) {
 
 func TestAgentSpawnSubmitEphemeral(t *testing.T) {
 	agentSvc := &fakeAgentService{}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/workspace", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/workspace"})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1861,7 +1860,7 @@ func TestAgentSpawnSubmitEphemeral(t *testing.T) {
 
 func TestTKeyOpensTaskSpawnOverlay(t *testing.T) {
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/workspace", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/workspace"})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -1877,7 +1876,7 @@ func TestTKeyOpensTaskSpawnOverlay(t *testing.T) {
 
 func TestAgentSpawnSubmitSetsSelectTask(t *testing.T) {
 	agentSvc := &fakeAgentService{captureErr: true}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/workspace", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/workspace"})
 	cmd := app.Init()
 	if cmd != nil {
 		msg := cmd()
@@ -2105,7 +2104,7 @@ func TestMacroSelectedClosesOverlay(t *testing.T) {
 func TestAPickedMacroIsSentAsAMessage(t *testing.T) {
 	for _, keys := range []string{"task test\n", "task test"} {
 		svc := &fakeAgentService{agents: twoAgents()}
-		app := NewApp(&fakeBoardService{}, nil, svc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+		app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: svc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 		app, _ = updateApp(app, tea.WindowSizeMsg{Width: 100, Height: 30})
 		app, _ = updateApp(app, agents.AgentsRefreshedMsg{Agents: twoAgents()})
 		_, cmd := updateApp(app, overlay.MacroSelectedMsg{Macro: config.Macro{Name: "tests", Keys: keys}})

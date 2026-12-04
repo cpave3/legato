@@ -35,7 +35,7 @@ func (c *conversationAgents) CaptureOutput(_ context.Context, taskID string) (st
 // ensembleApp is an app showing the ensemble of twoAgents.
 func ensembleApp(t *testing.T, agentSvc service.AgentService) App {
 	t.Helper()
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	model, _ := app.Update(tea.WindowSizeMsg{Width: 170, Height: 44})
 	model, _ = model.(App).dispatchHotkey(hotkey.Binding{ID: hotkey.ActionViewAgents, Target: hotkey.TargetRoot}, tea.KeyMsg{})
 	model, _ = model.(App).Update(agents.AgentsRefreshedMsg{Agents: twoAgents()})

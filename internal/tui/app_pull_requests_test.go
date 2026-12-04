@@ -31,7 +31,7 @@ func (s *stackedBoardService) ListPullRequests(_ context.Context, taskIDs []stri
 }
 
 func TestBoardCardsCarryEveryPullRequestWithoutGitHub(t *testing.T) {
-	app := NewApp(&stackedBoardService{}, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &stackedBoardService{}, Icons: theme.NewIcons("unicode")})
 	if cmd := app.Init(); cmd != nil {
 		app, _ = updateApp(app, cmd())
 	}

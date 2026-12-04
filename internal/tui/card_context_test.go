@@ -37,7 +37,7 @@ func (f *fakeTaskWorkflowLauncher) Start(_ context.Context, name string, inputs 
 }
 
 func TestCardContextWorkflowLaunchBindsSelectedCard(t *testing.T) {
-	app := NewApp(&fakeBoardService{}, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Icons: theme.NewIcons("unicode")})
 	launcher := &fakeTaskWorkflowLauncher{options: []service.TaskWorkflowOption{{
 		Name: "triage", Title: "Triage", TaskInput: "subject",
 		Inputs: []service.TaskWorkflowInput{{Key: "subject", Type: "task", Required: true}},
@@ -93,7 +93,7 @@ func TestCardContextLaunchErrorRemainsVisible(t *testing.T) {
 }
 
 func TestCardContextStartsReviewPassesOnTheCardsPullRequest(t *testing.T) {
-	app := NewApp(&fakeBoardService{}, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Icons: theme.NewIcons("unicode")})
 	launcher := &fakeTaskWorkflowLauncher{options: []service.TaskWorkflowOption{{
 		Name: "review-loop", Title: "Review passes · #12 · agent",
 		Values: map[string]string{"repo": "acme/widget", "pr_number": "12", "agent_author": "true"},
@@ -183,7 +183,7 @@ func TestCardContextRefusedReviewNamesTheHoldingLoopWithItsLink(t *testing.T) {
 // openCardWorkflows opens the selected card's menu and its Workflows list.
 func openCardWorkflows(t *testing.T, launcher *fakeTaskWorkflowLauncher) App {
 	t.Helper()
-	app := NewApp(&fakeBoardService{}, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Icons: theme.NewIcons("unicode")})
 	app.SetTaskWorkflowLauncher(launcher)
 	app, _ = updateApp(app, app.board.Init()())
 	app, cmd := updateApp(app, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})

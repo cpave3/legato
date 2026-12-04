@@ -25,7 +25,7 @@ func (f *fakeUsage) Usage(context.Context) (service.Usage, error) {
 }
 
 func newUsageApp(usage service.UsageService) App {
-	app := NewApp(&fakeBoardService{}, nil, &fakeAgentService{agents: twoAgents()}, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: &fakeAgentService{agents: twoAgents()}, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	if usage != nil {
 		app.SetUsageService(usage)
 	}

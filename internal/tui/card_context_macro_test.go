@@ -30,7 +30,7 @@ func macroEntry(name, appliesTo string) service.MacroEntry {
 
 func openCardMacros(t *testing.T, board *fakeBoardService, starter *fakeMacroStarter) App {
 	t.Helper()
-	app := NewApp(board, nil, nil, nil, nil, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: board, Icons: theme.NewIcons("unicode")})
 	app.SetMacroStarter(starter)
 	app, _ = updateApp(app, app.board.Init()())
 	app, cmd := updateApp(app, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}})

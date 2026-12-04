@@ -14,7 +14,7 @@ import (
 func boardWithAgent(t *testing.T, activity string) (App, tea.Cmd) {
 	t.Helper()
 	agentSvc := &fakeAgentService{agents: []service.AgentSession{{TaskID: "REX-1", Status: "running", Activity: activity}}}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode")})
 	model, _ := app.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	var loaded tea.Msg
 	for _, msg := range messagesOf(model.(App).board.Init()) {

@@ -47,7 +47,7 @@ func (w warningAgents) SpawnEphemeralAgent(ctx context.Context, title string, wi
 
 func openEngramSpawn(t *testing.T, agentSvc service.AgentService, engrams *fakeEngramPicker) App {
 	t.Helper()
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/home/me/Projects/legato", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/home/me/Projects/legato"})
 	app.SetEngramService(engrams)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 40})
 	app, cmd := updateApp(app, agents.OpenAgentSpawnMsg{})
@@ -107,7 +107,7 @@ func TestTheStatusBarSaysWhenTheEngramDidNotBoot(t *testing.T) {
 func TestATypedPathGetsTheEngramsOfTheDirectoryItNames(t *testing.T) {
 	agentSvc := &fakeAgentService{captureErr: true, defaultAdapter: "claude-code"}
 	engrams := &fakeEngramPicker{}
-	app := NewApp(&fakeBoardService{}, nil, agentSvc, nil, &fakeReportService{}, theme.NewIcons("unicode"), nil, "", nil, nil, "/home/me/Projects/legato", nil, nil)
+	app := NewApp(AppOptions{Board: &fakeBoardService{}, Agents: agentSvc, Reports: &fakeReportService{}, Icons: theme.NewIcons("unicode"), WorkDir: "/home/me/Projects/legato"})
 	app.SetDirectoryService(&fakeDirectoryService{})
 	app.SetEngramService(engrams)
 	app, _ = updateApp(app, tea.WindowSizeMsg{Width: 110, Height: 40})
