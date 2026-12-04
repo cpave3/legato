@@ -32,3 +32,14 @@ describe("a page in its own chunk", () => {
     expect(screen.queryByRole("status", { name: "Loading the page" })).toBeNull()
   })
 })
+
+describe("a page that fails to draw", () => {
+  it("shows its error inside the layout, and the navigation stays (LEG-797)", () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {})
+    function Broken(): React.JSX.Element { throw new Error("brief.items is undefined") }
+    render(<MemoryRouter initialEntries={["/audit"]}><Routes><Route element={<Layout />}><Route path="/audit" element={<Broken />} /></Route></Routes></MemoryRouter>)
+    expect(screen.getByRole("alert").textContent).toContain("brief.items is undefined")
+    expect(screen.getByRole("link", { name: "Audit" })).toBeTruthy()
+    quiet.mockRestore()
+  })
+})
