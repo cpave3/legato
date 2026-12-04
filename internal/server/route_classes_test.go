@@ -145,6 +145,7 @@ var getNotRead = map[string]string{
 	"/api/reeve/voice/session":       "the person's own spoken conversation",
 	"/oauth/callback":                "finishes connecting an integration",
 	"/api/mcp/oauth/attempts/{id}":   "the operator's own authorization attempt, with the account being connected",
+	"/api/job-clones/{id}/hook/log":  "what a clone hook printed, which may echo a secret it fetched",
 }
 
 func TestEveryGETIsAReadUnlessListedOnPurpose(t *testing.T) {
