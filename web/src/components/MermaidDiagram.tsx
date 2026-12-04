@@ -1,7 +1,8 @@
-import { isValidElement, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { isValidElement, useCallback, useSyncExternalStore, type ReactNode } from "react"
 
 import { appTheme, subscribeTheme } from "../lib/appTheme"
 import { mermaidConfig } from "../lib/agentUi"
+import { useRenderedDiagram } from "./useRenderedDiagram"
 
 let nextDiagramID = 0
 let mermaidPromise: Promise<typeof import("mermaid").default> | undefined
@@ -41,44 +42,14 @@ export function MermaidMarkdownPre({ children, fallbackClassName = "my-3 overflo
 
 export function MermaidDiagram({ source }: { source: string }) {
   const theme = useSyncExternalStore(subscribeTheme, () => appTheme().id)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [failed, setFailed] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
+  const { containerRef, failure, expanded, setExpanded } = useRenderedDiagram(useCallback(() => {
     const renderID = `mermaid-diagram-${++nextDiagramID}`
-    let current = true
-    container.replaceChildren()
-    setFailed(false)
-    setExpanded(false)
-
-    void loadMermaid()
+    return loadMermaid()
       .then(mermaid => mermaid.render(renderID, source))
-      .then(({ svg, bindFunctions }) => {
-        if (!current) return
-        container.innerHTML = svg
-        bindFunctions?.(container)
-      })
-      .catch(() => {
-        if (current) setFailed(true)
-      })
-
-    return () => {
-      current = false
-    }
-  }, [source, theme])
-
-  useEffect(() => {
-    if (!expanded) return
-    const collapse = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setExpanded(false)
-    }
-    document.addEventListener("keydown", collapse)
-    return () => document.removeEventListener("keydown", collapse)
-  }, [expanded])
+      .then(({ svg, bindFunctions }) => ({ svg, bind: bindFunctions }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- theme: loadMermaid reads the app theme, and a new one redraws the diagram
+  }, [source, theme]))
+  const failed = failure !== null
 
   return <div
     role={expanded ? "dialog" : undefined}

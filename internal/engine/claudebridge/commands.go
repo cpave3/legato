@@ -166,7 +166,8 @@ func (b *Bridge) handleModPermission(w http.ResponseWriter, r *http.Request) {
 	}{body.Tool, body.Input, body.Suggestions})
 	fingerprint := sha256.Sum256(immutable)
 	b.mu.Lock()
-	if previous, seen := b.requestInputs[body.RequestID]; seen && (previous != fingerprint || b.waiters[body.RequestID] == nil && b.parked[body.RequestID].Decision == "") {
+	answered := b.waiters[body.RequestID] == nil && b.parked[body.RequestID].Decision == ""
+	if previous, seen := b.requestInputs[body.RequestID]; seen && (previous != fingerprint || answered) {
 		b.mu.Unlock()
 		http.Error(w, "request identity was already used", http.StatusConflict)
 		return
