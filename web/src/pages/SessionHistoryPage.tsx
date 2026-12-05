@@ -1,5 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom"
 import { ArrowLeft } from "lucide-react"
+import { PageHeader } from "../components/shell/PageHeader"
+import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { SessionDetailPanel } from "../components/session-history/SessionDetailPanel"
 import { SessionList } from "../components/session-history/SessionList"
@@ -32,19 +34,25 @@ export function SessionHistoryPage() {
     setParams(next, { replace: true })
   }
 
-  return <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 text-lw-text md:p-8">
-    <div className="flex flex-wrap items-center gap-3">
-      <Link to="/agents" className="flex items-center gap-1 text-sm text-lw-link" aria-label="Back to agents"><ArrowLeft size={14} aria-hidden="true" />Agents</Link>
-      <h1 className="m-0 text-xl font-semibold">Session history</h1>
-    </div>
-    <p className="m-0 text-sm text-lw-text-2">Every conversation the agents of this Legato had. Restore one to start it again where it was.</p>
+  const clearFilters = () => {
+    search.clear()
+    setParam("task", "")
+  }
 
-    <SessionSearch values={search.values} onChange={search.set} task={task} onClearTask={() => setParam("task", "")} />
+  return <div className="flex min-h-0 w-full flex-1 flex-col text-lw-text">
+    <PageHeader title="Session history" actions={
+      <Button variant="ghost" size="sm" asChild>
+        <Link to="/agents"><ArrowLeft size={14} aria-hidden="true" />Agents</Link>
+      </Button>
+    } />
+    <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:px-6">
+      <SessionSearch values={search.values} onChange={search.set} task={task} onClearTask={() => setParam("task", "")} />
 
-    {list.error && <InlineNotice variant="error">Could not load the history: {list.error}</InlineNotice>}
-    <div className={cn("grid gap-4", selected && "md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]")}>
-      <SessionList list={list} filtered={hasFilters(filters)} selected={selected} onSelect={(id) => setParam("session", String(id))} />
-      {selected && <SessionDetailPanel key={selected} id={selected} onClose={() => setParam("session", "")} />}
-    </div>
-  </main>
+      {list.error && <InlineNotice variant="error">Could not load the history: {list.error}</InlineNotice>}
+      <div className={cn("grid gap-4", selected && "md:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]")}>
+        <SessionList list={list} filtered={hasFilters(filters)} selected={selected} onSelect={(id) => setParam("session", String(id))} onClearFilters={clearFilters} />
+        {selected && <SessionDetailPanel key={selected} id={selected} onClose={() => setParam("session", "")} />}
+      </div>
+    </main>
+  </div>
 }

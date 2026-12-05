@@ -54,7 +54,7 @@ export function SessionRuns({ runs }: { runs: SessionRun[] }) {
 
 function Section({ label, title = label, children }: { label: string; title?: string; children: React.ReactNode }) {
   return <section aria-label={label}>
-    <h3 className="m-0 mb-1 text-[11px] font-semibold uppercase tracking-wide text-lw-faint">{title}</h3>
+    <h3 className="m-0 mb-1 text-xs font-medium text-lw-text-2">{title}</h3>
     {children}
   </section>
 }
