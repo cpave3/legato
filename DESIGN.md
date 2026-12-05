@@ -274,7 +274,7 @@ Every page is one of five archetypes. Pages of one archetype share their structu
   - *Header:* `PageHeader` with the rail word, `ItemHeading` in its band (back link, the item's name as an h2, its facts: key, kind, state chip, revision), then the view tabs. The verdict bar or the item's main actions are the header's actions, at the right; secondary actions go in a ⋯ menu there.
   - *Column:* the document on the reading column, centred. A detail that holds cards with an index beside them (the review brief) or panels and tables (a Mission item) uses the list column.
   - *Notices* about the item (an earlier revision, a failed action, where else it is shown) sit at the top of the column, above the document, not as full-window bands.
-  - *Side panel:* a panel the item needs beside it (plan feedback) docks at the right from `lg` at 25rem, outside the column's region, so the document stays centred in what is left; below `lg` it is a sheet opened from the header.
+  - *Side panel:* a panel the item needs beside it (plan feedback) docks at the right of the reading column from `lg`, 25rem wide. The column and the panel are centred together (at most 960px plus 25rem), and the header's row spans both, so the h1 shares the document's left edge and the actions end above the panel. Below `lg` it is a sheet opened from the header.
   - *States:* loading and failure keep the header band with the rail word, and show `LoadingState` or the error in the column.
 - **Overview** (Shipping, Mission, Reports, Audit, Remote, Session history). Built with `PageFrame`.
   - *Header:* `PageHeader` with Updated and Refresh, and the view tabs (Reports' Time and Usage).

@@ -80,21 +80,27 @@ interface DetailPageProps {
 }
 
 // DetailPage is the detail archetype: an item's document centred in the
-// reading column, with its side panel, when it has one, docked beside the
-// column's region rather than pushing the document to the left.
+// reading column. A side panel (feedback, questions) docks beside the
+// column from lg, the two centred together, and the header's row spans
+// both, so the h1 shares the document's left edge.
 export function DetailPage({ header, notices, aside, width = "reading", children, overlays, columnClassName }: DetailPageProps) {
-  return <PageWidthContext.Provider value={width}>
+  const content = <>
+    {notices && <div data-page-notices className="mb-4 flex flex-col gap-2 empty:hidden">{notices}</div>}
+    {children}
+  </>
+  return <PageWidthContext.Provider value={aside ? "reading-aside" : width}>
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
       {header}
-      <div className={cn("grid min-h-0 flex-1 grid-cols-1", aside && "lg:grid-cols-[minmax(0,1fr)_25rem]")}>
-        <div data-page-body className="min-h-0 min-w-0 overflow-y-auto">
-          <PageColumn width={width} className={cn("py-4 md:py-6", columnClassName)}>
-            {notices && <div data-page-notices className="mb-4 flex flex-col gap-2 empty:hidden">{notices}</div>}
-            {children}
-          </PageColumn>
+      {aside
+        ? <div className={cn("mx-auto grid min-h-0 w-full flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_25rem]", pageWidths["reading-aside"])}>
+          <div data-page-body className="min-h-0 min-w-0 overflow-y-auto">
+            <div data-page-column="reading" className={cn("w-full min-w-0 py-4 md:py-6", guttersFor("reading"), columnClassName)}>{content}</div>
+          </div>
+          {aside}
         </div>
-        {aside}
-      </div>
+        : <div data-page-body className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <PageColumn width={width} className={cn("py-4 md:py-6", columnClassName)}>{content}</PageColumn>
+        </div>}
       {overlays}
     </div>
   </PageWidthContext.Provider>

@@ -4,13 +4,17 @@ import { createContext, useContext } from "react"
 // Layout, Page archetypes): reading for an item's document, list for a
 // list of items, wide for an overview of figures and tables, full for a
 // workspace that uses the whole window (the board, a canvas).
-export type PageWidth = "reading" | "list" | "wide" | "full"
+//
+// reading-aside is a detail page with a side panel: the reading column and
+// the 25rem panel beside it, centred together.
+export type PageWidth = "reading" | "list" | "wide" | "full" | "reading-aside"
 
 export const pageWidths: Record<PageWidth, string> = {
   reading: "max-w-[960px]",
   list: "max-w-[1080px]",
   wide: "max-w-[1280px]",
   full: "",
+  "reading-aside": "max-w-[calc(960px+25rem)]",
 }
 
 // The gutters every page keeps between its column and the window's edge:

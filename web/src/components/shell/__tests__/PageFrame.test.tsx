@@ -65,12 +65,23 @@ describe("ListPage and DetailPage", () => {
     expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.className).toContain(pageWidths.list)
   })
 
-  it("centres a detail's document in the reading column, beside its side panel", () => {
-    render(<DetailPage header={<PageHeader title="Plans" />} aside={<aside aria-label="Feedback">panel</aside>}>document</DetailPage>)
+  it("centres a detail's document in the reading column", () => {
+    render(<DetailPage header={<PageHeader title="Learning" />}>document</DetailPage>)
     expect(screen.getByText("document").closest("[data-page-column]")?.className).toContain(pageWidths.reading)
-    expect(screen.getByRole("complementary", { name: "Feedback" })).toBeTruthy()
-    // The side panel is not inside the centred column.
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.className).toContain(pageWidths.reading)
+  })
+
+  it("centres the document and its side panel together, the header's row spanning both", () => {
+    render(<DetailPage header={<PageHeader title="Plans" />} aside={<aside aria-label="Feedback">panel</aside>}>document</DetailPage>)
+    const column = screen.getByText("document").closest("[data-page-column]")
+    expect(column?.getAttribute("data-page-column")).toBe("reading")
+    const pair = column?.parentElement?.parentElement
+    expect(pair?.className).toContain(pageWidths["reading-aside"])
+    expect(pair?.className).toContain("mx-auto")
+    expect(screen.getByRole("complementary", { name: "Feedback" }).parentElement).toBe(pair)
+    // The side panel is not inside the document's column.
     expect(screen.getByText("panel").closest("[data-page-column]")).toBeNull()
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.className).toContain(pageWidths["reading-aside"])
   })
 
   it("puts notices at the top of a detail's column", () => {
