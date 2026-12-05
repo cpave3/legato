@@ -28,11 +28,12 @@ type PlanRenderContextValue = {
 const PlanRenderContext = createContext<PlanRenderContextValue | null>(null)
 
 // A block's frame: the accent's tint while selected, the panel's tint while
-// it has comments. Threading shows by tint, never by a side stripe.
+// it has comments. Threading shows by tint, never by a side stripe. The
+// edge is a ring, not a border, so a heading's margin still falls outside.
 function frameTone(selected: boolean, commented: boolean) {
-  if (selected) return "border-lw-accent bg-lw-accent-soft"
-  if (commented) return "border-lw-line bg-lw-surface"
-  return "border-transparent hover:border-lw-line"
+  if (selected) return "ring-1 ring-inset ring-lw-accent bg-lw-accent-soft"
+  if (commented) return "ring-1 ring-inset ring-lw-line bg-lw-surface"
+  return "hover:ring-1 hover:ring-inset hover:ring-lw-line"
 }
 
 // BlockFrame is a block that takes comments: its comment button, and beside
@@ -43,7 +44,7 @@ function BlockFrame({ block, context, children }: { block: SelectedBlock; contex
   const selected = !!selectedBlock && block.start >= selectedBlock.start && block.end <= selectedBlock.end
   const state = commentState(threads.covered)
   const threaded = threads.comments.length + threads.findings.length > 0
-  return <div id={`plan-block-${block.start}`} className={`group relative my-1 rounded-lg border pl-8 pr-2 transition-colors ${threaded ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-4" : ""} ${frameTone(selected, !!state)}`}>
+  return <div id={`plan-block-${block.start}`} className={`group relative my-1 rounded-lg pl-8 pr-2 transition-[background-color,box-shadow] ${threaded ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-4" : ""} ${frameTone(selected, !!state)}`}>
     <button
       type="button"
       aria-label={block.label}
