@@ -59,8 +59,11 @@ type Config struct {
 	// CredentialChannels are where agents reach credentials without holding them.
 	CredentialChannels CredentialChannelsConfig `yaml:"credential_channels"`
 	Learning           LearningConfig           `yaml:"learning"`
-	SSHAgentSocket     string                   `yaml:"ssh_agent_socket"`
-	Manticore          ManticoreConfig          `yaml:"manticore"`
+	// Knowledge is the knowledge base agents and workflows read and write.
+	// See docs/ai/knowledge.md.
+	Knowledge      KnowledgeConfig `yaml:"knowledge"`
+	SSHAgentSocket string          `yaml:"ssh_agent_socket"`
+	Manticore      ManticoreConfig `yaml:"manticore"`
 	// Integrations are optional connections to services outside Legato.
 	Integrations IntegrationsConfig `yaml:"integrations"`
 	// ReviewPasses are a worker's review loop for make-a-change handoffs.
@@ -718,6 +721,9 @@ func validate(cfg *Config) error {
 		return err
 	}
 	if err := ValidateLearningConfig(cfg); err != nil {
+		return err
+	}
+	if err := ValidateKnowledgeConfig(cfg); err != nil {
 		return err
 	}
 	if err := ValidateWorkspaceDefaults(cfg); err != nil {

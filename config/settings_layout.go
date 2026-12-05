@@ -34,6 +34,7 @@ const (
 	SectionSwarms       = "swarms"
 	SectionReviewPasses = "review-passes"
 	SectionLearn        = "learn"
+	SectionKnowledge    = "knowledge"
 	SectionBoard        = "board"
 	SectionIntegrations = "integrations"
 	SectionSecurity     = "security"
@@ -44,7 +45,7 @@ const (
 var settingSections = []string{
 	SectionAppearance, SectionAttention, SectionInput,
 	SectionAgents, SectionUsage, SectionRepositories, SectionSandbox,
-	SectionReeve, SectionSwarms, SectionReviewPasses, SectionLearn,
+	SectionReeve, SectionSwarms, SectionReviewPasses, SectionLearn, SectionKnowledge,
 	SectionBoard, SectionIntegrations,
 	SectionSecurity, SectionConnections,
 	SectionSystem,
@@ -172,6 +173,11 @@ var settingLayout = map[string]settingPlace{
 	"learning.packet_max_items":        {SectionLearn, "Advanced", ""},
 	"learning.packet_max_bytes":        {SectionLearn, "Advanced", UnitBytes},
 	"learning.prompt_max_bytes":        {SectionLearn, "Advanced", UnitBytes},
+
+	// Knowledge.
+	"knowledge.driver":          {SectionKnowledge, GroupLead, ""},
+	"knowledge.obsidian.vault":  {SectionKnowledge, "Knowledge base", ""},
+	"knowledge.obsidian.folder": {SectionKnowledge, "Knowledge base", ""},
 
 	// Board and tickets.
 	"default_workspace":              {SectionBoard, "Workspaces", ""},
