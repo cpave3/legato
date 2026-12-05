@@ -11,7 +11,7 @@ To start the web server, see [Web server](/legato/running/web-server/). To run i
 
 ## Getting around
 
-On a wide screen, a rail on the left holds every page. A count beside a page says how many things there wait on you, or how many agents are at work. At the foot are **Settings**, the server switcher when you use more than one Legato, and the connection state (`sync`, or a red `offline`).
+On a wide screen, a rail on the left holds every page. A count beside a page says how many things there wait on you, or how many agents are at work. At the foot are **Settings**, the server switcher when you use more than one Legato, and the connection state (**Synced**, or a red **Offline**), whose tooltip names the version of the Legato in use.
 
 On the right of every page is **Attention**: what agents ask now, then the decisions of your work as [Mission Control](/legato/using/mission-control/) ranks them, then alerts. Each entry says what kind it is (Approval, Question, Merge, Plan, Alert…), which work it is of and since when, and what is needed. The title of a decision opens its work's page. A command or slash command has **Copy**, a link has its address to open, and the item's actions are buttons: **Merge #12**, **Done**, an answer to a question, **Reply…**. An alert has **Dismiss**; a decision has none. The rail pushes the page aside rather than covering it. Fold it with the arrow in its header to a thin strip with the count and one icon per item; hover over an icon to read the item. It stays folded in that browser; [Mission Control](/legato/using/mission-control/) keeps a fold of its own. The header's sliders open [what the rail shows](/legato/using/attention/#the-rail), and when some kinds are switched off its foot says how many, with a link to the list of every Attention item. On an agent's page, that agent's items are marked **this agent**, and the message box says your next message closes them.
 
@@ -33,7 +33,7 @@ On a phone, a tab bar along the bottom holds **Mission**, **Board**, **Agents**,
 | **Shipping** | Every pull request review loop and what its steward is watching. See [Review passes](/legato/using/review-passes/#every-review-loop-at-once-shipping). |
 | **Plans** | Plans agents proposed, waiting for your decision. See [Plans](/legato/using/plans/). |
 | **Designs** | Every design agents made, those waiting for your verdict first. See [Designs](/legato/using/designs/#the-designs-page). |
-| **Flows** | Workflow runs and the workflows you can run. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui). |
+| **Workflows** | Workflow runs and the workflows you can run. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui). |
 | **Macros** | Saved messages for agents: the built-ins and your own. See [Macros](/legato/using/agents/#macros). |
 | **Learning** | The Legato Learn ledger. See [Legato Learn](/legato/using/learn/). |
 | **Reports** | Where agent time and tokens went. See [Reports](/legato/using/reports/) and [Time and usage](/legato/using/token-usage/). |
@@ -188,7 +188,7 @@ Select any agent of a [swarm](/legato/using/swarms/) and the page shows the swar
 - **Designs** lists every design, those waiting for your verdict first, then those changed in the last 7 days, then the rest; search by title or task, filter by status, and open one on its canvas. See [Designs](/legato/using/designs/#the-designs-page).
 - **Shipping** lists every review loop of pull requests, whichever workflow or handoff started it: what waits for you first (briefs first of all), then what is ready to merge, what is in progress and what ended. Each row says why it is not ready and who acts next, with its passes, the steps left and a history that explains a second approval or a step back to draft. **Refresh** reads GitHub again. See [Review passes](/legato/using/review-passes/#every-review-loop-at-once-shipping).
 - **Review** is the queue of review tours; open one to step through the changes and ask the agent about them. See [Reviews](/legato/using/reviews/).
-- **Flows** shows workflow runs, those that need you first, and the workflows you can run. Select a workflow's title to see it drawn as a graph of its steps; on a phone the graph runs top to bottom, a run keeps its list of steps with a **Graph** button, and a step's details open in a sheet from the bottom. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui).
+- **Workflows** shows workflow runs, those that need you first, and the workflows you can run. Select a workflow's title to see it drawn as a graph of its steps; on a phone the graph runs top to bottom, a run keeps its list of steps with a **Graph** button, and a step's details open in a sheet from the bottom. See [Workflows](/legato/using/workflows/#runs-and-workflows-in-the-web-ui).
 
 Requests from agents that wait for you (permissions, questions, credentials) are in the rail on the right of every page, the **Attention** sheet on a phone. See [Approvals](/legato/using/attention/#approvals).
 

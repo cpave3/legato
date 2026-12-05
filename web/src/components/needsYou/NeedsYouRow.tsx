@@ -7,6 +7,7 @@ import { entryActions } from "../../lib/attentionDecision"
 import { externalHref, legatoHref } from "../../lib/navigation"
 import { MacroPickerButton } from "../macros/MacroPicker"
 import { itemHow, needsYouKind, needsYouKinds, shortAge } from "../../lib/needsYou"
+import { Chip } from "../ui/Chip"
 
 // The kind of an item: its word and its own icon, on its tone.
 export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "tier"> }) {
@@ -14,9 +15,7 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "t
   const Icon = kindIcons[kind]
   const { word, tone } = needsYouKinds[kind]
   return (
-    <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold ${toneClass[tone]}`}>
-      <Icon size={12} aria-hidden="true" />{word}
-    </span>
+    <Chip icon={Icon} className={toneClass[tone]}>{word}</Chip>
   )
 }
 
@@ -25,7 +24,7 @@ export function KindTag({ item }: { item: Pick<AttentionItem, "signal_kind" | "t
 export function EntryHead({ item, here, when }: { item: Pick<AttentionItem, "signal_kind" | "tier" | "task_id" | "task_key" | "work_href">; here?: boolean; when: ReactNode }) {
   const key = item.task_key ?? item.task_id
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-lw-text-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-lw-text-2">
       <KindTag item={item} />
       {key && (item.work_href
         ? <Link to={item.work_href} className="break-all font-lw-mono text-lw-text no-underline hover:underline">{key}</Link>
