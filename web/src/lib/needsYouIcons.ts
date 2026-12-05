@@ -38,4 +38,4 @@ export const toneClass: Record<NeedsYouTone, string> = {
 }
 
 // An entry's card; marked is the one in view.
-export const entryCard = (marked: boolean) => `flex flex-col gap-2 rounded-[10px] border p-3 ${marked ? "border-lw-accent-ring bg-lw-accent-soft/40" : "border-lw-line bg-lw-surface"}`
+export const entryCard = (marked: boolean) => `flex flex-col gap-2 rounded-lg border p-3 ${marked ? "border-lw-accent-ring bg-lw-accent-soft/40" : "border-lw-line bg-lw-surface"}`

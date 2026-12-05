@@ -71,7 +71,7 @@ legato workflow run ticket-to-merged-pr \
   --input task=<existing-task-id> --input repo=acme/widget
 ```
 
-Use a task whose agent is not already running: this template starts its task agent and does not set `reuse: true`. Its automatic column trigger ships **paused**; enabling it makes entry into Doing ask for confirmation and any missing inputs. You can keep it paused and run by hand. Follow the parent and folded child on **Flows › Runs**, with step outputs and attempts on their run pages.
+Use a task whose agent is not already running: this template starts its task agent and does not set `reuse: true`. Its automatic column trigger ships **paused**; enabling it makes entry into Doing ask for confirmation and any missing inputs. You can keep it paused and run by hand. Follow the parent and folded child on **Workflows › Runs**, with step outputs and attempts on their run pages.
 
 The bundled recipe's cleanup is deliberate:
 

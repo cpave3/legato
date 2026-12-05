@@ -54,7 +54,7 @@ export function navSections(summary: Partial<NavigationSummary> = {}): Record<st
     shipping: { key: "shipping", label: "Shipping", to: "/shipping", icon: navIcons.shipping },
     plans: { key: "plans", label: "Plans", to: "/plans", icon: navIcons.plans, count: summary.plans, tone: "needs", noun: "to decide" },
     designs: { key: "designs", label: "Designs", to: "/designs", icon: navIcons.designs, count: summary.designs, tone: "needs", noun: "to decide" },
-    workflows: { key: "workflows", label: "Flows", to: "/workflows", icon: navIcons.workflows, count: summary.workflow_attention, tone: "error", noun: "need attention", separated: true },
+    workflows: { key: "workflows", label: "Workflows", to: "/workflows", icon: navIcons.workflows, count: summary.workflow_attention, tone: "error", noun: "need attention", separated: true },
     macros: { key: "macros", label: "Macros", to: "/macros", icon: navIcons.macros },
     learning: { key: "learning", label: "Learning", to: "/learning", icon: navIcons.learning, count: summary.learning, tone: "neutral", noun: "to decide" },
     reports: { key: "reports", label: "Reports", to: "/reports", icon: navIcons.reports },
