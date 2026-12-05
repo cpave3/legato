@@ -145,7 +145,7 @@ export function ReviewQueuePage() {
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
       <QueueHeader selection={selection} shown={shown} any={items.length > 0} busy={actions.busy} onRemove={() => setConfirming(true)} />
       <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1080px] px-3 py-4 md:px-6 md:py-5">
+        <div className="mx-auto flex min-h-full max-w-[1080px] flex-col px-3 py-4 md:px-6 md:py-5">
           {loading && !data && <LoadingState label="Loading the queue" />}
           {error && <InlineNotice variant="error" className="mb-3">Could not load the queue: {error}</InlineNotice>}
           {actions.error && <InlineNotice variant="error" className="mb-3">{actions.error}</InlineNotice>}
@@ -155,7 +155,7 @@ export function ReviewQueuePage() {
             { count: groups.nothing.length, label: "ready to complete", tone: "bg-lw-done" },
           ]} />}
           {data && active === 0 && (
-            <EmptyState icon={CheckCircle2} title="Nothing to review" className="py-16"
+            <EmptyState icon={CheckCircle2} title="Nothing to review"
               fact="Guided tours and review briefs arrive here when they need you."
               action={<Button asChild variant="outline" size="sm"><Link to="/shipping">Open Shipping</Link></Button>} />
           )}

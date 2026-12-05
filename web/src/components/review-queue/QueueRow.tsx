@@ -106,7 +106,7 @@ export function QueueRow({ item, group, focused, selected, selecting, busy, onTo
         <input type="checkbox" aria-label={`Select ${name}`} checked={selected} onChange={onToggle}
           className={cn("size-4 cursor-pointer accent-lw-accent max-md:size-5", !(selecting || selected || focused) && "opacity-0 focus-visible:opacity-100 group-hover:opacity-100")} />
       </label>
-      <Link to={reviewQueueHref(item)} onFocus={onFocus} className="relative flex min-w-0 flex-col px-4 py-3 md:px-0 md:pr-4">
+      <Link to={reviewQueueHref(item)} onFocus={onFocus} className={cn("relative flex min-w-0 flex-col px-4 py-3 md:px-0 md:pr-4", completable && "max-md:pr-32")}>
         <RowMeta item={item} />
         <h3 className="text-base font-semibold leading-snug text-lw-text md:order-1 md:truncate md:text-sm">{name}</h3>
         <div className="mt-2 flex flex-wrap gap-1.5 md:hidden"><Status item={item} /></div>
