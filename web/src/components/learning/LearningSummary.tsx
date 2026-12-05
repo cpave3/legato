@@ -1,17 +1,12 @@
 import type { Learning } from "../../lib/learning"
 
-// LearningSummary is the learning as the server has it now, above the
-// operator's draft of it.
+// LearningSummary is the learning's rationale and project as the server
+// has them now, above the operator's draft. Its claim is the page's h2, and
+// its status, scope, kind and revision are beside it in the header band.
 export function LearningSummary({ learning }: { learning: Learning }) {
-  return <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-    <div className="flex flex-wrap gap-2 text-xs">
-      <span className="rounded bg-indigo-500/15 px-2 py-1 text-indigo-300">{learning.status}</span>
-      <span className="rounded bg-zinc-800 px-2 py-1">{learning.scope}</span>
-      <span className="rounded bg-zinc-800 px-2 py-1">{learning.kind}</span>
-      <span className="ml-auto text-zinc-500">Revision {learning.revision}</span>
-    </div>
-    <p className="mt-4 text-lg text-zinc-100">{learning.claim}</p>
-    {learning.rationale && <p className="mt-2 text-sm text-zinc-400">{learning.rationale}</p>}
-    {learning.project_key && <p className="mt-3 text-xs text-zinc-500">Project: {learning.project_key}</p>}
+  if (!learning.rationale && !learning.project_key) return null
+  return <section aria-label="The learning now" className="rounded-xl border border-lw-line bg-lw-surface p-4">
+    {learning.rationale && <p className="m-0 max-w-[65ch] text-sm text-lw-text">{learning.rationale}</p>}
+    {learning.project_key && <p className="m-0 mt-2 text-xs text-lw-text-2 first:mt-0">Project: {learning.project_key}</p>}
   </section>
 }

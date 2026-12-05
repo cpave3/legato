@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { BookOpen } from "lucide-react"
 import { useServer } from "../hooks/useServer"
+import { ListPage } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LearningFilters } from "../components/learning/LearningFilters"
 import { LearningList } from "../components/learning/LearningList"
@@ -13,21 +14,22 @@ export function LearningsPage() {
   return <Learnings key={baseUrl} baseUrl={baseUrl} />
 }
 
+// Learnings is the Learning page, a list (DESIGN.md § Page archetypes): the
+// filters at the top of the column, the prompt preview under them, then
+// every learning that matches.
 function Learnings({ baseUrl }: { baseUrl: string }) {
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<LearningFilterValues>(noFilters)
   const list = useLearningList(baseUrl, query, filters)
   const preview = usePromptPreview(baseUrl)
+  const filtered = query !== "" || Object.values(filters).some(Boolean)
 
-  return <div className="flex flex-1 flex-col overflow-hidden">
-    <header className="border-b border-zinc-800 px-4 py-4 sm:px-6">
-      <h1 className="flex items-center gap-2 text-lg font-semibold"><BookOpen size={20} className="text-indigo-400" />Learning</h1>
+  return <ListPage header={<PageHeader title="Learning" />}>
+    <div className="flex flex-col gap-6">
       <LearningFilters filters={filters} searchMode={list.searchMode} onFilter={fields => setFilters(previous => ({ ...previous, ...fields }))} onSearch={setQuery} />
       <PromptPreviewForm preview={preview} />
-      {list.error && <InlineNotice variant="error" className="mt-2">{list.error} <button type="button" onClick={() => void list.load()} className="underline">Retry learnings</button></InlineNotice>}
-    </header>
-    <div className="flex-1 overflow-y-auto">
-      <LearningList items={list.items} loading={list.loading} failed={!!list.error} />
+      {list.error && <InlineNotice variant="error">{list.error} <button type="button" onClick={() => void list.load()} className="underline">Retry learnings</button></InlineNotice>}
+      <LearningList items={list.items} loading={list.loading} failed={!!list.error} filtered={filtered} />
     </div>
-  </div>
+  </ListPage>
 }
