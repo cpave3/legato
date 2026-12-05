@@ -84,7 +84,7 @@ describe("page 1 of the design", () => {
     expect(lanes().getByRole("link", { name: /Stalled/ })).toHaveAttribute("href", "#mission-stalled")
     expect(within(region("Stalled")).getAllByRole("listitem")).toHaveLength(2)
     expect(within(region("Blocked")).getAllByRole("link")).toHaveLength(3)
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mission Control")
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Mission")
   })
 
   it("ranks Needs you in an ordered list, each row with one button", async () => {

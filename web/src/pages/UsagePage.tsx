@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react"
+import { PageFrame } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { Link, useSearchParams } from "react-router-dom"
 import { ChevronRight, X } from "lucide-react"
 import { ReportTabs } from "../components/ReportTabs"
@@ -84,23 +86,21 @@ function useReport(query: string) {
 export function UsagePage() {
   const { params, change, query, group, filters } = useView()
   const { report, error, loading, retry } = useReport(query)
-  return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6" aria-busy={loading}>
-    <div className="mx-auto w-full min-w-0 max-w-6xl">
-      <h1 className="text-xl font-semibold">Time &amp; usage</h1>
-      <div className="mt-2"><ReportTabs /></div>
+  return <PageFrame width="wide" header={<PageHeader title="Reports" tabs={<ReportTabs />} />}>
+    <div aria-busy={loading}>
       <Ranges range={params.get("range") || "7"} change={change} />
       {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-lw-error">{error}<Button variant="outline" size="sm" onClick={retry}>Retry</Button></div>}
-      {!report && loading && <LoadingState label="Loading usage…" size="inline" className="mt-6" />}
+      {!report && loading && <LoadingState label="Loading usage…" />}
       {report && <Headline report={report} top={filters.length === 0} />}
       <Filters params={params} filters={filters} change={change} />
       <Groups params={params} group={group} change={change} />
       {report?.group_by === group && <Results report={report} group={group} priced={params.get("api") === "1"} change={change} loading={loading} />}
     </div>
-  </main>
+  </PageFrame>
 }
 
 function Ranges({ range, change }: { range: string; change: Change }) {
-  return <div role="group" aria-label="Range" className="mt-4 flex flex-wrap gap-2">
+  return <div role="group" aria-label="Range" className="flex flex-wrap gap-2">
     {ranges.map(item => <Pill key={item.value} pressed={range === item.value} onClick={() => change({ range: item.value })}>{item.label}</Pill>)}
   </div>
 }

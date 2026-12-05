@@ -95,7 +95,7 @@ describe("AuditPage", () => {
     apiFetch.mockImplementation((base, path, init) => path.endsWith("/verify") ? json({ intact: false, broken_at: 42 })
       : path.includes("audit?") ? json({ entries: [decided, { seq: 2, at: decided.at, event: "request" }] }) : fallback(base, path, init))
     render(<MemoryRouter><AuditPage /></MemoryRouter>)
-    expect(await screen.findByText("✕ Chain broken at #42")).toBeTruthy()
+    expect(await screen.findByText("Chain broken at #42")).toBeTruthy()
     const row = await screen.findByRole("row", { name: /AG-7/ })
     expect(within(row).getByText("by web · ap-1 · 1 · no")).toBeTruthy()
     expect(within(row).getByText("Codex")).toBeTruthy()

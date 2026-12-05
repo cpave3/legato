@@ -1,5 +1,8 @@
-import { useState } from "react"
-import { Check, Clipboard, RefreshCw } from "lucide-react"
+import { useState, type ReactNode } from "react"
+import { Check, Clipboard, Clock, RefreshCw } from "lucide-react"
+import { PageFrame } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
+import { EmptyState } from "../components/ui/EmptyState"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { ReportTabs } from "../components/ReportTabs"
@@ -14,11 +17,11 @@ import { useServer } from "../hooks/useServer"
 import type { Report, ReportEnvelope, ReportPeriodKind } from "../lib/report"
 
 function ReportSkeleton() {
-  return <div className="p-8" role="status" aria-label="Loading report"><div className="h-8 w-56 animate-pulse rounded bg-zinc-800" /><div className="mt-6 grid gap-3 sm:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-zinc-900" />)}</div></div>
+  return <div role="status" aria-label="Loading report"><div className="h-8 w-56 animate-pulse rounded-md bg-lw-raised motion-reduce:animate-none" /><div className="mt-6 grid gap-3 sm:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-lw-surface motion-reduce:animate-none" />)}</div></div>
 }
 
 function CopyNotice({ status }: { status: CopyStatus }) {
-  if (status === "success") return <p role="status" className="flex items-center gap-1 text-sm text-emerald-400"><Check size={14} />Markdown copied</p>
+  if (status === "success") return <p role="status" className="m-0 flex items-center gap-1 text-sm text-lw-live"><Check size={14} aria-hidden="true" />Markdown copied</p>
   if (status === "error") return <InlineNotice variant="error">Could not copy Markdown</InlineNotice>
   return null
 }
@@ -31,12 +34,12 @@ function ReportNotices({ report }: { report: Report }) {
 }
 
 function NoActivity() {
-  return <section className="rounded-xl border border-dashed border-zinc-800 px-4 py-16 text-center"><h2 className="text-lg font-medium">No activity recorded for this period</h2><p className="mt-2 text-sm text-zinc-500">Try an earlier period or a broader range.</p></section>
+  return <EmptyState icon={Clock} title="No activity recorded for this period" fact="Try an earlier period or a broader range." className="rounded-xl border border-dashed border-lw-line-strong" />
 }
 
 function Breakdowns({ envelope, active, onActive }: { envelope: ReportEnvelope; active: Breakdown; onActive: (tab: Breakdown) => void }) {
-  return <section className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
-    <div role="tablist" aria-label="Report breakdowns" className="mb-4 flex gap-1 overflow-x-auto border-b border-zinc-800">{breakdownTabs(envelope.report).map(tab => <button key={tab.id} role="tab" aria-selected={active === tab.id} onClick={() => onActive(tab.id)} className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm ${active === tab.id ? "border-indigo-400 text-indigo-300" : "border-transparent text-zinc-500"}`}>{tab.label} <span className="ml-1 rounded bg-zinc-800 px-1.5 py-0.5 text-xs">{tab.count}</span></button>)}</div>
+  return <section className="rounded-xl border border-lw-line bg-lw-surface p-4">
+    <div role="tablist" aria-label="Report breakdowns" className="mb-4 flex gap-1 overflow-x-auto border-b border-lw-line">{breakdownTabs(envelope.report).map(tab => <button key={tab.id} role="tab" aria-selected={active === tab.id} onClick={() => onActive(tab.id)} className={`-mb-px min-h-11 whitespace-nowrap border-b-2 px-3 text-sm ${active === tab.id ? "border-lw-accent text-lw-text" : "border-transparent text-lw-text-2 hover:text-lw-text"}`}>{tab.label} <span className="ml-1 rounded-sm bg-lw-raised px-1.5 py-0.5 text-xs tabular-nums">{tab.count}</span></button>)}</div>
     <BreakdownTable key={active} active={active} envelope={envelope} />
   </section>
 }
@@ -49,32 +52,29 @@ export function ReportsPage() {
   const { data, loading, error, retry } = useReport(baseUrl, period, offset)
   const copy = useCopyMarkdown(baseUrl, period, offset)
 
-  if (!data && loading) return <ReportSkeleton />
-  if (!data && error) return <div className="p-6"><InlineNotice variant="error"><p>{error}</p><Button variant="outline" onClick={retry} className="mt-2">Retry</Button></InlineNotice></div>
-  if (!data) return null
+  const frame = (body: ReactNode, actions?: ReactNode) => <PageFrame width="wide" header={<PageHeader title="Reports" tabs={<ReportTabs />} actions={actions} />}>{body}</PageFrame>
+  if (!data && loading) return frame(<ReportSkeleton />)
+  if (!data && error) return frame(<InlineNotice variant="error"><p className="m-0">{error}</p><Button variant="outline" size="sm" onClick={retry} className="mt-2">Retry</Button></InlineNotice>)
+  if (!data) return frame(null)
   const { report } = data
 
-  return <div className="flex-1 overflow-y-auto p-4 sm:p-6" aria-busy={loading}>
-    <div className="mx-auto max-w-7xl space-y-6">
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4"><h1 className="text-xl font-semibold">Time &amp; usage</h1><Button variant="outline" onClick={copy.copy}><Clipboard aria-hidden="true" size={16} />Copy Markdown</Button></div>
-        <ReportTabs />
-        <CopyNotice status={copy.status} />
-        {error && <InlineNotice variant="error"><span>{error}</span><Button variant="outline" onClick={retry} className="ml-3">Retry</Button></InlineNotice>}
-        <ReportPeriodBar shown={report.period} period={period} offset={offset} onPeriod={kind => { setPeriod(kind); setOffset(0) }} onStep={step => setOffset(value => Math.min(0, value + step))} />
-        {loading && <p role="status" className="flex items-center gap-2 text-xs text-zinc-500"><RefreshCw className="animate-spin" size={13} />Updating report</p>}
-      </header>
-
-      <ReportNotices report={report} />
-
-      {hasActivity(report.summary)
-        ? <>
-          <SummaryCards current={report.summary} previous={data.comparison.summary} comparisonAvailable={data.comparison.activity_available} />
-          {report.by_day.length > 0 && <DailyActivity days={report.by_day} />}
-          <Breakdowns envelope={data} active={active} onActive={setActive} />
-        </>
-        : <NoActivity />}
-      <BriefOutcomeCounts baseUrl={baseUrl} />
+  return frame(<div className="space-y-6" aria-busy={loading}>
+    <div className="space-y-4">
+      <CopyNotice status={copy.status} />
+      {error && <InlineNotice variant="error"><span>{error}</span><Button variant="outline" size="sm" onClick={retry} className="ml-3">Retry</Button></InlineNotice>}
+      <ReportPeriodBar shown={report.period} period={period} offset={offset} onPeriod={kind => { setPeriod(kind); setOffset(0) }} onStep={step => setOffset(value => Math.min(0, value + step))} />
+      {loading && <p role="status" className="m-0 flex items-center gap-2 text-xs text-lw-text-2"><RefreshCw aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={14} />Updating report</p>}
     </div>
-  </div>
+
+    <ReportNotices report={report} />
+
+    {hasActivity(report.summary)
+      ? <>
+        <SummaryCards current={report.summary} previous={data.comparison.summary} comparisonAvailable={data.comparison.activity_available} />
+        {report.by_day.length > 0 && <DailyActivity days={report.by_day} />}
+        <Breakdowns envelope={data} active={active} onActive={setActive} />
+      </>
+      : <NoActivity />}
+    <BriefOutcomeCounts baseUrl={baseUrl} />
+  </div>, <Button variant="outline" size="sm" onClick={copy.copy}><Clipboard aria-hidden="true" size={14} />Copy Markdown</Button>)
 }

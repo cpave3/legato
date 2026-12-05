@@ -1,5 +1,8 @@
 import { useState } from "react"
 import { useServer } from "../hooks/useServer"
+import { PageFrame } from "../components/shell/PageFrame"
+import { Button } from "../components/ui/Button"
+import { InlineNotice } from "../components/ui/InlineNotice"
 import type { AuditFilter } from "../lib/audit"
 import { AuditFilters } from "../components/audit/AuditFilters"
 import { AuditHeader } from "../components/audit/AuditHeader"
@@ -24,26 +27,24 @@ function AuditServer({ baseUrl }: { baseUrl: string }) {
   const setFilterValue = (key: keyof AuditFilter, value: string) => setFilter((current) => ({ ...current, [key]: value || undefined }))
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto bg-lw-ground font-lw text-lw-text">
-      <AuditHeader chain={metadata.chain} onRefresh={() => { void log.load(); void metadata.load() }} />
-
-      {metadata.errors.map((message) => <p key={message} role="alert" className="mx-4 text-sm text-lw-danger sm:mx-6">{message}</p>)}
-
-      <StandingGrants baseUrl={baseUrl} onRevoked={() => void log.load()} />
-
-      <AuditFilters filter={filter} credentials={metadata.credentials} onChange={setFilterValue} />
-
-      {log.error && <div role="alert" className="mx-4 rounded-md border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-sm text-lw-danger sm:mx-6">{log.error}</div>}
-
-      <div className="px-4 pb-6 sm:px-6">
-        <AuditLog rows={log.rows} error={log.error} filtered={filtered(filter)} />
-        {log.more && (
-          <button type="button" disabled={log.loadingOlder} onClick={() => void log.loadOlder()} className="mt-3 h-9 w-full rounded-md border border-lw-line-strong text-[13px] text-lw-text-2 hover:text-lw-text disabled:opacity-40">
-            {log.loadingOlder ? "Loading…" : "Load older"}
-          </button>
-        )}
+    <PageFrame width="wide" header={<AuditHeader chain={metadata.chain} onRefresh={() => { void log.load(); void metadata.load() }} />}>
+      <div className="flex flex-col gap-6">
+        <p className="m-0 text-sm text-lw-text-2">Every request, decision and use of a credential by an agent.</p>
+        {metadata.errors.map((message) => <InlineNotice key={message} variant="error">{message}</InlineNotice>)}
+        <StandingGrants baseUrl={baseUrl} onRevoked={() => void log.load()} />
+        <section aria-label="Log" className="flex flex-col gap-3">
+          <h2 className="m-0 text-base font-semibold">Log</h2>
+          <AuditFilters filter={filter} credentials={metadata.credentials} onChange={setFilterValue} />
+          {log.error && <InlineNotice variant="error">{log.error}</InlineNotice>}
+          <AuditLog rows={log.rows} error={log.error} filtered={filtered(filter)} />
+          {log.more && (
+            <Button variant="outline" size="sm" disabled={log.loadingOlder} onClick={() => void log.loadOlder()} className="w-full">
+              {log.loadingOlder ? "Loading…" : "Load older"}
+            </Button>
+          )}
+        </section>
       </div>
-    </div>
+    </PageFrame>
   )
 }
 

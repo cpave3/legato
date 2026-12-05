@@ -85,7 +85,6 @@
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-500,
 :root[data-theme]:not([data-theme="legato"]) .bg-indigo-600 { background-color: var(--theme-focus); color: var(--theme-canvas); }
 :root[data-theme]:not([data-theme="legato"]) .hover\:bg-indigo-500:hover { background-color: var(--theme-focus); color: var(--theme-canvas); }
-:root[data-theme]:not([data-theme="legato"]) .border-indigo-400,
 :root[data-theme]:not([data-theme="legato"]) .border-indigo-500,
 :root[data-theme]:not([data-theme="legato"]) .border-indigo-600,
 :root[data-theme]:not([data-theme="legato"]) .border-indigo-800,

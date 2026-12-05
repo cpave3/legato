@@ -9,9 +9,9 @@ import { useStandingGrants } from "./useStandingGrants"
 export function StandingGrants({ baseUrl, onRevoked }: { baseUrl: string; onRevoked: () => void }) {
   const { grants, error, ending, load, revoke } = useStandingGrants(baseUrl, onRevoked)
   return (
-    <section aria-label="Standing grants" className="border-b border-lw-line px-4 py-3 sm:px-6">
-      <h2 className="text-sm font-medium">Standing grants</h2>
-      <p className="mb-2 text-xs text-lw-text-2">What you allowed that an agent may still do without asking. Revoke one and the agent must ask again.</p>
+    <section aria-label="Standing grants" className="flex flex-col gap-2">
+      <h2 className="m-0 text-base font-semibold">Standing grants</h2>
+      <p className="m-0 text-xs text-lw-text-2">What you allowed that an agent may still do without asking. Revoke one and the agent must ask again.</p>
       {error && <div role="alert" className="mb-2 text-xs text-lw-danger">{error} <button type="button" onClick={() => void load()} className="h-8 rounded-md border border-lw-line-strong px-3 text-lw-text-2 hover:text-lw-text">Retry grants</button></div>}
       <GrantList grants={grants} error={error} ending={ending} onRevoke={(grant) => void revoke(grant)} />
     </section>

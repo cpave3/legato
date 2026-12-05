@@ -2,6 +2,8 @@ import { Link } from "react-router-dom"
 import { useEffect, useRef, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { CloneHookDetails } from "../components/CloneHookSection"
+import { PageFrame } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { Button } from "../components/ui/Button"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
@@ -51,12 +53,10 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
   const unavailable = confirming !== null && !currentClone
   const busy = selectedClone?.busy
 
-  return <main className="mx-auto w-full max-w-5xl space-y-5 p-4 text-lw-text md:p-8">
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <h1 className="text-xl font-semibold">Remote</h1>
-      <Button asChild variant="outline"><button ref={refresh} type="button" disabled={clones.isFetching} onClick={() => void clones.refetch()}>{clones.isFetching ? "Refreshing…" : "Refresh"}</button></Button>
-    </div>
-    <h2 className="text-lg">Managed clones on {serverName}</h2>
+  return <PageFrame width="wide" header={<PageHeader title="Remote" actions={
+    <Button asChild variant="outline" size="sm"><button ref={refresh} type="button" disabled={clones.isFetching} onClick={() => void clones.refetch()}>{clones.isFetching ? "Refreshing…" : "Refresh"}</button></Button>
+  } />}><div className="space-y-5">
+    <h2 className="m-0 text-base font-semibold">Managed clones on {serverName}</h2>
     <InlineNotice variant="warning">
       Working-tree changes are not checked. Automatic cleanup can delete uncommitted or unpushed work.
     </InlineNotice>
@@ -120,5 +120,5 @@ function RemoteInventory({ baseUrl, serverName }: { baseUrl: string; serverName:
         </DialogFooter>
       </DialogPanel>
     </Dialog>
-  </main>
+  </div></PageFrame>
 }
