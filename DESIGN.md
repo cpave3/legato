@@ -141,9 +141,27 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
     padding: "0.125rem 0.5rem"
-  notice:
-    backgroundColor: "{colors.panel}"
-    textColor: "{colors.ink}"
+  notice-info:
+    backgroundColor: "{colors.complete-wash}"
+    textColor: "{colors.complete}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-success:
+    backgroundColor: "{colors.running-wash}"
+    textColor: "{colors.running}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-warning:
+    backgroundColor: "{colors.needs-attention-wash}"
+    textColor: "{colors.needs-attention}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-error:
+    backgroundColor: "{colors.error-wash}"
+    textColor: "{colors.error}"
     typography: "{typography.body}"
     rounded: "{rounded.lg}"
     padding: "0.5rem 0.75rem"
@@ -244,7 +262,7 @@ Depth is tonal layers plus soft structural shadows: the rail recedes, the canvas
 
 - **Control:** `var(--shadow-lw-control)` for raised and selected controls.
 - **Panel:** `var(--shadow-lw-panel)` for grouped elevated content, not every row.
-- **Overlay:** menus, popovers, sheets and dialogs, one shadow tier above panel. Today written as Tailwind `shadow-xl`/`shadow-2xl` and two raw values; the fix adds `--shadow-lw-overlay` and uses it for all of them.
+- **Overlay:** `var(--shadow-lw-overlay)` for menus, popovers, sheets and dialogs, one shadow tier above panel, defined in every theme. Overlays still written as Tailwind `shadow-xl`/`shadow-2xl` or raw values move to it as their pages move to the shared parts.
 
 Nothing glows. A shadow always has a vertical offset and shows a tier.
 
