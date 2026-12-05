@@ -32,7 +32,7 @@ export function WhereField({ dir, clone, listId, customPathShown, layoutKey }: W
       <span className={fieldLabel}>Where</span>
       {/* Folder or clone, offered when there is a repository to clone. */}
       {clone.repositories.length > 0 && (
-        <div role="radiogroup" aria-label="Where" className="flex rounded-[10px] border border-lw-line-strong bg-lw-ground p-[3px] sm:rounded-md sm:p-0.5">
+        <div role="radiogroup" aria-label="Where" className="flex rounded-md border border-lw-line-strong bg-lw-ground p-0.5">
           {places.map((option) => {
             const checked = option.value === clone.whereKind
             return (
@@ -42,7 +42,7 @@ export function WhereField({ dir, clone, listId, customPathShown, layoutKey }: W
                 role="radio"
                 aria-checked={checked}
                 onClick={() => { clone.setWhereKind(option.value); dir.closeList() }}
-                className={`h-10 min-w-0 flex-1 truncate rounded-lg px-2 text-sm transition-colors sm:h-[30px] sm:rounded sm:text-[13px] ${
+                className={`h-10 min-w-0 flex-1 truncate rounded-sm px-2 text-sm transition-colors sm:h-8 sm:text-[13px] ${
                   checked ? "bg-lw-selected font-medium text-lw-text" : "text-lw-text-2 hover:text-lw-text"
                 }`}
               >

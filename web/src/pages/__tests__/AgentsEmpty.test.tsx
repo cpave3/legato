@@ -82,3 +82,12 @@ it("an empty Agents page offers to start an agent", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Start an agent" }))
   expect(screen.getByRole("dialog").textContent).toMatch(/Spawn an agent/)
 })
+
+// The empty page is a page like any other: its name as the h1, and the
+// state named under it.
+it("an empty Agents page has its name as the heading and names the state", async () => {
+  render(<MemoryRouter initialEntries={["/agents"]}><AgentsPage /></MemoryRouter>)
+  expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("Agents")
+  expect(screen.getByRole("heading", { level: 2, name: "No agents running" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Session history" }).getAttribute("href")).toBe("/agents/history")
+})

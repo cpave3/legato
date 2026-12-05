@@ -21,7 +21,7 @@ export function ManagedHooksField({ choice }: { choice: ManagedHooksFieldChoice 
             <label
               key={hook.name}
               title={hook.description}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border px-3 text-sm transition-colors sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition-colors sm:min-h-0 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 on ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-ground text-lw-text-2 hover:border-lw-faint"
               }`}
             >

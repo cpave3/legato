@@ -76,7 +76,7 @@ When several agents work on one task (an author and its reviewer, a refine run's
 
 While the server cannot be reached, the list stays as it was, faded, under **As of HH:MM · reconnecting** and a **Retry** button.
 
-The spawn dialog (**+ Spawn agent**, or **Open agent** on a task) asks how to start an agent; [Agents](/legato/using/agents/#the-web-spawn-dialog) lists its fields. Among them, **Managed hooks** shows a ticked box for each [managed hook](/legato/agent-tools/managed-hooks/) the agent would get with the tool you picked. Untick one to start this agent without it; reloading or resuming the agent keeps it off.
+The spawn dialog (**Spawn agent**, or **Open agent** on a task) asks how to start an agent; [Agents](/legato/using/agents/#the-web-spawn-dialog) lists its fields. Among them, **Managed hooks** shows a ticked box for each [managed hook](/legato/agent-tools/managed-hooks/) the agent would get with the tool you picked. Untick one to start this agent without it; reloading or resuming the agent keeps it off.
 
 ### Groups
 

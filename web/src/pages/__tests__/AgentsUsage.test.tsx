@@ -167,7 +167,7 @@ describe("on a phone", () => {
     })
     open()
     const button = await usageButton()
-    expect(screen.getByText("No active agents")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "No agents running" })).toBeTruthy()
     expect(meterRows()).toHaveLength(0)
 
     fireEvent.click(button)

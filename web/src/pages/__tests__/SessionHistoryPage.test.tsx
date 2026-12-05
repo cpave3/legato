@@ -202,9 +202,10 @@ it("offers no move to another account for a session of another tool", async () =
 it("says when there are no sessions, and when none matches the filters", async () => {
   vi.mocked(fetch).mockImplementation(async () => json({ sessions: [] }))
   page()
-  expect(await screen.findByText("No sessions yet.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No sessions yet" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Open Agents" }).getAttribute("href")).toBe("/agents")
   fireEvent.change(screen.getByRole("combobox", { name: "State" }), { target: { value: "running" } })
-  expect(await screen.findByText("No session matches.")).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "No sessions match" })).toBeTruthy()
   expect(urls().some((u) => u.includes("state=running"))).toBe(true)
 })
 
@@ -261,4 +262,25 @@ it("starts fresh in a new task when its task cannot take it", async () => {
   await screen.findByTestId("where")
   const restore = vi.mocked(fetch).mock.calls.find(([input]) => String(input).endsWith("/restore"))
   expect(JSON.parse(String(restore?.[1]?.body))).toEqual({ target: "new_task", fresh: true, working_dir: "/home/me/scn" })
+})
+
+it("names every filter with a visible label", async () => {
+  page()
+  await screen.findByRole("listitem", { name: "scn testing gh app" })
+  const search = screen.getByRole("search")
+  for (const name of ["Search", "Tool", "State", "Repository"]) {
+    expect(within(search).getByText(name, { selector: "label, label > span" })).toBeTruthy()
+  }
+  expect(within(search).getByLabelText("Repository")).toBeTruthy()
+})
+
+it("clears the filters that left no session", async () => {
+  vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => json({ sessions: String(input).includes("state=away") ? [] : [ended] }))
+  page()
+  await screen.findByRole("listitem", { name: "scn testing gh app" })
+  fireEvent.change(screen.getByLabelText("State"), { target: { value: "away" } })
+  expect(await screen.findByRole("heading", { name: "No sessions match" })).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+  expect(await screen.findByRole("listitem", { name: "scn testing gh app" })).toBeTruthy()
+  expect((screen.getByLabelText("State") as HTMLSelectElement).value).toBe("")
 })

@@ -1,3 +1,5 @@
+import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
 import type { ReactNode, RefObject } from "react"
 
 interface SpawnSheetProps {
@@ -32,7 +34,7 @@ export function SpawnSheet({ name, formRef, onStart, onClose, children }: SpawnS
         // index.css keeps every dialog a margin away from a phone's screen
         // edges; a sheet reaches them, so maxWidth sets that aside.
         style={{ maxWidth: "none" }}
-        className="flex max-h-[calc(100dvh-1rem)] w-full flex-col rounded-t-2xl border-t border-lw-line-strong bg-lw-surface font-lw text-[15px] outline-none leading-5 text-lw-text shadow-[0_24px_60px_rgba(0,0,0,.5)] sm:w-[580px] sm:rounded-xl sm:border sm:text-[13px]"
+        className="flex max-h-[calc(100dvh-1rem)] w-full flex-col rounded-t-xl border-t border-lw-line-strong bg-lw-surface font-lw text-base outline-none leading-5 text-lw-text shadow-[var(--shadow-lw-overlay)] sm:w-[580px] sm:rounded-xl sm:border sm:text-[13px]"
       >
         {children}
       </form>
@@ -43,11 +45,7 @@ export function SpawnSheet({ name, formRef, onStart, onClose, children }: SpawnS
 // A failure to show above the fields; nothing when there is none.
 export function ErrorNote({ message }: { message: string }) {
   if (!message) return null
-  return (
-    <div role="alert" className="rounded-md border border-lw-danger-line bg-lw-error-soft px-3 py-2 text-xs text-lw-danger">
-      {message}
-    </div>
-  )
+  return <InlineNotice variant="error" className="text-[13px] sm:text-xs">{message}</InlineNotice>
 }
 
 interface SpawnFooterProps {
@@ -87,25 +85,20 @@ export function SpawnFooter({ action, busyLabel, where, busy, loading, onClose, 
         Save path as preset
       </label>
       <span className="hidden flex-1 sm:block" />
-      <button
-        type="button"
-        disabled={loading}
-        onClick={onClose}
-        className="hidden h-[34px] rounded-md px-3.5 text-[13px] text-lw-text-2 transition-colors hover:text-lw-text disabled:opacity-40 sm:block"
-      >
+      <Button variant="ghost" size="sm" disabled={loading} onClick={onClose} className="hidden sm:inline-flex">
         Cancel
-      </button>
-      <button
+      </Button>
+      <Button
         type="submit"
         disabled={busy}
         aria-label={named}
-        className="h-[52px] w-full rounded-xl bg-lw-accent px-4 text-base font-semibold text-[var(--theme-canvas,#fff)] transition-opacity hover:opacity-90 disabled:opacity-40 sm:h-[34px] sm:w-auto sm:rounded-md sm:text-[13px] sm:font-medium"
+        className="min-h-12 w-full text-base font-semibold sm:min-h-9 sm:w-auto sm:px-3 sm:text-[13px] sm:font-medium"
       >
         <span className="sm:hidden">{busy ? busyLabel : named}</span>
         <span className="hidden sm:inline">
           {busy ? busyLabel : <>{action} <span className="text-[var(--theme-canvas,#fff)]/75">{spawnKeys()}</span></>}
         </span>
-      </button>
+      </Button>
     </div>
   )
 }

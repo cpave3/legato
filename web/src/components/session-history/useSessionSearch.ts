@@ -15,5 +15,6 @@ export function useSessionSearch(initialQuery: string) {
   const q = useDebounced(values.q.trim(), 300)
   const repo = useDebounced(values.repo.trim(), 300)
   const set = (key: keyof SessionSearchValues, value: string) => setValues((current) => ({ ...current, [key]: value }))
-  return { values, set, settled: { q, agent_kind: values.agent_kind, state: values.state, repo } }
+  const clear = () => setValues({ q: "", agent_kind: "", state: "", repo: "" })
+  return { values, set, clear, settled: { q, agent_kind: values.agent_kind, state: values.state, repo } }
 }

@@ -196,7 +196,7 @@ describe("AgentsPage sidebar context menu", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Kill agent" }))
     fireEvent.click(screen.getByRole("button", { name: "Kill agent" }))
 
-    await waitFor(() => expect(addToast).toHaveBeenCalledWith("agent refused to stop", "error"))
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith("Could not kill the agent: agent refused to stop", "error"))
   })
   it("cancels the swarm from the conductor right-click menu", async () => {
     mockFetch.mockImplementation((input: RequestInfo | URL) => {
