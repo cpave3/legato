@@ -74,7 +74,7 @@ The web UI's dialog asks the same questions and adds these:
 
 ## Agents with no task
 
-An ephemeral agent belongs to no card. Press `s` in the agents view, or **+ Spawn agent** in the web UI, and give it a title. Without one it is called "Ephemeral session".
+An ephemeral agent belongs to no card. Press `s` in the agents view, or **Spawn agent** in the web UI, and give it a title. Without one it is called "Ephemeral session".
 
 ## Account names
 

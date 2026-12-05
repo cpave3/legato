@@ -268,7 +268,7 @@ Nothing glows. A shadow always has a vertical offset and shows a tier.
 
 ## Shapes
 
-Radius follows size: **sm** (4px) chips, badges, kbd; **md** (6px) buttons, inputs, menu items; **lg** (8px) cards and nav items; **xl** (12px) panels, dialogs, sheets; **full** toggles, dots and avatars. A nested radius is the outer minus the padding. Borders are 1px. The off-scale `rounded-[10px]` and `rounded-[14px]` of the spawn dialog and voice UI move to md and xl.
+Radius follows size: **sm** (4px) chips, badges, kbd; **md** (6px) buttons, inputs, menu items; **lg** (8px) cards and nav items; **xl** (12px) panels, dialogs, sheets; **full** toggles, dots and avatars. A nested radius is the outer minus the padding. Borders are 1px. The off-scale `rounded-[10px]` and `rounded-[14px]` of the voice UI move to md and xl, as the spawn dialog's have.
 
 ## Motion & Micro-interaction
 
@@ -297,7 +297,7 @@ Shared web components live in `web/src/components/ui/` and `web/src/components/s
 - **PageHeader** (`shell/`): see Layout.
 - **Section label**: sentence case, label typography, secondary-ink.
 - **Chip / status**: label typography, sm radius, a wash with its ink, and an icon or a word that names the state. Kinds of thing ("Plan", "Design") use the neutral chip.
-- **Inputs**: visible label, canvas fill, boundary edge, focus ring in the focus role; compact settings fields stay 36px, phone fields 44px.
+- **Inputs**: visible label, canvas fill, boundary edge, focus ring in the focus role (`ui/fieldFocus.ts`: `fieldFocus` on a field, `fieldFocusWithin` on a wrapper whose field sets `outline-none`); compact settings fields stay 36px, phone fields 44px.
 - **Dialog / ConfirmDialog** (`ui/Dialog.tsx`, `ui/ConfirmDialog.tsx`, `useConfirm`): focus moves in, stays in, Escape closes, focus returns. Every confirmation uses ConfirmDialog, never `window.confirm`; a destructive confirm names the object and its consequence and uses danger-outline for the verb.
 - **InlineNotice** (`ui/InlineNotice.tsx`): info, success, warning, error on the state washes and inks, icon plus text, 1px border on all sides.
 - **LoadingState**, **EmptyState**: see Voice & Content Strategy.
