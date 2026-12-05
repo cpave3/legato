@@ -11,6 +11,7 @@ import { reviewProgress, stepRecords, tourPasses } from "../components/review-to
 import { useTourActions } from "../components/review-tour/useTourActions"
 import { usePhonePanels, useQAWidth, useTourView } from "../components/review-tour/useTourLayout"
 import { useFeedbackDrafts, useStepDiff, useStepSelection } from "../components/review-tour/useTourStep"
+import { PageBody } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
@@ -66,9 +67,9 @@ export function ReviewTourPage() {
       {actions.error && <InlineNotice variant="error" className="rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6">{actions.error}</InlineNotice>}
       {actions.notice && <InlineNotice variant={actions.notice.variant} className="rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6">{actions.notice.message}</InlineNotice>}
 
-      {view === "brief" && data.brief && <div className="min-h-0 flex-1 overflow-y-auto">
+      {view === "brief" && data.brief && <PageBody width="list">
         <ReviewBriefPanel baseUrl={baseUrl} brief={data.brief} messages={data.messages} onChanged={() => void refresh()} />
-      </div>}
+      </PageBody>}
       {handoffVisited && <div hidden={view !== "handoff"} className={view === "handoff" ? "flex min-h-0 flex-1 flex-col" : "hidden"}><HandoffView active={view === "handoff"} key={`${baseUrl}:${decodedTourId}`} tourId={decodedTourId} review={data} onChapter={(id) => { select(id); show("diff") }} /></div>}
       {view === "diff" && <div
         data-review-layout
