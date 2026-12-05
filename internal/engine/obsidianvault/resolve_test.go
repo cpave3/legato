@@ -101,14 +101,32 @@ func TestResolveTreatsLinksAndOtherEntriesAsNotThere(t *testing.T) {
 func TestEveryOperationRefusesPathsOutsideTheRoot(t *testing.T) {
 	t.Parallel()
 	v, root := newVault(t, "Legato")
-	write(t, filepath.Dir(root), "secret.md", "secret")
+	secret := write(t, filepath.Dir(root), "secret.md", "secret")
 	write(t, root, ".obsidian/app.md", "")
-	for _, in := range []string{"../secret.md", "/etc/passwd", "a//b.md", ".obsidian/app.md", "a/./b.md", "", "a/"} {
-		_, err := v.Resolve(in)
-		var name *obsidianvault.NameError
-		if !errors.As(err, &name) || name.Rule != obsidianvault.RuleInvalidPath {
-			t.Errorf("Resolve(%q) = %v, want invalid_path", in, err)
+	ops := map[string]func(string) error{
+		"Resolve": func(p string) error { _, err := v.Resolve(p); return err },
+		"Read":    func(p string) error { _, err := v.Read(p); return err },
+		"Create":  func(p string) error { _, err := v.Create(p, []byte("x")); return err },
+		"Replace": func(p string) error { _, err := v.Replace(p, []byte("x"), sha("secret")); return err },
+		"Update": func(p string) error {
+			_, _, err := v.Update(p, func([]byte) ([]byte, error) { return []byte("x"), nil })
+			return err
+		},
+	}
+	for op, call := range ops {
+		for _, in := range []string{"../secret.md", "../secret", "/etc/passwd", "a//b.md", ".obsidian/app.md", "a/./b.md", "", "a/"} {
+			err := call(in)
+			var name *obsidianvault.NameError
+			if !errors.As(err, &name) || name.Rule != obsidianvault.RuleInvalidPath {
+				t.Errorf("%s(%q) = %v, want invalid_path", op, in, err)
+			}
 		}
+	}
+	if got := readFile(t, secret); got != "secret" {
+		t.Fatalf("the file outside the root became %q", got)
+	}
+	if got := tree(t, root); !slices.Equal(got, []string{".obsidian", ".obsidian/app.md"}) {
+		t.Fatalf("the root holds %v", got)
 	}
 }
 
