@@ -57,6 +57,7 @@ export function themeVariables(t: ThemeTokens, material: ThemeMaterial): Record<
   const vars = Object.fromEntries(Object.entries(roles).map(([role, value]) => [`--color-lw-${role}`, value]))
   vars["--shadow-lw-panel"] = material.panelShadow
   vars["--shadow-lw-control"] = material.controlShadow
+  vars["--shadow-lw-overlay"] = material.overlayShadow
   for (const [role, value] of Object.entries(m)) vars[`--material-${role}`] = value
   for (const [role, value] of Object.entries(ink)) vars[`--theme-${role}`] = value
   vars["--theme-accent"] = material.accent

@@ -49,6 +49,9 @@
 
 :root {
   color-scheme: dark;
+  /* Menus, popovers, sheets and dialogs: one tier above a panel. Named
+     themes set their own from themes/render.ts (appTheme.ts). */
+  --shadow-lw-overlay: inset 0 1px 0 rgb(255 255 255 / 0.045), 0 2px 4px rgb(0 0 0 / 0.28), 0 16px 40px -12px rgb(0 0 0 / 0.35);
 }
 
 :is(:root:not([data-theme]), :root[data-theme="legato"]) :is(.text-zinc-500, .text-zinc-600) {
@@ -66,9 +69,9 @@
 
 body {
   margin: 0;
-  background: #0a0a0f;
-  color: #e4e4e7;
-  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--color-lw-ground);
+  color: var(--color-lw-text);
+  font-family: var(--font-lw);
   overscroll-behavior: none;
 }
 
