@@ -52,6 +52,15 @@ it("says what a macro is and where to run one", async () => {
   }
 })
 
+it("is a list page: the header's New macro, the groups on the list column (LEG-869)", async () => {
+  page()
+  const h1 = screen.getByRole("heading", { name: "Macros", level: 1 })
+  expect(h1.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+  expect(within(h1.closest("header")!).getByRole("button", { name: "New macro" })).toBeTruthy()
+  const builtIn = await screen.findByRole("list", { name: "Built in" })
+  expect(builtIn.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+})
+
 it("lists the built-ins and yours, with what each is offered on and starts", async () => {
   page()
   const builtIn = await screen.findByRole("region", { name: "Built in" })

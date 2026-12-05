@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useServer } from "../hooks/useServer"
-import { ChevronRight, Plus, RefreshCw } from "lucide-react"
+import { ChevronRight, Plus, RefreshCw, Workflow } from "lucide-react"
 import { useWorkflowMap, useWorkflows, useWorkflowRuns, useWorkflowStats } from "../hooks/useWorkflow"
 import { useNow } from "../hooks/useNow"
 import { fetchWorkflowTemplates, type WorkflowDefinition, type WorkflowRun, type WorkflowStats, type WorkflowTemplate } from "../lib/workflow"
@@ -14,6 +14,11 @@ import { StatePill, StepBar } from "../components/workflow-status/WorkflowRunSta
 import { toneText } from "../lib/workflowTones"
 import { Button } from "../components/ui/Button"
 import { LoadingState } from "../components/ui/LoadingState"
+import { EmptyState } from "../components/ui/EmptyState"
+import { FilterBar, FilterSelect } from "../components/shell/FilterBar"
+import { EmptyLine, ListRows, ListSection } from "../components/shell/ListParts"
+import { ListPage } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
 import { cn } from "../lib/utils"
 import { useMediaQuery } from "../hooks/useMediaQuery"
 import { CanvasHeader } from "../components/workflow-canvas/WorkflowCanvas"
@@ -68,27 +73,24 @@ function PageTabs({ tab, setTab, needsYou, className }: TabsProps & { className?
   const tabClass = (on: boolean) => cn("-mb-px flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm", on ? "border-lw-accent text-lw-text" : "border-transparent text-lw-text-2 hover:text-lw-text")
   return <div role="tablist" aria-label="Runs or workflows" className={cn("flex gap-1", className)}>
     <button role="tab" aria-selected={tab === "runs"} onClick={() => setTab("runs")} className={tabClass(tab === "runs")}>
-      Runs{needsYou > 0 && <span aria-label={`${needsYou} need you`} className="rounded-full bg-lw-needs-soft px-1.5 text-[11px] text-lw-needs">{needsYou}</span>}
+      Runs{needsYou > 0 && <span aria-label={`${needsYou} need you`} className="rounded-full bg-lw-needs-soft px-1.5 text-xs text-lw-needs">{needsYou}</span>}
     </button>
     <button role="tab" aria-selected={tab === "workflows"} onClick={() => setTab("workflows")} className={tabClass(tab === "workflows")}>Workflows</button>
   </div>
 }
 
+// RefreshButton is the map's Refresh, in its canvas header.
 function RefreshButton({ refresh }: { refresh: () => Promise<void> }) {
   return <Button variant="ghost" size="icon" aria-label="Refresh workflows" onClick={() => { void refresh() }}><RefreshCw size={16} /></Button>
 }
 
-function PageFrame({ tab, setTab, needsYou, refresh, children }: TabsProps & { refresh: () => Promise<void>; children: React.ReactNode }) {
-  return <main className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 font-lw text-lw-text sm:px-6 md:py-6">
-    <div className="mx-auto w-full max-w-5xl">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold">Workflows</h1>
-        <RefreshButton refresh={refresh} />
-      </header>
-      <PageTabs tab={tab} setTab={setTab} needsYou={needsYou} className="mt-3 border-b border-lw-line" />
-      {children}
-    </div>
-  </main>
+// WorkflowsFrame is the page as a list (DESIGN.md § Page archetypes): the
+// header with its tabs, Refresh and the page's action, and the tab's lists
+// on the list column.
+function WorkflowsFrame({ tab, setTab, needsYou, refresh, actions, children }: TabsProps & { refresh: () => Promise<void>; actions?: React.ReactNode; children: React.ReactNode }) {
+  return <ListPage header={<PageHeader title="Workflows" onRefresh={() => { void refresh() }} actions={actions} tabs={<PageTabs tab={tab} setTab={setTab} needsYou={needsYou} />} />}>
+    {children}
+  </ListPage>
 }
 
 // MapFrame is the Workflows tab's map as the page (LEG-651's canvas): one
@@ -106,10 +108,6 @@ function MapFrame({ tab, setTab, needsYou, refresh, view, setView, actions, chil
     </CanvasHeader>
     {children}
   </main>
-}
-
-function SectionHeading({ children, count, tone }: { children: React.ReactNode; count?: number; tone?: "needs" }) {
-  return <h2 className={cn("mb-2 mt-6 flex items-baseline gap-2 text-xs font-semibold uppercase tracking-wide", tone === "needs" ? "text-lw-needs" : "text-lw-text-2")}>{children}{count !== undefined && <span className={cn("font-medium", tone === "needs" ? "text-lw-needs" : "text-lw-faint")}>{count}</span>}</h2>
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -165,11 +163,11 @@ function RunRow({ run, now, tree, reveal, child = false }: { run: WorkflowRun; n
       <span className="col-span-2 row-start-2 min-w-0 md:col-span-1 md:row-start-auto">
         <span className="block truncate font-semibold">{run.workflow_title}{subject && <span className="hidden font-normal text-lw-text-2 md:inline"> · {subject}</span>}</span>
         {subject && <span className="block truncate text-lw-text-2 md:hidden">{subject}</span>}
-        {summary.text && <span className={cn("mt-0.5 block text-[13px] md:truncate", summary.tone ? toneText[summary.tone] : "text-lw-text-2")}>{summary.text}</span>}
+        {summary.text && <span className={cn("mt-0.5 block text-body-dense md:truncate", summary.tone ? toneText[summary.tone] : "text-lw-text-2")}>{summary.text}</span>}
       </span>
       {steps.length > 0 ? <span className="col-span-2 row-start-3 flex items-center gap-2.5 md:col-span-1 md:row-start-auto md:flex-col md:items-stretch md:gap-1">
         <StepBar segments={stepSegments(run, steps)} label={position ? `Step ${position.number} of ${position.total}` : where} className="flex-1 md:flex-none" />
-        <span aria-hidden="true" className="font-lw-mono text-[11px] text-lw-faint">{where}</span>
+        <span aria-hidden="true" className="font-lw-mono text-xs text-lw-faint">{where}</span>
       </span> : <span className="hidden md:block" />}
       <span className="hidden text-right font-lw-mono text-xs text-lw-text md:block" title={active(run) ? "How long it has run" : "How long it ran"}>{took}</span>
       <span className="col-start-2 row-start-1 text-right font-lw-mono text-xs text-lw-faint md:col-start-auto md:row-start-auto" title={run.created_at}>
@@ -190,14 +188,14 @@ function RunRow({ run, now, tree, reveal, child = false }: { run: WorkflowRun; n
 
 function RunList({ label, runs, tree, reveal, tone }: { label: string; runs: WorkflowRun[]; tree: RunTree; reveal: (run: WorkflowRun) => boolean; tone?: "needs" }) {
   const now = useNow(30_000)
-  return <ul aria-label={label} className={cn("overflow-hidden rounded-xl border bg-lw-surface", tone === "needs" ? "border-lw-needs/40" : "border-lw-line")}>
+  return <ListRows label={label} tone={tone}>
     {runs.map(run => <RunRow key={run.id} run={run} now={now} tree={tree} reveal={reveal} />)}
-  </ul>
+  </ListRows>
 }
 
 // floating is the look of a notice over the map's canvas, in place of the
 // list's top margin.
-const floating = "rounded-lg border border-lw-line bg-lw-surface p-3 text-[13px] shadow-[var(--shadow-lw-panel)]"
+const floating = "rounded-lg border border-lw-line bg-lw-surface p-3 text-body-dense shadow-[var(--shadow-lw-panel)]"
 
 function LoadFailure({ error, saved, label, refreshing, refresh, className = "mt-4" }: { error: string; saved: boolean; label: string; refreshing: boolean; refresh: () => Promise<void>; className?: string }) {
   return <div role="alert" className={cn("rounded-lg border border-lw-line bg-lw-surface p-3 text-sm", className)}>
@@ -248,38 +246,37 @@ function RunsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
     else days.push({ ...day, runs: [run] })
   }
   const needsYou = all.filter(run => run.needs_attention).length
-  return <PageFrame tab="runs" setTab={setTab} needsYou={needsYou} refresh={runs.refresh}>
-    {runs.loading && <LoadingState label="Loading runs…" size="inline" className="mt-6" />}
-    {runs.error && <LoadFailure error={runs.error} saved={runs.data !== null} label="runs" refreshing={runs.refreshing} refresh={runs.refresh} />}
-    {top.length > 0 && <div className="mt-4 flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Status" className="flex flex-wrap gap-2">
-        {statusFilters.map(item => {
-          const count = all.filter(item.test).length
-          return <button key={item.value} type="button" aria-pressed={status === item.value} onClick={() => setStatus(item.value)}
-            className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-[13px]", status === item.value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
-            {item.label} <span className={cn("font-lw-mono text-xs", item.value === "needs" && count > 0 && "text-lw-needs")}>{count}</span>
-          </button>
-        })}
+  return <WorkflowsFrame tab="runs" setTab={setTab} needsYou={needsYou} refresh={runs.refresh}>
+    {runs.loading && <LoadingState label="Loading runs…" />}
+    {runs.error && <LoadFailure error={runs.error} saved={runs.data !== null} label="runs" refreshing={runs.refreshing} refresh={runs.refresh} className="mb-4" />}
+    {top.length > 0 && <FilterBar label="Filter runs" className="mb-8">
+      <div className="flex flex-col gap-1">
+        <span id="run-status-label" className="text-xs font-medium text-lw-text-2">Status</span>
+        <div role="group" aria-labelledby="run-status-label" className="flex flex-wrap gap-2">
+          {statusFilters.map(item => {
+            const count = all.filter(item.test).length
+            return <button key={item.value} type="button" aria-pressed={status === item.value} onClick={() => setStatus(item.value)}
+              className={cn("inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-body-dense sm:min-h-9", status === item.value ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-surface text-lw-text-2 hover:text-lw-text")}>
+              {item.label} <span className={cn("font-lw-mono text-xs", item.value === "needs" && count > 0 && "text-lw-needs")}>{count}</span>
+            </button>
+          })}
+        </div>
       </div>
-      {workflows.length > 1 && <select aria-label="Workflow" value={workflow} onChange={event => setWorkflow(event.target.value)}
-        className="min-h-9 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-[13px] text-lw-text md:ml-auto">
-        <option value="">Any workflow</option>
-        {workflows.map(name => <option key={name} value={name}>{name}</option>)}
-      </select>}
-    </div>}
-    {needs.length > 0 && <><SectionHeading count={needs.length} tone="needs">Needs you</SectionHeading><RunList label="Runs that need you" runs={needs} tree={tree} reveal={reveal} tone="needs" /></>}
-    {inProgress.length > 0 && <><SectionHeading count={inProgress.length}>In progress</SectionHeading><RunList label="Runs in progress" runs={inProgress} tree={tree} reveal={reveal} /></>}
-    {days.length > 0 && <><SectionHeading>Finished</SectionHeading>
-      <div className="flex flex-col gap-3">
+      {workflows.length > 1 && <div className="md:ml-auto"><FilterSelect label="Workflow" any="Any workflow" value={workflow} onChange={setWorkflow} options={workflows.map(name => ({ value: name, label: name }))} /></div>}
+    </FilterBar>}
+    <div className="flex flex-col gap-8">
+      <ListSection title="Needs you" count={needs.length} tone="needs">{needs.length > 0 && <RunList label="Runs that need you" runs={needs} tree={tree} reveal={reveal} tone="needs" />}</ListSection>
+      <ListSection title="In progress" count={inProgress.length}>{inProgress.length > 0 && <RunList label="Runs in progress" runs={inProgress} tree={tree} reveal={reveal} />}</ListSection>
+      <ListSection title="Finished">{days.length > 0 && <div className="flex flex-col gap-3">
         {days.map(day => <div key={day.key}>
-          <h3 className="mb-1.5 flex items-baseline gap-2 text-xs font-medium text-lw-text-2">{day.label}<span className="font-lw-mono text-lw-faint">{day.runs.length}</span></h3>
+          <h3 className="m-0 mb-1.5 flex items-baseline gap-2 text-xs font-medium text-lw-text-2">{day.label}<span className="font-lw-mono tabular-nums">{day.runs.length}</span></h3>
           <RunList label={`Finished runs, ${day.label}`} runs={day.runs} tree={tree} reveal={reveal} />
         </div>)}
-      </div>
-    </>}
-    {top.length > 0 && shown.length === 0 && <p className="mt-6 text-sm text-lw-text-2">No runs match. <button onClick={() => { setStatus("all"); setWorkflow("") }} className="text-lw-link">Show all runs</button></p>}
-    {!runs.loading && !runs.error && all.length === 0 && <p className="mt-6 text-sm text-lw-text-2">No runs yet. <button onClick={() => setTab("workflows")} className="text-lw-link">Run a workflow</button></p>}
-  </PageFrame>
+      </div>}</ListSection>
+    </div>
+    {top.length > 0 && shown.length === 0 && <EmptyLine>No runs match. <button type="button" onClick={() => { setStatus("all"); setWorkflow("") }} className="text-lw-link hover:underline">Show all runs</button></EmptyLine>}
+    {!runs.loading && !runs.error && all.length === 0 && <EmptyState icon={Workflow} title="No runs yet" fact="A run shows here when a workflow starts." action={<Button variant="outline" size="sm" onClick={() => setTab("workflows")}>Run a workflow</Button>} />}
+  </WorkflowsFrame>
 }
 
 // usesInlineReview says whether a workflow runs the deprecated inline
@@ -321,7 +318,7 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
   const needsYou = (runs.data ?? []).filter(run => run.needs_attention).length
   const { view, setView, map, refreshAll } = useWorkflowsView([definitions.refresh, runs.refresh, stats.refresh])
   const narrow = useMediaQuery("(max-width: 767px)")
-  const newWorkflow = <Link to="/workflows/new" className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-lw-accent px-3 text-xs font-medium text-[var(--theme-canvas,white)] hover:opacity-90"><Plus size={14} aria-hidden="true" />New workflow</Link>
+  const newWorkflow = <Button asChild size="sm"><Link to="/workflows/new"><Plus size={14} aria-hidden="true" />New workflow</Link></Button>
   if (list.length > 0 && view === "map") {
     // What the list shows above it floats over the map, but for the files
     // that could not be read, a card of their own; the run counts, which
@@ -335,24 +332,23 @@ function WorkflowsTab({ setTab }: { setTab: (tab: WorkflowTab) => void }) {
       <MapTab map={map} notices={notices} problems={definitions.data?.errors ?? []} narrow={narrow} definitions={list} stats={stats.data} />
     </MapFrame>
   }
-  return <PageFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll}>
-    {definitions.loading && <LoadingState label="Loading workflows…" size="inline" className="mt-6" />}
-    {definitions.error && <LoadFailure error={definitions.error} saved={definitions.data !== null} label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} />}
-    {stats.error && list.length > 0 && <LoadFailure error={stats.error} saved={stats.data !== null} label="run counts" refreshing={stats.refreshing} refresh={stats.refresh} />}
-    <ReviewLoopNotice definitions={list} />
-    <DiscoveryErrors errors={definitions.data?.errors} />
+  return <WorkflowsFrame tab="workflows" setTab={setTab} needsYou={needsYou} refresh={refreshAll} actions={newWorkflow}>
+    {definitions.loading && <LoadingState label="Loading workflows…" />}
+    {definitions.error && <LoadFailure error={definitions.error} saved={definitions.data !== null} label="workflows" refreshing={definitions.refreshing} refresh={definitions.refresh} className="mb-4" />}
+    {stats.error && list.length > 0 && <LoadFailure error={stats.error} saved={stats.data !== null} label="run counts" refreshing={stats.refreshing} refresh={stats.refresh} className="mb-4" />}
+    <ReviewLoopNotice definitions={list} className="mb-4" />
+    <DiscoveryErrors errors={definitions.data?.errors} className="mb-4" />
     {list.length > 0 && <>
-      <ViewSwitch view={view} setView={setView} />
-      {view === "list" && <WorkflowList definitions={list} triggerStates={definitions.data?.trigger_states} stats={stats.data} now={now} onRun={setSelected} refresh={refreshAll} actions={newWorkflow} />}
+      <ViewSwitch view={view} setView={setView} className="mb-4" />
+      {view === "list" && <WorkflowList definitions={list} triggerStates={definitions.data?.trigger_states} stats={stats.data} now={now} onRun={setSelected} refresh={refreshAll} />}
     </>}
-    {!definitions.loading && !definitions.error && list.length === 0 && <section aria-label="Start a workflow" className="mt-6 flex flex-col gap-3 text-sm">
-      <div className="flex justify-end">{newWorkflow}</div>
-      <p className="text-lw-text-2">No workflow definitions found</p>
-      <p className="text-lw-text-2">A workflow is a YAML file of steps. <a href="https://cpave3.github.io/legato/using/workflows/" target="_blank" rel="noreferrer" className="text-lw-link hover:underline">Write your first workflow</a>, or start from one of these.</p>
+    {!definitions.loading && !definitions.error && list.length === 0 && <section aria-label="Start a workflow" className="flex flex-col gap-3 text-sm">
+      <p className="m-0 font-semibold text-lw-text">No workflow definitions found</p>
+      <p className="m-0 text-lw-text-2">A workflow is a YAML file of steps. <a href="https://cpave3.github.io/legato/using/workflows/" target="_blank" rel="noreferrer" className="text-lw-link hover:underline">Write your first workflow</a>, or start from one of these.</p>
       <EmptyStart />
     </section>}
     {selected && <RunWorkflowDialog definition={selected} repositories={definitions.data?.repositories ?? []} onClose={() => setSelected(null)} />}
-  </PageFrame>
+  </WorkflowsFrame>
 }
 
 // DiscoveryErrors are the workflow files that could not be read.
@@ -365,7 +361,7 @@ function ViewSwitch({ view, setView, className = "mt-4" }: { view: WorkflowView;
   const options: { value: WorkflowView; label: string }[] = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
   return <div role="group" aria-label="View" className={cn("inline-flex self-start overflow-hidden rounded-md border border-lw-line-strong", className)}>
     {options.map(option => <button key={option.value} type="button" aria-pressed={view === option.value} onClick={() => setView(option.value)}
-      className={cn("min-h-9 border-r border-lw-line px-3 text-[13px] last:border-r-0",
+      className={cn("min-h-9 border-r border-lw-line px-3 text-body-dense last:border-r-0",
         view === option.value ? "bg-lw-selected text-lw-text shadow-[inset_0_-2px_0_var(--color-lw-accent)]" : "bg-lw-surface text-lw-text-2 hover:text-lw-text")}>{option.label}</button>)}
   </div>
 }

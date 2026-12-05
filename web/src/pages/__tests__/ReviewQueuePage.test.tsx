@@ -96,6 +96,13 @@ describe("ReviewQueuePage", () => {
     expect(within(capturing).getByText("Work in progress")).toBeTruthy()
   })
 
+  it("lays the queue out as every list is: the h1 and the groups on the list column (LEG-869)", () => {
+    renderPage()
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    const needs = within(group("Needs you")).getByRole("list", { name: "Needs you" })
+    expect(needs.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+  })
+
   it("completes a brief that needs nothing from its row, with Undo", async () => {
     renderPage()
     fireEvent.click(within(rows("Nothing needs you")[0]).getByRole("button", { name: /Complete/ }))

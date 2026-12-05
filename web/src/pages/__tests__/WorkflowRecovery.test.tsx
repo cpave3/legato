@@ -44,7 +44,7 @@ it("keeps a successfully loaded empty runs list distinct from an initial failure
   show("/workflows?tab=runs")
   await screen.findByText(/No runs yet/)
   api.runs.mockRejectedValueOnce(new Error("Connection refused"))
-  fireEvent.click(screen.getByRole("button", { name: "Refresh workflows" }))
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
   expect((await screen.findByRole("alert")).textContent).toContain("Showing saved runs")
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull())

@@ -251,7 +251,7 @@ describe("the workflows map", () => {
     const map = screen.getByRole("region", { name: "Workflow map" })
     await screen.findByRole("button", { name: /^CI health/ })
     // Not in the list's padded column.
-    expect(map.closest(".max-w-5xl")).toBeNull()
+    expect(map.closest("[data-page-column]")).toBeNull()
     const header = screen.getByRole("banner")
     expect(within(header).getByRole("heading", { name: "Workflows" })).toBeTruthy()
     expect(within(header).getByRole("tablist", { name: "Runs or workflows" })).toBeTruthy()
@@ -262,7 +262,7 @@ describe("the workflows map", () => {
     expect(within(map).getByRole("toolbar", { name: "View" })).toBeTruthy()
     // Back to the list, in its column again.
     fireEvent.click(within(header).getByRole("button", { name: "List" }))
-    expect(screen.getByRole("searchbox", { name: "Search workflows" }).closest(".max-w-5xl")).toBeTruthy()
+    expect(screen.getByRole("searchbox", { name: "Search workflows" }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
   })
 
   it("docks the tags and the legend, which Panels and . hide and show", async () => {

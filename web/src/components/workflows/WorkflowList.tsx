@@ -35,7 +35,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
     <span className="text-xs text-lw-text-2" aria-hidden="true">{label}</span>
     <div role="group" aria-label={label} className="inline-flex flex-wrap overflow-hidden rounded-md border border-lw-line-strong">
       {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}
-        className={cn("min-h-9 border-r border-lw-line px-2.5 text-[13px] last:border-r-0",
+        className={cn("min-h-9 border-r border-lw-line px-2.5 text-body-dense last:border-r-0",
           value === option.value ? "bg-lw-selected text-lw-text shadow-[inset_0_-2px_0_var(--color-lw-accent)]" : "bg-lw-surface text-lw-text-2 hover:text-lw-text")}>{option.label}</button>)}
     </div>
   </div>
@@ -123,7 +123,7 @@ function LastRun({ row, statsLoaded, now, link = true }: { row: WorkflowRow; sta
 export function RunCount({ summary, className }: { summary: WorkflowRunSummary | undefined; className?: string }) {
   const runs = runsText(summary)
   if (!runs) return null
-  return <span aria-label={runs.label} className={cn("block truncate font-lw-mono text-[11px] text-lw-text-2", className)}>
+  return <span aria-label={runs.label} className={cn("block truncate font-lw-mono text-xs text-lw-text-2", className)}>
     {runs.text.split(" · ").map((part, index) => <span key={part}>{index > 0 && " · "}<span className={part.endsWith("running") ? "text-lw-live" : undefined}>{part}</span></span>)}
   </span>
 }
@@ -133,11 +133,11 @@ function Details({ row, onChanged, onTags }: { row: WorkflowRow; onChanged: () =
   const takes = inputsLabel(definition.inputs)
   const column = triggerText(definition.on)
   return <div role="group" aria-label={`${definition.title} details`} className="px-3 pb-4 md:pl-14">
-    <div className="flex flex-col gap-3 rounded-lg border border-lw-line bg-lw-ground p-4 text-[13px]">
+    <div className="flex flex-col gap-3 rounded-lg border border-lw-line bg-lw-ground p-4 text-body-dense">
       {definition.description && <p className="max-w-[72ch] text-lw-text">{definition.description}</p>}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1.3fr)]">
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2">Steps</p>
+          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Steps</p>
           <p className="leading-6">{definition.steps.map((step, index) => <span key={step.id}>
             {index > 0 && <span aria-hidden="true" className="px-1.5 text-lw-faint">→</span>}
             {step.title}
@@ -145,11 +145,11 @@ function Details({ row, onChanged, onTags }: { row: WorkflowRow; onChanged: () =
           </span>)}</p>
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2">Takes</p>
+          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Takes</p>
           <p>{takes || "Nothing"}</p>
         </div>
         <div>
-          <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-lw-text-2">Triggers</p>
+          <p className="m-0 mb-1.5 text-xs font-medium text-lw-text-2">Triggers</p>
           {row.states.length > 0
             ? <div className="flex flex-col gap-2">{row.states.map((state: WorkflowTriggerState) => <TriggerSwitch key={state.trigger} definition={definition} state={state} onChanged={onChanged} />)}</div>
             : <p className="text-lw-text-2">{row.inner ? "Only other workflows run it" : "Run it yourself, from a card or through the API"}</p>}
@@ -206,13 +206,13 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
           {builtIn && <span>· built in</span>}
           {others.map(tag => <TagChip key={tag} tag={tag} />)}
         </div>
-        <div className="mt-1 flex min-w-0 items-center gap-2 text-[13px] text-lw-text-2 md:hidden">
+        <div className="mt-1 flex min-w-0 items-center gap-2 text-body-dense text-lw-text-2 md:hidden">
           <span className="truncate">{row.start.text}</span>
           <LastRun row={row} statsLoaded={statsLoaded} now={now} link={false} />
         </div>
 
       </div>
-      <div className="hidden min-w-0 items-start gap-2 text-[13px] md:flex">
+      <div className="hidden min-w-0 items-start gap-2 text-body-dense md:flex">
         <StartIcon kind={row.start.kind} />
         <span className="min-w-0"><span className="block truncate" title={row.start.text}>{row.start.text}</span>{row.start.detail && <span className="block text-xs text-lw-text-2">{row.start.detail}</span>}</span>
       </div>
@@ -227,8 +227,8 @@ function Row({ row, group, open, onToggle, statsLoaded, now, onRun, onTags, onCh
     {/* What it is for and how much it runs, the width of the row (LEG-717). */}
     <div className="-mt-1 flex flex-col gap-0.5 px-3 pb-2.5 md:flex-row md:items-baseline md:gap-6 md:pl-14 md:pr-4">
       {definition.description
-        ? <p className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-5 text-lw-text-2 md:line-clamp-1" title={definition.description}>{definition.description}</p>
-        : <p className="min-w-0 flex-1 text-[13px] italic leading-5 text-lw-faint">No description</p>}
+        ? <p className="line-clamp-2 min-w-0 flex-1 text-body-dense leading-5 text-lw-text-2 md:line-clamp-1" title={definition.description}>{definition.description}</p>
+        : <p className="min-w-0 flex-1 text-body-dense italic leading-5 text-lw-faint">No description</p>}
       <RunCount summary={row.runs} className="shrink-0" />
     </div>
     {actionError && <p role="alert" className="px-3 pb-2 text-xs text-lw-error md:pl-14">{actionError}</p>}
@@ -283,7 +283,7 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
   </button>
 
   return <>
-    <div className="mt-4 flex flex-wrap items-center gap-2 md:gap-3">
+    <div className="flex flex-wrap items-center gap-2 md:gap-3">
       <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md border border-lw-line-strong bg-lw-surface px-2.5 text-lw-text-2 focus-within:border-lw-accent md:max-w-80 md:flex-none md:basis-80">
         <Search size={15} aria-hidden="true" />
         <input type="search" aria-label="Search workflows" placeholder="Search by what it’s for, title, name or tag" value={filters.query} onChange={event => setFilters({ ...filters, query: event.target.value })}
@@ -323,7 +323,7 @@ export function WorkflowList({ definitions, triggerStates, stats, now, onRun, re
         const foldOpen = folds.has(group.key)
         return <section key={group.key} aria-label={label} className="border-t border-lw-line first-of-type:border-t-0">
           <button type="button" aria-expanded={isOpen} onClick={() => setClosed(current => flip(current, group.key))}
-            className="flex min-h-11 w-full items-center gap-2.5 bg-lw-raised px-3 text-left text-[13px] text-lw-text">
+            className="flex min-h-11 w-full items-center gap-2.5 bg-lw-raised px-3 text-left text-body-dense text-lw-text">
             <ChevronRight size={14} aria-hidden="true" className={cn("text-lw-text-2 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} />
             {group.tag ? <TagChip tag={group.tag} className="h-6 px-2.5 text-xs" /> : <span className="font-semibold text-lw-text-2">Untagged</span>}
             <span className="font-lw-mono text-xs text-lw-text-2">{group.rows.length + group.inner.length}</span>
