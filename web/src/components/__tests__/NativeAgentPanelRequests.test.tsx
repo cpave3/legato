@@ -166,10 +166,10 @@ describe("NativeAgentPanel for a Codex session", () => {
 
     // A change that stands alone is open, as an edit is.
     expect(await within(view.container).findByText("-x := 1")).not.toBeNull()
-    expect(within(view.container).getByText("+x := 2").className).toContain("text-green-300")
+    expect(within(view.container).getByText("+x := 2").className).toContain("text-lw-live")
     expect(within(view.container).getByText("/repo/new.txt")).not.toBeNull()
     // A new file is all additions.
-    expect(within(view.container).getByText("+hello").className).toContain("text-green-300")
+    expect(within(view.container).getByText("+hello").className).toContain("text-lw-live")
   })
 })
 

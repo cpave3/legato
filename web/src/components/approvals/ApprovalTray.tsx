@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Crown, ExternalLink } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useModalLayer } from "../ui/useModalLayer"
 import { useApprovals } from "../../hooks/useApprovals"
@@ -95,10 +96,10 @@ export function FocusButton({ className = "" }: { className?: string }) {
 export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
   const link = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:py-1 md:text-xs"
   return (
-    <article data-testid={`peer-approval-${approval.id}`} className="rounded-lg border border-lw-line border-l-2 border-l-[var(--theme-keyword,#8b5cf6)] bg-lw-ground p-3">
+    <article data-testid={`peer-approval-${approval.id}`} className="rounded-lg border border-lw-line-strong bg-lw-surface p-3">
       <div className="flex items-center gap-2 text-xs text-lw-text-2">
         <span className="rounded-full border border-lw-line-strong px-2 py-0.5 text-lw-text">{approval.instance}</span>
-        <span>Reeve change set</span>
+        <span className="flex items-center gap-1.5"><Crown aria-hidden="true" size={12} className="shrink-0" />Reeve change set</span>
       </div>
       <h3 className="mt-1 text-sm font-medium text-lw-text">{approval.title}</h3>
       {approval.summary && <p className="text-xs text-lw-text-2">{approval.summary}</p>}
@@ -107,7 +108,8 @@ export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
           {approval.signed ? `◈ Approve on ${approval.instance}` : `Approve on ${approval.instance}`}
         </a>
         <a href={approval.instance_url} target="_blank" rel="noreferrer" className={`${link} text-lw-text-2 hover:bg-lw-raised`}>
-          Open {approval.instance} ↗
+          Open {approval.instance}
+          <ExternalLink aria-hidden="true" size={12} className="ml-1.5 shrink-0" />
         </a>
       </div>
     </article>

@@ -53,6 +53,6 @@ What a model supports differs from model to model. For example, Codex models req
 
 ## Models that read images
 
-In the model menu, an eye (👁) marks a model that Chimera has found can read images. When you send an image to a model without the mark, Chimera routes the turn to the fallback model in its configuration. Legato itself does not route images.
+In the model menu, an eye icon marks a model that Chimera has found can read images. When you send an image to a model without the mark, Chimera routes the turn to the fallback model in its configuration. Legato itself does not route images.
 
 Internals (the API, the code, the rollout across Manticore, Chimera and Legato) are in [docs/ai/model-settings.md](https://github.com/cpave3/legato/blob/main/docs/ai/model-settings.md) on GitHub.

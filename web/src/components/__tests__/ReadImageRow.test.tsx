@@ -24,3 +24,10 @@ it("makes only the full-size image modal and restores its thumbnail", async () =
   expect(document.activeElement).toBe(thumbnail)
   vi.unstubAllGlobals()
 })
+it("draws its arrow as an icon, not a text glyph", () => {
+  render(<ReadImageRow agentId="a" path="/tmp/shot.png" grouped={false} />)
+  const row = screen.getByRole("button")
+  expect(row.textContent).not.toMatch(/[▶▼]/u)
+  fireEvent.click(row)
+  expect(row.textContent).not.toMatch(/[▶▼]/u)
+})
