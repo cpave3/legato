@@ -68,6 +68,9 @@ function themeMaterial(tokens: ThemeTokens, light: boolean, original: ThemeToken
     notice: inks[ui.surfaces.noticeSurface.tint as keyof ThemeTokens],
     controlShadow: `${edge}, 0 1px 2px ${alpha(ink, shadow.contact)}`,
     panelShadow: `${edge}, 0 1px 2px ${alpha(ink, shadow.contact)}, 0 6px 18px -10px ${alpha(ink, shadow.ambient)}`,
+    // Menus, popovers, sheets and dialogs: one tier above a panel, with a
+    // deeper, wider ambient layer below.
+    overlayShadow: `${edge}, 0 2px 4px ${alpha(ink, shadow.contact)}, 0 16px 40px -12px ${alpha(ink, Math.min(1, shadow.ambient * 1.6))}`,
   }
 }
 

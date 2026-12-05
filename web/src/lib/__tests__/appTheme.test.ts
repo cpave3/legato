@@ -92,3 +92,20 @@ it.each<AppThemeId>(["ocular-light", "ocular-dark", "dracula", "ocular-light-viv
   expect(off).not.toBe("")
   expect(contrast(style.getPropertyValue("--color-lw-text"), off)).toBeGreaterThanOrEqual(3)
 })
+
+// The shadow layers a surface casts below it: every layer but the inset edge,
+// as [y offset, blur].
+function castLayers(shadow: string): [number, number][] {
+  return shadow.split(/,(?![^(]*\))/).map(layer => layer.trim()).filter(layer => !layer.startsWith("inset"))
+    .map(layer => { const [, y, blur] = layer.split(/\s+/).map(Number.parseFloat); return [y, blur] })
+}
+
+it.each<AppThemeId>(["ocular-light", "ocular-dark", "dracula", "ocular-light-vivid", "ocular-dark-vivid"])("gives %s an overlay shadow one tier above the panel's, offset downwards", async id => {
+  await setAppTheme(id)
+  const style = document.documentElement.style
+  const overlay = castLayers(style.getPropertyValue("--shadow-lw-overlay"))
+  const panel = castLayers(style.getPropertyValue("--shadow-lw-panel"))
+  expect(overlay.length).toBeGreaterThan(0)
+  for (const [y] of overlay) expect(y).toBeGreaterThan(0)
+  expect(Math.max(...overlay.map(([, blur]) => blur))).toBeGreaterThan(Math.max(...panel.map(([, blur]) => blur)))
+})
