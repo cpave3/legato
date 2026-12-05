@@ -40,6 +40,7 @@ export const settingsSections: SettingsSection[] = [
   { id: "swarms", title: "Swarms", nav: "Features", groups: ["Conductor and workers", "Limits", "Behaviour", "Advanced"], intro: "A conductor agent splits a task into a plan and hands its parts to worker agents, each in a scope of its own.", terms: "swarm conductor workers plan" },
   { id: "review-passes", title: "Review passes", nav: "Features", groups: ["Reviewer", "Limits", "Timing", "Bots and checks"], terms: "review passes reviewer pull requests checks bots" },
   { id: "learn", title: "Learn", nav: "Features", groups: ["Reflection", "Curator", "Prompts", "Semantic search", "Advanced"], terms: "learning lessons curator reflection embeddings" },
+  { id: "knowledge", title: "Knowledge", nav: "Features", groups: ["Knowledge base"], terms: "knowledge base obsidian vault pages sync" },
   { id: "board", title: "Board and tickets", nav: "Services", groups: ["Workspaces", "Columns", "Jira", "Burnlite"], terms: "board workspaces columns jira burnlite tickets import sync" },
   { id: "integrations", title: "Integrations", nav: "Services", groups: ["GitHub", "Argus", "MCP servers", "Slack", "Discord", "Home Assistant", "Manticore"], terms: "github argus mcp servers oauth slack discord chat bots home assistant mqtt broker manticore usage" },
   { id: "security", title: "Security", nav: "Access", groups: ["Approval devices", "Credentials", "Integration tokens"], terms: "credentials secrets password grants audit approval devices channels tokens ssh" },
