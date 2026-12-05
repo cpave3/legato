@@ -76,7 +76,7 @@ export function CreateTaskModal({ open, columns, currentColumn, workspaces, base
   return (
     <Dialog open={open} onClose={onClose} dismissible={!loading}>
       <DialogPanel className="max-h-[calc(100dvh-2rem)] max-w-2xl">
-        <DialogHeader><DialogTitle>New Task</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
+        <DialogHeader><DialogTitle>New card</DialogTitle><DialogClose disabled={loading} /></DialogHeader>
         <form onSubmit={handleSubmit}>
           <DialogBody className="max-h-[calc(100dvh-9rem)] overflow-y-auto">
             {error && <InlineNotice variant="error" className="mb-4 text-xs">{error}</InlineNotice>}

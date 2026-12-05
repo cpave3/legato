@@ -105,9 +105,9 @@ describe("CreateTaskModal", () => {
       />
     )
 
-    expect(screen.getByRole("dialog", { name: "New Task" })).toBeTruthy()
+    expect(screen.getByRole("dialog", { name: "New card" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Close dialog" })).toBeTruthy()
-    const dialog = screen.getByRole("dialog", { name: "New Task" })
+    const dialog = screen.getByRole("dialog", { name: "New card" })
     expect(dialog.className).toContain("max-w-2xl")
     expect(screen.getByRole("group", { name: "Task details" })).toBeTruthy()
     expect(screen.getByRole("group", { name: "Placement" })).toBeTruthy()

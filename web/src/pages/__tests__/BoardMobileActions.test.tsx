@@ -70,7 +70,7 @@ describe("Board on a phone", () => {
   it("starts a new task in the column being viewed", () => {
     const board = mobileBoard()
     fireEvent.click(within(board).getByRole("tab", { name: /^Doing/ }))
-    fireEvent.click(screen.getByRole("button", { name: "New card" }))
+    fireEvent.click(within(screen.getByTestId("board-header-mobile")).getByRole("button", { name: "New card" }))
     expect((screen.getByLabelText("Column") as HTMLSelectElement).value).toBe("Doing")
   })
 
@@ -78,7 +78,7 @@ describe("Board on a phone", () => {
     // codeeval-ignore lost-errors/empty-handler: without storage the board opens on its first column, which the test then shows
     try { localStorage.setItem("legato.mobile-board.column", "Done") } catch { /* not available */ }
     mobileBoard()
-    fireEvent.click(screen.getByRole("button", { name: "New card" }))
+    fireEvent.click(within(screen.getByTestId("board-header-mobile")).getByRole("button", { name: "New card" }))
     expect((screen.getByLabelText("Column") as HTMLSelectElement).value).toBe("Done")
   })
 })

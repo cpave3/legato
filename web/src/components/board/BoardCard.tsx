@@ -1,7 +1,7 @@
 import { cn } from "../../lib/utils"
 import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode, type RefObject } from "react"
 import { Link } from "react-router-dom"
-import { MoreHorizontal } from "lucide-react"
+import { AlertTriangle, MoreHorizontal } from "lucide-react"
 import type { BoardCard as BoardCardType } from "../../lib/board-types"
 import { agentStripLook, cardSource, formatDuration, isMilestone, slotChipLabel } from "../../lib/boardCard"
 import { cardFrame, cardMetaParts, type CardFrame } from "../../lib/boardCardFrame"
@@ -158,7 +158,7 @@ function CardSourceLine({ card }: { card: BoardCardType }) {
     <div data-testid="card-source" className="flex items-center justify-between gap-2 pr-10 font-lw-mono md:pr-8 text-[11px] leading-4 text-lw-faint">
       <span className="truncate" title={from}>{cardSource(card)}</span>
       <span className="flex shrink-0 items-center gap-2">
-        {card.has_warning && <Mark glyph="⚠" tone="font-lw text-lw-error">sync failed</Mark>}
+        {card.has_warning && <span className="inline-flex items-center gap-1 font-lw text-lw-error"><AlertTriangle size={12} aria-hidden="true" />Sync failed</span>}
         {isMilestone(card) && <span className="rounded-full border border-lw-line-strong px-1.5 font-lw leading-[14px] text-lw-text-2">Milestone</span>}
         {agentTime && <span title="Time agents spent on this task">{agentTime}</span>}
       </span>

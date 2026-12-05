@@ -1,10 +1,17 @@
-import { useState } from "react"
-import { CircleHelp, Download, Plus, RefreshCw, Search } from "lucide-react"
+import { useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import { CircleHelp, Download, MoreHorizontal, Plus, RefreshCw, Search } from "lucide-react"
 import type { Workspace } from "../../lib/board-types"
+import { cn } from "../../lib/utils"
+import { PageHeader } from "../shell/PageHeader"
+import { Button } from "../ui/Button"
+import { useMenuLayer } from "../ui/useMenuLayer"
 import type { Overlay } from "./boardOverlay"
 import { WorkspaceFilter } from "./WorkspaceFilter"
 
 interface HeaderProps {
+  // How many cards the board shows, after the filter.
+  count: number
   query: string
   onQuery: (query: string) => void
   workspaces: Workspace[]
@@ -15,8 +22,8 @@ interface HeaderProps {
 
 function CardFilter({ value, onChange, className, autoFocus }: { value: string; onChange: (value: string) => void; className?: string; autoFocus?: boolean }) {
   return (
-    <label className={`flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-lw-line bg-lw-surface px-2.5 text-lw-faint focus-within:border-lw-accent-ring ${className ?? ""}`}>
-      <Search size={13} aria-hidden="true" />
+    <label className={cn("flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-lw-line-strong bg-lw-ground px-2.5 text-lw-text-2 focus-within:border-lw-accent", className)}>
+      <Search size={14} aria-hidden="true" />
       <input
         aria-label="Filter cards"
         placeholder="Filter cards"
@@ -29,105 +36,115 @@ function CardFilter({ value, onChange, className, autoFocus }: { value: string; 
           onChange("")
           event.currentTarget.blur()
         }}
-        className="w-full min-w-0 bg-transparent text-[13px] text-lw-text outline-none placeholder:text-lw-faint"
+        className="w-full min-w-0 bg-transparent text-sm text-lw-text outline-none placeholder:text-lw-text-2"
       />
     </label>
   )
 }
 
-// The head of the board on a phone, its filters behind a button.
-export function MobileBoardHeader({ query, onQuery, workspaces, workspace, onWorkspace, onOpen }: HeaderProps) {
-  const [filterOpen, setFilterOpen] = useState(false)
+function NewCardButton({ onOpen, size }: { onOpen: (overlay: Overlay) => void; size: "sm" | "default" }) {
   return (
-    <header data-testid="board-header-mobile" className="flex flex-col gap-3 px-4 pb-2.5 pt-4 md:hidden">
-      <div className="flex items-center justify-between">
-        <h1 className="m-0 text-2xl font-semibold leading-[30px]">Board</h1>
-        <div className="flex gap-1">
-          <button type="button" aria-label="Keyboard shortcuts" onClick={() => onOpen({ kind: "help" })} className="flex h-11 w-11 items-center justify-center rounded-full border border-lw-line-strong bg-lw-raised text-lw-text"><CircleHelp size={17} aria-hidden="true" /></button>
-          <button
-            type="button"
-            aria-label="Filter"
-            aria-expanded={filterOpen}
-            onClick={() => setFilterOpen((open) => !open)}
-            className={`flex h-11 w-11 items-center justify-center rounded-full border border-lw-line-strong ${filterOpen || query ? "bg-lw-selected text-lw-text" : "bg-lw-raised text-lw-text"}`}
-          >
-            <Search size={17} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Import ticket"
-            title="Import ticket (i)"
-            onClick={() => onOpen({ kind: "import" })}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-lw-line-strong bg-lw-raised text-lw-text"
-          >
-            <Download size={17} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="New card"
-            onClick={() => onOpen({ kind: "create" })}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-lw-accent text-[var(--theme-canvas,#fff)]"
-          >
-            <Plus size={20} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      {filterOpen && (
-        <div className="flex flex-col gap-2">
-          <CardFilter className="h-10 w-full" autoFocus value={query} onChange={onQuery} />
-          <WorkspaceFilter workspaces={workspaces} active={workspace} onChange={onWorkspace} />
-        </div>
-      )}
-    </header>
+    <Button size={size} onClick={() => onOpen({ kind: "create" })}>
+      <Plus size={16} aria-hidden="true" />
+      New card
+    </Button>
   )
 }
 
-export function BoardHeader({ query, onQuery, workspaces, workspace, onWorkspace, onOpen, countLabel, syncing, onSync }: HeaderProps & {
-  countLabel: string
+const menuItem = "flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-lw-text hover:bg-lw-raised focus:bg-lw-raised focus:outline-none"
+
+// The phone header's less used actions, behind one button: Import and the
+// keyboard reference.
+function MoreActions({ onOpen }: { onOpen: (overlay: Overlay) => void }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const close = () => setOpen(false)
+  const { restoreFocus } = useMenuLayer({ open, onOpen: () => setOpen(true), onClose: close, containerRef: menu, triggerRef: trigger, align: "right" })
+  const pick = (overlay: Overlay) => {
+    restoreFocus()
+    close()
+    onOpen(overlay)
+  }
+  return (
+    <>
+      <Button ref={trigger} variant="outline" size="icon" aria-label="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+        <MoreHorizontal size={18} aria-hidden="true" />
+      </Button>
+      {open && createPortal(
+        <div ref={menu} role="menu" aria-label="More actions" className="z-40 w-56 rounded-lg border border-lw-line-strong bg-lw-surface p-1 font-lw shadow-[var(--shadow-lw-overlay)]">
+          <button type="button" role="menuitem" title="Import ticket (i)" onClick={() => pick({ kind: "import" })} className={menuItem}>
+            <Download size={16} aria-hidden="true" className="text-lw-text-2" />Import ticket
+          </button>
+          <button type="button" role="menuitem" onClick={() => pick({ kind: "help" })} className={menuItem}>
+            <CircleHelp size={16} aria-hidden="true" className="text-lw-text-2" />Keyboard shortcuts
+          </button>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+// The head of the board on a phone: its filters behind a button, Import
+// and the keyboard reference under More actions.
+export function MobileBoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onOpen }: HeaderProps) {
+  const [filterOpen, setFilterOpen] = useState(false)
+  return (
+    <div data-testid="board-header-mobile" className="md:hidden">
+      <PageHeader
+        title="Board"
+        count={count}
+        actions={<>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Filter"
+            aria-expanded={filterOpen}
+            onClick={() => setFilterOpen((open) => !open)}
+            className={cn((filterOpen || query) && "bg-lw-selected")}
+          >
+            <Search size={18} aria-hidden="true" />
+          </Button>
+          <MoreActions onOpen={onOpen} />
+          <NewCardButton onOpen={onOpen} size="default" />
+        </>}
+        tabs={filterOpen ? (
+          <div className="flex flex-col gap-2 pb-3">
+            <CardFilter className="h-11 w-full" autoFocus value={query} onChange={onQuery} />
+            <WorkspaceFilter workspaces={workspaces} active={workspace} onChange={onWorkspace} />
+          </div>
+        ) : undefined}
+      />
+    </div>
+  )
+}
+
+export function BoardHeader({ count, query, onQuery, workspaces, workspace, onWorkspace, onOpen, syncing, onSync }: HeaderProps & {
   syncing: boolean
   onSync: () => Promise<void>
 }) {
   return (
-    <header data-testid="board-header" className="hidden items-center justify-between gap-4 border-b border-[var(--theme-border,#222228)] px-5 py-3.5 md:flex">
-      <div className="flex min-w-0 items-baseline gap-3">
-        <h1 className="m-0 text-lg font-semibold leading-6">Board</h1>
-        <span className="truncate text-[13px] text-lw-text-2">{countLabel}</span>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <button type="button" aria-label="Keyboard shortcuts" onClick={() => onOpen({ kind: "help" })} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"><CircleHelp size={17} aria-hidden="true" /></button>
-        <WorkspaceFilter
-          className="max-w-[40vw]"
-          workspaces={workspaces}
-          active={workspace}
-          onChange={onWorkspace}
-        />
-        <CardFilter className="w-[220px]" value={query} onChange={onQuery} />
-        <button
-          aria-label="Sync providers"
-          title="Sync providers"
-          onClick={() => void onSync()}
-          disabled={syncing}
-          className="flex h-8 w-8 items-center justify-center rounded-md text-lw-text-2 hover:bg-lw-raised hover:text-lw-text disabled:cursor-wait disabled:opacity-60"
-        >
-          <RefreshCw size={15} className={syncing ? "animate-spin" : ""} />
-        </button>
-        <button
-          type="button"
-          aria-label="Import ticket"
-          title="Import ticket (i)"
-          onClick={() => onOpen({ kind: "import" })}
-          className="flex h-8 items-center gap-1.5 rounded-md border border-lw-line-strong px-3 text-[13px] text-lw-text-2 hover:bg-lw-raised hover:text-lw-text"
-        >
-          <Download size={14} aria-hidden="true" />
-          Import
-        </button>
-        <button
-          onClick={() => onOpen({ kind: "create" })}
-          className="h-8 rounded-md bg-lw-accent px-3.5 text-[13px] font-medium text-[var(--theme-canvas,#fff)] hover:brightness-110"
-        >
-          + New card
-        </button>
-      </div>
-    </header>
+    <div data-testid="board-header" className="hidden md:block">
+      <PageHeader
+        title="Board"
+        count={count}
+        actions={<>
+          <WorkspaceFilter className="max-w-[40vw]" workspaces={workspaces} active={workspace} onChange={onWorkspace} />
+          <CardFilter className="w-[220px]" value={query} onChange={onQuery} />
+          <Button variant="ghost" size="icon-sm" aria-label="Sync providers" title="Sync providers" onClick={() => void onSync()} disabled={syncing} aria-busy={syncing}>
+            <RefreshCw size={16} aria-hidden="true" className={cn(syncing && "animate-spin motion-reduce:animate-none")} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => onOpen({ kind: "help" })}>
+            <CircleHelp size={16} aria-hidden="true" />
+          </Button>
+          <Button variant="outline" size="sm" aria-label="Import ticket" title="Import ticket (i)" onClick={() => onOpen({ kind: "import" })}>
+            <Download size={14} aria-hidden="true" />
+            Import
+          </Button>
+          <NewCardButton onOpen={onOpen} size="sm" />
+        </>}
+      />
+    </div>
   )
 }
