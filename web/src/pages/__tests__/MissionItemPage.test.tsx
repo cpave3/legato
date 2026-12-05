@@ -82,7 +82,7 @@ describe("an item with a decision", () => {
     expect(within(head).getByText("Approvals on #2144–#2149, #2203 stand.")).toBeInTheDocument()
     const choices = within(head).getAllByRole("button")
     expect(choices.map((choice) => choice.textContent)).toEqual(["Run another pass", "Message the author", "End the review", "Park…"])
-    expect(choices.filter((choice) => choice.className.includes("bg-indigo-600"))).toHaveLength(1)
+    expect(choices.filter((choice) => choice.className.split(" ").includes("bg-lw-accent"))).toHaveLength(1)
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Advanced editor inspector")
     expect(screen.getByText("PROP-629 · autopilot-dev/autopilot")).toBeInTheDocument()
     expect(screen.getByText("Needs you · 4h")).toBeInTheDocument()

@@ -1,9 +1,12 @@
 ---
+version: alpha
 name: Legato
 description: A clear, operational, state-led control room with tactile, confident tools.
 colors:
   primary: "var(--color-lw-accent)"
   on-primary: "var(--theme-canvas, white)"
+  primary-soft: "var(--color-lw-accent-soft)"
+  on-primary-soft: "var(--color-lw-accent-text)"
   link: "var(--color-lw-link)"
   rail: "var(--color-lw-rail)"
   canvas: "var(--color-lw-ground)"
@@ -18,45 +21,70 @@ colors:
   running: "var(--color-lw-live)"
   running-wash: "var(--color-lw-live-soft)"
   needs-attention: "var(--color-lw-needs)"
+  needs-attention-wash: "var(--color-lw-needs-soft)"
   complete: "var(--color-lw-done)"
+  complete-wash: "var(--color-lw-done-soft)"
   error: "var(--color-lw-error)"
+  error-wash: "var(--color-lw-error-soft)"
+  danger: "var(--color-lw-danger)"
+  danger-line: "var(--color-lw-danger-line)"
+  idle-wash: "var(--color-lw-idle-soft)"
 typography:
   page-title:
-    fontFamily: "var(--font-lw, system-ui, sans-serif)"
+    fontFamily: "var(--font-lw)"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: "1.75rem"
   section-title:
-    fontFamily: "var(--font-lw, system-ui, sans-serif)"
+    fontFamily: "var(--font-lw)"
     fontSize: "1rem"
     fontWeight: 600
     lineHeight: "1.5rem"
   body:
-    fontFamily: "var(--font-lw, system-ui, sans-serif)"
+    fontFamily: "var(--font-lw)"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: "1.25rem"
+  body-dense:
+    fontFamily: "var(--font-lw)"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
+  reading:
+    fontFamily: "var(--font-lw)"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: "1.625rem"
   label:
-    fontFamily: "var(--font-lw, system-ui, sans-serif)"
+    fontFamily: "var(--font-lw)"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: "1rem"
   code:
-    fontFamily: "var(--font-lw-mono, ui-monospace, monospace)"
+    fontFamily: "var(--font-lw-mono)"
     fontSize: "0.75rem"
     fontWeight: 400
     lineHeight: "1rem"
 rounded:
+  sm: "0.25rem"
   md: "0.375rem"
   lg: "0.5rem"
   xl: "0.75rem"
   full: "9999px"
 spacing:
+  "1": "0.25rem"
   "2": "0.5rem"
   "3": "0.75rem"
   "4": "1rem"
   "5": "1.25rem"
   "6": "1.5rem"
+  "8": "2rem"
+  "12": "3rem"
+motion:
+  state-change: { duration: 150ms, delay: 0ms, timingFunction: "cubic-bezier(0.4, 0, 0.2, 1)" }
+  surface-enter: { duration: 200ms, delay: 0ms, timingFunction: "cubic-bezier(0.2, 0, 0, 1)" }
+  surface-exit: { duration: 150ms, delay: 0ms, timingFunction: "cubic-bezier(0.3, 0, 1, 1)" }
+  loading-enter: { duration: 200ms, delay: 150ms, timingFunction: ease-out }
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -71,31 +99,85 @@ components:
     rounded: "{rounded.md}"
     padding: "0 1rem"
   button-outline:
-    textColor: "{colors.secondary-ink}"
+    textColor: "{colors.ink}"
     typography: "{typography.body}"
     rounded: "{rounded.md}"
     padding: "0 1rem"
-  input-compact:
-    backgroundColor: "{colors.raised}"
-    textColor: "{colors.ink}"
-    typography: "{typography.label}"
+  button-danger-outline:
+    textColor: "{colors.danger}"
+    typography: "{typography.body}"
     rounded: "{rounded.md}"
-    height: "2rem"
-    padding: "0 0.5rem"
-  navigation-item:
-    backgroundColor: "{colors.rail}"
-    textColor: "{colors.secondary-ink}"
-    rounded: "{rounded.lg}"
-  navigation-item-active:
-    backgroundColor: "{colors.selected}"
+    padding: "0 1rem"
+  input:
+    backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    height: "2.25rem"
+    padding: "0 0.75rem"
+  page-header:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.page-title}"
+    padding: "1rem 1.5rem"
+  section-label:
+    textColor: "{colors.secondary-ink}"
+    typography: "{typography.label}"
+  chip:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.secondary-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.375rem"
   status-running:
     backgroundColor: "{colors.running-wash}"
     textColor: "{colors.running}"
     typography: "{typography.label}"
-    rounded: "{rounded.md}"
+    rounded: "{rounded.sm}"
     padding: "0.125rem 0.5rem"
+  status-needs:
+    backgroundColor: "{colors.needs-attention-wash}"
+    textColor: "{colors.needs-attention}"
+    typography: "{typography.label}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.5rem"
+  notice-info:
+    backgroundColor: "{colors.complete-wash}"
+    textColor: "{colors.complete}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-success:
+    backgroundColor: "{colors.running-wash}"
+    textColor: "{colors.running}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-warning:
+    backgroundColor: "{colors.needs-attention-wash}"
+    textColor: "{colors.needs-attention}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  notice-error:
+    backgroundColor: "{colors.error-wash}"
+    textColor: "{colors.error}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: "0.5rem 0.75rem"
+  empty-state:
+    textColor: "{colors.secondary-ink}"
+    typography: "{typography.body}"
+  navigation-item:
+    backgroundColor: "{colors.rail}"
+    textColor: "{colors.secondary-ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
+  navigation-item-active:
+    backgroundColor: "{colors.selected}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.lg}"
   group-panel:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -104,8 +186,14 @@ components:
   task-card:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
+    typography: "{typography.body-dense}"
     rounded: "{rounded.lg}"
     padding: "0.625rem 0.75rem"
+  dialog:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.xl}"
+    padding: "1.25rem"
 ---
 
 # Design System: Legato
@@ -114,143 +202,132 @@ components:
 
 **Creative North Star: "The Control Room"**
 
-Legato is clear, operational and state-led. Its interface helps a person scan work, distinguish agent activity from requests that need attention, and act without losing their place. Hierarchy comes from meaningful state, typography and surface roles—not from decoration competing with the work.
+Legato is a product tool: dense, operational and state-led. Its screens let the operator scan work, tell agent activity from requests that need them, and act without losing their place. Hierarchy comes from state, type and surface roles, not decoration.
 
-The approved component feel is **tactile and confident**: layered surfaces and subtly raised controls make actions feel tangible, without decorative effects. This is a record of the accepted application system, not a redesign brief for the documentation site, terminal TUI or unrelated packages.
+Components feel **tactile and confident**: layered surfaces and slightly raised controls, no decorative effects. This file covers the web app (`web/`), and through the shared roles the desktop shell, Android and theme-aware artifacts. It is not the documentation site's design.
 
-**Key Characteristics:**
-- Functional colour roles rather than atmospheric palette names.
-- Dense, legible operational content with a clear active location and current state.
-- Distinct structural, reading, panel and raised-control planes.
-- Shared recipes across web, desktop, Android and theme-aware artifacts, with native conventions retained. Ocular Vivid variants strengthen functional accents while preserving the original neutral bases and material recipes; original themes remain available.
+**Key characteristics**
+- Colour roles named for what they do, never for a hue.
+- Dense, legible content with a clear current location and state.
+- Distinct rail, canvas, panel and raised-control planes.
+- One look across every page and every theme: the default Legato theme and the named themes use the same roles.
 
 ## Colors
 
 Colour carries function: where to read, what is interactive, what is selected and what needs attention.
 
-**Authority:** [themes/palettes.json](themes/palettes.json) owns named-theme colours, material recipes and the UI-ink contrast contract. [themes/render.ts](themes/render.ts) derives the web/desktop materials; Android consumes the same JSON. The frontmatter above binds design roles to existing CSS variables; it does **not** create a second hex palette. Typography, radius and spacing entries record reused web conventions, not new runtime declarations. [themes/README.md](themes/README.md) describes provenance and derivation; [docs/ai/themes.md](docs/ai/themes.md) describes adapters and persistence.
+**Authority.** [themes/palettes.json](themes/palettes.json) owns the named themes' colours, materials and ink contract; [themes/render.ts](themes/render.ts) derives the web and desktop materials; Android reads the same JSON. The default Legato theme's values are the `--color-lw-*` block in `web/src/index.css`. The frontmatter binds roles to those variables and creates no second palette.
 
-The role references resolve in the selected application theme; a standalone consumer must load that context rather than assume one fixed palette. No synthetic hue ramps are introduced for these multi-theme roles.
+**Every component uses a role.** Raw Tailwind palette classes (`zinc-*`, `neutral-*`, `indigo-*`, `red-*`, `emerald-*`, `amber-*`) are legacy: `theme-utilities.css` maps them to roles for named themes only, so in the default theme they render as raw Tailwind colours. New code never adds one; touched code moves to the `lw-*` utility of its role.
 
 ### Primary
-
-- **Action accent:** primary actions, current selection boundaries and focus—not every inactive surface. All Ocular themes use purple application identity, green activity/success and blue links; the original/Vivid distinction remains accent strength.
-- **On-action ink:** paired with the action fill by the theme, never assumed to be white in every polarity.
-- **Link ink:** interactive text, with an underline or another visible affordance where needed; a link is not a second brand accent.
+- **primary** marks the one main action of a view, the selected item's boundary and focus. Not a second link colour.
+- **on-primary** is paired with primary by the theme; never assume white.
+- **primary-soft / on-primary-soft** tint a selected chip or the current item in a list.
+- **link** is interactive text, underlined in running prose.
 
 ### Neutral
-
-- **Rail:** recessed navigation and structural chrome.
-- **Canvas:** the steady reading/terminal ground. Do not change it locally to manufacture depth.
-- **Panel:** grouped operational content above the canvas.
-- **Raised:** controls and smaller elevated surfaces above a panel.
-- **Selection:** the current choice or selected range; distinct from hover and focus.
-- **Primary/secondary ink:** content and supporting metadata, both readable on their surface.
-- **Divider/strong boundary:** quiet structural separation versus a required control outline. These are different roles.
+- **rail**: recessed navigation and structural chrome.
+- **canvas**: the steady reading and terminal ground. Never changed locally to fake depth.
+- **panel**: grouped content above the canvas.
+- **raised**: controls and small elevated surfaces on a panel.
+- **selected**: the current choice, distinct from hover and focus.
+- **ink / secondary-ink**: content and supporting metadata, both readable on their surface (secondary-ink is 6.7:1 on canvas in the default theme).
+- **divider / boundary**: quiet structural separation versus the edge that makes a control findable. Different roles; never swap them.
 
 ### Operational states
-
-Running, needs attention, complete, error and idle use labelled state, iconography and restrained washes; never hue alone. Preserve the meaning of each state across themes. Server identity tints remain independent of theme and must not be repurposed as status.
-
-**The Shared Roles Rule.** New surfaces use the shared roles and recipes. Do not add a screen-specific palette or copy derived RGB values out of a screenshot.
-
-**The Readable State Rule.** Ordinary UI text targets at least 4.5:1; required control and focus boundaries target at least 3:1. Check default, hover, selected, error and focus states. The named-theme ink contract adapts original hues across the material surfaces; it does not change canonical research or terminal ANSI values. Do not assume every legacy/default combination already meets these targets.
-
-Choices are Legato, Dracula, Ocular Light, Ocular Dark, Ocular Light Vivid and Ocular Dark Vivid. Vivid is an additive accent refinement: retain the original neutral base and shared depth recipes, with clearer, stronger functional highlights. The original Ocular themes remain unchanged. Legato's existing default and saved terminal overrides are preserved. Ocular is not a proven fatigue or medical intervention. Dracula attribution and its MIT notice remain with the canonical assets.
+running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. **danger** is the ink of destructive actions; it is not the error state.
 
 ## Typography
 
-The themed web UI and Android use **Geist Sans** for operational text, with **Geist Mono** for code, identifiers, durations and measurements. The frontmatter records the reused web title/body/label conventions; there is no marketing display type role.
+Product UI uses **Geist Sans** (`--font-lw`) for every word and **Geist Mono** (`--font-lw-mono`) for code, IDs, durations and aligned figures only. The `body` element itself uses `--font-lw`, so no page falls back to the system font.
 
-Use weight and grouping before increasing size. Settings titles use the page-title role; Board has existing larger phone and more compact wide-layout headings. Secondary text is smaller or lower in the hierarchy, not made unreadable through opacity. Keep task titles in the UI face; reserve monospace for actual data.
+The scale, in px: **12** (label: chips, metadata, rail and tab labels), **13** (body-dense: board cards, lists, Shipping and Mission rows), **14** (body: forms, dialogs, settings), **16** (section-title, and reading text in plan and review documents), **20** (page-title, every page's h1). Document headings inside rendered Markdown may use 18 and 24. Nothing renders below 12px. Numbers that line up or update use `tabular-nums`.
 
-Platform and legacy exceptions are real: web body text still has a system-font fallback in `web/src/index.css`; desktop chrome uses its existing Inter/system stack at 14px/1.45; Android's base text is 15sp with 13sp secondary text and native 24/28sp headings. Do not silently replace these with one cross-platform CSS scale. Match the host component and use native scalable units.
+Two weights per screen carry it: 400 and 600, with 500 for labels and buttons. Secondary text is lower in the hierarchy by size and secondary-ink, never by opacity. Prose in reading views runs at most 65ch.
 
 ## Layout
 
-Keep related content tight and separate different groups generously. The web uses the existing quarter-rem spacing rhythm, commonly the steps in frontmatter. Settings groups contain rows separated by dividers; they do not need a competing elevated card for every label. Task cards are independent work items, not a marketing-card page scaffold.
+Spacing comes from the quarter-rem scale in the frontmatter (4, 8, 12, 16, 20, 24, 32, 48 px). Tight within a group, generous between groups, more space above a heading than below it.
 
-Web navigation switches from the existing 64px left rail to a five-slot bottom bar below the medium breakpoint. The app reserves space for that bar and device safe areas. Boards change their composition on narrow screens rather than shrinking a desktop board until it fits. Use structural wrapping/collapse, not fluid display typography.
+**Page frame.** Every routed page starts with the shared `PageHeader`: the h1 (page-title), an optional count, optional view tabs under it, actions on the right, and a divider rule under the band. The h1 says the same word as the rail label. Content runs full width under it; only reading content (a plan or review document, a macro's text) caps its measure at 65ch. A page that refreshes says when it last read ("Updated 2m ago") beside a labelled Refresh button.
 
-The observed web breakpoints and native/chrome metrics are recorded in the sidecar. Desktop retains its 68px server dock and 40px title bar; Android uses single-column native screens, safe-drawing insets and its existing 16dp gutters. These are platform mappings, not identical CSS copied everywhere.
+Web navigation is the 64px left rail at `md` and wider, and a five-slot bottom bar with More below it; the app reserves the bar's height and the safe areas. Boards change composition on a phone rather than shrinking. Check 320px and 390px as well as wide views.
 
-Check actual 320px and 390px web views as well as wide views. Keep input, selection and action paths usable by keyboard and touch. Do not infer native-device coverage from browser screenshots; [themes/VERIFICATION.md](themes/VERIFICATION.md) states the current limits.
+Platform exceptions stay: desktop's 68px server dock and 40px title bar; Android's single-column screens and 16dp gutters.
 
 ## Elevation & Depth
 
-Depth is a hybrid of tonal layers and soft structural shadows. The rail recedes; the reading canvas stays steady; panels group content; raised surfaces make controls tangible. Tactility comes from their relationships, not from making every element louder.
+Depth is tonal layers plus soft structural shadows: the rail recedes, the canvas stays steady, panels group, raised surfaces make controls tangible.
 
-### Shadow Vocabulary
+- **Control:** `var(--shadow-lw-control)` for raised and selected controls.
+- **Panel:** `var(--shadow-lw-panel)` for grouped elevated content, not every row.
+- **Overlay:** `var(--shadow-lw-overlay)` for menus, popovers, sheets and dialogs, one shadow tier above panel, defined in every theme. Overlays still written as Tailwind `shadow-xl`/`shadow-2xl` or raw values move to it as their pages move to the shared parts.
 
-- **Contact/control:** `var(--shadow-lw-control)` gives a fine top edge and a small vertically offset contact shadow. Use it for raised/selected controls where the material adapter already applies it.
-- **Panel:** `var(--shadow-lw-panel)` adds a restrained ambient falloff to the contact shadow. Use it for grouped elevated content, not every child row.
-- **Native:** Android maps these planes to its Material3 surface roles and native elevation. Desktop uses its adapter aliases. Do not imitate CSS shadows by inventing unrelated native colours.
-
-The canonical recipe owns shadow ink, opacity, highlight and surface blends; their values must not be duplicated here. The sidecar references the live variables. Existing Legato-default and platform-owned treatments remain unchanged unless a separate change explicitly migrates them.
-
-**The Tactile Hierarchy Rule.** A control should feel actionable and a panel should feel grouped; neither should compete with the content through ornamental glow, arbitrary gradients or a new motion effect.
+Nothing glows. A shadow always has a vertical offset and shows a tier.
 
 ## Shapes
 
-Use the existing gently rounded vocabulary. Web controls, work cards and grouped panels use the different established radius steps in frontmatter, rather than one oversized radius everywhere. Toggles and compact state indicators may use full rounding; the whole interface is not pill-shaped.
+Radius follows size: **sm** (4px) chips, badges, kbd; **md** (6px) buttons, inputs, menu items; **lg** (8px) cards and nav items; **xl** (12px) panels, dialogs, sheets; **full** toggles, dots and avatars. A nested radius is the outer minus the padding. Borders are 1px. The off-scale `rounded-[10px]` and `rounded-[14px]` of the spawn dialog and voice UI move to md and xl.
 
-Keep native exceptions: Android grouped surfaces/buttons use 12dp corners and fields 10dp; desktop retains its bespoke control/card/sheet corners. Borders are normally thin. Decorative dividers must not be substituted for the stronger boundary that makes a control findable.
+## Motion & Micro-interaction
+
+Motion explains a change of state. Hover, press and toggle use **state-change** (Tailwind's `transition-colors` default). Menus, sheets and dialogs enter with **surface-enter** and leave with **surface-exit**. `LoadingState` fades in with **loading-enter**, so a fast load never flashes it. Transitions name their properties; nothing uses `transition: all`.
+
+Loops are for live state only: the working-agent trace (`lw-trace`), the voice ring while listening or speaking, the recording dot, the streaming caret and spinners. Each stops under `prefers-reduced-motion` (the global rules in `web/src/index.css`) and under the operator's own Animated agent activity and Glitch effect settings, which are never changed silently.
+
+## Voice & Content Strategy
+
+- **Tone of voice:** plain, precise, calm. Facts over adjectives. The product never speaks as "we".
+- **Capitalization:** sentence case for headings, buttons, labels, section labels, chips, tabs and menu items. No tracked all-caps eyebrows.
+- **Terminology:** the rail label is the page's name everywhere: Mission, Agents, Ensemble, Board, Review, Shipping, Plans, Designs, Workflows, Macros, Learning, Reports (tabs Time and Usage), Remote, Audit, Settings. A task on the board is a **card**; the human is **you** in the UI (and "the operator" only in text an agent reads). Avoid: Flows, Plan queue, Review queue, Time & usage, Audit log, Mission Control as a title.
+- **Button and action labels:** a verb naming the outcome, with its object when the context leaves it open: "New card", "Open plan", "Request changes". Dialog buttons repeat the verb ("Delete card", "Cancel"). No "+" glyph in the label; use the Plus icon.
+- **Errors:** "Could not <what>: <why>." with the next step when there is one, impersonal, placed next to their source; `role="alert"` for errors, `role="status"` for routine updates. Never "Failed to …", "Please …" or a bare "Error".
+- **Empty states:** the shared `EmptyState`, centred in the content area: a small line icon, a heading that names the state ("No runs yet", "Nothing to review"), at most one sentence with a fact the reader needs, and at most one action starting with a verb. Failed-to-load is an error, never an empty list.
+- **Loading:** the shared `LoadingState`, naming what loads ("Loading the session").
+- **Numbers, dates and units:** numerals; relative time for recent events ("2m ago", "just now") with the absolute time on hover; durations and IDs in Geist Mono; units always given.
+- **Placeholders** show an example value; every field has a visible label.
 
 ## Components
 
-Sidecar snippets are self-contained, role-based web previews. They are not replacements for the production React/Compose components, exact snapshots of every legacy variant, or evidence of native-device rendering. Reuse the host primitives for real screens.
+Shared web components live in `web/src/components/ui/` and `web/src/components/shell/`. Reach for them first and extend with a variant instead of forking.
 
-### Buttons
+- **Button** (`ui/Button.tsx`): variants primary, secondary, outline, ghost, danger-outline, all on lw roles; sizes default (44px min height), sm (36px), icon (44px), icon-sm (36px). One primary per view or group. The success/warning/destructive fill variants are retired.
+- **Verdict bar** (plans, designs, reviews): Approve = primary; Request changes = outline; Reject = danger-outline. Same order and labels on every page.
+- **PageHeader** (`shell/`): see Layout.
+- **Section label**: sentence case, label typography, secondary-ink.
+- **Chip / status**: label typography, sm radius, a wash with its ink, and an icon or a word that names the state. Kinds of thing ("Plan", "Design") use the neutral chip.
+- **Inputs**: visible label, canvas fill, boundary edge, focus ring in the focus role; compact settings fields stay 36px, phone fields 44px.
+- **Dialog / ConfirmDialog** (`ui/Dialog.tsx`, `ui/ConfirmDialog.tsx`, `useConfirm`): focus moves in, stays in, Escape closes, focus returns. Every confirmation uses ConfirmDialog, never `window.confirm`; a destructive confirm names the object and its consequence and uses danger-outline for the verb.
+- **InlineNotice** (`ui/InlineNotice.tsx`): info, success, warning, error on the state washes and inks, icon plus text, 1px border on all sides.
+- **LoadingState**, **EmptyState**: see Voice & Content Strategy.
+- **Navigation**: the rail and phone tab bar show icon plus a 12px label; counts use the needs-attention or error tone with a number; the current item uses selected with ink.
+- **Disclosure**: ChevronRight/ChevronDown icons from lucide, never ▶ ▼ text glyphs.
+- **Icons**: lucide-react only, 1.5–2px stroke, sized to the text beside them, `aria-hidden` when a label sits next to them; an icon-only control has an `aria-label`.
 
-Tactile and confident, with a clear action hierarchy. Reuse the shared Button variants or the host settings/native primitives rather than making another family. The shared web Button uses the control radius, medium weight, an action fill or restrained raised/outline/ghost treatment, and a default minimum height of 44px. Its compact variants and existing 40px settings buttons remain contextual exceptions. Android primary actions are 48dp high; round actions are 44dp.
-
-Hover, keyboard focus, selected, busy, disabled and error states must remain distinguishable. Use the focus role (with the action accent as the existing-default fallback), not an unverified dark ring. Disabled controls are visibly inactive and cannot submit; do not hide save failures. The sidecar previews primary, secondary and outline variants.
-
-### Chips / State indicators
-
-Compact, labelled operational metadata. A state wash supports its ink and icon; it is not a saturated decoration. A selected choice is not the same as a running state. Identity/message washes carry a visible tint inside the surface, not only along its border, and remain separate from text selection. Checked theme options retain their visible selection treatment and accessible radio state.
-
-### Cards / Containers
-
-Group related content on the panel role, with quiet borders/dividers and the panel shadow where appropriate. Task cards retain a compact title, supporting identifiers/metadata and explicit activity/review strips. Selection uses the shared selected surface and accent boundary. Do not apply a second palette inside a card.
-
-### Inputs / Fields
-
-Use readable ink, a theme-aware surface, a strong required boundary and an explicit label. Placeholder text is supporting guidance, not a substitute for that label. Preserve the host's sizing: compact web settings fields, roomier composers, desktop fields and Android's minimum 48dp fields are not one universal-height component. The sidecar's compact field is an observed web variant, not a mobile touch-target recommendation.
-
-### Navigation
-
-Always make the current location and pending work legible. Reuse the wide icon-and-label rail, the phone's bottom navigation and More disclosure, or the native shell's server dock/header. Keep names, accessible labels and counts. Server tints identify servers; state badges identify work.
-
-### Activity and feedback
-
-Existing working-agent traces communicate actual activity; reduced-motion settings disable their movement. Loading, empty, unavailable and failed states explain what is happening and leave the next action findable. Do not add an animation to every component to make polish visible. Preserve the user's existing motion/effect preferences.
-
-### Theme-aware artifacts
-
-Sandboxed and downloaded HTML and Mermaid consume the same functional surfaces, readable inks and depth roles. Authored content can override them, so arbitrary custom HTML is not automatically contrast-safe. External media is not recoloured as a UI surface. The terminal palette remains independently selectable and is not rewritten by an application-identity or UI-depth refinement.
+Dialogs share focus containment and restoration, background isolation, topmost Escape and reachable actions. Desktop side columns stay nonmodal; phone sheets use the modal contract. Action menus share measured placement and keyboard behaviour. Settings shows one category at a time with search, explicit scope and stable deep links; text edits save explicitly and survive rejected requests.
 
 ## Do's and Don'ts
 
-### Do:
-- **Do** make the current state and the next action easy to scan.
-- **Do** use shared material roles across web and native adapters, with platform-appropriate geometry and elevation.
-- **Do** keep primary content, secondary metadata, selection and focus distinct and readable.
-- **Do** use structural depth to make panels grouped and controls tactile.
-- **Do** verify actual rendered states and small screens; report native and accessibility verification limits honestly.
-- **Do** keep canonical palette data, derived UI ink and terminal ANSI responsibilities separate.
+### Do
+- Do make the current state and the next action easy to scan.
+- Do use the lw roles in every component, on every page, in every theme.
+- Do show status as icon + text label + wash.
+- Do use `primary` only for the single main action of a view.
+- Do verify rendered states at 390px and wide, in the default theme and one named theme, and say what was not verified.
 
-### Don't:
-- **Don't** solve a new screen with another palette or pasted derived colour values.
-- **Don't** flatten rail, canvas, panel and raised control into one paint value.
-- **Don't** use quiet dividers as required control boundaries or colour alone as status.
-- **Don't** manufacture hierarchy with unreadable opacity, decorative glow or motion on every surface.
-- **Don't** turn legacy/platform exceptions into new global rules or silently change saved theme, terminal or motion preferences.
-- **Don't** claim Ocular fatigue superiority, native-device verification or full accessibility conformance from the current evidence.
+### Don't
+- Don't add raw Tailwind palette classes, hex values or `text-[Npx]` sizes; use the role or the scale.
+- Don't put text below 12px anywhere.
+- Don't use tracked uppercase labels, monospace as decoration, or `·`-joined metadata strings where a layout would do.
+- Don't use coloured side stripes on cards, callouts or messages (blockquotes and the selected nav or tab marker are fine).
+- Don't fill verdict or confirm buttons with status colours.
+- Don't use emoji or text glyphs as icons.
+- Don't use quiet dividers as required control boundaries, or colour alone as status.
+- Don't silently change saved theme, terminal or motion preferences.
 
-
-### Shared interaction rules
-
-Settings shows one task-based category at a time, with search, explicit scope and stable deep links. Text edits save explicitly and survive rejected requests or live-update conflicts. Lists belong to the task that owns them.
-
-Dialogs share focus containment/restoration, background isolation, topmost Escape and reachable actions. Desktop side columns remain nonmodal; phone sheets use the modal contract. Action menus share measured placement and keyboard behavior; forms use labelled dialogs, not menu roles. Commands and skills have a visible discovery path, readable selected descriptions and insertion without sending. Retain useful density and the inset composer focus treatment.
+### Sanctions
+- Sanctioned: V1 state washes, the radial washes on Shipping rows, the needs-you wash on Mission's lane, the Reeve entry gradient and the voice primary gradient, because they mark state or the Reeve's identity. Each uses theme roles, never raw hues. (Cameron, 2026-12-05)
+- Sanctioned: V11 the dot grid behind the design canvas, because it shows scale and pan. (LEG-853 audit, 2026-12-05)
+- Sanctioned: M3 the working-agent trace, voice ring and recording dot, because they show live state; each stops under reduced motion. (LEG-853 audit, 2026-12-05)
+- Sanctioned: T1 Geist Sans and Geist Mono as the product faces, chosen for the app and its native shells. (LEG-853 audit, 2026-12-05)

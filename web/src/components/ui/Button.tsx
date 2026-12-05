@@ -4,15 +4,24 @@ import type { ButtonHTMLAttributes } from "react"
 
 import { cn } from "../../lib/utils"
 
+// The variants follow DESIGN.md § Components: one primary per view or group,
+// danger-outline for a destructive verb. All are drawn from the lw roles, so
+// they follow every theme.
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--theme-focus,var(--color-lw-accent))] focus-visible:ring-offset-2 focus-visible:ring-offset-lw-ground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "bg-indigo-600 text-[var(--theme-canvas,#fff)] hover:bg-indigo-500",
-        secondary: "bg-zinc-800 text-zinc-100 hover:bg-zinc-700",
-        outline: "border border-zinc-700 bg-transparent text-zinc-300 hover:bg-zinc-800 hover:text-[var(--theme-text,#fff)]",
-        ghost: "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100",
+        primary: "bg-lw-accent text-[var(--theme-canvas,white)] hover:brightness-110",
+        secondary: "bg-lw-raised text-lw-text hover:bg-lw-selected",
+        outline: "border border-lw-line-strong bg-transparent text-lw-text hover:bg-lw-raised",
+        ghost: "text-lw-text-2 hover:bg-lw-raised hover:text-lw-text",
+        // The edge is the boundary role, not danger-line: a control edge
+        // needs 3:1, and danger-line is 1.6:1 on the default ground.
+        "danger-outline": "border border-lw-line-strong bg-transparent text-lw-danger hover:border-lw-danger hover:bg-lw-raised",
+        // Deprecated: status fills on buttons are retired (DESIGN.md § Do's
+        // and Don'ts). Use primary, outline or danger-outline; LEG-868
+        // removes these once no page uses them.
         success: "bg-emerald-600 text-[var(--theme-canvas,#fff)] hover:bg-emerald-500",
         warning: "bg-amber-600 text-[var(--theme-canvas,#fff)] hover:bg-amber-500",
         destructive: "bg-red-600 text-[var(--theme-canvas,#fff)] hover:bg-red-500",

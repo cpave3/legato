@@ -347,7 +347,9 @@ describe("BoardCard", () => {
   it("traces the edge only while an agent works, unless animation is off", () => {
     renderCard(makeCard({ agent_state: "working" }))
     const working = screen.getByText("Test title").closest("[data-card]") as HTMLElement
-    expect(working.className).toContain("lw-trace-working")
+    expect(working.className.split(" ")).toContain("lw-trace")
+    // The ring alone says "working": no glow under it (clean-ui V4, LEG-855).
+    expect(working.className).not.toContain("lw-trace-working")
     cleanup()
     for (const state of ["", "waiting", "error", "background", "mixed"]) {
       renderCard(makeCard({ agent_state: state }))
