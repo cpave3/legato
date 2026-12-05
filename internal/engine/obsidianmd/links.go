@@ -90,8 +90,12 @@ func notePath(p string) string {
 }
 
 // scanLinks finds wikilinks, embeds and Markdown links in a body's text.
-func scanLinks(textOf, body []byte, reference func(label string) (string, bool)) []foundLink {
+// dests is that text with code and HTML shown, for reading destinations.
+// reference looks up a link label's definition; nil when there are none.
+func scanLinks(textOf, dests, body []byte, reference func(label string) (string, bool)) []foundLink {
 	var found []foundLink
+	markdown := newMDLinks(textOf, dests, body, reference)
+	wikis := &wikiCloser{textOf: textOf, next: -1}
 	for i := 0; i < len(textOf); {
 		c := textOf[i]
 		switch {
@@ -99,14 +103,14 @@ func scanLinks(textOf, body []byte, reference func(label string) (string, bool))
 			i += 2
 			continue
 		case c == '!' && bytes.HasPrefix(textOf[i+1:], []byte("[[")), c == '[' && bytes.HasPrefix(textOf[i+1:], []byte("[")):
-			if f, ok := scanWikilink(textOf, body, i); ok {
+			if f, ok := scanWikilink(textOf, body, i, wikis); ok {
 				found = append(found, f)
 				i = f.end
 				continue
 			}
 		}
 		if c == '[' || c == '!' && i+1 < len(textOf) && textOf[i+1] == '[' {
-			if f, ok := scanMarkdownLink(textOf, body, i, reference); ok {
+			if f, ok := markdown.at(i); ok {
 				found = append(found, f)
 				i = f.end
 				continue
@@ -117,7 +121,24 @@ func scanLinks(textOf, body []byte, reference func(label string) (string, bool))
 	return found
 }
 
-func scanWikilink(textOf, body []byte, start int) (foundLink, bool) {
+// wikiCloser finds the next ]] after a position, remembering the last one
+// found, so a body full of [[ is searched once rather than once for each.
+type wikiCloser struct {
+	textOf []byte
+	next   int // the last ]] found, or -1; len(textOf) when there is none
+}
+
+func (w *wikiCloser) after(from int) (int, bool) {
+	if w.next < from {
+		w.next = len(w.textOf)
+		if at := bytes.Index(w.textOf[from:], []byte("]]")); at >= 0 {
+			w.next = from + at
+		}
+	}
+	return w.next, w.next < len(w.textOf)
+}
+
+func scanWikilink(textOf, body []byte, start int, closer *wikiCloser) (foundLink, bool) {
 	open := start
 	kind := LinkWikilink
 	if textOf[start] == '!' {
@@ -125,11 +146,10 @@ func scanWikilink(textOf, body []byte, start int) (foundLink, bool) {
 		kind = LinkEmbed
 	}
 	inside := open + 2
-	closing := bytes.Index(textOf[inside:], []byte("]]"))
-	if closing < 0 {
+	end, ok := closer.after(inside)
+	if !ok {
 		return foundLink{}, false
 	}
-	end := inside + closing
 	if bytes.ContainsAny(textOf[inside:end], "\n\x00\x01") {
 		return foundLink{}, false
 	}
