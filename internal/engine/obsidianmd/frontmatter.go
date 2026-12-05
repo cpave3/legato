@@ -88,29 +88,30 @@ func HasFrontmatter(body string) bool {
 }
 
 // readFrontmatter reads a frontmatter block's YAML (JSON is a flow mapping
-// to YAML) into its top-level mapping. An empty block, or one of only
-// comments, is an empty mapping.
-func readFrontmatter(src []byte) (*yaml.Node, error) {
-	var document yaml.Node
-	if err := yaml.Unmarshal(src, &document); err != nil {
-		return nil, err
+// to YAML) into its document and top-level mapping. An empty block, or one
+// of only comments, is an empty document (Kind 0) with an empty mapping.
+func readFrontmatter(src []byte) (document, mapping *yaml.Node, err error) {
+	document = &yaml.Node{}
+	if err := yaml.Unmarshal(src, document); err != nil {
+		return nil, nil, err
 	}
 	if document.Kind == 0 || len(document.Content) == 0 {
-		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, nil
+		mapping = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{mapping}}, mapping, nil
 	}
-	mapping := document.Content[0]
+	mapping = document.Content[0]
 	if mapping.Kind != yaml.MappingNode {
-		return nil, errNotMapping
+		return nil, nil, errNotMapping
 	}
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(mapping.Content); i += 2 {
 		key := mapping.Content[i].Value
 		if seen[key] {
-			return nil, fmt.Errorf("duplicate key %q", key)
+			return nil, nil, fmt.Errorf("duplicate key %q", key)
 		}
 		seen[key] = true
 	}
-	return mapping, nil
+	return document, mapping, nil
 }
 
 // lookup returns the value of a top-level key, matched case-sensitively.
