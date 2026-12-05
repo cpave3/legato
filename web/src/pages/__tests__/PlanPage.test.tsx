@@ -434,6 +434,19 @@ describe("PlanPage as a document surface (LEG-766)", () => {
     expect((screen.getByLabelText("Compare with revision") as HTMLSelectElement).value).toBe("1")
   })
 
+  it("centres the document on the reading column, with its notices above it and the feedback panel beside it (LEG-869)", () => {
+    publishedSpec()
+    planData.revision.revision=1
+    planData.revision.id="rev-1"
+    const { container } = renderPage("/plans/pl-1?revision=1")
+    const document = container.querySelector("[data-plan-document]") as HTMLElement
+    expect(document.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("reading")
+    expect(screen.getByText(/You are reading revision 1 of 2/).closest("[data-page-notices]")).toBeTruthy()
+    expect(screen.getByRole("complementary", { name: "Plan feedback" }).closest("[data-page-column]")).toBeNull()
+    // The header's row spans the document and the panel, so the h1 shares the document's left edge.
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("reading-aside")
+  })
+
   it("reads an earlier revision without the comment box", () => {
     publishedSpec()
     planData.revision.revision=1

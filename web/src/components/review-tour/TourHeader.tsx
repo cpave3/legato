@@ -42,7 +42,9 @@ export function TourHeader({ data, actions, progress, view, onShow, onSteps, onN
       <Check aria-hidden size={14} /> Complete review
     </Button>
   </div>
-  return <PageHeader title="Review" actions={buttons} tabs={<>
+  // The Brief view is a document on the list column; the other views are
+  // workspaces that use the whole window (DESIGN.md § Page archetypes).
+  return <PageHeader title="Review" width={view === "brief" ? "list" : "full"} actions={buttons} tabs={<>
     <div className="min-w-0">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-xs text-lw-text-2">
         <Link to="/review" className="inline-flex items-center gap-1 hover:text-lw-text"><ArrowLeft aria-hidden size={14} /> All reviews</Link>

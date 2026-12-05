@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { ArrowLeft, Check, ExternalLink, FileDown, Loader2, MoreHorizontal, Send, Trash2 } from "lucide-react"
 import { Link } from "react-router-dom"
+import { ItemHeading } from "../shell/ItemHeading"
 import { PageHeader } from "../shell/PageHeader"
 import { Button } from "../ui/Button"
 import { Chip } from "../ui/Chip"
@@ -116,10 +117,10 @@ export function BriefPageHeader(props: Props) {
   const { data, model, view, onView, size } = props
   return (
     <PageHeader title="Review" actions={<Actions {...props} />} tabs={<>
-      <Crumb data={data} />
-      <h2 className="mt-1 text-base font-semibold text-lw-text">{data.title}</h2>
-      <PullChips data={data} />
-      {data.brief.state === "ready" && data.brief.items.length > 0 && <BriefProgress counts={model.counts} className="mt-3" />}
+      <ItemHeading back={<Crumb data={data} />} title={data.title} className="pb-0">
+        <PullChips data={data} />
+        {data.brief.state === "ready" && data.brief.items.length > 0 && <BriefProgress counts={model.counts} className="mt-3" />}
+      </ItemHeading>
       <div role="tablist" aria-label="Review view" className="mt-3 flex gap-1">
         <Tab selected={view === "brief"} onClick={() => onView("brief")}>
           Brief

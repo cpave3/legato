@@ -121,12 +121,12 @@ export const PlanDocument = memo(function PlanDocument({ markdown, images, revis
   const shown = revisionComments(comments, revisionID, findingFilter)
   const renderContext = { markdown, anchoredComments: shown.anchored, anchoredFindings: shown.anchoredFindings, selectedBlock, onUpdateComment, events }
 
-  return <PlanRenderContext.Provider value={renderContext}><main data-plan-document className="overflow-y-auto px-4 py-4 sm:px-6"><div className="max-w-5xl">
+  return <PlanRenderContext.Provider value={renderContext}><div data-plan-document>
     {shown.findingCount > 0 && <FindingFilterButtons count={shown.findingCount} filter={findingFilter} onFilter={onFindingFilter}/>}
     <article className="text-base leading-relaxed">
       <DocumentImages images={images}><ReactMarkdown remarkPlugins={[remarkGfm, remarkOutermostBlocks]} components={planMarkdownComponents}>{markdown}</ReactMarkdown></DocumentImages>
     </article>
     {shown.generalFindings.length > 0 && <section role="region" aria-label="Critic's findings on the whole document" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">Findings on the whole document</SectionLabel><div className="space-y-2">{shown.generalFindings.map(item => <CriticFinding key={item.id} comment={item} showQuote/>)}</div></section>}
     {shown.general.length > 0 && <section role="region" aria-label="General feedback" className="mt-8 border-t border-lw-line pt-4"><SectionLabel as="h3" className="mb-3">General feedback</SectionLabel><div className="space-y-2"><CommentList comments={shown.general} onUpdate={onUpdateComment}/></div></section>}
-  </div></main></PlanRenderContext.Provider>
+  </div></PlanRenderContext.Provider>
 })

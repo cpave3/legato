@@ -90,6 +90,15 @@ describe("ReviewBriefPage", () => {
     await waitFor(() => expect(mocks.setOutcome).toHaveBeenCalledWith("http://legato.test", "rb-1", "bi-1", "asked", "Why?"))
   })
 
+  it("centres the brief on the page's column, under the header's band (LEG-869)", () => {
+    mocks.entry = entry()
+    renderPage()
+    const brief = screen.getByRole("region", { name: "Review brief" })
+    expect(brief.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    expect(screen.getByRole("heading", { level: 2, name: "Show briefs without a tour" }).closest("[data-item-heading]")).toBeTruthy()
+  })
+
   it("asks on GitHub when a person wrote the pull requests", () => {
     mocks.entry = entry({ agent_author: false })
     renderPage()

@@ -36,8 +36,8 @@ export function RevisionDiff({ shown, markdown, compareWith, revisions, error }:
   if (error) body = <InlineNotice variant="error">{error}</InlineNotice>
   else if (!compared) body = <LoadingState label="Loading the revisions…" />
   else body = <DiffBody shown={shown} markdown={markdown} compared={compared}/>
-  return <main data-plan-diff className="overflow-y-auto p-3 md:p-6"><div className="mx-auto max-w-5xl">
+  return <div data-plan-diff>
     <h2 className="mb-3 text-base font-semibold text-lw-text">Changes from revision {compareWith} to revision {shown}</h2>
     {body}
-  </div></main>
+  </div>
 }

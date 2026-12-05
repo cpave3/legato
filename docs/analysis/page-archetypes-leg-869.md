@@ -33,7 +33,7 @@ LEG-854 put every page of the web UI on one design system: tokens, type, colours
 | Designs (`/designs`) | Decide the designs waiting; find one | List | Adopts the list parts; the thumbnail is the row's leading slot. |
 | Design (`/designs/:id`) | Look at a design's frames, pin, give a verdict | Workspace (canvas) | Its own thing: the canvas needs the whole window to pan and zoom. Keeps `PageHeader` and `ItemHeading`'s shape. |
 | Review (`/review`) | Work through the briefs and tours that need you | List | Adopts the list parts; keeps its J/K keys, selection and Complete. |
-| Review brief (`/review/brief/:id`) | Answer a brief's items, complete the review | Detail | The brief's cards and index centred on the list column (the index needs the room); Changes keeps the width. |
+| Review brief (`/review/brief/:id`) | Answer a brief's items, complete the review | Detail | The brief's cards and index centred on the list column (the index needs the room). Changes uses the same column, so switching tabs does not move the page; 1016px holds a unified diff. |
 | Review tour (`/review/:id`) | Walk a tour's chapters through the diff | Detail, with a workspace view | The Brief view is centred like the brief page. The Diff view is a three-pane workspace (steps, diff, notes) and keeps the window. |
 | Workflows (`/workflows`) | See runs that need you; find or start a workflow | List (Runs, the Workflows list); workspace (Map) | The Runs and Workflows tabs adopt the list parts. The Map view is a canvas and keeps `CanvasHeader`. |
 | Workflow (`/workflows/:name`) | See a workflow's graph and run it | Workspace (canvas) | Its own thing: the graph is the page. |

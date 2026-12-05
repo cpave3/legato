@@ -4,6 +4,7 @@ import { DiffView } from "../components/DiffView"
 import { CompleteDialog, RemoveBriefDialog } from "../components/review-brief/BriefDialogs"
 import { BriefPageHeader, type BriefView } from "../components/review-brief/BriefPageHeader"
 import { ReviewBriefPanel } from "../components/review-brief/ReviewBriefPanel"
+import { DetailPage } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
@@ -115,45 +116,42 @@ export function ReviewBriefPage() {
   const size = useMemo(() => diff.data ? diffSize(diff.data) : null, [diff.data])
 
   if (!data || !model) {
-    return <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
-      <PageHeader title="Review" />
+    return <DetailPage width="list" header={<PageHeader title="Review" />}>
       {loading && <LoadingState label="Loading the review brief" />}
-      {error && <InlineNotice variant="error" className="m-4 sm:m-6">Could not load the review brief: {error}</InlineNotice>}
-    </div>
+      {error && <InlineNotice variant="error">Could not load the review brief: {error}</InlineNotice>}
+    </DetailPage>
   }
 
   const brief = data.brief
   const askURL = data.agent_author ? undefined : data.prs[data.prs.length - 1]?.url ?? ""
   const complete = () => model.open.length > 0 ? setConfirmingComplete({ briefId: brief.id, open: model.open }) : void actions.complete("")
-  const notice = "rounded-none border-x-0 border-t-0 px-4 py-2 sm:px-6"
-
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-lw-ground font-lw text-lw-text">
-      <BriefPageHeader data={data} model={model} view={view} size={size} busy={actions.busy}
+    <DetailPage width="list"
+      header={<BriefPageHeader data={data} model={model} view={view} size={size} busy={actions.busy}
         onView={(next) => { setView(next); if (next === "diff") setDiffOpened(true) }}
-        onComplete={complete} onExport={() => void actions.exportMarkdown()} onPost={() => void actions.post()} onRemove={() => setConfirmingRemove(true)} />
-
-      {actions.error && <InlineNotice variant="error" className={notice}>{actions.error}</InlineNotice>}
-      {actions.notice && <InlineNotice variant="success" className={notice}>{actions.notice}</InlineNotice>}
-      {data.tour_id && (
-        <InlineNotice variant="info" className={notice}>
-          The task's review tour carries this brief. <Link to={`/review/${encodeURIComponent(data.tour_id)}#brief`} className="text-lw-link hover:underline">Open the tour</Link>
-        </InlineNotice>
-      )}
-
-      <RemoveBriefDialog open={confirmingRemove} busy={actions.busy} onCancel={() => setConfirmingRemove(false)}
-        onConfirm={() => void actions.remove().then(() => setConfirmingRemove(false))} />
-      {confirmingComplete && <CompleteDialog open={confirmingComplete.open} busy={actions.busy} onCancel={() => setConfirmingComplete(null)}
-        onConfirm={() => void actions.complete(confirmingComplete.briefId).then(() => setConfirmingComplete(null))} />}
-
-      {view === "brief" && <div className="min-h-0 flex-1 overflow-y-auto">
-        <ReviewBriefPanel baseUrl={baseUrl} brief={brief} onChanged={() => void refresh()} withHeader={false} agent={data.agent} askURL={askURL} />
-      </div>}
-      {view === "diff" && <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3 md:p-6">
+        onComplete={complete} onExport={() => void actions.exportMarkdown()} onPost={() => void actions.post()} onRemove={() => setConfirmingRemove(true)} />}
+      notices={<>
+        {actions.error && <InlineNotice variant="error">{actions.error}</InlineNotice>}
+        {actions.notice && <InlineNotice variant="success">{actions.notice}</InlineNotice>}
+        {data.tour_id && (
+          <InlineNotice variant="info">
+            The task's review tour carries this brief. <Link to={`/review/${encodeURIComponent(data.tour_id)}#brief`} className="text-lw-link hover:underline">Open the tour</Link>
+          </InlineNotice>
+        )}
+      </>}
+      overlays={<>
+        <RemoveBriefDialog open={confirmingRemove} busy={actions.busy} onCancel={() => setConfirmingRemove(false)}
+          onConfirm={() => void actions.remove().then(() => setConfirmingRemove(false))} />
+        {confirmingComplete && <CompleteDialog open={confirmingComplete.open} busy={actions.busy} onCancel={() => setConfirmingComplete(null)}
+          onConfirm={() => void actions.complete(confirmingComplete.briefId).then(() => setConfirmingComplete(null))} />}
+      </>}
+    >
+      {view === "brief" && <ReviewBriefPanel baseUrl={baseUrl} brief={brief} onChanged={() => void refresh()} withHeader={false} agent={data.agent} askURL={askURL} />}
+      {view === "diff" && <div className="space-y-5">
         {diff.loading && !diff.data && <LoadingState label="Loading the changes" className="py-10" />}
         {diff.error && <InlineNotice variant="warning">{diff.error}</InlineNotice>}
         {diff.data?.map((layer) => <LayerChanges key={layer.pr} layer={layer} />)}
       </div>}
-    </div>
+    </DetailPage>
   )
 }

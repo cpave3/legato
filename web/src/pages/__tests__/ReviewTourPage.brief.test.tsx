@@ -48,8 +48,14 @@ describe("ReviewTourPage with a review brief", () => {
     expect(await screen.findByRole("region", { name: "Review brief" })).toBeTruthy()
     expect(screen.getByRole("article", { name: "Irreversible or wide: Migration 168" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Brief (1)" }).getAttribute("aria-pressed")).toBe("true")
+    // The Brief view is a document: the header's row sits on its column (LEG-869).
+    const column = () => screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")
+    expect(screen.getByRole("region", { name: "Review brief" }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    expect(column()).toBe("list")
     fireEvent.click(screen.getByRole("button", { name: "Remaining changes" }))
     expect(screen.queryByRole("region", { name: "Review brief" })).toBeNull()
+    // The diff is a workspace: the header runs the full width again.
+    expect(column()).toBe("full")
     expect(await screen.findByRole("button", { name: /Step 1: The new header/ })).toBeTruthy()
   })
 })

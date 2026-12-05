@@ -1,7 +1,7 @@
-import { ArrowLeft, PanelRight } from "lucide-react"
-import { Link } from "react-router-dom"
+import { PanelRight } from "lucide-react"
 import type { PlanView } from "../../lib/plan"
 import { GoToAgentButton } from "../GoToAgentButton"
+import { ItemHeading } from "../shell/ItemHeading"
 import { PageHeader } from "../shell/PageHeader"
 import { Button } from "../ui/Button"
 import { KindChip, StatusChip } from "../document/DocumentChips"
@@ -51,14 +51,10 @@ export function PlanHeader({ view, compareWith, viewingLatest, unanswered, feedb
     <GoToAgentButton taskId={plan.task_id} />
     <Verdicts view={view} viewingLatest={viewingLatest} feedback={feedback} unanswered={unanswered}/>
   </div>
-  return <PageHeader title="Plans" actions={actions} tabs={<div data-plan-header className="min-w-0 pb-3">
-    <Link to="/plans" className="inline-flex min-h-6 items-center gap-1 text-xs text-lw-text-2 hover:text-lw-text"><ArrowLeft size={14} aria-hidden="true"/>All plans</Link>
-    <h2 className="m-0 mt-1 break-words text-base font-semibold text-lw-text">{plan.title}</h2>
-    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-lw-text-2">
-      <span className="font-lw-mono">{plan.task_id}</span>
-      {plan.kind && plan.kind !== "plan" && <span data-plan-kind><KindChip kind={plan.kind}/></span>}
-      <StatusChip status={plan.status}/>
-      <RevisionControls latest={plan.latest_revision} shown={view.revision.revision} compareWith={compareWith} onChange={onRevision}/>
-    </div>
-  </div>}/>
+  return <PageHeader title="Plans" actions={actions} tabs={<ItemHeading back={{ to: "/plans", label: "All plans" }} title={plan.title} meta={<>
+    <span className="font-lw-mono">{plan.task_id}</span>
+    {plan.kind && plan.kind !== "plan" && <span data-plan-kind><KindChip kind={plan.kind}/></span>}
+    <StatusChip status={plan.status}/>
+    <RevisionControls latest={plan.latest_revision} shown={view.revision.revision} compareWith={compareWith} onChange={onRevision}/>
+  </>}/>}/>
 }

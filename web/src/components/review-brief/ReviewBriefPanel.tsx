@@ -126,13 +126,13 @@ export function ReviewBriefPanel({ baseUrl, brief: given, messages = [], onChang
   }
 
   return (
-    <section id="brief" aria-label="Review brief" className="p-3 md:px-6 md:py-5">
+    <section id="brief" aria-label="Review brief">
       {withHeader && <PanelHeader brief={brief} model={model} busy={busy} onExport={() => void actions.exportMarkdown()} onPost={() => void actions.post()} />}
       <PanelNotices brief={brief} error={actions.error} notice={actions.notice} />
       {brief.state !== "collecting" && brief.state !== "briefing" && brief.state !== "failed" && (
         <div className="mt-3 flex gap-8">
           <BriefIndex model={model} focused={focus.current} onJump={focus.jump} keys={!closed && model.open.length > 0} />
-          <div className="min-w-0 max-w-[820px] flex-1 space-y-8">
+          <div className="min-w-0 flex-1 space-y-8">
             <BriefGroups model={model} card={card} />
           </div>
         </div>
