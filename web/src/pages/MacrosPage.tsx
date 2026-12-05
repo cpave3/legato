@@ -107,7 +107,7 @@ export function MacrosPage() {
   }
 
   return (
-    <ListPage header={<PageHeader title="Macros" actions={<Button onClick={newMacro}><Plus size={16} aria-hidden />New macro</Button>} />}>
+    <ListPage header={<PageHeader title="Macros" actions={<Button size="sm" onClick={newMacro}><Plus size={14} aria-hidden />New macro</Button>} />}>
       <section aria-label="What a macro is" className="flex flex-col gap-2 text-sm">
         <p className="m-0 max-w-[65ch] text-lw-text">A saved message for an agent. Run on a task, it starts the task’s agent with it, or becomes the running agent’s next message.</p>
         <div className="flex flex-wrap items-center gap-1.5">
