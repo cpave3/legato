@@ -19,9 +19,11 @@ function clip(text: string, max: number) {
  * the frame's own word, so it is plain text here, clipped, and nothing more.
  */
 export function DesignHintText({ selector, text }: { selector?: string; text?: string }) {
-  const parts = [selector && clip(selector, HINT_SHOWN), text && `“${clip(text, HINT_SHOWN)}”`].filter(Boolean)
-  if (parts.length === 0) return null
-  return <p className="mt-1 truncate font-lw-mono text-xs text-lw-text-2" title={[selector, text].filter(Boolean).join(" · ")}>{parts.join(" · ")}</p>
+  if (!selector && !text) return null
+  return <p className="mt-1 flex min-w-0 gap-2 text-xs text-lw-text-2" title={[selector, text].filter(Boolean).join("\n")}>
+    {selector && <span className="truncate font-lw-mono">{clip(selector, HINT_SHOWN)}</span>}
+    {text && <span className="truncate">“{clip(text, HINT_SHOWN)}”</span>}
+  </p>
 }
 
 /** How a comment stands beside the shown revision. */
