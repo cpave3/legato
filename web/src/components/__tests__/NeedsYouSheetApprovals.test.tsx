@@ -511,7 +511,7 @@ describe("Attention on a phone: paired instances", () => {
     expect(card.textContent).toContain("legato-1")
     expect(card.textContent).toContain("Restart after the Jira token change")
     expect(within(card).getByRole("link", { name: "◈ Approve on legato-1" }).getAttribute("href")).toBe("https://legato-1.lan:3080/?approval=ap-99")
-    expect(within(card).getByRole("link", { name: "Open legato-1 ↗" }).getAttribute("href")).toBe("https://legato-1.lan:3080/")
+    expect(within(card).getByRole("link", { name: "Open legato-1" }).getAttribute("href")).toBe("https://legato-1.lan:3080/")
     expect(screen.getByLabelText("1 in Attention")).toBeTruthy()
   })
 

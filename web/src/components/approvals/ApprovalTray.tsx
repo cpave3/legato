@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { ExternalLink } from "lucide-react"
 import { createPortal } from "react-dom"
 import { useModalLayer } from "../ui/useModalLayer"
 import { useApprovals } from "../../hooks/useApprovals"
@@ -12,6 +13,7 @@ import { setFocusMode, useFocusMode, useFocusStart } from "../../lib/focusMode"
 import { ApprovalDetails, ApprovalHeader, QuestionsBody, SignedChoices, SourceBody } from "./ApprovalCardParts"
 import { choiceSize, choiceTone } from "./choiceStyles"
 import { useApprovalDecision, useDenyNote, useScrollIntoViewWhen } from "./useApprovalCard"
+import { reeveCallout } from "../SaidBubble"
 
 // Shows something while open, and for a moment after, so it can fade in and
 // out: mounted while it is on screen at all, visible while it is meant to be.
@@ -95,7 +97,7 @@ export function FocusButton({ className = "" }: { className?: string }) {
 export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
   const link = "inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm md:min-h-0 md:py-1 md:text-xs"
   return (
-    <article data-testid={`peer-approval-${approval.id}`} className="rounded-lg border border-lw-line border-l-2 border-l-[var(--theme-keyword,#8b5cf6)] bg-lw-ground p-3">
+    <article data-testid={`peer-approval-${approval.id}`} className={`rounded-lg p-3 ${reeveCallout}`}>
       <div className="flex items-center gap-2 text-xs text-lw-text-2">
         <span className="rounded-full border border-lw-line-strong px-2 py-0.5 text-lw-text">{approval.instance}</span>
         <span>Reeve change set</span>
@@ -107,7 +109,8 @@ export function PeerApprovalCard({ approval }: { approval: PeerApproval }) {
           {approval.signed ? `◈ Approve on ${approval.instance}` : `Approve on ${approval.instance}`}
         </a>
         <a href={approval.instance_url} target="_blank" rel="noreferrer" className={`${link} text-lw-text-2 hover:bg-lw-raised`}>
-          Open {approval.instance} ↗
+          Open {approval.instance}
+          <ExternalLink aria-hidden="true" size={12} className="ml-1.5 shrink-0" />
         </a>
       </div>
     </article>
