@@ -15,7 +15,7 @@ interface ListSectionProps {
   // needs-attention colours the count of a group that waits for you.
   tone?: "needs"
   // What the group says when it holds nothing; without it, an empty group
-  // is not drawn.
+  // is not drawn, unless it has a heading of its own (a fold).
   empty?: ReactNode
   // The heading, a button that folds the group, in place of the title.
   heading?: ReactNode
@@ -27,13 +27,13 @@ interface ListSectionProps {
 // the section-title role with its count, and its rows.
 export function ListSection({ title, count, aside, tone, empty, heading, children, className }: ListSectionProps) {
   const has = Array.isArray(children) ? children.length > 0 : Boolean(children)
-  if (!has && empty === undefined) return null
+  if (!has && empty === undefined && !heading) return null
   return <section aria-label={title} className={cn("flex flex-col gap-2", className)}>
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       {heading ?? <h2 className="m-0 text-base font-semibold text-lw-text">{title}{count !== undefined && <span className={cn("ml-2 text-sm font-normal tabular-nums", tone === "needs" && count > 0 ? "text-lw-needs" : "text-lw-text-2")}>{count}</span>}</h2>}
       {aside && <span className="hidden text-xs text-lw-text-2 md:inline">{aside}</span>}
     </div>
-    {has ? children : <EmptyLine>{empty}</EmptyLine>}
+    {has ? children : empty != null && <EmptyLine>{empty}</EmptyLine>}
   </section>
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckCircle2, ChevronRight, Trash2 } from "lucide-react"
+import { CheckCircle2, Trash2 } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { BriefLegend, Kbd } from "../components/review-brief/parts"
 import { useUndoToast } from "../components/review-brief/useUndoToast"
@@ -7,7 +7,10 @@ import { useWindowKeys } from "../components/review-brief/useWindowKeys"
 import { QueueRow } from "../components/review-queue/QueueRow"
 import { RemoveDialog } from "../components/review-queue/RemoveDialog"
 import { useQueueActions } from "../components/review-queue/useQueueActions"
+import { ListRows, ListSection } from "../components/shell/ListParts"
+import { ListPage } from "../components/shell/PageFrame"
 import { PageHeader } from "../components/shell/PageHeader"
+import { DisclosureIcon } from "../components/ui/DisclosureIcon"
 import { Button } from "../components/ui/Button"
 import { EmptyState } from "../components/ui/EmptyState"
 import { InlineNotice } from "../components/ui/InlineNotice"
@@ -16,7 +19,6 @@ import { useReviewQueue } from "../hooks/useReview"
 import { useServer } from "../hooks/useServer"
 import { queueGroups, removalPlan, type QueueGroup, type QueueGroups } from "../lib/reviewQueueGroups"
 import { reviewQueueKey, type ReviewQueueItem } from "../lib/review"
-import { cn } from "../lib/utils"
 
 // The review queue (LEG-778): entries grouped as the brief page groups
 // items (needs you, waiting on the agent, nothing needs you, and tours
@@ -84,7 +86,7 @@ function QueueStatus({ loaded, loading, errors, groups }: { loaded: boolean; loa
   return <>
     {loading && !loaded && <LoadingState label="Loading the queue" />}
     {errors.filter(Boolean).map((message) => <InlineNotice key={message as string} variant="error" className="mb-3">{message}</InlineNotice>)}
-    {active > 0 && <BriefLegend className="mb-5 px-1" parts={[
+    {active > 0 && <BriefLegend className="mb-6" parts={[
       { count: groups.needs.length, label: "need you", tone: "bg-lw-needs" },
       { count: groups.waiting.length, label: "waiting on the agent", tone: "bg-lw-live" },
       { count: groups.nothing.length, label: "ready to complete", tone: "bg-lw-done" },
@@ -160,45 +162,39 @@ export function ReviewQueuePage() {
   }
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-lw-ground font-lw text-lw-text">
-      <QueueHeader selection={selection} shown={shown} any={items.length > 0} busy={actions.busy} onRemove={() => setConfirming(true)} />
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full max-w-[1080px] flex-col px-3 py-4 md:px-6 md:py-5">
-          <QueueStatus loaded={Boolean(data)} loading={loading} errors={[error && `Could not load the queue: ${error}`, actions.error]} groups={groups} />
-          <div className="space-y-7">
-            {(["needs", "waiting", "nothing"] as const).map((group) => groups[group].length > 0 && (
-              <section key={group} aria-label={groupInfo[group].title}>
-                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 px-1">
-                  <h2 className="text-sm font-semibold">{groupInfo[group].title} <span className="ml-1 font-normal text-lw-text-2">{groups[group].length}</span></h2>
-                  <span className="hidden text-xs text-lw-text-2 md:inline">{groupInfo[group].aside}</span>
-                </div>
-                <ul className="overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{groups[group].map(row(group))}</ul>
-              </section>
-            ))}
-            {groups.capturing.length > 0 && (
-              <section aria-label="Tours still being written">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-4 px-1">
-                  <button type="button" aria-expanded={capOpen} onClick={() => setCapOpen(!capOpen)} className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                    <ChevronRight aria-hidden size={14} className={cn("transition-transform", capOpen && "rotate-90")} />
-                    Tours still being written <span className="ml-1 font-normal text-lw-text-2">{groups.capturing.length}</span>
-                  </button>
-                  <span className="hidden text-xs text-lw-text-2 md:inline">The agent hasn't marked them ready</span>
-                </div>
-                {capOpen && <ul className="mt-2 overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{groups.capturing.map(row("capturing"))}</ul>}
-              </section>
-            )}
-          </div>
-          {shown.length > 0 && (
-            <p className="mt-5 hidden flex-wrap items-center gap-x-4 gap-y-1 text-xs text-lw-text-2 md:flex">
-              <span className="inline-flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
-              <span className="inline-flex items-center gap-1"><Kbd>Enter</Kbd> open</span>
-              <span className="inline-flex items-center gap-1"><Kbd>X</Kbd> select</span>
-            </p>
-          )}
-        </div>
+    <ListPage
+      header={<QueueHeader selection={selection} shown={shown} any={items.length > 0} busy={actions.busy} onRemove={() => setConfirming(true)} />}
+      scrollRef={listRef}
+      columnClassName="flex min-h-full flex-col"
+      overlays={<>
+        <RemoveDialog open={confirming} plan={plan} busy={actions.busy} onCancel={() => setConfirming(false)} onConfirm={() => void removeSelected()} />
+        {toast.element}
+      </>}
+    >
+      <QueueStatus loaded={Boolean(data)} loading={loading} errors={[error && `Could not load the queue: ${error}`, actions.error]} groups={groups} />
+      <div className="flex flex-col gap-8">
+        {(["needs", "waiting", "nothing"] as const).map((group) => groups[group].length > 0 && (
+          <ListSection key={group} title={groupInfo[group].title} count={groups[group].length} tone={group === "needs" ? "needs" : undefined} aside={groupInfo[group].aside}>
+            <ListRows label={groupInfo[group].title}>{groups[group].map(row(group))}</ListRows>
+          </ListSection>
+        ))}
+        {groups.capturing.length > 0 && (
+          <ListSection title="Tours still being written" aside="The agent hasn't marked them ready" heading={
+            <button type="button" aria-expanded={capOpen} onClick={() => setCapOpen(!capOpen)} className="-ml-1 inline-flex min-h-11 items-center gap-1 rounded-md px-1 text-base font-semibold text-lw-text hover:text-lw-text-2">
+              <DisclosureIcon open={capOpen} />
+              Tours still being written <span className="ml-1 text-sm font-normal tabular-nums text-lw-text-2">{groups.capturing.length}</span>
+            </button>}>
+            {capOpen && <ListRows label="Tours still being written">{groups.capturing.map(row("capturing"))}</ListRows>}
+          </ListSection>
+        )}
       </div>
-      <RemoveDialog open={confirming} plan={plan} busy={actions.busy} onCancel={() => setConfirming(false)} onConfirm={() => void removeSelected()} />
-      {toast.element}
-    </div>
+      {shown.length > 0 && (
+        <p className="mt-6 hidden flex-wrap items-center gap-x-4 gap-y-1 text-xs text-lw-text-2 md:flex">
+          <span className="inline-flex items-center gap-1"><Kbd>J</Kbd><Kbd>K</Kbd> move</span>
+          <span className="inline-flex items-center gap-1"><Kbd>Enter</Kbd> open</span>
+          <span className="inline-flex items-center gap-1"><Kbd>X</Kbd> select</span>
+        </p>
+      )}
+    </ListPage>
   )
 }

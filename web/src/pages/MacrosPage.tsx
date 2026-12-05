@@ -3,13 +3,19 @@ import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Lock, Plus, Star, Zap } from "lucide-react"
 import { MacroForm } from "../components/MacroForm"
-import { primaryButton, quietButton } from "../components/settings/SettingsUI"
+import { ListRow, ListRows, ListSection } from "../components/shell/ListParts"
+import { ListPage } from "../components/shell/PageFrame"
+import { PageHeader } from "../components/shell/PageHeader"
+import { Button } from "../components/ui/Button"
+import { Chip } from "../components/ui/Chip"
+import { EmptyState } from "../components/ui/EmptyState"
 import { InlineNotice } from "../components/ui/InlineNotice"
 import { LoadingState } from "../components/ui/LoadingState"
 import { useServer } from "../hooks/useServer"
 import { agentKindLabel } from "../lib/agentKind"
 import { appliesLabel, deleteMacro, fetchMacroList, macroAgentLine, resetMacro, setMacroFavorite, type Macro } from "../lib/macros"
 import { queryKeys } from "../lib/query"
+import { cn } from "../lib/utils"
 
 const DOCS = "https://cpave3.github.io/legato/using/agents/#macros"
 const PLACES: { label: string; code?: string }[] = [
@@ -21,7 +27,6 @@ const PLACES: { label: string; code?: string }[] = [
   { label: "", code: "legato macro run" },
   { label: "Workflows · ", code: "with.macro" },
 ]
-const dangerButton = "inline-flex min-h-10 items-center justify-center rounded-lg border border-lw-danger-line px-3.5 text-sm text-lw-danger transition-colors hover:bg-lw-error-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lw-accent-ring disabled:opacity-50"
 
 export type { Adapters } from "../lib/adapters"
 
@@ -61,86 +66,74 @@ export function MacrosPage() {
     const agentLine = macroAgentLine(macro, agentKindLabel)
     const confirming = deleting === macro.name
     return (
-      <li key={macro.name} aria-label={macro.name} className={`flex flex-wrap items-start gap-x-4 gap-y-3 border-t border-lw-line px-4 py-3.5 first:border-t-0 ${confirming ? "bg-lw-raised" : ""}`}>
-        <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-1.5">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={`Favourite: ${macro.name}`}
-              aria-pressed={Boolean(macro.favorite)}
-              title={macro.pinned ? "Star it in config.yaml (favorite: true)" : macro.favorite ? "Favourite: listed first in macro pickers" : "Star to list it first in macro pickers"}
-              disabled={busy || macro.pinned}
-              onClick={() => void act(() => setMacroFavorite(baseUrl, macro.name, !macro.favorite))}
-              className={`-my-2 -ml-2 inline-flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-lw-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lw-accent-ring disabled:hover:bg-transparent ${macro.favorite ? "text-lw-accent-text" : "text-lw-text-2"} ${macro.pinned ? "opacity-60" : ""}`}
-            >
-              <Star size={16} aria-hidden fill={macro.favorite ? "currentColor" : "none"} />
-            </button>
-            <span className="text-[15px] font-medium text-lw-text">{macro.name}</span>
-            {macro.overridden && !macro.pinned && <span className="rounded bg-lw-needs-soft px-1.5 py-0.5 text-[11px] text-lw-needs">Edited</span>}
-            {macro.pinned && <span className="inline-flex items-center gap-1 rounded bg-lw-raised px-1.5 py-0.5 text-[11px] text-lw-text-2"><Lock size={10} aria-hidden />config.yaml</span>}
-          </div>
-          <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-lw-text-2">
-            <span>{appliesLabel(macro)}</span>
-            {agentLine && <span className="font-medium text-lw-text">{agentLine}</span>}
-          </div>
-          {confirming
-            ? <p className="mt-1 text-sm text-lw-text">Delete {macro.name}? Workflows that use it will fail.</p>
-            : <p className="truncate font-lw-mono text-xs text-lw-text-2">{macro.keys}</p>}
-        </div>
-        {macro.pinned
-          ? <span className="self-center text-xs text-lw-text-2">Edit in config.yaml</span>
+      <ListRow key={macro.name} label={macro.name} selected={confirming}
+        leading={<button
+          type="button"
+          aria-label={`Favourite: ${macro.name}`}
+          aria-pressed={Boolean(macro.favorite)}
+          title={macro.pinned ? "Star it in config.yaml (favorite: true)" : macro.favorite ? "Favourite: listed first in macro pickers" : "Star to list it first in macro pickers"}
+          disabled={busy || macro.pinned}
+          onClick={() => void act(() => setMacroFavorite(baseUrl, macro.name, !macro.favorite))}
+          className={cn("-my-2 -ml-2 inline-flex size-10 items-center justify-center rounded-md transition-colors hover:bg-lw-raised disabled:hover:bg-transparent", macro.favorite ? "text-lw-accent-text" : "text-lw-text-2", macro.pinned && "opacity-60")}
+        >
+          <Star size={16} aria-hidden fill={macro.favorite ? "currentColor" : "none"} />
+        </button>}
+        title={<span className="flex flex-wrap items-center gap-2">
+          {macro.name}
+          {macro.overridden && !macro.pinned && <Chip tone="needs">Edited</Chip>}
+          {macro.pinned && <Chip icon={Lock}>config.yaml</Chip>}
+        </span>}
+        meta={<>
+          <span>{appliesLabel(macro)}</span>
+          {agentLine && <span className="font-medium text-lw-text">{agentLine}</span>}
+        </>}
+        summary={confirming
+          ? <span className="text-lw-text">Delete {macro.name}? Workflows that use it will fail.</span>
+          : <span className="block truncate font-lw-mono text-xs">{macro.keys}</span>}
+        actions={macro.pinned
+          ? <span className="text-xs text-lw-text-2">Edit in config.yaml</span>
           : confirming
-            ? <span className="flex gap-1.5 self-end">
-              <button type="button" className={dangerButton} disabled={busy} onClick={() => void act(() => deleteMacro(baseUrl, macro.name))}>Delete</button>
-              <button type="button" className={quietButton} onClick={() => setDeleting(null)}>Cancel</button>
-            </span>
-            : <span className="flex gap-1.5">
-              <button type="button" className={quietButton} aria-label={`Edit ${macro.name}`} onClick={() => { setError(""); setEditing({ macro }) }}>Edit</button>
+            ? <>
+              <Button variant="danger-outline" size="sm" disabled={busy} onClick={() => void act(() => deleteMacro(baseUrl, macro.name))}>Delete</Button>
+              <Button variant="outline" size="sm" onClick={() => setDeleting(null)}>Cancel</Button>
+            </>
+            : <>
+              <Button variant="outline" size="sm" aria-label={`Edit ${macro.name}`} onClick={() => { setError(""); setEditing({ macro }) }}>Edit</Button>
               {macro.builtin
-                ? macro.overridden && <button type="button" className={quietButton} aria-label={`Reset ${macro.name}`} disabled={busy} onClick={() => void act(() => resetMacro(baseUrl, macro.name))}>Reset</button>
-                : <button type="button" className={dangerButton} aria-label={`Delete ${macro.name}`} onClick={() => { setError(""); setDeleting(macro.name) }}>Delete</button>}
-            </span>}
-      </li>
+                ? macro.overridden && <Button variant="outline" size="sm" aria-label={`Reset ${macro.name}`} disabled={busy} onClick={() => void act(() => resetMacro(baseUrl, macro.name))}>Reset</Button>
+                : <Button variant="danger-outline" size="sm" aria-label={`Delete ${macro.name}`} onClick={() => { setError(""); setDeleting(macro.name) }}>Delete</Button>}
+            </>} />
     )
   }
 
   return (
-    <main className="mx-auto w-full max-w-[980px] space-y-4 p-4 font-lw text-lw-text md:px-10 md:py-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Macros</h1>
-        <button type="button" className={`${primaryButton} ml-auto`} onClick={newMacro}><Plus size={16} aria-hidden />New macro</button>
-      </div>
-      <section aria-label="What a macro is" className="flex flex-col gap-2.5 rounded-xl border border-lw-line bg-lw-surface px-4 py-3.5">
-        <p className="text-sm leading-[21px]">A saved message for an agent. Run on a task, it starts the task’s agent with it, or becomes the running agent’s next message.</p>
+    <ListPage header={<PageHeader title="Macros" actions={<Button onClick={newMacro}><Plus size={16} aria-hidden />New macro</Button>} />}>
+      <section aria-label="What a macro is" className="flex flex-col gap-2 text-sm">
+        <p className="m-0 max-w-[65ch] text-lw-text">A saved message for an agent. Run on a task, it starts the task’s agent with it, or becomes the running agent’s next message.</p>
         <div className="flex flex-wrap items-center gap-1.5">
-          <ul aria-label="Where to run one" className="flex flex-wrap gap-1.5">
-            {PLACES.map((place) => <li key={place.label + (place.code ?? "")} className="rounded-full border border-lw-line bg-lw-ground px-2.5 py-1 text-xs">{place.label}{place.code && <code className="font-lw-mono text-lw-accent-text">{place.code}</code>}</li>)}
+          <ul aria-label="Where to run one" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {PLACES.map((place) => <li key={place.label + (place.code ?? "")} className="rounded-sm bg-lw-raised px-1.5 py-0.5 text-xs text-lw-text-2">{place.label}{place.code && <code className="font-lw-mono text-lw-accent-text">{place.code}</code>}</li>)}
           </ul>
-          <a href={DOCS} target="_blank" rel="noreferrer" className="ml-1 text-xs text-lw-link">Docs</a>
+          <a href={DOCS} target="_blank" rel="noreferrer" className="ml-1 text-xs text-lw-link hover:underline">Docs</a>
         </div>
       </section>
-      {error && <p role="alert" className="text-sm text-lw-error">{error}</p>}
-      {list.isPending && <LoadingState label="Loading macros…" size="inline" />}
-      {list.isError && <InlineNotice variant="error">
+      {error && <InlineNotice variant="error" className="mt-4">{error}</InlineNotice>}
+      {list.isPending && <LoadingState label="Loading macros…" />}
+      {list.isError && <InlineNotice variant="error" className="mt-4">
         Could not load macros: {list.error.message}
-        <button type="button" className={quietButton} onClick={() => void list.refetch()}>Retry</button>
+        <Button variant="outline" size="sm" className="ml-3" onClick={() => void list.refetch()}>Retry</Button>
       </InlineNotice>}
-      {list.data && <>
-        <section aria-labelledby="macros-builtin" className="space-y-2.5 pt-3">
-          <h2 id="macros-builtin" className="text-[13px] font-semibold uppercase tracking-[1px] text-lw-text-2">Built in</h2>
-          <ul className="overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{builtins.map(row)}</ul>
-        </section>
-        <section aria-labelledby="macros-yours" className="space-y-2.5 pt-3">
-          <h2 id="macros-yours" className="text-[13px] font-semibold uppercase tracking-[1px] text-lw-text-2">Yours</h2>
+      {list.data && <div className="mt-8 flex flex-col gap-8">
+        <ListSection title="Built in" count={builtins.length}>
+          {builtins.length > 0 && <ListRows label="Built in">{builtins.map(row)}</ListRows>}
+        </ListSection>
+        <ListSection title="Yours" count={yours.length}>
           {yours.length > 0
-            ? <ul className="overflow-hidden rounded-xl border border-lw-line bg-lw-surface">{yours.map(row)}</ul>
-            : <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-lw-line-strong bg-lw-surface px-8 py-11 text-center">
-              <span className="flex size-12 items-center justify-center rounded-xl bg-lw-accent-soft text-lw-accent-text"><Zap size={24} aria-hidden /></span>
-              <h3 className="text-[17px] font-semibold">No macros of your own</h3>
-              <button type="button" className={primaryButton} onClick={newMacro}><Plus size={16} aria-hidden />New macro</button>
-            </div>}
-        </section>
-      </>}
+            ? <ListRows label="Yours">{yours.map(row)}</ListRows>
+            : <EmptyState level={3} icon={Zap} title="No macros of your own" className="rounded-xl border border-dashed border-lw-line-strong"
+              action={<Button variant="outline" size="sm" onClick={newMacro}><Plus size={14} aria-hidden />New macro</Button>} />}
+        </ListSection>
+      </div>}
       {editing && <MacroForm
         baseUrl={baseUrl}
         macro={editing.macro}
@@ -150,6 +143,6 @@ export function MacrosPage() {
         onClose={() => setEditing(null)}
         onSaved={async () => { setEditing(null); await refresh() }}
       />}
-    </main>
+    </ListPage>
   )
 }

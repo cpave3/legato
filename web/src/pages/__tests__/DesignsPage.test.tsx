@@ -68,6 +68,14 @@ describe("DesignsPage", () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it("lays the list out as every list is: filters in one bar, each group's rows on one list on the list column (LEG-869)", () => {
+    show()
+    expect(screen.getByRole("group", { name: "Filter designs" })).toBeTruthy()
+    const waiting = within(section("Waiting for you")).getByRole("list", { name: "Waiting for you" })
+    expect(waiting.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+  })
+
   it("says so when there are no designs at all", () => {
     shown = []
     show()

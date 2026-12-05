@@ -78,6 +78,14 @@ describe("PlanQueuePage", () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it("lays the list out as every list is: the h1 and the groups on the list column, each group's rows on one list (LEG-869)", () => {
+    show()
+    expect(screen.getByRole("heading", { level: 1 }).closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+    const waiting = within(section("Waiting for you")).getByRole("list", { name: "Waiting for you" })
+    expect(within(waiting).getAllByRole("listitem")).toHaveLength(2)
+    expect(waiting.closest("[data-page-column]")?.getAttribute("data-page-column")).toBe("list")
+  })
+
   it("says so when there are no plans at all", () => {
     shown = []
     show()
