@@ -1,8 +1,28 @@
 // Package obsidianvault keeps Markdown pages in a folder of an Obsidian
-// vault, knowing nothing of Legato. Every operation opens the root (the
-// folder inside the vault) with os.OpenRoot for that call alone, so nothing
-// reaches outside it, an unmounted disk shows at once, and a root that
-// appears later works. It never creates the vault or the root.
+// vault, knowing nothing of Legato. It is the one place the safety rules
+// for writing into a vault live.
+//
+// The root is a folder inside the vault (or the vault itself). Every
+// operation opens it with os.OpenRoot for that call alone and closes it, so
+// nothing reaches outside it through "..", an absolute path or a link, an
+// unmounted disk shows at once, and a root that appears later works. It
+// never creates the vault or the root, only folders under the root.
+//
+// Paths are /-separated and relative to the root, with or without ".md";
+// the real paths it returns are spelled as on disk. Names are compared
+// with Fold (NFC, then lower case), so a case or NFD variant finds the
+// page it names, and a create never makes a second spelling of a name. A
+// symbolic link anywhere along a path counts as not there, so nothing is
+// read or written that Scan would not list. A version is "sha256:" and the
+// hex SHA-256 of a page's exact bytes; a ChangeKey is what a stat says.
+//
+// A create links a temporary file into place, which fails if the name
+// exists. On a file system without hard links (exFAT, some network and
+// FUSE file systems) it checks that the name is free and then renames,
+// which leaves a small window in which another writer could take the name
+// and be replaced; that is accepted because the caller serialises its own
+// writes. It runs on Linux and macOS, whose stat gives a change time and
+// an inode.
 package obsidianvault
 
 import (
