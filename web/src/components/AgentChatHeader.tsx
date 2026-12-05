@@ -212,9 +212,9 @@ export function AgentChatHeader({ state, time, gate, title, taskId, agentKind, e
   // On a phone the agent picker above says how long; the time is left out.
   const gateText = state === "running" && gate ? ` · ${gate}` : ""
   const chipText = <><span aria-hidden="true">{chip.glyph} </span>{chip.label}{gateText}{time && <span className="max-sm:hidden"> {time}</span>}</>
-  const chipClass = cn("shrink-0 rounded px-2 font-lw-mono text-[11px] uppercase", chip.tone)
+  const chipClass = cn("shrink-0 rounded-sm px-2 text-xs font-medium tabular-nums", chip.tone)
   const request = state === "needs-you" && onShowRequest
-    ? <button type="button" onClick={onShowRequest} aria-label="Needs you" className={cn(chipClass, "animate-pulse hover:animate-none max-sm:h-11")}>{chipText}</button>
+    ? <button type="button" onClick={onShowRequest} aria-label="Needs you" className={cn(chipClass, "max-sm:h-11")}>{chipText}</button>
     : null
 
   return (

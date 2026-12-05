@@ -107,7 +107,7 @@ describe("NativeAgentPanel and images an agent read", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /gone\.png/ }))
 
-    expect((await screen.findByRole("alert")).textContent).toBe("Cannot show this image: no such file")
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not show this image: no such file")
     expect(screen.queryByRole("img")).toBeNull()
   })
 

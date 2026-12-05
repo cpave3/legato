@@ -84,8 +84,8 @@ export function patchLines(change: PatchChange): string[] {
 }
 
 export function patchLineClass(line: string): string {
-  if (line.startsWith("@@")) return "text-sky-300"
-  if (line.startsWith("+")) return "bg-green-900/30 text-green-300"
-  if (line.startsWith("-")) return "bg-red-900/30 text-red-300"
-  return "text-zinc-400"
+  if (line.startsWith("@@")) return "text-lw-done"
+  if (line.startsWith("+")) return "bg-lw-live-soft text-lw-live"
+  if (line.startsWith("-")) return "bg-lw-error-soft text-lw-error"
+  return "text-lw-text-2"
 }

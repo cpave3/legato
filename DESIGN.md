@@ -236,13 +236,13 @@ Colour carries function: where to read, what is interactive, what is selected an
 - **divider / boundary**: quiet structural separation versus the edge that makes a control findable. Different roles; never swap them.
 
 ### Operational states
-running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. **danger** is the ink of destructive actions; it is not the error state.
+running, needs-attention, complete, error and idle each have an ink and a wash. A state is always the wash, an icon and a text label, never hue alone. The meaning of each state holds across themes. Server tints (`TintBand`) identify a Legato and never mean status. The Reeve's violet (`--theme-keyword`) marks the Reeve's own entry (decision 7's wash); what the Reeve says in a conversation (a said line, another instance's Reeve message, a peer approval) sits on a neutral surface with its crown icon and a label, never a violet tint or a side stripe. **danger** is the ink of destructive actions; it is not the error state.
 
 ## Typography
 
 Product UI uses **Geist Sans** (`--font-lw`) for every word and **Geist Mono** (`--font-lw-mono`) for code, IDs, durations and aligned figures only. The `body` element itself uses `--font-lw`, so no page falls back to the system font.
 
-The scale, in px: **12** (label: chips, metadata, rail and tab labels), **13** (body-dense: board cards, lists, Shipping and Mission rows), **14** (body: forms, dialogs, settings), **16** (section-title, and reading text in plan and review documents), **20** (page-title, every page's h1). Document headings inside rendered Markdown may use 18 and 24. Nothing renders below 12px. Numbers that line up or update use `tabular-nums`.
+The scale, in px: **12** (label: chips, metadata, rail and tab labels), **13** (body-dense: board cards, lists, Shipping and Mission rows), **14** (body: forms, dialogs, settings), **16** (section-title, and reading text in plan and review documents), **20** (page-title, every page's h1). Document headings inside rendered Markdown may use 18 and 24. Nothing renders below 12px. body-dense is the `text-body-dense` utility. Numbers that line up or update use `tabular-nums`.
 
 Two weights per screen carry it: 400 and 600, with 500 for labels and buttons. Secondary text is lower in the hierarchy by size and secondary-ink, never by opacity. Prose in reading views runs at most 65ch.
 
@@ -302,7 +302,7 @@ Shared web components live in `web/src/components/ui/` and `web/src/components/s
 - **InlineNotice** (`ui/InlineNotice.tsx`): info, success, warning, error on the state washes and inks, icon plus text, 1px border on all sides.
 - **LoadingState**, **EmptyState**: see Voice & Content Strategy.
 - **Navigation**: the rail and phone tab bar show icon plus a 12px label; counts use the needs-attention or error tone with a number; the current item uses selected with ink.
-- **Disclosure**: ChevronRight/ChevronDown icons from lucide, never ▶ ▼ text glyphs.
+- **Disclosure**: ChevronRight/ChevronDown icons from lucide (`ui/DisclosureIcon`), never ▶ ▼ text glyphs, on a button that carries `aria-expanded`.
 - **Icons**: lucide-react only, 1.5–2px stroke, sized to the text beside them, `aria-hidden` when a label sits next to them; an icon-only control has an `aria-label`.
 
 Dialogs share focus containment and restoration, background isolation, topmost Escape and reachable actions. Desktop side columns stay nonmodal; phone sheets use the modal contract. Action menus share measured placement and keyboard behaviour. Settings shows one category at a time with search, explicit scope and stable deep links; text edits save explicitly and survive rejected requests.

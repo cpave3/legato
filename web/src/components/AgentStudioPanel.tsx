@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Circle, MessageCircleQuestion, Pause, Play, Settings2, Sparkles, Square, Trash2, X } from "lucide-react"
+import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Circle, MessageCircleQuestion, Pause, Play, Settings2, Sparkles, Square, Trash2, X } from "lucide-react"
 import { useServer } from "../hooks/useServer"
 import { proposeComposerText, type AgentUIItem } from "../lib/agentUi"
 import {
@@ -874,9 +874,9 @@ export function AgentStudioPanel({ item, fill = false, pollMs = 2000, testHoldMs
                           onClick={() => use(t.src)}
                           aria-label={`${t.current ? "Take" : "Use take"} ${n + 1}${t.durationMs ? `, ${clock(t.durationMs)}` : ""}${t.current ? ", in use" : ""}`}
                           title={t.current ? `${t.src}: the take this scene uses` : `${t.src}: use this take`}
-                          className={`h-6 rounded-md border px-2.5 text-xs ${t.current ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-raised text-lw-text-2 hover:text-lw-text disabled:opacity-40"}`}
+                          className={`inline-flex h-6 items-center gap-1 rounded-md border px-2.5 text-xs ${t.current ? "border-lw-accent bg-lw-selected text-lw-text" : "border-lw-line-strong bg-lw-raised text-lw-text-2 hover:text-lw-text disabled:opacity-40"}`}
                         >
-                          {n + 1}{t.durationMs ? ` · ${clock(t.durationMs)}` : ""}{t.current ? " ★ using" : ""}
+                          {n + 1}{t.durationMs ? ` · ${clock(t.durationMs)}` : ""}{t.current && <><Check aria-hidden="true" size={12} className="shrink-0" />using</>}
                         </button>
                       </li>
                     ))}

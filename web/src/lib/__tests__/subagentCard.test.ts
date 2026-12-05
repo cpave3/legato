@@ -24,10 +24,10 @@ describe("subagentCard", () => {
   })
 
   it("colours the status by how the subagent stands", () => {
-    expect(subagentStatusClass("error")).toBe("text-red-400")
-    expect(subagentStatusClass("finished")).toBe("text-green-400")
-    expect(subagentStatusClass("running")).toBe("text-indigo-300")
-    expect(subagentStatusClass("background")).toBe("text-indigo-300")
+    expect(subagentStatusClass("error")).toBe("text-lw-error")
+    expect(subagentStatusClass("finished")).toBe("text-lw-done")
+    expect(subagentStatusClass("running")).toBe("text-lw-live")
+    expect(subagentStatusClass("background")).toBe("text-lw-live")
   })
 
   it("waits for activity only while the subagent starts or runs", () => {

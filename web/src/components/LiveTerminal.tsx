@@ -6,6 +6,7 @@ import { terminalUrl, touchWheel, wheelSequence } from "../lib/terminalSocket"
 import { subscribeTheme } from "../lib/appTheme"
 import { terminalTheme } from "../lib/terminalTheme"
 import { cn } from "../lib/utils"
+import { Button } from "./ui/Button"
 import "@xterm/xterm/css/xterm.css"
 
 interface LiveTerminalProps {
@@ -161,15 +162,17 @@ export function LiveTerminal({ agentId }: LiveTerminalProps) {
         }}
         style={{ background: theme.background }}
         className={cn(
-          "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-[10px] border shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)] transition-[border-color,box-shadow] max-sm:rounded-lg",
+          "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-[inset_0_2px_10px_rgba(0,0,0,0.65)] transition-[border-color,outline-color] max-sm:rounded-lg",
+          // Typing goes to the terminal while it has focus: the focus ring
+          // says so, as on any other control.
           focused && !lost
-            ? "border-lw-accent-ring shadow-[0_0_0_3px_rgba(109,94,246,0.14),inset_0_2px_10px_rgba(0,0,0,0.65)]"
+            ? "border-lw-accent-ring outline-2 outline-offset-2 outline-[var(--theme-focus,var(--color-lw-accent))]"
             : "border-lw-line-strong",
         )}
       >
-        <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-b border-lw-raised bg-[var(--theme-surface,#0e0e12)] px-3 font-lw-mono text-[11px] text-lw-faint max-sm:h-[30px]">
+        <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-b border-lw-raised bg-[var(--theme-surface,#0e0e12)] px-3 font-lw-mono text-xs text-lw-faint max-sm:h-[30px]">
           {lost ? (
-            <span className="flex items-center gap-1.5 uppercase tracking-wide text-lw-needs">
+            <span className="flex items-center gap-1.5 font-lw text-lw-needs">
               <span aria-hidden="true" className="size-1.5 rounded-full border-[1.5px] border-lw-needs" />
               Reconnecting
             </span>
@@ -187,15 +190,11 @@ export function LiveTerminal({ agentId }: LiveTerminalProps) {
         </div>
         {lost && (
           <div className="absolute inset-x-0 bottom-0 top-8 flex items-center justify-center p-4">
-            <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-lw-line-strong bg-lw-surface px-3 py-2 text-center font-lw text-[13px] text-lw-text-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-lg border border-lw-line-strong bg-lw-surface px-3 py-2 text-center font-lw text-body-dense text-lw-text-2">
               Lost the connection to tmux. The session keeps running.
-              <button
-                type="button"
-                onClick={() => retryNow.current()}
-                className="h-[26px] rounded-md border border-lw-line-strong bg-lw-raised px-2.5 text-xs text-lw-text hover:border-[var(--theme-border,#4a4955)]"
-              >
+              <Button size="sm" variant="outline" onClick={() => retryNow.current()}>
                 Retry now
-              </button>
+              </Button>
             </div>
           </div>
         )}

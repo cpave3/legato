@@ -1,7 +1,7 @@
 import { createPortal } from "react-dom"
 import { useMenuLayer } from "./ui/useMenuLayer"
 import { useRef, useState, type ReactNode } from "react"
-import { Check, ChevronDown } from "lucide-react"
+import { Check, ChevronDown, Eye } from "lucide-react"
 import { cn } from "../lib/utils"
 import { shortModelName } from "../lib/composer"
 
@@ -28,7 +28,7 @@ interface ComposerModelMenuProps {
   settings?: (close: () => void) => ReactNode
 }
 
-const heading = "px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[1px] text-lw-faint"
+const heading = "px-2 pb-1 pt-1.5 text-xs font-medium text-lw-text-2"
 
 // ComposerModelMenu is the chip at the start of the composer's foot (the
 // model, its window and its effort) and the menu it opens: the models to
@@ -64,7 +64,7 @@ export function ComposerModelMenu({ models, model, window, effort, efforts, onMo
         <ChevronDown size={12} aria-hidden="true" className="shrink-0 text-lw-faint" />
       </button>
       {view === "menu" && createPortal(
-        <div ref={menuRef} role="menu" aria-label="Model" className="absolute bottom-full left-0 z-30 mb-1 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-[10px] border border-lw-line-strong bg-lw-raised p-1.5 text-xs shadow-[0_12px_30px_rgba(0,0,0,.45)]">
+        <div ref={menuRef} role="menu" aria-label="Model" className="absolute bottom-full left-0 z-30 mb-1 flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-0.5 rounded-xl border border-lw-line-strong bg-lw-raised p-1.5 text-xs shadow-[var(--shadow-lw-overlay)]">
           <span className={heading}>Model</span>
           <div role="group" aria-label="Models">
             {models.map((entry) => (
@@ -77,8 +77,8 @@ export function ComposerModelMenu({ models, model, window, effort, efforts, onMo
                 className={cn("flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left", entry.ref === model ? "bg-lw-selected text-lw-text" : "text-[var(--theme-muted,#b4b3bd)] hover:bg-lw-selected")}
               >
                 <span className="min-w-0 break-all font-lw-mono">{entry.ref}</span>
-                {entry.isDefault && <span className="shrink-0 rounded bg-lw-accent-soft px-1 text-[10px] text-lw-accent-text">default</span>}
-                {entry.vision && <span className="shrink-0 text-lw-link" title="vision">👁</span>}
+                {entry.isDefault && <span className="shrink-0 rounded-sm bg-lw-accent-soft px-1 text-xs text-lw-accent-text">default</span>}
+                {entry.vision && <span className="flex shrink-0 items-center text-lw-link" title="Sees images"><Eye size={12} aria-hidden="true" /><span className="sr-only">Sees images</span></span>}
                 <span className="ml-auto flex shrink-0 items-center gap-2">
                   {entry.contextWindow != null && <span className="text-lw-faint">{formatWindow(entry.contextWindow)}</span>}
                   {entry.ref === model && <Check size={12} aria-hidden="true" className="text-lw-link" />}
@@ -114,7 +114,7 @@ export function ComposerModelMenu({ models, model, window, effort, efforts, onMo
         </div>, document.body
       )}
       {view === "settings" && settings && createPortal(
-        <div ref={settingsRef} className="absolute bottom-full left-0 z-30 mb-1 rounded-[10px] border border-lw-line-strong bg-lw-raised shadow-[0_12px_30px_rgba(0,0,0,.45)]">
+        <div ref={settingsRef} className="absolute bottom-full left-0 z-30 mb-1 rounded-xl border border-lw-line-strong bg-lw-raised shadow-[var(--shadow-lw-overlay)]">
           {settings(close)}
         </div>, document.body
       )}

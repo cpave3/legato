@@ -114,7 +114,6 @@ describe("NativeAgentPanel and what an agent shows", () => {
     render(<NativeAgentPanel agentId="task-1" />, { wrapper })
 
     const said = await screen.findByRole("group", { name: "Said out loud" })
-    expect(said.textContent).toContain("◈")
     expect(said.textContent).toContain("Said")
     expect(said.textContent).toContain("The tests pass.")
     // It is not a step: the calls on either side of it are not folded together around it.

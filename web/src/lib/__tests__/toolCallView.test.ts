@@ -52,9 +52,9 @@ describe("toolCallView", () => {
   })
 
   it("colours a diff line by what it is", () => {
-    expect(patchLineClass("@@ -1 +1 @@")).toBe("text-sky-300")
-    expect(patchLineClass("+a")).toBe("bg-green-900/30 text-green-300")
-    expect(patchLineClass("-a")).toBe("bg-red-900/30 text-red-300")
-    expect(patchLineClass(" a")).toBe("text-zinc-400")
+    expect(patchLineClass("@@ -1 +1 @@")).toBe("text-lw-done")
+    expect(patchLineClass("+a")).toBe("bg-lw-live-soft text-lw-live")
+    expect(patchLineClass("-a")).toBe("bg-lw-error-soft text-lw-error")
+    expect(patchLineClass(" a")).toBe("text-lw-text-2")
   })
 })
