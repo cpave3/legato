@@ -28,7 +28,23 @@ const (
 // markdown parses with the extensions Obsidian has: GFM tables,
 // strikethrough and task lists, and footnotes. The footnote transformer is
 // left out: it drops definitions nothing refers to, and moves the rest.
+// goldmark's inline link parser is left out too: links are read by hand
+// (mdLinks), and its destination scan has no limit on nested parentheses,
+// so a long line of "[a](b" took it time in the square of the line. So
+// goldmark reads code and HTML in a destination as such; readBody gives
+// destinations their text back.
+// Reference definitions still come from its paragraph transformer.
 var markdown = goldmark.New(
+	goldmark.WithParser(parser.NewParser(
+		parser.WithBlockParsers(parser.DefaultBlockParsers()...),
+		parser.WithInlineParsers(
+			util.Prioritized(parser.NewCodeSpanParser(), 100),
+			util.Prioritized(parser.NewAutoLinkParser(), 300),
+			util.Prioritized(parser.NewRawHTMLParser(), 400),
+			util.Prioritized(parser.NewEmphasisParser(), 500),
+		),
+		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+	)),
 	goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList),
 	goldmark.WithParserOptions(
 		parser.WithBlockParsers(util.Prioritized(extension.NewFootnoteBlockParser(), 999)),
@@ -51,6 +67,7 @@ func readBody(src []byte, start int) bodyRead {
 	root := markdown.Parser().Parse(text.NewReader(body), parser.WithContext(ctx))
 	textOf := bytes.Repeat([]byte{outside}, len(body))
 	var headings []*ast.Heading
+	var inline []span // code spans and raw HTML, hidden in textOf
 	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -59,12 +76,14 @@ func readBody(src []byte, start int) bodyRead {
 		case *ast.CodeBlock, *ast.FencedCodeBlock, *ast.HTMLBlock:
 			return ast.WalkSkipChildren, nil
 		case *ast.CodeSpan:
-			hideCodeSpan(body, textOf, n)
+			if code, ok := codeSpan(body, n); ok {
+				inline = append(inline, code)
+			}
 			return ast.WalkSkipChildren, nil
 		case *ast.RawHTML:
 			for i := 0; i < n.Segments.Len(); i++ {
 				segment := n.Segments.At(i)
-				fill(textOf[segment.Start:segment.Stop], hidden)
+				inline = append(inline, span{segment.Start, segment.Stop})
 			}
 			return ast.WalkSkipChildren, nil
 		case *ast.Heading:
@@ -78,6 +97,9 @@ func readBody(src []byte, start int) bodyRead {
 		}
 		return ast.WalkContinue, nil
 	})
+	for _, s := range inline {
+		fill(textOf[s.start:s.end], hidden)
+	}
 	var removed []span
 	removed = append(removed, hideComments(textOf)...)
 	removed = append(removed, hideMath(textOf)...)
@@ -90,13 +112,23 @@ func readBody(src []byte, start int) bodyRead {
 			read.headings = append(read.headings, h)
 		}
 	}
-	linkSpans := scanLinks(textOf, body, func(label string) (string, bool) {
-		ref, ok := ctx.Reference(util.ToLinkReference([]byte(label)))
-		if !ok {
-			return "", false
+	var reference func(string) (string, bool)
+	if len(ctx.References()) > 0 {
+		reference = func(label string) (string, bool) {
+			ref, ok := ctx.Reference(util.ToLinkReference([]byte(label)))
+			if !ok {
+				return "", false
+			}
+			return string(ref.Destination()), true
 		}
-		return string(ref.Destination()), true
-	})
+	}
+	// Without goldmark's link parser, code and HTML in a link's destination
+	// were read as such; a destination is read with them as text.
+	dests := bytes.Clone(textOf)
+	for _, s := range inline {
+		copy(dests[s.start:s.end], body[s.start:s.end])
+	}
+	linkSpans := scanLinks(textOf, dests, body, reference)
 	for _, found := range linkSpans {
 		fill(textOf[found.start:found.end], hidden)
 		if found.ok {
@@ -114,10 +146,10 @@ func fill(b []byte, mark byte) {
 	}
 }
 
-// hideCodeSpan hides a code span with its backticks.
-func hideCodeSpan(body, textOf []byte, span *ast.CodeSpan) {
+// codeSpan is where a code span is, with its backticks.
+func codeSpan(body []byte, code *ast.CodeSpan) (span, bool) {
 	first, last := -1, -1
-	for child := span.FirstChild(); child != nil; child = child.NextSibling() {
+	for child := code.FirstChild(); child != nil; child = child.NextSibling() {
 		segment, ok := child.(*ast.Text)
 		if !ok {
 			continue
@@ -128,7 +160,7 @@ func hideCodeSpan(body, textOf []byte, span *ast.CodeSpan) {
 		last = segment.Segment.Stop
 	}
 	if first < 0 {
-		return
+		return span{}, false
 	}
 	for first > 0 && body[first-1] == '`' {
 		first--
@@ -136,7 +168,7 @@ func hideCodeSpan(body, textOf []byte, span *ast.CodeSpan) {
 	for last < len(body) && body[last] == '`' {
 		last++
 	}
-	fill(textOf[first:last], hidden)
+	return span{first, last}, true
 }
 
 // span is a range of a body's bytes.
@@ -151,8 +183,12 @@ func readHeading(body []byte, heading *ast.Heading, removed []span) (Heading, bo
 	if segments.Len() == 0 {
 		return Heading{}, false
 	}
+	first := segments.At(0).Start
+	lineStart := bytes.LastIndexByte(body[:first], '\n') + 1
 	for _, r := range removed {
-		if r.holds(segments.At(0).Start) {
+		// Inside a comment or math that began before the heading's line;
+		// one that only opens the heading's text leaves the heading.
+		if r.start < lineStart && r.holds(first) {
 			return Heading{}, false
 		}
 	}

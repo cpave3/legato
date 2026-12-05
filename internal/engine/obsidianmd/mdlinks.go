@@ -1,59 +1,106 @@
 package obsidianmd
 
 import (
+	"bytes"
 	"net/url"
+	"sort"
 	"strings"
 )
 
-// scanMarkdownLink reads a Markdown link or image at start (CommonMark):
-// [text](dest "title"), or [text][ref], [text][] and [text] with a
-// [ref]: dest definition. It reports false when there is no link there.
-func scanMarkdownLink(textOf, body []byte, start int, reference func(string) (string, bool)) (foundLink, bool) {
-	kind := LinkMarkdown
-	open := start
-	if textOf[start] == '!' {
-		open++
-		kind = LinkEmbed
-	}
-	closing, ok := closingBracket(textOf, open)
-	if !ok {
-		return foundLink{}, false
-	}
-	linkText := string(body[open+1 : closing])
-	dest, end, ok := inlineDestination(textOf, body, closing+1)
-	if !ok {
-		dest, end, ok = referenceDestination(textOf, body, closing, linkText, reference)
-	}
-	if !ok {
-		return foundLink{}, false
-	}
-	f := foundLink{start: start, end: end}
-	target, subpath, internal := destination(dest)
-	f.link = Link{Kind: kind, Raw: string(body[start:end]), Path: target, Subpath: subpath, Display: strings.TrimSpace(linkText)}
-	f.ok = internal && isNote(target)
-	return f, true
+// mdLinks finds Markdown links in a body's text. It matches every bracket
+// once, up front, and notes where a link-shaped [ stands, so telling
+// whether a link's text holds another link never scans the text again.
+type mdLinks struct {
+	textOf, body []byte
+	// dests is textOf with code spans and raw HTML shown: in a destination
+	// they are text.
+	dests     []byte
+	reference func(string) (string, bool)
+	// closes maps the index of each [ that is closed to the index of its ].
+	closes map[int]int
+	// shaped lists, in order, each [ (not an image's) followed by a
+	// destination, whether or not its own text holds a link.
+	shaped []int
 }
 
-// closingBracket finds the ] that closes the [ at open, nesting brackets and
-// skipping backslash escapes, within one block.
-func closingBracket(textOf []byte, open int) (int, bool) {
-	depth := 0
-	for i := open + 1; i < len(textOf); i++ {
+func newMDLinks(textOf, dests, body []byte, reference func(string) (string, bool)) *mdLinks {
+	m := &mdLinks{textOf: textOf, dests: dests, body: body, reference: reference, closes: matchBrackets(textOf)}
+	for open := range m.closes {
+		if open > 0 && textOf[open-1] == '!' {
+			continue
+		}
+		if _, _, ok := m.destination(open); ok {
+			m.shaped = append(m.shaped, open)
+		}
+	}
+	sort.Ints(m.shaped)
+	return m
+}
+
+// matchBrackets pairs each [ with the ] that closes it, nesting brackets
+// and skipping backslash escapes, within one block.
+func matchBrackets(textOf []byte) map[int]int {
+	closes := map[int]int{}
+	var open []int
+	for i := 0; i < len(textOf); i++ {
 		switch textOf[i] {
 		case '\\':
 			i++
 		case outside:
-			return 0, false
+			open = open[:0]
 		case '[':
-			depth++
+			open = append(open, i)
 		case ']':
-			if depth == 0 {
-				return i, true
+			if len(open) > 0 {
+				closes[open[len(open)-1]] = i
+				open = open[:len(open)-1]
 			}
-			depth--
 		}
 	}
-	return 0, false
+	return closes
+}
+
+// at reads a Markdown link or image at start (CommonMark): [text](dest
+// "title"), or [text][ref], [text][] and [text] with a [ref]: dest
+// definition. It reports false when there is no link there; CommonMark lets
+// no link hold another, so a [ whose text holds one is not a link.
+func (m *mdLinks) at(start int) (foundLink, bool) {
+	kind := LinkMarkdown
+	open := start
+	if m.textOf[start] == '!' {
+		open++
+		kind = LinkEmbed
+	}
+	closing, ok := m.closes[open]
+	if !ok || m.holdsLink(open, closing) {
+		return foundLink{}, false
+	}
+	dest, end, ok := m.destination(open)
+	if !ok {
+		return foundLink{}, false
+	}
+	linkText := string(m.body[open+1 : closing])
+	f := foundLink{start: start, end: end}
+	target, subpath, internal := destination(dest)
+	f.link = Link{Kind: kind, Raw: string(m.body[start:end]), Path: target, Subpath: subpath, Display: strings.TrimSpace(linkText)}
+	f.ok = internal && isNote(target)
+	return f, true
+}
+
+// holdsLink says a link-shaped [ stands between open and closing.
+func (m *mdLinks) holdsLink(open, closing int) bool {
+	i := sort.SearchInts(m.shaped, open+1)
+	return i < len(m.shaped) && m.shaped[i] < closing
+}
+
+// destination reads what follows the ] that closes the [ at open: an
+// inline destination, or a reference a definition names.
+func (m *mdLinks) destination(open int) (string, int, bool) {
+	closing := m.closes[open]
+	if dest, end, ok := inlineDestination(m.dests, m.body, closing+1); ok {
+		return dest, end, true
+	}
+	return m.referenceDestination(open, closing)
 }
 
 // inlineDestination reads (dest "title") at at: dest bare with balanced
@@ -63,70 +110,92 @@ func inlineDestination(textOf, body []byte, at int) (string, int, bool) {
 		return "", 0, false
 	}
 	i := skipSpace(textOf, at+1)
-	var dest string
+	read := bareDestination
 	if i < len(textOf) && textOf[i] == '<' {
-		j := i + 1
-		for ; j < len(textOf) && textOf[j] != '>'; j++ {
-			switch textOf[j] {
-			case '\\':
-				j++
-			case '<', '\n', hidden, outside:
-				return "", 0, false
-			}
-		}
-		if j >= len(textOf) {
-			return "", 0, false
-		}
-		dest = string(body[i+1 : j])
-		i = j + 1
-	} else {
-		j, depth := i, 0
-	bare:
-		for ; j < len(textOf); j++ {
-			switch c := textOf[j]; {
-			case c == '\\':
-				j++
-			case c == '(':
-				depth++
-			case c == ')':
-				if depth == 0 {
-					break bare
-				}
-				depth--
-			case c <= ' ':
-				break bare
-			}
-		}
-		if j > len(textOf) {
-			return "", 0, false
-		}
-		dest = string(body[i:j])
-		i = j
+		read = angleDestination
 	}
-	afterDest := i
-	i = skipSpace(textOf, i)
-	if i < len(textOf) && i > afterDest && strings.IndexByte(`"'(`, textOf[i]) >= 0 {
-		closer := textOf[i]
-		if closer == '(' {
-			closer = ')'
-		}
-		j := i + 1
-		for ; j < len(textOf) && textOf[j] != closer; j++ {
-			if textOf[j] == '\\' {
-				j++
-			} else if textOf[j] == outside {
-				return "", 0, false
-			}
-		}
-		if j >= len(textOf) {
-			return "", 0, false
-		}
-		i = skipSpace(textOf, j+1)
-	}
-	if i >= len(textOf) || textOf[i] != ')' {
+	from, to, next, ok := read(textOf, i)
+	if !ok {
 		return "", 0, false
 	}
-	return dest, i + 1, true
+	i, ok = skipTitle(textOf, next)
+	if !ok || i >= len(textOf) || textOf[i] != ')' {
+		return "", 0, false
+	}
+	return string(body[from:to]), i + 1, true
+}
+
+// angleDestination reads <dest> at i: the bounds of dest and the index
+// after the closing >.
+func angleDestination(textOf []byte, i int) (from, to, next int, ok bool) {
+	for j := i + 1; j < len(textOf); j++ {
+		switch textOf[j] {
+		case '>':
+			return i + 1, j, j + 1, true
+		case '\\':
+			j++
+		case '<', '\n', hidden, outside:
+			return 0, 0, 0, false
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// maxParens is how deep parentheses may nest in a bare destination, as in
+// cmark: CommonMark lets a parser limit it. It also bounds the work: the
+// destinations of brackets inside another's destination nest no deeper, so
+// scanning every bracket's destination stays linear in the text.
+const maxParens = 32
+
+// bareDestination reads a destination at i that ends at white space or at
+// a ) that closes no ( of its own.
+func bareDestination(textOf []byte, i int) (from, to, next int, ok bool) {
+	j, depth := i, 0
+	for ; j < len(textOf); j++ {
+		c := textOf[j]
+		if c == '\\' {
+			j++
+			continue
+		}
+		if c <= ' ' || c == ')' && depth == 0 {
+			break
+		}
+		if c == '(' {
+			if depth++; depth > maxParens {
+				return 0, 0, 0, false
+			}
+		} else if c == ')' {
+			depth--
+		}
+	}
+	if j > len(textOf) {
+		return 0, 0, 0, false
+	}
+	return i, j, j, true
+}
+
+// skipTitle skips the white space after a destination that ends at
+// afterDest and, when there is white space, a "title", 'title' or (title).
+func skipTitle(textOf []byte, afterDest int) (int, bool) {
+	i := skipSpace(textOf, afterDest)
+	if i >= len(textOf) || i == afterDest || strings.IndexByte(`"'(`, textOf[i]) < 0 {
+		return i, true
+	}
+	closer := textOf[i]
+	if closer == '(' {
+		closer = ')'
+	}
+	for j := i + 1; j < len(textOf); j++ {
+		switch textOf[j] {
+		case closer:
+			return skipSpace(textOf, j+1), true
+		case '\\':
+			j++
+		case outside:
+			return 0, false
+		}
+	}
+	return 0, false
 }
 
 // skipSpace skips spaces and tabs, and at most one line ending.
@@ -148,23 +217,27 @@ func skipSpace(textOf []byte, i int) int {
 	return i
 }
 
+// maxLabel is the longest link label CommonMark allows, in bytes here.
+const maxLabel = 999
+
 // referenceDestination reads [text][ref], [text][] or [text] whose label a
 // definition names.
-func referenceDestination(textOf, body []byte, closing int, linkText string, reference func(string) (string, bool)) (string, int, bool) {
-	label, end := linkText, closing+1
-	if closing+1 < len(textOf) && textOf[closing+1] == '[' {
-		labelEnd, ok := closingBracket(textOf, closing+1)
-		if ok {
-			if written := string(body[closing+2 : labelEnd]); strings.TrimSpace(written) != "" {
-				label = written
-			}
-			end = labelEnd + 1
+func (m *mdLinks) referenceDestination(open, closing int) (string, int, bool) {
+	from, to, end := open+1, closing, closing+1
+	if labelEnd, ok := m.closes[closing+1]; ok {
+		if len(bytes.TrimSpace(m.body[closing+2:labelEnd])) > 0 {
+			from, to = closing+2, labelEnd
 		}
+		end = labelEnd + 1
 	}
+	if m.reference == nil || to-from > maxLabel {
+		return "", 0, false
+	}
+	label := string(m.body[from:to])
 	if strings.TrimSpace(label) == "" || strings.HasPrefix(label, "^") {
 		return "", 0, false
 	}
-	dest, ok := reference(label)
+	dest, ok := m.reference(label)
 	if !ok {
 		return "", 0, false
 	}
