@@ -1,7 +1,10 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { cn } from "../../lib/utils"
 import type { DesignComment, DesignFrame } from "../../lib/design"
 import { Button } from "../ui/Button"
+import { Chip } from "../ui/Chip"
+import { SectionLabel } from "../ui/SectionLabel"
+import { fieldClass } from "../document/fields"
 import { orderComments, submitOnModEnter } from "./commentHelpers"
 import { useAction } from "../../hooks/useAction"
 
@@ -16,9 +19,11 @@ function clip(text: string, max: number) {
  * the frame's own word, so it is plain text here, clipped, and nothing more.
  */
 export function DesignHintText({ selector, text }: { selector?: string; text?: string }) {
-  const parts = [selector && clip(selector, HINT_SHOWN), text && `“${clip(text, HINT_SHOWN)}”`].filter(Boolean)
-  if (parts.length === 0) return null
-  return <p className="mt-1 truncate font-lw-mono text-[11px] text-lw-faint" title={[selector, text].filter(Boolean).join(" · ")}>{parts.join(" · ")}</p>
+  if (!selector && !text) return null
+  return <p className="mt-1 flex min-w-0 gap-2 text-xs text-lw-text-2" title={[selector, text].filter(Boolean).join("\n")}>
+    {selector && <span className="truncate font-lw-mono">{clip(selector, HINT_SHOWN)}</span>}
+    {text && <span className="truncate">“{clip(text, HINT_SHOWN)}”</span>}
+  </p>
 }
 
 /** How a comment stands beside the shown revision. */
@@ -31,8 +36,8 @@ export interface CommentPlace {
 }
 
 function PinNumber({ number, other }: { number?: number; other: boolean }) {
-  if (number === undefined) return <span className="font-semibold uppercase tracking-wide text-lw-faint">General</span>
-  return <span className={cn("flex size-5 items-center justify-center rounded-full font-lw-mono text-[11px] font-semibold", other ? "border border-dashed border-lw-accent text-lw-accent-text" : "bg-lw-accent text-lw-ground")}>{number}</span>
+  if (number === undefined) return <span className="font-medium text-lw-text">General</span>
+  return <span className={cn("flex size-5 items-center justify-center rounded-full font-lw-mono text-xs font-semibold", other ? "border border-dashed border-lw-accent text-lw-accent-text" : "bg-lw-accent text-[var(--theme-canvas,white)]")}>{number}</span>
 }
 
 function CommentHeader({ comment, place }: { comment: DesignComment; place: CommentPlace }) {
@@ -41,10 +46,10 @@ function CommentHeader({ comment, place }: { comment: DesignComment; place: Comm
       <PinNumber number={place.number} other={place.otherRevision !== undefined} />
       {place.frameName && <span>{place.frameName}</span>}
       {place.frameGone && <span className="font-lw-mono">{comment.frame_id}</span>}
-      {place.otherRevision !== undefined && <span className="text-lw-faint">from revision {place.otherRevision}</span>}
-      {place.frameGone && <span className="text-lw-needs">frame not in this revision</span>}
+      {place.otherRevision !== undefined && <span>From revision {place.otherRevision}</span>}
+      {place.frameGone && <span className="text-lw-needs">Frame not in this revision</span>}
       {comment.resolved_at && <span className="text-lw-live">Resolved</span>}
-      <span className="ml-auto text-[10px] uppercase tracking-wide text-lw-faint">{comment.submitted_at ? "Sent" : "Draft"}</span>
+      <Chip className="ml-auto">{comment.submitted_at ? "Sent" : "Draft"}</Chip>
     </div>
   )
 }
@@ -55,11 +60,11 @@ function CommentEditor({ initial, onSave, onDone }: { initial: string; onSave: (
   const save = async () => { if (body.trim() && await run(() => onSave(body.trim()))) onDone() }
   return (
     <div className="mt-2">
-      <textarea aria-label="Edit comment" value={body} onChange={event => setBody(event.target.value)} onKeyDown={event => submitOnModEnter(event, () => void save())} className="w-full rounded border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text" />
+      <textarea aria-label="Edit comment" value={body} onChange={event => setBody(event.target.value)} onKeyDown={event => submitOnModEnter(event, () => void save())} className={fieldClass} />
       {error && <p role="alert" className="mt-1 text-xs text-lw-error">{error}</p>}
-      <div className="mt-1 flex gap-3">
-        <button type="button" disabled={busy || !body.trim()} onClick={() => void save()} className="text-xs text-lw-link">{busy ? "Saving…" : "Save"}</button>
-        <button type="button" disabled={busy} onClick={onDone} className="text-xs text-lw-text-2">Cancel</button>
+      <div className="mt-2 flex gap-2">
+        <Button size="sm" disabled={busy || !body.trim()} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</Button>
+        <Button variant="ghost" size="sm" disabled={busy} onClick={onDone}>Cancel</Button>
       </div>
     </div>
   )
@@ -76,8 +81,8 @@ function CommentActions({ resolved, onEdit, onResolve }: { resolved: boolean; on
     <>
       {error && <p role="alert" className="mt-1 text-xs text-lw-error">{error}</p>}
       <div className="mt-2 flex gap-3 text-xs">
-        <button type="button" aria-label="Edit comment" onClick={onEdit} className="text-lw-text-2 hover:text-lw-link">Edit</button>
-        <button type="button" disabled={busy} aria-label={resolved ? "Reopen comment" : "Resolve comment"} onClick={() => void run(() => onResolve(!resolved))} className="text-lw-text-2 hover:text-lw-link">{resolved ? "Reopen" : "Resolve"}</button>
+        <button type="button" aria-label="Edit comment" onClick={onEdit} className="min-h-6 text-lw-text-2 hover:text-lw-link">Edit</button>
+        <button type="button" disabled={busy} aria-label={resolved ? "Reopen comment" : "Resolve comment"} onClick={() => void run(() => onResolve(!resolved))} className="min-h-6 text-lw-text-2 hover:text-lw-link">{resolved ? "Reopen" : "Resolve"}</button>
       </div>
     </>
   )
@@ -93,7 +98,7 @@ export function CommentItem({ comment, place, selected, onSelect, onSave, onReso
 }) {
   const [editing, setEditing] = useState(false)
   return (
-    <article data-comment-id={comment.id} className={cn("rounded-lg border bg-lw-surface p-3 text-[13px]", selected ? "border-lw-accent" : "border-lw-line", comment.resolved_at && "opacity-60")}>
+    <article data-comment-id={comment.id} className={cn("rounded-lg border p-3 text-[13px]", selected ? "border-lw-accent bg-lw-accent-soft" : "border-lw-line bg-lw-ground", comment.resolved_at && "opacity-60")}>
       <CommentHeader comment={comment} place={place} />
       <DesignHintText selector={comment.hint_selector} text={comment.hint_text} />
       {editing
@@ -106,13 +111,14 @@ export function CommentItem({ comment, place, selected, onSelect, onSave, onReso
 export function GeneralCommentForm({ onAdd }: { onAdd: (body: string) => Promise<void> }) {
   const [body, setBody] = useState("")
   const { busy, error, run } = useAction()
+  const field = useId()
   const add = async () => { if (body.trim() && !busy && await run(() => onAdd(body.trim()))) setBody("") }
   return (
     <div>
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-faint">General comment</h2>
-      <textarea aria-label="General design comment" value={body} onChange={event => setBody(event.target.value)} onKeyDown={event => submitOnModEnter(event, () => void add())} placeholder="Feedback on the whole design…" className="mt-2 w-full rounded border border-lw-line-strong bg-lw-ground p-2 text-sm text-lw-text" />
+      <label htmlFor={field} className="text-xs font-medium text-lw-text-2">General comment</label>
+      <textarea id={field} value={body} onChange={event => setBody(event.target.value)} onKeyDown={event => submitOnModEnter(event, () => void add())} placeholder="Feedback on the whole design…" className={`mt-2 ${fieldClass}`} />
       {error && <p role="alert" className="mt-1 text-xs text-lw-error">{error}</p>}
-      <Button size="sm" disabled={busy || !body.trim()} onClick={() => void add()} className="mt-1">{busy ? "Saving…" : "Add comment"}</Button>
+      <Button variant="secondary" size="sm" disabled={busy || !body.trim()} onClick={() => void add()} className="mt-2">{busy ? "Saving…" : "Add comment"}</Button>
     </div>
   )
 }
@@ -142,8 +148,8 @@ export function DesignComments({ comments, frames, numbers, shownRevision, selec
   return (
     <section role="region" aria-label="Design comments" className="flex flex-col gap-3">
       <GeneralCommentForm onAdd={onAddGeneral} />
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-lw-faint">Comments ({comments.length})</h2>
-      {comments.length === 0 && <p className="text-xs text-lw-faint">No comments yet. Turn on Pin and click a frame to pin one.</p>}
+      <SectionLabel className="mt-2 border-t border-lw-line pt-4">Comments ({comments.length})</SectionLabel>
+      {comments.length === 0 && <p className="m-0 text-sm text-lw-text-2">No comments yet. Turn on Pin and click a frame to pin one.</p>}
       {orderComments(comments).map(comment => {
         const place = placeOf(comment, names, numbers, shownRevision)
         // A pin on a frame that is shown can be found on the canvas.

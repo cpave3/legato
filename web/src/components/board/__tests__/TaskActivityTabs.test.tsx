@@ -85,7 +85,7 @@ describe("TaskActivityTabs",()=>{
     fireEvent.click(await screen.findByRole("tab",{name:"Designs (2)"}))
     const sidebar=screen.getByRole("link",{name:/Sidebar navigation/})
     expect(sidebar.getAttribute("href")).toBe("/designs/dz-1")
-    expect(sidebar.textContent).toContain("changes requested")
+    expect(sidebar.textContent).toContain("Changes requested")
     expect(sidebar.textContent).toContain("revision 3")
     expect(sidebar.textContent).toContain("4 open comments")
     expect(sidebar.querySelector("img")?.getAttribute("src")).toBe("http://localhost:39872/r/dr-3/thumb.png")

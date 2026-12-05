@@ -27,7 +27,7 @@ function FrameTabs({ label, frames, shown, onShow }: { label: string; frames: De
     <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto">
       {frames.map(frame => (
         <button key={frame.id} type="button" role="tab" aria-selected={frame.id === shown} onClick={() => onShow(frame.id)}
-          className={`min-h-10 whitespace-nowrap rounded px-3 text-xs ${frame.id === shown ? "bg-lw-accent text-lw-ground" : "bg-lw-raised text-lw-text-2"}`}>
+          className={`min-h-10 whitespace-nowrap rounded px-3 text-xs ${frame.id === shown ? "bg-lw-accent text-[var(--theme-canvas,white)]" : "bg-lw-raised text-lw-text-2"}`}>
           {frame.name}
         </button>
       ))}

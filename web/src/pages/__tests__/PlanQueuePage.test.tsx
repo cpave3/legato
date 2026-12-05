@@ -6,7 +6,7 @@ import { PlanQueuePage } from "../PlanQueuePage"
 
 const refresh = vi.fn()
 const workflowStepAction = vi.fn(async () => ({}))
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); shown = plans })
 
 const item = (over: Partial<PlanListItem>): PlanListItem => ({ plan_id: "pl-1", task_id: "LEG-1", name: "", title: "Plan", summary: "", status: "proposed", revision: 1, unanswered_required: 0, updated_at: "2026-12-01 10:00:00", kind: "plan", approval: "required", group: "waiting", ...over })
 const plans: PlanListItem[] = [
@@ -18,7 +18,8 @@ const plans: PlanListItem[] = [
 ]
 
 vi.mock("../../hooks/useServer", () => ({ useServer: () => ({ baseUrl: "" }) }))
-vi.mock("../../hooks/usePlan", () => ({ usePlans: () => ({ data: plans, loading: false, error: null, refresh }) }))
+let shown: PlanListItem[] = plans
+vi.mock("../../hooks/usePlan", () => ({ usePlans: () => ({ data: shown, loading: false, error: null, refresh }) }))
 vi.mock("../../lib/workflow", () => ({ workflowStepAction: (...args: unknown[]) => workflowStepAction(...(args as [])) }))
 
 const show = () => render(<MemoryRouter><PlanQueuePage /></MemoryRouter>)
@@ -32,10 +33,10 @@ describe("PlanQueuePage", () => {
     expect(within(waiting).getByText("1 required")).toBeTruthy()
     const spec = within(waiting).getByRole("link", { name: /Goldfish spec/ })
     expect(spec.getAttribute("href")).toBe("/plans/pl-spec")
-    expect(within(spec).getByText("spec")).toBeTruthy()
+    expect(within(spec).getByText("Spec")).toBeTruthy()
     expect(within(spec).getByText("LEG-7")).toBeTruthy()
-    expect(within(spec).getByText("rev 3")).toBeTruthy()
-    expect(within(spec).getByText("published")).toBeTruthy()
+    expect(within(spec).getByText("Revision 3")).toBeTruthy()
+    expect(within(spec).getByText("Published")).toBeTruthy()
     expect(within(waiting).getByText("Approve the spec to build it?")).toBeTruthy()
     expect(within(waiting).getByRole("link", { name: "Open run" }).getAttribute("href")).toBe("/workflows/runs/wr-1")
     expect(within(section("Recently updated")).getByRole("link", { name: /Recent spec/ })).toBeTruthy()
@@ -70,9 +71,17 @@ describe("PlanQueuePage", () => {
     expect(within(all).getByRole("link", { name: /Old triage/ })).toBeTruthy()
   })
 
-  it("refreshes plans through a named control", () => {
+  it("starts with the page header: the Plans h1 and a labelled Refresh", () => {
     show()
-    fireEvent.click(screen.getByRole("button", { name: "Refresh plans" }))
+    expect(screen.getAllByRole("heading", { level: 1 }).map(h => h.textContent)).toEqual(["Plans"])
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
     expect(refresh).toHaveBeenCalledOnce()
+  })
+
+  it("says so when there are no plans at all", () => {
+    shown = []
+    show()
+    expect(screen.getByRole("heading", { name: "No plans yet" })).toBeTruthy()
+    expect(screen.queryByRole("region", { name: "Waiting for you" })).toBeNull()
   })
 })

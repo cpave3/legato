@@ -5,6 +5,7 @@ import { isCriticComment, type PlanComment, type PlanOption, type PlanQuestion, 
 // A critic's finding (LEG-766) is shown under one of these filters.
 export type FindingFilter = "all" | "blocking" | "open"
 export const findingFilters: FindingFilter[] = ["all", "blocking", "open"]
+export const findingFilterLabels: Record<FindingFilter, string> = { all: "All", blocking: "Blocking", open: "Open" }
 
 const resolutionLabels: Record<string, string> = { open: "Open", edited: "Edited", out_of_scope: "Out of scope" }
 
