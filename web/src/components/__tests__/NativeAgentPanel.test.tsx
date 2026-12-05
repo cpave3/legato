@@ -2321,7 +2321,7 @@ describe("NativeAgentPanel", () => {
     // The "default" badge appears on the default model entry
     const defaultBadges = screen.getAllByText("default")
     expect(defaultBadges.length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByTitle("vision")).toHaveLength(2)
+    expect(screen.getAllByTitle("Sees images")).toHaveLength(2)
   })
 
   it("POSTs to the model endpoint when selecting a different model from the dropdown", async () => {
