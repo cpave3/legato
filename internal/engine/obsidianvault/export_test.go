@@ -12,3 +12,6 @@ func SetLink(v *Vault, fn func(root *os.Root, oldname, newname string) error) { 
 
 // FoldEqual is foldEqual, the path-component comparison Overlaps uses.
 var FoldEqual = foldEqual
+
+// ParseFlatpakPS is parseFlatpakPS, how HostEnv reads `flatpak ps`.
+var ParseFlatpakPS = parseFlatpakPS
