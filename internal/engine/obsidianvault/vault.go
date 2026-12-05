@@ -22,7 +22,14 @@
 // which leaves a small window in which another writer could take the name
 // and be replaced; that is accepted because the caller serialises its own
 // writes. It runs on Linux and macOS, whose stat gives a change time and
-// an inode.
+// an inode; elsewhere it builds, but no root is usable and DesktopApps
+// returns ErrUnsupported.
+//
+// It also says whether something else syncs a vault, so a caller can
+// refuse to sync it too: SyncLockFresh (Obsidian Headless's lock),
+// DesktopApps (the desktop app's installs, the vaults each knows and
+// whether it runs) and Overlaps (whether two folders could hold the same
+// files). Each resolves what it cannot tell to "possibly another sync".
 package obsidianvault
 
 import (
