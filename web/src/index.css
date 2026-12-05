@@ -143,10 +143,6 @@ body {
   animation: lw-trace-spin 4s linear infinite;
 }
 
-.lw-trace-working {
-  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--theme-focus, var(--color-lw-accent)) 55%, transparent);
-}
-
 /* The card a link points at (?highlight_task=): a ring in the theme's focus
    colour over the theme's own panel shadow, in every theme. */
 .lw-highlight {

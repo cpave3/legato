@@ -240,7 +240,7 @@ export function BoardCard({ card, selected, highlighted = false, column, showWor
         // its height there rather than being squeezed to fit.
         "group relative flex shrink-0 cursor-pointer flex-col overflow-hidden rounded-lg border font-lw text-lw-text transition-colors",
         borderClass(selected, frame.edge),
-        tracesAgent(card) && "lw-trace lw-trace-working",
+        tracesAgent(card) && "lw-trace",
         highlighted && "lw-highlight",
       )}
     >
