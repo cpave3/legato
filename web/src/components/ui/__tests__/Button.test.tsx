@@ -38,6 +38,30 @@ describe("Button", () => {
     const link = screen.getByRole("link", { name: "View plans" })
     expect(link.getAttribute("href")).toBe("/plans")
     expect(link.className).toContain("min-h-9")
-    expect(link.className).toContain("hover:text-[var(--theme-text,#fff)]")
+    expect(link.className).toContain("border-lw-line-strong")
+  })
+
+  // DESIGN.md § Components: the variants a page reaches for are drawn from
+  // the lw roles, so they follow every theme.
+  it.each(["primary", "secondary", "outline", "ghost", "danger-outline"] as const)("draws the %s variant from the lw roles alone", variant => {
+    render(<Button variant={variant}>Save</Button>)
+
+    const classes = screen.getByRole("button", { name: "Save" }).className
+    expect(classes).not.toMatch(/-(zinc|neutral|gray|slate|indigo|red|emerald|amber)-\d/)
+    expect(classes).toMatch(/\b(bg|text)-lw-/)
+    expect(classes).toContain("--theme-focus")
+  })
+
+  it("draws a destructive action as danger ink inside the control boundary, with no fill", () => {
+    render(<Button variant="danger-outline">Reject</Button>)
+
+    const classes = screen.getByRole("button", { name: "Reject" }).className.split(" ")
+    expect(classes).toContain("text-lw-danger")
+    // danger-line is 1.6:1 on the default ground; a control edge needs 3:1.
+    expect(classes).toContain("border-lw-line-strong")
+    expect(classes).not.toContain("border-lw-danger-line")
+    expect(classes).toContain("bg-transparent")
+    // danger is the ink of a destructive action, not the error state: no error wash on hover.
+    expect(classes).not.toContain("hover:bg-lw-error-soft")
   })
 })

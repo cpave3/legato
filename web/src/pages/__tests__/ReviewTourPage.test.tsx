@@ -154,7 +154,7 @@ describe("ReviewTourPage", () => {
     ))
     const success = await screen.findByRole("status")
     expect(success.textContent).toContain("Question sent")
-    expect(success.className).toContain("emerald")
+    expect(success.className).toContain("text-lw-live")
 
     fireEvent.click(screen.getByRole("button", { name: "Complete review" }))
     await waitFor(() => expect(screen.getByText("Queue destination")).toBeTruthy())
@@ -171,7 +171,7 @@ describe("ReviewTourPage", () => {
 
     const warning = await screen.findByRole("status")
     expect(warning.textContent).toContain("Agent delivery is delayed")
-    expect(warning.className).toContain("amber")
+    expect(warning.className).toContain("text-lw-needs")
   })
 
   it("sends selected diff lines with a question and clears the selection", async () => {

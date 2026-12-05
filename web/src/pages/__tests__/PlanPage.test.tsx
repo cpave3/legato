@@ -319,7 +319,7 @@ describe("PlanPage block comments",()=>{
     await waitFor(()=>expect(askPlanQuestion).toHaveBeenCalledWith("","pl-1","First question"))
     const success = await screen.findByRole("status")
     expect(success.textContent).toContain("Question sent")
-    expect(success.className).toContain("emerald")
+    expect(success.className).toContain("text-lw-live")
 
     askPlanQuestion.mockResolvedValueOnce({thread_id:"thread-2",warning:"Agent delivery is delayed"})
     fireEvent.change(input,{target:{value:"Second question"}})
@@ -327,7 +327,7 @@ describe("PlanPage block comments",()=>{
     await waitFor(()=>expect(askPlanQuestion).toHaveBeenCalledWith("","pl-1","Second question"))
     const warning = await screen.findByRole("status")
     expect(warning.textContent).toContain("Agent delivery is delayed")
-    expect(warning.className).toContain("amber")
+    expect(warning.className).toContain("text-lw-needs")
     expect(askPlanQuestion).toHaveBeenCalledTimes(2)
   })
 })
