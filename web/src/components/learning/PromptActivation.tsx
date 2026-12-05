@@ -1,5 +1,6 @@
 import type { Learning } from "../../lib/learning"
 import { Button } from "../ui/Button"
+import { InlineNotice } from "../ui/InlineNotice"
 import { promptReach } from "./learningParts"
 
 interface PromptActivationProps {
@@ -11,14 +12,14 @@ interface PromptActivationProps {
 // PromptActivation switches an accepted learning in or out of new agents'
 // prompts.
 export function PromptActivation({ learning, disabled, onToggle }: PromptActivationProps) {
-  return <section className="space-y-3 rounded-xl border border-indigo-900/60 bg-indigo-950/20 p-4">
+  return <section aria-label="Agent prompt activation" className="space-y-3 rounded-xl border border-lw-line bg-lw-surface p-4">
     <div className="flex items-center justify-between gap-4">
       <div>
-        <h2 className="font-medium">Agent prompt activation</h2>
-        <p className="mt-1 text-sm text-zinc-400">{promptReach(learning)} Existing sessions are unchanged.</p>
+        <h2 className="m-0 text-base font-semibold text-lw-text">Agent prompt activation</h2>
+        <p className="m-0 mt-1 text-sm text-lw-text-2">{promptReach(learning)} Existing sessions are unchanged.</p>
       </div>
-      <Button variant={learning.prompt_enabled ? "success" : "secondary"} type="button" role="switch" aria-checked={learning.prompt_enabled} disabled={disabled} onClick={() => onToggle(!learning.prompt_enabled)}>{learning.prompt_enabled ? "Enabled" : "Disabled"}</Button>
+      <Button variant={learning.prompt_enabled ? "primary" : "outline"} type="button" role="switch" aria-checked={learning.prompt_enabled} disabled={disabled} onClick={() => onToggle(!learning.prompt_enabled)}>{learning.prompt_enabled ? "Enabled" : "Disabled"}</Button>
     </div>
-    {!learning.prompt_decided && <p className="text-xs text-amber-300">Newly accepted learnings start disabled. Choose whether to enable this one.</p>}
+    {!learning.prompt_decided && <InlineNotice variant="warning">Newly accepted learnings start disabled. Choose whether to enable this one.</InlineNotice>}
   </section>
 }

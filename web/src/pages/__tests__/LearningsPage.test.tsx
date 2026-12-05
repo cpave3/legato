@@ -39,15 +39,15 @@ describe("learning curation pages", () => {
     expect(within(project).getByText("#go")).toBeTruthy()
     expect(within(project).getByText("#tables")).toBeTruthy()
     expect(within(project).getByText("prompt enabled")).toBeTruthy()
-    expect(within(project).getByText("rev 3")).toBeTruthy()
+    expect(within(project).getByText("Revision 3")).toBeTruthy()
     expect(within(screen.getByText("Off rule").closest("li")!).getByText("prompt disabled")).toBeTruthy()
     expect(within(screen.getByText("Stale rule").closest("li")!).queryByText(/^prompt /)).toBeNull()
     expect(screen.queryByText(/ search$/)).toBeNull()
   })
 
   it.each([
-    { body: { rendered: "Use table tests.", project_key: "github.com/acme/app", included: [{ id: "a", revision: 1 }], excluded: [] }, repository: "Repository: github.com/acme/app · 1 enabled learning(s)", text: "Use table tests." },
-    { body: { rendered: "", included: [], excluded: [] }, repository: "Repository: user scope only · 0 enabled learning(s)", text: "No enabled learnings would be injected." },
+    { body: { rendered: "Use table tests.", project_key: "github.com/acme/app", included: [{ id: "a", revision: 1 }], excluded: [] }, repository: "Repository: github.com/acme/app, 1 enabled learning", text: "Use table tests." },
+    { body: { rendered: "", included: [], excluded: [] }, repository: "Repository: user scope only, 0 enabled learnings", text: "No enabled learnings would be injected." },
   ])("previews the prompt a task would get ($text)", async ({ body, repository, text }) => {
     const fetchMock = vi.fn((url: string) => url.includes("prompt-preview") ? response(body) : response([]))
     vi.stubGlobal("fetch", fetchMock)
@@ -216,7 +216,7 @@ describe("learning curation pages", () => {
       : response([learning]))
     vi.stubGlobal("fetch", fetchMock)
     render(<MemoryRouter><LearningsPage /></MemoryRouter>)
-    fireEvent.change(screen.getByPlaceholderText("Search claims and rationale"), { target: { value: "callbacks" } })
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search learnings" }), { target: { value: "callbacks" } })
     fireEvent.change(screen.getByLabelText("Category filter"), { target: { value: "workflow" } })
     fireEvent.change(screen.getByLabelText("Tag filters"), { target: { value: "agents, callbacks" } })
     fireEvent.click(screen.getByRole("button", { name: "Search" }))
