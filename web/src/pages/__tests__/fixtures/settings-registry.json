@@ -1556,6 +1556,43 @@
       "mode": "restart"
     },
     {
+      "key": "knowledge.driver",
+      "title": "Knowledge base",
+      "section": "knowledge",
+      "group": "On or off",
+      "help": "Where agents' knowledge pages are kept. Obsidian is the only driver; empty means no knowledge base.",
+      "description": "Where agents' knowledge pages are kept. Obsidian is the only driver; empty means no knowledge base.",
+      "kind": "enum",
+      "enum": [
+        "",
+        "obsidian"
+      ],
+      "class": "risky",
+      "mode": "live"
+    },
+    {
+      "key": "knowledge.obsidian.vault",
+      "title": "Obsidian vault",
+      "section": "knowledge",
+      "group": "Knowledge base",
+      "help": "The vault's folder on this machine (an absolute path, or one starting with ~/). Legato never creates it.",
+      "description": "The vault's folder on this machine (an absolute path, or one starting with ~/). Legato never creates it.",
+      "kind": "string",
+      "class": "risky",
+      "mode": "live"
+    },
+    {
+      "key": "knowledge.obsidian.folder",
+      "title": "Folder in the vault",
+      "section": "knowledge",
+      "group": "Knowledge base",
+      "help": "A folder inside the vault that holds the pages. Empty uses the whole vault.",
+      "description": "A folder inside the vault that holds the pages. Empty uses the whole vault.",
+      "kind": "string",
+      "class": "risky",
+      "mode": "live"
+    },
+    {
       "key": "engram.enabled",
       "title": "Offer engrams",
       "section": "agents",

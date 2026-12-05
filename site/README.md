@@ -24,7 +24,7 @@ task docs:build   # build it into site/dist; fails on a broken link
 | --- | --- |
 | `start` | `what-is-legato`, `install`, `tour` |
 | `running` | `workstation`, `web-server`, `devices`, `desktop-app`, `agent-server`, `instances`, `updates` |
-| `using` | `board`, `agents`, `usage`, `web-ui`, `mission-control`, `handoff`, `attention`, `plans`, `designs`, `reviews`, `review-handoff`, `delivery`, `review-passes`, `workflows`, `scope`, `swarms`, `reports`, `learn` |
+| `using` | `board`, `agents`, `usage`, `web-ui`, `mission-control`, `handoff`, `attention`, `plans`, `designs`, `reviews`, `review-handoff`, `delivery`, `review-passes`, `workflows`, `scope`, `swarms`, `reports`, `learn`, `knowledge` |
 | `agent-tools` | `claude-code`, `codex`, `chimera`, `model-settings`, `mcp-tools`, `resources`, `skills`, `managed-hooks`, `plugins`, `engrams` |
 | `integrations` | `jira`, `github`, `staccato`, `yggdrasil`, `argus`, `slack`, `discord`, `home-assistant`, `notifications`, `manticore`, `tmux-status`, `stream-deck`, `even-g2`, `browser-extension` |
 | `security` | `credentials-setup`, `credential-broker`, `sandbox`, `web-auth` |

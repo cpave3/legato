@@ -266,6 +266,19 @@ Migration 067 adds `directory_presets`: the directories the person saved from a 
 
 `workflow_favorites` (`kind`, `workflow`, `position`; key `kind, workflow`): the operator's favourite workflows on each kind of page the browser extension's sidebar reads (`github.pr`, `jira.issue`, `site:<host>`, ...), in order (LEG-795). A kind is a name of the page registry (`service.PageKinds`), not a row, so a site the registry learns needs no migration. `SetWorkflowFavorites` replaces a kind's list in one transaction; an empty list forgets the kind. Served by `GET /api/page-favorites` and `PUT /api/page-favorites/{kind}`.
 
+### Knowledge base
+
+Migration `20261205T125047_knowledge.sql` (LEG-835) holds every table of the knowledge base's index; later tickets fill them and add no table. Times are `TEXT`, RFC 3339 UTC. `root` is always `KnowledgeService.RootKey`. See [Knowledge base](knowledge.md).
+
+- `knowledge_pages`: one row per page under a root (`UNIQUE (root, path_key)`, an index on `(root, base_key)`). `path` is the real path relative to the root with `.md`; `path_key` and `base_key` (the name without `.md`, for link resolution) are folded with `obsidianvault.Fold`; `title` is the file name without `.md`; `h1`; `aliases` (JSON list); `frontmatter` (JSON) or `frontmatter_error`; `size`, `mtime_ns`, `ctime_ns`, `inode` and `change_key` (`ChangeKey.String()`) from the vault engine's stat; `version` (`sha256:<hex>`); `conflict_of` (an Obsidian Sync conflicted copy's original, LEG-842); `first_seen_at`, `changed_at` (moves only when the version does), `indexed_at`.
+- `knowledge_tags`: `page_id` (cascade), `tag_key` (folded), `tag` (as written); key `(page_id, tag_key)`, an index on `tag_key`.
+- `knowledge_links`: a page's links (`kind` `wikilink`, `embed`, `markdown`, `frontmatter`; `raw`, `link_path`, `subpath`, `display`, `line`, the target's `base_key`, `target_page_id` set null when its page goes). Filled by LEG-839.
+- `knowledge_writes`: each write Legato made (`kind` `create`, `edit`, `append`, `replace`; `hash_before` empty for a create, `hash_after`; `instance_id`, `task_id`, `execution_id`, `agent_tool`, `run_id`, `step_id`, `repo`, each empty when not known; `written_at`), indexed on `task_id` and `(run_id, step_id)`. For a workflow step `task_id` is the run's related task.
+- `knowledge_fts`: FTS5 over `title, aliases, tags, headings, path, body` in that order (LEG-838's bm25 weights are positional), `porter unicode61 remove_diacritics 2`, prefixes 2 and 3. Its `rowid` is the page's `id`; it is written in Go in the page's transaction, with no triggers. `aliases`, `tags` and `headings` are joined with newlines; `body` is the file without its frontmatter.
+- `knowledge_scans` (per root: last scan, page count, conflicted, unavailable since, error; LEG-842) and `knowledge_sync` (one row, `id = 1`: Obsidian Sync's state, LEG-848 and LEG-849).
+
+The store calls: `UpsertKnowledgePage(ctx, page, write)` writes the page row, tags, search row and, when `write` is not nil, the write row, in one transaction, whatever the row held (Legato's own writes are the freshest; an existing row keeps its `id` and `first_seen_at`); `UpsertKnowledgePageIf(ctx, page, prevKey)` does the same with no write row, only while the row's `change_key` is still `prevKey` (empty: no row yet), and says whether it wrote (the rescan's); `KnowledgePageByKey(ctx, root, pathKey)` (`ErrKnowledgePageNotFound`).
+
 ### Resources
 
 Migration 068 adds `resources` (`id`, `name` unique ignoring case) and `resource_paths` (`resource_id`, `position`, `path`, `access` of `read` or `write`): the files and folders the person saved to give agents. Resources of the configuration are not stored. `execution_resources` (`execution_id`, `name`) records the resources an execution was given, at launch or later, by name. See [Resources](resources.md).

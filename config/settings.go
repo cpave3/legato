@@ -238,6 +238,11 @@ var registry = []Setting{
 	{Key: "learning.embedding.dimensions", Title: "Dimensions", Help: "The vector size to ask for. 0 takes what the model gives.", DefaultLabel: "What the model gives", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
 	{Key: "learning.embedding.batch_size", Title: "Batch size", Help: "Not used yet. It must still be positive.", Kind: KindInt, Class: ClassChange, Mode: ModeRestart},
 
+	// Knowledge.
+	{Key: "knowledge.driver", Title: "Knowledge base", Help: "Where agents' knowledge pages are kept. Obsidian is the only driver; empty means no knowledge base.", Kind: KindEnum, Enum: []string{"", KnowledgeDriverObsidian}, Class: ClassRisky, Mode: ModeLive},
+	{Key: "knowledge.obsidian.vault", Title: "Obsidian vault", Help: "The vault's folder on this machine (an absolute path, or one starting with ~/). Legato never creates it.", Kind: KindString, Class: ClassRisky, Mode: ModeLive, Check: checkKnowledgeVault},
+	{Key: "knowledge.obsidian.folder", Title: "Folder in the vault", Help: "A folder inside the vault that holds the pages. Empty uses the whole vault.", Kind: KindString, Class: ClassRisky, Mode: ModeLive, Check: checkKnowledgeFolder},
+
 	// Engram.
 	{Key: "engram.enabled", Title: "Offer engrams", Help: "auto offers engrams when the engram command answers; on does too and logs when it does not; off hides them.", Kind: KindEnum, Enum: []string{"auto", "on", "off"}, Class: ClassChange, Mode: ModeLive},
 	{Key: "skills.dir", Title: "Skills folder", Help: "The folder of skills Legato gives agents, one folder per skill, each with a SKILL.md.", DefaultLabel: "~/.legato/skills", Kind: KindString, Class: ClassRisky, Mode: ModeRestart},

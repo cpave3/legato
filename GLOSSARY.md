@@ -414,6 +414,24 @@ A step that failed under `on_failure: pause`. Its run waits for the operator to 
 An `agent.run` step whose agent was interrupted. It is still open: resuming the agent goes on with it, on the same attempt. Its run is suspended too. Not a failed step.
 _Avoid_: paused step, interrupted step
 
+### Knowledge base
+
+**Knowledge base**:
+The shared store of knowledge pages an instance is configured with; in v1 an Obsidian vault, or a folder in one, outside Legato's data folder. Agents and workflows search, read and write it.
+_Avoid_: memory (engram's), learning or ledger (Legato Learn's), note (task note), wiki
+
+**Knowledge root**:
+The folder that holds the pages: the vault, or the folder in it.
+_Avoid_: knowledge folder
+
+**Knowledge page** ("page" where clear):
+One Markdown file under the root, addressed by its path.
+_Avoid_: note, entry, article, artifact
+
+**Knowledge driver**:
+What stores the pages (Obsidian in v1).
+_Avoid_: provider (ticket providers), backend, adapter (agent tools)
+
 ### Neighbouring terms
 
 **Delegation**:
